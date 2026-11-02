@@ -2038,7 +2038,9 @@ export async function exportStudent(db: Db, studentId: string): Promise<StudentE
     })),
     chatThreads: chatThreads.sort((x, y) => x.threadId.localeCompare(y.threadId)),
     chatTurns,
-    profileFacts: profileFacts.sort((x, y) => x.key.localeCompare(y.key)),
+    // ISS-export-token-strip-1: `proposalToken` / `proposalPending` are internal publication metadata (profile-facts.ts ProfileFactDoc), not the student's data.
+    profileFacts: profileFacts.map(({ proposalToken: _proposalToken, proposalPending: _proposalPending, ...row }) => row)
+      .sort((x, y) => x.key.localeCompare(y.key)),
     usage: usage.sort((x, y) => x.month.localeCompare(y.month)),
     flags: flags.sort((x, y) => x.at.localeCompare(y.at) || x._id.localeCompare(y._id)),
     checkpoints: {

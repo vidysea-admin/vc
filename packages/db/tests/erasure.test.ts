@@ -867,6 +867,44 @@ test("ISS-122 export: no edge writerToken (key or value) in the bundle; every ed
   for (const needle of identifiers(b)) assert.ok(!json.includes(needle), `export leaks B identifier ${needle}`);
 });
 
+test("profile-facts export: a staged profile fact's proposalToken and proposalPending are not in the bundle; every profile fact and its other fields is still exported", async () => {
+  const { proposeProfileFact } = await import("../src/profile-facts.js");
+  const { db: rawDb } = setup();
+  const db = tenantScopedDb(rawDb, "pf-export-tenant");
+  // The REAL write path: proposeProfileFact stamps proposalToken (randomUUID) on the stored row; it clears proposalPending once the proposal is published.
+  const mine = await proposeProfileFact(db, { studentId: "stu-pf-A", key: "interest", value: "robotics" });
+  const mine2 = await proposeProfileFact(db, { studentId: "stu-pf-A", key: "goal", value: "Germany" });
+  const other = await proposeProfileFact(db, { studentId: "stu-pf-B", key: "interest", value: "OTHER-STUDENT-CANARY" });
+  assert.ok(mine && mine2 && other, "premise: the profile facts were staged");
+  // Make the token a distinctive canary so a leak is greppable (the real path stamps a random UUID).
+  const PF_CANARY = "PROPOSAL-TOKEN-CANARY-PF";
+  await db.collection(COLLECTION_NAMES.profile_facts).updateOne({ _id: mine.factId } as never, { $set: { proposalToken: PF_CANARY } } as never);
+  // A row whose publication has not completed keeps proposalPending: true (no write path leaves it set after a clean publish, so this one is a direct row update).
+  await db.collection(COLLECTION_NAMES.profile_facts).updateOne({ _id: mine2.factId } as never, { $set: { proposalPending: true } } as never);
+  // Read through the same tenant-scoped view the export uses (the raw rows carry the tenant-prefixed _id and tenantId).
+  const rawRows = (await db.collection(COLLECTION_NAMES.profile_facts).find({ studentId: "stu-pf-A" } as never).toArray()) as unknown as AnyDoc[];
+  assert.equal(rawRows.length, 2, "premise: two stored profile facts for A");
+  assert.ok(rawRows.some((r) => r.proposalToken === PF_CANARY), "premise: the canary token is stored on the row");
+  assert.ok(rawRows.every((r) => typeof r.proposalToken === "string"), "premise: the real write path sets proposalToken on every row");
+  assert.ok(rawRows.some((r) => r.proposalPending === true), "premise: one stored row carries proposalPending");
+
+  const bundle = await exportStudent(db, "stu-pf-A");
+  const json = JSON.stringify(bundle);
+  assert.ok(!json.includes(PF_CANARY), "export leaks the profile fact proposalToken value");
+  for (const row of bundle.profileFacts) {
+    assert.ok(!("proposalToken" in row), `profile fact ${row._id} still has a proposalToken key`);
+    assert.ok(!("proposalPending" in row), `profile fact ${row._id} still has a proposalPending key`);
+  }
+  assert.ok(!/"proposalToken"|"proposalPending"/.test(JSON.stringify(bundle.profileFacts)), "no internal publication key at any nesting level of profileFacts");
+  assert.equal(bundle.profileFacts.length, 2);
+  assert.deepEqual(
+    [...bundle.profileFacts].sort(byIdAsc),
+    rawRows.map(({ proposalToken: _proposalToken, proposalPending: _proposalPending, ...rest }) => rest).sort(byIdAsc),
+  );
+  assert.ok(bundle.profileFacts.every((r) => r.status === "proposed" && r.pendingChange !== undefined), "the student's pending change still exports");
+  assert.ok(!json.includes("OTHER-STUDENT-CANARY"), "export leaks another student's profile fact");
+});
+
 // ---------------------------------------------------------------------------
 // T-024 / ISS-t-013r-c0-3 (D-020 "puri chat bhi save rehegi"): the transcript is a first-class record.
 // ---------------------------------------------------------------------------
