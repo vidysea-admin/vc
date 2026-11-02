@@ -1,5 +1,5 @@
 # Plan — authority-guard-120-121 (ISS-120, ISS-121) — drafted 2026-11-02T18:53:26+05:30 by a read-only planner at HEAD 10a43628
-Status: AWAITING PLAN APPROVAL (multi-file security change; plan mode first per CLAUDE.md). after: export-token-strip (dual: B PASS, A pending).
+Status: APPROVED 2026-11-02T19:09:14+05:30 (Umesh, defaults; qa/gates/authority-guard-120-121-plan.md)
 
 ## Guard
 Random per-session-row `incarnation` on SessionDoc, stamped $setOnInsert by ensureScribeSessionRow (facts.ts:694-704, collections.ts:122); a NEW small reader (return shape of ensureScribeSessionRow unchanged: facts.test.ts:756-758). Captured at invocation start into invocation-private authority beside approvalInvocation (graph.ts:79), never in graph State (graph.ts:118-119). Bound in: (1) summary selector facts.ts:801 -> recreated row = matchedCount 0 -> SessionRowMissingError before applyApprovedDiff; (2) authorize before/after the write node graph.ts:249-266 (pattern escalation.ts:227-234, alwaysUndo on lostAuthority); (3) choke point authorizeSnapshot/deps.authorize graph.ts:120,:311 (covers readOutcome, resume, recover, inspect). Failure = existing {kind:"fenced"} / ProviderAuthorizationRefusedError; no API change. Legacy rows: absent==absent. Not threadId (scribe:${sessionId} is deterministic) and not consent (no product writer).

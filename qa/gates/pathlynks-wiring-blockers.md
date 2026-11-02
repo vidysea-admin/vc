@@ -12,3 +12,6 @@ Answer format: "D1 <option>, D2 <option>, ..." or "defaults". Recommended defaul
 - D3: D-125/D-126 demo patches. (a) RECOMMENDED: keep them as a local-only patch file outside git so the headed demo still works. (b) discard them.
 - D4 (blocker 7): quest-pathlynks-frontend tracks a .env (pre-existing, not opened). (a) RECOMMENDED: separate security unit; Umesh checks whether it holds credentials and rotates them. (b) git rm --cached it in this PR.
 - D5: scope and owner. (a) RECOMMENDED: scope = the 4 host worktrees, work in a new codex/pw-wiring-prep worktree per host repo, nothing pushed; opening/pushing any PR needs a separate go from Umesh. Verification runs that spawn local Postgres or Chrome are included. (b) other.
+Answered: 2026-11-02T19:09:14+05:30 — D1 (a) ship PR switched off, gap recorded for the Vidysea gateway team; keep age/guardian gating: default yes — Umesh, chat (AskUserQuestion)
+Answered: 2026-11-02T19:09:14+05:30 — D3 (a) keep demo patches as a local patch outside git; D5 (a) scope = 4 host worktrees, new codex/pw-wiring-prep worktree each, nothing pushed, PR needs a separate go — Umesh, chat (AskUserQuestion)
+Open: D2, D4.
