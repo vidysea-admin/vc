@@ -50,4 +50,4 @@ Tests[P3]: git diff --name-only dba00eff..HEAD lists only packages/db/src/erasur
 
 Metrics: suite_runs=0
 
-Status: ready-for-check
+Status: checked-PASS (dual, cycle 0: A qa/verdicts/profile-facts-token-strip.md feb8d5fd, B qa/verdicts/profile-facts-token-strip.b.md 87190fdd)
