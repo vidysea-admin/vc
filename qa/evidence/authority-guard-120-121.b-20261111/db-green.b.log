@@ -1,0 +1,6 @@
+cwd=D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy
+command=["C:/Program Files/Git/bin/bash.exe", "D:\\vc\\.worktrees\\vc-completion\\scripts\\vc-testlock.sh", "pnpm", "--filter", "@vc/db", "exec", "tsx", "--test", "tests/facts.test.ts", "tests/db-scope.test.ts"]
+[testlock] running slot 0 (free RAM 0 GB): pnpm --filter @vc/db exec tsx --test tests/facts.test.ts tests/db-scope.test.ts
+D:\vc\.worktrees\vc-completion\scripts\vc-testlock.sh: line 526: pnpm: command not found
+
+exit=127 wall_seconds=1.364

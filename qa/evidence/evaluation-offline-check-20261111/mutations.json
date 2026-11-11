@@ -1,0 +1,74 @@
+[
+  {
+    "id": "E1",
+    "file": "run-eval.ts",
+    "pattern": "B22 offline E1:",
+    "green": 0,
+    "red": 1,
+    "restored": true,
+    "originalSha256": "852005be9a84c774ab937a501bf802110ef5ede1af8fc617068a4c0d82124157",
+    "before": "if (args.real || args.golden !== undefined || args.fixture !== undefined || args.experts !== undefined || args.allowPlaceholderExperts || args.seed !== undefined) {",
+    "after": "if (false) {",
+    "seconds": 4.333
+  },
+  {
+    "id": "E2",
+    "file": "run-h2h.ts",
+    "pattern": "B22 offline E2:",
+    "green": 0,
+    "red": 1,
+    "restored": true,
+    "originalSha256": "62caa1101b1dde5991d85a19afd3eb9aa34dcb44a286baaebf66aee6e748189c",
+    "before": "const b22 = gradeB22({ caseIds, walks, rubric: null });",
+    "after": "const b22 = gradeB22({ caseIds, walks, rubric });",
+    "seconds": 4.1899999999999995
+  },
+  {
+    "id": "E3",
+    "file": "run-h2h.ts",
+    "pattern": "B22 offline E3:",
+    "green": 0,
+    "red": 1,
+    "restored": true,
+    "originalSha256": "62caa1101b1dde5991d85a19afd3eb9aa34dcb44a286baaebf66aee6e748189c",
+    "before": "const emptyIds = caseIds.filter((id) => byWalk.has(`${persona}\\u0000${id}`) && byWalk.get(`${persona}\\u0000${id}`)!.trim().length === 0);",
+    "after": "const emptyIds: string[] = [];",
+    "seconds": 4.043
+  },
+  {
+    "id": "E4",
+    "file": "run-h2h.ts",
+    "pattern": "B22 offline E4:",
+    "green": 0,
+    "red": 1,
+    "restored": true,
+    "originalSha256": "62caa1101b1dde5991d85a19afd3eb9aa34dcb44a286baaebf66aee6e748189c",
+    "before": "const report = { reportId: b22Hash(b22Canonical(payload)), ...payload };",
+    "after": "const report = { reportId: \"0\".repeat(64), ...payload };",
+    "seconds": 4.28
+  },
+  {
+    "id": "E5",
+    "file": "run-eval.ts",
+    "pattern": "B22 offline E5:",
+    "green": 0,
+    "red": 1,
+    "restored": true,
+    "originalSha256": "852005be9a84c774ab937a501bf802110ef5ede1af8fc617068a4c0d82124157",
+    "before": "throw new Error(\"b22 output destination already exists\");",
+    "after": "return [join(target, \"b22-report.json\"), join(target, \"b22-report.md\")];",
+    "seconds": 4.143
+  },
+  {
+    "id": "E6",
+    "file": "run-h2h.ts",
+    "pattern": "B22 offline E6:",
+    "green": 0,
+    "red": 1,
+    "restored": true,
+    "originalSha256": "62caa1101b1dde5991d85a19afd3eb9aa34dcb44a286baaebf66aee6e748189c",
+    "before": "if (args.evaluation === \"counsellor-b22\") {",
+    "after": "if (args.evaluation === \"counsellor-b22\") { await deps.realBody?.({} as never);",
+    "seconds": 3.9539999999999997
+  }
+]

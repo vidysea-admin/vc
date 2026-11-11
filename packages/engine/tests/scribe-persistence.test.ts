@@ -13,6 +13,7 @@
  *     concurrent recoveries, or a recovery racing an in-flight winner, invoke the graph exactly once.
  */
 import { test } from "node:test";
+import { ProviderAuthorizationRefusedError } from "@vc/providers";
 import assert from "node:assert/strict";
 import {
   COLLECTION_NAMES,
@@ -21,7 +22,12 @@ import {
   executeErasure,
   exportStudent,
   FencedWriterDeadlineError,
+  isStudentFenced,
+  MINIMUM_FENCE_HOLD_MS,
+  recordApprovedSessionSummary,
+  releaseExpiredErasureFences,
   requestErasure,
+  SessionRowMissingError,
   type ScribeResolutionDoc,
   type SessionDoc,
 } from "@vc/db";
@@ -34,6 +40,7 @@ import {
   DEFAULT_SUMMARY,
   makeHarness,
   mockProvider,
+  seedConsent,
   SESSION_ID,
   STUDENT_ID,
   type Harness,
@@ -639,6 +646,165 @@ test("ISS-t-017-c1-2: an UNFENCED FencedWriterDeadlineError (a plain slow write)
 });
 
 // ---------------------------------------------------------------------------
+// ISS-120 (authority-guard-120-121): a writeApproved that captured the session row's incarnation
+// before an erasure must not write facts or edges for the SAME-ID row recreated afterwards.
+// D-016 bounds the real-clock window of such a late write (the 90 s fence hold); these tests use a
+// SIMULATED now: the late write is gated in the driver, the fence hold is released with
+// releaseExpiredErasureFences(now + hold) and no real clock is waited on. The guard is defense in
+// depth behind D-016.
+// ---------------------------------------------------------------------------
+
+async function eraseAndRelease(h: Harness): Promise<void> {
+  const oldThreads = h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.sessions).all()
+    .filter(row => row.studentId === STUDENT_ID).flatMap(row => row.scribeThreadIds as string[] ?? []);
+  const { requestId } = await requestErasure(h.db, { studentId: STUDENT_ID, requestedBy: "requester", reason: "student_request" });
+  await confirmTwiceAndApprove(h.db, { requestId, confirmedBy: "confirmer" });
+  const outcome = await executeErasure(h.db, requestId, { fenceGraceMs: 0 });
+  assert.equal(outcome.status, "completed");
+  assert.equal(outcome.receipt.verified, true, "actual purge verified its receipt");
+  assert.equal(outcome.receipt.totalRemaining, 0);
+  for (const threadId of oldThreads) {
+    assert.equal(await h.checkpointer.getTuple({ configurable: { thread_id: threadId } }), undefined, "old persisted checkpoint is absent before regrant");
+  }
+  for (const name of [COLLECTION_NAMES.sessions, COLLECTION_NAMES.facts, COLLECTION_NAMES.edges,
+    COLLECTION_NAMES.consents, COLLECTION_NAMES.session_transcripts, COLLECTION_NAMES.scribe_resolutions]) {
+    assert.equal(h.fakeDb.collection<AnyDoc>(name).all().filter(row => row.studentId === STUDENT_ID).length, 0, `${name}: no old student residue before regrant`);
+  }
+  const fence = h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.erasure_fences).all()[0];
+  assert.ok(fence, "the erasure left a fence to release");
+  const released = await releaseExpiredErasureFences(h.db, new Date(Date.parse(fence.createdAt as string) + MINIMUM_FENCE_HOLD_MS + 1), 0);
+  assert.ok(released >= 1, "the simulated clock released the fence");
+  assert.equal(await isStudentFenced(h.db, STUDENT_ID), false);
+}
+
+test("ISS-120 A2: a held STALE writeApproved after erase + purge + release + regrant + same-ID recreate writes NO stale facts or edges, rejects, and leaves the winner's summary untouched (simulated now, D-016 bounds the real window)", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const sid = "sess-iss120-write";
+  await ensureScribeSessionRow(h.db, { sessionId: sid, studentId: STUDENT_ID, threadId: "th-old" });
+  const sessionsColl = sessions(h);
+  const rowOf = () => sessionsColl.all().find((r) => r.sessionId === sid);
+  // What the stale invocation captured when it started.
+  const captured = rowOf()?.incarnation as string | undefined;
+
+  const reached = gate();
+  const hold = gate();
+  const realUpdate = sessionsColl.updateOne.bind(sessionsColl);
+  t.after(() => { hold.open(); sessionsColl.updateOne = realUpdate; });
+  let held = false;
+  (sessionsColl as unknown as { updateOne: typeof sessionsColl.updateOne }).updateOne = (async (
+    filter: Parameters<typeof realUpdate>[0],
+    update: Parameters<typeof realUpdate>[1],
+    options: Parameters<typeof realUpdate>[2],
+  ) => {
+    if (!held && (update as { $set?: { summary?: unknown } }).$set?.summary === "STALE-SUMMARY") {
+      held = true;
+      reached.open();
+      await hold.opened;
+    }
+    return realUpdate(filter, update, options);
+  }) as typeof sessionsColl.updateOne;
+
+  const raw = {
+    sessionId: sid,
+    studentId: STUDENT_ID,
+    diff: { studentId: STUDENT_ID, summary: "STALE-SUMMARY", changes: [], citedFactIds: [] },
+    decision: { approve: true, edits: [citedFact()] },
+    summary: "STALE-SUMMARY",
+  };
+  const stale = writeApproved(raw, { db: h.db }, { sessionIncarnation: captured });
+  const settled = stale.then(
+    (v) => ({ ok: v }),
+    (err: unknown) => ({ err }),
+  );
+  await reached.opened;
+
+  await eraseAndRelease(h);
+  assert.equal(rowOf(), undefined, "the erasure purged the session row");
+  seedConsent(h.consents, { _id: `scribe-test:consent-${STUDENT_ID}`, tenantId: "scribe-test" } as never);
+  await ensureScribeSessionRow(h.db, { sessionId: sid, studentId: STUDENT_ID, threadId: "th-new" });
+  await recordApprovedSessionSummary(h.db, { sessionId: sid, studentId: STUDENT_ID, summary: "FRESH-WINNER-SUMMARY" });
+  const winnerBefore = JSON.stringify(rowOf());
+
+  hold.open();
+  const result = await settled;
+  assert.ok("err" in result, `the stale writer must not report success, got ${JSON.stringify(result).slice(0, 200)}`);
+  assert.ok((result as { err: unknown }).err instanceof SessionRowMissingError, `rejected as a missing row, got ${String((result as { err: unknown }).err)}`);
+  assert.equal(h.facts.size(), 0, "zero stale facts after the release");
+  assert.equal(h.edges.size(), 0, "zero stale edges after the release");
+  assert.equal(JSON.stringify(rowOf()), winnerBefore, "the winner's session row is byte-identical");
+  assert.equal(rowOf()?.summary, "FRESH-WINNER-SUMMARY");
+});
+
+test("ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const threadId = "iss120-graph-driver";
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+  const coll = sessions(h);
+  const original = coll.updateOne.bind(coll);
+  const reached = gate();
+  const hold = gate();
+  let held = false;
+  coll.updateOne = (async (...args: Parameters<typeof original>) => {
+    if (!held && (args[1] as { $set?: { summary?: unknown } }).$set?.summary === DEFAULT_SUMMARY) {
+      held = true;
+      reached.open();
+      await hold.opened;
+    }
+    return original(...args);
+  }) as typeof original;
+  t.after(() => { hold.open(); coll.updateOne = original; });
+  const running = resumeScribe(h.graph, { action: "approve" }, { threadId }).then(ok => ({ ok }), (err: unknown) => ({ err }));
+  await Promise.race([reached.opened, running.then(() => { throw new Error("approval settled before the actual summary driver was held"); })]);
+  await eraseAndRelease(h);
+  seedConsent(h.consents, { _id: `scribe-test:consent-${STUDENT_ID}`, tenantId: "scribe-test" } as never);
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+  await recordApprovedSessionSummary(h.db, { sessionId: SESSION_ID, studentId: STUDENT_ID, summary: "INDEPENDENT-GRAPH-WINNER" });
+  const winner = JSON.stringify(coll.all());
+  const checkpoint = await h.graph.getState({ configurable: { thread_id: threadId } });
+  hold.open();
+  const result = await running;
+  assert.ok("err" in result || result.ok.kind === "fenced", "stale graph approval must refuse");
+  if ("err" in result) assert.ok(result.err instanceof SessionRowMissingError || result.err instanceof ProviderAuthorizationRefusedError);
+  assert.equal(h.facts.size(), 0, "no stale facts");
+  assert.equal(h.edges.size(), 0, "no stale edges");
+  assert.equal(claims(h).size(), 0, "no stale claim survives the purge");
+  assert.equal(JSON.stringify(coll.all()), winner, "winner row is byte-identical");
+  assert.deepEqual(await h.graph.getState({ configurable: { thread_id: threadId } }), checkpoint, "new thread checkpoint survives");
+});
+
+test("ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const threadId = "thread-inc-normal";
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+  const inc = sessions(h).all().find((r) => r.sessionId === SESSION_ID)?.incarnation;
+  assert.equal(typeof inc, "string", "the scribe's start stamped an incarnation on the row it created");
+  const done = await resumeScribe(h.graph, { action: "approve" }, { threadId });
+  assert.equal(done.kind === "done" && done.result.status, "written");
+  assert.equal(sessions(h).all().find((r) => r.sessionId === SESSION_ID)?.summary, DEFAULT_SUMMARY);
+  assert.equal(h.openFacts().length, 2);
+  // Idempotent replay and recovery on the same incarnation.
+  const again = await resumeScribe(h.graph, { action: "approve" }, { threadId });
+  assert.equal(again.kind, "already_resolved");
+  const recovered = await resumeScribe(h.graph, null, { threadId });
+  assert.equal(recovered.kind, "done");
+  // A second scribe run on the same session (new thread) keeps the row's incarnation.
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId: "thread-inc-second" })).kind, "awaiting_approval");
+  assert.equal(sessions(h).all().find((r) => r.sessionId === SESSION_ID)?.incarnation, inc);
+});
+
+test("ISS-120 A4 legacy: a session row written before the incarnation existed (no field) still flows start -> approve -> written (absent == absent)", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const threadId = "thread-inc-legacy";
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+  const unset = await sessions(h).updateOne({ sessionId: SESSION_ID }, { $unset: { incarnation: "" } });
+  assert.equal(unset.matchedCount, 1);
+  assert.equal(sessions(h).all().find((r) => r.sessionId === SESSION_ID)?.incarnation, undefined);
+  const done = await resumeScribe(h.graph, { action: "approve" }, { threadId });
+  assert.equal(done.kind === "done" && done.result.status, "written");
+  assert.equal(sessions(h).all().find((r) => r.sessionId === SESSION_ID)?.summary, DEFAULT_SUMMARY);
+});
+
+// ---------------------------------------------------------------------------
 // ISS-t-016-c0-1: the run lease's window (newLease, derived from the outer writerDeadlineMs) must
 // bound the INNER write's own deadline too — a caller-shortened writerDeadlineMs must shorten the
 // driver-level timeoutMS the write's own operations receive, not just the lease's window.
@@ -693,7 +859,7 @@ test("ISS-t-016-c0-1: recordApprovedSessionSummary's and applyApprovedDiff's own
 // ---------------------------------------------------------------------------
 
 test("ISS-t-013r-c0-3: startScribe persists every input turn verbatim, and every proposed fact's citation resolves to a span in the stored chat", async () => {
-  const h = makeHarness({ tenantId: "scribe-test" });
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
   const input = baseInput();
   const outcome = await startScribe(h.graph, input, { threadId: "thread-transcript-1" });
   assert.equal(outcome.kind, "awaiting_approval");
@@ -715,7 +881,7 @@ test("ISS-t-013r-c0-3: startScribe persists every input turn verbatim, and every
 });
 
 test("ISS-t-013r-c0-3: a second scribe run over the same session adds only NEW turns and never rewrites the first record; the export carries them all", async () => {
-  const h = makeHarness({ tenantId: "scribe-test" });
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
   await startScribe(h.graph, baseInput(), { threadId: "thread-transcript-2a" });
   const more = baseInput();
   more.turns = [
@@ -728,4 +894,34 @@ test("ISS-t-013r-c0-3: a second scribe run over the same session adds only NEW t
   assert.equal(stored[0]!.text, baseInput().turns[0]!.text, "the first recorded text stands");
   const bundle = await exportStudent(h.db, STUDENT_ID);
   assert.deepEqual(bundle.transcripts.map((t) => [t.turnId, t.text]), stored.map((t) => [t.turnId, t.text]));
+});
+
+
+test("ISS-120 A2: graph consent loss after summary success and a refused fact driver undoes its own summary without an active fence", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const threadId = "iss120-summary-compensation";
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+  const coll = sessions(h);
+  const original = coll.updateOne.bind(coll);
+  let revoked = false;
+  let refusedDriver = false;
+  const insert = h.facts.insertOne.bind(h.facts);
+  h.facts.insertOne = async () => { refusedDriver = true; throw new Error("controlled fact-driver refusal"); };
+  t.after(() => { h.facts.insertOne = insert; });
+  coll.updateOne = (async (...args: Parameters<typeof original>) => {
+    const result = await original(...args);
+    if (!revoked && (args[1] as { $set?: { summary?: unknown } }).$set?.summary === DEFAULT_SUMMARY) {
+      revoked = true;
+      await h.consents.deleteMany({ studentId: STUDENT_ID });
+    }
+    return result;
+  }) as typeof original;
+  t.after(() => { coll.updateOne = original; });
+  await assert.rejects(resumeScribe(h.graph, { action: "approve" }, { threadId }), ProviderAuthorizationRefusedError);
+  assert.equal(refusedDriver, true, "the controlled fact driver refused before any fact landed");
+  assert.equal(revoked, true, "authority loss occurred after the real summary write");
+  assert.equal(await isStudentFenced(h.db, STUDENT_ID), false);
+  assert.equal(coll.all()[0]?.summary, undefined, "owned summary compensated despite absent fence");
+  assert.equal(coll.all()[0]?.summaryApprovedAt, undefined);
+  assert.equal(h.facts.size() + h.edges.size(), 0);
 });

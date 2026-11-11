@@ -1,0 +1,24 @@
+[testlock] running slot 0 (free RAM 5.48 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=D-015 H4b|ISS-121 tests/scribe-erasure-fence.test.ts
+✔ D-015 H4b with the REAL scribe: a resume racing the erasure (released inside scribe_resolutions.countDocuments) -> `fenced`, zero residue anywhere, erasure verified (90.7365ms)
+✔ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (17.6683ms)
+✔ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (16.1973ms)
+✔ ISS-121 A3: a resumeScribe whose first getState is held across erase + release + regrant + a newer run on the same thread is refused BEFORE it claims or writes (36.0283ms)
+✔ ISS-121 A4: inspectScribe, a normal resume and an already-resolved thread are unchanged on one incarnation (no false positive) (17.7861ms)
+✔ ISS-121 A3 recover: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (30.8392ms)
+✔ ISS-121 A3 recover-under-lease: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (31.4393ms)
+✔ ISS-121 A3 duplicate-winner: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (31.1237ms)
+✔ ISS-121 A3 inspect-pending: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (40.2159ms)
+✔ ISS-121 A3 inspect-completed: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (31.2215ms)
+✔ ISS-121 A3 already-resolved: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (27.4271ms)
+✔ ISS-121 A3 start: unreadable row identity refuses rather than omitting expectation or becoming legacy (0.7702ms)
+✔ ISS-121 A3 resume: unreadable row identity refuses rather than omitting expectation or becoming legacy (9.5866ms)
+✔ ISS-121 A3 inspect: unreadable row identity refuses rather than omitting expectation or becoming legacy (9.5552ms)
+✔ ISS-121 A4: concurrent calls on one graph keep their own row identities through outer reads (19.4273ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2180.1089

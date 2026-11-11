@@ -1,0 +1,4 @@
+[testlock] running slot 0 (free RAM 0 GB): C:/Program Files/nodejs/node.exe qa/evidence/evaluation-offline-check-20261111/check-local.cjs types
+types-source {"exit":0,"seconds":3.44}
+types-evals {"exit":0,"seconds":4.214}
+types-scripts {"exit":0,"seconds":3.434}

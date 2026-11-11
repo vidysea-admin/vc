@@ -1,0 +1,14 @@
+cwd=D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy
+command=["C:/Program Files/Git/bin/bash.exe", "D:\\vc\\.worktrees\\vc-completion\\scripts\\vc-testlock.sh", "pnpm", "--filter", "@vc/db", "exec", "tsx", "--test", "--test-name-pattern=ISS-120 A1: a held STALE", "tests/facts.test.ts"]
+[testlock] running slot 1 (free RAM 4.95 GB): pnpm --filter @vc/db exec tsx --test --test-name-pattern=ISS-120 A1: a held STALE tests/facts.test.ts
+✔ ISS-120 A1: a held STALE recordApprovedSessionSummary after same-ID delete/recreate (atomic selector unit control) is rejected (SessionRowMissingError) and the winner's summary is byte-identical (4.8428ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 518.8811
+
+exit=0 wall_seconds=3.916

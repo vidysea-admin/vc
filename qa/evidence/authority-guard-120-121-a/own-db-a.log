@@ -1,0 +1,10 @@
+[testlock] running slot 0 (free RAM 5.34 GB): pnpm --filter @vc/db exec tsx --test --test-name-pattern=checker A independent tests/facts.test.ts
+✔ tests\facts.test.ts (490.2234ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 497.3059

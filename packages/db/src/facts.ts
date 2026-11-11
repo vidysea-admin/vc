@@ -695,6 +695,7 @@ export async function ensureScribeSessionRow(
     { _id: input.sessionId, studentId: input.studentId },
     {
       $setOnInsert: {
+        incarnation: randomUUID(),
         sessionId: input.sessionId,
         ...(input.endedAt ? { endedAt: input.endedAt } : {}),
       },
@@ -703,6 +704,26 @@ export async function ensureScribeSessionRow(
     { upsert: true, ...options },
   );
   return { created: res.upsertedCount === 1 };
+}
+
+/** Invocation capture/validation. Missing is distinct from an existing unstamped legacy row. */
+export async function readScribeSessionIncarnation(
+  db: Db,
+  input: { sessionId: string; studentId: string; threadId?: string } | { threadId: string },
+  options: { timeoutMS?: number } = {},
+): Promise<{ exists: false } | { exists: true; incarnation: string | null }> {
+  requireNonEmpty(input, "readScribeSessionIncarnation");
+  const row = await sessionsCollection(db).findOne(
+    "sessionId" in input
+      ? { _id: input.sessionId, studentId: input.studentId, ...(input.threadId ? { scribeThreadIds: input.threadId } : {}) }
+      : { scribeThreadIds: input.threadId },
+    options,
+  );
+  if (!row) return { exists: false };
+  if (row.incarnation !== undefined && (typeof row.incarnation !== "string" || !row.incarnation.trim())) {
+    throw new Error("readScribeSessionIncarnation: invalid row identity");
+  }
+  return { exists: true, incarnation: row.incarnation ?? null };
 }
 
 /** ISS-t-007-rev-7: the approved summary's session row does not exist (never written, or erased). */
@@ -770,7 +791,7 @@ export interface RecordApprovedSessionSummaryResult {
  */
 export async function recordApprovedSessionSummary(
   db: Db,
-  input: { sessionId: string; studentId: string; summary: string; summaryWithheldReason?: string },
+  input: { sessionId: string; studentId: string; summary: string; summaryWithheldReason?: string; incarnation?: string | null },
   options: RecordApprovedSessionSummaryOptions = {},
 ): Promise<RecordApprovedSessionSummaryResult> {
   requireNonEmpty({ sessionId: input.sessionId, studentId: input.studentId }, "recordApprovedSessionSummary");
@@ -796,10 +817,11 @@ export async function recordApprovedSessionSummary(
   // separate "did we write" flag is needed, matching applyApprovedDiff's own undo-by-id, which is
   // equally harmless against an insert that never happened.
   const approvedAt = new Date().toISOString();
-  const undo = () => undoApprovedSessionSummary(db, { sessionId: input.sessionId, studentId: input.studentId, summaryApprovedAt: approvedAt });
+  const undo = () => undoApprovedSessionSummary(db, { sessionId: input.sessionId, studentId: input.studentId, summaryApprovedAt: approvedAt, incarnation: input.incarnation });
 
   const work = sessionsCollection(db).updateOne(
-    { _id: input.sessionId, studentId: input.studentId },
+    { _id: input.sessionId, studentId: input.studentId,
+      ...(input.incarnation === undefined ? {} : { incarnation: input.incarnation === null ? { $exists: false } : input.incarnation }) },
     {
       $set: {
         summary: input.summary,
@@ -843,6 +865,7 @@ export async function recordApprovedSessionSummary(
 }
 
 export interface UndoApprovedSessionSummaryInput {
+  incarnation?: string | null;
   sessionId: string;
   studentId: string;
   /**
@@ -867,7 +890,8 @@ export interface UndoApprovedSessionSummaryInput {
  */
 export async function undoApprovedSessionSummary(db: Db, input: UndoApprovedSessionSummaryInput): Promise<void> {
   await sessionsCollection(db).updateOne(
-    { _id: input.sessionId, studentId: input.studentId, summaryApprovedAt: input.summaryApprovedAt },
+    { _id: input.sessionId, studentId: input.studentId, summaryApprovedAt: input.summaryApprovedAt,
+      ...(input.incarnation === undefined ? {} : { incarnation: input.incarnation === null ? { $exists: false } : input.incarnation }) },
     { $unset: { summary: "", summaryApprovedAt: "", summaryWithheldReason: "" } },
   );
 }

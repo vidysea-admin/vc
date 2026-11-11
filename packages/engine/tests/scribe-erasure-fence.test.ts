@@ -20,9 +20,10 @@ import {
   releaseExpiredErasureFences,
   requestErasure,
 } from "@vc/db";
-import { recordSessionTranscript } from "@vc/db";
+import { ensureScribeSessionRow, recordSessionTranscript } from "@vc/db";
+import { ProviderAuthorizationRefusedError } from "@vc/providers";
 import { confirmTwiceAndApprove } from "@vc/db/testing";
-import { resumeScribe, startScribe } from "../src/scribe/index.js";
+import { inspectScribe, resumeScribe, startScribe } from "../src/scribe/index.js";
 import { baseInput, makeHarness, seedConsent, SESSION_ID, STUDENT_ID, type Harness } from "./scribe-fixtures.js";
 
 type AnyDoc = { _id: string } & Record<string, unknown>;
@@ -300,3 +301,241 @@ test("ISS-t-013r-c0-3: a fence that appears DURING startScribe removes the trans
   const left = h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.session_transcripts).all().map((d) => d._id);
   assert.deepEqual(left, [`scribe-test:${SESSION_ID}:t1`], "t2/t3 (created by the fenced call) are gone; the earlier t1 is not this call's to delete");
 });
+
+// ---------------------------------------------------------------------------
+// ISS-121 (authority-guard-120-121): an outcome read from a STALE snapshot must not be returned
+// after an erasure + regrant. The run's authority (consent and the profile snapshot) is re-read at
+// the end and survives a purge + regrant unchanged, so only the session row's incarnation, captured
+// when the invocation started, can tell the new life from the old.
+// D-016 bounds the real-clock window of this race (the 90 s fence hold); these tests use a
+// SIMULATED now (the final getState is gated, the fence hold is released with
+// releaseExpiredErasureFences(createdAt + hold)) and wait on no real clock. Defense in depth.
+// ---------------------------------------------------------------------------
+
+async function eraseAndRelease(h: Harness): Promise<void> {
+  const oldThreads = h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.sessions).all()
+    .filter(row => row.studentId === STUDENT_ID).flatMap(row => row.scribeThreadIds as string[] ?? []);
+  const { requestId } = await requestErasure(h.db, { studentId: STUDENT_ID, requestedBy: "requester", reason: "student_request" });
+  await confirmTwiceAndApprove(h.db, { requestId, confirmedBy: "confirmer" });
+  const outcome = await executeErasure(h.db, requestId, { fenceGraceMs: 0 });
+  assert.equal(outcome.status, "completed");
+  assert.equal(outcome.receipt.verified, true, "actual purge verified its receipt");
+  assert.equal(outcome.receipt.totalRemaining, 0);
+  for (const threadId of oldThreads) {
+    assert.equal(await h.checkpointer.getTuple({ configurable: { thread_id: threadId } }), undefined, "old persisted checkpoint is absent before regrant");
+  }
+  for (const name of [COLLECTION_NAMES.sessions, COLLECTION_NAMES.facts, COLLECTION_NAMES.edges,
+    COLLECTION_NAMES.consents, COLLECTION_NAMES.session_transcripts, COLLECTION_NAMES.scribe_resolutions]) {
+    assert.equal(h.fakeDb.collection<AnyDoc>(name).all().filter(row => row.studentId === STUDENT_ID).length, 0, `${name}: no old student residue before regrant`);
+  }
+  const fenceDoc = h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.erasure_fences).all()[0];
+  assert.ok(fenceDoc, "the erasure left a fence to release");
+  const released = await releaseExpiredErasureFences(h.db, new Date(Date.parse(fenceDoc.createdAt as string) + MINIMUM_FENCE_HOLD_MS + 1), 0);
+  assert.ok(released >= 1, "the simulated clock released the fence");
+  assert.equal(await isStudentFenced(h.db, STUDENT_ID), false, "unfenced again: only the incarnation can tell the lives apart");
+}
+
+function regrant(h: Harness): void {
+  seedConsent(h.consents, { _id: `scribe-test:consent-${STUDENT_ID}`, tenantId: "scribe-test" } as never);
+}
+
+type Settled = { ok: { kind: string; request?: unknown } } | { err: unknown };
+
+function assertNotAwaiting(settled: Settled): void {
+  if ("ok" in settled) {
+    assert.equal(settled.ok.kind, "fenced", `a stale outcome must be fenced or refused, got ${JSON.stringify(settled.ok).slice(0, 200)}`);
+    assert.deepEqual(settled.ok, { kind: "fenced" }, "no private summary, facts, decision or request is returned");
+    return;
+  }
+  assert.ok(settled.err instanceof ProviderAuthorizationRefusedError, `refused, got ${String(settled.err)}`);
+}
+
+/** Holds the FIRST getState of `h.graph` after it has read its snapshot (the "final getState" of the invocation). */
+function holdFirstGetState(h: Harness, heldRead = 1) {
+  const realGetState = h.graph.getState.bind(h.graph);
+  const reached = gate();
+  const hold = gate();
+  let reads = 0;
+  (h.graph as unknown as { getState: typeof h.graph.getState }).getState = (async (...args: Parameters<typeof realGetState>) => {
+    const snapshot = await realGetState(...args);
+    if (++reads === heldRead) {
+      reached.open();
+      await hold.opened;
+    }
+    return snapshot;
+  }) as typeof h.graph.getState;
+  return { reached: reached.opened, release: hold.open, restore: () => ((h.graph as unknown as { getState: typeof h.graph.getState }).getState = realGetState as typeof h.graph.getState) };
+}
+
+test("ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const held = holdFirstGetState(h);
+  t.after(() => { held.release(); held.restore(); });
+  const running = startScribe(h.graph, baseInput(), { threadId: "thread-iss121-a" });
+  const settled: Promise<Settled> = running.then((ok) => ({ ok }), (err: unknown) => ({ err }));
+  await held.reached;
+  await eraseAndRelease(h);
+  regrant(h);
+  held.release();
+  assertNotAwaiting(await settled);
+  assert.equal(h.facts.size() + h.edges.size(), 0, "nothing was written for the stale run");
+});
+
+test("ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const held = holdFirstGetState(h);
+  t.after(() => { held.release(); held.restore(); });
+  const threadId = "thread-iss121-b";
+  const running = startScribe(h.graph, baseInput(), { threadId });
+  const settled: Promise<Settled> = running.then((ok) => ({ ok }), (err: unknown) => ({ err }));
+  await held.reached;
+  const sessionRows = () => h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.sessions).all().filter((r) => r.sessionId === SESSION_ID);
+  const oldIncarnation = sessionRows()[0]?.incarnation;
+  await eraseAndRelease(h);
+  regrant(h);
+  // scribeThreadId(sessionId) is deterministic, so the recreated row carries the SAME thread id.
+  await ensureScribeSessionRow(h.db, { sessionId: SESSION_ID, studentId: STUDENT_ID, threadId });
+  assert.equal(sessionRows().length, 1, "the row exists again");
+  assert.equal(typeof oldIncarnation, "string");
+  assert.equal(typeof sessionRows()[0]?.incarnation, "string");
+  assert.notEqual(sessionRows()[0]?.incarnation, oldIncarnation, "a different incarnation");
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+  const winner = JSON.stringify(sessionRows());
+  const checkpoint = await h.graph.getState({ configurable: { thread_id: threadId } });
+  held.release();
+  assertNotAwaiting(await settled);
+  assert.equal(JSON.stringify(sessionRows()), winner, "new row survives stale publication refusal");
+  assert.deepEqual(await h.graph.getState({ configurable: { thread_id: threadId } }), checkpoint, "new checkpoint survives");
+  assert.equal(h.facts.size() + h.edges.size(), 0);
+});
+
+test("ISS-121 A3: a resumeScribe whose first getState is held across erase + release + regrant + a newer run on the same thread is refused BEFORE it claims or writes", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const threadId = "thread-iss121-c";
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+  const held = holdFirstGetState(h);
+  t.after(() => { held.release(); held.restore(); });
+  const running = resumeScribe(h.graph, { action: "approve" }, { threadId });
+  const settled: Promise<Settled> = running.then((ok) => ({ ok }), (err: unknown) => ({ err }));
+  await held.reached;
+  await eraseAndRelease(h);
+  regrant(h);
+  // A newer run recreates the same session on the same thread and is itself awaiting approval.
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+  const winnerRow = JSON.stringify(h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.sessions).all());
+  const winnerState = await h.graph.getState({ configurable: { thread_id: threadId } });
+  held.release();
+  const outcome = await settled;
+  assertNotAwaiting(outcome);
+  assert.equal(JSON.stringify(h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.sessions).all()), winnerRow);
+  assert.deepEqual(await h.graph.getState({ configurable: { thread_id: threadId } }), winnerState);
+  assert.equal(h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.scribe_resolutions).size(), 0, "the stale resume claimed nothing");
+  assert.equal(h.facts.size() + h.edges.size(), 0, "the stale resume wrote nothing");
+});
+
+test("ISS-121 A4: inspectScribe, a normal resume and an already-resolved thread are unchanged on one incarnation (no false positive)", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const threadId = "thread-iss121-d";
+  const started = await startScribe(h.graph, baseInput(), { threadId });
+  assert.equal(started.kind, "awaiting_approval");
+  assert.equal((await inspectScribe(h.graph, threadId)).kind, "awaiting_approval");
+  const done = await resumeScribe(h.graph, { action: "approve" }, { threadId });
+  assert.equal(done.kind, "done");
+  assert.equal((await inspectScribe(h.graph, threadId)).kind, "done");
+  assert.equal((await resumeScribe(h.graph, { action: "approve" }, { threadId })).kind, "already_resolved");
+});
+
+// Every operation captures before the first checkpoint read, including completed replay.
+for (const operation of ["recover", "recover-under-lease", "duplicate-winner", "inspect-pending", "inspect-completed", "already-resolved"] as const) {
+  test(`ISS-121 A3 ${operation}: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint`, { timeout: 10000 }, async (t) => {
+    const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+    const threadId = `iss121-${operation}`;
+    assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+    if (operation === "already-resolved" || operation === "inspect-completed") {
+      assert.equal((await resumeScribe(h.graph, { action: "approve" }, { threadId })).kind, "done");
+    }
+    if (operation === "recover-under-lease" || operation === "duplicate-winner") {
+      const invoke = h.graph.invoke.bind(h.graph);
+      h.graph.invoke = (async () => { throw new Error("ISS121 crash after claim"); }) as typeof invoke;
+      t.after(() => { h.graph.invoke = invoke; });
+      await assert.rejects(resumeScribe(h.graph, { action: "approve" }, { threadId }), /ISS121 crash after claim/);
+      h.graph.invoke = invoke;
+      assert.equal(h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.scribe_resolutions).size(), 1);
+    }
+    const held = holdFirstGetState(h, operation === "recover-under-lease" || operation === "duplicate-winner" ? 2 : 1);
+    t.after(() => { held.release(); held.restore(); });
+    const call = operation.startsWith("inspect") ? inspectScribe(h.graph, threadId)
+      : resumeScribe(h.graph, operation.startsWith("recover") ? null : { action: "approve" }, { threadId });
+    const settled: Promise<Settled> = call.then(ok => ({ ok }), (err: unknown) => ({ err }));
+    await Promise.race([held.reached, settled.then(() => { throw new Error("settled before held checkpoint read"); })]);
+    await eraseAndRelease(h);
+    regrant(h);
+    assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+    const winner = JSON.stringify(h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.sessions).all());
+    const checkpoint = await h.graph.getState({ configurable: { thread_id: threadId } });
+    held.release();
+    assertNotAwaiting(await settled);
+    assert.equal(JSON.stringify(h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.sessions).all()), winner);
+    assert.deepEqual(await h.graph.getState({ configurable: { thread_id: threadId } }), checkpoint);
+    assert.equal(h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.scribe_resolutions).size(), 0);
+    assert.equal(h.facts.size() + h.edges.size(), 0, "no stale claim/fact/edge writes");
+  });
+}
+
+for (const operation of ["start", "resume", "inspect"] as const) {
+  test(`ISS-121 A3 ${operation}: unreadable row identity refuses rather than omitting expectation or becoming legacy`, { timeout: 10000 }, async (t) => {
+    const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+    const threadId = `iss121-unreadable-${operation}`;
+    if (operation !== "start") await startScribe(h.graph, baseInput(), { threadId });
+    const coll = h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.sessions);
+    const original = coll.findOne.bind(coll);
+    let reads = 0;
+    coll.findOne = async () => { reads++; throw new Error("identity lookup unavailable"); };
+    t.after(() => { coll.findOne = original; });
+    const call = operation === "start" ? startScribe(h.graph, baseInput(), { threadId })
+      : operation === "inspect" ? inspectScribe(h.graph, threadId)
+      : resumeScribe(h.graph, { action: "approve" }, { threadId });
+    await assert.rejects(call, ProviderAuthorizationRefusedError);
+    assert.ok(reads > 0, "unreadable lookup was reached");
+    assert.equal(h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.scribe_resolutions).size(), 0);
+    assert.equal(h.facts.size() + h.edges.size(), 0);
+  });
+}
+
+test("ISS-121 A4: concurrent calls on one graph keep their own row identities through outer reads", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const held = holdFirstGetState(h);
+  t.after(() => { held.release(); held.restore(); });
+  const first = startScribe(h.graph, baseInput(), { threadId: "concurrent-original" });
+  const settled = first.then(ok => ({ ok }), (err: unknown) => ({ err }));
+  await held.reached;
+  const other = await startScribe(h.graph, { ...baseInput(), sessionId: "concurrent-other-session" }, { threadId: "concurrent-other" });
+  assert.equal(other.kind, "awaiting_approval");
+  held.release();
+  const result = await settled;
+  assert.ok("ok" in result);
+  assert.equal(result.ok.kind, "awaiting_approval");
+});
+
+
+for (const field of ["studentId", "sessionId", "thread_id"] as const) {
+  for (const operation of ["resume", "inspect"] as const) {
+    test(`ISS-121 A3 ${operation}: a returned checkpoint with the wrong ${field} cannot borrow captured row authority`, { timeout: 10000 }, async (t) => {
+      const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+      const threadId = `binding-${field}-${operation}`;
+      assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+      const real = h.graph.getState.bind(h.graph);
+      h.graph.getState = (async (...args: Parameters<typeof real>) => {
+        const state = await real(...args);
+        return field === "thread_id"
+          ? { ...state, config: { ...state.config, configurable: { ...state.config.configurable, thread_id: "different-thread" } } }
+          : { ...state, values: { ...state.values, [field]: "different-subject" } };
+      }) as typeof real;
+      t.after(() => { h.graph.getState = real; });
+      const call = operation === "inspect" ? inspectScribe(h.graph, threadId) : resumeScribe(h.graph, { action: "approve" }, { threadId });
+      await assert.rejects(call, ProviderAuthorizationRefusedError);
+      assert.equal(h.fakeDb.collection<AnyDoc>(COLLECTION_NAMES.scribe_resolutions).size(), 0);
+      assert.equal(h.facts.size() + h.edges.size(), 0);
+    });
+  }
+}

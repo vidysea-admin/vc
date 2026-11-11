@@ -1,0 +1,5 @@
+[testlock] running slot 0 (free RAM 5.68 GB): pnpm --filter @vc/engine typecheck
+
+> @vc/engine@0.1.0 typecheck D:\vc\.worktrees\vc-completion\packages\engine
+> tsc --noEmit && tsc --noEmit -p evals/tsconfig.json && tsc --noEmit -p scripts/tsconfig.json
+

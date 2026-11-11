@@ -1,0 +1,789 @@
+[testlock] running slot 0 (free RAM 5.18 GB): pnpm --filter @vc/engine exec tsx --test tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts
+✔ D-015: startScribe for a FENCED student is refused with outcome `fenced` before any node runs (no provider call, no checkpoint, no write) (9.5229ms)
+✔ D-015: a fence that appears DURING startScribe -> the run's checkpoints are removed and the outcome is `fenced` (26.0906ms)
+✖ D-015: resumeScribe for a FENCED student is refused BEFORE claiming (no claim insert attempted, the thread left as it was) (44.2732ms)
+✖ D-015 H4b with the REAL scribe: a resume racing the erasure (released inside scribe_resolutions.countDocuments) -> `fenced`, zero residue anywhere, erasure verified (9.221ms)
+✖ D-015: ANOTHER student's scribe runs normally while this student is fenced (8.7217ms)
+✖ D-016 (ISS-t-011-c2-rev-5, kept by design): resumeScribe on an ALREADY-RESOLVED thread returns `fenced`, not `already_resolved`, while a fence is up (no student state is disclosed during an erasure) (8.4907ms)
+✔ D-016 deadline: a startScribe whose run exceeds the writer deadline is ABORTED; its post-check still runs and, fenced meanwhile, removes the thread -> `fenced` (122.6228ms)
+✔ T047 D016 initial consent expiry: unreadable final fence is bounded and never starts personal work (125.0837ms)
+✔ T047 D016 initial consent expiry: held final fence is bounded and never starts personal work (10133.363ms)
+✔ D-016 deadline: an UNFENCED run that exceeds the deadline throws FencedWriterDeadlineError and is aborted (no later node runs); a deadline above FENCED_WRITER_DEADLINE_MS is refused (64.4857ms)
+✔ ISS-t-013r-c0-3: a fence that appears DURING startScribe removes the transcript turns THIS call created, and keeps turns an earlier run recorded (5.5325ms)
+✖ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (10004.9546ms)
+✖ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (10005.2875ms)
+✖ ISS-121 A3: a resumeScribe whose first getState is held across erase + release + regrant + a newer run on the same thread is refused BEFORE it claims or writes (13.6116ms)
+✖ ISS-121 A4: inspectScribe, a normal resume and an already-resolved thread are unchanged on one incarnation (no false positive) (46.6339ms)
+✖ ISS-121 A3 recover: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (17.3256ms)
+✔ ISS-121 A3 recover-under-lease: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (73.3881ms)
+✔ ISS-121 A3 duplicate-winner: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (56.9273ms)
+✔ ISS-121 A3 inspect-pending: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (35.1587ms)
+✔ ISS-121 A3 inspect-completed: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (58.7169ms)
+✔ ISS-121 A3 already-resolved: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (62.1755ms)
+✔ ISS-121 A3 start: unreadable row identity refuses rather than omitting expectation or becoming legacy (1.7685ms)
+✔ ISS-121 A3 resume: unreadable row identity refuses rather than omitting expectation or becoming legacy (29.8673ms)
+✔ ISS-121 A3 inspect: unreadable row identity refuses rather than omitting expectation or becoming legacy (33.9078ms)
+✔ ISS-121 A4: concurrent calls on one graph keep their own row identities through outer reads (53.6304ms)
+✔ ISS-121 A3 resume: a returned checkpoint with the wrong studentId cannot borrow captured row authority (31.0448ms)
+✔ ISS-121 A3 inspect: a returned checkpoint with the wrong studentId cannot borrow captured row authority (31.0087ms)
+✔ ISS-121 A3 resume: a returned checkpoint with the wrong sessionId cannot borrow captured row authority (31.1475ms)
+✔ ISS-121 A3 inspect: a returned checkpoint with the wrong sessionId cannot borrow captured row authority (26.3845ms)
+✔ ISS-121 A3 resume: a returned checkpoint with the wrong thread_id cannot borrow captured row authority (25.6276ms)
+✔ ISS-121 A3 inspect: a returned checkpoint with the wrong thread_id cannot borrow captured row authority (30.04ms)
+✖ ISS-t-011-rev-5 [memory]: the session row (with its thread id) exists BEFORE the first checkpoint is written (68.259ms)
+✖ ISS-t-011-rev-5 [mongo]: the session row (with its thread id) exists BEFORE the first checkpoint is written (11.4728ms)
+✔ ISS-t-011-rev-5 [mongo, consent refused]: a run that ends WITHOUT an interrupt is exported and erased to zero residue (checkpoints included) (6.3136ms)
+✔ ISS-t-011-rev-5 [mongo, crisis escalated]: a run that ends WITHOUT an interrupt is exported and erased to zero residue (checkpoints included) (12.5322ms)
+✖ ISS-t-011-rev-5: a second run of the same session on a NEW thread adds that thread to the row (both erased) (9.3441ms)
+✔ ISS-t-011-rev-5 hostile: a sessionId already owned by ANOTHER student is refused before any checkpoint (no hijack of the row) (1.4319ms)
+✖ ISS-t-007-rev-7 [memory]: approve stores the approved summary on the session row; export carries it; erasure removes it (7.6271ms)
+✖ ISS-t-007-rev-7 [mongo]: approve stores the approved summary on the session row; export carries it; erasure removes it (7.2714ms)
+✖ ISS-t-007-rev-7: reject stores NO summary (B3: only an approved summary is durable) (7.5189ms)
+✖ ISS-t-007-rev-7: a withheld (script-like) summary is stored as withheld, never as text (7.6916ms)
+✖ ISS-t-007-rev-9: a paused thread whose state has studentId=undefined -> resume throws and writes NO claim (6.7017ms)
+✖ ISS-t-007-rev-9: a paused thread whose state has studentId="" -> resume throws and writes NO claim (7.3508ms)
+✖ ISS-t-007-rev-9: a paused thread whose state has studentId="  " -> resume throws and writes NO claim (6.1385ms)
+✖ ISS-t-007-rev-10 [memory]: two CONCURRENT recoveries after a crash-after-claim -> exactly one graph.invoke; the other is in_progress (5.9929ms)
+✖ ISS-t-007-rev-10 [memory]: two CONCURRENT recoveries of a crashed write (decision recorded) -> exactly one graph.invoke (5.5944ms)
+✖ ISS-t-007-rev-10 [mongo]: two CONCURRENT recoveries after a crash-after-claim -> exactly one graph.invoke; the other is in_progress (6.4741ms)
+✖ ISS-t-007-rev-10 [mongo]: two CONCURRENT recoveries of a crashed write (decision recorded) -> exactly one graph.invoke (6.0312ms)
+✖ ISS-t-007-rev-10: a recovery while the WINNER's resume is still in flight -> in_progress, no second invoke (9.4915ms)
+✖ ISS-t-007-rev-10: an EXPIRED lease (a crashed holder) does not block recovery (6.4529ms)
+✖ ISS-t-007-rev-10: a LIVE lease held by another process blocks recovery (in_progress, no invoke, lease untouched) (6.2555ms)
+✔ ISS-t-011-rev-5 + D-015: a fence that appears DURING startScribe removes the session row THIS call created (zero residue, checkpoints included) (4.1083ms)
+✖ ISS-t-011-rev-5 + D-015: a fenced start does NOT delete a session row that already existed (the erasure purges it) (6.3962ms)
+✖ ISS-t-016-c0-2: a student with TWO DISTINCT sessions (each its own thread) is exported and erased to zero residue for BOTH (17.9588ms)
+✖ ISS-t-016-rev-1: a fence that appears BETWEEN the summary write and applyApprovedDiff removes the summary too, IMMEDIATELY (not just facts/checkpoints, and not only once executeErasure runs) (5.54ms)
+✖ ISS-t-017-rev-1: a fence that appears DURING applyApprovedDiff (after recordApprovedSessionSummary's own post-check already ran clean) also removes the summary, IMMEDIATELY (not just facts/edges, and not only once executeErasure runs) (4.9483ms)
+✔ ISS-t-017-c1-2: an erasure confirmed strictly AFTER applyApprovedDiff's own post-check ran clean, surfacing as FencedWriterDeadlineError, still removes the summary IMMEDIATELY (66.8111ms)
+✔ ISS-t-017-c1-2: an UNFENCED FencedWriterDeadlineError (a plain slow write) keeps the summary — legitimate, idempotent under D-012 (61.5673ms)
+✔ ISS-120 A2: a held STALE writeApproved after erase + purge + release + regrant + same-ID recreate writes NO stale facts or edges, rejects, and leaves the winner's summary untouched (simulated now, D-016 bounds the real window) (2.9984ms)
+✖ ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage (6.6712ms)
+✖ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (5.6058ms)
+✖ ISS-120 A4 legacy: a session row written before the incarnation existed (no field) still flows start -> approve -> written (absent == absent) (5.9666ms)
+✖ ISS-t-016-c0-1: recordApprovedSessionSummary's and applyApprovedDiff's own writes are bound to the SAME (short) outer writerDeadlineMs, not the package's full 60s default (5.5541ms)
+✖ ISS-t-013r-c0-3: startScribe persists every input turn verbatim, and every proposed fact's citation resolves to a span in the stored chat (6.3842ms)
+✖ ISS-t-013r-c0-3: a second scribe run over the same session adds only NEW turns and never rewrites the first record; the export carries them all (6.4823ms)
+✖ ISS-120 A2: graph consent loss after summary success and a refused fact driver undoes its own summary without an active fence (7.3348ms)
+ℹ tests 66
+ℹ suites 0
+ℹ pass 29
+ℹ fail 35
+ℹ cancelled 2
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 33308.2982
+
+✖ failing tests:
+
+test at tests\scribe-erasure-fence.test.ts:90:1
+✖ D-015: resumeScribe for a FENCED student is refused BEFORE claiming (no claim insert attempted, the thread left as it was) (44.2732ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'b78233aa-df64-51da-8d48-9b1219430b5b'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:109:1
+✖ D-015 H4b with the REAL scribe: a resume racing the erasure (released inside scribe_resolutions.countDocuments) -> `fenced`, zero residue anywhere, erasure verified (9.221ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'f3475efd-d11f-5766-ae33-54469aab09d8'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:166:1
+✖ D-015: ANOTHER student's scribe runs normally while this student is fenced (8.7217ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '97f3de45-8ebe-5b34-ba62-0db2c47a93fe'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:185:1
+✖ D-016 (ISS-t-011-c2-rev-5, kept by design): resumeScribe on an ALREADY-RESOLVED thread returns `fenced`, not `already_resolved`, while a fence is up (no student state is disclosed during an erasure) (8.4907ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '47e30ebc-dab7-57d3-baa8-105f70d5c10f'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:370:1
+✖ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (10004.9546ms)
+  'test timed out after 10000ms'
+
+test at tests\scribe-erasure-fence.test.ts:384:1
+✖ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (10005.2875ms)
+  'test timed out after 10000ms'
+
+test at tests\scribe-erasure-fence.test.ts:412:1
+✖ ISS-121 A3: a resumeScribe whose first getState is held across erase + release + regrant + a newer run on the same thread is refused BEFORE it claims or writes (13.6116ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '2c33df5e-09aa-57fa-8b50-a8541740aef1'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:436:1
+✖ ISS-121 A4: inspectScribe, a normal resume and an already-resolved thread are unchanged on one incarnation (no false positive) (46.6339ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills\fact-extraction'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:74:22)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills\\fact-extraction',
+    pregelTaskId: 'd9a9a156-a54a-5064-8782-dedd8418fb99'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:450:3
+✖ ISS-121 A3 recover: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (17.3256ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills\fact-extraction'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:74:22)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills\\fact-extraction',
+    pregelTaskId: 'fb7dcb74-3e9d-592a-a377-971cee9f1537'
+  }
+
+test at tests\scribe-persistence.test.ts:106:3
+✖ ISS-t-011-rev-5 [memory]: the session row (with its thread id) exists BEFORE the first checkpoint is written (68.259ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'f0f02664-a00e-53ef-b89c-9ce3839f731c'
+  }
+
+test at tests\scribe-persistence.test.ts:106:3
+✖ ISS-t-011-rev-5 [mongo]: the session row (with its thread id) exists BEFORE the first checkpoint is written (11.4728ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'f82cbece-6d3d-5805-9d9a-24fad86753ca'
+  }
+
+test at tests\scribe-persistence.test.ts:166:1
+✖ ISS-t-011-rev-5: a second run of the same session on a NEW thread adds that thread to the row (both erased) (9.3441ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '9e41abba-80cc-56ab-b6b7-01aa8f3f8c98'
+  }
+
+test at tests\scribe-persistence.test.ts:192:3
+✖ ISS-t-007-rev-7 [memory]: approve stores the approved summary on the session row; export carries it; erasure removes it (7.6271ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '9043169d-ad04-5aca-b378-1ea50eca6b52'
+  }
+
+test at tests\scribe-persistence.test.ts:192:3
+✖ ISS-t-007-rev-7 [mongo]: approve stores the approved summary on the session row; export carries it; erasure removes it (7.2714ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '84efce24-b5ca-5998-8e75-69c0ed007d66'
+  }
+
+test at tests\scribe-persistence.test.ts:209:1
+✖ ISS-t-007-rev-7: reject stores NO summary (B3: only an approved summary is durable) (7.5189ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '355ccc09-ebba-5696-b3de-40f7509c3411'
+  }
+
+test at tests\scribe-persistence.test.ts:219:1
+✖ ISS-t-007-rev-7: a withheld (script-like) summary is stored as withheld, never as text (7.6916ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '2b39c47e-9708-5eee-9f07-f1185917955b'
+  }
+
+test at tests\scribe-persistence.test.ts:241:3
+✖ ISS-t-007-rev-9: a paused thread whose state has studentId=undefined -> resume throws and writes NO claim (6.7017ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '279c653e-aea8-5eac-8059-06b6dec4de2d'
+  }
+
+test at tests\scribe-persistence.test.ts:241:3
+✖ ISS-t-007-rev-9: a paused thread whose state has studentId="" -> resume throws and writes NO claim (7.3508ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'a98e2a37-1587-5824-8d9b-fc1d2bd61734'
+  }
+
+test at tests\scribe-persistence.test.ts:241:3
+✖ ISS-t-007-rev-9: a paused thread whose state has studentId="  " -> resume throws and writes NO claim (6.1385ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'a942bd7d-7ba9-59a9-b8bf-85c6285697f7'
+  }
+
+test at tests\scribe-persistence.test.ts:278:3
+✖ ISS-t-007-rev-10 [memory]: two CONCURRENT recoveries after a crash-after-claim -> exactly one graph.invoke; the other is in_progress (5.9929ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '46154593-fde0-5ff5-954f-a8370b6d566b'
+  }
+
+test at tests\scribe-persistence.test.ts:294:3
+✖ ISS-t-007-rev-10 [memory]: two CONCURRENT recoveries of a crashed write (decision recorded) -> exactly one graph.invoke (5.5944ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '08d98fcb-f94b-5884-bfcd-516715d35050'
+  }
+
+test at tests\scribe-persistence.test.ts:278:3
+✖ ISS-t-007-rev-10 [mongo]: two CONCURRENT recoveries after a crash-after-claim -> exactly one graph.invoke; the other is in_progress (6.4741ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '86444d64-78da-5e57-901a-237ec0b4b907'
+  }
+
+test at tests\scribe-persistence.test.ts:294:3
+✖ ISS-t-007-rev-10 [mongo]: two CONCURRENT recoveries of a crashed write (decision recorded) -> exactly one graph.invoke (6.0312ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'f779e970-733c-59b5-af8d-9b6351a10bc7'
+  }
+
+test at tests\scribe-persistence.test.ts:313:1
+✖ ISS-t-007-rev-10: a recovery while the WINNER's resume is still in flight -> in_progress, no second invoke (9.4915ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'ecc0bb09-e853-5058-9ccf-eacd2a5ee2a5'
+  }
+
+test at tests\scribe-persistence.test.ts:337:1
+✖ ISS-t-007-rev-10: an EXPIRED lease (a crashed holder) does not block recovery (6.4529ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '558aef6d-6168-5c2d-b819-92f98862b09b'
+  }
+
+test at tests\scribe-persistence.test.ts:347:1
+✖ ISS-t-007-rev-10: a LIVE lease held by another process blocks recovery (in_progress, no invoke, lease untouched) (6.2555ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '0fce809d-4848-57ff-8022-b09bddc7a2e9'
+  }
+
+test at tests\scribe-persistence.test.ts:378:1
+✖ ISS-t-011-rev-5 + D-015: a fenced start does NOT delete a session row that already existed (the erasure purges it) (6.3962ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '32b2d3ff-3d96-59d1-b654-b86e0dbc3f44'
+  }
+
+test at tests\scribe-persistence.test.ts:403:1
+✖ ISS-t-016-c0-2: a student with TWO DISTINCT sessions (each its own thread) is exported and erased to zero residue for BOTH (17.9588ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'bc5a2f85-aac6-5489-a99f-7263a890f0f0'
+  }
+
+test at tests\scribe-persistence.test.ts:435:1
+✖ ISS-t-016-rev-1: a fence that appears BETWEEN the summary write and applyApprovedDiff removes the summary too, IMMEDIATELY (not just facts/checkpoints, and not only once executeErasure runs) (5.54ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '1bd9664b-d92f-51b0-b0a5-336e13cc0fa6'
+  }
+
+test at tests\scribe-persistence.test.ts:476:1
+✖ ISS-t-017-rev-1: a fence that appears DURING applyApprovedDiff (after recordApprovedSessionSummary's own post-check already ran clean) also removes the summary, IMMEDIATELY (not just facts/edges, and not only once executeErasure runs) (4.9483ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '8e75fc62-2137-58d4-b15c-3f0fb8e396a4'
+  }
+
+test at tests\scribe-persistence.test.ts:738:1
+✖ ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage (6.6712ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '58c22395-f289-543b-9953-19991922210b'
+  }
+
+test at tests\scribe-persistence.test.ts:775:1
+✖ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (5.6058ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '07bfbea9-ca34-5132-8dee-579cd25a58df'
+  }
+
+test at tests\scribe-persistence.test.ts:795:1
+✖ ISS-120 A4 legacy: a session row written before the incarnation existed (no field) still flows start -> approve -> written (absent == absent) (5.9666ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'c1d498c7-2dee-54e6-bf0a-97345b14b179'
+  }
+
+test at tests\scribe-persistence.test.ts:813:1
+✖ ISS-t-016-c0-1: recordApprovedSessionSummary's and applyApprovedDiff's own writes are bound to the SAME (short) outer writerDeadlineMs, not the package's full 60s default (5.5541ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'a77411a3-2b1b-5e26-b484-e4da68bb865c'
+  }
+
+test at tests\scribe-persistence.test.ts:861:1
+✖ ISS-t-013r-c0-3: startScribe persists every input turn verbatim, and every proposed fact's citation resolves to a span in the stored chat (6.3842ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'ca9aba6d-4ef9-5a60-a164-dfca01b39953'
+  }
+
+test at tests\scribe-persistence.test.ts:883:1
+✖ ISS-t-013r-c0-3: a second scribe run over the same session adds only NEW turns and never rewrites the first record; the export carries them all (6.4823ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: 'b8b4a5a1-b91f-5df4-94e1-2d1f6cc84643'
+  }
+
+test at tests\scribe-persistence.test.ts:900:1
+✖ ISS-120 A2: graph consent loss after summary success and a refused fact driver undoes its own summary without an active fence (7.3348ms)
+  Error: ENOENT: no such file or directory, lstat 'D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\skills'
+      at realpathSync (node:fs:2773:29)
+      at assertRealPathContained (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:73:20)
+      at resolveSkillDir (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:59:3)
+      at loadSkill (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\skills\loader.ts:174:20)
+      at extractFacts (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\nodes.ts:1178:23)
+      at RunnableCallable.func (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine\src\scribe\graph.ts:195:46)
+      at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+      at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+      at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+      at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27) {
+    errno: -4058,
+    code: 'ENOENT',
+    syscall: 'lstat',
+    path: 'D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\skills',
+    pregelTaskId: '800c5159-7c0f-5726-8a78-efb7856ef699'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts
+[testlock] release: lock dir token changed (ours [1794389455897626200-1845-30247], now [1794389489994264400-2305-11851]) -- not removing, it is no longer ours

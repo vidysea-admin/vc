@@ -1,0 +1,53 @@
+[testlock] running slot 0 (free RAM 5.65 GB): pnpm --filter @vc/db exec tsx --test --test-name-pattern=ISS-120 tests/facts.test.ts
+✖ ISS-120 A1: ensureScribeSessionRow stamps a random incarnation once ($setOnInsert); replays and extra threads keep it; a recreated row gets a new one; the reader reports exists / legacy / absent (1.2491ms)
+✖ ISS-120 A1: a held STALE recordApprovedSessionSummary after erase + purge + release + regrant + same-ID recreate is rejected (SessionRowMissingError) and the winner's summary is byte-identical (2.8266ms)
+✖ ISS-120 A4 positive controls: the matching incarnation writes; a legacy row (no incarnation) is written by a null expectation and refused by a stale string; no expectation keeps the old behaviour (0.7561ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 566.1905
+
+✖ failing tests:
+
+test at tests\facts.test.ts:842:1
+✖ ISS-120 A1: ensureScribeSessionRow stamps a random incarnation once ($setOnInsert); replays and extra threads keep it; a recreated row gets a new one; the reader reports exists / legacy / absent (1.2491ms)
+  TypeError: factsApi.readScribeSessionIncarnation is not a function
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\db\tests\facts.test.ts:846:35)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.start (node:internal/test_runner/test:1000:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+
+test at tests\facts.test.ts:872:1
+✖ ISS-120 A1: a held STALE recordApprovedSessionSummary after erase + purge + release + regrant + same-ID recreate is rejected (SessionRowMissingError) and the winner's summary is byte-identical (2.8266ms)
+  AssertionError [ERR_ASSERTION]: the stale write must not succeed
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\db\tests\facts.test.ts:898:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\facts.test.ts:904:1
+✖ ISS-120 A4 positive controls: the matching incarnation writes; a legacy row (no incarnation) is written by a null expectation and refused by a stale string; no expectation keeps the old behaviour (0.7561ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (SessionRowMissingError).
+      at async TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\db\tests\facts.test.ts:914:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\packages\db:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=ISS-120 tests/facts.test.ts

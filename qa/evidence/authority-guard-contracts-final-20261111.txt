@@ -1,0 +1,2 @@
+[testlock] running slot 0 (free RAM 5.42 GB): python contracts/verify_contracts.py
+verify_contracts: no frozen contracts yet (research phase) -- PASS by vacuity

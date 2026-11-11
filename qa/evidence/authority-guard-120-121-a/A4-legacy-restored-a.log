@@ -1,0 +1,10 @@
+[testlock] running slot 0 (free RAM 5.17 GB): pnpm --filter @vc/db exec tsx --test --test-name-pattern=ISS-120 A4 positive controls tests/facts.test.ts
+✔ ISS-120 A4 positive controls: the matching incarnation writes; a legacy row (no incarnation) is written by a null expectation and refused by a stale string; no expectation keeps the old behaviour (4.5581ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 504.6916

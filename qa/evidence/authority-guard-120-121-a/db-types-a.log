@@ -1,0 +1,5 @@
+[testlock] running slot 1 (free RAM 5.13 GB): pnpm --filter @vc/db typecheck
+
+> @vc/db@0.1.0 typecheck D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\db
+> tsc --noEmit
+

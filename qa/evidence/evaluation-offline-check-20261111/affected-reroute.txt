@@ -1,0 +1,3 @@
+[testlock] running slot 0 (free RAM 0 GB): C:/Program Files/nodejs/node.exe C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1104-2876-0_26.1104.2876.0_x64__3k8sg7r9htsxt\dependencies\node\node_modules\pnpm\bin\pnpm.mjs --filter @vc/engine exec tsx --test evals/h2h.test.ts evals/p1-runners.test.ts evals/real-bodies.test.ts
+[ERROR] GET https://registry.npmjs.org/pnpm: fetch failed
+For help, run: pnpm help exec

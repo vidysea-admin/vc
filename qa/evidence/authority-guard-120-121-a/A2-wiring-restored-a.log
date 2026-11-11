@@ -1,0 +1,10 @@
+[testlock] running slot 0 (free RAM 5.3 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=ISS-120 A2 graph tests/scribe-persistence.test.ts
+✔ ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage (110.0849ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1936.1548

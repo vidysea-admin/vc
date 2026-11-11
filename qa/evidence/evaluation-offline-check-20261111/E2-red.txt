@@ -1,0 +1,32 @@
+✖ B22 offline E2: no declared reference can enable scoring; reports never contain outcome text (104.0119ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2078.7759
+
+✖ failing tests:
+
+test at evals\p1-runners.test.ts:2:2004
+✖ B22 offline E2: no declared reference can enable scoring; reports never contain outcome text (104.0119ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'PASS'
+  - 'NOT-YET-MEASURABLE'
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\qa\evidence\evaluation-offline-check-20261111\copies\E2\packages\engine\evals\p1-runners.test.ts:90:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'PASS',
+    expected: 'NOT-YET-MEASURABLE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+exit=1 signal=null duration_ms=2117

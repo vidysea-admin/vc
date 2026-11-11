@@ -1,0 +1,20 @@
+{
+  "finished": "2026-11-11T09:35:48.524Z",
+  "identity": {
+    "packages/engine/evals/run-eval.ts": "852005be9a84c774ab937a501bf802110ef5ede1af8fc617068a4c0d82124157",
+    "packages/engine/evals/run-h2h.ts": "62caa1101b1dde5991d85a19afd3eb9aa34dcb44a286baaebf66aee6e748189c",
+    "packages/engine/evals/p1-runners.test.ts": "2d32de4f7c0e2562566a7dbfac96d194a3767bc2f1217bd5164b2184063539b3",
+    "packages/engine/evals/dataset.ts": "f97f2a346432f1552fae046c3d0b14342dcdb9b1ba09f6ffaa3b6980268b0c2c",
+    "packages/engine/evals/h2h.ts": "ed92bb1dcf8be62ac48894463adf38cecd2c3403b00dd41e404f4ee8d30dce2b",
+    "packages/engine/evals/report.ts": "a6ba75af642669b5dd417dd3d6969671ce93afa2ee0a85d672c59138cd6e7308",
+    "packages/engine/evals/types.ts": "5569759e1a2b090b45a7133b8d6ff9ac6a957893026273ff7cf4c82ba606e310",
+    "scripts/vc-testlock.sh": "340a6625b1590ea630326bbae89bbb2eb66193736b1db25f2b9756414e5cdd7d",
+    "pnpm-lock.yaml": "e741ae085eee39bbe443bb496b9ca17f8eb39cfb2894ce58714ece563485bf83",
+    "package.json": "410c41c28787c432c1c9cb90d09aaf24a322da62f105e46330a3fceb6b5415e6",
+    "packages/engine/package.json": "ae5a7bda75fffd7af4ecd94542b9accdafaccfc19b3c22b9d7add363f6e1997a",
+    "contracts/contracts.json": "45880cfa2f281d310a0a936f8f07008b02db42b435490971389fa7ac1d96c0dd",
+    "contracts/verify_contracts.py": "1240059fc2abc63cde58472ef8f7964978e74ba5bc2f5156a30379ddae391db3",
+    "qa/contracts/counselling-engine.md": "1ce4d0bb79a20d7f999a552dc63edd695eb8a7f22cdbad3029bef250f5181600",
+    "qa/evals/scribe/sessions.jsonl": "f65c96b93694a73491919f47ce9710c423e346263b6d692962713ecef27111fe"
+  }
+}

@@ -1,0 +1,16 @@
+[testlock] running slot 0 (free RAM 5.2 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=ISS-120|ISS-121 tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts
+✔ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (84.6976ms)
+✔ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (21.0619ms)
+✔ ISS-121 A3: a resumeScribe whose first getState is held across erase + release + regrant + a newer run on the same thread is refused BEFORE it claims or writes (38.1038ms)
+✔ ISS-121 A4: inspectScribe, a normal resume and an already-resolved thread are unchanged on one incarnation (no false positive) (32.8551ms)
+✔ ISS-120 A2: a held STALE writeApproved after erase + purge + release + regrant + same-ID recreate writes NO stale facts or edges, rejects, and leaves the winner's summary untouched (simulated now, D-016 bounds the real window) (13.2749ms)
+✔ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (110.1457ms)
+✔ ISS-120 A4 legacy: a session row written before the incarnation existed (no field) still flows start -> approve -> written (absent == absent) (26.6639ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2098.5774

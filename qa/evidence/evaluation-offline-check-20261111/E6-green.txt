@@ -1,0 +1,11 @@
+✔ B22 offline E6: real dependencies and spend ledger stay untouched, including enabled environment (18.4108ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1973.5986
+
+exit=0 signal=null duration_ms=2013

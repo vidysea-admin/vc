@@ -1,0 +1,300 @@
+[
+  {
+    "criterion": "A1-selector",
+    "path": "packages/db/src/facts.ts",
+    "sha256_before": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+    "green": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/db",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=held STALE recordApprovedSessionSummary|checker A independent",
+        "tests/facts.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A1-selector",
+      "exit": 0,
+      "seconds": 2.516,
+      "log": "A1-selector-green-a.log"
+    },
+    "sha256_mutated": "98d524debcb3f4bd514e8dadb511e7eb2a6db2852aeb2fdf13afc30276cbda84",
+    "red": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/db",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=held STALE recordApprovedSessionSummary|checker A independent",
+        "tests/facts.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A1-selector",
+      "exit": 1,
+      "seconds": 2.287,
+      "log": "A1-selector-red-a.log"
+    },
+    "sha256_restored": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+    "restored_byte_identical": true,
+    "restored": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/db",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=held STALE recordApprovedSessionSummary|checker A independent",
+        "tests/facts.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A1-selector",
+      "exit": 0,
+      "seconds": 2.238,
+      "log": "A1-selector-restored-a.log"
+    }
+  },
+  {
+    "criterion": "A2-wiring",
+    "path": "packages/engine/src/scribe/nodes.ts",
+    "sha256_before": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+    "green": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/engine",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=ISS-120 A2 graph",
+        "tests/scribe-persistence.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A2-wiring",
+      "exit": 0,
+      "seconds": 3.86,
+      "log": "A2-wiring-green-a.log"
+    },
+    "sha256_mutated": "02d01b8b2b956726e793fd27e09bc05682c539a71dc5bcf8447c46847dc4ed98",
+    "red": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/engine",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=ISS-120 A2 graph",
+        "tests/scribe-persistence.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A2-wiring",
+      "exit": 1,
+      "seconds": 3.554,
+      "log": "A2-wiring-red-a.log"
+    },
+    "sha256_restored": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+    "restored_byte_identical": true,
+    "restored": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/engine",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=ISS-120 A2 graph",
+        "tests/scribe-persistence.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A2-wiring",
+      "exit": 0,
+      "seconds": 3.912,
+      "log": "A2-wiring-restored-a.log"
+    }
+  },
+  {
+    "criterion": "A3-publication",
+    "path": "packages/engine/src/scribe/graph.ts",
+    "sha256_before": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+    "green": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/engine",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=checker A independent: start|ISS-121 A3: a startScribe",
+        "tests/scribe-erasure-fence.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A3-publication",
+      "exit": 0,
+      "seconds": 4.698,
+      "log": "A3-publication-green-a.log"
+    },
+    "sha256_mutated": "70000ad9ecccc6874d7095fc93644501a21e0519c80ca53487848e1891c3642c",
+    "red": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/engine",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=checker A independent: start|ISS-121 A3: a startScribe",
+        "tests/scribe-erasure-fence.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A3-publication",
+      "exit": 1,
+      "seconds": 4.424,
+      "log": "A3-publication-red-a.log"
+    },
+    "sha256_restored": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+    "restored_byte_identical": true,
+    "restored": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/engine",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=checker A independent: start|ISS-121 A3: a startScribe",
+        "tests/scribe-erasure-fence.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A3-publication",
+      "exit": 0,
+      "seconds": 4.264,
+      "log": "A3-publication-restored-a.log"
+    }
+  },
+  {
+    "criterion": "A4-legacy",
+    "path": "packages/db/src/facts.ts",
+    "sha256_before": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+    "green": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/db",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=ISS-120 A4 positive controls",
+        "tests/facts.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A4-legacy",
+      "exit": 0,
+      "seconds": 2.65,
+      "log": "A4-legacy-green-a.log"
+    },
+    "sha256_mutated": "74324cbbe7fd1b4f3121888eba0a171779f9cb18c1339fb3f8963fd6da4e6dcd",
+    "red": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/db",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=ISS-120 A4 positive controls",
+        "tests/facts.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A4-legacy",
+      "exit": 1,
+      "seconds": 2.633,
+      "log": "A4-legacy-red-a.log"
+    },
+    "sha256_restored": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+    "restored_byte_identical": true,
+    "restored": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/db",
+        "exec",
+        "tsx",
+        "--test",
+        "--test-name-pattern=ISS-120 A4 positive controls",
+        "tests/facts.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A4-legacy",
+      "exit": 0,
+      "seconds": 2.504,
+      "log": "A4-legacy-restored-a.log"
+    }
+  },
+  {
+    "criterion": "A5-types",
+    "path": "packages/db/src/collections.ts",
+    "sha256_before": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+    "green": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/db",
+        "typecheck"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A5-types",
+      "exit": 0,
+      "seconds": 3.617,
+      "log": "A5-types-green-a.log"
+    },
+    "sha256_mutated": "89376fe4e22f5f1920f0a6146d03d98dbadc4f759a163374b65065c994e646c5",
+    "red": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/db",
+        "typecheck"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A5-types",
+      "exit": 2,
+      "seconds": 3.603,
+      "log": "A5-types-red-a.log"
+    },
+    "sha256_restored": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+    "restored_byte_identical": true,
+    "restored": {
+      "command": [
+        "C:/Program Files/Git/bin/bash.exe",
+        "scripts/vc-testlock.sh",
+        "pnpm",
+        "--filter",
+        "@vc/db",
+        "typecheck"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A5-types",
+      "exit": 0,
+      "seconds": 3.44,
+      "log": "A5-types-restored-a.log"
+    }
+  }
+]

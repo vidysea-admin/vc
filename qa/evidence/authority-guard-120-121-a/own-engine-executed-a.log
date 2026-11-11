@@ -1,0 +1,14 @@
+[testlock] running slot 0 (free RAM 4.9 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=checker A independent tests/scribe-erasure-fence.test.ts
+✔ checker A independent: start cannot publish held old state after verified purge/regrant (98.1578ms)
+✔ checker A independent: resume cannot publish held old state after verified purge/regrant (46.5951ms)
+✔ checker A independent: recover cannot publish held old state after verified purge/regrant (34.2376ms)
+✔ checker A independent: inspect cannot publish held old state after verified purge/regrant (30.4411ms)
+✔ checker A independent: replay cannot publish held old state after verified purge/regrant (46.481ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2079.0108

@@ -1,0 +1,102 @@
+[testlock] running slot 0 (free RAM 5.44 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=ISS-120|ISS-121 tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts
+✖ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (125.6318ms)
+✖ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (22.1617ms)
+✖ ISS-121 A3: a resumeScribe whose first getState is held across erase + release + regrant + a newer run on the same thread is refused BEFORE it claims or writes (50.5856ms)
+✔ ISS-121 A4: inspectScribe, a normal resume and an already-resolved thread are unchanged on one incarnation (no false positive) (36.7819ms)
+✖ ISS-120 A2: a held STALE writeApproved after erase + purge + release + regrant + same-ID recreate writes NO stale facts or edges, rejects, and leaves the winner's summary untouched (simulated now, D-016 bounds the real window) (14.8283ms)
+✖ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (105.7056ms)
+✔ ISS-120 A4 legacy: a session row written before the incarnation existed (no field) still flows start -> approve -> written (absent == absent) (27.5515ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 2
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 61919.8452
+
+✖ failing tests:
+
+test at tests\scribe-erasure-fence.test.ts:359:1
+✖ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (125.6318ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"awaiting_approval","request":{"sessionId":"session-synthetic-1","studentId":"student-synthetic-1","summary":"Student wants to study computer science in Canada; the family budget is around 20 
+  + actual - expected
+  
+  + 'awaiting_approval'
+  - 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:334:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:368:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'awaiting_approval',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:372:1
+✖ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (22.1617ms)
+  AssertionError [ERR_ASSERTION]: a different incarnation
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:386:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:392:1
+✖ ISS-121 A3: a resumeScribe whose first getState is held across erase + release + regrant + a newer run on the same thread is refused BEFORE it claims or writes (50.5856ms)
+  AssertionError [ERR_ASSERTION]: the stale approval must not be applied to the newer run
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:406:31)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'done',
+    expected: 'done',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-persistence.test.ts:667:1
+✖ ISS-120 A2: a held STALE writeApproved after erase + purge + release + regrant + same-ID recreate writes NO stale facts or edges, rejects, and leaves the winner's summary untouched (simulated now, D-016 bounds the real window) (14.8283ms)
+  AssertionError [ERR_ASSERTION]: the stale writer must not report success, got {"ok":{"status":"written","writtenFactIds":["6af42afca6325cfb7294f3dc"],"supersededKeys":[]}}
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-persistence.test.ts:716:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\scribe-persistence.test.ts:724:1
+✖ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (105.7056ms)
+  AssertionError [ERR_ASSERTION]: the scribe's start stamped an incarnation on the row it created
+  + actual - expected
+  
+  + 'undefined'
+  - 'string'
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-persistence.test.ts:729:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'string',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\packages\engine:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=ISS-120|ISS-121 tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts

@@ -1,0 +1,19 @@
+[testlock] running slot 0 (free RAM 5.32 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=wrong |ISS-120 A4|ISS-121 A4 tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts
+✔ ISS-121 A4: inspectScribe, a normal resume and an already-resolved thread are unchanged on one incarnation (no false positive) (86.7769ms)
+✔ ISS-121 A4: concurrent calls on one graph keep their own row identities through outer reads (34.5274ms)
+✔ ISS-121 A3 resume: a returned checkpoint with the wrong studentId cannot borrow captured row authority (24.7266ms)
+✔ ISS-121 A3 inspect: a returned checkpoint with the wrong studentId cannot borrow captured row authority (16.9314ms)
+✔ ISS-121 A3 resume: a returned checkpoint with the wrong sessionId cannot borrow captured row authority (15.2828ms)
+✔ ISS-121 A3 inspect: a returned checkpoint with the wrong sessionId cannot borrow captured row authority (15.4251ms)
+✔ ISS-121 A3 resume: a returned checkpoint with the wrong thread_id cannot borrow captured row authority (14.4617ms)
+✔ ISS-121 A3 inspect: a returned checkpoint with the wrong thread_id cannot borrow captured row authority (14.3323ms)
+✔ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (108.2498ms)
+✔ ISS-120 A4 legacy: a session row written before the incarnation existed (no field) still flows start -> approve -> written (absent == absent) (22.5521ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2100.2788

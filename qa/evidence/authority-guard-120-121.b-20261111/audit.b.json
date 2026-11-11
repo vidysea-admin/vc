@@ -1,0 +1,102 @@
+{
+  "finished": "2026-11-11T15:06:59+0530",
+  "os": "Windows-10-10.0.26300-SP0",
+  "runtime": "v24.13.1",
+  "head": "52a877e8bf1e7242ba4072617b700b44e9eb5748",
+  "source_identity": "0612691a49e8be3d08d9f25405cb0f75eb6eb5891cdd59a1a250eef5895fbe9d",
+  "source_sha256": {
+    "packages/db/src/collections.ts": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+    "packages/db/src/facts.ts": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+    "packages/engine/src/scribe/nodes.ts": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+    "packages/engine/src/scribe/graph.ts": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+    "packages/db/tests/facts.test.ts": "febbda3910273a787eb9544583926f1da31c6df0f9217e002461184ab511605d",
+    "packages/engine/tests/scribe-persistence.test.ts": "550bbcc55413bbbcf0bcb7efba7a15af548d597411dde63185beccc86972e4c5",
+    "packages/engine/tests/scribe-erasure-fence.test.ts": "273338ae88b396e5636109cb1eef9c5c8a92946381a42c92d530c7533105219d"
+  },
+  "original_drift": [],
+  "copy_drift": [],
+  "tracked_snapshot_files": 266,
+  "supporting_inputs": {
+    "pnpm-lock.yaml": "e741ae085eee39bbe443bb496b9ca17f8eb39cfb2894ce58714ece563485bf83",
+    "node_modules/.modules.yaml": "42a30836cda5fb83148fca0fadda6516edd7baf46ded7d51b47370ef36b569f4",
+    "package.json": "410c41c28787c432c1c9cb90d09aaf24a322da62f105e46330a3fceb6b5415e6",
+    "packages/db/package.json": "251c9bebc98df540bd2b7eecda64a3f418efdae7a0f9223c5930610125c689ee",
+    "packages/engine/package.json": "ae5a7bda75fffd7af4ecd94542b9accdafaccfc19b3c22b9d7add363f6e1997a",
+    "packages/db/tsconfig.json": "cf48e2f8ce2694c521356937f4d8fd9a5081c95b3cdf6eb9fc99839b9e827552",
+    "packages/engine/tsconfig.json": "9aa58de8b9f9cd31e529bbbfb107052321c231a5275dd960a49e2f00ba4f7e73",
+    "packages/db/tests/fakes.ts": "6a7e8566b432f6c133f7b4067afc7607bcf7e2f851750eea237f59215b28edd3",
+    "packages/engine/tests/scribe-fixtures.ts": "1e8042d90e2521fe3936f244892e152d81cc1e3d5ecd6ed65040ae54b5c60706",
+    "packages/schemas/src/sources.ts": "099a68f5f53225570a3c08827119105442de694b64e63e44a7cbe24f6044f8d8",
+    "packages/schemas/src/student-api.ts": "72cc7a778b226a02c1d1374a981c36dc9729d29a75b1a15127ecbaea8c611a9c"
+  },
+  "pins_verified": {
+    "qa/.delivery/briefs/authority-guard-120-121-plan.md": "31538758812f5e836ee70dce5c61ccea3a18ab13a2f2271d49636b4ff7864caa",
+    "qa/verdicts/authority-guard-plan-20261111.md": "873fa65c61d40cf67d7d545f514f3deb903d54dc2882b9a14b4f356b8096a5ba",
+    "C:/Users/Lenovo/.agents/skills/checker/SKILL.md": "835d6a2764c50567b4573c7aa8f4f991430e2240a46107256b4a07d934799cf1",
+    "C:/Users/Lenovo/.agents/skills/maker/SKILL.md": "236bc0e7c075f9729ef464dbd8aa2bdbec02754e95e228c936480c96d4c8fe39"
+  },
+  "diff_check": {
+    "command": [
+      "git",
+      "diff",
+      "--check",
+      "--",
+      "packages/db/src/collections.ts",
+      "packages/db/src/facts.ts",
+      "packages/engine/src/scribe/nodes.ts",
+      "packages/engine/src/scribe/graph.ts",
+      "packages/db/tests/facts.test.ts",
+      "packages/engine/tests/scribe-persistence.test.ts",
+      "packages/engine/tests/scribe-erasure-fence.test.ts"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "command_invocations": 19,
+  "command_wall_seconds": 104.712,
+  "full_suite_runs": 0,
+  "floor_count": 5,
+  "floor_results": [
+    {
+      "criterion": "A1-selector",
+      "path": "packages/db/src/facts.ts",
+      "before_sha256": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+      "green_exit": 0,
+      "red_exit": 1,
+      "restored_byte_equal": true
+    },
+    {
+      "criterion": "A2-private-wiring",
+      "path": "packages/engine/src/scribe/nodes.ts",
+      "before_sha256": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+      "green_exit": 0,
+      "red_exit": 1,
+      "restored_byte_equal": true
+    },
+    {
+      "criterion": "A3-final-publication",
+      "path": "packages/engine/src/scribe/graph.ts",
+      "before_sha256": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+      "green_exit": 0,
+      "red_exit": 1,
+      "restored_byte_equal": true
+    },
+    {
+      "criterion": "A4-replay-rotation",
+      "path": "packages/db/src/facts.ts",
+      "before_sha256": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+      "green_exit": 0,
+      "red_exit": 1,
+      "restored_byte_equal": true
+    },
+    {
+      "criterion": "A5-schema-types",
+      "path": "packages/db/src/collections.ts",
+      "before_sha256": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+      "green_exit": 0,
+      "red_exit": 2,
+      "restored_byte_equal": true
+    }
+  ]
+}

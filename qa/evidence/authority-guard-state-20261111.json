@@ -1,0 +1,60 @@
+{
+  "root": "D:\\vc\\.worktrees\\vc-completion",
+  "head": "52a877e8bf1e7242ba4072617b700b44e9eb5748",
+  "recorded_at": "2026-11-11T14:37:59.861328+05:30",
+  "source": {
+    "packages/db/src/collections.ts": {
+      "sha256": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+      "lf_sha256": "8c591c3bb429b2717a415e9be4976599b11a20206bed53860a510874ce20e21f"
+    },
+    "packages/db/src/facts.ts": {
+      "sha256": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+      "lf_sha256": "31ba4cfa4c7092ef884997b8c8b9e387b899af29b9c9195a27211b95333bc9bd"
+    },
+    "packages/engine/src/scribe/nodes.ts": {
+      "sha256": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+      "lf_sha256": "b520aad19ce660eacd0a7762accf8805259ecc291dd514f2a3bb6593c0873630"
+    },
+    "packages/engine/src/scribe/graph.ts": {
+      "sha256": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+      "lf_sha256": "d53be9cfefe6ce9332a3a65b95cbfed7e57df2daa1428b81582c0e137c495157"
+    },
+    "packages/db/tests/facts.test.ts": {
+      "sha256": "febbda3910273a787eb9544583926f1da31c6df0f9217e002461184ab511605d",
+      "lf_sha256": "d60bced881012c286c1d32e3b774babf9b02017e6609eb34f49fe919e613934e"
+    },
+    "packages/engine/tests/scribe-persistence.test.ts": {
+      "sha256": "550bbcc55413bbbcf0bcb7efba7a15af548d597411dde63185beccc86972e4c5",
+      "lf_sha256": "1fb50ee0885e019c44111305cdb4e9b4f6f80388eda33b513dc50991ae686e0b"
+    },
+    "packages/engine/tests/scribe-erasure-fence.test.ts": {
+      "sha256": "273338ae88b396e5636109cb1eef9c5c8a92946381a42c92d530c7533105219d",
+      "lf_sha256": "dbe0350d11decd6e723413bd7c071fc5d0d49caf618044f2d3bde528dd4f55b8"
+    }
+  },
+  "source_identity": "0612691a49e8be3d08d9f25405cb0f75eb6eb5891cdd59a1a250eef5895fbe9d",
+  "inputs": {
+    "pnpm-lock.yaml": "e741ae085eee39bbe443bb496b9ca17f8eb39cfb2894ce58714ece563485bf83",
+    "node_modules/.modules.yaml": "42a30836cda5fb83148fca0fadda6516edd7baf46ded7d51b47370ef36b569f4",
+    "package.json": "410c41c28787c432c1c9cb90d09aaf24a322da62f105e46330a3fceb6b5415e6",
+    "packages/db/package.json": "251c9bebc98df540bd2b7eecda64a3f418efdae7a0f9223c5930610125c689ee",
+    "packages/engine/package.json": "ae5a7bda75fffd7af4ecd94542b9accdafaccfc19b3c22b9d7add363f6e1997a",
+    "packages/db/tsconfig.json": "cf48e2f8ce2694c521356937f4d8fd9a5081c95b3cdf6eb9fc99839b9e827552",
+    "packages/engine/tsconfig.json": "9aa58de8b9f9cd31e529bbbfb107052321c231a5275dd960a49e2f00ba4f7e73",
+    "packages/db/tests/fakes.ts": "6a7e8566b432f6c133f7b4067afc7607bcf7e2f851750eea237f59215b28edd3",
+    "packages/engine/tests/scribe-fixtures.ts": "1e8042d90e2521fe3936f244892e152d81cc1e3d5ecd6ed65040ae54b5c60706",
+    "packages/schemas/src/sources.ts": "099a68f5f53225570a3c08827119105442de694b64e63e44a7cbe24f6044f8d8",
+    "packages/schemas/src/student-api.ts": "72cc7a778b226a02c1d1374a981c36dc9729d29a75b1a15127ecbaea8c611a9c"
+  },
+  "protocols": {
+    "C:/Users/Lenovo/.agents/skills/maker/SKILL.md": "236bc0e7c075f9729ef464dbd8aa2bdbec02754e95e228c936480c96d4c8fe39",
+    "C:/Users/Lenovo/.agents/skills/checker/SKILL.md": "835d6a2764c50567b4573c7aa8f4f991430e2240a46107256b4a07d934799cf1"
+  },
+  "policy": "proportional-verification/2026-10-19.17",
+  "adapter": "codex-native/2026-10-05.3",
+  "lineage": {
+    "old_readonly_head": "d13f4e5c128cc5aa72c94a7a048067679150e3e2",
+    "three_test_diff_sha256": "f91437bf0be7f7c097c97a3870f46e191615c85a47dcbd2158afb6c504d322c0",
+    "three_test_diff_bytes": 25928
+  }
+}

@@ -1,0 +1,3 @@
+ERROR no-pre-check: qa/manifests/authority-guard-120-121.md no green Pre-check for a1, a2, a3, a4, a5 (record one "Pre-check[<criterion id>]: <sha> <command> -> <result>" per acceptance criterion on the final SHA before ready-for-check, policy .8-1)
+ERROR dual-no-trigger: qa/manifests/authority-guard-120-121.md Dual check: required without "dual-trigger: security|auth|tenancy|prod-write <path.ext:line>" (dispatch blocker: add the line, or set Dual check: no and record why no trigger applies, policy .8-3)
+ERROR builder-suite: qa/manifests/authority-guard-120-121.md suite_runs=16 (no builder runs a full suite at any tier; record the full-suite trigger for the checker instead, policy .7)

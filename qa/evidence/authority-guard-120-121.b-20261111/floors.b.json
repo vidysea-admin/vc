@@ -1,0 +1,42 @@
+[
+  {
+    "criterion": "A1-selector",
+    "path": "packages/db/src/facts.ts",
+    "before_sha256": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+    "green_exit": 0,
+    "red_exit": 1,
+    "restored_byte_equal": true
+  },
+  {
+    "criterion": "A2-private-wiring",
+    "path": "packages/engine/src/scribe/nodes.ts",
+    "before_sha256": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+    "green_exit": 0,
+    "red_exit": 1,
+    "restored_byte_equal": true
+  },
+  {
+    "criterion": "A3-final-publication",
+    "path": "packages/engine/src/scribe/graph.ts",
+    "before_sha256": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+    "green_exit": 0,
+    "red_exit": 1,
+    "restored_byte_equal": true
+  },
+  {
+    "criterion": "A4-replay-rotation",
+    "path": "packages/db/src/facts.ts",
+    "before_sha256": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+    "green_exit": 0,
+    "red_exit": 1,
+    "restored_byte_equal": true
+  },
+  {
+    "criterion": "A5-schema-types",
+    "path": "packages/db/src/collections.ts",
+    "before_sha256": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+    "green_exit": 0,
+    "red_exit": 2,
+    "restored_byte_equal": true
+  }
+]

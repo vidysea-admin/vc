@@ -121,6 +121,8 @@ export interface StudentDoc {
  */
 export interface SessionDoc {
   _id: string;
+  /** Random identity of this row; absent only on legacy rows. */
+  incarnation?: string;
   sessionId: string;
   studentId: string;
   consentId?: string;

@@ -1,0 +1,132 @@
+[testlock] running slot 0 (free RAM 5.24 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=checker A independent: start|ISS-121 A3: a startScribe tests/scribe-erasure-fence.test.ts
+✖ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (90.1095ms)
+✖ checker A independent: start cannot publish held old state after verified purge/regrant (40.7217ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2325.6869
+
+✖ failing tests:
+
+test at tests\scribe-erasure-fence.test.ts:370:1
+✖ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (90.1095ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"awaiting_approval","request":{"sessionId":"session-synthetic-1","studentId":"student-synthetic-1","summary":"Student wants to study computer science in Canada; the family budget is around 20 
+  + actual - expected
+  
+  + 'awaiting_approval'
+  - 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\mutant-A3-publication\packages\engine\tests\scribe-erasure-fence.test.ts:346:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\mutant-A3-publication\packages\engine\tests\scribe-erasure-fence.test.ts:380:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'awaiting_approval',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:545:2
+✖ checker A independent: start cannot publish held old state after verified purge/regrant (40.7217ms)
+  AssertionError [ERR_ASSERTION]: A-owned oracle: no private request/result/decision publication
+  + actual - expected
+  
+    {
+  +   kind: 'awaiting_approval',
+  +   request: {
+  +     diff: {
+  +       changes: [
+  +         {
+  +           after: 'Canada',
+  +           key: 'targetCountry',
+  +           op: 'add'
+  +         },
+  +         {
+  +           after: 2000000,
+  +           key: 'budget_inr_per_year',
+  +           op: 'add'
+  +         }
+  +       ],
+  +       citedFactIds: [
+  +         'targetCountry',
+  +         'budget_inr_per_year'
+  +       ],
+  +       studentId: 'student-synthetic-1',
+  +       summary: 'Student wants to study computer science in Canada; the family budget is around 20 lakh rupees a year.'
+  +     },
+  +     dropped: [],
+  +     facts: [
+  +       {
+  +         citationMatch: 'verbatim',
+  +         confidence: 0.85,
+  +         key: 'targetCountry',
+  +         kind: 'value',
+  +         needsReview: true,
+  +         purposeTags: [
+  +           'profile_synthesis'
+  +         ],
+  +         reviewReasons: [
+  +           'no-first-person: the cited quote carries no first-person marker (I/me/my/main/mujhe/mera/meri/hum …), so the value is not anchored to the student speaking about themselves (D-020, fail-safe)',
+  +           'unrecognised-form: the cited quote is not one whole declarative first-person clause matching an auto-verify template (I want to study in <country> / my budget is <number> / I scored <number> in <exam> …, English, Hinglish, Devanagari); the counsellor decides (D-020, allow-list)'
+  +         ],
+  +         sensitivity: 'low',
+  +         source: {
+  +           quote: 'study computer science in Canada',
+  +           turnId: 't1',
+  +           type: 'transcript'
+  +         },
+  +         validFrom: '2026-09-25T10:00:00.000Z',
+  +         value: 'Canada'
+  +       },
+  +       {
+  +         citationMatch: 'verbatim',
+  +         confidence: 0.85,
+  +         key: 'budget_inr_per_year',
+  +         kind: 'value',
+  +         needsReview: true,
+  +         purposeTags: [
+  +           'profile_synthesis'
+  +         ],
+  +         reviewReasons: [
+  +           'typed number value is not a whole number token in the cited quote (B2 auto-verify requires an exact match)',
+  +           'no-first-person: the cited quote carries no first-person marker (I/me/my/main/mujhe/mera/meri/hum …), so the value is not anchored to the student speaking about themselves (D-020, fail-safe)',
+  +           'unrecognised-form: the cited quote is not one whole declarative first-person clause matching an auto-verify template (I want to study in <country> / my budget is <number> / I scored <number> in <exam> …, English, Hinglish, Devanagari); the counsellor decides (D-020, allow-list)',
+  +           'unit-multiplier: a unit multiplier or currency (lakh/crore/k/thousand/million/₹/rs/INR/$/USD/£/€ …) appears in the cited turn; the scaled amount must be checked by the counsellor (D-020, fail-safe)'
+  +         ],
+  +         sensitivity: 'low',
+  +         source: {
+  +           quote: 'around 20 lakh rupees a year',
+  +           turnId: 't3',
+  +           type: 'transcript'
+  +         },
+  +         validFrom: '2026-09-25T10:00:00.000Z',
+  +         value: 2000000
+  +       }
+  +     ],
+  +     sessionId: 'session-synthetic-1',
+  +     studentId: 'student-synthetic-1',
+  +     summary: 'Student wants to study computer science in Canada; the family budget is around 20 lakh rupees a year.',
+  +     summaryWithheldReason: undefined
+  +   }
+  -   kind: 'fenced'
+    }
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\mutant-A3-publication\packages\engine\tests\scribe-erasure-fence.test.ts:563:15)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { kind: 'awaiting_approval', request: { sessionId: 'session-synthetic-1', studentId: 'student-synthetic-1', summary: 'Student wants to study computer science in Canada; the family budget is around 20 lakh rupees a year.', summaryWithheldReason: undefined, diff: [Object], facts: [Array], dropped: [] } },
+    expected: { kind: 'fenced' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\mutant-A3-publication\packages\engine:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=checker A independent: start|ISS-121 A3: a startScribe tests/scribe-erasure-fence.test.ts

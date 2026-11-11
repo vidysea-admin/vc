@@ -1,0 +1,7 @@
+[testlock] running slot 0 (free RAM 0 GB): C:/Program Files/nodejs/node.exe qa/evidence/evaluation-offline-check-20261111/check-local.cjs mutations
+E1 GREEN -> intended RED -> restored 4.333
+E2 GREEN -> intended RED -> restored 4.1899999999999995
+E3 GREEN -> intended RED -> restored 4.043
+E4 GREEN -> intended RED -> restored 4.28
+E5 GREEN -> intended RED -> restored 4.143
+E6 GREEN -> intended RED -> restored 3.9539999999999997

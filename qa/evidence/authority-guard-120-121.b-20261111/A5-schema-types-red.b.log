@@ -1,0 +1,24 @@
+cwd=D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy
+command=["C:/Program Files/Git/bin/bash.exe", "D:\\vc\\.worktrees\\vc-completion\\scripts\\vc-testlock.sh", "pnpm", "--filter", "@vc/db", "typecheck"]
+[testlock] running slot 0 (free RAM 5.21 GB): pnpm --filter @vc/db typecheck
+
+> @vc/db@0.1.0 typecheck D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\db
+> tsc --noEmit
+
+src/facts.ts(698,9): error TS2322: Type '`${string}-${string}-${string}-${string}-${string}`' is not assignable to type 'number'.
+src/facts.ts(723,97): error TS2339: Property 'trim' does not exist on type 'never'.
+src/facts.ts(823,5): error TS2345: Argument of type '{ incarnation?: string | { $exists: false; } | undefined; _id: string; studentId: string; }' is not assignable to parameter of type 'Filter<SessionDoc>'.
+  Type '{ incarnation?: string | { $exists: false; } | undefined; _id: string; studentId: string; }' is not assignable to type '{ studentId?: Condition<string> | undefined; sessionId?: Condition<string> | undefined; summary?: Condition<string | undefined>; startedAt?: Condition<...>; ... 6 more ...; _id?: Condition<...> | undefined; }'.
+    Types of property 'incarnation' are incompatible.
+      Type 'string | { $exists: false; } | undefined' is not assignable to type 'Condition<number | undefined>'.
+        Type 'string' is not assignable to type 'Condition<number | undefined>'.
+src/facts.ts(893,5): error TS2345: Argument of type '{ incarnation?: string | { $exists: false; } | undefined; _id: string; studentId: string; summaryApprovedAt: string; }' is not assignable to parameter of type 'Filter<SessionDoc>'.
+  Type '{ incarnation?: string | { $exists: false; } | undefined; _id: string; studentId: string; summaryApprovedAt: string; }' is not assignable to type '{ studentId?: Condition<string> | undefined; sessionId?: Condition<string> | undefined; summary?: Condition<string | undefined>; startedAt?: Condition<...>; ... 6 more ...; _id?: Condition<...> | undefined; }'.
+    Types of property 'incarnation' are incompatible.
+      Type 'string | { $exists: false; } | undefined' is not assignable to type 'Condition<number | undefined>'.
+        Type 'string' is not assignable to type 'Condition<number | undefined>'.
+D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\db:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @vc/db@0.1.0 typecheck: `tsc --noEmit`
+Exit status 2
+
+exit=2 wall_seconds=3.561

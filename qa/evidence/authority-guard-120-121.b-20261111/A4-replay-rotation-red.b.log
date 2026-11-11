@@ -1,0 +1,38 @@
+cwd=D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy
+command=["C:/Program Files/Git/bin/bash.exe", "D:\\vc\\.worktrees\\vc-completion\\scripts\\vc-testlock.sh", "pnpm", "--filter", "@vc/engine", "exec", "tsx", "--test", "--test-name-pattern=ISS-120 A4: normal", "tests/scribe-persistence.test.ts"]
+[testlock] running slot 0 (free RAM 5.24 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=ISS-120 A4: normal tests/scribe-persistence.test.ts
+✖ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (235.1771ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2463.7412
+
+✖ failing tests:
+
+test at tests\scribe-persistence.test.ts:775:1
+✖ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (235.1771ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + '45dd5344-1e20-4976-8a3e-f2542e6497fe'
+  - 'f13af7b6-f9e8-477f-9015-39dd066030ff'
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\engine\tests\scribe-persistence.test.ts:792:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '45dd5344-1e20-4976-8a3e-f2542e6497fe',
+    expected: 'f13af7b6-f9e8-477f-9015-39dd066030ff',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\engine:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=ISS-120 A4: normal tests/scribe-persistence.test.ts
+
+exit=1 wall_seconds=4.425

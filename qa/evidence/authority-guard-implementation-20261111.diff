@@ -1,0 +1,497 @@
+diff --git a/packages/db/src/collections.ts b/packages/db/src/collections.ts
+index c80f961b..06182b4a 100644
+--- a/packages/db/src/collections.ts
++++ b/packages/db/src/collections.ts
+@@ -121,6 +121,8 @@ export interface StudentDoc {
+  */
+ export interface SessionDoc {
+   _id: string;
++  /** Random identity of this row; absent only on legacy rows. */
++  incarnation?: string;
+   sessionId: string;
+   studentId: string;
+   consentId?: string;
+diff --git a/packages/db/src/facts.ts b/packages/db/src/facts.ts
+index 69a98e10..f837ab35 100644
+--- a/packages/db/src/facts.ts
++++ b/packages/db/src/facts.ts
+@@ -695,6 +695,7 @@ export async function ensureScribeSessionRow(
+     { _id: input.sessionId, studentId: input.studentId },
+     {
+       $setOnInsert: {
++        incarnation: randomUUID(),
+         sessionId: input.sessionId,
+         ...(input.endedAt ? { endedAt: input.endedAt } : {}),
+       },
+@@ -705,6 +706,26 @@ export async function ensureScribeSessionRow(
+   return { created: res.upsertedCount === 1 };
+ }
+ 
++/** Invocation capture/validation. Missing is distinct from an existing unstamped legacy row. */
++export async function readScribeSessionIncarnation(
++  db: Db,
++  input: { sessionId: string; studentId: string; threadId?: string } | { threadId: string },
++  options: { timeoutMS?: number } = {},
++): Promise<{ exists: false } | { exists: true; incarnation: string | null }> {
++  requireNonEmpty(input, "readScribeSessionIncarnation");
++  const row = await sessionsCollection(db).findOne(
++    "sessionId" in input
++      ? { _id: input.sessionId, studentId: input.studentId, ...(input.threadId ? { scribeThreadIds: input.threadId } : {}) }
++      : { scribeThreadIds: input.threadId },
++    options,
++  );
++  if (!row) return { exists: false };
++  if (row.incarnation !== undefined && (typeof row.incarnation !== "string" || !row.incarnation.trim())) {
++    throw new Error("readScribeSessionIncarnation: invalid row identity");
++  }
++  return { exists: true, incarnation: row.incarnation ?? null };
++}
++
+ /** ISS-t-007-rev-7: the approved summary's session row does not exist (never written, or erased). */
+ export class SessionRowMissingError extends Error {
+   constructor() {
+@@ -770,7 +791,7 @@ export interface RecordApprovedSessionSummaryResult {
+  */
+ export async function recordApprovedSessionSummary(
+   db: Db,
+-  input: { sessionId: string; studentId: string; summary: string; summaryWithheldReason?: string },
++  input: { sessionId: string; studentId: string; summary: string; summaryWithheldReason?: string; incarnation?: string | null },
+   options: RecordApprovedSessionSummaryOptions = {},
+ ): Promise<RecordApprovedSessionSummaryResult> {
+   requireNonEmpty({ sessionId: input.sessionId, studentId: input.studentId }, "recordApprovedSessionSummary");
+@@ -796,10 +817,11 @@ export async function recordApprovedSessionSummary(
+   // separate "did we write" flag is needed, matching applyApprovedDiff's own undo-by-id, which is
+   // equally harmless against an insert that never happened.
+   const approvedAt = new Date().toISOString();
+-  const undo = () => undoApprovedSessionSummary(db, { sessionId: input.sessionId, studentId: input.studentId, summaryApprovedAt: approvedAt });
++  const undo = () => undoApprovedSessionSummary(db, { sessionId: input.sessionId, studentId: input.studentId, summaryApprovedAt: approvedAt, incarnation: input.incarnation });
+ 
+   const work = sessionsCollection(db).updateOne(
+-    { _id: input.sessionId, studentId: input.studentId },
++    { _id: input.sessionId, studentId: input.studentId,
++      ...(input.incarnation === undefined ? {} : { incarnation: input.incarnation === null ? { $exists: false } : input.incarnation }) },
+     {
+       $set: {
+         summary: input.summary,
+@@ -843,6 +865,7 @@ export async function recordApprovedSessionSummary(
+ }
+ 
+ export interface UndoApprovedSessionSummaryInput {
++  incarnation?: string | null;
+   sessionId: string;
+   studentId: string;
+   /**
+@@ -867,7 +890,8 @@ export interface UndoApprovedSessionSummaryInput {
+  */
+ export async function undoApprovedSessionSummary(db: Db, input: UndoApprovedSessionSummaryInput): Promise<void> {
+   await sessionsCollection(db).updateOne(
+-    { _id: input.sessionId, studentId: input.studentId, summaryApprovedAt: input.summaryApprovedAt },
++    { _id: input.sessionId, studentId: input.studentId, summaryApprovedAt: input.summaryApprovedAt,
++      ...(input.incarnation === undefined ? {} : { incarnation: input.incarnation === null ? { $exists: false } : input.incarnation }) },
+     { $unset: { summary: "", summaryApprovedAt: "", summaryWithheldReason: "" } },
+   );
+ }
+diff --git a/packages/engine/src/scribe/graph.ts b/packages/engine/src/scribe/graph.ts
+index b5198190..ec22707f 100644
+--- a/packages/engine/src/scribe/graph.ts
++++ b/packages/engine/src/scribe/graph.ts
+@@ -28,6 +28,7 @@ import {
+   FENCE_POSTCHECK_TIMEOUT_MS,
+   FencedWriterDeadlineError,
+   isStudentFenced,
++  readScribeSessionIncarnation,
+   recordRejectReasons,
+   recordSessionTranscript,
+   scribeResolutionsCollection,
+@@ -78,6 +79,13 @@ import {
+ const approvalBindings = new WeakMap<object, object>();
+ const approvalInvocation = new AsyncLocalStorage<{ graph: object; tenantId: string | undefined; studentId: string; threadId: string; winner?: ScribeResolutionDoc }>();
+ 
++// Original row authority lives through the entire public call, including outer outcome reads.
++// Missing capture (undefined) is never the explicit legacy expectation (null).
++const sessionInvocation = new AsyncLocalStorage<{
++  graph: object; tenantId: string | undefined; studentId: string; sessionId: string;
++  threadId: string; incarnation: string | null | undefined; deadline: WriterDeadline;
++}>();
++
+ export const SCRIBE_NODES = {
+   consent: "consent_gate",
+   crisis: "crisis_gate",
+@@ -117,8 +125,9 @@ type State = typeof ScribeState.State;
+ 
+ // Invocation-private authority; pending payloads bind an exact history snapshot, completed
+ // own writes bind current consent/fence only. No checkpointed permission is accepted.
+-function authorizeSnapshot(deps: Pick<ScribeDeps, "db">, studentId: string, snapshot: ApprovedContext[] | undefined, signal?: AbortSignal) {
++function authorizeSnapshot(deps: Pick<ScribeDeps, "db">, studentId: string, snapshot: ApprovedContext[] | undefined, signal?: AbortSignal, sessionId?: string, binding?: object, postCheck = false) {
+   return async () => {
++    if (postCheck) signal = AbortSignal.timeout(FENCE_POSTCHECK_TIMEOUT_MS);
+     let onAbort: (() => void) | undefined;
+     try {
+       if (!tenantIdOf(deps.db) || !studentId?.trim()) throw new ProviderAuthorizationRefusedError();
+@@ -127,17 +136,36 @@ function authorizeSnapshot(deps: Pick<ScribeDeps, "db">, studentId: string, snap
+         onAbort = () => reject(new DOMException("Scribe execution cancelled.", "AbortError"));
+         signal?.addEventListener("abort", onAbort, { once: true });
+       });
+-      const reading = snapshot === undefined
+-        ? checkConsent({ studentId }, deps).then((out) => {
+-            if (out.consent !== "granted") throw new ProviderAuthorizationRefusedError();
+-          })
+-        : loadApprovedContext(studentId, { ...deps, signal }).then((fresh) => {
++      const authority = sessionInvocation.getStore();
++      if (!authority || graphDeps.get(authority.graph)?.db !== deps.db ||
++          authority.tenantId !== tenantIdOf(deps.db) || authority.studentId !== studentId ||
++          (!sessionId || authority.sessionId !== sessionId) ||
++          (binding !== undefined && approvalBindings.get(authority.graph) !== binding) ||
++          authority.incarnation === undefined) throw new ProviderAuthorizationRefusedError();
++      const reading = (async () => {
++        // Check both sides of potentially held consent/history IO. Never recapture a new row.
++        for (const phase of [0, 1]) {
++          const op = postCheck ? { timeoutMS: FENCE_POSTCHECK_TIMEOUT_MS } : authority.deadline.op();
++          if (await isStudentFenced(deps.db, studentId, new Date(), op)) throw new ProviderAuthorizationRefusedError();
++          const row = await readScribeSessionIncarnation(deps.db, {
++            sessionId: authority.sessionId, studentId, threadId: authority.threadId,
++          }, op);
++          if (!row.exists || row.incarnation !== authority.incarnation) throw new ProviderAuthorizationRefusedError();
++          if (phase === 1) break;
++          if (snapshot === undefined) {
++            const consent = await checkConsent({ studentId }, deps);
++            if (consent.consent !== "granted") throw new ProviderAuthorizationRefusedError();
++          } else {
++            const fresh = await loadApprovedContext(studentId, { ...deps, signal });
+             const ordered = (facts: ApprovedContext[]) => [...facts].sort((a, b) => a.factId.localeCompare(b.factId));
+             if (!isDeepStrictEqual(ordered(fresh), ordered(snapshot))) throw new ProviderAuthorizationRefusedError();
+-          });
++          }
++        }
++      })();
+       await (signal ? Promise.race([reading, cancelled]) : reading);
+       if (signal?.aborted) throw new DOMException("Scribe execution cancelled.", "AbortError");
+-    } catch {
++    } catch (error) {
++      if (error instanceof FencedWriterDeadlineError) throw error;
+       if (signal?.aborted) throw new DOMException("Scribe execution cancelled.", "AbortError");
+       throw new ProviderAuthorizationRefusedError();
+     } finally {
+@@ -163,14 +191,14 @@ export function buildScribeGraph(deps: ScribeDeps) {
+     })
+     .addNode(SCRIBE_NODES.extract, async (s: State, runtime: { signal?: AbortSignal }) => {
+       const approvedContext = await loadApprovedContext(s.studentId, { ...deps, signal: runtime.signal });
+-      const preflight = authorizeSnapshot(deps, s.studentId, approvedContext, runtime.signal);
++      const preflight = authorizeSnapshot(deps, s.studentId, approvedContext, runtime.signal, s.sessionId, binding);
+       const { failedReason, ...out } = await extractFacts({ turns: s.turns, sessionEndedAt: s.sessionEndedAt, approvedContext }, { ...deps, preflight, signal: runtime.signal });
+       return failedReason
+         ? { ...out, approvedContext, result: ScribeResultSchema.parse({ status: "extraction_failed", reason: failedReason }) }
+         : { ...out, approvedContext };
+     })
+     .addNode(SCRIBE_NODES.summary, async (s: State, runtime: { signal?: AbortSignal }) => {
+-      const preflight = authorizeSnapshot(deps, s.studentId, s.approvedContext ?? [], runtime.signal);
++      const preflight = authorizeSnapshot(deps, s.studentId, s.approvedContext ?? [], runtime.signal, s.sessionId, binding);
+       const { failedReason, ...out } = await summarizeSession({ turns: s.turns, facts: s.facts, approvedContext: s.approvedContext }, { ...deps, preflight, authorizeRelease: preflight, signal: runtime.signal });
+       return failedReason
+         ? { ...out, result: ScribeResultSchema.parse({ status: "summary_failed", reason: failedReason }) }
+@@ -193,7 +221,7 @@ export function buildScribeGraph(deps: ScribeDeps) {
+         dropped: s.dropped,
+         ...(s.concerns && s.concerns.length > 0 ? { concerns: s.concerns } : {}),
+       });
+-      await authorizeSnapshot(deps, s.studentId, s.approvedContext ?? [], runtime.signal)();
++      await authorizeSnapshot(deps, s.studentId, s.approvedContext ?? [], runtime.signal, s.sessionId, binding)();
+       // B3: the graph suspends here; the counsellor's typed response resumes it.
+       const response = ApprovalResponseSchema.parse(interrupt(request));
+       const invocation = approvalInvocation.getStore();
+@@ -261,7 +289,11 @@ export function buildScribeGraph(deps: ScribeDeps) {
+           summaryDecision: s.summaryDecision,
+         },
+         deps,
+-        { writerDeadlineExpiresAt: runtime.configurable?.writerDeadlineExpiresAt },
++        {
++          writerDeadlineExpiresAt: runtime.configurable?.writerDeadlineExpiresAt,
++          sessionIncarnation: sessionInvocation.getStore()?.incarnation,
++          authorize: (postCheck) => authorizeSnapshot(deps, s.studentId, undefined, undefined, s.sessionId, binding, postCheck)(),
++        },
+       ),
+     }))
+     .addEdge(START, SCRIBE_NODES.consent)
+@@ -308,7 +340,10 @@ export function compileScribeGraph(deps: ScribeDeps, options: { checkpointer: Ba
+   const graph = builder.compile({ checkpointer: options.checkpointer });
+   approvalBindings.set(graph, approvalBindings.get(builder)!);
+   graphDeps.set(graph, { db: deps.db, checkpointer: options.checkpointer, escalation: deps.escalation,
+-    authorize: (studentId, snapshot, signal) => authorizeSnapshot(deps, studentId, snapshot, signal)(),
++    authorize: (studentId, snapshot, signal, sessionId) => {
++      if (sessionInvocation.getStore()?.graph !== graph) throw new ProviderAuthorizationRefusedError();
++      return authorizeSnapshot(deps, studentId, snapshot, signal, sessionId)();
++    },
+   });
+   return graph;
+ }
+@@ -324,7 +359,7 @@ export function compileScribeGraph(deps: ScribeDeps, options: { checkpointer: Ba
+ const graphDeps = new WeakMap<
+   object,
+   { db: ScribeDeps["db"]; checkpointer: BaseCheckpointSaver; escalation?: ScribeDeps["escalation"];
+-    authorize: (studentId: string, snapshot: ApprovedContext[] | undefined, signal: AbortSignal) => Promise<void> }
++    authorize: (studentId: string, snapshot: ApprovedContext[] | undefined, signal: AbortSignal, sessionId?: string) => Promise<void> }
+ >();
+ 
+ export type ScribeGraph = ReturnType<typeof compileScribeGraph>;
+@@ -439,15 +474,15 @@ async function readOutcome(graph: ScribeGraph, threadId: string, deadline: Write
+     deadline.op();
+     if (fenced) return { kind: "fenced" };
+   }
++  await deadline.run(deps.authorize(latest.studentId, interrupts.length > 0 ? latest.approvedContext ?? [] : undefined, deadline.signal, latest.sessionId));
++  deadline.op();
+   if (interrupts.length > 0) {
+-    await deadline.run(deps.authorize(latest.studentId, latest.approvedContext ?? [], deadline.signal));
+-    deadline.op();
+     return { kind: "awaiting_approval", request: ApprovalRequestSchema.parse(interrupts[0]!.value) };
+   }
+   const result = ScribeResultSchema.parse(latest.result);
+   if (result.status === "escalated" && result.escalation.type === "guard_only") {
+     if (result.escalation.studentId !== latest.studentId || result.escalation.sessionId !== latest.sessionId) throw new ProviderAuthorizationRefusedError();
+-  } else if (result.status !== "refused") await deadline.run(deps.authorize(latest.studentId, undefined, deadline.signal));
++  }
+   deadline.op();
+   return { kind: "done", result };
+ }
+@@ -525,6 +560,15 @@ async function invokeFenceAware(
+   invoke: (signal: AbortSignal) => Promise<unknown>,
+ ): Promise<boolean> {
+   const compensate = async () => {
++    const authority = sessionInvocation.getStore();
++    if (authority) {
++      const row = await readScribeSessionIncarnation(deps.db, {
++        sessionId: authority.sessionId, studentId: authority.studentId, threadId,
++      }, { timeoutMS: FENCE_POSTCHECK_TIMEOUT_MS });
++      // A purged row under the still-active fence requires the original cleanup (including
++      // MemorySaver). Once released, missing ownership or a replacement row cannot authorize it.
++      if (row.exists ? row.incarnation !== authority.incarnation : !(await fencedForPostCheck(deps.db, studentId))) return;
++    }
+     await deps.checkpointer.deleteThread(threadId);
+     if (created.claim) {
+       await scribeResolutionsCollection(deps.db).deleteMany({ _id: created.claim._id, responseHash: created.claim.responseHash });
+@@ -626,6 +670,18 @@ export async function startScribe(graph: ScribeGraph, input: ScribeInput, opts:
+       { sessionId: parsed.sessionId, studentId: parsed.studentId, threadId: opts.threadId, endedAt: parsed.sessionEndedAt },
+       deadline.op(),
+     );
++    let captured;
++    try {
++      captured = await deadline.run(readScribeSessionIncarnation(deps.db,
++        { sessionId: parsed.sessionId, studentId: parsed.studentId, threadId: opts.threadId }, deadline.op()));
++    } catch (error) {
++      if (error instanceof FencedWriterDeadlineError) throw error;
++      throw new ProviderAuthorizationRefusedError();
++    }
++    if (!captured.exists) throw new ProviderAuthorizationRefusedError();
++    return await sessionInvocation.run(Object.freeze({ graph, tenantId: tenantIdOf(deps.db),
++      studentId: parsed.studentId, sessionId: parsed.sessionId, threadId: opts.threadId,
++      incarnation: captured.incarnation, deadline }), async () => {
+     const sessionRow = created ? { sessionId: parsed.sessionId, studentId: parsed.studentId } : null;
+     // T-024 / ISS-t-013r-c0-3 (D-020 "puri chat bhi save rehegi"): the full chat is persisted verbatim
+     // in session_transcripts before the graph runs, so every citation {turnId, quote} the scribe
+@@ -661,6 +717,7 @@ export async function startScribe(graph: ScribeGraph, input: ScribeInput, opts:
+     );
+     if (fenced) return { kind: "fenced" };
+     return await readOutcome(graph, opts.threadId, deadline);
++    });
+   } finally {
+     deadline.dispose();
+   }
+@@ -901,7 +958,14 @@ export async function resumeScribe(
+   // D-016: the deadline starts before the pre-check and covers the claim and the invoke.
+   const deadline = new WriterDeadline(opts.writerDeadlineMs);
+   try {
+-    const result = await resumeUnderDeadline(graph, deps, response, opts, deadline);
++    let row;
++    try { row = await deadline.run(sessionsCollection(deps.db).findOne({ scribeThreadIds: opts.threadId }, deadline.op())); }
++    catch { deadline.op(); throw new ProviderAuthorizationRefusedError(); }
++    if (row && row.incarnation !== undefined && (typeof row.incarnation !== "string" || !row.incarnation.trim())) throw new ProviderAuthorizationRefusedError();
++    const result = await sessionInvocation.run(Object.freeze({ graph, tenantId: tenantIdOf(deps.db),
++      studentId: row?.studentId ?? "", sessionId: row?.sessionId ?? "", threadId: opts.threadId,
++      incarnation: row ? row.incarnation ?? null : undefined, deadline }),
++      () => resumeUnderDeadline(graph, deps, response, opts, deadline));
+     deadline.op();
+     return result;
+   } finally {
+@@ -925,6 +989,7 @@ async function resumeUnderDeadline(
+     if (latest.studentId && (await deadline.run(isStudentFenced(deps.db, latest.studentId, new Date(), deadline.op())))) {
+       return { kind: "fenced" };
+     }
++    await deadline.run(deps.authorize(latest.studentId!, !latest.decision && snapshot.tasks.some(task => task.interrupts.length > 0) ? latest.approvedContext ?? [] : undefined, deadline.signal, latest.sessionId));
+     const claimDoc = await deadline.run(claims.findOne({ threadId: opts.threadId }, deadline.op()));
+     if (!claimDoc) {
+       // No claim yet (a pre-approval crash): nothing to lease (see the docstring's residual).
+@@ -956,6 +1021,10 @@ async function resumeUnderDeadline(
+             if (await isStudentFenced(deps.db, originalStudent, new Date(), { timeoutMS: FENCE_POSTCHECK_TIMEOUT_MS })) return false;
+             const current = await graph.getState(stateConfig);
+             if (current.config.configurable?.checkpoint_id !== originalCheckpoint || (current.values as Partial<State>).studentId !== originalStudent) return false;
++            const authority = sessionInvocation.getStore();
++            if (!authority || (current.values as Partial<State>).sessionId !== authority.sessionId) return false;
++            const row = await readScribeSessionIncarnation(deps.db, { sessionId: authority.sessionId, studentId: originalStudent, threadId: authority.threadId }, { timeoutMS: FENCE_POSTCHECK_TIMEOUT_MS });
++            if (!row.exists || row.incarnation !== authority.incarnation) return false;
+             const consent = await checkConsent({ studentId: originalStudent }, deps);
+             return consent.consent === "granted" && !postSignal.aborted;
+           })(), expired]);
+@@ -991,7 +1060,7 @@ async function resumeUnderDeadline(
+   }
+   if (latest.decision) {
+     const claim = await deadline.run(claims.findOne({ threadId: opts.threadId }, deadline.op()));
+-    await deadline.run(deps.authorize(latest.studentId!, undefined, deadline.signal));
++    await deadline.run(deps.authorize(latest.studentId!, undefined, deadline.signal, latest.sessionId));
+     deadline.op();
+     return alreadyResolved({ decision: latest.decision, responseHash: claim?.responseHash }, latest.result, parsed);
+   }
+@@ -1008,7 +1077,7 @@ async function resumeUnderDeadline(
+     if (typeof latest.studentId !== "string" || latest.studentId.trim() === "") {
+       throw new Error(`resumeScribe: the thread's state has no studentId; refusing to claim it (B15 erasure could not find the claim)`);
+     }
+-    await deadline.run(deps.authorize(latest.studentId, latest.approvedContext ?? [], deadline.signal));
++    await deadline.run(deps.authorize(latest.studentId, latest.approvedContext ?? [], deadline.signal, latest.sessionId));
+     deadline.op();
+     const claim: ScribeResolutionDoc = {
+       _id: opts.threadId,
+@@ -1040,6 +1109,10 @@ async function resumeUnderDeadline(
+               if (await isStudentFenced(deps.db, claim.studentId, new Date(), { timeoutMS: FENCE_POSTCHECK_TIMEOUT_MS })) return false;
+               const current = await graph.getState(stateConfig);
+               if (current.config.configurable?.checkpoint_id !== originalCheckpoint || (current.values as Partial<State>).studentId !== claim.studentId) return false;
++              const authority = sessionInvocation.getStore();
++              if (!authority || (current.values as Partial<State>).sessionId !== authority.sessionId) return false;
++              const row = await readScribeSessionIncarnation(deps.db, { sessionId: authority.sessionId, studentId: claim.studentId, threadId: authority.threadId }, { timeoutMS: FENCE_POSTCHECK_TIMEOUT_MS });
++              if (!row.exists || row.incarnation !== authority.incarnation) return false;
+               const consent = await checkConsent({ studentId: claim.studentId }, deps);
+               return consent.consent === "granted" && !postSignal.aborted;
+             })(), expired]);
+@@ -1062,11 +1135,12 @@ async function resumeUnderDeadline(
+       const winner = await deadline.run(claims.findOne({ threadId: opts.threadId }, deadline.op()));
+       if (!winner) throw err;
+       const now = (await deadline.run(graph.getState(stateConfig))).values as Partial<State>;
+-      await deadline.run(deps.authorize(now.studentId!, now.decision ? undefined : now.approvedContext ?? [], deadline.signal));
++      await deadline.run(deps.authorize(now.studentId!, now.decision ? undefined : now.approvedContext ?? [], deadline.signal, now.sessionId));
+       deadline.op();
+       return alreadyResolved(winner, now.result, parsed);
+     }
+   }
++  await deadline.run(deps.authorize(latest.studentId!, !latest.decision && snapshot.tasks.some(task => task.interrupts.length > 0) ? latest.approvedContext ?? [] : undefined, deadline.signal, latest.sessionId));
+   const run = async (): Promise<ScribeOutcome> => {
+     const fenced = await invokeFenceAware(deps, latest.studentId, opts.threadId, { claim: createdClaim }, deadline, () =>
+       approvalInvocation.run(Object.freeze({ graph, tenantId: tenantIdOf(deps.db), studentId: latest.studentId!, threadId: opts.threadId, winner: createdClaim ?? undefined }),
+@@ -1093,8 +1167,9 @@ async function recoverUnder(
+ ): Promise<ScribeOutcome> {
+   const latest = snapshot.values as Partial<State>;
+   deadline.op();
++  await deadline.run(deps.authorize(latest.studentId!, !latest.decision && snapshot.tasks.some(task => task.interrupts.length > 0) ? latest.approvedContext ?? [] : undefined, deadline.signal, latest.sessionId));
+   if (snapshot.tasks.some((task) => task.interrupts.length > 0)) {
+-    await deadline.run(deps.authorize(latest.studentId!, latest.approvedContext ?? [], deadline.signal));
++    await deadline.run(deps.authorize(latest.studentId!, latest.approvedContext ?? [], deadline.signal, latest.sessionId));
+     deadline.op();
+   }
+   if (snapshot.next.length === 0) return readOutcome(graph, opts.threadId, deadline);
+@@ -1152,7 +1227,13 @@ export async function inspectScribe(graph: ScribeGraph, threadId: string, option
+       onAbort = () => reject(new DOMException("Scribe execution cancelled.", "AbortError"));
+       signal.addEventListener("abort", onAbort, { once: true });
+     });
+-    const reading = (async (): Promise<ScribeInspection> => {
++    let row;
++    try { row = await Promise.race([deadline.run(sessionsCollection(deps.db).findOne({ scribeThreadIds: threadId }, deadline.op())), cancelled]); }
++    catch { if (signal.aborted) throw new DOMException("Scribe execution cancelled.", "AbortError"); deadline.op(); throw new ProviderAuthorizationRefusedError(); }
++    if (row && row.incarnation !== undefined && (typeof row.incarnation !== "string" || !row.incarnation.trim())) throw new ProviderAuthorizationRefusedError();
++    const reading = sessionInvocation.run(Object.freeze({ graph, tenantId: tenantIdOf(deps.db),
++      studentId: row?.studentId ?? "", sessionId: row?.sessionId ?? "", threadId,
++      incarnation: row ? row.incarnation ?? null : undefined, deadline }), async (): Promise<ScribeInspection> => {
+       const snapshot = await graph.getState({ configurable: { thread_id: threadId } });
+       deadline.op();
+       if (signal.aborted) throw new DOMException("Scribe execution cancelled.", "AbortError");
+@@ -1168,13 +1249,14 @@ export async function inspectScribe(graph: ScribeGraph, threadId: string, option
+       if (signal.aborted) throw new DOMException("Scribe execution cancelled.", "AbortError");
+       if (fenced) return { kind: "fenced" };
+       const interrupts = snapshot.tasks.flatMap((task) => task.interrupts);
++      await deps.authorize(latest.studentId, interrupts.length > 0 && !latest.decision ? latest.approvedContext ?? [] : undefined, signal, latest.sessionId);
+       if (interrupts.length > 0) {
+         if (latest.decision) return { kind: "in_progress" };
+         const claim = await scribeResolutionsCollection(deps.db).findOne({ threadId }, deadline.op());
+         deadline.op();
+         if (signal.aborted) throw new DOMException("Scribe execution cancelled.", "AbortError");
+         if (claim) return { kind: "in_progress" };
+-        await deps.authorize(latest.studentId, latest.approvedContext ?? [], signal);
++        await deps.authorize(latest.studentId, latest.approvedContext ?? [], signal, latest.sessionId);
+         deadline.op();
+         return { kind: "awaiting_approval", request: ApprovalRequestSchema.parse(interrupts[0]!.value) };
+       }
+@@ -1186,12 +1268,12 @@ export async function inspectScribe(graph: ScribeGraph, threadId: string, option
+         if (signal.aborted) throw new DOMException("Scribe execution cancelled.", "AbortError");
+         return { kind: "done", result, decision: null };
+       }
+-      if (result.status !== "refused") await deps.authorize(latest.studentId, undefined, signal);
++      if (result.status !== "refused") await deps.authorize(latest.studentId, undefined, signal, latest.sessionId);
+       deadline.op();
+       if (signal.aborted) throw new DOMException("Scribe execution cancelled.", "AbortError");
+       return { kind: "done", result, decision: latest.decision ?? null,
+         ...(latest.summaryDecision ? { summaryDecision: latest.summaryDecision } : {}) };
+-    })();
++    });
+     const result = await Promise.race([deadline.run(reading), cancelled]);
+     deadline.op();
+     if (signal.aborted) throw new DOMException("Scribe execution cancelled.", "AbortError");
+diff --git a/packages/engine/src/scribe/nodes.ts b/packages/engine/src/scribe/nodes.ts
+index 89288563..5f8bc084 100644
+--- a/packages/engine/src/scribe/nodes.ts
++++ b/packages/engine/src/scribe/nodes.ts
+@@ -1568,6 +1568,9 @@ export function decisionFromResponse(
+ // ---------------------------------------------------------------------------
+ 
+ export interface WriteApprovedOptions {
++  /** Trusted invocation-private row expectation, never parsed from the approval payload. */
++  sessionIncarnation?: string | null;
++  authorize?: (postCheck?: boolean) => Promise<void>;
+   /**
+    * ISS-t-016-c0-1 / D-016: the SAME absolute instant the outer run's lease (graph.ts newLease) is
+    * derived from. recordApprovedSessionSummary and applyApprovedDiff each bind their OWN
+@@ -1645,11 +1648,13 @@ export async function writeApproved(
+   if (!input.decision.approve) {
+     return ScribeResultSchema.parse({ status: "rejected" });
+   }
++  await options.authorize?.();
+   // T-008: a counsellor-withheld summary stores no text, only the reason.
+   const withheld = input.summaryDecision === "withhold";
+   const { approvedAt: summaryApprovedAt } = await recordApprovedSessionSummary(
+     deps.db,
+     {
++      incarnation: options.sessionIncarnation,
+       sessionId: input.sessionId,
+       studentId: input.studentId,
+       summary: withheld ? "" : input.summary,
+@@ -1661,13 +1666,17 @@ export async function writeApproved(
+     const applied = await applyApprovedDiff(deps.db, input.diff, input.decision, input.sessionId, {
+       deadlineMs: boundedDeadlineMs(options.writerDeadlineExpiresAt),
+     });
++    await options.authorize?.();
+     return ScribeResultSchema.parse({
+       status: "written",
+       writtenFactIds: applied.written.map((doc) => doc._id),
+       supersededKeys: applied.supersededKeys,
+     });
+   } catch (err) {
+-    if (err instanceof StudentFencedError) {
++    let lostAuthority: unknown;
++    try { await options.authorize?.(true); } catch (refused) { lostAuthority = refused; }
++    if (lostAuthority || err instanceof StudentFencedError) {
++      // Undo the owned summary on original-authority loss even if the fence was released.
+       // ISS-t-017-rev-1: applyApprovedDiff caught the fence (its own pre-check or post-check) AFTER
+       // recordApprovedSessionSummary's own post-check already ran clean. Undo the summary this call
+       // wrote too, matched on its own approvedAt, so it can only ever remove THIS call's value.
+@@ -1677,8 +1686,9 @@ export async function writeApproved(
+         sessionId: input.sessionId,
+         studentId: input.studentId,
+         summaryApprovedAt,
++        incarnation: options.sessionIncarnation,
+       });
+-      throw err;
++      throw lostAuthority ?? err;
+     }
+     if (err instanceof FencedWriterDeadlineError) {
+       // ISS-t-017-c1-2: applyApprovedDiff's own post-check only found the student NOT fenced at the
+@@ -1700,6 +1710,7 @@ export async function writeApproved(
+           sessionId: input.sessionId,
+           studentId: input.studentId,
+           summaryApprovedAt,
++          incarnation: options.sessionIncarnation,
+         });
+       }
+       throw err;

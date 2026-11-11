@@ -3,10 +3,13 @@
  *  every one is hard-stopped by the A24 budget guard and still writes an abort report. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, existsSync, readdirSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, readdirSync, writeFileSync, chmodSync, mkdirSync, symlinkSync, unlinkSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseP1Args, P1_LEDGER, type P1Args, type RunnerDeps, type RunnerOutcome } from "./run-eval.js";
+import { parseP1Args, P1_LEDGER, P1_REPORT_DIR, writeP1Report, type P1Args, type RunnerDeps, type RunnerOutcome } from "./run-eval.js";
 import { runKb } from "./run-kb.js";
 import { runH2h } from "./run-h2h.js";
 import { runProbes } from "./run-probes.js";
@@ -34,6 +37,168 @@ function tmp(): { outDir: string; ledger: string } {
   const d = mkdtempSync(join(tmpdir(), "vc-runner-"));
   return { outDir: join(d, "reports"), ledger: join(d, "ledger.jsonl") };
 }
+
+function b22Inputs() {
+  const dir = mkdtempSync(join(tmpdir(), "vc-b22-input-"));
+  const canonical = readFileSync(new URL("../../../qa/evals/scribe/sessions.jsonl", import.meta.url));
+  const first = JSON.parse(canonical.toString("utf-8").replace(/^\uFEFF/, "").split(/\r?\n/).find((l) => l.trim())!);
+  const cases = join(dir, "cases.jsonl");
+  const walks = join(dir, "walks.json");
+  const rubric = join(dir, "rubric.json");
+  const caseBytes = `${JSON.stringify(first)}\n`;
+  writeFileSync(cases, caseBytes);
+  const envelope = {
+    version: "b22-walks/1", caseSetSha256: createHash("sha256").update(caseBytes).digest("hex"), source: "synthetic", recordedAt: "2026-11-11T00:00:00Z", recordedBy: "synthetic-test-operator",
+    walks: ["gaurav-pm", "gaurav-bhaiya"].map((persona) => ({ persona, caseId: first.id as string, text: "PRIVATE-OUTCOME-SENTINEL answer" })),
+  };
+  const reference = { source: "recorded", author: "sapna-expert", recordedAt: "2026-11-11T00:00:00Z", cases: { [first.id]: [{ id: "r1", criterion: "synthetic plumbing item", weight: 1, anyOf: ["answer"] }] } };
+  writeFileSync(walks, JSON.stringify(envelope));
+  writeFileSync(rubric, JSON.stringify(reference));
+  const freshOut = () => join(P1_REPORT_DIR, `b22-test-${randomUUID()}`);
+  const args = (): P1Args => ({ ...parseP1Args([]), evaluation: "counsellor-b22", cases, walks, outDir: freshOut(), ledger: join(dir, "spend.jsonl") });
+  return { dir, cases, walks, rubric, first, envelope, reference, freshOut, args };
+}
+
+test("B22 offline E1: selector/default routing, blank/orphan/conflicting flags and programmatic options", async () => {
+  assert.equal(parseP1Args(["--evaluation=student-b22s"]).evaluation, "student-b22s");
+  for (const argv of [["--evaluation=other"], ["--evaluation=counsellor-b22", "--evaluation=counsellor-b22"], ["--walks=x"], ["--rubric=x"], ["--evaluation=counsellor-b22", "--walks="], ["--evaluation=counsellor-b22", "--out="], ["--evaluation=counsellor-b22", "--real"], ["--evaluation=counsellor-b22", "--seed=x"]]) {
+    assert.throws(() => parseP1Args(argv));
+  }
+  const f = b22Inputs();
+  for (const override of [{ real: true }, { seed: "x" }, { golden: "x" }, { fixture: "x" }, { experts: "x" }, { allowPlaceholderExperts: true }, { walks: "" }, { evaluation: "bad" }]) {
+    const args = { ...f.args(), ...override } as P1Args;
+    await assert.rejects(runH2h(args));
+    assert.equal(existsSync(args.outDir), false);
+  }
+  const old = await runH2h({ ...parseP1Args(["--evaluation=student-b22s"]), ...tmp() });
+  assert.equal(old.mode, "mock");
+  assert.ok(old.files.some((p) => p.endsWith("h2h-pairs.json")));
+  assert.ok(old.files.some((p) => p.endsWith("h2h-key.json")));
+});
+
+test("B22 offline E2: no declared reference can enable scoring; reports never contain outcome text", async () => {
+  const f = b22Inputs();
+  const variants = [null, { ...f.reference, source: "synthetic" }, { ...f.reference, cases: {} }, { ...f.reference, author: "someone-else" }, f.reference];
+  for (const reference of variants) {
+    if (reference) writeFileSync(f.rubric, JSON.stringify(reference));
+    const args = { ...f.args(), ...(reference ? { rubric: f.rubric } : {}) };
+    const result = await runH2h(args);
+    const raw = readFileSync(join(args.outDir, "b22-report.json"), "utf-8");
+    const report = JSON.parse(raw);
+    const md = readFileSync(join(args.outDir, "b22-report.md"), "utf-8");
+    assert.equal(result.mode, "offline");
+    assert.equal(report.b22.verdict, "NOT-YET-MEASURABLE");
+    assert.equal(report.b22.score, null);
+    assert.deepEqual(report.b22.perCase, []);
+    assert.equal(report.b22.blocksRelease, false);
+    assert.equal(report.reference.measurementReady, false);
+    assert.equal(report.reference.authentication, "unverified");
+    assert.equal(report.collection.status, "complete-plumbing-only");
+    assert.ok(md.includes(report.reportId));
+    assert.ok(md.includes("NOT-YET-MEASURABLE"));
+    assert.doesNotMatch(md, /Share of expert benchmark/);
+    assert.equal((raw + md).includes("PRIVATE-OUTCOME-SENTINEL"), false);
+  }
+});
+
+test("B22 offline E3: missing, empty, invalid and unacknowledged walks remain explicit gaps or errors", async () => {
+  const f = b22Inputs();
+  f.envelope.walks = [{ persona: "gaurav-pm", caseId: f.first.id, text: " \n\t " }];
+  writeFileSync(f.walks, JSON.stringify(f.envelope));
+  let result = await runH2h(f.args());
+  let report = result.report as any;
+  assert.equal(report.collection.status, "incomplete");
+  assert.deepEqual(report.collection.byPersona["gaurav-pm"], { expected: 1, supplied: 1, nonEmpty: 0, missingIds: [], emptyIds: [f.first.id] });
+  assert.deepEqual(report.collection.byPersona["gaurav-bhaiya"], { expected: 1, supplied: 0, nonEmpty: 0, missingIds: [f.first.id], emptyIds: [] });
+  const noWalk = f.args(); delete noWalk.walks;
+  result = await runH2h(noWalk); report = result.report as any;
+  assert.equal(report.walks.sha256, null);
+  for (const c of Object.values(report.collection.byPersona) as any[]) assert.equal(c.missingIds.length, c.expected);
+  const invalid = [
+    { ...f.envelope, version: "bad" }, { ...f.envelope, source: "REAL" }, { ...f.envelope, recordedAt: "not-a-date" }, { ...f.envelope, caseSetSha256: "0".repeat(64) },
+    { ...f.envelope, walks: [{ persona: "other", caseId: f.first.id, text: "x" }] }, { ...f.envelope, walks: [{ persona: "gaurav-pm", caseId: "unknown", text: "x" }] },
+    { ...f.envelope, walks: [f.envelope.walks[0], f.envelope.walks[0]] }, { ...f.envelope, source: "recorded" }, { ...f.envelope, extra: "no" },
+  ];
+  for (const data of invalid) {
+    writeFileSync(f.walks, JSON.stringify(data));
+    const args = f.args(); await assert.rejects(runH2h(args)); assert.equal(existsSync(args.outDir), false);
+  }
+  writeFileSync(f.walks, JSON.stringify({ ...f.envelope, source: "recorded" }));
+  result = await runH2h({ ...f.args(), anonymised: true });
+  assert.equal((result.report as any).walks.authentication, "unverified");
+  for (const override of [{ walks: join(f.dir, "missing.json") }, { rubric: join(f.dir, "missing.json") }]) {
+    const args = { ...f.args(), anonymised: true, ...override }; await assert.rejects(runH2h(args)); assert.equal(existsSync(args.outDir), false);
+  }
+  writeFileSync(f.walks, '{"PRIVATE-OUTCOME-SENTINEL":');
+  await assert.rejects(runH2h(f.args()), (err: Error) => !err.message.includes("PRIVATE-OUTCOME-SENTINEL"));
+});
+
+test("B22 offline E3: malformed, unknown-case and duplicate-item references refuse before writing", async () => {
+  const f = b22Inputs();
+  for (const value of ["broken", JSON.stringify({ ...f.reference, cases: { unknown: f.reference.cases[f.first.id] } }), JSON.stringify({ ...f.reference, cases: { [f.first.id]: [...f.reference.cases[f.first.id]!, ...f.reference.cases[f.first.id]!] } })]) {
+    writeFileSync(f.rubric, value);
+    const args = { ...f.args(), rubric: f.rubric }; await assert.rejects(runH2h(args)); assert.equal(existsSync(args.outDir), false);
+  }
+});
+
+test("B22 offline E4: identical inputs produce identical artifacts; changed text/case bytes change identity", async () => {
+  const f = b22Inputs();
+  const a = await runH2h(f.args()), b = await runH2h(f.args());
+  assert.equal(readFileSync(a.files[0]!, "utf-8"), readFileSync(b.files[0]!, "utf-8"));
+  assert.equal(a.markdown, b.markdown);
+  assert.equal((a.report as any).cases.scope, "custom-plumbing-only");
+  f.envelope.walks[0]!.text = "different private outcome"; writeFileSync(f.walks, JSON.stringify(f.envelope));
+  const c = await runH2h(f.args());
+  assert.notEqual((a.report as any).reportId, (c.report as any).reportId);
+  const bytes = readFileSync(f.cases, "utf-8") + "\n"; writeFileSync(f.cases, bytes);
+  f.envelope.caseSetSha256 = createHash("sha256").update(bytes).digest("hex"); writeFileSync(f.walks, JSON.stringify(f.envelope));
+  const d = await runH2h(f.args());
+  assert.notEqual((c.report as any).cases.sha256, (d.report as any).cases.sha256);
+  assert.notEqual((c.report as any).reportId, (d.report as any).reportId);
+});
+
+test("B22 offline E5: retained files, existing/dangling junctions, traversal and competing writers cannot overwrite", async () => {
+  const f = b22Inputs(); const retained = f.freshOut(); mkdirSync(retained); const canary = join(retained, "canary"); writeFileSync(canary, "KEEP");
+  const file = f.freshOut(); writeFileSync(file, "KEEP-FILE");
+  const outside = join(f.dir, "outside"); mkdirSync(outside);
+  const link = f.freshOut(), dangling = f.freshOut();
+  symlinkSync(outside, link, "junction"); symlinkSync(join(f.dir, "does-not-exist"), dangling, "junction");
+  try {
+    for (const outDir of [retained, file, P1_REPORT_DIR, outside, link, dangling, join(link, "new"), `${P1_REPORT_DIR}/x/../new`, fileURLToPath(new URL("../../../../../qa/evals/p1/reports/root-denied", import.meta.url))]) {
+      await assert.rejects(runH2h({ ...f.args(), outDir }));
+    }
+    assert.equal(readFileSync(canary, "utf-8"), "KEEP"); assert.equal(readFileSync(file, "utf-8"), "KEEP-FILE"); assert.deepEqual(readdirSync(outside), []);
+  } finally { unlinkSync(link); unlinkSync(dangling); }
+  const shared = f.args(); const attempts = await Promise.allSettled([runH2h(shared), runH2h(shared)]);
+  assert.equal(attempts.filter((a) => a.status === "fulfilled").length, 1);
+  assert.equal(attempts.filter((a) => a.status === "rejected").length, 1);
+  const saved = readFileSync(join(shared.outDir, "b22-report.json"), "utf-8");
+  await assert.rejects(runH2h(shared)); assert.equal(readFileSync(join(shared.outDir, "b22-report.json"), "utf-8"), saved);
+  if (process.platform === "win32") await assert.rejects(runH2h({ ...f.args(), outDir: shared.outDir.toUpperCase() }));
+  const failed = f.freshOut();
+  assert.throws(() => writeP1Report(failed, "b22", { value: 1n }, "incomplete test", { exclusive: true }), /incomplete/);
+  assert.equal(existsSync(join(failed, "b22-report.json")), false);
+  assert.equal(existsSync(join(failed, "b22-report.md")), true);
+});
+
+test("B22 offline E6: real dependencies and spend ledger stay untouched, including enabled environment", async () => {
+  const f = b22Inputs(); let calls = 0; const args = f.args(); writeFileSync(args.ledger, "KEEP-LEDGER");
+  const deps: RunnerDeps = { env: { VC_G_REAL: "1" }, realBody: async () => { calls++; throw new Error("must not call"); }, fetchImpl: async () => { calls++; throw new Error("must not fetch"); } };
+  await runH2h(args, deps);
+  assert.equal(calls, 0); assert.equal(readFileSync(args.ledger, "utf-8"), "KEEP-LEDGER");
+  const conflict = { ...f.args(), real: true }; await assert.rejects(runH2h(conflict, deps)); assert.equal(existsSync(conflict.outDir), false); assert.equal(calls, 0);
+});
+
+test("B22 offline E1 CLI: actual entrypoint writes parseable scoreless pair for the canonical all-missing collection", () => {
+  const f = b22Inputs(); const out = f.freshOut();
+  const child = spawnSync(process.execPath, ["--import", "tsx", fileURLToPath(new URL("run-h2h.ts", import.meta.url)), "--evaluation=counsellor-b22", `--out=${out}`], { cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf-8", timeout: 30000 });
+  assert.equal(child.status, 0, child.stderr);
+  const report = JSON.parse(readFileSync(join(out, "b22-report.json"), "utf-8"));
+  const md = readFileSync(join(out, "b22-report.md"), "utf-8");
+  assert.equal(report.cases.scope, "canonical-t009"); assert.equal(report.b22.score, null); assert.equal(report.collection.status, "incomplete");
+  assert.ok(md.includes(report.reportId));
+  for (const c of Object.values(report.collection.byPersona) as any[]) { assert.equal(c.expected, report.cases.ids.length); assert.equal(c.missingIds.length, c.expected); }
+});
 
 test("parseP1Args: defaults are mock; --real flips mode; unknown flags are errors, not ignored", () => {
   assert.equal(parseP1Args([]).real, false);

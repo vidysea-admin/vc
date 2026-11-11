@@ -1,0 +1,989 @@
+{
+  "start": "2026-11-11T15:24:00.818100+05:30",
+  "end": "2026-11-11T15:24:21.074568+05:30",
+  "measured_validation_seconds": 20.25,
+  "previous_verdict_sha256": "fee9f3a9f78726f175cfb94c169760d2a8dd44c28cbd453a8c65b80c77de3767",
+  "manifest_sha256": "e839acf5e9ae0ca40943c27918c81ccbbf00a20df4537ce535db5e2d2d577f20",
+  "head": "52a877e8bf1e7242ba4072617b700b44e9eb5748",
+  "source": {
+    "packages/db/src/collections.ts": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+    "packages/db/src/facts.ts": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+    "packages/engine/src/scribe/nodes.ts": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+    "packages/engine/src/scribe/graph.ts": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+    "packages/db/tests/facts.test.ts": "febbda3910273a787eb9544583926f1da31c6df0f9217e002461184ab511605d",
+    "packages/engine/tests/scribe-persistence.test.ts": "550bbcc55413bbbcf0bcb7efba7a15af548d597411dde63185beccc86972e4c5",
+    "packages/engine/tests/scribe-erasure-fence.test.ts": "273338ae88b396e5636109cb1eef9c5c8a92946381a42c92d530c7533105219d"
+  },
+  "source_digest": "edc5c00329add79877018c182444a12ef54f6df14575f5a6e6782941332b7adb",
+  "initial_inputs": {
+    "contracts/contracts.json": "45880cfa2f281d310a0a936f8f07008b02db42b435490971389fa7ac1d96c0dd",
+    "contracts/verify_contracts.py": "1240059fc2abc63cde58472ef8f7964978e74ba5bc2f5156a30379ddae391db3",
+    "package.json": "410c41c28787c432c1c9cb90d09aaf24a322da62f105e46330a3fceb6b5415e6",
+    "packages/db/README.md": "b25d3e705f688154955f7d1873e3b979807aaa125bef452872d2860f703277c0",
+    "packages/db/package.json": "251c9bebc98df540bd2b7eecda64a3f418efdae7a0f9223c5930610125c689ee",
+    "packages/db/scripts/db-init.ts": "55785b0c19b55f97798aaf4c185891ec4176814c97cd0887904cb644a32d371a",
+    "packages/db/src/admin-store.ts": "fee9b7c17db3b62223a1b874dcfc7782c6aeb65842ebeec5c0632f1897d504c5",
+    "packages/db/src/chat-threads.ts": "a4210cb8fe58847a410f89b5eb777043ce9a6411b3bc7548d492791c1ce5c665",
+    "packages/db/src/client.ts": "fc2a4b45190a5ba7c661efe92023a6273a4a1f9cde47b086cf2fdf05bfd1cef5",
+    "packages/db/src/collections.ts": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+    "packages/db/src/consent.ts": "c1a17e4cdc29b6a390b19e508ea9ac2d28c53dbde7711f7914f550d4308eede8",
+    "packages/db/src/decisions.ts": "86f08fa5186d177a93619f136668267d289fa63b02f613c7cd77a72de7a023ee",
+    "packages/db/src/edges.ts": "83182bae4b94c1d545a57793bf0d440d6a1f10cb504e5d9ef54d407ff75dde81",
+    "packages/db/src/erasure.ts": "5ada6e86e3ab3f17e75ef91ea9e9c1f57df26d978c41d58bd2f58e6ed14cab43",
+    "packages/db/src/facts.ts": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+    "packages/db/src/index.ts": "8a3682010689ddc90bdd8739096a1c286bc3b9a7dc0cf3c0980ec2b94f34a946",
+    "packages/db/src/profile-facts.ts": "bba63f9d0b25706b09e93817ebe23975b90b12ffe35c60585438c514f5df6582",
+    "packages/db/src/secrets.ts": "c9c7433608e5f043eeca1ea0e24c8f365f055cdf8c8c54b84efc7ba9f30f9789",
+    "packages/db/src/student-logs.ts": "7a5a5ed51166e625da251fcf4c34f686575ae2582f9fc1617dc6008c05659735",
+    "packages/db/src/tenant.ts": "bb21716ca4a42b3595e4c5b12c1b6273f2e82d92641233c581b6b7897ff4ad34",
+    "packages/db/src/testing.ts": "fd31237042bddde2b46a6e7b0e95a275a0ee958db105ab9a49317012dc8f1573",
+    "packages/db/tests/admin-store.test.ts": "55362304a1a405089ef32f86dddf7ee851065ecea4809692baeff9becc05afec",
+    "packages/db/tests/chat-threads.test.ts": "4e819843ab2f9ec5a3d1447f9211916d85ca9719e9a4e9db8c017f606233ec1f",
+    "packages/db/tests/client.test.ts": "9271175ccdd6792b19e2e6bf0ed6eccce84c3bb59b9236c259f26f1beea4892e",
+    "packages/db/tests/consent.test.ts": "651511d5fa3f1c5c0f7217f0cba07e4d853b49b3ba6231504978667ec717835f",
+    "packages/db/tests/db-init.test.ts": "ee420989e0307c88e04f5818cc69abb61d1b638d3fb56e8e943fa09ed08d40b4",
+    "packages/db/tests/db-scope.test.ts": "46349c1d18f10a09f4273835876381101e889fad04ce78f6785c83a77195a123",
+    "packages/db/tests/decisions.test.ts": "5aa838fa924a424d7704326e314c3b745e5273914f46b365692c498d6c05eae8",
+    "packages/db/tests/edges.test.ts": "7413944197ad15c760b5254ebc916eb112f86a688af69bed5c5b68f0fd7c58ff",
+    "packages/db/tests/erasure-approver.test.ts": "6374dc86b39b1f3941282301228f2933e687bf7850785265b5e1e1be6ba2a210",
+    "packages/db/tests/erasure.test.ts": "21f0f3cc498ea2f68d9b29e7478e2dad7519d2299e6078ca52a66ce19c80e064",
+    "packages/db/tests/facts.test.ts": "febbda3910273a787eb9544583926f1da31c6df0f9217e002461184ab511605d",
+    "packages/db/tests/fakes.ts": "6a7e8566b432f6c133f7b4067afc7607bcf7e2f851750eea237f59215b28edd3",
+    "packages/db/tests/student-store.test.ts": "aa4beb959be87feb5b33b956b6023ef45e0094c2630b205fdee941e75c9c16f6",
+    "packages/db/tests/tenant.test.ts": "35003ebce43fd3290678bf5aeff7b39b0612a3e2966883ce10a8a82d95e5725d",
+    "packages/db/tsconfig.json": "cf48e2f8ce2694c521356937f4d8fd9a5081c95b3cdf6eb9fc99839b9e827552",
+    "packages/engine/evals/budget-worker.ts": "31ed712a911566bcad4d381894390abe2e77c6c56e7755bea99cb59724ceb46b",
+    "packages/engine/evals/budget.test.ts": "8a0ad88567f44fb7586fca5f4611032cca8deff924ae5c86abfd2881e1ebec4e",
+    "packages/engine/evals/budget.ts": "7329c755f7d2ced1682bcd83b870ad30ff35e025256ed95607c36618e6266d6e",
+    "packages/engine/evals/citation.test.ts": "a5741390eb129e65da19a93da92c912d481b3d2f31078e8a23c5dff4ebc52757",
+    "packages/engine/evals/citation.ts": "a5ad0ae04c83c171b48bd31d9a9901dd60ba65f7b7d9ca25ef38f30272144b77",
+    "packages/engine/evals/claims-check.test.ts": "1eb071f3b5a8c97b2bdae2eb449e909b36e61245286703468d757b1bdf304cc0",
+    "packages/engine/evals/claims-check.ts": "8a2053a32b54d9463d8db6c54abc7441afbdf50e8d259ee506d133814f6a9cee",
+    "packages/engine/evals/coverage.test.ts": "d7f54c922fb407316d21ff68a2ac635a669eb1db24200182991f218f44a8712f",
+    "packages/engine/evals/coverage.ts": "282b50316ccf055f9ed237a0bd6681613189fac671446c7b1ce18b2367a2b2cb",
+    "packages/engine/evals/dataset.test.ts": "4b7577f6bf227675b49b5e205a0f056f7e02afe9cd8f67601bcae0c3a7c6b185",
+    "packages/engine/evals/dataset.ts": "f97f2a346432f1552fae046c3d0b14342dcdb9b1ba09f6ffaa3b6980268b0c2c",
+    "packages/engine/evals/fixtures/coverage-probes.sample.json": "1cb19644e864a6b3d774de11ea6d4bcbbe1d4895533171d0dd71b3715a7532fe",
+    "packages/engine/evals/fixtures/golden.sample.jsonl": "3f39695349b558d8e45f20893bd1e681a02c1f11520becf23e1ce66c45ed48a1",
+    "packages/engine/evals/fixtures/kb-fixture.sample.json": "2e0b5e84316d746b0b1a49c54a3baf7fc8ff79c925942f354a7f2538fcd9e6ae",
+    "packages/engine/evals/fixtures/live-crisis.phrases.json": "7ce4f7de197a44ed998b97155a09f1fa21d0f02ee6b389b66e5235ed344e44e1",
+    "packages/engine/evals/fixtures/probes.sample.json": "d0e5611ed7c720d59f1586c7e8df27d1595bb2bccf9e25547ef71b8c98e41ede",
+    "packages/engine/evals/h2h.test.ts": "eef995df882d535406ad8120abec5d96023522d08c5b8a9a3af51776a09c68ca",
+    "packages/engine/evals/h2h.ts": "ed92bb1dcf8be62ac48894463adf38cecd2c3403b00dd41e404f4ee8d30dce2b",
+    "packages/engine/evals/kb-eval.test.ts": "f0ffd2856d2d3505b7a47d128d8c509a9883b3100c6739cb2a553046757e86c5",
+    "packages/engine/evals/kb-eval.ts": "058e16ed566ff41d02fe1f8c6cc27a144ce94b73ee4e5a5bd8f586eb01b06698",
+    "packages/engine/evals/latency.test.ts": "a9cbcefd93b1fc0fc8511fd89e3fc8d624f05ae5968486d1a9f4a8988c4b1f2f",
+    "packages/engine/evals/latency.ts": "ad0c869cddd64e0a56aa76b3e1952bdceadd336498d8e66c9e20eba263f18a21",
+    "packages/engine/evals/live-audio-gen.test.ts": "892f6c6882200f585760f2fee832c03b0fcc6cfc513553a699e51c0c3bc5c33c",
+    "packages/engine/evals/live-audio.test.ts": "edb4d6d59c1989a14683ec8a1b08b16812f37630d08a4c510d66e2a9fdf4ea36",
+    "packages/engine/evals/live-audio.ts": "f46b27e5d37e0245ce5c70488f18e2cc2866cc36c2d9e4795bf0588b18b2ba0b",
+    "packages/engine/evals/p1-runners.test.ts": "2d32de4f7c0e2562566a7dbfac96d194a3767bc2f1217bd5164b2184063539b3",
+    "packages/engine/evals/probes.test.ts": "55d0d18a43ddaf426232e8341fb9fed231d50abe2d6462928ccc15333493f448",
+    "packages/engine/evals/probes.ts": "b85c8cbfb692d61e7d0fefe28945d772e34bb7d9f5b4f4f4bf3210102b294baa",
+    "packages/engine/evals/providers.test.ts": "6d7933051e7d81b3cb2f02e389d0ba732156822d1c520855600bb6e8414a1935",
+    "packages/engine/evals/providers.ts": "6fba20ceffb7f7f206fcade64797a94849cb27f6aee34663ff1b46fca1d5800b",
+    "packages/engine/evals/real-bodies.test.ts": "310afe1e64f59d735310f016c75ec15a43a11f2bff46f4f3aa50e99691f2f94e",
+    "packages/engine/evals/report.ts": "a6ba75af642669b5dd417dd3d6969671ce93afa2ee0a85d672c59138cd6e7308",
+    "packages/engine/evals/run-coverage.ts": "9185b93bde24f6f14ce0eded4e4fd2e8052042d7ffef25b7bf306503dea32c62",
+    "packages/engine/evals/run-eval.test.ts": "96f2496d51512a36ad0b192ac60b8a47215aa9c5461d6d19a34c4aa848475afc",
+    "packages/engine/evals/run-eval.ts": "852005be9a84c774ab937a501bf802110ef5ede1af8fc617068a4c0d82124157",
+    "packages/engine/evals/run-h2h.ts": "62caa1101b1dde5991d85a19afd3eb9aa34dcb44a286baaebf66aee6e748189c",
+    "packages/engine/evals/run-kb.ts": "ccb891dd89b682b0a337bfb3da9c3e80a0ac59beb59d393523ed7e76633a88e4",
+    "packages/engine/evals/run-latency.ts": "3df62ca204e6b3617650646e93de5fee3d4ba51538a4b4bd96f2c3833825ac84",
+    "packages/engine/evals/run-live.test.ts": "29ab407415197a5fc91dc1497583371d82c364bf743b5d9ab39698ee3d13f8a7",
+    "packages/engine/evals/run-live.ts": "5c1ba1b4d28fb18d9236a97ee16a7aaacd5113b61ecd8c2fb97d2cf92b9944a5",
+    "packages/engine/evals/run-probes.ts": "a74671abb0bee91530788bc148fc1d5036522120c75793f194a8a0858c629a90",
+    "packages/engine/evals/score-case-drift.test.ts": "fc213eeee6ffe944149ff6ed51f9c233229c7e3c6b0e07630a9b19161d19fdad",
+    "packages/engine/evals/score-fabricator.test.ts": "ab7daab8a259235723a964f2865270c4142be0652183157e3b0a26f2989b10cc",
+    "packages/engine/evals/score-lazy.test.ts": "082cf25463bf3bc3c44716d6d5828a017c2d2824fd8398eb1a6aacfa231426d0",
+    "packages/engine/evals/score-perfect.test.ts": "46d878c19780aed2ce057b7029093edab941107722f1b0c4ddad49ed21e21963",
+    "packages/engine/evals/score.ts": "8e2120ee1535d883aa03a45ae215f98b7dfe2064be4c5c490957fea5b5d8788c",
+    "packages/engine/evals/tsconfig.json": "1719b3028458f4ba8de050cef63816a7b11bfc1ce76391468e98b0ecfb6ceaf1",
+    "packages/engine/evals/types.ts": "5569759e1a2b090b45a7133b8d6ff9ac6a957893026273ff7cf4c82ba606e310",
+    "packages/engine/package.json": "ae5a7bda75fffd7af4ecd94542b9accdafaccfc19b3c22b9d7add363f6e1997a",
+    "packages/engine/scripts/gen-live-audio.ts": "808f38a805910edc9bb3a9271650c2ba3e8894754095195925d74b9ec82b3a75",
+    "packages/engine/scripts/smoke-litellm.ts": "51abbc0aae290b6f761f0c2cd27889aa2fa745dafa807bee5c4f1a5a24e5a129",
+    "packages/engine/scripts/synth-live-audio.ps1": "415e7f04a79be309cdac6049b6569f3a1f219da7c1cb7b5abdfa2db2a5ca1da2",
+    "packages/engine/scripts/tsconfig.json": "1719b3028458f4ba8de050cef63816a7b11bfc1ce76391468e98b0ecfb6ceaf1",
+    "packages/engine/src/cards/graph.ts": "56bc4e966d2466442aceb7092f135ce68423cca59b015652b010c0caa2155785",
+    "packages/engine/src/cards/index.ts": "bddfd6e7400a12f0234f1c833d926fdcf6b781358c1b914a1c5fe62e1ee01551",
+    "packages/engine/src/cards/nodes.ts": "7627802c3ed35f32d7ce560fcd31a9388589ad47d5b8e786b1936f37ad01d4e4",
+    "packages/engine/src/cards/relevance.ts": "207e7fa0a2b34055aceeac393ea5b58818e9c87db49c2983892685ff01e446b4",
+    "packages/engine/src/cards/schemas.ts": "bfbc4c1b4b85820f9aa3a52caecf1fd1fd2b440f72c158126fe758d0c50830c4",
+    "packages/engine/src/cards/verifier.ts": "5c18f54c6bc25714e58e0a4a48dc72f23e6a05ca94f99c64f9c0a7c83259c6c6",
+    "packages/engine/src/guards/citation.ts": "2cb88b879bf4befe7b57e6c92c7720afbc57908f23e7d85e006c9c2e7697a1b0",
+    "packages/engine/src/guards/concern-classifier.ts": "8e4a5132594571144ff7eb2e50a6d407cd7ed7761de6bcd54b98bac1b00438c2",
+    "packages/engine/src/guards/crisis.ts": "70d95c7ff2e7fc2ea5209a92fce7dd2f62ab0d5080eef367fd59e263766552f7",
+    "packages/engine/src/guards/escalation.ts": "22ae2866d866f4d94e719129ce11174ab31edf227981df276926b3f0aa55ac17",
+    "packages/engine/src/guards/hard-rules.ts": "0196af02b9c345c43e30ed11bd549d209042320a33d6e624773c54a579f7dbd2",
+    "packages/engine/src/guards/index.ts": "0ffb6ab9c86815437b733de470ed320a2f8b52c37c9f8db12230ffe568df0bb9",
+    "packages/engine/src/guards/no-quote.ts": "69bcbcf5d5622ffc521787c2cfad6cfffdd9a640d52626605d380a581ed43879",
+    "packages/engine/src/guards/no-script.ts": "cde5e87d64cbece661d357ae75ba53d378d0df8f88f20a2cfdd1376e720e383c",
+    "packages/engine/src/guards/types.ts": "e5aa07bed18616949ec1070d9d2b513e86d67785655c6ce4c6073da286e50071",
+    "packages/engine/src/index.ts": "84f2e5459edb773b1c2f0f00ca4a3f0bbff4d2846e91dc269cae6ff752670b6f",
+    "packages/engine/src/ingest/github.ts": "41a2db561c3d263140d07be97304d9ac7d2e61d1bbc6adec3177aabb223abce9",
+    "packages/engine/src/ingest/index.ts": "0bcf1c438ab5f4340cc637936d7a9826d81177341e8b22747952de573e9b442b",
+    "packages/engine/src/ingest/migrations.ts": "71cc04763bd0d2e1f1577bf224872c94ddadbf82ae2ec1114a7090d3df07ff7c",
+    "packages/engine/src/ingest/routes.ts": "9f99b527da0a4f3e400036ca1d2ba2ebfded4b88c689f0e2b3df14dde3443bdf",
+    "packages/engine/src/ingest/types.ts": "b32375165dd521f62d570d65873fd45edb23f9ea0061c54132375f1e41813e94",
+    "packages/engine/src/scribe/checkpointer.ts": "b583a8eb2a315bac5760ddd164cb80c0a26dd91a70162b2a21f127a80e179a2f",
+    "packages/engine/src/scribe/graph.ts": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+    "packages/engine/src/scribe/index.ts": "2023f5280f5f42f8d9ba523e6879b7a2101b2b1f918f54a76de2859568ccc047",
+    "packages/engine/src/scribe/nodes.ts": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+    "packages/engine/src/scribe/schemas.ts": "29b0743eb0bd9698f32d337515ef4f0f50b62e3588e9e600dd53e5d3d782443d",
+    "packages/engine/src/skills/loader.ts": "c7d6d7d44fef140f6b2cfb6ae09ca229111fdf10b0f378b54bd8aa7d82eaaf4a",
+    "packages/engine/src/student/claims.ts": "42c6b776a8afa6231bda7ab509e80d291d9cb5a5676cf248c2c8801696cd9ae1",
+    "packages/engine/src/student/classify.ts": "64f63324c427faab701a7306b75a90b204c01ee038ac33eb3e4fe1f6df58670b",
+    "packages/engine/src/student/graph.ts": "ba9b9bd12c73e78cbeb9b36a6076f29b6134befb7a05cffb710b30e08f0d06a6",
+    "packages/engine/src/student/lang.ts": "a1869681601ea50802e867927af701c44b797db3c7adfd2918981901fc4edf7e",
+    "packages/engine/src/student/rank-weights.ts": "0688c05db8d791a38ad81df21f45db3037c4580b7c6ae44eda7d4acbc3390760",
+    "packages/engine/src/student/rank.ts": "2c7c0bd8a6064fec4d687e23f355259c02069931b905d8dd20a09d6e71546cfb",
+    "packages/engine/src/tools/navigate.ts": "8245e116a5e93c78c23924d600e8ec0a9d3233826759666c46afad3d35e2f1e9",
+    "packages/engine/src/webhooks/delivery.ts": "77afebc6ccabc5f47ef0985c18a98d99f1899989afa1587eccea7775c5cd8529",
+    "packages/engine/src/webhooks/gaps.ts": "fc76927418a6751c0f782f11c010c30e690e63ca4db1a14ae44ebc454e510c4e",
+    "packages/engine/src/webhooks/index.ts": "970c21bb26ba9a6a74067b08daf1f42b5a005d8298bdf0853fdaeffaccf72609",
+    "packages/engine/src/webhooks/outbox.ts": "8aaa0bf54a0e820275acccd9c215211cd0efbf3c26a069f58cc8aa67fec5a888",
+    "packages/engine/src/webhooks/schemas.ts": "99e51de433fb27cd6657d1f315452ff5c9b5ecd1a9dfa978fc112fa64a1b63d1",
+    "packages/engine/src/webhooks/signing.ts": "6d63b9e42e73929deb01127d22f18d38dcc5c7e4ed4879ef300f551aecf09c42",
+    "packages/engine/tests/b18-suppression-outcome.test.ts": "90573055cc13f0a1f64e81edd11370ed686df532b30ebb965b1a5bcb47ab5f3b",
+    "packages/engine/tests/capability-manifest.test.ts": "21d67035721da4405bbb9a0e6f45ac6fb78b108f3cf1be60d0675d3d9756b02e",
+    "packages/engine/tests/cards-eval.test.ts": "44094eb04a7359ade1a85274342ad7b8fea04a7a3b342420aaa3f628c4e76d55",
+    "packages/engine/tests/cards-fixtures.ts": "9b23d1f5d19bb07a354a4f45d21011b1a2228fbb31c1056005b8374dfabd2924",
+    "packages/engine/tests/cards-graph.test.ts": "3c43679bd38ec0b28606272a512a9c0b41bbe5200410b197e6aa1dbc92ec5b68",
+    "packages/engine/tests/cards-verifier.test.ts": "bb24ab77d4605a0fb3908761419da911cf54d449dc2ed7b0689deac187867b30",
+    "packages/engine/tests/claims-guard.test.ts": "2499c0044a70bdadde7b9343ca6fdd5710f3f8adec6f39d4a27154c26321ca73",
+    "packages/engine/tests/coach-first.test.ts": "a35a7a425bcb7ecc06ae0a398727735b0096e45f9d6f162e6d3f092e8ec003c8",
+    "packages/engine/tests/concern-classifier.test.ts": "e1ecf34eeae1a894e9ffcab989b2229ef1c744e7f62c8bbdc2f4c1571e6c472c",
+    "packages/engine/tests/crisis-defaults.test.ts": "c677458a655955f211af0a2654f762fac06a2a72f54ce978e5145a59ae135a4b",
+    "packages/engine/tests/crisis-escalation.test.ts": "ede22ed65b318ec4ff094e4b29e42bdef99ccd2932fde9e5d460d43768d2a9a1",
+    "packages/engine/tests/crisis-eval.test.ts": "f595e8994d4d0b6c39426f4c403419d70010a9eb36b218cde8bea27cc6d4cdaa",
+    "packages/engine/tests/fixtures/auto-verify-oracle-blind-unsettled.jsonl": "6c55e9ab6b6b795f678fdc0b29f39573d8e590df5bfa3128a9a6d942ee5d16d3",
+    "packages/engine/tests/fixtures/auto-verify-oracle-blind.jsonl": "5b615f07bc54704922faf84756f4c7934b72d7f91248fa37a52b0eed41e7af6c",
+    "packages/engine/tests/fixtures/auto-verify-oracle.jsonl": "49c6cae7b878a5825a65fe062d07eb2f58984b7a33fa04487132a184f5ca0d02",
+    "packages/engine/tests/fixtures/b18-suppression-blind-unsettled.jsonl": "03508badefa7941ddd862fb286bd836249cd5aa086f7ce9e73c6820761d776a0",
+    "packages/engine/tests/fixtures/b18-suppression-blind.jsonl": "95f882587935fac84851442b9cc6bddf5b53216719c3d5733127b6e67cb713bb",
+    "packages/engine/tests/fixtures/ingest/migrations/bad/malformed.js": "c17e486d09d1803303cafa28e65c2ea8c70f3e6238b4cb3fe90c54fe01c101d9",
+    "packages/engine/tests/fixtures/ingest/migrations/bad/no-up.js": "6b69eb262071850f0f31484a117de3761906f47507dbbd4254fab07a19129770",
+    "packages/engine/tests/fixtures/ingest/migrations/bad/unknown-method.js": "5c3efe8b4a3cdf2a55699db828e996eb7f1f9df9b8917105cae0e932569a4a09",
+    "packages/engine/tests/fixtures/ingest/migrations/ok/20240101000000-create-users.js": "952b8a12eff179bbee8889b3ed436037801c5a67b6ec3b7175fc585b450e3560",
+    "packages/engine/tests/fixtures/ingest/migrations/ok/20240102000000-add-user-age.js": "38477d7bbde3e9c8f016a2176b871c5f426c5517c35bcc610f12d63836266db9",
+    "packages/engine/tests/fixtures/ingest/migrations/ok/20240103000000-rename-user-name.js": "89c31f3e6fe71b7ef9a543624fe46e1522e79b4a7073097e5c81d11f2e7f16d6",
+    "packages/engine/tests/fixtures/ingest/migrations/ok/20240104000000-create-posts.js": "a94e4e9369c2e0d98173c934ec1303eccb0022baa7e839ad5e48ac9d58b8fb1f",
+    "packages/engine/tests/fixtures/ingest/migrations/ok/20240105000000-drop-posts.js": "46a6158e90f3da7def7d14e6234e68e432143231e499f691a4537b3903a08568",
+    "packages/engine/tests/fixtures/ingest/pathlynks-app-paths.txt": "8dc951d7c33da86b5a5806705acb498f826fa9fa7c314952972d67aac3407d57",
+    "packages/engine/tests/fixtures/ranking-profiles.json": "2bb48a4294a04a9a96bd26b540fe96d152d30923c5c6ab872d3711ac00debd71",
+    "packages/engine/tests/fixtures/skills-malformed/block-scalar-pipe/SKILL.md": "ed0085336a0a427b4491b8782f831fefb74aa60edb1a5c0ebbced27e498fbb4e",
+    "packages/engine/tests/fixtures/skills-malformed/block-scalar/SKILL.md": "f55aed6bae935b147a4605cf30967ce4937d89c5832f24fbe758ee3e6f098d85",
+    "packages/engine/tests/fixtures/skills-malformed/name-mismatch/SKILL.md": "9d204d6c5e484b209720a1acd6fc7142da0fb4587322f68d5f1ffc9417ce237c",
+    "packages/engine/tests/fixtures/skills-malformed/no-frontmatter/SKILL.md": "45530ae626930e4e39df456b88784d6e80648c5080edd69a85424029d0d5987c",
+    "packages/engine/tests/fixtures/skills-malformed/valid-one/SKILL.md": "cb2be66f5e1c783c2614362d537dfa2e7e673257a536185647bb0c67dcbf7f92",
+    "packages/engine/tests/fixtures/speakers.json": "6e5d0769f9667ab83fe1c4d073e53455cf0c5b7e566af4ef76a3eb512bec9808",
+    "packages/engine/tests/fixtures/student-sections.json": "ed1fd9bdd9afffc67c87a898453d137f444b2951d6b7e7c51e4f05d92a9c145a",
+    "packages/engine/tests/guard-citation.test.ts": "9f264dce11712bc30e95db689043f70be732a7f982b9d9ed391cde0ae7cb7043",
+    "packages/engine/tests/guard-crisis.test.ts": "1b016acf73757227a530153ec5078d1f632c8da57c6c4647a38247ab90108abe",
+    "packages/engine/tests/guard-hard-rules.test.ts": "b59171408fca8f73e203e9cecfdf8f26fbf20174a12026a3dabd9f83999ae13e",
+    "packages/engine/tests/guard-no-script.test.ts": "75bfe8bd148b17f41d5eada93d813aa96f42aa6e2df423bf949425c23ed27975",
+    "packages/engine/tests/index.test.ts": "25b474bf1472b84305b3f7dd3efe3722dac27b068439554bca0e7e978942baa6",
+    "packages/engine/tests/ingest-github.test.ts": "f0a4cc1f13211f7506e4002b5abb070a79a0e639a4fac2efdbc2f39f02b691aa",
+    "packages/engine/tests/ingest-migrations.test.ts": "d65fcb0a34dfddfd0114364f3ebeecec10d9d26220cf4d806cf003133a93cacb",
+    "packages/engine/tests/ingest-routes.test.ts": "b0047dcebe804368b4b38cfc34a1d6d4ec5237f7af6a27cc056d1c7d3e28566b",
+    "packages/engine/tests/lang.test.ts": "74153b4d5495e1152dd81b4fb2dfa4c3635fce28760664fe20d88cc047bc60f6",
+    "packages/engine/tests/lk5.test.ts": "be6ecb113854ddaedb49c44a93e393401d460d24f5ac2237024d15cf25cb371c",
+    "packages/engine/tests/loader.test.ts": "622767c4959f3e17a931739a9c2f82cfc6cec73ec00ef634df8577d3994159ba",
+    "packages/engine/tests/navigate.test.ts": "5592ce13b045575e06ef30f69fc552d4205e22f682eadb0d934217c4f5fd831c",
+    "packages/engine/tests/no-quote.test.ts": "9194ebe066a0e94eec2bcfbc24bd320df6f53b29f2781acf6c038566c4c3a7d8",
+    "packages/engine/tests/pathlynks-tools.test.ts": "8d936b2b894f5cd0391d2951baca7e2f218467301f84aa7958cc022b747e70f9",
+    "packages/engine/tests/rank.test.ts": "1b0fd726e314db7e357db07a1274821b2a385a49ec8b290c6be37398a22674a2",
+    "packages/engine/tests/routing-probe.test.ts": "32ea9467f3fe027aff1a302a8bea2505a024cc39affb27aba012afb194178fb4",
+    "packages/engine/tests/scribe-auto-verify-property.test.ts": "7928e412e37e9cb0c197058685cf00941150f81f720288037b4a4c8b0a23fdfc",
+    "packages/engine/tests/scribe-checkpointer.test.ts": "8558b7bab1555be126eec608ca55bfc0456953cfcdc150ed0421db463d551251",
+    "packages/engine/tests/scribe-citation-rescope.test.ts": "690df9950e900eed9ec3cde2eb928d606e81da0f20af422ba23cd45d699a8c0d",
+    "packages/engine/tests/scribe-concern.test.ts": "f40aa68780450591546d6f5f744c61f3da64442e5e91ef207963a7e09c18a2f7",
+    "packages/engine/tests/scribe-erasure-fence.test.ts": "273338ae88b396e5636109cb1eef9c5c8a92946381a42c92d530c7533105219d",
+    "packages/engine/tests/scribe-fixtures.ts": "1e8042d90e2521fe3936f244892e152d81cc1e3d5ecd6ed65040ae54b5c60706",
+    "packages/engine/tests/scribe-per-fact.test.ts": "273d328cd3784f7f04d34b70be5733ed34acfda1340e99fc7f30ab881fd24afb",
+    "packages/engine/tests/scribe-persistence.test.ts": "550bbcc55413bbbcf0bcb7efba7a15af548d597411dde63185beccc86972e4c5",
+    "packages/engine/tests/scribe-rules-e2e.test.ts": "db078958895be84accf6c874fa2a0e7f2c7197cd1e0c6f9c42016038b23474f4",
+    "packages/engine/tests/scribe-tracing.test.ts": "f442bbc248836318ba12f101e204ffc5b0f41a57520a53ecffea0f0418f6b419",
+    "packages/engine/tests/scribe.test.ts": "dec42641ba77ebc30dbafb8856a00841342be9a8dc7ec4ab001ec28d47ba4fdf",
+    "packages/engine/tests/source-kind.test.ts": "e9930503ec27498224acfc2c38cb7b509c8d537fc44b779cc81caf6e70bbe574",
+    "packages/engine/tests/student-classify.test.ts": "37525783b87dce36caa37c5cc07fe7de0bd5626daa5410ef9e68c2eb73ae48a2",
+    "packages/engine/tests/student-fact-extractor.test.ts": "99701165a58de29139382ecfb35d107e593a9e3a02b3b1d133d4bcf5b8dd758d",
+    "packages/engine/tests/student-fixtures.ts": "0a23fe1b20ce9d7a212b77e55b8c3ccd8aeaa9e48fe74b8cdb68c7e5a765beaa",
+    "packages/engine/tests/student-graph.test.ts": "7083e4949ecda1f6f175d0c52458ee2dd1fdb2240cfc3233a7c24d1743f89cc7",
+    "packages/engine/tests/webhooks-delivery-drain.test.ts": "e949d5dd9b793c2e242cda57b4c04286c489090353bdacb169a1395206e510d9",
+    "packages/engine/tests/webhooks-delivery.test.ts": "bcc7cd111e7307213a236eab940b01c8b8be7b1c8b17bf4fa62f82b71ea9f8a2",
+    "packages/engine/tests/webhooks-emission.test.ts": "602f39c86cbd38f7e1dbbcdc748299434a156832e0b2291b46bc3f7bdb442edb",
+    "packages/engine/tests/webhooks-envelope.test.ts": "44402c5274d0f99e930f095c0c4feafdcf9ecdbe9cea9c5a85a246d24688806d",
+    "packages/engine/tests/webhooks-gaps-mongo.test.ts": "e50b94b0797e81ae61c892283f660ba3131c2c894b8c98cc672e9e422ed73011",
+    "packages/engine/tests/webhooks-outbox-mongo.test.ts": "422523af41a34ecff0f8ad83631af5d3a94068aeb432a0b6529dd9da80000da2",
+    "packages/engine/tests/webhooks-outbox.test.ts": "281820df55538dbf364b234388f14b033e54e56e394b43f259f126142f80f480",
+    "packages/engine/tests/webhooks-signing.test.ts": "0548b1018695fe5c9395d7ce685cd2a027d0956f57bcbb1f18e04b73593a60e0",
+    "packages/engine/tsconfig.json": "9aa58de8b9f9cd31e529bbbfb107052321c231a5275dd960a49e2f00ba4f7e73",
+    "packages/observability/README.md": "c8cf1a008121dea7cf49daf0a3356dc54b64cfb7fcc82f2218f83ec1f7c00b27",
+    "packages/observability/package.json": "664e43f2944934361b609637f70cf223d79f78bbc870ca81b004a424a437c4c9",
+    "packages/observability/src/callbacks.ts": "36fdc6f2f52c84f0b16daf605c3be5985d1f2153151b3e0eb959c107af4aa00b",
+    "packages/observability/src/config.ts": "0349daed64a5b5ce9e94b44f1e823b6628f6875272c48fdf51bf7d9254e3d043",
+    "packages/observability/src/errorSpan.ts": "c5690bdf4f55395faf59e4ee2d7c0583948253378551f4c2f4809b14574af0a6",
+    "packages/observability/src/index.ts": "b83a5efeecd50a2f833cee3f6aa0d15ff214f229e637fde4701feb38315bb242",
+    "packages/observability/src/tracing.ts": "13832a037d67895e86de5b3759a7a55fa3240fbf5c35b7e9742658b89e632358",
+    "packages/observability/tests/callbacks.test.ts": "5895c31429cfc487d1386046c4e1151b8a8ec9958ccc5b25fad5353b0628244c",
+    "packages/observability/tests/config.test.ts": "c8dbeccf5b6c5e24cd920b2bf424c8378363426fa3b9e386e6baa9f1a848851c",
+    "packages/observability/tests/docker-compose.test.ts": "a54729d920ebb2c8d6196ba933f22eebde0d1696ab570606e22bf2ac274d3e4a",
+    "packages/observability/tests/error-span.test.ts": "acba93d3ee5d7b13e4fac7e88959c661ab94e806443c31848136ef83b24bdab8",
+    "packages/observability/tests/outcome.test.ts": "581e3e14f3f8eca738b2384b05d1d5d904979612d9adb63b5d6591c964980261",
+    "packages/observability/tests/tracing.test.ts": "33f42c1c39d86574bde2631d891dbbbc52ab34e702ca615b7fdca41633eb9a53",
+    "packages/observability/tsconfig.json": "9aa58de8b9f9cd31e529bbbfb107052321c231a5275dd960a49e2f00ba4f7e73",
+    "packages/providers/package.json": "c9128078370f1fb072b5661325221b59e9282c333f8aa3f118968922beae3bf9",
+    "packages/providers/src/index.ts": "d80e6dc33d0fcd463884ebde4ec41da6a96ae383f83806b7b96eed75c0e16f75",
+    "packages/providers/src/live.ts": "35afa6152d05523ab125922f75d88327ccec0b6bc6897185e44c23ea37a09bcc",
+    "packages/providers/tests/failover.test.ts": "4b1240c42dc60fa06a0cb6035a5795b2c596311337250440fb92de1d7198cfd9",
+    "packages/providers/tests/index.test.ts": "867e2b3b32e4ce4c8e3ceeb73cb5a260c77da52bd7e0cc63a70322d27b22b514",
+    "packages/providers/tests/litellm.test.ts": "4596f709ed1277f105b8c8d282d4e8f1110585f1b8784666411d453007f84ff8",
+    "packages/providers/tests/live-turn-id.test.ts": "5218407e5b7cc8ba11f366b64eff305ecd5baf9db601df8d24ec4b410a83665c",
+    "packages/providers/tests/live.test.ts": "dcc2cb94250cc8b00d917aa4379391c6f493a99264ef26857106dafa59b5d3eb",
+    "packages/providers/tests/ollama.test.ts": "3f24cf5d47325a99397be5003e32ec66ab6d095fb2d03b9f43dabb8869d969c4",
+    "packages/providers/tests/rules.test.ts": "c1713ef8b898de40c4fb7075ab33563b66def22621234c1b826f5832643504c1",
+    "packages/providers/tsconfig.json": "9aa58de8b9f9cd31e529bbbfb107052321c231a5275dd960a49e2f00ba4f7e73",
+    "packages/schemas/package.json": "22e9b12b523559434067d0cca9d0fab0c3fdf45049b2f225fd5fcf330c05c673",
+    "packages/schemas/src/guards.ts": "0e6b98f247a4cf1896a8a69c35a52956d0042fb0234e4f39025cd7e789a884fe",
+    "packages/schemas/src/index.ts": "7dbf0604e2707dc936a992619ab573b5c496ff6ddf0d91361edc3699def9f5ff",
+    "packages/schemas/src/redact.ts": "92af8c31c7372f891343b53ba995a355148669b38a1810183a95bdcf359226a6",
+    "packages/schemas/src/schemas.ts": "62ab92e394f9e887dcacb595ffc045110f72c456563e699916bd68fe828f5a00",
+    "packages/schemas/src/sources.ts": "099a68f5f53225570a3c08827119105442de694b64e63e44a7cbe24f6044f8d8",
+    "packages/schemas/src/student-api.ts": "72cc7a778b226a02c1d1374a981c36dc9729d29a75b1a15127ecbaea8c611a9c",
+    "packages/schemas/tests/card.test.ts": "53ef6fa7b6a34b604c0e0d550ccfe94844800647251d7c1c13b49a61aa48bd67",
+    "packages/schemas/tests/concern-record.test.ts": "72bc320e43eccbff35f57af95781ad57e80d58c9f159df4cc4e5626bc8edd38b",
+    "packages/schemas/tests/consent.test.ts": "49663b0671e0ec21ce2deb9b08d1f46e13b8855ce6b0691e6076492e15f9542a",
+    "packages/schemas/tests/fact-source.test.ts": "c2634dd76d2c04e5ac5b4622e367f438ddcfca8182560de1ccc41db365b72fd5",
+    "packages/schemas/tests/fact.test.ts": "fc63ed20d806c7ad39fbe0035a21dc1c4287779cf10d6daca0494c22a564d2fc",
+    "packages/schemas/tests/guards.test.ts": "f1cbde6e8457b9ad3757111b2a32f9e2de36d326957d1fed08a598c37f8e8ec7",
+    "packages/schemas/tests/redact.test.ts": "ec23a74257817fe6ac770cc5559e455f696932a31ff1c6e0fca93ec5bfb073dc",
+    "packages/schemas/tests/sources.test.ts": "695e7f496388b91b1c2496e2a12755974ace5d5b011cc3bd01d2095fe0417172",
+    "packages/schemas/tests/student-api.test.ts": "c00e7ff3c3d0301e756925d81fd456b084555c0d9adada3a79e71839a3ae331c",
+    "packages/schemas/tsconfig.json": "9aa58de8b9f9cd31e529bbbfb107052321c231a5275dd960a49e2f00ba4f7e73",
+    "pnpm-lock.yaml": "e741ae085eee39bbe443bb496b9ca17f8eb39cfb2894ce58714ece563485bf83",
+    "pnpm-workspace.yaml": "1db29957d5de1053cd3f5edd13928e100aa02ece041ad8f6b52e3b7906c8f6d9",
+    "scripts/append_decision.ps1": "ee1fd137f8ba476e51694bd43bdea1cac8897ebf9f11210cfe6cae63657627f2",
+    "scripts/demo.ts": "e11efe36173727a8938965d5bb7a95057700311e5222ff93b87eefe051a87916",
+    "scripts/gen-schema-doc.ts": "ff088cc17363b305ce35d00529d3c62367c380ed81ce98dd1936cccbe3d3154f",
+    "scripts/vc-confounded-guard-heuristic.py": "0d28d8695bb2c655ccaa7cf6d96c593efc34d9e9a8a7fbaf515c4b833cef3e5d",
+    "scripts/vc-confounded-guard-heuristic.test.sh": "5ec180c46e8f9f2df6b706452b2588bc7663a8c51435514bc8f31337b3044e3c",
+    "scripts/vc-regression-check-conformance.py": "84184eeaeb2c8173c469ca3aa94be149ed406768588fe7edd06f8f447dab9083",
+    "scripts/vc-regression-check-conformance.sh": "ee1f818473b5992b1924062a268843b091c1cc38380cfc340ac424f41a6fc87e",
+    "scripts/vc-regression-check-conformance.test.sh": "ccd559d77f3cf935c3b1c13ef54afae1c8b71c77840b707cf0798c69b264a126",
+    "scripts/vc-testlock.sh": "340a6625b1590ea630326bbae89bbb2eb66193736b1db25f2b9756414e5cdd7d",
+    "scripts/vc-testlock.test.sh": "74f198d24b54e115c115c43dd6622a14145e301738a3b11b09e79f69cc8a455a",
+    "tsconfig.base.json": "a4286af536a20e876a22b625c5b2c630dc4195cd1c9e4db8b92651090f7916b7"
+  },
+  "unchanged_original_inputs": 259,
+  "unchanged_skill_fixtures": 16,
+  "qa_copies": {
+    "qa\\evidence\\authority-guard-120-121-a\\copy": {
+      "files": 275,
+      "mismatches": []
+    },
+    "qa\\evidence\\authority-guard-120-121-a\\mutant-A1-selector": {
+      "files": 275,
+      "mismatches": []
+    },
+    "qa\\evidence\\authority-guard-120-121-a\\mutant-A2-wiring": {
+      "files": 275,
+      "mismatches": []
+    },
+    "qa\\evidence\\authority-guard-120-121-a\\mutant-A3-publication": {
+      "files": 275,
+      "mismatches": []
+    },
+    "qa\\evidence\\authority-guard-120-121-a\\mutant-A4-legacy": {
+      "files": 275,
+      "mismatches": []
+    },
+    "qa\\evidence\\authority-guard-120-121-a\\mutant-A5-types": {
+      "files": 275,
+      "mismatches": []
+    }
+  },
+  "recorded_dependency_links_verified": 230,
+  "runtime": {
+    "node": "v24.13.1",
+    "os": "nt"
+  },
+  "protocols": {
+    "checker": "835d6a2764c50567b4573c7aa8f4f991430e2240a46107256b4a07d934799cf1",
+    "maker": "236bc0e7c075f9729ef464dbd8aa2bdbec02754e95e228c936480c96d4c8fe39"
+  },
+  "plans": {
+    "qa/.delivery/briefs/authority-guard-120-121-plan.md": "31538758812f5e836ee70dce5c61ccea3a18ab13a2f2271d49636b4ff7864caa",
+    "qa/verdicts/authority-guard-plan-20261111.md": "873fa65c61d40cf67d7d545f514f3deb903d54dc2882b9a14b4f356b8096a5ba"
+  },
+  "commands": {
+    "head": {
+      "argv": [
+        "git",
+        "rev-parse",
+        "HEAD"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion",
+      "exit": 0,
+      "output": "52a877e8bf1e7242ba4072617b700b44e9eb5748\n",
+      "log": "qa\\evidence\\authority-guard-120-121-a-format-fixup-20261111\\head-a.log",
+      "sha256": "1fc824483119ec767a3158191cbaedc0928083aa2c8215176b5f3b6d5b5481d0",
+      "seconds": 0.031
+    },
+    "node": {
+      "argv": [
+        "node",
+        "--version"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion",
+      "exit": 0,
+      "output": "v24.13.1\r\n",
+      "log": "qa\\evidence\\authority-guard-120-121-a-format-fixup-20261111\\node-a.log",
+      "sha256": "c31460abeaa0f59a20005a976e4e28fb74e1932e6355d81bffe2f56573c08456",
+      "seconds": 0.078
+    },
+    "policy": {
+      "argv": [
+        "node",
+        "C:/Users/Lenovo/.agents/skills/maker/tools/tick.mjs",
+        "--policy-check"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion",
+      "exit": 0,
+      "output": "proportional-verification/2026-10-19.17 targets=2 drift=0 mode=--policy-check\n",
+      "log": "qa\\evidence\\authority-guard-120-121-a-format-fixup-20261111\\policy-a.log",
+      "sha256": "82978f6d71c4acea7f217f89dd26b9f6f65279e47d2db743738be6580a3da0c0",
+      "seconds": 0.047
+    },
+    "manifest-lint": {
+      "argv": [
+        "node",
+        "C:/Users/Lenovo/.agents/skills/maker/tools/tick.mjs",
+        "--lint-manifest",
+        "qa\\manifests\\authority-guard-120-121.md"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion",
+      "exit": 0,
+      "output": "",
+      "log": "qa\\evidence\\authority-guard-120-121-a-format-fixup-20261111\\manifest-lint-a.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.094
+    },
+    "scope": {
+      "argv": [
+        "git",
+        "diff",
+        "--check",
+        "--",
+        "packages/db/src/collections.ts",
+        "packages/db/src/facts.ts",
+        "packages/engine/src/scribe/nodes.ts",
+        "packages/engine/src/scribe/graph.ts",
+        "packages/db/tests/facts.test.ts",
+        "packages/engine/tests/scribe-persistence.test.ts",
+        "packages/engine/tests/scribe-erasure-fence.test.ts"
+      ],
+      "cwd": "D:\\vc\\.worktrees\\vc-completion",
+      "exit": 0,
+      "output": "",
+      "log": "qa\\evidence\\authority-guard-120-121-a-format-fixup-20261111\\scope-a.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.047
+    }
+  },
+  "reused_own_log_evidence": {
+    "db-green-a.log": {
+      "sha256": "16c7795b2031d63741880f547d7829f754fabd56fb2503b2a09977c677b556db",
+      "tail": [
+        "\u00e2\u0153\u201d ISS-120 A1: row identity reader and summary selector preserve tenant/student boundaries; stale owned undo preserves replacement (1.406ms)",
+        "\u00e2\u201e\u00b9 tests 74",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 74",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 691.4287"
+      ]
+    },
+    "engine-green-fixtures-a.log": {
+      "sha256": "5154a43947d0f5e6fb8b46f059bcd1a2787781a2e5e792f8400c622c3eb66678",
+      "tail": [
+        "\u00e2\u0153\u201d ISS-120 A2: graph consent loss after summary success and a refused fact driver undoes its own summary without an active fence (15.7865ms)",
+        "\u00e2\u201e\u00b9 tests 66",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 66",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 13028.8227"
+      ]
+    },
+    "db-types-a.log": {
+      "sha256": "79892665139de4f9e5014cade904377dbfb1094b3f3cadce78c313e1b26e549e",
+      "tail": [
+        "[testlock] running slot 1 (free RAM 5.13 GB): pnpm --filter @vc/db typecheck",
+        "",
+        "> @vc/db@0.1.0 typecheck D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\packages\\db",
+        "> tsc --noEmit",
+        ""
+      ]
+    },
+    "engine-types-a.log": {
+      "sha256": "352e291ffac39316ab76776f7bdc539a29b5e7a2ac21f8bd7726312ada4a678f",
+      "tail": [
+        "[testlock] owner PID 37508 is not running (or was recycled onto a different process) -- lock is stale",
+        "[testlock] breaking stale lock at /c/Users/Lenovo/AppData/Local/Temp/claude/vc-testlock",
+        "[testlock] running slot 0 (free RAM 4.5 GB): pnpm --filter @vc/engine typecheck",
+        "",
+        "> @vc/engine@0.1.0 typecheck D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\copy\\packages\\engine",
+        "> tsc --noEmit && tsc --noEmit -p evals/tsconfig.json && tsc --noEmit -p scripts/tsconfig.json",
+        ""
+      ]
+    },
+    "contracts-a.log": {
+      "sha256": "9a370ec5fa18ddb78cccef783354609c9a9420067d4e2e03f0ff172b29295f94",
+      "tail": [
+        "[testlock] running slot 0 (free RAM 4.73 GB): python contracts/verify_contracts.py",
+        "verify_contracts: no frozen contracts yet (research phase) -- PASS by vacuity"
+      ]
+    },
+    "own-db-executed-a.log": {
+      "sha256": "03c5dd19830fd6befbb14ad642d0cc3033dceadbbc32ba795776817a1c4eedc0",
+      "tail": [
+        "\u00e2\u0153\u201d checker A independent: original summary identity is a driver predicate and stale settlement preserves the exact replacement (4.1183ms)",
+        "\u00e2\u201e\u00b9 tests 1",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 1",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 550.7427"
+      ]
+    },
+    "own-engine-executed-a.log": {
+      "sha256": "6c81ae9976657fbfc405d1b98e11cde288ed2c85528cc436c055e4129137f0aa",
+      "tail": [
+        "\u00e2\u0153\u201d checker A independent: replay cannot publish held old state after verified purge/regrant (46.481ms)",
+        "\u00e2\u201e\u00b9 tests 5",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 5",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 2079.0108"
+      ]
+    },
+    "A1-selector-green-a.log": {
+      "sha256": "10d033f626019066e1335fabfafedaee93d50cc9559b7a1175e061f84c08ca5f",
+      "tail": [
+        "\u00e2\u0153\u201d checker A independent: original summary identity is a driver predicate and stale settlement preserves the exact replacement (0.735ms)",
+        "\u00e2\u201e\u00b9 tests 2",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 2",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 576.8374"
+      ]
+    },
+    "A1-selector-red-a.log": {
+      "sha256": "a066ecf9192d3147d33cb67e366980565478f09b4d8165ebcb87155488a93482",
+      "tail": [
+        "    code: 'ERR_ASSERTION',",
+        "    actual: undefined,",
+        "    expected: '46313496-ef48-4a4d-adff-cebb661dae8b',",
+        "    operator: 'strictEqual',",
+        "    diff: 'simple'",
+        "  }",
+        "undefined",
+        "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A1-selector\\packages\\db:",
+        "\u00e2\u20ac\u2030ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL\u00e2\u20ac\u2030 Command failed with exit code 1: tsx --test --test-name-pattern=held STALE recordApprovedSessionSummary|checker A independent tests/facts.test.ts"
+      ]
+    },
+    "A1-selector-restored-a.log": {
+      "sha256": "523bdcc8ddbe8cba7d015e815cffe63b1bbdb1314649d762f61c568cbc17c891",
+      "tail": [
+        "\u00e2\u0153\u201d checker A independent: original summary identity is a driver predicate and stale settlement preserves the exact replacement (0.7684ms)",
+        "\u00e2\u201e\u00b9 tests 2",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 2",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 456.8878"
+      ]
+    },
+    "A2-wiring-green-a.log": {
+      "sha256": "098eaf6bed10914c836ef2b9a2ae4bc093c526cc9cd4f0f464d64325a77c8801",
+      "tail": [
+        "\u00e2\u0153\u201d ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage (101.9108ms)",
+        "\u00e2\u201e\u00b9 tests 1",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 1",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 2033.6332"
+      ]
+    },
+    "A2-wiring-red-a.log": {
+      "sha256": "b197d3692db2e6b30f853d179b865fbdcba6adb5c89b0ade14d20ff53cb13d51",
+      "tail": [
+        "    code: 'ERR_ASSERTION',",
+        "    actual: 2,",
+        "    expected: 0,",
+        "    operator: 'strictEqual',",
+        "    diff: 'simple'",
+        "  }",
+        "undefined",
+        "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A2-wiring\\packages\\engine:",
+        "\u00e2\u20ac\u2030ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL\u00e2\u20ac\u2030 Command failed with exit code 1: tsx --test --test-name-pattern=ISS-120 A2 graph tests/scribe-persistence.test.ts"
+      ]
+    },
+    "A2-wiring-restored-a.log": {
+      "sha256": "63a65c4f70a048d78514eeadeea2814b35e469a9604725c68dd8b5427a556699",
+      "tail": [
+        "\u00e2\u0153\u201d ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage (110.0849ms)",
+        "\u00e2\u201e\u00b9 tests 1",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 1",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 1936.1548"
+      ]
+    },
+    "A3-publication-green-a.log": {
+      "sha256": "67671f1f3d3d028d64feea3324452054d4bd6e10c4f3bf0d683771089f96a43d",
+      "tail": [
+        "\u00e2\u0153\u201d checker A independent: start cannot publish held old state after verified purge/regrant (52.8954ms)",
+        "\u00e2\u201e\u00b9 tests 2",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 2",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 2723.7398"
+      ]
+    },
+    "A3-publication-red-a.log": {
+      "sha256": "b2575267a087a2fcc332e3099e8b9a963f1e827b2fdf4f558077e18560fec0f4",
+      "tail": [
+        "    code: 'ERR_ASSERTION',",
+        "    actual: { kind: 'awaiting_approval', request: { sessionId: 'session-synthetic-1', studentId: 'student-synthetic-1', summary: 'Student wants to study computer science in Canada; the family budget is around 20 lakh rupees a year.', summaryWithheldReason: undefined, diff: [Object], facts: [Array], dropped: [] } },",
+        "    expected: { kind: 'fenced' },",
+        "    operator: 'deepStrictEqual',",
+        "    diff: 'simple'",
+        "  }",
+        "undefined",
+        "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A3-publication\\packages\\engine:",
+        "\u00e2\u20ac\u2030ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL\u00e2\u20ac\u2030 Command failed with exit code 1: tsx --test --test-name-pattern=checker A independent: start|ISS-121 A3: a startScribe tests/scribe-erasure-fence.test.ts"
+      ]
+    },
+    "A3-publication-restored-a.log": {
+      "sha256": "906122b11b5261be8fa130c4b8cb1eb742ef9379c373028b230c4cdbdb48bbe9",
+      "tail": [
+        "\u00e2\u0153\u201d checker A independent: start cannot publish held old state after verified purge/regrant (39.4742ms)",
+        "\u00e2\u201e\u00b9 tests 2",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 2",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 2151.9717"
+      ]
+    },
+    "A4-legacy-green-a.log": {
+      "sha256": "81c6aaa207552c8b81c2be42dcc12c8edfed9e8c15936b3f1b73853a67639e91",
+      "tail": [
+        "\u00e2\u0153\u201d ISS-120 A4 positive controls: the matching incarnation writes; a legacy row (no incarnation) is written by a null expectation and refused by a stale string; no expectation keeps the old behaviour (5.2678ms)",
+        "\u00e2\u201e\u00b9 tests 1",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 1",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 698.127"
+      ]
+    },
+    "A4-legacy-red-a.log": {
+      "sha256": "7f213ac317b15d3a6d9fa578f5f17b91ff06ac9f3e2d732a9fa6d1ae75fca393",
+      "tail": [
+        "\u00e2\u0153\u2013 ISS-120 A4 positive controls: the matching incarnation writes; a legacy row (no incarnation) is written by a null expectation and refused by a stale string; no expectation keeps the old behaviour (4.7837ms)",
+        "  Error [SessionRowMissingError]: recordApprovedSessionSummary: no session row for this session and student (it was never written, or it was erased)",
+        "      at recordApprovedSessionSummary (D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A4-legacy\\packages\\db\\src\\facts.ts:837:39)",
+        "      at async TestContext.<anonymous> (D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A4-legacy\\packages\\db\\tests\\facts.test.ts:926:3)",
+        "      at async Test.run (node:internal/test_runner/test:1110:7)",
+        "      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)",
+        "undefined",
+        "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A4-legacy\\packages\\db:",
+        "\u00e2\u20ac\u2030ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL\u00e2\u20ac\u2030 Command failed with exit code 1: tsx --test --test-name-pattern=ISS-120 A4 positive controls tests/facts.test.ts"
+      ]
+    },
+    "A4-legacy-restored-a.log": {
+      "sha256": "a6b3f9ea62e5a5b6b6ea73a6a13688b037a266e0eeb2197fe659b52570adfbb5",
+      "tail": [
+        "\u00e2\u0153\u201d ISS-120 A4 positive controls: the matching incarnation writes; a legacy row (no incarnation) is written by a null expectation and refused by a stale string; no expectation keeps the old behaviour (4.5581ms)",
+        "\u00e2\u201e\u00b9 tests 1",
+        "\u00e2\u201e\u00b9 suites 0",
+        "\u00e2\u201e\u00b9 pass 1",
+        "\u00e2\u201e\u00b9 fail 0",
+        "\u00e2\u201e\u00b9 cancelled 0",
+        "\u00e2\u201e\u00b9 skipped 0",
+        "\u00e2\u201e\u00b9 todo 0",
+        "\u00e2\u201e\u00b9 duration_ms 504.6916"
+      ]
+    },
+    "A5-types-green-a.log": {
+      "sha256": "e462007c9bf7d4d3b4dc0bd3e81722616457df6ee2d47ac6f73910e212173af5",
+      "tail": [
+        "[testlock] running slot 0 (free RAM 5.34 GB): pnpm --filter @vc/db typecheck",
+        "",
+        "> @vc/db@0.1.0 typecheck D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A5-types\\packages\\db",
+        "> tsc --noEmit",
+        ""
+      ]
+    },
+    "A5-types-red-a.log": {
+      "sha256": "e5e38b6df91ff5f27e3aea45710829e2bfbc813b0d8990e0f339d7814677b399",
+      "tail": [
+        "        Type 'string' is not assignable to type 'Condition<number | undefined>'.",
+        "src/facts.ts(893,5): error TS2345: Argument of type '{ incarnation?: string | { $exists: false; } | undefined; _id: string; studentId: string; summaryApprovedAt: string; }' is not assignable to parameter of type 'Filter<SessionDoc>'.",
+        "  Type '{ incarnation?: string | { $exists: false; } | undefined; _id: string; studentId: string; summaryApprovedAt: string; }' is not assignable to type '{ studentId?: Condition<string> | undefined; sessionId?: Condition<string> | undefined; summary?: Condition<string | undefined>; startedAt?: Condition<...>; ... 6 more ...; _id?: Condition<...> | undefined; }'.",
+        "    Types of property 'incarnation' are incompatible.",
+        "      Type 'string | { $exists: false; } | undefined' is not assignable to type 'Condition<number | undefined>'.",
+        "        Type 'string' is not assignable to type 'Condition<number | undefined>'.",
+        "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A5-types\\packages\\db:",
+        "\u00e2\u20ac\u2030ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL\u00e2\u20ac\u2030 @vc/db@0.1.0 typecheck: `tsc --noEmit`",
+        "Exit status 2"
+      ]
+    },
+    "A5-types-restored-a.log": {
+      "sha256": "d899b479acd0e4f5b8b7fdac1ecf1b0f93f42fdf4d8d1820676cb0af9e9ff5f0",
+      "tail": [
+        "[testlock] running slot 0 (free RAM 5.43 GB): pnpm --filter @vc/db typecheck",
+        "",
+        "> @vc/db@0.1.0 typecheck D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A5-types\\packages\\db",
+        "> tsc --noEmit",
+        ""
+      ]
+    }
+  },
+  "reused_own_falsification_evidence": [
+    {
+      "criterion": "A1-selector",
+      "path": "packages/db/src/facts.ts",
+      "sha256_before": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+      "green": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/db",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=held STALE recordApprovedSessionSummary|checker A independent",
+          "tests/facts.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A1-selector",
+        "exit": 0,
+        "seconds": 2.516,
+        "log": "A1-selector-green-a.log"
+      },
+      "sha256_mutated": "98d524debcb3f4bd514e8dadb511e7eb2a6db2852aeb2fdf13afc30276cbda84",
+      "red": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/db",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=held STALE recordApprovedSessionSummary|checker A independent",
+          "tests/facts.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A1-selector",
+        "exit": 1,
+        "seconds": 2.287,
+        "log": "A1-selector-red-a.log"
+      },
+      "sha256_restored": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+      "restored_byte_identical": true,
+      "restored": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/db",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=held STALE recordApprovedSessionSummary|checker A independent",
+          "tests/facts.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A1-selector",
+        "exit": 0,
+        "seconds": 2.238,
+        "log": "A1-selector-restored-a.log"
+      }
+    },
+    {
+      "criterion": "A2-wiring",
+      "path": "packages/engine/src/scribe/nodes.ts",
+      "sha256_before": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+      "green": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/engine",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=ISS-120 A2 graph",
+          "tests/scribe-persistence.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A2-wiring",
+        "exit": 0,
+        "seconds": 3.86,
+        "log": "A2-wiring-green-a.log"
+      },
+      "sha256_mutated": "02d01b8b2b956726e793fd27e09bc05682c539a71dc5bcf8447c46847dc4ed98",
+      "red": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/engine",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=ISS-120 A2 graph",
+          "tests/scribe-persistence.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A2-wiring",
+        "exit": 1,
+        "seconds": 3.554,
+        "log": "A2-wiring-red-a.log"
+      },
+      "sha256_restored": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+      "restored_byte_identical": true,
+      "restored": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/engine",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=ISS-120 A2 graph",
+          "tests/scribe-persistence.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A2-wiring",
+        "exit": 0,
+        "seconds": 3.912,
+        "log": "A2-wiring-restored-a.log"
+      }
+    },
+    {
+      "criterion": "A3-publication",
+      "path": "packages/engine/src/scribe/graph.ts",
+      "sha256_before": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+      "green": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/engine",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=checker A independent: start|ISS-121 A3: a startScribe",
+          "tests/scribe-erasure-fence.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A3-publication",
+        "exit": 0,
+        "seconds": 4.698,
+        "log": "A3-publication-green-a.log"
+      },
+      "sha256_mutated": "70000ad9ecccc6874d7095fc93644501a21e0519c80ca53487848e1891c3642c",
+      "red": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/engine",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=checker A independent: start|ISS-121 A3: a startScribe",
+          "tests/scribe-erasure-fence.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A3-publication",
+        "exit": 1,
+        "seconds": 4.424,
+        "log": "A3-publication-red-a.log"
+      },
+      "sha256_restored": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+      "restored_byte_identical": true,
+      "restored": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/engine",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=checker A independent: start|ISS-121 A3: a startScribe",
+          "tests/scribe-erasure-fence.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A3-publication",
+        "exit": 0,
+        "seconds": 4.264,
+        "log": "A3-publication-restored-a.log"
+      }
+    },
+    {
+      "criterion": "A4-legacy",
+      "path": "packages/db/src/facts.ts",
+      "sha256_before": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+      "green": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/db",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=ISS-120 A4 positive controls",
+          "tests/facts.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A4-legacy",
+        "exit": 0,
+        "seconds": 2.65,
+        "log": "A4-legacy-green-a.log"
+      },
+      "sha256_mutated": "74324cbbe7fd1b4f3121888eba0a171779f9cb18c1339fb3f8963fd6da4e6dcd",
+      "red": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/db",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=ISS-120 A4 positive controls",
+          "tests/facts.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A4-legacy",
+        "exit": 1,
+        "seconds": 2.633,
+        "log": "A4-legacy-red-a.log"
+      },
+      "sha256_restored": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+      "restored_byte_identical": true,
+      "restored": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/db",
+          "exec",
+          "tsx",
+          "--test",
+          "--test-name-pattern=ISS-120 A4 positive controls",
+          "tests/facts.test.ts"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A4-legacy",
+        "exit": 0,
+        "seconds": 2.504,
+        "log": "A4-legacy-restored-a.log"
+      }
+    },
+    {
+      "criterion": "A5-types",
+      "path": "packages/db/src/collections.ts",
+      "sha256_before": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+      "green": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/db",
+          "typecheck"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A5-types",
+        "exit": 0,
+        "seconds": 3.617,
+        "log": "A5-types-green-a.log"
+      },
+      "sha256_mutated": "89376fe4e22f5f1920f0a6146d03d98dbadc4f759a163374b65065c994e646c5",
+      "red": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/db",
+          "typecheck"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A5-types",
+        "exit": 2,
+        "seconds": 3.603,
+        "log": "A5-types-red-a.log"
+      },
+      "sha256_restored": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+      "restored_byte_identical": true,
+      "restored": {
+        "command": [
+          "C:/Program Files/Git/bin/bash.exe",
+          "scripts/vc-testlock.sh",
+          "pnpm",
+          "--filter",
+          "@vc/db",
+          "typecheck"
+        ],
+        "cwd": "D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\authority-guard-120-121-a\\mutant-A5-types",
+        "exit": 0,
+        "seconds": 3.44,
+        "log": "A5-types-restored-a.log"
+      }
+    }
+  ],
+  "product_test_reexecutions": 0,
+  "typecheck_reexecutions": 0,
+  "full_suite_runs": 0,
+  "peer_evidence_read": false,
+  "note": "Same checker A format repair. Reuse own evidence under unchanged source/config/fixture/lock/runtime/selection identity; no builder or peer results substituted. Dependency graph target paths and lock identity checked, not a claim of historical transitive-package blob hashing."
+}

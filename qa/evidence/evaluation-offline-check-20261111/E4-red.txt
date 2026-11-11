@@ -1,0 +1,29 @@
+✖ B22 offline E4: identical inputs produce identical artifacts; changed text/case bytes change identity (71.556ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1903.7929
+
+✖ failing tests:
+
+test at evals\p1-runners.test.ts:2:5748
+✖ B22 offline E4: identical inputs produce identical artifacts; changed text/case bytes change identity (71.556ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  '0000000000000000000000000000000000000000000000000000000000000000'
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\qa\evidence\evaluation-offline-check-20261111\copies\E4\packages\engine\evals\p1-runners.test.ts:152:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '0000000000000000000000000000000000000000000000000000000000000000',
+    expected: '0000000000000000000000000000000000000000000000000000000000000000',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+exit=1 signal=null duration_ms=1942

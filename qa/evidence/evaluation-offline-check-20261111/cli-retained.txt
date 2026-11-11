@@ -1,0 +1,2 @@
+{"node":"C:\\Program Files\\nodejs\\node.exe","args":["--import","tsx","evals/run-h2h.ts","--evaluation=counsellor-b22","--out=D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\evaluation-offline-check-20261111\\copies\\E5\\qa\\evals\\p1\\reports\\independent-process-race"],"cwd":"D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\evaluation-offline-check-20261111\\copies\\E5\\packages\\engine","code":1,"signal":null,"seconds":1.72}
+b22 output destination already exists

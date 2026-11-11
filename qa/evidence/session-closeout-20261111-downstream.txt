@@ -1,0 +1,1 @@
+Downstream JSON/Markdown consumer: PASS;113 cases,226 missing walks,score null.

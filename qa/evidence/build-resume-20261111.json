@@ -1,0 +1,53 @@
+{
+  "commands": [
+    {
+      "command": "C:/Program Files/Git/bin/bash.exe scripts/vc-testlock.sh pnpm --filter @vc/schemas test",
+      "pass": 129,
+      "fail": 0,
+      "log": "qa/evidence/schema-restore-20261111-tests.txt",
+      "exit": 0
+    },
+    {
+      "command": "C:/Program Files/Git/bin/bash.exe scripts/vc-testlock.sh pnpm --filter @vc/engine exec tsx --test evals/h2h.test.ts evals/p1-runners.test.ts",
+      "pass": 95,
+      "fail": 0,
+      "log": "qa/evidence/evaluation-framework-20261111-tests.txt",
+      "exit": 0
+    }
+  ],
+  "scope": "schema restoration and existing evaluation framework verification; no new product implementation",
+  "inputs": [
+    {
+      "path": "packages/engine/evals/h2h.ts",
+      "sha256": "ed92bb1dcf8be62ac48894463adf38cecd2c3403b00dd41e404f4ee8d30dce2b"
+    },
+    {
+      "path": "packages/engine/evals/h2h.test.ts",
+      "sha256": "eef995df882d535406ad8120abec5d96023522d08c5b8a9a3af51776a09c68ca"
+    },
+    {
+      "path": "packages/engine/evals/run-h2h.ts",
+      "sha256": "00577c0be356e3989d5518740f194566e6eeeae93574b566ac534a6f973e0cb5"
+    },
+    {
+      "path": "packages/engine/evals/p1-runners.test.ts",
+      "sha256": "9600c8f832d1040d3dc2dfde61cd015febc873a5107c2e32f287a54bdcea2841"
+    },
+    {
+      "path": "packages/engine/evals/report.ts",
+      "sha256": "a6ba75af642669b5dd417dd3d6969671ce93afa2ee0a85d672c59138cd6e7308"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "e741ae085eee39bbe443bb496b9ca17f8eb39cfb2894ce58714ece563485bf83"
+    }
+  ],
+  "head": "52a877e8bf1e7242ba4072617b700b44e9eb5748",
+  "limits": [
+    "No live provider or production student data used.",
+    "No expert-quality claim: reference rubric absent.",
+    "Schema files restored exactly from HEAD; test dependencies rebuilt offline with frozen lockfile and install scripts disabled."
+  ],
+  "runtime": "v24.13.1",
+  "date": "2026-11-11"
+}

@@ -1,0 +1,11 @@
+✔ B22 offline E2: no declared reference can enable scoring; reports never contain outcome text (99.8237ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2031.6732
+
+exit=0 signal=null duration_ms=2071

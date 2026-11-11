@@ -1,0 +1,7 @@
+[testlock] owner PID 37508 is not running (or was recycled onto a different process) -- lock is stale
+[testlock] breaking stale lock at /c/Users/Lenovo/AppData/Local/Temp/claude/vc-testlock
+[testlock] running slot 0 (free RAM 4.5 GB): pnpm --filter @vc/engine typecheck
+
+> @vc/engine@0.1.0 typecheck D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\copy\packages\engine
+> tsc --noEmit && tsc --noEmit -p evals/tsconfig.json && tsc --noEmit -p scripts/tsconfig.json
+

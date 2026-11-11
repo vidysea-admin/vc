@@ -1,0 +1,39 @@
+cwd=D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy
+command=["C:/Program Files/Git/bin/bash.exe", "D:\\vc\\.worktrees\\vc-completion\\scripts\\vc-testlock.sh", "pnpm", "--filter", "@vc/engine", "exec", "tsx", "--test", "--test-name-pattern=ISS-121 A3: the same race", "tests/scribe-erasure-fence.test.ts"]
+[testlock] running slot 0 (free RAM 4.98 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=ISS-121 A3: the same race tests/scribe-erasure-fence.test.ts
+✖ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (104.7947ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2391.0724
+
+✖ failing tests:
+
+test at tests\scribe-erasure-fence.test.ts:384:1
+✖ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (104.7947ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"awaiting_approval","request":{"sessionId":"session-synthetic-1","studentId":"student-synthetic-1","summary":"Student wants to study computer science in Canada; the family budget is around 20 
+  + actual - expected
+  
+  + 'awaiting_approval'
+  - 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\engine\tests\scribe-erasure-fence.test.ts:346:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\engine\tests\scribe-erasure-fence.test.ts:406:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'awaiting_approval',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\engine:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=ISS-121 A3: the same race tests/scribe-erasure-fence.test.ts
+
+exit=1 wall_seconds=4.525

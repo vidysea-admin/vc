@@ -1,0 +1,11 @@
+✔ B22 offline E5: retained files, existing/dangling junctions, traversal and competing writers cannot overwrite (126.0197ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2117.6851
+
+exit=0 signal=null duration_ms=2159

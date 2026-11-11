@@ -1,0 +1,11 @@
+[testlock] running slot 0 (free RAM 5.2 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=checker A independent: start|ISS-121 A3: a startScribe tests/scribe-erasure-fence.test.ts
+✔ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (84.102ms)
+✔ checker A independent: start cannot publish held old state after verified purge/regrant (39.4742ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2151.9717

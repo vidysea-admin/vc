@@ -1,0 +1,33 @@
+cwd=D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy
+command=["C:/Program Files/Git/bin/bash.exe", "D:\\vc\\.worktrees\\vc-completion\\scripts\\vc-testlock.sh", "pnpm", "--filter", "@vc/db", "exec", "tsx", "--test", "--test-name-pattern=ISS-120 A1: a held STALE", "tests/facts.test.ts"]
+[testlock] running slot 1 (free RAM 4.94 GB): pnpm --filter @vc/db exec tsx --test --test-name-pattern=ISS-120 A1: a held STALE tests/facts.test.ts
+✖ ISS-120 A1: a held STALE recordApprovedSessionSummary after same-ID delete/recreate (atomic selector unit control) is rejected (SessionRowMissingError) and the winner's summary is byte-identical (5.7367ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 591.9127
+
+✖ failing tests:
+
+test at tests\facts.test.ts:874:1
+✖ ISS-120 A1: a held STALE recordApprovedSessionSummary after same-ID delete/recreate (atomic selector unit control) is rejected (SessionRowMissingError) and the winner's summary is byte-identical (5.7367ms)
+  AssertionError [ERR_ASSERTION]: the stale write must not succeed
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\db\tests\facts.test.ts:901:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\db:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=ISS-120 A1: a held STALE tests/facts.test.ts
+
+exit=1 wall_seconds=3.936

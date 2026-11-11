@@ -1,0 +1,11 @@
+✔ B22 offline E1: selector/default routing, blank/orphan/conflicting flags and programmatic options (18.1447ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2158.8149
+
+exit=0 signal=null duration_ms=2204

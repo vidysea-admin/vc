@@ -1,0 +1,5 @@
+[testlock] running slot 0 (free RAM 5.31 GB): pnpm --filter @vc/db typecheck
+
+> @vc/db@0.1.0 typecheck D:\vc\.worktrees\vc-completion\packages\db
+> tsc --noEmit
+

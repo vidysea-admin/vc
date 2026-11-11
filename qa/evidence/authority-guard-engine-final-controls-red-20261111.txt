@@ -1,0 +1,319 @@
+[testlock] running slot 0 (free RAM 5.25 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=ISS-120|ISS-121 tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts
+✖ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (78.2483ms)
+✖ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (19.742ms)
+✖ ISS-121 A3: a resumeScribe whose first getState is held across erase + release + regrant + a newer run on the same thread is refused BEFORE it claims or writes (51.7394ms)
+✔ ISS-121 A4: inspectScribe, a normal resume and an already-resolved thread are unchanged on one incarnation (no false positive) (22.4313ms)
+✖ ISS-121 A3 recover: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (33.2072ms)
+✖ ISS-121 A3 recover-under-lease: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (36.4104ms)
+✖ ISS-121 A3 duplicate-winner: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (33.0199ms)
+✖ ISS-121 A3 inspect-pending: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (37.3756ms)
+✖ ISS-121 A3 inspect-completed: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (28.3854ms)
+✖ ISS-121 A3 already-resolved: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (26.6893ms)
+✖ ISS-121 A3 start: unreadable row identity refuses rather than omitting expectation or becoming legacy (9.8758ms)
+✖ ISS-121 A3 resume: unreadable row identity refuses rather than omitting expectation or becoming legacy (14.2035ms)
+✖ ISS-121 A3 inspect: unreadable row identity refuses rather than omitting expectation or becoming legacy (10.8878ms)
+✔ ISS-121 A4: concurrent calls on one graph keep their own row identities through outer reads (19.6607ms)
+✖ ISS-120 A2: a held STALE writeApproved after erase + purge + release + regrant + same-ID recreate writes NO stale facts or edges, rejects, and leaves the winner's summary untouched (simulated now, D-016 bounds the real window) (14.9888ms)
+✖ ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage (92.9245ms)
+✖ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (17.4649ms)
+✔ ISS-120 A4 legacy: a session row written before the incarnation existed (no field) still flows start -> approve -> written (absent == absent) (22.4937ms)
+✖ ISS-120 A2: graph consent loss after summary success and a refused fact driver undoes its own summary without an active fence (21.3808ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 3
+ℹ fail 16
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2215.4128
+
+✖ failing tests:
+
+test at tests\scribe-erasure-fence.test.ts:370:1
+✖ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (78.2483ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"awaiting_approval","request":{"sessionId":"session-synthetic-1","studentId":"student-synthetic-1","summary":"Student wants to study computer science in Canada; the family budget is around 20 
+  + actual - expected
+  
+  + 'awaiting_approval'
+  - 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:346:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:380:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'awaiting_approval',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:384:1
+✖ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (19.742ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'undefined'
+  - 'string'
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:399:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'string',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:412:1
+✖ ISS-121 A3: a resumeScribe whose first getState is held across erase + release + regrant + a newer run on the same thread is refused BEFORE it claims or writes (51.7394ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"done","result":{"status":"written","writtenFactIds":["6af42ef8b1584a222cf403af","6af42ef8b1584a222cf403b0"],"supersededKeys":[]}}
+  
+  'done' !== 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:346:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:429:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'done',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:450:3
+✖ ISS-121 A3 recover: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (33.2072ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"awaiting_approval","request":{"sessionId":"session-synthetic-1","studentId":"student-synthetic-1","summary":"Student wants to study computer science in Canada; the family budget is around 20 
+  + actual - expected
+  
+  + 'awaiting_approval'
+  - 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:346:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:477:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'awaiting_approval',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:450:3
+✖ ISS-121 A3 recover-under-lease: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (36.4104ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"done","result":{"status":"written","writtenFactIds":["6af42ef8b1584a222cf4044c","6af42ef8b1584a222cf4044d"],"supersededKeys":[]}}
+  
+  'done' !== 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:346:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:477:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'done',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:450:3
+✖ ISS-121 A3 duplicate-winner: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (33.0199ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"already_resolved","decision":{"approve":true,"edits":[{"key":"targetCountry","value":"Canada","source":{"type":"transcript","quote":"study computer science in Canada","turnId":"t1"},"confiden
+  + actual - expected
+  
+  + 'already_resolved'
+  - 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:346:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:477:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'already_resolved',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:450:3
+✖ ISS-121 A3 inspect-pending: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (37.3756ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"awaiting_approval","request":{"sessionId":"session-synthetic-1","studentId":"student-synthetic-1","summary":"Student wants to study computer science in Canada; the family budget is around 20 
+  + actual - expected
+  
+  + 'awaiting_approval'
+  - 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:346:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:477:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'awaiting_approval',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:450:3
+✖ ISS-121 A3 inspect-completed: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (28.3854ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"done","result":{"status":"written","writtenFactIds":["6af42ef8b1584a222cf404df","6af42ef8b1584a222cf404e0"],"supersededKeys":[]},"decision":{"approve":true,"edits":[{"key":"targetCountry","va
+  
+  'done' !== 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:346:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:477:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'done',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:450:3
+✖ ISS-121 A3 already-resolved: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (26.6893ms)
+  AssertionError [ERR_ASSERTION]: a stale outcome must be fenced or refused, got {"kind":"already_resolved","decision":{"approve":true,"edits":[{"key":"targetCountry","value":"Canada","source":{"type":"transcript","quote":"study computer science in Canada","turnId":"t1"},"confiden
+  + actual - expected
+  
+  + 'already_resolved'
+  - 'fenced'
+  
+      at assertNotAwaiting (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:346:12)
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:477:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'already_resolved',
+    expected: 'fenced',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:486:3
+✖ ISS-121 A3 start: unreadable row identity refuses rather than omitting expectation or becoming legacy (9.8758ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (ProviderAuthorizationRefusedError).
+      at async TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:498:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:486:3
+✖ ISS-121 A3 resume: unreadable row identity refuses rather than omitting expectation or becoming legacy (14.2035ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (ProviderAuthorizationRefusedError).
+      at async TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:498:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:486:3
+✖ ISS-121 A3 inspect: unreadable row identity refuses rather than omitting expectation or becoming legacy (10.8878ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (ProviderAuthorizationRefusedError).
+      at async TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:498:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\scribe-persistence.test.ts:680:1
+✖ ISS-120 A2: a held STALE writeApproved after erase + purge + release + regrant + same-ID recreate writes NO stale facts or edges, rejects, and leaves the winner's summary untouched (simulated now, D-016 bounds the real window) (14.9888ms)
+  AssertionError [ERR_ASSERTION]: the stale writer must not report success, got {"ok":{"status":"written","writtenFactIds":["6af42ef82fd43e519b90629d"],"supersededKeys":[]}}
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-persistence.test.ts:730:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\scribe-persistence.test.ts:738:1
+✖ ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage (92.9245ms)
+  AssertionError [ERR_ASSERTION]: stale graph approval must refuse
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-persistence.test.ts:766:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\scribe-persistence.test.ts:775:1
+✖ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (17.4649ms)
+  AssertionError [ERR_ASSERTION]: the scribe's start stamped an incarnation on the row it created
+  + actual - expected
+  
+  + 'undefined'
+  - 'string'
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-persistence.test.ts:780:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'undefined',
+    expected: 'string',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\scribe-persistence.test.ts:900:1
+✖ ISS-120 A2: graph consent loss after summary success and a refused fact driver undoes its own summary without an active fence (21.3808ms)
+  AssertionError [ERR_ASSERTION]: The error is expected to be an instance of "ProviderAuthorizationRefusedError". Received "Error"
+  
+  Error message:
+  
+  controlled fact-driver refusal
+      at async TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-persistence.test.ts:920:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: controlled fact-driver refusal
+        at FakeCollection.h.facts.insertOne (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-persistence.test.ts:909:65)
+        at Proxy.insertOne (D:\vc\.worktrees\vc-completion\packages\db\src\tenant.ts:318:31)
+        at writeAll (D:\vc\.worktrees\vc-completion\packages\db\src\facts.ts:532:27)
+        at async applyApprovedDiff (D:\vc\.worktrees\vc-completion\packages\db\src\facts.ts:617:14)
+        at async writeApproved (D:\vc\.worktrees\vc-completion\packages\engine\src\scribe\nodes.ts:1661:21)
+        at async RunnableCallable.func (D:\vc\.worktrees\vc-completion\packages\engine\src\scribe\graph.ts:253:15)
+        at async RunnableCallable.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\utils.ts:85:21)
+        at async RunnableSequence.invoke (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+core@1.2.12_@ope_a7924e81f62c5665ac9d8e70289c3697\node_modules\@langchain\core\src\runnables\base.ts:1988:25)
+        at async _runWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\retry.ts:123:18)
+        at async PregelRunner._executeTasksWithRetry (D:\vc\.worktrees\vc-completion\node_modules\.pnpm\@langchain+langgraph@1.4.17_cc76aed67886c5943c5b0155fd1b3ef7\node_modules\@langchain\langgraph\src\pregel\runner.ts:354:27),
+    operator: 'rejects',
+    diff: 'simple'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\packages\engine:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=ISS-120|ISS-121 tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts

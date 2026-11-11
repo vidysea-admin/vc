@@ -1,0 +1,23 @@
+[testlock] running slot 0 (free RAM 5.19 GB): pnpm --filter @vc/db exec tsx --test --test-name-pattern=ISS-120 A4 positive controls tests/facts.test.ts
+✖ ISS-120 A4 positive controls: the matching incarnation writes; a legacy row (no incarnation) is written by a null expectation and refused by a stale string; no expectation keeps the old behaviour (4.7837ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 579.4471
+
+✖ failing tests:
+
+test at tests\facts.test.ts:907:1
+✖ ISS-120 A4 positive controls: the matching incarnation writes; a legacy row (no incarnation) is written by a null expectation and refused by a stale string; no expectation keeps the old behaviour (4.7837ms)
+  Error [SessionRowMissingError]: recordApprovedSessionSummary: no session row for this session and student (it was never written, or it was erased)
+      at recordApprovedSessionSummary (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\mutant-A4-legacy\packages\db\src\facts.ts:837:39)
+      at async TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\mutant-A4-legacy\packages\db\tests\facts.test.ts:926:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+undefined
+D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\mutant-A4-legacy\packages\db:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=ISS-120 A4 positive controls tests/facts.test.ts

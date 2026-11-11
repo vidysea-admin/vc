@@ -1568,6 +1568,9 @@ export function decisionFromResponse(
 // ---------------------------------------------------------------------------
 
 export interface WriteApprovedOptions {
+  /** Trusted invocation-private row expectation, never parsed from the approval payload. */
+  sessionIncarnation?: string | null;
+  authorize?: (postCheck?: boolean) => Promise<void>;
   /**
    * ISS-t-016-c0-1 / D-016: the SAME absolute instant the outer run's lease (graph.ts newLease) is
    * derived from. recordApprovedSessionSummary and applyApprovedDiff each bind their OWN
@@ -1645,11 +1648,13 @@ export async function writeApproved(
   if (!input.decision.approve) {
     return ScribeResultSchema.parse({ status: "rejected" });
   }
+  await options.authorize?.();
   // T-008: a counsellor-withheld summary stores no text, only the reason.
   const withheld = input.summaryDecision === "withhold";
   const { approvedAt: summaryApprovedAt } = await recordApprovedSessionSummary(
     deps.db,
     {
+      incarnation: options.sessionIncarnation,
       sessionId: input.sessionId,
       studentId: input.studentId,
       summary: withheld ? "" : input.summary,
@@ -1661,13 +1666,17 @@ export async function writeApproved(
     const applied = await applyApprovedDiff(deps.db, input.diff, input.decision, input.sessionId, {
       deadlineMs: boundedDeadlineMs(options.writerDeadlineExpiresAt),
     });
+    await options.authorize?.();
     return ScribeResultSchema.parse({
       status: "written",
       writtenFactIds: applied.written.map((doc) => doc._id),
       supersededKeys: applied.supersededKeys,
     });
   } catch (err) {
-    if (err instanceof StudentFencedError) {
+    let lostAuthority: unknown;
+    try { await options.authorize?.(true); } catch (refused) { lostAuthority = refused; }
+    if (lostAuthority || err instanceof StudentFencedError) {
+      // Undo the owned summary on original-authority loss even if the fence was released.
       // ISS-t-017-rev-1: applyApprovedDiff caught the fence (its own pre-check or post-check) AFTER
       // recordApprovedSessionSummary's own post-check already ran clean. Undo the summary this call
       // wrote too, matched on its own approvedAt, so it can only ever remove THIS call's value.
@@ -1677,8 +1686,9 @@ export async function writeApproved(
         sessionId: input.sessionId,
         studentId: input.studentId,
         summaryApprovedAt,
+        incarnation: options.sessionIncarnation,
       });
-      throw err;
+      throw lostAuthority ?? err;
     }
     if (err instanceof FencedWriterDeadlineError) {
       // ISS-t-017-c1-2: applyApprovedDiff's own post-check only found the student NOT fenced at the
@@ -1700,6 +1710,7 @@ export async function writeApproved(
           sessionId: input.sessionId,
           studentId: input.studentId,
           summaryApprovedAt,
+          incarnation: options.sessionIncarnation,
         });
       }
       throw err;

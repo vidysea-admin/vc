@@ -1,0 +1,32 @@
+[testlock] running slot 0 (free RAM 5.26 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=ISS-120 A2 graph tests/scribe-persistence.test.ts
+✖ ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage (103.0058ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1850.0584
+
+✖ failing tests:
+
+test at tests\scribe-persistence.test.ts:738:1
+✖ ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage (103.0058ms)
+  AssertionError [ERR_ASSERTION]: no stale facts
+  
+  2 !== 0
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\mutant-A2-wiring\packages\engine\tests\scribe-persistence.test.ts:768:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121-a\mutant-A2-wiring\packages\engine:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=ISS-120 A2 graph tests/scribe-persistence.test.ts

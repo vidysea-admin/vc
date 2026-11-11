@@ -1,0 +1,476 @@
+diff --git a/packages/engine/evals/p1-runners.test.ts b/packages/engine/evals/p1-runners.test.ts
+index 4e692977..9acb1901 100644
+--- a/packages/engine/evals/p1-runners.test.ts
++++ b/packages/engine/evals/p1-runners.test.ts
+@@ -3,10 +3,13 @@
+  *  every one is hard-stopped by the A24 budget guard and still writes an abort report. */
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { mkdtempSync, readFileSync, existsSync, readdirSync, writeFileSync, chmodSync } from "node:fs";
++import { mkdtempSync, readFileSync, existsSync, readdirSync, writeFileSync, chmodSync, mkdirSync, symlinkSync, unlinkSync } from "node:fs";
++import { createHash, randomUUID } from "node:crypto";
++import { spawnSync } from "node:child_process";
++import { fileURLToPath } from "node:url";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { parseP1Args, P1_LEDGER, type P1Args, type RunnerDeps, type RunnerOutcome } from "./run-eval.js";
++import { parseP1Args, P1_LEDGER, P1_REPORT_DIR, writeP1Report, type P1Args, type RunnerDeps, type RunnerOutcome } from "./run-eval.js";
+ import { runKb } from "./run-kb.js";
+ import { runH2h } from "./run-h2h.js";
+ import { runProbes } from "./run-probes.js";
+@@ -35,6 +38,168 @@ function tmp(): { outDir: string; ledger: string } {
+   return { outDir: join(d, "reports"), ledger: join(d, "ledger.jsonl") };
+ }
+ 
++function b22Inputs() {
++  const dir = mkdtempSync(join(tmpdir(), "vc-b22-input-"));
++  const canonical = readFileSync(new URL("../../../qa/evals/scribe/sessions.jsonl", import.meta.url));
++  const first = JSON.parse(canonical.toString("utf-8").replace(/^\uFEFF/, "").split(/\r?\n/).find((l) => l.trim())!);
++  const cases = join(dir, "cases.jsonl");
++  const walks = join(dir, "walks.json");
++  const rubric = join(dir, "rubric.json");
++  const caseBytes = `${JSON.stringify(first)}\n`;
++  writeFileSync(cases, caseBytes);
++  const envelope = {
++    version: "b22-walks/1", caseSetSha256: createHash("sha256").update(caseBytes).digest("hex"), source: "synthetic", recordedAt: "2026-11-11T00:00:00Z", recordedBy: "synthetic-test-operator",
++    walks: ["gaurav-pm", "gaurav-bhaiya"].map((persona) => ({ persona, caseId: first.id as string, text: "PRIVATE-OUTCOME-SENTINEL answer" })),
++  };
++  const reference = { source: "recorded", author: "sapna-expert", recordedAt: "2026-11-11T00:00:00Z", cases: { [first.id]: [{ id: "r1", criterion: "synthetic plumbing item", weight: 1, anyOf: ["answer"] }] } };
++  writeFileSync(walks, JSON.stringify(envelope));
++  writeFileSync(rubric, JSON.stringify(reference));
++  const freshOut = () => join(P1_REPORT_DIR, `b22-test-${randomUUID()}`);
++  const args = (): P1Args => ({ ...parseP1Args([]), evaluation: "counsellor-b22", cases, walks, outDir: freshOut(), ledger: join(dir, "spend.jsonl") });
++  return { dir, cases, walks, rubric, first, envelope, reference, freshOut, args };
++}
++
++test("B22 offline E1: selector/default routing, blank/orphan/conflicting flags and programmatic options", async () => {
++  assert.equal(parseP1Args(["--evaluation=student-b22s"]).evaluation, "student-b22s");
++  for (const argv of [["--evaluation=other"], ["--evaluation=counsellor-b22", "--evaluation=counsellor-b22"], ["--walks=x"], ["--rubric=x"], ["--evaluation=counsellor-b22", "--walks="], ["--evaluation=counsellor-b22", "--out="], ["--evaluation=counsellor-b22", "--real"], ["--evaluation=counsellor-b22", "--seed=x"]]) {
++    assert.throws(() => parseP1Args(argv));
++  }
++  const f = b22Inputs();
++  for (const override of [{ real: true }, { seed: "x" }, { golden: "x" }, { fixture: "x" }, { experts: "x" }, { allowPlaceholderExperts: true }, { walks: "" }, { evaluation: "bad" }]) {
++    const args = { ...f.args(), ...override } as P1Args;
++    await assert.rejects(runH2h(args));
++    assert.equal(existsSync(args.outDir), false);
++  }
++  const old = await runH2h({ ...parseP1Args(["--evaluation=student-b22s"]), ...tmp() });
++  assert.equal(old.mode, "mock");
++  assert.ok(old.files.some((p) => p.endsWith("h2h-pairs.json")));
++  assert.ok(old.files.some((p) => p.endsWith("h2h-key.json")));
++});
++
++test("B22 offline E2: no declared reference can enable scoring; reports never contain outcome text", async () => {
++  const f = b22Inputs();
++  const variants = [null, { ...f.reference, source: "synthetic" }, { ...f.reference, cases: {} }, { ...f.reference, author: "someone-else" }, f.reference];
++  for (const reference of variants) {
++    if (reference) writeFileSync(f.rubric, JSON.stringify(reference));
++    const args = { ...f.args(), ...(reference ? { rubric: f.rubric } : {}) };
++    const result = await runH2h(args);
++    const raw = readFileSync(join(args.outDir, "b22-report.json"), "utf-8");
++    const report = JSON.parse(raw);
++    const md = readFileSync(join(args.outDir, "b22-report.md"), "utf-8");
++    assert.equal(result.mode, "offline");
++    assert.equal(report.b22.verdict, "NOT-YET-MEASURABLE");
++    assert.equal(report.b22.score, null);
++    assert.deepEqual(report.b22.perCase, []);
++    assert.equal(report.b22.blocksRelease, false);
++    assert.equal(report.reference.measurementReady, false);
++    assert.equal(report.reference.authentication, "unverified");
++    assert.equal(report.collection.status, "complete-plumbing-only");
++    assert.ok(md.includes(report.reportId));
++    assert.ok(md.includes("NOT-YET-MEASURABLE"));
++    assert.doesNotMatch(md, /Share of expert benchmark/);
++    assert.equal((raw + md).includes("PRIVATE-OUTCOME-SENTINEL"), false);
++  }
++});
++
++test("B22 offline E3: missing, empty, invalid and unacknowledged walks remain explicit gaps or errors", async () => {
++  const f = b22Inputs();
++  f.envelope.walks = [{ persona: "gaurav-pm", caseId: f.first.id, text: " \n\t " }];
++  writeFileSync(f.walks, JSON.stringify(f.envelope));
++  let result = await runH2h(f.args());
++  let report = result.report as any;
++  assert.equal(report.collection.status, "incomplete");
++  assert.deepEqual(report.collection.byPersona["gaurav-pm"], { expected: 1, supplied: 1, nonEmpty: 0, missingIds: [], emptyIds: [f.first.id] });
++  assert.deepEqual(report.collection.byPersona["gaurav-bhaiya"], { expected: 1, supplied: 0, nonEmpty: 0, missingIds: [f.first.id], emptyIds: [] });
++  const noWalk = f.args(); delete noWalk.walks;
++  result = await runH2h(noWalk); report = result.report as any;
++  assert.equal(report.walks.sha256, null);
++  for (const c of Object.values(report.collection.byPersona) as any[]) assert.equal(c.missingIds.length, c.expected);
++  const invalid = [
++    { ...f.envelope, version: "bad" }, { ...f.envelope, source: "REAL" }, { ...f.envelope, recordedAt: "not-a-date" }, { ...f.envelope, caseSetSha256: "0".repeat(64) },
++    { ...f.envelope, walks: [{ persona: "other", caseId: f.first.id, text: "x" }] }, { ...f.envelope, walks: [{ persona: "gaurav-pm", caseId: "unknown", text: "x" }] },
++    { ...f.envelope, walks: [f.envelope.walks[0], f.envelope.walks[0]] }, { ...f.envelope, source: "recorded" }, { ...f.envelope, extra: "no" },
++  ];
++  for (const data of invalid) {
++    writeFileSync(f.walks, JSON.stringify(data));
++    const args = f.args(); await assert.rejects(runH2h(args)); assert.equal(existsSync(args.outDir), false);
++  }
++  writeFileSync(f.walks, JSON.stringify({ ...f.envelope, source: "recorded" }));
++  result = await runH2h({ ...f.args(), anonymised: true });
++  assert.equal((result.report as any).walks.authentication, "unverified");
++  for (const override of [{ walks: join(f.dir, "missing.json") }, { rubric: join(f.dir, "missing.json") }]) {
++    const args = { ...f.args(), anonymised: true, ...override }; await assert.rejects(runH2h(args)); assert.equal(existsSync(args.outDir), false);
++  }
++  writeFileSync(f.walks, '{"PRIVATE-OUTCOME-SENTINEL":');
++  await assert.rejects(runH2h(f.args()), (err: Error) => !err.message.includes("PRIVATE-OUTCOME-SENTINEL"));
++});
++
++test("B22 offline E3: malformed, unknown-case and duplicate-item references refuse before writing", async () => {
++  const f = b22Inputs();
++  for (const value of ["broken", JSON.stringify({ ...f.reference, cases: { unknown: f.reference.cases[f.first.id] } }), JSON.stringify({ ...f.reference, cases: { [f.first.id]: [...f.reference.cases[f.first.id]!, ...f.reference.cases[f.first.id]!] } })]) {
++    writeFileSync(f.rubric, value);
++    const args = { ...f.args(), rubric: f.rubric }; await assert.rejects(runH2h(args)); assert.equal(existsSync(args.outDir), false);
++  }
++});
++
++test("B22 offline E4: identical inputs produce identical artifacts; changed text/case bytes change identity", async () => {
++  const f = b22Inputs();
++  const a = await runH2h(f.args()), b = await runH2h(f.args());
++  assert.equal(readFileSync(a.files[0]!, "utf-8"), readFileSync(b.files[0]!, "utf-8"));
++  assert.equal(a.markdown, b.markdown);
++  assert.equal((a.report as any).cases.scope, "custom-plumbing-only");
++  f.envelope.walks[0]!.text = "different private outcome"; writeFileSync(f.walks, JSON.stringify(f.envelope));
++  const c = await runH2h(f.args());
++  assert.notEqual((a.report as any).reportId, (c.report as any).reportId);
++  const bytes = readFileSync(f.cases, "utf-8") + "\n"; writeFileSync(f.cases, bytes);
++  f.envelope.caseSetSha256 = createHash("sha256").update(bytes).digest("hex"); writeFileSync(f.walks, JSON.stringify(f.envelope));
++  const d = await runH2h(f.args());
++  assert.notEqual((c.report as any).cases.sha256, (d.report as any).cases.sha256);
++  assert.notEqual((c.report as any).reportId, (d.report as any).reportId);
++});
++
++test("B22 offline E5: retained files, existing/dangling junctions, traversal and competing writers cannot overwrite", async () => {
++  const f = b22Inputs(); const retained = f.freshOut(); mkdirSync(retained); const canary = join(retained, "canary"); writeFileSync(canary, "KEEP");
++  const file = f.freshOut(); writeFileSync(file, "KEEP-FILE");
++  const outside = join(f.dir, "outside"); mkdirSync(outside);
++  const link = f.freshOut(), dangling = f.freshOut();
++  symlinkSync(outside, link, "junction"); symlinkSync(join(f.dir, "does-not-exist"), dangling, "junction");
++  try {
++    for (const outDir of [retained, file, P1_REPORT_DIR, outside, link, dangling, join(link, "new"), `${P1_REPORT_DIR}/x/../new`, fileURLToPath(new URL("../../../../../qa/evals/p1/reports/root-denied", import.meta.url))]) {
++      await assert.rejects(runH2h({ ...f.args(), outDir }));
++    }
++    assert.equal(readFileSync(canary, "utf-8"), "KEEP"); assert.equal(readFileSync(file, "utf-8"), "KEEP-FILE"); assert.deepEqual(readdirSync(outside), []);
++  } finally { unlinkSync(link); unlinkSync(dangling); }
++  const shared = f.args(); const attempts = await Promise.allSettled([runH2h(shared), runH2h(shared)]);
++  assert.equal(attempts.filter((a) => a.status === "fulfilled").length, 1);
++  assert.equal(attempts.filter((a) => a.status === "rejected").length, 1);
++  const saved = readFileSync(join(shared.outDir, "b22-report.json"), "utf-8");
++  await assert.rejects(runH2h(shared)); assert.equal(readFileSync(join(shared.outDir, "b22-report.json"), "utf-8"), saved);
++  if (process.platform === "win32") await assert.rejects(runH2h({ ...f.args(), outDir: shared.outDir.toUpperCase() }));
++  const failed = f.freshOut();
++  assert.throws(() => writeP1Report(failed, "b22", { value: 1n }, "incomplete test", { exclusive: true }), /incomplete/);
++  assert.equal(existsSync(join(failed, "b22-report.json")), false);
++  assert.equal(existsSync(join(failed, "b22-report.md")), true);
++});
++
++test("B22 offline E6: real dependencies and spend ledger stay untouched, including enabled environment", async () => {
++  const f = b22Inputs(); let calls = 0; const args = f.args(); writeFileSync(args.ledger, "KEEP-LEDGER");
++  const deps: RunnerDeps = { env: { VC_G_REAL: "1" }, realBody: async () => { calls++; throw new Error("must not call"); }, fetchImpl: async () => { calls++; throw new Error("must not fetch"); } };
++  await runH2h(args, deps);
++  assert.equal(calls, 0); assert.equal(readFileSync(args.ledger, "utf-8"), "KEEP-LEDGER");
++  const conflict = { ...f.args(), real: true }; await assert.rejects(runH2h(conflict, deps)); assert.equal(existsSync(conflict.outDir), false); assert.equal(calls, 0);
++});
++
++test("B22 offline E1 CLI: actual entrypoint writes parseable scoreless pair for the canonical all-missing collection", () => {
++  const f = b22Inputs(); const out = f.freshOut();
++  const child = spawnSync(process.execPath, ["--import", "tsx", fileURLToPath(new URL("run-h2h.ts", import.meta.url)), "--evaluation=counsellor-b22", `--out=${out}`], { cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf-8", timeout: 30000 });
++  assert.equal(child.status, 0, child.stderr);
++  const report = JSON.parse(readFileSync(join(out, "b22-report.json"), "utf-8"));
++  const md = readFileSync(join(out, "b22-report.md"), "utf-8");
++  assert.equal(report.cases.scope, "canonical-t009"); assert.equal(report.b22.score, null); assert.equal(report.collection.status, "incomplete");
++  assert.ok(md.includes(report.reportId));
++  for (const c of Object.values(report.collection.byPersona) as any[]) { assert.equal(c.expected, report.cases.ids.length); assert.equal(c.missingIds.length, c.expected); }
++});
++
+ test("parseP1Args: defaults are mock; --real flips mode; unknown flags are errors, not ignored", () => {
+   assert.equal(parseP1Args([]).real, false);
+   assert.equal(parseP1Args(["--real"]).real, true);
+diff --git a/packages/engine/evals/run-eval.ts b/packages/engine/evals/run-eval.ts
+index cd7fdb97..8dfde87d 100644
+--- a/packages/engine/evals/run-eval.ts
++++ b/packages/engine/evals/run-eval.ts
+@@ -12,8 +12,8 @@
+  * refuses `--provider=gemini` rather than silently doing nothing. It never runs from `pnpm -r test`.
+  */
+ import { fileURLToPath } from "node:url";
+-import { join, resolve } from "node:path";
+-import { mkdirSync, writeFileSync } from "node:fs";
++import { basename, dirname, join, resolve, sep } from "node:path";
++import { lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+ import { loadDataset, loadGoldenFile, type GoldenQuestion } from "./dataset.js";
+ import { scoreDataset } from "./score.js";
+ import { toMarkdown, toAbortMarkdown } from "./report.js";
+@@ -82,6 +82,9 @@ export const DEFAULT_PROBE_SET = join(P1_FIXTURE_DIR, "probes.sample.json");
+ 
+ export interface P1Args {
+   real: boolean;
++  evaluation?: "student-b22s" | "counsellor-b22";
++  walks?: string;
++  rubric?: string;
+   golden?: string;
+   fixture?: string;
+   cases?: string;
+@@ -165,7 +168,7 @@ export class RealReport {
+ 
+ export interface RunnerOutcome {
+   runner: string;
+-  mode: "mock" | "real";
++  mode: "mock" | "real" | "offline";
+   status: "completed" | "aborted-budget";
+   report: unknown;
+   markdown: string;
+@@ -183,6 +186,14 @@ export function parseP1Args(argv: readonly string[]): P1Args {
+   const args: P1Args = { real: false, outDir: P1_REPORT_DIR, ledger: P1_LEDGER };
+   for (const arg of argv) {
+     if (arg === "--real") args.real = true;
++    else if (arg.startsWith("--evaluation=")) {
++      if (args.evaluation !== undefined) throw new Error("duplicate --evaluation selector");
++      const value = arg.slice("--evaluation=".length);
++      if (value !== "student-b22s" && value !== "counsellor-b22") throw new Error("unknown --evaluation selector");
++      args.evaluation = value;
++    }
++    else if (arg.startsWith("--walks=")) args.walks = arg.slice("--walks=".length);
++    else if (arg.startsWith("--rubric=")) args.rubric = arg.slice("--rubric=".length);
+     else if (arg === "--anonymised") args.anonymised = true;
+     else if (arg === "--allow-placeholder-experts") args.allowPlaceholderExperts = true;
+     else if (arg.startsWith("--golden=")) args.golden = arg.slice("--golden=".length);
+@@ -192,8 +203,9 @@ export function parseP1Args(argv: readonly string[]): P1Args {
+     else if (arg.startsWith("--ledger=")) args.ledger = arg.slice("--ledger=".length);
+     else if (arg.startsWith("--seed=")) args.seed = arg.slice("--seed=".length);
+     else if (arg.startsWith("--experts=")) args.experts = arg.slice("--experts=".length);
+-    else throw new Error(`unknown argument "${arg}" (known: --real --anonymised --allow-placeholder-experts --golden= --fixture= --cases= --out= --ledger= --seed= --experts=)`);
++    else throw new Error(`unknown argument "${arg}" (known: --real --anonymised --allow-placeholder-experts --golden= --fixture= --cases= --out= --ledger= --seed= --experts= --evaluation= --walks= --rubric=)`);
+   }
++  validateH2hEvaluationArgs(args);
+   // --real spends money against the one shared A24 ledger; a different --ledger would hide that spend from the caps.
+   if (args.real && resolve(args.ledger) !== resolve(P1_LEDGER)) {
+     throw new Error(`--real may not use --ledger=${args.ledger}: the spend ledger is fixed at ${P1_LEDGER} so the USD 50/200 caps see all spend`);
+@@ -201,6 +213,23 @@ export function parseP1Args(argv: readonly string[]): P1Args {
+   return args;
+ }
+ 
++/** Shared by CLI parsing and programmatic h2h calls; rejects conflicts before any effect. */
++export function validateH2hEvaluationArgs(args: P1Args): void {
++  if (args.evaluation !== undefined && args.evaluation !== "student-b22s" && args.evaluation !== "counsellor-b22") {
++    throw new Error("unknown --evaluation selector");
++  }
++  if (args.evaluation !== "counsellor-b22") {
++    if (args.walks !== undefined || args.rubric !== undefined) throw new Error("--walks/--rubric require --evaluation=counsellor-b22");
++    return;
++  }
++  if (args.real || args.golden !== undefined || args.fixture !== undefined || args.experts !== undefined || args.allowPlaceholderExperts || args.seed !== undefined) {
++    throw new Error("counsellor-b22 is offline: conflicting student/real options refused");
++  }
++  for (const value of [args.cases, args.walks, args.rubric, args.outDir]) {
++    if (value !== undefined && (typeof value !== "string" || value.trim().length === 0)) throw new Error("counsellor-b22: blank input/output path refused");
++  }
++}
++
+ export function writeP1File(outDir: string, name: string, content: string): string {
+   mkdirSync(outDir, { recursive: true });
+   const path = join(outDir, name);
+@@ -208,7 +237,39 @@ export function writeP1File(outDir: string, name: string, content: string): stri
+   return path;
+ }
+ 
+-export function writeP1Report(outDir: string, base: string, report: unknown, markdown: string): string[] {
++export function writeP1Report(outDir: string, base: string, report: unknown, markdown: string, options?: { exclusive: true }): string[] {
++  if (options?.exclusive) {
++    const normal = (p: string) => process.platform === "win32" ? p.toLowerCase() : p;
++    const parent = resolve(P1_REPORT_DIR);
++    const target = resolve(outDir);
++    if (base !== "b22" || outDir.split(/[\\/]/).includes("..") || normal(dirname(target)) !== normal(parent) || basename(target).includes(":")) {
++      throw new Error("b22 output must be a fresh direct child of this worktree's reports directory");
++    }
++    // lstat sees dangling links too. Every existing ancestor must be a real directory.
++    for (let current = parent; ; current = dirname(current)) {
++      const stat = lstatSync(current);
++      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("b22 output ancestry contains a link or non-directory");
++      if (dirname(current) === current) break;
++    }
++    if (normal(realpathSync.native(parent)) !== normal(parent)) throw new Error("b22 output canonical parent mismatch");
++    try {
++      lstatSync(target);
++      throw new Error("b22 output destination already exists");
++    } catch (err) {
++      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
++    }
++    // mkdir reserves this leaf atomically. No recursive creation, replacement or cleanup.
++    mkdirSync(target);
++    const md = join(target, "b22-report.md");
++    const json = join(target, "b22-report.json");
++    try {
++      writeFileSync(md, markdown, { encoding: "utf-8", flag: "wx" });
++      writeFileSync(json, `${JSON.stringify(report, null, 2)}\n`, { encoding: "utf-8", flag: "wx" });
++    } catch {
++      throw new Error(`b22 output incomplete at ${target}${sep}; no completed report pair was returned`);
++    }
++    return [json, md];
++  }
+   return [
+     writeP1File(outDir, `${base}-report.json`, `${JSON.stringify(report, null, 2)}\n`),
+     writeP1File(outDir, `${base}-report.md`, markdown),
+diff --git a/packages/engine/evals/run-h2h.ts b/packages/engine/evals/run-h2h.ts
+index c6513399..e73d3809 100644
+--- a/packages/engine/evals/run-h2h.ts
++++ b/packages/engine/evals/run-h2h.ts
+@@ -7,7 +7,8 @@
+  * runs under the A24 budget guard.
+  */
+ import { fileURLToPath } from "node:url";
+-import { readFileSync } from "node:fs";
++import { readFileSync, realpathSync } from "node:fs";
++import { createHash } from "node:crypto";
+ import { z } from "zod";
+ import {
+   DEFAULT_GOLDEN_SET,
+@@ -20,15 +21,16 @@ import {
+   runRealPath,
+   writeP1File,
+   writeP1Report,
++  validateH2hEvaluationArgs,
+   type P1Args,
+   type RealBody,
+   type RunnerDeps,
+   type RunnerOutcome,
+ } from "./run-eval.js";
+-import { ProvenanceSchema, fixtureSearch, loadGoldenSet, loadKbFixture, stripBom } from "./dataset.js";
++import { ProvenanceSchema, fixtureSearch, loadGoldenSet, loadKbFixture, parseDataset, stripBom } from "./dataset.js";
+ import { NO_SOURCED_ANSWER_TEXT } from "./probes.js";
+-import { buildBlindPairs, buildJudgeSheets, buildKeyFile, resolveH2hSeed, tallyH2h, type ExpertAnswer, type H2hRating } from "./h2h.js";
+-import { judgeSheetMarkdown, toH2hMarkdown } from "./report.js";
++import { B22_PERSONAS, gradeB22, parseReferenceRubric, buildBlindPairs, buildJudgeSheets, buildKeyFile, resolveH2hSeed, tallyH2h, type ExpertAnswer, type H2hRating } from "./h2h.js";
++import { judgeSheetMarkdown, toB22Markdown, toH2hMarkdown } from "./report.js";
+ 
+ const MOCK_AUTHORS = ["author-1", "author-2"];
+ const MOCK_JUDGES = ["judge-1", "judge-2"];
+@@ -38,6 +40,29 @@ const ExpertAnswerSchema = z.object({ questionId: z.string().min(1), text: z.str
+ /** `--experts` file: `{source, experts}` so the file declares whether it holds recorded (real) text. */
+ const ExpertsFileSchema = z.object({ source: ProvenanceSchema, experts: z.array(ExpertAnswerSchema) });
+ 
++const B22WalkFileSchema = z.object({
++  version: z.literal("b22-walks/1"),
++  caseSetSha256: z.string().regex(/^[0-9a-f]{64}$/),
++  source: ProvenanceSchema,
++  recordedAt: z.string().datetime({ offset: true }),
++  recordedBy: z.string().trim().min(1).max(256),
++  walks: z.array(z.object({ persona: z.enum(B22_PERSONAS), caseId: z.string().min(1), text: z.string() }).strict()),
++}).strict();
++
++const b22Hash = (bytes: string | Buffer): string => createHash("sha256").update(bytes).digest("hex");
++/** Sorted object keys give the same report ID independently of destination or clock. */
++function b22Canonical(value: unknown): string {
++  if (Array.isArray(value)) return `[${value.map(b22Canonical).join(",")}]`;
++  if (value !== null && typeof value === "object") {
++    return `{${Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => `${JSON.stringify(k)}:${b22Canonical(v)}`).join(",")}}`;
++  }
++  return JSON.stringify(value);
++}
++
++function b22Label(value: string): string {
++  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\\`|*_{}\[\]()#!+.-]/g, "\\$&").replace(/\s+/g, " ");
++}
++
+ /** ISS-296/297: a bare array declares no source (refused under --real); a bad source value is one clear refusal, not a schema dump. */
+ function parseExpertsFile(path: string): z.infer<typeof ExpertsFileSchema> {
+   const json: unknown = JSON.parse(stripBom(readFileSync(path, "utf-8")));
+@@ -145,6 +170,97 @@ export function realH2hBody(args: P1Args): RealBody {
+ }
+ 
+ export async function runH2h(args: P1Args, deps: RunnerDeps = {}): Promise<RunnerOutcome> {
++  validateH2hEvaluationArgs(args);
++  if (args.evaluation === "counsellor-b22") {
++    // Aliases share one snapshot: hashes and parsers always consume the same bytes.
++    const snapshots = new Map<string, Buffer>();
++    const readBytes = (path: string | URL): Buffer => {
++      const real = realpathSync.native(path);
++      const key = process.platform === "win32" ? real.toLowerCase() : real;
++      let bytes = snapshots.get(key);
++      if (bytes === undefined) { bytes = readFileSync(real); snapshots.set(key, bytes); }
++      return bytes;
++    };
++    const canonicalPath = fileURLToPath(new URL("../../../qa/evals/scribe/sessions.jsonl", import.meta.url));
++    const canonicalBytes = readBytes(canonicalPath);
++    const casesPath = args.cases ?? canonicalPath;
++    const caseBytes = readBytes(casesPath);
++    const caseSha256 = b22Hash(caseBytes);
++    let caseIds: string[];
++    try {
++      caseIds = parseDataset(caseBytes.toString("utf-8"), "B22 case set").map((s) => s.id).sort();
++    } catch {
++      throw new Error("b22: invalid case dataset; no report written");
++    }
++    const caseSet = new Set(caseIds);
++    const walkBytes = args.walks === undefined ? null : readBytes(args.walks);
++    let walkFile: z.infer<typeof B22WalkFileSchema> | null = null;
++    if (walkBytes !== null) {
++      try {
++        walkFile = B22WalkFileSchema.parse(JSON.parse(stripBom(walkBytes.toString("utf-8"))));
++      } catch {
++        throw new Error("b22: invalid walk envelope; no report written");
++      }
++      if (walkFile.caseSetSha256 !== caseSha256) throw new Error("b22: walk case-set digest mismatch");
++      if (walkFile.source === "recorded" && !args.anonymised) throw new Error("b22: recorded walks require --anonymised acknowledgement");
++    }
++    const walks = walkFile?.walks ?? [];
++    const byWalk = new Map<string, string>();
++    for (const walk of walks) {
++      if (!caseSet.has(walk.caseId)) throw new Error("b22: walk names an unknown case");
++      const key = `${walk.persona}\u0000${walk.caseId}`;
++      if (byWalk.has(key)) throw new Error("b22: duplicate persona/case walk");
++      byWalk.set(key, walk.text);
++    }
++    const rubricBytes = args.rubric === undefined ? null : readBytes(args.rubric);
++    let rubric: ReturnType<typeof parseReferenceRubric> | null = null;
++    if (rubricBytes !== null) {
++      try {
++        rubric = parseReferenceRubric(rubricBytes.toString("utf-8"), "B22 reference");
++      } catch {
++        throw new Error("b22: invalid reference rubric; no report written");
++      }
++      for (const [caseId, items] of Object.entries(rubric.cases)) {
++        if (!caseSet.has(caseId)) throw new Error("b22: rubric names an unknown case");
++        if (new Set(items.map((item) => item.id)).size !== items.length) throw new Error("b22: duplicate rubric item id");
++      }
++    }
++    const coverage = Object.fromEntries(B22_PERSONAS.map((persona) => {
++      const missingIds = caseIds.filter((id) => !byWalk.has(`${persona}\u0000${id}`));
++      const emptyIds = caseIds.filter((id) => byWalk.has(`${persona}\u0000${id}`) && byWalk.get(`${persona}\u0000${id}`)!.trim().length === 0);
++      return [persona, { expected: caseIds.length, supplied: caseIds.length - missingIds.length, nonEmpty: caseIds.length - missingIds.length - emptyIds.length, missingIds, emptyIds }];
++    }));
++    const uncoveredCaseIds = caseIds.filter((id) => !rubric?.cases[id]?.length);
++    // Self-declared author/source fields cannot enable expert measurement.
++    const b22 = gradeB22({ caseIds, walks, rubric: null });
++    b22.reasons.push("Reference authentication and independent grader/denominator approval are unavailable; this command cannot measure expert quality.");
++    if (rubric) b22.reasons.push(`Declared reference is ${rubric.source}, ${uncoveredCaseIds.length ? "partial" : "complete"}, and unverified; it is inspected only, never used for scoring.`);
++    const sourceHashes = Object.fromEntries(["dataset.ts", "h2h.ts", "report.ts", "run-eval.ts", "run-h2h.ts", "types.ts"].map((name) => [name, b22Hash(readBytes(new URL(name, import.meta.url)))]));
++    const payload = {
++      schemaVersion: "b22-offline-report/1", evaluation: "counsellor-b22", mode: "offline", plumbingOnly: true,
++      cases: { sha256: caseSha256, ids: caseIds, scope: caseSha256 === b22Hash(canonicalBytes) ? "canonical-t009" : "custom-plumbing-only" },
++      walks: { sha256: walkBytes === null ? null : b22Hash(walkBytes), source: walkFile?.source ?? null, recordedAt: walkFile?.recordedAt ?? null, recordedBy: walkFile?.recordedBy ?? null, authentication: "unverified", anonymisationAcknowledged: args.anonymised === true },
++      reference: { sha256: rubricBytes === null ? null : b22Hash(rubricBytes), source: rubric?.source ?? null, author: rubric?.author ?? null, recordedAt: rubric?.recordedAt ?? null, coveredCaseIds: caseIds.filter((id) => !uncoveredCaseIds.includes(id)), uncoveredCaseIds, authentication: "unverified", measurementReady: false },
++      collection: { status: Object.values(coverage).every((c) => c.nonEmpty === c.expected) ? "complete-plumbing-only" : "incomplete", byPersona: coverage },
++      implementation: { sourceSha256: sourceHashes }, b22,
++    };
++    const report = { reportId: b22Hash(b22Canonical(payload)), ...payload };
++    const lines = [
++      "# Counsellor B22 offline collection", "", `Report ID: ${report.reportId}`, "",
++      `Scope: ${payload.cases.scope} · Collection: ${payload.collection.status}`, "",
++      "> Plumbing only. Declared identities and provenance are unverified; collection completeness is not a quality score.", "",
++      `Cases SHA256: ${caseSha256}`, `Walks SHA256: ${payload.walks.sha256 ?? "absent"}`, `Reference SHA256: ${payload.reference.sha256 ?? "absent"}`, "",
++      `Walk source: ${payload.walks.source ?? "absent"}; attributed to: ${b22Label(payload.walks.recordedBy ?? "absent")}; timestamp: ${b22Label(payload.walks.recordedAt ?? "absent")}.`,
++      `Reference source: ${payload.reference.source ?? "absent"}; declared author: ${b22Label(payload.reference.author ?? "absent")}; authentication: unverified; measurement ready: false.`, "",
++      "| Persona | Expected | Supplied | Non-empty | Missing IDs | Empty IDs |", "|---|---:|---:|---:|---|---|",
++      ...B22_PERSONAS.map((p) => { const c = coverage[p]!; return `| ${p} | ${c.expected} | ${c.supplied} | ${c.nonEmpty} | ${c.missingIds.map(b22Label).join(", ") || "none"} | ${c.emptyIds.map(b22Label).join(", ") || "none"} |`; }), "",
++      `Uncovered reference cases: ${uncoveredCaseIds.map(b22Label).join(", ") || "none"}`, "", "Implementation SHA256:",
++      ...Object.entries(sourceHashes).map(([name, sha]) => `- ${name}: ${sha}`), "", toB22Markdown(b22),
++    ];
++    const markdown = `${lines.join("\n")}\n`;
++    const files = writeP1Report(args.outDir, "b22", report, markdown, { exclusive: true });
++    return { runner: "run-h2h", mode: "offline", status: "completed", report, markdown, files };
++  }
+   if (args.real) return runRealPath("run-h2h", "h2h", args, deps, () => realH2hBody(args));
+   const golden = loadGoldenSet(args.golden ?? DEFAULT_GOLDEN_SET);
+   const fixture = loadKbFixture(args.fixture ?? DEFAULT_KB_FIXTURE);

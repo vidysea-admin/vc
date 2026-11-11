@@ -1,0 +1,51 @@
+[testlock] running slot 0 (free RAM 5.04 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=ISS-120|ISS-121|D-015 H4b tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts
+✔ D-015 H4b with the REAL scribe: a resume racing the erasure (released inside scribe_resolutions.countDocuments) -> `fenced`, zero residue anywhere, erasure verified (90.9661ms)
+✔ ISS-121 A3: a startScribe whose FINAL getState is held across erase + release + regrant (session row purged) does not return awaiting_approval and discloses no summary or facts (21.0783ms)
+✔ ISS-121 A3: the same race when the SAME session id and thread id were recreated by a newer run (row exists again: only its incarnation differs) is fenced or refused (36.2765ms)
+✔ ISS-121 A3: a resumeScribe whose first getState is held across erase + release + regrant + a newer run on the same thread is refused BEFORE it claims or writes (39.4475ms)
+✔ ISS-121 A4: inspectScribe, a normal resume and an already-resolved thread are unchanged on one incarnation (no false positive) (22.2267ms)
+✔ ISS-121 A3 recover: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (30.6086ms)
+✔ ISS-121 A3 recover-under-lease: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (29.4151ms)
+✔ ISS-121 A3 duplicate-winner: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (30.332ms)
+✔ ISS-121 A3 inspect-pending: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (38.0603ms)
+✔ ISS-121 A3 inspect-completed: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (27.3797ms)
+✔ ISS-121 A3 already-resolved: held first state read rejects original authority after actual purge/regrant and preserves the new row/checkpoint (27.9394ms)
+✔ ISS-121 A3 start: unreadable row identity refuses rather than omitting expectation or becoming legacy (0.9221ms)
+✔ ISS-121 A3 resume: unreadable row identity refuses rather than omitting expectation or becoming legacy (11.2223ms)
+✔ ISS-121 A3 inspect: unreadable row identity refuses rather than omitting expectation or becoming legacy (10.3988ms)
+✔ ISS-121 A4: concurrent calls on one graph keep their own row identities through outer reads (21.3565ms)
+✔ ISS-120 A2: a held STALE writeApproved after erase + purge + release + regrant + same-ID recreate writes NO stale facts or edges, rejects, and leaves the winner's summary untouched (simulated now, D-016 bounds the real window) (12.9974ms)
+✔ ISS-120 A2 graph: start -> approve holds the actual summary driver across verified purge/regrant; no stale leaves or winner damage (92.0335ms)
+✔ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (48.8582ms)
+✔ ISS-120 A4 legacy: a session row written before the incarnation existed (no field) still flows start -> approve -> written (absent == absent) (29.9593ms)
+✖ ISS-120 A2: graph consent loss after summary success undoes its own summary without an active fence (18.8476ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 19
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2822.0811
+
+✖ failing tests:
+
+test at tests\scribe-persistence.test.ts:900:1
+✖ ISS-120 A2: graph consent loss after summary success undoes its own summary without an active fence (18.8476ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  6 !== 0
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-persistence.test.ts:921:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 6,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\packages\engine:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=ISS-120|ISS-121|D-015 H4b tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts

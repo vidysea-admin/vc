@@ -1,0 +1,42 @@
+✖ B22 offline E3: missing, empty, invalid and unacknowledged walks remain explicit gaps or errors (20.0545ms)
+✔ B22 offline E3: malformed, unknown-case and duplicate-item references refuse before writing (12.5919ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1927.0427
+
+✖ failing tests:
+
+test at evals\p1-runners.test.ts:2:3212
+✖ B22 offline E3: missing, empty, invalid and unacknowledged walks remain explicit gaps or errors (20.0545ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   emptyIds: [],
+  -   emptyIds: [
+  -     's01-pure-english-country-budget'
+  -   ],
+      expected: 1,
+      missingIds: [],
+  +   nonEmpty: 1,
+  -   nonEmpty: 0,
+      supplied: 1
+    }
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\qa\evidence\evaluation-offline-check-20261111\copies\E3\packages\engine\evals\p1-runners.test.ts:111:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { expected: 1, supplied: 1, nonEmpty: 1, missingIds: [], emptyIds: [] },
+    expected: { expected: 1, supplied: 1, nonEmpty: 0, missingIds: [], emptyIds: [ 's01-pure-english-country-budget' ] },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+exit=1 signal=null duration_ms=1969

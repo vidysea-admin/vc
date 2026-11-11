@@ -7,7 +7,8 @@
  * runs under the A24 budget guard.
  */
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   DEFAULT_GOLDEN_SET,
@@ -20,15 +21,16 @@ import {
   runRealPath,
   writeP1File,
   writeP1Report,
+  validateH2hEvaluationArgs,
   type P1Args,
   type RealBody,
   type RunnerDeps,
   type RunnerOutcome,
 } from "./run-eval.js";
-import { ProvenanceSchema, fixtureSearch, loadGoldenSet, loadKbFixture, stripBom } from "./dataset.js";
+import { ProvenanceSchema, fixtureSearch, loadGoldenSet, loadKbFixture, parseDataset, stripBom } from "./dataset.js";
 import { NO_SOURCED_ANSWER_TEXT } from "./probes.js";
-import { buildBlindPairs, buildJudgeSheets, buildKeyFile, resolveH2hSeed, tallyH2h, type ExpertAnswer, type H2hRating } from "./h2h.js";
-import { judgeSheetMarkdown, toH2hMarkdown } from "./report.js";
+import { B22_PERSONAS, gradeB22, parseReferenceRubric, buildBlindPairs, buildJudgeSheets, buildKeyFile, resolveH2hSeed, tallyH2h, type ExpertAnswer, type H2hRating } from "./h2h.js";
+import { judgeSheetMarkdown, toB22Markdown, toH2hMarkdown } from "./report.js";
 
 const MOCK_AUTHORS = ["author-1", "author-2"];
 const MOCK_JUDGES = ["judge-1", "judge-2"];
@@ -37,6 +39,29 @@ const VcAnswerSchema = z.object({ answer: z.string().min(1) });
 const ExpertAnswerSchema = z.object({ questionId: z.string().min(1), text: z.string().min(1), author: z.string().min(1) });
 /** `--experts` file: `{source, experts}` so the file declares whether it holds recorded (real) text. */
 const ExpertsFileSchema = z.object({ source: ProvenanceSchema, experts: z.array(ExpertAnswerSchema) });
+
+const B22WalkFileSchema = z.object({
+  version: z.literal("b22-walks/1"),
+  caseSetSha256: z.string().regex(/^[0-9a-f]{64}$/),
+  source: ProvenanceSchema,
+  recordedAt: z.string().datetime({ offset: true }),
+  recordedBy: z.string().trim().min(1).max(256),
+  walks: z.array(z.object({ persona: z.enum(B22_PERSONAS), caseId: z.string().min(1), text: z.string() }).strict()),
+}).strict();
+
+const b22Hash = (bytes: string | Buffer): string => createHash("sha256").update(bytes).digest("hex");
+/** Sorted object keys give the same report ID independently of destination or clock. */
+function b22Canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(b22Canonical).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    return `{${Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => `${JSON.stringify(k)}:${b22Canonical(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function b22Label(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/[\\`|*_{}\[\]()#!+.-]/g, "\\$&").replace(/\s+/g, " ");
+}
 
 /** ISS-296/297: a bare array declares no source (refused under --real); a bad source value is one clear refusal, not a schema dump. */
 function parseExpertsFile(path: string): z.infer<typeof ExpertsFileSchema> {
@@ -145,6 +170,97 @@ export function realH2hBody(args: P1Args): RealBody {
 }
 
 export async function runH2h(args: P1Args, deps: RunnerDeps = {}): Promise<RunnerOutcome> {
+  validateH2hEvaluationArgs(args);
+  if (args.evaluation === "counsellor-b22") {
+    // Aliases share one snapshot: hashes and parsers always consume the same bytes.
+    const snapshots = new Map<string, Buffer>();
+    const readBytes = (path: string | URL): Buffer => {
+      const real = realpathSync.native(path);
+      const key = process.platform === "win32" ? real.toLowerCase() : real;
+      let bytes = snapshots.get(key);
+      if (bytes === undefined) { bytes = readFileSync(real); snapshots.set(key, bytes); }
+      return bytes;
+    };
+    const canonicalPath = fileURLToPath(new URL("../../../qa/evals/scribe/sessions.jsonl", import.meta.url));
+    const canonicalBytes = readBytes(canonicalPath);
+    const casesPath = args.cases ?? canonicalPath;
+    const caseBytes = readBytes(casesPath);
+    const caseSha256 = b22Hash(caseBytes);
+    let caseIds: string[];
+    try {
+      caseIds = parseDataset(caseBytes.toString("utf-8"), "B22 case set").map((s) => s.id).sort();
+    } catch {
+      throw new Error("b22: invalid case dataset; no report written");
+    }
+    const caseSet = new Set(caseIds);
+    const walkBytes = args.walks === undefined ? null : readBytes(args.walks);
+    let walkFile: z.infer<typeof B22WalkFileSchema> | null = null;
+    if (walkBytes !== null) {
+      try {
+        walkFile = B22WalkFileSchema.parse(JSON.parse(stripBom(walkBytes.toString("utf-8"))));
+      } catch {
+        throw new Error("b22: invalid walk envelope; no report written");
+      }
+      if (walkFile.caseSetSha256 !== caseSha256) throw new Error("b22: walk case-set digest mismatch");
+      if (walkFile.source === "recorded" && !args.anonymised) throw new Error("b22: recorded walks require --anonymised acknowledgement");
+    }
+    const walks = walkFile?.walks ?? [];
+    const byWalk = new Map<string, string>();
+    for (const walk of walks) {
+      if (!caseSet.has(walk.caseId)) throw new Error("b22: walk names an unknown case");
+      const key = `${walk.persona}\u0000${walk.caseId}`;
+      if (byWalk.has(key)) throw new Error("b22: duplicate persona/case walk");
+      byWalk.set(key, walk.text);
+    }
+    const rubricBytes = args.rubric === undefined ? null : readBytes(args.rubric);
+    let rubric: ReturnType<typeof parseReferenceRubric> | null = null;
+    if (rubricBytes !== null) {
+      try {
+        rubric = parseReferenceRubric(rubricBytes.toString("utf-8"), "B22 reference");
+      } catch {
+        throw new Error("b22: invalid reference rubric; no report written");
+      }
+      for (const [caseId, items] of Object.entries(rubric.cases)) {
+        if (!caseSet.has(caseId)) throw new Error("b22: rubric names an unknown case");
+        if (new Set(items.map((item) => item.id)).size !== items.length) throw new Error("b22: duplicate rubric item id");
+      }
+    }
+    const coverage = Object.fromEntries(B22_PERSONAS.map((persona) => {
+      const missingIds = caseIds.filter((id) => !byWalk.has(`${persona}\u0000${id}`));
+      const emptyIds = caseIds.filter((id) => byWalk.has(`${persona}\u0000${id}`) && byWalk.get(`${persona}\u0000${id}`)!.trim().length === 0);
+      return [persona, { expected: caseIds.length, supplied: caseIds.length - missingIds.length, nonEmpty: caseIds.length - missingIds.length - emptyIds.length, missingIds, emptyIds }];
+    }));
+    const uncoveredCaseIds = caseIds.filter((id) => !rubric?.cases[id]?.length);
+    // Self-declared author/source fields cannot enable expert measurement.
+    const b22 = gradeB22({ caseIds, walks, rubric: null });
+    b22.reasons.push("Reference authentication and independent grader/denominator approval are unavailable; this command cannot measure expert quality.");
+    if (rubric) b22.reasons.push(`Declared reference is ${rubric.source}, ${uncoveredCaseIds.length ? "partial" : "complete"}, and unverified; it is inspected only, never used for scoring.`);
+    const sourceHashes = Object.fromEntries(["dataset.ts", "h2h.ts", "report.ts", "run-eval.ts", "run-h2h.ts", "types.ts"].map((name) => [name, b22Hash(readBytes(new URL(name, import.meta.url)))]));
+    const payload = {
+      schemaVersion: "b22-offline-report/1", evaluation: "counsellor-b22", mode: "offline", plumbingOnly: true,
+      cases: { sha256: caseSha256, ids: caseIds, scope: caseSha256 === b22Hash(canonicalBytes) ? "canonical-t009" : "custom-plumbing-only" },
+      walks: { sha256: walkBytes === null ? null : b22Hash(walkBytes), source: walkFile?.source ?? null, recordedAt: walkFile?.recordedAt ?? null, recordedBy: walkFile?.recordedBy ?? null, authentication: "unverified", anonymisationAcknowledged: args.anonymised === true },
+      reference: { sha256: rubricBytes === null ? null : b22Hash(rubricBytes), source: rubric?.source ?? null, author: rubric?.author ?? null, recordedAt: rubric?.recordedAt ?? null, coveredCaseIds: caseIds.filter((id) => !uncoveredCaseIds.includes(id)), uncoveredCaseIds, authentication: "unverified", measurementReady: false },
+      collection: { status: Object.values(coverage).every((c) => c.nonEmpty === c.expected) ? "complete-plumbing-only" : "incomplete", byPersona: coverage },
+      implementation: { sourceSha256: sourceHashes }, b22,
+    };
+    const report = { reportId: b22Hash(b22Canonical(payload)), ...payload };
+    const lines = [
+      "# Counsellor B22 offline collection", "", `Report ID: ${report.reportId}`, "",
+      `Scope: ${payload.cases.scope} · Collection: ${payload.collection.status}`, "",
+      "> Plumbing only. Declared identities and provenance are unverified; collection completeness is not a quality score.", "",
+      `Cases SHA256: ${caseSha256}`, `Walks SHA256: ${payload.walks.sha256 ?? "absent"}`, `Reference SHA256: ${payload.reference.sha256 ?? "absent"}`, "",
+      `Walk source: ${payload.walks.source ?? "absent"}; attributed to: ${b22Label(payload.walks.recordedBy ?? "absent")}; timestamp: ${b22Label(payload.walks.recordedAt ?? "absent")}.`,
+      `Reference source: ${payload.reference.source ?? "absent"}; declared author: ${b22Label(payload.reference.author ?? "absent")}; authentication: unverified; measurement ready: false.`, "",
+      "| Persona | Expected | Supplied | Non-empty | Missing IDs | Empty IDs |", "|---|---:|---:|---:|---|---|",
+      ...B22_PERSONAS.map((p) => { const c = coverage[p]!; return `| ${p} | ${c.expected} | ${c.supplied} | ${c.nonEmpty} | ${c.missingIds.map(b22Label).join(", ") || "none"} | ${c.emptyIds.map(b22Label).join(", ") || "none"} |`; }), "",
+      `Uncovered reference cases: ${uncoveredCaseIds.map(b22Label).join(", ") || "none"}`, "", "Implementation SHA256:",
+      ...Object.entries(sourceHashes).map(([name, sha]) => `- ${name}: ${sha}`), "", toB22Markdown(b22),
+    ];
+    const markdown = `${lines.join("\n")}\n`;
+    const files = writeP1Report(args.outDir, "b22", report, markdown, { exclusive: true });
+    return { runner: "run-h2h", mode: "offline", status: "completed", report, markdown, files };
+  }
   if (args.real) return runRealPath("run-h2h", "h2h", args, deps, () => realH2hBody(args));
   const golden = loadGoldenSet(args.golden ?? DEFAULT_GOLDEN_SET);
   const fixture = loadKbFixture(args.fixture ?? DEFAULT_KB_FIXTURE);

@@ -1,0 +1,11 @@
+[testlock] running slot 0 (free RAM 5.26 GB): pnpm --filter @vc/db exec tsx --test --test-name-pattern=held STALE recordApprovedSessionSummary|checker A independent tests/facts.test.ts
+✔ ISS-120 A1: a held STALE recordApprovedSessionSummary after same-ID delete/recreate (atomic selector unit control) is rejected (SessionRowMissingError) and the winner's summary is byte-identical (4.3725ms)
+✔ checker A independent: original summary identity is a driver predicate and stale settlement preserves the exact replacement (0.7684ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 456.8878

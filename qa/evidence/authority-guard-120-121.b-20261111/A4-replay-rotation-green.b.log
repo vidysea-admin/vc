@@ -1,0 +1,14 @@
+cwd=D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy
+command=["C:/Program Files/Git/bin/bash.exe", "D:\\vc\\.worktrees\\vc-completion\\scripts\\vc-testlock.sh", "pnpm", "--filter", "@vc/engine", "exec", "tsx", "--test", "--test-name-pattern=ISS-120 A4: normal", "tests/scribe-persistence.test.ts"]
+[testlock] running slot 0 (free RAM 5.23 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=ISS-120 A4: normal tests/scribe-persistence.test.ts
+✔ ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard (123.031ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2229.7344
+
+exit=0 wall_seconds=4.342

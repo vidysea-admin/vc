@@ -1,0 +1,6 @@
+cwd=D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy
+command=["C:/Program Files/Git/bin/bash.exe", "D:\\vc\\.worktrees\\vc-completion\\scripts\\vc-testlock.sh", "python", "contracts/verify_contracts.py"]
+[testlock] running slot 0 (free RAM 0 GB): python contracts/verify_contracts.py
+verify_contracts: no frozen contracts yet (research phase) -- PASS by vacuity
+
+exit=0 wall_seconds=1.481

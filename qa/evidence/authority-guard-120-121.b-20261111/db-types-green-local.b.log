@@ -1,0 +1,10 @@
+cwd=D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy
+command=["C:/Program Files/Git/bin/bash.exe", "D:\\vc\\.worktrees\\vc-completion\\scripts\\vc-testlock.sh", "pnpm", "--filter", "@vc/db", "typecheck"]
+[testlock] waiting for lock held by: PID=37508 STARTED=639300059497230668 ACQUIRED_AT=1794389349 TOKEN=1794389349958985200-730-9636 DESC=pnpm --filter @vc/engine exec tsx --test tests/scribe-persistence.test.ts tests/scribe-erasure-fence.test.ts 
+[testlock] running slot 1 (free RAM 4.57 GB): pnpm --filter @vc/db typecheck
+
+> @vc/db@0.1.0 typecheck D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\db
+> tsc --noEmit
+
+
+exit=0 wall_seconds=12.701

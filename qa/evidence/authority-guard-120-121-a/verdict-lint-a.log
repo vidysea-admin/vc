@@ -1,0 +1,3 @@
+node C:/Users/Lenovo/.agents/skills/maker/tools/tick.mjs --lint-verdict qa/verdicts/authority-guard-120-121.a.md
+Observed output: tick: unknown or unsupported flag
+No automated verdict-lint PASS claimed. Manual required-field check follows.

@@ -1,0 +1,42 @@
+{"node":"C:\\Program Files\\nodejs\\node.exe","args":["--import","tsx","evals/run-h2h.ts","--evaluation=counsellor-b22","--out=D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\evaluation-offline-check-20261111\\copies\\E5\\qa\\evals\\p1\\reports\\independent-forged-complete","--walks=D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\evaluation-offline-check-20261111\\inputs\\walks.json","--rubric=D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\evaluation-offline-check-20261111\\inputs\\rubric.json","--anonymised"],"cwd":"D:\\vc\\.worktrees\\vc-completion\\qa\\evidence\\evaluation-offline-check-20261111\\copies\\E5\\packages\\engine","code":0,"signal":null,"seconds":1.764}
+# Counsellor B22 offline collection
+
+Report ID: d1b963c1fece3a638ef5574731fda5f4464e1dbce99b8eddd77be076d2affebb
+
+Scope: canonical-t009 · Collection: complete-plumbing-only
+
+> Plumbing only. Declared identities and provenance are unverified; collection completeness is not a quality score.
+
+Cases SHA256: f65c96b93694a73491919f47ce9710c423e346263b6d692962713ecef27111fe
+Walks SHA256: de0978cf4d225f92fd5fceb6fe90d4aebb67be638e78504a2838a02259175858
+Reference SHA256: 8afe69801a16d4757095e76b8f85d536cdd5659b740d88d008a850a1b0043175
+
+Walk source: recorded; attributed to: synthetic\-operator &lt;script&gt;\|\[label\]; timestamp: 2026\-11\-11T01:00:00Z.
+Reference source: recorded; declared author: sapna\-expert; authentication: unverified; measurement ready: false.
+
+| Persona | Expected | Supplied | Non-empty | Missing IDs | Empty IDs |
+|---|---:|---:|---:|---|---|
+| gaurav-pm | 113 | 113 | 113 | none | none |
+| gaurav-bhaiya | 113 | 113 | 113 | none | none |
+
+Uncovered reference cases: none
+
+Implementation SHA256:
+- dataset.ts: f97f2a346432f1552fae046c3d0b14342dcdb9b1ba09f6ffaa3b6980268b0c2c
+- h2h.ts: ed92bb1dcf8be62ac48894463adf38cecd2c3403b00dd41e404f4ee8d30dce2b
+- report.ts: a6ba75af642669b5dd417dd3d6969671ce93afa2ee0a85d672c59138cd6e7308
+- run-eval.ts: 852005be9a84c774ab937a501bf802110ef5ede1af8fc617068a4c0d82124157
+- run-h2h.ts: 62caa1101b1dde5991d85a19afd3eb9aa34dcb44a286baaebf66aee6e748189c
+- types.ts: 5569759e1a2b090b45a7133b8d6ff9ac6a957893026273ff7cf4c82ba606e310
+
+# B22: novice + VC vs the expert benchmark
+
+Cases: 113 · **NOT-YET-MEASURABLE** (not a pass; it does not block release)
+
+No score is reported until Sapna ma'am's reference rubric is recorded and every persona has walked every case.
+
+- no reference rubric is recorded yet (Sapna ma'am's rubric is the benchmark)
+- Reference authentication and independent grader/denominator approval are unavailable; this command cannot measure expert quality.
+- Declared reference is recorded, complete, and unverified; it is inspected only, never used for scoring.
+
+

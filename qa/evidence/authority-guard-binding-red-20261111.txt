@@ -1,0 +1,72 @@
+[testlock] running slot 0 (free RAM 5.31 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=wrong  tests/scribe-erasure-fence.test.ts
+✔ ISS-121 A3 resume: a returned checkpoint with the wrong studentId cannot borrow captured row authority (74.0436ms)
+✔ ISS-121 A3 inspect: a returned checkpoint with the wrong studentId cannot borrow captured row authority (19.8524ms)
+✖ ISS-121 A3 resume: a returned checkpoint with the wrong sessionId cannot borrow captured row authority (28.0954ms)
+✖ ISS-121 A3 inspect: a returned checkpoint with the wrong sessionId cannot borrow captured row authority (20.781ms)
+✖ ISS-121 A3 resume: a returned checkpoint with the wrong thread_id cannot borrow captured row authority (17.6399ms)
+✖ ISS-121 A3 inspect: a returned checkpoint with the wrong thread_id cannot borrow captured row authority (12.5351ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 2
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1890.707
+
+✖ failing tests:
+
+test at tests\scribe-erasure-fence.test.ts:523:5
+✖ ISS-121 A3 resume: a returned checkpoint with the wrong sessionId cannot borrow captured row authority (28.0954ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (ProviderAuthorizationRefusedError).
+      at async TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:536:7)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:523:5
+✖ ISS-121 A3 inspect: a returned checkpoint with the wrong sessionId cannot borrow captured row authority (20.781ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (ProviderAuthorizationRefusedError).
+      at async TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:536:7)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:523:5
+✖ ISS-121 A3 resume: a returned checkpoint with the wrong thread_id cannot borrow captured row authority (17.6399ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (ProviderAuthorizationRefusedError).
+      at async TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:536:7)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\scribe-erasure-fence.test.ts:523:5
+✖ ISS-121 A3 inspect: a returned checkpoint with the wrong thread_id cannot borrow captured row authority (12.5351ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection (ProviderAuthorizationRefusedError).
+      at async TestContext.<anonymous> (D:\vc\.worktrees\vc-completion\packages\engine\tests\scribe-erasure-fence.test.ts:536:7)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+undefined
+D:\vc\.worktrees\vc-completion\packages\engine:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: tsx --test --test-name-pattern=wrong  tests/scribe-erasure-fence.test.ts

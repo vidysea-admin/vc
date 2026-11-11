@@ -1,0 +1,9 @@
+cwd=D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy
+command=["C:/Program Files/Git/bin/bash.exe", "D:\\vc\\.worktrees\\vc-completion\\scripts\\vc-testlock.sh", "pnpm", "--filter", "@vc/engine", "typecheck"]
+[testlock] running slot 1 (free RAM 4.56 GB): pnpm --filter @vc/engine typecheck
+
+> @vc/engine@0.1.0 typecheck D:\vc\.worktrees\vc-completion\qa\evidence\authority-guard-120-121.b-20261111\copy\packages\engine
+> tsc --noEmit && tsc --noEmit -p evals/tsconfig.json && tsc --noEmit -p scripts/tsconfig.json
+
+
+exit=0 wall_seconds=19.474

@@ -1,76 +1,33 @@
-# Session Handoff — VC DevOps handover — 2026-11-02T00:11+05:30
-> 2026-11-02T18:52:38+05:30 GATE pathlynks-wiring-blockers: 5 decisions (D1-D5, defaults given) in qa/gates/pathlynks-wiring-blockers.md; all 7 PR blockers still open.
+# Session Handoff — VC completion — 2026-11-11
 
 ## TL;DR
-- The local Vidysea student flow is validated in the browser: chat, memory propose → confirm → recall, and voice (run 8c). It is pushed to `vidysea/main` at b1ecb6ae.
-- Nothing is deployed. The next unit, **devops-handover**, is APPROVED by Umesh but not built yet: a DevOps README plus 4 small fixes.
-- Two builder requests are ready to dispatch. The old 2026-10-27 handoff is superseded; its history is in git.
+Continue in D:/vc/.worktrees/vc-completion, branch codex/vc-completion. Root D:/vc product remains protected/paused; its qa/.delivery is the managed registry. T063 offline B22 collection is checked-PASS. T062 scoped privacy guard has both independent A/B PASS; readiness corrections were metadata only. T038 application draft integration is gated on the pending explicit current-policy review decision. No publish/deploy or real portal work authorized.
 
-## Where things are
-- **Work checkout:** `D:/vc/.worktrees/vc-completion`, branch `codex/vc-completion`.
-- **Root `D:/vc`:** paused. It holds many uncommitted files (the Pathlynks wiring and others). They are NOT this branch's work, so do not stage or push them blindly.
-- **Remotes:** `vidysea` = https://github.com/vidysea-admin/vc.git (the real one; earlier pushes used `git push vidysea <sha>:refs/heads/main`). `origin` = umeshsugara-ai/vc.
-- **Never commit `qa/.6c-green`.** The 6c push gate runs where the stamp is (see memory).
+## User goal and decisions
+Finish existing supplied-requirements application draft core first, portal later. Expert rubric is unavailable: build evaluation framework without expert-quality claims. User asked to proceed with remaining builds. Prior pauses lifted only for this completion checkout. Preserve all old T038/T052 FAILs, cycles, accounting and original source. No architecture/contracts/enforcement change.
 
-## Approved plan (Umesh, 2026-11-02)
-Full text: `qa/.delivery/briefs/devops-handover-plan.md`. Manifest: `qa/manifests/devops-handover.md` (status in-progress, criteria H1 to H4).
-- **Deploy shape:** Ubuntu + systemd + nginx, reusing `infra/ubuntu/`. No Docker.
-- **Fix scope:** only what blocks DevOps.
-  - **H1:** `GET /health` (200 `{"status":"ok"}`) and `GET /ready` (Mongo ping: 200, or 503 `{"status":"unavailable"}`), plus nginx exact locations. Brief: `qa/.delivery/briefs/gl-c-health-route.md`.
-  - **H2:** `.env.example` gets every env name the API reads, including `VC_GATE_APPROVER`.
-  - **H3:**
-    - `apps/web` gets a `start` script.
-    - Root `engines.node` becomes `>=20.16`, because `process.getBuiltinModule` needs it.
-    - `packageManager` pins pnpm.
-    - `tsx` moves to `apps/api` dependencies.
-  - **H4 (docs-lane):** a new `docs/DEVOPS-HANDOVER.md`: an ordered, owner-tagged runbook modelled on `D:/KnowledgeBase/docs/DEVOPS-HANDOVER.md`.
-- **Ready requests:**
-  - `qa/.delivery/requests/dh-a-fixes-req.json` covers H1 to H3. Its handoff is generated: `qa/.delivery/context/0254e960…handoff.json`.
-  - `qa/.delivery/requests/dh-b-readme-req.json` covers H4. Its handoff failed with "task acceptance required"; fix the request shape and regenerate.
-  - Generate with `node D:/ai_os/.claude/skills/maker/tools/tick.mjs --delivery handoff <req.json>`, then dispatch each with `COMPACT_HANDOFF {path, sha256}` only.
-  - The builders own disjoint files, so they can run in parallel.
-- **After build:**
-  1. A cold-read agent reads only the README and lists the questions it cannot answer; fix the README until the list is empty.
-  2. Fact-check every env name and path in the README.
-  3. Senior review and one checker (tier S).
-  4. 6c gate.
-  5. Push **only on a new yes from Umesh**.
+## Work completed
+- Restored17 tracked schemas files exactly from HEAD52a877e8; schemas129/129. Repaired offline dependencies using frozen existing lock and cached packages; lock unchanged.
+- T063: three existing eval files extended in place with offline counsellor-b22 mode. Strict walk provenance/digest, both-persona gaps, deterministic source-bound reports, fresh output retention, no provider/ledger. Independent final PASS: qa/verdicts/evaluation-offline-20261111.md.126/126 affected tests, all engine type projects, actual CLI/downstream and six isolated falsifications. Marker/author declarations never enable quality scoring. Root matched all final source hashes and normalized metadata lint; manifest checked-PASS.
+- Actual baseline: qa/evals/p1/reports/counsellor-baseline-20261111-0933/b22-report.json and .md;113 cases,0/113 walks per persona,226 gaps, score null, NOT-YET-MEASURABLE. Immediate JSON/Markdown consumer verified.
+- T062: seven-file original-session guard implemented after independent PLAN APPROVE; builder DB74 +engine66 all green, DB/engine types green. B independently PASS with five isolated falsifiers; A independently140/140 plus six own controls/five falsifiers, initial BLOCKED solely on manifest lint. Initial A record retained in qa/evidence/authority-guard-120-121-a/initial-format-blocked-verdict.md. Manifest metadata lints green; A revalidated its full source/execution closure and issued final PASS. Both manifests are checked-PASS; product unchanged after reviews.
+- T038 current audit: qa/evidence/draft-admission-20261111.md. Original four-file source still isolated at C:/Users/Lenovo/.codex/worktrees/application-draft-core/vc, frozen E4B1031F0AA40D9631D099203020B1E101F293F3C4A33A85104D47EF827C9BE4. Original .9 exact adapted protocol and safe remaining review allowance not verified. Later B PASS artifact lacks proven original-chain bridge. Preserve both records; do not silently repin/reset. Four-file selective integration plan in qa/.delivery/briefs/t038-integration-20261111.md; reviewer import correction applied, renewed plan approval still required. No integration performed.
 
-## Findings this session (keep; they answer Umesh's "why does it break on the server")
-- **The code is Node 20 + TypeScript, NOT Python.** There is no Claude Code dependency at runtime.
-  - Reviews: ai-engineer Approve, senior-software-engineer Warning "runs with steps".
-  - `SKILL.md` files under `skills/` are prompt templates read by our own loader (`packages/engine/src/skills/loader.ts`).
-  - Voice tools are real Gemini function calls; text chat routes tools by rules; the MCP packages run in-process.
-- **Server break causes:**
-  - `VC_GATE_APPROVER` unset; it must be `Umesh`.
-  - Folders copied instead of `git clone` (`skills/`, `qa/gates/`, `qa/evidence/p1-a10-diag/` and `config/` are read at boot).
-  - Required env missing: `MONGODB_URL`, `VC_JWT_ISSUER` plus a key source, `VC_LLM_PROVIDER` (no default, never `mock`).
-  - The server IP is not on the Mongo allow-list, so the service crash-loops.
-  - Node is older than 20.16.
-  - pnpm is unpinned.
-  - `node_modules` was copied from Windows.
-  - `pnpm install --prod` drops `tsx`.
-- **KB (DevOps already took it live):** still broken. vidysea.com/knowledgebase → 302 to the raw IP `https://34.47.136.12:8081/`. The redeploy in `D:/KnowledgeBase/docs/DEVOPS-REDEPLOY-2026-11-01.md` was never executed.
-- **Network:**
-  - The machine IP is 122.161.79.226. VC Mongo and the Pathlynks DB time out (`qa/evidence/t057/network-2026-11-01.md`).
-  - The Pathlynks port in that request (27017) disagrees with `config/sources.json` (Postgres 5432). Verify it before sending.
-- **Later, not blocking:**
-  - A shared schema validator for voice tool args.
-  - An alert and an outage message when the safety screen is down (otherwise every turn gets the crisis message).
-  - A boot test with `qa/gates` or `skills/` absent.
-  - The `if (destroyed) return;` guard in `pollProfileAfterTurn`.
+## Runtime state
+Base at session start52a877e8bf1e7242ba4072617b700b44e9eb5748; no server/browser/provider/DB process launched for VC. All managed build/review handles terminal with cleanup complete. A format follow-up receipt14182e414e5654c155b8392c43357242dc511ab2ae5d7a133319bff15ab7fec5, same original workflow/deadline/cycle; no process to resume. Other build/review handles terminal. Native spawn blocked by local hook; use managed handoff/prepare/run, registry D:/vc. Do not run registry scan in child: historical fixture request files are not delivery states. Installed policy .17/Codex adapter .3. Original workflow and spent effort preserved.
 
-## Open, owned by others
-- **DevOps:** KB redeploy, VC Mongo and Pathlynks allow-lists, host, DNS, TLS, `/etc/vc/vc.env`.
-- **Umesh:**
-  - Go decision.
-  - Yes to the Pathlynks wiring PR.
-  - Rotate DB_PASS.
-  - Supply the Vidysea production frontend origin.
-  - Supply the KB public base URL.
+## Residuals and next actions
+- T062 and T063 are complete only for their named bounded scopes. No need to rerun their product suites without source/dependency changes. Historical format BLOCKED and all old failures remain retained.
+- P2 high/open: ISS-authority-guard-P2 in qa/issues.jsonl. After successful summary, held fact writes can still leave stale leaves under synthetic release/regrant. P1 nonsecret marker retained in raw export per explicit prior decision. ISS120/121 and full T052/B15/B23 stay open; the scoped guard does not close them.
+- T038: pending Umesh approval for bounded current-policy replacement review preserving original failures/costs (two reviewers max45 active min each). Portal deferred. No automatic budget reset.
+- Other build gaps: T050 durable card feedback, counsellor live-card UI, T048 Hindi voice-only approval, T055 real portal screen/readback wiring, T058 per-right admin groups, T057 host/DevOps end-to-end verification. See current append in qa/evidence/remaining-build-plan-20261111.md and TASKS.md; no full-product-ready claim.
+- D144 appended through scripts/append_decision.ps1. Fresh validator and downstream consumer pass; decision diff additions-only. Scoped local closeout commit contains only these10 source/test files plus attributable QA/docs. No push/deploy. Existing unrelated schema/source/queue/request edits and QA copies remain outside the commit.
 
-## Safety
-- No product code changed this session after b1ecb6ae.
-- No secrets printed. No production writes.
-- Mongo writes are allowed only to `virtual_counsellor`, and only from `d:/vc`.
-- The maker loop was un-paused (`qa/.paused` removed). The new session resumes it with `/maker continue "D:\vc\.worktrees\vc-completion"`.
+## Verification and source boundaries
+Use C:/Program Files/Git/bin/bash.exe scripts/vc-testlock.sh for local test serialization. pnpm may be absent in restricted child shells; normal local execution or direct installed runners under the same lock were used. No installation/network needed. Contracts validator has no frozen contracts and passes by vacuity, not substantive privacy evidence. Independent reports carry final source hashes. Existing unrelated packages/schemas sources/tests and queue/request changes must be preserved.
+
+## Pending evidence
+No active worker remains. D144 and final verification are complete; local closeout commit follows this handoff and is identifiable by its D-144 subject in git log. Root QA receipts are runtime evidence; actual product PASS lives in the named independent verdicts. Remaining human gates are T038 replacement review admission and external product/DevOps inputs; no extra permission needed for ordinary local work.
+Snapshot UTC: 2026-11-11T09:56:17.4873322Z
+
+Final closeout UTC: 2026-11-11T10:02:43.4224217Z

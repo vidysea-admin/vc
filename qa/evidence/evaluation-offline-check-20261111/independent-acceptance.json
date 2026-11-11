@@ -1,0 +1,23 @@
+[
+  {
+    "check": "E5 cross-process exclusive admission",
+    "codes": [
+      0,
+      1
+    ]
+  },
+  {
+    "check": "E2/E3 canonical complete recorded-looking reference and walks remain scoreless/private",
+    "cases": 113,
+    "personas": 2,
+    "reportId": "d1b963c1fece3a638ef5574731fda5f4464e1dbce99b8eddd77be076d2affebb"
+  },
+  {
+    "check": "E4 canonical case alias consumed once; deterministic complete pair",
+    "canonicalReads": 1
+  },
+  {
+    "check": "E5 actual reports-parent junction refused",
+    "code": 1
+  }
+]

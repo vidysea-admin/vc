@@ -1,0 +1,10 @@
+[testlock] running slot 0 (free RAM 5.29 GB): pnpm --filter @vc/engine exec tsx --test --test-name-pattern=ISS-120 A2: graph consent tests/scribe-persistence.test.ts
+✔ ISS-120 A2: graph consent loss after summary success and a refused fact driver undoes its own summary without an active fence (84.7443ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2006.9514

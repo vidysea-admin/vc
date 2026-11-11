@@ -1,0 +1,11 @@
+{
+  "verdict": "qa\\verdicts\\authority-guard-120-121.a.md",
+  "sha256": "6fb8fe1d302bb8d423129219af0f8fdc54ee4a83230e959a7b601ef7047b628b",
+  "written_at": "2026-11-11T15:28:10.491311+05:30",
+  "source_digest": "edc5c00329add79877018c182444a12ef54f6df14575f5a6e6782941332b7adb",
+  "manifest_sha256": "b6ff63adc5cf7e97f497c9f373532eb334bb2662d36e9af3dc19e86ba8a35207",
+  "verdict_fields_valid": true,
+  "unchanged_original_inputs": 259,
+  "own_previous_verdict_preserved": true,
+  "product_checks_reexecuted": 0
+}

@@ -1,0 +1,10 @@
+[testlock] running slot 0 (free RAM 4.63 GB): pnpm --filter @vc/db exec tsx --test --test-name-pattern=checker A independent tests/facts.test.ts
+✔ checker A independent: original summary identity is a driver predicate and stale settlement preserves the exact replacement (4.1183ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 550.7427

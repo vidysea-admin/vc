@@ -12,8 +12,8 @@
  * refuses `--provider=gemini` rather than silently doing nothing. It never runs from `pnpm -r test`.
  */
 import { fileURLToPath } from "node:url";
-import { join, resolve } from "node:path";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
+import { lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { loadDataset, loadGoldenFile, type GoldenQuestion } from "./dataset.js";
 import { scoreDataset } from "./score.js";
 import { toMarkdown, toAbortMarkdown } from "./report.js";
@@ -82,6 +82,9 @@ export const DEFAULT_PROBE_SET = join(P1_FIXTURE_DIR, "probes.sample.json");
 
 export interface P1Args {
   real: boolean;
+  evaluation?: "student-b22s" | "counsellor-b22";
+  walks?: string;
+  rubric?: string;
   golden?: string;
   fixture?: string;
   cases?: string;
@@ -165,7 +168,7 @@ export class RealReport {
 
 export interface RunnerOutcome {
   runner: string;
-  mode: "mock" | "real";
+  mode: "mock" | "real" | "offline";
   status: "completed" | "aborted-budget";
   report: unknown;
   markdown: string;
@@ -183,6 +186,14 @@ export function parseP1Args(argv: readonly string[]): P1Args {
   const args: P1Args = { real: false, outDir: P1_REPORT_DIR, ledger: P1_LEDGER };
   for (const arg of argv) {
     if (arg === "--real") args.real = true;
+    else if (arg.startsWith("--evaluation=")) {
+      if (args.evaluation !== undefined) throw new Error("duplicate --evaluation selector");
+      const value = arg.slice("--evaluation=".length);
+      if (value !== "student-b22s" && value !== "counsellor-b22") throw new Error("unknown --evaluation selector");
+      args.evaluation = value;
+    }
+    else if (arg.startsWith("--walks=")) args.walks = arg.slice("--walks=".length);
+    else if (arg.startsWith("--rubric=")) args.rubric = arg.slice("--rubric=".length);
     else if (arg === "--anonymised") args.anonymised = true;
     else if (arg === "--allow-placeholder-experts") args.allowPlaceholderExperts = true;
     else if (arg.startsWith("--golden=")) args.golden = arg.slice("--golden=".length);
@@ -192,13 +203,31 @@ export function parseP1Args(argv: readonly string[]): P1Args {
     else if (arg.startsWith("--ledger=")) args.ledger = arg.slice("--ledger=".length);
     else if (arg.startsWith("--seed=")) args.seed = arg.slice("--seed=".length);
     else if (arg.startsWith("--experts=")) args.experts = arg.slice("--experts=".length);
-    else throw new Error(`unknown argument "${arg}" (known: --real --anonymised --allow-placeholder-experts --golden= --fixture= --cases= --out= --ledger= --seed= --experts=)`);
+    else throw new Error(`unknown argument "${arg}" (known: --real --anonymised --allow-placeholder-experts --golden= --fixture= --cases= --out= --ledger= --seed= --experts= --evaluation= --walks= --rubric=)`);
   }
+  validateH2hEvaluationArgs(args);
   // --real spends money against the one shared A24 ledger; a different --ledger would hide that spend from the caps.
   if (args.real && resolve(args.ledger) !== resolve(P1_LEDGER)) {
     throw new Error(`--real may not use --ledger=${args.ledger}: the spend ledger is fixed at ${P1_LEDGER} so the USD 50/200 caps see all spend`);
   }
   return args;
+}
+
+/** Shared by CLI parsing and programmatic h2h calls; rejects conflicts before any effect. */
+export function validateH2hEvaluationArgs(args: P1Args): void {
+  if (args.evaluation !== undefined && args.evaluation !== "student-b22s" && args.evaluation !== "counsellor-b22") {
+    throw new Error("unknown --evaluation selector");
+  }
+  if (args.evaluation !== "counsellor-b22") {
+    if (args.walks !== undefined || args.rubric !== undefined) throw new Error("--walks/--rubric require --evaluation=counsellor-b22");
+    return;
+  }
+  if (args.real || args.golden !== undefined || args.fixture !== undefined || args.experts !== undefined || args.allowPlaceholderExperts || args.seed !== undefined) {
+    throw new Error("counsellor-b22 is offline: conflicting student/real options refused");
+  }
+  for (const value of [args.cases, args.walks, args.rubric, args.outDir]) {
+    if (value !== undefined && (typeof value !== "string" || value.trim().length === 0)) throw new Error("counsellor-b22: blank input/output path refused");
+  }
 }
 
 export function writeP1File(outDir: string, name: string, content: string): string {
@@ -208,7 +237,39 @@ export function writeP1File(outDir: string, name: string, content: string): stri
   return path;
 }
 
-export function writeP1Report(outDir: string, base: string, report: unknown, markdown: string): string[] {
+export function writeP1Report(outDir: string, base: string, report: unknown, markdown: string, options?: { exclusive: true }): string[] {
+  if (options?.exclusive) {
+    const normal = (p: string) => process.platform === "win32" ? p.toLowerCase() : p;
+    const parent = resolve(P1_REPORT_DIR);
+    const target = resolve(outDir);
+    if (base !== "b22" || outDir.split(/[\\/]/).includes("..") || normal(dirname(target)) !== normal(parent) || basename(target).includes(":")) {
+      throw new Error("b22 output must be a fresh direct child of this worktree's reports directory");
+    }
+    // lstat sees dangling links too. Every existing ancestor must be a real directory.
+    for (let current = parent; ; current = dirname(current)) {
+      const stat = lstatSync(current);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error("b22 output ancestry contains a link or non-directory");
+      if (dirname(current) === current) break;
+    }
+    if (normal(realpathSync.native(parent)) !== normal(parent)) throw new Error("b22 output canonical parent mismatch");
+    try {
+      lstatSync(target);
+      throw new Error("b22 output destination already exists");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    // mkdir reserves this leaf atomically. No recursive creation, replacement or cleanup.
+    mkdirSync(target);
+    const md = join(target, "b22-report.md");
+    const json = join(target, "b22-report.json");
+    try {
+      writeFileSync(md, markdown, { encoding: "utf-8", flag: "wx" });
+      writeFileSync(json, `${JSON.stringify(report, null, 2)}\n`, { encoding: "utf-8", flag: "wx" });
+    } catch {
+      throw new Error(`b22 output incomplete at ${target}${sep}; no completed report pair was returned`);
+    }
+    return [json, md];
+  }
   return [
     writeP1File(outDir, `${base}-report.json`, `${JSON.stringify(report, null, 2)}\n`),
     writeP1File(outDir, `${base}-report.md`, markdown),

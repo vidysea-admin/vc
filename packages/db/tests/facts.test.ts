@@ -12,6 +12,7 @@ import {
   recordSessionTranscript,
   readSessionTranscript,
   resolveCitationSpan,
+  undoApprovedSessionSummary,
 } from "../src/facts.js";
 import {
   requestErasure,
@@ -21,8 +22,10 @@ import {
   FENCED_WRITER_DEADLINE_MS,
 } from "../src/erasure.js";
 import { COLLECTION_NAMES } from "../src/collections.js";
+import { tenantScopedDb } from "../src/tenant.js";
 import { INDEX_PLAN } from "../scripts/db-init.js";
 import { createFakeDb, FakeCollection } from "./fakes.js";
+import * as factsApi from "../src/facts.js";
 import type { FactDoc } from "../src/collections.js";
 import type { Fact, ProfileDiff, CounsellorDecision } from "@vc/schemas";
 
@@ -807,6 +810,135 @@ test("ISS-t-007-rev-7: recordApprovedSessionSummary stores the summary on the ex
 });
 
 // ---------------------------------------------------------------------------
+// ISS-120 (authority-guard-120-121): a per-row `incarnation`, so a writer that captured the
+// session row before an erasure cannot land on the SAME-ID row recreated afterwards.
+// D-016 bounds the real-clock window of such a late write (the fence hold, 90 s); these tests do
+// not wait on a real clock: they gate the driver call (a simulated "now" after release) and prove
+// the guard as defense in depth.
+// ---------------------------------------------------------------------------
+
+type SessionRow = { _id: string } & Record<string, unknown>;
+
+function holdSummaryWrite(sessions: FakeCollection<SessionRow>, marker: string) {
+  let reachedOpen!: () => void;
+  let holdOpen!: () => void;
+  const reached = new Promise<void>((r) => (reachedOpen = r));
+  const hold = new Promise<void>((r) => (holdOpen = r));
+  const real = sessions.updateOne.bind(sessions);
+  let held = false;
+  (sessions as unknown as { updateOne: typeof sessions.updateOne }).updateOne = (async (
+    filter: Parameters<typeof real>[0],
+    update: Parameters<typeof real>[1],
+    options: Parameters<typeof real>[2],
+  ) => {
+    if (!held && (update as { $set?: { summary?: unknown } }).$set?.summary === marker) {
+      held = true;
+      reachedOpen();
+      await hold;
+    }
+    return real(filter, update, options);
+  }) as typeof sessions.updateOne;
+  return { reached, release: holdOpen, restore: () => { sessions.updateOne = real; } };
+}
+
+test("ISS-120 A1: ensureScribeSessionRow stamps a random incarnation once ($setOnInsert); replays and extra threads keep it; a recreated row gets a new one; the reader reports exists / legacy / absent", { timeout: 10000 }, async (t) => {
+  const { db, fakeDb } = setup();
+  const sessions = fakeDb.collection<SessionRow>(COLLECTION_NAMES.sessions);
+  const input = { sessionId: "sess-inc", studentId: "stu-inc", threadId: "scribe:sess-inc" };
+  assert.deepEqual(await factsApi.readScribeSessionIncarnation(db, { sessionId: "sess-inc", studentId: "stu-inc" }), { exists: false });
+  assert.deepEqual(await ensureScribeSessionRow(db, input), { created: true }, "return shape unchanged");
+  const first = await factsApi.readScribeSessionIncarnation(db, { sessionId: "sess-inc", studentId: "stu-inc" });
+  assert.equal(first.exists, true);
+  const inc = first.exists ? first.incarnation : null;
+  assert.equal(typeof inc, "string");
+  assert.ok((inc as string).length >= 16, "random, not a counter");
+  assert.deepEqual(await ensureScribeSessionRow(db, input), { created: false });
+  assert.deepEqual(await ensureScribeSessionRow(db, { ...input, threadId: "other-thread" }), { created: false });
+  assert.deepEqual(await factsApi.readScribeSessionIncarnation(db, { sessionId: "sess-inc", studentId: "stu-inc" }), { exists: true, incarnation: inc });
+  assert.deepEqual(
+    await factsApi.readScribeSessionIncarnation(db, { threadId: "other-thread" }),
+    { exists: true, incarnation: inc },
+    "readable by thread id alone (resume / inspect know only the thread)",
+  );
+  assert.deepEqual(await factsApi.readScribeSessionIncarnation(db, { sessionId: "sess-inc", studentId: "stu-other" }), { exists: false });
+  await sessions.deleteMany({ _id: "sess-inc" });
+  await ensureScribeSessionRow(db, input);
+  const second = await factsApi.readScribeSessionIncarnation(db, { sessionId: "sess-inc", studentId: "stu-inc" });
+  assert.equal(second.exists, true);
+  assert.notEqual(second.exists ? second.incarnation : null, inc, "a recreated row is a new incarnation");
+  // A legacy row (written before this field existed) reads as incarnation null.
+  await sessions.updateOne({ _id: "sess-inc" }, { $unset: { incarnation: "" } });
+  assert.deepEqual(await factsApi.readScribeSessionIncarnation(db, { sessionId: "sess-inc", studentId: "stu-inc" }), { exists: true, incarnation: null });
+});
+
+test("ISS-120 A1: a held STALE recordApprovedSessionSummary after same-ID delete/recreate (atomic selector unit control) is rejected (SessionRowMissingError) and the winner's summary is byte-identical", { timeout: 10000 }, async (t) => {
+  const { db, fakeDb } = setup();
+  const sessions = fakeDb.collection<SessionRow>(COLLECTION_NAMES.sessions);
+  const input = { sessionId: "sess-iss120", studentId: "stu-iss120", threadId: "scribe:sess-iss120" };
+  await ensureScribeSessionRow(db, input);
+  // What the stale writer captured when its invocation started (the row as it was then).
+  const captured = (await sessions.findOne({ _id: "sess-iss120" }))?.incarnation as string | undefined;
+  const { reached, release, restore } = holdSummaryWrite(sessions, "STALE-SUMMARY");
+  t.after(() => { release(); restore(); });
+  const stale = recordApprovedSessionSummary(db, {
+    sessionId: "sess-iss120",
+    studentId: "stu-iss120",
+    summary: "STALE-SUMMARY",
+    incarnation: captured,
+  });
+  const settled = stale.then(
+    (v) => ({ ok: v }),
+    (err: unknown) => ({ err }),
+  );
+  await reached;
+  // Selector-only unit control; the engine tests execute the actual verified purge/regrant lifecycle.
+  await sessions.deleteMany({ _id: "sess-iss120", studentId: "stu-iss120" });
+  await ensureScribeSessionRow(db, input);
+  await recordApprovedSessionSummary(db, { sessionId: "sess-iss120", studentId: "stu-iss120", summary: "FRESH-WINNER-SUMMARY" });
+  const winnerBefore = JSON.stringify(await sessions.findOne({ _id: "sess-iss120" }));
+  release();
+  const result = await settled;
+  assert.ok("err" in result, "the stale write must not succeed");
+  assert.ok((result as { err: unknown }).err instanceof SessionRowMissingError, "rejected as a missing (different-incarnation) row");
+  assert.equal(JSON.stringify(await sessions.findOne({ _id: "sess-iss120" })), winnerBefore, "the winner's row is byte-identical");
+  assert.equal((await sessions.findOne({ _id: "sess-iss120" }))?.summary, "FRESH-WINNER-SUMMARY");
+});
+
+test("ISS-120 A4 positive controls: the matching incarnation writes; a legacy row (no incarnation) is written by a null expectation and refused by a stale string; no expectation keeps the old behaviour", { timeout: 10000 }, async (t) => {
+  const { db, fakeDb } = setup();
+  const sessions = fakeDb.collection<SessionRow>(COLLECTION_NAMES.sessions);
+  const input = { sessionId: "sess-ctl", studentId: "stu-ctl", threadId: "scribe:sess-ctl" };
+  await ensureScribeSessionRow(db, input);
+  const inc = (await sessions.findOne({ _id: "sess-ctl" }))?.incarnation as string;
+  await recordApprovedSessionSummary(db, { sessionId: "sess-ctl", studentId: "stu-ctl", summary: "match", incarnation: inc });
+  assert.equal((await sessions.findOne({ _id: "sess-ctl" }))?.summary, "match");
+  await recordApprovedSessionSummary(db, { sessionId: "sess-ctl", studentId: "stu-ctl", summary: "replay", incarnation: inc });
+  assert.equal((await sessions.findOne({ _id: "sess-ctl" }))?.summary, "replay", "an idempotent replay on the same incarnation still writes");
+  await assert.rejects(
+    recordApprovedSessionSummary(db, { sessionId: "sess-ctl", studentId: "stu-ctl", summary: "wrong", incarnation: "not-this-row" }),
+    SessionRowMissingError,
+  );
+  assert.equal((await sessions.findOne({ _id: "sess-ctl" }))?.summary, "replay");
+  await recordApprovedSessionSummary(db, { sessionId: "sess-ctl", studentId: "stu-ctl", summary: "no-expectation" });
+  assert.equal((await sessions.findOne({ _id: "sess-ctl" }))?.summary, "no-expectation");
+  // Legacy row: absent == absent.
+  await sessions.updateOne({ _id: "sess-ctl" }, { $unset: { incarnation: "" } });
+  await recordApprovedSessionSummary(db, { sessionId: "sess-ctl", studentId: "stu-ctl", summary: "legacy-ok", incarnation: null });
+  assert.equal((await sessions.findOne({ _id: "sess-ctl" }))?.summary, "legacy-ok");
+  await assert.rejects(
+    recordApprovedSessionSummary(db, { sessionId: "sess-ctl", studentId: "stu-ctl", summary: "stale-vs-legacy", incarnation: inc }),
+    SessionRowMissingError,
+  );
+  assert.equal((await sessions.findOne({ _id: "sess-ctl" }))?.summary, "legacy-ok");
+  // And the reverse: a row that HAS an incarnation refuses a stale legacy (null) expectation.
+  await sessions.updateOne({ _id: "sess-ctl" }, { $set: { incarnation: "now-stamped" } });
+  await assert.rejects(
+    recordApprovedSessionSummary(db, { sessionId: "sess-ctl", studentId: "stu-ctl", summary: "legacy-vs-stamped", incarnation: null }),
+    SessionRowMissingError,
+  );
+});
+
+// ---------------------------------------------------------------------------
 // ISS-t-016-rev-1: recordApprovedSessionSummary is fence-aware, mirroring applyApprovedDiff.
 // ---------------------------------------------------------------------------
 
@@ -1210,4 +1342,28 @@ test("T046 canonical edit storage preserves bounded citation and source-derived 
   assert.deepEqual(factsColl.all()[0]!.source, source);
   assert.equal(factsColl.all()[0]!.value, "Japan");
   assert.deepEqual(edgesColl.all().find(e => e.rel === "sourced_from")!.to, { kind: "transcript_turn", id: "42" });
+});
+
+test("ISS-120 A1: row identity reader and summary selector preserve tenant/student boundaries; stale owned undo preserves replacement", async () => {
+  const { db } = setup();
+  const a = tenantScopedDb(db, "tenant-inc-a");
+  const b = tenantScopedDb(db, "tenant-inc-b");
+  const input = { sessionId: "shared-inc-session", studentId: "shared-inc-student", threadId: "shared-inc-thread" };
+  await ensureScribeSessionRow(a, input);
+  const captured = await factsApi.readScribeSessionIncarnation(a, input);
+  assert.ok(captured.exists && typeof captured.incarnation === "string");
+  assert.deepEqual(await factsApi.readScribeSessionIncarnation(b, { threadId: input.threadId }), { exists: false });
+  assert.deepEqual(await factsApi.readScribeSessionIncarnation(a, { sessionId: input.sessionId, studentId: "other-student" }), { exists: false });
+  await assert.rejects(recordApprovedSessionSummary(a, { ...input, studentId: "other-student", summary: "cross-student", incarnation: captured.incarnation }), SessionRowMissingError);
+  await assert.rejects(recordApprovedSessionSummary(b, { ...input, summary: "cross-tenant", incarnation: captured.incarnation }), SessionRowMissingError);
+  await ensureScribeSessionRow(b, input);
+  const winner = await recordApprovedSessionSummary(b, { ...input, summary: "tenant-b-winner" });
+  await assert.rejects(recordApprovedSessionSummary(b, { ...input, summary: "wrong-life", incarnation: captured.incarnation }), SessionRowMissingError);
+  // Even an identical summary timestamp cannot make a different row incarnation the stale undo's own.
+  await undoApprovedSessionSummary(b, { ...input, summaryApprovedAt: winner.approvedAt, incarnation: captured.incarnation });
+  const exported = await factsApi.readScribeSessionIncarnation(b, input);
+  assert.ok(exported.exists && exported.incarnation !== captured.incarnation);
+  const row = await import("../src/collections.js").then(m => m.sessionsCollection(b).findOne({ _id: input.sessionId }));
+  assert.equal(row?.summary, "tenant-b-winner");
+  assert.equal(row?.summaryApprovedAt, winner.approvedAt);
 });

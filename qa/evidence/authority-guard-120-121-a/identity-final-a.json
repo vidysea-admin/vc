@@ -1,0 +1,100 @@
+{
+  "recorded_at": "2026-11-11T15:14:21.623274+05:30",
+  "head": "52a877e8bf1e7242ba4072617b700b44e9eb5748",
+  "status_ready": true,
+  "manifest_sha256": "afa4136e0b828f7f2d26b447c4e7ee7a5e1a1e331d3aa01582963ecc31b241d5",
+  "source": {
+    "packages/db/src/collections.ts": {
+      "sha256": "c34396cf0423411064af8639f0efbd0fc68fe712f85083444af0a9f7bcef33de",
+      "lf_sha256": "8c591c3bb429b2717a415e9be4976599b11a20206bed53860a510874ce20e21f"
+    },
+    "packages/db/src/facts.ts": {
+      "sha256": "acc3c1b81b68cd74935374c88a851f5b8e45ead5fe38e12fda7aac7b82a344d7",
+      "lf_sha256": "31ba4cfa4c7092ef884997b8c8b9e387b899af29b9c9195a27211b95333bc9bd"
+    },
+    "packages/engine/src/scribe/nodes.ts": {
+      "sha256": "a06b771b9ab9063b99397060b06f4872cb2b1bca96e98c78c8a60e1a70f5449a",
+      "lf_sha256": "b520aad19ce660eacd0a7762accf8805259ecc291dd514f2a3bb6593c0873630"
+    },
+    "packages/engine/src/scribe/graph.ts": {
+      "sha256": "5d209721bb30f002d41828809003345c8212b1f49aa5fbca833ecb5fc72a662d",
+      "lf_sha256": "d53be9cfefe6ce9332a3a65b95cbfed7e57df2daa1428b81582c0e137c495157"
+    },
+    "packages/db/tests/facts.test.ts": {
+      "sha256": "febbda3910273a787eb9544583926f1da31c6df0f9217e002461184ab511605d",
+      "lf_sha256": "d60bced881012c286c1d32e3b774babf9b02017e6609eb34f49fe919e613934e"
+    },
+    "packages/engine/tests/scribe-persistence.test.ts": {
+      "sha256": "550bbcc55413bbbcf0bcb7efba7a15af548d597411dde63185beccc86972e4c5",
+      "lf_sha256": "1fb50ee0885e019c44111305cdb4e9b4f6f80388eda33b513dc50991ae686e0b"
+    },
+    "packages/engine/tests/scribe-erasure-fence.test.ts": {
+      "sha256": "273338ae88b396e5636109cb1eef9c5c8a92946381a42c92d530c7533105219d",
+      "lf_sha256": "dbe0350d11decd6e723413bd7c071fc5d0d49caf618044f2d3bde528dd4f55b8"
+    }
+  },
+  "source_digest_definition": "sha256 UTF8 sorted path + space + raw SHA256 joined by LF",
+  "source_digest": "edc5c00329add79877018c182444a12ef54f6df14575f5a6e6782941332b7adb",
+  "all_initial_tracked_inputs_unchanged": true,
+  "input_file_count": 259,
+  "skill_fixture_hashes": {
+    "skills/README.md": "e5a3b7857b2b2774d7379f8469fb92db82fd35b5d062f93671437164bca24893",
+    "skills/challenge-card/SKILL.md": "25c390683b8a2b89ea8d19c4a62e33043128f1825534800562c6cc0567281a36",
+    "skills/clarify-card/SKILL.md": "f23e35bafa9444bbc48bd4dbb8f84aff661c975a6ea12f94253d54c1df2985a2",
+    "skills/compare-card/SKILL.md": "b6f74fd8b39fba635ab076daed079b6c905acca0fcb902b4b31d92400c846043",
+    "skills/concern-classifier/SKILL.md": "36840f08dd7fc46a10a7b31453bf6d0aaed2f261ca3523b4c876937e5405275e",
+    "skills/evidence-card/SKILL.md": "87523f94227585f9a7311a760d8a9d33fb360940e36ecf9d430615896f980ddf",
+    "skills/exploration-planner/SKILL.md": "6920e6c63526b3632a65eb44b4e4623e5a1eda20fbc4cec735372b8aa862ecf5",
+    "skills/fact-extraction/SKILL.md": "3655a6dc3fff0ce2051088a7cd23b3534c8f919e89b7a9ee6d39231ff1b97bba",
+    "skills/kb-answer/SKILL.md": "1256a07fe8540a7b038cb9bd26312bfa3c4ced4732addefe0a18844cc4474962",
+    "skills/profile-diff/SKILL.md": "7578628c3f5fbc86c3781ef5220ffb680ff1ca3543304c285a2affc0627906fa",
+    "skills/safety-escalation/SKILL.md": "95cda793c49b3f369997bdc1127421a7aaff2c2759a92f0352cfa9cf36d7d39e",
+    "skills/session-summary/SKILL.md": "e01476920cd8bc9ecbbd81af8397f7422dbf0acae963f91836095e1552deb151",
+    "skills/vc-capabilities/SKILL.md": "119a5c1138150d28c903be6dc54a82db3508b9e0855c2e165fa4ac51b9b9b160",
+    "skills/vc-navigation/SKILL.md": "4d4ce1a0892c1addfe640e8d47a1639c4c23c742178c7f2b83f4af29a6ec09e4",
+    "skills/verifier/SKILL.md": "c3824a1579856e9656ea2f9f03c1b2764f8dafd9a1900d51f66c6edcee9539f0",
+    "skills/widen-card/SKILL.md": "1b79b4397bb962bf04bb0ca698a54bd1173b3442c95aeca1c28293c3bafaf20e"
+  },
+  "commands": {
+    "policy": {
+      "args": [
+        "node",
+        "C:/Users/Lenovo/.agents/skills/maker/tools/tick.mjs",
+        "--policy-check"
+      ],
+      "exit": 0,
+      "output": "proportional-verification/2026-10-19.17 targets=2 drift=0 mode=--policy-check\n"
+    },
+    "manifest-lint": {
+      "args": [
+        "node",
+        "C:/Users/Lenovo/.agents/skills/maker/tools/tick.mjs",
+        "--lint-manifest",
+        "qa/manifests/authority-guard-120-121.md"
+      ],
+      "exit": 1,
+      "output": "ERROR no-pre-check: qa/manifests/authority-guard-120-121.md no green Pre-check for a1, a2, a3, a4, a5 (record one \"Pre-check[<criterion id>]: <sha> <command> -> <result>\" per acceptance criterion on the final SHA before ready-for-check, policy .8-1)\nERROR dual-no-trigger: qa/manifests/authority-guard-120-121.md Dual check: required without \"dual-trigger: security|auth|tenancy|prod-write <path.ext:line>\" (dispatch blocker: add the line, or set Dual check: no and record why no trigger applies, policy .8-3)\nERROR builder-suite: qa/manifests/authority-guard-120-121.md suite_runs=16 (no builder runs a full suite at any tier; record the full-suite trigger for the checker instead, policy .7)\n"
+    },
+    "scope": {
+      "args": [
+        "git",
+        "diff",
+        "--check",
+        "--",
+        "packages/db/src/collections.ts",
+        "packages/db/src/facts.ts",
+        "packages/engine/src/scribe/nodes.ts",
+        "packages/engine/src/scribe/graph.ts",
+        "packages/db/tests/facts.test.ts",
+        "packages/engine/tests/scribe-persistence.test.ts",
+        "packages/engine/tests/scribe-erasure-fence.test.ts"
+      ],
+      "exit": 0,
+      "output": ""
+    }
+  },
+  "qa_control_tests": {
+    "packages/db/tests/facts.test.ts": "6025870989127f97ed9ee36381f662b3685ac0f207f5d76f86f9048133683c20",
+    "packages/engine/tests/scribe-erasure-fence.test.ts": "2f3a6432fd7a8431469ac70661cf603ad70477ac155c946052d7af97a577d57d"
+  }
+}

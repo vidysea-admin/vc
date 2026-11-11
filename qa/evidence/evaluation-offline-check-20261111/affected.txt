@@ -1,0 +1,4 @@
+[testlock] owner PID 10656 is not running (or was recycled onto a different process) -- lock is stale
+[testlock] breaking stale lock at /c/Users/Lenovo/AppData/Local/Temp/claude/vc-testlock
+[testlock] running slot 0 (free RAM 0 GB): pnpm --filter @vc/engine exec tsx --test evals/h2h.test.ts evals/p1-runners.test.ts evals/real-bodies.test.ts
+scripts/vc-testlock.sh: line 526: pnpm: command not found
