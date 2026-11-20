@@ -22,7 +22,7 @@ Authenticated proxy voice is an explicit opt-in; the mint path must be on the em
 | `data-vc-api` | API origin. Default: the origin the script was loaded from. |
 | `data-vc-proxy` | URL (absolute http/https, or a path starting with one `/`) that receives the same `{text}` body. No key is sent. |
 | `data-vc-title` | Panel title (max 60 chars). Default `Career Counsellor`. |
-| `data-vc-color` | Bubble and header colour, `#rgb` or `#rrggbb`. Text colour is chosen for contrast. |
+| `data-vc-color` | Main colour, `#rgb` or `#rrggbb`: the bubble, the header, the student's own messages, Send and the sheet buttons. Default `#0a1e44` (Vidysea navy). Text colour is chosen for contrast. The accent stripe, the round mark and the source dots keep the fixed sky-to-violet brand colours. |
 | `data-vc-site` | Site id (`a-z`, `0-9`, `-`, 2 to 32 chars) used by the pop-out window address. Default: the partner id inside a `vck_pub_<partnerId>_...` key. With neither, the pop-out button is not shown. |
 | `data-vc-voice` | `on` adds a mic button in key mode or with an explicit proxy mint path: tap to talk, live transcript, the reply, a crisis notice with the helpline. Denied/unavailable voice returns to Chat. The widget loads `vc-widget-voice.v1.js` from its own folder (see `nginx-widget.conf.snippet`). |
 | `data-vc-voice-proxy` | Explicit root-relative session mint path in proxy mode. Rejects absolute/protocol-relative URLs, backslashes, controls, query and fragment. Sends POST with same-origin credentials, no key or identity/body, and rejects redirects. Host must authenticate, check origin/CSRF as appropriate, resolve the verified student's owned text thread and return `{token,wsUrl,expiresAt,threadId}` with HTTP 200 or 201. No browser identity/thread attributes are accepted. |
@@ -34,6 +34,18 @@ Floater (v1.1.0): the panel is a floating window.
 - Header `Chat | Voice` toggle: shown only when voice is usable (`data-vc-voice="on"` plus a key or explicit proxy mint path). Both modes share one in-memory history (one log). Switching back to Chat ends a running voice call. If the voice add-on does not load, the toggle disappears.
 - Pop-out button: opens `<api or host origin>/vc-popout?site=<id>` in a new window with `noopener,noreferrer`. The URL holds the site id only: no key, no token, no chat text. The chat so far is not handed over (nothing is stored and `noopener` leaves no channel), so the pop-out window starts a fresh conversation. Serving `/vc-popout` is not part of this file.
 - Still no `localStorage`, `sessionStorage`, IndexedDB or cookie use; geometry lives in memory only and resets on reload.
+
+Layout (v1.2.0): the same features in a card layout. No API change, no new attribute, no new feature.
+
+- Header: a round mark, the title, then (signed-in mode only) two buttons, `Past chats` and `What I remember`, that each open a sheet under the header. One sheet is open at a time; each button carries `aria-expanded`. An anonymous visitor does not get these buttons.
+- First message: a welcome card with a title line and one line saying this is an AI that can make mistakes.
+- Answer: the message, then one row per claim. A claim shows chips for its own sources (from the claim's `sourceIds`); a claim the API marks `unverified` carries an amber `Not verified` tag. Below that, a `Sources` row with every source, and in signed-in mode a `From your profile` row built from `profileFactsUsed` (key, value and where it came from: Pathlynks, Vidysea, or "you confirmed"). An origin the API does not define is left blank.
+- Memory (signed-in mode): a pending change shows as a `Should I remember this?` card with Confirm and Reject, and stays visible while the sheets are closed. The `What I remember` sheet lists saved facts with Correct and Forget.
+- While a reply is awaited the typing card says what is awaited ("Looking for a sourced answer...").
+- Composer: one rounded bar with the text box, the mic (when voice is on) and Send.
+- Footer: two lines. "AI assists. The student decides. Not a substitute for a counsellor." and "In distress? Tele-MANAS 14416 (24x7) · Emergency 112". The footer and the composer never leave the panel, also on a 360 px phone with a sheet open; the sheet scrolls instead.
+- Fonts are a system stack (`Inter, Montserrat, Poppins, system-ui, ...`). No web font or other file is loaded.
+- Known limits: with real replies the message text and the claim rows repeat each other (the API builds the message from the claims). On a 360 px phone with both the sheet buttons and the `Chat | Voice` toggle, a long title is cut with an ellipsis.
 
 Behaviour: Enter sends (Shift+Enter is a new line), Esc closes. 401/403 shows "Chat unavailable" and disables input. 429 shows a countdown for `Retry-After` seconds (1 to 300) and gives the message back to the box. The footer always shows Tele-MANAS 14416 / 112; an `escalated` reply is rendered as a crisis block with the same line. Model text is written with `textContent` only; source links must be http or https.
 
