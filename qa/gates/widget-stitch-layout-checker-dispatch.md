@@ -1,0 +1,33 @@
+# Gate: widget-stitch-layout checker dispatch
+
+Opened: 2026-11-20T22:52:26+05:30 by the maker.
+Blocks: widget-stitch-layout (T-068) at `Status: ready-for-check`, fix cycle 0, code `eb88fec6`, manifest `c26d5077`. It blocks nothing else.
+gate-late: the refusal did not exist at planning; it appeared at the first dispatch.
+
+## Question
+
+The checker and the senior review for T-068 cannot be dispatched from this session. How should they run?
+
+## Why it is blocked
+
+- In auto mode the Agent call is refused: "a hook changed this call's input after auto mode reviewed it". The compact-handoff hook expands the short reference into the full prompt.
+- Re-issuing the expanded prompt, as that refusal asked, is refused by the hook itself: "Compact agent handoff required: bounded reference only".
+- Each form was tried once on 2026-11-20 and not retried. No workaround was attempted.
+
+## Options
+
+1. (recommended) Umesh switches this session out of auto mode and says "bhej". The maker re-issues both calls and Umesh approves them.
+2. Umesh turns the compact-handoff hook off for this session and says "bhej".
+3. Umesh runs `/checker` himself in a fresh session on `d:\vc\.worktrees\widget-stitch-layout` (manifest `qa/manifests/widget-stitch-layout.md`, cycle 0), and the senior review separately.
+4. Hold. The unit stays at ready-for-check and nothing is merged.
+
+## How to answer
+
+In chat: `gate widget-stitch-layout-checker-dispatch: 1` (or 2, 3, 4). The maker then appends an `Answered:` line here before acting.
+
+## Ready to send
+
+Handoff bundles exist and stay valid while the manifest and `apps/widget/README.md` are unchanged:
+
+- checker: `qa/.delivery/context/245b81952f11008877011541795103334379aba03301fdb1a32882d8b101c9ea.handoff.json`
+- senior review: `qa/.delivery/context/6488f04fe42ebfa46c12ed17b1eeedc3ffd3dd9f5e7702f1c3c18b1880e8119e.handoff.json`
