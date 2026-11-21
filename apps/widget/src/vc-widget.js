@@ -421,7 +421,9 @@
       ".memory .warn{margin:0 0 8px;padding:8px 12px;background:#fff8e6;border:1px solid #eaaa43;border-radius:12px}",
       ".facts{padding:10px 12px;background:#fff;border-bottom:1px solid #dfe3ea}",
       ".fact{padding:8px 0 4px;border-top:1px solid #eef1f5}",
-      "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:80px}.root{right:12px;bottom:12px}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}"
+      "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:80px}.root{right:12px;bottom:12px}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
+      // a short viewport (a phone on its side, a small laptop window, the keyboard up): the fixed rows tighten so the footer with the helpline stays inside the panel; the two sheets scroll instead (F1)
+      "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}}"
     ].join("\n");
   }
 

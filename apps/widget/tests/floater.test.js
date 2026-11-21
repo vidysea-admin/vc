@@ -1163,6 +1163,14 @@ test("T-068 footer: two lines, the north-star line and the helpline with 14416 a
   assert.match(raw, /"\.memory\{flex:0 1 auto;min-height:0;[^}]*overflow-y:auto/);
   assert.match(raw, /"\.foot\{flex:none;/);
   assert.match(raw, /"form\{flex:none;/);
+  // F1 (source-text pins only; the geometry itself is measured by the real-browser test at the end of this file): on a short viewport
+  // the fixed rows tighten and the two sheets shrink and scroll, and the footer keeps its 28 px side padding (the resize grip sits in the corner).
+  const short = /"@media \(max-height:420px\)\{(.*)\}"/.exec(raw);
+  assert.ok(short, "the short-viewport rules are found");
+  assert.match(short[1], /\.foot\{padding:3px 28px 4px;line-height:1\.3\}/);
+  assert.match(short[1], /\.sessions\{flex:0 1 auto;min-height:0;overflow-y:auto/);
+  assert.match(short[1], /\.memory\{min-height:0\}/);
+  assert.doesNotMatch(short[1], /\.foot\{[^}]*display:none/, "the helpline is never hidden to make room");
 });
 
 test("T-068 tap targets: Close, the new-window button, the text box, Send and the mic keep the 44 px they had in v1.1.0, also at phone width", () => {
@@ -1188,4 +1196,76 @@ test("T-068 theme: the default colour is Vidysea navy, a partner colour still ov
   assert.doesNotMatch(raw, /@import|@font-face|fonts\.g|<link/i, "W1: no external dependency");
   assert.match(raw, /#3cb2fb/i, "the sky accent of the live site");
   assert.match(raw, /#5b6bff[^;]*#8b5cf6/i, "the Pathlynks gradient");
+});
+
+// T-068 fix cycle 1 (F1): the helpline footer must stay inside the panel on a short viewport. The stand-in document above has no layout
+// engine, so this test drives a real browser through the playwright package when one resolves here (from this folder upward) and a
+// browser can be started (installed Chrome, else the bundled Chromium). With no playwright or no browser it SKIPS with the reason
+// (it never passes without measuring). It installs and downloads nothing.
+test("T-068 footer geometry (real browser): the helpline (14416 / 112) is fully inside the panel and not covered at short viewport heights", async (t) => {
+  let browser;
+  try {
+    const pw = require("playwright");
+    try { browser = await pw.chromium.launch({ channel: "chrome", headless: true }); }
+    catch (e1) { browser = await pw.chromium.launch({ headless: true }); }
+  } catch (e) { t.skip("no playwright or no browser here, geometry not measured: " + String(e && e.message).split("\n")[0]); return; }
+  const SRC = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "vc-widget.js"), "utf8");
+  const inPage = async (spec) => {
+    const BASE = "/api/v1/student/ai-counsellor/vc";
+    const rs = (status, body) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null }, json: async () => body });
+    const items = [];
+    for (let i = 0; i < 12; i++) items.push({ factId: "f" + i, key: "interest_" + i, value: "A fairly long remembered value number " + i, status: "confirmed", source: "chat", readOnly: false });
+    const threads = [{ threadId: "t1", createdAt: "2026-10-27T10:00:00Z", lastActivityAt: "2026-10-27T10:00:00Z" }, { threadId: "t2", createdAt: "2026-10-26T10:00:00Z", lastActivityAt: "2026-10-26T10:00:00Z" }];
+    const fx = async (url, init) => {
+      if (url === BASE + "/profile") return rs(200, { memory: { items } });
+      if (url === BASE + "/threads" && init.method === "GET") return rs(200, { threads });
+      if (url.indexOf(BASE + "/threads/") === 0 && !/turns$/.test(url)) return rs(200, { threadId: "t1", turns: [] });
+      return rs(200, { state: "ok", message: "Hello", claims: [], sources: [] });
+    };
+    const auth = spec.kind === "auth-chats" || spec.kind === "auth-mem";
+    const cfg = auth
+      ? { ok: true, errors: [], mode: "proxy", key: "", turnUrl: BASE + "/threads", authenticated: { basePath: BASE }, title: "Career Counsellor", color: "#0a1e44", voice: false, site: "" }
+      : { ok: true, errors: [], mode: "key", key: "vck_demo_key", turnUrl: "http://127.0.0.1:1/v1/public/chat/turns", title: spec.kind === "longtitle" ? "A very long counsellor title that goes on and on and on" : "Career Counsellor", color: "#0a1e44", voice: spec.kind === "voice", site: "demo" };
+    const h = window.VCWidget.mount(cfg, document, fx);
+    if (auth) await h.ready;
+    h.open();
+    const sh = h.host.shadowRoot;
+    if (spec.kind === "voice") { h.attachVoice({ create() { return { state: () => "idle", start() {}, stop() {} }; } }); h.setMode("voice"); }
+    if (spec.kind === "auth-chats") sh.querySelector('[aria-label="Past chats"]').click();
+    if (spec.kind === "auth-mem") sh.querySelector('[aria-label="What I remember"]').click();
+    await new Promise((r) => setTimeout(r, 300));
+    const panel = sh.querySelector(".panel"), help = sh.querySelector(".foot .help"), form = sh.querySelector("form");
+    const pr = panel.getBoundingClientRect(), fr = form.getBoundingClientRect();
+    const rg = document.createRange(); rg.selectNodeContents(help); const lines = Array.from(rg.getClientRects()); const hr = { top: Math.min(...lines.map((l) => l.top)), bottom: Math.max(...lines.map((l) => l.bottom)), left: Math.min(...lines.map((l) => l.left)), right: Math.max(...lines.map((l) => l.right)) }; // the rectangle of the TEXT lines, not the block box around them
+    const top = pr.top + panel.clientTop, bottom = top + panel.clientHeight, left = pr.left + panel.clientLeft, right = left + panel.clientWidth;
+    const pts = [];
+    for (const l of lines) pts.push([l.left + 1, l.top + 1], [l.right - 1, l.top + 1], [l.left + 1, l.bottom - 1], [l.right - 1, l.bottom - 1], [(l.left + l.right) / 2, (l.top + l.bottom) / 2]);
+    return {
+      out: +(hr.bottom - bottom).toFixed(1),
+      inside: hr.top >= top - 0.5 && hr.bottom <= bottom + 0.5 && hr.left >= left - 0.5 && hr.right <= right + 0.5 && hr.bottom <= window.innerHeight + 0.5,
+      uncovered: pts.every(([x, y]) => { const e = sh.elementFromPoint(x, y); return !!(e && (e === help || help.contains(e))); }),
+      text: /14416/.test(help.textContent) && /112/.test(help.textContent),
+      formInside: fr.top >= top - 0.5 && fr.bottom <= bottom + 0.5,
+      logH: sh.querySelector(".log").getBoundingClientRect().height,
+    };
+  };
+  const bad = [];
+  let logAtPhone = 0;
+  try {
+    const kinds = ["anon", "voice", "longtitle", "auth-chats", "auth-mem"];
+    const sizes = [[360, 300], [360, 320], [360, 340], [360, 345], [360, 400], [360, 640], [400, 320], [400, 340], [480, 320], [480, 340]];
+    for (const kind of kinds) for (const [w, h] of sizes) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => { window.__vcWidgetMounted = true; });
+      await page.setContent("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'></head><body style='margin:0'></body></html>");
+      await page.addScriptTag({ content: SRC });
+      const m = await page.evaluate(inPage, { kind });
+      await ctx.close();
+      if (!(m.inside && m.uncovered && m.text && m.formInside)) bad.push(kind + " " + w + "x" + h + " " + JSON.stringify(m));
+      if (kind === "anon" && w === 360 && h === 640) logAtPhone = m.logH;
+    }
+  } finally { await browser.close(); }
+  assert.deepEqual(bad, [], "the helpline or the composer left the panel (or was covered) at these sizes");
+  assert.ok(logAtPhone >= 312, "the conversation at 360x640 keeps at least the 312 px it had before the fix, got " + logAtPhone);
 });
