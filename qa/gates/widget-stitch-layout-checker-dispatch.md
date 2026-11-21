@@ -31,3 +31,5 @@ Handoff bundles exist and stay valid while the manifest and `apps/widget/README.
 
 - checker: `qa/.delivery/context/245b81952f11008877011541795103334379aba03301fdb1a32882d8b101c9ea.handoff.json`
 - senior review: `qa/.delivery/context/6488f04fe42ebfa46c12ed17b1eeedc3ffd3dd9f5e7702f1c3c18b1880e8119e.handoff.json`
+
+Answered: 2026-11-21T10:36:58+05:30 by Umesh, through approval of the plan `check-what-all-have-flickering-clock.md` (step 1: run the T-068 checker and the senior review from this session). He did not type `gate …: N`; the maker reads the approval as option 1 (re-issue both calls from this session). If the session mode still refuses the calls, the maker records that below and nothing is merged.
