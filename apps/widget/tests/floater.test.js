@@ -967,7 +967,7 @@ test("T-068 sheets: signed in, the header adds Past chats and What I remember be
   const sessions = byClass(q.shadow, "sessions"), facts = () => byClass(q.shadow, "facts");
   assert.equal(chats.type, "button"); assert.equal(mem.type, "button");
   assert.ok(sessions.id); assert.equal(chats.getAttribute("aria-controls"), sessions.id);
-  assert.ok(byClass(q.shadow, "memory").id); assert.equal(mem.getAttribute("aria-controls"), byClass(q.shadow, "memory").id);
+  assert.ok(facts().id); assert.equal(mem.getAttribute("aria-controls"), facts().id, "the button names the list it shows and hides, not the box around it");
   assert.equal(chats.getAttribute("aria-expanded"), "false"); assert.equal(sessions.hidden, true);
   assert.equal(mem.getAttribute("aria-expanded"), "false"); assert.equal(facts().hidden, true);
   chats.fire("click");
@@ -1000,6 +1000,30 @@ test("T-068 sheets: when the chats cannot be loaded, or a new chat cannot be sta
   const e = setup(AUTH_CFG(), { fetch: empty }); assert.equal(await e.h.ready, false);
   assert.equal(byClass(e.shadow, "sessions").hidden, false);
   e.h.destroy();
+});
+
+test("T-068 sheets: the What I remember list is there before the memory has loaded, after a rebuild and during a chat switch, so the open button never points at nothing", async () => {
+  const q = setup(AUTH_CFG(), { fetch: authFetch() });
+  const mem = byLabel(q.shadow, "What I remember"), facts = () => byClass(q.shadow, "facts");
+  // no reply has arrived yet
+  assert.ok(facts() && facts().id, "the list exists before the first load");
+  assert.equal(mem.getAttribute("aria-controls"), facts().id);
+  mem.fire("click");
+  assert.equal(mem.getAttribute("aria-expanded"), "true"); assert.equal(facts().hidden, false);
+  assert.match(facts().textContent, /^What I remember\s*Not loaded yet\.$/, "an open list is never blank");
+  await q.h.ready;
+  assert.equal(facts().hidden, false, "still open once the memory has loaded");
+  assert.equal(mem.getAttribute("aria-controls"), facts().id, "the rebuilt list keeps the id the button names");
+  assert.doesNotMatch(facts().textContent, /Not loaded yet/);
+  const list = byLabel(q.shadow, "Chat history");
+  list.value = "owned-1"; list.fire("change");
+  // the switch has cleared the old chat's memory and its reply is still on the way
+  assert.ok(facts(), "the list is still there while the other chat loads");
+  assert.equal(mem.getAttribute("aria-controls"), facts().id);
+  assert.equal(facts().hidden, false); assert.equal(mem.getAttribute("aria-expanded"), "true");
+  assert.match(facts().textContent, /Not loaded yet\./);
+  await new Promise((r) => setTimeout(r, 10));
+  q.h.destroy();
 });
 
 test("T-068 answer card: each claim is a row with its own source chips; a web source is a safe link; an unverified claim is tagged; the sources row lists every source", async () => {
@@ -1046,6 +1070,15 @@ test("T-068 answer card: the profile facts an answer used are shown as a From yo
   assert.match(used.textContent, /^From your profile/);
   assert.deepEqual(used.findAll(hasClass("chip")).map((c) => [c.tagName, c.textContent]), [["SPAN", "grade: 12 · Pathlynks"], ["SPAN", "preferred_country: India · you confirmed"]]);
   q.h.destroy();
+});
+
+test("T-068 answer card: without a signed-in student there is no From your profile row, even when a reply carries profile facts", async () => {
+  const body = { state: "ok", message: "Look at these.", claims: [], sources: [], profileFactsUsed: [{ key: "grade", value: "12", source: "pathlynks" }] };
+  const q = setup({}, { fetch: async () => resp(200, body) });
+  q.h.open(); await sendText(q, "What should I study?");
+  assert.match(q.log.textContent, /Look at these\./, "the answer itself is shown");
+  assert.equal(byClass(q.log, "used"), null);
+  assert.doesNotMatch(q.log.textContent, /From your profile|grade: 12/);
 });
 
 test("T-068 memory: a pending change is a Should I remember this? card that stays visible while the What I remember list is closed", async () => {
@@ -1130,6 +1163,19 @@ test("T-068 footer: two lines, the north-star line and the helpline with 14416 a
   assert.match(raw, /"\.memory\{flex:0 1 auto;min-height:0;[^}]*overflow-y:auto/);
   assert.match(raw, /"\.foot\{flex:none;/);
   assert.match(raw, /"form\{flex:none;/);
+});
+
+test("T-068 tap targets: Close, the new-window button, the text box, Send and the mic keep the 44 px they had in v1.1.0, also at phone width", () => {
+  const raw = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "vc-widget.js"), "utf8");
+  assert.match(raw, /"\.pop,\.close\{width:44px;height:44px\}"/);
+  assert.match(raw, /"textarea\{[^}]*;height:44px/);
+  assert.match(raw, /"\.send\{[^}]*min-height:44px/);
+  assert.match(raw, /"\.mic\{[^}]*min-width:44px;min-height:44px/);
+  assert.match(raw, /"\.mode\{min-height:36px/, "the Chat | Voice toggle keeps its v1.1.0 height");
+  const phone = /"@media \(max-width:480px\)\{(.*)\}"/.exec(raw);
+  assert.ok(phone, "the phone-width rules are found");
+  assert.doesNotMatch(phone[1], /\.(pop|close)[^{}]*\{[^}]*(width|height):/, "the phone-width rules do not shrink Close or the new-window button");
+  assert.match(phone[1], /\.head\.full \.hbtn\{width:34px\}/, "only the two sheet buttons narrow at phone width");
 });
 
 test("T-068 theme: the default colour is Vidysea navy, a partner colour still overrides it, and no font or stylesheet is fetched", () => {

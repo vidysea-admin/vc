@@ -277,7 +277,10 @@
     (Array.isArray(b.profileFactsUsed) ? b.profileFactsUsed : []).forEach(function (f) {
       if (profile.length >= 10 || !f || typeof f !== "object" || typeof f.key !== "string" || !f.key || typeof f.value !== "string" || !f.value) return;
       var from = typeof f.source === "string" && Object.prototype.hasOwnProperty.call(FACT_FROM, f.source) ? FACT_FROM[f.source] : "";
-      profile.push({ key: f.key.slice(0, 128), value: f.value.slice(0, 200), from: from });
+      // a value cut to fit ends with an ellipsis, so it does not read as the whole value; a cut never leaves half of a two-unit character
+      var value = f.value;
+      if (value.length > 200) { value = value.slice(0, 199); if (/[\ud800-\udbff]$/.test(value)) value = value.slice(0, -1); value += "…"; }
+      profile.push({ key: f.key.slice(0, 128), value: value, from: from });
     });
     return {
       state: STATES[b.state] ? b.state : "ok",
@@ -338,9 +341,12 @@
       ".head h2{flex:1;min-width:0;margin:0 0 0 2px;font-size:1rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".modes{display:flex;flex:none;border:1px solid currentColor;border-radius:999px;overflow:hidden}",
       ".modes[hidden],.pop[hidden]{display:none}",
-      ".mode{min-height:32px;padding:0 10px;border:0;background:transparent;color:inherit;font:inherit;font-size:.8rem;font-weight:600;cursor:pointer}",
+      ".mode{min-height:36px;padding:0 10px;border:0;background:transparent;color:inherit;font:inherit;font-size:.8rem;font-weight:600;cursor:pointer}",
       ".mode[aria-pressed=true]{background:var(--ct);color:var(--c)}",
-      ".hbtn,.pop,.close{flex:none;width:38px;height:38px;padding:0;border:0;background:transparent;color:inherit;font:inherit;font-size:1.15rem;line-height:1;cursor:pointer;border-radius:50%}",
+      ".hbtn,.pop,.close{flex:none;padding:0;border:0;background:transparent;color:inherit;font:inherit;font-size:1.15rem;line-height:1;cursor:pointer;border-radius:50%}",
+      // tap targets: Close and the new-window button keep the 44 px of v1.1.0 at every width; the two sheet buttons are smaller so the title keeps its room
+      ".hbtn{width:38px;height:38px}",
+      ".pop,.close{width:44px;height:44px}",
       ".close{font-size:1.4rem}",
       ".hbtn svg{width:20px;height:20px;fill:currentColor;vertical-align:middle}",
       ".hbtn[aria-expanded=true]{background:var(--ct);color:var(--c)}",
@@ -380,10 +386,10 @@
       // the composer is one pill: the text box has no border of its own, so the pill shows the keyboard focus
       "form{flex:none;display:flex;gap:6px;align-items:flex-end;margin:4px 10px 8px;padding:4px 4px 4px 14px;background:#fff;border:1px solid #b9c2d0;border-radius:26px}",
       "form:focus-within{border-color:#0a1e44;box-shadow:0 0 0 3px rgba(60,178,251,.4)}",
-      "textarea{flex:1;min-width:0;font:inherit;font-size:16px;padding:9px 0;border:0;outline:0;resize:none;height:42px;max-height:96px;background:transparent;color:#1b1f23}",
-      ".send{flex:none;min-width:64px;min-height:42px;padding:0 16px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ct);background:var(--c);border:0;border-radius:999px;cursor:pointer}",
+      "textarea{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 0;border:0;outline:0;resize:none;height:44px;max-height:96px;background:transparent;color:#1b1f23}",
+      ".send{flex:none;min-width:64px;min-height:44px;padding:0 16px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ct);background:var(--c);border:0;border-radius:999px;cursor:pointer}",
       ".send:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}",
-      ".mic{flex:none;min-width:42px;min-height:42px;padding:0 10px;border:1px solid #b9c2d0;border-radius:999px;background:#f2f6fb;color:#0a1e44;cursor:pointer;font:inherit;font-weight:600}",
+      ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid #b9c2d0;border-radius:999px;background:#f2f6fb;color:#0a1e44;cursor:pointer;font:inherit;font-weight:600}",
       ".mic[hidden]{display:none}",
       ".mic[aria-pressed=true]{background:#b3261e;border-color:#b3261e;color:#fff}",
       ".mic svg{width:20px;height:20px;fill:currentColor;vertical-align:middle}",
@@ -415,7 +421,7 @@
       ".memory .warn{margin:0 0 8px;padding:8px 12px;background:#fff8e6;border:1px solid #eaaa43;border-radius:12px}",
       ".facts{padding:10px 12px;background:#fff;border-bottom:1px solid #dfe3ea}",
       ".fact{padding:8px 0 4px;border-top:1px solid #eef1f5}",
-      "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:80px}.root{right:12px;bottom:12px}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn,.head.full .pop,.head.full .close{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}"
+      "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:80px}.root{right:12px;bottom:12px}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}"
     ].join("\n");
   }
 
@@ -502,7 +508,7 @@
     }
     if (auth) {
       chatsBtn = sheetButton("Past chats", ICON_CHATS, "vc-sessions");
-      memBtn = sheetButton("What I remember", ICON_SAVED, "vc-memory");
+      memBtn = sheetButton("What I remember", ICON_SAVED, "vc-facts");
     }
     // Chat | Voice toggle: shown only when voice can be used here (voiceAvailable); both modes share the one log below.
     var modes = el(doc, "div", "modes");
@@ -577,8 +583,16 @@
     panel.appendChild(sessions);
     var memory = el(doc, "div", "memory"); memory.id = "vc-memory"; memory.setAttribute("aria-label", "Your memory"); memory.hidden = !auth;
     panel.appendChild(memory);
-    // One sheet at a time. factsBox is the What I remember list inside the memory box; refreshProfile rebuilds it and keeps it open or closed.
+    // One sheet at a time. factsBox is the What I remember list inside the memory box. Its header button names it in aria-controls,
+    // so it is there under the same id before the memory has loaded, during a chat switch and after every rebuild by refreshProfile.
     var chatsOpen = false, memOpen = false, factsBox = null;
+    function factsSheet(note) {
+      factsBox = el(doc, "div", "facts"); factsBox.id = "vc-facts"; factsBox.hidden = !memOpen;
+      factsBox.appendChild(el(doc, "strong", "", "What I remember"));
+      if (note) factsBox.appendChild(el(doc, "p", "", note));
+      return factsBox;
+    }
+    if (auth) memory.appendChild(factsSheet("Not loaded yet."));
     function setSheets(chats, mem) {
       chatsOpen = !!chats; memOpen = !!mem;
       sessions.hidden = !auth || !chatsOpen;
@@ -682,7 +696,7 @@
       }
       var links = linksBlock(r.state === "no_sourced_answer" ? r.sources.filter(function (s) { return s.href; }) : r.sources);
       if (links) bubbleEl.appendChild(links);
-      if (r.profile && r.profile.length) {
+      if (auth && r.profile && r.profile.length) { // signed-in only: an anonymous visitor has no profile, whatever a reply carries
         bubbleEl.appendChild(chipRow("used", "From your profile", r.profile.map(function (f) { return chip(f.key + ": " + f.value + (f.from ? " · " + f.from : "")); })));
       }
       log.scrollTop = log.scrollHeight;
@@ -778,9 +792,7 @@
       memoryListeners.splice(0).forEach(function (off) { off(); });
       // T-068: two parts. asks holds the "Should I remember this?" cards and is always on screen; facts is the "What I remember" list, a sheet the header button opens.
       memory.textContent = '';
-      var asks = el(doc,'div','asks'), facts = el(doc,'div','facts'), rows = 0;
-      facts.hidden = !memOpen; factsBox = facts;
-      facts.appendChild(el(doc,'strong','','What I remember'));
+      var asks = el(doc,'div','asks'), facts = factsSheet(), rows = 0;
       memory.appendChild(asks); memory.appendChild(facts);
       if (!r.ok || !r.body || !r.body.memory || !Array.isArray(r.body.memory.items)) {
         asks.appendChild(el(doc,'p','warn','Memory unavailable. Please refresh before making a decision.')); return false;
@@ -865,7 +877,7 @@
       if (voiceCtl) voiceCtl.stop();
       var epoch = ++threadEpoch; ++profileEpoch; pendingChoice = null;
       selectedThread = id; threadSelect.value = id; pendingTurn = null; input.value = ''; clearHistory();
-      memoryListeners.splice(0).forEach(function (off) { off(); }); memory.textContent = ''; factsBox = null;
+      memoryListeners.splice(0).forEach(function (off) { off(); }); memory.textContent = ''; memory.appendChild(factsSheet("Not loaded yet."));
       setBusy(true);
       var r = await resource('/threads/' + encodeURIComponent(id));
       if (destroyed || epoch !== threadEpoch) return false;

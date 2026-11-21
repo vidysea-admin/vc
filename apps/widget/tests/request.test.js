@@ -147,6 +147,13 @@ test("T-068: a reply keeps which sources back each claim, and the profile facts 
   assert.equal(long.key.length, 128); assert.equal(long.value.length, 200);
 });
 
+test("T-068 answer card: a profile value that had to be cut ends with an ellipsis, so it does not read as the whole value", () => {
+  const value = (v) => W.normalizeReply({ profileFactsUsed: [{ key: "k", value: v }] }).profile[0].value;
+  assert.equal(value("v".repeat(201)), "v".repeat(199) + "…", "cut, marked, and still 200 characters");
+  assert.equal(value("v".repeat(200)), "v".repeat(200), "a value that fits is shown whole, with no ellipsis");
+  assert.equal(value("v".repeat(198) + "😀tail"), "v".repeat(198) + "…", "a cut never leaves half of a two-unit character");
+});
+
 test("an unknown state is treated as ok and a missing message becomes empty text", () => {
   const r = W.normalizeReply({ state: "weird", claims: [], sources: [] });
   assert.equal(r.state, "ok");
