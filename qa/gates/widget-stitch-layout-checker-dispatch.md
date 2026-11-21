@@ -33,3 +33,5 @@ Handoff bundles exist and stay valid while the manifest and `apps/widget/README.
 - senior review: `qa/.delivery/context/6488f04fe42ebfa46c12ed17b1eeedc3ffd3dd9f5e7702f1c3c18b1880e8119e.handoff.json`
 
 Answered: 2026-11-21T10:36:58+05:30 by Umesh, through approval of the plan `check-what-all-have-flickering-clock.md` (step 1: run the T-068 checker and the senior review from this session). He did not type `gate …: N`; the maker reads the approval as option 1 (re-issue both calls from this session). If the session mode still refuses the calls, the maker records that below and nothing is merged.
+
+Dispatch attempt 2026-11-21T10:39:13+05:30: refused again in both forms. (1) The four `COMPACT_HANDOFF` calls: "The server-side auto mode classifier gave no verdict for Agent: a hook changed this call's input after auto mode reviewed it". (2) Re-issued once with the expanded input, as that refusal asked: "PreToolUse:Agent hook error: Compact agent handoff required: bounded reference only". Not retried. The session is still in auto mode, so option 1 needs the mode changed first. T-068 stays at ready-for-check; nothing is merged.
