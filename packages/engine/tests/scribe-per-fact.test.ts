@@ -735,6 +735,17 @@ test("T046 serialized configurable actor fields cannot grant edit authority", as
   assert.doesNotMatch(JSON.stringify([h.facts.all(), claims(h)]), /FORGED_CONFIG|2026-09-30T00:00:00\.000Z/, "forged config value appears in no fact and no claim");
 });
 
+// D-144 / T-062, plan review C5(e): the six repaired tests now enter only through startScribe/resumeScribe, so
+// this is the one test that keeps the guard itself honest: a compiled graph invoked WITHOUT a public entry has
+// no invocation-private authority (graph.ts:139-144) and must refuse before any provider call or write.
+test("T-062 bare graph invoke without startScribe/resumeScribe is refused before any provider call, fact or claim", async () => {
+  const h = threeFactHarness();
+  await assert.rejects(h.graph.invoke(baseInput(), { configurable: { thread_id: "t062-bare-invoke" } }), (error: unknown) => (error as Error)?.name === "ProviderAuthorizationRefusedError");
+  assert.equal(h.provider.calls.length, 0);
+  assert.equal(h.facts.all().length, 0);
+  assert.equal(claims(h).length, 0);
+});
+
 test("T046 structured batch subset genuinely persists changed canonical provenance", async () => {
   const h = makeHarness({ tenantId: "scribe-test", provider: mockProvider({ "fact-extraction": { facts: [citedCandidate("structured", { first: 1, second: [2, 3] }, "study computer science", "t1"), citedCandidate("untouched", "Canada", "Canada", "t1")] } }) });
   const threadId = "t046-structured-store"; const paused = await startScribe(h.graph, baseInput(), cfg(threadId));
