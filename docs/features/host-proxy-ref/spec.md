@@ -1,5 +1,7 @@
 # Spec: host-proxy-ref (DRAFT, 2026-11-22)
 
+**Acceptance text:** criterion D3 (D3.1 to D3.15) in `qa/contracts/partner-chatbot.md`, section `pc-host-proxy-ref`. Where this spec and D3 differ, D3 wins. This spec names the tests (HP-1 to HP-17); the items marked "tightened by D3" below were added in the second pass, after the plan verdict.
+
 **Intent:** `docs/features/host-proxy-ref/intent.md` · **Plan:** `docs/features/host-proxy-ref/plan.md` · **Task:** T-071 · **Status:** draft, documents only.
 
 Audience: `api-only`. No user types, no persona walk. Every behaviour below is checkable by a test named in its **Proof** line. Tests live in one file, `apps/api/tests/host-proxy-contract.test.ts`, in two parts:
@@ -53,7 +55,7 @@ The browser column was read from the widget source, the upstream column from the
 | R6 | `POST /profile/facts/{fid}/decision` | `POST /v1/students/{sid}/chat/profile/facts/{fid}/decision` | `{action, value?, candidateId?, expectedVersion?, threadId?}` | `:865` | `chat.ts:377` |
 | R7 | `POST /voice/session` with `{threadId}` | `POST /v1/students/{sid}/chat/threads/{tid}/voice/sessions` | none (empty) | `:458`, `:1183-1189` | `voice.ts:195`, `:2000` |
 
-Any other method on these paths, any other path, a trailing slash, `HEAD` and `OPTIONS` are not in the table.
+Any other method on these paths, any other path, a trailing slash, a case variant, `HEAD`, `OPTIONS` and an absolute-form URL are not in the table. Tightened by D3.1: each of these (and a `{tid}` or `{fid}` that fails `^[A-Za-z0-9_-]{1,128}$`) is 404 with no upstream call and no `getSession` call, and an `X-HTTP-Method-Override` header is ignored. The test of HP-1 reads the voice path from the widget source too.
 
 ## Behaviours
 
@@ -72,6 +74,9 @@ Any other method on these paths, any other path, a trailing slash, `HEAD` and `O
 **Proof:**
 - `HP-2: the upstream student id and path id are the session's, whatever the browser sends`. Part A. The browser request carries `X-VC-Student-Id: victim`, `?studentId=victim`, and a body with `studentId: "victim"`; the spy sees only the session's id, in the path and in the one student header.
 - `HP-2: a signed-in student cannot read, write or mint on another student's thread`. Part B. Student A creates a thread. Student B (a second fake session) asks `GET /threads/{A's tid}`, `POST /threads/{A's tid}/turns`, `POST /voice/session` with A's `tid`. Each answers 404 from VC, passed through, and A's stored data is unchanged.
+- `HP-2: student B cannot decide on A's fact or page with A's profile cursor` (tightened by D3.2). Part B. A has a proposed or confirmed fact and a profile cursor; B's session calls R6 with A's fact id and R5 with A's cursor. VC refuses each (a 4xx passed through, never 2xx; the test records the exact status). B's profile holds none of A's facts and A's stored rows are byte-identical afterwards.
+- `HP-2: two interleaved sessions each reach VC as their own student` (tightened by D3.2). Part A. Sessions A and B are in flight at once with spy delays that make the answers cross; each upstream call has its own student in the path and in `x-vc-student-id`. No state is shared between requests.
+- `HP-2: getSession is called once per request, and only after the route and origin checks pass`. Part A.
 - `HP-2: the fake Db holds no thread for the id the browser named`. Part B, with `X-VC-Student-Id: victim` on every call: `chat_threads` has rows only for the session's student.
 
 **Hostile variants:** `X-VC-Student-Id`, `x-vc-student-id` in other casing, a repeated header, `X-Forwarded-User`, a `studentId` query parameter, a `studentId` or `sid` key in the body, a `{tid}` that is another student's, a session student id of `../x`, `a/b`, `a%2Fb`, an empty string, a 129-character string, and a non-string.
@@ -86,15 +91,17 @@ Any other method on these paths, any other path, a trailing slash, `HEAD` and `O
 **Hostile variants:** `Authorization` in two casings; a bearer holding a real-looking `vck_srv_` key; a cookie holding the server key string; `X-VC-Guardian-Consent: true` on a session with no consent (HP-5); header names with an embedded newline (the request object is a data structure, so the test checks they are not copied, not that Node rejects them).
 
 ### HP-4: the server key stays server-side
-**The handler does:** reads the key from the option (value or function) at call time, puts it only in the upstream `authorization` header, and never writes it to a response, a log line, an error message or a thrown error. At construction it refuses a key that does not match `^vck_srv_[a-z0-9-]{2,32}_[A-Za-z0-9_-]{43}$` (a page key `vck_pub_` would get VC's uniform 401, `partners.ts` scope rule) and a `vcBaseUrl` that is not `https` or loopback. The option object is never serialized.
+**The handler does:** reads the key from the option (value or function) at call time, puts it only in the upstream `authorization` header, and never writes it to a response, a log line, an error message or a thrown error. At construction it refuses a key that does not match `^vck_srv_[a-z0-9-]{2,32}_[A-Za-z0-9_-]{43}$` (a page key `vck_pub_` would get VC's uniform 401, `partners.ts` scope rule) and refuses (tightened by D3.4): a `vcBaseUrl` that is not a bare origin (`https`, or `http` only for the host names exactly `127.0.0.1`, `localhost` and `[::1]`; no userinfo, query, fragment or path other than `/`); an `allowedOrigins` list that is empty or holds `*`, `null` or anything but `https://host[:port]` (`http` only for the same loopback names); and a bad `basePath`. The key is a property of no object that `createVcHostProxy` or `nodeHandler` returns. If the upstream answer text contains the key, the handler answers the plain 502 of HP-8 instead of passing it (tightened by D3.4; this replaces the earlier "recorded as a limit" paragraph).
 **Proof:**
 - `HP-4: the server key is in no response body, response header or log line`. Part A, over every route and every refusal in this spec, with a sentinel key. The test joins all responses and all `log` lines and asserts the sentinel and its last 30 characters are absent.
 - `HP-4: a failing upstream whose error text holds the key gives a plain 502 and a fixed log line`. Part A. The spy rejects with `new Error("connect failed, Authorization: Bearer " + key)`. The response is the plain 502 of HP-8; the log lines hold the fixed event name only.
 - `HP-4: a key function is called per request, so a rotation takes effect`. Part A. The function returns key one, then key two; the spy sees each in turn.
-- `HP-4: construction refuses a page key, a malformed key, an http VC address and a bad base path, and the message holds no key`. Part A.
+- `HP-4: construction refuses a page key, a malformed key, a bad VC address, a bad allowed-origins list and a bad base path, and the message holds no key`. Part A. VC addresses: userinfo, a path, `http://localhost.other.example`, `http` on a non-loopback host. Origins: an empty list, `*`, `null`, a trailing slash, a path.
+- `HP-4: the returned objects hold no key`. Part A, `JSON.stringify` and `util.inspect` of the proxy and of `nodeHandler(proxy)`.
+- `HP-4: an upstream 200 whose body holds the key gives the plain 502`. Part A.
 - `HP-4: the key is not in the widget-facing files`. Part B reads `apps/widget/host-proxy/vc-host-proxy.js`, `docs/partner-integration.md` and `apps/widget/README.md` and asserts no string of the form `vck_(pub|srv)_[a-z0-9-]+_[A-Za-z0-9_-]{43}` appears (a placeholder with `...` is allowed).
 
-**Hostile variants:** an upstream answer that echoes the request headers in its JSON body (VC does not, but a misconfigured upstream could): the proxy passes JSON through (HP-6), so the test asserts the proxy does not add the key anywhere, and that a body that contains the sentinel is the upstream's own doing and out of the proxy's reach. This is recorded as a limit in the Proof paragraph of the criterion, not tested as a pass. `serverKey` as a function that throws: 502, fixed log line, no message.
+**Hostile variants:** an upstream answer that echoes the request headers, or just the key, in its JSON body (a 502 now, not a pass-through); an upstream error whose text holds the key; `serverKey` as a function that throws or returns a bad key (502, fixed log line, no message). The test mints its keys at run time, so no key literal exists in any of the four changed files.
 
 ### HP-5: unknown age and consent are left out
 **The handler does:** sends `X-VC-Student-Age` only when `session.age` is an integer from 0 to 120, as a decimal string. It sends `X-VC-Guardian-Consent: true` only when `session.guardianConsent === true`. In every other case it omits the header. It never sends `false`, never rounds, never guesses an adult age and never copies a browser value.
@@ -107,13 +114,13 @@ Any other method on these paths, any other path, a trailing slash, `HEAD` and `O
 **Hostile variants:** a session with `age: "40"` (a string from a bad host query), a negative age, an age of 18 with `guardianConsent: false` (age sent, consent omitted).
 
 ### HP-6: VC's answer reaches the widget
-**The handler does:** returns VC's status and JSON body unchanged, plus `retry-after` when VC sent one made only of digits. It adds `cache-control: no-store`, `x-content-type-options: nosniff` and `content-type: application/json; charset=utf-8`, and copies no other upstream header (no `set-cookie`, `www-authenticate`, `location`, `server`, `access-control-*`). The exceptions: an upstream 401 is a 502 (D-b), and the voice mint body gains `threadId` (HP-11). An upstream body that is not JSON, or is over 2 MiB, is a failure (HP-8).
+**The handler does:** returns VC's status and JSON body unchanged, plus `retry-after` only when it matches `^[0-9]{1,6}$` (tightened by D3.6). The status must be an integer from 200 to 599 and the body a JSON object. It adds `cache-control: no-store`, `x-content-type-options: nosniff` and `content-type: application/json; charset=utf-8`, and copies no other upstream header (no `set-cookie`, `www-authenticate`, `location`, `server`, `access-control-*`). The exceptions: an upstream 401 is a 502 (D-b), and the voice mint body gains `threadId` (HP-11). An upstream body that is not a JSON object, or is over 2 MiB, or a status outside 200 to 599, is a failure (HP-8).
 **Proof:**
 - `HP-6: status, JSON body and Retry-After pass through`. Part A, for 200, 201, 400, 403, 404, 409 with `retry-after: 2`, 413, 429 with `retry-after: 17`, 503.
 - `HP-6: a 429 from the real API reaches the browser with its Retry-After`. Part B. The test spends the student's per-minute limit (30, `chat.ts` limiter) on `GET /threads` and reads the 429 and its header. [If the limit makes this slow, the builder lowers it through the chat deps, as the existing limit tests do.]
 - `HP-6: no other upstream header is copied`. Part A. The spy answers with `set-cookie`, `www-authenticate`, `location`, `x-powered-by`, `access-control-allow-origin: *`. None is in the response.
 - `HP-6: an upstream 401 is a plain 502`. Part A, and Part B with a revoked server key: the widget gets 502, not 401, and the log line is the fixed `vc_key_rejected`.
-- `HP-6: a non-numeric Retry-After is dropped`. Part A (`retry-after: Wed, 21 Oct`, `-1`, `1e9x`).
+- `HP-6: a Retry-After that is not 1 to 6 digits is dropped`. Part A (`retry-after: Wed, 21 Oct`, `-1`, `1e9x`, `1234567`; `0` and `999999` pass).
 
 **Hostile variants:** an upstream `content-type: text/html` with a JSON-looking body; a body of `null`; a body that is a JSON array on a route that returns an object (passed through: shape checking is VC's job and the widget's); a 2 MiB plus 1 byte body.
 
@@ -128,9 +135,11 @@ Any other method on these paths, any other path, a trailing slash, `HEAD` and `O
 **Hostile variants:** `Origin: null`; `Origin: https://pathlynks.example.evil.example`; `Origin: https://pathlynks.example:444`; `Origin: http://pathlynks.example` when only `https` is listed; mixed-case host; a trailing slash on the origin; two `Origin` headers; an origin that only starts with an allowed one.
 
 ### HP-8: an upstream failure is a plain 502
-**The handler does:** on a network error, a timeout, a redirect, a non-JSON body, an over-size body, an upstream 401 or a throwing key function, answers `502 {"error":"upstream_unavailable"}` and nothing else: no upstream status, body, URL, host name or error text. The timeout defaults are 110 seconds for R4 (below the widget's 130 seconds, `vc-widget.js:739`, so the widget does not give up first) and 15 seconds for the other routes, both settable by `timeoutMs`. The handler aborts the upstream call at the timeout. It never retries (D-d).
+**The handler does:** on a network error, a timeout, a redirect, a body that is not JSON or not a JSON object (tightened by D3.8: an array, `null` or a scalar), an over-size body, a status outside 200 to 599, an upstream 401, an upstream answer holding the key (HP-4) or a throwing or bad key function, answers `502 {"error":"upstream_unavailable"}` and nothing else: no upstream status, body, URL, host name or error text. The timeout defaults are 110 seconds for R4 (below the widget's 130 seconds, `vc-widget.js:739`, so the widget does not give up first) and 15 seconds for the other routes, both settable by `timeoutMs`. The timeout covers the whole call including reading the body, so a body that stalls after its headers is cut. The body read stops at 2 MiB, so an endless body neither hangs nor fills memory. The handler aborts the upstream call at the timeout. It never retries (D-d). The defaults are exported as a constant or accessor so the test reads them.
 **Proof:**
 - `HP-8: network error, timeout, redirect, non-JSON and over-size answers each give the same 502 body`. Part A. The 502 body is byte-equal across the five causes.
+- `HP-8: a JSON array, null or scalar body, a status of 99 or 600, a body that stalls after its headers and an endless body each give the same 502` (tightened by D3.8). Part A; the stalled and endless bodies use a short `timeoutMs` and finish.
+- `HP-8: the default timeouts are 110 s for R4 and 15 s for the other routes, both below 130 s`. Part A reads the exported defaults.
 - `HP-8: a timeout aborts the upstream call`. Part A, with a tiny `timeoutMs` and a spy that waits on its `AbortSignal`.
 - `HP-8: a failed turn is attempted once`. Part A. The spy counts one call.
 - `HP-8: a turn retried with the same clientTurnId is answered once by VC`. Part B. The first attempt is cut by a spy wrapper after VC has answered; the second goes through. The fake Db holds one stored turn pair for the id.
@@ -139,14 +148,15 @@ Any other method on these paths, any other path, a trailing slash, `HEAD` and `O
 **Hostile variants:** the spy rejects with an object that has a getter that throws; rejects with a non-Error; answers with a body stream that errors half way.
 
 ### HP-9: no session is a 401, before any upstream call
-**The handler does:** when `getSession` returns `null`, throws, or returns something without a usable `studentId`, answers `401 {"error":"unauthorized"}` with no `www-authenticate` header and no upstream call. A throwing `getSession` is a 401 plus a fixed log line, not a 500.
+**The handler does:** when `getSession` returns `null`, throws, returns something without a usable `studentId`, or does not answer within the session timeout, answers `401 {"error":"unauthorized"}` with no `www-authenticate` header and no upstream call. A throwing `getSession` is a 401 plus a fixed log line, not a 500.
 **Proof:**
 - `HP-9: no session gives 401 on all seven routes and the spy count is zero`. Part A.
 - `HP-9: a throwing session function gives 401 and no detail`. Part A.
+- `HP-9: a session function that never answers gives 401 after the session timeout`. Part A. Decided (tightened by D3.7, plan risk R3): the default is 5 seconds, option `timeoutMs.session`, and the test uses a short value.
 - `HP-9: a session with an unusable student id gives 401`. Part A, with the ids of HP-2.
 - `HP-9: a session that ends mid-flow stops the next call`. Part B. The fake session is deleted after the thread is created; the next call is 401 and VC sees no further request.
 
-**Hostile variants:** `getSession` returning `{}`, `{studentId: 7}`, a string, a Promise that never resolves (the plan's risk R3: the builder decides whether the handler wraps `getSession` in its own timeout).
+**Hostile variants:** `getSession` returning `{}`, `{studentId: 7}`, a string, a Promise that never resolves (the handler wraps `getSession` in the session timeout; decided).
 
 ### HP-10: bodies are checked and cut down
 **The handler does:** on a POST, reads at most 64 KiB (`MAX_CHAT_BODY_BYTES`, `chat.ts:138`) and answers 413 `body_too_large` beyond it. The body must be a JSON object (an empty body counts as `{}` for R2 only). It then builds the upstream body from allow-listed fields:
@@ -177,7 +187,7 @@ Fields outside the list are dropped (D-c). A wrong type or length is 400 `invali
 **Hostile variants:** `threadId` as an array or object; `{threadId, studentId}`; a body with a query-string style value `a/../b`; a 2xx upstream answer that already has a different `threadId` (the proxy overwrites it with the requested one, so the widget starts the thread it asked for); a 2xx upstream answer that is a JSON array (502, HP-8).
 
 ### HP-12: path segments and queries
-**The handler does:** matches the raw path against the table with no decoding at all: it splits on `/`, and accepts a `{tid}` or `{fid}` segment only when it matches `^[A-Za-z0-9_-]{1,128}$`. A percent sign, a dot, a semicolon or an empty segment makes the route not match (404, step 1). The only query allowed is `cursor` on R5: one value, matching `^[A-Za-z0-9_.~=-]{1,1024}$` (the builder confirms the alphabet against the cursor VC issues, see the plan), forwarded unchanged. Any other query on any route is 400 `invalid_request` at step 6. The upstream URL is built from the validated pieces with `encodeURIComponent` and is never built from the incoming URL string.
+**The handler does:** matches the raw path against the table with no decoding at all: it splits on `/`, and accepts a `{tid}` or `{fid}` segment only when it matches `^[A-Za-z0-9_-]{1,128}$`. A percent sign, a dot, a semicolon or an empty segment makes the route not match (404, step 1). The only query allowed is `cursor` on R5: one value, matching `^[A-Za-z0-9_-]{1,1024}$` (decided by D3.7: VC issues base64url only, `chat.ts:716`), forwarded unchanged. Any other query on any route is 400 `invalid_request` at step 6. The upstream URL is built from the validated pieces with `encodeURIComponent` and is never built from the incoming URL string.
 **Proof:**
 - `HP-12: a path segment with dots, encoded slashes, percent-escapes, semicolons or empty parts is a 404 with no upstream call`. Part A.
 - `HP-12: the upstream URL is built from the session and the validated ids`. Part A. `GET /threads/abc..` (404), `GET /threads/%2e%2e`, `GET /threads/a%2Fb`, `GET /threads/a%252Fb`, `GET /threads//turns`, `POST /threads/{tid}/turns/../..`, `GET //threads`, `GET /threads?limit=50`, `GET /profile?cursor=a&cursor=b`, `GET /profile?cursor=`, `GET /profile?cursor=%0d%0a`, `GET /profile?x=1`, `GET /profile?cursor=` + 1025 characters.
