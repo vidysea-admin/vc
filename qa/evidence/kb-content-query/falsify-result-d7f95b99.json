@@ -1,0 +1,104 @@
+{
+  "package": "D:\\vc\\.worktrees\\kb-content-query\\mcp\\university-kb",
+  "copies": "D:\\vc\\.worktrees\\kb-content-query\\mcp\\university-kb\\node_modules\\.t069-falsify",
+  "results": [
+    {
+      "name": "control",
+      "criterion": "-",
+      "file": null,
+      "exit": 0,
+      "tests": 61,
+      "pass": 61,
+      "fail": 0,
+      "failedTests": []
+    },
+    {
+      "name": "B1-raw-question-to-search",
+      "criterion": "B1",
+      "file": "src/source-kind.ts",
+      "from": "client.search(contentWordsQuery(query), STUDENT_SEARCH_K)",
+      "to": "client.search(query, STUDENT_SEARCH_K)",
+      "exit": 1,
+      "tests": 61,
+      "pass": 59,
+      "fail": 2,
+      "failedTests": [
+        "T-069: port.searchKb sends only the content words to /search",
+        "T-069: route ON: /route still gets the full question; the /search fallback gets the content words"
+      ]
+    },
+    {
+      "name": "B1-empty-query-allowed",
+      "criterion": "B1",
+      "file": "src/source-kind.ts",
+      "from": "return words.length > 0 ? words.join(\" \") : text;",
+      "to": "return words.join(\" \");",
+      "exit": 1,
+      "tests": 61,
+      "pass": 60,
+      "fail": 1,
+      "failedTests": [
+        "T-069: a question with no content word, or text in another script, is not emptied"
+      ]
+    },
+    {
+      "name": "B2-setting-ignored",
+      "criterion": "B2",
+      "file": "src/kb-client.ts",
+      "from": "timeoutCapMs: searchTimeoutCapMs })",
+      "to": "timeoutCapMs: KB_SEARCH_TIMEOUT_CAP_MS })",
+      "exit": 1,
+      "tests": 61,
+      "pass": 58,
+      "fail": 3,
+      "failedTests": [
+        "T-069: the /search ceiling is raised by the searchTimeoutCapMs option; /ask and /route keep theirs",
+        "T-069: the /search ceiling is raised by env VC_KB_SEARCH_TIMEOUT_CAP_MS; the option beats env; a bad value keeps 4000",
+        "T-069: a raised /search ceiling never exceeds 20 s, and a smaller configured timeout still wins"
+      ]
+    },
+    {
+      "name": "B2-no-upper-limit",
+      "criterion": "B2",
+      "file": "src/kb-client.ts",
+      "from": "return Math.min(cap, KB_SEARCH_TIMEOUT_CAP_MAX_MS);",
+      "to": "return cap;",
+      "exit": 1,
+      "tests": 61,
+      "pass": 60,
+      "fail": 1,
+      "failedTests": [
+        "T-069: a raised /search ceiling never exceeds 20 s, and a smaller configured timeout still wins"
+      ]
+    },
+    {
+      "name": "B3-default-wait-raised",
+      "criterion": "B3",
+      "file": "src/kb-client.ts",
+      "from": "positiveInt(env.VC_KB_SEARCH_TIMEOUT_CAP_MS, KB_SEARCH_TIMEOUT_CAP_MS)",
+      "to": "positiveInt(env.VC_KB_SEARCH_TIMEOUT_CAP_MS, 12_000)",
+      "exit": 1,
+      "tests": 61,
+      "pass": 59,
+      "fail": 2,
+      "failedTests": [
+        "T-057 r2: /search, /ask and /route are all capped below a larger configured timeout; a smaller configured one is kept",
+        "T-069: the /search ceiling is raised by env VC_KB_SEARCH_TIMEOUT_CAP_MS; the option beats env; a bad value keeps 4000"
+      ]
+    },
+    {
+      "name": "B3-route-gets-content-words",
+      "criterion": "B3",
+      "file": "src/source-kind.ts",
+      "from": "client.route(query, STUDENT_SEARCH_K)",
+      "to": "client.route(contentWordsQuery(query), STUDENT_SEARCH_K)",
+      "exit": 1,
+      "tests": 61,
+      "pass": 60,
+      "fail": 1,
+      "failedTests": [
+        "T-069: route ON: /route still gets the full question; the /search fallback gets the content words"
+      ]
+    }
+  ]
+}

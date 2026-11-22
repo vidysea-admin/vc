@@ -1,0 +1,9 @@
+{"key":"VC_KB_ANON_API_KEY (value not shown)","clientTimeoutMs":15000,"searchCeilingEnv":"15000","route":"off","k":5}
+{"label":"q1","sent":"fees mbbs india","status":"ok","hits":5,"scores":[0.667,0.667,0.667,0.667,0.667],"passVcLimit1":0,"ge075":0,"ge05":5,"sourceKinds":["unknown"],"ms":8602}
+{"label":"q2","sent":"countries studying computer science","status":"ok","hits":5,"scores":[0.75,0.75,0.75,0.75,0.75],"passVcLimit1":0,"ge075":5,"ge05":5,"sourceKinds":["unknown"],"ms":5652}
+{"label":"q3","sent":"apply scholarship uk","status":"ok","hits":5,"scores":[1,1,0.667,0.667,0.667],"passVcLimit1":2,"ge075":2,"ge05":5,"sourceKinds":["unknown"],"ms":12147}
+{"label":"q4","sent":"eligibility engineering admission germany","status":"ok","hits":5,"scores":[0.25,0.25,0.25,0.25,0.25],"passVcLimit1":0,"ge075":0,"ge05":0,"sourceKinds":["unknown"],"ms":6149}
+{"label":"q5","sent":"visa requirements studying canada","status":"ok","hits":5,"scores":[1,0.75,0.75,0.5,0.5],"passVcLimit1":1,"ge075":3,"ge05":5,"sourceKinds":["unknown"],"ms":7739}
+{"label":"q6","sent":"bsc biology","status":"ok","hits":5,"scores":[0.5,0.5,0.5,0.5,0.5],"passVcLimit1":0,"ge075":0,"ge05":5,"sourceKinds":["unknown"],"ms":853}
+{"label":"off-topic","sent":"bake chocolate cake home","status":"ok","hits":5,"scores":[0.25,0.25,0.25,0.25,0.25],"passVcLimit1":0,"ge075":0,"ge05":0,"sourceKinds":["unknown"],"ms":1340}
+{"done":true}

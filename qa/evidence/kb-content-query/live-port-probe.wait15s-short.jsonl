@@ -1,0 +1,7 @@
+{"key":"VC_KB_ANON_API_KEY (value not shown)","clientTimeoutMs":15000,"searchCeilingEnv":"15000","route":"off","k":5}
+{"label":"x1","sent":"scholarships germany","status":"ok","hits":5,"scores":[1,0.5,0.5,0.5,0.5],"passVcLimit1":1,"ge075":1,"ge05":5,"sourceKinds":["unknown"],"ms":2267}
+{"label":"x2","sent":"mbbs fees russia","status":"ok","hits":5,"scores":[0.333,0.333,0.333,0.333,0.333],"passVcLimit1":0,"ge075":0,"ge05":0,"sourceKinds":["unknown"],"ms":1404}
+{"label":"x3","sent":"cost living germany","status":"ok","hits":5,"scores":[1,0.667,0.667,0.667,0.667],"passVcLimit1":1,"ge075":1,"ge05":5,"sourceKinds":["unknown"],"ms":2897}
+{"label":"x4","sent":"exams needed usa","status":"ok","hits":5,"scores":[0.333,0.333,0.333,0.333,0.333],"passVcLimit1":0,"ge075":0,"ge05":0,"sourceKinds":["unknown"],"ms":4630}
+{"label":"x5","sent":"ielts score needed canada","status":"ok","hits":5,"scores":[0.5,0.5,0.5,0.5,0.5],"passVcLimit1":0,"ge075":0,"ge05":5,"sourceKinds":["unknown"],"ms":5876}
+{"done":true}
