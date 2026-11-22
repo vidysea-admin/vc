@@ -1040,6 +1040,17 @@ export function exploreOptionsFrame(lang: string): string {
   return replyLangIs(lang, "hi") ? EXPLORE_OPTIONS_FRAME.hi : replyLangIs(lang, "hi-Latn") ? EXPLORE_OPTIONS_FRAME["hi-Latn"] : EXPLORE_OPTIONS_FRAME.en;
 }
 
+/**
+ * T-070 R3 (B24.10 clause 7): the short reason shown beside an option is built by code, never taken from the model: a fixed template per reply language plus
+ * the student's OWN value for the named fact (checked and length-capped by the caller). It states only that the option ties to what the student said. The
+ * Hindi and Hinglish templates are NOT human-vetted yet, like the frame above: a person must vet them before a release.
+ */
+export function exploreReasonLine(lang: string, topic: string, value: string): string {
+  if (replyLangIs(lang, "hi")) return topic === "interest" ? `आपकी ${value} में रुचि से जुड़ा है` : `आपने जो बताया उससे जुड़ा है: ${value}`;
+  if (replyLangIs(lang, "hi-Latn")) return topic === "interest" ? `aapki ${value} mein ruchi se jura hai` : `aapne jo bataya usse jura hai: ${value}`;
+  return topic === "interest" ? `ties to your interest in ${value}` : `ties to what you told us: ${value}`;
+}
+
 export interface CrisisEntry {
   student: string;
   anonymous: string;
