@@ -26,3 +26,18 @@ Date: 2026-11-22T15:26:00+05:30. Checker: /checker, fresh context. Plan: `docs/f
 
 ## Not covered by this verdict
 The plan gate's approval is the maker's reading of Umesh's words; he has not read the files line by line. Real counsellors, real data and the Hindi wording are NOT-YET-MEASURED (listed at the end of B25).
+
+## Re-read after commit 7c541308 (2026-11-22T15:48:36+05:30)
+Plan verdict: APPROVE
+
+I read `git show 7c541308` (plan.md and spec.md only) against B25.1 to B25.13. Each required change above:
+1. Diff guard: applied. plan.md "Verify commands" now runs the path-filtered `git diff --name-only 9256b85a..HEAD` (12 files) and `git log ... -- qa/contracts` (checker commits only), as B25.10.
+2. CP-16 fetch grep: applied. CP-16 and plan allow only the same-origin relative `/api/cards`, ban external hosts, node http/https/net, process.env; browser network log added (B25.9).
+3. Slice vs refuse: applied. Row 7 "Defensive slice" is gone (0 hits); CP-2 and row 7 refuse to `cards_unavailable`, never cut, including no-source, script-like, quiet non-check-in and droppedCount mismatch (B25.3); U3 test names added.
+4. CP-5 and CP-6: applied. Check-in rendered first whatever the order (B25.2); a quiet result with a non-check-in card is refused (B25.3, B25.8).
+5. Escalation view: applied. A new `escalated` state carries only level and turnId; message and matched absent from body and view object; marker tests in U3 and U4 (B25.4).
+6. Test file creation: applied. cards-ui.test.tsx in U1, cards-api.test.ts in U2.
+7. Voice note: applied. The persona rule states a medium finding with a Candidates row, not a blocker (B25.12).
+8. B25 cited: applied. The intro, the unit table and a spec mapping cite B25.x; "B25 wins" on conflict.
+
+Gate file `qa/gates/counsellor-panel-voice-persona.md`: it states my B25.12 request correctly (medium finding, Candidates row, default yes, asked and not answered). Not covered: the plan gate is still the maker's reading of Umesh's words, and the voice answer is pending.
