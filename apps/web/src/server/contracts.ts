@@ -4,7 +4,8 @@
  * Client-safe: imports only zod, @vc/schemas and the engine's schema module (no db, no graph).
  */
 import { z } from "zod";
-import { CounsellorDecisionSchema } from "@vc/schemas";
+import { CardSchema, CounsellorDecisionSchema, PreBriefCardSchema } from "@vc/schemas";
+import { KnowledgeStatusSchema, LiveCardsInputSchema, MAX_VISIBLE_CARDS } from "@vc/engine/cards/schemas";
 import {
   ApprovalRequestSchema,
   MAX_REJECT_REASON_LENGTH,
@@ -110,3 +111,45 @@ export const StartSessionResultSchema = z.discriminatedUnion("state", [
   InvalidSchema,
 ]);
 export type StartSessionResult = z.infer<typeof StartSessionResultSchema>;
+
+
+// ---------------------------------------------------------------------------
+// T-072 (B25): the counsellor reference screen. POST /api/cards runs the engine's live-cards graph
+// over the demo window and answers with a VIEW of the result, never the raw result: the view has no
+// escalation `message` or `matched`, no `dropped` list, and at most 3 cards that each pass the shared
+// CardSchema (>= 1 source, B1 refine). A result that does not fit the view is refused whole, never cut
+// down. Client-safe: the engine's cards schema module and @vc/schemas only.
+// ---------------------------------------------------------------------------
+
+/** POST /api/cards body: the engine's own LiveCardsInputSchema (sessionId, studentId, turns, quiet). */
+export const CardsRequestSchema = LiveCardsInputSchema;
+export type CardsRequest = z.input<typeof CardsRequestSchema>;
+
+const ShownCardsSchema = z
+  .object({
+    state: z.literal("cards"),
+    /** Only "ok" reaches the screen: ai_unavailable and planner_failed are a 503 with no card (B25.5). */
+    status: z.literal("ok"),
+    cards: z.array(CardSchema).max(MAX_VISIBLE_CARDS),
+    held: z.number().int().min(0),
+    suppressedByQuiet: z.number().int().min(0),
+    /** A count only: no dropped candidate, reason or id is on the view (B25.8). */
+    droppedCount: z.number().int().min(0),
+    knowledge: KnowledgeStatusSchema,
+    quiet: z.boolean(),
+    preBrief: PreBriefCardSchema,
+  })
+  .strict()
+  .refine((v) => !v.quiet || v.cards.every((c) => c.type === "check-in"), { message: "a quiet result holds only check-in cards", path: ["cards"] });
+
+/** POST /api/cards response (B25.3, B25.4, B25.5). */
+export const CardsViewSchema = z.union([
+  ShownCardsSchema,
+  /** The flagged turn and its level only. The engine's `message` and `matched` never leave the server. */
+  z.object({ state: z.literal("escalated"), level: z.enum(["concern", "crisis"]), turnId: z.string().min(1) }).strict(),
+  z.object({ state: z.literal("consent_required") }).strict(),
+  z.object({ state: z.literal("authorization_refused") }).strict(),
+  z.object({ state: z.literal("cards_unavailable") }).strict(),
+  InvalidSchema,
+]);
+export type CardsView = z.infer<typeof CardsViewSchema>;
