@@ -310,6 +310,7 @@ The local source map is [goal.md](D:/vc/goal.md) for the original brief, [docs/D
 2026-10-27T16:48:05.705Z · S12 fresh final reviewers · PATTERN: a green focused request/Retry check does not prove privacy-safe history publication; preserve no-text lifetime semantics, exact native query caps and explicit real-provider model configuration. · EVIDENCE: verbatim reviewer findings retained in vc-completion-local.a/b.md and s12-sse/data/ai.md; canonical ISS-T057-S12-01..04. · APPLIES NEXT: same T057 scope only after owner disposition; no new cycle or acceptance implied.
 
 ## 2026-11-22 counsellor-panel (T-072): proposed criterion
+FOLDED: 2026-11-22T15:25+05:30 by /checker as B25 (B25.1-B25.13) in qa/contracts/counselling-engine.md; changes against this proposal are listed in that file's amendment log. Plan verdict: qa/verdicts/counsellor-panel-plan.md. Open: HUMAN_GATE-REQUEST on B25.12 (voice finding severity).
 SOURCE: maker planning pass for T-072, `docs/features/counsellor-panel/{intent,spec,plan}.md` on branch `wave/counsellor-panel`. FOR /checker (contract maintainer): the maker proposes the clauses below, the checker owns the wording, the B-number and the criticality. Audience: `external-ui [ASSUMPTION: maker]`. Context: B21 says `apps/web` is VC's reference and test UI and the production counsellor UI is the client team's; T-010's web slice (`a252ce11`) never integrated; the engine already returns live cards (`runLiveCards`).
 
 Proposed clauses (each one a test can check):
