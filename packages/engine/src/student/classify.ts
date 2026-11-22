@@ -233,9 +233,9 @@ const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
 // ---------------------------------------------------------------------------
 /** The fixed "just tell me" list (English, Hindi, Hinglish, Devanagari). A match means the student wants the direct answer: the explore rules are skipped. */
 const JUST_TELL_ME_RULES: RegExp[] = [
-  /\bjust\s+(?:tell|give|answer|say)\s+(?:me|us)\b|\bjust\s+(?:the\s+)?answer\b|\b(?:tell|answer)\s+me\s+(?:directly|straight|plainly)\b|\b(?:straight|direct)\s+answer\b|\bdirectly\s+(?:tell|answer)\b|\bstop\s+asking\b|\bno\s+more\s+questions\b|\bskip\s+the\s+questions\b|\bdon'?t\s+ask\s+(?:me\s+)?(?:any\s+)?questions\b/i,
-  /\b(?:bas|bus)\s+(?:bata|batao|bataiye|bol|bolo)\b|\b(?:seedha|seedhe|sidha|sidhe|direct)\s+(?:bata|batao|bataiye|bol|bolo)\b|\b(?:sawal|sawaal|question)\s+(?:mat|na)\s+(?:pucho|puchho|poocho)\b/i,
-  /(?<![ऀ-ॿ])(?:बस|सीधे|सीधा)\s+(?:बता|बताओ|बताइए|बोल)(?![ऀ-ॿ])|सवाल\s+मत\s+पूछो/,
+  /\bjust\s+(?:tell|give|answer|say)\s+(?:me|us)\b|\bjust\s+pick\b|(?:^|[.,;!?]\s*|\b(?:ok|okay|so|then|please)\s+)you\s+(?:just\s+)?decide(?:\s+(?:for\s+(?:me|us)|please|it))?[\s.!?]*$|\bjust\s+(?:the\s+)?answer\b|\b(?:tell|answer)\s+me\s+(?:directly|straight|plainly)\b|\b(?:straight|direct)\s+answer\b|\bdirectly\s+(?:tell|answer)\b|\bstop\s+asking\b|\bno\s+more\s+questions\b|\bskip\s+the\s+questions\b|\bdon'?t\s+ask\s+(?:me\s+)?(?:any\s+)?questions\b/i,
+  /\b(?:bas|bus)\s+(?:bata|batao|bataiye|bol|bolo)\b|\b(?:seedha|seedhe|sidha|sidhe|direct)\s+(?:bata|batao|bataiye|bol|bolo)\b|\b(?:sawal|sawaal|question)\s+(?:mat|na)\s+(?:pucho|puchho|poocho)\b|\b(?:aap|tum|tu)\s+hi\s+(?:bata|batao|bataiye|bol|bolo|decide|chun|chuno|chuniye)\b/i,
+  /(?<![ऀ-ॿ])(?:बस|सीधे|सीधा)\s+(?:बता|बताओ|बताइए|बताइये|बताईए|बताईये|बोल|बोलो)(?![ऀ-ॿ])|सवाल\s+मत\s+पूछो|(?<![ऀ-ॿ])(?:आप|तुम|तू)\s+ही\s+(?:बता|बताओ|बताइए|बताइये|बोल|बोलो)(?![ऀ-ॿ])|(?<![ऀ-ॿ])(?:बताइये|बताइए|बोलो)[\s?.!।]*$/,
 ];
 
 /**
@@ -273,6 +273,8 @@ const YES_NO_HI = String.raw`\bkya\s+(?:mujhe|main|mai|hum)\s+(?:\w+\s+){0,4}?${
 const WHICH_SHOULD_RE = new RegExp(
   String.raw`\bwhich\s+${WHICH_NOUN}(?:\s+\w+){0,3}?\s+(?:should|shall)\s+(?:i|we)\b|` +
   String.raw`\bwhich\s+(?:one\s+)?(?:is|would\s+be|will\s+be)\s+(?:better|best|right)\s+for\s+(?:me|us)\b|\bwhich\s+one\s+is\s+(?:better|best)\b|` +
+  // "Which university is better for me?" (B24.10: asks a "which" question about the student's own choice). Needs "for me/us", so a fact ("which is the largest") stays with the KB.
+  String.raw`\bwhich\s+${WHICH_NOUN}(?:\s+\w+){0,3}?\s+(?:is|are|would\s+be|will\s+be)\s+(?:better|best|right|ideal|suitable)\s+for\s+(?:me|us)\b|` +
   `${SHOULD_YES_NO}|` +
   String.raw`\bkaun(?:sa|si|se)?\s+(?:\w+\s+){0,3}?${KAUN_HI_VERB}\s+chahiye\b|\bkaun(?:sa|si|se)\b(?:\s+\w+){0,3}?\s+(?:better|best|sahi|accha|achha)\s+(?:rahega|rahegi)\b|` +
   String.raw`(?<![ऀ-ॿ])कौन\s*(?:सा|सी|से)(?![ऀ-ॿ])(?:\s+[^\s?]+){0,3}?\s+(?:लेना|करना|चुनना|जाना|पढ़ना|लेनी|करनी)\s+चाहिए|` +
@@ -280,7 +282,8 @@ const WHICH_SHOULD_RE = new RegExp(
   "i",
 );
 const YES_NO_SHOULD_RE = new RegExp(`${SHOULD_YES_NO}|${YES_NO_HI}`, "i");
-const TWO_OPTIONS_RE = /\b(?:or|vs\.?|versus|ya|ya\s+phir)\b|या/i;
+// T-070 R1: the Devanagari "या" (or) needs script boundaries, else it matches inside क्या, किया, लिया and a yes/no turn reads as two options.
+const TWO_OPTIONS_RE = /\b(?:or|vs\.?|versus|ya|ya\s+phir)\b|(?<![ऀ-ॿ])या(?![ऀ-ॿ])/i;
 
 const INTENT_RULES: [StudentIntentTool, RegExp][] = [
   ["data_erasure", /\b(delete|erase|remove|forget|wipe)\b.*\bmy\b.*\b(data|information|account|history|details|profile|everything)\b|\b(delete|erase|remove|wipe)\b\s+my\b|\b(mera|meri|mere)\b.*\b(data|account|jankari)\b.*\b(delete|hata|mita)|(मेरा|मेरी|मेरे).*(डेटा|जानकारी).*(हटा|डिलीट|मिटा)/i],

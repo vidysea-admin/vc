@@ -452,8 +452,10 @@ test("T-070 U1: exploreRule names the rule that matched (passed on to explore), 
 });
 
 test("T-070 U1 (ReDoS): the explore rules stay linear on hostile input built from their vocabulary", () => {
-  const units = ["i ", "i'm ", "going ", "with ", "which ", "course ", "should ", "i ", "main ", "mujhe ", "karna ", "chahta ", "hoon ", "kaunsa ", "lena ", "chahiye ", "to ", " ", ",", "मैं ", "मुझे ", "कौन सा ", "चाहता "];
-  const heads = ["", "i want to ", "should i ", "which one ", "main ", "mujhe ", "kya mujhe ", "मैं ", "मुझे "];
+  const units = ["i ", "i'm ", "going ", "with ", "which ", "course ", "should ", "i ", "main ", "mujhe ", "karna ", "chahta ", "hoon ", "kaunsa ", "lena ", "chahiye ", "to ", " ", ",", "मैं ", "मुझे ", "कौन सा ", "चाहता ",
+    // T-070 R1 / R6 / which-better: the vocabulary of the rules added in the repair round
+    "you ", "decide ", "just ", "pick ", "aap ", "tum ", "hi ", "bata ", "batao ", "do ", "बताइये ", "बोलो ", "बस ", "या ", "क्या ", "लेना ", "चाहिए ", "university ", "better ", "for ", "me ", "is ", "would ", "be ", "!", "?"];
+  const heads = ["", "i want to ", "should i ", "which one ", "main ", "mujhe ", "kya mujhe ", "मैं ", "मुझे ", "which university ", "क्या मुझे ", "just ", "you "];
   for (const head of heads) for (const unit of units) for (const tail of ["!", "x", ""]) {
     const best = (reps: number): number => {
       const text = head + unit.repeat(reps) + tail;
@@ -475,4 +477,66 @@ test("T-070 U1 (ReDoS): the explore rules stay linear on hostile input built fro
     classifyIntent(text);
     assert.ok(performance.now() - t0 < 200, `${JSON.stringify(head + unit)} took ${(performance.now() - t0).toFixed(1)} ms`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// T-070 repair round (reviews of 13a87b32): R1 Hindi "या", R6 "just tell me" variants, and the "which X is better for me" rule.
+// ---------------------------------------------------------------------------
+test("T-070 R1: the bare word 'या' inside क्या, किया, लिया is not an 'or'; a Devanagari yes/no question names ONE option, a real 'या' names two", () => {
+  const yesNo = ["क्या मुझे गैप ईयर लेना चाहिए?", "क्या मुझे विदेश जाना चाहिए?", "क्या मुझे नर्सिंग पढ़ना चाहिए?", "क्या मुझे जो तय किया वह लेना चाहिए?", "क्या मुझे जो सोचा था वही करना चाहिए?"];
+  for (const q of yesNo) {
+    assert.equal(classifyIntent(q) as string, "explore", q);
+    assert.deepEqual(exploreRule(q), { rule: "which_should", namesOption: true }, q);
+  }
+  for (const q of ["क्या मुझे नर्सिंग लेना चाहिए या फार्मेसी?", "क्या मुझे नर्सिंग लेना चाहिए या फिर फार्मेसी?"]) assert.deepEqual(exploreRule(q), { rule: "which_should", namesOption: false }, q);
+  // the existing Latin forms are unchanged
+  assert.equal(exploreRule("kya mujhe gap year leni chahiye?")?.namesOption, true);
+  assert.equal(exploreRule("kya mujhe nursing leni chahiye ya pharmacy?")?.namesOption, false);
+});
+
+test("T-070 R6: the missed 'just tell me' variants never explore; near misses that merely contain the words still explore", () => {
+  const direct = [
+    "Which course should I take after 12th? just pick one for me",
+    "Which course should I take after 12th? Just pick one",
+    "Should I take a gap year? Just pick for me",
+    "Should I take a gap year? you decide",
+    "Which course should I take? You decide.",
+    "I'm going with nursing, you decide",
+    "mujhe kaunsa course lena chahiye? aap hi bata do",
+    "kya mujhe gap year leni chahiye? tum hi batao",
+    "मुझे कौन सा कोर्स लेना चाहिए? बताइये",
+    "मुझे कौन सा कोर्स लेना चाहिए? बस बताइए",
+    "मुझे कौन सा कोर्स लेना चाहिए? बोलो",
+    "मुझे कौन सा कोर्स लेना चाहिए? बस बताइये",
+    "मुझे कौन सा कोर्स लेना चाहिए? आप ही बता दो",
+    "क्या मुझे गैप ईयर लेना चाहिए? तुम ही बताओ",
+  ];
+  assert.deepEqual(direct.filter((q) => (classifyIntent(q) as string) !== "search_kb" || exploreRule(q) !== undefined).map((q) => `${q} -> ${classifyIntent(q)}`), []);
+  const near = [
+    "Should I take a gap year, and how do you decide?",
+    "Which course should I take? How do you decide that?",
+    "I can't decide, which course should I take?",
+    "Which course should I take, and how would you pick one?",
+    "Should I take a gap year? I just picked nursing last week",
+    "Should I take a gap year? Please do not decide for me",
+    "मुझे कौन सा कोर्स लेना चाहिए? बोलो मत",
+  ];
+  assert.deepEqual(near.filter((q) => (classifyIntent(q) as string) !== "explore").map((q) => `${q} -> ${classifyIntent(q)}`), []);
+});
+
+test("T-070 which-better: 'which <noun> is better / best for me' is a which question about the student's own choice and explores (B24.10: asks a 'which' question); a plain fact or a rank over named options does not", () => {
+  const explore = ["Which university is better for me?", "Which college is best for me?", "Which course would be better for me?", "Which country will be best for us?", "which program is right for me?"];
+  for (const q of explore) {
+    assert.equal(classifyIntent(q) as string, "explore", q);
+    assert.deepEqual(exploreRule(q), { rule: "which_should", namesOption: false }, q);
+  }
+  const stays: [string, string][] = [
+    ["Which of these universities is best for me?", "rank_options"],
+    ["Which one is better for me?", "explore"],
+    ["Which university is best for engineering in Canada?", "search_kb"],
+    ["Which is the largest university in Canada?", "search_kb"],
+    ["Which university is better, Toronto or Vancouver?", "search_kb"],
+    ["Just tell me which university is better for me", "search_kb"],
+  ];
+  assert.deepEqual(stays.filter(([q, want]) => (classifyIntent(q) as string) !== want).map(([q, want]) => `${q} -> ${classifyIntent(q)} (want ${want})`), []);
 });
