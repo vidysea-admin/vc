@@ -44,7 +44,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
-import { QuestContextSchema, TurnResponseSchema, type Claim, type Source, type TurnResponse } from "@vc/schemas";
+import { QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, type Claim, type Source, type TurnResponse } from "@vc/schemas";
+import { liveScriptReason } from "../cards/verifier.js";
 import { STRESS_CHECK_IN, crisisGuard, stressSignal, type CrisisLevel } from "../guards/crisis.js";
 import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safetyScreen, type SafetyScreenVerdict, type Severity } from "../guards/concern-classifier.js";
 import { noScriptGuard } from "../guards/no-script.js";
@@ -69,6 +70,7 @@ import {
   TELE_MANAS_LINE,
   crisisMessageFor,
   detectLanguageOffline,
+  exploreOptionsFrame,
   fixedText,
   generalGuidance,
   groundedGuidance,
@@ -87,7 +89,7 @@ import {
   type LanguageDetector,
   type ReplyLang,
 } from "./lang.js";
-import { classifyIntent, classifyQuestion, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { REASON_WORDS_RE, classifyIntent, classifyQuestion, exploreRule, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { NAVIGATE_LOCKED_TEXT, NAVIGATE_UNKNOWN_TEXT, VIDYSEA_RECIPES, isPublicRecipeAsk, navigateSteps, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
@@ -178,7 +180,7 @@ const COACH_FALLBACK =
   "exactly did you do in it? What do you want to do after this course, and how does this programme get you there? " +
   "Send me your answers or your own draft and I'll give feedback on structure and clarity.";
 
-const TOOL_MESSAGES: Record<Exclude<StudentToolName, "search_kb" | "ask_knowledge_base" | "get_session" | "coach_draft_feedback" | PathlynksToolName | VidyseaToolName | "navigate_steps">, string> = {
+const TOOL_MESSAGES: Record<Exclude<StudentToolName, "search_kb" | "ask_knowledge_base" | "get_session" | "coach_draft_feedback" | "explore" | PathlynksToolName | VidyseaToolName | "navigate_steps">, string> = {
   kb_source_detail: "Here is where my last answer came from.",
   source_freshness: "Here are the dates of the sources behind my last answer, and whether any are old.",
   coverage: "Here is what I have sourced answers for so far, and what is not covered yet.",
@@ -674,6 +676,8 @@ export const STUDENT_TOOLS: readonly StudentTool[] = [
   // route-fix-1: for an anonymous visitor navigate_steps answers ONLY auth:"public" recipes (publicNavigate); student recipes keep the sign-in text.
   { name: "navigate_steps", executedBy: "graph", anonymous: true },
   { name: "coach_draft_feedback", executedBy: "graph", anonymous: false },
+  // T-070 (B24.10): the signed-in sounding board. The anonymous route never sets this tool.
+  { name: "explore", executedBy: "graph", anonymous: false },
 ];
 
 export const CAPABILITY_MANIFEST_SKILL = "vc-capabilities";
@@ -899,6 +903,8 @@ export interface StudentGraphDeps {
   rewriteTimeoutMs?: number;
   /** D-110: hard stop for the no-source expert answer call (default 20 s); a miss shows the fixed refusal text. */
   expertTimeoutMs?: number;
+  /** T-070 (B24.10 clause 6): hard stop for the `explore` call (default 8 s, cut to what is left of the turn); a miss is today's search answer. */
+  exploreTimeoutMs?: number;
   /** The anonymous text-free aggregate counter (B24.6); U7 wires the single counter writer. */
   countAnonymous?: (kind: AnonymousCounterKind) => Promise<void>;
   /**
@@ -1051,6 +1057,151 @@ const KbAnswerOutputSchema = z.object({
 const CoachOutputSchema = z.object({ reply: z.string().max(8000), questions: z.array(z.string().max(500)).max(6) });
 
 // ---------------------------------------------------------------------------
+// T-070 sounding board (B24.10): the explore draft and the code checks that decide whether the student ever sees it
+// ---------------------------------------------------------------------------
+
+export const EXPLORE_SKILL = "student-explore";
+/** B24.10 / plan: the explore call gets at most 8 s, cut to what is left of the turn (like general guidance). */
+const EXPLORE_TIMEOUT_MS = 8_000;
+const EXPLORE_MIN_CALL_MS = 250;
+/** The model returns PARTS; code builds the reply. `conclude` and `reasons` are slice 2, so a draft that carries a `conclude` move does not parse. */
+const ExploreOutputSchema = z.object({
+  move: z.enum(["ask_why", "widen"]),
+  question: z.string().min(1).max(300),
+  // The schema bound (10) is looser than the rule (3 to 5 or 0 to 5) on purpose: the COUNT is a code check (B24.10 clause 3), not a parse error.
+  options: z.array(z.object({ name: z.string().min(1).max(80), reason: z.string().max(300).optional(), reasonFactKey: z.string().max(128).optional() })).max(10),
+  askedFactKeys: z.array(z.string().max(128)).max(10),
+});
+type ExploreDraft = z.infer<typeof ExploreOutputSchema>;
+type ExploreMemory = { messages: { role: "user" | "assistant"; text: string }[]; facts: { key: string; value: string; source: string }[] } | undefined;
+
+const QUESTION_MARK_RE = /[?？؟]/g;
+const countQuestionMarks = (s: string): number => (s.match(QUESTION_MARK_RE) ?? []).length;
+
+/** Wording that steers the student to a pick or advises them, in English, Hinglish and Hindi. Fixed alternations only (no nested quantifier). */
+const EXPLORE_STEER_RE =
+  /\b(?:you\s+(?:should|must|ought|need\s+to|have\s+to)|you'?d\s+better|i\s+(?:recommend|suggest|advise|think|believe|feel|would)|i'?d\s+(?:go|choose|pick|say|suggest)|my\s+(?:advice|suggestion|pick|view)|we\s+recommend|recommend\w*|suggest(?:ed|s|ion)?|advis(?:e|ed)|best|right\s+(?:choice|option|answer)|go\s+for\s+it|(?:lena|karna|jaana|jana|chunna|padhna|lene|karne|jaane)\s+chahiye|sifarish|salah)\b|(?:लेना|करना|जाना|चुनना|पढ़ना)\s*चाहिए|सबसे\s*(?:अच्छा|बेहतर)|सिफ़ारिश|सलाह/i;
+/** An option NAME is a bare name: no descriptor, rank, figure, mark or comparison (B24.10 clause 7). */
+const EXPLORE_NAME_BAD_RE =
+  /[()[\]{}:;,|/\\#%$@*=<>"“”₹€£–—]|\s-\s|\p{N}|\b(?:better|top|ranked?|ranking|cheap(?:er|est)?|affordable|expensive|popular|leading|famous|ideal|perfect|good|great|easy|easier|hard|fees?|cost|salary|scope|demand|growing|growth|guaranteed?|worth|safe|safest|sasta|mehenga|mehnga|accha|achha|behtar)\b|बेहतर|अच्छा|सस्ता|\bI\b|\bmy\b/iu;
+/** A reason that names a real student fact must still state nothing else about the option. */
+const EXPLORE_REASON_BAD_RE =
+  /\p{N}|\b(?:than|higher|lower|more|less|better|worse|ranks?|ranked|cheap\w*|low|high|fees?|costs?|salary|salaries|scores?|deadlines?|visa|safe|easy|easier|popular|guaranteed?|demand|growing|growth)\b|[?？؟]/iu;
+const HINGLISH_MARKER_RE = /\b(?:aap\w*|kya|kyun\w*|kyu|kyon|kaise|kaun\w*|hain|hai|liye|wajah|pasand|chahte|chahiye|sabse|zyada|zaroori|khayal|hasil|aaya|mein|nahi|bhi|toh|lena|karna)\b/i;
+/** Does the question ask the student for their reason or motive (English, Hinglish, Hindi)? A fixed word list; see the report. */
+const EXPLORE_ASKS_WHY_RE =
+  /\bwhy\b|\bwhat\s+(?:draws|drew|attracts|appeals|excites|interests|motivates|drives|made|makes|led|got|is\s+behind|is\s+it\s+about|matters|would\s+you\s+(?:like|want|hope)|do\s+you\s+(?:want|hope|enjoy|like|love|value))\b|\bhow\s+did\s+you\s+(?:come|decide|choose|end|get)\b|\breasons?\b|\bkyun\w*|\bkyu\b|\bkyon\b|\bwajah\b|\bvajah\b|\bkaran\b|\bkaise\s+(?:aaya|socha|chuna|chun|decide)\b|\bkya\s+(?:pasand|hasil|chahte)\b|क्यों|वजह|कारण|क्या\s+पसंद|क्या\s+चाहते/i;
+
+/**
+ * B24.10 clause (1) and the question rules: ONE sentence ending in a "?", addressed to the student, with no steering or advice wording. Returns the reason
+ * it is not acceptable, or null. A second "?" is counted on the whole reply (`vetExploreDraft`), not here. Plain English also goes through the counsellor-card
+ * check `liveScriptReason`; Hinglish and Devanagari do not, because that check rejects ordinary Hinglish questions ("Aapko ... kya ... aaya?", "Aapke liye ...
+ * kya hai?" read as an instruction to the counsellor): the rules above judge them instead (T-070 report, plan risk R2).
+ */
+export function exploreQuestionReason(raw: string): string | null {
+  const q = raw.trim();
+  if (q.length < 8 || q.length > 220) return "length";
+  if (!/[?？]$/.test(q)) return "not_a_question";
+  const body = q.slice(0, -1);
+  if (/[.!।](?:\s|$)/.test(body) || /[\n\r\u2028\u2029;]/.test(body)) return "more_than_one_sentence";
+  if (EXPLORE_STEER_RE.test(q)) return "steers";
+  if (/https?:|www\.|@/i.test(q)) return "link";
+  if (!/[^\x00-\x7F]/.test(q) && !HINGLISH_MARKER_RE.test(q)) {
+    const script = liveScriptReason(q, "clarify");
+    if (script) return `script: ${script}`;
+  }
+  return null;
+}
+
+/** Is a reason for the choice already known? The turn or an earlier STUDENT message holds a reason word. No fact key in use is a reason, so facts never count. */
+function exploreReasonKnown(text: string, memory: ExploreMemory): boolean {
+  return REASON_WORDS_RE.test(text) || (memory?.messages ?? []).some((m) => m.role === "user" && REASON_WORDS_RE.test(m.text));
+}
+
+type FactTopic = "country" | "budget" | "interest" | "intake" | "level";
+/** One fact, many spellings (the stored aliases from `canonicalPreferenceKey` plus the obvious synonyms a model may pick). */
+const FACT_KEY_TOPICS: readonly [FactTopic, RegExp][] = [
+  ["country", /^(?:target_country|countr(?:y|ies)|preferred_countr(?:y|ies)|study_countr(?:y|ies)|destination(?:_countr(?:y|ies))?|preferred_destination|study_destination|study_abroad_destination)$/],
+  ["budget", /^(?:budget(?:_range|_text)?|study_budget|annual_budget|spend(?:ing)?|fees?|cost|finance|financing|funds?|funding)$/],
+  ["interest", /^(?:interests?|field_of_interest|career_interest|preferred_interest|subjects?|stream)$/],
+  ["intake", /^(?:target_intake|intake|start_(?:date|term)|start_year)$/],
+  ["level", /^(?:academic_level|level|grade|class|current_(?:grade|class|level))$/],
+];
+const factKeyForm = (key: string): string => (canonicalPreferenceKey(key) ?? key).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+const factTopicOf = (form: string): FactTopic | undefined => FACT_KEY_TOPICS.find(([, re]) => re.test(form))?.[0];
+/** A topic the QUESTION TEXT asks the student for (heuristic: a fixed phrase list). */
+const QUESTION_TOPICS: readonly [FactTopic, RegExp][] = [
+  ["country", /\b(?:which|what)\s+countr(?:y|ies)\b|\bcountr(?:y|ies)\s+(?:do|would|are|did)\b|\bwhere\s+(?:do|would)\s+you\s+want\s+to\s+(?:study|go)\b|\bkaunsa\s+(?:desh|country)\b|\bkis\s+desh\b|कौन\s*सा\s*देश/i],
+  ["budget", /\bbudget\b|बजट|\bhow\s+much\s+(?:can|do|would)\s+you\s+(?:spend|afford)\b/i],
+  ["intake", /\bintake\b|\bwhich\s+(?:year|month|term)\s+do\s+you\s+want\s+to\s+start\b/i],
+  ["level", /\bwhich\s+(?:grade|class)\b|\bwhat\s+(?:grade|class|level)\b/i],
+];
+/** Does a student message already answer a topic (heuristic)? */
+const MESSAGE_TOPICS: Partial<Record<FactTopic, RegExp>> = {
+  budget: /\b(?:budget|lakh|lac|crore)\b|[₹$€£]|\b(?:rs|inr|usd|eur|gbp)\b/i,
+  intake: /\b(?:intake|january|september|fall|spring|autumn)\b/i,
+  level: /\b(?:grade|class)\s*\d+|\b1[0-2]\s*th\b/i,
+};
+
+/** B24.10 clause (4): does the draft ask for a fact that is already in the student's facts, or whose answer is in the turn or an earlier student message? */
+function asksKnownFact(draft: ExploreDraft, text: string, memory: ExploreMemory): boolean {
+  const facts = memory?.facts ?? [];
+  const knownForms = new Set(facts.map((f) => factKeyForm(f.key)));
+  const knownTopics = new Set(facts.map((f) => factTopicOf(factKeyForm(f.key))).filter((t): t is FactTopic => t !== undefined));
+  const said = [text, ...(memory?.messages ?? []).filter((m) => m.role === "user").map((m) => m.text)];
+  const answered = (t: FactTopic): boolean => (t === "country" ? said.some((x) => countriesIn(x).length > 0) : said.some((x) => MESSAGE_TOPICS[t]?.test(x) === true));
+  const known = (t: FactTopic): boolean => knownTopics.has(t) || answered(t);
+  for (const key of draft.askedFactKeys) {
+    const form = factKeyForm(key);
+    if (form && knownForms.has(form)) return true;
+    const topic = factTopicOf(form);
+    if (topic && known(topic)) return true;
+  }
+  return QUESTION_TOPICS.some(([topic, re]) => re.test(draft.question) && known(topic));
+}
+
+type ExploreVerdict = { ok: true; options: { name: string; reason?: string }[] } | { ok: false; why: string };
+
+/**
+ * The code checks of B24.10 clauses (1) to (4) and (7) on a draft. Order: the question; the reason; option names, the count and each reason; the known-fact ask.
+ * The reply-wide question count (clause 1) runs on the built message in `exploreReply`. A name never carries a source; a reason survives only when it names a
+ * fact key that is in the student's facts AND states nothing else (an unsourced statement rejects the draft); a reason with no such key is dropped, the name stays.
+ */
+export function vetExploreDraft(draft: ExploreDraft, ctx: { text: string; memory: ExploreMemory; namesOption: boolean }): ExploreVerdict {
+  const questionProblem = exploreQuestionReason(draft.question);
+  if (questionProblem) return { ok: false, why: `question: ${questionProblem}` };
+  if (!exploreReasonKnown(ctx.text, ctx.memory) && !(draft.move === "ask_why" && EXPLORE_ASKS_WHY_RE.test(draft.question))) return { ok: false, why: "reason_not_asked" };
+  const factForms = new Set((ctx.memory?.facts ?? []).map((f) => factKeyForm(f.key)));
+  const seen = new Set<string>();
+  const options: { name: string; reason?: string }[] = [];
+  for (const o of draft.options) {
+    const name = o.name.trim().replace(/\s+/g, " ");
+    if (!name || name.length > 60 || name.split(" ").length > 6 || EXPLORE_NAME_BAD_RE.test(name) || EXPLORE_STEER_RE.test(name)) return { ok: false, why: "option_name" };
+    const lower = name.toLowerCase();
+    if (seen.has(lower)) continue; // padding with repeats cannot reach the count
+    seen.add(lower);
+    const reason = o.reason?.trim();
+    const citesFact = o.reasonFactKey !== undefined && factForms.has(factKeyForm(o.reasonFactKey));
+    if (reason && citesFact) {
+      if (reason.length > 200 || EXPLORE_REASON_BAD_RE.test(reason) || EXPLORE_STEER_RE.test(reason)) return { ok: false, why: "option_reason" };
+      options.push({ name, reason });
+    } else {
+      options.push({ name }); // no fact key behind the reason: the reason is dropped, the name stays
+    }
+  }
+  if (options.length > 5 || (ctx.namesOption && options.length < 3)) return { ok: false, why: "option_count" };
+  if (asksKnownFact(draft, ctx.text, ctx.memory)) return { ok: false, why: "asks_known_fact" };
+  return { ok: true, options };
+}
+
+/** The reply text, built by code: the fixed framing line and the options (only when there are any), then the one question. Returns undefined unless it holds exactly one "?". */
+export function exploreReply(question: string, options: { name: string; reason?: string }[], replyLang: string): string | undefined {
+  const list = options.map((o) => `- ${o.name}${o.reason ? ` (${o.reason})` : ""}`).join("\n");
+  const message = [...(options.length > 0 ? [exploreOptionsFrame(replyLang), list] : []), question.trim()].join("\n\n").replace(/\n\n(- )/, "\n$1");
+  return countQuestionMarks(message) === 1 ? message : undefined;
+}
+
+// ---------------------------------------------------------------------------
 // Graph
 // ---------------------------------------------------------------------------
 
@@ -1090,7 +1241,7 @@ export const StudentTurnState = Annotation.Root({
 });
 type State = typeof StudentTurnState.State;
 
-export const STUDENT_NODES = { gate: "gate", crisis: "crisis", route: "route", answer: "answer_from_kb", coach: "coach", tool: "feature_tool", finish: "finish" } as const;
+export const STUDENT_NODES = { gate: "gate", crisis: "crisis", route: "route", answer: "answer_from_kb", coach: "coach", explore: "explore", tool: "feature_tool", finish: "finish" } as const;
 
 const emptyResponse = (input: StudentTurnInput, state: TurnResponse["state"], message: string): TurnResponse => ({
   ...(input.mode === "authenticated" ? { turnId: input.turnId } : {}),
@@ -1127,6 +1278,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   const manifestPrompt = loadSkill(deps.skillsDir, CAPABILITY_MANIFEST_SKILL);
   assertManifestMatches(manifestPrompt);
   const kbAnswerPrompt = loadSkill(deps.skillsDir, KB_ANSWER_SKILL);
+  const exploreSkillPrompt = loadSkill(deps.skillsDir, EXPLORE_SKILL);
 
   const onWriteError =
     deps.onWriteError ?? ((write: StudentWriteKind, error: unknown) => console.warn(`[student-graph] ${write} write failed (${error instanceof Error ? error.name : typeof error})`));
@@ -1352,6 +1504,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) }))
     .addNode(STUDENT_NODES.coach, async (s: State) => ({ result: await coach(s.input, Boolean(s.priorFlag)) }))
+    .addNode(STUDENT_NODES.explore, async (s: State) => ({ result: await explore(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) }))
     .addNode(STUDENT_NODES.tool, async (s: State) => {
       if (isPathlynksTool(s.tool) || s.tool?.startsWith("vidysea_")) {
         // Senior review: with no Vidysea port the Vidysea-only tools must not answer "can't see your Vidysea data". The generic progress asks go to Career Quest when
@@ -1390,11 +1543,21 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     .addConditionalEdges(STUDENT_NODES.crisis, (s: State) => (s.result ? STUDENT_NODES.finish : STUDENT_NODES.route), [STUDENT_NODES.route, STUDENT_NODES.finish])
     .addConditionalEdges(
       STUDENT_NODES.route,
-      (s: State) => (s.result ? STUDENT_NODES.finish : s.tool === "search_kb" ? STUDENT_NODES.answer : s.tool === "coach_draft_feedback" ? STUDENT_NODES.coach : STUDENT_NODES.tool),
-      [STUDENT_NODES.answer, STUDENT_NODES.coach, STUDENT_NODES.tool, STUDENT_NODES.finish],
+      (s: State) =>
+        s.result
+          ? STUDENT_NODES.finish
+          : s.tool === "search_kb"
+            ? STUDENT_NODES.answer
+            : s.tool === "coach_draft_feedback"
+              ? STUDENT_NODES.coach
+              : s.tool === "explore"
+                ? STUDENT_NODES.explore
+                : STUDENT_NODES.tool,
+      [STUDENT_NODES.answer, STUDENT_NODES.coach, STUDENT_NODES.explore, STUDENT_NODES.tool, STUDENT_NODES.finish],
     )
     .addEdge(STUDENT_NODES.answer, STUDENT_NODES.finish)
     .addEdge(STUDENT_NODES.coach, STUDENT_NODES.finish)
+    .addEdge(STUDENT_NODES.explore, STUDENT_NODES.finish)
     .addEdge(STUDENT_NODES.tool, STUDENT_NODES.finish)
     .addEdge(STUDENT_NODES.finish, END);
 
@@ -2036,6 +2199,72 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     message = noQuoteGuard(message, deps.speakers).text;
     if (input.mode === "authenticated" && priorFlag && violatesCrisisRules(message)) message = COACH_FALLBACK;
     return { response: emptyResponse(input, "ok", message), selectedTool: "coach_draft_feedback", claimSourceKinds: [] };
+  }
+
+  /**
+   * T-070 sounding board (B24.10), signed-in students only. The model returns parts; code vets them and builds the reply. A model error, a timeout (8 s,
+   * cut to what is left of the turn) or a rejected draft returns today's search answer, so the student never sees an unchecked draft (clause 6). The reply
+   * has no claims and no sources and the call sends no knowledge-base evidence. "Just tell me" never gets here (`exploreRule` is undefined for it, clause 5),
+   * an anonymous input never gets here (the route node sets no `explore` tool for it, and this refuses it again), and a crisis turn was answered before routing.
+   */
+  async function explore(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
+    const fallback = () => answerFromKb(input, priorFlag, lang, screen);
+    if (input.mode !== "authenticated") return fallback();
+    const rule = exploreRule(input.text);
+    if (!rule) return fallback();
+    const remainingFn = turnProbeScope.getStore()?.remainingMs;
+    let left = Number.POSITIVE_INFINITY;
+    try {
+      const v = remainingFn?.();
+      if (typeof v === "number" && Number.isFinite(v)) left = v;
+    } catch {
+      // an unreadable budget is "unbounded", like the guidance fallbacks
+    }
+    const budgetMs = Math.min(deps.exploreTimeoutMs ?? EXPLORE_TIMEOUT_MS, left - TURN_BUDGET_MARGIN_MS);
+    if (!(budgetMs >= EXPLORE_MIN_CALL_MS)) return fallback();
+
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let draft: ExploreDraft | undefined;
+    try {
+      const raw = await Promise.race([
+        deps.provider.generate({
+          skillName: EXPLORE_SKILL,
+          skillPrompt: exploreSkillPrompt + "\n" + MEMORY_DATA_RULE,
+          outputSchema: ExploreOutputSchema as z.ZodType<ExploreDraft>,
+          // Nothing the kb-answer call does not already send, plus one code-made control block. No evidence: this slice reads no knowledge base.
+          input: {
+            ...memoryData(input),
+            question: input.text,
+            priorFlag,
+            replyLang: lang.reply,
+            ...(input.quest ? { quest: input.quest } : {}),
+            explore: { reasonKnown: exploreReasonKnown(input.text, input.memory), namesOption: rule.namesOption },
+          },
+          signal: controller.signal,
+        }),
+        new Promise<undefined>((resolve) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            resolve(undefined);
+          }, budgetMs);
+        }),
+      ]);
+      const parsed = ExploreOutputSchema.safeParse(raw);
+      if (parsed.success) draft = parsed.data;
+    } catch {
+      draft = undefined;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    if (!draft) return fallback();
+
+    const verdict = vetExploreDraft(draft, { text: input.text, memory: input.memory, namesOption: rule.namesOption });
+    if (!verdict.ok) return fallback();
+    const message = exploreReply(draft.question, verdict.options, lang.reply);
+    if (message === undefined || promisesOutcome(message) || noQuoteGuard(message, deps.speakers).text !== message) return fallback();
+    if (priorFlag && violatesCrisisRules(message)) return fallback();
+    return { response: emptyResponse(input, "ok", message), selectedTool: "explore", claimSourceKinds: [] };
   }
 
   return builder;

@@ -30,6 +30,7 @@ test("A21(c): building the graph against a drifted manifest fails loudly (a miss
     const dir = mkdtempSync(join(tmpdir(), "vc-manifest-"));
     cpSync(join(SKILLS_DIR, "vc-capabilities"), join(dir, "vc-capabilities"), { recursive: true });
     cpSync(join(SKILLS_DIR, "kb-answer"), join(dir, "kb-answer"), { recursive: true });
+    cpSync(join(SKILLS_DIR, "student-explore"), join(dir, "student-explore"), { recursive: true });
     writeFileSync(join(dir, "vc-capabilities", "SKILL.md"), mutate(original));
     return dir;
   };

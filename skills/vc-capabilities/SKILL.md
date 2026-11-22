@@ -39,6 +39,7 @@ drifts from the tools registered in the student graph (`STUDENT_TOOLS` in
 | `data_erasure` | erases the student's data (confirm required) | "delete my data" |
 | `channel_switch` | switches between text and voice on the same thread | "switch to voice", "type instead" |
 | `coach_draft_feedback` | coaching on the student's own SOP/essay; never writes one | any request to write or review an SOP/essay |
+| `explore` | sounding board for a signed-in student: one plain question and 3 to 5 nearby options to look at, built by code from checked parts (skill `student-explore`); never the answer, no claims, no sources | "I'm going with nursing", "which course should I take?", "should I take a gap year?" (authenticated only; "just tell me" goes straight to the answer) |
 | `vidysea_profile` | reads the verified student own Vidysea academic profile | authenticated only; configured Vidysea tenant |
 | `vidysea_shortlisted_programmes` | reads saved programme and university names on Vidysea | authenticated only; no career equivalence |
 | `vidysea_profile_assessment` | reads stored AI profile classification | authenticated only; no psychometric completion claim |
@@ -88,6 +89,7 @@ Checked against `STUDENT_TOOLS` by `packages/engine/tests/pathlynks-tools.test.t
 | data_erasure | api | no |
 | channel_switch | api | no |
 | coach_draft_feedback | graph | no |
+| explore | graph | no |
 | vidysea_profile | graph | no |
 | vidysea_shortlisted_programmes | graph | no |
 | vidysea_profile_assessment | graph | no |

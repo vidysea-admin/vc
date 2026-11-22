@@ -1025,6 +1025,21 @@ export function fixedText(lang: string, key: FixedTextKey): string {
   return table?.[key] ?? FIXED_TEXTS.en[key];
 }
 
+/**
+ * T-070 (B24.10): the one fixed line that introduces the options of an exploring reply. It presents them as things to look at, never as the answer,
+ * a recommendation or a fact, and it holds no question mark (the reply's one question is the model's, checked in code). English is the original;
+ * the Hindi and Hinglish lines are NOT human-vetted yet (like every other non-English fixed text here): a person must vet them before a release.
+ */
+export const EXPLORE_OPTIONS_FRAME: Record<ReplyLang, string> = {
+  en: "Here are a few nearby options you could look at. They are things to think about, not a recommendation.",
+  hi: "ये कुछ पास के विकल्प हैं जिन्हें आप देख सकते हैं। ये सोचने के लिए हैं, कोई सिफ़ारिश नहीं।",
+  "hi-Latn": "Yeh kuch paas ke options hain jinhe aap dekh sakte hain. Yeh sochne ke liye hain, koi sifarish nahi.",
+};
+
+export function exploreOptionsFrame(lang: string): string {
+  return replyLangIs(lang, "hi") ? EXPLORE_OPTIONS_FRAME.hi : replyLangIs(lang, "hi-Latn") ? EXPLORE_OPTIONS_FRAME["hi-Latn"] : EXPLORE_OPTIONS_FRAME.en;
+}
+
 export interface CrisisEntry {
   student: string;
   anonymous: string;

@@ -119,7 +119,7 @@ export function fakeKb(opts: {
 }
 
 /** A Mock provider with canned outputs for the two student skills. */
-export function studentProvider(responses: { kbAnswer?: unknown; coach?: unknown } = {}): MockProvider {
+export function studentProvider(responses: { kbAnswer?: unknown; coach?: unknown; explore?: unknown } = {}): MockProvider {
   return new MockProvider({
     responses: {
       "kb-answer": responses.kbAnswer ?? {
@@ -129,6 +129,13 @@ export function studentProvider(responses: { kbAnswer?: unknown; coach?: unknown
       "vc-capabilities": responses.coach ?? {
         reply: "Let's build this together from your own experience.",
         questions: ["What moment made you choose this field?", "Which project are you proudest of, and why?"],
+      },
+      // T-070 (B24.10): the parts of an exploring reply; code builds the reply text and checks them.
+      "student-explore": responses.explore ?? {
+        move: "ask_why",
+        question: "What draws you to this choice?",
+        options: [{ name: "Public health" }, { name: "Physiotherapy" }, { name: "Medical laboratory science" }],
+        askedFactKeys: [],
       },
     },
   });
