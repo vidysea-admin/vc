@@ -2,7 +2,7 @@
 
 Opened: 2026-11-22T10:38:53+05:30
 Blocks: T-070 `sounding-board` only (spec, plan and code). Nothing else waits on this gate.
-Status: open. This is not a plan approval. The plan approval is written only after these answers, and after a spec
+Status: answered 2026-11-22, defaults (see the `Answered:` line at the end). This is not a plan approval. The plan approval is written only after these answers, and after a spec
 and plan that Umesh has seen.
 
 Draft intent: `docs/features/sounding-board/intent.md`. The recommended defaults below are the maker's proposals,
@@ -117,3 +117,20 @@ search, and on the local run of 22 Nov that search led to a sourced answer for 0
 A draft spec and a draft plan already exist, written on the defaults above:
 `docs/features/sounding-board/spec.md` and `docs/features/sounding-board/plan.md`. An answer that differs changes
 the rows they mark. Next comes the plan approval for Umesh to read. No product code before that approval.
+
+## Answer
+Answered: 2026-11-22T11:54:41+05:30 (time recorded) — defaults — chat.
+
+Umesh's words, in full: "जो चाहिए प्रॉपरली एक्सप्लेन करो, मेरी तरफ से सारा एक्सेस है, अलाउ है तुझे, सब बिल्ड कर, रन कर, अलाउ है, रन कर दे, Joe validated हो चुका है, उस सबको कमिट करके पुश कर दें।"
+
+Context: this came right after the maker asked him three things in chat, the first being "`gate sounding-board-plan: defaults` bol de". He had been shown the recommended defaults in chat and in this file.
+
+Maker's reading (mine, not his words): every recommended default is accepted.
+- Q1 `external-ui`.
+- Q2 the first three user types (`undecided-school`, `one-choice-abroad`, `hinglish-first`); `anonymous-visitor` and `parent` stay parked.
+- Q3 a, signed-in only.
+- Q4 no, Execute is not part of this unit.
+- Q5 b, one new student skill file; the counsellor skill is not touched.
+- Q6, Q7, Q8, Q9 as recommended.
+
+He did not name the questions one by one. Any of them can be changed by him in one line, and a change comes back through this gate before the code that depends on it is merged.

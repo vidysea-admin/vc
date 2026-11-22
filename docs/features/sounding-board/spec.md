@@ -1,5 +1,9 @@
 # Spec — sounding-board (DRAFT for Umesh, 2026-11-22)
 
+Gate `sounding-board-plan` was answered on 2026-11-22 with the recommended defaults (see the `Answered:` line in
+`qa/gates/sounding-board-plan.md`, which also says how that answer was read). The defaults listed below are now the
+answers this spec is built on.
+
 **Intent:** `docs/features/sounding-board/intent.md` (draft, not approved) · **Status:** draft
 
 This draft is written on the recommended defaults of `qa/gates/sounding-board-plan.md` (Q1 to Q9). An answer that
