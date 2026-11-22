@@ -1,10 +1,10 @@
-# Spec — widget-extras (DRAFT, 2026-11-22)
+# Spec — widget-extras (2026-11-22, revised after the plan verdict)
 
-**Intent:** `docs/features/widget-extras/intent.md` (draft) · **Plan:** `plan.md` (draft) · **Status:** draft for the plan gate. No product code exists for this feature. Task: T-073.
+**Intent:** `docs/features/widget-extras/intent.md` (draft) · **Plan:** `plan.md` · **Status:** revised for the plan gate; criterion is contract [W5]-[W14]. No product code exists for this feature. Task: T-073.
 
 Status, as of 2026-11-22.
 - Code read at `9256b85a` (this worktree's head, the head of `integrate/vc-22nov`). Line numbers below are for that commit.
-- The contract has no clause for the new options yet. The proposed clauses are in `qa/feedback-inbox.md` (heading "2026-11-22 widget-extras (T-073): proposed criterion"), numbered [W5] to [W10]. Until the checker folds them in, the proof here is the tests named below.
+- The acceptance criterion is the folded contract, `qa/contracts/partner-chatbot.md` clauses [W5] to [W14] (folded 2026-11-22; read the contract, not the inbox proposal). The WX ids here are the proof names the clauses cite. Where this spec and the contract differ, the contract wins. This file was revised after the plan verdict `qa/verdicts/widget-extras-plan.md`.
 - Numbers and colours marked `[ASSUMPTION: maker]` are the maker's choice. The owner has not decided them.
 - Every behaviour has a test named in this file. "Real browser" tests run through the `playwright` package that resolves from `apps/widget`; with no browser they SKIP with the reason and prove nothing.
 
@@ -115,7 +115,7 @@ Status, as of 2026-11-22.
 - The brand accents (sky, gradient, gold) and the partner colour are the same in both themes.
 - Proof:
   - `floater.test.js`, "T-073 theme dark: every text pair is 4.5:1 or better and every input border 3:1 or better (computed)": computes the pairs above from `THEME.dark`. Hostile variant: a doctored copy with `--muted` set to `#777` must fail the check (the check is proven to be able to fail).
-  - Real browser, "T-073 dark and auto (real browser): computed colours follow the dark table; every visible text is 4.5:1; auto flips live". It walks every element in the shadow root that holds text, takes its computed colour and the first non-transparent background up the tree, and asserts 4.5:1. Disabled controls are exempt (WCAG 1.4.3). It runs with a signed-in fixture that shows a claim list, a "Not verified" tag, a note, an error, a crisis block, the open sheets and a source chip.
+  - Real browser, "T-073 dark and auto (real browser): computed colours follow the dark table; every visible text is 4.5:1; auto flips live". It walks every element in the shadow root that holds text, takes its computed colour and the first non-transparent background up the tree, and asserts 4.5:1. Disabled controls are exempt (WCAG 1.4.3) and the exempt elements are listed in the evidence. It also checks the text-box placeholder (`getComputedStyle(el,"::placeholder")`; unreachable means NOT PROVED, not passed) and control borders at 3:1. It runs with a signed-in fixture that shows a claim list, a "Not verified" tag, a note, an error, a crisis block, the open sheets, a source chip and a used-fact chip, and is run with a light (`#ffee00`), a dark and the default partner colour ([W7]).
 - Hostile variants: a text on a gradient (none exist: the mark is the only gradient and holds an icon, not text); a text that inherits a light colour from the root because a rule was missed (the walk catches it).
 
 **WX-6: auto.**
@@ -142,20 +142,21 @@ Status, as of 2026-11-22.
 - `mount()` calls `open()` at its end: the panel is shown at once. The bubble is hidden (`hidden`, plus a `.bubble[hidden]{display:none}` rule). The Close button is hidden (plus `.close[hidden]{display:none}`).
 - The resize grips are not drawn and no drag or resize gesture is attached; the header cursor is the default. A window resize changes nothing the widget does (the browser re-lays the fixed panel out).
 - `open()` does not move focus to the text box (no keyboard on a phone at load).
-- Esc does not close the panel and the Esc event is not stopped. `handle.close()` does nothing in this layout.
+- Esc does not close the panel and the Esc event is not stopped. `handle.close()` does nothing in this layout. `handle.destroy()` still removes the widget (host element and listeners), as in the float layout ([W8]).
 - Proof, `floater.test.js`:
   - "T-073 layout page: the panel is open at mount, the bubble and Close are hidden, focus is not taken";
   - "T-073 layout page: header and corner drags and a window resize leave the panel where it is" (the panel's inline `left`, `top`, `width`, `height` stay unset after a header drag, both grip drags and `win.resizeTo`);
-  - "T-073 layout page: Esc and close() leave it open; float layout still closes on both" (the float panel is checked in the same test, so the page branch cannot be copied onto the float one).
+  - "T-073 layout page: Esc and close() leave it open; float layout still closes on both" (the float panel is checked in the same test, so the page branch cannot be copied onto the float one);
+  - "T-073 layout page: destroy() still removes the widget" (page and float in the same test).
 - Hostile variants: `pointerdown` on the header followed by `pointermove` of 500 px; `Escape` keydown with the panel focused; `close()` called twice; the layout set to `page` with voice on (the Chat | Voice toggle still works and stays in the header).
 
 **WX-10: page layout, the footer and the composer.**
 - The panel is `position:fixed` with `top:0;left:0;right:0;bottom:0`, `width:auto`, `height:auto`, `max-width:none`, no border radius, no border and no shadow, and the phone rule's left, right and bottom no longer apply (the page rules are more specific than the `max-width:480px` rule). `.foot` and `form` keep `flex:none`, so the log gives way first, as in the float layout. A message bubble is at most `min(88%, 46rem)` wide in this layout.
-- The helpline footer (both lines, `14416` and `112`) and the composer are inside the panel and not covered, at 360 x 640, 360 x 320, 400 x 340, 1280 x 800 and 1920 x 1080, with the Past chats sheet and the What I remember sheet (12 facts) open, in light and dark.
+- The helpline footer (both lines, `14416` and `112`) and the composer are inside the panel and not covered, for all 12 combinations of theme (light, dark, auto) x layout (float, page) x sign-in (anonymous; signed in with the memory sheet and 12 facts open) at each of 360 x 640, 360 x 320, 1280 x 800 and 1920 x 1080 (48 runs, one parametrised loop), and at the hostile sizes 360 x 300, 360 x 340 and 400 x 340, also with the Past chats sheet open as well as the memory sheet ([W9]).
 - Proof:
   - `floater.test.js`, "T-073 layout page: the CSS fills the viewport and keeps the footer rules" (source pins: the page rule block; and the old pins still match: `.memory{flex:0 1 auto;...overflow-y:auto`, `.foot{flex:none;`, `form{flex:none;`, the short-viewport block with `.foot{padding:3px 28px 4px;line-height:1.3}`, with no `display:none` on `.foot`);
   - real browser, "T-073 page layout (real browser): the panel is the viewport; the helpline and composer are inside and uncovered at 360x640, 360x320, 1280x800, 1920x1080". It measures the panel rectangle against the viewport (within 1 px), the helpline's text lines against the panel's padding box, the element under each corner and the middle of each helpline line, and the composer.
-  - real browser, "T-073 combined (real browser): page layout, dark, signed in, memory sheet open: helpline inside at 360x640 and 1280x800".
+  - real browser, "T-073 combined (real browser)": the 12-combination x 4-size matrix above, with the page rectangle also checked at 360x300 and 400x340. A skipped run is NOT PROVED.
 - Hostile variants: 360 x 300 (the lowest height the float layout is proved at); a page that is itself scrolled and has long content behind (the panel still covers it); a 60-character title; the keyboard up (a 360 x 340 viewport).
 - Not measured: a real phone with a browser bar that hides and shows, and the on-screen keyboard. A desktop browser with a small viewport is the stand-in, and the plan says so.
 
@@ -204,10 +205,12 @@ Status, as of 2026-11-22.
 
 **WX-18: placement and size.**
 - The picture is inside `.facts`, which is inside `.memory`; `.memory` keeps `max-height:58%` and `overflow-y:auto`, so the sheet scrolls and the footer and the composer are never pushed out. The picture adds no row to the fixed parts.
-- CSS: `.map{display:block;width:100%;max-width:360px;height:auto;margin:4px auto 8px}`; the fixed 11 px text scales with the width. At the narrowest panel (300 px, content about 276 px) the rendered text is at least 10 px high (11 x 276 / 320 = 9.5; so the node text is 12 units, 10.3 px). On a viewport 420 px high or less (the short-viewport block, `:426`) `.map` and `.mapnote` are `display:none`: the list holds the same facts and the sheet needs the room.
+- CSS: `.map{display:block;width:100%;max-width:360px;height:auto;margin:4px auto 8px}`; the fixed 11 px text scales with the width. At the narrowest panel (300 px, content about 276 px) the rendered text is at least 10 px high (11 x 276 / 320 = 9.5; so the node text is 12 units, 10.3 px). On a viewport 420 px high or less (the short-viewport block, `:426`) `.map` and `.mapnote` are `display:none`: the list holds the same facts and the sheet needs the room; at 421 px they are displayed.
 - No horizontal scroll: the sheet's `scrollWidth` does not exceed its `clientWidth`.
-- Proof: real browser, "T-073 picture (real browser): fits, text legible and inside its nodes, sheet never overflows sideways, footer and composer stay inside". Facts: 1, 3, 8, 12 and a hostile set; sizes 300 x 400 (panel at its floor, by a resize), 360 x 640, 360 x 340, 768 x 1024, 1280 x 800; light and dark. It asserts: the helpline is inside the panel and uncovered; the composer is inside; the sheet has no sideways overflow; the picture's rendered text is at least 10 px; at 360 x 340 the picture is not displayed; the conversation height with the sheet open is recorded (the number goes into the evidence and the README's known limits, not into a pass line).
-- Hostile variants: 12 facts at 360 x 640 (the README's known limit: the conversation shrinks; the footer must still hold); a 60-character title; both sheets toggled quickly.
+- Proof: real browser, "T-073 picture (real browser): fits, text legible and inside its nodes, sheet never overflows sideways, footer and composer stay inside". Facts: 1, 3, 8, 12 and a hostile set; sizes 360 x 640, 768 x 1024, 1280 x 800; light and dark. It asserts: the helpline is inside the panel and uncovered; the composer is inside; the sheet has no sideways overflow; the conversation height with the 12-fact sheet open at 360 x 640 is recorded (the number goes into the evidence and the README's known limits, not into a pass line).
+  - The 10 px text check is a separate run on a tall viewport (360 x 640) with the panel resized down to its 300 px width floor. It is not run at 300 x 400, where the picture is hidden.
+  - Hide rule: boundary runs at 420 px high (picture and note not displayed) and 421 px (displayed); and 360 x 340 and 300 x 400 (not displayed; the list still holds the facts).
+- Hostile variants: a viewport of exactly 420 and 421 px high; 12 facts at 360 x 640 (the README's known limit: the conversation shrinks; the footer must still hold); a 60-character title; both sheets toggled quickly.
 
 **WX-19: status, and the picture follows the list.**
 - A `proposed` item's node has the extra class `pr` (a dashed outline); a `confirmed` item's does not. The outline is the only difference (not colour alone).
