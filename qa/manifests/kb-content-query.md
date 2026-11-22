@@ -6,7 +6,8 @@
 **Executor:** main session (maker), built inline. Sub-agent dispatch is refused in this session while Auto mode is on, so there was no separate builder.
 **Executor rationale:** one unit, two product files in one package (`mcp/university-kb/src/source-kind.ts`, `mcp/university-kb/src/kb-client.ts`), one owner. Worktree `d:\vc\.worktrees\kb-content-query`, branch `wave/kb-content-query`, base da97efbb (codex/vc-completion).
 **Fix cycle:** 0
-**Status:** ready-for-check
+**Status:** checked-PASS
+**Close-out:** 2026-11-22. Checker verdict `qa/verdicts/kb-content-query.md` (`Cycle checked: 0`, PASS, commit e13e9533): B1, B2, B3 MET, B24.2 and B24.6 hold. The plan's outcome line stays NOT MET / open (not re-measured by the checker). Senior review: Warning, no "fix before merge" finding (`qa/evidence/kb-content-query/senior-review.md`). The verdict's 5 PROPOSED-ISSUE lines and the review's findings are not yet in the ledger or in Candidates. Not merged, not pushed.
 
 Policy-Version: proportional-verification/2026-10-19.17
 
