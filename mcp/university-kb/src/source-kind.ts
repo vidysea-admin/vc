@@ -187,6 +187,39 @@ export interface StudentKbPortClient {
 export const STUDENT_SEARCH_K = 5;
 
 /**
+ * T-069: closed list of English filler words left out of the lexical `/search` query. The KnowledgeBase scores a hit by
+ * the share of QUERY words it contains, so filler words lower every score, and (measured 2026-11-22) a full question did
+ * not come back inside the wait. Only these words are ever removed; anything else, in any script, is kept.
+ */
+const SEARCH_FILLER_WORDS: ReadonlySet<string> = new Set(
+  (
+    "a an the is are was were be been am do does did can could should would will shall may might must " +
+    "i me my we our you your he she it its they them their this that these those what which who whom whose when where why how " +
+    "of in on at to for from by with about into over after before and or but if then than so as " +
+    "not no yes any some best good there here have has had get got " +
+    "don't doesn't didn't can't isn't aren't i'm i've i'd i'll"
+  ).split(" "),
+);
+
+/**
+ * T-069: the content words of a question for the lexical `/search`: lower-cased, in order, outer punctuation and a
+ * trailing 's removed, filler words dropped. A text with no content word left is returned unchanged (never emptied).
+ */
+export function contentWordsQuery(text: string): string {
+  const words = text
+    .split(/\s+/)
+    .map((w) =>
+      w
+        .toLowerCase()
+        .replace(/’/g, "'")
+        .replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "")
+        .replace(/'s$/u, ""),
+    )
+    .filter((w) => w !== "" && !SEARCH_FILLER_WORDS.has(w));
+  return words.length > 0 ? words.join(" ") : text;
+}
+
+/**
  * Builds the in-process `StudentKbPort` from a KB client. `searchKb` is always there; `askKnowledgeBase` only when the
  * client can ask (the anonymous client cannot, so an anonymous port is structurally search-only) and `getSession` only
  * when it can read a session. `/ask` goes through `applyServeRule`; a served answer is marked
@@ -214,7 +247,8 @@ export function createStudentKbPort(deps: {
         const routed = await client.route(query, STUDENT_SEARCH_K);
         if (routed.status === "ok" && routed.hits.length > 0) result = routed;
       }
-      result ??= await client.search(query, STUDENT_SEARCH_K);
+      // T-069: the lexical /search gets the content words only; /route above keeps the full question.
+      result ??= await client.search(contentWordsQuery(query), STUDENT_SEARCH_K);
       if (result.status !== "ok") return { status: "unavailable", unavailableReason: result.reason, detail: result.detail };
       return { status: "ok", hits: await mapSearchHits(result.hits, kindOf), dropped: result.dropped };
     },

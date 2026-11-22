@@ -10,7 +10,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { isServedAsk } from "@vc/engine";
 import { createStudentKbPort, createUniversityKbServer } from "../src/index.js";
 import { createAnonymousKbClient, createKnowledgeBaseClient, resetKbBreakers } from "../src/kb-client.js";
-import { SourceKindConfigSchema } from "../src/source-kind.js";
+import { SourceKindConfigSchema, contentWordsQuery } from "../src/source-kind.js";
 import { createFakeDb } from "./fakes.js";
 import { startFakeKb, type FakeKbRequest, type FakeKbResponse } from "./fakeKb.js";
 import { readFixture } from "./kb-fixture.js";
@@ -282,6 +282,75 @@ test("route ON + breaker open: no network at all; the port reports unavailable/c
     assert.equal(second.status, "unavailable");
     if (second.status === "unavailable") assert.equal(second.unavailableReason, "circuit_open");
     assert.equal(paths().length, served, "no request while open");
+  } finally {
+    await server.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// T-069 (kb-content-query): the lexical /search gets the question's content words only. The KnowledgeBase scores a hit
+// by the share of QUERY words it contains; a full question did not come back inside the wait (measured 2026-11-22).
+// ---------------------------------------------------------------------------
+
+function searchRecorder(routeStatus = 404) {
+  const seen: { path: string; q: string | null }[] = [];
+  const handler = (req: FakeKbRequest): FakeKbResponse => {
+    const url = new URL(req.url ?? "/", "http://kb.local");
+    if (url.pathname === "/search" || url.pathname === "/route") seen.push({ path: url.pathname, q: url.searchParams.get("q") });
+    if (req.method === "GET" && url.pathname === "/search") return { status: 200, body: JSON.stringify(readFixture("search.json")) };
+    if (req.method === "GET" && url.pathname === "/sources") return { status: 200, body: JSON.stringify(readFixture("sources.json")) };
+    if (req.method === "GET" && url.pathname === "/route") return { status: routeStatus, body: "{}" };
+    return { status: 404, body: "{}" };
+  };
+  return { seen, handler };
+}
+
+test("T-069: contentWordsQuery keeps the content words of a question, in order, lower-cased", () => {
+  const cases: [string, string][] = [
+    ["What are the fees for MBBS in India?", "fees mbbs india"],
+    ["Which countries are best for studying computer science?", "countries studying computer science"],
+    ["How do I apply for a scholarship in the UK?", "apply scholarship uk"],
+    ["What is the eligibility for engineering admission in Germany?", "eligibility engineering admission germany"],
+    ["What are the visa requirements for studying in Canada?", "visa requirements studying canada"],
+    ["What can I do after a BSc in biology?", "bsc biology"],
+    ["What's the fee at India's top colleges?", "fee india top colleges"],
+    ["I don’t know which course is good, engineering or medicine", "know course engineering medicine"],
+    ["scholarships germany", "scholarships germany"],
+  ];
+  for (const [question, expected] of cases) assert.equal(contentWordsQuery(question), expected, question);
+});
+
+test("T-069: a question with no content word, or text in another script, is not emptied", () => {
+  assert.equal(contentWordsQuery("What is the?"), "What is the?");
+  assert.equal(contentWordsQuery("   "), "   ");
+  assert.equal(contentWordsQuery("भारत में एमबीबीएस की फीस क्या है?"), "भारत में एमबीबीएस की फीस क्या है");
+});
+
+test("T-069: port.searchKb sends only the content words to /search", async () => {
+  const { handler, seen } = searchRecorder();
+  const server = await startFakeKb(handler);
+  try {
+    const port = createStudentKbPort({ client: createKnowledgeBaseClient({ baseUrl: server.url, apiKey: "k" }), sourceKinds: SOURCE_KINDS, routeEnabled: false });
+    const r = await port.searchKb("What are the fees for MBBS in India?");
+    assert.equal(r.status, "ok");
+    assert.deepEqual(seen, [{ path: "/search", q: "fees mbbs india" }]);
+  } finally {
+    await server.close();
+  }
+});
+
+test("T-069: route ON: /route still gets the full question; the /search fallback gets the content words", async () => {
+  resetKbBreakers();
+  const { handler, seen } = searchRecorder(404);
+  const server = await startFakeKb(handler);
+  try {
+    const port = createStudentKbPort({ client: createKnowledgeBaseClient({ baseUrl: server.url, apiKey: "k" }), routeEnabled: true });
+    const r = await port.searchKb("What are the fees for MBBS in India?");
+    assert.equal(r.status, "ok");
+    assert.deepEqual(seen, [
+      { path: "/route", q: "What are the fees for MBBS in India?" },
+      { path: "/search", q: "fees mbbs india" },
+    ]);
   } finally {
     await server.close();
   }

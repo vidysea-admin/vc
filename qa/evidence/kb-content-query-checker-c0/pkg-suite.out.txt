@@ -1,0 +1,177 @@
+✔ tool registered and callable through MCP: both tools appear in tools/list (39.3139ms)
+✔ ask_knowledge_base is NOT registered when no kb client is configured (7.8778ms)
+✔ ask_knowledge_base is registered and returns the answer with citations carried through verbatim when the kb client succeeds (22.5286ms)
+✔ ask_knowledge_base surfaces a KB outage as the fixed no-answer text typed unavailable (A18), never a fabricated answer (3.8048ms)
+✔ ask_knowledge_base treats an uncited KB answer as unavailable too (B2: never served uncited) (2.9315ms)
+✔ hostile: ask_knowledge_base rejects an empty query via Zod before ever calling the kb client (2.8488ms)
+✔ uncited course excluded: search_courses drops a stored record missing sourceUrl/fetchedAt and counts it in `dropped` (3.2037ms)
+✔ search_courses filters by country and level and is case-insensitive (1.5765ms)
+✔ get_course returns the record for a known courseId (1.581ms)
+✔ unknown courseId: get_course returns a not-found tool error, never a fabricated record (1.839ms)
+✔ get_course on a stored-but-uncited record (missing sourceUrl) is also a tool error, not a partial record (1.3318ms)
+✔ hostile: empty query is rejected by Zod (min length 1) (1.615ms)
+✔ hostile: a NoSQL-operator object as courseId ({"$ne": null}) is rejected by Zod, not passed to the DB (1.1833ms)
+✔ hostile: level not in the enum is rejected by Zod (1.5257ms)
+✔ ok: a valid response with internal citations is carried through verbatim, answer + citations + verdict/reason/scored all present (74.4894ms)
+✔ ok: web-only citations (empty internal, non-empty web) still count as cited (14.9039ms)
+✔ request shape: POST /ask, Bearer <key> header, JSON body { query } (11.4333ms)
+✔ uncited: a verdict-correct answer with zero citations in BOTH sources.internal and sources.web is treated as unavailable, never passed on as an answer (9.0797ms)
+✔ outage: HTTP 401 is unavailable/unauthorized (9.0961ms)
+✔ outage: HTTP 403 is unavailable/unauthorized (8.1661ms)
+✔ outage: HTTP 503 (5xx) is unavailable/http_error (12.7439ms)
+✔ outage: malformed (non-JSON) response body is unavailable/malformed_response (10.6697ms)
+✔ outage: schema-invalid response (valid JSON, wrong shape -- missing required fields) is unavailable/invalid_schema (9.3763ms)
+✔ outage: a real network error (nothing listening) is unavailable/network_error (1.8048ms)
+✔ outage: the server hangs past the client's configured timeout -- unavailable/timeout (68.952ms)
+✔ default timeout constant is exported and positive (0.3216ms)
+✔ T-057: the default KB timeout is 8000 ms; /ask, /search and /route are capped at 4000 ms (route 3500 ms) (0.1692ms)
+✔ T-057: the timeout covers the body read -- headers arrive at once, the body never finishes -> unavailable/timeout near the limit (74.0189ms)
+✔ T-057: a body read that ignores the abort signal is still cut at the timeout (62.5255ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+✔ T-057 r2: /search, /ask and /route are all capped below a larger configured timeout; a smaller configured one is kept (46.2669ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+✔ T-057 r2: a configured timeout below the cap is kept for both /search and /ask (45.4263ms)
+✔ loadKbConfigFromEnv: VC_KB_BASE_URL unset -> null (feature off, no client built) (0.3618ms)
+✔ loadKbConfigFromEnv: VC_KB_BASE_URL set, VC_KB_API_KEY set -> a config object (never real values -- synthetic test strings only) (0.1901ms)
+✔ loadKbConfigFromEnv: VC_KB_BASE_URL set but VC_KB_API_KEY missing -> throws rather than silently defaulting the key (B11) (0.5698ms)
+{"event":"kb_breaker_open","endpoint":"/search","failures":2}
+✔ breaker: opens after N consecutive 5xx; while open /search, /ask and /route fail fast with circuit_open and make NO network call (8.2236ms)
+{"event":"kb_breaker_open","endpoint":"/search","failures":2}
+✔ breaker: consecutive timeouts open it, and the next call returns at once instead of waiting out another timeout (4063.9639ms)
+✔ breaker: only CONSECUTIVE failures count -- a success in between resets the count; a 4xx is not a breaker failure (8.8146ms)
+✔ breaker: half-open lets exactly ONE probe through after the cooldown; success closes it (459.689ms)
+{"event":"kb_breaker_open","endpoint":"/search","failures":2}
+{"event":"kb_breaker_half_open","endpoint":"/search","failures":2}
+{"event":"kb_breaker_open","endpoint":"/search","failures":2}
+✔ breaker: a failed half-open probe re-opens it for another full cooldown (one request, then no network) (141.3968ms)
+{"event":"kb_breaker_open","endpoint":"/search","failures":2}
+✔ breaker: state is per base URL and shared by every client built for that URL (8.5253ms)
+{"event":"kb_breaker_open","endpoint":"/search","failures":1}
+{"event":"kb_breaker_half_open","endpoint":"/search","failures":1}
+{"event":"kb_breaker_open","endpoint":"/search","failures":1}
+{"event":"kb_breaker_open","endpoint":"/search","failures":2}
+✔ breaker: thresholds come from VC_KB_BREAKER_FAILS / VC_KB_BREAKER_COOLDOWN_MS when no option is given (defaults 2 / 120000) (118.2688ms)
+✔ breaker: log lines carry only the event name, the endpoint path and a count -- never the query or any student text (6.7248ms)
+✔ route: GET /route?q=&k= with Bearer auth, the query URL-encoded, no body (5.7833ms)
+✔ route: k defaults to 5 and is clamped to 1..20 (9.1763ms)
+{"event":"kb_route_timeout_skip","endpoint":"/route","failures":0}
+{"event":"kb_route_timeout_skip","endpoint":"/route","failures":0}
+✔ route: 503 {error:route_timeout} is a route-only miss -- never counts toward the shared breaker, /search keeps working, /route is skipped only for the short skip (130.692ms)
+{"event":"kb_route_timeout_skip","endpoint":"/route","failures":0}
+{"event":"kb_route_timeout_skip","endpoint":"/route","failures":0}
+{"event":"kb_route_timeout_skip","endpoint":"/route","failures":0}
+{"event":"kb_route_timeout_skip","endpoint":"/route","failures":0}
+✔ route: the short route-timeout skip defaults to 10 s and a route_timeout never trips the breaker over many calls (62.1579ms)
+{"event":"kb_breaker_open","endpoint":"/route","failures":1}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":1}
+✔ route: any OTHER 503 (no route_timeout body) still counts as a real 5xx failure toward the breaker (4.0868ms)
+✔ route: a /route body goes through the SAME hit parser as /search -- null turn/session and mismatched ids are dropped identically (8.6237ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+✔ route: HTTP 404 is not_found and marks /route unsupported for the cooldown (no network on the next call); /search is unaffected (156.9595ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+✔ route: HTTP 405 is not_found and marks /route unsupported for the cooldown (no network on the next call); /search is unaffected (154.1549ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+✔ route: HTTP 501 is not_found and marks /route unsupported for the cooldown (no network on the next call); /search is unaffected (155.9774ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+✔ route: a 404 does not count toward the breaker (the server is alive); repeated route 404s never open it (203.3112ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":1}
+✔ route: a timeout is cut at the configured/capped limit and /route is then skipped for the cooldown (45.6445ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+✔ route: 401/403 (a key without the route scope) is skipped for the cooldown too, not paid every turn (4.9543ms)
+{"event":"kb_breaker_open","endpoint":"/search","failures":1}
+✔ route: with the breaker open /route fails fast with circuit_open and no network (4.1613ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+✔ T-069: the /search ceiling is raised by the searchTimeoutCapMs option; /ask and /route keep theirs (51.7551ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+✔ T-069: the /search ceiling is raised by env VC_KB_SEARCH_TIMEOUT_CAP_MS; the option beats env; a bad value keeps 4000 (326.1665ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+{"event":"kb_route_unsupported","endpoint":"/route","failures":3}
+✔ T-069: a raised /search ceiling never exceeds 20 s, and a smaller configured timeout still wins (94.1041ms)
+✔ A4 serve rule over the real client + MCP tool: ask-correct.json -> served (74.91ms)
+✔ A4 serve rule over the real client + MCP tool: ask-web-used.json -> no_sourced_answer (14.9421ms)
+✔ A4 serve rule over the real client + MCP tool: ask-web-only.json -> no_sourced_answer (10.8837ms)
+✔ A4 serve rule over the real client + MCP tool: ask-fallback-failed.json -> no_sourced_answer (9.5167ms)
+✔ A4 serve rule over the real client + MCP tool: ask-ambiguous.json -> no_sourced_answer (9.8513ms)
+✔ A18: sources.web never reaches a served response (stray web source on an otherwise correct answer is dropped) (9.2068ms)
+✔ G6: a realistic no-coverage /ask (verdict incorrect, zero internal and web sources) is no_sourced_answer, not unavailable/uncited (10.5248ms)
+✔ G6: verdict correct with zero internal AND zero web sources is still withheld (typed unavailable/uncited); any other verdict with zero sources is ok (17.2114ms)
+✔ U2b fix 4: ask_knowledge_base query is capped at 1000 characters, like search_kb (3.1641ms)
+✔ A4 applyServeRule matrix: only (correct, coverage ok, no web, >=1 internal source) is served (0.3356ms)
+✔ A18: a KB outage yields the fixed no-answer text, typed unavailable, never an error payload with an answer (2.038ms)
+✔ A18: no KB content copies in the repo -- every file under kb-fixture/ is a declared synthetic fixture (1.585ms)
+✔ search_kb: GET /search?q&k with Bearer; hits with null turn/session are dropped and counted; each hit is source-kind tagged; unknown = restricted (23.2984ms)
+✔ U2b: speakerLabel passes only for seminar/toc (search_kb, both profiles; get_session) (78.9757ms)
+✔ U2b: a search hit whose turn._id != turnId or session._id != sessionId (or with no turn._id) is dropped and counted (4.3016ms)
+✔ search_kb: /sources is fetched once across calls; its path/hash/consent never appear in any tool output (11.9597ms)
+✔ search_kb: with /sources down, every hit is unknown (restricted), not an error (8.6533ms)
+✔ typed unavailable: search_kb on HTTP 500 -> status unavailable (http_error), not a thrown tool error (7.1905ms)
+✔ typed unavailable: search_kb on HTTP 401 -> status unavailable (unauthorized), not a thrown tool error (5.1785ms)
+✔ typed unavailable: search_kb on HTTP 403 -> status unavailable (unauthorized), not a thrown tool error (5.6987ms)
+✔ typed unavailable: search_kb on non-JSON body -> status unavailable (malformed_response), not a thrown tool error (7.0514ms)
+✔ typed unavailable: search_kb on schema-invalid body -> status unavailable (invalid_schema), not a thrown tool error (5.878ms)
+✔ typed unavailable: timeout and network error on every read method; the network detail never echoes the query text (4156.557ms)
+✔ get_session: GET /sessions/:id, tagged, bad turns dropped; 404 -> typed not_found (cannot be re-read, never served as sourced) (11.2712ms)
+✔ hostile: get_session rejects path-traversal and query-injection ids via Zod, and never calls the KB (4.8213ms)
+✔ client: a session whose returned id differs from the requested id is invalid_schema, never passed on as the requested one (4.7332ms)
+✔ kb_gaps: GET /gaps, rows reduced to id/kind/status/description/requestedAt/dueAt (no requestedFrom), malformed row dropped (5.9804ms)
+✔ tools/list: the read tools register only when the client has them; an ask-only client keeps the old three tools (48.1685ms)
+✔ A15c: anonymous profile exposes ONLY search_kb and kb_sources, needs no Db, and the anonymous client has no ask/getSession/gaps (7.7618ms)
+✔ A15c: even handed a FULL client, the anonymous profile registers only search_kb and kb_sources (profile guard, not client shape) (8.4122ms)
+✔ A15c: 12 anonymous turns (hostile text included) put only GET /search?q and GET /sources on the wire; no identity headers; no /ask, no /sessions; nothing logged (41.5366ms)
+✔ A15c: anonymous config uses its own key and never falls back to the authenticated key (0.6433ms)
+✔ a full-profile server refuses to start without a Db (only the anonymous profile may omit it) (0.2413ms)
+✔ A22 fixtures: whatsapp-batch -> whatsapp, listed seminar -> internal-seminar, listed toc -> toc, unlisted recording -> unknown, no determinable kind -> unknown (1.9469ms)
+✔ hostile: a WhatsApp source listed as seminar by mistake is STILL whatsapp (whatsapp wins) (0.5529ms)
+✔ hostile: a source listed in BOTH seminar and toc is ambiguous -> unknown (fail closed) (0.3465ms)
+✔ title list applies only to a known, non-whatsapp source; an unlisted title never upgrades (0.2207ms)
+✔ hostile: /sources unavailable (null map) makes even a listed seminar unknown (0.1943ms)
+✔ default (empty) config: nothing is quotable except by an explicit list; whatsapp is still recognised (0.2042ms)
+✔ config schema is strict: an unknown key is rejected rather than ignored (1.2638ms)
+✔ resolver fetches /sources ONCE across many tags and keeps only {id, kind} (rows hold path, hash, consent) (61.516ms)
+✔ resolver: an unavailable /sources is NOT cached; everything is unknown meanwhile, and a later success is used (25.2155ms)
+✔ resolver tolerates a client that returns unavailable without throwing (0.591ms)
+✔ T-057: port.searchKb asks the KB for k=5 hits (the graph keeps at most 5) (63.4742ms)
+✔ port.searchKb returns exactly the hits the MCP search_kb tool returns (one shared mapping) (42.9071ms)
+✔ an anonymous port is structurally search-only: no ask, no session, and only GET /search and /sources reach the KB (13.6718ms)
+✔ port.askKnowledgeBase applies the serve rule; a served answer satisfies the engine's isServedAsk, a withheld one never does (25.2781ms)
+✔ port.getSession gates labels by source kind, and a missing session is unavailable (never a throw) (8.0996ms)
+{"event":"kb_breaker_open","endpoint":"/ask","failures":2}
+✔ an unreachable KB is status unavailable, not a thrown error (5.2332ms)
+✔ route flag OFF (default, env unset): /route is never called, /search serves (6.4336ms)
+✔ route flag ON via VC_KB_ROUTE=1: /route is tried first and its hits are served (no /search call) (7.0415ms)
+✔ route ON: a route response is validated like /search -- a withdrawn-source hit (null turn/session) is dropped and counted (6.9649ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+✔ route ON: /route 404 falls back to /search, and the next turn does not pay the 404 again (8.7666ms)
+{"event":"kb_route_timeout_skip","endpoint":"/route","failures":0}
+✔ route ON: 503 route_timeout falls back to /search at once and does not count toward the breaker (failThreshold 1) (9.8147ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":1}
+✔ route ON: a /route timeout falls back to /search; an empty route result also falls back (63.1225ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":1}
+{"event":"kb_breaker_open","endpoint":"/search","failures":2}
+✔ route ON + breaker open: no network at all; the port reports unavailable/circuit_open (the graph's searchFailed path) (7.0509ms)
+✔ T-069: contentWordsQuery keeps the content words of a question, in order, lower-cased (0.3114ms)
+✔ T-069: a question with no content word, or text in another script, is not emptied (1.2057ms)
+✔ T-069: port.searchKb sends only the content words to /search (7.3055ms)
+{"event":"kb_route_unsupported","endpoint":"/route","failures":0}
+✔ T-069: route ON: /route still gets the full question; the /search fallback gets the content words (7.2858ms)
+ℹ tests 118
+ℹ suites 0
+ℹ pass 118
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7061.2446
+exit 0

@@ -640,3 +640,57 @@ test("route: with the breaker open /route fails fast with circuit_open and no ne
     await server.close();
   }
 });
+
+// ---------------------------------------------------------------------------
+// T-069 (kb-content-query): the /search ceiling can be raised for a slow KnowledgeBase; the default stays 4 s.
+// ---------------------------------------------------------------------------
+
+let capProbeSeq = 0;
+async function searchAskRouteDelays(options: { searchTimeoutCapMs?: number; timeoutMs?: number }): Promise<number[]> {
+  const fetchImpl = (async (_url: string, init: { signal: AbortSignal }) =>
+    new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" }))))) as unknown as typeof fetch;
+  const realSetTimeout = globalThis.setTimeout;
+  const delays: number[] = [];
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => { delays.push(ms ?? 0); return realSetTimeout(fn, 5); }) as unknown as typeof setTimeout;
+  try {
+    const client = createKnowledgeBaseClient({
+      baseUrl: `http://kb-cap-${++capProbeSeq}.invalid`,
+      apiKey: "k",
+      timeoutMs: options.timeoutMs ?? 25_000,
+      fetchImpl,
+      breaker: { failThreshold: 100 },
+      ...(options.searchTimeoutCapMs !== undefined ? { searchTimeoutCapMs: options.searchTimeoutCapMs } : {}),
+    });
+    await client.search("q");
+    await client.ask("q");
+    await client.route("q");
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+  return delays;
+}
+
+test("T-069: the /search ceiling is raised by the searchTimeoutCapMs option; /ask and /route keep theirs", async () => {
+  assert.deepEqual(await searchAskRouteDelays({ searchTimeoutCapMs: 12_000 }), [12_000, 4_000, 3_500]);
+});
+
+test("T-069: the /search ceiling is raised by env VC_KB_SEARCH_TIMEOUT_CAP_MS; the option beats env; a bad value keeps 4000", async () => {
+  const before = process.env.VC_KB_SEARCH_TIMEOUT_CAP_MS;
+  try {
+    process.env.VC_KB_SEARCH_TIMEOUT_CAP_MS = "12000";
+    assert.deepEqual(await searchAskRouteDelays({}), [12_000, 4_000, 3_500]);
+    assert.deepEqual(await searchAskRouteDelays({ searchTimeoutCapMs: 9_000 }), [9_000, 4_000, 3_500]);
+    for (const bad of ["", "abc", "-5", "0", "12.5"]) {
+      process.env.VC_KB_SEARCH_TIMEOUT_CAP_MS = bad;
+      assert.deepEqual(await searchAskRouteDelays({}), [4_000, 4_000, 3_500], `env value ${JSON.stringify(bad)}`);
+    }
+  } finally {
+    if (before === undefined) delete process.env.VC_KB_SEARCH_TIMEOUT_CAP_MS;
+    else process.env.VC_KB_SEARCH_TIMEOUT_CAP_MS = before;
+  }
+});
+
+test("T-069: a raised /search ceiling never exceeds 20 s, and a smaller configured timeout still wins", async () => {
+  assert.deepEqual(await searchAskRouteDelays({ searchTimeoutCapMs: 60_000 }), [20_000, 4_000, 3_500]);
+  assert.deepEqual(await searchAskRouteDelays({ searchTimeoutCapMs: 12_000, timeoutMs: 8_000 }), [8_000, 4_000, 3_500]);
+});

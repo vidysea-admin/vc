@@ -1,0 +1,5 @@
+{"q":"What about fees?","sent":"fees","status":"ok","hits":5,"dropped":0,"scores":[1,1,1,1,1],"wordsPerHit":[84,87,94,59,87],"at1":5,"kinds":["unknown"],"ms":1337}
+{"q":"What about scholarships?","sent":"scholarships","status":"ok","hits":5,"dropped":0,"scores":[1,1,1,1,1],"wordsPerHit":[52,31,45,10,99],"at1":5,"kinds":["unknown"],"ms":1408}
+{"q":"What about visas?","sent":"visas","status":"ok","hits":5,"dropped":0,"scores":[1,1,1,1,1],"wordsPerHit":[50,57,28,26,75],"at1":5,"kinds":["unknown"],"ms":582}
+{"q":"What are the scholarship options in Australia?","sent":"scholarship options australia","status":"unavailable","reason":"timeout","ms":4006}
+{"q":"What is the cost of studying in Ireland?","sent":"cost studying ireland","status":"ok","hits":5,"dropped":0,"scores":[0.6666666666666666,0.6666666666666666,0.6666666666666666,0.3333333333333333,0.3333333333333333],"wordsPerHit":[1367,1946,81,77,53],"at1":0,"kinds":["unknown"],"ms":3859}
