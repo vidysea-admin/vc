@@ -15,7 +15,7 @@ The plan's outcome line for this step is: "a full question returns `state` other
 
 Measured on 2026-11-22 through the real anonymous route of a local API started from this worktree (code d7f95b99, 15 s search wait, deployed KnowledgeBase, web grounding off): **0 of 8 full questions came back with a source.** 6 returned `no_sourced_answer`, 2 returned `sign_in_required`. The API log has 8 turns and no `kb_breaker_open`.
 
-What this unit does deliver is the search stage: the KnowledgeBase now answers a full question in time (7 of 7 through the real port, against 0 of 7 for the raw question). The three things that still stop a sourced answer are outside the plan's step 2 ("Unchanged: guards, the score threshold") and were not touched. They are listed under "Why no sourced answer yet". The checker is asked to judge B1-B3 as built, and to treat the outcome line as open, not as passed.
+What this unit does deliver is the search stage: the KnowledgeBase now answers a full question in time (7 of 7 through the real port, against 0 of 7 for the raw question). What still stops a sourced answer is outside the plan's step 2 ("Unchanged: guards, the score threshold") and was not touched. It is listed under "Why no sourced answer yet". A what-if run (run 5) shows that lowering the score limit would not change the outcome: the model drafts no claim from the hits it is given. The checker is asked to judge B1-B3 as built, and to treat the outcome line as open, not as passed.
 
 ## Criteria (from the approved plan, step 2)
 - **B1 content words:** "Edit in place `createStudentKbPort().searchKb` (`mcp/university-kb/src/source-kind.ts:208`): send content words only to `/search`, using a closed list of English filler words; if nothing is left, send the original text. The model still receives the full question."
@@ -101,15 +101,29 @@ Run 4, 09:48 to 09:51 IST: 8 full questions to the real anonymous route `POST /v
 | Which exams are needed for the USA? | no_sourced_answer | 8.0 s | 0 |
 | What is the IELTS score needed for Canada? | no_sourced_answer | 8.8 s | 0 |
 
+Run 5, 10:19 to 10:22 IST: a what-if measurement, no product code changed (`route-whatif-probe.ts`, outputs `route-whatif.limit-1.jsonl`, `route-whatif.limit-0.75.jsonl`, `route-whatif.limit-0.5.jsonl`). The same 8 questions went to the real anonymous route of an API started inside the probe's own process through the launcher's test hook (`launch(env, overrides)`, `apps/api/src/main.ts:186`), three times, with the engine's score limit set to 1.0, 0.75 and 0.5. The probe wraps the real KnowledgeBase port and the real model provider only to record counts: what the search inside the turn returned, how many claims the model drafted, and what the product's own `guardClaims` does with that draft (replayed on the same hits). The provider is built the way the API builds its default one, without the usage meter hook. The probe stopped its API each time; nothing listens on its port (8791) afterwards.
+| question | scores of the 5 hits inside the turn | words per hit | limit 1.0: hits given to the model, claims drafted | limit 0.75 | limit 0.5 |
+|---|---|---|---|---|---|
+| What are the visa requirements for studying in Canada? | 1, 0.75, 0.75, 0.5, 0.5 | 2232, 760, 674, 77, 31 | 1, 0 | 3, 0 | 5, 0 |
+| How do I apply for a scholarship in the UK? | no search (`sign_in_required`) | | | | |
+| What are the fees for MBBS in India? | 0.667 five times | 84, 1946, 121, 69, 69 | none passes | none passes | 5, 0 |
+| Scholarships in Germany? | no search (`sign_in_required`) | | | | |
+| What are the MBBS fees in Russia? | 0.333 five times | 84, 87, 87, 94, 59 | none passes | none passes | none passes |
+| What is the cost of living in Germany? | 1, 0.667 four times | 1946, 53, 52, 104, 84 | 1, 0 | 1, 0 | 5, 0 |
+| Which exams are needed for the USA? | 0.333 five times | 53, 29, 75, 88, 63 | none passes | none passes | none passes |
+| What is the IELTS score needed for Canada? | 0.5 five times | 41, 26, 469, 267, 2828 | none passes | none passes | 5, 0 |
+
+Result of run 5: 0 of 8 with a source at every limit. In all 8 turns where the model was given hits (2 at 1.0, 2 at 0.75, 4 at 0.5) it drafted 0 claims, so `guardClaims` had nothing to reject (0 dropped, 0 unverified in the replay). Every hit has source kind `unknown` and none carries a speaker label.
+
 ### Why no sourced answer yet (read from the code, with the measurements above)
-1. **Classifier, 2 of 8.** The anonymous classifier answers `sign_in_required` before any search for "How do I apply ..." and "Scholarships in Germany?".
-2. **Score limit 1.0, 4 of 8.** `answerFromKb` keeps a hit only at `score >= 1.0` (`packages/engine/src/student/graph.ts:1924`, default at `:834`). For 4 questions the port probe shows no hit at 1.0. With no hit the anonymous route ends in the no-answer path (`graph.ts:1937`).
-3. **After the search, 2 of 8.** For "visa requirements ... Canada" and "cost of living in Germany" the port probe shows 1 hit at 1.0, yet the route returned no claim. The remaining steps are the model's draft and `guardClaims` (`graph.ts:1959` to `:1987`, `claims.ts:601`): a claim must be supported by the hit's text and, because every measured hit has source kind `unknown`, must hold no verbatim run of it. Which of these ended the turn is not known: the route does not report it, and the port probe is a separate call a few minutes apart.
-The no-answer replies differ in length (613 to 797 characters) because the no-answer path adds general guidance without sources (`noAnswer`, `graph.ts:1688`); that is existing behaviour.
+1. **Classifier, 2 of 8.** The anonymous classifier answers `sign_in_required` before any search for "How do I apply ..." and "Scholarships in Germany?" (run 5: no search and no model call in those turns).
+2. **Score limit 1.0: 4 of 8 have no passing hit, but lowering it is not the fix.** `answerFromKb` keeps a hit only at `score >= 1.0` (`packages/engine/src/student/graph.ts:1924`, default at `:834`); with no hit the anonymous route ends in the no-answer path (`graph.ts:1937`). Run 5 at a limit of 0.5 gave the model 5 hits for 4 of the 8 questions, and it still drafted 0 claims for each.
+3. **The model drafts no claim: 8 of 8 turns where it had hits.** The skill tells it to return `claims: []` when the evidence does not answer the question (`skills/kb-answer/SKILL.md:33`). The claim guard (`claims.ts:601`) is not the cause in these turns: it never received a claim. What the counts show about the hits: the two that score 1.0 are single turns of 2232 and 1946 words, and a turn of 1946 words is also among the hits for a different question (MBBS fees in India; whether it is the same turn was not checked). The score is the share of QUERY words a turn contains, so a very long turn can hold every word without being about the question. Whether the hits truly lack the answer was not judged by reading them (hit text is never printed); it is the model's judgement, on 8 turns.
+The no-answer replies differ in length (613 to 797 characters) because the no-answer path adds general guidance without sources (`noAnswer`, `graph.ts:1688`; run 5 shows the `kb-general-guidance` model call in every no-answer turn); that is existing behaviour.
 
 ## Not done, stated plainly
-- **The outcome line is not met** (top of this file). No change was made to the score limit, the claim guard or the classifier; each is an owner decision.
-- **Weak matches:** the plan asks to "prove that weak matches do not start passing". Not proven. What was measured: the off-topic question tops at 0.25 and passes nothing; 4 of the 11 on-topic questions have a hit at 1.0 (runs 2 and 3). Whether those hits really answer the question was not judged: hit text is never printed. In the two route turns where a hit passed, the guards served nothing.
+- **The outcome line is not met** (top of this file). No change was made to the score limit, the claim guard or the classifier in product code; each is an owner decision. Run 5 set a different score limit only inside the probe's own process.
+- **Weak matches:** the plan asks to "prove that weak matches do not start passing". Not proven, and run 5 points the other way: the hits that reach 1.0 are turns of about 2000 words, and the model drafted nothing from them. The code guard `guardClaims` was not exercised by any live turn, so what it does with a claim drafted from such a hit rests on its own tests only. Also measured: the off-topic question tops at 0.25 and passes nothing; 4 of the 11 on-topic questions have a hit at 1.0 (runs 2 and 3). Hit text was never printed or read.
 - **No browser run.** The plan says "in the browser at `http://127.0.0.1:5175/`". The route was called over HTTP the way the widget calls it; the widget is not in the diff.
 - **`packages/engine` package tests were not run as a whole.** The plan's verification names them. The engine is not in the diff and does not import the package; the one engine test file that reads a changed file was run (142 passed).
 - **Hindi and Hinglish questions were not measured.** Only English filler words are removed, so a Hinglish question keeps words such as "hai" or "ki" and may still not answer in time.
@@ -130,6 +144,6 @@ The no-answer replies differ in length (613 to 797 characters) because the no-an
 6. Long waits on the shared test lock are normal; single test files run without it. Do not delete the falsification copies or anything else outside your own throwaway copy.
 
 ## Metrics
-Metrics: start=2026-11-22T09:28:15+05:30 end=2026-11-22T10:01:46+05:30 builder_min=34 check_min=unavailable wall_min=unavailable agent_min=unavailable blocked_min=unavailable suite_runs=0 repeat_runs=0 mutations=6 cycle=0 policy=proportional-verification/2026-10-19.17 tokens=unavailable
+Metrics: start=2026-11-22T09:28:15+05:30 end=2026-11-22T10:23:08+05:30 builder_min=54 check_min=unavailable wall_min=unavailable agent_min=unavailable blocked_min=unavailable suite_runs=0 repeat_runs=0 mutations=6 cycle=0 policy=proportional-verification/2026-10-19.17 tokens=unavailable
 Start is the branch creation time read from the reflog; the 09:25 gate probe ran just before it.
 Sessions: bc92182c-0fa9-4f91-ab58-ed580a3c8ff8
