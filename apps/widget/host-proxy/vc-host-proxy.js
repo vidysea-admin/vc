@@ -267,7 +267,7 @@ function createVcHostProxy(opts) {
   }
 
   async function resolveKey() {
-    const k = typeof key === 'function' ? await key() : key;
+    const k = typeof key === 'function' ? await within(timeouts.session, null, Promise.resolve().then(function () { return key(); })) : key;
     if (typeof k !== 'string' || !SERVER_KEY_RE.test(k)) throw new Error('bad key');
     return k;
   }
@@ -473,7 +473,8 @@ function nodeHandler(proxy) {
     try {
       out = await proxy.handle({
         method: req.method,
-        url: req.url,
+        // Mounted on a path, Express and Connect strip the mount path from req.url and keep the whole request path in req.originalUrl (set from the same request line as req.url, never from a header).
+        url: typeof req.originalUrl === 'string' && req.originalUrl !== '' ? req.originalUrl : req.url,
         headers: req.headers,
         nodeRequest: req,
         readBody: function (limit) {

@@ -1103,6 +1103,72 @@ test("HP-17: an oversize body is cut near the limit and answered 413", async () 
   assert.equal(w.f.calls.length, 0);
 });
 
+/** What Express does for `app.use(BASE, handler)`: `req.originalUrl` keeps the full request line, `req.url` loses the mount path. */
+const mountedLikeExpress = (handler: (req: any, res: any) => any) => (req: any, res: any) => {
+  req.originalUrl = req.url;
+  req.url = req.url.startsWith(BASE) ? req.url.slice(BASE.length) || "/" : req.url;
+  return handler(req, res);
+};
+
+test("HP-17: mounted on a path (the framework strips it from req.url and keeps originalUrl), nodeHandler serves the full path", async () => {
+  const w = mk({ fetchSpy: spyFetch((c) => (c.init.method === "POST" ? jsonRes(200, { state: "ok", echo: JSON.parse(c.init.body) }) : jsonRes(200, { threads: [] }))) });
+  const handler = mountedLikeExpress(hp.nodeHandler(w.proxy));
+  await withServer(handler, async (port) => {
+    const get = await httpCall(port, { path: `${BASE}/threads`, headers: { origin: ORIGIN } });
+    assert.equal(get.status, 200, get.body);
+    assert.equal(get.body, '{"threads":[]}');
+    const post = await httpCall(port, { method: "POST", path: `${BASE}/threads/${T}/turns`, headers: { origin: ORIGIN, "content-type": "application/json" }, chunks: [Buffer.from('{"text":"hi"}')] });
+    assert.equal(post.status, 200, post.body);
+    assert.deepEqual(JSON.parse(post.body), { state: "ok", echo: { text: "hi" } });
+  });
+  assert.deepEqual(w.f.calls.map((c) => c.url), [`${UP}/threads`, `${UP}/threads/${T}/turns`]);
+});
+
+test("HP-17: a mounted request whose full path is outside the base path is 404, with no session lookup and no upstream call", async () => {
+  const w = mk();
+  const handler = hp.nodeHandler(w.proxy);
+  // The framework would strip a different mount path: url looks like a route, originalUrl is not under BASE.
+  const lying = (req: any, res: any) => { req.originalUrl = `/other${req.url}`; return handler(req, res); };
+  await withServer(lying, async (port) => {
+    for (const path of ["/threads", "/profile", "/threads/" + T]) {
+      const res = await httpCall(port, { path, headers: { origin: ORIGIN } });
+      assert.equal(res.status, 404, path);
+      assert.equal(res.body, errBody("not_found"), path);
+    }
+  });
+  assert.equal(w.f.calls.length, 0);
+  assert.equal(w.sessionCalls.n, 0);
+});
+
+test("HP-17: an empty or non-string originalUrl is ignored and req.url is used", async () => {
+  const w = mk();
+  const handler = hp.nodeHandler(w.proxy);
+  for (const odd of ["", 5, null, {}]) {
+    const set = (req: any, res: any) => { req.originalUrl = odd; return handler(req, res); };
+    await withServer(set, async (port) => {
+      const res = await httpCall(port, { path: `${BASE}/threads`, headers: { origin: ORIGIN } });
+      assert.equal(res.status, 200, JSON.stringify(odd));
+    });
+  }
+});
+
+test("HP-8: a key function that never settles gives the plain 502 within the session timeout, with no upstream call", async () => {
+  const logs: any[] = [];
+  const w = mk({ opts: { serverKey: () => new Promise(() => {}), timeoutMs: { session: 150 }, log: (l: any) => void logs.push(l) } });
+  const started = Date.now();
+  const res = await Promise.race([w.proxy.handle(rq("GET", "/threads")), new Promise((r) => setTimeout(() => r("hung"), 2500))]);
+  assert.notEqual(res, "hung", "the answer did not arrive: the key function was awaited without a timer");
+  assertPlain502(res);
+  assert.ok(Date.now() - started < 2000, "the answer came within the session timeout, not at some later server timeout");
+  assert.equal(w.f.calls.length, 0);
+  assert.deepEqual(logs, [{ event: "upstream_failed", route: "R1", status: 502 }]);
+  // A key function that answers in time still works, and a string key is unaffected.
+  const k = mintKey();
+  const ok = mk({ opts: { serverKey: async () => k, timeoutMs: { session: 150 } } });
+  assert.equal((await ok.proxy.handle(rq("GET", "/threads"))).status, 200);
+  assert.equal(ok.f.calls[0]!.init.headers.authorization, `Bearer ${k}`);
+});
+
 test("HP-17: a request whose stream was already consumed is a 400, not a hang", async () => {
   const w = mk();
   const handler = hp.nodeHandler(w.proxy);
