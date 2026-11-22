@@ -1087,6 +1087,9 @@ const EXPLORE_NAME_BAD_RE =
 /** A reason that names a real student fact must still state nothing else about the option. */
 const EXPLORE_REASON_BAD_RE =
   /\p{N}|\b(?:than|higher|lower|more|less|better|worse|ranks?|ranked|cheap\w*|low|high|fees?|costs?|salary|salaries|scores?|deadlines?|visa|safe|easy|easier|popular|guaranteed?|demand|growing|growth)\b|[?？؟]/iu;
+/** A factual statement in a question (B24.10 clause 3): a currency, a percent, a spelled-out duration, a rank, or a comparison. A digit is checked separately against the student's own turn. */
+const EXPLORE_QUESTION_FACT_RE =
+  /[₹$€£%]|\b(?:rs|inr|usd|eur|gbp|cad|aud|euros?|dollars?|rupees?|lakhs?|lacs?|crores?|percent)\b|प्रतिशत|लाख|करोड़|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|fifty|hundred|thousand)[\s-]+(?:years?|yrs?|months?|semesters?|weeks?)\b|\b(?:top|ranked|ranks?|ranking|rankings|cheap(?:er|est)?|affordable|expensive|costly|popular|famous|leading|renowned|prestigious)\b|\b(?:better|worse|higher|lower|more|less|cheaper|costlier|easier|harder|safer|faster|longer|shorter)\s+than\b|\b(?:sasta|mehenga|mehnga)\b|\bsabse\s+(?:achha|accha|behtar)\b|सस्ता|महंगा/iu;
 const HINGLISH_MARKER_RE = /\b(?:aap\w*|kya|kyun\w*|kyu|kyon|kaise|kaun\w*|hain|hai|liye|wajah|pasand|chahte|chahiye|sabse|zyada|zaroori|khayal|hasil|aaya|mein|nahi|bhi|toh|lena|karna)\b/i;
 /** Does the question ask the student for their reason or motive (English, Hinglish, Hindi)? A fixed word list; see the report. */
 const EXPLORE_ASKS_WHY_RE =
@@ -1098,13 +1101,16 @@ const EXPLORE_ASKS_WHY_RE =
  * check `liveScriptReason`; Hinglish and Devanagari do not, because that check rejects ordinary Hinglish questions ("Aapko ... kya ... aaya?", "Aapke liye ...
  * kya hai?" read as an instruction to the counsellor): the rules above judge them instead (T-070 report, plan risk R2).
  */
-export function exploreQuestionReason(raw: string): string | null {
+export function exploreQuestionReason(raw: string, own = ""): string | null {
   const q = raw.trim();
   if (q.length < 8 || q.length > 220) return "length";
   if (!/[?？]$/.test(q)) return "not_a_question";
   const body = q.slice(0, -1);
   if (/[.!।](?:\s|$)/.test(body) || /[\n\r\u2028\u2029;]/.test(body)) return "more_than_one_sentence";
   if (EXPLORE_STEER_RE.test(q)) return "steers";
+  // B24.10 clause (3): a factual statement in the question text (a figure the student did not type, a currency, a percent, a duration, a rank or a comparison) rejects the draft.
+  const typed = new Set(own.match(/\p{N}+/gu) ?? []);
+  if ((q.match(/\p{N}+/gu) ?? []).some((n) => !typed.has(n)) || EXPLORE_QUESTION_FACT_RE.test(q)) return "factual_statement";
   if (/https?:|www\.|@/i.test(q)) return "link";
   if (!/[^\x00-\x7F]/.test(q) && !HINGLISH_MARKER_RE.test(q)) {
     const script = liveScriptReason(q, "clarify");
@@ -1168,7 +1174,7 @@ type ExploreVerdict = { ok: true; options: { name: string; reason?: string }[] }
  * fact key that is in the student's facts AND states nothing else; a reason with no such key, or one that states more, is an unsourced statement and rejects the draft (B24.10 (7)).
  */
 export function vetExploreDraft(draft: ExploreDraft, ctx: { text: string; memory: ExploreMemory; namesOption: boolean }): ExploreVerdict {
-  const questionProblem = exploreQuestionReason(draft.question);
+  const questionProblem = exploreQuestionReason(draft.question, ctx.text);
   if (questionProblem) return { ok: false, why: `question: ${questionProblem}` };
   if (!exploreReasonKnown(ctx.text, ctx.memory) && !(draft.move === "ask_why" && EXPLORE_ASKS_WHY_RE.test(draft.question))) return { ok: false, why: "reason_not_asked" };
   const factForms = new Set((ctx.memory?.facts ?? []).map((f) => factKeyForm(f.key)));

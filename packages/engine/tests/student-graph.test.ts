@@ -2043,6 +2043,32 @@ test("T-070 U2 check 3: no recommendation wording anywhere - 'you should' in the
   for (const d of drafts) assert.ok(isSearchAnswer((await exRun(EX_CHOICE, d, { memory: { messages: [], facts: [{ key: "interest", value: "helping people", source: "student-confirmed" }] } })).out), JSON.stringify(d).slice(0, 100));
 });
 
+test("T-070 U2 check 3 (question text): a factual statement inside the question - a figure, a currency, a percent, a duration, a rank or a comparison - rejects the draft; an ordinary question and a figure the student typed themselves pass", async () => {
+  const bad = [
+    "Why nursing, when it takes 4 years to finish?",
+    "What draws you to nursing, which costs about 2 lakh a year?",
+    "Is it the 90% placement rate that draws you to nursing?",
+    "What draws you to the top-ranked nursing course?",
+    "What draws you to nursing, which is cheaper than medicine?",
+    "What draws you to nursing, a very popular course?",
+    "Why nursing, a two year course?",
+    "What draws you to nursing, given the ₹5 lakh fees?",
+    "Aapko nursing kyun pasand hai, jab uski fees 5 lakh hai?",
+    "आपको नर्सिंग क्यों पसंद है, जब उसकी फीस ५ लाख है?",
+  ];
+  for (const question of bad) {
+    assert.notEqual(exploreQuestionReason(question), null, `exploreQuestionReason: ${question}`);
+    const { out } = await exRun(EX_CHOICE, exDraft({ question }));
+    assert.ok(isSearchAnswer(out), `falls back to the search answer: ${question} -> ${out.selectedTool}`);
+  }
+  // an ordinary question passes, and so does a number the student typed in their own turn (it is theirs, not a statement about an option)
+  assert.equal(exploreQuestionReason("What draws you to nursing?"), null);
+  const own = await exRun("I want to pursue nursing after 12th", exDraft({ question: "What draws you to nursing after 12th?" }));
+  assert.equal(own.out.selectedTool, "explore", "a figure echoed from the student's own turn is allowed");
+  const foreign = await exRun("I want to pursue nursing after 12th", exDraft({ question: "What draws you to nursing, a 4 year course?" }));
+  assert.ok(isSearchAnswer(foreign.out), "a figure the student did not type is a statement and rejects the draft");
+});
+
 test("T-070 U2 check 3 / clause (7): an option reason with no source (no fact key, or a key the student does not have) rejects the whole draft; the turn falls back to search_kb and shows no option name; a reason that cites a real fact key is kept", async () => {
   const facts = { messages: [], facts: [{ key: "interest", value: "helping people", source: "student-confirmed" as const }] };
   const cited = { name: "Physiotherapy", reason: "it suits your interest in helping people", reasonFactKey: "interest" };
