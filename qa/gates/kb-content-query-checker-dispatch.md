@@ -24,7 +24,7 @@ The independent checker and the senior code review for T-069 cannot be started f
 ## Ready to send
 Valid while `qa/manifests/kb-content-query.md` and `mcp/university-kb/src/source-kind.ts` are unchanged; otherwise rebuild them with the generator in the session scratchpad (`handoff/make-t069.cjs`).
 - Checker (general-purpose, cycle 0, tier L, one coordinator, verdict to `qa/verdicts/kb-content-query.md`):
-  `COMPACT_HANDOFF {"path":"qa/.delivery/context/5d5e40de307aadaa09fa5502097792aeaaaeda19895d00809db6165ebbbcea40.handoff.json","sha256":"5d5e40de307aadaa09fa5502097792aeaaaeda19895d00809db6165ebbbcea40"}`
+  `COMPACT_HANDOFF {"path":"qa/.delivery/context/9c179f478a8321c6df9534026ad0251123aa864e84cbbf8ff443e2459116ee1b.handoff.json","sha256":"9c179f478a8321c6df9534026ad0251123aa864e84cbbf8ff443e2459116ee1b"}`
 - Senior code review (senior-software-engineer, read-only, diff da97efbb..d7f95b99):
   `COMPACT_HANDOFF {"path":"qa/.delivery/context/0013985dda2f6925c2089c146bdfe76f130a230756ea1d2845331224d38890e1.handoff.json","sha256":"0013985dda2f6925c2089c146bdfe76f130a230756ea1d2845331224d38890e1"}`
 
