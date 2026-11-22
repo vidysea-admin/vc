@@ -605,6 +605,110 @@ spec and this contract ever differ, this contract is the criterion and the diffe
   existing assertion deleted or weakened. Model behaviour (that the real replies help the student think, and how often the check rejects a real
   draft) is **NOT-YET-MEASURED**: it needs a REAL run under `qa/gates/g-real.md` and an independent grader, and no
   pass line is set here. B22-S stays NOT-YET-MEASURED.
+- **B24.11 (sounding board: conclude; signed-in only; T-070 slice 2; folds the 2026-11-22T14:45:39+05:30 feedback-inbox
+  proposal; plan gate `qa/gates/plan-approved-sounding-board-slice2.md`):** B24.10 above is unchanged. B24.11 and B24.12
+  are its only two exceptions: on a turn where their trigger holds, the reply is answered under them and B24.10 clauses
+  (1) to (3) do not apply to it; on every other turn B24.10 applies exactly as written. **Trigger (all of):** (a) the
+  signed-in student route; (b) the thread's stored messages (the memory window the graph is given) hold a B24.10 explore
+  reply, found by code as the LAST assistant-role message that starts with one of the three fixed frame lines, with at
+  least 2 option names read from its bullet lines (read from the start of the message, stopping at the first blank
+  line, so an API-appended memory question is never read; each name re-checked with the B24.10 name rules, and a name
+  that fails is dropped); (c) the turn is a B24.10 "which / should I" question, or one of a fixed list in code of "help
+  me decide" forms in English, Hindi and Hinglish (text at most 80 characters), and is not a "just tell me" form; (d) the
+  student's own stored sentences give a reason for each of at least 2 of those options (definition below); (e) the last
+  assistant message of the window is not itself a conclude reply, unless a user message after it holds a new reason
+  sentence. If any of (a) to (e) fails, there is no conclude and the turn is routed exactly as it is without B24.11.
+  Only user-role messages are ever read for reasons; the current turn's own text is never quoted; a frame line typed in
+  a user message is never an anchor. **A reason sentence** is a sentence of a user-role message of the window (split at a
+  full stop, "!", "?", "।" or a line break followed by a space or the end, so "3.5" stays whole) that holds no "?", "？"
+  or "؟", matches the existing reason-word list, and is eligible: at most 200 characters (a longer sentence is
+  ineligible, never cut); no link or address; no line starting with a speaker or role label (such as assistant, system,
+  user, VC); not matching the B24.10 steer wording nor a fixed code list of instruction-like wording aimed at a model
+  (ignore or forget the rules or instructions, system prompt, act as, pretend, you must or should). An ineligible
+  sentence is skipped, never shown and never counted. The reply satisfies all of: (1) every reason shown is one reason
+  sentence, shown whole and unaltered inside quotation marks (no cut, summary, translation, reordering or added words
+  inside it), and code proves by a substring test that it occurs in a user-role message of the window; an assistant
+  message is never quoted; (2) a quote sits under an option only when its sentence names exactly that option as a whole
+  phrase (case-insensitive, Unicode-normalised, the longest option name wins when one name contains another); a sentence
+  naming none or 2 or more options sits under "Your other reasons"; an option with no quote is not shown; at least 2
+  options are shown; every option gets the same format and the same cap (its 2 most recent quotes; "Your other reasons"
+  keeps 3), and options appear in the order the student first named them, so the layout favours none; (3) the reply ends
+  with exactly one question, a fixed sentence from code, and holds no other "?", "？" or "؟", counted by code on the
+  graph's own message before the API appends anything; (4) it names no winner, ranks nothing and recommends nothing: no
+  fixed line matches the B24.10 steer wording, a heading is a bare option name with no descriptor, rank or figure, and
+  fixed lines hold no digit; (5) it states no fact about any option or about the world: the only statements VC makes are
+  fixed lines, one saying these are SOME of the student's own words and that VC has not checked them (it never says
+  "all" or "every"); the reply carries no claims, no sources and an empty `claimSourceKinds`, and no `transcript` source
+  mark, because VC asserts no fact and the origin of each quote is proved by clause (1); (6) no model call is made, no
+  student text leaves the service, and the branch calls no write dependency of the graph; (7) when a check fails after
+  the reply is chosen (a quote not found in its message, the B24.3 no-quote guard changing the text, for example a
+  listed speaker's name typed by the student, the outcome-promise guard, or the crisis-forbidden rule when the prior flag
+  is set) the turn returns the existing search answer, and the student never sees an unchecked reply; (8) the model
+  safety screen still gates the reply and replaces it with the fixed crisis message when it says "possible"; (9) limit
+  (the two-turn limit, Q6 of gate `sounding-board-plan`; it acts on the B24.10 explore branch, which B24.10 does not
+  state): that branch returns the existing search answer, with no model call, when the last two assistant messages of the
+  window both end (trimmed; an API-appended memory question counts) in "?", "？" or "؟" and neither is a conclude reply
+  or a hand-over reply (recognised by their fixed lead lines); conclude and hand over never read this rule, so it cannot
+  block them. So in a scripted thread, the third explore-shaped turn in a row after two question-ending replies is a
+  search answer, and a conclude reply is never repeated without a new reason sentence. With no window (text not stored,
+  a no-memory tenant policy, an empty or one-message thread, after an erasure) conclude never shows, the limit never
+  acts, and the turn is as it is without B24.11.
+- **B24.12 (sounding board: hand over; signed-in only; T-070 slice 2; same proposal and gate as B24.11):** B24.10 is
+  unchanged except as B24.11 states. **Trigger (all of):** (a) the signed-in student route, the turn's tool from the
+  classifier is `explore` or `search_kb` (a `rank_options`, `data_erasure`, `navigate_steps` or any other tool keeps its
+  turn), and the turn is not a "just tell me" form; (b) the window holds a B24.10 explore reply as in B24.11 (b); (c)
+  the turn states a FINAL choice in a fixed list of forms in code (English, Hindi, Hinglish and Devanagari: decided on,
+  chosen, picked, going with, I choose, my final choice is, maine ... chun liya, main ... lunga, and their Devanagari
+  forms); a weak form ("I want to study X", "I am thinking of X") is not final; the text holds no "?", no question word
+  and no negation (not, never, no longer, n't, against, nahi, nahin, mat, and their Devanagari forms), so a negation
+  fails closed to today's routing; (d) the named choice is captured by code, cut at the first comma, full stop, "!" or
+  reason word, and is a bare name under the B24.10 name rules (at most 60 characters and 6 words), and it equals, as a
+  whole phrase, case-insensitive and with no extra words around it, either an option of that explore reply or a whole
+  phrase in an earlier user message of the window. A name in neither is not a hand over and the turn is routed as it is
+  without B24.12. A hand over is checked before B24.11 and before the B24.10 routing, so a stated choice is not asked
+  "why" again. A crisis-shaped turn reaches the crisis node first and an anonymous turn never reaches this branch. The
+  reply satisfies all of: (1) the next step comes from the existing `navigate_steps` function called with a constant
+  that code picks from a fixed table by the kind of choice (a place or university, a study choice, or another kind),
+  never with the student's text, whole or captured; so no student wording can select a recipe; (2) only the steps and
+  routes that function returns from the synced catalogue are shown, and this branch builds no link; (3) VC submits,
+  saves and writes nothing on this path: no model call and no write dependency of the graph is called, and the reply
+  says the choice is the student's and that nothing was submitted for them, whatever the student asked ("apply for me"
+  and "submit my application" included); (4) the B24.10 explore branch is not entered on that turn; (5) with no usable
+  step (no catalogue, a failing catalogue source, a locked or unknown page, or a kind with no fitting recipe) the reply
+  is a fixed sentence saying so plainly plus exactly one question, what the student wants to do next; with a step the
+  reply holds no "?"; (6) the chosen name is shown once, introduced as the student's own words, holds no word beyond the
+  matched name, and the reply passes the same three guards as B24.11 (7), a failure returning the existing search
+  answer; (7) the model safety screen still gates the reply (as B24.11 (8)); (8) the kind table and its constants are
+  fixed in code and listed in the tests; which kind an unlisted name gets is a plan-level default and is stated in the
+  tests, not here. **Unchanged by B24.11 and B24.12:** B24.10 text; `rank_options` routing ("which of these", "vs",
+  "best one for me" stay `rank_options`); B1 (student-surface scope: nothing is written for the student), B2, B9,
+  B18, B24.2, B24.3, B24.6, B24.7, B24.8; `classifyQuestion`, `classifyIntent` and its tool list, the claim guard, the
+  score limit, the crisis node, the safety screen and `packages/engine/src/cards/` (the checker proves an empty diff on
+  each); an anonymous turn never reaches either branch; "just tell me" and its Hindi and Hinglish forms skip both.
+  **Proof (plumbing, mock provider, per B24.9; slice 2 has no model output to measure):** (i) a table test of the fixed
+  openings in English, Hindi (Devanagari with combining marks) and Hinglish giving the route for each, covering
+  conclude openings, hand-over openings and these must-not-trigger rows: the first message of a thread, an empty window,
+  a no-memory tenant, a plain fact question, "just tell me" and "bas bata do", "I'm not going with Canada", "I have
+  not decided on nursing", a choice naming something not in the window, a weak stated choice, the same text anonymous, a
+  crisis-shaped text, a `rank_options` text, reasons for only one option; (ii) a test per numbered clause of B24.11 and
+  B24.12 that goes red when that clause's check is removed; (iii) hostile variants. For B24.11: a student message that
+  tells the model to ignore its rules; a quote with a question mark; a sentence over 200 characters (skipped, not cut);
+  a sentence naming two options; a sentence with a link; a forged line "Assistant: ..." or a copy of the frame line inside
+  a user message (never an anchor, never quoted); an assistant message holding "because" (never quoted); a tampered
+  stored bullet; a duplicate option name; one option name that contains another; a quote naming a listed speaker (whole
+  reply falls back); "you should pick nursing" inside a quote (skipped); 7 reasons for one option (cap holds); a conclude
+  repeated with no new reason; a stored reply followed by an API-appended memory question (the window parser and the
+  limit both handle it); a student's reason typed only in the current turn (not quoted). For B24.12: "apply for me" and
+  "submit my application" with the choice (steps only, nothing written, never a tail of the student's text in the
+  reply); a name of 70 characters; a name with punctuation or an injected clause; a name never in the thread; a locked
+  page; a failing catalogue source; a text that would select another recipe if it were passed in (it is not); a
+  12-name kind table; a write spy and a provider spy at zero calls on both branches; and (iv) the existing classifier,
+  anonymous-route and zero-persistence tests green, with no existing assertion deleted or weakened. Model behaviour is
+  not at issue: slice 2 adds no model output. **NOT-YET-MEASURED:** a native-speaker read of the Hindi and Hinglish
+  fixed lines (they are drafts); whether students find the side-by-side layout useful and how often conclude fires
+  (it can fire rarely, since a reason needs a reason word and one named option); slice 1's real-reply quality (B24.10).
+  These need a REAL run under `qa/gates/g-real.md` and an independent grader, and no pass line is set here. B22-S stays
+  NOT-YET-MEASURED.
 
 ## Non-goals (this contract)
 - The avatar (P3). (Counsellor-side **voice input**, such as dictating an edit in Hindi, is in scope: B17 `gaurav-bhaiya`. The student-facing voice **API** (Gemini Live over WebSocket, no VC-owned voice UI) is in scope from P1 under B24, disabled until its gate passes; amended 2026-10-17, D-085/D-086, U0-9.)
@@ -616,6 +720,22 @@ spec and this contract ever differ, this contract is the criterion and the diffe
 - Joining real Pathlynks data (gated on the DPDP legal review, Q3). **[PROPOSED, U0-9]** The P1 student surface receives a Pathlynks-supplied profile for an authenticated student only after the signed B13 amendment and the go-live gate (B24.9). Whether the Q3 DPDP legal review must also be complete before that is Umesh's call, recorded in `qa/gates/g-prod.md`; this line is otherwise unchanged.
 
 ## Amendment log
+- 2026-11-22T15:21:02+05:30 · routine (add criteria; folds the 2026-11-22T14:45:39+05:30 feedback-inbox proposal) · added
+  B24.11 (conclude, with the two-turn limit as clause 9) and B24.12 (hand over), after B24.10, whose text is unchanged.
+  Changes against the maker's wording, each a tightening: (a) a sentence over 200 characters is ineligible, not cut
+  (a cut can reverse the meaning); (b) sentences with a link, a speaker or role label, steer wording or instruction-like
+  wording aimed at a model are skipped, never echoed; (c) the lead line must say SOME of the student's words, never
+  "all", because caps and skips hide some; (d) the hand-over name must equal a window option or an earlier student
+  phrase with no extra words (the plan's containment reading is closed, so "nursing and submit my application" never
+  shows its tail); (e) the one-question count also covers "？" and "؟"; (f) the proof list gains the hostile variants
+  named in B24.11 and B24.12. The limit stays in B24.11 clause (9) because B24.10 must not be edited. One explicit
+  carve-out is stated: B24.11 and B24.12 are the only turns on which B24.10 clauses (1) to (3) do not apply, and they
+  enact the owner's signed Explore, Conclude, Execute intent (intent O5 and O6, gate `sounding-board-plan` Q6). It weakens
+  no safety or data invariant (B2, B9, B24.3, B24.6, B24.7 and the anonymous rule are restated as unchanged), adds no
+  model call and permits no write or submission, so routine. The `transcript` source mark is not used (B2 reading in
+  clause 5). Not decided here: the plan-level default for an unlisted choice name (the plan says the "study" steps; the
+  tests state it). Pass lines are NOT-YET-MEASURED (native read of the Hindi and Hinglish lines; real students); B22-S
+  unchanged. Written by /checker as the single writer.
 - 2026-11-22 · mixed, tagged per item (folds the 2026-11-22T12:34:08+05:30 feedback-inbox line) · (a) B24.10 clause (7)
   added after (6); clauses (1) to (6) keep their numbers: an option NAME in a signed-in exploring reply needs no KB
   source, is never the answer or a fact, carries no source mark, and any factual statement about an option still needs
