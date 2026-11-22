@@ -22,6 +22,12 @@ export default async function Home() {
           <UiLabel name="newSessionLinkHome" initialLocale={locale} />
         </Link>
       </p>
+      {/* T-072 (B25.1): entry to the counsellor reference screen (synthetic demo data). */}
+      <p>
+        <Link className="mono" href="/sessions/live" data-testid="live-cards-link">
+          <UiLabel name="liveLinkHome" initialLocale={locale} />
+        </Link>
+      </p>
       <ul className="thread-list">
         {threads.map((id) => (
           <li key={id}>
