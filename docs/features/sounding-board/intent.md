@@ -1,17 +1,19 @@
 # Intent — sounding-board (DRAFT, 2026-11-22)
 
-**Originator:** CEO (north star) + Umesh (step 3 of the project plan, approved 21 Nov 2026; that approval is not a plan approval for this feature) · **Date:** 2026-11-22 · **Status:** slice 1 approved for build on Umesh's chat words of 2026-11-22 (the maker's reading; `qa/gates/plan-approved-sounding-board.md`). What waits on gate sounding-board-q5-q9 is not covered.
+**Originator:** CEO (north star) + Umesh (step 3 of the project plan, approved 21 Nov 2026; that approval is not a plan approval for this feature) · **Date:** 2026-11-22 · **Status:** slice 1 approved for build on Umesh's chat words of 2026-11-22 (the maker's reading; `qa/gates/plan-approved-sounding-board.md`). The approval covers all of slice 1 (U1, U2 and U3).
 
 Status, as of 2026-11-22. Task: T-070.
 - Gate `sounding-board-plan` was answered on 2026-11-22 with the recommended defaults. This is the maker's reading of
   Umesh's chat message; he did not name the questions one by one. His words and the reading are in
   `qa/gates/sounding-board-plan.md`, section `## Answer`.
-- Two points were re-opened by the contract checker and sit in the OPEN gate `qa/gates/sounding-board-q5-q9.md`:
-  Q-A (may VC name nearby options that have no knowledge-base source) and Q-B (may one new skill file be created for the
-  student wording). Anything that depends on them is marked "waits on gate sounding-board-q5-q9".
-- The acceptance text for the first slice is criterion B24.10 in `qa/contracts/counselling-engine.md` (commit
-  `0dfd3465`). This file points to it and does not restate it.
-- The plan approval for slice 1 is `qa/gates/plan-approved-sounding-board.md` (2026-11-22, the maker's reading of Umesh's chat words). A spec (`spec.md`) and a plan (`plan.md`) exist. No sounding-board
+- Two points were re-opened by the contract checker and answered in gate `qa/gates/sounding-board-q5-q9.md` on
+  2026-11-22: Q-A a (VC may name nearby options that have no knowledge-base source) and Q-B a (one new skill file,
+  `skills/student-explore/SKILL.md`, for the student wording). This is the maker's reading of Umesh's chat reply
+  "hnn for both"; the gate file says so.
+- The acceptance text for the first slice is criterion B24.10 in `qa/contracts/counselling-engine.md`, as amended on 2026-11-22
+  (see the contract's amendment log). This file points to it and does not restate it.
+- The plan approval for slice 1 is `qa/gates/plan-approved-sounding-board.md` (2026-11-22, the maker's reading of
+  Umesh's chat words). It covers U1, U2 and U3. A spec (`spec.md`) and a plan (`plan.md`) exist. No sounding-board
   product code exists.
 
 Sources: `docs/intent.md` (project O1, O4, O8), `qa/contracts/counselling-engine.md` (B1, B18, B24), and the code read
@@ -66,7 +68,7 @@ slice. O5 (conclude) and O6 (hand over) are not in B24.10 and not in the first s
   the reply asks one question about the reason before it gives facts. One question per turn.
 - **O2: widen.** When the student has named one option, VC names 3 to 5 nearby options. Each has one line that says
   why it is near, and that line traces to the student's own facts or to a cited source. No option is presented as
-  the answer. Naming options that have no knowledge-base source waits on gate sounding-board-q5-q9 (Q-A).
+  the answer. An option name needs no knowledge-base source: it is an option to look at, never a fact (gate q5-q9, Q-A a). Nothing factual is said about an option without a source.
 - **O3: skip what is known.** VC never asks for a fact that the student's record or this conversation already holds
   (project O8, B18). "Known" means the two sources B24.8 allows: the profile Pathlynks supplies, and facts the
   student has confirmed in chat. For a signed-in student the "why" question uses what is known.
@@ -120,8 +122,8 @@ The values below come from the gate's Q2 table. The click-level flow per type is
 - `packages/engine/src/student/` (`graph.ts`, `classify.ts`, `lang.ts`): the student turn graph.
 - `packages/engine/src/cards/` (`nodes.ts`, `verifier.ts`) and `skills/exploration-planner`: the counsellor cards
   path. It is not edited. One exported check function from it is reused (see `plan.md`).
-- `skills/student-explore/SKILL.md`: the one new skill file for the student wording. It waits on gate
-  sounding-board-q5-q9 (Q-B).
+- `skills/student-explore/SKILL.md`: the one new skill file for the student wording (gate q5-q9, Q-B a). No other
+  new file.
 - `mcp/pathlynks/src/port.ts`: what is known about a signed-in student.
 - `apps/api` chat routes and `apps/widget`, which shows the reply.
 - Not touched by the maker: `qa/contracts/` (the checker owns it), `D:\KnowledgeBase`, the Vidysea and Pathlynks
@@ -138,8 +140,8 @@ The values below come from the gate's Q2 table. The click-level flow per type is
   are in `spec.md`.
 - The score limit, the claim guard and the sign-in classifier are owner decisions. This feature changes none of them.
 - Tested languages are English and Hindi/Hinglish (B24.1).
-- Edit existing files in place. A new product file needs Umesh's say-so; the one new skill file waits on gate
-  sounding-board-q5-q9 (Q-B).
+- Edit existing files in place. A new product file needs Umesh's say-so. He gave it for one file only,
+  `skills/student-explore/SKILL.md` (gate q5-q9, Q-B a). Any other new file comes back to him first.
 - Each exploring turn costs at least one more model call. The spec sets the budget.
 - B22-S (student answers judged against counsellors) is `NOT-YET-MEASURED`. This feature cannot claim "as good as a
   counsellor".
@@ -157,9 +159,9 @@ All in `qa/gates/sounding-board-plan.md` (answered 2026-11-22, defaults, maker's
 - [x] Q2 user types: the first three; `anonymous-visitor` and `parent` parked
 - [x] Q3 routes: signed-in only
 - [x] Q4 Execute: out of this unit
-- [x] Q5 reuse or new: one new student skill file. Re-asked as Q-B, which is OPEN in `qa/gates/sounding-board-q5-q9.md`
+- [x] Q5 reuse or new: one new student skill file. Re-asked as Q-B and answered a in `qa/gates/sounding-board-q5-q9.md` (2026-11-22)
 - [x] Q6 when VC explores and when it just answers: as recommended
 - [x] Q7 how "it is a sounding board" is proved: as recommended
-- [x] Q8 a new contract criterion before the build: written by the checker as B24.10 (commit `0dfd3465`)
-- [x] Q9 nearby options named without a source: allowed. Re-asked as Q-A, which is OPEN in `qa/gates/sounding-board-q5-q9.md`
-- [ ] Q-A and Q-B: open, only Umesh answers
+- [x] Q8 a new contract criterion before the build: written by the checker as B24.10, as amended on 2026-11-22 (see the contract's amendment log)
+- [x] Q9 nearby options named without a source: allowed, as starting points and never as facts. Re-asked as Q-A and answered a in `qa/gates/sounding-board-q5-q9.md` (2026-11-22)
+- [x] Q-A and Q-B: answered a and a on 2026-11-22. No gate question is open

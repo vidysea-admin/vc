@@ -1,16 +1,18 @@
 # Spec — sounding-board (DRAFT, 2026-11-22)
 
-**Intent:** `docs/features/sounding-board/intent.md` (draft) · **Plan:** `plan.md` (draft) · **Status:** slice 1 approved for build on Umesh's chat words of 2026-11-22 (the maker's reading; `qa/gates/plan-approved-sounding-board.md`). What waits on gate sounding-board-q5-q9 is not covered.
+**Intent:** `docs/features/sounding-board/intent.md` (draft) · **Plan:** `plan.md` (draft) · **Status:** slice 1 approved for build on Umesh's chat words of 2026-11-22 (the maker's reading; `qa/gates/plan-approved-sounding-board.md`). The approval covers all of slice 1 (U1, U2 and U3).
 
 Status, as of 2026-11-22. Task: T-070.
 - Gate `sounding-board-plan` was answered on 2026-11-22 with the recommended defaults. This is the maker's reading of
   Umesh's chat message; he did not name the questions one by one (`qa/gates/sounding-board-plan.md`, section `## Answer`).
   The table below lists the answers this spec is built on.
-- Two points sit in the OPEN gate `qa/gates/sounding-board-q5-q9.md`: Q-A and Q-B. Each requirement that depends on
-  them says "waits on gate sounding-board-q5-q9".
-- The contract criterion exists: B24.10 in `qa/contracts/counselling-engine.md` (commit `0dfd3465`). It is the
-  acceptance text for the first slice. This spec points to it and does not restate it.
-- The plan approval for slice 1 is `qa/gates/plan-approved-sounding-board.md` (2026-11-22, the maker's reading of Umesh's chat words). No sounding-board product code exists.
+- Two points were re-opened by the contract checker and answered in gate `qa/gates/sounding-board-q5-q9.md` on
+  2026-11-22: Q-A a and Q-B a. This is the maker's reading of Umesh's chat reply "hnn for both"; the gate file says
+  so. No gate question is open.
+- The contract criterion exists: B24.10 in `qa/contracts/counselling-engine.md`, as amended on 2026-11-22 (see the
+  contract's amendment log). It is the acceptance text for the first slice. This spec points to it and does not restate it.
+- The plan approval for slice 1 is `qa/gates/plan-approved-sounding-board.md` (2026-11-22, the maker's reading of
+  Umesh's chat words). It covers U1, U2 and U3. No sounding-board product code exists.
 - Numbers marked [PROPOSED] are the maker's proposals. Umesh has not decided them.
 
 ## Answers this spec is built on
@@ -20,26 +22,18 @@ Status, as of 2026-11-22. Task: T-070.
 | Q2 user types | `undecided-school`, `one-choice-abroad`, `hinglish-first` are confirmed. `anonymous-visitor` and `parent` are parked | accepted, maker's reading | "Navigation flow per user type" |
 | Q3 routes | a: signed-in only | accepted, maker's reading | SB-12 is rewritten, and B24.6 plus the sign-in classifier come into scope |
 | Q4 Execute | out of this unit | accepted, maker's reading | SB-8 would grow into the application draft |
-| Q5 reuse or new | b: one new student skill file; the counsellor skill is not touched | default accepted in the maker's reading; re-asked as Q-B in gate `sounding-board-q5-q9` (OPEN) | SB-15 and unit U3 (see below) |
+| Q5 reuse or new | b: one new student skill file; the counsellor skill is not touched | accepted; re-asked as Q-B and answered a in gate `sounding-board-q5-q9` (2026-11-22) | SB-15 and unit U3 |
 | Q6 when to explore | choice or "which / should I"; one question; two exploring turns at most; "just tell me" | accepted, maker's reading | SB-1, SB-2, SB-9, SB-10 |
 | Q7 proof | 20 fixed openings, rule checks, then an independent grader | accepted, maker's reading | "Proof" below |
-| Q8 contract | the checker adds one criterion before the build | done: B24.10, commit `0dfd3465` | none |
-| Q9 option names | a: allowed without a source, shown as options and never as facts | default accepted in the maker's reading; re-asked as Q-A in gate `sounding-board-q5-q9` (OPEN) | SB-4 (see below) |
+| Q8 contract | the checker adds one criterion before the build | done: B24.10, as amended on 2026-11-22 (see the contract's amendment log) | none |
+| Q9 option names | a: allowed without a source, shown as options and never as facts | accepted; re-asked as Q-A and answered a in gate `sounding-board-q5-q9` (2026-11-22) | SB-4 |
 
-### Waits on gate sounding-board-q5-q9
-Until Umesh answers, SB-4 (option names without a source) and SB-15 (the new skill file) are on hold, and so is every
-plan unit that depends on them. The gate file gives what happens under each answer.
-
-Q-A, may VC name nearby options that have no knowledge-base source?
-- Answer a (yes): option names are starting points to look at, never facts. Nothing factual is said about an option
-  unless it has a source. The checker then adds one clause to B24.10 and a one-line note to the P1 non-goal "web or
-  training-data answers". That note relaxes the non-goal for option names only, so it needs Umesh's sign-off.
-- Answer b (no): each option needs a knowledge-base source. The widen step then depends on the knowledge-base search.
-  On the local run of 22 Nov that search led to a sourced answer for 0 of 8 questions.
-
-Q-B, may one new file be created for the student wording?
-- Answer a (yes): one new skill file, `skills/student-explore/SKILL.md`.
-- Answer b (no): the wording goes into the existing file `packages/engine/src/student/lang.ts`, as a constant.
+### Answered in gate sounding-board-q5-q9 (2026-11-22)
+- Q-A a: VC may name nearby options that have no knowledge-base source. An option name is an option to look at,
+  never a fact. Nothing factual is said about an option unless it has a source. Umesh's sign-off also covers a
+  one-line note to the P1 non-goal "web or training-data answers", for option names only; the checker writes that note
+  and the matching B24.10 clause.
+- Q-B a: one new file, `skills/student-explore/SKILL.md`, for the student wording. No other new file.
 
 ## What the code gives us (read at `00fe72cf`)
 - One student turn runs gate → crisis → route → (`answer_from_kb` | `coach` | `feature_tool`) → finish
@@ -59,8 +53,9 @@ Q-B, may one new file be created for the student wording?
   plain question addressed to the student and reject "you should" and first-person advice. Details are in `plan.md`.
 
 ## Requirements
-The column "B24.10" says which clause of criterion B24.10 (`qa/contracts/counselling-engine.md`, commit `0dfd3465`)
-covers the row, read from the criterion's text. "lead-in" is the routing sentence before the numbered clauses; "tail"
+The column "B24.10" says which clause of criterion B24.10 (`qa/contracts/counselling-engine.md`, as amended on 2026-11-22)
+covers the row. The clause numbers below were read from the criterion before that amendment; the amendment adds a
+clause for option names (Q-A a) and was not re-read in this pass, so where numbering has moved the contract's text wins. "lead-in" is the routing sentence before the numbered clauses; "tail"
 is the sentence after them (anonymous never explores, plain fact never explores, owner-held items unchanged, crisis
 first). A row that B24.10 does not cover stays here as [PROPOSED].
 
@@ -69,7 +64,7 @@ first). A row that B24.10 does not cover stays here as [PROPOSED].
 | SB-1 | A signed-in turn that states a choice with no reason, or asks a "which" or "should I" question, goes to a new `explore` branch of the student graph. A fixed rule in `classifyIntent` decides this, like every other intent. A plain fact question still goes to `search_kb`. | O1, O7 | must | lead-in, and tail (a plain fact question never reaches it) | first slice |
 | SB-2 | An exploring reply holds exactly one question. Code counts it; the model is not trusted to. | O1 | must | clause (1) | first slice |
 | SB-3 | When the turn names a choice, and neither the turn, the earlier messages nor the student's facts hold a reason for it, the question asks for the reason. | O1 | must | clause (2) | first slice |
-| SB-4 | When one option is named, the reply names 3 to 5 nearby options. Code checks the count. An option may carry a reason only when the reason cites a student fact or a knowledge-base source; otherwise the option is named without a factual reason. | O2 | must | clause (3) | first slice; the part "option names with no knowledge-base source" waits on gate sounding-board-q5-q9 (Q-A) |
+| SB-4 | When one option is named, the reply names 3 to 5 nearby options. Code checks the count. An option may carry a reason only when the reason cites a student fact or a knowledge-base source; otherwise the option is named without a factual reason. | O2 | must | clause (3) | first slice. An option name with no knowledge-base source is allowed (gate q5-q9, Q-A a) |
 | SB-5 | The question never asks for a fact whose key is among the student's facts, or whose answer is in the earlier messages. Code checks the fact keys. | O3 | must | clause (4) | first slice |
 | SB-6 | An exploring reply carries at most 2 claims [PROPOSED], and each claim passes the existing claim guard unchanged. | O4, O8 | must | the claim guard is unchanged: tail. The limit of 2 claims is not in B24.10 | the limit is [PROPOSED] and outside B24.10; plan unit U2 builds it |
 | SB-7 | When the earlier messages hold the student's reasons for two or more options, the reply sets those reasons side by side, each traced to the student's own message, and asks the student to choose. It names no winner. | O5 | must | not in B24.10 | [PROPOSED]; not in the first slice (plan slice 2, unit U4) |
@@ -80,7 +75,7 @@ first). A row that B24.10 does not cover stays here as [PROPOSED].
 | SB-12 | The crisis node, safety screen, claim guard, score limit, sign-in classifier and anonymous route are unchanged. A test proves that an anonymous turn never reaches the `explore` branch. | O8 | must | tail (the unchanged list, anonymous never explores, crisis before explore routing) | first slice |
 | SB-13 | English and Hindi/Hinglish both work. The reply language follows the existing reply-language rule. | O1 to O5 | must | the proof clause names fixed openings in English, Hindi and Hinglish; no clause states the reply-language rule | [PROPOSED] as a rule; outside B24.10; plan unit U3 builds it |
 | SB-14 | The explore call sends nothing that the `kb-answer` call does not already send, through the same provider. | O8 | must | not in B24.10 | [PROPOSED]; outside B24.10; plan unit U2 builds it |
-| SB-15 | One new skill file holds the student wording. The counsellor planner skill is not edited. All other changes are edits in existing files (`classify.ts`, `graph.ts`, and one line in `packages/providers/src/index.ts` that sets which model the new skill uses). | all | must | not in B24.10 | [PROPOSED]; outside B24.10; waits on gate sounding-board-q5-q9 (Q-B). Under Q-B answer b the wording is a constant in `lang.ts` and this row is rewritten |
+| SB-15 | One new skill file holds the student wording. The counsellor planner skill is not edited. All other changes are edits in existing files (`classify.ts`, `graph.ts`, and one line in `packages/providers/src/index.ts` that sets which model the new skill uses). | all | must | not in B24.10 | outside B24.10; the one new file is allowed (gate q5-q9, Q-B a); plan unit U3 builds it |
 
 ## Navigation flow per user type
 Widget elements are named by their visible label or role, with the line where the element is created in
@@ -158,7 +153,7 @@ Negative paths:
 | 1 | click the launcher button "Open chat: <title>" (W:479-484, W:1207) | this is the Virtual Counsellor, an AI; the student decides (footer, W:575-577) |
 | 2 | type the named choice in "Your message" (W:565-569), for example "I want to do my master's in Germany" (example only) | VC takes one choice at a time in this box |
 | 3 | click "Send" (W:570, W:915) | one reply is coming (typing indicator, W:548-557) |
-| 4 | read the reply bubble (W:681) | the reply holds exactly one question, about why Germany (B24.10 clause 1, clause 2). It also names 3 to 5 nearby options in the same reply (clause 3; OP-2, closed). How option names are produced waits on gate sounding-board-q5-q9 (Q-A) |
+| 4 | read the reply bubble (W:681) | the reply holds exactly one question, about why Germany (B24.10 clause 1, clause 2). It also names 3 to 5 nearby options in the same reply (clause 3; OP-2, closed). Option names need no source (gate q5-q9, Q-A a) |
 | 5 | type the reason in "Your message" and click "Send" | the reply names 3 to 5 nearby options (for example other countries) as starting points; none is the answer (B24.10 clause 3) |
 | 6 | read the reply bubble, and the "Sources" chip row (W:668-671) if the reply has one | an option has a reason only when the reason is the student's own fact or a source; a bare name is only a name |
 | 7 | type the option to compare in "Your message" and click "Send" | the student compares the options themselves; VC does not pick (comparison and conclude are not in the first slice) |
@@ -205,7 +200,7 @@ Rows are the flows this unit has. "yes" means the type's flow above uses it.
 | flow | undecided-school | one-choice-abroad | hinglish-first |
 |---|---|---|---|
 | ask the reason (SB-1 to SB-3) | yes (hops 2-4) | yes (hops 2-4) | yes (hops 2-4) |
-| name nearby options (SB-4; waits on gate sounding-board-q5-q9, Q-A) | yes (hop 5) | yes (hop 5) | yes (hop 5) |
+| name nearby options (SB-4) | yes (hop 5) | yes (hop 5) | yes (hop 5) |
 | "just tell me" (SB-9) | yes (negative path) | yes (negative path) | yes (hop 6) |
 | fallback to the search answer (SB-11) | yes (negative path) | yes (negative path) | yes (negative path) |
 | a plain fact question goes to the search answer (SB-1) | yes (negative path) | not written | not written |
@@ -258,7 +253,7 @@ Rows are the flows this unit has. "yes" means the type's flow above uses it.
 - OP-7, time limit and model for the explore call: 8 s [PROPOSED], the same model role as `kb-answer`.
 - Reuse of the counsellor check: answered in the plan. One exported function is reused for the question sentence;
   the counts are a student check.
-- The contract wording: closed. It is B24.10 (commit `0dfd3465`). What B24.10 leaves out is listed in `plan.md`.
+- The contract wording: closed. It is B24.10, as amended on 2026-11-22. What B24.10 leaves out is listed in `plan.md`.
 
 ## Seeds
 Synthetic only (B13). Three test students: one with no facts, one with a Pathlynks profile and results, one with
