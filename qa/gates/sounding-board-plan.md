@@ -9,7 +9,8 @@ Draft intent: `docs/features/sounding-board/intent.md`. The recommended defaults
 not decisions.
 
 Updated 2026-11-22 (before any answer): Q5 corrected and a third option added, a note added to Q3, Q9 added. The
-other questions are unchanged.
+Q3 note was extended later the same day, after a code survey of how the widget sends a signed-in turn. The other
+questions are unchanged.
 
 ## How to answer
 - `gate sounding-board-plan: defaults` accepts every recommended default.
@@ -45,6 +46,13 @@ questions only) and the sign-in classifier.
 
 Note: the local demo so far used the anonymous route. Under a, the sounding board shows only for a signed-in
 student, so it would not appear in that demo.
+
+In the widget, a signed-in turn works only where the host page mounts the widget with its `authenticated` option
+and supplies a proxy to the student routes (`apps/widget/src/vc-widget.js:373-374`). The plain script-tag install
+sends only the public route (`vc-widget.js:14`), and no such proxy exists in this repo. So under a, students see
+the sounding board in the widget only after the host site (Pathlynks or Vidysea) adds that proxy. Until then it is
+reachable through the API. Under b, the anonymous form is one turn at a time (ask why, widen), because the public
+request carries the current text only.
 
 **Q4. Is Execute (the 15-minute application draft) part of this unit?**
 Recommended: no. This unit ends at "the student has chosen, and VC points to the existing tool for the next step".

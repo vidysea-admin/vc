@@ -103,7 +103,9 @@ One more unit, after the checker has amended B24.6: in the route node (`graph.ts
 text goes to `explore` before the sign-in reply, with no memory and no facts; the registry row becomes
 `anonymous: true`; tests extend `apps/api/tests/anonymous-route.test.ts` and
 `anonymous-zero-persistence.test.ts`. This touches the sign-in boundary, so the tier is L and a dual check is
-likely.
+likely. The public request carries the current text only (`packages/schemas/src/student-api.ts:219`, as read by the
+survey of 22 Nov), so the anonymous form works one turn at a time: ask why and widen. Conclude (SB-7) and the
+two-turn limit (SB-10) need earlier messages and stay signed-in only.
 
 ## Proposed contract criterion (Q8, sent through `qa/feedback-inbox.md` after G1)
 > Sounding board, signed-in student route. When a student states a choice without a reason, or asks a "which" or
@@ -128,8 +130,17 @@ likely.
 
 ## Persona walk rule
 No walk is written until Q2 confirms user types. B24.1 makes the P1 student surface API-only, so each confirmed
-type is walked through the API on a synthetic signed-in student. Not checked: how a signed-in turn is driven from
-the widget on the local demo.
+type is walked through the API on a synthetic signed-in student.
+
+How a signed-in turn reaches the widget (code survey of 22 Nov at `da97efbb`; the widget lines were re-read by the
+maker, the rest is the survey agent's reading):
+- The plain script-tag install sends only the public route (`apps/widget/src/vc-widget.js:14`).
+- A host page can mount the widget with an `authenticated` option in proxy mode (`vc-widget.js:373-374`, `:588`).
+  The widget then calls the host's proxy, and the proxy adds the student's identity. The widget itself never holds
+  a student token or a partner key.
+- No such proxy exists in this repo. It belongs to the host site (Pathlynks or Vidysea).
+- The student routes are off unless `VC_CHAT_ENABLED=true` (`apps/api/src/chat.ts:17`).
+- Not tried: a local signed-in run through the widget.
 
 ## Release slices
 1. Slice 1: U1 + U2 + U3. Ask why, widen (names, and reasons only from the student's own facts), the way out, and
