@@ -19,9 +19,13 @@ What the code shows at `da97efbb`:
 - The student graph calls five skills: `vc-capabilities` and `kb-answer` (`packages/engine/src/student/graph.ts:679-680`),
   and `lang-detect`, `kb-query-rewrite`, `kb-general-guidance` (`packages/engine/src/student/lang.ts:430, 512, 557`).
   None of them asks why, offers nearby options or helps the student decide.
-- The skills that do this already exist: `exploration-planner`, `widen-card`, `challenge-card`, `compare-card`,
-  `clarify-card` (in `skills/`). Non-test code names them only in `packages/engine/src/cards/nodes.ts` and
-  `packages/engine/src/cards/schemas.ts`, which is the counsellor cards path.
+- The machinery for this already exists on the counsellor side. `packages/engine/src/cards/nodes.ts:196` loads the
+  `exploration-planner` skill, which proposes cards of type `clarify`, `widen`, `challenge`, `compare` and `evidence`.
+  A code check (`verifyCards`, `packages/engine/src/cards/verifier.ts:534`) then drops any card that is script-like
+  (B1), uncited (B2) or about something already known (B18). These cards are prompts for the counsellor's side
+  panel. They are not replies to a student.
+- `skills/` also holds one file per card type (`widen-card`, `challenge-card`, `compare-card`, `clarify-card`). A name
+  search finds no non-test file under `packages/`, `apps/` or `mcp/` that names them.
 - The student route has explore wording in two places, both fixed text: the Pathlynks results reply ("starting
   points to explore, not a verdict", `graph.ts:367-371` and `:421`) and one closing line after a ranked list
   (`graph.ts:1807-1808`). Neither changes with what the student said.
@@ -32,9 +36,10 @@ What the code shows at `da97efbb`:
 - Execute (the 15-minute application draft, project O4) is P2 and draft-only. A file-name search on this branch finds
   no application-draft product code.
 
-Not measured: how the signed-in classifier routes a statement of intent such as "I want to study in the UK". Not
-read: the five card skills themselves, and B24.2 to B24.9 beyond their headings and B24.6. The spec stage reads both
-before any design.
+Not measured: how the signed-in classifier routes a statement of intent such as "I want to study in the UK". Read
+in part: the first half of each skill file, the skill loads in `cards/nodes.ts`, and B24.6 and B24.8. Not read: the
+body of `verifier.ts`, `cards/schemas.ts`, and B24.2 to B24.5, B24.7 and B24.9 beyond their headings. The spec stage
+reads these before any design.
 
 ## Proposed outcome
 Each outcome below is a proposal and is written so that it can be observed in a reply.
@@ -45,7 +50,8 @@ Each outcome below is a proposal and is written so that it can be observed in a 
   why it is near, and that line traces to the student's own facts or to a cited source. No option is presented as
   the answer.
 - **O3: skip what is known.** VC never asks for a fact that the student's record or this conversation already holds
-  (project O8, B18). For a signed-in student the "why" question uses what is known.
+  (project O8, B18). "Known" means the two sources B24.8 allows: the profile Pathlynks supplies, and facts the
+  student has confirmed in chat. For a signed-in student the "why" question uses what is known.
 - **O4: no fact dump.** While the student is still deciding, VC does not open with facts the student can find alone
   (dates, fees, lists). Facts come when the student asks for them, or when they separate the options.
 - **O5: conclude.** After the options are compared, VC sets the student's own reasons side by side and asks the
@@ -64,8 +70,8 @@ None confirmed yet. Proposed rows are in the gate (Q2). A row enters this file o
 
 ### Systems
 - `packages/engine/src/student/` (`graph.ts`, `classify.ts`, `lang.ts`): the student turn graph.
-- `skills/` (`exploration-planner`, `widen-card`, `challenge-card`, `compare-card`, `clarify-card`): existing skills,
-  used today by the counsellor cards path in `packages/engine/src/cards/`.
+- `skills/exploration-planner` and `packages/engine/src/cards/` (`nodes.ts`, `verifier.ts`): the counsellor cards
+  path, a candidate for reuse (gate Q5).
 - `mcp/pathlynks/src/port.ts`: what is known about a signed-in student.
 - `apps/api` chat routes and `apps/widget`, which shows the reply.
 - Not touched by the maker: `qa/contracts/` (the checker owns it), `D:\KnowledgeBase`, the Vidysea and Pathlynks
@@ -96,7 +102,7 @@ Each is asked once in `qa/gates/sounding-board-plan.md` with a recommended defau
 - [ ] Q2 user types (accept, edit or reject each proposed row)
 - [ ] Q3 which routes: signed-in only, or anonymous too
 - [ ] Q4 Execute in or out of this unit
-- [ ] Q5 reuse the counsellor skills or write student ones
+- [ ] Q5 a second mode in the counsellor skill, or one new student skill file
 - [ ] Q6 when VC explores and when it just answers
 - [ ] Q7 how "it is a sounding board" is proved
 - [ ] Q8 a new contract criterion before the build

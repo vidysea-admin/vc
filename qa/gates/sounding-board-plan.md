@@ -45,12 +45,27 @@ Recommended: no. This unit ends at "the student has chosen, and VC points to the
 The draft is P2 in the project intent and no draft code exists on this branch.
 
 **Q5. Reuse or new?**
-- a. Reuse the existing counsellor skills (`exploration-planner`, `widen-card`, `challenge-card`, `compare-card`,
-  `clarify-card`) on the student route, with student-facing wording. Edits happen in the existing files.
-- b. Write separate student skills (new files).
+What exists on the counsellor side (read at `da97efbb`: the first half of each skill file, not the whole of
+`verifier.ts`):
+- One planner skill, `exploration-planner` (loaded at `packages/engine/src/cards/nodes.ts:196`), proposes cards of
+  type `clarify`, `widen`, `challenge`, `compare` and `evidence`.
+- A code check, `verifyCards` (`packages/engine/src/cards/verifier.ts:534`), drops any card that is script-like
+  (B1), uncited (B2) or about something already known (B18).
+- What fits: the card types and the code check match O1 to O5.
+- What does not fit: the cards are prompts for the counsellor's side panel, up to 3 at once, and a widen card
+  carries one idea. A student needs one reply addressed to them, and O2 asks for 3 to 5 options in it. The inputs
+  differ too: the counsellor path uses counsellor-approved facts and a pre-brief, while the student route knows the
+  Pathlynks profile and student-confirmed facts (B24.8).
 
-Recommended: a. The spec reads each skill and reports which ones fit. If one does not fit, it comes back here
-before any new file is made.
+Options:
+- a. Add a student mode to the existing `exploration-planner` skill. No new file. One prompt then serves two
+  audiences, so a change made for students can change what counsellors see.
+- b. Add one new student skill file in `skills/` that reuses the card types and the code check. The counsellor
+  skill is not touched.
+
+Recommended: b. The counsellor path is built and checked, and the student route already loads its own skill files
+(`kb-answer`, `kb-general-guidance`). Choosing b is your say-so for that one new file. Any other new file comes
+back here first.
 
 **Q6. When does VC explore, and when does it just answer?**
 Recommended:
