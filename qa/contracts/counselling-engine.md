@@ -574,6 +574,28 @@ spec and this contract ever differ, this contract is the criterion and the diffe
     is NOT PROVEN, never "done". Text P1 needs A2b, the A4 probes, A8 and A14 (REAL) to pass; voice may ship disabled
     (an A10 failure keeps it off and does not block text P1).
   - No push, deploy, partner exposure or paid run happens without Umesh's gate.
+- **B24.10 (sounding board: explore before answering a choice question; signed-in only; T-070, gate
+  `qa/gates/sounding-board-plan.md` answered 2026-11-22 with the recommended defaults):** On the signed-in student route,
+  when a turn states a choice with no reason, or asks a "which" or "should I" question, the turn goes to an `explore`
+  branch and its reply satisfies all of: (1) it holds exactly one question, counted by code, so a second "?" anywhere in
+  the reply rejects the draft; (2) when the turn, the earlier messages and the student's facts hold no reason for the
+  choice, the question asks for the reason; (3) when one option is named, it names 3 to 5 nearby options (counted by
+  code), presents none of them as the answer or as a fact, and makes no factual statement about an option unless B2 is
+  met (a reason may cite only a student fact or a KB source); (4) it never asks for a fact whose key is among the
+  student's facts (B24.8) or whose answer is in the earlier messages; (5) "just tell me", and its Hindi and Hinglish
+  forms from a fixed list in code, skip exploring and return the existing direct answer (`search_kb`); (6) when the model
+  call fails or times out, or the code check rejects the draft, the turn returns the existing search answer and the
+  student never sees an unchecked draft. An anonymous turn (B24.6) never reaches the `explore` branch, whatever its text.
+  A plain fact question never reaches it. B24.6, the claim guard (B2), the score limit (B24.2), the sign-in classifier
+  (`classifyQuestion`), and the crisis node and safety screen (B9, B24.7) are unchanged, and a crisis-shaped turn
+  reaches the crisis node before any explore routing. Proof (plumbing, mock provider, per B24.9): a table test of the
+  fixed openings (English, Hindi, Hinglish) showing the route taken for each; a test per numbered rule that goes red
+  when that rule is removed; hostile variants (a second question hidden in an option line, "you should" in the
+  question, a known fact asked under another key, an anonymous explore-shaped turn, the provider throwing, 6 options
+  returned, "bas bata do"); and the existing classifier, anonymous-route and zero-persistence tests green, with no
+  existing assertion deleted or weakened. Model behaviour (that the real replies help the student think, and how often the check rejects a real
+  draft) is **NOT-YET-MEASURED**: it needs a REAL run under `qa/gates/g-real.md` and an independent grader, and no
+  pass line is set here. B22-S stays NOT-YET-MEASURED.
 
 ## Non-goals (this contract)
 - The avatar (P3). (Counsellor-side **voice input**, such as dictating an edit in Hindi, is in scope: B17 `gaurav-bhaiya`. The student-facing voice **API** (Gemini Live over WebSocket, no VC-owned voice UI) is in scope from P1 under B24, disabled until its gate passes; amended 2026-10-17, D-085/D-086, U0-9.)
@@ -585,6 +607,14 @@ spec and this contract ever differ, this contract is the criterion and the diffe
 - Joining real Pathlynks data (gated on the DPDP legal review, Q3). **[PROPOSED, U0-9]** The P1 student surface receives a Pathlynks-supplied profile for an authenticated student only after the signed B13 amendment and the go-live gate (B24.9). Whether the Q3 DPDP legal review must also be complete before that is Umesh's call, recorded in `qa/gates/g-prod.md`; this line is otherwise unchanged.
 
 ## Amendment log
+- 2026-11-22 · routine (add criterion; folds the 2026-11-22T11:55:14+05:30 feedback-inbox line) · added B24.10, the
+  sounding-board behaviour on the signed-in student route (T-070): one question per exploring reply, why asked when no
+  reason is known, 3 to 5 nearby options, no known fact re-asked, "just tell me" answered directly, fallback to the search
+  answer, anonymous never explores, owner-held items unchanged. Why: gate `sounding-board-plan` Q8 answered with the
+  defaults; the criterion is written before the build starts. It adds a check and weakens none, so routine. Model-behaviour
+  quality and any pass line are NOT-YET-MEASURED; B22-S unchanged. Whether option names may come from the model without a
+  KB source is not decided here (B2 and the P1 non-goal on training-data answers stand): see HUMAN_GATE-REQUEST in the
+  checker report. Written by /checker as the single writer.
 - 2026-10-17 · routine (tighten, D-092) · B2 student-surface claims: anonymous mode drops `unverified` claims instead of showing them flagged; authenticated mode unchanged. Why: senior review of p1/u6 showed the flagged-unverified path lets training-data claims reach anonymous users (no profile, no counsellor, possibly minors), against A4 "0 training-data answers"; Umesh delegated P1 product questions to the maker and D-092 chose the fail-closed reading. It removes a display path and adds none, so routine. Found by the p1-u6 cycle-0 check, which judged U6 against D-092 plus this contract: no mismatch, because B2 already allowed "dropped" for claims with no resolvable source and the repair also drops those (R2a). Written by /checker as the single writer.
 - 2026-10-17 · routine (tighten) · B2 student-surface claims, rule (a): a `kind:fact` claim sourced only from a served `/ask` answer is `attributed` only when that answer's text carries the fact; otherwise `unverified` (it was `attributed` on node presence alone) · p1-u6h H1 (U6 post-PASS hardening, review 743d78b); the `supports()` rule it uses was tightened to fail closed (no 50% overlap) in the same unit. Tightening only, so no gate. Written by /checker as the single writer.
 - 2026-10-17 · mixed, tagged per item · **P1 Student Virtual Counsellor, unit U0** (plan v8 approved by Umesh, D-089;
