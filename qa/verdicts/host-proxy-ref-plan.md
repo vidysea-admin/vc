@@ -25,3 +25,13 @@ Scope: `docs/features/host-proxy-ref/plan.md` against the contract section `pc-h
 6. `plan.md` / U5 document edits: add the two age cautions above; add that the test mints its keys at run time so no key literal exists in any of the four files.
 
 Recheck: the maker applies the six edits, and a fresh read of the plan diff against D3 is enough; no second full plan review.
+
+## Re-read, 2026-11-22T15:42:43+05:30 (commit 55569dd4, `plan.md` and `spec.md` only)
+Plan verdict: APPROVE
+Checked in the text of the diff, not on the planner's word. The first verdict above stays as written.
+1. R9 and the fallback: APPLIED. R9 is "ruled", the new test file is required, the `partners.test.ts` fallback is withdrawn.
+2. Acceptance and tier: APPLIED. The plan points at D3.1 to D3.15, states tier L with a dual check and the `dual-trigger` line, and adds `Round:`, `Tests[<id>]`, `Owners`/`SERIAL` and the ten mutants.
+3. Scope diff base: APPLIED. Base is `4aea79fe`, with `--name-only`, the importer `git grep` and the nginx grep. The planner's note that the plan documents show in the diff was right; the D3.15 whitelist was too narrow, so the checker corrected it (see the amendment log). Product-file limits are unchanged.
+4. Tightened items: APPLIED in spec HP-4, 6, 8, 9, 12 and plan U1/U2, R3 and R4 (key-in-answer 502, vcBaseUrl and allowedOrigins checks, 5 s session timeout, cursor alphabet, object-only body, `retry-after` 1 to 6 digits, status 200 to 599, stalled and endless bodies, exported defaults).
+5. U4 tests: APPLIED (cross-student fact decision and cursor, interleaved sessions, once-per-request `getSession`).
+6. U5 documents: APPLIED (both age cautions, run-time keys, no key literal).
