@@ -49,7 +49,7 @@ student, so it would not appear in that demo.
 
 In the widget, a signed-in turn works only where the host page mounts the widget with its `authenticated` option
 and supplies a proxy to the student routes (`apps/widget/src/vc-widget.js:373-374`). The plain script-tag install
-sends only the public route (`vc-widget.js:14`), and no such proxy exists in this repo. So under a, students see
+sends only the public route (`vc-widget.js:14`), and no such proxy exists in this repo. (These line numbers are at `da97efbb`. At `integrate/vc-22nov`, which has the T-068 layout, they are `:453` and `:15`; checked 2026-11-22.) So under a, students see
 the sounding board in the widget only after the host site (Pathlynks or Vidysea) adds that proxy. Until then it is
 reachable through the API. Under b, the anonymous form is one turn at a time (ask why, widen), because the public
 request carries the current text only.

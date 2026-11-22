@@ -1,6 +1,6 @@
 # Intent — sounding-board (DRAFT, 2026-11-22)
 
-**Originator:** CEO (north star) + Umesh (step 3 of the project plan, approved 21 Nov 2026; that approval is not a plan approval for this feature) · **Date:** 2026-11-22 · **Status:** draft. The gate is answered; the plan is not approved.
+**Originator:** CEO (north star) + Umesh (step 3 of the project plan, approved 21 Nov 2026; that approval is not a plan approval for this feature) · **Date:** 2026-11-22 · **Status:** slice 1 approved for build on Umesh's chat words of 2026-11-22 (the maker's reading; `qa/gates/plan-approved-sounding-board.md`). What waits on gate sounding-board-q5-q9 is not covered.
 
 Status, as of 2026-11-22. Task: T-070.
 - Gate `sounding-board-plan` was answered on 2026-11-22 with the recommended defaults. This is the maker's reading of
@@ -11,7 +11,7 @@ Status, as of 2026-11-22. Task: T-070.
   student wording). Anything that depends on them is marked "waits on gate sounding-board-q5-q9".
 - The acceptance text for the first slice is criterion B24.10 in `qa/contracts/counselling-engine.md` (commit
   `0dfd3465`). This file points to it and does not restate it.
-- The plan approval is not written. A draft spec (`spec.md`) and a draft plan (`plan.md`) exist. No sounding-board
+- The plan approval for slice 1 is `qa/gates/plan-approved-sounding-board.md` (2026-11-22, the maker's reading of Umesh's chat words). A spec (`spec.md`) and a plan (`plan.md`) exist. No sounding-board
   product code exists.
 
 Sources: `docs/intent.md` (project O1, O4, O8), `qa/contracts/counselling-engine.md` (B1, B18, B24), and the code read

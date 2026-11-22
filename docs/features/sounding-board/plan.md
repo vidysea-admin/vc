@@ -1,6 +1,6 @@
 # Plan — sounding-board (DRAFT, 2026-11-22)
 
-**Spec:** `./spec.md` (draft) · **Intent:** `./intent.md` (draft) · **Status:** draft. The gate is answered; the plan is not approved.
+**Spec:** `./spec.md` (draft) · **Intent:** `./intent.md` (draft) · **Status:** slice 1 approved for build on Umesh's chat words of 2026-11-22 (the maker's reading; `qa/gates/plan-approved-sounding-board.md`). What waits on gate sounding-board-q5-q9 is not covered.
 
 Status, as of 2026-11-22. Task: T-070. Code read at `00fe72cf` (this worktree's head).
 - Gate `sounding-board-plan` was answered on 2026-11-22 with the recommended defaults. This is the maker's reading of
@@ -11,7 +11,7 @@ Status, as of 2026-11-22. Task: T-070. Code read at `00fe72cf` (this worktree's 
   sounding-board-q5-q9".
 - The contract criterion exists: B24.10 in `qa/contracts/counselling-engine.md` (commit `0dfd3465`), the acceptance
   text for the first slice.
-- The plan approval for this feature is not written. No sounding-board product code exists. Every number marked
+- The plan approval for slice 1 is `qa/gates/plan-approved-sounding-board.md` (written 2026-11-22; the maker's reading of Umesh's chat words; he has not read this plan line by line). It does not cover what waits on gate sounding-board-q5-q9. No sounding-board product code exists. Every number marked
   [PROPOSED] is the maker's proposal.
 
 Edit in place: every unit names an existing file and function. The only new product file is one skill file, and
@@ -26,7 +26,7 @@ only if Umesh answers Q-B with "yes, one new skill file" in gate `sounding-board
 | G1b | Q-A and Q-B in `qa/gates/sounding-board-q5-q9.md` | Umesh | OPEN. Opened 2026-11-22. U2's option part and U3 wait on it |
 | G2 | Confirmed user types written into `intent.md` and the spec's flows | maker | done in the T-070 doc pass: three types confirmed, two parked |
 | G3 | One new acceptance criterion in `qa/contracts/` | checker | done: B24.10, commit `0dfd3465` |
-| G4 | Plan approval for this feature | maker writes it after the T-070 doc pass | NOT written. The older `qa/gates/plan-approved.md` and `plan-approved-tool-first.md` do not mention sounding-board (0 matches). No code before it is written |
+| G4 | Plan approval for this feature | maker | written 2026-11-22: `qa/gates/plan-approved-sounding-board.md`. Slice 1 only, on Umesh's chat words (the maker's reading). It does not cover U3 or the option part of U2 (G1b) |
 | G5 | Sub-agents can be dispatched | session | dispatch works: this doc pass was run by a dispatched agent. A review agent and a checker still have to run before any PASS (not verified for those two) |
 
 ## What the code gives us (added to the spec's list)
@@ -76,11 +76,19 @@ The model returns parts, and code builds the reply. Proposed output (beside `Coa
 |---|---|
 | `move` | one of `ask_why`, `widen`, `conclude` |
 | `question` | exactly one sentence ending in "?", passes `liveScriptReason` |
-| `options` (0 to 5) | `widen` needs 3 to 5; `ask_why` needs 0. Each has a name and an optional reason. A reason must name a fact key that is in the student's facts, otherwise the reason is dropped and the name stays. **Waits on gate sounding-board-q5-q9 (Q-A):** how option names are produced is the point Q-A decides |
+| `options` (0 to 5) | When the student's turn names one option, 3 to 5 are required, whatever the move (B24.10 clause 3). When the turn names no option, 0 to 5 are allowed. Each has a name and an optional reason. A reason must name a fact key that is in the student's facts, otherwise the reason is dropped and the name stays. **Waits on gate sounding-board-q5-q9 (Q-A):** how option names are produced is the point Q-A decides |
 | `reasons` (`conclude` only) | each points to one of the student's own earlier messages by position; a position that does not exist rejects the draft. No "best" or "recommended" field exists. `conclude` is outside B24.10 and not in the first slice |
 | `askedFactKeys` | any key already in the student's facts rejects the draft (SB-5) |
 
 - A "?" anywhere outside `question` rejects the draft, so the count of questions is decided by code (SB-2).
+- A stated choice with no reason meets B24.10 clauses (2) and (3) in the same turn. That reply names 3 to 5 nearby
+  options and its one question asks for the reason, so a student is never answered with a bare question.
+- How code knows the case [PROPOSED, the builder's first design step]: the rule that matched in `classifyIntent`
+  (the stated-choice rule or the "which / should I" rule) is passed to `explore()`. A reason counts as known only
+  when a fixed list of reason words (for example because, so that, kyunki, isliye, taaki) matches the turn or an
+  earlier student message. The builder names which fact keys count as a reason after reading the fact keys in use;
+  if none do, facts never count as a reason. When no reason is known, a draft whose `move` is not `ask_why` is
+  rejected.
 - Under Q-A answer a (yes), slice 1 sends no knowledge-base evidence and returns no claims, so nothing uncited can be
   stated as a fact and the explore call sends less than the answer call (SB-6, SB-14). Reasons cited from the
   knowledge base are a later slice with the existing claim guard. Under Q-A answer b (no), each option needs a
@@ -189,10 +197,10 @@ pass; line numbers differ from the 22 Nov survey, which was taken at `da97efbb`)
 | R2 | `liveScriptReason` rejects ordinary student or Hinglish questions (parts of it are unread). Every draft would then be rejected, and the feature would silently never show | the first U2 test (12 sentences); the proof run fails if more than 2 of 14 exploring turns fall back [PROPOSED] |
 | R3 | The model names a weak or wrong option. Slice 1 has no source behind option names, and code can only check a declared fact key, not the wording of a question | the grader's rubric lines "an option has a factual reason with no student fact behind it" and "asks for something already known"; gate sounding-board-q5-q9 (Q-A) decides whether unsourced names are allowed at all |
 | R4 | A slow turn: when exploring times out, the student waits 8 s and then the ordinary answer | the proof run records the time of each of the 14 turns |
-| R5 | The explore reply may answer a stated choice with a bare question, which `one-choice-abroad` blocks on; B24.10 clauses (2) and (3) and the `ask_why` move do not agree on this (spec, OP-2) | the 20-opening table shows what each stated-choice opening returns |
+| R5 | A stated choice is answered with a bare question, which `one-choice-abroad` blocks on | closed by design: B24.10 clauses (2) and (3) apply together, so that reply names 3 to 5 options and asks for the reason (Design in one view; spec OP-2). The test for clause (3) goes red when a stated-choice reply has fewer than 3 options |
 
 ## Open questions for Umesh
-Both are in `qa/gates/sounding-board-q5-q9.md` and only Umesh answers them. The plan approval for this feature is
-written after the maker's doc pass, and does not close them.
+Both are in `qa/gates/sounding-board-q5-q9.md` and only Umesh answers them. The plan approval for slice 1
+(`qa/gates/plan-approved-sounding-board.md`) does not close them.
 - Q-A: may VC name nearby options that have no knowledge-base source?
 - Q-B: may one new file, `skills/student-explore/SKILL.md`, be created for the student wording?

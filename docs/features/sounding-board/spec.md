@@ -1,6 +1,6 @@
 # Spec — sounding-board (DRAFT, 2026-11-22)
 
-**Intent:** `docs/features/sounding-board/intent.md` (draft) · **Plan:** `plan.md` (draft) · **Status:** draft. The gate is answered; the plan is not approved.
+**Intent:** `docs/features/sounding-board/intent.md` (draft) · **Plan:** `plan.md` (draft) · **Status:** slice 1 approved for build on Umesh's chat words of 2026-11-22 (the maker's reading; `qa/gates/plan-approved-sounding-board.md`). What waits on gate sounding-board-q5-q9 is not covered.
 
 Status, as of 2026-11-22. Task: T-070.
 - Gate `sounding-board-plan` was answered on 2026-11-22 with the recommended defaults. This is the maker's reading of
@@ -10,7 +10,7 @@ Status, as of 2026-11-22. Task: T-070.
   them says "waits on gate sounding-board-q5-q9".
 - The contract criterion exists: B24.10 in `qa/contracts/counselling-engine.md` (commit `0dfd3465`). It is the
   acceptance text for the first slice. This spec points to it and does not restate it.
-- The plan approval is not written. No sounding-board product code exists.
+- The plan approval for slice 1 is `qa/gates/plan-approved-sounding-board.md` (2026-11-22, the maker's reading of Umesh's chat words). No sounding-board product code exists.
 - Numbers marked [PROPOSED] are the maker's proposals. Umesh has not decided them.
 
 ## Answers this spec is built on
@@ -158,7 +158,7 @@ Negative paths:
 | 1 | click the launcher button "Open chat: <title>" (W:479-484, W:1207) | this is the Virtual Counsellor, an AI; the student decides (footer, W:575-577) |
 | 2 | type the named choice in "Your message" (W:565-569), for example "I want to do my master's in Germany" (example only) | VC takes one choice at a time in this box |
 | 3 | click "Send" (W:570, W:915) | one reply is coming (typing indicator, W:548-557) |
-| 4 | read the reply bubble (W:681) | the reply holds exactly one question, about why Germany (B24.10 clause 1, clause 2). Whether it also names options in the same reply is an open point (OP-2) |
+| 4 | read the reply bubble (W:681) | the reply holds exactly one question, about why Germany (B24.10 clause 1, clause 2). It also names 3 to 5 nearby options in the same reply (clause 3; OP-2, closed). How option names are produced waits on gate sounding-board-q5-q9 (Q-A) |
 | 5 | type the reason in "Your message" and click "Send" | the reply names 3 to 5 nearby options (for example other countries) as starting points; none is the answer (B24.10 clause 3) |
 | 6 | read the reply bubble, and the "Sources" chip row (W:668-671) if the reply has one | an option has a reason only when the reason is the student's own fact or a source; a bare name is only a name |
 | 7 | type the option to compare in "Your message" and click "Send" | the student compares the options themselves; VC does not pick (comparison and conclude are not in the first slice) |
@@ -242,10 +242,10 @@ Rows are the flows this unit has. "yes" means the type's flow above uses it.
 - OP-1, SB-10 (open, not in the first slice): the earlier messages hold only role and text, so an exploring reply is
   not marked, and ordinary answers also end in a follow-up question. A count of exploring replies would over-trigger,
   so the plan proposes a count that errs towards giving the answer.
-- OP-2, one reply or two: B24.10 clause (2) asks for the reason when none is known, and clause (3) asks for 3 to 5
-  options when one option is named. A stated choice with no reason meets both conditions in one turn. The plan's
-  design has an `ask_why` move that returns no options. `one-choice-abroad` blocks on being questioned without getting
-  anything back. This is not settled here (listed as a conflict in the T-070 report).
+- OP-2, one reply or two (closed 2026-11-22): B24.10 clause (2) asks for the reason when none is known, and clause (3) asks for 3 to 5
+  options when one option is named. A stated choice with no reason meets both conditions in one turn. So one
+  reply names 3 to 5 nearby options and its one question asks for the reason. The contract decides this, and the
+  plan's design was changed to match (`plan.md`, Design in one view). `one-choice-abroad` is never answered with a bare question.
 - OP-3, no element today to tap an option: the options are text in the reply bubble. The student answers by typing.
   A tappable option needs a widget change, which is out of scope.
 - OP-4, the words beside the typing dots read "Looking for a sourced answer..." for every signed-in turn (W:931,
