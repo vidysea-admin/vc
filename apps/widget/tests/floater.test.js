@@ -1664,6 +1664,8 @@ const FROZEN_LIGHT = {
   "--ink": "#1b1f23", "--ink-2": "#2a3342", "--muted": "#55607a", "--muted-2": "#444", "--navy": "#0a1e44", "--link": "#0b4aa8",
   "--chip-bg": "#eef6ff", "--chip-line": "#cfe5fb", "--used-bg": "#f3f0ff", "--used-line": "#dcd4fb", "--note-bg": "#fff8e6",
   "--warn-bg": "#fff4d6", "--warn-ink": "#6b4500", "--crisis-bg": "#fde7e7", "--red": "#b3261e", "--red-ink": "#8c1d18", "--mic-bg": "#f2f6fb", "--grip": "#5d6773",
+  "--ask-edge": "var(--c)", // the Confirm button edge: the partner colour at v1.2.0 (border-color:var(--c)), now a variable so dark can give it a visible edge
+  "--ph": "#757575", // the text box placeholder: Chrome's default colour at v1.2.0 (PARITY_V120 textarea ::placeholder rgb(117, 117, 117)), now a variable so dark can change it
 };
 const sameTable = (a, b) => { const ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]); };
 
@@ -1721,8 +1723,9 @@ function lumOf(hex) {
 const ratioOf = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const TEXT_PAIRS = [["--ink", "--bg"], ["--ink", "--card"], ["--ink-2", "--card"], ["--muted", "--card"], ["--muted", "--bg"], ["--muted-2", "--bg"], ["--navy", "--card"], ["--navy", "--bg"],
   ["--link", "--chip-bg"], ["--navy", "--chip-bg"], ["--navy", "--used-bg"], ["--ink", "--used-bg"], ["--ink", "--note-bg"], ["--warn-ink", "--warn-bg"], ["--ink", "--crisis-bg"],
-  ["--red-ink", "--card"], ["--navy", "--mic-bg"], ["--ink", "--mic-bg"]];
-const BORDER_PAIRS = [["--line-2", "--card"], ["--line-2", "--bg"], ["--red", "--crisis-bg"], ["--red", "--bg"]];
+  ["--red-ink", "--card"], ["--navy", "--mic-bg"], ["--ink", "--mic-bg"], ["--ph", "--card"]];
+
+const BORDER_PAIRS = [["--line-2", "--card"], ["--line-2", "--bg"], ["--red", "--crisis-bg"], ["--red", "--bg"], ["--ask-edge", "--card"]];
 function darkFailures(t) {
   const out = [];
   for (const [a, b] of TEXT_PAIRS) if (ratioOf(t[a], t[b]) < 4.5) out.push(a + "/" + b + " text " + ratioOf(t[a], t[b]).toFixed(2));
@@ -1731,8 +1734,8 @@ function darkFailures(t) {
 }
 
 test("T-073 theme dark: every text pair is 4.5:1 or better and every input border 3:1 or better (computed)", () => {
-  assert.equal(TEXT_PAIRS.length, 18);
-  assert.equal(BORDER_PAIRS.length, 4);
+  assert.equal(TEXT_PAIRS.length, 19);
+  assert.equal(BORDER_PAIRS.length, 5);
   assert.deepEqual(darkFailures(W.THEME.dark), [], "the dark table passes the rule");
   // the checker is proven able to fail
   assert.ok(darkFailures({ ...W.THEME.dark, "--muted": "#777" }).some((f) => /--muted\//.test(f)), "a --muted of #777 fails");
@@ -1749,4 +1752,248 @@ test("T-073 theme dark: every text pair is 4.5:1 or better and every input borde
   blocks[0].body.split(";").map((d) => d.trim()).filter(Boolean).forEach((d) => { const k = d.slice(0, d.indexOf(":")), v = d.slice(d.indexOf(":") + 1); if (k.indexOf("--") === 0) written[k] = v; });
   assert.ok(sameTable(written, W.THEME.dark), "the CSS dark block equals THEME.dark");
   assert.deepEqual(colourViolations(css), []);
+});
+
+// ======================================================================================================
+// T-073 U2: dark and auto (spec WX-5 to WX-8; contract W7).
+// ======================================================================================================
+
+function stripComments(src) { return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'\\])\/\/[^\n]*/g, "$1"); }
+
+// The auto rule: exactly one prefers-color-scheme block, on the auto root only, carrying the dark table.
+function autoProblems(css) {
+  const out = [];
+  const media = cssRules(css).filter((r) => /prefers-color-scheme/.test(r.media));
+  const blocks = Array.from(new Set(media.map((r) => r.media)));
+  if (blocks.length !== 1) out.push("expected one prefers-color-scheme block, found " + blocks.length);
+  if ((css.match(/@media[^{]*prefers-color-scheme/g) || []).length !== 1) out.push("the stylesheet text holds " + (css.match(/@media[^{]*prefers-color-scheme/g) || []).length + " prefers-color-scheme queries");
+  if (blocks.length === 1 && !/^@media \(prefers-color-scheme:dark\)$/.test(blocks[0])) out.push("the query is not (prefers-color-scheme:dark): " + blocks[0]);
+  if (media.length !== 1) out.push("the block holds " + media.length + " rules, expected 1");
+  for (const r of media) {
+    if (r.sel !== ".root[data-theme=auto]") out.push("the media rule targets " + r.sel);
+    const decl = {};
+    r.body.split(";").map((d) => d.trim()).filter(Boolean).forEach((d) => { const k = d.slice(0, d.indexOf(":")); decl[k] = d.slice(d.indexOf(":") + 1); });
+    const want = { "color-scheme": "dark", ...W.THEME.dark };
+    if (!sameTable(decl, want)) out.push("the media rule's declarations are not color-scheme:dark plus THEME.dark");
+  }
+  return out;
+}
+
+test("T-073 theme auto: one media query, on the auto root only, and no script reads the system setting", () => {
+  const css = styleText(setup({}));
+  assert.deepEqual(autoProblems(css), []);
+  // the checker is proven able to fail
+  assert.ok(autoProblems(css.replace(".root[data-theme=auto]", ".root")).length > 0, "a media block on .root is caught");
+  assert.ok(autoProblems(css.replace(".root[data-theme=auto]", ".root[data-theme=auto],.root[data-theme=light]")).length > 0, "a wider selector is caught");
+  assert.ok(autoProblems(css + "@media (prefers-color-scheme:dark){.panel{background:var(--bg)}}").length > 0, "a second block is caught");
+  assert.ok(autoProblems(css.replace("(prefers-color-scheme:dark)", "(prefers-color-scheme:light)")).length > 0, "the wrong query is caught");
+  assert.ok(autoProblems(css.replace(/(\.root\[data-theme=auto\]\{[^}]*?)--bg:#[0-9a-f]{3,6}/, "$1--bg:#000")).length > 0, "a value that drifted from the dark table is caught");
+  // no script reads the system setting, listens for it or stores anything
+  const code = stripComments(WIDGET_SRC());
+  assert.doesNotMatch(code, /matchMedia/, "no matchMedia");
+  assert.doesNotMatch(code, /prefers-color-scheme[^"]*"\s*\)/, "no script queries the setting by name");
+  assert.equal((code.match(/prefers-color-scheme/g) || []).length, 1, "the setting is named once, in the stylesheet");
+  assert.doesNotMatch(code, /addListener|MediaQueryList/, "no listener for the system setting");
+  // the same dark table feeds the dark block and the media block, so they cannot drift
+  assert.equal(cssRules(css).filter(DARK_BLOCK).length, 1);
+});
+
+test("T-073 theme dark: the crisis block, the Not verified tag and the error line keep their own colours", () => {
+  const D = W.THEME.dark;
+  const css = styleText(setup({}));
+  const rule = (sel) => { const r = cssRules(css).find((x) => x.sel === sel); assert.ok(r, sel + " rule found"); return r.body; };
+  // the crisis block: a 2 px red border and a background of its own
+  assert.match(rule(".crisis"), /border:2px solid var\(--red\)/);
+  assert.match(rule(".crisis"), /background:var\(--crisis-bg\)/);
+  assert.notEqual(D["--crisis-bg"], D["--card"]);
+  assert.notEqual(D["--crisis-bg"], D["--bg"]);
+  assert.notEqual(D["--red"], D["--line"], "the crisis border is not the plain bubble's border");
+  assert.ok(ratioOf(D["--red"], D["--crisis-bg"]) >= 3 && ratioOf(D["--red"], D["--bg"]) >= 3);
+  // the tag keeps its gold border and its own background
+  assert.match(rule(".flag"), /border:1px solid #eaaa43/);
+  assert.match(rule(".flag"), /background:var\(--warn-bg\)/);
+  assert.notEqual(D["--warn-bg"], D["--card"]);
+  assert.ok(ratioOf(D["--warn-ink"], D["--warn-bg"]) >= 4.5);
+  // the error line: a red border and red-tinted text
+  assert.match(rule(".err"), /border:1px solid var\(--red\)/);
+  assert.match(rule(".err"), /color:var\(--red-ink\)/);
+  assert.notEqual(D["--red-ink"], D["--ink"], "the error text is tinted, not the plain ink");
+  assert.ok(ratioOf(D["--red-ink"], D["--card"]) >= 4.5);
+  // and the same rules in light (they did not move)
+  assert.equal(W.THEME.light["--red"], "#b3261e");
+  assert.equal(W.THEME.light["--crisis-bg"], "#fde7e7");
+});
+
+// ---- real browser: dark and auto -------------------------------------------------------------------------------
+
+const hexRgb = (h) => { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map((c) => c + c).join(""); const n = parseInt(h, 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
+
+// RB-WALK-BEGIN
+// Every element in the shadow root that holds text: its computed colour against the first opaque background up the tree (4.5:1), the placeholder, and the border of every
+// text box, select, button and the composer (3:1 against what it sits on). Disabled controls are exempt (WCAG 1.4.3) and listed.
+const rbWalk = function () {
+  const sh = window.__h.host.shadowRoot;
+  const parse = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) return null; const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  const lum = (o) => 0.2126 * lin(o.r) + 0.7152 * lin(o.g) + 0.0722 * lin(o.b);
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+  const bgOf = (el) => { // the colours layered under the element, from the first opaque ancestor down to the element itself; the page behind the widget is white
+    const layers = [];
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a === 1) break; } }
+    let base = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = layers.length - 1; i >= 0; i--) base = over(layers[i], base);
+    return base;
+  };
+  const name = (n) => n.tagName.toLowerCase() + (n.className && typeof n.className === "string" ? "." + n.className.trim().split(/\s+/).join(".") : "");
+  const rows = [], exempt = [], borders = [];
+  for (const n of sh.querySelectorAll("*")) {
+    if (n.tagName === "STYLE" || n.namespaceURI === "http://www.w3.org/2000/svg") continue;
+    const r = n.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) continue;
+    const cs = getComputedStyle(n);
+    if (cs.visibility === "hidden" || cs.display === "none") continue;
+    const own = Array.from(n.childNodes).some((c) => c.nodeType === 3 && c.textContent.trim());
+    const isField = n.tagName === "TEXTAREA" || n.tagName === "INPUT" || n.tagName === "SELECT";
+    if (own || (isField && (n.value || n.placeholder))) {
+      const fg = parse(cs.color), bg = bgOf(n);
+      const eff = fg.a < 1 ? over(fg, bg) : fg;
+      const row = { el: name(n), text: (n.textContent || n.value || n.placeholder || "").trim().slice(0, 24), ratio: +ratio(eff, bg).toFixed(2), color: cs.color, bg: "rgb(" + [bg.r, bg.g, bg.b].map(Math.round).join(", ") + ")" };
+      if (n.disabled) { row.disabled = true; exempt.push(row); } else rows.push(row);
+    }
+    const isControl = isField || n.tagName === "BUTTON" || n.tagName === "FORM";
+    if (isControl && parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== "none") {
+      const bc = parse(cs.borderTopColor), sits = bgOf(n.parentElement);
+      const row = { el: name(n), border: cs.borderTopColor, ratio: +ratio(over(bc, sits), sits).toFixed(2) };
+      if (n.disabled) { row.disabled = true; exempt.push(row); } else borders.push(row);
+    }
+  }
+  const ta = sh.querySelector("textarea");
+  const ph = ta ? { color: getComputedStyle(ta, "::placeholder").color, text: ta.placeholder, ratio: null } : null;
+  if (ph) { const f = parse(ph.color), bg = bgOf(ta); ph.ratio = f ? +ratio(f.a < 1 ? over(f, bg) : f, bg).toFixed(2) : null; }
+  return { rows, borders, exempt, placeholder: ph };
+};
+// RB-WALK-END
+
+const RB_WALK_FIXTURES = {
+  anonymous: { voice: true, send: ["claims", "nosource", "crisis", "boom"] },
+  signedIn: { auth: true, facts: 5, send: ["claims", "nosource", "crisis", "boom"], sheet: "mem" },
+  chats: { auth: true, facts: 3, send: ["claims"], sheet: "chats" },
+  memoryFailed: { auth: true, facts: 0, memFail: true, sheet: "mem" },
+};
+const RB_PARTNER_COLOURS = { light: "#ffee00", dark: "#0a1e44", default: undefined };
+
+async function rbWalkAll(browser, theme, scheme, note) {
+  const seen = { rows: 0, borders: 0, exempt: [], lowest: 99, lowestBorder: 99, placeholder: [], failures: [] };
+  for (const [fname, f] of Object.entries(RB_WALK_FIXTURES)) {
+    for (const [cname, color] of Object.entries(RB_PARTNER_COLOURS)) {
+      const spec = Object.assign({}, f, { theme });
+      if (color) spec.color = color;
+      const { ctx, page, errors } = await rbPage(browser, { w: 1280, h: 800, scheme });
+      try {
+        await page.evaluate(rbFixture, spec);
+        const w = await page.evaluate(rbWalk);
+        const where = note + " / " + fname + " / partner " + cname;
+        for (const r of w.rows) { seen.rows++; seen.lowest = Math.min(seen.lowest, r.ratio); if (r.ratio < 4.5) seen.failures.push(where + ": text " + JSON.stringify(r)); }
+        for (const b of w.borders) { seen.borders++; seen.lowestBorder = Math.min(seen.lowestBorder, b.ratio); if (b.ratio < 3) seen.failures.push(where + ": border " + JSON.stringify(b)); }
+        for (const e of w.exempt) seen.exempt.push(where + ": " + e.el + (e.border ? " border" : " text"));
+        if (w.placeholder) { seen.placeholder.push(w.placeholder.ratio); if (!(w.placeholder.ratio >= 4.5)) seen.failures.push(where + ": placeholder " + JSON.stringify(w.placeholder)); }
+        assert.deepEqual(errors, [], where + ": no page error");
+        assert.ok(w.rows.length >= (fname === "memoryFailed" ? 6 : 10), where + ": the walk saw the page (" + w.rows.length + " text elements)"); // the memory-failed page is short: title, notice, buttons
+      } finally { await ctx.close(); }
+    }
+  }
+  return seen;
+}
+
+// the dark table as computed colours: (selector, property, variable)
+const DARK_SAMPLE = [[".panel", "backgroundColor", "--bg"], [".panel", "borderTopColor", "--edge"], [".m.bot:not(.welcome)", "backgroundColor", "--card"], [".m.bot:not(.welcome)", "borderTopColor", "--line"], [".m.bot:not(.welcome)", "color", "--ink"],
+  [".claims", "color", "--ink-2"], [".lbl", "color", "--muted"], [".foot", "backgroundColor", "--card"], [".foot", "color", "--muted"], [".foot .help", "color", "--navy"], [".status", "color", "--muted-2"],
+  [".m.crisis", "backgroundColor", "--crisis-bg"], [".m.crisis", "borderTopColor", "--red"], [".m.err", "color", "--red-ink"], [".flag", "backgroundColor", "--warn-bg"], [".flag", "color", "--warn-ink"],
+  ["a.chip", "color", "--link"], [".refs .chip", "backgroundColor", "--chip-bg"], ["form", "backgroundColor", "--card"], ["form", "borderTopColor", "--line-2"], [".mic", "backgroundColor", "--mic-bg"]];
+const rbDarkSample = function (list) {
+  const sh = window.__h.host.shadowRoot, out = {};
+  if (sh.activeElement && sh.activeElement.blur) sh.activeElement.blur(); // an open panel focuses the input, and form:focus-within is --navy; sample the resting form
+  for (const [sel, prop] of list) { const n = sh.querySelector(sel); out[sel + "|" + prop] = n ? getComputedStyle(n)[prop] : null; }
+  return out;
+};
+
+test("T-073 dark and auto (real browser): computed colours follow the dark table; every visible text is 4.5:1; auto flips live", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const D = W.THEME.dark, L = W.THEME.light;
+  const report = {};
+  try {
+    // 1. dark under a light system, auto under a dark system: the dark table, every pair and the walk
+    for (const [theme, scheme] of [["dark", "light"], ["dark", "dark"], ["auto", "dark"]]) {
+      const label = theme + " theme under a " + scheme + " system";
+      const { ctx, page } = await rbPage(browser, { w: 1280, h: 800, scheme });
+      try {
+        await page.evaluate(rbFixture, Object.assign({}, RB_WALK_FIXTURES.anonymous, { theme, voice: true }));
+        const got = await page.evaluate(rbDarkSample, DARK_SAMPLE);
+        for (const [sel, prop, v] of DARK_SAMPLE) assert.equal(got[sel + "|" + prop], hexRgb(D[v]), label + ": " + sel + " " + prop + " follows " + v);
+        const cs = await page.evaluate(() => { const r = window.__h.host.shadowRoot.querySelector(".root"); return { scheme: getComputedStyle(r).colorScheme, theme: r.getAttribute("data-theme") }; });
+        assert.equal(cs.scheme, "dark", label + ": color-scheme is dark");
+        assert.equal(cs.theme, theme);
+      } finally { await ctx.close(); }
+      const seen = await rbWalkAll(browser, theme, scheme, label);
+      assert.deepEqual(seen.failures, [], label + ": every text 4.5:1 and every control border 3:1");
+      assert.ok(seen.rows >= 120, label + ": the walk covered " + seen.rows + " text elements");
+      assert.ok(seen.borders >= 12, label + ": " + seen.borders + " control borders");
+      assert.ok(seen.placeholder.length === 12 && seen.placeholder.every((x) => x >= 4.5), label + ": the placeholder was read in every run (" + seen.placeholder.join(",") + ")");
+      report[label] = { texts: seen.rows, lowestText: seen.lowest, borders: seen.borders, lowestBorder: seen.lowestBorder, placeholder: Math.min(...seen.placeholder), exempt: Array.from(new Set(seen.exempt)) };
+    }
+    // 2. light, auto under a light system, and no option under a dark system stay on the light table
+    for (const [theme, scheme] of [[undefined, "dark"], ["light", "dark"], ["auto", "light"], ["light", "light"]]) {
+      const label = "theme " + theme + " under a " + scheme + " system";
+      const { ctx, page } = await rbPage(browser, { w: 1280, h: 800, scheme });
+      try {
+        await page.evaluate(rbFixture, Object.assign({}, RB_WALK_FIXTURES.anonymous, { theme }));
+        const got = await page.evaluate(rbDarkSample, DARK_SAMPLE);
+        for (const [sel, prop, v] of DARK_SAMPLE) assert.equal(got[sel + "|" + prop], hexRgb(L[v]), label + ": " + sel + " " + prop + " stays on the light table (" + v + ")");
+      } finally { await ctx.close(); }
+    }
+    // 3. auto flips live with no reload, both ways; light and a missing option do not flip
+    for (const [theme, flips] of [["auto", true], ["light", false], [undefined, false]]) {
+      const { ctx, page } = await rbPage(browser, { w: 1280, h: 800, scheme: "light" });
+      try {
+        await page.evaluate(rbFixture, { theme, send: ["claims"] });
+        const bg = () => page.evaluate(() => getComputedStyle(window.__h.host.shadowRoot.querySelector(".panel")).backgroundColor);
+        assert.equal(await bg(), hexRgb(L["--bg"]), String(theme) + ": light system, light");
+        await page.emulateMedia({ colorScheme: "dark" });
+        assert.equal(await bg(), flips ? hexRgb(D["--bg"]) : hexRgb(L["--bg"]), String(theme) + ": after the system turned dark");
+        await page.emulateMedia({ colorScheme: "light" });
+        assert.equal(await bg(), hexRgb(L["--bg"]), String(theme) + ": after the system turned light again");
+        const kept = await page.evaluate(() => window.__h.history().length);
+        assert.ok(kept >= 2, "the chat survived the flips: no reload");
+      } finally { await ctx.close(); }
+    }
+    // 4. the crisis block, the tag and the error line stay distinct in dark, with the helpline and the 2 px border
+    {
+      const { ctx, page } = await rbPage(browser, { w: 1280, h: 800, scheme: "dark" });
+      try {
+        await page.evaluate(rbFixture, { theme: "auto", send: ["claims", "crisis", "boom"] });
+        const m = await page.evaluate(() => {
+          const sh = window.__h.host.shadowRoot, g = (s, p) => getComputedStyle(sh.querySelector(s))[p];
+          return { botBorder: g(".m.bot:not(.welcome)", "borderTopColor"), crisisBorder: g(".m.crisis", "borderTopColor"), crisisWidth: g(".m.crisis", "borderTopWidth"), crisisBg: g(".m.crisis", "backgroundColor"),
+            cardBg: g(".m.bot:not(.welcome)", "backgroundColor"), flagBorder: g(".flag", "borderTopColor"), errBorder: g(".m.err", "borderTopColor"), errColor: g(".m.err", "color"), inkColor: g(".m.bot:not(.welcome)", "color"), crisisText: sh.querySelector(".m.crisis").textContent };
+        });
+        assert.notEqual(m.crisisBorder, m.botBorder); assert.equal(m.crisisWidth, "2px"); assert.notEqual(m.crisisBg, m.cardBg);
+        assert.equal(m.flagBorder, "rgb(234, 170, 67)", "the tag keeps its gold border");
+        assert.notEqual(m.errBorder, m.botBorder); assert.equal(m.errBorder, hexRgb(D["--red"])); assert.equal(m.errColor, hexRgb(D["--red-ink"])); assert.notEqual(m.errColor, m.inkColor);
+        assert.match(m.crisisText, /14416/); assert.match(m.crisisText, /112/); assert.match(m.crisisText, /Tele-MANAS 14416 \(24x7\) · Emergency 112/);
+      } finally { await ctx.close(); }
+    }
+    // 5. the partner colour is the same in every theme: --c and --ct on the root, and light text on dark partner colours, dark text on light ones
+    for (const [theme, color, ct] of [["dark", "#ffee00", "rgb(27, 31, 35)"], ["dark", "#fff", "rgb(27, 31, 35)"], ["dark", "#000", "rgb(255, 255, 255)"], ["auto", "#ffee00", "rgb(27, 31, 35)"]]) {
+      const { ctx, page } = await rbPage(browser, { w: 1280, h: 800, scheme: "dark" });
+      try {
+        await page.evaluate(rbFixture, { theme, color });
+        const m = await page.evaluate(() => { const sh = window.__h.host.shadowRoot, h = getComputedStyle(sh.querySelector(".head")); return { bg: h.backgroundColor, fg: h.color }; });
+        assert.equal(m.bg, hexRgb(color), theme + " " + color + ": the header keeps the partner colour");
+        assert.equal(m.fg, ct, theme + " " + color + ": and its own text colour");
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); }
+  t.diagnostic("DARK-WALK " + JSON.stringify(report)); // read from the run output for the evidence file
 });

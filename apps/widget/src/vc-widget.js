@@ -44,13 +44,13 @@
       "--bg": "#f5f5f5", "--card": "#fff", "--edge": "#cfd6e2", "--line": "#dfe3ea", "--line-2": "#b9c2d0", "--rule": "#e6eaf0", "--rule-2": "#eef1f5",
       "--ink": "#1b1f23", "--ink-2": "#2a3342", "--muted": "#55607a", "--muted-2": "#444", "--navy": "#0a1e44", "--link": "#0b4aa8",
       "--chip-bg": "#eef6ff", "--chip-line": "#cfe5fb", "--used-bg": "#f3f0ff", "--used-line": "#dcd4fb", "--note-bg": "#fff8e6",
-      "--warn-bg": "#fff4d6", "--warn-ink": "#6b4500", "--crisis-bg": "#fde7e7", "--red": "#b3261e", "--red-ink": "#8c1d18", "--mic-bg": "#f2f6fb", "--grip": "#5d6773"
+      "--warn-bg": "#fff4d6", "--warn-ink": "#6b4500", "--crisis-bg": "#fde7e7", "--red": "#b3261e", "--red-ink": "#8c1d18", "--mic-bg": "#f2f6fb", "--grip": "#5d6773", "--ph": "#757575", "--ask-edge": "var(--c)"
     },
     dark: {
       "--bg": "#141a26", "--card": "#1c2433", "--edge": "#3a475e", "--line": "#2e394d", "--line-2": "#6a7893", "--rule": "#2e394d", "--rule-2": "#263044",
       "--ink": "#e8ecf3", "--ink-2": "#cfd6e2", "--muted": "#a9b4c8", "--muted-2": "#a9b4c8", "--navy": "#dbe7ff", "--link": "#8cc8ff",
       "--chip-bg": "#1a3350", "--chip-line": "#33608f", "--used-bg": "#2a2552", "--used-line": "#5a50a0", "--note-bg": "#33290f",
-      "--warn-bg": "#3d2f0c", "--warn-ink": "#ffd98a", "--crisis-bg": "#411a1c", "--red": "#ff6b61", "--red-ink": "#ffb4ae", "--mic-bg": "#1f2c42", "--grip": "#8a95a8"
+      "--warn-bg": "#3d2f0c", "--warn-ink": "#ffd98a", "--crisis-bg": "#411a1c", "--red": "#ff6b61", "--red-ink": "#ffb4ae", "--mic-bg": "#1f2c42", "--grip": "#8a95a8", "--ph": "#9aa5ba", "--ask-edge": "#6a7893"
     }
   };
   function themeVars(t) { return Object.keys(t).map(function (k) { return k + ":" + t[k]; }).join(";"); }
@@ -364,6 +364,8 @@
       // T-073: every colour the theme changes is a variable on the root. The light block is the v1.2.0 look; dark applies under data-theme=dark. The partner colour (--c, --ct) is set inline by mount and is in neither.
       ".root{" + themeVars(THEME.light) + "}",
       ".root[data-theme=dark]{color-scheme:dark;" + themeVars(THEME.dark) + "}",
+      // auto follows the system setting with one CSS media query (no script reads it): the same dark table, so the two blocks cannot drift
+      "@media (prefers-color-scheme:dark){.root[data-theme=auto]{color-scheme:dark;" + themeVars(THEME.dark) + "}}",
       ".bubble{width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;background:var(--c);color:var(--ct);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(10,30,68,.35),0 0 0 3px rgba(60,178,251,.35);padding:0}",
       ".bubble svg{width:28px;height:28px;fill:currentColor}",
       ".panel{position:fixed;right:12px;bottom:84px;max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:min(680px,calc(100vh - 100px));height:min(680px,calc(100dvh - 100px));background:var(--bg);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
@@ -421,6 +423,7 @@
       "form{flex:none;display:flex;gap:6px;align-items:flex-end;margin:4px 10px 8px;padding:4px 4px 4px 14px;background:var(--card);border:1px solid var(--line-2);border-radius:26px}",
       "form:focus-within{border-color:var(--navy);box-shadow:0 0 0 3px rgba(60,178,251,.4)}",
       "textarea{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 0;border:0;outline:0;resize:none;height:44px;max-height:96px;background:transparent;color:var(--ink)}",
+      "textarea::placeholder{color:var(--ph);opacity:1}",
       ".send{flex:none;min-width:64px;min-height:44px;padding:0 16px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ct);background:var(--c);border:0;border-radius:999px;cursor:pointer}",
       ".send:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}",
       ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
@@ -451,7 +454,7 @@
       ".asks:empty{display:none}",
       ".ask{margin-bottom:8px;padding:10px 12px;background:var(--card);border:1px solid var(--used-line);border-left:4px solid #8b5cf6;border-radius:12px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
       ".ask strong,.facts>strong{display:block;margin-bottom:4px;color:var(--navy)}",
-      ".ask button:first-of-type{color:var(--ct);background:var(--c);border-color:var(--c)}",
+      ".ask button:first-of-type{color:var(--ct);background:var(--c);border-color:var(--ask-edge)}",
       ".memory .warn{margin:0 0 8px;padding:8px 12px;background:var(--note-bg);border:1px solid #eaaa43;border-radius:12px}",
       ".facts{padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line)}",
       ".fact{padding:8px 0 4px;border-top:1px solid var(--rule-2)}",
