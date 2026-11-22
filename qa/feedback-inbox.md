@@ -311,6 +311,8 @@ The local source map is [goal.md](D:/vc/goal.md) for the original brief, [docs/D
 
 ## 2026-11-22 widget-extras (T-073): proposed criterion
 
+FOLDED: 2026-11-22 by /checker into qa/contracts/partner-chatbot.md as [W5]-[W14] (sharpened; W7-W10 split and extended, W11-W14 added; see its amendment log and the commit that touches both files).
+
 For `qa/contracts/partner-chatbot.md`, widget section (after W4). Source docs: `docs/features/widget-extras/{intent,spec,plan}.md`. The maker does not edit the contract; the checker folds this in or rejects it. Numbers and dark colours marked `[ASSUMPTION: maker]` are the maker's choice, not the owner's.
 
 Proposed clauses:
