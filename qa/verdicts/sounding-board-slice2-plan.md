@@ -49,3 +49,20 @@ consider wording that stays one question.
 ## Not blocking
 Line numbers are at cca5f05b and will move when slice 1 is fixed or merged; the builder re-reads them. Confirm
 `selectedTool: navigate_steps` through the `explore` node does not trip a counter or `TOOL_MESSAGES` lookup (test 6 of U4).
+
+## Re-read after commit 93d6d301 (2026-11-22T15:43:23+05:30)
+
+Plan verdict: APPROVE
+Method: read `git show 93d6d301` and judged each hunk against B24.11 and B24.12 as folded in df889860, not the commit message.
+
+| # | Required change | Result | Where |
+|---|---|---|---|
+| 1 | over-200 sentence skipped, not cut | applied | spec C-1, C3, "cost" line; plan U5 test 3 |
+| 2 | skip rules (link, role label, steer, instruction list) and hostile rows | applied | spec C3, rows 31 to 34; plan U5 test 11 |
+| 3 | hand-over name equals, no containment | applied | spec H4, row 30; plan U6 test 10 (asserts the invariant) |
+| 4 | lead line says SOME, constants test | applied | spec layout and C-5; plan U5 test 7 |
+| 5 | count "?", "？", "؟"; limit in clause 9 | applied | spec C-3, H-5; plan U5 test 5, U7 test 3 |
+
+Also applied: the 34-row table count matches 29 plus rows 30 to 34; the builder note on `navigate_steps` through `explore`; OP-10 settled to none; acceptance pointed at the contract, contract wins on conflict.
+
+Slice 1 text: no slice 1 requirement or unit changed. Only pointer wording moved: plan.md line 20 and the "What B24.10 leaves out" bullet (slice 2 acceptance now cites the contract), and spec.md's status header. SB-9 and SB-1 to SB-6 rows are untouched. Remaining gates: G6 (slice 1 checked-PASS) before any slice 2 code; the four defaults stand as in my first view.
