@@ -370,6 +370,11 @@
       ".bubble svg{width:28px;height:28px;fill:currentColor}",
       ".panel{position:fixed;right:12px;bottom:84px;max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:min(680px,calc(100vh - 100px));height:min(680px,calc(100dvh - 100px));background:var(--bg);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
       ".panel[hidden]{display:none}",
+      ".bubble[hidden],.close[hidden]{display:none}", // an author display rule beats the hidden attribute
+      // T-073 page layout: the panel is the viewport; the footer, composer and crisis rules are the same rules as in the floater
+      ".root[data-layout=page] .panel{position:fixed;top:0;right:0;bottom:0;left:0;width:auto;height:auto;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}",
+      ".root[data-layout=page] .grip,.root[data-layout=page] .grip-tl{display:none}",
+      ".root[data-layout=page] .head{cursor:default}",
       ".head{flex:none;position:relative;display:flex;align-items:center;gap:6px;padding:8px 6px 11px 12px;background:var(--c);color:var(--ct);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}",
       ".head::after{content:\"\";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#3cb2fb,#5b6bff,#8b5cf6)}",
       ".mark{flex:none;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#5b6bff,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px rgba(255,255,255,.3)}",
@@ -517,6 +522,7 @@
     var layout = cfg.layout === "page" ? "page" : "float";
     wrap.setAttribute("data-theme", theme);
     wrap.setAttribute("data-layout", layout);
+    var page = layout === "page"; // T-073: one page, open from mount and filling the viewport: nothing to open, close, move or resize
 
     var bubble = el(doc, "button", "bubble");
     bubble.type = "button";
@@ -524,6 +530,7 @@
     bubble.setAttribute("aria-expanded", "false");
     bubble.setAttribute("aria-controls", "vc-panel");
     bubble.appendChild(bubbleIcon(doc));
+    if (page) bubble.hidden = true;
 
     var panel = el(doc, "section", "panel");
     panel.id = "vc-panel";
@@ -582,6 +589,7 @@
     close.type = "button";
     close.setAttribute("aria-label", "Close chat");
     head.appendChild(close);
+    if (page) close.hidden = true;
 
     var log = el(doc, "div", "log");
     log.setAttribute("role", "log");
@@ -648,12 +656,15 @@
     panel.appendChild(status);
     panel.appendChild(form);
     panel.appendChild(foot);
-    var grip = el(doc, "div", "grip");
-    grip.setAttribute("aria-hidden", "true"); // pointer-only resize handle; the panel is fully usable at its default size from the keyboard
-    panel.appendChild(grip);
-    var gripTL = el(doc, "div", "grip-tl"); // the panel opens bottom-right, so up-and-left is the side with room to grow
-    gripTL.setAttribute("aria-hidden", "true");
-    panel.appendChild(gripTL);
+    var grip = null, gripTL = null;
+    if (!page) {
+      grip = el(doc, "div", "grip");
+      grip.setAttribute("aria-hidden", "true"); // pointer-only resize handle; the panel is fully usable at its default size from the keyboard
+      panel.appendChild(grip);
+      gripTL = el(doc, "div", "grip-tl"); // the panel opens bottom-right, so up-and-left is the side with room to grow
+      gripTL.setAttribute("aria-hidden", "true");
+      panel.appendChild(gripTL);
+    }
     panel.setAttribute("data-mode", "chat");
     wrap.appendChild(panel);
     wrap.appendChild(bubble);
@@ -1085,20 +1096,20 @@
       listen(handle, "pointercancel", end);
       listen(handle, "lostpointercapture", end);
     }
-    gesture(head, function (ev) { return !isControl(ev.target); }, function (dx, dy, g) {
+    if (!page) gesture(head, function (ev) { return !isControl(ev.target); }, function (dx, dy, g) {
       return { left: g.left + dx, top: g.top + dy, width: g.width, height: g.height };
     });
-    gesture(grip, function () { return true; }, function (dx, dy, g, v) {
+    if (!page) gesture(grip, function () { return true; }, function (dx, dy, g, v) {
       // keep the top-left corner fixed: cap the size at the viewport edge first, so clampRect does not slide the panel
       return { left: g.left, top: g.top, width: Math.max(Math.min(g.width + dx, v.w - g.left), MIN_W), height: Math.max(Math.min(g.height + dy, v.h - g.top), MIN_H) };
     });
-    gesture(gripTL, function () { return true; }, function (dx, dy, g) {
+    if (!page) gesture(gripTL, function () { return true; }, function (dx, dy, g) {
       // keep the bottom-right corner fixed: the size is capped by the room above/left of it and floored at MIN_W x MIN_H
       var right = g.left + g.width, bottom = g.top + g.height;
       var w = Math.max(Math.min(g.width - dx, right), MIN_W), h = Math.max(Math.min(g.height - dy, bottom), MIN_H);
       return { left: right - w, top: bottom - h, width: w, height: h };
     });
-    if (win.addEventListener) {
+    if (!page && win.addEventListener) {
       listen(win, "resize", function () {
         if (!geom) return; // never dragged: the CSS placement already fits
         var v = vp();
@@ -1130,7 +1141,8 @@
       if (popUrl && typeof win.open === "function") win.open(popUrl, "_blank", POPOUT_FEATURES);
     });
 
-    function open() {
+    function open() { reveal(true); }
+    function reveal(takeFocus) {
       if (destroyed) return;
       if (geom) { var v0 = vp(); applyGeom(clampRect(geom, v0.w, v0.h)); }
       panel.hidden = false;
@@ -1144,7 +1156,7 @@
         w.appendChild(el(doc, "strong", "wt", GREETING_TITLE));
         w.appendChild(el(doc, "span", "", GREETING_BODY));
       }
-      if (!input.disabled) input.focus(); else close.focus();
+      if (takeFocus) { if (!input.disabled) input.focus(); else close.focus(); }
     }
     // pc-voice V3: the mic button. Added only when the add-on has loaded (voice.js) and the config allows voice; the text chat works either way.
     var voiceCtl = null, micBtn = null, liveLine = { user: null, assistant: null }, liveText = { user: "", assistant: "" }, lastBot = null, crisisLine = null, crisisHasMsg = false;
@@ -1238,7 +1250,7 @@
       return true;
     }
     function shut() {
-      if (destroyed) return;
+      if (destroyed || page) return;
       if (voiceCtl) voiceCtl.stop(); // closing the panel ends the call and releases the mic
       panel.hidden = true;
       bubble.setAttribute("aria-expanded", "false");
@@ -1253,7 +1265,7 @@
       if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); }
     });
     listen(shadow, "keydown", function (ev) {
-      if (ev.key === "Escape" && !panel.hidden) { ev.stopPropagation(); shut(); }
+      if (ev.key === "Escape" && !page && !panel.hidden) { ev.stopPropagation(); shut(); }
     });
 
     listen(threadSelect, 'change', function () { selectThread(threadSelect.value); });
@@ -1265,6 +1277,7 @@
       observer = new win.MutationObserver(function () { if (!host.isConnected) destroy(); });
       observer.observe(doc.documentElement, {childList:true,subtree:true});
     }
+    if (page) reveal(false);
     refreshControls();
     var ready = (async function () {
       if (!auth || !authValid) return false;

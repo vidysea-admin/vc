@@ -1997,3 +1997,267 @@ test("T-073 dark and auto (real browser): computed colours follow the dark table
   } finally { await browser.close(); }
   t.diagnostic("DARK-WALK " + JSON.stringify(report)); // read from the run output for the evidence file
 });
+
+// ======================================================================================================
+// T-073 U3: page layout (spec WX-9 to WX-12; contract W8, W9). The float checks sit in the same tests as the page checks.
+// ======================================================================================================
+
+const selectorsOf = (r) => r.sel.split(",").map((x) => x.trim());
+const STYLE_PROPS = ["left", "top", "width", "height", "right", "bottom"];
+
+test("T-073 layout page: it is open at mount, with no bubble, no Close button, no grips and no focus taken", () => {
+  const fl = setup({});
+  assert.equal(fl.panel.hidden, true, "float: closed at mount");
+  assert.equal(fl.bubble.hidden, false, "float: the bubble is shown");
+  assert.equal(fl.close.hidden, false, "float: the Close button is shown");
+  assert.ok(byClass(fl.shadow, "grip") && byClass(fl.shadow, "grip-tl"), "float: both resize grips exist");
+  const pg = setup({ layout: "page" });
+  assert.equal(pg.panel.hidden, false, "page: open at mount");
+  assert.equal(pg.bubble.hidden, true, "page: no bubble");
+  assert.equal(pg.close.hidden, true, "page: no Close button");
+  assert.equal(byClass(pg.shadow, "grip"), null, "page: no resize grip");
+  assert.equal(byClass(pg.shadow, "grip-tl"), null, "page: no second resize grip");
+  assert.equal(pg.doc.activeElement, null, "page: the document's active element is untouched");
+  assert.equal(pg.input.focused, 0, "page: the text box took no focus");
+  assert.equal(pg.bubble.focused + pg.close.focused, 0, "page: nothing else took focus");
+  const hist = pg.h.history();
+  assert.equal(hist.length, 1);
+  assert.match(hist[0].text, /Virtual Counsellor/, "page: the welcome card names the product");
+  assert.ok(byClass(pg.shadow, "welcome"), "page: and is drawn as the welcome card");
+  // an author display rule beats the hidden attribute, so each hidden element has its own rule
+  const rules = cssRules(styleText(pg));
+  for (const sel of [".bubble[hidden]", ".close[hidden]"]) {
+    assert.ok(rules.some((r) => selectorsOf(r).indexOf(sel) >= 0 && /display:none/.test(r.body)), sel + " has its own display:none rule");
+  }
+  assert.ok(rules.some((r) => /data-layout=page/.test(r.sel) && /grip/.test(r.sel) && /display:none/.test(r.body)), "the grips are also hidden by CSS under the page layout");
+});
+
+test("T-073 layout page: no drag, no resize and no window-resize effect; the float layout still moves and resizes", () => {
+  const fl = setup({});
+  fl.h.open();
+  fl.head.fire("pointerdown", { clientX: 900, clientY: 200, pointerId: 7 });
+  fl.head.fire("pointermove", { clientX: 400, clientY: 200, pointerId: 7 });
+  fl.head.fire("pointerup", { pointerId: 7 });
+  assert.equal(px(fl.panel.style.left), 888 - 500, "float: a 500 px header drag moves the panel");
+  const g = byClass(fl.shadow, "grip");
+  g.fire("pointerdown", { clientX: 1268, clientY: 716, pointerId: 3 });
+  g.fire("pointermove", { clientX: 1268, clientY: 700, pointerId: 3 });
+  assert.ok(fl.panel.style.height, "float: the grip resizes it");
+  const pg = setup({ layout: "page" });
+  pg.head.fire("pointerdown", { clientX: 900, clientY: 200, pointerId: 7 });
+  pg.head.fire("pointermove", { clientX: 400, clientY: 200, pointerId: 7 });
+  pg.head.fire("pointermove", { clientX: 900, clientY: 700, pointerId: 7 });
+  pg.head.fire("pointerup", { pointerId: 7 });
+  assert.deepEqual(pg.head.captured, [], "page: the header never captures the pointer");
+  for (const p of STYLE_PROPS) assert.equal(pg.panel.style[p], undefined, "page: inline " + p + " stays unset after a drag");
+  pg.win.resizeTo(700, 500);
+  pg.win.resizeTo(1600, 900);
+  for (const p of STYLE_PROPS) assert.equal(pg.panel.style[p], undefined, "page: inline " + p + " stays unset after a window resize");
+  assert.equal((pg.win.handlers.resize || []).length, 0, "page: no window resize listener");
+  assert.equal(pg.panel.hidden, false);
+});
+
+test("T-073 layout page: Esc does not close it, the Esc event is not stopped, and close() does nothing; destroy() still removes it", () => {
+  const fl = setup({});
+  fl.h.open();
+  const fe = fl.shadow.fire("keydown", { key: "Escape" });
+  assert.equal(fl.panel.hidden, true, "float: Esc closes");
+  assert.equal(fe.stopped, true, "float: the Esc event is stopped, as in v1.2.0");
+  fl.h.open(); fl.h.close();
+  assert.equal(fl.panel.hidden, true, "float: close() closes");
+  const pg = setup({ layout: "page" });
+  const pe = pg.shadow.fire("keydown", { key: "Escape" });
+  assert.equal(pg.panel.hidden, false, "page: Esc does not close it");
+  assert.equal(pe.stopped, false, "page: propagation continues");
+  assert.equal(pe.defaultPrevented, false, "page: the default is not prevented");
+  pg.h.close(); pg.h.close();
+  assert.equal(pg.panel.hidden, false, "page: close(), twice, does nothing");
+  pg.close.fire("click");
+  pg.bubble.fire("click");
+  assert.equal(pg.panel.hidden, false, "page: neither the Close button nor the bubble closes it");
+  assert.equal(pg.doc.activeElement, null, "page: and nothing took focus");
+  // destroy() works in both layouts: the host leaves the page, the listeners go, a later Esc or open() does nothing
+  for (const q of [fl, pg]) {
+    assert.ok(q.doc.body.children.indexOf(q.h.host) >= 0, "the host is on the page");
+    q.h.close(); q.h.close();
+    q.h.destroy();
+    assert.equal(q.doc.body.children.indexOf(q.h.host), -1, "destroy() removes the host");
+    assert.deepEqual(q.shadow.handlers.keydown || [], [], "destroy() removes the Esc listener");
+    assert.deepEqual(q.input.handlers.keydown || [], [], "destroy() removes the text box listeners");
+    const was = q.input.focused;
+    q.h.open();
+    assert.equal(q.input.focused, was, "after destroy() open() does nothing");
+  }
+});
+
+test("T-073 layout page: with voice on, the Chat | Voice toggle still works and stays in the header", () => {
+  for (const layout of ["float", "page"]) {
+    const q = setup({ layout, voice: true });
+    q.h.open();
+    const voice = byLabel(q.shadow, "Voice mode"), chat = byLabel(q.shadow, "Chat mode");
+    assert.ok(q.head.find((n) => n === voice) && q.head.find((n) => n === chat), layout + ": the toggle is in the header");
+    assert.equal(q.h.mode(), "chat");
+    voice.fire("click");
+    assert.equal(q.h.mode(), "voice", layout + ": Voice works");
+    assert.equal(q.panel.getAttribute("data-mode"), "voice");
+    chat.fire("click");
+    assert.equal(q.h.mode(), "chat", layout + ": Chat works");
+  }
+});
+
+test("T-073 layout page: the pop-out button is unchanged", async () => {
+  const seen = {};
+  for (const layout of ["float", "page"]) {
+    const q = setup({ layout });
+    q.h.open();
+    const pop = byLabel(q.shadow, "Open in a new window");
+    assert.equal(pop.hidden, false, layout + ": shown when there is a site id");
+    pop.fire("click");
+    assert.equal(q.win.opened.length, 1);
+    seen[layout] = q.win.opened[0];
+    assert.equal(q.win.opened[0].url, "https://vc.example.org/vc-popout?site=acme");
+    assert.equal(q.win.opened[0].name, "_blank");
+    assert.match(q.win.opened[0].features, /noopener/);
+    assert.equal(byLabel(setup({ layout, site: "" }).shadow, "Open in a new window").hidden, true, layout + ": hidden with no site id");
+    const signed = setup(Object.assign(AUTH_CFG({ color: "#1f5fbf", title: "Career Counsellor", voice: false }), { layout }), { fetch: authFetch() });
+    await signed.h.ready;
+    assert.equal(byLabel(signed.shadow, "Open in a new window").hidden, true, layout + ": absent when signed in");
+  }
+  assert.deepEqual(seen.page, seen.float, "the same URL, name and features in both layouts");
+});
+
+test("T-073 layout page: the CSS fills the viewport and keeps the footer rules", () => {
+  const css = styleText(setup({ layout: "page" }));
+  const rules = cssRules(css);
+  const page = rules.find((r) => r.sel === ".root[data-layout=page] .panel");
+  assert.ok(page, "a page-layout panel rule exists");
+  for (const d of ["position:fixed", "top:0", "right:0", "bottom:0", "left:0", "width:auto", "height:auto", "max-width:none", "border:0", "border-radius:0", "box-shadow:none"]) {
+    assert.ok(page.body.split(";").indexOf(d) >= 0, "the page panel has " + d);
+  }
+  // the footer and the crisis block are never hidden by any block
+  for (const r of rules) {
+    if (selectorsOf(r).some((s) => /(^|[\s>+~])\.foot(\b|$)/.test(s) || /\.crisis/.test(s))) assert.doesNotMatch(r.body, /display:none/, "no display:none on " + r.sel);
+  }
+  assert.ok(rules.some((r) => selectorsOf(r).indexOf(".foot") >= 0 || /^\.foot\b/.test(r.sel)), "the footer rule is still there");
+  assert.match(WIDGET_SRC(), /"\.foot\{flex:none;/, "the pinned footer rule is kept");
+});
+
+// ---- real browser: page layout, and the 12-combination matrix -------------------------------------------------------
+
+const RB_PAGE_SIZES = [[360, 640], [360, 320], [1280, 800], [1920, 1080], [360, 300], [400, 340]];
+
+test("T-073 page layout (real browser): the panel is the viewport, with no bubble, no Close, no grip, no drag, no focus and no Esc close", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  let runs = 0;
+  try {
+    for (const [w, h] of RB_PAGE_SIZES) {
+      for (const layout of ["page", "float"]) {
+        const { ctx, page, errors } = await rbPage(browser, { w, h });
+        try {
+          await page.evaluate(() => { window.__esc = 0; window.__escPrevented = null; window.addEventListener("keydown", (e) => { if (e.key === "Escape") { window.__esc++; window.__escPrevented = e.defaultPrevented; } }); });
+          const before = await page.evaluate(() => document.activeElement && document.activeElement.tagName);
+          await page.evaluate(rbFixture, { layout, noOpen: layout === "page", settle: 100 });
+          const m = await page.evaluate(() => {
+            const sh = window.__h.host.shadowRoot, g = (s) => sh.querySelector(s), cs = (s, p) => getComputedStyle(g(s))[p];
+            const r = g(".panel").getBoundingClientRect();
+            return { rect: [r.left, r.top, r.right, r.bottom], vw: document.documentElement.clientWidth, vh: window.innerHeight, hidden: g(".panel").hidden, pos: cs(".panel", "position"),
+              bw: cs(".panel", "borderTopWidth"), rad: cs(".panel", "borderTopLeftRadius"), shadow: cs(".panel", "boxShadow"), bubble: cs(".bubble", "display"), close: cs(".close", "display"),
+              grip: !!g(".grip"), gripTl: !!g(".grip-tl"), active: document.activeElement && document.activeElement.tagName, shActive: sh.activeElement ? sh.activeElement.tagName : null,
+              inline: ["left", "top", "width", "height"].map((p) => g(".panel").style[p]), layoutAttr: g(".root").getAttribute("data-layout") };
+          });
+          const label = layout + " " + w + "x" + h;
+          assert.equal(m.layoutAttr, layout, label);
+          if (layout === "page") {
+            assert.equal(m.hidden, false, label + ": open at mount");
+            assert.ok(Math.abs(m.rect[0]) <= 1 && Math.abs(m.rect[1]) <= 1 && Math.abs(m.rect[2] - m.vw) <= 1 && Math.abs(m.rect[3] - m.vh) <= 1, label + ": the panel is the viewport " + JSON.stringify(m.rect) + " vs " + m.vw + "x" + m.vh);
+            assert.equal(m.pos, "fixed"); assert.equal(m.bw, "0px", label + ": no border"); assert.equal(m.rad, "0px", label + ": no radius"); assert.equal(m.shadow, "none", label + ": no shadow");
+            assert.equal(m.bubble, "none", label + ": the bubble is not displayed"); assert.equal(m.close, "none", label + ": the Close button is not displayed");
+            assert.equal(m.grip || m.gripTl, false, label + ": no grip");
+            assert.equal(m.active, before, label + ": the document's active element is unchanged"); assert.equal(m.shActive, null, label + ": the widget took no focus");
+            // a 500 px header drag, both grips (absent), then Esc and a window resize
+            const hb = await page.evaluate(() => { const r = window.__h.host.shadowRoot.querySelector(".head").getBoundingClientRect(); return [r.left + 40, r.top + 20]; });
+            await page.mouse.move(hb[0], hb[1]); await page.mouse.down(); await page.mouse.move(hb[0] - 300, hb[1] + 500, { steps: 6 }); await page.mouse.up();
+            const after = await page.evaluate(() => { const p = window.__h.host.shadowRoot.querySelector(".panel"); const r = p.getBoundingClientRect(); return { inline: ["left", "top", "width", "height"].map((q) => p.style[q]), rect: [r.left, r.top, r.right, r.bottom] }; });
+            assert.deepEqual(after.inline, ["", "", "", ""], label + ": a header drag leaves the inline rectangle unset");
+            assert.deepEqual(after.rect, m.rect, label + ": and the panel did not move");
+            await page.evaluate(() => { const ta = window.__h.host.shadowRoot.querySelector("textarea"); ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true, cancelable: true })); });
+            const esc = await page.evaluate(() => ({ n: window.__esc, prevented: window.__escPrevented, hidden: window.__h.host.shadowRoot.querySelector(".panel").hidden }));
+            assert.equal(esc.hidden, false, label + ": Esc does not close it"); assert.equal(esc.n, 1, label + ": the Esc event reached the page"); assert.equal(esc.prevented, false, label + ": and was not prevented");
+            await page.setViewportSize({ width: w + 40, height: h + 40 });
+            const r2 = await page.evaluate(() => { const r = window.__h.host.shadowRoot.querySelector(".panel").getBoundingClientRect(); return [r.right, r.bottom, document.documentElement.clientWidth, window.innerHeight]; });
+            assert.ok(Math.abs(r2[0] - r2[2]) <= 1 && Math.abs(r2[1] - r2[3]) <= 1, label + ": still the viewport after the window changed size");
+            const d = await page.evaluate(() => { const hp = window.__h; hp.close(); hp.close(); return window.__h.host.shadowRoot.querySelector(".panel").hidden; });
+            assert.equal(d, false, label + ": close() twice does nothing");
+          } else {
+            assert.equal(m.hidden, false, label + ": the float panel is open here too (the fixture opens it)");
+            assert.equal(m.bubble, "flex", label + ": float shows the bubble"); assert.notEqual(m.close, "none", label + ": float shows Close");
+            assert.equal(m.grip && m.gripTl, true, label + ": float draws both grips");
+            assert.notEqual(m.shadow, "none", label + ": float keeps its shadow");
+            const hb = await page.evaluate(() => { const r = window.__h.host.shadowRoot.querySelector(".head").getBoundingClientRect(); return [r.left + 40, r.top + 20]; });
+            await page.mouse.move(hb[0], hb[1]); await page.mouse.down(); await page.mouse.move(Math.max(hb[0] - 60, 5), hb[1] + 30, { steps: 4 }); await page.mouse.up();
+            const inl = await page.evaluate(() => ["left", "top"].map((q) => window.__h.host.shadowRoot.querySelector(".panel").style[q]));
+            assert.ok(inl[0] && inl[1], label + ": float: a header drag sets the inline rectangle " + JSON.stringify(inl));
+            await page.evaluate(() => { const ta = window.__h.host.shadowRoot.querySelector("textarea"); ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true, cancelable: true })); });
+            const esc = await page.evaluate(() => ({ n: window.__esc, hidden: window.__h.host.shadowRoot.querySelector(".panel").hidden }));
+            assert.equal(esc.hidden, true, label + ": float: Esc closes"); assert.equal(esc.n, 0, label + ": float: the Esc event is stopped at the widget");
+          }
+          assert.deepEqual(errors, [], label + ": no page error");
+          runs++;
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally { await browser.close(); }
+  assert.equal(runs, RB_PAGE_SIZES.length * 2);
+  t.diagnostic("PAGE-LAYOUT runs=" + runs);
+});
+
+const RB_MATRIX_SIZES = [[360, 640], [360, 320], [1280, 800], [1920, 1080]];
+const RB_MATRIX_HOSTILE = [[360, 300], [360, 340], [400, 340]];
+const CRISIS_MESSAGE = "I am really sorry you are feeling this way. You are not alone.";
+
+async function rbMatrixRun(browser, c) { // c: theme, layout, auth, sheet, w, h
+  const spec = { theme: c.theme, layout: c.layout, auth: c.auth, facts: c.auth ? 12 : 0, sheet: c.auth ? c.sheet : undefined, send: ["crisis"] };
+  const { ctx, page, errors } = await rbPage(browser, { w: c.w, h: c.h, scheme: c.theme === "auto" ? "dark" : "light" });
+  const label = [c.theme, c.layout, c.auth ? "signed-in/" + c.sheet : "anonymous", c.w + "x" + c.h].join(" ");
+  try {
+    await page.evaluate(rbFixture, spec);
+    const g = await page.evaluate(rbGeom);
+    const extra = await page.evaluate(() => { const sh = window.__h.host.shadowRoot, w = sh.querySelector(".welcome"); return { welcome: w ? w.textContent : null, sheetShown: !!sh.querySelector(".facts:not([hidden])") || !!sh.querySelector(".sessions:not([hidden])") }; });
+    assert.ok(g.lines >= 2, label + ": both footer lines are laid out (" + g.lines + ")");
+    assert.equal(g.inside, true, label + ": both helpline lines lie inside the panel's padding box and the viewport (out by " + g.out + " px)");
+    assert.equal(g.uncovered, true, label + ": elementFromPoint at the corners and the middle of each helpline line resolves to the footer");
+    assert.equal(g.formInside, true, label + ": the composer is inside the panel");
+    assert.equal(g.footText, true, label + ": the footer holds 14416 and 112");
+    assert.ok(g.crisis && g.crisis.indexOf(CRISIS_MESSAGE) >= 0 && g.crisis.indexOf("Tele-MANAS 14416 (24x7) · Emergency 112") >= 0, label + ": the crisis block holds the server's message and the helpline");
+    if (!c.auth) assert.match(String(extra.welcome), /Virtual Counsellor/, label + ": the welcome card names the product");
+    if (c.auth) assert.equal(extra.sheetShown, true, label + ": the sheet is open");
+    if (c.layout === "page") assert.ok(Math.abs(g.panel.right - g.vw) <= 1 && Math.abs(g.panel.bottom - g.vh) <= 1 && Math.abs(g.panel.left) <= 1 && Math.abs(g.panel.top) <= 1, label + ": the page panel is the viewport");
+    assert.deepEqual(errors, [], label + ": no page error");
+    return label;
+  } finally { await ctx.close(); }
+}
+
+test("T-073 combined (real browser): the footer and the crisis block hold in all 12 combinations at 4 sizes, and at the hostile sizes with both sheets", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const runs = [];
+  for (const theme of ["light", "dark", "auto"]) for (const layout of ["float", "page"]) {
+    for (const [w, h] of RB_MATRIX_SIZES) { runs.push({ theme, layout, auth: false, w, h }); runs.push({ theme, layout, auth: true, sheet: "mem", w, h }); }
+  }
+  const main = runs.length;
+  for (const theme of ["light", "dark", "auto"]) for (const layout of ["float", "page"]) {
+    for (const [w, h] of RB_MATRIX_HOSTILE) { runs.push({ theme, layout, auth: false, w, h }); runs.push({ theme, layout, auth: true, sheet: "mem", w, h }); runs.push({ theme, layout, auth: true, sheet: "chats", w, h }); }
+    for (const [w, h] of RB_MATRIX_SIZES) runs.push({ theme, layout, auth: true, sheet: "chats", w, h });
+  }
+  assert.equal(main, 48, "the 12 combinations x 4 sizes");
+  const done = [];
+  try {
+    for (let i = 0; i < runs.length; i += 4) {
+      const labels = await Promise.all(runs.slice(i, i + 4).map((c) => rbMatrixRun(browser, c)));
+      done.push(...labels);
+    }
+  } finally { await browser.close(); }
+  assert.equal(done.length, runs.length);
+  t.diagnostic("MATRIX main=" + main + " hostile-and-chats=" + (runs.length - main) + " total=" + runs.length);
+});
