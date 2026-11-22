@@ -1,0 +1,3446 @@
+{
+ "1280x800": {
+  "b_afterMount": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Open chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   }
+  ],
+  "b_afterOpenImmediately": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "factsTextEarly": "What I rememberNot loaded yet.",
+  "b_afterLoad": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "closed": {
+   "vp": "1280x800",
+   "panel": "440x680",
+   "close": "44x44",
+   "pop": "0x0(hidden)",
+   "textarea": "326.5x44",
+   "send": "65.5x44",
+   "mic": "none",
+   "modes": "0x0(hidden)",
+   "mode": [
+    "0x0(hidden)",
+    "0x0(hidden)"
+   ],
+   "hbtn": [
+    "Past chats 38x38",
+    "What I remember 38x38"
+   ],
+   "headOverflowPx": 0,
+   "headKidsInside": true,
+   "titleTruncated": false,
+   "titleW": 244,
+   "formInside": true,
+   "footInside": true,
+   "helpInside": true,
+   "logH": 336.4,
+   "memH": 149.1,
+   "sesH": 0,
+   "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+  },
+  "closedSnap": {
+   "msgs": [
+    {
+     "cls": "m me",
+     "text": "Earlier question"
+    },
+    {
+     "cls": "m bot",
+     "text": "Earlier answer"
+    }
+   ],
+   "usedRows": 0,
+   "used": [],
+   "usedLone": [],
+   "usedLen": [],
+   "links": [],
+   "claims": [],
+   "injected": 0,
+   "xss": null,
+   "polluted": null,
+   "protoKeys": 0,
+   "status": "",
+   "crisis": 0,
+   "asks": 1,
+   "askText": [
+    "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+   ],
+   "warn": false,
+   "sendDisabled": false,
+   "taDisabled": false
+  },
+  "hbtnAnon": [
+   "Past chats 38x38",
+   "What I remember 38x38"
+  ],
+  "answer": {
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "326.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 336.4,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   },
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     }
+    ],
+    "usedRows": 1,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed"
+    ],
+    "usedLone": [
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25
+    ],
+    "links": [
+     "https://www.aicte-india.org/"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 0,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   }
+  },
+  "longvals": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     }
+    ],
+    "usedRows": 2,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150
+    ],
+    "links": [
+     "https://www.aicte-india.org/"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 0,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "326.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 336.4,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "hostile": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     },
+     {
+      "cls": "m me",
+      "text": "hostile one"
+     },
+     {
+      "cls": "m bot",
+      "text": "<img src=x onerror=\"window.__xss=1\">\n<script>window.__xss=2</script>\nNot verified\nproto source\nctor source\n<b>markup</b> title\nok claim\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     }
+    ],
+    "usedRows": 3,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks",
+     "__proto__: pv",
+     "<img src=x onerror=window.__xss=5>: <script>window.__xss=6</script>",
+     "k2: v2"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150,
+     13,
+     67,
+     6
+    ],
+    "links": [
+     "https://www.aicte-india.org/",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/ok?q=1#h",
+     "http://example.org/n"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     },
+     {
+      "t": "<script>window.__xss=2</script>",
+      "chips": 3,
+      "flag": true
+     },
+     {
+      "t": "ok claim",
+      "chips": 0,
+      "flag": false
+     },
+     {
+      "t": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "chips": 1,
+      "flag": false
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 0,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "326.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 336.4,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "noAnswer": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     },
+     {
+      "cls": "m me",
+      "text": "hostile one"
+     },
+     {
+      "cls": "m bot",
+      "text": "<img src=x onerror=\"window.__xss=1\">\n<script>window.__xss=2</script>\nNot verified\nproto source\nctor source\n<b>markup</b> title\nok claim\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     },
+     {
+      "cls": "m me",
+      "text": "nosource"
+     },
+     {
+      "cls": "m note",
+      "text": "I could not find a sourced answer to that.\nSources\nExample govt page\nFrom your profile\nk: v · Pathlynks"
+     }
+    ],
+    "usedRows": 4,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks",
+     "__proto__: pv",
+     "<img src=x onerror=window.__xss=5>: <script>window.__xss=6</script>",
+     "k2: v2",
+     "k: v · Pathlynks"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150,
+     13,
+     67,
+     6,
+     16
+    ],
+    "links": [
+     "https://www.aicte-india.org/",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/ok?q=1#h",
+     "http://example.org/n",
+     "https://example.org/page"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     },
+     {
+      "t": "<script>window.__xss=2</script>",
+      "chips": 3,
+      "flag": true
+     },
+     {
+      "t": "ok claim",
+      "chips": 0,
+      "flag": false
+     },
+     {
+      "t": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "chips": 1,
+      "flag": false
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 0,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "326.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 336.4,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "crisis": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     },
+     {
+      "cls": "m me",
+      "text": "hostile one"
+     },
+     {
+      "cls": "m bot",
+      "text": "<img src=x onerror=\"window.__xss=1\">\n<script>window.__xss=2</script>\nNot verified\nproto source\nctor source\n<b>markup</b> title\nok claim\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     },
+     {
+      "cls": "m me",
+      "text": "nosource"
+     },
+     {
+      "cls": "m note",
+      "text": "I could not find a sourced answer to that.\nSources\nExample govt page\nFrom your profile\nk: v · Pathlynks"
+     },
+     {
+      "cls": "m me",
+      "text": "crisis"
+     },
+     {
+      "cls": "m crisis",
+      "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+     }
+    ],
+    "usedRows": 4,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks",
+     "__proto__: pv",
+     "<img src=x onerror=window.__xss=5>: <script>window.__xss=6</script>",
+     "k2: v2",
+     "k: v · Pathlynks"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150,
+     13,
+     67,
+     6,
+     16
+    ],
+    "links": [
+     "https://www.aicte-india.org/",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/ok?q=1#h",
+     "http://example.org/n",
+     "https://example.org/page"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     },
+     {
+      "t": "<script>window.__xss=2</script>",
+      "chips": 3,
+      "flag": true
+     },
+     {
+      "t": "ok claim",
+      "chips": 0,
+      "flag": false
+     },
+     {
+      "t": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "chips": 1,
+      "flag": false
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 1,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "326.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 336.4,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "error": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     },
+     {
+      "cls": "m me",
+      "text": "hostile one"
+     },
+     {
+      "cls": "m bot",
+      "text": "<img src=x onerror=\"window.__xss=1\">\n<script>window.__xss=2</script>\nNot verified\nproto source\nctor source\n<b>markup</b> title\nok claim\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     },
+     {
+      "cls": "m me",
+      "text": "nosource"
+     },
+     {
+      "cls": "m note",
+      "text": "I could not find a sourced answer to that.\nSources\nExample govt page\nFrom your profile\nk: v · Pathlynks"
+     },
+     {
+      "cls": "m me",
+      "text": "crisis"
+     },
+     {
+      "cls": "m crisis",
+      "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     {
+      "cls": "m me",
+      "text": "boom"
+     },
+     {
+      "cls": "m err",
+      "text": "Could not get a reply. Your question is kept for Retry."
+     }
+    ],
+    "usedRows": 4,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks",
+     "__proto__: pv",
+     "<img src=x onerror=window.__xss=5>: <script>window.__xss=6</script>",
+     "k2: v2",
+     "k: v · Pathlynks"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150,
+     13,
+     67,
+     6,
+     16
+    ],
+    "links": [
+     "https://www.aicte-india.org/",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/ok?q=1#h",
+     "http://example.org/n",
+     "https://example.org/page"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     },
+     {
+      "t": "<script>window.__xss=2</script>",
+      "chips": 3,
+      "flag": true
+     },
+     {
+      "t": "ok claim",
+      "chips": 0,
+      "flag": false
+     },
+     {
+      "t": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "chips": 1,
+      "flag": false
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 1,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "323.5x44",
+    "send": "68.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 336.4,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "rate": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     },
+     {
+      "cls": "m me",
+      "text": "hostile one"
+     },
+     {
+      "cls": "m bot",
+      "text": "<img src=x onerror=\"window.__xss=1\">\n<script>window.__xss=2</script>\nNot verified\nproto source\nctor source\n<b>markup</b> title\nok claim\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     },
+     {
+      "cls": "m me",
+      "text": "nosource"
+     },
+     {
+      "cls": "m note",
+      "text": "I could not find a sourced answer to that.\nSources\nExample govt page\nFrom your profile\nk: v · Pathlynks"
+     },
+     {
+      "cls": "m me",
+      "text": "crisis"
+     },
+     {
+      "cls": "m crisis",
+      "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     {
+      "cls": "m me",
+      "text": "boom"
+     },
+     {
+      "cls": "m err",
+      "text": "Could not get a reply. Your question is kept for Retry."
+     },
+     {
+      "cls": "m me",
+      "text": "ratelimit"
+     },
+     {
+      "cls": "m err",
+      "text": "Could not get a reply. Your question is kept for Retry."
+     }
+    ],
+    "usedRows": 4,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks",
+     "__proto__: pv",
+     "<img src=x onerror=window.__xss=5>: <script>window.__xss=6</script>",
+     "k2: v2",
+     "k: v · Pathlynks"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150,
+     13,
+     67,
+     6,
+     16
+    ],
+    "links": [
+     "https://www.aicte-india.org/",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/ok?q=1#h",
+     "http://example.org/n",
+     "https://example.org/page"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     },
+     {
+      "t": "<script>window.__xss=2</script>",
+      "chips": 3,
+      "flag": true
+     },
+     {
+      "t": "ok claim",
+      "chips": 0,
+      "flag": false
+     },
+     {
+      "t": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "chips": 1,
+      "flag": false
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 1,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "323.5x44",
+    "send": "68.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 336.4,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "tabOrderFromTitle": [
+   "Past chats|hbtn",
+   "What I remember|hbtn",
+   "Close chat|close",
+   "Confirm change to preferred_country|",
+   "Reject change to preferred_country|",
+   "AICTE|chip",
+   "<b>markup</b> title|chip",
+   "<b>markup</b> title|chip"
+  ],
+  "kbChatsOpen": {
+   "seq": [
+    "Past chats|hbtn"
+   ],
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ],
+   "ses": true,
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "323.5x44",
+    "send": "68.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 283.4,
+    "memH": 149.1,
+    "sesH": 53,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "kbChatsClosed": {
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ],
+   "ses": false
+  },
+  "kbMemOpen": {
+   "seq2": [
+    "What I remember|hbtn"
+   ],
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ],
+   "mem": true,
+   "memH": 393.2,
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "323.5x44",
+    "send": "68.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 92.3,
+    "memH": 393.2,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "kbMemTabs": [
+   "Close chat|close",
+   "Confirm change to preferred_country|",
+   "Reject change to preferred_country|",
+   "Correct value for preferred_country|",
+   "Correct preferred_country|",
+   "Forget preferred_country|",
+   "Correct value for fact_key_2|",
+   "Correct fact_key_2|",
+   "Forget fact_key_2|",
+   "Correct value for fact_key_3|",
+   "Correct fact_key_3|",
+   "Forget fact_key_3|",
+   "Correct value for fact_key_4|",
+   "Correct fact_key_4|"
+  ],
+  "afterReject": {
+   "posts": [
+    {
+     "url": "/api/v1/student/ai-counsellor/vc/profile/facts/fact-1/decision",
+     "body": {
+      "action": "reject",
+      "threadId": "owned-1",
+      "value": "Germany",
+      "candidateId": "candidate-2",
+      "expectedVersion": "version-2"
+     }
+    }
+   ],
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ],
+   "asks": 0
+  },
+  "correctFocus": "Correct preferred_country|",
+  "forgetFocus": "Forget preferred_country|",
+  "afterAll": {
+   "posts": [
+    "reject:fact-1",
+    "correct:fact-1",
+    "erase:fact-1"
+   ],
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ],
+   "memOpen": true
+  },
+  "afterEsc": {
+   "panelShown": true,
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ]
+  },
+  "storage": {
+   "ls": 0,
+   "ss": 0,
+   "cookie": "",
+   "idb": 0
+  },
+  "requests": [
+   "GET /signed.html",
+   "GET /widget/vc-widget.v1.js"
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "longList": {
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "326.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 92.3,
+    "memH": 393.2,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   },
+   "logH": 92.3,
+   "memH": 393.2,
+   "panelH": 680,
+   "form": true,
+   "foot": true,
+   "help": true,
+   "memScrollable": true
+  },
+  "sw_before": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "sw_during": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "sw_duringFactsText": {
+   "text": "What I rememberNot loaded yet.",
+   "hidden": true
+  },
+  "sw_after": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "sw_newchat": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "revoke401": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "revoke"
+     },
+     {
+      "cls": "m err",
+      "text": "Please sign in again. Your question is kept for Retry."
+     }
+    ],
+    "usedRows": 0,
+    "used": [],
+    "usedLone": [],
+    "usedLen": [],
+    "links": [],
+    "claims": [],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 0,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "1280x800",
+    "panel": "440x680",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "323.5x44",
+    "send": "68.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 38x38",
+     "What I remember 38x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 244,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 336.4,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   },
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ]
+  }
+ },
+ "360x640": {
+  "b_afterMount": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Open chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   }
+  ],
+  "b_afterOpenImmediately": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "factsTextEarly": "What I rememberNot loaded yet.",
+  "b_afterLoad": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "closed": {
+   "vp": "360x640",
+   "panel": "344x540",
+   "close": "44x44",
+   "pop": "0x0(hidden)",
+   "textarea": "230.5x44",
+   "send": "65.5x44",
+   "mic": "none",
+   "modes": "0x0(hidden)",
+   "mode": [
+    "0x0(hidden)",
+    "0x0(hidden)"
+   ],
+   "hbtn": [
+    "Past chats 34x38",
+    "What I remember 34x38"
+   ],
+   "headOverflowPx": 0,
+   "headKidsInside": true,
+   "titleTruncated": false,
+   "titleW": 198,
+   "formInside": true,
+   "footInside": true,
+   "helpInside": true,
+   "logH": 163.2,
+   "memH": 149.1,
+   "sesH": 0,
+   "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+  },
+  "closedSnap": {
+   "msgs": [
+    {
+     "cls": "m me",
+     "text": "Earlier question"
+    },
+    {
+     "cls": "m bot",
+     "text": "Earlier answer"
+    }
+   ],
+   "usedRows": 0,
+   "used": [],
+   "usedLone": [],
+   "usedLen": [],
+   "links": [],
+   "claims": [],
+   "injected": 0,
+   "xss": null,
+   "polluted": null,
+   "protoKeys": 0,
+   "status": "",
+   "crisis": 0,
+   "asks": 1,
+   "askText": [
+    "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+   ],
+   "warn": false,
+   "sendDisabled": false,
+   "taDisabled": false
+  },
+  "hbtnAnon": [
+   "Past chats 34x38",
+   "What I remember 34x38"
+  ],
+  "answer": {
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "230.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 163.2,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   },
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     }
+    ],
+    "usedRows": 1,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed"
+    ],
+    "usedLone": [
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25
+    ],
+    "links": [
+     "https://www.aicte-india.org/"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 0,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   }
+  },
+  "longvals": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     }
+    ],
+    "usedRows": 2,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150
+    ],
+    "links": [
+     "https://www.aicte-india.org/"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 0,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "230.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 163.2,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "hostile": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     },
+     {
+      "cls": "m me",
+      "text": "hostile one"
+     },
+     {
+      "cls": "m bot",
+      "text": "<img src=x onerror=\"window.__xss=1\">\n<script>window.__xss=2</script>\nNot verified\nproto source\nctor source\n<b>markup</b> title\nok claim\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     }
+    ],
+    "usedRows": 3,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks",
+     "__proto__: pv",
+     "<img src=x onerror=window.__xss=5>: <script>window.__xss=6</script>",
+     "k2: v2"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150,
+     13,
+     67,
+     6
+    ],
+    "links": [
+     "https://www.aicte-india.org/",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/ok?q=1#h",
+     "http://example.org/n"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     },
+     {
+      "t": "<script>window.__xss=2</script>",
+      "chips": 3,
+      "flag": true
+     },
+     {
+      "t": "ok claim",
+      "chips": 0,
+      "flag": false
+     },
+     {
+      "t": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "chips": 1,
+      "flag": false
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 0,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "230.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 163.2,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "noAnswer": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     },
+     {
+      "cls": "m me",
+      "text": "hostile one"
+     },
+     {
+      "cls": "m bot",
+      "text": "<img src=x onerror=\"window.__xss=1\">\n<script>window.__xss=2</script>\nNot verified\nproto source\nctor source\n<b>markup</b> title\nok claim\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     },
+     {
+      "cls": "m me",
+      "text": "nosource"
+     },
+     {
+      "cls": "m note",
+      "text": "I could not find a sourced answer to that.\nSources\nExample govt page\nFrom your profile\nk: v · Pathlynks"
+     }
+    ],
+    "usedRows": 4,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks",
+     "__proto__: pv",
+     "<img src=x onerror=window.__xss=5>: <script>window.__xss=6</script>",
+     "k2: v2",
+     "k: v · Pathlynks"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150,
+     13,
+     67,
+     6,
+     16
+    ],
+    "links": [
+     "https://www.aicte-india.org/",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/ok?q=1#h",
+     "http://example.org/n",
+     "https://example.org/page"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     },
+     {
+      "t": "<script>window.__xss=2</script>",
+      "chips": 3,
+      "flag": true
+     },
+     {
+      "t": "ok claim",
+      "chips": 0,
+      "flag": false
+     },
+     {
+      "t": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "chips": 1,
+      "flag": false
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 0,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "230.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 163.2,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "crisis": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     },
+     {
+      "cls": "m me",
+      "text": "hostile one"
+     },
+     {
+      "cls": "m bot",
+      "text": "<img src=x onerror=\"window.__xss=1\">\n<script>window.__xss=2</script>\nNot verified\nproto source\nctor source\n<b>markup</b> title\nok claim\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     },
+     {
+      "cls": "m me",
+      "text": "nosource"
+     },
+     {
+      "cls": "m note",
+      "text": "I could not find a sourced answer to that.\nSources\nExample govt page\nFrom your profile\nk: v · Pathlynks"
+     },
+     {
+      "cls": "m me",
+      "text": "crisis"
+     },
+     {
+      "cls": "m crisis",
+      "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+     }
+    ],
+    "usedRows": 4,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks",
+     "__proto__: pv",
+     "<img src=x onerror=window.__xss=5>: <script>window.__xss=6</script>",
+     "k2: v2",
+     "k: v · Pathlynks"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150,
+     13,
+     67,
+     6,
+     16
+    ],
+    "links": [
+     "https://www.aicte-india.org/",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/ok?q=1#h",
+     "http://example.org/n",
+     "https://example.org/page"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     },
+     {
+      "t": "<script>window.__xss=2</script>",
+      "chips": 3,
+      "flag": true
+     },
+     {
+      "t": "ok claim",
+      "chips": 0,
+      "flag": false
+     },
+     {
+      "t": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "chips": 1,
+      "flag": false
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 1,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "230.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 163.2,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "error": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     },
+     {
+      "cls": "m me",
+      "text": "hostile one"
+     },
+     {
+      "cls": "m bot",
+      "text": "<img src=x onerror=\"window.__xss=1\">\n<script>window.__xss=2</script>\nNot verified\nproto source\nctor source\n<b>markup</b> title\nok claim\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     },
+     {
+      "cls": "m me",
+      "text": "nosource"
+     },
+     {
+      "cls": "m note",
+      "text": "I could not find a sourced answer to that.\nSources\nExample govt page\nFrom your profile\nk: v · Pathlynks"
+     },
+     {
+      "cls": "m me",
+      "text": "crisis"
+     },
+     {
+      "cls": "m crisis",
+      "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     {
+      "cls": "m me",
+      "text": "boom"
+     },
+     {
+      "cls": "m err",
+      "text": "Could not get a reply. Your question is kept for Retry."
+     }
+    ],
+    "usedRows": 4,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks",
+     "__proto__: pv",
+     "<img src=x onerror=window.__xss=5>: <script>window.__xss=6</script>",
+     "k2: v2",
+     "k: v · Pathlynks"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150,
+     13,
+     67,
+     6,
+     16
+    ],
+    "links": [
+     "https://www.aicte-india.org/",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/ok?q=1#h",
+     "http://example.org/n",
+     "https://example.org/page"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     },
+     {
+      "t": "<script>window.__xss=2</script>",
+      "chips": 3,
+      "flag": true
+     },
+     {
+      "t": "ok claim",
+      "chips": 0,
+      "flag": false
+     },
+     {
+      "t": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "chips": 1,
+      "flag": false
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 1,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "227.5x44",
+    "send": "68.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 163.2,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "rate": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "plain question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Computer Science is a strong option.\nFees vary by college\nCourse guide\nPlacement differs\nNot verified\nSources\nCourse guide\nAICTE\nFrom your profile\npreferred_country: India · Pathlynks\ngrade: 12 · you confirmed"
+     },
+     {
+      "cls": "m me",
+      "text": "longvals please"
+     },
+     {
+      "cls": "m bot",
+      "text": "Long values.\nFrom your profile\nv201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks\nv200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     },
+     {
+      "cls": "m me",
+      "text": "hostile one"
+     },
+     {
+      "cls": "m bot",
+      "text": "<img src=x onerror=\"window.__xss=1\">\n<script>window.__xss=2</script>\nNot verified\nproto source\nctor source\n<b>markup</b> title\nok claim\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+     },
+     {
+      "cls": "m me",
+      "text": "nosource"
+     },
+     {
+      "cls": "m note",
+      "text": "I could not find a sourced answer to that.\nSources\nExample govt page\nFrom your profile\nk: v · Pathlynks"
+     },
+     {
+      "cls": "m me",
+      "text": "crisis"
+     },
+     {
+      "cls": "m crisis",
+      "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     {
+      "cls": "m me",
+      "text": "boom"
+     },
+     {
+      "cls": "m err",
+      "text": "Could not get a reply. Your question is kept for Retry."
+     },
+     {
+      "cls": "m me",
+      "text": "ratelimit"
+     },
+     {
+      "cls": "m err",
+      "text": "Could not get a reply. Your question is kept for Retry."
+     }
+    ],
+    "usedRows": 4,
+    "used": [
+     "preferred_country: India · Pathlynks",
+     "grade: 12 · you confirmed",
+     "v201: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… · Pathlynks",
+     "v200: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy · Vidysea",
+     "vemoji: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa… · you confirmed",
+     "vemoji2: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb😀… · Pathlynks",
+     "vemoji3: ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc…",
+     "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\ud83d: keyemoji · Pathlynks",
+     "__proto__: pv",
+     "<img src=x onerror=window.__xss=5>: <script>window.__xss=6</script>",
+     "k2: v2",
+     "k: v · Pathlynks"
+    ],
+    "usedLone": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false
+    ],
+    "usedLen": [
+     36,
+     25,
+     218,
+     216,
+     223,
+     221,
+     209,
+     150,
+     13,
+     67,
+     6,
+     16
+    ],
+    "links": [
+     "https://www.aicte-india.org/",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/%3Cb%3Ex%3C/b%3E",
+     "https://example.org/ok?q=1#h",
+     "http://example.org/n",
+     "https://example.org/page"
+    ],
+    "claims": [
+     {
+      "t": "Fees vary by college",
+      "chips": 1,
+      "flag": false
+     },
+     {
+      "t": "Placement differs",
+      "chips": 0,
+      "flag": true
+     },
+     {
+      "t": "<script>window.__xss=2</script>",
+      "chips": 3,
+      "flag": true
+     },
+     {
+      "t": "ok claim",
+      "chips": 0,
+      "flag": false
+     },
+     {
+      "t": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "chips": 1,
+      "flag": false
+     }
+    ],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 1,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "227.5x44",
+    "send": "68.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 163.2,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "tabOrderFromTitle": [
+   "Past chats|hbtn",
+   "What I remember|hbtn",
+   "Close chat|close",
+   "Confirm change to preferred_country|",
+   "Reject change to preferred_country|",
+   "AICTE|chip",
+   "<b>markup</b> title|chip",
+   "<b>markup</b> title|chip"
+  ],
+  "kbChatsOpen": {
+   "seq": [
+    "Past chats|hbtn"
+   ],
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ],
+   "ses": true,
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "227.5x44",
+    "send": "68.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 110.2,
+    "memH": 149.1,
+    "sesH": 53,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "kbChatsClosed": {
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ],
+   "ses": false
+  },
+  "kbMemOpen": {
+   "seq2": [
+    "What I remember|hbtn"
+   ],
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ],
+   "mem": true,
+   "memH": 288.3,
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "227.5x44",
+    "send": "68.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 24,
+    "memH": 288.3,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  "kbMemTabs": [
+   "Close chat|close",
+   "Confirm change to preferred_country|",
+   "Reject change to preferred_country|",
+   "Correct value for preferred_country|",
+   "Correct preferred_country|",
+   "Forget preferred_country|",
+   "Correct value for fact_key_2|",
+   "Correct fact_key_2|",
+   "Forget fact_key_2|",
+   "Correct value for fact_key_3|",
+   "Correct fact_key_3|",
+   "Forget fact_key_3|",
+   "Correct value for fact_key_4|",
+   "Correct fact_key_4|"
+  ],
+  "afterReject": {
+   "posts": [
+    {
+     "url": "/api/v1/student/ai-counsellor/vc/profile/facts/fact-1/decision",
+     "body": {
+      "action": "reject",
+      "threadId": "owned-1",
+      "value": "Germany",
+      "candidateId": "candidate-2",
+      "expectedVersion": "version-2"
+     }
+    }
+   ],
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ],
+   "asks": 0
+  },
+  "correctFocus": "Correct preferred_country|",
+  "forgetFocus": "Forget preferred_country|",
+  "afterAll": {
+   "posts": [
+    "reject:fact-1",
+    "correct:fact-1",
+    "erase:fact-1"
+   ],
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ],
+   "memOpen": true
+  },
+  "afterEsc": {
+   "panelShown": true,
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ]
+  },
+  "storage": {
+   "ls": 0,
+   "ss": 0,
+   "cookie": "",
+   "idb": 0
+  },
+  "requests": [
+   "GET /signed.html",
+   "GET /widget/vc-widget.v1.js"
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "longList": {
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "230.5x44",
+    "send": "65.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 24,
+    "memH": 288.3,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   },
+   "logH": 24,
+   "memH": 288.3,
+   "panelH": 540,
+   "form": true,
+   "foot": true,
+   "help": true,
+   "memScrollable": true
+  },
+  "sw_before": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "sw_during": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "sw_duringFactsText": {
+   "text": "What I rememberNot loaded yet.",
+   "hidden": true
+  },
+  "sw_after": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "sw_newchat": [
+   {
+    "label": "Past chats",
+    "controls": "vc-sessions",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   },
+   {
+    "label": "What I remember",
+    "controls": "vc-facts",
+    "exists": true,
+    "expanded": "false",
+    "targetHidden": true
+   },
+   {
+    "label": "Close chat: Career Counsellor",
+    "controls": "vc-panel",
+    "exists": true,
+    "expanded": "true",
+    "targetHidden": false
+   }
+  ],
+  "revoke401": {
+   "s": {
+    "msgs": [
+     {
+      "cls": "m me",
+      "text": "Earlier question"
+     },
+     {
+      "cls": "m bot",
+      "text": "Earlier answer"
+     },
+     {
+      "cls": "m me",
+      "text": "revoke"
+     },
+     {
+      "cls": "m err",
+      "text": "Please sign in again. Your question is kept for Retry."
+     }
+    ],
+    "usedRows": 0,
+    "used": [],
+    "usedLone": [],
+    "usedLen": [],
+    "links": [],
+    "claims": [],
+    "injected": 0,
+    "xss": null,
+    "polluted": null,
+    "protoKeys": 0,
+    "status": "",
+    "crisis": 0,
+    "asks": 1,
+    "askText": [
+     "Should I remember this?Change preferred_country from \"India\" to \"Germany\"? Reply yes or no, or choose below.ConfirmRejec"
+    ],
+    "warn": false,
+    "sendDisabled": false,
+    "taDisabled": false
+   },
+   "m": {
+    "vp": "360x640",
+    "panel": "344x540",
+    "close": "44x44",
+    "pop": "0x0(hidden)",
+    "textarea": "227.5x44",
+    "send": "68.5x44",
+    "mic": "none",
+    "modes": "0x0(hidden)",
+    "mode": [
+     "0x0(hidden)",
+     "0x0(hidden)"
+    ],
+    "hbtn": [
+     "Past chats 34x38",
+     "What I remember 34x38"
+    ],
+    "headOverflowPx": 0,
+    "headKidsInside": true,
+    "titleTruncated": false,
+    "titleW": 198,
+    "formInside": true,
+    "footInside": true,
+    "helpInside": true,
+    "logH": 163.2,
+    "memH": 149.1,
+    "sesH": 0,
+    "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   },
+   "aria": [
+    {
+     "label": "Past chats",
+     "controls": "vc-sessions",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "What I remember",
+     "controls": "vc-facts",
+     "exists": true,
+     "expanded": "false",
+     "targetHidden": true
+    },
+    {
+     "label": "Close chat: Career Counsellor",
+     "controls": "vc-panel",
+     "exists": true,
+     "expanded": "true",
+     "targetHidden": false
+    }
+   ]
+  }
+ }
+}

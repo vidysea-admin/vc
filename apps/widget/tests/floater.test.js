@@ -213,9 +213,10 @@ test("Q5: proxy Chat/Voice/Chat retains typed and voice history, releases the mi
 
 // ---- version ----------------------------------------------------------------------------------------------
 
-test("VA18: VERSION is 1.1.0 and the hosted name keeps major 1", () => {
-  assert.equal(W.VERSION, "1.1.0");
-  assert.equal(require("../package.json").version, "1.1.0");
+test("VA18: VERSION is 1.2.0 (T-068 layout) and the hosted name keeps major 1", () => {
+  assert.equal(W.VERSION, "1.2.0");
+  assert.equal(require("../package.json").version, "1.2.0");
+  assert.equal(W.VERSION.split(".")[0], "1");
 });
 
 // ---- drag: pure clamp -------------------------------------------------------------------------------------
@@ -938,4 +939,333 @@ test("followups: a second voice crisis renders its own crisis block (message the
   say({ type: "transcript.final", eventId: "e8", role: "assistant", text: M2 });
   assert.deepEqual(blocks(), [M1 + "\n" + W.HELP, M2 + "\n" + W.HELP], "two blocks, each message then helpline, none duplicated");
   assert.equal(q.log.textContent.split(M2).length - 1, 1, "the second message is on screen once");
+});
+
+// ---- T-068: the Stitch layout on what the widget already does (header mark, sheets, answer card, memory card, welcome, loading line, footer) ----
+
+const hasClass = (cls) => (n) => (" " + n.className + " ").indexOf(" " + cls + " ") >= 0;
+
+test("T-068 header: a round mark sits before the title; an anonymous visitor gets no Past chats / What I remember buttons", () => {
+  const q = setup({ voice: true });
+  const mark = byClass(q.shadow, "mark");
+  assert.ok(mark, "the header has a round mark");
+  assert.equal(mark.getAttribute("aria-hidden"), "true", "decorative, so hidden from assistive tech");
+  assert.equal(q.head.children[0], mark);
+  assert.equal(q.head.children[1].tagName, "H2");
+  assert.equal(q.head.children[1].textContent, "Career Counsellor");
+  assert.equal(byLabel(q.shadow, "Past chats"), null, "no chat history without a signed-in student");
+  assert.equal(byLabel(q.shadow, "What I remember"), null, "no memory without a signed-in student");
+  assert.equal(byClass(q.shadow, "sessions").hidden, true);
+  assert.equal(byClass(q.shadow, "memory").hidden, true);
+});
+
+test("T-068 sheets: signed in, the header adds Past chats and What I remember before the mode toggle; each opens its sheet, one at a time, and closes it again", async () => {
+  const q = setup(AUTH_CFG({ voice: true }), { fetch: authFetch() }); await q.h.ready;
+  const labels = q.head.findAll((n) => n.tagName === "BUTTON").map((b) => b.attrs["aria-label"]);
+  assert.deepEqual(labels, ["Past chats", "What I remember", "Chat mode", "Voice mode", "Open in a new window", "Close chat"]);
+  const chats = byLabel(q.shadow, "Past chats"), mem = byLabel(q.shadow, "What I remember");
+  const sessions = byClass(q.shadow, "sessions"), facts = () => byClass(q.shadow, "facts");
+  assert.equal(chats.type, "button"); assert.equal(mem.type, "button");
+  assert.ok(sessions.id); assert.equal(chats.getAttribute("aria-controls"), sessions.id);
+  assert.ok(facts().id); assert.equal(mem.getAttribute("aria-controls"), facts().id, "the button names the list it shows and hides, not the box around it");
+  assert.equal(chats.getAttribute("aria-expanded"), "false"); assert.equal(sessions.hidden, true);
+  assert.equal(mem.getAttribute("aria-expanded"), "false"); assert.equal(facts().hidden, true);
+  chats.fire("click");
+  assert.equal(sessions.hidden, false); assert.equal(chats.getAttribute("aria-expanded"), "true");
+  assert.ok(byLabel(sessions, "Chat history") && byLabel(sessions, "Start new chat"), "the sheet holds the chat list and New chat");
+  mem.fire("click");
+  assert.equal(facts().hidden, false); assert.equal(mem.getAttribute("aria-expanded"), "true");
+  assert.equal(sessions.hidden, true, "opening one sheet closes the other"); assert.equal(chats.getAttribute("aria-expanded"), "false");
+  await q.h.refreshProfile();
+  assert.equal(facts().hidden, false, "a memory refresh rebuilds the list and keeps the sheet open");
+  mem.fire("click");
+  assert.equal(facts().hidden, true); assert.equal(mem.getAttribute("aria-expanded"), "false");
+  q.h.open();
+  chats.fire("pointerdown", { clientX: 900, clientY: 200 });
+  q.head.fire("pointermove", { clientX: 100, clientY: 100 });
+  assert.equal(q.panel.style.left, undefined, "pressing a sheet button never starts a drag");
+  q.h.destroy();
+});
+
+test("T-068 sheets: when the chats cannot be loaded, or a new chat cannot be started, the Past chats sheet opens by itself so New chat is reachable", async () => {
+  const down = authFetch((url, init) => (url === AUTH_BASE + "/threads" && init.method === "GET" ? resp(503, {}) : null));
+  const q = setup(AUTH_CFG(), { fetch: down }); assert.equal(await q.h.ready, false);
+  assert.equal(byClass(q.shadow, "sessions").hidden, false);
+  assert.equal(byLabel(q.shadow, "Past chats").getAttribute("aria-expanded"), "true");
+  q.h.destroy();
+  const empty = authFetch((url, init) => {
+    if (url === AUTH_BASE + "/threads" && init.method === "GET") return resp(200, { threads: [] });
+    if (url === AUTH_BASE + "/threads" && init.method === "POST") return resp(503, {});
+  });
+  const e = setup(AUTH_CFG(), { fetch: empty }); assert.equal(await e.h.ready, false);
+  assert.equal(byClass(e.shadow, "sessions").hidden, false);
+  e.h.destroy();
+});
+
+test("T-068 sheets: the What I remember list is there before the memory has loaded, after a rebuild and during a chat switch, so the open button never points at nothing", async () => {
+  const q = setup(AUTH_CFG(), { fetch: authFetch() });
+  const mem = byLabel(q.shadow, "What I remember"), facts = () => byClass(q.shadow, "facts");
+  // no reply has arrived yet
+  assert.ok(facts() && facts().id, "the list exists before the first load");
+  assert.equal(mem.getAttribute("aria-controls"), facts().id);
+  mem.fire("click");
+  assert.equal(mem.getAttribute("aria-expanded"), "true"); assert.equal(facts().hidden, false);
+  assert.match(facts().textContent, /^What I remember\s*Not loaded yet\.$/, "an open list is never blank");
+  await q.h.ready;
+  assert.equal(facts().hidden, false, "still open once the memory has loaded");
+  assert.equal(mem.getAttribute("aria-controls"), facts().id, "the rebuilt list keeps the id the button names");
+  assert.doesNotMatch(facts().textContent, /Not loaded yet/);
+  const list = byLabel(q.shadow, "Chat history");
+  list.value = "owned-1"; list.fire("change");
+  // the switch has cleared the old chat's memory and its reply is still on the way
+  assert.ok(facts(), "the list is still there while the other chat loads");
+  assert.equal(mem.getAttribute("aria-controls"), facts().id);
+  assert.equal(facts().hidden, false); assert.equal(mem.getAttribute("aria-expanded"), "true");
+  assert.match(facts().textContent, /Not loaded yet\./);
+  await new Promise((r) => setTimeout(r, 10));
+  q.h.destroy();
+});
+
+test("T-068 answer card: each claim is a row with its own source chips; a web source is a safe link; an unverified claim is tagged; the sources row lists every source", async () => {
+  const body = {
+    state: "ok", message: "Pick by fit.",
+    claims: [
+      { text: "Fees vary by college", kind: "fact", sourceIds: ["a", "w", "zz"], status: "verified" },
+      { text: "Placement differs by year", kind: "fact", sourceIds: [], status: "unverified" },
+      { text: "Bad link claim", kind: "fact", sourceIds: ["j"], status: "attributed" },
+    ],
+    sources: [{ id: "a", kind: "toc", title: "Course guide" }, { id: "w", kind: "web", title: "AICTE", url: "https://www.aicte-india.org/" }, { id: "j", kind: "web", title: "Bad", url: "javascript:alert(1)" }],
+  };
+  const q = setup({}, { fetch: async () => resp(200, body) });
+  q.h.open(); await sendText(q, "which course?");
+  const card = q.log.findAll(hasClass("bot")).pop();
+  assert.match(card.textContent, /^Pick by fit\./, "the message leads the card");
+  const rows = byClass(card, "claims").children;
+  assert.equal(rows.length, 3, "one row per claim");
+  const chips = (n) => n.findAll(hasClass("chip"));
+  assert.deepEqual(chips(rows[0]).map((c) => [c.tagName, c.textContent, c.href]), [["SPAN", "Course guide", undefined], ["A", "AICTE", "https://www.aicte-india.org/"]], "only the claim's own sources, in its order; an unknown id is dropped");
+  const link = chips(rows[0])[1];
+  assert.equal(link.target, "_blank"); assert.equal(link.rel, "noopener noreferrer");
+  assert.equal(byClass(rows[0], "flag"), null, "a verified claim carries no tag");
+  assert.equal(byClass(rows[1], "flag").textContent, "Not verified");
+  assert.equal(chips(rows[1]).length, 0);
+  assert.equal(byClass(rows[2], "flag"), null);
+  assert.deepEqual(chips(rows[2]).map((c) => [c.tagName, c.textContent, c.href]), [["SPAN", "Bad", undefined]], "an unsafe address never becomes a link");
+  const src = byClass(card, "src");
+  assert.match(src.textContent, /^Sources/);
+  assert.deepEqual(chips(src).map((c) => c.textContent), ["Course guide", "AICTE", "Bad"]);
+  assert.deepEqual(card.findAll((n) => n.tagName === "A").map((a) => a.href), ["https://www.aicte-india.org/", "https://www.aicte-india.org/"], "the only links are the http(s) source, in its claim row and in the sources row");
+  assert.equal(byClass(card, "used"), null, "no profile row when the reply names no profile facts");
+});
+
+test("T-068 answer card: the profile facts an answer used are shown as a From your profile row, with where each came from", async () => {
+  const f = authFetch((url) => (url.endsWith("/turns") ? resp(200, {
+    state: "ok", message: "For Class 12, look at these.", claims: [], sources: [],
+    profileFactsUsed: [{ key: "grade", value: "12", source: "pathlynks" }, { key: "preferred_country", value: "India", source: "student-confirmed" }, { key: "", value: "x" }, 7],
+  }) : null));
+  const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready;
+  await sendText(q, "What should I study?");
+  const used = byClass(q.log, "used");
+  assert.ok(used, "the row is on the answer");
+  assert.match(used.textContent, /^From your profile/);
+  assert.deepEqual(used.findAll(hasClass("chip")).map((c) => [c.tagName, c.textContent]), [["SPAN", "grade: 12 · Pathlynks"], ["SPAN", "preferred_country: India · you confirmed"]]);
+  q.h.destroy();
+});
+
+test("T-068 answer card: without a signed-in student there is no From your profile row, even when a reply carries profile facts", async () => {
+  const body = { state: "ok", message: "Look at these.", claims: [], sources: [], profileFactsUsed: [{ key: "grade", value: "12", source: "pathlynks" }] };
+  const q = setup({}, { fetch: async () => resp(200, body) });
+  q.h.open(); await sendText(q, "What should I study?");
+  assert.match(q.log.textContent, /Look at these\./, "the answer itself is shown");
+  assert.equal(byClass(q.log, "used"), null);
+  assert.doesNotMatch(q.log.textContent, /From your profile|grade: 12/);
+});
+
+test("T-068 memory: a pending change is a Should I remember this? card that stays visible while the What I remember list is closed", async () => {
+  const q = setup(AUTH_CFG(), { fetch: authFetch() }); await q.h.ready;
+  const box = byClass(q.shadow, "memory"), ask = byClass(box, "ask"), facts = byClass(box, "facts");
+  assert.ok(ask && facts);
+  assert.equal(box.hidden, false); assert.equal(facts.hidden, true);
+  assert.equal(facts.find((n) => n === ask), null, "the card is outside the closed list");
+  assert.match(ask.textContent, /^Should I remember this\?/);
+  assert.match(ask.textContent, /Change preferred_country from "India" to "Germany"\? Reply yes or no, or choose below\./);
+  assert.deepEqual(ask.findAll((n) => n.tagName === "BUTTON").map((b) => [b.textContent, b.attrs["aria-label"]]), [["Confirm", "Confirm change to preferred_country"], ["Reject", "Reject change to preferred_country"]]);
+  assert.match(facts.textContent, /^What I remember/);
+  assert.match(facts.textContent, /preferred_country: India/);
+  assert.deepEqual(facts.findAll((n) => n.tagName === "BUTTON").map((b) => b.attrs["aria-label"]), ["Correct preferred_country", "Forget preferred_country"]);
+  q.h.destroy();
+});
+
+test("T-068 memory: an empty memory says so in the list, and a memory that cannot be read is said outside the closed list", async () => {
+  let fail = false;
+  const f = authFetch((url) => (url.endsWith("/profile") ? (fail ? resp(503, {}) : resp(200, { memory: { items: [] } })) : null));
+  const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready;
+  const box = byClass(q.shadow, "memory");
+  assert.match(byClass(box, "facts").textContent, /Nothing saved yet\./);
+  assert.equal(byClass(box, "ask"), null, "nothing to ask about");
+  fail = true; assert.equal(await q.h.refreshProfile(), false);
+  assert.match(byClass(box, "asks").textContent, /Memory unavailable/);
+  assert.doesNotMatch(byClass(box, "facts").textContent, /Memory unavailable/);
+  q.h.destroy();
+});
+
+test("T-068 welcome: the first open shows one welcome card that names the Virtual Counsellor and says it is an AI that can make mistakes", () => {
+  const q = setup();
+  q.h.open();
+  const w = byClass(q.log, "welcome");
+  assert.ok(w, "the greeting is a welcome card");
+  assert.match(w.textContent, /Virtual Counsellor/);
+  assert.match(w.textContent, /\bAI\b/);
+  assert.match(w.textContent, /mistakes/);
+  assert.doesNotMatch(w.textContent, /AI (career )?counsellor/i, "the product name is Virtual Counsellor");
+  assert.deepEqual(q.h.history().map((m) => m.kind), ["bot"], "still one ordinary history line");
+  q.close.fire("click"); q.h.open();
+  assert.equal(q.log.findAll(hasClass("welcome")).length, 1, "shown once, not on every open");
+});
+
+test("T-068 loading: while an answer is on its way the typing indicator also says so in words; another wait uses a neutral line", async () => {
+  let finish;
+  const q = setup({}, { fetch: () => new Promise((r) => { finish = r; }) });
+  q.h.open(); await sendText(q, "which course?");
+  const t = byClass(q.log, "typing");
+  assert.equal(t.hidden, false); assert.equal(t.getAttribute("role"), "status");
+  assert.equal(t.findAll((n) => n.tagName === "I").length, 3, "the three dots stay");
+  assert.match(t.textContent, /Looking for a sourced answer/);
+  assert.equal(q.log.children[q.log.children.length - 1], t, "still the last line of the log");
+  finish(okReply("Done.")); await new Promise((r) => setTimeout(r, 5));
+  assert.equal(t.hidden, true);
+  let release;
+  const f = authFetch((url) => (url.endsWith("/decision") ? new Promise((r) => { release = r; }) : null));
+  const a = setup(AUTH_CFG(), { fetch: f }); await a.h.ready;
+  byLabel(a.shadow, "Reject change to preferred_country").fire("click"); await new Promise((r) => setTimeout(r, 5));
+  const at = byClass(a.log, "typing");
+  assert.equal(at.hidden, false);
+  assert.doesNotMatch(at.textContent, /sourced answer/, "saving a memory choice is not looking for an answer");
+  assert.match(at.textContent, /One moment/);
+  release(resp(200, {})); await new Promise((r) => setTimeout(r, 10)); a.h.destroy();
+});
+
+test("T-068 footer: two lines, the north-star line and the helpline with 14416 and 112, for anonymous and signed-in alike", async () => {
+  const q = setup();
+  const foot = byClass(q.shadow, "foot");
+  assert.equal(foot.children.length, 2);
+  assert.match(foot.children[0].textContent, /^AI assists\. The student decides\./);
+  assert.match(foot.children[0].textContent, /Not a substitute for a counsellor\./, "the earlier disclaimer is kept");
+  assert.equal(foot.children[1].textContent, "In distress? " + W.HELP);
+  assert.match(foot.children[1].textContent, /14416.*112/);
+  assert.equal(W.FOOTER, foot.children[0].textContent + "\n" + foot.children[1].textContent);
+  const a = setup(AUTH_CFG(), { fetch: authFetch() }); await a.h.ready;
+  assert.match(byClass(a.shadow, "foot").textContent, /14416.*112/);
+  a.h.destroy();
+  // Seen in a real browser at 360 px: an open What I remember sheet pushed the helpline line out of the panel.
+  // The memory box gives way (it scrolls); the footer and the composer do not.
+  const raw = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "vc-widget.js"), "utf8");
+  assert.match(raw, /"\.memory\{flex:0 1 auto;min-height:0;[^}]*overflow-y:auto/);
+  assert.match(raw, /"\.foot\{flex:none;/);
+  assert.match(raw, /"form\{flex:none;/);
+  // F1 (source-text pins only; the geometry itself is measured by the real-browser test at the end of this file): on a short viewport
+  // the fixed rows tighten and the two sheets shrink and scroll, and the footer keeps its 28 px side padding (the resize grip sits in the corner).
+  const short = /"@media \(max-height:420px\)\{(.*)\}"/.exec(raw);
+  assert.ok(short, "the short-viewport rules are found");
+  assert.match(short[1], /\.foot\{padding:3px 28px 4px;line-height:1\.3\}/);
+  assert.match(short[1], /\.sessions\{flex:0 1 auto;min-height:0;overflow-y:auto/);
+  assert.match(short[1], /\.memory\{min-height:0\}/);
+  assert.doesNotMatch(short[1], /\.foot\{[^}]*display:none/, "the helpline is never hidden to make room");
+});
+
+test("T-068 tap targets: Close, the new-window button, the text box, Send and the mic keep the 44 px they had in v1.1.0, also at phone width", () => {
+  const raw = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "vc-widget.js"), "utf8");
+  assert.match(raw, /"\.pop,\.close\{width:44px;height:44px\}"/);
+  assert.match(raw, /"textarea\{[^}]*;height:44px/);
+  assert.match(raw, /"\.send\{[^}]*min-height:44px/);
+  assert.match(raw, /"\.mic\{[^}]*min-width:44px;min-height:44px/);
+  assert.match(raw, /"\.mode\{min-height:36px/, "the Chat | Voice toggle keeps its v1.1.0 height");
+  const phone = /"@media \(max-width:480px\)\{(.*)\}"/.exec(raw);
+  assert.ok(phone, "the phone-width rules are found");
+  assert.doesNotMatch(phone[1], /\.(pop|close)[^{}]*\{[^}]*(width|height):/, "the phone-width rules do not shrink Close or the new-window button");
+  assert.match(phone[1], /\.head\.full \.hbtn\{width:34px\}/, "only the two sheet buttons narrow at phone width");
+});
+
+test("T-068 theme: the default colour is Vidysea navy, a partner colour still overrides it, and no font or stylesheet is fetched", () => {
+  assert.equal(W.parseConfig({}, "https://vc.example.org/widget/vc-widget.v1.js").color, "#0a1e44");
+  const q = setup({ color: "#0a7" });
+  const rootEl = byClass(q.shadow, "root");
+  assert.equal(rootEl.style._p["--c"], "#0a7");
+  assert.equal(rootEl.style._p["--ct"], W.contrastText("#0a7"));
+  const raw = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "vc-widget.js"), "utf8");
+  assert.doesNotMatch(raw, /@import|@font-face|fonts\.g|<link/i, "W1: no external dependency");
+  assert.match(raw, /#3cb2fb/i, "the sky accent of the live site");
+  assert.match(raw, /#5b6bff[^;]*#8b5cf6/i, "the Pathlynks gradient");
+});
+
+// T-068 fix cycle 1 (F1): the helpline footer must stay inside the panel on a short viewport. The stand-in document above has no layout
+// engine, so this test drives a real browser through the playwright package when one resolves here (from this folder upward) and a
+// browser can be started (installed Chrome, else the bundled Chromium). With no playwright or no browser it SKIPS with the reason
+// (it never passes without measuring). It installs and downloads nothing.
+test("T-068 footer geometry (real browser): the helpline (14416 / 112) is fully inside the panel and not covered at short viewport heights", async (t) => {
+  let browser;
+  try {
+    const pw = require("playwright");
+    try { browser = await pw.chromium.launch({ channel: "chrome", headless: true }); }
+    catch (e1) { browser = await pw.chromium.launch({ headless: true }); }
+  } catch (e) { t.skip("no playwright or no browser here, geometry not measured: " + String(e && e.message).split("\n")[0]); return; }
+  const SRC = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "vc-widget.js"), "utf8");
+  const inPage = async (spec) => {
+    const BASE = "/api/v1/student/ai-counsellor/vc";
+    const rs = (status, body) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null }, json: async () => body });
+    const items = [];
+    for (let i = 0; i < 12; i++) items.push({ factId: "f" + i, key: "interest_" + i, value: "A fairly long remembered value number " + i, status: "confirmed", source: "chat", readOnly: false });
+    const threads = [{ threadId: "t1", createdAt: "2026-10-27T10:00:00Z", lastActivityAt: "2026-10-27T10:00:00Z" }, { threadId: "t2", createdAt: "2026-10-26T10:00:00Z", lastActivityAt: "2026-10-26T10:00:00Z" }];
+    const fx = async (url, init) => {
+      if (url === BASE + "/profile") return rs(200, { memory: { items } });
+      if (url === BASE + "/threads" && init.method === "GET") return rs(200, { threads });
+      if (url.indexOf(BASE + "/threads/") === 0 && !/turns$/.test(url)) return rs(200, { threadId: "t1", turns: [] });
+      return rs(200, { state: "ok", message: "Hello", claims: [], sources: [] });
+    };
+    const auth = spec.kind === "auth-chats" || spec.kind === "auth-mem";
+    const cfg = auth
+      ? { ok: true, errors: [], mode: "proxy", key: "", turnUrl: BASE + "/threads", authenticated: { basePath: BASE }, title: "Career Counsellor", color: "#0a1e44", voice: false, site: "" }
+      : { ok: true, errors: [], mode: "key", key: "vck_demo_key", turnUrl: "http://127.0.0.1:1/v1/public/chat/turns", title: spec.kind === "longtitle" ? "A very long counsellor title that goes on and on and on" : "Career Counsellor", color: "#0a1e44", voice: spec.kind === "voice", site: "demo" };
+    const h = window.VCWidget.mount(cfg, document, fx);
+    if (auth) await h.ready;
+    h.open();
+    const sh = h.host.shadowRoot;
+    if (spec.kind === "voice") { h.attachVoice({ create() { return { state: () => "idle", start() {}, stop() {} }; } }); h.setMode("voice"); }
+    if (spec.kind === "auth-chats") sh.querySelector('[aria-label="Past chats"]').click();
+    if (spec.kind === "auth-mem") sh.querySelector('[aria-label="What I remember"]').click();
+    await new Promise((r) => setTimeout(r, 300));
+    const panel = sh.querySelector(".panel"), help = sh.querySelector(".foot .help"), form = sh.querySelector("form");
+    const pr = panel.getBoundingClientRect(), fr = form.getBoundingClientRect();
+    const rg = document.createRange(); rg.selectNodeContents(help); const lines = Array.from(rg.getClientRects()); const hr = { top: Math.min(...lines.map((l) => l.top)), bottom: Math.max(...lines.map((l) => l.bottom)), left: Math.min(...lines.map((l) => l.left)), right: Math.max(...lines.map((l) => l.right)) }; // the rectangle of the TEXT lines, not the block box around them
+    const top = pr.top + panel.clientTop, bottom = top + panel.clientHeight, left = pr.left + panel.clientLeft, right = left + panel.clientWidth;
+    const pts = [];
+    for (const l of lines) pts.push([l.left + 1, l.top + 1], [l.right - 1, l.top + 1], [l.left + 1, l.bottom - 1], [l.right - 1, l.bottom - 1], [(l.left + l.right) / 2, (l.top + l.bottom) / 2]);
+    return {
+      out: +(hr.bottom - bottom).toFixed(1),
+      inside: hr.top >= top - 0.5 && hr.bottom <= bottom + 0.5 && hr.left >= left - 0.5 && hr.right <= right + 0.5 && hr.bottom <= window.innerHeight + 0.5,
+      uncovered: pts.every(([x, y]) => { const e = sh.elementFromPoint(x, y); return !!(e && (e === help || help.contains(e))); }),
+      text: /14416/.test(help.textContent) && /112/.test(help.textContent),
+      formInside: fr.top >= top - 0.5 && fr.bottom <= bottom + 0.5,
+      logH: sh.querySelector(".log").getBoundingClientRect().height,
+    };
+  };
+  const bad = [];
+  let logAtPhone = 0;
+  try {
+    const kinds = ["anon", "voice", "longtitle", "auth-chats", "auth-mem"];
+    const sizes = [[360, 300], [360, 320], [360, 340], [360, 345], [360, 400], [360, 640], [400, 320], [400, 340], [480, 320], [480, 340]];
+    for (const kind of kinds) for (const [w, h] of sizes) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => { window.__vcWidgetMounted = true; });
+      await page.setContent("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'></head><body style='margin:0'></body></html>");
+      await page.addScriptTag({ content: SRC });
+      const m = await page.evaluate(inPage, { kind });
+      await ctx.close();
+      if (!(m.inside && m.uncovered && m.text && m.formInside)) bad.push(kind + " " + w + "x" + h + " " + JSON.stringify(m));
+      if (kind === "anon" && w === 360 && h === 640) logAtPhone = m.logH;
+    }
+  } finally { await browser.close(); }
+  assert.deepEqual(bad, [], "the helpline or the composer left the panel (or was covered) at these sizes");
+  assert.ok(logAtPhone >= 312, "the conversation at 360x640 keeps at least the 312 px it had before the fix, got " + logAtPhone);
 });

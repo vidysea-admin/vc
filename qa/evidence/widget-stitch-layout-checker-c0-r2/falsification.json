@@ -1,0 +1,186 @@
+[
+ {
+  "id": "A1",
+  "file": "floater.test.js",
+  "pat": "T-068 header",
+  "before": {
+   "exit": 0,
+   "tests": "1",
+   "pass": "1",
+   "fail": "0",
+   "failed": []
+  },
+  "after": {
+   "exit": null,
+   "tests": "1",
+   "pass": "0",
+   "fail": "1",
+   "failed": [
+    "✖ T-068 header: a round mark sits before the title; an anonymous visitor gets no Past chats / What I remember buttons (12306.4823ms)",
+    "✖ failing tests:",
+    "✖ T-068 header: a round mark sits before the title; an anonymous visitor gets no Past chats / What I remember buttons (12306.4823ms)"
+   ]
+  }
+ },
+ {
+  "id": "A2",
+  "file": "floater.test.js",
+  "pat": "T-068 welcome",
+  "before": {
+   "exit": 0,
+   "tests": "1",
+   "pass": "1",
+   "fail": "0",
+   "failed": []
+  },
+  "after": {
+   "exit": 1,
+   "tests": "1",
+   "pass": "0",
+   "fail": "1",
+   "failed": [
+    "✖ T-068 welcome: the first open shows one welcome card that names the Virtual Counsellor and says it is an AI that can make mistakes (3.3117ms)",
+    "✖ failing tests:",
+    "✖ T-068 welcome: the first open shows one welcome card that names the Virtual Counsellor and says it is an AI that can make mistakes (3.3117ms)"
+   ]
+  }
+ },
+ {
+  "id": "A3",
+  "file": "request.test.js",
+  "pat": "a profile value that had to be cut",
+  "before": {
+   "exit": 0,
+   "tests": "1",
+   "pass": "1",
+   "fail": "0",
+   "failed": []
+  },
+  "after": {
+   "exit": 1,
+   "tests": "1",
+   "pass": "0",
+   "fail": "1",
+   "failed": [
+    "✖ T-068 answer card: a profile value that had to be cut ends with an ellipsis, so it does not read as the whole value (2.9558ms)",
+    "✖ failing tests:",
+    "✖ T-068 answer card: a profile value that had to be cut ends with an ellipsis, so it does not read as the whole value (2.9558ms)"
+   ]
+  }
+ },
+ {
+  "id": "A4",
+  "file": "floater.test.js",
+  "pat": "the What I remember list is there before",
+  "before": {
+   "exit": 0,
+   "tests": "1",
+   "pass": "1",
+   "fail": "0",
+   "failed": []
+  },
+  "after": {
+   "exit": 1,
+   "tests": "1",
+   "pass": "0",
+   "fail": "1",
+   "failed": [
+    "✖ T-068 sheets: the What I remember list is there before the memory has loaded, after a rebuild and during a chat switch, so the open button never points at nothing (22.5928ms)",
+    "✖ failing tests:",
+    "✖ T-068 sheets: the What I remember list is there before the memory has loaded, after a rebuild and during a chat switch, so the open button never points at nothing (22.5928ms)"
+   ]
+  }
+ },
+ {
+  "id": "A5",
+  "file": "floater.test.js",
+  "pat": "T-068 loading",
+  "before": {
+   "exit": 0,
+   "tests": "1",
+   "pass": "1",
+   "fail": "0",
+   "failed": []
+  },
+  "after": {
+   "exit": 1,
+   "tests": "1",
+   "pass": "0",
+   "fail": "1",
+   "failed": [
+    "✖ T-068 loading: while an answer is on its way the typing indicator also says so in words; another wait uses a neutral line (9.3546ms)",
+    "✖ failing tests:",
+    "✖ T-068 loading: while an answer is on its way the typing indicator also says so in words; another wait uses a neutral line (9.3546ms)"
+   ]
+  }
+ },
+ {
+  "id": "A6",
+  "file": "floater.test.js",
+  "pat": "T-068 footer",
+  "before": {
+   "exit": 0,
+   "tests": "1",
+   "pass": "1",
+   "fail": "0",
+   "failed": []
+  },
+  "after": {
+   "exit": 1,
+   "tests": "1",
+   "pass": "0",
+   "fail": "1",
+   "failed": [
+    "✖ T-068 footer: two lines, the north-star line and the helpline with 14416 and 112, for anonymous and signed-in alike (3.7471ms)",
+    "✖ failing tests:",
+    "✖ T-068 footer: two lines, the north-star line and the helpline with 14416 and 112, for anonymous and signed-in alike (3.7471ms)"
+   ]
+  }
+ },
+ {
+  "id": "A7",
+  "file": "floater.test.js",
+  "pat": "T-068 theme",
+  "before": {
+   "exit": 0,
+   "tests": "1",
+   "pass": "1",
+   "fail": "0",
+   "failed": []
+  },
+  "after": {
+   "exit": 1,
+   "tests": "1",
+   "pass": "0",
+   "fail": "1",
+   "failed": [
+    "✖ T-068 theme: the default colour is Vidysea navy, a partner colour still overrides it, and no font or stylesheet is fetched (2.5661ms)",
+    "✖ failing tests:",
+    "✖ T-068 theme: the default colour is Vidysea navy, a partner colour still overrides it, and no font or stylesheet is fetched (2.5661ms)"
+   ]
+  }
+ },
+ {
+  "id": "A8",
+  "file": "floater.test.js",
+  "pat": "VA18: VERSION",
+  "before": {
+   "exit": 0,
+   "tests": "1",
+   "pass": "1",
+   "fail": "0",
+   "failed": []
+  },
+  "after": {
+   "exit": 1,
+   "tests": "1",
+   "pass": "0",
+   "fail": "1",
+   "failed": [
+    "✖ VA18: VERSION is 1.2.0 (T-068 layout) and the hosted name keeps major 1 (2.8518ms)",
+    "✖ failing tests:",
+    "✖ VA18: VERSION is 1.2.0 (T-068 layout) and the hosted name keeps major 1 (2.8518ms)"
+   ]
+  }
+ }
+]

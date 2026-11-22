@@ -49,12 +49,12 @@ test("accepts an absolute https proxy", () => {
 test("title and colour have defaults, are trimmed and capped, and a bad colour falls back", () => {
   const d = W.parseConfig({}, SRC);
   assert.equal(d.title, "Career Counsellor");
-  assert.equal(d.color, "#1f5fbf");
+  assert.equal(d.color, "#0a1e44");
   const c = W.parseConfig({ vcTitle: "  Vidysea Help  ", vcColor: "#0a7" }, SRC);
   assert.equal(c.title, "Vidysea Help");
   assert.equal(c.color, "#0a7");
-  assert.equal(W.parseConfig({ vcColor: "red; background:url(x)" }, SRC).color, "#1f5fbf");
-  assert.equal(W.parseConfig({ vcColor: "#12345" }, SRC).color, "#1f5fbf");
+  assert.equal(W.parseConfig({ vcColor: "red; background:url(x)" }, SRC).color, "#0a1e44");
+  assert.equal(W.parseConfig({ vcColor: "#12345" }, SRC).color, "#0a1e44");
   assert.equal(W.parseConfig({ vcTitle: "x".repeat(200) }, SRC).title.length, 60);
 });
 

@@ -1,0 +1,392 @@
+{
+ "keyboard": [
+  {
+   "w": 360,
+   "h": 640,
+   "rec": [
+    {
+     "label": "initial",
+     "exp": [
+      "Past chats=false",
+      "What I remember=false"
+     ],
+     "sessions": false,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "Your message"
+    },
+    {
+     "label": "focus chats",
+     "exp": [
+      "Past chats=false",
+      "What I remember=false"
+     ],
+     "sessions": false,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "Past chats"
+    },
+    {
+     "label": "Enter on Past chats",
+     "exp": [
+      "Past chats=true",
+      "What I remember=false"
+     ],
+     "sessions": true,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "Past chats"
+    },
+    {
+     "label": "Tab -> next",
+     "exp": [
+      "Past chats=true",
+      "What I remember=false"
+     ],
+     "sessions": true,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "What I remember"
+    },
+    {
+     "label": "Space on What I remember (switches sheet)",
+     "exp": [
+      "Past chats=false",
+      "What I remember=true"
+     ],
+     "sessions": false,
+     "facts": true,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "What I remember"
+    },
+    {
+     "label": "Space again closes",
+     "exp": [
+      "Past chats=false",
+      "What I remember=false"
+     ],
+     "sessions": false,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "What I remember"
+    },
+    {
+     "label": "Space opens chats",
+     "exp": [
+      "Past chats=true",
+      "What I remember=false"
+     ],
+     "sessions": true,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "Past chats"
+    },
+    {
+     "label": "Space closes chats",
+     "exp": [
+      "Past chats=false",
+      "What I remember=false"
+     ],
+     "sessions": false,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "Past chats"
+    }
+   ]
+  },
+  {
+   "w": 360,
+   "h": 400,
+   "rec": [
+    {
+     "label": "initial",
+     "exp": [
+      "Past chats=false",
+      "What I remember=false"
+     ],
+     "sessions": false,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "Your message"
+    },
+    {
+     "label": "focus chats",
+     "exp": [
+      "Past chats=false",
+      "What I remember=false"
+     ],
+     "sessions": false,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "Past chats"
+    },
+    {
+     "label": "Enter on Past chats",
+     "exp": [
+      "Past chats=true",
+      "What I remember=false"
+     ],
+     "sessions": true,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "Past chats"
+    },
+    {
+     "label": "Tab -> next",
+     "exp": [
+      "Past chats=true",
+      "What I remember=false"
+     ],
+     "sessions": true,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "What I remember"
+    },
+    {
+     "label": "Space on What I remember (switches sheet)",
+     "exp": [
+      "Past chats=false",
+      "What I remember=true"
+     ],
+     "sessions": false,
+     "facts": true,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "What I remember"
+    },
+    {
+     "label": "Space again closes",
+     "exp": [
+      "Past chats=false",
+      "What I remember=false"
+     ],
+     "sessions": false,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "What I remember"
+    },
+    {
+     "label": "Space opens chats",
+     "exp": [
+      "Past chats=true",
+      "What I remember=false"
+     ],
+     "sessions": true,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "Past chats"
+    },
+    {
+     "label": "Space closes chats",
+     "exp": [
+      "Past chats=false",
+      "What I remember=false"
+     ],
+     "sessions": false,
+     "facts": false,
+     "factRows": 12,
+     "correct": 24,
+     "controls": [
+      "vc-sessions:true",
+      "vc-facts:true"
+     ],
+     "active": "Past chats"
+    }
+   ]
+  }
+ ],
+ "usable": [
+  {
+   "w": 360,
+   "h": 300,
+   "auth": false,
+   "sheet": null,
+   "before": {
+    "log": 12.4,
+    "sessions": 0,
+    "memory": 0,
+    "facts": 0
+   },
+   "afterSend": {
+    "msgs": 3,
+    "lastText": "Reply 1A claim",
+    "logH": 12.4,
+    "lastBottomInLog": true
+   },
+   "closed": true
+  },
+  {
+   "w": 360,
+   "h": 320,
+   "auth": false,
+   "sheet": null,
+   "before": {
+    "log": 32.4,
+    "sessions": 0,
+    "memory": 0,
+    "facts": 0
+   },
+   "afterSend": {
+    "msgs": 3,
+    "lastText": "Reply 1A claim",
+    "logH": 32.4,
+    "lastBottomInLog": true
+   },
+   "closed": true
+  },
+  {
+   "w": 360,
+   "h": 320,
+   "auth": true,
+   "sheet": "What I remember",
+   "before": {
+    "log": 6,
+    "sessions": 0,
+    "memory": 26.4,
+    "facts": 1464.7
+   },
+   "sheetClosed": "false,false",
+   "afterSend": {
+    "msgs": 2,
+    "lastText": "Reply 1A claim",
+    "logH": 32.4,
+    "lastBottomInLog": true
+   },
+   "closed": true
+  },
+  {
+   "w": 360,
+   "h": 320,
+   "auth": true,
+   "sheet": "Past chats",
+   "before": {
+    "log": 6,
+    "sessions": 26.4,
+    "memory": 0,
+    "facts": 0
+   },
+   "sheetClosed": "false,false",
+   "afterSend": {
+    "msgs": 2,
+    "lastText": "Reply 1A claim",
+    "logH": 32.4,
+    "lastBottomInLog": true
+   },
+   "closed": true
+  },
+  {
+   "w": 360,
+   "h": 340,
+   "auth": true,
+   "sheet": "What I remember",
+   "before": {
+    "log": 6,
+    "sessions": 0,
+    "memory": 46.4,
+    "facts": 1464.7
+   },
+   "sheetClosed": "false,false",
+   "afterSend": {
+    "msgs": 2,
+    "lastText": "Reply 1A claim",
+    "logH": 52.4,
+    "lastBottomInLog": true
+   },
+   "closed": true
+  },
+  {
+   "w": 360,
+   "h": 300,
+   "auth": true,
+   "sheet": "What I remember",
+   "before": {
+    "log": 6,
+    "sessions": 0,
+    "memory": 6.4,
+    "facts": 1464.7
+   },
+   "sheetClosed": "false,false",
+   "afterSend": {
+    "msgs": 2,
+    "lastText": "Reply 1A claim",
+    "logH": 12.4,
+    "lastBottomInLog": true
+   },
+   "closed": true
+  }
+ ]
+}

@@ -1,0 +1,1758 @@
+{
+ "viewports": {
+  "1280x800": {
+   "states": {
+    "welcome": {
+     "m": {
+      "vp": "1280x800",
+      "panel": "440x680",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "276.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "99.9x38",
+      "mode": [
+       "46.7x36",
+       "51.2x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 176.1,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 485.5,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       }
+      ],
+      "links": [],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 0,
+      "flags": 0,
+      "srcRows": 0,
+      "usedRows": 0,
+      "crisis": 0,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "answer": {
+     "m": {
+      "vp": "1280x800",
+      "panel": "440x680",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "276.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "99.9x38",
+      "mode": [
+       "46.7x36",
+       "51.2x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 176.1,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 485.5,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/"
+      ],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 2,
+      "flags": 1,
+      "srcRows": 1,
+      "usedRows": 0,
+      "crisis": 0,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "loading": {
+     "m": {
+      "vp": "1280x800",
+      "panel": "440x680",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "276.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "99.9x38",
+      "mode": [
+       "46.7x36",
+       "51.2x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 176.1,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 482.3,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/"
+      ],
+      "typingShown": true,
+      "status": "Waiting for a reply...",
+      "claimsRows": 2,
+      "flags": 1,
+      "srcRows": 1,
+      "usedRows": 0,
+      "crisis": 0,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "no_answer": {
+     "m": {
+      "vp": "1280x800",
+      "panel": "440x680",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "276.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "99.9x38",
+      "mode": [
+       "46.7x36",
+       "51.2x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 176.1,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 485.5,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 4,
+      "flags": 2,
+      "srcRows": 3,
+      "usedRows": 0,
+      "crisis": 0,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "crisis": {
+     "m": {
+      "vp": "1280x800",
+      "panel": "440x680",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "276.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "99.9x38",
+      "mode": [
+       "46.7x36",
+       "51.2x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 176.1,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 485.5,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 4,
+      "flags": 2,
+      "srcRows": 3,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "rate_limit": {
+     "m": {
+      "vp": "1280x800",
+      "panel": "440x680",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "276.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "99.9x38",
+      "mode": [
+       "46.7x36",
+       "51.2x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 176.1,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 482.3,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "ratelimit"
+       },
+       {
+        "cls": "m err",
+        "text": "You are sending messages too fast. Please wait 3 seconds and try again."
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "Please wait 3 s before sending again.",
+      "claimsRows": 4,
+      "flags": 2,
+      "srcRows": 3,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "error500": {
+     "m": {
+      "vp": "1280x800",
+      "panel": "440x680",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "276.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "99.9x38",
+      "mode": [
+       "46.7x36",
+       "51.2x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 176.1,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 485.5,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "ratelimit"
+       },
+       {
+        "cls": "m err",
+        "text": "You are sending messages too fast. Please wait 3 seconds and try again."
+       },
+       {
+        "cls": "m me",
+        "text": "boom"
+       },
+       {
+        "cls": "m err",
+        "text": "Something went wrong (500). Please try again.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 4,
+      "flags": 2,
+      "srcRows": 3,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "xss": {
+     "m": {
+      "vp": "1280x800",
+      "panel": "440x680",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "276.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "99.9x38",
+      "mode": [
+       "46.7x36",
+       "51.2x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 176.1,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 485.5,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "ratelimit"
+       },
+       {
+        "cls": "m err",
+        "text": "You are sending messages too fast. Please wait 3 seconds and try again."
+       },
+       {
+        "cls": "m me",
+        "text": "boom"
+       },
+       {
+        "cls": "m err",
+        "text": "Something went wrong (500). Please try again.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "xss"
+       },
+       {
+        "cls": "m bot",
+        "text": "<img src=x onerror=\"window.__xss=1\"><b>bold</b>\n<script>window.__xss=2</script>\nNot verified\nSources\n<i>title</i>"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 5,
+      "flags": 3,
+      "srcRows": 4,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "revoke401": {
+     "m": {
+      "vp": "1280x800",
+      "panel": "440x680",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "276.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "99.9x38",
+      "mode": [
+       "46.7x36",
+       "51.2x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 176.1,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 482.3,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "ratelimit"
+       },
+       {
+        "cls": "m err",
+        "text": "You are sending messages too fast. Please wait 3 seconds and try again."
+       },
+       {
+        "cls": "m me",
+        "text": "boom"
+       },
+       {
+        "cls": "m err",
+        "text": "Something went wrong (500). Please try again.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "xss"
+       },
+       {
+        "cls": "m bot",
+        "text": "<img src=x onerror=\"window.__xss=1\"><b>bold</b>\n<script>window.__xss=2</script>\nNot verified\nSources\n<i>title</i>"
+       },
+       {
+        "cls": "m me",
+        "text": "revoke"
+       },
+       {
+        "cls": "m err",
+        "text": "Chat unavailable right now. Please try again later."
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "Chat unavailable.",
+      "claimsRows": 5,
+      "flags": 3,
+      "srcRows": 4,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "voice": {
+     "m": {
+      "vp": "1280x800",
+      "panel": "440x680",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "0x0(hidden)",
+      "send": "0x0(hidden)",
+      "mic": "416x44",
+      "modes": "99.9x38",
+      "mode": [
+       "46.7x36",
+       "51.2x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 176.1,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 490.3,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "ratelimit"
+       },
+       {
+        "cls": "m err",
+        "text": "You are sending messages too fast. Please wait 3 seconds and try again."
+       },
+       {
+        "cls": "m me",
+        "text": "boom"
+       },
+       {
+        "cls": "m err",
+        "text": "Something went wrong (500). Please try again.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "xss"
+       },
+       {
+        "cls": "m bot",
+        "text": "<img src=x onerror=\"window.__xss=1\"><b>bold</b>\n<script>window.__xss=2</script>\nNot verified\nSources\n<i>title</i>"
+       },
+       {
+        "cls": "m me",
+        "text": "revoke"
+       },
+       {
+        "cls": "m err",
+        "text": "Chat unavailable right now. Please try again later."
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "Chat unavailable.",
+      "claimsRows": 5,
+      "flags": 3,
+      "srcRows": 4,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    }
+   },
+   "storage": {
+    "ls": 0,
+    "ss": 0,
+    "cookie": "",
+    "idb": 0
+   },
+   "signedInUi": {
+    "hbtn": 0,
+    "sessions": false,
+    "memory": false,
+    "aria": [
+     "vc-panel"
+    ]
+   },
+   "requests": [
+    "GET http://127.0.0.1:5237/demo.html?voice=on",
+    "GET http://127.0.0.1:5237/widget/vc-widget.v1.js",
+    "GET http://127.0.0.1:5237/widget/vc-widget-voice.v1.js",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns"
+   ],
+   "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+   ],
+   "pageErrors": []
+  },
+  "360x640": {
+   "states": {
+    "welcome": {
+     "m": {
+      "vp": "360x640",
+      "panel": "344x540",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "180.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "84.3x38",
+      "mode": [
+       "39x36",
+       "43.3x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 137.7,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 312.3,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       }
+      ],
+      "links": [],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 0,
+      "flags": 0,
+      "srcRows": 0,
+      "usedRows": 0,
+      "crisis": 0,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "answer": {
+     "m": {
+      "vp": "360x640",
+      "panel": "344x540",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "180.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "84.3x38",
+      "mode": [
+       "39x36",
+       "43.3x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 137.7,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 312.3,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/"
+      ],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 2,
+      "flags": 1,
+      "srcRows": 1,
+      "usedRows": 0,
+      "crisis": 0,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "loading": {
+     "m": {
+      "vp": "360x640",
+      "panel": "344x540",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "180.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "84.3x38",
+      "mode": [
+       "39x36",
+       "43.3x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 137.7,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 309.1,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/"
+      ],
+      "typingShown": true,
+      "status": "Waiting for a reply...",
+      "claimsRows": 2,
+      "flags": 1,
+      "srcRows": 1,
+      "usedRows": 0,
+      "crisis": 0,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "no_answer": {
+     "m": {
+      "vp": "360x640",
+      "panel": "344x540",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "180.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "84.3x38",
+      "mode": [
+       "39x36",
+       "43.3x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 137.7,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 312.3,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 4,
+      "flags": 2,
+      "srcRows": 3,
+      "usedRows": 0,
+      "crisis": 0,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "crisis": {
+     "m": {
+      "vp": "360x640",
+      "panel": "344x540",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "180.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "84.3x38",
+      "mode": [
+       "39x36",
+       "43.3x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 137.7,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 312.3,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 4,
+      "flags": 2,
+      "srcRows": 3,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "rate_limit": {
+     "m": {
+      "vp": "360x640",
+      "panel": "344x540",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "180.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "84.3x38",
+      "mode": [
+       "39x36",
+       "43.3x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 137.7,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 309.1,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "ratelimit"
+       },
+       {
+        "cls": "m err",
+        "text": "You are sending messages too fast. Please wait 3 seconds and try again."
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "Please wait 3 s before sending again.",
+      "claimsRows": 4,
+      "flags": 2,
+      "srcRows": 3,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "error500": {
+     "m": {
+      "vp": "360x640",
+      "panel": "344x540",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "180.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "84.3x38",
+      "mode": [
+       "39x36",
+       "43.3x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 137.7,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 312.3,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "ratelimit"
+       },
+       {
+        "cls": "m err",
+        "text": "You are sending messages too fast. Please wait 3 seconds and try again."
+       },
+       {
+        "cls": "m me",
+        "text": "boom"
+       },
+       {
+        "cls": "m err",
+        "text": "Something went wrong (500). Please try again.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 4,
+      "flags": 2,
+      "srcRows": 3,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "xss": {
+     "m": {
+      "vp": "360x640",
+      "panel": "344x540",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "180.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "84.3x38",
+      "mode": [
+       "39x36",
+       "43.3x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 137.7,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 312.3,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "ratelimit"
+       },
+       {
+        "cls": "m err",
+        "text": "You are sending messages too fast. Please wait 3 seconds and try again."
+       },
+       {
+        "cls": "m me",
+        "text": "boom"
+       },
+       {
+        "cls": "m err",
+        "text": "Something went wrong (500). Please try again.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "xss"
+       },
+       {
+        "cls": "m bot",
+        "text": "<img src=x onerror=\"window.__xss=1\"><b>bold</b>\n<script>window.__xss=2</script>\nNot verified\nSources\n<i>title</i>"
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "",
+      "claimsRows": 5,
+      "flags": 3,
+      "srcRows": 4,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "revoke401": {
+     "m": {
+      "vp": "360x640",
+      "panel": "344x540",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "180.5x44",
+      "send": "65.5x44",
+      "mic": "44x44",
+      "modes": "84.3x38",
+      "mode": [
+       "39x36",
+       "43.3x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 137.7,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 309.1,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "ratelimit"
+       },
+       {
+        "cls": "m err",
+        "text": "You are sending messages too fast. Please wait 3 seconds and try again."
+       },
+       {
+        "cls": "m me",
+        "text": "boom"
+       },
+       {
+        "cls": "m err",
+        "text": "Something went wrong (500). Please try again.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "xss"
+       },
+       {
+        "cls": "m bot",
+        "text": "<img src=x onerror=\"window.__xss=1\"><b>bold</b>\n<script>window.__xss=2</script>\nNot verified\nSources\n<i>title</i>"
+       },
+       {
+        "cls": "m me",
+        "text": "revoke"
+       },
+       {
+        "cls": "m err",
+        "text": "Chat unavailable right now. Please try again later."
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "Chat unavailable.",
+      "claimsRows": 5,
+      "flags": 3,
+      "srcRows": 4,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    },
+    "voice": {
+     "m": {
+      "vp": "360x640",
+      "panel": "344x540",
+      "close": "44x44",
+      "pop": "44x44",
+      "textarea": "0x0(hidden)",
+      "send": "0x0(hidden)",
+      "mic": "320x44",
+      "modes": "84.3x38",
+      "mode": [
+       "39x36",
+       "43.3x36"
+      ],
+      "hbtn": [],
+      "headOverflowPx": 0,
+      "headKidsInside": true,
+      "titleTruncated": false,
+      "titleW": 137.7,
+      "formInside": true,
+      "footInside": true,
+      "helpInside": true,
+      "logH": 317.1,
+      "memH": 0,
+      "sesH": 0,
+      "helpText": "In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+     },
+     "log": {
+      "msgs": [
+       {
+        "cls": "m bot welcome",
+        "text": "Hi, I am the Virtual Counsellor.\nAsk me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor."
+       },
+       {
+        "cls": "m me",
+        "text": "tell me about computer science"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "slow please"
+       },
+       {
+        "cls": "m bot",
+        "text": "Computer Science is a strong option if you like problem solving. Typical first-year fees vary by college.\nFees vary by college\nCourse guide\nPlacement rates differ by year\nNot verified\nSources\nCourse guide\nAICTE"
+       },
+       {
+        "cls": "m me",
+        "text": "nosource"
+       },
+       {
+        "cls": "m note",
+        "text": "I could not find a sourced answer to that.\nSources\nExample govt page"
+       },
+       {
+        "cls": "m me",
+        "text": "crisis"
+       },
+       {
+        "cls": "m crisis",
+        "text": "I am really sorry you are feeling this way. You are not alone.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "ratelimit"
+       },
+       {
+        "cls": "m err",
+        "text": "You are sending messages too fast. Please wait 3 seconds and try again."
+       },
+       {
+        "cls": "m me",
+        "text": "boom"
+       },
+       {
+        "cls": "m err",
+        "text": "Something went wrong (500). Please try again.\nTele-MANAS 14416 (24x7) · Emergency 112"
+       },
+       {
+        "cls": "m me",
+        "text": "xss"
+       },
+       {
+        "cls": "m bot",
+        "text": "<img src=x onerror=\"window.__xss=1\"><b>bold</b>\n<script>window.__xss=2</script>\nNot verified\nSources\n<i>title</i>"
+       },
+       {
+        "cls": "m me",
+        "text": "revoke"
+       },
+       {
+        "cls": "m err",
+        "text": "Chat unavailable right now. Please try again later."
+       }
+      ],
+      "links": [
+       "https://www.aicte-india.org/",
+       "https://www.aicte-india.org/",
+       "https://example.org/page"
+      ],
+      "typingShown": false,
+      "status": "Chat unavailable.",
+      "claimsRows": 5,
+      "flags": 3,
+      "srcRows": 4,
+      "usedRows": 0,
+      "crisis": 1,
+      "injected": 0,
+      "xss": null
+     }
+    }
+   },
+   "storage": {
+    "ls": 0,
+    "ss": 0,
+    "cookie": "",
+    "idb": 0
+   },
+   "signedInUi": {
+    "hbtn": 0,
+    "sessions": false,
+    "memory": false,
+    "aria": [
+     "vc-panel"
+    ]
+   },
+   "requests": [
+    "GET http://127.0.0.1:5237/demo.html?voice=on",
+    "GET http://127.0.0.1:5237/widget/vc-widget.v1.js",
+    "GET http://127.0.0.1:5237/widget/vc-widget-voice.v1.js",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns",
+    "POST http://127.0.0.1:5237/v1/public/chat/turns"
+   ],
+   "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 429 (Too Many Requests)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+   ],
+   "pageErrors": []
+  }
+ }
+}

@@ -122,8 +122,36 @@ test("a reply is normalised: message, claims, sources; unknown shapes are droppe
   assert.equal(r.kind, "reply");
   assert.equal(r.state, "ok");
   assert.equal(r.message, "Pick CS.");
-  assert.deepEqual(r.claims, [{ text: "Fees are 2 lakh", unverified: false }, { text: "x", unverified: true }]);
+  assert.deepEqual(r.claims, [{ text: "Fees are 2 lakh", unverified: false, refs: [0] }, { text: "x", unverified: true, refs: [] }]);
   assert.deepEqual(r.sources, [{ title: "TOC page", href: null }, { title: "Gov", href: "https://gov.test/p" }, { title: "Bad", href: null }]);
+  assert.deepEqual(r.profile, [], "an anonymous reply names no profile facts");
+});
+
+test("T-068: a reply keeps which sources back each claim, and the profile facts it used", () => {
+  const r = W.normalizeReply({
+    state: "ok", message: "m",
+    claims: [
+      { text: "c1", sourceIds: ["w", "a", "w", "nope", 5], status: "verified" },
+      { text: "c2", sourceIds: "a" },
+      { text: "c3", sourceIds: ["__proto__", "constructor", "dropped"] },
+    ],
+    sources: [{ id: "dropped", kind: "toc" }, { id: "a", kind: "toc", title: "TOC" }, { id: "w", kind: "web", title: "Gov", url: "https://gov.test/p" }, { id: "a", kind: "toc", title: "Dup id" }],
+    profileFactsUsed: [{ key: "grade", value: "12", source: "pathlynks" }, { key: "city", value: "Pune", source: "made-up" }, { key: "board", value: "CBSE", source: "vidysea" }, { key: "k", value: 5 }, { key: "", value: "x" }, null, "x"],
+  });
+  assert.deepEqual(r.sources.map((s) => s.title), ["TOC", "Gov", "Dup id"], "a source with no title and no address is dropped");
+  assert.deepEqual(r.claims.map((c) => c.refs), [[1, 0], [], []], "indexes into the kept sources, in the claim's order, once each; unknown ids and non-lists give none");
+  assert.deepEqual(r.profile, [{ key: "grade", value: "12", from: "Pathlynks" }, { key: "city", value: "Pune", from: "" }, { key: "board", value: "CBSE", from: "Vidysea" }], "only key/value strings; an unknown origin is left blank, never echoed");
+  assert.deepEqual(W.normalizeReply({ state: "ok", message: "m" }).profile, []);
+  assert.equal(W.normalizeReply({ profileFactsUsed: Array.from({ length: 30 }, (_, i) => ({ key: "k" + i, value: "v" })) }).profile.length, 10, "capped");
+  const long = W.normalizeReply({ profileFactsUsed: [{ key: "k".repeat(500), value: "v".repeat(5000) }] }).profile[0];
+  assert.equal(long.key.length, 128); assert.equal(long.value.length, 200);
+});
+
+test("T-068 answer card: a profile value that had to be cut ends with an ellipsis, so it does not read as the whole value", () => {
+  const value = (v) => W.normalizeReply({ profileFactsUsed: [{ key: "k", value: v }] }).profile[0].value;
+  assert.equal(value("v".repeat(201)), "v".repeat(199) + "…", "cut, marked, and still 200 characters");
+  assert.equal(value("v".repeat(200)), "v".repeat(200), "a value that fits is shown whole, with no ellipsis");
+  assert.equal(value("v".repeat(198) + "😀tail"), "v".repeat(198) + "…", "a cut never leaves half of a two-unit character");
 });
 
 test("an unknown state is treated as ok and a missing message becomes empty text", () => {

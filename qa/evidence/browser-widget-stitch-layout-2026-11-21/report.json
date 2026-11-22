@@ -1,0 +1,26 @@
+{
+  "what": "Builder's own browser run for the T-068 fix round (senior-review findings 1-4). Not a checker result.",
+  "code": "working tree later committed unchanged as 443cb6b6 (wave/widget-stitch-layout)",
+  "when": "2026-11-21, about 18:45 IST",
+  "browser": "Chromium through the Playwright tool, in a tab opened for this run and closed after it",
+  "server": "node apps/widget/tests/stub-server.js 5181 (a fixture, not the real API)",
+  "signedIn": "in-page VCWidget.mount(cfg, document, fetchImpl) with a fixture fetch: 8 saved facts, 1 pending change, 1 chat, a reply with 1 claim, 1 source and 2 profile facts (one value 400 characters long)",
+  "note": "This file is a hand-made summary of the tool output; sizes are getBoundingClientRect values in CSS px. Screenshots are in this folder.",
+  "pageErrors": 0,
+  "runs": [
+    { "run": "anonymous, demo page ?voice=on", "viewport": "360x640", "panel": "328.8x540", "close": "44x44", "newWindow": "44x44", "toggleButtons": ["39x36", "43.3x36"], "textBox": "166.1x44", "mic": "44x44", "send": "65.5x44", "headerOverflowPx": 0, "titleWidth": 123.3, "composerInsidePanel": true, "footerInsidePanel": true, "footerHas14416And112": true, "sheetButtons": 0 },
+    { "run": "anonymous, voice mode", "viewport": "360x640", "close": "44x44", "newWindow": "44x44", "mic": "305.6x44", "textBoxShown": false, "sendShown": false, "composerInsidePanel": true, "footerInsidePanel": true },
+    { "run": "anonymous, reply that carries profileFactsUsed", "viewport": "360x640", "fromYourProfileRow": false, "sheetButtons": 0, "close": "44x44", "textBox": "216.1x44", "send": "65.5x44", "footerInsidePanel": true },
+    { "run": "signed-in, sheets closed", "viewport": "360x640", "close": "44x44", "sheetButtons": [{ "label": "Past chats", "size": "34x38", "ariaControls": "vc-sessions", "targetExists": true, "ariaExpanded": "false" }, { "label": "What I remember", "size": "34x38", "ariaControls": "vc-facts", "targetExists": true, "ariaExpanded": "false" }], "titleWidth": 183.2, "headerOverflowPx": 0, "memoryBoxHeight": 168.4, "conversationHeight": 144.9, "factsListHidden": true, "composerInsidePanel": true, "footerInsidePanel": true },
+    { "run": "signed-in, What I remember open", "viewport": "360x640", "whatIRememberAriaExpanded": "true", "factsListHidden": false, "memoryBoxHeight": 289.4, "conversationHeight": 24, "composerInsidePanel": true, "footerInsidePanel": true, "remark": "the conversation is 24 px high here; this is the known limit left for Umesh's decision, not changed in this round" },
+    { "run": "signed-in, answer with profile facts", "viewport": "360x640", "fromYourProfileRow": true, "chips": [{ "text": "grade: 12 · Pathlynks", "cut": false }, { "startsWith": "note: long long long", "length": 216, "valueLength": 200, "endsWithEllipsisBeforeOrigin": true }], "composerInsidePanel": true, "footerInsidePanel": true },
+    { "run": "anonymous, demo page ?voice=on", "viewport": "1280x800", "panel": "440x680", "close": "44x44", "newWindow": "44x44", "toggleButtons": ["46.7x36", "51.2x36"], "textBox": "277.3x44", "mic": "44x44", "send": "65.5x44", "headerOverflowPx": 0, "composerInsidePanel": true, "footerInsidePanel": true, "footerHas14416And112": true },
+    { "run": "anonymous, voice mode", "viewport": "1280x800", "mic": "416.8x44", "composerInsidePanel": true, "footerInsidePanel": true },
+    { "run": "anonymous, reply that carries profileFactsUsed", "viewport": "1280x800", "fromYourProfileRow": false, "sheetButtons": 0, "footerInsidePanel": true },
+    { "run": "signed-in, sheets closed", "viewport": "1280x800", "close": "44x44", "sheetButtons": [{ "label": "Past chats", "size": "38x38", "ariaControls": "vc-sessions", "targetExists": true }, { "label": "What I remember", "size": "38x38", "ariaControls": "vc-facts", "targetExists": true }], "conversationHeight": 337.8, "composerInsidePanel": true, "footerInsidePanel": true },
+    { "run": "signed-in, What I remember open", "viewport": "1280x800", "whatIRememberAriaExpanded": "true", "factsListHidden": false, "memoryBoxHeight": 393.5, "conversationHeight": 93.1, "composerInsidePanel": true, "footerInsidePanel": true },
+    { "run": "signed-in, answer with profile facts", "viewport": "1280x800", "fromYourProfileRow": true, "cutValueEndsWithEllipsis": true, "composerInsidePanel": true, "footerInsidePanel": true }
+  ],
+  "screenshots": ["anon-360x640.png", "anon-voice-360x640.png", "anon-profile-facts-360x640.png", "auth-closed-360x640.png", "auth-memory-open-360x640.png", "auth-answer-360x640.png", "anon-1280x800.png", "anon-voice-1280x800.png", "anon-profile-facts-1280x800.png", "auth-closed-1280x800.png", "auth-memory-open-1280x800.png", "auth-answer-1280x800.png"],
+  "notChecked": ["the list before the memory has loaded (too fast to catch in the browser; the unit test covers it)", "a real phone", "any browser other than Chromium", "the real API", "crisis, no-answer, rate-limit, error and 401 states (unchanged by this round; last seen in the 20 Nov run on eb88fec6)"]
+}

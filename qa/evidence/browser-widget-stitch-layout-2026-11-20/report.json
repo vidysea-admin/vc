@@ -1,0 +1,62 @@
+{
+  "unit": "widget-stitch-layout",
+  "task": "T-068",
+  "date": "2026-11-20",
+  "by": "maker (this is the builder's own run, not a checker run)",
+  "file_under_test": "apps/widget/src/vc-widget.js v1.2.0, working tree of wave/widget-stitch-layout",
+  "sources": {
+    "anonymous_states": "apps/widget/tests/stub-server.js on port 5181, started from this worktree. The stub is a fixture, not the API.",
+    "signed_in_states": "VCWidget.mount() called in the page with a fixture fetch (canned /profile, /threads, /turns and /decision replies). Not the real API.",
+    "real_api": "NOT used. The local API on 8787 was not exercised with this file: its Gemini key is at the spending cap and the demo page uses the stub key."
+  },
+  "pages": [
+    "http://127.0.0.1:5181/demo.html",
+    "http://127.0.0.1:5181/demo.html?voice=on",
+    "http://127.0.0.1:5181/demo.html?mode=proxy"
+  ],
+  "viewports": ["1280x800", "380x640", "360x640", "360x520"],
+  "console_errors": {
+    "total": 3,
+    "from_widget_code": 0,
+    "detail": [
+      "404 favicon from an older page on port 5176 (not this unit)",
+      "429 network response from the stub (the ratelimit trigger, expected)",
+      "500 network response from the stub (the boom trigger, expected)"
+    ]
+  },
+  "interactions": [
+    { "did": "Clicked the bubble", "expected": "Panel opens with a welcome card (title line and body line) and a two-line footer", "observed": "Welcome card with 'Hi, I am the Virtual Counsellor.' and the body line; footer shows both lines", "pass": true },
+    { "did": "Sent a message while one reply was held for 4 s by a route handler", "expected": "The typing card says what is awaited; no second waiting line is drawn", "observed": "'Looking for a sourced answer...' in the typing card; the status line is clipped while the typing card shows", "pass": true },
+    { "did": "Sent an ordinary message", "expected": "Message, one row per claim with its own source chips, a 'Not verified' tag on the unverified claim, a Sources row", "observed": "As expected", "pass": true },
+    { "did": "Sent 'nosource'", "expected": "No-answer note; only safe links", "observed": "Note shown; only the http(s) link is a link", "pass": true },
+    { "did": "Sent 'crisis'", "expected": "Crisis block with the helpline line", "observed": "Crisis block with Tele-MANAS 14416 and 112", "pass": true },
+    { "did": "Sent 'xss'", "expected": "Markup shown as text, nothing runs", "observed": "Shown as text; window.__xss is 0; no injected element in the shadow root", "pass": true },
+    { "did": "Sent 'ratelimit'", "expected": "Countdown, message handed back to the box", "observed": "Countdown shown; text back in the box", "pass": true },
+    { "did": "Sent 'boom'", "expected": "Error line with the helpline", "observed": "Error line with the helpline", "pass": true },
+    { "did": "Opened the panel at 380 and 360 px width", "expected": "No horizontal page scroll; panel inside the viewport", "observed": "No horizontal scroll at either width", "pass": true },
+    { "did": "Opened ?voice=on at 360 px", "expected": "Title, Chat | Voice toggle, pop-out and close all fit", "observed": "Title fits (143 of 143 px needed); toggle switches to Voice mode and back", "pass": true },
+    { "did": "Signed-in fixture: opened the panel with a pending memory change", "expected": "'Should I remember this?' card visible while both sheets are closed", "observed": "Card visible with Confirm and Reject", "pass": true },
+    { "did": "Signed-in fixture: clicked 'What I remember'", "expected": "Sheet opens, aria-expanded becomes true, facts listed with Correct and Forget", "observed": "As expected", "pass": true },
+    { "did": "Signed-in fixture: clicked 'Past chats' while the memory sheet was open", "expected": "Chats sheet opens with the thread list and New chat; the memory sheet closes", "observed": "As expected; only one sheet open", "pass": true },
+    { "did": "Signed-in fixture: clicked Reject on the card", "expected": "POST <base>/profile/facts/fact-1/decision, profile re-read, card removed", "observed": "One POST to that path, then a profile read; the card is gone and the memory box has height 0", "pass": true },
+    { "did": "Measured the footer and the composer in 12 combinations (360x640, 360x520, 380x640, 1280x800, each with the card only, the memory sheet open, the chats sheet open)", "expected": "Footer inside the panel and the composer above it in every combination", "observed": "footInside true and formAboveFoot true in all 12. Before the fix in this unit the helpline line was cut off at 360 px with the memory sheet open; that defect was found here and fixed (.memory may shrink and scrolls; footer, composer, header and chats bar are flex:none)", "pass": true },
+    { "did": "Signed-in fixture plus voice toggle in a 329 px wide panel (desktop window emulating a phone, 15 px scrollbar)", "expected": "Title fits", "observed": "Title is cut by about 15 px with an ellipsis. It fits in a 344 px panel (a real 360 px phone). Recorded as a known limit in apps/widget/README.md", "pass": false, "accepted_as": "known limit, not fixed in this unit" }
+  ],
+  "not_exercised": [
+    "The 'revoke' (401) state in the browser this round; the unit test '401 -> unavailable (chat unavailable)' covers the code path",
+    "Any state against the real API",
+    "A real phone or a browser other than Chromium"
+  ],
+  "screenshots": {
+    "note": "01 to 08, 10 and 11 were taken before the last three style changes (status-line clip, footer line balance, phone header). 12 onward show the final styles.",
+    "files": [
+      "01-desktop-welcome.png", "02-desktop-loading.png", "03-desktop-answer.png", "04-desktop-no-answer.png",
+      "05-desktop-crisis.png", "06-desktop-xss.png", "07-desktop-rate-limit.png", "08-desktop-error.png",
+      "10-phone380-welcome.png", "10-phone360-welcome.png", "11-phone380-answer.png", "11-phone360-answer.png",
+      "12-phone380-voice-toggle.png", "12-phone360-voice-toggle.png", "13-phone360-voice-mode.png",
+      "20-desktop-signed-in-ask.png", "21-desktop-signed-in-memory-sheet.png", "22-desktop-signed-in-chats-sheet.png",
+      "23-desktop-signed-in-after-reject.png", "24-phone380-signed-in-ask.png", "24-phone360-signed-in-ask.png",
+      "25-phone380-signed-in-memory-sheet.png", "25-phone360-signed-in-memory-sheet.png", "26-phone360-signed-in-chats-sheet.png"
+    ]
+  }
+}
