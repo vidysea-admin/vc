@@ -19,3 +19,15 @@ Practice read: the project's rule is "routine reversible multi-file plans are ap
 7. plan.md and spec.md / status lines: the clauses are now folded as [W5]-[W14] in the contract (they say "proposed" and "until the checker folds them in"); update the pointer so the builder reads the contract, not the inbox. Spec WX ids stay as proof names.
 
 Recommended: the maker applies 1-7 (documents only, one round), then the plan is APPROVE on re-read; no human gate needed (reversible, widget-only, no production or outward-facing action).
+
+## Re-read of 2026-11-22T15:45:59+05:30 (after planner commit 1ffcef3e)
+Plan verdict: APPROVE
+Checked the diff of 1ffcef3e (plan.md, spec.md only) against contract W5-W14, change by change:
+1. Matrix: APPLIED. plan U3 and the browser table, spec WX-10: 12 combinations x 4 sizes (48 runs) plus hostile 360x300, 360x340, 400x340 and the Past-chats-open run; matches [W9].
+2. Picture sizes: APPLIED and consistent with [W11]. The 10 px text is measured at 360x640 with the panel resized to its 300 px floor; the picture is asserted NOT displayed at 360x340, 300x400 and 420, displayed at 421; "no 300x400 legible case" is stated. The planner's claim matches the contract.
+3. destroy() in page layout: APPLIED (plan U3 test and handle note, spec WX-9) per [W8].
+4. Dark walk: APPLIED (placeholder with NOT PROVED rule, exempt disabled elements listed, control borders at 3:1, three partner colours) per [W7].
+5. Skips: APPLIED (NOT PROVED, 0 skipped for PASS, BLOCKED-CAPABILITY) per [W14]; verify list now names the five test files, no bare npm test.
+6. Existing-test edits: APPLIED (only the version test and literal-colour pins, each listed before/after; others protected) per [W14].
+7. Status pointers: APPLIED (plan and spec name the folded contract W5-W14; contract wins on a difference).
+No new defect found in the diff. Remaining risk is the builder's, not the plan's: the 48-run loop and the placeholder reach depend on the real browser being available. This approves the plan only; the post-build checker verdict stays mandatory.
