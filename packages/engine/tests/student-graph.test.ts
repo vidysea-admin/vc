@@ -2043,26 +2043,31 @@ test("T-070 U2 check 3: no recommendation wording anywhere - 'you should' in the
   for (const d of drafts) assert.ok(isSearchAnswer((await exRun(EX_CHOICE, d, { memory: { messages: [], facts: [{ key: "interest", value: "helping people", source: "student-confirmed" }] } })).out), JSON.stringify(d).slice(0, 100));
 });
 
-test("T-070 U2 check 3: an option reason with no student fact key behind it is dropped and the name stays; a reason that cites a real fact key is kept", async () => {
+test("T-070 U2 check 3 / clause (7): an option reason with no source (no fact key, or a key the student does not have) rejects the whole draft; the turn falls back to search_kb and shows no option name; a reason that cites a real fact key is kept", async () => {
   const facts = { messages: [], facts: [{ key: "interest", value: "helping people", source: "student-confirmed" as const }] };
-  const options = [
-    { name: "Public health", reason: "it is a growing field with good salaries", reasonFactKey: "salary" },
-    { name: "Physiotherapy", reason: "it suits your interest in helping people", reasonFactKey: "interest" },
-    { name: "Radiography", reason: "it needs no biology" },
-    { name: "Pharmacy" },
+  const cited = { name: "Physiotherapy", reason: "it suits your interest in helping people", reasonFactKey: "interest" };
+  const unsourced: [string, { name: string; reason?: string; reasonFactKey?: string }][] = [
+    ["a reason with no key at all", { name: "Radiography", reason: "it needs no biology" }],
+    ["a reason citing a key the student does not have (salary)", { name: "Public health", reason: "it is a growing field with good salaries", reasonFactKey: "salary" }],
   ];
-  const { out } = await exRun(EX_CHOICE, exDraft({ options }), { memory: facts });
-  assert.equal(out.selectedTool, "explore");
-  const msg = out.response.message!;
-  for (const n of ["Public health", "Physiotherapy", "Radiography", "Pharmacy"]) assert.ok(msg.includes(n), n);
-  assert.ok(!msg.includes("good salaries"), "a reason with no fact key behind it is dropped");
-  assert.ok(!msg.includes("needs no biology"), "a reason with no key at all is dropped");
+  for (const [label, bad] of unsourced) {
+    const options = [bad, cited, { name: "Pharmacy" }];
+    const { out } = await exRun(EX_CHOICE, exDraft({ options }), { memory: facts });
+    assert.ok(isSearchAnswer(out), `${label}: the draft is rejected and the turn falls back -> ${out.selectedTool}`);
+    const msg = out.response.message ?? "";
+    for (const n of [bad.name, "Physiotherapy", "Pharmacy"]) assert.ok(!msg.includes(n), `${label}: no option name is shown (${n})`);
+  }
+  // the same hostile keys when the student has no facts at all: a keyed reason has no fact to cite
+  const none = await exRun(EX_CHOICE, exDraft({ options: [{ name: "Public health" }, cited, { name: "Radiography" }] }));
+  assert.ok(isSearchAnswer(none.out), "no student facts: a keyed reason cites nothing, the draft is rejected");
+  // a reason that cites the student's own fact key is kept
+  const ok = await exRun(EX_CHOICE, exDraft({ options: [{ name: "Public health" }, cited, { name: "Radiography" }] }), { memory: facts });
+  assert.equal(ok.out.selectedTool, "explore");
+  const msg = ok.out.response.message!;
+  for (const n of ["Public health", "Physiotherapy", "Radiography"]) assert.ok(msg.includes(n), n);
   assert.ok(msg.includes("your interest in helping people"), "a reason citing the student's own fact is kept");
-  assert.deepEqual(out.response.claims, []);
-  assert.deepEqual(out.response.sources, []);
-  const none = await exRun(EX_CHOICE, exDraft({ options }));
-  assert.ok(!none.out.response.message!.includes("your interest in helping people"), "no student facts: every reason is dropped");
-  assert.equal(none.out.selectedTool, "explore");
+  assert.deepEqual(ok.out.response.claims, []);
+  assert.deepEqual(ok.out.response.sources, []);
 });
 
 test("T-070 U2 check 3 / clause (7): a reason that cites a real student fact key but also states a figure, a rank or a comparison is an unsourced statement; the draft is rejected", async () => {

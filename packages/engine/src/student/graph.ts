@@ -1165,7 +1165,7 @@ type ExploreVerdict = { ok: true; options: { name: string; reason?: string }[] }
 /**
  * The code checks of B24.10 clauses (1) to (4) and (7) on a draft. Order: the question; the reason; option names, the count and each reason; the known-fact ask.
  * The reply-wide question count (clause 1) runs on the built message in `exploreReply`. A name never carries a source; a reason survives only when it names a
- * fact key that is in the student's facts AND states nothing else (an unsourced statement rejects the draft); a reason with no such key is dropped, the name stays.
+ * fact key that is in the student's facts AND states nothing else; a reason with no such key, or one that states more, is an unsourced statement and rejects the draft (B24.10 (7)).
  */
 export function vetExploreDraft(draft: ExploreDraft, ctx: { text: string; memory: ExploreMemory; namesOption: boolean }): ExploreVerdict {
   const questionProblem = exploreQuestionReason(draft.question);
@@ -1182,11 +1182,12 @@ export function vetExploreDraft(draft: ExploreDraft, ctx: { text: string; memory
     seen.add(lower);
     const reason = o.reason?.trim();
     const citesFact = o.reasonFactKey !== undefined && factForms.has(factKeyForm(o.reasonFactKey));
-    if (reason && citesFact) {
+    if (reason) {
+      if (!citesFact) return { ok: false, why: "option_reason_unsourced" }; // B24.10 (7): an option with an unsourced statement rejects the draft
       if (reason.length > 200 || EXPLORE_REASON_BAD_RE.test(reason) || EXPLORE_STEER_RE.test(reason)) return { ok: false, why: "option_reason" };
       options.push({ name, reason });
     } else {
-      options.push({ name }); // no fact key behind the reason: the reason is dropped, the name stays
+      options.push({ name });
     }
   }
   if (options.length > 5 || (ctx.namesOption && options.length < 3)) return { ok: false, why: "option_count" };
