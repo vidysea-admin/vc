@@ -330,3 +330,12 @@ Proof (maker proposal): `apps/web/tests/cards-api.test.ts` and `cards-ui.test.ts
 Personas to walk (B17): gaurav-bhaiya (hi; voice is not provided, see below), govt-teacher (hi; no hidden step), sapna-expert, gaurav-pm (no jargon, a "why" on every card), jaipur-counsellor (short list), school-counsellor (pre-brief across sessions). The four policy personas (uk-counsellor, us-counselor, au-agent, ca-consultant) are content-only and are not walked: the panel composes no advice.
 
 What it does NOT cover: engine B1/B18 leak classes (T-010 stays open for them; the screen shows what the engine returns); card feedback (T-050); the production counsellor UI (B21); live or real student data and any login; voice input for gaurav-bhaiya (parked: no voice capability exists in `apps/web`); resolving a profile or knowledge base source id to its fact (needs an engine or API change); real model or knowledge base behaviour (the demo uses a mock planner and verifier); the escalation message text; the Hindi wording until a Hindi reader checks it at the persona walk.
+
+## 2026-11-22T17:56:16+05:30 counsellor-panel (T-072): gate answer, voice for `gaurav-bhaiya` (B25.12)
+Source: Umesh, chat, 2026-11-22, in reply to the question in `qa/gates/counsellor-panel-voice-persona.md`.
+
+Verbatim: "haan voice wala medium finding chalega?"
+
+The maker's reading: yes. The message begins with "haan"; it ends in a question mark, and the reading was told back to him in chat in the same turn.
+
+For the checker: clause B25.12 carries `[PROPOSED, HUMAN_GATE-REQUEST pending Umesh]`. With this answer the mark can be settled at the check. Status: not folded.

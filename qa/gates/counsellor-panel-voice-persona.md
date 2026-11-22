@@ -1,8 +1,8 @@
 # Gate: counsellor-panel (T-072), voice for the `gaurav-bhaiya` persona
 
 Written: 2026-11-22T15:32:54+05:30
-Status: ASKED, not answered. Asked once in chat on 2026-11-22. The build does not wait on this. The checker's PASS
-does.
+Status: ANSWERED by Umesh in chat on 2026-11-22 (recorded 2026-11-22T17:56:16+05:30). Asked once in chat on
+2026-11-22.
 
 ## The question for Umesh (one word: yes or no)
 The counsellor panel reference screen (`/sessions/live`) has no voice input, because `apps/web` has no voice
@@ -27,4 +27,10 @@ Yes. Reasons:
 `qa/contracts/counselling-engine.md`, clause B25.12, marked `[PROPOSED, HUMAN_GATE-REQUEST pending Umesh]`.
 
 ## Answer
-None yet. The maker does not answer this gate.
+Answered: voice for `gaurav-bhaiya` on this unit — yes, a `medium` finding with a Candidates row is acceptable. Umesh's words (chat, 2026-11-22, recorded 2026-11-22T17:56:16+05:30), in full: "haan voice wala medium finding chalega?"
+
+The maker's reading: yes. The message begins with "haan" and repeats the recommended default. It ends in a question
+mark, so the maker told him in chat in the same turn that it was read as yes, and that one word from him reverses it.
+
+What follows: clause B25.12 stays as folded. Removing its `[PROPOSED, HUMAN_GATE-REQUEST pending Umesh]` mark is the
+checker's edit, not the maker's (see `qa/feedback-inbox.md`, entry of the same time).
