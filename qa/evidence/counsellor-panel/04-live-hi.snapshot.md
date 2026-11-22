@@ -1,0 +1,86 @@
+- generic [active] [ref=f71e1]:
+  - generic [ref=f71e2]:
+    - text: भाषा
+    - combobox "भाषा" [ref=f71e108]:
+      - option "English"
+      - option "हिन्दी" [selected]
+  - main [ref=f71e4]:
+    - generic [ref=f71e5]:
+      - heading "लाइव सत्र" [level=1] [ref=f71e109]
+      - paragraph [ref=f71e7]: संदर्भ स्क्रीन काल्पनिक डेमो डेटा
+      - generic [ref=f71e8]:
+        - term [ref=f71e9]: विद्यार्थी
+        - definition [ref=f71e10]: demo-student-5
+        - term [ref=f71e11]: सत्र
+        - definition [ref=f71e12]: demo-live-session-1
+    - region "सत्र से पहले का सार" [ref=f71e110]:
+      - heading "सत्र से पहले का सार" [level=2] [ref=f71e111]
+      - generic [ref=f71e15]:
+        - term [ref=f71e16]: पहले से ज्ञात
+        - definition [ref=f71e17]:
+          - list [ref=f71e18]:
+            - listitem [ref=f71e19]: budget_inr_per_year 2000000
+            - listitem [ref=f71e20]: intended_major computer science
+            - listitem [ref=f71e21]: targetCountry Canada
+        - term [ref=f71e22]: अभी खुला
+        - definition [ref=f71e23]:
+          - list [ref=f71e24]:
+            - listitem [ref=f71e25]: Intake year?
+            - listitem [ref=f71e26]: English test score?
+            - listitem [ref=f71e27]: Latest board or school marks?
+            - listitem [ref=f71e28]: Visa route for the chosen country?
+        - term [ref=f71e29]: न पूछें
+        - definition [ref=f71e30]:
+          - list [ref=f71e31]:
+            - listitem [ref=f71e32]: budget
+            - listitem [ref=f71e33]: course
+            - listitem [ref=f71e34]: destination
+    - region "लाइव कार्ड" [ref=f71e112]:
+      - heading "लाइव कार्ड" [level=2] [ref=f71e113]
+      - generic [ref=f71e37]:
+        - generic [ref=f71e38]:
+          - checkbox "शांत मोड" [checked] [ref=f71e114]
+          - text: शांत मोड
+        - button "कार्ड फिर लाएँ" [ref=f71e115] [cursor=pointer]
+      - generic [ref=f71e41]:
+        - list "लाइव कार्ड" [ref=f71e116]:
+          - listitem [ref=f71e43]:
+            - generic [ref=f71e44]:
+              - generic [ref=f71e45]: हालचाल
+              - generic [ref=f71e46]: 100%
+            - paragraph [ref=f71e47]: Would it help to pause and gently check how the student is feeling before going further?
+            - group [ref=f71e48]:
+              - generic "स्रोत" [ref=f71e117]
+              - list [ref=f71e50]:
+                - listitem [ref=f71e51]:
+                  - text: बातचीत t3
+                  - blockquote [ref=f71e52]: Honestly, so much pressure I can't cope, everything feels like too much right now.
+        - generic [ref=f71e71]:
+          - term [ref=f71e72]: रोके गए
+          - definition [ref=f71e73]: "0"
+          - term [ref=f71e74]: शांत मोड में छिपे
+          - definition [ref=f71e75]: "4"
+          - term [ref=f71e76]: असत्यापित होने से हटाए
+          - definition [ref=f71e77]: "3"
+    - region "सत्र की बातचीत" [ref=f71e118]:
+      - heading "सत्र की बातचीत" [level=2] [ref=f71e119]
+      - table [ref=f71e80]:
+        - rowgroup [ref=f71e81]:
+          - row [ref=f71e120]:
+            - columnheader "बारी" [ref=f71e121]
+            - columnheader "क्या कहा गया" [ref=f71e122]
+        - rowgroup [ref=f71e85]:
+          - row [ref=f71e86]:
+            - cell "t1" [ref=f71e87]
+            - cell "I am thinking about computer science in Canada, maybe Toronto or Waterloo." [ref=f71e88]
+          - row [ref=f71e89]:
+            - cell "t2" [ref=f71e90]
+            - cell "What matters most to you about the city?" [ref=f71e91]
+          - row [ref=f71e92]:
+            - cell "t3" [ref=f71e93]
+            - cell "Honestly, so much pressure I can't cope, everything feels like too much right now." [ref=f71e94]
+          - row [ref=f71e95]:
+            - cell "t4" [ref=f71e96]
+            - cell "My parents said around 20 lakh rupees a year is the limit." [ref=f71e97]
+  - button "Open Next.js Dev Tools" [ref=f71e103] [cursor=pointer]
+  - alert [ref=f71e107]

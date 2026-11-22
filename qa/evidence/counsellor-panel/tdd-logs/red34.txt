@@ -1,0 +1,667 @@
+[testlock] waiting for lock held by: PID=11380 STARTED=639309683245539108 ACQUIRED_AT=1795352263 TOKEN=1795352263669346800-236466-21807 DESC=timeout 900 pnpm exec tsx --test tests/student-graph.test.ts 
+[testlock] running slot 0 (free RAM 1.27 GB): bash C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/red34.sh
+=== tests/cards-api.test.ts
+✔ seed ids are synthetic (B25.9) (1595.0089ms)
+✔ live runtime has no cards path (B25.9) (16.1998ms)
+✔ demo window yields cards through the real graph (B25.13) (1005.3099ms)
+✖ rejects a body the engine schema refuses: 400 invalid, the engine is never called (B25.3) (5.5077ms)
+✖ route: malformed JSON is 400, never a 500, and nothing is echoed (B25.3, B25.11) (481.659ms)
+✖ refuses a result that fails the view schema: 503 cards_unavailable, nothing of it in the body (B25.3, B25.8) (3.6955ms)
+✖ a good result is sent as a view without the engine's dropped list or any card text it did not return (B25.8) (1.5439ms)
+✖ crisis window escalates before any provider call, and message and matched appear nowhere (B25.4) (1071.7685ms)
+✖ escalation: level concern and crisis map through; a marker in message and matched never reaches the body (B25.4) (1.375ms)
+✖ 403 consent required for a student with no consent, including an unknown id (B25.5) (777.242ms)
+✖ refused result becomes 403 consent_required and its reason is not echoed (B25.5) (2.7513ms)
+✖ 403 access refused for authorization errors, with nothing of the error in the body (B25.5) (5.3975ms)
+✖ 503 when cards are unavailable: no liveCards, AbortError, AiUnavailableError, planner statuses (B25.5) (3.3951ms)
+✖ an unknown error is rethrown (500) and nothing of it is sent as a body (B25.5) (3.3707ms)
+✖ quiet request reaches the engine as quiet (B25.8) (5.0099ms)
+✖ route sets no-store on success and on every error path (B25.11) (488.5234ms)
+✔ data boundary: the new server files make no network call and read no environment (B25.9) (15.0593ms)
+✖ the demo path runs with no database URL and no provider key set (B25.9) (418.7652ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 4
+ℹ fail 14
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 33937.5922
+
+✖ failing tests:
+
+test at tests\cards-api.test.ts:99:1
+✖ rejects a body the engine schema refuses: 400 invalid, the engine is never called (B25.3) (5.5077ms)
+  AssertionError [ERR_ASSERTION]: {}
+  
+  500 !== 400
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:108:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:114:1
+✖ route: malformed JSON is 400, never a 500, and nothing is echoed (B25.3, B25.11) (481.659ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  500 !== 400
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:117:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:122:1
+✖ refuses a result that fails the view schema: 503 cards_unavailable, nothing of it in the body (B25.3, B25.8) (3.6955ms)
+  AssertionError [ERR_ASSERTION]: 4 cards
+  
+  500 !== 503
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:138:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 503,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:144:1
+✖ a good result is sent as a view without the engine's dropped list or any card text it did not return (B25.8) (1.5439ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  500 !== 200
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:151:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:159:1
+✖ crisis window escalates before any provider call, and message and matched appear nowhere (B25.4) (1071.7685ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  500 !== 200
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:166:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:178:1
+✖ escalation: level concern and crisis map through; a marker in message and matched never reaches the body (B25.4) (1.375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  500 !== 200
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:183:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:189:1
+✖ 403 consent required for a student with no consent, including an unknown id (B25.5) (777.242ms)
+  AssertionError [ERR_ASSERTION]: demo-student-999
+  
+  500 !== 403
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:193:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 403,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:199:1
+✖ refused result becomes 403 consent_required and its reason is not echoed (B25.5) (2.7513ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  500 !== 403
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:201:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 403,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:206:1
+✖ 403 access refused for authorization errors, with nothing of the error in the body (B25.5) (5.3975ms)
+  AssertionError [ERR_ASSERTION]: ProviderAuthorizationRefusedError
+  
+  500 !== 403
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:210:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 403,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:217:1
+✖ 503 when cards are unavailable: no liveCards, AbortError, AiUnavailableError, planner statuses (B25.5) (3.3951ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  500 !== 503
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:219:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 503,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:235:1
+✖ an unknown error is rethrown (500) and nothing of it is sent as a body (B25.5) (3.3707ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at async TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:236:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:249:1
+✖ quiet request reaches the engine as quiet (B25.8) (5.0099ms)
+  TypeError: Cannot read properties of undefined (reading 'quiet')
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:252:50)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7)
+
+test at tests\cards-api.test.ts:263:1
+✖ route sets no-store on success and on every error path (B25.11) (488.5234ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  500 !== 200
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:268:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-api.test.ts:297:1
+✖ the demo path runs with no database URL and no provider key set (B25.9) (418.7652ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  500 !== 200
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:304:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+rc=1
+=== tests/cards-ui.test.tsx
+✔ new labels exist in both dictionaries and hi is Devanagari (B25.6) (11.4466ms)
+✔ view schema accepts a plain result and refuses what B25.3 lists, never trimming it (13.3526ms)
+✔ escalation view carries the level and the turn id only (B25.4) (1.3904ms)
+✖ reference screen notice in en and hi; an unknown locale falls back to English (B25.1) (11.595ms)
+✖ home page links to the live panel with a label (B25.1) (2.168ms)
+✖ card shows type, prompt, confidence and sources; a transcript source shows its quote, others kind and id only (B25.2) (1.0726ms)
+✖ sources are open without a click, and all three of a 3-source card are in the markup (B25.2) (1.2756ms)
+✖ confidence 0.0 and 1.0 render as 0% and 100% (B25.2) (14.0675ms)
+✖ check-in card comes first whatever the order of the result (B25.2) (2.3767ms)
+✖ never renders more than three cards: a 4-card result shows the unavailable state, not a cut-down list (B25.3) (3.1739ms)
+✖ escalation shows the level and the turn id, no card, no pre-brief; message and matched appear nowhere (B25.4) (1.3324ms)
+✖ error states show their plain label and no card, in en and hi (B25.5) (1.088ms)
+✔ no stray text in en and hi (B25.6) (2.6025ms)
+✖ escapes card text: markup in a prompt, a quote, a source id and the student id is never live (B25.6) (0.7726ms)
+✖ a 10,000-character single word and quote are rendered, escaped, without a throw (B25.2) (2.0784ms)
+✖ no feedback anywhere (B25.7) (102.4796ms)
+✖ quiet mode: opens unticked, sends quiet, shows check-ins and a hidden count only (B25.8) (1.5175ms)
+✖ dropped candidates are counted, never shown (B25.8) (1.5365ms)
+✖ counts shown from the result: zero, and very large (B25.2) (1.449ms)
+✖ pre-brief shows three headings; an empty list shows the heading only (B25.2) (0.9376ms)
+✖ refresh posts the request to /api/cards and fails closed (B25.3, B25.9) (1.0832ms)
+✖ the new UI files make no call to another host (B25.9) (11.7849ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 4
+ℹ fail 18
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1109.1275
+
+✖ failing tests:
+
+test at tests\cards-ui.test.tsx:130:1
+✖ reference screen notice in en and hi; an unknown locale falls back to English (B25.1) (11.595ms)
+  AssertionError [ERR_ASSERTION]: en: Reference screen chip
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:133:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:142:1
+✖ home page links to the live panel with a label (B25.1) (2.168ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /href="\/sessions\/live"/. Input:
+  
+  'import Link from "next/link";\r\n' +
+    'import { getRuntime } from "../server/runtime";\r\n' +
+    'import { normalizeUiLocale, UI_LOCALE_COOKIE } from "../components/labels";\r\n' +
+    'import { UiLabel } from "../components/ApprovalScreen";\r\n' +
+    'import { cookies } from "next/headers";\r\n' +
+    '\r\n' +
+    'export const dynamic = "force-dynamic";\r\n' +
+    '\r\n' +
+    '/** Index: in demo mode, the seeded synthetic threads; in live mode, nothing is listed. */\r\n' +
+    'export default async function Home() {\r\n' +
+    '  const locale = normalizeUiLocale((await cookies()).get(UI_LOCALE_COOKIE)?.value);\r\n' +
+    '  const rt = await getRuntime();\r\n' +
+    '  const threads = Object.values(rt.threads ?? {});\r\n' +
+    '  return (\r\n' +
+    '    <main className="shell">\r\n' +
+    '      <header className="head">\r\n' +
+    '        <h1><UiLabel name="title" initialLocale={locale} /></h1>\r\n' +
+    '      </header>\r\n' +
+    '      {/* T-021: entry point to the "start a new session" demo flow (runtime failover + Retry). */}\r\n' +
+    '      <p>\r\n' +
+    '        <Link className="mono" href="/sessions/new" data-testid="new-session-link">\r\n' +
+    '          <UiLabel name="newSessionLinkHome" initialLocale={locale} />\r\n' +
+    '        </Link>\r\n' +
+    '      </p>\r\n' +
+    '      <ul className="thread-list">\r\n' +
+    '        {threads.map((id) => (\r\n' +
+    '          <li key={id}>\r\n' +
+    '            <Link className="mono" href={`/approvals/${encodeURIComponent(id)}`}>\r\n' +
+    '              {id}\r\n' +
+    '            </Link>\r\n' +
+    '          </li>\r\n' +
+    '        ))}\r\n' +
+    '      </ul>\r\n' +
+    '    </main>\r\n' +
+    '  );\r\n' +
+    '}\r\n'
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:144:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'import Link from "next/link";\r\nimport { getRuntime } from "../server/runtime";\r\nimport { normalizeUiLocale, UI_LOCALE_COOKIE } from "../components/labels";\r\nimport { UiLabel } from "../components/ApprovalScreen";\r\nimport { cookies } from "next/headers";\r\n\r\nexport const dynamic = "force-dynamic";\r\n\r\n/** Index: in demo mode, the seeded synthetic threads; in live mode, nothing is listed. */\r\nexport default async function Home() {\r\n  const locale = normalizeUiLocale((await cookies()).get(UI_LOCALE_COOKIE)?.value);\r\n  const rt = await getRuntime();\r\n  const threads = Object.values(rt.threads ?? {});\r\n  return (\r\n    <main className="shell">\r\n      <header className="head">\r\n        <h1><UiLabel name="title" initialLocale={locale} /></h1>\r\n      </header>\r\n      {/* T-021: entry point to the "start a new session" demo flow (runtime failover + Retry). */}\r\n      <p>\r\n        <Link className="mono" href="/sessions/new" data-testid="new-session-link">\r\n          <UiLabel name="newSessionLinkHome" initialLocale={locale} />\r\n        </Link>\r\n      </p>\r\n      <ul className="thread-list">\r\n        {threads.map((id) => (\r\n          <li key={id}>\r\n            <Link className="mono" href={`/approvals/${encodeURIComponent(id)}`}>\r\n              {id}\r\n            </Link>\r\n          </li>\r\n        ))}\r\n      </ul>\r\n    </main>\r\n  );\r\n}\r\n',
+    expected: /href="\/sessions\/live"/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:153:1
+✖ card shows type, prompt, confidence and sources; a transcript source shows its quote, others kind and id only (B25.2) (1.0726ms)
+  AssertionError [ERR_ASSERTION]: type labels
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:156:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:166:1
+✖ sources are open without a click, and all three of a 3-source card are in the markup (B25.2) (1.2756ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:168:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:174:1
+✖ confidence 0.0 and 1.0 render as 0% and 100% (B25.2) (14.0675ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(nodes.includes("0%") && nodes.includes("100%"))
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:176:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:179:1
+✖ check-in card comes first whatever the order of the result (B25.2) (2.3767ms)
+  AssertionError [ERR_ASSERTION]: check-in first, the rest in the result's order
+  + actual - expected
+  
+  + []
+  - [
+  -   'check-in',
+  -   'widen',
+  -   'compare'
+  - ]
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:182:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'check-in', 'widen', 'compare' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:187:1
+✖ never renders more than three cards: a 4-card result shows the unavailable state, not a cut-down list (B25.3) (3.1739ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(out.includes('data-state="cards_unavailable"'))
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:191:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:205:1
+✖ escalation shows the level and the turn id, no card, no pre-brief; message and matched appear nowhere (B25.4) (1.3324ms)
+  AssertionError [ERR_ASSERTION]: en: level label
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:217:14)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:229:1
+✖ error states show their plain label and no card, in en and hi (B25.5) (1.088ms)
+  AssertionError [ERR_ASSERTION]: en consent_required
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:236:14)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:265:1
+✖ escapes card text: markup in a prompt, a quote, a source id and the student id is never live (B25.6) (0.7726ms)
+  AssertionError [ERR_ASSERTION]: the prompt is shown as escaped text
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:273:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:277:1
+✖ a 10,000-character single word and quote are rendered, escaped, without a throw (B25.2) (2.0784ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(out.includes(word))
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:281:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:285:1
+✖ no feedback anywhere (B25.7) (102.4796ms)
+  AssertionError [ERR_ASSERTION]: exactly one button (refresh)
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:298:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:304:1
+✖ quiet mode: opens unticked, sends quiet, shows check-ins and a hidden count only (B25.8) (1.5175ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:308:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:318:1
+✖ dropped candidates are counted, never shown (B25.8) (1.5365ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /data-testid="count-dropped">2</. Input:
+  
+  '<main></main>'
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:324:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '<main></main>',
+    expected: /data-testid="count-dropped">2</,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:328:1
+✖ counts shown from the result: zero, and very large (B25.2) (1.449ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /data-testid="count-held">0</. Input:
+  
+  '<main></main>'
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:330:80)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '<main></main>',
+    expected: /data-testid="count-held">0</,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:339:1
+✖ pre-brief shows three headings; an empty list shows the heading only (B25.2) (0.9376ms)
+  AssertionError [ERR_ASSERTION]: Pre-brief
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:342:90)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:353:1
+✖ refresh posts the request to /api/cards and fails closed (B25.3, B25.9) (1.0832ms)
+  TypeError: Cannot read properties of undefined (reading 'url')
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:361:26)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7)
+
+test at tests\cards-ui.test.tsx:374:1
+✖ the new UI files make no call to another host (B25.9) (11.7849ms)
+  AssertionError [ERR_ASSERTION]: the only request is /api/cards
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:385:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+rc=1
+EXIT 0
