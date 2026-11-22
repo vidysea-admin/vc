@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m11/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:34:19.972089000 +0530
+@@ -99,7 +99,7 @@
+ }
+ 
+ function plain(status, extra) {
+-  const headers = { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff' };
++  const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff' };
+   if (extra) headers['retry-after'] = extra;
+   return { status: status, headers: headers };
+ }

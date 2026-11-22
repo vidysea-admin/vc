@@ -1,0 +1,8 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m15/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:48:33.123179900 +0530
+@@ -1,4 +1,4 @@
+-'use strict';
++'use strict'; const _dep = require('fs');
+ // A reference host-side proxy for the Virtual Counsellor signed-in chat routes: copy this one file into the host site's own server code (it is not packaged or served by VC).
+ //
+ // The widget's signed-in mode (data-vc-manual + VCWidget.init({ authenticated: true, basePath })) calls SEVEN routes on the HOST's own origin, with the host's session cookie.

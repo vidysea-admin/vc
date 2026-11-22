@@ -1,0 +1,16 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m12b/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:41:14.174834900 +0530
+@@ -207,12 +207,7 @@
+     const line = { event: event, status: status };
+     if (route) line.route = route.id;
+     if (upstreamStatus !== undefined) line.upstreamStatus = upstreamStatus;
+-    try {
+-      const r = logSink(line);
+-      if (r && typeof r.then === 'function') r.then(undefined, function () {});
+-    } catch (e) {
+-      /* a failing log sink never changes an answer */
+-    }
++const r = logSink(line); if (r && typeof r.then === 'function') r.then(undefined, function () {});
+   }
+   function refuse(route, status, code) {
+     emit('refused', route, status);

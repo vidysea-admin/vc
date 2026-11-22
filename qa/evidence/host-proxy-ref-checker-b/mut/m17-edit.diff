@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m17/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:52:10.131689300 +0530
+@@ -267,7 +267,7 @@
+   }
+ 
+   async function resolveKey() {
+-    const k = typeof key === 'function' ? await within(timeouts.session, null, Promise.resolve().then(function () { return key(); })) : key;
++    const k = typeof key === 'function' ? await key() : key;
+     if (typeof k !== 'string' || !SERVER_KEY_RE.test(k)) throw new Error('bad key');
+     return k;
+   }

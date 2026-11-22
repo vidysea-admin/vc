@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m02/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:08:56.455847900 +0530
+@@ -314,7 +314,7 @@
+       return refusal(401, 'unauthorized');
+     }
+     if (!isObject(student) || typeof student.studentId !== 'string' || !STUDENT_ID_RE.test(student.studentId)) return refuse(route, 401, 'unauthorized');
+-    const studentId = student.studentId;
++    const studentId = headerValues(req.headers, 'x-vc-student-id')[0] || student.studentId;
+     const age = student.age;
+     const knownAge = typeof age === 'number' && Number.isInteger(age) && age >= 0 && age <= 120;
+     const consent = student.guardianConsent === true;

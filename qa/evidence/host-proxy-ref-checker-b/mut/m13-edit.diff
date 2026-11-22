@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m13/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:44:38.950827100 +0530
+@@ -350,7 +350,7 @@
+     else if (route.id === 'R4') target = base + '/threads/' + params[1] + '/turns';
+     else if (route.id === 'R5') target = base + '/profile' + (query === null ? '' : '?' + query);
+     else if (route.id === 'R6') target = base + '/profile/facts/' + params[1] + '/decision';
+-    else target = base + '/threads/' + requestedThread + '/voice/sessions';
++    else target = base + '/threads/' + requestedThread + '/voice/sessionz';
+     if (isPost && route.id !== 'R7') sendBody = JSON.stringify(upstreamBody);
+ 
+     // 7. the server key, read for each request so a rotation takes effect
