@@ -30,6 +30,8 @@ const EXPECTED_SKILL_NAMES = [
   "vc-capabilities",
   // vc-admin-control S6/VA14: the navigate_steps tool skill.
   "vc-navigation",
+  // T-070 (B24.10): the sounding-board wording for the signed-in explore branch.
+  "student-explore",
 ].sort();
 
 test("listSkills finds all 14 real skills", () => {
