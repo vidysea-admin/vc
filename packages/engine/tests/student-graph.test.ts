@@ -2212,7 +2212,7 @@ test("T-070 U2: a priorFlag thread whose draft carries forbidden crisis wording 
 // ---------------------------------------------------------------------------
 // T-070 repair round (reviews of 13a87b32). Each test drives the student graph with a mock provider and asserts what the student RECEIVES.
 // ---------------------------------------------------------------------------
-import { vetExploreDraft } from "../src/student/graph.js";
+import { exploreReply, vetExploreDraft } from "../src/student/graph.js";
 
 const EX_FACTS = { messages: [], facts: [{ key: "interest", value: "helping people", source: "student-confirmed" as const }] };
 const exShown = async (draft: Record<string, unknown>, text = EX_CHOICE, memory?: Parameters<typeof exTurn>[1]) => (await exRun(text, draft, memory ? { memory } : {})).out;
@@ -2377,4 +2377,12 @@ test("T-070 repair round: the new explore checks stay linear on hostile input bu
     for (let i = 0; i < 20; i++) vetExploreDraft({ move: "ask_why", question: "Why nursing?", options: [{ name: unit.repeat(3000).slice(0, 4000) }, { name: unit.repeat(20).slice(0, 59) }, { name: "Radiography" }], askedFactKeys: [] }, { text: "I'm going with nursing", memory: undefined, namesOption: true });
     assert.ok(performance.now() - t0 < 1000, JSON.stringify(unit) + " as a name: " + (performance.now() - t0).toFixed(1) + " ms");
   }
+});
+test("T-070 U2 check 1 (reply-wide count): the built reply itself must hold exactly one '?'; a second one in the question body, an option name or an option reason gives no reply", () => {
+  const ok = exploreReply("What draws you to nursing?", [{ name: "Public health" }, { name: "Physiotherapy", reason: "ties to your interest in helping people" }, { name: "Radiography" }], "en");
+  assert.ok(ok !== undefined && (ok.match(/\?/g) ?? []).length === 1, String(ok));
+  assert.equal(exploreReply("What draws you to nursing? And why?", [{ name: "Public health" }, { name: "Physiotherapy" }, { name: "Radiography" }], "en"), undefined, "a second question in the question text");
+  assert.equal(exploreReply("What draws you to nursing?", [{ name: "Public health?" }, { name: "Physiotherapy" }, { name: "Radiography" }], "en"), undefined, "a mark in an option name");
+  assert.equal(exploreReply("What draws you to nursing?", [{ name: "Public health", reason: "your interest, or not?" }, { name: "Physiotherapy" }, { name: "Radiography" }], "en"), undefined, "a mark in an option reason");
+  assert.equal(exploreReply("What draws you to nursing?", [{ name: "Public health" }, { name: "Physiotherapy" }, { name: "Radiography" }].map((o) => ({ ...o, reason: "a\uFF1F" })), "hi-Latn"), undefined, "a full-width mark in a reason, any reply language");
 });
