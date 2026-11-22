@@ -675,6 +675,10 @@ test("T046 private invocation metadata cannot authorize nested second graph shar
   // granted to the second graph, and nothing is written.
   await assert.rejects(resumeScribe(h.graph, mixed(), { threadId, counsellorId: "outer-actor" }), (error: unknown) => (error as Error)?.name === "ProviderAuthorizationRefusedError");
   assert.equal(h.facts.all().length, 0, "nested graph gets no outer actor grant");
+  // resumeScribe takes the winner's claim before it invokes, so after the refusal exactly that claim remains: the
+  // outer actor's own, never one for the nested graph. The claim is a record of who won, not a written fact.
+  assert.equal(claims(h).length, 1, "only the outer resume's winner claim exists after the refusal");
+  assert.equal((claims(h)[0] as any).approvalMetadata?.counsellorId, "outer-actor", "the remaining claim is the outer actor's");
 });
 test("T046 concurrent invocation actors do not cross graph boundaries", async () => {
   const first = threeFactHarness(); const second = threeFactHarness();
@@ -722,9 +726,17 @@ test("T046 serialized configurable actor fields cannot grant edit authority", as
   // The graph is entered only through resumeScribe (D-144). A wrapper adds forged actor fields to the
   // config that resumeScribe hands to graph.invoke; the REAL actor travels in resumeScribe's own option.
   const invoke = h.graph.invoke.bind(h.graph);
-  h.graph.invoke = ((input: unknown, config: any) => invoke(input as never, { ...config, configurable: { ...config?.configurable,
-    counsellorId: "FORGED_CONFIG", approvalMetadata: { counsellorId: "FORGED_CONFIG", editedAt: "2026-09-30T00:00:00.000Z" } } } as never)) as typeof h.graph.invoke;
+  const forgedConfigs: any[] = [];
+  h.graph.invoke = ((input: unknown, config: any) => {
+    const forged = { ...config, configurable: { ...config?.configurable,
+      counsellorId: "FORGED_CONFIG", approvalMetadata: { counsellorId: "FORGED_CONFIG", editedAt: "2026-09-30T00:00:00.000Z" } } };
+    forgedConfigs.push(forged);
+    return invoke(input as never, forged as never);
+  }) as typeof h.graph.invoke;
   await resumeScribe(h.graph, mixed(), { threadId, counsellorId: "real-actor" });
+  // The forgery must actually have reached graph.invoke, or the assertions below prove nothing.
+  assert.ok(forgedConfigs.length >= 1, "the forging wrapper ran: resumeScribe called graph.invoke through the property");
+  assert.ok(forgedConfigs.every((c) => c.configurable?.counsellorId === "FORGED_CONFIG" && c.configurable?.approvalMetadata?.counsellorId === "FORGED_CONFIG"), "the forged actor fields reached graph.invoke");
   const written = h.openFacts().find((f) => f.key === "intendedMajor")!;
   const source = written.source as any;
   assert.equal(source.type, "counsellor-edit");
