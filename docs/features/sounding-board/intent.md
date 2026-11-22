@@ -2,8 +2,8 @@
 
 **Originator:** CEO (north star) + Umesh (plan step 3, approved 21 Nov 2026) · **Date:** 2026-11-22 · **Status:** draft
 
-Not approved. No spec, plan or code exists for this feature. The open questions are in
-`qa/gates/sounding-board-plan.md`, and only Umesh answers them. Task: T-070.
+Not approved. A draft spec exists (`spec.md`), written on the gate's recommended defaults. No plan or code exists.
+The open questions are in `qa/gates/sounding-board-plan.md`, and only Umesh answers them. Task: T-070.
 
 Sources: `docs/intent.md` (project O1, O4, O8), `qa/contracts/counselling-engine.md` (B1, B18, B24), and the code
 read at `da97efbb`. The CEO's north star is cited by reference (Google Doc "Virtual Counsellor", North star tab). It

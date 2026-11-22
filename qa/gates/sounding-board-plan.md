@@ -86,5 +86,6 @@ Recommended: yes, the checker adds one acceptance criterion for this behaviour b
 sends the proposed wording through `qa/feedback-inbox.md` and does not edit `qa/contracts/`.
 
 ## What happens after the answer
-Spec (`docs/features/sounding-board/spec.md`), then plan, then the plan approval for Umesh to read. No product code
+A draft spec already exists, written on the defaults above: `docs/features/sounding-board/spec.md`. An answer that
+differs changes the rows it marks. Next come the plan and then the plan approval for Umesh to read. No product code
 before that approval.
