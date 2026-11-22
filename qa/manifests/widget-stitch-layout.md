@@ -6,7 +6,7 @@
 **Executor:** main session (maker), built inline. Sub-agent dispatch is blocked in this session by the compact-handoff hook, so there was no separate builder.
 **Executor rationale:** one unit, one product file (`apps/widget/src/vc-widget.js`), one owner. Worktree `d:\vc\.worktrees\widget-stitch-layout`, branch `wave/widget-stitch-layout`, base da97efbb (codex/vc-completion).
 **Fix cycle:** 1
-**Status:** ready-for-check
+**Status:** checked-PASS (cycle 1, verdict 334d3252; not merged)
 
 Policy-Version: proportional-verification/2026-10-19.17
 
