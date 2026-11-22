@@ -1,0 +1,75 @@
+# Gate: sounding-board plan (T-070)
+
+Opened: 2026-11-22T10:38:53+05:30
+Blocks: T-070 `sounding-board` only (spec, plan and code). Nothing else waits on this gate.
+Status: open. This is not a plan approval. The plan approval is written only after these answers, and after a spec
+and plan that Umesh has seen.
+
+Draft intent: `docs/features/sounding-board/intent.md`. The recommended defaults below are the maker's proposals,
+not decisions.
+
+## How to answer
+- `gate sounding-board-plan: defaults` accepts every recommended default.
+- Or name only what differs, for example `gate sounding-board-plan: defaults, Q3=b, Q2 drop parent`.
+- To be asked one question at a time instead, run `/grill` on the intent file.
+
+## Questions
+
+**Q1. Who uses this?**
+Recommended: `external-ui`. Students use it through the widget on Pathlynks and Vidysea pages.
+
+**Q2. User types.** Accept, edit or reject each row. These rows are proposals from the brief. Language, device and
+patience are guesses until confirmed.
+
+| id | who | goal | blocks on | patience | what they already know |
+|---|---|---|---|---|---|
+| undecided-school | Class 11-12 student, signed in on Pathlynks, has assessment results, English, phone | find which careers or courses are worth a closer look | long replies; being handed "the answer" | 2-3 turns | chat apps; their own Pathlynks report |
+| one-choice-abroad | Class 12 or first-year student on Vidysea who has already named one country or course, English, laptop | test whether that choice holds, and see what else is near it | fact dumps; being questioned without getting anything back | 3-4 turns | search engines; university websites |
+| hinglish-first | student who types Hindi or Hinglish, phone | the same, in their own language | English-only replies; formal Hindi | 2-3 turns | WhatsApp-style chat |
+| anonymous-visitor | not signed in, on a public or partner page | a first sense of options before signing up | "sign in" as the first reply | 1-2 turns | nothing about Pathlynks |
+| parent | parent typing for their child | check that the child's choice is sound | jargon; advice with no reasons | 2-3 turns | chat apps |
+
+Recommended: accept the first three. Park `anonymous-visitor` (it depends on Q3) and `parent` (no parent flow is
+specified anywhere in the repo today).
+
+**Q3. Which routes?**
+- a. Signed-in only.
+- b. Signed-in, plus a limited form for anonymous visitors (why and widen from general knowledge, nothing personal).
+
+Recommended: a. "Skip what is known" needs the student's record, and the anonymous route has no memory of earlier
+turns. Option b also changes two owner-held things: contract line B24.6 (anonymous answers generic knowledge
+questions only) and the sign-in classifier.
+
+**Q4. Is Execute (the 15-minute application draft) part of this unit?**
+Recommended: no. This unit ends at "the student has chosen, and VC points to the existing tool for the next step".
+The draft is P2 in the project intent and no draft code exists on this branch.
+
+**Q5. Reuse or new?**
+- a. Reuse the existing counsellor skills (`exploration-planner`, `widen-card`, `challenge-card`, `compare-card`,
+  `clarify-card`) on the student route, with student-facing wording. Edits happen in the existing files.
+- b. Write separate student skills (new files).
+
+Recommended: a. The spec reads each skill and reports which ones fit. If one does not fit, it comes back here
+before any new file is made.
+
+**Q6. When does VC explore, and when does it just answer?**
+Recommended:
+- Explore when the student states a choice or asks a "which" or "should I" question.
+- Answer directly when the student asks a plain fact.
+- At most one question per turn.
+- At most two exploring turns in a row; after that VC gives what was asked.
+- "Just tell me" always gets the direct answer.
+
+**Q7. How is it proved?**
+Recommended: 20 fixed student openings (10 English, 10 Hinglish) run through the signed-in route on test students.
+Rule checks count: a why-question is present, 3 to 5 options are offered, no known fact is asked again. An
+independent grader then scores the replies against a short rubric. The numbers are proposals, and the spec sets the
+pass line. B22-S stays `NOT-YET-MEASURED`.
+
+**Q8. Contract.**
+Recommended: yes, the checker adds one acceptance criterion for this behaviour before the build starts. The maker
+sends the proposed wording through `qa/feedback-inbox.md` and does not edit `qa/contracts/`.
+
+## What happens after the answer
+Spec (`docs/features/sounding-board/spec.md`), then plan, then the plan approval for Umesh to read. No product code
+before that approval.
