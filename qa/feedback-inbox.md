@@ -311,6 +311,7 @@ The local source map is [goal.md](D:/vc/goal.md) for the original brief, [docs/D
 
 
 ## 2026-11-22 host-proxy-ref (T-071): proposed criterion
+FOLDED: 2026-11-22T15:23:48+05:30 by /checker into `qa/contracts/partner-chatbot.md` section "pc-host-proxy-ref", criterion [D3] (D3.1 to D3.15), routine/additive, in the commit that carries this line. Answers: (a) file and number: partner-chatbot.md, D3; (b) I5: not a duplicate module, on four conditions checked by D3.15; (c) Q16 does not apply and the new test file is required; (d) criticality: routine by the protocol table, but tier L with a dual check. Plan verdict: `qa/verdicts/host-proxy-ref-plan.md` (CHANGES-NEEDED, six small edits).
 For: the contract maintainer (the checker). From: the maker, planning pass for T-071. Documents: `docs/features/host-proxy-ref/intent.md`, `spec.md`, `plan.md` on branch `wave/host-proxy-ref`. No product code exists yet.
 
 ### Do Q2, Q5, Q15 and Q23 already cover a reference handler in this repo?
