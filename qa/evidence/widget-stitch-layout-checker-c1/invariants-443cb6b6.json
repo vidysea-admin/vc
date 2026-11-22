@@ -1,0 +1,626 @@
+{
+ "src": "D:/tmp-c1-falsify/src/443cb6b6.js",
+ "pid": null,
+ "rows": [
+  {
+   "kind": "anon",
+   "w": 360,
+   "h": 640,
+   "panelH": 538,
+   "panelTop": 21,
+   "out": -8.6,
+   "inside": true,
+   "covered": 0,
+   "coveredBy": [],
+   "clipped": false,
+   "clipNote": [],
+   "textOk": true,
+   "helpFont": "11.84px",
+   "helpColor": "rgb(10, 30, 68)",
+   "helpOpacity": "1",
+   "helpVis": "visible",
+   "helpLH": "16.576px",
+   "lines": 2,
+   "footH": 81.3,
+   "logH": 312.3,
+   "sessionsH": 0,
+   "memoryH": 0,
+   "factsH": 0,
+   "formInside": true,
+   "formH": 54,
+   "iw": 360,
+   "ih": 640,
+   "close": [
+    44,
+    44
+   ],
+   "pop": [
+    44,
+    44
+   ],
+   "textarea": [
+    230.5,
+    44
+   ],
+   "send": [
+    65.5,
+    44
+   ],
+   "mic": null,
+   "modes": [
+    0,
+    0
+   ],
+   "hbtn": [],
+   "headOverflow": 0,
+   "headKidsInside": true,
+   "formInsidePanel": true,
+   "sheetExpanded": [],
+   "errs": 0
+  },
+  {
+   "kind": "voice",
+   "w": 360,
+   "h": 640,
+   "panelH": 538,
+   "panelTop": 21,
+   "out": -8.6,
+   "inside": true,
+   "covered": 0,
+   "coveredBy": [],
+   "clipped": false,
+   "clipNote": [],
+   "textOk": true,
+   "helpFont": "11.84px",
+   "helpColor": "rgb(10, 30, 68)",
+   "helpOpacity": "1",
+   "helpVis": "visible",
+   "helpLH": "16.576px",
+   "lines": 2,
+   "footH": 81.3,
+   "logH": 320.3,
+   "sessionsH": 0,
+   "memoryH": 0,
+   "factsH": 0,
+   "formInside": true,
+   "formH": 46,
+   "iw": 360,
+   "ih": 640,
+   "close": [
+    44,
+    44
+   ],
+   "pop": [
+    44,
+    44
+   ],
+   "textarea": [
+    0,
+    0
+   ],
+   "send": [
+    0,
+    0
+   ],
+   "mic": [
+    320,
+    44
+   ],
+   "modes": [
+    84.3,
+    38
+   ],
+   "hbtn": [],
+   "headOverflow": 0,
+   "headKidsInside": true,
+   "formInsidePanel": true,
+   "sheetExpanded": [],
+   "errs": 0
+  },
+  {
+   "kind": "voicechat",
+   "w": 360,
+   "h": 640,
+   "panelH": 538,
+   "panelTop": 21,
+   "out": -8.6,
+   "inside": true,
+   "covered": 0,
+   "coveredBy": [],
+   "clipped": false,
+   "clipNote": [],
+   "textOk": true,
+   "helpFont": "11.84px",
+   "helpColor": "rgb(10, 30, 68)",
+   "helpOpacity": "1",
+   "helpVis": "visible",
+   "helpLH": "16.576px",
+   "lines": 2,
+   "footH": 81.3,
+   "logH": 312.3,
+   "sessionsH": 0,
+   "memoryH": 0,
+   "factsH": 0,
+   "formInside": true,
+   "formH": 54,
+   "iw": 360,
+   "ih": 640,
+   "close": [
+    44,
+    44
+   ],
+   "pop": [
+    44,
+    44
+   ],
+   "textarea": [
+    180.5,
+    44
+   ],
+   "send": [
+    65.5,
+    44
+   ],
+   "mic": [
+    44,
+    44
+   ],
+   "modes": [
+    84.3,
+    38
+   ],
+   "hbtn": [],
+   "headOverflow": 0,
+   "headKidsInside": true,
+   "formInsidePanel": true,
+   "sheetExpanded": [],
+   "errs": 0
+  },
+  {
+   "kind": "auth-chats",
+   "w": 360,
+   "h": 640,
+   "panelH": 538,
+   "panelTop": 21,
+   "out": -8.6,
+   "inside": true,
+   "covered": 0,
+   "coveredBy": [],
+   "clipped": false,
+   "clipNote": [],
+   "textOk": true,
+   "helpFont": "11.84px",
+   "helpColor": "rgb(10, 30, 68)",
+   "helpOpacity": "1",
+   "helpVis": "visible",
+   "helpLH": "16.576px",
+   "lines": 2,
+   "footH": 81.3,
+   "logH": 259.3,
+   "sessionsH": 53,
+   "memoryH": 0,
+   "factsH": 0,
+   "formInside": true,
+   "formH": 54,
+   "iw": 360,
+   "ih": 640,
+   "close": [
+    44,
+    44
+   ],
+   "pop": [
+    0,
+    0
+   ],
+   "textarea": [
+    230.5,
+    44
+   ],
+   "send": [
+    65.5,
+    44
+   ],
+   "mic": null,
+   "modes": [
+    0,
+    0
+   ],
+   "hbtn": [
+    [
+     34,
+     38
+    ],
+    [
+     34,
+     38
+    ]
+   ],
+   "headOverflow": 0,
+   "headKidsInside": true,
+   "formInsidePanel": true,
+   "sheetExpanded": [
+    "Past chats:true",
+    "What I remember:false"
+   ],
+   "errs": 0
+  },
+  {
+   "kind": "auth-mem",
+   "w": 360,
+   "h": 640,
+   "panelH": 538,
+   "panelTop": 21,
+   "out": -8.6,
+   "inside": true,
+   "covered": 0,
+   "coveredBy": [],
+   "clipped": false,
+   "clipNote": [],
+   "textOk": true,
+   "helpFont": "11.84px",
+   "helpColor": "rgb(10, 30, 68)",
+   "helpOpacity": "1",
+   "helpVis": "visible",
+   "helpLH": "16.576px",
+   "lines": 2,
+   "footH": 81.3,
+   "logH": 24,
+   "sessionsH": 0,
+   "memoryH": 288.3,
+   "factsH": 1464.7,
+   "formInside": true,
+   "formH": 54,
+   "iw": 360,
+   "ih": 640,
+   "close": [
+    44,
+    44
+   ],
+   "pop": [
+    0,
+    0
+   ],
+   "textarea": [
+    230.5,
+    44
+   ],
+   "send": [
+    65.5,
+    44
+   ],
+   "mic": null,
+   "modes": [
+    0,
+    0
+   ],
+   "hbtn": [
+    [
+     34,
+     38
+    ],
+    [
+     34,
+     38
+    ]
+   ],
+   "headOverflow": 0,
+   "headKidsInside": true,
+   "formInsidePanel": true,
+   "sheetExpanded": [
+    "Past chats:false",
+    "What I remember:true"
+   ],
+   "errs": 0
+  },
+  {
+   "kind": "anon",
+   "w": 1280,
+   "h": 800,
+   "panelH": 678,
+   "panelTop": 37,
+   "out": -8.6,
+   "inside": true,
+   "covered": 0,
+   "coveredBy": [],
+   "clipped": false,
+   "clipNote": [],
+   "textOk": true,
+   "helpFont": "11.84px",
+   "helpColor": "rgb(10, 30, 68)",
+   "helpOpacity": "1",
+   "helpVis": "visible",
+   "helpLH": "16.576px",
+   "lines": 1,
+   "footH": 48.2,
+   "logH": 485.5,
+   "sessionsH": 0,
+   "memoryH": 0,
+   "factsH": 0,
+   "formInside": true,
+   "formH": 54,
+   "iw": 1280,
+   "ih": 800,
+   "close": [
+    44,
+    44
+   ],
+   "pop": [
+    44,
+    44
+   ],
+   "textarea": [
+    326.5,
+    44
+   ],
+   "send": [
+    65.5,
+    44
+   ],
+   "mic": null,
+   "modes": [
+    0,
+    0
+   ],
+   "hbtn": [],
+   "headOverflow": 0,
+   "headKidsInside": true,
+   "formInsidePanel": true,
+   "sheetExpanded": [],
+   "errs": 0
+  },
+  {
+   "kind": "voice",
+   "w": 1280,
+   "h": 800,
+   "panelH": 678,
+   "panelTop": 37,
+   "out": -8.6,
+   "inside": true,
+   "covered": 0,
+   "coveredBy": [],
+   "clipped": false,
+   "clipNote": [],
+   "textOk": true,
+   "helpFont": "11.84px",
+   "helpColor": "rgb(10, 30, 68)",
+   "helpOpacity": "1",
+   "helpVis": "visible",
+   "helpLH": "16.576px",
+   "lines": 1,
+   "footH": 48.2,
+   "logH": 493.5,
+   "sessionsH": 0,
+   "memoryH": 0,
+   "factsH": 0,
+   "formInside": true,
+   "formH": 46,
+   "iw": 1280,
+   "ih": 800,
+   "close": [
+    44,
+    44
+   ],
+   "pop": [
+    44,
+    44
+   ],
+   "textarea": [
+    0,
+    0
+   ],
+   "send": [
+    0,
+    0
+   ],
+   "mic": [
+    416,
+    44
+   ],
+   "modes": [
+    99.9,
+    38
+   ],
+   "hbtn": [],
+   "headOverflow": 0,
+   "headKidsInside": true,
+   "formInsidePanel": true,
+   "sheetExpanded": [],
+   "errs": 0
+  },
+  {
+   "kind": "voicechat",
+   "w": 1280,
+   "h": 800,
+   "panelH": 678,
+   "panelTop": 37,
+   "out": -8.6,
+   "inside": true,
+   "covered": 0,
+   "coveredBy": [],
+   "clipped": false,
+   "clipNote": [],
+   "textOk": true,
+   "helpFont": "11.84px",
+   "helpColor": "rgb(10, 30, 68)",
+   "helpOpacity": "1",
+   "helpVis": "visible",
+   "helpLH": "16.576px",
+   "lines": 1,
+   "footH": 48.2,
+   "logH": 485.5,
+   "sessionsH": 0,
+   "memoryH": 0,
+   "factsH": 0,
+   "formInside": true,
+   "formH": 54,
+   "iw": 1280,
+   "ih": 800,
+   "close": [
+    44,
+    44
+   ],
+   "pop": [
+    44,
+    44
+   ],
+   "textarea": [
+    276.5,
+    44
+   ],
+   "send": [
+    65.5,
+    44
+   ],
+   "mic": [
+    44,
+    44
+   ],
+   "modes": [
+    99.9,
+    38
+   ],
+   "hbtn": [],
+   "headOverflow": 0,
+   "headKidsInside": true,
+   "formInsidePanel": true,
+   "sheetExpanded": [],
+   "errs": 0
+  },
+  {
+   "kind": "auth-chats",
+   "w": 1280,
+   "h": 800,
+   "panelH": 678,
+   "panelTop": 37,
+   "out": -8.6,
+   "inside": true,
+   "covered": 0,
+   "coveredBy": [],
+   "clipped": false,
+   "clipNote": [],
+   "textOk": true,
+   "helpFont": "11.84px",
+   "helpColor": "rgb(10, 30, 68)",
+   "helpOpacity": "1",
+   "helpVis": "visible",
+   "helpLH": "16.576px",
+   "lines": 1,
+   "footH": 48.2,
+   "logH": 432.5,
+   "sessionsH": 53,
+   "memoryH": 0,
+   "factsH": 0,
+   "formInside": true,
+   "formH": 54,
+   "iw": 1280,
+   "ih": 800,
+   "close": [
+    44,
+    44
+   ],
+   "pop": [
+    0,
+    0
+   ],
+   "textarea": [
+    326.5,
+    44
+   ],
+   "send": [
+    65.5,
+    44
+   ],
+   "mic": null,
+   "modes": [
+    0,
+    0
+   ],
+   "hbtn": [
+    [
+     38,
+     38
+    ],
+    [
+     38,
+     38
+    ]
+   ],
+   "headOverflow": 0,
+   "headKidsInside": true,
+   "formInsidePanel": true,
+   "sheetExpanded": [
+    "Past chats:true",
+    "What I remember:false"
+   ],
+   "errs": 0
+  },
+  {
+   "kind": "auth-mem",
+   "w": 1280,
+   "h": 800,
+   "panelH": 678,
+   "panelTop": 37,
+   "out": -8.6,
+   "inside": true,
+   "covered": 0,
+   "coveredBy": [],
+   "clipped": false,
+   "clipNote": [],
+   "textOk": true,
+   "helpFont": "11.84px",
+   "helpColor": "rgb(10, 30, 68)",
+   "helpOpacity": "1",
+   "helpVis": "visible",
+   "helpLH": "16.576px",
+   "lines": 1,
+   "footH": 48.2,
+   "logH": 92.3,
+   "sessionsH": 0,
+   "memoryH": 393.2,
+   "factsH": 969.3,
+   "formInside": true,
+   "formH": 54,
+   "iw": 1280,
+   "ih": 800,
+   "close": [
+    44,
+    44
+   ],
+   "pop": [
+    0,
+    0
+   ],
+   "textarea": [
+    326.5,
+    44
+   ],
+   "send": [
+    65.5,
+    44
+   ],
+   "mic": null,
+   "modes": [
+    0,
+    0
+   ],
+   "hbtn": [
+    [
+     38,
+     38
+    ],
+    [
+     38,
+     38
+    ]
+   ],
+   "headOverflow": 0,
+   "headKidsInside": true,
+   "formInsidePanel": true,
+   "sheetExpanded": [
+    "Past chats:false",
+    "What I remember:true"
+   ],
+   "errs": 0
+  }
+ ]
+}
