@@ -174,6 +174,8 @@ export const KB_DEFAULT_TIMEOUT_MS = 8_000;
 export const KB_ASK_TIMEOUT_CAP_MS = 4_000;
 /** T-057 r2: the same ceiling for `/search`, which is on the chat path for every turn (a configured timeout above it is capped; one below it is kept). Lowered 8 s -> 4 s. */
 export const KB_SEARCH_TIMEOUT_CAP_MS = 4_000;
+/** T-069: the `/search` ceiling can be raised for a slow KnowledgeBase (option `searchTimeoutCapMs`, then env `VC_KB_SEARCH_TIMEOUT_CAP_MS`); it never exceeds this. */
+export const KB_SEARCH_TIMEOUT_CAP_MAX_MS = 20_000;
 /** The optional vectorless `GET /route` hits the chat path before `/search`; the KB's own hard deadline is 3 s, so the client gives it 3.5 s. */
 export const KB_ROUTE_TIMEOUT_CAP_MS = 3_500;
 /** After the KB answers 503 `{error:"route_timeout"}`, /route is skipped for this long (a route-only miss: it never touches the shared breaker). */
@@ -203,6 +205,8 @@ export interface KnowledgeBaseClientOptions {
   baseUrl: string;
   apiKey: string;
   timeoutMs?: number;
+  /** T-069: `/search` ceiling in ms for a slow KnowledgeBase; unset falls back to env `VC_KB_SEARCH_TIMEOUT_CAP_MS`, then 4 s. `timeoutMs` still applies (the smaller wins). */
+  searchTimeoutCapMs?: number;
   /** Injectable for tests; defaults to the global `fetch` (Node >=20, per package.json engines). */
   fetchImpl?: typeof fetch;
   /** Circuit breaker thresholds; unset values fall back to env then the defaults above. */
@@ -499,6 +503,14 @@ function resolveBreaker(options: KnowledgeBaseClientOptions): { failThreshold: n
   };
 }
 
+/** T-069: the `/search` ceiling: option, then env `VC_KB_SEARCH_TIMEOUT_CAP_MS`, then 4 s; a value that is not a positive whole number is ignored; never above the maximum. */
+function resolveSearchTimeoutCapMs(options: KnowledgeBaseClientOptions): number {
+  const env = typeof process === "undefined" ? {} : process.env;
+  const given = options.searchTimeoutCapMs;
+  const cap = given !== undefined && Number.isInteger(given) && given > 0 ? given : positiveInt(env.VC_KB_SEARCH_TIMEOUT_CAP_MS, KB_SEARCH_TIMEOUT_CAP_MS);
+  return Math.min(cap, KB_SEARCH_TIMEOUT_CAP_MAX_MS);
+}
+
 function defaultBreakerLog(e: KbBreakerEvent): void {
   console.warn(JSON.stringify(e));
 }
@@ -714,11 +726,12 @@ function clampRouteK(k: number | undefined): number {
 
 function makeReadClient(options: KnowledgeBaseClientOptions): KnowledgeBaseReadClient {
   const request = makeTransport(options);
+  const searchTimeoutCapMs = resolveSearchTimeoutCapMs(options);
   return {
     async search(query: string, k?: number): Promise<KbSearchResult> {
       const params = new URLSearchParams({ q: query });
       if (k !== undefined) params.set("k", String(k));
-      const fetched = await request({ method: "GET", path: `/search?${params.toString()}`, redactNetworkMessage: true, timeoutCapMs: KB_SEARCH_TIMEOUT_CAP_MS });
+      const fetched = await request({ method: "GET", path: `/search?${params.toString()}`, redactNetworkMessage: true, timeoutCapMs: searchTimeoutCapMs });
       if (!fetched.ok) return fetched.unavailable;
       return parseSearchBody(options, fetched.json);
     },
