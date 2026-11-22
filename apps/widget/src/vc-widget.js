@@ -462,10 +462,19 @@
       ".ask button:first-of-type{color:var(--ct);background:var(--c);border-color:var(--ask-edge)}",
       ".memory .warn{margin:0 0 8px;padding:8px 12px;background:var(--note-bg);border:1px solid #eaaa43;border-radius:12px}",
       ".facts{padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line)}",
-      ".fact{padding:8px 0 4px;border-top:1px solid var(--rule-2)}",
+      ".fact{padding:8px 0 4px;border-top:1px solid var(--rule-2);overflow-wrap:anywhere}",
+      ".map{display:block;width:100%;max-width:360px;height:auto;margin:4px auto 8px}",
+      ".mapnote{margin:0 0 8px;font-size:.8rem;color:var(--muted)}",
+      ".map line{stroke:var(--line-2);stroke-width:1}",
+      ".map .you{fill:var(--c)}",
+      ".map .you-t{fill:var(--ct);font-weight:700;text-anchor:middle;dominant-baseline:central}",
+      ".map rect{fill:var(--card);stroke:var(--line-2);stroke-width:1;stroke-dasharray:none}",
+      ".map .pr rect{stroke-dasharray:4 3}", // a proposed fact is dashed: the outline, not colour alone, tells it from a confirmed one
+      ".map text{font-size:12px;fill:var(--ink)}",
+      ".map .vt{fill:var(--muted)}",
       "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:80px}.root{right:12px;bottom:12px}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
       // a short viewport (a phone on its side, a small laptop window, the keyboard up): the fixed rows tighten so the footer with the helpline stays inside the panel; the two sheets scroll instead (F1)
-      "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}}"
+      "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}.map,.mapnote{display:none}}"
     ].join("\n");
   }
 
@@ -477,6 +486,41 @@
   }
 
   // A decorative 24x24 icon. d: one of the ICON_ paths; the launcher's chat bubble when omitted.
+  // T-073: the memory picture. One <svg> with You in the middle and one node per fact (the first 8 of the list). Item text reaches the page only through textContent of a <text> or <title>;
+  // no attribute of a picture element comes from item data (positions are computed numbers; the one class, pr, is chosen by comparing the status). SVG classes are set with setAttribute.
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var PICTURE_MAX = 8;
+  var PICTURE_LABEL = "A picture of what I remember about you: you in the middle, each fact around you. The list below has the details.";
+  var PICTURE_NOTE = "Showing some of what I remember. The list below has all of it.";
+  function svgNode(doc, tag, cls, attrs) {
+    var n = doc.createElementNS(SVG_NS, tag);
+    if (cls) n.setAttribute("class", cls);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
+    return n;
+  }
+  function cutLabel(text) { // 14 characters plus an ellipsis, never inside a two-unit character
+    if (text.length <= 14) return text;
+    var c = text.slice(0, 14);
+    if (/[\ud800-\udbff]$/.test(c)) c = c.slice(0, -1);
+    return c + "…";
+  }
+  function memoryPicture(doc, list) { // list: the valid items the list shows; returns {svg, note}
+    var shown = list.slice(0, PICTURE_MAX), rows = Math.ceil(shown.length / 2), h = Math.max(64, 8 + 36 * rows), mid = h / 2;
+    var svg = svgNode(doc, "svg", "map", { viewBox: "0 0 320 " + h, role: "img", focusable: "false", "aria-label": PICTURE_LABEL });
+    shown.forEach(function (f, i) { svg.appendChild(svgNode(doc, "line", "", { x1: 160, y1: mid, x2: i % 2 ? 262 : 58, y2: 8 + 36 * Math.floor(i / 2) + 16 })); });
+    svg.appendChild(svgNode(doc, "circle", "you", { cx: 160, cy: mid, r: 22 }));
+    var you = svgNode(doc, "text", "you-t", { x: 160, y: mid }); you.textContent = "You"; svg.appendChild(you);
+    shown.forEach(function (f, i) {
+      var node = svgNode(doc, "svg", f.status === "proposed" ? "node pr" : "node", { x: i % 2 ? 212 : 8, y: 8 + 36 * Math.floor(i / 2), width: 100, height: 32, "aria-hidden": "true" }); // a nested svg clips what is too wide; 32 high so both text boxes (about 17 units tall) lie inside it
+      var title = svgNode(doc, "title", "", {}); title.textContent = f.key.slice(0, 128) + ": " + f.value.slice(0, 1000); node.appendChild(title);
+      node.appendChild(svgNode(doc, "rect", "", { x: 0.5, y: 0.5, width: 99, height: 31, rx: 6 }));
+      var k = svgNode(doc, "text", "kt", { x: 6, y: 15, lengthAdjust: "spacingAndGlyphs" }); k.textContent = cutLabel(f.key); node.appendChild(k);
+      var v = svgNode(doc, "text", "vt", { x: 6, y: 28, lengthAdjust: "spacingAndGlyphs" }); v.textContent = cutLabel(f.value); node.appendChild(v);
+      svg.appendChild(node);
+    });
+    return { svg: svg, note: list.length > PICTURE_MAX ? el(doc, "p", "mapnote", PICTURE_NOTE) : null };
+  }
+
   function bubbleIcon(doc, d) {
     var ns = "http://www.w3.org/2000/svg";
     var svg = doc.createElementNS(ns, "svg");
@@ -651,6 +695,7 @@
       if (factsBox) factsBox.hidden = !memOpen;
       if (chatsBtn) chatsBtn.setAttribute("aria-expanded", chatsOpen ? "true" : "false");
       if (memBtn) memBtn.setAttribute("aria-expanded", memOpen ? "true" : "false");
+      if (memOpen) fitPicture();
     }
     panel.appendChild(log);
     panel.appendChild(status);
@@ -831,6 +876,14 @@
       }
       return null;
     }
+    function fitPicture() { // a label wider than its node (WWWWWWWWWWWWWW) is squeezed to the node; every label gets its measured length, so the attribute set does not depend on the text
+      if (typeof memory.querySelectorAll !== "function") return;
+      Array.prototype.forEach.call(memory.querySelectorAll(".map .node text"), function (t) {
+        if (typeof t.getComputedTextLength !== "function") return;
+        var len = t.getComputedTextLength();
+        if (len > 0) t.setAttribute("textLength", String(Math.min(Math.round(len * 10) / 10, 86)));
+      });
+    }
     async function refreshProfile() {
       var epoch = ++profileEpoch, thread = selectedThread;
       var r = await resource('/profile');
@@ -852,7 +905,7 @@
       if (!r.ok || !r.body || !r.body.memory || !Array.isArray(r.body.memory.items)) {
         asks.appendChild(el(doc,'p','warn','Memory unavailable. Please refresh before making a decision.')); return false;
       }
-      var choices = [];
+      var choices = [], valid = [], firstRow = null;
       r.body.memory.items.slice(0,100).forEach(function (item) {
         if (!item || typeof item.key !== 'string' || typeof item.value !== 'string') return;
         var row = el(doc,'div','fact');
@@ -888,9 +941,10 @@
           row.appendChild(edit); row.appendChild(correct);
           button(row,'Forget','erase',{factId:item.factId,threadId:selectedThread},item.key); // Forget erases the saved fact itself, so its label names the fact, not a pending change
         }
-        facts.appendChild(row); rows++;
+        facts.appendChild(row); rows++; valid.push(item); if (!firstRow) firstRow = row;
       });
       if (!rows) facts.appendChild(el(doc,'p','','Nothing saved yet.'));
+      else { var pic = memoryPicture(doc, valid); facts.insertBefore(pic.svg, firstRow); if (pic.note) facts.insertBefore(pic.note, firstRow); if (memOpen) fitPicture(); }
       if (choices.length === 1) pendingChoice = choices[0];
       return true;
     }

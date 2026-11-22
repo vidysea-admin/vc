@@ -2261,3 +2261,427 @@ test("T-073 combined (real browser): the footer and the crisis block hold in all
   assert.equal(done.length, runs.length);
   t.diagnostic("MATRIX main=" + main + " hostile-and-chats=" + (runs.length - main) + " total=" + runs.length);
 });
+
+// ======================================================================================================
+// T-073 U4: the memory picture (spec WX-13 to WX-19; contract W10, W11).
+// ======================================================================================================
+
+const PIC_LABEL = "A picture of what I remember about you: you in the middle, each fact around you. The list below has the details.";
+const PIC_NOTE = "Showing some of what I remember. The list below has all of it.";
+const clsOf = (n) => (n.attrs && n.attrs["class"]) || n.className || "";
+const hasCls = (n, c) => (" " + clsOf(n) + " ").indexOf(" " + c + " ") >= 0;
+const pics = (q) => q.shadow.findAll((n) => n.tagName === "SVG" && hasCls(n, "map"));
+const picOf = (q) => pics(q)[0] || null;
+const nodesOf = (pic) => pic.findAll((n) => n.tagName === "SVG" && n !== pic);
+const textsOf = (pic) => pic.findAll((n) => n.tagName === "TEXT" || n.tagName === "TITLE").map((n) => n.textContent);
+const noteOf = (q) => byClass(q.shadow, "mapnote");
+const factRows = (q) => q.shadow.findAll((n) => n.className === "fact");
+const rowLabel = (row) => row.children[0].textContent.replace(/ \((account|awaiting confirmation)\)$/, "");
+const cutLbl = (s) => { if (s.length <= 14) return s; let c = s.slice(0, 14); if (/[\ud800-\udbff]$/.test(c)) c = c.slice(0, -1); return c + "…"; };
+const item = (i, over) => Object.assign({ factId: "f" + i, key: "interest_" + i, value: "value " + i, status: "confirmed", source: "chat", readOnly: false }, over || {});
+const items = (n, over) => Array.from({ length: n }, (_, i) => item(i, over));
+const tick = (ms) => new Promise((r) => setTimeout(r, ms || 10));
+
+// A signed-in mount whose profile answers come from state.items (and may be held back, or fail).
+function memMount(state, extra) {
+  state.holds = state.holds || [];
+  const f = authFetch(async (url, init) => {
+    if (url === AUTH_BASE + "/profile") {
+      if (state.hold) { state.hold = false; return await new Promise((res) => state.holds.push(() => res(state.fail ? resp(500, {}) : resp(200, { memory: Object.assign({ items: state.items }, state.extraMemory || {}) }))));  }
+      if (state.fail) return resp(500, {});
+      return resp(200, { memory: state.raw !== undefined ? state.raw : Object.assign({ items: state.items }, state.extraMemory || {}) });
+    }
+    if (url === AUTH_BASE + "/threads" && init.method === "GET") return resp(200, { threads: [{ threadId: "owned-1", createdAt: "2026-10-27T10:00:00Z", lastActivityAt: "2026-10-27T10:00:00Z" }, { threadId: "owned-2", createdAt: "2026-10-26T10:00:00Z", lastActivityAt: "2026-10-26T10:00:00Z" }] });
+    if (url === AUTH_BASE + "/threads/owned-2") return resp(200, { threadId: "owned-2", turns: [] });
+    if (url === AUTH_BASE + "/threads/owned-1") return resp(200, { threadId: "owned-1", turns: [] });
+    if (/\/decision$/.test(url)) { if (state.onDecision) state.onDecision(url, init); return state.decisionStatus ? resp(state.decisionStatus, {}) : resp(200, {}); }
+    return null;
+  });
+  const q = setup(AUTH_CFG(), Object.assign({ fetch: f }, extra || {}));
+  q.f = f;
+  return q;
+}
+
+test("T-073 picture: three items give You and three fact nodes joined by three lines", async () => {
+  const state = { items: items(3, { value: "India" }) };
+  state.items[1].status = "proposed";
+  const q = memMount(state);
+  await q.h.ready; q.h.open();
+  const all = pics(q);
+  assert.equal(all.length, 1, "one picture");
+  const pic = all[0];
+  const facts = byClass(q.shadow, "facts");
+  assert.equal(facts.children[0].tagName, "STRONG", "the sheet's title comes first");
+  assert.equal(facts.children[1], pic, "the picture follows the title and comes before the first fact row");
+  assert.equal(facts.children[2].className, "fact", "then the list");
+  assert.equal(pic.parentNode, facts, "the picture is inside .facts");
+  const texts = pic.findAll((n) => n.tagName === "TEXT").map((n) => n.textContent);
+  assert.equal(texts.filter((x) => x === "You").length, 1, "one You");
+  assert.equal(nodesOf(pic).length, 3, "three fact nodes");
+  assert.equal(pic.findAll((n) => n.tagName === "LINE").length, 3, "one line from the middle to each node");
+  assert.equal(pic.findAll((n) => n.tagName === "CIRCLE").length, 1, "one middle circle");
+  const titles = nodesOf(pic).map((n) => n.find((c) => c.tagName === "TITLE").textContent);
+  assert.deepEqual(titles, ["interest_0: India", "interest_1: India", "interest_2: India"], "each node's title is key: value, in list order");
+  assert.deepEqual(factRows(q).map(rowLabel), titles, "the same rows as the list");
+  assert.equal(pic.getAttribute("viewBox"), "0 0 320 80", "320 wide, max(64, 8 + 36 x 2 rows) high");
+  assert.equal(noteOf(q), null, "no note for three");
+  q.h.destroy();
+});
+
+test("T-073 picture: only items are drawn; the nodes and edges of the response are ignored", async () => {
+  const state = { items: [null, { factId: "f1", key: "", value: "x" }, { factId: "f2", key: "no_value" }, { factId: "f3", key: "numeric", value: 5 }, { factId: "f4", key: "real", value: "fact", status: "confirmed" }],
+    extraMemory: { nodes: [{ id: "n1", label: "OTHERNODE" }], edges: [{ from: "n1", to: "n2", label: "OTHEREDGE" }] } };
+  const q = memMount(state);
+  await q.h.ready; q.h.open();
+  const pic = picOf(q);
+  assert.ok(pic);
+  assert.equal(nodesOf(pic).length, factRows(q).length, "one node per list row");
+  assert.equal(nodesOf(pic).length, 2, "the empty key is a list row (key is a string), the others are skipped as the list skips them");
+  assert.doesNotMatch(pic.textContent, /OTHERNODE|OTHEREDGE|n1|n2/);
+  assert.doesNotMatch(q.shadow.textContent, /OTHERNODE|OTHEREDGE/);
+  const code = stripComments(WIDGET_SRC());
+  assert.doesNotMatch(code, /\.(nodes|edges)\b|["'](nodes|edges)["']|\[\s*["'](nodes|edges)/, "the source never reads nodes or edges");
+  q.h.destroy();
+});
+
+test("T-073 picture: nothing is drawn with no items, for an anonymous visitor, or when memory cannot be read", async () => {
+  const cases = [
+    ["items:[]", { items: [] }],
+    ["only invalid rows", { items: [null, { key: "a" }, { key: "b", value: 1 }, 7, "x"] }],
+  ];
+  for (const [name, state] of cases) {
+    const q = memMount(state); await q.h.ready; q.h.open();
+    assert.equal(pics(q).length, 0, name + ": no picture");
+    assert.equal(noteOf(q), null, name + ": no note");
+    assert.match(q.shadow.textContent, /Nothing saved yet\./, name);
+    q.h.destroy();
+  }
+  { const q = memMount({ raw: {} }); await q.h.ready; q.h.open();
+    assert.equal(pics(q).length, 0, "memory:{}: no picture"); assert.match(q.shadow.textContent, /Memory unavailable\. Please refresh before making a decision\./); q.h.destroy(); }
+  { const q = memMount({ fail: true, items: items(3) }); await q.h.ready; q.h.open();
+    assert.equal(pics(q).length, 0, "a failed read: no picture"); assert.match(q.shadow.textContent, /Memory unavailable/); q.h.destroy(); }
+  { // an anonymous visitor: no memory box, no picture, even when the reply carries profileFactsUsed
+    const f = async () => resp(200, { state: "ok", message: "Hi", claims: [], sources: [], profileFactsUsed: [{ key: "k", value: "v" }] });
+    const q = setup({}, { fetch: f }); q.h.open(); await sendText(q, "hello"); await tick();
+    assert.equal(pics(q).length, 0, "anonymous: no picture"); assert.equal(q.shadow.findAll((n) => n.tagName === "SVG" && hasCls(n, "map")).length, 0);
+    assert.equal(byLabel(q.shadow, "What I remember"), null, "anonymous: no What I remember button"); q.h.destroy(); }
+  { // the sheet says "Not loaded yet." while a chat switch is in flight: no picture then, a picture when the new list arrives
+    const state = { items: items(2, { value: "A" }) };
+    const q = memMount(state); await q.h.ready; q.h.open();
+    assert.equal(nodesOf(picOf(q)).length, 2);
+    state.hold = true; state.items = items(3, { value: "B" });
+    const p = q.h.selectThread("owned-2"); await tick(20);
+    assert.match(q.shadow.textContent, /Not loaded yet\./);
+    assert.equal(pics(q).length, 0, "no picture while the sheet says Not loaded yet.");
+    state.holds.shift()(); await p;
+    assert.equal(pics(q).length, 1); assert.equal(nodesOf(picOf(q)).length, 3, "the new chat's set is drawn");
+    q.h.destroy(); }
+});
+
+test("T-073 picture: at most 8 nodes, in list order, and no number anywhere", async () => {
+  const note = PIC_NOTE;
+  for (const [name, list] of [["1", items(1)], ["8", items(8)], ["9", items(9)], ["100", items(100)], ["20 with one key", items(20, { key: "same_key" })].map((x, i) => i === 1 ? x : x)]) {
+    const arr = Array.isArray(name) ? null : list;
+    const state = { items: arr };
+    const q = memMount(state); await q.h.ready; q.h.open();
+    const pic = picOf(q);
+    const n = Math.min(8, arr.length);
+    assert.equal(nodesOf(pic).length, n, name + " items: " + n + " nodes");
+    assert.deepEqual(nodesOf(pic).map((x) => x.find((c) => c.tagName === "TITLE").textContent), arr.slice(0, n).map((it) => it.key + ": " + it.value), name + ": the first 8, in list order");
+    assert.equal(factRows(q).length, arr.length, name + ": the list holds every item");
+    const allowed = new Set(["You"]);
+    arr.slice(0, n).forEach((it) => { allowed.add(cutLbl(it.key)); allowed.add(cutLbl(it.value)); allowed.add(it.key + ": " + it.value); });
+    const strings = textsOf(pic);
+    assert.ok(strings.length > 0 && strings.every((s) => allowed.has(s)), name + ": every string is You or a drawn fact's: " + JSON.stringify(strings.filter((s) => !allowed.has(s))));
+    const nt = noteOf(q);
+    if (arr.length > 8) { assert.ok(nt, name + ": a note"); assert.equal(nt.textContent, note); assert.match(nt.textContent, /^[^0-9]*$/); assert.equal(nt.tagName, "P"); assert.equal(nt.parentNode, pic.parentNode); assert.equal(pic.parentNode.children.indexOf(nt), pic.parentNode.children.indexOf(pic) + 1, "the note follows the picture"); }
+    else assert.equal(nt, null, name + ": no note");
+    q.h.destroy();
+  }
+  // a fact's own digits are allowed as part of its cut text only
+  const q = memMount({ items: [item(0, { key: "class", value: "12th" })] }); await q.h.ready; q.h.open();
+  assert.deepEqual(textsOf(picOf(q)).sort(), ["12th", "You", "class", "class: 12th"].sort());
+  q.h.destroy();
+});
+
+const HOSTILE_VALUES = ['<img src=x onerror="window.__x=1">', "<script>window.__x=2</script>", "</text><circle r=999 />", '"><svg onload=1>', "javascript:alert(1)", "https://evil.test/", "\u0000", "&amp;"];
+const shapeOf = (pic) => { const els = [pic].concat(pic.findAll(() => true).filter((n) => n !== pic)); return { count: els.length, tags: els.map((n) => n.tagName).join(","), attrs: els.map((n) => Object.keys(n.attrs).sort().join("|")).join(",") }; };
+
+test("T-073 picture: fact text is text only; hostile values add no element, attribute or link", async () => {
+  async function shape(key, value) {
+    const q = memMount({ items: [item(0, { key, value }), item(1, { key: "plain", value: "plain" })] }); await q.h.ready; q.h.open();
+    const pic = picOf(q); const s = shapeOf(pic);
+    const els = pic.findAll(() => true);
+    const tags = new Set(els.map((n) => n.tagName));
+    for (const t of tags) assert.ok(["SVG", "RECT", "LINE", "CIRCLE", "TEXT", "TITLE"].indexOf(t) >= 0, "only the fixed element set, not " + t);
+    for (const n of els) {
+      for (const a of Object.keys(n.attrs)) {
+        assert.doesNotMatch(a, /^(href|xlink:href|style|on.*|tabindex)$/i, "no " + a + " attribute on " + n.tagName);
+        const v = String(n.attrs[a]);
+        if (typeof value === "string" && value.length > 2) assert.equal(v.indexOf(value), -1, "no attribute holds the item's text");
+        if (key.length > 2) assert.equal(v.indexOf(key), -1);
+      }
+      assert.equal(n.className, "", "the class is set with setAttribute, never className, on " + n.tagName);
+    }
+    assert.equal(pic.findAll((n) => n.tagName === "A").length, 0);
+    assert.equal(q.shadow.findAll((n) => n.tagName === "IMG" || n.tagName === "SCRIPT").length, 0, "no element came out of the text");
+    const nt = pic.findAll((n) => n.tagName === "TITLE")[0];
+    assert.equal(nt.textContent, key.slice(0, 128) + ": " + value.slice(0, 1000), "the text reached the page through textContent, whole, in the title");
+    q.h.destroy();
+    return s;
+  }
+  const plain = await shape("plain_key", "plain value");
+  for (const v of HOSTILE_VALUES) {
+    assert.deepEqual(await shape("plain_key", v), plain, "hostile value " + JSON.stringify(v) + ": the same element count and attribute names as a plain value");
+    assert.deepEqual(await shape(v, "plain value"), plain, "hostile key " + JSON.stringify(v));
+  }
+  const code = stripComments(WIDGET_SRC());
+  assert.doesNotMatch(code, /innerHTML|insertAdjacentHTML|outerHTML|document\.write|xlink/);
+  const fn = /function memoryPicture[\s\S]*?\r?\n  }\r?\n/.exec(code);
+  assert.ok(fn, "memoryPicture is in the file");
+  assert.doesNotMatch(fn[0], /\.className\s*=|\.innerHTML|\.style\b|setAttribute\(\s*["'](href|style|on)/, "memoryPicture sets class with setAttribute and never touches style, href or event attributes");
+});
+
+test("T-073 picture: long and wide labels are cut with an ellipsis, whole characters only, and the full text is in the title", async () => {
+  const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  const cases = [
+    ["k".repeat(200), "12th"], ["short", "\u{1F600}".repeat(40)], ["a", "a" + "\u{1F600}".repeat(20)], ["भाषा", "मुझे इंजीनियरिंग पसंद है और विज्ञान"],
+    ["exactly14chars", "fifteen_chars_x"], ["WWWWWWWWWWWWWW", "WWWWWWWWWWWWWW"],
+  ];
+  for (const [key, value] of cases) {
+    const q = memMount({ items: [item(0, { key, value })] }); await q.h.ready; q.h.open();
+    const pic = picOf(q), node = nodesOf(pic)[0];
+    const lines = node.findAll((n) => n.tagName === "TEXT").map((n) => n.textContent);
+    assert.equal(lines.length, 2, "two text lines");
+    assert.equal(lines[0], cutLbl(key), "the key is cut at 14 characters plus an ellipsis");
+    assert.equal(lines[1], cutLbl(value), "the value too");
+    for (const l of lines) { assert.equal(lone.test(l), false, "never inside a two-unit character: " + JSON.stringify(l)); assert.ok(l.length <= 15); }
+    assert.equal(node.find((n) => n.tagName === "TITLE").textContent, key.slice(0, 128) + ": " + value.slice(0, 1000), "the full text is in the title");
+    q.h.destroy();
+  }
+  assert.equal(cutLbl("exactly14chars"), "exactly14chars"); assert.equal(cutLbl("fifteen_chars_x"), "fifteen_chars_…");
+});
+
+test("T-073 picture: a screen reader gets one image with a label that points to the list", async () => {
+  const q = memMount({ items: [item(0, { key: "key", value: 'try to set the label: "><x aria-label=y>' }), item(1)] }); await q.h.ready; q.h.open();
+  const pic = picOf(q);
+  assert.equal(pic.getAttribute("role"), "img");
+  assert.equal(pic.getAttribute("aria-label"), PIC_LABEL);
+  assert.equal(pic.getAttribute("focusable"), "false");
+  assert.equal(pic.hasAttribute("tabindex"), false);
+  assert.equal(pic.findAll((n) => n.hasAttribute && n.hasAttribute("tabindex")).length, 0, "no tabindex anywhere in the picture");
+  assert.doesNotMatch(PIC_LABEL, /[0-9]/, "no number in the label");
+  assert.equal(q.shadow.findAll((n) => n.attrs && n.attrs.role === "img").length, 1, "one image in the sheet");
+  assert.equal(pic.findAll((n) => n.tagName === "BUTTON" || n.tagName === "INPUT" || n.tagName === "TEXTAREA").length, 0, "nothing in the picture can be tabbed to");
+  assert.equal(pic.getAttribute("aria-label").indexOf("try to set"), -1, "no fact text in the label");
+  q.h.destroy();
+});
+
+test("T-073 picture: a proposed fact is drawn dashed, a confirmed one solid", async () => {
+  const state = { items: [item(0), item(1, { status: "proposed" }), item(2, { status: "confirmed" }), item(3, { status: "proposed", readOnly: false })] };
+  const q = memMount(state); await q.h.ready; q.h.open();
+  const marks = nodesOf(picOf(q)).map((n) => hasCls(n, "pr"));
+  assert.deepEqual(marks, [false, true, false, true], "the pr class marks exactly the proposed facts");
+  assert.ok(nodesOf(picOf(q)).every((n) => hasCls(n, "node")));
+  const css = styleText(q);
+  const dash = cssRules(css).find((r) => /(^|,)\.map \.pr rect(,|$)/.test(r.sel) || /\.pr rect/.test(r.sel));
+  assert.ok(dash && /stroke-dasharray:[^;n][^;]*/.test(dash.body) && !/stroke-dasharray:none/.test(dash.body), "a dashed outline rule exists for .pr");
+  const solid = cssRules(css).filter((r) => /\.map rect/.test(r.sel) && !/\.pr/.test(r.sel));
+  assert.ok(solid.length > 0 && solid.every((r) => !/stroke-dasharray:(?!none)/.test(r.body)), "a plain node has no dash");
+  q.h.destroy();
+});
+
+test("T-073 picture: after Confirm, Reject, Correct, Forget, a poll, a failed decision (409) and a chat switch the picture follows the list", async () => {
+  const same = (q, label) => {
+    const rows = factRows(q).map(rowLabel).slice(0, 8);
+    const all = pics(q);
+    if (!rows.length) { assert.equal(all.length, 0, label + ": no picture without rows"); return; }
+    assert.equal(all.length, 1, label + ": exactly one picture");
+    assert.deepEqual(nodesOf(all[0]).map((n) => n.find((c) => c.tagName === "TITLE").textContent), rows, label + ": the picture shows the list's items, in order");
+  };
+  // Forget (3 -> 2), Confirm (proposed -> confirmed: the dash goes), Correct, 409
+  const state = { items: [item(0), item(1, { status: "proposed" }), item(2)] };
+  const q = memMount(state); await q.h.ready; q.h.open();
+  same(q, "start"); assert.equal(nodesOf(picOf(q)).length, 3);
+  state.onDecision = (url, init) => { const b = JSON.parse(init.body); if (b.action === "erase") state.items = state.items.filter((x) => url.indexOf("/" + x.factId + "/") < 0); if (b.action === "confirm") state.items = state.items.map((x) => url.indexOf("/" + x.factId + "/") >= 0 ? { ...x, status: "confirmed" } : x); if (b.action === "correct") state.items = state.items.map((x) => url.indexOf("/" + x.factId + "/") >= 0 ? { ...x, value: b.value } : x); };
+  byLabel(q.shadow, "Forget interest_2").fire("click"); await tick(30);
+  same(q, "after Forget"); assert.equal(nodesOf(picOf(q)).length, 2);
+  assert.deepEqual(nodesOf(picOf(q)).map((n) => hasCls(n, "pr")), [false, true]);
+  byLabel(q.shadow, "Confirm interest_1").fire("click"); await tick(30);
+  same(q, "after Confirm"); assert.deepEqual(nodesOf(picOf(q)).map((n) => hasCls(n, "pr")), [false, false], "the dash went with the status");
+  const edit = q.shadow.find((n) => n.tagName === "INPUT" && n.attrs["aria-label"] === "Correct value for interest_0");
+  edit.value = "corrected"; byLabel(q.shadow, "Correct interest_0").fire("click"); await tick(30);
+  same(q, "after Correct"); assert.equal(nodesOf(picOf(q)).find((n) => true).find((c) => c.tagName === "TITLE").textContent, "interest_0: corrected");
+  state.decisionStatus = 409; state.onDecision = () => { state.items = state.items.concat([item(7, { key: "arrived", value: "meanwhile" })]); };
+  byLabel(q.shadow, "Forget interest_0").fire("click"); await tick(30);
+  same(q, "after a 409"); assert.match(q.shadow.textContent, /Memory changed/); assert.equal(nodesOf(picOf(q)).length, 3, "the list was rebuilt, so the picture is too, with no stale node");
+  q.h.destroy();
+  // Reject: the default profile carries a pending change; rejecting it leaves one confirmed fact
+  { let stale = false; const f = authFetch((url, init) => { if (/\/decision$/.test(url)) { stale = true; return resp(200, {}); } if (url.endsWith("/profile") && stale) return resp(200, { memory: { items: [{ factId: "fact-1", key: "preferred_country", value: "India", status: "confirmed", readOnly: false }] } }); });
+    const r = setup(AUTH_CFG(), { fetch: f }); await r.h.ready; r.h.open();
+    same(r, "pending change"); assert.equal(nodesOf(picOf(r)).length, 1);
+    byLabel(r.shadow, "Reject change to preferred_country").fire("click"); await tick(30);
+    same(r, "after Reject"); assert.equal(nodesOf(picOf(r)).length, 1); r.h.destroy(); }
+  // a poll that brings a new proposal
+  { const st = { items: items(2) }; const p = memMount(st, { profilePollMs: [20] }); await p.h.ready; p.h.open();
+    assert.equal(nodesOf(picOf(p)).length, 2);
+    st.items = st.items.concat([item(5, { status: "proposed", key: "new_one" })]);
+    await sendText(p, "hello"); await tick(80);
+    same(p, "after a poll"); assert.equal(nodesOf(picOf(p)).length, 3); assert.equal(hasCls(nodesOf(picOf(p))[2], "pr"), true); p.h.destroy(); }
+  // a chat switch, and a refresh that arrives after the student has left the thread
+  { const st = { items: items(2, { value: "A" }) }; const c = memMount(st); await c.h.ready; c.h.open();
+    st.items = items(4, { value: "B" }); await c.h.selectThread("owned-2"); same(c, "after a chat switch"); assert.equal(nodesOf(picOf(c)).length, 4);
+    st.hold = true; st.items = items(1, { key: "stale_thread", value: "X" });
+    const old = c.h.refreshProfile(); await tick(10);
+    st.items = items(2, { key: "fresh", value: "Y" }); await c.h.selectThread("owned-1");
+    same(c, "on the new thread"); assert.equal(nodesOf(picOf(c)).length, 2);
+    st.holds.shift()(); await old; await tick(10);
+    same(c, "after the stale refresh arrived"); assert.doesNotMatch(c.shadow.textContent, /stale_thread/, "the left thread's refresh is discarded and its picture is not drawn"); assert.equal(pics(c).length, 1);
+    c.h.destroy(); }
+});
+
+test("T-073 picture: the stylesheet scales the picture, hides it on a short viewport and keeps the sheet's scroll rules", () => {
+  const css = styleText(setup({}));
+  const rules = cssRules(css);
+  const map = rules.find((r) => r.sel === ".map" && !r.media);
+  assert.ok(map, ".map rule");
+  for (const d of ["display:block", "width:100%", "max-width:360px", "height:auto", "margin:4px auto 8px"]) assert.ok(map.body.split(";").indexOf(d) >= 0, ".map has " + d);
+  assert.ok(rules.some((r) => r.sel === ".mapnote" && !r.media), ".mapnote rule");
+  const short = rules.filter((r) => /max-height:420px/.test(r.media || "") && /\.map/.test(r.sel));
+  assert.ok(short.some((r) => selectorsOf(r).indexOf(".map") >= 0 && selectorsOf(r).indexOf(".mapnote") >= 0 && /display:none/.test(r.body)), ".map and .mapnote are display:none at 420 px high or less");
+  assert.ok(rules.some((r) => r.sel === ".memory" && /max-height:58%/.test(r.body) && /overflow-y:auto/.test(r.body)), ".memory keeps its 58% and its scroll");
+  assert.equal(rules.filter((r) => /prefers-color-scheme/.test(r.media || "") && /\.map/.test(r.sel)).length, 0, "no picture colour sits in the media block: it uses the variables");
+  assert.deepEqual(colourViolations(css), [], "the picture's colours are variables too");
+  const text = rules.find((r) => /(^|,)\.map text(,|$)/.test(r.sel));
+  assert.ok(text && /font-size:12px/.test(text.body), "the node text is 12 units");
+});
+
+// ---- real browser: the picture ---------------------------------------------------------------------------------
+
+const rbPicture = function () {
+  const sh = window.__h.host.shadowRoot;
+  const map = sh.querySelector(".map"), facts = sh.querySelector(".facts"), memory = sh.querySelector(".memory"), note = sh.querySelector(".mapnote");
+  const out = { present: !!map, display: map ? getComputedStyle(map).display : null, noteDisplay: note ? getComputedStyle(note).display : null, hasNote: !!note, x: typeof window.__x,
+    factsScroll: facts ? [facts.scrollWidth, facts.clientWidth] : null, memScroll: memory ? [memory.scrollWidth, memory.clientWidth] : null, sheetHeight: facts ? facts.getBoundingClientRect().height : null };
+  if (!map) return out;
+  const mr = map.getBoundingClientRect();
+  out.w = mr.width; out.h = mr.height; out.scale = mr.width / 320;
+  const nodes = Array.from(map.querySelectorAll("svg"));
+  out.nodes = nodes.length; out.lines = map.querySelectorAll("line").length;
+  out.outside = []; out.fonts = []; out.proposed = 0; out.dashed = 0; out.solid = 0;
+  for (const n of nodes) {
+    const rr = n.querySelector("rect").getBoundingClientRect(), cs = getComputedStyle(n.querySelector("rect"));
+    if (n.getAttribute("class").split(" ").indexOf("pr") >= 0) { out.proposed++; if (cs.strokeDasharray !== "none") out.dashed++; } else if (cs.strokeDasharray === "none") out.solid++;
+    for (const t of n.querySelectorAll("text")) {
+      const tr = t.getBoundingClientRect();
+      const px = parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a;
+      out.fonts.push(+px.toFixed(2));
+      if (tr.left < rr.left - 0.75 || tr.right > rr.right + 0.75 || tr.top < rr.top - 0.75 || tr.bottom > rr.bottom + 0.75) out.outside.push({ text: t.textContent, text_box: [tr.left, tr.top, tr.right, tr.bottom].map((v) => +v.toFixed(1)), node: [rr.left, rr.top, rr.right, rr.bottom].map((v) => +v.toFixed(1)) });
+    }
+  }
+  const you = Array.from(map.querySelectorAll("text")).find((t) => t.textContent === "You");
+  if (you) { const yr = you.getBoundingClientRect(), cr = map.querySelector("circle").getBoundingClientRect(); out.youInside = yr.left >= cr.left - 0.5 && yr.right <= cr.right + 0.5 && yr.top >= cr.top - 0.5 && yr.bottom <= cr.bottom + 0.5; }
+  return out;
+};
+
+test("T-073 picture (real browser): fits, text legible and inside its nodes, sheet never overflows sideways, footer and composer stay inside", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const heights = {}; let runs = 0; const asked = [];
+  try {
+    for (const theme of ["light", "dark"]) for (const [w, h] of [[360, 640], [768, 1024], [1280, 800]]) for (const facts of [1, 3, 8, 12, "hostile"]) {
+      const { ctx, page, errors } = await rbPage(browser, { w, h });
+      const label = [theme, w + "x" + h, "facts=" + facts].join(" ");
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts, theme, sheet: "mem", send: facts === "hostile" ? [] : [] });
+        const g = await page.evaluate(rbGeom), p = await page.evaluate(rbPicture);
+        const want = facts === "hostile" ? 8 : Math.min(8, facts);
+        assert.equal(p.present, true, label + ": a picture is drawn"); assert.notEqual(p.display, "none", label + ": and shown");
+        assert.equal(p.nodes, want, label + ": nodes = min(8, facts)"); assert.equal(p.lines, want);
+        assert.equal(p.hasNote, (facts === 12 || facts === "hostile") && true, label + ": the note appears only above 8 valid facts");
+        assert.equal(p.x, "undefined", label + ": window.__x is undefined: nothing in the text ran");
+        assert.deepEqual(p.outside, [], label + ": every node's text box lies inside its node rectangle");
+        assert.equal(p.youInside, true, label + ": You lies inside its circle");
+        assert.ok(p.fonts.every((f) => f >= 9), label + ": text at least 9 px even at this width: " + Math.min(...p.fonts));
+        assert.ok(p.factsScroll[0] <= p.factsScroll[1] && p.memScroll[0] <= p.memScroll[1], label + ": no sideways overflow " + JSON.stringify([p.factsScroll, p.memScroll]));
+        assert.equal(g.inside, true, label + ": the helpline lines are inside the panel"); assert.equal(g.uncovered, true, label + ": and uncovered"); assert.equal(g.formInside, true, label + ": the composer is inside");
+        assert.equal(g.footText, true);
+        assert.deepEqual(errors, [], label + ": no page error");
+        if (w === 360 && h === 640 && facts === 12 && theme === "light") heights.twelve = g.logH;
+        if (w === 360 && h === 640 && facts === 1 && theme === "light") heights.one = g.logH;
+        if (w === 360 && h === 640 && facts === 0) heights.zero = g.logH;
+        runs++;
+      } finally { await ctx.close(); }
+    }
+    // the same panel with the sheet closed, for the record
+    { const { ctx, page } = await rbPage(browser, { w: 360, h: 640 }); try { await page.evaluate(rbFixture, { auth: true, facts: 1, theme: "light" }); heights.closed = (await page.evaluate(rbGeom)).logH; /* one confirmed fact: the sheet stays closed (with 12 facts, 3 are proposed and the sheet opens by itself, as in v1.2.0) */ } finally { await ctx.close(); } }
+    // two sheets toggled quickly: still one picture, the footer inside
+    { const { ctx, page } = await rbPage(browser, { w: 360, h: 640 });
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 12, sheet: "mem" });
+        for (let i = 0; i < 6; i++) await page.evaluate(() => { const sh = window.__h.host.shadowRoot; sh.querySelector('[aria-label="Past chats"]').click(); sh.querySelector('[aria-label="What I remember"]').click(); });
+        const g = await page.evaluate(rbGeom), n = await page.evaluate(() => window.__h.host.shadowRoot.querySelectorAll(".map").length);
+        assert.equal(n, 1, "one picture after toggling both sheets quickly"); assert.equal(g.inside, true); assert.equal(g.uncovered, true);
+      } finally { await ctx.close(); } }
+  } finally { await browser.close(); }
+  assert.equal(runs, 30);
+  t.diagnostic("PICTURE runs=" + runs + " conversation-height-at-360x640 " + JSON.stringify(heights));
+});
+
+test("T-073 picture (real browser): the text is at least 10 px with the panel at its 300 px floor; the picture is hidden at 420 px high and shown at 421", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const seen = {};
+  try {
+    // 1. a tall viewport, the panel dragged down to its width floor with the real grip
+    for (const theme of ["light", "dark"]) {
+      const { ctx, page } = await rbPage(browser, { w: 360, h: 640 });
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 8, theme, sheet: "mem" });
+        const grip = await page.evaluate(() => { const r = window.__h.host.shadowRoot.querySelector(".grip").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+        await page.mouse.move(grip[0], grip[1]); await page.mouse.down(); await page.mouse.move(grip[0] - 300, grip[1], { steps: 8 }); await page.mouse.up();
+        const wpx = await page.evaluate(() => window.__h.host.shadowRoot.querySelector(".panel").getBoundingClientRect().width);
+        assert.ok(Math.abs(wpx - 300) <= 1, theme + ": the panel is at its 300 px floor (" + wpx + ")");
+        const p = await page.evaluate(rbPicture);
+        assert.notEqual(p.display, "none");
+        assert.ok(p.fonts.length >= 16 && p.fonts.every((f) => f >= 10), theme + ": every rendered text is at least 10 px at the 300 px floor: " + Math.min(...p.fonts));
+        assert.deepEqual(p.outside, [], theme + ": text inside its nodes at the floor");
+        assert.ok(p.factsScroll[0] <= p.factsScroll[1], theme + ": no sideways overflow at the floor");
+        seen["floor-" + theme] = { panelWidth: wpx, minFont: Math.min(...p.fonts), pictureWidth: +p.w.toFixed(1) };
+      } finally { await ctx.close(); }
+    }
+    // 2. the hide rule at the boundary and at the hostile sizes
+    for (const [w, h, shown] of [[360, 420, false], [360, 421, true], [360, 340, false], [300, 400, false], [400, 340, false], [360, 640, true]]) {
+      const { ctx, page } = await rbPage(browser, { w, h });
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 12, sheet: "mem" });
+        const p = await page.evaluate(rbPicture), g = await page.evaluate(rbGeom);
+        const label = w + "x" + h;
+        assert.equal(p.present, true, label + ": the picture is in the sheet either way");
+        assert.equal(p.display !== "none", shown, label + ": picture " + (shown ? "displayed" : "display:none") + " (" + p.display + ")");
+        assert.equal(p.noteDisplay !== "none", shown, label + ": the note follows the picture (" + p.noteDisplay + ")");
+        assert.equal(await page.evaluate(() => window.__h.host.shadowRoot.querySelectorAll(".fact").length), 12, label + ": the list still holds the 12 facts");
+        assert.equal(g.inside, true, label + ": footer inside"); assert.equal(g.uncovered, true, label + ": footer uncovered"); assert.equal(g.formInside, true, label + ": composer inside");
+        seen[label] = { display: p.display, noteDisplay: p.noteDisplay, conversationHeight: g.logH };
+      } finally { await ctx.close(); }
+    }
+    // 3. the accessibility tree: one image with the label, the list rows; Tab never lands in the picture; dashed and solid outlines
+    { const { ctx, page } = await rbPage(browser, { w: 1280, h: 800 });
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 5, sheet: "mem" });
+        const snap = await page.locator("#vc-facts").ariaSnapshot();
+        assert.equal((snap.match(/^\s*- '?img\b/gm) || []).length, 1, "the accessibility tree of the sheet holds one image:\n" + snap);
+        assert.ok(snap.indexOf(PIC_LABEL) >= 0, "named with the fixed label");
+        assert.ok(snap.indexOf("interest_0") >= 0, "and the list rows are there");
+        const landed = [];
+        await page.evaluate(() => window.__h.host.shadowRoot.querySelector('[aria-label="What I remember"]').focus());
+        for (let i = 0; i < 40; i++) { await page.keyboard.press("Tab"); landed.push(await page.evaluate(() => { const a = window.__h.host.shadowRoot.activeElement; return a ? (a.closest && a.closest(".map") ? "IN-PICTURE" : a.tagName) : "none"; })); }
+        assert.equal(landed.indexOf("IN-PICTURE"), -1, "Tab never lands in the picture");
+        const p = await page.evaluate(rbPicture);
+        assert.ok(p.proposed >= 1 && p.dashed === p.proposed, "every proposed node has a computed dash: " + p.dashed + "/" + p.proposed);
+        assert.ok(p.solid >= 1, "a confirmed node's computed dash is none");
+        seen.tree = { images: 1, tabStops: landed.length };
+      } finally { await ctx.close(); } }
+  } finally { await browser.close(); }
+  t.diagnostic("PICTURE-RULES " + JSON.stringify(seen));
+});
