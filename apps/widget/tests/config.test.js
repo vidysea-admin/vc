@@ -101,3 +101,57 @@ test('S12 manual SDK loading exports library without an automatic anonymous moun
   const config=window.VCWidget.parseConfig({vcProxy:'/api/v1/student/ai-counsellor/vc',vcVoice:'on'});
   assert.equal(config.mode,'proxy');assert.equal(config.voice,true);
 });
+
+// ---- T-073 (widget-extras): the two options. Spec WX-1, WX-2; contract [W5]. -----------------------------------
+
+const BAD_OPTION_VALUES = ["darker", "dark; x", "dark}body{background:red}", "url(x)", "page; position:absolute", "fullscreen", "popup", "a".repeat(5000), 5, 0, true, null, {}, [], ["dark"]];
+
+test("T-073 config: data-vc-theme is light, dark or auto; anything else is light with a warning", () => {
+  const th = (v) => W.parseConfig({ vcTheme: v }, SRC);
+  for (const [v, want] of [["light", "light"], ["dark", "dark"], ["auto", "auto"], ["Dark ", "dark"], ["AUTO", "auto"], [" Light", "light"]]) {
+    const c = th(v);
+    assert.equal(c.theme, want, JSON.stringify(v));
+    assert.equal(c.ok, true);
+    assert.deepEqual(c.warnings, [], "a good value makes no warning: " + JSON.stringify(v));
+  }
+  for (const v of ["", "   ", undefined]) {
+    const c = th(v);
+    assert.equal(c.theme, "light", "no value is light: " + JSON.stringify(v));
+    assert.deepEqual(c.warnings, [], "no value and the empty string make no warning");
+  }
+  assert.equal(W.parseConfig({}, SRC).theme, "light");
+  assert.deepEqual(W.parseConfig({}, SRC).warnings, []);
+  for (const v of BAD_OPTION_VALUES) {
+    const c = th(v);
+    assert.equal(c.theme, "light", "a bad value is light: " + JSON.stringify(v));
+    assert.equal(c.ok, true, "ok stays true: " + JSON.stringify(v));
+    assert.equal(c.warnings.length, 1, "exactly one warning: " + JSON.stringify(v));
+    assert.match(c.warnings[0], /data-vc-theme/);
+    assert.doesNotMatch(c.warnings[0], /data-vc-layout/);
+    assert.doesNotMatch(c.warnings[0], /background:red|position:absolute/, "the raw value is not echoed");
+  }
+  const both = W.parseConfig({ vcTheme: "nope", vcLayout: "nope" }, SRC);
+  assert.equal(both.warnings.length, 2, "one warning per bad attribute");
+  assert.ok(/data-vc-theme/.test(both.warnings.join("|")) && /data-vc-layout/.test(both.warnings.join("|")));
+  assert.equal(W.parseConfig({ vcTheme: "nope", vcKey: "k" }, SRC).mode, "key", "a bad theme changes nothing else");
+});
+
+test("T-073 config: data-vc-layout is float or page; anything else is float with a warning", () => {
+  const ly = (v) => W.parseConfig({ vcLayout: v }, SRC);
+  for (const [v, want] of [["float", "float"], ["page", "page"], ["Page", "page"], [" PAGE ", "page"]]) {
+    const c = ly(v);
+    assert.equal(c.layout, want, JSON.stringify(v));
+    assert.equal(c.ok, true);
+    assert.deepEqual(c.warnings, []);
+  }
+  for (const v of ["", undefined]) { assert.equal(ly(v).layout, "float"); assert.deepEqual(ly(v).warnings, []); }
+  assert.equal(W.parseConfig({}, SRC).layout, "float");
+  for (const v of BAD_OPTION_VALUES.concat(["Fullscreen", "pages", "page "+"x"])) {
+    const c = ly(v);
+    assert.equal(c.layout, "float", "a bad value is float: " + JSON.stringify(v));
+    assert.equal(c.ok, true);
+    assert.equal(c.warnings.length, 1, "exactly one warning: " + JSON.stringify(v));
+    assert.match(c.warnings[0], /data-vc-layout/);
+    assert.doesNotMatch(c.warnings[0], /data-vc-theme/);
+  }
+});

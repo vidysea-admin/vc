@@ -37,6 +37,24 @@
   var VOICE_RENDERED = true; // data-vc-voice="on" with a key or explicit voice proxy loads the mic add-on from this script's folder.
   var VOICE_MAJOR = "1"; // the add-on's file name carries its major version: vc-widget-voice.v1.js
 
+  // T-073 colour tables (CSS variable name -> value). light is the v1.2.0 look, exactly. dark is the maker's choice [ASSUMPTION: maker]: text pairs are 4.5:1 or better and control borders 3:1 or better
+  // by the WCAG formula (the T-073 theme dark test computes it). The partner colour (--c, --ct) and the brand accents are not here: they are the same in every theme.
+  var THEME = {
+    light: {
+      "--bg": "#f5f5f5", "--card": "#fff", "--edge": "#cfd6e2", "--line": "#dfe3ea", "--line-2": "#b9c2d0", "--rule": "#e6eaf0", "--rule-2": "#eef1f5",
+      "--ink": "#1b1f23", "--ink-2": "#2a3342", "--muted": "#55607a", "--muted-2": "#444", "--navy": "#0a1e44", "--link": "#0b4aa8",
+      "--chip-bg": "#eef6ff", "--chip-line": "#cfe5fb", "--used-bg": "#f3f0ff", "--used-line": "#dcd4fb", "--note-bg": "#fff8e6",
+      "--warn-bg": "#fff4d6", "--warn-ink": "#6b4500", "--crisis-bg": "#fde7e7", "--red": "#b3261e", "--red-ink": "#8c1d18", "--mic-bg": "#f2f6fb", "--grip": "#5d6773"
+    },
+    dark: {
+      "--bg": "#141a26", "--card": "#1c2433", "--edge": "#3a475e", "--line": "#2e394d", "--line-2": "#6a7893", "--rule": "#2e394d", "--rule-2": "#263044",
+      "--ink": "#e8ecf3", "--ink-2": "#cfd6e2", "--muted": "#a9b4c8", "--muted-2": "#a9b4c8", "--navy": "#dbe7ff", "--link": "#8cc8ff",
+      "--chip-bg": "#1a3350", "--chip-line": "#33608f", "--used-bg": "#2a2552", "--used-line": "#5a50a0", "--note-bg": "#33290f",
+      "--warn-bg": "#3d2f0c", "--warn-ink": "#ffd98a", "--crisis-bg": "#411a1c", "--red": "#ff6b61", "--red-ink": "#ffb4ae", "--mic-bg": "#1f2c42", "--grip": "#8a95a8"
+    }
+  };
+  function themeVars(t) { return Object.keys(t).map(function (k) { return k + ":" + t[k]; }).join(";"); }
+
   // ---- config -----------------------------------------------------------------------------------------------
 
   function httpUrl(u) {
@@ -76,6 +94,19 @@
     }
     var site = str("vcSite");
     if (!SITE_RE.test(site)) site = "";
+    // T-073 options: trimmed and lower-cased; no value (or an empty one) is the default and says nothing; anything else that is not allowed is the default plus one warning that never repeats the value.
+    var warnings = [];
+    function choice(key, attr, allowed, dflt) {
+      var raw = d[key];
+      if (raw === undefined) return dflt;
+      var v = typeof raw === "string" ? raw.trim().toLowerCase() : null;
+      if (v === "") return dflt;
+      if (v !== null && allowed.indexOf(v) >= 0) return v;
+      warnings.push(attr + " must be " + allowed.slice(0, -1).join(", ") + " or " + allowed[allowed.length - 1] + "; using " + dflt);
+      return dflt;
+    }
+    var theme = choice("vcTheme", "data-vc-theme", ["light", "dark", "auto"], "light");
+    var layout = choice("vcLayout", "data-vc-layout", ["float", "page"], "float");
     var mode, turnUrl = "";
 
     if (proxy) {
@@ -104,7 +135,7 @@
       var km = /^vck_pub_([a-z0-9-]{2,32})_/.exec(key);
       if (km) site = km[1];
     }
-    return { ok: errors.length === 0, errors: errors, mode: mode, key: key, turnUrl: turnUrl, title: title, color: color, voice: voice, voiceProxy: voiceProxy, site: site };
+    return { ok: errors.length === 0, errors: errors, mode: mode, key: key, turnUrl: turnUrl, title: title, color: color, voice: voice, voiceProxy: voiceProxy, site: site, theme: theme, layout: layout, warnings: warnings };
   }
 
   // ---- floater geometry (vc-admin-control S7) ---------------------------------------------------------------
@@ -329,10 +360,13 @@
       ":host{all:initial}",
       "*{box-sizing:border-box}",
       // T-068 theme: Vidysea navy #0a1e44 is the default --c (data-vc-color overrides it), sky #3cb2fb, gold #eaaa43, Pathlynks gradient #5b6bff -> #8b5cf6. Font stacks only: nothing is fetched (W1).
-      ".root{position:fixed;right:16px;bottom:16px;z-index:2147483000;font:16px/1.45 Inter,Montserrat,Poppins,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1b1f23}",
+      ".root{position:fixed;right:16px;bottom:16px;z-index:2147483000;font:16px/1.45 Inter,Montserrat,Poppins,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink)}",
+      // T-073: every colour the theme changes is a variable on the root. The light block is the v1.2.0 look; dark applies under data-theme=dark. The partner colour (--c, --ct) is set inline by mount and is in neither.
+      ".root{" + themeVars(THEME.light) + "}",
+      ".root[data-theme=dark]{color-scheme:dark;" + themeVars(THEME.dark) + "}",
       ".bubble{width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;background:var(--c);color:var(--ct);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(10,30,68,.35),0 0 0 3px rgba(60,178,251,.35);padding:0}",
       ".bubble svg{width:28px;height:28px;fill:currentColor}",
-      ".panel{position:fixed;right:12px;bottom:84px;max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:min(680px,calc(100vh - 100px));height:min(680px,calc(100dvh - 100px));background:#f5f5f5;border:1px solid #cfd6e2;border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
+      ".panel{position:fixed;right:12px;bottom:84px;max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:min(680px,calc(100vh - 100px));height:min(680px,calc(100dvh - 100px));background:var(--bg);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
       ".panel[hidden]{display:none}",
       ".head{flex:none;position:relative;display:flex;align-items:center;gap:6px;padding:8px 6px 11px 12px;background:var(--c);color:var(--ct);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}",
       ".head::after{content:\"\";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#3cb2fb,#5b6bff,#8b5cf6)}",
@@ -353,74 +387,74 @@
       ".log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:12px}",
       ".m{max-width:88%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}",
       ".me{align-self:flex-end;background:var(--c);color:var(--ct);border-bottom-right-radius:4px}",
-      ".bot{align-self:flex-start;background:#fff;border:1px solid #dfe3ea;border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
+      ".bot{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
       ".welcome{position:relative;align-self:stretch;max-width:100%;padding-top:16px;border-radius:14px;overflow:hidden}",
       ".welcome::before{content:\"\";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#3cb2fb,#5b6bff,#8b5cf6)}",
-      ".wt{display:block;margin-bottom:4px;font-size:1.05rem;color:#0a1e44}",
-      ".note{align-self:flex-start;background:#fff8e6;border:1px solid #eaaa43}",
-      ".crisis{align-self:flex-start;background:#fde7e7;border:2px solid #b3261e}",
-      ".err{align-self:flex-start;background:#fff;border:1px solid #b3261e;color:#8c1d18}",
+      ".wt{display:block;margin-bottom:4px;font-size:1.05rem;color:var(--navy)}",
+      ".note{align-self:flex-start;background:var(--note-bg);border:1px solid #eaaa43}",
+      ".crisis{align-self:flex-start;background:var(--crisis-bg);border:2px solid var(--red)}",
+      ".err{align-self:flex-start;background:var(--card);border:1px solid var(--red);color:var(--red-ink)}",
       // the answer card: one row per claim (its text, an amber tag when not verified, the chips of its own sources), then a Sources row and a From your profile row
-      ".claims{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;white-space:normal;font-size:.88rem;color:#2a3342}",
+      ".claims{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;white-space:normal;font-size:.88rem;color:var(--ink-2)}",
       ".claims li{position:relative;padding-left:16px}",
       ".claims li::before{content:\"\";position:absolute;left:1px;top:.5em;width:7px;height:7px;border-radius:50%;background:#3cb2fb}",
       ".claims li.uv::before{background:#eaaa43}",
       ".ct{display:block}",
       ".refs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}",
-      ".chip{display:inline-block;max-width:100%;padding:2px 9px;border-radius:10px;background:#eef6ff;border:1px solid #cfe5fb;color:#0a1e44;font-size:.75rem;font-weight:600;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}",
-      "a.chip{color:#0b4aa8;text-decoration:underline}",
+      ".chip{display:inline-block;max-width:100%;padding:2px 9px;border-radius:10px;background:var(--chip-bg);border:1px solid var(--chip-line);color:var(--navy);font-size:.75rem;font-weight:600;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}",
+      "a.chip{color:var(--link);text-decoration:underline}",
       "a.chip::after{content:\" \\2197\"}",
-      ".flag{display:inline-block;margin-top:4px;padding:1px 9px;border-radius:10px;background:#fff4d6;border:1px solid #eaaa43;color:#6b4500;font-size:.72rem;font-weight:700}",
-      ".src,.used{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:10px;padding-top:8px;border-top:1px solid #e6eaf0;white-space:normal}",
-      ".lbl{flex:none;font-size:.75rem;font-weight:700;color:#55607a}",
-      ".used .chip{background:#f3f0ff;border-color:#dcd4fb}",
-      ".typing{align-self:flex-start;display:flex;align-items:center;gap:5px;padding:9px 14px;background:#fff;border:1px solid #dfe3ea;border-radius:16px;border-bottom-left-radius:4px;font-size:.82rem;color:#55607a}",
+      ".flag{display:inline-block;margin-top:4px;padding:1px 9px;border-radius:10px;background:var(--warn-bg);border:1px solid #eaaa43;color:var(--warn-ink);font-size:.72rem;font-weight:700}",
+      ".src,.used{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--rule);white-space:normal}",
+      ".lbl{flex:none;font-size:.75rem;font-weight:700;color:var(--muted)}",
+      ".used .chip{background:var(--used-bg);border-color:var(--used-line)}",
+      ".typing{align-self:flex-start;display:flex;align-items:center;gap:5px;padding:9px 14px;background:var(--card);border:1px solid var(--line);border-radius:16px;border-bottom-left-radius:4px;font-size:.82rem;color:var(--muted)}",
       ".typing[hidden]{display:none}",
       ".typing i{flex:none;width:7px;height:7px;border-radius:50%;background:#3cb2fb;animation:b 1.2s infinite ease-in-out}",
       ".typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}",
       ".tt{margin-left:4px}",
       "@keyframes b{0%,60%,100%{opacity:.3}30%{opacity:1}}",
       "@media (prefers-reduced-motion:reduce){.typing i{animation:none;opacity:.7}}",
-      ".status{min-height:1.2em;margin:0;padding:0 16px;font-size:.8rem;color:#444}",
+      ".status{min-height:1.2em;margin:0;padding:0 16px;font-size:.8rem;color:var(--muted-2)}",
       ".log:has(.typing:not([hidden]))+.status{clip-path:inset(50%)}", // while the typing card says what is awaited, the status line is still read out, just not drawn a second time
       // the composer is one pill: the text box has no border of its own, so the pill shows the keyboard focus
-      "form{flex:none;display:flex;gap:6px;align-items:flex-end;margin:4px 10px 8px;padding:4px 4px 4px 14px;background:#fff;border:1px solid #b9c2d0;border-radius:26px}",
-      "form:focus-within{border-color:#0a1e44;box-shadow:0 0 0 3px rgba(60,178,251,.4)}",
-      "textarea{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 0;border:0;outline:0;resize:none;height:44px;max-height:96px;background:transparent;color:#1b1f23}",
+      "form{flex:none;display:flex;gap:6px;align-items:flex-end;margin:4px 10px 8px;padding:4px 4px 4px 14px;background:var(--card);border:1px solid var(--line-2);border-radius:26px}",
+      "form:focus-within{border-color:var(--navy);box-shadow:0 0 0 3px rgba(60,178,251,.4)}",
+      "textarea{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 0;border:0;outline:0;resize:none;height:44px;max-height:96px;background:transparent;color:var(--ink)}",
       ".send{flex:none;min-width:64px;min-height:44px;padding:0 16px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ct);background:var(--c);border:0;border-radius:999px;cursor:pointer}",
       ".send:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}",
-      ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid #b9c2d0;border-radius:999px;background:#f2f6fb;color:#0a1e44;cursor:pointer;font:inherit;font-weight:600}",
+      ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
       ".mic[hidden]{display:none}",
       ".mic[aria-pressed=true]{background:#b3261e;border-color:#b3261e;color:#fff}",
       ".mic svg{width:20px;height:20px;fill:currentColor;vertical-align:middle}",
       ".panel[data-mode=voice] textarea,.panel[data-mode=voice] .send{display:none}",
       ".panel[data-mode=voice] form{padding:0;border-color:transparent;background:transparent;box-shadow:none}",
       ".panel[data-mode=voice] .mic{flex:1}",
-      ".grip{position:absolute;right:0;bottom:0;width:26px;height:26px;cursor:nwse-resize;touch-action:none;z-index:1;background:linear-gradient(135deg,transparent 46%,#5d6773 46%,#5d6773 56%,transparent 56%,transparent 68%,#5d6773 68%,#5d6773 78%,transparent 78%)}",
+      ".grip{position:absolute;right:0;bottom:0;width:26px;height:26px;cursor:nwse-resize;touch-action:none;z-index:1;background:linear-gradient(135deg,transparent 46%,var(--grip) 46%,var(--grip) 56%,transparent 56%,transparent 68%,var(--grip) 68%,var(--grip) 78%,transparent 78%)}",
       ".grip-tl{position:absolute;left:0;top:0;width:18px;height:18px;cursor:nwse-resize;touch-action:none;z-index:2;opacity:.85;border-top-left-radius:16px;background:linear-gradient(135deg,var(--ct) 0,var(--ct) 22%,transparent 22%,transparent 34%,var(--ct) 34%,var(--ct) 44%,transparent 44%)}",
-      ".foot{flex:none;padding:6px 28px 8px;font-size:.74rem;line-height:1.4;text-align:center;color:#55607a;background:#fff;border-top:1px solid #dfe3ea}",
+      ".foot{flex:none;padding:6px 28px 8px;font-size:.74rem;line-height:1.4;text-align:center;color:var(--muted);background:var(--card);border-top:1px solid var(--line)}",
       ".foot span{display:block;text-wrap:balance}",
-      ".foot .help{font-weight:700;color:#0a1e44}",
+      ".foot .help{font-weight:700;color:var(--navy)}",
       "button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #f0a100;outline-offset:2px}",
       // the two sheets under the header (signed-in only): Past chats, and What I remember; a Should I remember this? card stays on screen with both closed
-      ".sessions{flex:none;display:flex;gap:8px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #dfe3ea}",
+      ".sessions{flex:none;display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line)}",
       ".sessions[hidden],.memory[hidden],.facts[hidden]{display:none}",
-      ".sessions select{flex:1;min-width:0;min-height:36px;padding:0 8px;font:inherit;font-size:.88rem;color:#1b1f23;background:#fff;border:1px solid #b9c2d0;border-radius:10px}",
-      ".sessions button,.memory button{min-height:34px;padding:0 12px;font:inherit;font-size:.82rem;font-weight:600;color:#0a1e44;background:#fff;border:1px solid #b9c2d0;border-radius:999px;cursor:pointer}",
+      ".sessions select{flex:1;min-width:0;min-height:36px;padding:0 8px;font:inherit;font-size:.88rem;color:var(--ink);background:var(--card);border:1px solid var(--line-2);border-radius:10px}",
+      ".sessions button,.memory button{min-height:34px;padding:0 12px;font:inherit;font-size:.82rem;font-weight:600;color:var(--navy);background:var(--card);border:1px solid var(--line-2);border-radius:999px;cursor:pointer}",
       ".sessions button:disabled,.sessions select:disabled{opacity:.55;cursor:not-allowed}",
       // the memory box gives way first (it scrolls), so the composer and the helpline footer are never pushed out of the panel
       ".memory{flex:0 1 auto;min-height:0;max-height:58%;overflow-y:auto;font-size:.85rem}",
       ".memory p{margin:0 0 6px}",
       ".memory button{margin:0 6px 4px 0}",
-      ".memory input{min-height:34px;max-width:100%;margin:0 6px 4px 0;padding:0 8px;font:inherit;font-size:.85rem;color:#1b1f23;background:#fff;border:1px solid #b9c2d0;border-radius:10px}",
+      ".memory input{min-height:34px;max-width:100%;margin:0 6px 4px 0;padding:0 8px;font:inherit;font-size:.85rem;color:var(--ink);background:var(--card);border:1px solid var(--line-2);border-radius:10px}",
       ".asks{padding:10px 12px 2px}",
       ".asks:empty{display:none}",
-      ".ask{margin-bottom:8px;padding:10px 12px;background:#fff;border:1px solid #dcd4fb;border-left:4px solid #8b5cf6;border-radius:12px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
-      ".ask strong,.facts>strong{display:block;margin-bottom:4px;color:#0a1e44}",
+      ".ask{margin-bottom:8px;padding:10px 12px;background:var(--card);border:1px solid var(--used-line);border-left:4px solid #8b5cf6;border-radius:12px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
+      ".ask strong,.facts>strong{display:block;margin-bottom:4px;color:var(--navy)}",
       ".ask button:first-of-type{color:var(--ct);background:var(--c);border-color:var(--c)}",
-      ".memory .warn{margin:0 0 8px;padding:8px 12px;background:#fff8e6;border:1px solid #eaaa43;border-radius:12px}",
-      ".facts{padding:10px 12px;background:#fff;border-bottom:1px solid #dfe3ea}",
-      ".fact{padding:8px 0 4px;border-top:1px solid #eef1f5}",
+      ".memory .warn{margin:0 0 8px;padding:8px 12px;background:var(--note-bg);border:1px solid #eaaa43;border-radius:12px}",
+      ".facts{padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line)}",
+      ".fact{padding:8px 0 4px;border-top:1px solid var(--rule-2)}",
       "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:80px}.root{right:12px;bottom:12px}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
       // a short viewport (a phone on its side, a small laptop window, the keyboard up): the fixed rows tighten so the footer with the helpline stays inside the panel; the two sheets scroll instead (F1)
       "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}}"
@@ -475,6 +509,11 @@
     var wrap = el(doc, "div", "root");
     wrap.style.setProperty("--c", cfg.color);
     wrap.style.setProperty("--ct", contrastText(cfg.color));
+    // mount trusts nothing it was handed: exactly "dark" or "auto" is non-light, exactly "page" is non-float (parseConfig is where trimming and case happen)
+    var theme = cfg.theme === "dark" || cfg.theme === "auto" ? cfg.theme : "light";
+    var layout = cfg.layout === "page" ? "page" : "float";
+    wrap.setAttribute("data-theme", theme);
+    wrap.setAttribute("data-layout", layout);
 
     var bubble = el(doc, "button", "bubble");
     bubble.type = "button";
@@ -1247,6 +1286,7 @@
     var doc = root.document;
     if (!doc || root.__vcWidgetMounted) return null;
     var cfg = parseConfig(scriptEl && scriptEl.dataset ? scriptEl.dataset : {}, scriptEl && scriptEl.src);
+    if (root.console) cfg.warnings.forEach(function (w) { root.console.warn("vc-widget: " + w); });
     if (!cfg.ok) {
       if (root.console) root.console.error("vc-widget: " + cfg.errors.join("; "));
       return null;
@@ -1272,7 +1312,7 @@
 
   var api = {
     VERSION: VERSION, HELP: HELP, FOOTER: FOOTER, UNAVAILABLE_TEXT: UNAVAILABLE_TEXT, VOICE_RENDERED: VOICE_RENDERED,
-    MIN_W: MIN_W, MIN_H: MIN_H, clampRect: clampRect, popoutUrl: popoutUrl,
+    MIN_W: MIN_W, MIN_H: MIN_H, THEME: THEME, clampRect: clampRect, popoutUrl: popoutUrl,
     parseConfig: parseConfig, buildRequest: buildRequest, parseRetryAfter: parseRetryAfter, sanitizeUrl: sanitizeUrl,
     normalizeReply: normalizeReply, send: send, contrastText: contrastText, mount: mount, init: init,
     voiceAvailable: voiceAvailable, voiceScriptUrl: voiceScriptUrl, voiceFallbackText: voiceFallbackText, voiceErrorNotice: voiceErrorNotice

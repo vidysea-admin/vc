@@ -1519,3 +1519,234 @@ test("T-073 light parity (real browser): computed colours of the sampled element
   } finally { await browser.close(); }
   assert.ok(compared >= 4 * pairs, "every pair was compared in every run, got " + compared);
 });
+
+// ======================================================================================================
+// T-073 U1: the two options at mount, the colour variables, the light table, the dark table (spec WX-1 to WX-5, WX-8; contract W5 to W7).
+// ======================================================================================================
+const SRC_URL = "https://vc.example.org/widget/vc-widget.v1.js";
+const styleText = (q) => q.shadow.find((n) => n.tagName === "STYLE").textContent;
+const rootEl = (q) => byClass(q.shadow, "root");
+
+test("T-073 config: init logs each warning once with console.warn and still mounts", () => {
+  const vm = require("node:vm");
+  const src = WIDGET_SRC();
+  const run = (dataset) => {
+    const warns = [], errors = [];
+    const document = makeDoc();
+    const window = Object.assign(makeWin(1280, 800), { document, console: { warn: (m) => warns.push(String(m)), error: (m) => errors.push(String(m)), log() {} } });
+    vm.runInNewContext(src, { window, URL });
+    const cfg = window.VCWidget.init({ dataset, src: SRC_URL });
+    return { cfg, warns, errors, window, document };
+  };
+  const bad = run({ vcKey: "vck_pub_acme_xx", vcTheme: "darker", vcLayout: "fullscreen" });
+  assert.ok(bad.cfg && bad.cfg.ok, "a bad option does not stop the widget");
+  assert.equal(bad.window.__vcWidgetMounted, true, "it mounted");
+  assert.equal(bad.document.body.children.length, 1, "the host element is on the page");
+  assert.equal(bad.warns.filter((m) => /data-vc-theme/.test(m)).length, 1, "one warning for the theme");
+  assert.equal(bad.warns.filter((m) => /data-vc-layout/.test(m)).length, 1, "one warning for the layout");
+  assert.equal(bad.errors.length, 0, "a bad option is a warning, not an error");
+  const good = run({ vcKey: "vck_pub_acme_xx", vcTheme: "Dark", vcLayout: "PAGE" });
+  assert.ok(good.cfg.ok);
+  assert.equal(good.warns.length, 0, "good values make no warning");
+  assert.equal(good.window.__vcWidgetMounted, true);
+  const none = run({ vcKey: "vck_pub_acme_xx" });
+  assert.equal(none.warns.length, 0, "no options, no warning");
+  assert.equal(none.cfg.theme, "light");
+  assert.equal(none.cfg.layout, "float");
+});
+
+test("T-073 mount: an older caller's config (no theme, no layout) or an unknown one gets light and float", () => {
+  const got = (extra) => { const q = setup(extra); const r = rootEl(q); return [r.getAttribute("data-theme"), r.getAttribute("data-layout")]; };
+  assert.deepEqual(got({}), ["light", "float"], "no theme and no layout field: the v1.2.0 look");
+  for (const t of ["dark", "auto"]) assert.equal(got({ theme: t })[0], t, t);
+  assert.equal(got({ layout: "page" })[1], "page");
+  assert.deepEqual(got({ theme: "dark", layout: "page" }), ["dark", "page"]);
+  assert.deepEqual(got({ theme: "auto", layout: "float" }), ["auto", "float"]);
+  // mount trusts nothing: exact match only (parseConfig is where trimming and case happen)
+  for (const t of ["DARK", "Auto", " dark", "dark ", {}, [], 1, 0, null, true, "", "darker", "dark;x", "url(x)", "light", "float", "page"]) {
+    assert.equal(got({ theme: t })[0], "light", "theme " + JSON.stringify(t));
+  }
+  for (const l of ["PAGE", "Page", "page ", " page", {}, [], 1, 0, null, true, "", "fullscreen", "page;position:absolute", "float", "dark"]) {
+    assert.equal(got({ layout: l })[1], "float", "layout " + JSON.stringify(l));
+  }
+  // the raw value never reaches the CSS: the style text is the same for every value
+  const base = styleText(setup({}));
+  for (const [t, l] of [["dark}body{background:red}", "page; position:absolute"], ["url(x)", "fullscreen"], ["dark", "page"], ["auto", "float"], [{}, 1]]) {
+    const css = styleText(setup({ theme: t, layout: l }));
+    assert.equal(css, base, "the CSS does not depend on the option: " + JSON.stringify([t, l]));
+  }
+  assert.doesNotMatch(base, /darker|fullscreen|body\{background:red\}/);
+});
+
+test("T-073 theme: a partner colour still sets --c and --ct in dark", () => {
+  for (const [theme, color] of [["dark", "#ffee00"], ["dark", "#fff"], ["dark", "#000"], ["dark", "#0a1e44"], ["dark", "#0a7"], ["auto", "#ffee00"], ["auto", "#000"], ["light", "#ffee00"]]) {
+    const q = setup({ theme, color });
+    const r = rootEl(q);
+    assert.equal(r.getAttribute("data-theme"), theme);
+    assert.equal(r.style._p["--c"], color, "--c " + theme + " " + color);
+    assert.equal(r.style._p["--ct"], W.contrastText(color), "--ct " + theme + " " + color);
+  }
+  assert.equal(W.contrastText("#ffee00"), "#1b1f23", "a light partner colour keeps dark text on it, in every theme");
+  assert.equal(W.contrastText("#fff"), "#1b1f23");
+  assert.equal(W.contrastText("#000"), "#ffffff");
+  // an invalid colour falls back to navy before it ever reaches mount
+  const c = W.parseConfig({ vcColor: "red; background:url(x)", vcTheme: "dark", vcKey: "vck_pub_acme_xx" }, SRC_URL);
+  assert.equal(c.color, "#0a1e44");
+  const q = setup({ theme: c.theme, color: c.color });
+  assert.equal(rootEl(q).style._p["--c"], "#0a1e44");
+  assert.equal(rootEl(q).style._p["--ct"], "#ffffff");
+  // the dark table does not touch the partner colour, and no stylesheet block defines it
+  assert.ok(!("--c" in W.THEME.dark) && !("--ct" in W.THEME.dark) && !("--c" in W.THEME.light) && !("--ct" in W.THEME.light));
+  for (const r of cssRules(styleText(setup({})))) assert.deepEqual(defsOf(r.body).filter((v) => v === "--c" || v === "--ct"), [], "no rule defines the partner colour: " + r.sel);
+});
+
+// ---- the stylesheet checkers (pure functions, proven on doctored copies below) ----------------------------
+
+function cssRules(text, media) {
+  const out = [];
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf("{", i);
+    if (open < 0) break;
+    const sel = text.slice(i, open).trim();
+    let depth = 1, j = open + 1;
+    while (j < text.length && depth) { if (text[j] === "{") depth++; else if (text[j] === "}") depth--; j++; }
+    const body = text.slice(open + 1, j - 1);
+    if (sel.charAt(0) === "@") { if (/^@media/.test(sel)) out.push(...cssRules(body, sel)); }
+    else out.push({ sel, body, media: media || "" });
+    i = j;
+  }
+  return out;
+}
+function defsOf(body) { const o = []; body.replace(/(?:^|;)\s*(--[a-z0-9-]+)\s*:/g, (m, n) => { o.push(n); return m; }); return o; }
+const NAMED_COLOURS = "black white red green blue gray grey silver maroon purple fuchsia lime olive navy teal aqua orange yellow pink brown gold crimson salmon tomato coral indigo violet cyan magenta lightgray lightgrey darkgray darkgrey whitesmoke gainsboro ivory beige khaki".split(" ");
+// Colour literals outside the variable blocks. Allowed: the fixed brand colours, #fff and #b3261e only in .mark and .mic[aria-pressed=true], and rgba() shadows and glows.
+function colourViolations(css) {
+  const out = [];
+  const FIXED = ["#3cb2fb", "#5b6bff", "#8b5cf6", "#eaaa43", "#f0a100"];
+  for (const r of cssRules(css)) {
+    const decls = r.body.split(";").map((d) => d.trim()).filter((d) => d && d.indexOf("--") !== 0); // custom-property declarations are the variable blocks
+    for (const d of decls) {
+      const val = d.slice(d.indexOf(":") + 1).replace(/"[^"]*"/g, "");
+      const where = r.sel + "{" + d + "}";
+      for (const h of val.match(/#[0-9a-fA-F]{3,8}\b/g) || []) {
+        const x = h.toLowerCase();
+        if (FIXED.indexOf(x) >= 0) continue;
+        if ((x === "#fff" || x === "#b3261e") && (r.sel === ".mark" || r.sel === ".mic[aria-pressed=true]")) continue;
+        out.push(where + " has " + h);
+      }
+      if (/\b(?:rgb|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i.test(val)) out.push(where + " has a colour function");
+      for (const w of NAMED_COLOURS) if (new RegExp("(^|[\\s,(])" + w + "(?=[\\s,;)]|$)", "i").test(val)) out.push(where + " has the colour name " + w);
+    }
+  }
+  return out;
+}
+// Variables used (outside the partner colour) against what each block that can apply defines.
+function varProblems(css, blocks) {
+  const used = new Set();
+  css.replace(/var\((--[a-z0-9-]+)/g, (m, n) => { used.add(n); return m; });
+  used.delete("--c"); used.delete("--ct"); // set inline on the root from the partner colour
+  const rules = cssRules(css);
+  const problems = [];
+  for (const [name, find] of Object.entries(blocks)) {
+    const defined = new Set();
+    for (const r of rules.filter(find)) for (const v of defsOf(r.body)) defined.add(v);
+    for (const u of used) if (!defined.has(u)) problems.push(name + " does not define " + u);
+  }
+  return problems;
+}
+const LIGHT_BLOCK = (r) => r.sel === ".root" && defsOf(r.body).length > 0 && !r.media;
+const DARK_BLOCK = (r) => r.sel === ".root[data-theme=dark]" && !r.media;
+
+// the v1.2.0 colour table, frozen from the CSS text at 9256b85a (the literals each variable replaced)
+const FROZEN_LIGHT = {
+  "--bg": "#f5f5f5", "--card": "#fff", "--edge": "#cfd6e2", "--line": "#dfe3ea", "--line-2": "#b9c2d0", "--rule": "#e6eaf0", "--rule-2": "#eef1f5",
+  "--ink": "#1b1f23", "--ink-2": "#2a3342", "--muted": "#55607a", "--muted-2": "#444", "--navy": "#0a1e44", "--link": "#0b4aa8",
+  "--chip-bg": "#eef6ff", "--chip-line": "#cfe5fb", "--used-bg": "#f3f0ff", "--used-line": "#dcd4fb", "--note-bg": "#fff8e6",
+  "--warn-bg": "#fff4d6", "--warn-ink": "#6b4500", "--crisis-bg": "#fde7e7", "--red": "#b3261e", "--red-ink": "#8c1d18", "--mic-bg": "#f2f6fb", "--grip": "#5d6773",
+};
+const sameTable = (a, b) => { const ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]); };
+
+test("T-073 theme tokens: no colour literal sits outside the variable blocks except the fixed brand colours", () => {
+  const css = styleText(setup({}));
+  assert.deepEqual(colourViolations(css), [], "the real stylesheet");
+  assert.ok(cssRules(css).length > 60, "the scanner read the whole stylesheet, not an empty one");
+  // the checker is proven able to fail: doctored copies of the real CSS
+  const stray = css.replace(".status{", ".status{background:#1b1f23;");
+  assert.notEqual(stray, css);
+  assert.ok(colourViolations(stray).some((v) => /#1b1f23/.test(v)), "a stray #1b1f23 in a rule is flagged");
+  const bot = css.replace(/(\.bot\{[^}]*?)background:var\(--card\)/, "$1background:#fff");
+  assert.notEqual(bot, css);
+  assert.ok(colourViolations(bot).some((v) => /\.bot/.test(v) && /#fff/.test(v)), "background:#fff in .bot is flagged");
+  assert.ok(colourViolations(css.replace(".status{", ".status{color:rgb(1,2,3);")).length > 0, "rgb() is flagged");
+  assert.ok(colourViolations(css.replace(".status{", ".status{color:red;")).length > 0, "a colour name is flagged");
+  assert.ok(colourViolations(css.replace(".status{", ".status{color:#B3261E;")).length > 0, "#b3261e outside .mark and the pressed mic is flagged, in any case");
+  assert.deepEqual(colourViolations(css.replace(".status{", ".status{box-shadow:0 1px 2px rgba(0,0,0,.2);")), [], "rgba shadows and glows are allowed");
+  // the allowed fixed colours are still there
+  for (const c of ["#3cb2fb", "#5b6bff", "#8b5cf6", "#eaaa43", "#f0a100"]) assert.ok(css.indexOf(c) >= 0, c + " stays in the stylesheet");
+});
+
+test("T-073 theme tokens: the light block holds exactly the v1.2.0 colours", () => {
+  assert.ok(W.THEME && W.THEME.light && W.THEME.dark, "THEME is exported for the tests");
+  assert.ok(sameTable(W.THEME.light, FROZEN_LIGHT), "THEME.light equals the frozen v1.2.0 table: " + JSON.stringify(Object.keys(FROZEN_LIGHT).filter((k) => W.THEME.light[k] !== FROZEN_LIGHT[k])));
+  // the stylesheet's light block is that object, written out
+  const css = styleText(setup({}));
+  const blocks = cssRules(css).filter(LIGHT_BLOCK);
+  assert.equal(blocks.length, 1, "one light block on the root");
+  const written = {};
+  blocks[0].body.split(";").map((d) => d.trim()).filter(Boolean).forEach((d) => { const k = d.slice(0, d.indexOf(":")), v = d.slice(d.indexOf(":") + 1); if (k.indexOf("--") === 0) written[k] = v; });
+  assert.ok(sameTable(written, FROZEN_LIGHT), "the CSS light block equals the frozen table");
+  // the same variable names in both themes, and a value changed by one digit is caught
+  assert.deepEqual(Object.keys(W.THEME.dark).sort(), Object.keys(W.THEME.light).sort(), "the dark table defines every variable the light one does");
+  assert.equal(sameTable({ ...FROZEN_LIGHT, "--bg": "#f5f5f6" }, FROZEN_LIGHT), false, "one digit off is caught");
+  assert.equal(sameTable({ ...FROZEN_LIGHT, "--extra": "#000" }, FROZEN_LIGHT), false, "an added variable is caught");
+  // every variable used is defined in each block that can apply (and the checker can fail)
+  assert.deepEqual(varProblems(css, { light: LIGHT_BLOCK, dark: DARK_BLOCK }), []);
+  assert.ok(varProblems(css + ".x{color:var(--nope)}", { light: LIGHT_BLOCK, dark: DARK_BLOCK }).length >= 2, "a variable used but defined nowhere is caught in both blocks");
+  assert.ok(varProblems(css.replace("--rule-2:#eef1f5;", ""), { light: LIGHT_BLOCK, dark: DARK_BLOCK }).length >= 1, "a variable dropped from the light block is caught");
+  const lonelyDark = css.replace(/(\.root\[data-theme=dark\]\{[^}]*?)--grip:[^;}]*;?/, "$1");
+  assert.notEqual(lonelyDark, css);
+  assert.ok(varProblems(lonelyDark, { light: LIGHT_BLOCK, dark: DARK_BLOCK }).some((p) => /^dark /.test(p)), "a variable dropped from the dark block is caught");
+});
+
+// ---- dark: the contrast rule by computation ---------------------------------------------------------------
+
+function lumOf(hex) {
+  let h = String(hex).replace("#", "");
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  const n = parseInt(h, 16);
+  const lin = (c) => { c = c / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }; // the formula contrastText uses
+  return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+}
+const ratioOf = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const TEXT_PAIRS = [["--ink", "--bg"], ["--ink", "--card"], ["--ink-2", "--card"], ["--muted", "--card"], ["--muted", "--bg"], ["--muted-2", "--bg"], ["--navy", "--card"], ["--navy", "--bg"],
+  ["--link", "--chip-bg"], ["--navy", "--chip-bg"], ["--navy", "--used-bg"], ["--ink", "--used-bg"], ["--ink", "--note-bg"], ["--warn-ink", "--warn-bg"], ["--ink", "--crisis-bg"],
+  ["--red-ink", "--card"], ["--navy", "--mic-bg"], ["--ink", "--mic-bg"]];
+const BORDER_PAIRS = [["--line-2", "--card"], ["--line-2", "--bg"], ["--red", "--crisis-bg"], ["--red", "--bg"]];
+function darkFailures(t) {
+  const out = [];
+  for (const [a, b] of TEXT_PAIRS) if (ratioOf(t[a], t[b]) < 4.5) out.push(a + "/" + b + " text " + ratioOf(t[a], t[b]).toFixed(2));
+  for (const [a, b] of BORDER_PAIRS) if (ratioOf(t[a], t[b]) < 3) out.push(a + "/" + b + " border " + ratioOf(t[a], t[b]).toFixed(2));
+  return out;
+}
+
+test("T-073 theme dark: every text pair is 4.5:1 or better and every input border 3:1 or better (computed)", () => {
+  assert.equal(TEXT_PAIRS.length, 18);
+  assert.equal(BORDER_PAIRS.length, 4);
+  assert.deepEqual(darkFailures(W.THEME.dark), [], "the dark table passes the rule");
+  // the checker is proven able to fail
+  assert.ok(darkFailures({ ...W.THEME.dark, "--muted": "#777" }).some((f) => /--muted\//.test(f)), "a --muted of #777 fails");
+  assert.ok(darkFailures({ ...W.THEME.dark, "--line-2": "#2e394d" }).some((f) => /--line-2\//.test(f)), "a faint control border fails");
+  assert.ok(darkFailures({ ...W.THEME.dark, "--red": "#7a2020" }).some((f) => /--red\//.test(f)), "a dim crisis border fails");
+  // the formula agrees with the widget's own: it picks dark text on white and white text on black
+  assert.ok(ratioOf("#ffffff", "#000000") > 20.9 && ratioOf("#ffffff", "#000000") < 21.1);
+  // the dark block in the stylesheet is the dark table, written out, and color-scheme:dark is set
+  const css = styleText(setup({}));
+  const blocks = cssRules(css).filter(DARK_BLOCK);
+  assert.equal(blocks.length, 1, "one dark block, on .root[data-theme=dark]");
+  assert.match(blocks[0].body, /(^|;)color-scheme:dark(;|$)/);
+  const written = {};
+  blocks[0].body.split(";").map((d) => d.trim()).filter(Boolean).forEach((d) => { const k = d.slice(0, d.indexOf(":")), v = d.slice(d.indexOf(":") + 1); if (k.indexOf("--") === 0) written[k] = v; });
+  assert.ok(sameTable(written, W.THEME.dark), "the CSS dark block equals THEME.dark");
+  assert.deepEqual(colourViolations(css), []);
+});
