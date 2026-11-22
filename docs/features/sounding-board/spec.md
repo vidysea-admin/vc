@@ -2,8 +2,9 @@
 
 **Intent:** `docs/features/sounding-board/intent.md` (draft, not approved) · **Status:** draft
 
-This draft is written on the recommended defaults of `qa/gates/sounding-board-plan.md` (Q1 to Q8). An answer that
-differs changes the rows marked below. No code exists. Numbers marked [PROPOSED] are the maker's proposals.
+This draft is written on the recommended defaults of `qa/gates/sounding-board-plan.md` (Q1 to Q9). An answer that
+differs changes the rows marked below. No code exists. Numbers marked [PROPOSED] are the maker's proposals. A draft
+plan exists: `plan.md`.
 
 ## Defaults this draft assumes
 | question | default assumed | what changes if the answer differs |
@@ -16,6 +17,7 @@ differs changes the rows marked below. No code exists. Numbers marked [PROPOSED]
 | Q6 when to explore | choice or "which / should I"; one question; two turns at most; "just tell me" | SB-1, SB-2, SB-9, SB-10 |
 | Q7 proof | 20 fixed openings, rule checks, then an independent grader | "Proof" below |
 | Q8 contract | the checker adds one criterion before the build | the plan's first step |
+| Q9 option names | allowed without a source, shown as options and never as facts | SB-4 would need a knowledge-base source for every option |
 
 ## What the code gives us (read at `da97efbb`)
 - One student turn runs gate → crisis → route → (`answer_from_kb` | `coach` | `feature_tool`) → finish
@@ -29,8 +31,8 @@ differs changes the rows marked below. No code exists. Numbers marked [PROPOSED]
 - The route node starts the safety screen and finish waits for it, on every branch (`graph.ts:1306`).
 - Counsellor cards: the planner skill (`packages/engine/src/cards/nodes.ts:196`), then `verifyCards`
   (`packages/engine/src/cards/verifier.ts:534`). Its script rule allows two sentences per card (`:95`) and has voice
-  and directive rules (`:81`, `:83`). Those two rules were not read, so it is not known whether they accept text
-  addressed to the student.
+  and directive rules (`:81`, `:83`). Read on 22 Nov: they accept a plain question addressed to the student and
+  reject "you should" and first-person advice. Details are in `plan.md`.
 
 ## Requirements
 | id | requirement | serves | priority |
@@ -49,7 +51,7 @@ differs changes the rows marked below. No code exists. Numbers marked [PROPOSED]
 | SB-12 | The crisis node, safety screen, claim guard, score limit, sign-in classifier and anonymous route are unchanged. A test proves that an anonymous turn never reaches the `explore` branch. | O8 | must |
 | SB-13 | English and Hindi/Hinglish both work. The reply language follows the existing reply-language rule. | O1 to O5 | must |
 | SB-14 | The explore call sends nothing that the `kb-answer` call does not already send, through the same provider. | O8 | must |
-| SB-15 | One new skill file holds the student wording. The counsellor planner skill is not edited. All other changes are edits in existing files (`classify.ts`, `graph.ts`). | all | must |
+| SB-15 | One new skill file holds the student wording. The counsellor planner skill is not edited. All other changes are edits in existing files (`classify.ts`, `graph.ts`, and one line in `packages/providers/src/index.ts` that sets which model the new skill uses). | all | must |
 
 ## Navigation flow per user type
 Empty until Q2 is answered. A flow is written only for a user type Umesh has confirmed.
@@ -77,12 +79,14 @@ Every number here is [PROPOSED].
 - A new screen or widget change.
 
 ## Open points for the plan
-- SB-10: the earlier messages hold only role and text, so an exploring reply is not marked. Proposal: count earlier
-  assistant messages that end in a question. To be confirmed against real threads.
-- Whether the card script rules (`verifier.ts:81`, `:83`) accept text addressed to the student. This decides how much
-  of `verifyCards` is reused and how much is a student check written beside it in the same file.
-- Time limit and model for the explore call.
-- The wording of the new contract criterion (Q8), sent through `qa/feedback-inbox.md`.
+Each has a proposal in `plan.md`.
+- SB-10: the earlier messages hold only role and text, so an exploring reply is not marked, and ordinary answers
+  also end in a follow-up question. The plan proposes a count that errs towards giving the answer.
+- Reuse of the counsellor check: answered in the plan. One exported function is reused for the question sentence;
+  the counts are a student check.
+- Time limit and model for the explore call: 8 s [PROPOSED], the same model role as `kb-answer`.
+- The wording of the new contract criterion (Q8): proposed in the plan, sent through `qa/feedback-inbox.md` after
+  the gate is answered.
 
 ## Seeds
 Synthetic only (B13). Three test students: one with no facts, one with a Pathlynks profile and results, one with

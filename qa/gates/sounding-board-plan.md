@@ -8,6 +8,9 @@ and plan that Umesh has seen.
 Draft intent: `docs/features/sounding-board/intent.md`. The recommended defaults below are the maker's proposals,
 not decisions.
 
+Updated 2026-11-22 (before any answer): Q5 corrected and a third option added, a note added to Q3, Q9 added. The
+other questions are unchanged.
+
 ## How to answer
 - `gate sounding-board-plan: defaults` accepts every recommended default.
 - Or name only what differs, for example `gate sounding-board-plan: defaults, Q3=b, Q2 drop parent`.
@@ -40,6 +43,9 @@ Recommended: a. "Skip what is known" needs the student's record, and the anonymo
 turns. Option b also changes two owner-held things: contract line B24.6 (anonymous answers generic knowledge
 questions only) and the sign-in classifier.
 
+Note: the local demo so far used the anonymous route. Under a, the sounding board shows only for a signed-in
+student, so it would not appear in that demo.
+
 **Q4. Is Execute (the 15-minute application draft) part of this unit?**
 Recommended: no. This unit ends at "the student has chosen, and VC points to the existing tool for the next step".
 The draft is P2 in the project intent and no draft code exists on this branch.
@@ -60,12 +66,15 @@ What exists on the counsellor side (read at `da97efbb`: the first half of each s
 Options:
 - a. Add a student mode to the existing `exploration-planner` skill. No new file. One prompt then serves two
   audiences, so a change made for students can change what counsellors see.
-- b. Add one new student skill file in `skills/` that reuses the card types and the code check. The counsellor
-  skill is not touched.
+- b. Add one new student skill file in `skills/` that reuses the card types and part of the code check. The
+  counsellor skill is not touched.
+- c. Keep the student wording as a constant inside `packages/engine/src/student/lang.ts`. No new file. Three
+  student prompts already live there this way (`lang-detect`, `kb-query-rewrite`, `kb-general-guidance`).
 
-Recommended: b. The counsellor path is built and checked, and the student route already loads its own skill files
-(`kb-answer`, `kb-general-guidance`). Choosing b is your say-so for that one new file. Any other new file comes
-back here first.
+Recommended: b. The counsellor path is built and checked, so it stays untouched. The student graph already loads
+its own skill files (`vc-capabilities`, `kb-answer`), and a skill file can be read and reviewed on its own, which
+suits wording this close to the north star. Choosing b is your say-so for that one new file. Under c no say-so is
+needed. Any other new file comes back here first.
 
 **Q6. When does VC explore, and when does it just answer?**
 Recommended:
@@ -85,7 +94,18 @@ pass line. B22-S stays `NOT-YET-MEASURED`.
 Recommended: yes, the checker adds one acceptance criterion for this behaviour before the build starts. The maker
 sends the proposed wording through `qa/feedback-inbox.md` and does not edit `qa/contracts/`.
 
+**Q9. May VC name nearby options without a source?**
+A widen reply names 3 to 5 nearby options, for example three other countries. In the first slice these names come
+from the model, with no knowledge-base source behind them.
+- a. Yes. They are shown as options to look at, never as facts, and an option carries a reason only when the
+  reason comes from the student's own facts.
+- b. No. An option is named only when a knowledge-base source supports it.
+
+Recommended: a. The student route already gives general guidance without a source, and the Pathlynks results reply
+already says "starting points to explore, not a verdict". Under b the widen step depends on the knowledge-base
+search, and on the local run of 22 Nov that search led to a sourced answer for 0 of 8 questions.
+
 ## What happens after the answer
-A draft spec already exists, written on the defaults above: `docs/features/sounding-board/spec.md`. An answer that
-differs changes the rows it marks. Next come the plan and then the plan approval for Umesh to read. No product code
-before that approval.
+A draft spec and a draft plan already exist, written on the defaults above:
+`docs/features/sounding-board/spec.md` and `docs/features/sounding-board/plan.md`. An answer that differs changes
+the rows they mark. Next comes the plan approval for Umesh to read. No product code before that approval.

@@ -1,0 +1,154 @@
+# Plan — sounding-board (DRAFT for Umesh, 2026-11-22)
+
+**Spec:** `./spec.md` (draft) · **Intent:** `./intent.md` (draft) · **Status:** draft
+
+Status: DRAFT. `qa/gates/plan-approved.md` is NOT written; only Umesh approves. This plan is written on the
+recommended defaults of `qa/gates/sounding-board-plan.md` (Q1 to Q9), which are not answered yet. An answer that
+differs changes the rows marked below. No product code exists. Task: T-070. Code read at `da97efbb`. Every number
+marked [PROPOSED] is the maker's proposal.
+
+Edit in place: every unit names an existing file and function. The only new product file is one skill file, and
+only if the gate answer is Q5 = b. Builders do not touch `.claude/**`, `docs/DECISIONS.md`, `qa/contracts/**`,
+`ARCHITECTURE.md`, `packages/engine/src/cards/**` or `skills/exploration-planner/`.
+
+## Gates before any code
+| Gate | What | Owner |
+|---|---|---|
+| G1 | Answers to Q1 to Q9 in `qa/gates/sounding-board-plan.md` | Umesh |
+| G2 | Confirmed user types written into `intent.md` and the spec's flows (after Q2) | maker, after G1 |
+| G3 | One new acceptance criterion in `qa/contracts/` (Q8). The maker sends the wording below through `qa/feedback-inbox.md`; the checker writes it | checker |
+| G4 | Plan approval, `qa/gates/plan-approved.md` | Umesh |
+| G5 | Sub-agents can be dispatched. This session's Auto mode refuses every agent call, so no review and no checker can run. The build itself can run in the main session; a PASS cannot be given | Umesh (session mode) |
+
+## What the code gives us (added to the spec's list)
+- Branch choice: `classifyIntent` (`packages/engine/src/student/classify.ts:273`) walks `INTENT_RULES` (`:228`).
+  The route edge (`packages/engine/src/student/graph.ts:1391-1393`) sends `search_kb` to the answer node,
+  `coach_draft_feedback` to the coach node, and every other tool to the tool node.
+- Each student tool has a registry row with an `anonymous` flag (`graph.ts:676` is the coach row,
+  `anonymous: false`). Fixed tool messages are in `TOOL_MESSAGES` (`graph.ts:181`).
+- The nearest existing pattern is the coach branch. For "write my SOP for me", `coach()` (`graph.ts:2018`) calls
+  the model with the `vc-capabilities` skill and returns a reply plus up to 6 questions (`CoachOutputSchema`,
+  `:1051`), with no claims.
+- The answer call (`graph.ts:1957-1978`) is `deps.provider.generate({ skillName, skillPrompt, outputSchema, input })`
+  with `...memoryData(input)` (`:943`, memory only for a signed-in turn), then `guardClaims`.
+- Skill files the student graph loads: `vc-capabilities`, `kb-answer` (`graph.ts:1127`, `:1129`) and
+  `concern-classifier` (`:1246`). Three more prompts are constants inside `lang.ts` (`lang-detect`,
+  `kb-query-rewrite`, `kb-general-guidance`). An earlier draft called all five "skill files"; that was wrong and
+  is corrected in the intent and in gate Q5.
+- Model per skill: `ROLE_SKILLS` (`packages/providers/src/index.ts:324-328`). A skill name not listed there runs
+  on the base provider.
+- `packages/engine/tests/loader.test.ts` holds the expected list of skill folders.
+- Time limits: general guidance uses 20 s (`lang.ts:558`), cut to what is left of the turn (`graph.ts:1815`). The
+  answer call shows no time limit of its own in the lines read.
+- `apps/api/src/chat.ts` reads the chosen tool only to special-case `rank_options` (`:1070`).
+
+## Answered: how much of the counsellor check is reused
+`liveScriptReason(prompt, type)` is exported from `packages/engine/src/cards/verifier.ts:477`.
+- It rejects: "you should / you must / make sure you / go for it / just apply" (`:83`); first-person advice such
+  as "I", "me", "my advice", "we recommend" (`:81`); an opening greeting; a line to recite in Hinglish or
+  Devanagari; a statement with a "?" added; more than two sentences; text longer than a card.
+- It accepts a plain question addressed to the student, for example "What draws you to the UK?".
+- Reused: the one question sentence of an exploring reply goes through `liveScriptReason(question, "clarify")`.
+  `verifier.ts` is not edited.
+- Not reused: `verifyCards` (`:534`). Its inputs are counsellor-shaped (session, candidate cards, check-ins,
+  evidence index), and its two-sentence limit cannot hold a reply with 3 to 5 options. The counts are a student
+  check in `graph.ts`.
+- Not read: `INSTRUCTION_TO_COUNSELLOR`, `isImperativeMood`, `isInterrogativeForm`, `isDevanagariRecital`, the card
+  length limit, and the `CardSchema` rule behind the last step. See risk R2.
+
+## Design in one view
+The model returns parts, and code builds the reply. Proposed output (beside `CoachOutputSchema`):
+
+| part | rule checked in code |
+|---|---|
+| `move` | one of `ask_why`, `widen`, `conclude` |
+| `question` | exactly one sentence ending in "?", passes `liveScriptReason` |
+| `options` (0 to 5) | `widen` needs 3 to 5; `ask_why` needs 0. Each has a name and an optional reason. A reason must name a fact key that is in the student's facts, otherwise the reason is dropped and the name stays |
+| `reasons` (`conclude` only) | each points to one of the student's own earlier messages by position; a position that does not exist rejects the draft. No "best" or "recommended" field exists |
+| `askedFactKeys` | any key already in the student's facts rejects the draft (SB-5) |
+
+- A "?" anywhere outside `question` rejects the draft, so the count of questions is decided by code (SB-2).
+- Slice 1 sends no knowledge-base evidence and returns no claims, so nothing uncited can be stated as a fact and
+  the explore call sends less than the answer call (SB-6, SB-14). Reasons cited from the knowledge base are a
+  later slice with the existing claim guard.
+- A rejected draft, an error or a timeout falls through to today's answer branch (SB-11).
+- Time limit 8 s [PROPOSED], cut to what is left of the turn, the same way as general guidance. Model: the
+  `answer` role, same as `kb-answer`.
+
+## Work units (order and files)
+`graph.ts` is one file with one owner, so U1 → U2 → U3 run in sequence. Tests first in every unit.
+
+| Unit | Spec | Edit in place | Tests (extend) |
+|---|---|---|---|
+| U1 classify | SB-1, SB-9, SB-12 | `classify.ts`: add `explore` to `StudentIntentTool` (`:111-146`). In `classifyIntent` (`:273`) check the "just tell me" list first (English, Hindi, Hinglish) and return `search_kb`. Add two rules at the end of `INTENT_RULES` (`:228`), so that every existing intent still wins: a stated choice with no reason, and "which / should I". | `packages/engine/tests/student-classify.test.ts`: the 20 openings as a table (14 to `explore`, 4 facts and 2 "just tell me" to `search_kb`); every existing example routes as before; hostile rows such as "should I delete my data" (stays `data_erasure`) and "which page shows my saved careers" (stays `navigate_steps`) |
+| U2 graph | SB-2 to SB-5, SB-11 to SB-14 | `graph.ts`: registry row for `explore` with `anonymous: false` (beside `:676`); `explore` added to the excluded names of `TOOL_MESSAGES` (`:181`); the output schema beside `:1051`; a function `explore()` beside `coach()` (`:2018`) with the checks above; its node and one more arm on the route edge (`:1391-1393`); one `loadSkill` line beside `:1129` | `packages/engine/tests/student-graph.test.ts`; `student-fixtures.ts` (`studentProvider` gains an `explore` response; the 20 openings and three synthetic students live here, so no new fixture file) |
+| U3 skill | SB-13, SB-15 | New file `skills/student-explore/SKILL.md` [PROPOSED name], only under Q5 = b. `packages/providers/src/index.ts:326`: add the name to the `answer` role | `packages/engine/tests/loader.test.ts` (expected list); `packages/providers/tests/index.test.ts` |
+| U4 conclude and limits | SB-7, SB-8, SB-10 | `graph.ts` `explore()`: the `conclude` move; a stated final choice hands over to the existing `navigate_steps` path; the two-turn limit | `student-graph.test.ts` |
+| U5 proof | Proof | A live run of the 20 openings on the three synthetic students through the signed-in route, then the independent grader with a rubric file in `docs/features/sounding-board/`. If an eval file is needed under `packages/engine/evals/`, it is named and asked for first | counts as in the spec's Proof section |
+
+First test of U2 (decides R2): a table of 12 question sentences, 6 English and 6 Hinglish, through
+`liveScriptReason`. If it rejects ordinary Hinglish questions, the fallback is to export the two rule constants
+from `verifier.ts` (the word `export` twice, no behaviour change) and check the question in `graph.ts`. Approving
+this plan approves that fallback.
+
+Not read, so the builder reads it before U2: `packages/engine/tests/capability-manifest.test.ts`. If it requires
+every registry tool to be named in `skills/vc-capabilities/SKILL.md`, that file gets one line.
+
+SB-10, how the two turns are counted: stored messages hold only role and text, and ordinary answers also end in a
+follow-up question (`student-fixtures.ts:127`). Proposal: if the last two assistant messages both end in a
+question, answer directly. This over-counts on purpose, so the error is always towards giving the answer.
+
+### If Q3 = b (anonymous visitors too)
+One more unit, after the checker has amended B24.6: in the route node (`graph.ts:1291-1352`) an explore-shaped
+text goes to `explore` before the sign-in reply, with no memory and no facts; the registry row becomes
+`anonymous: true`; tests extend `apps/api/tests/anonymous-route.test.ts` and
+`anonymous-zero-persistence.test.ts`. This touches the sign-in boundary, so the tier is L and a dual check is
+likely.
+
+## Proposed contract criterion (Q8, sent through `qa/feedback-inbox.md` after G1)
+> Sounding board, signed-in student route. When a student states a choice without a reason, or asks a "which" or
+> "should I" question, the reply (a) holds exactly one question, (b) names 3 to 5 nearby options when one option
+> was named, and presents none as the answer, (c) asks for no fact already in the student's profile or confirmed
+> facts, (d) holds no directive such as "you should", and (e) "just tell me" returns the direct answer. On a model
+> failure or a rejected draft the student gets the ordinary answer. Measured on 20 fixed openings: (a) 14 of 14,
+> (c) 0 cases, grader pass 12 of 14. All numbers [PROPOSED].
+
+## Delivery and checks
+- Red first, one behaviour per test. Run only the named test files, from `packages/engine`:
+  `tsx --test tests/student-classify.test.ts tests/student-graph.test.ts tests/loader.test.ts`, plus the package
+  typecheck. No full suite on the laptop.
+- One checker for the feature. Reviews by fresh agents in the same message: `senior-software-engineer`, and
+  `ai-engineer` for the skill file and output schema.
+- The checker brief asks for outcome proof on the 20 openings and for hostile variants: a second question hidden
+  in an option line; "you should" inside the question; a known fact asked under another key; an anonymous turn
+  with explore-shaped text; the provider throws; the provider returns 6 options; Hinglish "bas bata do".
+- Proposed tier M (multi-file behaviour, no security or data-write trigger under Q3 = a). The checker may raise it.
+- The decisions-log entry is appended at landplane with `scripts/append_decision.ps1`.
+- Local branch only (`wave/sounding-board`). No merge and no push without Umesh.
+
+## Persona walk rule
+No walk is written until Q2 confirms user types. B24.1 makes the P1 student surface API-only, so each confirmed
+type is walked through the API on a synthetic signed-in student. Not checked: how a signed-in turn is driven from
+the widget on the local demo.
+
+## Release slices
+1. Slice 1: U1 + U2 + U3. Ask why, widen (names, and reasons only from the student's own facts), the way out, and
+   the fallback. Signed-in only.
+2. Slice 2: U4 + U5. Conclude, hand over, the two-turn limit, and the proof run.
+3. Later, each with its own approval: reasons cited from the knowledge base; the anonymous form (Q3 = b); the
+   application draft (Q4).
+
+## Risks
+| # | Risk | How it will be noticed |
+|---|---|---|
+| R1 | The new rules pull plain questions into exploring, so a student gets a question when they wanted an answer | the 20-opening table and every existing example in `student-classify.test.ts`; the hostile rows in U1 |
+| R2 | `liveScriptReason` rejects ordinary student or Hinglish questions (parts of it are unread). Every draft would then be rejected, and the feature would silently never show | the first U2 test (12 sentences); the proof run fails if more than 2 of 14 exploring turns fall back [PROPOSED] |
+| R3 | The model names a weak or wrong option. Slice 1 has no source behind option names, and code can only check a declared fact key, not the wording of a question | the grader's rubric lines "an option has a factual reason with no student fact behind it" and "asks for something already known"; gate Q9 decides whether unsourced names are allowed at all |
+| R4 | A slow turn: when exploring times out, the student waits 8 s and then the ordinary answer | the proof run records the time of each of the 14 turns |
+
+## Open questions for Umesh
+All are in `qa/gates/sounding-board-plan.md`. Two changed on 22 Nov after more of the code was read:
+- Q5 now has a third option (the wording as a constant in `lang.ts`, no new file).
+- Q9 is new: may VC name nearby options without a source, as starting points and never as facts?
+- Q3 carries a note: the local demo so far used the anonymous route, and under default a the sounding board shows
+  only for a signed-in student.

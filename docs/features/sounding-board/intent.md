@@ -2,7 +2,8 @@
 
 **Originator:** CEO (north star) + Umesh (plan step 3, approved 21 Nov 2026) · **Date:** 2026-11-22 · **Status:** draft
 
-Not approved. A draft spec exists (`spec.md`), written on the gate's recommended defaults. No plan or code exists.
+Not approved. A draft spec (`spec.md`) and a draft plan (`plan.md`) exist, written on the gate's recommended
+defaults. No code exists.
 The open questions are in `qa/gates/sounding-board-plan.md`, and only Umesh answers them. Task: T-070.
 
 Sources: `docs/intent.md` (project O1, O4, O8), `qa/contracts/counselling-engine.md` (B1, B18, B24), and the code
@@ -16,9 +17,12 @@ The first outcome of this project is Explore → Conclude → Execute, with the 
 behaviour exists only on the counsellor side. The student chat answers the question it is given and stops there.
 
 What the code shows at `da97efbb`:
-- The student graph calls five skills: `vc-capabilities` and `kb-answer` (`packages/engine/src/student/graph.ts:679-680`),
-  and `lang-detect`, `kb-query-rewrite`, `kb-general-guidance` (`packages/engine/src/student/lang.ts:430, 512, 557`).
-  None of them asks why, offers nearby options or helps the student decide.
+- The student graph makes its model calls under five prompt names. Two are skill files, `vc-capabilities` and
+  `kb-answer` (`packages/engine/src/student/graph.ts:679-680`). Three are constants inside the code, `lang-detect`,
+  `kb-query-rewrite` and `kb-general-guidance` (`packages/engine/src/student/lang.ts:430, 512, 557`). None of them
+  asks why, offers nearby options or helps the student decide.
+- The nearest thing on the student side is the coach branch (`graph.ts:2018`). For "write my SOP for me" it
+  replies with questions, not a draft. It covers documents only, not the choice of a country, course or career.
 - The machinery for this already exists on the counsellor side. `packages/engine/src/cards/nodes.ts:196` loads the
   `exploration-planner` skill, which proposes cards of type `clarify`, `widen`, `challenge`, `compare` and `evidence`.
   A code check (`verifyCards`, `packages/engine/src/cards/verifier.ts:534`) then drops any card that is script-like
@@ -37,9 +41,9 @@ What the code shows at `da97efbb`:
   no application-draft product code.
 
 Not measured: how the signed-in classifier routes a statement of intent such as "I want to study in the UK". Read
-in part: the first half of each skill file, the skill loads in `cards/nodes.ts`, and B24.6 and B24.8. Not read: the
-body of `verifier.ts`, `cards/schemas.ts`, and B24.2 to B24.5, B24.7 and B24.9 beyond their headings. The spec stage
-reads these before any design.
+in part: the first half of each skill file, the skill loads in `cards/nodes.ts`, B24.6 and B24.8, and the script
+rules of `verifier.ts` (`:72-111`, `:470-501`; what they accept is in `plan.md`). Not read: the rest of
+`verifier.ts`, `cards/schemas.ts`, and B24.2 to B24.5, B24.7 and B24.9 beyond their headings.
 
 ## Proposed outcome
 Each outcome below is a proposal and is written so that it can be observed in a reply.
@@ -106,3 +110,4 @@ Each is asked once in `qa/gates/sounding-board-plan.md` with a recommended defau
 - [ ] Q6 when VC explores and when it just answers
 - [ ] Q7 how "it is a sounding board" is proved
 - [ ] Q8 a new contract criterion before the build
+- [ ] Q9 nearby options named without a source
