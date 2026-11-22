@@ -1,0 +1,11 @@
+import { createAnonymousKbClient, createKnowledgeBaseClient } from "../../../mcp/university-kb/src/kb-client.js";
+import { createStudentKbPort } from "../../../mcp/university-kb/src/source-kind.js";
+const f = (async () => new Response("{}")) as unknown as typeof fetch;
+const o = { baseUrl: "http://kb.invalid", apiKey: "k", fetchImpl: f };
+const a: any = createAnonymousKbClient(o);
+console.log("anon client keys:", Object.keys(a).sort().join(","));
+console.log("anon ask/getSession/route:", typeof a.ask, typeof a.getSession, typeof a.route);
+const p: any = createStudentKbPort({ client: a, routeEnabled: false });
+console.log("anon port keys:", Object.keys(p).sort().join(","));
+const s: any = createKnowledgeBaseClient(o);
+console.log("signed-in client keys:", Object.keys(s).sort().join(","));

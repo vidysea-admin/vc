@@ -1,0 +1,4 @@
+anon client keys: search,sources
+anon ask/getSession/route: undefined undefined undefined
+anon port keys: searchKb
+signed-in client keys: ask,gaps,getSession,route,search,sources

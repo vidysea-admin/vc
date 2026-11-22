@@ -1,0 +1,28 @@
+--- b1-curly-fold green-before (copy, unedited)
+GREEN b1
+exit 0
+EDIT FAILED: occurrences=0
+--- b1-curly-fold red-after
+GREEN b1
+exit 0
+--- b2-zero-accepted green-before (copy, unedited)
+GREEN b2
+exit 0
+edited src/kb-client.ts
+--- b2-zero-accepted red-after
+RED b2: option 0 ignored: got [] want [4000]
+exit 1
+--- b3-default-const green-before (copy, unedited)
+GREEN b3
+exit 0
+edited src/kb-client.ts
+--- b3-default-const red-after
+RED b3: default search: got [5000] want [4000]
+exit 1
+--- b1-curly-fold-2 green-before (copy, unedited)
+GREEN b1
+exit 0
+edited src/source-kind.ts
+--- b1-curly-fold-2 red-after
+RED b1: curly apostrophe: got "what’s uk’s fee" want "uk fee"
+exit 1

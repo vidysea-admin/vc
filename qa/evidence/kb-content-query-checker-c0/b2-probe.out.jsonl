@@ -1,0 +1,40 @@
+{"case":"no setting (client default timeoutMs)","searchWaitMs":[4000]}
+{"case":"no setting, timeoutMs 30000","searchWaitMs":[4000]}
+{"case":"option 9000, timeoutMs 30000","searchWaitMs":[9000]}
+{"case":"option 9000, no timeoutMs","searchWaitMs":[8000]}
+{"case":"env 9000, timeoutMs 30000","searchWaitMs":[9000]}
+{"case":"env 9000, no timeoutMs","searchWaitMs":[8000]}
+{"case":"option 7000 + env 9000, timeoutMs 30000","searchWaitMs":[7000]}
+{"case":"option 9000 + env 7000, timeoutMs 30000","searchWaitMs":[9000]}
+{"case":"option 0, no env","searchWaitMs":[4000]}
+{"case":"option 0, env 9000","searchWaitMs":[9000]}
+{"case":"env 0","searchWaitMs":[4000]}
+{"case":"option -5, no env","searchWaitMs":[4000]}
+{"case":"env -5","searchWaitMs":[4000]}
+{"case":"option 2500.5","searchWaitMs":[4000]}
+{"case":"env 2500.5","searchWaitMs":[4000]}
+{"case":"option NaN","searchWaitMs":[4000]}
+{"case":"option Infinity","searchWaitMs":[4000]}
+{"case":"option text 'abc'","searchWaitMs":[4000]}
+{"case":"option string '9000'","searchWaitMs":[4000]}
+{"case":"env text 'abc'","searchWaitMs":[4000]}
+{"case":"env empty string","searchWaitMs":[4000]}
+{"case":"env spaces only","searchWaitMs":[4000]}
+{"case":"env ' 9000 '","searchWaitMs":[9000]}
+{"case":"env '9e3'","searchWaitMs":[9000]}
+{"case":"env '9000ms'","searchWaitMs":[4000]}
+{"case":"option 1e9, timeoutMs 30000","searchWaitMs":[20000]}
+{"case":"env 99999999999, timeoutMs 30000","searchWaitMs":[20000]}
+{"case":"option 20000, timeoutMs 30000","searchWaitMs":[20000]}
+{"case":"option 20001, timeoutMs 30000","searchWaitMs":[20000]}
+{"case":"option 9000, timeoutMs 2000 (smaller client timeout)","searchWaitMs":[2000]}
+{"case":"env 9000, timeoutMs 2000","searchWaitMs":[2000]}
+{"case":"no setting, timeoutMs 2000","searchWaitMs":[2000]}
+{"case":"option 1500 (below default), timeoutMs 30000","searchWaitMs":[1500]}
+{"case":"ask/route with default","askWaitMs":[4000],"routeWaitMs":[3500]}
+{"case":"ask/route with option 9000 + timeoutMs 30000","askWaitMs":[4000],"routeWaitMs":[3500]}
+{"realHangElapsedMs":4012,"case":"default"}
+{"realHangElapsedMs":6012,"case":"option 6000 alone"}
+{"realHangElapsedMs":8001,"case":"option 12000 alone"}
+{"realHangElapsedMs":12009,"case":"option 12000 + timeoutMs 30000"}
+{"realHangElapsedMs":2011,"case":"option 12000 + timeoutMs 2000"}
