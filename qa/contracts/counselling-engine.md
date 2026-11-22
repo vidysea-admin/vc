@@ -575,7 +575,8 @@ spec and this contract ever differ, this contract is the criterion and the diffe
     (an A10 failure keeps it off and does not block text P1).
   - No push, deploy, partner exposure or paid run happens without Umesh's gate.
 - **B24.10 (sounding board: explore before answering a choice question; signed-in only; T-070, gate
-  `qa/gates/sounding-board-plan.md` answered 2026-11-22 with the recommended defaults):** On the signed-in student route,
+  `qa/gates/sounding-board-plan.md` answered 2026-11-22 with the recommended defaults; clause (7) from gate
+  `qa/gates/sounding-board-q5-q9.md` Q-A, answered 2026-11-22):** On the signed-in student route,
   when a turn states a choice with no reason, or asks a "which" or "should I" question, the turn goes to an `explore`
   branch and its reply satisfies all of: (1) it holds exactly one question, counted by code, so a second "?" anywhere in
   the reply rejects the draft; (2) when the turn, the earlier messages and the student's facts hold no reason for the
@@ -585,21 +586,29 @@ spec and this contract ever differ, this contract is the criterion and the diffe
   student's facts (B24.8) or whose answer is in the earlier messages; (5) "just tell me", and its Hindi and Hinglish
   forms from a fixed list in code, skip exploring and return the existing direct answer (`search_kb`); (6) when the model
   call fails or times out, or the code check rejects the draft, the turn returns the existing search answer and the
-  student never sees an unchecked draft. An anonymous turn (B24.6) never reaches the `explore` branch, whatever its text.
+  student never sees an unchecked draft; (7) an option NAME in an exploring reply needs no knowledge-base source and may
+  come from the model: it is a bare name, an option to look at. The reply never presents a name as the answer, as the
+  best or recommended choice, or as a fact, and a name carries no source mark. Any factual statement about an option
+  (what it is, where it is, cost, rank, fit, admission, a comparison, or a word that asserts one) still needs B2 exactly
+  as clause (3) says; a name may be accompanied only by a reason that cites a student fact or a KB source. Clause (7)
+  covers names only, in the signed-in `explore` branch only: it widens no other reply, route or claim kind, and a draft
+  whose option carries an unsourced statement fails (3) and (7) and falls back under (6).
+  An anonymous turn (B24.6) never reaches the `explore` branch, whatever its text.
   A plain fact question never reaches it. B24.6, the claim guard (B2), the score limit (B24.2), the sign-in classifier
   (`classifyQuestion`), and the crisis node and safety screen (B9, B24.7) are unchanged, and a crisis-shaped turn
   reaches the crisis node before any explore routing. Proof (plumbing, mock provider, per B24.9): a table test of the
   fixed openings (English, Hindi, Hinglish) showing the route taken for each; a test per numbered rule that goes red
   when that rule is removed; hostile variants (a second question hidden in an option line, "you should" in the
   question, a known fact asked under another key, an anonymous explore-shaped turn, the provider throwing, 6 options
-  returned, "bas bata do"); and the existing classifier, anonymous-route and zero-persistence tests green, with no
+  returned, "bas bata do", an option name with an unsourced descriptor, rank or figure attached, a name presented as
+  "the best" or the answer); and the existing classifier, anonymous-route and zero-persistence tests green, with no
   existing assertion deleted or weakened. Model behaviour (that the real replies help the student think, and how often the check rejects a real
   draft) is **NOT-YET-MEASURED**: it needs a REAL run under `qa/gates/g-real.md` and an independent grader, and no
   pass line is set here. B22-S stays NOT-YET-MEASURED.
 
 ## Non-goals (this contract)
 - The avatar (P3). (Counsellor-side **voice input**, such as dictating an edit in Hindi, is in scope: B17 `gaurav-bhaiya`. The student-facing voice **API** (Gemini Live over WebSocket, no VC-owned voice UI) is in scope from P1 under B24, disabled until its gate passes; amended 2026-10-17, D-085/D-086, U0-9.)
-- P1 (U0-9): any VC-owned student UI, chat page, login or Hindi labels; ghost-writing essays or SOPs; a KnowledgeBase page store, page endpoints or page authoring; web or training-data answers; claiming pre-send enforcement for voice; a Counsellor Assist roadmap (a label rename only, owner Umesh); the public head-to-head challenge event.
+- P1 (U0-9): any VC-owned student UI, chat page, login or Hindi labels; ghost-writing essays or SOPs; a KnowledgeBase page store, page endpoints or page authoring; web or training-data answers (this does not bar a bare, unsourced option NAME in a signed-in exploring reply, B24.10 clause (7): a name only, never the answer and never a fact; Umesh, gate `qa/gates/sounding-board-q5-q9.md` Q-A, 2026-11-22); claiming pre-send enforcement for voice; a Counsellor Assist roadmap (a label rename only, owner Umesh); the public head-to-head challenge event.
 - Bulk student import (Excel with AI column mapping). Umesh 2026-09-26: out of this project's context; it belongs to the counselor portal.
 - The production counsellor UI. It is built by the client's team (B21).
 - Journey map, test tracker, commission and supplier onboarding, school subject grouping (these belong to the counselor portal or Pathlynks).
@@ -607,6 +616,17 @@ spec and this contract ever differ, this contract is the criterion and the diffe
 - Joining real Pathlynks data (gated on the DPDP legal review, Q3). **[PROPOSED, U0-9]** The P1 student surface receives a Pathlynks-supplied profile for an authenticated student only after the signed B13 amendment and the go-live gate (B24.9). Whether the Q3 DPDP legal review must also be complete before that is Umesh's call, recorded in `qa/gates/g-prod.md`; this line is otherwise unchanged.
 
 ## Amendment log
+- 2026-11-22 · mixed, tagged per item (folds the 2026-11-22T12:34:08+05:30 feedback-inbox line) · (a) B24.10 clause (7)
+  added after (6); clauses (1) to (6) keep their numbers: an option NAME in a signed-in exploring reply needs no KB
+  source, is never the answer or a fact, carries no source mark, and any factual statement about an option still needs
+  B2; the proof list gains two hostile variants. Routine (add criterion; it permits no factual statement and weakens
+  B2, B24.2, B24.6, B24.7, B24.8 and B9 in no way). (b) P1 non-goal "web or training-data answers" gains a note that it
+  does not bar a bare option NAME under clause (7). Treated as CRITICAL-class because it relaxes a non-goal on
+  training-data answers; the human gate is met by Umesh's answer to gate `sounding-board-q5-q9` Q-A (the question stated
+  that the note relaxes the non-goal for option names only and needs his sign-off; his reply "hnn for both" chose a).
+  Why: the 2026-11-22 entry below left it open whether option names may come from the model without a KB source ("is not
+  decided here"); it is now decided: yes, for names only. The earlier entry is not rewritten. Model-behaviour quality
+  and any pass line stay NOT-YET-MEASURED; B22-S unchanged. Written by /checker as the single writer.
 - 2026-11-22 · routine (add criterion; folds the 2026-11-22T11:55:14+05:30 feedback-inbox line) · added B24.10, the
   sounding-board behaviour on the signed-in student route (T-070): one question per exploring reply, why asked when no
   reason is known, 3 to 5 nearby options, no known fact re-asked, "just tell me" answered directly, fallback to the search
