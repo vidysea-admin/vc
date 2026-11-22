@@ -130,8 +130,9 @@ Leave the copy in place and list it under Leftovers. Do not delete it.
   not spawn agents. Do not push.
 
 ## Commits
-Small commits, one per unit, each with a narrow pathspec (exact files). End every commit message with this line:
-`Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`
+Small commits, one per unit, each with a narrow pathspec (exact files). End every commit message with the
+Co-Authored-By line your harness gives you. (Edited 2026-11-22 after the build: the line was spelled out here with its
+address, which the data-boundary check counts. The instruction is unchanged.)
 
 ## Report (short, in this order)
 1. Head before and after, and the commits.
