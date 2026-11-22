@@ -16,16 +16,16 @@ Status: approved for the scope below. The approval is the maker's reading of Ume
 ## Scope approved (the maker's reading of "sab build kar")
 - Spec and plan: `docs/features/sounding-board/spec.md` and `plan.md`, as committed together with this file.
 - Acceptance: B24.10 in `qa/contracts/counselling-engine.md` (commit `0dfd3465`).
-- Build now: U1 (classify), and the parts of U2 that do not wait on gate `sounding-board-q5-q9`: the registry row,
-  the route arm, the one-question check, the known-fact check, the fallback, and the proof that an anonymous turn
-  never explores.
+- Build now: all of slice 1, which is U1 (classify), U2 (graph and code checks) and U3 (the student wording in one
+  new file, `skills/student-explore/SKILL.md`). U3 and the option part of U2 came into scope on 2026-11-22 when
+  Umesh answered gate `sounding-board-q5-q9` (Q-A a, Q-B a; his words are in that gate file).
 - Signed-in route only. Every confirmed user type is read as a signed-in student (Q3 a). The gate's Q2 table does
   not say this for `one-choice-abroad` and `hinglish-first`; it follows from Q3 a.
 - Local branch `wave/sounding-board`. Nothing is merged or pushed before a checker PASS.
 
 ## Not covered
-- U3 (the student wording) and how option names are produced. They wait on gate `sounding-board-q5-q9` (Q-A, Q-B),
-  which is open.
+- Any new file other than `skills/student-explore/SKILL.md`.
+- Any factual statement about an option without a source (Q-A a allows the option's name only).
 - Slice 2 (U4, U5), the anonymous form (Q3 b) and the application draft (Q4).
 - Any change to the score limit, the claim guard or the sign-in classifier.
 - A REAL run (`qa/gates/g-real.md`).
