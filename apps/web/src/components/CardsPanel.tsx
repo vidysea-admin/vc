@@ -20,7 +20,7 @@ import { useState } from "react";
 import type { Card } from "@vc/schemas";
 import { CardsViewSchema, type CardsRequest, type CardsView } from "../server/contracts";
 import { getDictionary, type UiLocale } from "./labels";
-import { LocaleSelector, useUiLocale } from "./ApprovalScreen";
+import { useUiLocale } from "./ApprovalScreen";
 
 type Dictionary = ReturnType<typeof getDictionary>;
 type Shown = Extract<CardsView, { state: "cards" }>;
@@ -214,7 +214,6 @@ export function CardsPanel({ request, initialView, initialLocale = "en" }: Cards
     <main className="shell">
       <header className="head">
         <h1>{d.labels.liveTitle}</h1>
-        <p><LocaleSelector initialLocale={initialLocale} /></p>
         <p>
           <span className="chip">{d.labels.referenceScreen}</span> <span className="chip chip-warn">{d.labels.referenceDemoData}</span>
         </p>
