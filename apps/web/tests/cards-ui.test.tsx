@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { isScriptLike } from "@vc/schemas";
-import { CardsPanel, buildCardsRequest, cardsViewToPanel, loadCards } from "../src/components/CardsPanel";
+import { CardsPanel, buildCardsRequest, cardsViewToPanel, createPanelController, loadCards, refreshButtonProps } from "../src/components/CardsPanel";
 import { UiLabel } from "../src/components/ApprovalScreen";
 import { requestCards } from "../src/server/cards-service";
 import * as localeLabels from "../src/components/labels";
@@ -383,4 +383,117 @@ test("the new UI files make no call to another host (B25.9)", () => {
   }
   const panel = readFileSync(new URL("../src/components/CardsPanel.tsx", import.meta.url), "utf8");
   assert.ok(panel.includes('"/api/cards"'), "the only request is /api/cards");
+});
+
+// ---------------------------------------------------------------------------
+// Review repairs (senior review, P1-P4). apps/web has no DOM and no component test framework, so the
+// panel's behaviour lives in `createPanelController` (the component calls only it) and is driven here
+// with controllable promises. What a test cannot reach (the checkbox onChange and the button onClick
+// really calling the controller, where keyboard focus sits, the live region being announced) is proved
+// by the real-browser run only (see the manifest).
+// ---------------------------------------------------------------------------
+
+type PanelView = ReturnType<typeof cardsViewToPanel>;
+const VIEW_A: PanelView = { state: "cards_unavailable" };
+const VIEW_B: PanelView = { state: "consent_required" };
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+function harness() {
+  const loads: { quiet: boolean; d: ReturnType<typeof deferred<PanelView>> }[] = [];
+  const log: string[] = [];
+  const sink = {
+    setView: (v: PanelView) => { log.push(`view:${v.state}`); },
+    setBusy: (b: boolean) => { log.push(`busy:${b}`); },
+    setQuiet: (q: boolean) => { log.push(`quiet:${q}`); },
+  };
+  const controller = createPanelController((quiet) => { const d = deferred<PanelView>(); loads.push({ quiet, d }); return d.promise; }, sink);
+  return { loads, log, controller };
+}
+const tick = () => new Promise<void>((r) => setImmediate(r));
+
+test("quiet toggle sends quiet true then false to the one load, and Refresh re-sends the current setting (B25.8, P4)", async () => {
+  const h = harness();
+  const t1 = h.controller.toggle(true);
+  assert.equal(h.loads.length, 1);
+  assert.equal(h.loads[0]!.quiet, true, "ticking sends quiet: true");
+  h.loads[0]!.d.resolve(VIEW_A); await t1;
+  const t2 = h.controller.toggle(false);
+  assert.equal(h.loads[1]!.quiet, false, "unticking sends quiet: false");
+  h.loads[1]!.d.resolve(VIEW_A); await t2;
+  const t3 = h.controller.toggle(true);
+  h.loads[2]!.d.resolve(VIEW_A); await t3;
+  const press = h.controller.press();
+  assert.equal(h.loads.length, 4);
+  assert.equal(h.loads[3]!.quiet, true, "Refresh sends the toggle's current value");
+  h.loads[3]!.d.resolve(VIEW_A); await press;
+  assert.deepEqual(h.log.filter((l) => l.startsWith("quiet:")), ["quiet:true", "quiet:false", "quiet:true"]);
+});
+
+test("latest request wins: a second toggle while the first is pending shows the latest result, whichever answers last (P1)", async () => {
+  // the older answer arrives LAST
+  const a = harness();
+  const first = a.controller.toggle(true);
+  const second = a.controller.toggle(false);
+  a.loads[1]!.d.resolve(VIEW_B); await second;
+  a.loads[0]!.d.resolve(VIEW_A); await first;
+  assert.deepEqual(a.log.filter((l) => l.startsWith("view:")), ["view:consent_required"], "only the latest request's view is ever shown");
+  assert.equal(a.log.at(-1), "busy:false");
+  // the older answer arrives FIRST: it is ignored, and the panel stays busy until the latest answers
+  const b = harness();
+  const f1 = b.controller.toggle(true);
+  const f2 = b.controller.toggle(false);
+  b.loads[0]!.d.resolve(VIEW_A); await f1; await tick();
+  assert.deepEqual(b.log.filter((l) => l.startsWith("view:")), [], "the older answer shows nothing");
+  assert.equal(b.log.filter((l) => l === "busy:false").length, 0, "still busy: the latest request is in flight");
+  b.loads[1]!.d.resolve(VIEW_B); await f2;
+  assert.deepEqual(b.log.filter((l) => l.startsWith("view:")), ["view:consent_required"]);
+  assert.equal(b.log.at(-1), "busy:false");
+});
+
+test("Refresh is ignored while a request is in flight and works when idle (P2)", async () => {
+  const h = harness();
+  const t = h.controller.toggle(true);
+  const ignored = h.controller.press();
+  assert.equal(h.loads.length, 1, "no second request while one is in flight");
+  await ignored;
+  h.loads[0]!.d.resolve(VIEW_A); await t;
+  const again = h.controller.press();
+  assert.equal(h.loads.length, 2, "idle again: Refresh sends");
+  h.loads[1]!.d.resolve(VIEW_A); await again;
+});
+
+test("a load that throws ends as the unavailable state and the panel is not left busy (P1)", async () => {
+  const log: string[] = [];
+  const controller = createPanelController(async () => { throw new Error("boom"); }, {
+    setView: (v) => { log.push(`view:${v.state}`); }, setBusy: (b) => { log.push(`busy:${b}`); }, setQuiet: () => {},
+  });
+  await controller.press();
+  assert.deepEqual(log, ["busy:true", "view:cards_unavailable", "busy:false"]);
+});
+
+test("the Refresh button is never `disabled` while busy (focus stays), and says so with aria-disabled (P2)", () => {
+  assert.equal(refreshButtonProps(true, true).disabled, false, "busy must not set disabled: a disabled button under focus drops focus to the page");
+  assert.equal(refreshButtonProps(true, true)["aria-disabled"], true);
+  assert.equal(refreshButtonProps(false, true)["aria-disabled"], false);
+  assert.equal(refreshButtonProps(false, true).disabled, false);
+  assert.equal(refreshButtonProps(false, false).disabled, true, "with nothing to send there is no request to wait for");
+  const idle = html(view([widen]));
+  const button = idle.match(/<button[^>]*data-testid="refresh-cards"[^>]*>/)?.[0] ?? "";
+  assert.ok(button.length > 0, "the button is in the markup");
+  assert.equal(/\sdisabled(=|\s|>)/.test(button), false, "idle with a request: not disabled");
+  assert.ok(button.includes('aria-disabled="false"'), "idle: aria-disabled is false");
+  const noRequest = html(view([widen]), "en", null).match(/<button[^>]*data-testid="refresh-cards"[^>]*>/)?.[0] ?? "";
+  assert.ok(/\sdisabled(=|\s|>)/.test(noRequest), "no request: disabled");
+});
+
+test("the cards container is a polite live region and the page gains no visible word for it (P3, B25.6)", () => {
+  const out = html(view([widen]));
+  const live = out.match(/<div[^>]*data-testid="cards-live"[^>]*>/)?.[0] ?? "";
+  assert.ok(live.length > 0, "the cards container exists");
+  assert.ok(live.includes('aria-live="polite"'), "and is a polite live region");
+  assert.ok(out.indexOf('data-testid="cards-live"') < out.indexOf('data-card-type="widen"'), "the cards sit inside it");
+  assert.equal(/aria-live="assertive"/.test(out), false);
 });

@@ -16,7 +16,7 @@
  * New file (new functionality): ApprovalScreen.tsx is the post-session scribe approval screen with its
  * own state; the live panel is a different screen and a different data shape.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Card } from "@vc/schemas";
 import { CardsViewSchema, type CardsRequest, type CardsView } from "../server/contracts";
 import { getDictionary, type UiLocale } from "./labels";
@@ -55,6 +55,57 @@ export async function loadCards(fetchFn: typeof fetch, request: CardsRequest, qu
   } catch {
     return UNAVAILABLE;
   }
+}
+
+/** What the controller changes on screen. The component hands it its three state setters. */
+export interface PanelSink { setView(view: CardsView): void; setBusy(busy: boolean): void; setQuiet(quiet: boolean): void }
+
+/**
+ * The panel's behaviour, apart from React so a test can drive it (apps/web has no DOM test setup).
+ * - The LATEST request wins: every call takes a number, and an answer that is not the latest is ignored
+ *   (it neither shows a view nor ends the busy state). A quick tick and untick can never leave the box
+ *   showing one setting and the cards another.
+ * - Refresh is ignored while a request is in flight; a toggle always starts a request.
+ * - A load that throws ends as the unavailable state, never as a stuck busy panel.
+ */
+export function createPanelController(load: (quiet: boolean) => Promise<CardsView>, sink: PanelSink) {
+  let quiet = false;
+  let latest = 0;
+  let inFlight = false;
+  const run = async (q: boolean): Promise<void> => {
+    const id = ++latest;
+    inFlight = true;
+    sink.setBusy(true);
+    let next: CardsView;
+    try {
+      next = await load(q);
+    } catch {
+      next = UNAVAILABLE;
+    }
+    if (id !== latest) return;
+    inFlight = false;
+    sink.setView(next);
+    sink.setBusy(false);
+  };
+  return {
+    toggle(next: boolean): Promise<void> {
+      quiet = next;
+      sink.setQuiet(next);
+      return run(next);
+    },
+    press(): Promise<void> {
+      return inFlight ? Promise.resolve() : run(quiet);
+    },
+  };
+}
+
+/**
+ * The Refresh button never uses `disabled` for "busy": a button that becomes disabled while it has focus
+ * drops keyboard focus to the page. It says busy with aria-disabled and the controller ignores the press.
+ * `disabled` is only for "there is no request to send", which never changes while the page is open.
+ */
+export function refreshButtonProps(busy: boolean, hasRequest: boolean): { disabled: boolean; "aria-disabled": boolean } {
+  return { disabled: !hasRequest, "aria-disabled": busy || !hasRequest };
 }
 
 function display(value: unknown): string {
@@ -199,16 +250,11 @@ export function CardsPanel({ request, initialView, initialLocale = "en" }: Cards
   const [quiet, setQuiet] = useState(false);
   const [view, setView] = useState<CardsView>(() => cardsViewToPanel(initialView));
   const [busy, setBusy] = useState(false);
-
-  const refresh = async (nextQuiet: boolean) => {
-    if (!request) return;
-    setBusy(true);
-    try {
-      setView(await loadCards(fetch, request, nextQuiet));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const [controller] = useState(() =>
+    createPanelController((q) => (requestRef.current ? loadCards(fetch, requestRef.current, q) : Promise.resolve(UNAVAILABLE)), { setView, setBusy, setQuiet }),
+  );
 
   return (
     <main className="shell">
@@ -236,19 +282,17 @@ export function CardsPanel({ request, initialView, initialLocale = "en" }: Cards
               data-testid="quiet-toggle"
               checked={quiet}
               disabled={!request}
-              onChange={(e) => {
-                const next = e.currentTarget.checked;
-                setQuiet(next);
-                void refresh(next);
-              }}
+              onChange={(e) => void controller.toggle(e.currentTarget.checked)}
             />{" "}
             {d.labels.quietMode}
           </label>
-          <button type="button" className="btn btn-quiet" data-testid="refresh-cards" disabled={busy || !request} onClick={() => void refresh(quiet)}>
+          <button type="button" className="btn btn-quiet" data-testid="refresh-cards" {...refreshButtonProps(busy, request !== null)} onClick={() => void controller.press()}>
             {d.labels.refreshCards}
           </button>
         </div>
-        <StateBlock view={view} d={d} />
+        <div aria-live="polite" data-testid="cards-live">
+          <StateBlock view={view} d={d} />
+        </div>
       </section>
       {request && view.state !== "escalated" ? (
         <section aria-labelledby="transcript-h">
