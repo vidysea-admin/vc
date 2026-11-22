@@ -1,0 +1,31 @@
+{
+  "note": "Real-browser walk of the behaviours changed by the review repair (code head 60bc3423). Next dev server on 127.0.0.1:3172, demo mode, bound worktree, no .env read, no secret set. Two Playwright runs; run A drives tick/untick with a slowed first answer; run B drives the keyboard and Hindi and waits for the busy state to end. In run A the Enter and Hindi steps were cut short by a slow machine (answers took up to about 5 s under the shared test lock), so only its tick/untick fields and initial state are used; run B is the evidence for keyboard and Hindi.",
+  "runA_tickUntick": {
+    "initial": { "active": "BODY", "btnDisabledAttr": false, "btnAriaDisabled": "false", "sectionAriaBusy": "false", "quietChecked": false, "cards": 3, "hidden": "0", "held": "2", "liveRegion": "polite" },
+    "requestsSentByTickUntick_quietValues": [true, false],
+    "firstRequestDelayMs": 3000,
+    "secondRequestDelayMs": 300,
+    "after1200ms_secondAnswered_firstPending": { "active": "quiet-toggle", "btnDisabledAttr": false, "btnAriaDisabled": "false", "sectionAriaBusy": "false", "quietChecked": false, "cards": 3, "hidden": "0", "held": "2", "liveRegion": "polite" },
+    "after4200ms_firstAnsweredLast": { "active": "quiet-toggle", "btnDisabledAttr": false, "btnAriaDisabled": "false", "sectionAriaBusy": "false", "quietChecked": false, "cards": 3, "hidden": "0", "held": "2", "liveRegion": "polite" },
+    "reading": "the older (ticked, quiet true) answer arrived last and did not replace the view: box unticked, 3 cards, hidden 0 (a quiet answer would have shown hidden 4 and fewer cards)"
+  },
+  "runB_keyboardAndHindi": {
+    "firstAnswerDelayMs": 1500,
+    "enter1_busy": { "active": "refresh-cards", "btnDisabledAttr": false, "btnAriaDisabled": "true", "sectionAriaBusy": "true", "cards": 3, "hidden": "0", "held": "2" },
+    "requestsAfterEnter_Enter_Space_whileBusy": 1,
+    "msUntilIdle_approx": 5289,
+    "afterAnswer": { "active": "refresh-cards", "btnDisabledAttr": false, "btnAriaDisabled": "false", "sectionAriaBusy": "false", "cards": 3, "hidden": "0", "held": "2" },
+    "enterWhenIdle_busy": { "active": "refresh-cards", "btnDisabledAttr": false, "btnAriaDisabled": "true", "sectionAriaBusy": "true", "cards": 3, "hidden": "0", "held": "2" },
+    "requestsAfterIdleEnter": 2,
+    "afterSecondAnswer": { "active": "refresh-cards", "btnDisabledAttr": false, "btnAriaDisabled": "false", "sectionAriaBusy": "false", "cards": 3, "hidden": "0", "held": "2" },
+    "hindiRefreshRequestsSent": 1,
+    "hindi": { "active": "refresh-cards", "btnDisabledAttr": false, "btnAriaDisabled": "false", "sectionAriaBusy": "false", "cards": 3, "hidden": "0", "held": "2" },
+    "hindiButtonLabel": "कार्ड फिर लाएँ",
+    "hindiHeading": "लाइव सत्र",
+    "allPostBodies_quiet": [false, false, false],
+    "hosts": ["127.0.0.1:3172"],
+    "consoleErrorsAndWarnings": []
+  },
+  "reading": "Focus stayed on the Refresh button the whole time it was busy (never lost to BODY) and the button never carried a disabled attribute while busy, only aria-disabled=true. Enter, Enter and Space while busy sent no extra request (1 request for 3 key presses); Enter when idle sent one. Hindi: label and heading in Hindi, one request, 3 cards, console 0 errors and 0 warnings, all requests to 127.0.0.1:3172. Not proven here: the screen-reader announcement of the live region (aria-live=polite is present, no screen reader was run).",
+  "screenshot": "07-live-hi-after-repair.png"
+}

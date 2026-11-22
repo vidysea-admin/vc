@@ -1,7 +1,7 @@
 # counsellor-panel (T-072) builder precheck
 
 Tested commit: `e2c9e40ac45972d45ef26ef18401af0f35d3c692` (branch `wave/counsellor-panel`). The product tree is the one of
-`545e15a1`; `e2c9e40a` only adds the browser evidence under `qa/evidence/counsellor-panel/`. The commit that adds this file
+`545e15a1`; `e2c9e40a` only adds the browser evidence (it was committed under `qa/evidence/counsellor-panel/` and moved after the check to the folder the contract names, `qa/evidence/browser-counsellor-panel-2026-11-22/`, B25.12). The commit that adds this file
 and the falsification table is documents-only (no product path).
 
 Run: 2026-11-22, one shared-lock hold (`vc-testlock.sh`, slot 0, free RAM 5.9 GB), from `D:/vc/.worktrees/counsellor-panel/apps/web`.
@@ -29,7 +29,7 @@ files were not changed. Tests 3-6 are the existing web tests that touch the edit
 
 | Clause | Proof (test name in the file, or guard) | Command # | Result |
 |---|---|---|---|
-| B25.1 entry, notice | cards-ui: "reference screen notice in en and hi; an unknown locale falls back to English"; "home page links to the live panel with a label". Real browser: `01-home-en.png`, `02-live-en.snapshot.md` (the two chips) | 2 | pass |
+| B25.1 entry, notice | cards-ui: "reference screen notice in en and hi; an unknown locale falls back to English"; "home page links to the live panel with a label". Real browser: `qa/evidence/browser-counsellor-panel-2026-11-22/01-home-en.png`, `qa/evidence/browser-counsellor-panel-2026-11-22/02-live-en.snapshot.md` (the two chips) | 2 | pass |
 | B25.2 cards, sources, order | cards-ui: "card shows type, prompt, confidence and sources...", "sources are open without a click...", "confidence 0.0 and 1.0...", "check-in card comes first...", "a 10,000-character single word...", "counts shown from the result...", "pre-brief shows three headings..." | 2 | pass |
 | B25.3 typed boundaries, fail closed | cards-api: "rejects a body the engine schema refuses", "route: malformed JSON is 400", "refuses a result that fails the view schema"; cards-ui: "view schema accepts a plain result and refuses what B25.3 lists", "never renders more than three cards...", "refresh posts the request to /api/cards and fails closed" | 1, 2 | pass |
 | B25.4 safety first | cards-api: "crisis window escalates before any provider call...", "escalation: level concern and crisis map through; a marker in message and matched never reaches the body"; cards-ui: "escalation view carries the level and the turn id only", "escalation shows the level and the turn id, no card, no pre-brief; message and matched appear nowhere" | 1, 2 | pass |
@@ -37,7 +37,7 @@ files were not changed. Tests 3-6 are the existing web tests that touch the edit
 | B25.6 no written sentences | cards-ui: "new labels exist in both dictionaries and hi is Devanagari", "no stray text in en and hi", "escapes card text..." | 2 | pass |
 | B25.7 no fake feedback | cards-ui: "no feedback anywhere" (no feedback route file, no thumbs/saved label) | 2 | pass |
 | B25.8 quiet mode | cards-ui: "quiet mode: opens unticked, sends quiet, shows check-ins and a hidden count only", "dropped candidates are counted, never shown"; cards-api: "quiet request reaches the engine as quiet", "a good result is sent as a view without the engine's dropped list..." | 1, 2 | pass |
-| B25.9 data boundary | cards-api: "seed ids are synthetic", "live runtime has no cards path", "data boundary: the new server files make no network call and read no environment", "the demo path runs with no database URL and no provider key set"; cards-ui: "the new UI files make no call to another host". Real browser: `06-network-same-origin.txt` (every request is 127.0.0.1) | 1, 2 | pass |
+| B25.9 data boundary | cards-api: "seed ids are synthetic", "live runtime has no cards path", "data boundary: the new server files make no network call and read no environment", "the demo path runs with no database URL and no provider key set"; cards-ui: "the new UI files make no call to another host". Real browser: `qa/evidence/browser-counsellor-panel-2026-11-22/06-network-same-origin.txt` (every request is 127.0.0.1) | 1, 2 | pass |
 | B25.10 scope guard | commands 8 and 9 | 8, 9 | pass: the 12 files only (`demo/seed.ts`, `route.ts`, `globals.css`, `app/page.tsx`, `sessions/live/page.tsx`, `CardsPanel.tsx`, `labels.ts`, `cards-service.ts`, `contracts.ts`, `runtime.ts`, `cards-api.test.ts`, `cards-ui.test.tsx`); contracts log is the checker's commit only |
 | B25.11 cache | cards-api: "route sets no-store on success and on every error path" | 1 | pass |
 | B25.12 personas, browser walk | Browser walk done (see below). The per-persona walk lines in the manifest are the maker's | browser | walk done: en, quiet, hi, refresh; console 0 errors and 0 warnings on the page; voice not provided (recorded finding) |
@@ -57,9 +57,9 @@ card comes first; it does not escalate.
 Steps: `/` (link) -> `/sessions/live` English (both chips, 3 cards with sources open, pre-brief, transcript) -> Refresh (one
 `POST /api/cards` 200) -> Quiet mode ticked + Refresh (check-in card only, hidden count 4) -> Language to Hindi + Refresh
 (Devanagari labels; card prompt, quotes, pre-brief items and transcript stay English, as B25.12 records).
-Files: `01-home-en.png`, `02-live-en.png`, `02-live-en.snapshot.md`, `03-live-en-quiet.png`, `03-live-en-quiet.snapshot.md`,
-`04-live-hi.png`, `04-live-hi.snapshot.md`, `05-console-errors.txt` (page console since the last navigation: 0 errors, 0
-warnings), `06-network-same-origin.txt` (14 requests, all `127.0.0.1:3172`, dev-server hot-update files included).
+Files: `qa/evidence/browser-counsellor-panel-2026-11-22/01-home-en.png`, `qa/evidence/browser-counsellor-panel-2026-11-22/02-live-en.png`, `qa/evidence/browser-counsellor-panel-2026-11-22/02-live-en.snapshot.md`, `qa/evidence/browser-counsellor-panel-2026-11-22/03-live-en-quiet.png`, `qa/evidence/browser-counsellor-panel-2026-11-22/03-live-en-quiet.snapshot.md`,
+`qa/evidence/browser-counsellor-panel-2026-11-22/04-live-hi.png`, `qa/evidence/browser-counsellor-panel-2026-11-22/04-live-hi.snapshot.md`, `qa/evidence/browser-counsellor-panel-2026-11-22/05-console-errors.txt` (page console since the last navigation: 0 errors, 0
+warnings), `qa/evidence/browser-counsellor-panel-2026-11-22/06-network-same-origin.txt` (14 requests, all `127.0.0.1:3172`, dev-server hot-update files included).
 The first console export of the session also held other tabs' messages (a browser extension and third-party pages); it
 was replaced by the page-scoped export, so no foreign host appears in the evidence.
 The dev server was stopped afterwards (port 3172 no longer listening).

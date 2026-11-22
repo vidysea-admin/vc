@@ -19,7 +19,7 @@ Runs: one shared-lock hold for M1-M13, plus a second short hold for M3 only (see
 | M9 | B25.9 | `runtime.ts`: the live runtime gets a `liveCards` | cards-api "live runtime has no cards path" | `AssertionError: createLiveRuntime wires no cards` | RED |
 | M10 | B25.10 | a 13th product file `apps/web/src/extra.ts` committed in the copy | scope guard `git diff --name-only 9256b85a..HEAD -- apps packages mcp skills config scripts package.json pnpm-lock.yaml` | the guard lists `apps/web/src/extra.ts`, a path outside the 12 | RED (guard) |
 | M11 | B25.11 | `route.ts`: the success response drops its `no-store` header | cards-api "route sets no-store on success and on every error path" | `AssertionError: null !== 'no-store'` | RED |
-| M12 | B25.12 | (none) | no automated instrument | B25.12 is the persona walk lines in the manifest plus the browser walk (`01`-`06` files). Not falsified; not claimed | NO INSTRUMENT |
+| M12 | B25.12 | (none) | no automated instrument | B25.12 is the persona walk lines in the manifest plus the browser walk (files `01` to `06` in `qa/evidence/browser-counsellor-panel-2026-11-22/`). Not falsified; not claimed | NO INSTRUMENT |
 | M13 | B25.13 | `seed.ts`: the demo window's concern turn becomes a crisis turn | cards-api "demo window yields cards through the real graph" | `AssertionError: the demo window is not escalated or refused: {"status":"escalated","escalation":{"type":"escalation","level":"crisis",...` | RED |
 
 Notes, stated plainly:

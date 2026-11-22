@@ -1,0 +1,229 @@
+[
+ {
+  "id": "M1",
+  "clause": "B25.1",
+  "desc": "CardsPanel.tsx: the reference-screen chip shows the title label instead",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / reference screen notice",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ reference screen notice in en and hi; an unknown locale falls back to English (B25.1) (49.6953ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: en: Reference screen chip"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M2",
+  "clause": "B25.2",
+  "desc": "CardsPanel.tsx: <details open> becomes <details> (sources hidden until a click)",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / sources are open without a click",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ sources are open without a click, and all three of a 3-source card are in the markup (B25.2) (32.2584ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M3",
+  "clause": "B25.3",
+  "desc": "contracts.ts: the shown-cards cap max(MAX_VISIBLE_CARDS) becomes max(4)",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / never renders more than three cards",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ never renders more than three cards: a 4-card result shows the unavailable state, not a cut-down list (B25.3) (20.9547ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: no card at all"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M6",
+  "clause": "B25.6",
+  "desc": "labels.ts: the Hindi cardSources label loses its Devanagari",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / new labels exist in both dictionaries",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ new labels exist in both dictionaries and hi is Devanagari (B25.6) (9.6235ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: hi.cardSources has no Devanagari"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M7",
+  "clause": "B25.7",
+  "desc": "new file src/app/api/cards/feedback/route.ts (a feedback route)",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / no feedback anywhere",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ no feedback anywhere (B25.7) (8.8895ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: no feedback route"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M8",
+  "clause": "B25.8",
+  "desc": "CardsPanel.tsx: the quiet toggle opens ticked (useState(true))",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / quiet mode: opens unticked",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ quiet mode: opens unticked, sends quiet, shows check-ins and a hidden count only (B25.8) (37.8287ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: the page opens unticked even if the request said quiet"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M10",
+  "clause": "B25.10",
+  "desc": "scope guard: a 13th product file is committed (apps/web/src/extra.ts)",
+  "status": "RED",
+  "failing": "guard lists a path outside the 12: ['apps/web/src/extra.ts']"
+ },
+ {
+  "id": "P1",
+  "clause": "B25.8 (review P1)",
+  "desc": "CardsPanel.tsx: createPanelController no longer ignores an answer that is not the latest (the `if (id !== latest) return;` line removed)",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / latest request wins",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ latest request wins: a second toggle while the first is pending shows the latest result, whichever answers last (P1) (5.1383ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: only the latest request's view is ever shown"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "P2a",
+  "clause": "B25.8 (review P2)",
+  "desc": "CardsPanel.tsx: refreshButtonProps sets disabled while busy (`disabled: !hasRequest` becomes `disabled: busy || !hasRequest`)",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / focus stays",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ the Refresh button is never `disabled` while busy (focus stays), and says so with aria-disabled (P2) (4.6873ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: busy must not set disabled: a disabled button under focus drops focus to the page"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "P2b",
+  "clause": "B25.8 (review P2)",
+  "desc": "CardsPanel.tsx: press() no longer ignores a press while a request is in flight",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / Refresh is ignored while a request is in flight",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ Refresh is ignored while a request is in flight and works when idle (P2) (4.609ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: no second request while one is in flight"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "P3",
+  "clause": "B25.6 (review P3)",
+  "desc": "CardsPanel.tsx: the cards container loses aria-live",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / polite live region",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ the cards container is a polite live region and the page gains no visible word for it (P3, B25.6) (53.509ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: and is a polite live region"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "P4",
+  "clause": "B25.8 (review P4)",
+  "desc": "CardsPanel.tsx: toggle() always sends quiet true (`return run(next);` becomes `return run(true);`)",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / quiet toggle sends quiet true then false",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ quiet toggle sends quiet true then false to the one load, and Refresh re-sends the current setting (B25.8, P4) (3.2774ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: unticking sends quiet: false"
+  ],
+  "tree_clean_after_restore": true
+ }
+]
