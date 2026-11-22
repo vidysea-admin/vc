@@ -1269,3 +1269,253 @@ test("T-068 footer geometry (real browser): the helpline (14416 / 112) is fully 
   assert.deepEqual(bad, [], "the helpline or the composer left the panel (or was covered) at these sizes");
   assert.ok(logAtPhone >= 312, "the conversation at 360x640 keeps at least the 312 px it had before the fix, got " + logAtPhone);
 });
+
+// ======================================================================================================
+// T-073 (widget-extras): the real-browser instrument. Everything below that says "(real browser)" drives Chrome (or the bundled Chromium)
+// through the playwright package that resolves from this folder upward. With no playwright or no browser a test SKIPS with the reason and proves
+// nothing (a PASS needs 0 skipped). Nothing is installed or downloaded. The in-page functions between the two markers are serialised into the
+// page, so each is self-contained.
+// ======================================================================================================
+const FSX = require("node:fs"), PATHX = require("node:path");
+const WIDGET_PATH = PATHX.join(__dirname, "..", "src", "vc-widget.js");
+const WIDGET_SRC = () => FSX.readFileSync(WIDGET_PATH, "utf8");
+
+async function rbLaunch(t) {
+  try {
+    const pw = require("playwright");
+    try { return await pw.chromium.launch({ channel: "chrome", headless: true }); }
+    catch (e1) { return await pw.chromium.launch({ headless: true }); }
+  } catch (e) { t.skip("no playwright or no browser here, nothing measured: " + String(e && e.message).split("\n")[0]); return null; }
+}
+
+// One page: a blank document with the widget script injected (it does not auto-mount: __vcWidgetMounted is set first).
+async function rbPage(browser, o) {
+  const ctx = await browser.newContext({ viewport: { width: o.w, height: o.h }, colorScheme: o.scheme || "light", reducedMotion: "reduce" });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e && e.message)));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.addInitScript(() => { window.__vcWidgetMounted = true; });
+  await page.setContent("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'></head><body style='margin:0'></body></html>");
+  await page.addScriptTag({ content: o.src || WIDGET_SRC() });
+  return { ctx, page, errors };
+}
+
+// RB-FIXTURE-BEGIN
+// Mounts the widget in the page with a fixture fetch. spec: theme, layout, auth (signed in through a proxy), facts (a number, "hostile", or an items array),
+// color, title, voice, send (texts typed and sent in order), sheet ("mem" | "chats"), memFail, noOpen, settle (ms).
+const rbFixture = async function (spec) {
+  spec = spec || {};
+  const BASE = "/api/v1/student/ai-counsellor/vc";
+  const rs = (status, body) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null }, json: async () => body });
+  const hostile = [
+    ['<img src=x onerror="window.__x=1">', "<script>window.__x=2</script>"],
+    ["note_two", "</text><circle r=999 />"],
+    ["note_three", '"><svg onload=1>'],
+    ["link_a", "javascript:alert(1)"],
+    ["link_b", "https://evil.test/"],
+    ["nul", "\u0000"],
+    ["amp", "&amp;"],
+    ["k".repeat(200), "12th"],
+    ["emoji", "\u{1F600}".repeat(40)],
+    ["भाषा", "मुझे इंजीनियरिंग पसंद है"],
+    ["WWWWWWWWWWWWWW", "WWWWWWWWWWWWWW"],
+  ];
+  const itemsFor = (f) => {
+    if (Array.isArray(f)) return f;
+    if (f === "hostile") return hostile.map((kv, i) => ({ factId: "f" + i, key: kv[0], value: kv[1], status: i % 3 === 2 ? "proposed" : "confirmed", source: "chat", readOnly: false }));
+    const out = [];
+    for (let i = 0; i < (f || 0); i++) out.push({ factId: "f" + i, key: "interest_" + i, value: "A fairly long remembered value number " + i, status: i % 4 === 3 ? "proposed" : "confirmed", source: "chat", readOnly: false });
+    return out;
+  };
+  const state = { items: itemsFor(spec.facts), memFail: !!spec.memFail, nodes: null, edges: null };
+  window.__rb = state;
+  const reply = (text) => {
+    const t = String(text || "").toLowerCase();
+    if (/crisis/.test(t)) return rs(200, { state: "escalated", message: "I am really sorry you are feeling this way. You are not alone.", claims: [], sources: [] });
+    if (/nosource/.test(t)) return rs(200, { state: "no_sourced_answer", message: "I could not find a sourced answer to that.", claims: [], sources: [{ id: "w1", kind: "web", title: "Example govt page", url: "https://example.org/page" }] });
+    if (/boom/.test(t)) return rs(500, { error: "internal", helpline: "Tele-MANAS 14416 (24x7) · Emergency 112" });
+    if (/claims/.test(t)) return rs(200, { state: "ok", message: "Computer Science is a strong option if you like problem solving.", claims: [{ text: "Fees vary by college", sourceIds: ["a"], status: "verified" }, { text: "Placement rates differ by year", sourceIds: ["w"], status: "unverified" }], sources: [{ id: "a", kind: "toc", title: "Course guide" }, { id: "w", kind: "web", title: "AICTE", url: "https://www.aicte-india.org/" }], profileFactsUsed: [{ key: "grade", value: "12th", source: "pathlynks" }] });
+    return rs(200, { state: "ok", message: "Hello from VC.", claims: [], sources: [] });
+  };
+  const threads = [{ threadId: "t1", createdAt: "2026-10-27T10:00:00Z", lastActivityAt: "2026-10-27T10:00:00Z" }, { threadId: "t2", createdAt: "2026-10-26T10:00:00Z", lastActivityAt: "2026-10-26T10:00:00Z" }];
+  const fx = async (url, init) => {
+    init = init || {};
+    if (!spec.auth) return reply(JSON.parse(init.body).text);
+    if (url === BASE + "/profile") {
+      if (state.memFail) return rs(500, {});
+      const memory = { items: state.items };
+      if (state.nodes) memory.nodes = state.nodes;
+      if (state.edges) memory.edges = state.edges;
+      return rs(200, { memory });
+    }
+    if (url === BASE + "/threads" && init.method === "GET") return rs(200, { threads });
+    if (url === BASE + "/threads" && init.method === "POST") return rs(200, { threadId: "t3" });
+    if (url.indexOf(BASE + "/threads/") === 0 && /turns$/.test(url)) return reply(JSON.parse(init.body).text);
+    if (url.indexOf(BASE + "/threads/") === 0) return rs(200, { threadId: "t1", turns: [] });
+    return rs(404, {});
+  };
+  const cfg = { ok: true, errors: [], title: spec.title || "Career Counsellor", color: spec.color || "#0a1e44", voice: !!spec.voice };
+  if (spec.theme !== undefined) cfg.theme = spec.theme;
+  if (spec.layout !== undefined) cfg.layout = spec.layout;
+  if (spec.auth) Object.assign(cfg, { mode: "proxy", key: "", turnUrl: BASE + "/threads", authenticated: { basePath: BASE }, site: "" });
+  else Object.assign(cfg, { mode: "key", key: "vck_demo_key", turnUrl: "http://127.0.0.1:1/v1/public/chat/turns", site: "demo" });
+  const h = window.VCWidget.mount(cfg, document, fx, { profilePollMs: [] });
+  window.__h = h;
+  if (spec.auth) await h.ready;
+  if (!spec.noOpen) h.open();
+  if (spec.voice) h.attachVoice({ create() { return { state: () => "idle", start() {}, stop() {} }; } });
+  const sh = h.host.shadowRoot;
+  for (const text of spec.send || []) {
+    const ta = sh.querySelector("textarea");
+    ta.value = text;
+    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true, cancelable: true }));
+    for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 50)); const ty = sh.querySelector(".typing"); if (ty && ty.hidden && i > 1) break; }
+  }
+  if (spec.sheet === "mem") sh.querySelector('[aria-label="What I remember"]').click();
+  if (spec.sheet === "chats") sh.querySelector('[aria-label="Past chats"]').click();
+  await new Promise((r) => setTimeout(r, spec.settle || 250));
+  return true;
+};
+
+// Computed values of named elements (parity table): list of [label, selector, props]; "::placeholder" reads the placeholder colour.
+const rbSample = function (list) {
+  const sh = window.__h.host.shadowRoot, out = {};
+  for (const [label, sel, props] of list) {
+    const el = sh.querySelector(sel);
+    if (!el) { out[label] = null; continue; }
+    const cs = getComputedStyle(el), o = {};
+    for (const p of props) o[p] = p === "::placeholder" ? getComputedStyle(el, "::placeholder").color : cs[p];
+    out[label] = o;
+  }
+  return out;
+};
+
+// Geometry of the panel, the footer (both lines) and the composer, and what covers the footer.
+const rbGeom = function () {
+  const sh = window.__h.host.shadowRoot;
+  const panel = sh.querySelector(".panel"), foot = sh.querySelector(".foot"), form = sh.querySelector("form");
+  const pr = panel.getBoundingClientRect(), fr = form.getBoundingClientRect();
+  const top = pr.top + panel.clientTop, bottom = top + panel.clientHeight, left = pr.left + panel.clientLeft, right = left + panel.clientWidth;
+  const out = { panel: { left: pr.left, top: pr.top, right: pr.right, bottom: pr.bottom }, vw: document.documentElement.clientWidth, vh: window.innerHeight };
+  const lines = [];
+  for (const span of foot.querySelectorAll("span")) {
+    const rg = document.createRange(); rg.selectNodeContents(span);
+    for (const l of rg.getClientRects()) if (l.width > 0 && l.height > 0) lines.push(l);
+  }
+  out.lines = lines.length;
+  out.inside = lines.length > 0 && lines.every((l) => l.top >= top - 0.5 && l.bottom <= bottom + 0.5 && l.left >= left - 0.5 && l.right <= right + 0.5 && l.bottom <= window.innerHeight + 0.5);
+  const pts = [];
+  for (const l of lines) pts.push([l.left + 1, l.top + 1], [l.right - 1, l.top + 1], [l.left + 1, l.bottom - 1], [l.right - 1, l.bottom - 1], [(l.left + l.right) / 2, (l.top + l.bottom) / 2]);
+  out.uncovered = pts.length > 0 && pts.every(([x, y]) => { const e = sh.elementFromPoint(x, y); return !!(e && (e === foot || foot.contains(e))); });
+  out.out = +(Math.max(...lines.map((l) => l.bottom)) - bottom).toFixed(1);
+  out.formInside = fr.top >= top - 0.5 && fr.bottom <= bottom + 0.5 && fr.left >= left - 0.5 && fr.right <= right + 0.5;
+  out.footText = /14416/.test(foot.textContent) && /112/.test(foot.textContent);
+  out.logH = +sh.querySelector(".log").getBoundingClientRect().height.toFixed(1);
+  out.crisis = sh.querySelector(".crisis") ? sh.querySelector(".crisis").textContent : null;
+  return out;
+};
+// RB-FIXTURE-END
+
+// RB-LISTS-BEGIN
+// The elements and properties compared by the light-parity test (U0). Labels are stable; the values live in PARITY_V120 below.
+const RB_ANON_LIST = [
+  ["root", ".root", ["color"]],
+  ["panel", ".panel", ["backgroundColor", "borderTopColor"]],
+  ["head", ".head", ["color", "backgroundColor"]],
+  ["title", ".head h2", ["color"]],
+  ["mark", ".mark", ["color"]],
+  ["mode", ".mode", ["color", "backgroundColor"]],
+  ["mode-on", ".mode[aria-pressed=true]", ["color", "backgroundColor"]],
+  ["log", ".log", ["color"]],
+  ["welcome", ".m.welcome", ["backgroundColor", "borderTopColor", "color"]],
+  ["wt", ".wt", ["color"]],
+  ["bot", ".m.bot:not(.welcome)", ["backgroundColor", "borderTopColor", "borderBottomColor", "color"]],
+  ["me", ".m.me", ["backgroundColor", "color"]],
+  ["claims", ".claims", ["color"]],
+  ["ct", ".ct", ["color"]],
+  ["flag", ".flag", ["backgroundColor", "borderTopColor", "color"]],
+  ["chip", ".refs .chip", ["backgroundColor", "borderTopColor", "color"]],
+  ["a-chip", "a.chip", ["backgroundColor", "borderTopColor", "color"]],
+  ["src", ".src", ["borderTopColor"]],
+  ["lbl", ".lbl", ["color"]],
+  ["note", ".m.note", ["backgroundColor", "borderTopColor", "color"]],
+  ["crisis", ".m.crisis", ["backgroundColor", "borderTopColor", "color"]],
+  ["err", ".m.err", ["backgroundColor", "borderTopColor", "color"]],
+  ["typing", ".typing", ["backgroundColor", "borderTopColor", "color"]],
+  ["status", ".status", ["color"]],
+  ["form", "form", ["backgroundColor", "borderTopColor"]],
+  ["textarea", "textarea", ["color", "backgroundColor", "::placeholder"]],
+  ["send", ".send", ["backgroundColor", "color"]],
+  ["mic", ".mic", ["backgroundColor", "borderTopColor", "color"]],
+  ["foot", ".foot", ["backgroundColor", "borderTopColor", "color"]],
+  ["help", ".foot .help", ["color"]],
+  ["grip", ".grip", ["backgroundImage"]],
+  ["grip-tl", ".grip-tl", ["backgroundImage"]],
+];
+const RB_AUTH_LIST = [
+  ["sessions", ".sessions", ["backgroundColor", "borderBottomColor"]],
+  ["select", ".sessions select", ["color", "backgroundColor", "borderTopColor"]],
+  ["sess-btn", ".sessions button", ["color", "backgroundColor", "borderTopColor"]],
+  ["hbtn", ".hbtn", ["color", "backgroundColor"]],
+  ["hbtn-on", ".hbtn[aria-expanded=true]", ["color", "backgroundColor"]],
+  ["memory", ".memory", ["color"]],
+  ["ask", ".ask", ["backgroundColor", "borderTopColor", "borderLeftColor"]],
+  ["ask-strong", ".ask strong", ["color"]],
+  ["ask-btn", ".ask button", ["color", "backgroundColor", "borderTopColor"]],
+  ["facts", ".facts", ["backgroundColor", "borderBottomColor"]],
+  ["facts-title", ".facts>strong", ["color"]],
+  ["fact", ".fact", ["borderTopColor", "color"]],
+  ["fact-input", ".memory input", ["color", "backgroundColor", "borderTopColor"]],
+  ["fact-btn", ".fact button", ["color", "backgroundColor", "borderTopColor"]],
+  ["used", ".used", ["borderTopColor"]],
+  ["used-chip", ".used .chip", ["backgroundColor", "borderTopColor", "color"]],
+];
+const RB_WARN_LIST = [["warn", ".memory .warn", ["backgroundColor", "borderTopColor", "color"]]];
+// The three fixtures that together show every element of the lists above.
+const RB_PARITY_SPECS = {
+  anon: { voice: true, send: ["claims", "nosource", "crisis", "boom"], listName: "RB_ANON_LIST" },
+  auth: { auth: true, facts: 4, send: ["claims"], sheet: "mem", listName: "RB_AUTH_LIST" },
+  warn: { auth: true, facts: 0, memFail: true, listName: "RB_WARN_LIST" },
+};
+const RB_LISTS = { RB_ANON_LIST, RB_AUTH_LIST, RB_WARN_LIST };
+// RB-LISTS-END
+
+// The computed colours of the v1.2.0 widget (git show 9256b85a:apps/widget/src/vc-widget.js), captured in Chrome 157 at 1280x800 with the three fixtures of RB_PARITY_SPECS
+// (anonymous with every reply kind; signed in with 4 facts and the memory sheet open; signed in with a failed profile load). Light and dark system schemes gave the same table.
+// The light-parity test compares the CURRENT file against it; the checker re-captures from the git blob and does not rely on this table alone.
+const PARITY_V120 = {"anon":{"root":{"color":"rgb(27, 31, 35)"},"panel":{"backgroundColor":"rgb(245, 245, 245)","borderTopColor":"rgb(207, 214, 226)"},"head":{"color":"rgb(255, 255, 255)","backgroundColor":"rgb(10, 30, 68)"},"title":{"color":"rgb(255, 255, 255)"},"mark":{"color":"rgb(255, 255, 255)"},"mode":{"color":"rgb(10, 30, 68)","backgroundColor":"rgb(255, 255, 255)"},"mode-on":{"color":"rgb(10, 30, 68)","backgroundColor":"rgb(255, 255, 255)"},"log":{"color":"rgb(27, 31, 35)"},"welcome":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(223, 227, 234)","color":"rgb(27, 31, 35)"},"wt":{"color":"rgb(10, 30, 68)"},"bot":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(223, 227, 234)","borderBottomColor":"rgb(223, 227, 234)","color":"rgb(27, 31, 35)"},"me":{"backgroundColor":"rgb(10, 30, 68)","color":"rgb(255, 255, 255)"},"claims":{"color":"rgb(42, 51, 66)"},"ct":{"color":"rgb(42, 51, 66)"},"flag":{"backgroundColor":"rgb(255, 244, 214)","borderTopColor":"rgb(234, 170, 67)","color":"rgb(107, 69, 0)"},"chip":{"backgroundColor":"rgb(238, 246, 255)","borderTopColor":"rgb(207, 229, 251)","color":"rgb(10, 30, 68)"},"a-chip":{"backgroundColor":"rgb(238, 246, 255)","borderTopColor":"rgb(207, 229, 251)","color":"rgb(11, 74, 168)"},"src":{"borderTopColor":"rgb(230, 234, 240)"},"lbl":{"color":"rgb(85, 96, 122)"},"note":{"backgroundColor":"rgb(255, 248, 230)","borderTopColor":"rgb(234, 170, 67)","color":"rgb(27, 31, 35)"},"crisis":{"backgroundColor":"rgb(253, 231, 231)","borderTopColor":"rgb(179, 38, 30)","color":"rgb(27, 31, 35)"},"err":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(179, 38, 30)","color":"rgb(140, 29, 24)"},"typing":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(223, 227, 234)","color":"rgb(85, 96, 122)"},"status":{"color":"rgb(68, 68, 68)"},"form":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(10, 30, 68)"},"textarea":{"color":"rgb(27, 31, 35)","backgroundColor":"rgba(0, 0, 0, 0)","::placeholder":"rgb(117, 117, 117)"},"send":{"backgroundColor":"rgb(10, 30, 68)","color":"rgb(255, 255, 255)"},"mic":{"backgroundColor":"rgb(242, 246, 251)","borderTopColor":"rgb(185, 194, 208)","color":"rgb(10, 30, 68)"},"foot":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(223, 227, 234)","color":"rgb(85, 96, 122)"},"help":{"color":"rgb(10, 30, 68)"},"grip":{"backgroundImage":"linear-gradient(135deg, rgba(0, 0, 0, 0) 46%, rgb(93, 103, 115) 46%, rgb(93, 103, 115) 56%, rgba(0, 0, 0, 0) 56%, rgba(0, 0, 0, 0) 68%, rgb(93, 103, 115) 68%, rgb(93, 103, 115) 78%, rgba(0, 0, 0, 0) 78%)"},"grip-tl":{"backgroundImage":"linear-gradient(135deg, rgb(255, 255, 255) 0px, rgb(255, 255, 255) 22%, rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 34%, rgb(255, 255, 255) 34%, rgb(255, 255, 255) 44%, rgba(0, 0, 0, 0) 44%)"}},"auth":{"sessions":{"backgroundColor":"rgb(255, 255, 255)","borderBottomColor":"rgb(223, 227, 234)"},"select":{"color":"rgb(27, 31, 35)","backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(185, 194, 208)"},"sess-btn":{"color":"rgb(10, 30, 68)","backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(185, 194, 208)"},"hbtn":{"color":"rgb(255, 255, 255)","backgroundColor":"rgba(0, 0, 0, 0)"},"hbtn-on":{"color":"rgb(10, 30, 68)","backgroundColor":"rgb(255, 255, 255)"},"memory":{"color":"rgb(27, 31, 35)"},"ask":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(220, 212, 251)","borderLeftColor":"rgb(139, 92, 246)"},"ask-strong":{"color":"rgb(10, 30, 68)"},"ask-btn":{"color":"rgb(255, 255, 255)","backgroundColor":"rgb(10, 30, 68)","borderTopColor":"rgb(10, 30, 68)"},"facts":{"backgroundColor":"rgb(255, 255, 255)","borderBottomColor":"rgb(223, 227, 234)"},"facts-title":{"color":"rgb(10, 30, 68)"},"fact":{"borderTopColor":"rgb(238, 241, 245)","color":"rgb(27, 31, 35)"},"fact-input":{"color":"rgb(27, 31, 35)","backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(185, 194, 208)"},"fact-btn":{"color":"rgb(10, 30, 68)","backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(185, 194, 208)"},"used":{"borderTopColor":"rgb(230, 234, 240)"},"used-chip":{"backgroundColor":"rgb(243, 240, 255)","borderTopColor":"rgb(220, 212, 251)","color":"rgb(10, 30, 68)"}},"warn":{"warn":{"backgroundColor":"rgb(255, 248, 230)","borderTopColor":"rgb(234, 170, 67)","color":"rgb(27, 31, 35)"}}};
+
+test("T-073 light parity (real browser): computed colours of the sampled elements equal v1.2.0, also under a dark system", async (t) => {
+  // the table itself is big enough to mean something
+  let els = 0, pairs = 0;
+  for (const g of Object.values(PARITY_V120)) for (const v of Object.values(g)) { els++; pairs += Object.keys(v).length; }
+  assert.ok(els >= 30, "at least 30 elements in the table, got " + els);
+  assert.ok(pairs >= 40, "at least 40 (element, property) pairs in the table, got " + pairs);
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  let compared = 0;
+  try {
+    for (const scheme of ["light", "dark"]) {
+      for (const theme of [undefined, "light"]) {
+        for (const [name, spec0] of Object.entries(RB_PARITY_SPECS)) {
+          const spec = Object.assign({}, spec0);
+          if (theme !== undefined) spec.theme = theme;
+          const { ctx, page, errors } = await rbPage(browser, { w: 1280, h: 800, scheme });
+          try {
+            await page.evaluate(rbFixture, spec);
+            const got = await page.evaluate(rbSample, RB_LISTS[spec.listName]);
+            const label = name + " / system " + scheme + " / theme " + (theme === undefined ? "(none)" : theme);
+            for (const [elName, want] of Object.entries(PARITY_V120[name])) {
+              assert.ok(got[elName], label + ": " + elName + " is on the page");
+              assert.deepEqual(got[elName], want, label + ": " + elName);
+              compared += Object.keys(want).length;
+            }
+            assert.deepEqual(errors, [], label + ": no page error");
+          } finally { await ctx.close(); }
+        }
+      }
+    }
+  } finally { await browser.close(); }
+  assert.ok(compared >= 4 * pairs, "every pair was compared in every run, got " + compared);
+});
