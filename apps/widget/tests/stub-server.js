@@ -27,6 +27,23 @@ function reply(text) {
   };
 }
 
+// Signed-in routes (the proxy base path the host gives the widget). Made-up facts only: the count comes from the x-demo-facts header (a number, or "hostile").
+const API = "/api/v1/student/ai-counsellor/vc";
+const MADE_UP = [["favourite_subject", "Mathematics"], ["preferred_city", "Pune"], ["career_interest", "Data science"], ["exam_taken", "12th board"], ["study_mode", "Full time"], ["budget_range", "Up to 3 lakh a year"],
+  ["hobby", "Chess"], ["language", "English and Hindi"], ["stream", "Science"], ["goal", "A good engineering college"], ["strength", "Problem solving"], ["weak_spot", "Public speaking"]];
+const HOSTILE = [["<img src=x onerror=\"window.__x=1\">", "<script>window.__x=2</script>"], ["note_two", "</text><circle r=999 />"], ["note_three", "\"><svg onload=1>"], ["link_a", "javascript:alert(1)"],
+  ["link_b", "https://evil.test/"], ["amp", "&amp;"], ["k".repeat(200), "12th"], ["emoji", "\u{1F600}".repeat(40)], ["WWWWWWWWWWWWWW", "WWWWWWWWWWWWWW"], ["note_ten", "plain"]];
+function factItems(spec) {
+  const hostile = String(spec) === "hostile";
+  const n = hostile ? HOSTILE.length : (/^\d{1,3}$/.test(String(spec)) ? Number(spec) : 3);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const kv = hostile ? HOSTILE[i] : [MADE_UP[i % MADE_UP.length][0] + (i >= MADE_UP.length ? "_" + (Math.floor(i / MADE_UP.length) + 1) : ""), MADE_UP[i % MADE_UP.length][1]];
+    out.push({ factId: "demo-f" + i, key: kv[0], value: kv[1], status: i % 4 === 3 ? "proposed" : "confirmed", source: "chat", readOnly: false });
+  }
+  return out;
+}
+
 function start(port) {
   const log = [];
   const server = http.createServer((req, res) => {
@@ -46,6 +63,25 @@ function start(port) {
     if (req.method === "GET" && url.pathname === "/__log") {
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(JSON.stringify(log));
+    }
+    if (url.pathname.indexOf(API + "/") === 0) {
+      const sub = url.pathname.slice(API.length);
+      const send = (status, body, delay) => setTimeout(() => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); }, delay || 0);
+      if (req.method === "GET" && sub === "/profile") return send(200, { memory: { items: factItems(req.headers["x-demo-facts"]) } });
+      if (req.method === "GET" && sub === "/threads") return send(200, { threads: [{ threadId: "demo-1", createdAt: "2026-11-01T10:00:00Z", lastActivityAt: "2026-11-01T10:00:00Z" }] });
+      if (req.method === "GET" && /^\/threads\/[A-Za-z0-9_-]+$/.test(sub)) return send(200, { threadId: sub.split("/")[2], turns: [] });
+      if (req.method === "POST") {
+        let raw = "";
+        req.on("data", (c) => (raw += c));
+        req.on("end", () => {
+          log.push({ path: url.pathname, key: null, cookie: req.headers.cookie ? "present" : null, body: raw });
+          if (sub === "/threads") return send(201, { threadId: "demo-2" });
+          if (/^\/threads\/[A-Za-z0-9_-]+\/turns$/.test(sub)) { let text = ""; try { text = String(JSON.parse(raw).text || ""); } catch (e) { /* bad body */ } const r = reply(text); return send(r.status, r.body, r.delay); }
+          if (/\/decision$/.test(sub)) return send(200, {});
+          return send(404, {});
+        });
+        return;
+      }
     }
     if (req.method === "POST" && (url.pathname === "/v1/public/chat/turns" || url.pathname === "/api/vc")) {
       let raw = "";

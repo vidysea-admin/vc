@@ -19,6 +19,8 @@
      Local API: run <code>node apps/widget/tests/stub-server.js 5174</code> and open <code>http://127.0.0.1:5174/demo.html</code>.
      Add <code>?voice=on</code> for the Chat | Voice toggle (needs the voice add-on served next to the widget file).
      The panel floats: drag the header, resize from the bottom-right corner, or use the pop-out button (opens <code>/vc-popout?site=demo</code> on this origin).
+     Add <code>?layout=page</code> for the page layout (fills the page, no bubble) and <code>?theme=dark</code>, <code>?theme=auto</code> or <code>?theme=light</code> for the colours.
+     Add <code>?auth=on&amp;facts=5</code> for the signed-in look (the What I remember sheet and its picture, made-up facts from the stub; <code>?facts=hostile</code> for odd text).
      To point at a real API instead, set <code>data-vc-api</code> to its origin (the API must allow this page origin, K4).</p>
   <p>Stub triggers: <code>crisis</code>, <code>nosource</code>, <code>xss</code>, <code>ratelimit</code>, <code>revoke</code>, <code>slow</code>, <code>boom</code>.</p>
 </div>
@@ -32,10 +34,23 @@
     s.src = "/widget/vc-widget.v1.js";
     if (proxy) s.setAttribute("data-vc-proxy", "/api/vc"); else s.setAttribute("data-vc-key", "vck_demo_key");
     s.setAttribute("data-vc-site", "demo");
+    if (q.get("theme")) s.setAttribute("data-vc-theme", q.get("theme"));   // light | dark | auto
+    if (q.get("layout")) s.setAttribute("data-vc-layout", q.get("layout")); // float | page
     if (q.get("voice") === "on") s.setAttribute("data-vc-voice", "on");
     s.setAttribute("data-vc-title", q.get("title") || "Career Counsellor");
     if (q.get("color")) s.setAttribute("data-vc-color", q.get("color"));
     s.defer = true;
+    if (q.get("auth") === "on") {
+      // Signed-in look against the stub: the host hands the widget its proxy base path; the facts are made up (?facts=<number> or ?facts=hostile, default 3).
+      var base = "/api/v1/student/ai-counsellor/vc", facts = q.get("facts") || "3";
+      document.getElementById("mode").textContent = "signed-in (stub), facts=" + facts;
+      s.setAttribute("data-vc-manual", "true");
+      s.onload = function () {
+        var cfg = { ok: true, errors: [], mode: "proxy", key: "", turnUrl: base + "/threads", authenticated: { basePath: base }, title: q.get("title") || "Career Counsellor", color: q.get("color") || "#0a1e44", voice: false, site: "",
+          theme: q.get("theme") || "light", layout: q.get("layout") || "float" };
+        window.VCWidget.mount(cfg, document, function (url, init) { init = Object.assign({}, init); init.headers = Object.assign({}, init.headers, { "x-demo-facts": facts }); return window.fetch(url, init); });
+      };
+    }
     document.body.appendChild(s);
   })();
 </script>

@@ -213,9 +213,9 @@ test("Q5: proxy Chat/Voice/Chat retains typed and voice history, releases the mi
 
 // ---- version ----------------------------------------------------------------------------------------------
 
-test("VA18: VERSION is 1.2.0 (T-068 layout) and the hosted name keeps major 1", () => {
-  assert.equal(W.VERSION, "1.2.0");
-  assert.equal(require("../package.json").version, "1.2.0");
+test("VA18: VERSION is 1.3.0 (T-073 theme, page layout, picture) and the hosted name keeps major 1", () => {
+  assert.equal(W.VERSION, "1.3.0");
+  assert.equal(require("../package.json").version, "1.3.0");
   assert.equal(W.VERSION.split(".")[0], "1");
 });
 
@@ -2684,4 +2684,149 @@ test("T-073 picture (real browser): the text is at least 10 px with the panel at
       } finally { await ctx.close(); } }
   } finally { await browser.close(); }
   t.diagnostic("PICTURE-RULES " + JSON.stringify(seen));
+});
+
+// ======================================================================================================
+// T-073 U5: the standing rules in all 12 combinations, version 1.3.0, README and demo, stub routes (spec WX-20, WX-21; contract W12, W13).
+// ======================================================================================================
+
+const WX = require("node:fs");
+const WXP = require("node:path");
+const widgetFile = (...p) => WXP.join(__dirname, "..", ...p);
+const readWidgetFile = (...p) => WX.readFileSync(widgetFile(...p), "utf8");
+
+test("T-073 rules: VERSION is 1.3.0 in the file, in its header comment and in package.json, and the header lists the two new options", () => {
+  const raw = readWidgetFile("src", "vc-widget.js");
+  assert.match(raw.split(/\r?\n/)[0], /^\/\*! vc-widget v1\.3\.0 /, "the first header line names 1.3.0");
+  assert.match(raw, /var VERSION = "1\.3\.0";/);
+  assert.equal(W.VERSION, "1.3.0");
+  assert.equal(JSON.parse(readWidgetFile("package.json")).version, "1.3.0");
+  const header = raw.slice(0, raw.indexOf("(function (root)"));
+  assert.match(header, /data-vc-theme/, "the header lists data-vc-theme");
+  assert.match(header, /data-vc-layout/, "the header lists data-vc-layout");
+  assert.equal((header.match(/1\.2\.0/g) || []).length, 0, "no stale 1.2.0 in the header");
+});
+
+test("T-073 rules: the README has a v1.3.0 section and the demo has the switches", () => {
+  const readme = readWidgetFile("README.md");
+  assert.match(readme, /v1\.3\.0/);
+  for (const needle of ["data-vc-theme", "data-vc-layout", "`light`", "`dark`", "`auto`", "`float`", "`page`", "memory picture", "Showing some of what I remember"]) assert.ok(readme.indexOf(needle) >= 0, "README mentions " + needle);
+  assert.match(readme, /conversation[^\n]*\b\d{2,3} px\b[^\n]*12 (facts|remembered)/i, "the recorded conversation height with 12 facts at 360 x 640 is in the README");
+  assert.match(readme, /Known limits?/i);
+  const demo = readWidgetFile("demo.html");
+  for (const needle of ['q.get("layout")', 'q.get("theme")', 'q.get("auth")', 'q.get("facts")', "hostile", "data-vc-theme", "data-vc-layout"]) assert.ok(demo.indexOf(needle) >= 0, "demo.html has " + needle);
+  assert.doesNotMatch(demo, /@[a-z0-9._-]+\.[a-z]{2,}/i, "no email address in the demo");
+});
+
+test("T-073 rules: the stub serves the signed-in routes with made-up facts only", async () => {
+  const stub = require("./stub-server.js");
+  const server = await stub.start(0);
+  const base = "http://127.0.0.1:" + server.address().port, API = "/api/v1/student/ai-counsellor/vc";
+  try {
+    const get = async (p, facts) => { const r = await fetch(base + p, { headers: facts === undefined ? {} : { "x-demo-facts": String(facts) } }); return { status: r.status, body: await r.json() }; };
+    const none = await get(API + "/profile", 0);
+    assert.equal(none.status, 200); assert.deepEqual(none.body.memory.items, []);
+    const five = await get(API + "/profile", 5);
+    assert.equal(five.body.memory.items.length, 5);
+    for (const it of five.body.memory.items) { assert.equal(typeof it.key, "string"); assert.equal(typeof it.value, "string"); assert.ok(["confirmed", "proposed"].indexOf(it.status) >= 0); }
+    assert.ok(five.body.memory.items.some((i) => i.status === "proposed"), "some are proposed, so the dashed node can be seen");
+    assert.equal((await get(API + "/profile", 30)).body.memory.items.length, 30);
+    const hostile = await get(API + "/profile", "hostile");
+    assert.ok(hostile.body.memory.items.length >= 9, "the hostile set is longer than 8");
+    assert.ok(hostile.body.memory.items.some((i) => /<script|<img|javascript:/.test(i.value)), "it carries made-up markup text, to see it drawn as text");
+    assert.equal((await get(API + "/profile")).body.memory.items.length, 3, "three by default");
+    const threads = await get(API + "/threads");
+    assert.ok(Array.isArray(threads.body.threads) && threads.body.threads.length >= 1);
+    const id = threads.body.threads[0].threadId;
+    const one = await get(API + "/threads/" + id);
+    assert.equal(one.body.threadId, id); assert.deepEqual(one.body.turns, []);
+    const made = await fetch(base + API + "/threads", { method: "POST", body: "{}" });
+    assert.equal(made.status, 201);
+    const turn = await fetch(base + API + "/threads/" + id + "/turns", { method: "POST", body: JSON.stringify({ text: "crisis" }) });
+    assert.equal((await turn.json()).state, "escalated", "the same trigger words work on the signed-in route");
+    const dec = await fetch(base + API + "/profile/facts/f1/decision", { method: "POST", body: JSON.stringify({ action: "confirm" }) });
+    assert.equal(dec.status, 200);
+    assert.equal((await fetch(base + "/nothing-here")).status, 404);
+  } finally { await new Promise((r) => server.close(r)); }
+  const text = readWidgetFile("tests", "stub-server.js");
+  assert.doesNotMatch(text, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/, "no email address in the stub");
+});
+
+// The 12 combinations: theme x layout x sign-in. One mount each, a real use of every feature, and a spy on everything the widget must never touch.
+async function rulesRun(theme, layout, signedIn) {
+  const label = [theme, layout, signedIn ? "signed-in" : "anonymous"].join(" ");
+  const touched = [];
+  const spy = (name) => new Proxy({}, { get(_t, k) { touched.push(name + "." + String(k)); return undefined; }, set(_t, k) { touched.push(name + "." + String(k) + "="); return true; } });
+  const saved = {};
+  for (const n of ["localStorage", "sessionStorage", "indexedDB"]) { saved[n] = Object.getOwnPropertyDescriptor(globalThis, n); Object.defineProperty(globalThis, n, { configurable: true, get() { touched.push("globalThis." + n); return undefined; } }); }
+  const urls = [];
+  const base = signedIn ? { fetch: authFetch(async (url) => { urls.push(url); if (/\/turns$/.test(url)) return resp(200, { state: "escalated", message: "I am really sorry you are feeling this way.", claims: [], sources: [{ id: "w1", kind: "web", title: "Example", url: "javascript:alert(1)" }, { id: "w2", kind: "web", title: "Fine", url: "https://example.org/p" }] }); if (url === AUTH_BASE + "/profile") return resp(200, { memory: { items: items(12).map((x, i) => i % 3 === 2 ? { ...x, status: "proposed" } : x) } }); return null; }) }
+    : { fetch: async (url) => { urls.push(url); return resp(200, { state: "escalated", message: "I am really sorry you are feeling this way.", claims: [], sources: [{ id: "w1", kind: "web", title: "Example", url: "javascript:alert(1)" }, { id: "w2", kind: "web", title: "Fine", url: "https://example.org/p" }] }); } };
+  try {
+    const cfg = Object.assign(signedIn ? AUTH_CFG({ voice: false }) : { voice: true }, { theme, layout });
+    const q = setup(cfg, base);
+    q.win.localStorage = spy("win.localStorage"); q.win.sessionStorage = spy("win.sessionStorage"); q.win.indexedDB = spy("win.indexedDB");
+    if (signedIn) await q.h.ready;
+    q.h.open();
+    // every feature: drag and resize (float), the Chat | Voice toggle, the pop-out button, a turn, both sheets
+    q.head.fire("pointerdown", { clientX: 900, clientY: 200, pointerId: 7 }); q.head.fire("pointermove", { clientX: 800, clientY: 250, pointerId: 7 }); q.head.fire("pointerup", { pointerId: 7 });
+    const grip = byClass(q.shadow, "grip"); if (grip) { grip.fire("pointerdown", { clientX: 1268, clientY: 716, pointerId: 3 }); grip.fire("pointermove", { clientX: 1200, clientY: 700, pointerId: 3 }); grip.fire("pointerup", { pointerId: 3 }); }
+    if (!signedIn) { byLabel(q.shadow, "Voice mode").fire("click"); byLabel(q.shadow, "Chat mode").fire("click"); }
+    const pop = byLabel(q.shadow, "Open in a new window"); if (pop && !pop.hidden) pop.fire("click");
+    await sendText(q, "crisis please"); await tick(20);
+    if (signedIn) { const m = byLabel(q.shadow, "What I remember"); if (m) m.fire("click"); const c = byLabel(q.shadow, "Past chats"); if (c) c.fire("click"); }
+    // the standing rules
+    assert.equal(q.doc.calls.cookieWrites, 0, label + ": no cookie read or write");
+    assert.deepEqual(touched, [], label + ": no localStorage, sessionStorage or IndexedDB access");
+    const foot = byClass(q.shadow, "foot");
+    assert.ok(foot && /14416/.test(foot.textContent) && /112/.test(foot.textContent), label + ": the 14416 / 112 footer is in the tree");
+    assert.equal(foot.hidden, false, label + ": and not hidden");
+    assert.ok(foot.textContent.indexOf("Tele-MANAS 14416 (24x7) · Emergency 112") >= 0, label + ": the footer holds the exact helpline line");
+    assert.equal(byClass(q.shadow, "panel").findAll((n) => n === foot).length, 1, label + ": the footer is inside the panel");
+    const crisis = q.shadow.findAll((n) => hasCls(n, "crisis"));
+    assert.ok(crisis.length >= 1, label + ": a crisis reply stays a crisis block");
+    assert.ok(crisis[0].textContent.indexOf("I am really sorry you are feeling this way.") >= 0, label + ": the crisis block holds the server message");
+    assert.match(crisis[0].textContent, /14416/, label + ": with the helpline in it");
+    if (!signedIn) { const w = byClass(q.shadow, "welcome"); assert.ok(w && /Virtual Counsellor/.test(w.textContent), label + ": the anonymous welcome card names Virtual Counsellor"); }
+    if (signedIn) assert.equal(pics(q).length, 1, label + ": the memory sheet is open with its picture, so the spies cover the picture path too");
+    const links = q.shadow.findAll((n) => n.tagName === "A");
+    for (const a of links) assert.match(String(a.href), /^https?:\/\//, label + ": links are http or https only");
+    assert.equal(q.shadow.findAll((n) => n.tagName === "A" && /javascript:/i.test(String(n.href))).length, 0, label + ": a javascript: source is not a link");
+    for (const p of pics(q)) assert.equal(p.findAll((n) => n.tagName === "A").length, 0, label + ": the picture has no link");
+    const css = styleText(q);
+    assert.doesNotMatch(css, /url\(/i, label + ": no url() in the CSS"); assert.doesNotMatch(css, /@import|@font-face|fonts\.g/i, label + ": no font or stylesheet import");
+    assert.equal(q.shadow.findAll((n) => n.tagName === "LINK" || n.tagName === "IMG" || n.tagName === "SCRIPT").length, 0, label + ": no external element");
+    for (const u of urls) assert.ok(/^(https:\/\/vc\.example\.org\/v1\/public\/chat\/turns|\/api\/v1\/student\/ai-counsellor\/vc\/(profile|threads)(\/[A-Za-z0-9_-]+(\/turns)?)?)$/.test(u) || u.indexOf(AUTH_BASE + "/") === 0, label + ": only known paths were requested: " + u);
+    assert.equal(q.shadow.findAll((n) => n.attrs && n.attrs["data-theme"] !== undefined).length, 1);
+    assert.equal(q.shadow.find((n) => n.attrs && n.attrs["data-layout"] !== undefined).getAttribute("data-layout"), layout);
+    assert.equal(q.shadow.find((n) => n.attrs && n.attrs["data-theme"] !== undefined).getAttribute("data-theme"), theme);
+    q.h.destroy();
+    return label;
+  } finally { for (const n of ["localStorage", "sessionStorage", "indexedDB"]) { if (saved[n]) Object.defineProperty(globalThis, n, saved[n]); else delete globalThis[n]; } }
+}
+
+test("T-073 rules: all 12 theme x layout x sign-in combinations keep the standing widget rules", async () => {
+  const done = [];
+  for (const theme of ["light", "dark", "auto"]) for (const layout of ["float", "page"]) for (const signedIn of [false, true]) done.push(await rulesRun(theme, layout, signedIn));
+  assert.equal(done.length, 12); assert.equal(new Set(done).size, 12);
+});
+
+test("T-073 rules: the source has no matchMedia, no url(), no URL literal but the SVG namespace, and no storage or cookie use", () => {
+  const code = stripComments(WIDGET_SRC());
+  assert.doesNotMatch(code, /matchMedia/);
+  assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|document\.cookie/);
+  assert.doesNotMatch(code, /url\(/, "no url() anywhere in the CSS strings");
+  const literals = code.match(/https?:\/\/[^\s"'`)]*/g) || [];
+  assert.ok(literals.length >= 1 && literals.every((u) => u === "http://www.w3.org/2000/svg"), "the only URL literal is the SVG namespace: " + JSON.stringify(Array.from(new Set(literals))));
+  assert.doesNotMatch(code, /new\s+WebSocket|XMLHttpRequest|importScripts|\bimport\s*\(/);
+});
+
+test("T-073 rules: the You circle has an edge (visible in dark), and page layout contains the log's overscroll while float is untouched", () => {
+  const rules = cssRules(styleText(setup({})));
+  const you = rules.find((r) => r.sel === ".map .you");
+  assert.ok(you && /(^|;)stroke:var\(--line-2\)/.test(you.body), ".map .you has stroke:var(--line-2), so the circle shows on the dark card: " + (you && you.body));
+  assert.ok(you && /fill:var\(--c\)/.test(you.body), "and keeps the partner colour fill");
+  const page = rules.find((r) => r.sel === ".root[data-layout=page] .log");
+  assert.ok(page && /overscroll-behavior:contain/.test(page.body), "page layout: the log contains its overscroll so the host page behind does not scroll");
+  assert.deepEqual(rules.filter((r) => /overscroll/.test(r.body) && r.sel.indexOf("data-layout=page") < 0).map((r) => r.sel), [], "no float rule sets overscroll");
 });

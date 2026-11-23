@@ -1,8 +1,9 @@
-/*! vc-widget v1.2.0 - embeddable Virtual Counsellor chat (partner-chatbot, D-111; floater, vc-admin-control S7; layout, T-068).
+/*! vc-widget v1.3.0 - embeddable Virtual Counsellor chat (partner-chatbot, D-111; floater, vc-admin-control S7; layout, T-068; theme, page layout and memory picture, T-073).
  * One script tag, no dependencies, no build step. Renders a floating bubble inside a shadow DOM.
  *   <script src=".../widget/vc-widget.v1.js" data-vc-key="vck_..." defer></script>   key mode
  *   <script src=".../widget/vc-widget.v1.js" data-vc-proxy="/api/vc" defer></script> proxy mode
  * Options: data-vc-key, data-vc-api, data-vc-proxy, data-vc-title, data-vc-color, data-vc-voice ("on" adds a mic button and a Chat|Voice toggle), data-vc-voice-proxy (same-origin mint path), data-vc-site (site id for the pop-out window).
+ * Theme and layout: data-vc-theme ("light" default, "dark", or "auto" to follow the system setting through one CSS media query) and data-vc-layout ("float" default, or "page" to fill the page: open from the start, no bubble, no Close, no drag or resize). Anything else falls back to the default with one console warning.
  * The panel floats: drag it by the header, resize it from the bottom-right corner, or pop it out into its own window.
  * Look: Vidysea navy by default (data-vc-color overrides the header, bubble and buttons); font stacks only, so nothing is fetched.
  * Safety: model text is only ever written with textContent; links are limited to http/https; nothing is stored
@@ -11,7 +12,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = "1.2.0";
+  var VERSION = "1.3.0";
   var TURN_PATH = "/v1/public/chat/turns";
   var HELP = "Tele-MANAS 14416 (24x7) · Emergency 112";
   var FOOTER_TOP = "AI assists. The student decides. Not a substitute for a counsellor.";
@@ -375,6 +376,7 @@
       ".root[data-layout=page] .panel{position:fixed;top:0;right:0;bottom:0;left:0;width:auto;height:auto;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}",
       ".root[data-layout=page] .grip,.root[data-layout=page] .grip-tl{display:none}",
       ".root[data-layout=page] .head{cursor:default}",
+      ".root[data-layout=page] .log{overscroll-behavior:contain}",
       ".head{flex:none;position:relative;display:flex;align-items:center;gap:6px;padding:8px 6px 11px 12px;background:var(--c);color:var(--ct);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}",
       ".head::after{content:\"\";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#3cb2fb,#5b6bff,#8b5cf6)}",
       ".mark{flex:none;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#5b6bff,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px rgba(255,255,255,.3)}",
@@ -466,7 +468,7 @@
       ".map{display:block;width:100%;max-width:360px;height:auto;margin:4px auto 8px}",
       ".mapnote{margin:0 0 8px;font-size:.8rem;color:var(--muted)}",
       ".map line{stroke:var(--line-2);stroke-width:1}",
-      ".map .you{fill:var(--c)}",
+      ".map .you{fill:var(--c);stroke:var(--line-2)}",
       ".map .you-t{fill:var(--ct);font-weight:700;text-anchor:middle;dominant-baseline:central}",
       ".map rect{fill:var(--card);stroke:var(--line-2);stroke-width:1;stroke-dasharray:none}",
       ".map .pr rect{stroke-dasharray:4 3}", // a proposed fact is dashed: the outline, not colour alone, tells it from a confirmed one
