@@ -7,7 +7,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ZodError } from "zod";
-import { Command } from "@langchain/langgraph";
 import {
   COLLECTION_NAMES,
   applyApprovedDiff,
@@ -668,8 +667,18 @@ test("T046 private invocation metadata cannot authorize nested second graph shar
   await startScribe(h.graph, baseInput(), cfg(threadId));
   const second = compileScribeGraph({ db: h.db, provider: h.provider, skillsDir: SKILLS_DIR }, { checkpointer: h.checkpointer });
   h.graph.invoke = ((input: unknown, config: unknown) => second.invoke(input as never, config as never)) as typeof h.graph.invoke;
-  await assert.rejects(resumeScribe(h.graph, mixed(), { threadId, counsellorId: "outer-actor" }), (error: unknown) => error instanceof ApprovalResponseError);
+  // D-144 / T-062: the nested graph is not the graph resumeScribe bound, so the invocation guard
+  // (graph.ts authorizeSnapshot, the approvalBindings/graph comparison) refuses it with
+  // ProviderAuthorizationRefusedError BEFORE the approval node's own binding check is reached; that older
+  // node-level check (the trusted-actor binding in the approval node) can no longer be reached on its own.
+  // It used to surface as ApprovalResponseError. The guarded property is unchanged: the outer actor is not
+  // granted to the second graph, and nothing is written.
+  await assert.rejects(resumeScribe(h.graph, mixed(), { threadId, counsellorId: "outer-actor" }), (error: unknown) => (error as Error)?.name === "ProviderAuthorizationRefusedError");
   assert.equal(h.facts.all().length, 0, "nested graph gets no outer actor grant");
+  // resumeScribe takes the winner's claim before it invokes, so after the refusal exactly that claim remains: the
+  // outer actor's own, never one for the nested graph. The claim is a record of who won, not a written fact.
+  assert.equal(claims(h).length, 1, "only the outer resume's winner claim exists after the refusal");
+  assert.equal((claims(h)[0] as any).approvalMetadata?.counsellorId, "outer-actor", "the remaining claim is the outer actor's");
 });
 test("T046 concurrent invocation actors do not cross graph boundaries", async () => {
   const first = threeFactHarness(); const second = threeFactHarness();
@@ -714,8 +723,39 @@ test("T046 crash after winning claim recovery uses winner metadata rather than r
 test("T046 serialized configurable actor fields cannot grant edit authority", async () => {
   const h = threeFactHarness(); const threadId = "t046-config-forgery";
   await startScribe(h.graph, baseInput(), cfg(threadId));
-  await assert.rejects(h.graph.invoke(new Command({ resume: mixed() }), { configurable: { thread_id: threadId, counsellorId: "FORGED_CONFIG", approvalMetadata: { counsellorId: "FORGED_CONFIG", editedAt: "2026-09-30T00:00:00.000Z" } } }), (error: unknown) => error instanceof ApprovalResponseError);
-  assert.equal(h.facts.all().length, 0); assert.equal(claims(h).length, 0);
+  // The graph is entered only through resumeScribe (D-144). A wrapper adds forged actor fields to the
+  // config that resumeScribe hands to graph.invoke; the REAL actor travels in resumeScribe's own option.
+  const invoke = h.graph.invoke.bind(h.graph);
+  const forgedConfigs: any[] = [];
+  h.graph.invoke = ((input: unknown, config: any) => {
+    const forged = { ...config, configurable: { ...config?.configurable,
+      counsellorId: "FORGED_CONFIG", approvalMetadata: { counsellorId: "FORGED_CONFIG", editedAt: "2026-09-30T00:00:00.000Z" } } };
+    forgedConfigs.push(forged);
+    return invoke(input as never, forged as never);
+  }) as typeof h.graph.invoke;
+  await resumeScribe(h.graph, mixed(), { threadId, counsellorId: "real-actor" });
+  // The forgery must actually have reached graph.invoke, or the assertions below prove nothing.
+  assert.ok(forgedConfigs.length >= 1, "the forging wrapper ran: resumeScribe called graph.invoke through the property");
+  assert.ok(forgedConfigs.every((c) => c.configurable?.counsellorId === "FORGED_CONFIG" && c.configurable?.approvalMetadata?.counsellorId === "FORGED_CONFIG"), "the forged actor fields reached graph.invoke");
+  const written = h.openFacts().find((f) => f.key === "intendedMajor")!;
+  const source = written.source as any;
+  assert.equal(source.type, "counsellor-edit");
+  assert.equal(source.counsellorId, "real-actor", "the written edit carries the trusted actor, never the serialized config's");
+  assert.notEqual(source.editedAt, "2026-09-30T00:00:00.000Z");
+  assert.equal(claims(h).length, 1);
+  assert.deepEqual((claims(h)[0] as any).approvalMetadata, { counsellorId: "real-actor", editedAt: source.editedAt });
+  assert.doesNotMatch(JSON.stringify([h.facts.all(), claims(h)]), /FORGED_CONFIG|2026-09-30T00:00:00\.000Z/, "forged config value appears in no fact and no claim");
+});
+
+// D-144 / T-062, plan review C5(e): the six repaired tests now enter only through startScribe/resumeScribe, so
+// this is the one test that keeps the guard itself honest: a compiled graph invoked WITHOUT a public entry has
+// no invocation-private authority (graph.ts:139-144) and must refuse before any provider call or write.
+test("T-062 bare graph invoke without startScribe/resumeScribe is refused before any provider call, fact or claim", async () => {
+  const h = threeFactHarness();
+  await assert.rejects(h.graph.invoke(baseInput(), { configurable: { thread_id: "t062-bare-invoke" } }), (error: unknown) => (error as Error)?.name === "ProviderAuthorizationRefusedError");
+  assert.equal(h.provider.calls.length, 0);
+  assert.equal(h.facts.all().length, 0);
+  assert.equal(claims(h).length, 0);
 });
 
 test("T046 structured batch subset genuinely persists changed canonical provenance", async () => {

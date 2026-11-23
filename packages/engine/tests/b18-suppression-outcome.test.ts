@@ -323,6 +323,17 @@ async function approvedScoreHarness(candidate: string, verifier: (input: any) =>
   return h;
 }
 
+/**
+ * D-144: a graph is entered only through startScribe/resumeScribe (they set the invocation-private
+ * authority). startScribe takes no caller signal, so a test that needs a CALLER-owned abort (not the
+ * writer deadline) merges its AbortController signal into the config the public path passes to
+ * graph.invoke. Same wrapper pattern as the invoke wrappers further down this file.
+ */
+function callerAbortSignal(graph: { invoke: unknown }, signal: AbortSignal): void {
+  const invoke = (graph.invoke as (input: unknown, config?: any) => unknown).bind(graph);
+  graph.invoke = ((input: unknown, config?: any) => invoke(input, { ...config, signal: config?.signal ? AbortSignal.any([config.signal, signal]) : signal })) as never;
+}
+
 function historyClear(input: any) {
   return { verdict: "clear", confidence: 1, reviewedFactIds: input.approvedContext.map((f: any) => f.factId), reviewedRanges: [{ start: 0, end: input.candidate.length }], offendingSpans: [] };
 }
@@ -413,26 +424,32 @@ test("T-045 approved history: unscoped graph cannot query or disclose even an em
 
 test("T-045 graph invocation abort during held leaf preflight prevents actual late execution", async () => {
   const h = historyHarness({ tenantId: "history-test" });
-  let checks = 0;
+  let entered = false;
   let release!: () => void;
-  let entered!: () => void;
+  let enter!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
-  const ready = new Promise<void>((resolve) => { entered = resolve; });
+  const ready = new Promise<void>((resolve) => { enter = resolve; });
   const original = h.consents.findOne.bind(h.consents);
   h.consents.findOne = async (...args: Parameters<typeof original>) => {
+    // The held read is the graph-owned leaf authorization read (the `preflight` hook of the first provider
+    // call). startScribe adds its own earlier consent reads (requireConsent, recordSessionConcerns), so the
+    // target is named by that call site, not by a bare read count.
+    const leafPreflight = h.provider.calls.length === 0 && String(new Error().stack).includes("preflight");
     const row = await original(...args);
-    checks++;
-    if (checks === 3) { entered(); await held; }
+    if (leafPreflight && !entered) { entered = true; enter(); await held; }
     return row;
   };
   const controller = new AbortController();
-  const run = h.graph.invoke(historyInput(), { configurable: { thread_id: "history-abort" }, signal: controller.signal });
-  const observed = run.catch(() => undefined);
-  await ready;
+  callerAbortSignal(h.graph, controller.signal);
+  const run = historyStart(h.graph, historyInput(), { threadId: "history-abort" });
+  const observed = run.then((value) => ({ value }), (error) => ({ error }));
+  await Promise.race([ready, observed]);
+  assert.ok(entered, "the leaf authorization read must actually be held");
   controller.abort();
   release();
-  await observed;
+  const outcome = await observed;
   await new Promise((resolve) => setImmediate(resolve));
+  assert.ok("error" in outcome, "a caller abort during the held leaf read cannot end in a result");
   assert.equal(h.provider.calls.length, 0, "graph abort must cancel the leaf attempt while its authority read is held");
   assert.equal(h.facts.size(), 0);
 });
@@ -604,7 +621,6 @@ test("T-045 consent revoked after verifier return prevents candidate release", a
 
 test("T-045 abort during empty-context release authority read cannot release a summary", async () => {
   const h = historyHarness({ tenantId: "history-test" });
-  let checks = 0;
   let entered = false;
   let enter!: () => void;
   let release!: () => void;
@@ -612,12 +628,17 @@ test("T-045 abort during empty-context release authority read cannot release a s
   const held = new Promise<void>((resolve) => { release = resolve; });
   const original = h.consents.findOne.bind(h.consents);
   h.consents.findOne = async (...args: Parameters<typeof original>) => {
+    // The release authority read is the first consent read after both provider calls (summary generation,
+    // then its verification) have returned. startScribe adds its own earlier consent reads, so the target
+    // is named by that position in the run rather than by a bare read count.
+    const afterGeneration = h.provider.calls.length >= 2;
     const row = await original(...args);
-    if (++checks === 5) { entered = true; enter(); await held; }
+    if (afterGeneration && !entered) { entered = true; enter(); await held; }
     return row;
   };
   const controller = new AbortController();
-  const run = h.graph.invoke(historyInput(), { configurable: { thread_id: "abort-release" }, signal: controller.signal });
+  callerAbortSignal(h.graph, controller.signal);
+  const run = historyStart(h.graph, historyInput(), { threadId: "abort-release" });
   const observed = run.then((value) => ({ value }), (error) => ({ error }));
   await Promise.race([ready, observed]);
   assert.ok(entered, "separate post-generation release authority read must actually run");
@@ -789,7 +810,8 @@ for (const stage of ["summary generation", "summary verification"] as const) {
     }) as typeof h.provider.generate;
     const before = h.provider.calls.length;
     const controller = new AbortController();
-    const run = h.graph.invoke(historyInput({ sessionId: `held-${stage}` }), { configurable: { thread_id: `held-${stage}` }, signal: controller.signal });
+    callerAbortSignal(h.graph, controller.signal);
+    const run = historyStart(h.graph, historyInput({ sessionId: `held-${stage}` }), { threadId: `held-${stage}` });
     const observed = run.then((value) => ({ value }), (error) => ({ error }));
     await Promise.race([ready, observed]);
     assert.ok(entered, "actual targeted graph-owned leaf authorization reached");
