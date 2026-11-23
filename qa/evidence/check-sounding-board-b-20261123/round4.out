@@ -1,0 +1,5 @@
+[testlock] running slot 0 (free RAM 4.36 GB): bash D:/_chk_sounding_board_b/scripts/round4.sh
+2026-11-23T12:43:32+05:30
+floor read 1: free_ram_gb=4.73 commit_free_gb=7.96 free_C_gb=6.5 at 2026-11-23T12:43:48+05:30
+mutants2 exit 0
+2026-11-23T12:46:02+05:30

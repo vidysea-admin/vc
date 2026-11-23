@@ -1,0 +1,104 @@
+[
+ {
+  "id": "M7b2",
+  "clause": "7 (re-run, quoted pattern)",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 1,
+    "pass": 0,
+    "fail": 1,
+    "failing": [
+     "T-070 U2 check 3 / clause"
+    ],
+    "msg": "AssertionError [ERR_ASSERTION]: a reason with no key at all: the draft is rejected and the turn falls back -> explore\n      at TestContext.<anonymous> (D:\\_chk_sounding_board_b\\M7b2\\packages\\engine\\tests\\student-graph.test.ts:2082:12)"
+   }
+  ]
+ },
+ {
+  "id": "MA1",
+  "clause": "anon layer 2 (explore guard) removed alone",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ]
+ },
+ {
+  "id": "MA2",
+  "clause": "anon layer 1 (route) removed alone",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ]
+ },
+ {
+  "id": "MA3",
+  "clause": "anon both layers removed",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ]
+ }
+]

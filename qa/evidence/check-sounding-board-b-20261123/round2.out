@@ -1,0 +1,9 @@
+[testlock] waiting for lock held by another session (details omitted)
+[testlock] running slot 0 (free RAM 1.1 GB): bash D:/_chk_sounding_board_b/scripts/round2.sh
+2026-11-23T12:25:41+05:30
+free_ram_gb=1.15
+free_C_gb=6.99
+ok D:\_chk_sounding_board_b\probecopy
+probe exit 0
+mutants exit 0
+2026-11-23T12:29:17+05:30

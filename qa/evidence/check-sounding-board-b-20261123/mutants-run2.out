@@ -1,0 +1,48 @@
+[
+ {
+  "id": "M7b2",
+  "clause": "7 (re-run, quoted pattern)",
+  "applied": true,
+  "greenFail": [
+   "1/1p 0f"
+  ],
+  "redFail": [
+   "0/1p 1f :: T-070 U2 check 3 / clause"
+  ]
+ },
+ {
+  "id": "MA1",
+  "clause": "anon layer 2 (explore guard) removed alone",
+  "applied": true,
+  "greenFail": [
+   "1/1p 0f"
+  ],
+  "redFail": [
+   "1/1p 0f :: "
+  ]
+ },
+ {
+  "id": "MA2",
+  "clause": "anon layer 1 (route) removed alone",
+  "applied": true,
+  "greenFail": [
+   "1/1p 0f"
+  ],
+  "redFail": [
+   "1/1p 0f :: "
+  ]
+ },
+ {
+  "id": "MA3",
+  "clause": "anon both layers removed",
+  "applied": true,
+  "greenFail": [
+   "1/1p 0f"
+  ],
+  "redFail": [
+   "1/1p 0f :: "
+  ]
+ }
+]
+(node:33808) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)

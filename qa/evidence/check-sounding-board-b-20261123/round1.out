@@ -1,0 +1,8 @@
+[testlock] running slot 0 (free RAM 3.86 GB): bash D:/_chk_sounding_board_b/scripts/round1.sh
+2026-11-23T12:15:40+05:30
+free_ram_gb=4.02
+free_C_gb=7
+engine exit 0
+providers exit 0
+api exit 0
+2026-11-23T12:16:48+05:30
