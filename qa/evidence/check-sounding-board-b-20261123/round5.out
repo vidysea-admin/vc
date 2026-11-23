@@ -1,0 +1,9 @@
+[testlock] running slot 0 (free RAM 4.06 GB): bash D:/_chk_sounding_board_b/scripts/round5.sh
+2026-11-23T12:47:12+05:30
+floor read 1: free_ram_gb=4.13 commit_free_gb=7.27 free_C_gb=5.9 at 2026-11-23T12:47:23+05:30
+floor read 2: free_ram_gb=3.98 commit_free_gb=6.84 free_C_gb=5.6 at 2026-11-23T12:48:34+05:30
+floor read 3: free_ram_gb=3.81 commit_free_gb=6.58 free_C_gb=5.46 at 2026-11-23T12:49:43+05:30
+floor read 4: free_ram_gb=3.56 commit_free_gb=6.44 free_C_gb=5.44 at 2026-11-23T12:50:52+05:30
+floor read 5: free_ram_gb=3.04 commit_free_gb=5.69 free_C_gb=5.43 at 2026-11-23T12:52:04+05:30
+floor read 6: free_ram_gb=2.8 commit_free_gb=5.12 free_C_gb=5.42 at 2026-11-23T12:53:12+05:30
+BLOCKED-PROCESS: floor not met after 5 waits

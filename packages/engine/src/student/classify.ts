@@ -142,6 +142,8 @@ export type StudentIntentTool =
   | "pathlynks_assessment"
   | "pathlynks_career_fit"
   | "pathlynks_report"
+  // T-070 sounding board (B24.10): a stated choice with no reason, or a "which" / "should I" question; signed-in only.
+  | "explore"
   | "navigate_steps"
   | "search_kb";
 
@@ -225,6 +227,68 @@ const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
   ["vidysea_progress", /^\s*(?:मेरी|मेरा)\s+(?:प्रगति|प्रोग्रेस)(?:\s+(?:दिखाओ|बताओ|क्या\s+है))?[\s?.!।]*$/],
 ];
 
+// ---------------------------------------------------------------------------
+// T-070 sounding board (B24.10). Two rules at the END of INTENT_RULES, so every earlier intent still wins. Every quantifier is bounded or over
+// a fixed alternation (no nested quantifier, no unbounded alternation over the whole text), so the ReDoS tests stay green.
+// ---------------------------------------------------------------------------
+/** The fixed "just tell me" list (English, Hindi, Hinglish, Devanagari). A match means the student wants the direct answer: the explore rules are skipped. */
+const JUST_TELL_ME_RULES: RegExp[] = [
+  /\bjust\s+(?:tell|give|answer|say)\s+(?:me|us)\b|\bjust\s+pick\b|(?:^|[.,;!?]\s*|\b(?:ok|okay|so|then|please)\s+)you\s+(?:just\s+)?decide(?:\s+(?:for\s+(?:me|us)|please|it))?[\s.!?]*$|\bjust\s+(?:the\s+)?answer\b|\b(?:tell|answer)\s+me\s+(?:directly|straight|plainly)\b|\b(?:straight|direct)\s+answer\b|\bdirectly\s+(?:tell|answer)\b|\bstop\s+asking\b|\bno\s+more\s+questions\b|\bskip\s+the\s+questions\b|\bdon'?t\s+ask\s+(?:me\s+)?(?:any\s+)?questions\b/i,
+  /\b(?:bas|bus)\s+(?:bata|batao|bataiye|bol|bolo)\b|\b(?:seedha|seedhe|sidha|sidhe|direct)\s+(?:bata|batao|bataiye|bol|bolo)\b|\b(?:sawal|sawaal|question)\s+(?:mat|na)\s+(?:pucho|puchho|poocho)\b|\b(?:aap|tum|tu)\s+hi\s+(?:bata|batao|bataiye|bol|bolo|decide|chun|chuno|chuniye)\b/i,
+  /(?<![ऀ-ॿ])(?:बस|सीधे|सीधा)\s+(?:बता|बताओ|बताइए|बताइये|बताईए|बताईये|बोल|बोलो)(?![ऀ-ॿ])|सवाल\s+मत\s+पूछो|(?<![ऀ-ॿ])(?:आप|तुम|तू)\s+ही\s+(?:बता|बताओ|बताइए|बताइये|बोल|बोलो)(?![ऀ-ॿ])|(?<![ऀ-ॿ])(?:बताइये|बताइए|बोलो)[\s?.!।]*$/,
+  // T-070 N4: plain phrasings the lists above missed. Each is anchored to the START of a clause (or a lead word such as please, aap, tum) and to the END of the turn, so "fees bata do" and "please do not choose for me" are not "just tell me".
+  /\bjust\s+(?:decide|choose)(?:\s+(?:one|something|for\s+(?:me|us)|it|please))*[\s.!?]*$|(?:^|[.,;!?]\s*|\b(?:ok|okay|so|then|please|just)\s+)(?:choose|decide|pick)\s+(?:one\s+)?for\s+(?:me|us)(?:\s+please)?[\s.!?]*$/i,
+  /(?:^|[.,;!?]\s*|\b(?:ok|okay|so|then|please|plz|aap|tum|tu|toh|to)\s+)(?:bata\s+do|bata\s+dijiye|bata\s+dijiyega|bata\s+de|batao|bataiye|bol\s+do|bolo)[\s.!?]*$/i,
+  /(?:^|[.,;!?।]\s*|(?<![ऀ-ॿ])(?:आप|तुम|तू|प्लीज\u093c?|कृपया|तो)\s+)(?:बता|बोल)\s+(?:दो|दीजिए|दीजिये|दीजिएगा|दें|दे)(?![ऀ-ॣ])[\s.!?।]*$/,
+];
+
+/**
+ * Words that give a reason (English, Hinglish, Devanagari). A stated choice that carries one is not "a choice with no reason". The graph uses the same
+ * list on the turn and on the student's earlier messages to decide whether the reason is already known (a fixed list, no model).
+ */
+export const REASON_WORDS_RE = /\b(?:because|cause|coz|cuz|since|reasons?|due\s+to|kyunki|kyuki|kyunke|isliye|isiliye|taaki|wajah|vajah)\b|so\s+that|in\s+order\s+to|that'?s\s+why|क्योंकि|इसलिए|ताकि|कारण/i;
+
+const NO_REASON_LA = String.raw`(?![\s\S]*(?:\b(?:because|cause|coz|cuz|since|reasons?|due\s+to|kyunki|kyuki|kyunke|isliye|isiliye|taaki|wajah|vajah)\b|so\s+that|in\s+order\s+to|that'?s\s+why|क्योंकि|इसलिए|ताकि|कारण))`;
+// A stated choice is a statement: a "?" or a question word anywhere means a question (a fact question), which stays with the KB.
+const NO_QUESTION_LA = String.raw`(?![\s\S]*(?:\?|\b(?:what|how|when|where|why|who|whether|which|can|could|should|is|are|kya|kitna|kitni|kitne|kab|kaise|kahan|kaun|kaunsa|kaunsi|kyun|kyon)\b|क्या|कैसे|कितना|कितनी|कितने|कब|कहाँ|कहां|कौन|क्यों))`;
+const CHOICE_LEAD = String.raw`^\s*(?:(?:hi|hello|hey|ok|okay|so|also|and|btw|hmm|well|actually)[,!.\s]+){0,3}`;
+const CHOICE_EN = String.raw`${CHOICE_LEAD}(?:i|we)(?:'m|\s+am|'ve|\s+have|'ll|\s+will|'d)?\s+(?:` +
+  String.raw`(?:decided|chosen|chose|picked|selected|finali[sz]ed|settled)\b|` +
+  String.raw`(?:going|go)\s+(?:with|for|to\s+(?:study|do|pursue|take|join|become|major))\b|` +
+  String.raw`(?:want|wanna|plan|planning|prefer|wish|hope|hoping|thinking|aiming|like)\s+(?:to|of)\s+(?:study|studying|do|doing|pursue|pursuing|take|taking|join|joining|become|becoming|major|majoring|opt|move|moving|settle|settling|be|get\s+into|enrol|enroll)\b)`;
+const CHOICE_HI = String.raw`[\s\S]{0,200}?(?:` +
+  String.raw`\b(?:main|mai|mein)\b[^?]{0,60}?\b(?:karna|jaana|jana|padhna|lena|banna)\s+(?:chahta|chahti|chahte)\b|` +
+  String.raw`\bmujhe\b[^?]{0,60}?\b(?:karna|jaana|jana|padhna|lena|banna)\s+hai\b|` +
+  String.raw`\bmaine\b[^?]{0,40}?\b(?:decide|tay|choose|select|chun|chuna|chunna)\b|` +
+  String.raw`\b(?:main|mai|mein)\b[^?]{0,40}?\b(?:jaunga|jaungi|lunga|lungi|karunga|karungi|padhunga|padhungi|chunga|chungi)\b|` +
+  String.raw`(?<![ऀ-ॿ])(?:मैं|मै)(?![ऀ-ॿ])[^?]{0,60}?(?:करना|जाना|पढ़ना|लेना|बनना)\s+(?:चाहता|चाहती|चाहते)|` +
+  String.raw`(?<![ऀ-ॿ])मुझे(?![ऀ-ॿ])[^?]{0,60}?(?:करना|जाना|पढ़ना|लेना|बनना)\s+है|` +
+  String.raw`मैंने[^?]{0,40}?(?:तय|चुन))`;
+/** Rule 1: the student states a choice and gives no reason ("I'm going with nursing", "main engineering karna chahta hoon"). */
+const STATED_CHOICE_RE = new RegExp(String.raw`^${NO_REASON_LA}${NO_QUESTION_LA}(?:${CHOICE_EN.slice(1)}|${CHOICE_HI})`, "i");
+
+const WHICH_NOUN = String.raw`(?:one|option|course|subject|stream|degree|field|branch|university|college|country|city|programme|program|career|path|route|intake|exam|test|school|board|major|specialisation|specialization)`;
+const SHOULD_VERB = String.raw`(?:take|do|go|pick|choose|study|join|apply|opt|select|prefer|consider|pursue|major|move|settle|start|stay|continue|switch|change|drop|defer|wait|aim|try|get|plan|enrol|enroll)`;
+/** The yes/no form: one option in the question ("Should I take a gap year?"). */
+const SHOULD_YES_NO = String.raw`(?:^|[,;.]\s*|\b(?:so|then|okay|ok|hmm|well)\s+)(?:should|shall)\s+(?:i|we)\s+${SHOULD_VERB}\b`;
+const KAUN_HI_VERB = String.raw`(?:lena|leni|karna|karni|chunna|chuna|chunni|jana|jaana|padhna|padhni)`;
+const YES_NO_HI = String.raw`\bkya\s+(?:mujhe|main|mai|hum)\s+(?:\w+\s+){0,4}?${KAUN_HI_VERB}\s+chahiye\b|(?<![ऀ-ॿ])क्या\s+मुझे(?:\s+[^\s?]+){0,4}?\s+(?:लेना|लेनी|करना|करनी|जाना|पढ़ना)\s+चाहिए`;
+/** Rule 2: a "which ... should I" question, or a "should I" question ("Which course should I take?", "Should I take a gap year?", "kya mujhe gap year leni chahiye?"). */
+const WHICH_SHOULD_RE = new RegExp(
+  String.raw`\bwhich\s+${WHICH_NOUN}(?:\s+\w+){0,3}?\s+(?:should|shall)\s+(?:i|we)\b|` +
+  String.raw`\bwhich\s+(?:one\s+)?(?:is|would\s+be|will\s+be)\s+(?:better|best|right)\s+for\s+(?:me|us)\b|\bwhich\s+one\s+is\s+(?:better|best)\b|` +
+  // "Which university is better for me?" (B24.10: asks a "which" question about the student's own choice). Needs "for me/us", so a fact ("which is the largest") stays with the KB.
+  String.raw`\bwhich\s+${WHICH_NOUN}(?:\s+\w+){0,3}?\s+(?:is|are|would\s+be|will\s+be)\s+(?:better|best|right|ideal|suitable)\s+for\s+(?:me|us)\b|` +
+  `${SHOULD_YES_NO}|` +
+  String.raw`\bkaun(?:sa|si|se)?\s+(?:\w+\s+){0,3}?${KAUN_HI_VERB}\s+chahiye\b|\bkaun(?:sa|si|se)\b(?:\s+\w+){0,3}?\s+(?:better|best|sahi|accha|achha)\s+(?:rahega|rahegi)\b|` +
+  String.raw`(?<![ऀ-ॿ])कौन\s*(?:सा|सी|से)(?![ऀ-ॿ])(?:\s+[^\s?]+){0,3}?\s+(?:लेना|करना|चुनना|जाना|पढ़ना|लेनी|करनी)\s+चाहिए|` +
+  YES_NO_HI,
+  "i",
+);
+const YES_NO_SHOULD_RE = new RegExp(`${SHOULD_YES_NO}|${YES_NO_HI}`, "i");
+// T-070 R1: the Devanagari "या" (or) needs script boundaries, else it matches inside क्या, किया, लिया and a yes/no turn reads as two options.
+const TWO_OPTIONS_RE = /\b(?:or|vs\.?|versus|ya|ya\s+phir)\b|(?<![ऀ-ॿ])या(?![ऀ-ॿ])/i;
+
 const INTENT_RULES: [StudentIntentTool, RegExp][] = [
   ["data_erasure", /\b(delete|erase|remove|forget|wipe)\b.*\bmy\b.*\b(data|information|account|history|details|profile|everything)\b|\b(delete|erase|remove|wipe)\b\s+my\b|\b(mera|meri|mere)\b.*\b(data|account|jankari)\b.*\b(delete|hata|mita)|(मेरा|मेरी|मेरे).*(डेटा|जानकारी).*(हटा|डिलीट|मिटा)/i],
   ["data_export", /\b(export|download|copy of)\b.*\bmy\b.*\b(data|information|history)\b|\bexport my\b/i],
@@ -260,6 +324,9 @@ const INTENT_RULES: [StudentIntentTool, RegExp][] = [
   ["kb_source_detail", /\bwhere did (that|this) come from\b|\b(show|see)\b.*\bsources?\b|\bwhat is your source\b|\bsource\b\?/i],
   ["coverage", /\bwhich countries\b.*\bcover\b|\bwhat (do|can) you cover\b|\bcoverage\b|\bnot covered\b/i],
   ["channel_switch", /\b(switch|change|move)\b.*\b(voice|text|call|typing|chat)\b|\btype instead\b|\btalk instead\b|\binstead of (talking|typing)\b|\bvoice (mode|chat)\b/i],
+  // T-070 (B24.10): LAST, so every existing intent wins. A "just tell me" text skips both (see classifyIntent).
+  ["explore", STATED_CHOICE_RE],
+  ["explore", WHICH_SHOULD_RE],
 ];
 
 // profile_confirm only for a short confirmation utterance (<= 6 words, no question mark).
@@ -270,12 +337,35 @@ function isConfirmation(t: string): boolean {
   return CONFIRM.test(t);
 }
 
+/** True when the text carries one of the fixed "just tell me" forms (T-070, B24.10 clause 5). */
+function wantsDirectAnswer(t: string): boolean {
+  return JUST_TELL_ME_RULES.some((re) => re.test(t));
+}
+
 export function classifyIntent(text: string): StudentIntentTool {
   const t = (text ?? "").normalize("NFC");
   if (isDraftingRequest(t) || FEEDBACK.test(t) && (DOC_EN.test(t) || /\bdraft\b/i.test(t))) return "coach_draft_feedback";
+  // T-070: "just tell me" (and its Hindi / Hinglish forms) turns the two explore rules off; every other rule is unchanged, so the turn gets today's answer.
+  const direct = wantsDirectAnswer(t);
   for (const [tool, re] of INTENT_RULES) {
+    if (tool === "explore" && direct) continue;
     if (tool === "profile_view" && isConfirmation(t)) return "profile_confirm";
     if (re.test(t)) return tool;
   }
   return "search_kb";
+}
+
+export type ExploreRuleName = "stated_choice" | "which_should";
+
+/**
+ * T-070: which explore rule matched this text, for the `explore` branch (the graph passes it on). `namesOption` is true when the turn names ONE option:
+ * a stated choice always does; a "should I <verb> ...?" question does when it carries no "A or B"; a "which ... should I" question names none.
+ * Undefined when neither rule matches or the text asks for the direct answer. The graph calls this only after `classifyIntent` returned `explore`.
+ */
+export function exploreRule(text: string): { rule: ExploreRuleName; namesOption: boolean } | undefined {
+  const t = (text ?? "").normalize("NFC");
+  if (wantsDirectAnswer(t)) return undefined;
+  if (STATED_CHOICE_RE.test(t)) return { rule: "stated_choice", namesOption: true };
+  if (WHICH_SHOULD_RE.test(t)) return { rule: "which_should", namesOption: YES_NO_SHOULD_RE.test(t) && !TWO_OPTIONS_RE.test(t) };
+  return undefined;
 }

@@ -1,0 +1,294 @@
+[
+ {
+  "id": "M1",
+  "clause": "1",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 45,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 44,
+    "fail": 1,
+    "failing": [
+     "T-070 U2 check 1"
+    ],
+    "msg": "AssertionError [ERR_ASSERTION]: a second question in the question text\n  + actual - expected"
+   }
+  ]
+ },
+ {
+  "id": "M2",
+  "clause": "2",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 45,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 44,
+    "fail": 1,
+    "failing": [
+     "T-070 U2 check 2"
+    ],
+    "msg": "AssertionError [ERR_ASSERTION]: move widen with no known reason is rejected\n      at TestContext.<anonymous> (D:\\_chk_sounding_board_b\\M2\\packages\\engine\\tests\\student-graph.test.ts:1977:10)"
+   }
+  ]
+ },
+ {
+  "id": "M3",
+  "clause": "3",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 45,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 39,
+    "fail": 6,
+    "failing": [
+     "T-070 U2 check 3",
+     "T-070 U2 check 3: duplicates are counted once, so padding cannot reach 3",
+     "T-070 U2 check 3: a 'which' question that names no option allows 0 to 5 options, and 6 is still rejected",
+     "T-070 U2 check 3: a yes/no 'should I' question names one option, so it needs 3 to 5; 'A or B' names two, so it does not",
+     "T-070 U2 check 6",
+     "T-070 R4: names are deduplicated on a letters-only key, so 'Public health', 'Public-health' and 'public  Health' are ONE option and padding cannot reach 3"
+    ],
+    "msg": "AssertionError [ERR_ASSERTION]: 0 options\n      at TestContext.<anonymous> (D:\\_chk_sounding_board_b\\M3\\packages\\engine\\tests\\student-graph.test.ts:2000:12)"
+   }
+  ]
+ },
+ {
+  "id": "M4",
+  "clause": "4",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 45,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 44,
+    "fail": 1,
+    "failing": [
+     "T-070 U2 check 4"
+    ],
+    "msg": "AssertionError [ERR_ASSERTION]: the same key\n      at TestContext.<anonymous> (D:\\_chk_sounding_board_b\\M4\\packages\\engine\\tests\\student-graph.test.ts:2118:42)"
+   }
+  ]
+ },
+ {
+  "id": "M5",
+  "clause": "5",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 45,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   },
+   {
+    "f": "student-classify.test.ts",
+    "tests": 12,
+    "pass": 12,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 44,
+    "fail": 1,
+    "failing": [
+     "T-070 U2 check 5"
+    ],
+    "msg": "AssertionError [ERR_ASSERTION]: bas batao, kaunsa course lena chahiye?"
+   },
+   {
+    "f": "student-classify.test.ts",
+    "tests": 12,
+    "pass": 6,
+    "fail": 6,
+    "failing": [
+     "T-070 U1: the 20 fixed openings",
+     "T-070 U1: 'just tell me' in English, Hindi and Hinglish never explores, even on an explore-shaped text",
+     "T-070 U1: exploreRule names the rule that matched",
+     "T-070 R6: the missed 'just tell me' variants never explore; near misses that merely contain the words still explore",
+     "T-070 which-better: 'which <noun> is better / best for me' is a which question about the student's own choice and explores",
+     "T-070 N4: 'just decide / choose for me', 'aap bata do', 'bata do' and the Devanagari 'बता दो / बता दीजिए'"
+    ],
+    "msg": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n  + actual - expected"
+   }
+  ]
+ },
+ {
+  "id": "M6a",
+  "clause": "6",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 45,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 17,
+    "fail": 28,
+    "failing": [
+     "T-070 U2 check 1",
+     "T-070 U2 check 1: a '?' in a Devanagari or full-width form is counted too",
+     "T-070 U2 check 2",
+     "T-070 U2 check 3",
+     "T-070 U2 check 3: duplicates are counted once, so padding cannot reach 3",
+     "T-070 U2 check 3: a 'which' question that names no option allows 0 to 5 options, and 6 is still rejected",
+     "T-070 U2 check 3: a yes/no 'should I' question names one option, so it needs 3 to 5; 'A or B' names two, so it does not",
+     "T-070 U2 check 3: an option name carries no descriptor, rank, figure or 'best' mark; a draft whose name does is rejected",
+     "T-070 U2 check 3: no recommendation wording anywhere - 'you should' in the question, 'I recommend' in an option, 'the best' as a name are all rejected",
+     "T-070 U2 check 3 / clause",
+     "T-070 U2 check 4",
+     "T-070 U2 check 6",
+     "T-070 U2: a priorFlag thread whose draft carries forbidden crisis wording falls back; the search answer path then applies its own rules",
+     "T-070 R2: a hidden control or format character",
+     "T-070 R2: a question mark in ANY Unicode form is counted - a second question hidden behind one, or a mark inside an option name, rejects the draft",
+     "T-070 R2: a bare domain in the question is a link and rejects the draft",
+     "T-070 R3: the model's reason text never reaches the student - code builds the reason from the named fact",
+     "T-070 R4: an option name is letters, spaces, hyphen, apostrophe and '&' only; a name that carries a verb or a copula in English, Hindi or Hinglish rejects the draft",
+     "T-070 R4: the word patterns hold for other forms of a word",
+     "T-070 R4: names are deduplicated on a letters-only key, so 'Public health', 'Public-health' and 'public  Health' are ONE option and padding cannot reach 3",
+     "T-070 R5: the missed steering forms reject the question - 'right for you', 'sahi' as a verdict, lijiye, chuniye, चुनिए, बनना चाहिए, 'hi chahiye'",
+     "T-070 R5: a question that contains an option name the student did not type this turn presents the name as the answer and rejects the draft; a name the student typed is allowed",
+     "T-070 R8: a premise inside the question",
+     "T-070 N1: an Indian degree name or 'Dr.Sharma' is not a link and the question shows; a real domain",
+     "T-070 N2: a capital look-alike letter",
+     "T-070 N3: a trailing newline or tab is trimmed, not rejected; a joiner between Devanagari letters is stripped for matching, not rejected; a hidden character still cannot split a steer word or a Latin word"
+    ],
+    "msg": "AssertionError [ERR_ASSERTION]: {\"move\":\"ask_why\",\"question\":\"What draws you to nursing?\",\"options\":[{\"name\":\"Public health\"},{\"name\":\"Is physiotherapy  -> explore\n      at TestContext.<anonymous> (D:\\_chk_sounding_board_b\\M6a\\packages\\engine\\tests\\student-graph.test.ts:1965:12)"
+   }
+  ]
+ },
+ {
+  "id": "M7a",
+  "clause": "7",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 45,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 40,
+    "fail": 5,
+    "failing": [
+     "T-070 U2 check 3: an option name carries no descriptor, rank, figure or 'best' mark; a draft whose name does is rejected",
+     "T-070 U2 check 3: no recommendation wording anywhere - 'you should' in the question, 'I recommend' in an option, 'the best' as a name are all rejected",
+     "T-070 R4: an option name is letters, spaces, hyphen, apostrophe and '&' only; a name that carries a verb or a copula in English, Hindi or Hinglish rejects the draft",
+     "T-070 R4: the word patterns hold for other forms of a word",
+     "T-070 N2: a capital look-alike letter"
+    ],
+    "msg": "AssertionError [ERR_ASSERTION]: Physiotherapy (ranked 3rd in India)\n      at TestContext.<anonymous> (D:\\_chk_sounding_board_b\\M7a\\packages\\engine\\tests\\student-graph.test.ts:2031:12)"
+   }
+  ]
+ },
+ {
+  "id": "M7b",
+  "clause": "7",
+  "applied": true,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 46,
+    "pass": 45,
+    "fail": 1,
+    "failing": [
+     "\\"
+    ],
+    "msg": ""
+   }
+  ],
+  "red": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 46,
+    "pass": 44,
+    "fail": 2,
+    "failing": [
+     "\\",
+     "T-070 U2 check 3 / clause"
+    ],
+    "msg": "AssertionError [ERR_ASSERTION]: a reason with no key at all: the draft is rejected and the turn falls back -> explore\n      at TestContext.<anonymous> (D:\\_chk_sounding_board_b\\M7b\\packages\\engine\\tests\\student-graph.test.ts:2082:12)"
+   }
+  ]
+ },
+ {
+  "id": "MA",
+  "clause": "anon (two hunks, checker extra)",
+  "applied": false,
+  "green": [
+   {
+    "f": "student-graph.test.ts",
+    "tests": 45,
+    "pass": 45,
+    "fail": 0,
+    "failing": [],
+    "msg": ""
+   }
+  ],
+  "red": []
+ }
+]

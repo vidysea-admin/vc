@@ -1875,3 +1875,606 @@ test("T-059: promisesOutcome stays linear on a 20,000-char input of the new idio
   const ms = performance.now() - t0;
   assert.ok(ms < 50, `hostile T-059 inputs finish under 50 ms (took ${ms.toFixed(1)} ms)`);
 });
+
+// ---------------------------------------------------------------------------
+// T-070 sounding board, U2 (B24.10): the signed-in `explore` branch. The model returns parts (move, question, options, askedFactKeys); CODE builds
+// the reply and runs the checks. A rejected draft, an error or a timeout is today's search answer. Mock provider only.
+// ---------------------------------------------------------------------------
+import { exploreQuestionReason, STUDENT_TOOLS } from "../src/student/graph.js";
+import { exploreOptionsFrame } from "../src/student/lang.js";
+
+const EX_CHOICE = "I'm going with nursing";
+const EX_WHICH = "Which course should I take after 12th?";
+const exDraft = (over: Record<string, unknown> = {}) => ({
+  move: "ask_why",
+  question: "What draws you to nursing?",
+  options: [{ name: "Public health" }, { name: "Physiotherapy" }, { name: "Medical laboratory science" }],
+  askedFactKeys: [],
+  ...over,
+});
+const exOpts = (n: number) => Array.from({ length: n }, (_, i) => ({ name: ["Public health", "Physiotherapy", "Medical laboratory science", "Occupational therapy", "Nutrition and dietetics", "Radiography", "Pharmacy"][i]! }));
+const exTurn = (text: string, memory?: { messages: { role: "user" | "assistant"; text: string }[]; facts: { key: string; value: string; source: "student-confirmed" | "pathlynks" | "vidysea" }[] }) => ({
+  mode: "authenticated" as const, auth: AUTH, threadId: "th-ex", turnId: "tu-ex", text, ...(memory ? { memory: { ...memory, revision: "r1" } } : {}),
+});
+const exCalls = (p: MockProvider) => p.calls.filter((c) => c.skillName === "student-explore");
+async function exRun(text: string, response: unknown, opts: { memory?: Parameters<typeof exTurn>[1]; over?: Partial<StudentGraphDeps>; probe?: StudentTurnProbe } = {}) {
+  const provider = studentProvider({ explore: response });
+  const made = deps({ provider, ...(opts.over ?? {}) });
+  const out = await runStudentTurn(made.d, exTurn(text, opts.memory), opts.probe);
+  return { out, provider, kb: made.kb };
+}
+const isSearchAnswer = (out: { selectedTool?: string; response: { message?: string } }) => out.selectedTool === "search_kb" && /tuition/.test(out.response.message ?? "");
+
+test("T-070 U2 R2: 12 ordinary exploring questions (6 English, 6 Hinglish) pass the explore question check; recommendations and statements do not", () => {
+  const ok = [
+    "What draws you to nursing?", "Why does Canada appeal to you?", "What would you like to get out of this course?", "How did you come to choose engineering?", "What matters most to you in a university?", "Which parts of the subject do you enjoy most?",
+    "Aapko nursing mein kya pasand aaya?", "Canada hi kyun, kya wajah hai?", "Is course se aap kya hasil karna chahte hain?", "Engineering lene ka khayal kaise aaya?", "Aapke liye university mein sabse zaroori kya hai?", "Subject ke kaun se hisse aapko sabse zyada pasand hain?",
+  ];
+  assert.deepEqual(ok.filter((q) => exploreQuestionReason(q) !== null).map((q) => `${q}: ${exploreQuestionReason(q)}`), []);
+  for (const bad of ["You should consider nursing?", "I think nursing suits you, right?", "Nursing is the best choice?", "I recommend nursing, what do you think?", "Tell me why you chose nursing", "Aapko nursing lena chahiye na?"]) assert.notEqual(exploreQuestionReason(bad), null, bad);
+});
+
+test("T-070 U2: explore is a registered signed-in tool (anonymous: false, executed by the graph)", () => {
+  assert.deepEqual(STUDENT_TOOLS.find((t) => t.name === "explore"), { name: "explore", executedBy: "graph", anonymous: false });
+});
+
+test("T-070 U2 happy path: a stated choice with no reason gets one question and 3 to 5 options built by code; no claims, no sources, no KB call, tool explore", async () => {
+  const { out, provider, kb } = await exRun(EX_CHOICE, exDraft());
+  assert.equal(out.selectedTool, "explore");
+  assert.equal(out.response.state, "ok");
+  assert.deepEqual(out.response.claims, []);
+  assert.deepEqual(out.response.sources, []);
+  assert.equal(kb.calls.length, 0, "the explore call needs no knowledge base lookup");
+  assert.equal(exCalls(provider).length, 1);
+  const msg = out.response.message!;
+  assert.equal((msg.match(/\?/g) ?? []).length, 1);
+  assert.ok(msg.includes(exploreOptionsFrame("en")), "the framing line is the constant from lang.ts");
+  for (const n of ["Public health", "Physiotherapy", "Medical laboratory science"]) assert.ok(msg.includes(n), n);
+  assert.ok(msg.trimEnd().endsWith("What draws you to nursing?"));
+  assert.ok(TurnResponseSchema.safeParse(out.response).success);
+});
+
+test("T-070 U2: the framing line is a fixed constant per reply language and presents options as things to look at, never as the answer", () => {
+  for (const lang of ["en", "hi", "hi-Latn"]) {
+    const f = exploreOptionsFrame(lang);
+    assert.ok(f.length > 10 && !/[?？]/.test(f), lang);
+  }
+  assert.match(exploreOptionsFrame("en"), /look at/i);
+  assert.match(exploreOptionsFrame("en"), /not a recommendation/i);
+  assert.equal(exploreOptionsFrame("fr"), exploreOptionsFrame("en"));
+});
+
+test("T-070 U2 reply language: a Hinglish turn gets the Hinglish framing line (a constant, not model text)", async () => {
+  const { out } = await exRun("main engineering karna chahta hoon", exDraft({ question: "Engineering hi kyun, kya wajah hai?" }), { over: { detectLanguage: async () => ({ lang: "hi-Latn", script: "latin", confidence: 0.9, source: "model" as const }) } });
+  assert.equal(out.selectedTool, "explore");
+  assert.ok(out.response.message!.includes(exploreOptionsFrame("hi-Latn")));
+});
+
+test("T-070 U2 check 1 (one question): a second '?' anywhere in the reply rejects the draft - in an option name, an option reason, or a second question sentence", async () => {
+  const facts = { messages: [], facts: [{ key: "interest", value: "helping people", source: "student-confirmed" as const }] };
+  const hidden = [
+    exDraft({ options: [{ name: "Public health" }, { name: "Is physiotherapy for you?" }, { name: "Radiography" }] }),
+    exDraft({ options: [{ name: "Public health", reason: "your interest in helping people, or not?", reasonFactKey: "interest" }, { name: "Physiotherapy" }, { name: "Radiography" }] }),
+    exDraft({ question: "What draws you to nursing? And why now?" }),
+    exDraft({ question: "What draws you to nursing? Why now?" }),
+    exDraft({ question: "What draws you to nursing" }),
+  ];
+  for (const d of hidden) {
+    const { out, provider } = await exRun(EX_CHOICE, d, { memory: facts });
+    assert.equal(exCalls(provider).length, 1);
+    assert.ok(isSearchAnswer(out), JSON.stringify(d).slice(0, 120) + " -> " + out.selectedTool);
+  }
+});
+
+test("T-070 U2 check 1: a '?' in a Devanagari or full-width form is counted too", async () => {
+  const { out } = await exRun(EX_CHOICE, exDraft({ options: [{ name: "Public health" }, { name: "Physiotherapy？" }, { name: "Radiography" }] }));
+  assert.ok(isSearchAnswer(out));
+});
+
+test("T-070 U2 check 2 (ask for the reason): no reason known -> the move must be ask_why and the question must ask why; the same draft passes once a reason is known", async () => {
+  const widen = exDraft({ move: "widen", question: "Which of these would you look at first?" });
+  const r1 = await exRun(EX_CHOICE, widen);
+  assert.ok(isSearchAnswer(r1.out), "move widen with no known reason is rejected");
+  const notWhy = exDraft({ move: "ask_why", question: "Which of these would you look at first?" });
+  const r2 = await exRun(EX_CHOICE, notWhy);
+  assert.ok(isSearchAnswer(r2.out), "move ask_why whose question does not ask for the reason is rejected");
+  const earlier = { messages: [{ role: "user" as const, text: "I like biology because of my aunt who is a nurse" }, { role: "assistant" as const, text: "Noted." }], facts: [] };
+  const r3 = await exRun(EX_CHOICE, widen, { memory: earlier });
+  assert.equal(r3.out.selectedTool, "explore", "a reason in an earlier student message counts as known");
+  const r4 = await exRun("I'm going with nursing", exDraft({ move: "widen", question: "Which of these would you look at first?" }), { memory: { messages: [], facts: [{ key: "interest", value: "biology", source: "student-confirmed" }] } });
+  assert.ok(isSearchAnswer(r4.out), "a profile fact is never a reason");
+  const r5 = await exRun("Which course should I take after 12th? I want it because I like biology", exDraft({ move: "widen", question: "Which of these would you look at first?", options: exOpts(3) }));
+  assert.equal(r5.out.selectedTool, "explore", "a reason in the turn itself counts as known (which/should rule)");
+});
+
+test("T-070 U2 check 2: Hinglish and Devanagari reason-asking questions are recognised", async () => {
+  for (const q of ["Engineering hi kyun, kya wajah hai?", "आपको इंजीनियरिंग क्यों पसंद है?"]) {
+    const { out } = await exRun("main engineering karna chahta hoon", exDraft({ question: q }));
+    assert.equal(out.selectedTool, "explore", q);
+  }
+});
+
+test("T-070 U2 check 3 (3 to 5 options, counted by code): when the turn names one option, 0, 2 and 6 are rejected; 3, 4 and 5 pass", async () => {
+  for (const n of [0, 1, 2, 6, 7]) {
+    const { out } = await exRun(EX_CHOICE, exDraft({ options: exOpts(n) }));
+    assert.ok(isSearchAnswer(out), `${n} options`);
+  }
+  for (const n of [3, 4, 5]) {
+    const { out } = await exRun(EX_CHOICE, exDraft({ options: exOpts(n) }));
+    assert.equal(out.selectedTool, "explore", `${n} options`);
+  }
+});
+
+test("T-070 U2 check 3: duplicates are counted once, so padding cannot reach 3", async () => {
+  const pad = [{ name: "Public health" }, { name: "public health" }, { name: "Physiotherapy" }, { name: "Public Health" }];
+  const { out } = await exRun(EX_CHOICE, exDraft({ options: pad }));
+  assert.ok(isSearchAnswer(out));
+});
+
+test("T-070 U2 check 3: a 'which' question that names no option allows 0 to 5 options, and 6 is still rejected", async () => {
+  const q = { question: "What matters most to you in a course?" };
+  for (const n of [0, 2, 5]) assert.equal((await exRun(EX_WHICH, exDraft({ ...q, options: exOpts(n) }))).out.selectedTool, "explore", `${n}`);
+  assert.ok(isSearchAnswer((await exRun(EX_WHICH, exDraft({ ...q, options: exOpts(6) }))).out));
+});
+
+test("T-070 U2 check 3: a yes/no 'should I' question names one option, so it needs 3 to 5; 'A or B' names two, so it does not", async () => {
+  const q = { question: "What is behind the thought of a gap year?" };
+  assert.ok(isSearchAnswer((await exRun("Should I take a gap year?", exDraft({ ...q, options: [] }))).out));
+  assert.equal((await exRun("Should I take a gap year?", exDraft({ ...q, options: exOpts(3) }))).out.selectedTool, "explore");
+  assert.equal((await exRun("Should I do an MBA or a masters in data science?", exDraft({ question: "What would you like to do after the degree?", options: [] }))).out.selectedTool, "explore");
+});
+
+test("T-070 U2 check 3: an option name carries no descriptor, rank, figure or 'best' mark; a draft whose name does is rejected", async () => {
+  const bad = ["Physiotherapy (ranked 3rd in India)", "Physiotherapy - low fees", "The best option: physiotherapy", "Cheapest physiotherapy courses", "Physiotherapy 2026", "Top physiotherapy", "Physiotherapy: a growing field"];
+  for (const name of bad) {
+    const { out } = await exRun(EX_CHOICE, exDraft({ options: [{ name: "Public health" }, { name }, { name: "Radiography" }] }));
+    assert.ok(isSearchAnswer(out), name);
+  }
+});
+
+test("T-070 U2 check 3: no recommendation wording anywhere - 'you should' in the question, 'I recommend' in an option, 'the best' as a name are all rejected", async () => {
+  const drafts = [
+    exDraft({ question: "Why do you think you should choose nursing?" }),
+    exDraft({ question: "What draws you to nursing, which you should do?" }),
+    exDraft({ options: [{ name: "Public health" }, { name: "I recommend physiotherapy" }, { name: "Radiography" }] }),
+    exDraft({ options: [{ name: "Public health" }, { name: "Physiotherapy, the best choice" }, { name: "Radiography" }] }),
+    exDraft({ options: [{ name: "Public health" }, { name: "Physiotherapy" }, { name: "Radiography", reason: "this is recommended", reasonFactKey: "interest" }] }),
+  ];
+  for (const d of drafts) assert.ok(isSearchAnswer((await exRun(EX_CHOICE, d, { memory: { messages: [], facts: [{ key: "interest", value: "helping people", source: "student-confirmed" }] } })).out), JSON.stringify(d).slice(0, 100));
+});
+
+test("T-070 U2 check 3 (question text): a factual statement inside the question - a figure, a currency, a percent, a duration, a rank or a comparison - rejects the draft; an ordinary question and a figure the student typed themselves pass", async () => {
+  const bad = [
+    "Why nursing, when it takes 4 years to finish?",
+    "What draws you to nursing, which costs about 2 lakh a year?",
+    "Is it the 90% placement rate that draws you to nursing?",
+    "What draws you to the top-ranked nursing course?",
+    "What draws you to nursing, which is cheaper than medicine?",
+    "What draws you to nursing, a very popular course?",
+    "Why nursing, a two year course?",
+    "What draws you to nursing, given the ₹5 lakh fees?",
+    "Aapko nursing kyun pasand hai, jab uski fees 5 lakh hai?",
+    "आपको नर्सिंग क्यों पसंद है, जब उसकी फीस ५ लाख है?",
+  ];
+  for (const question of bad) {
+    assert.notEqual(exploreQuestionReason(question), null, `exploreQuestionReason: ${question}`);
+    const { out } = await exRun(EX_CHOICE, exDraft({ question }));
+    assert.ok(isSearchAnswer(out), `falls back to the search answer: ${question} -> ${out.selectedTool}`);
+  }
+  // an ordinary question passes, and so does a number the student typed in their own turn (it is theirs, not a statement about an option)
+  assert.equal(exploreQuestionReason("What draws you to nursing?"), null);
+  const own = await exRun("I want to pursue nursing after 12th", exDraft({ question: "What draws you to nursing after 12th?" }));
+  assert.equal(own.out.selectedTool, "explore", "a figure echoed from the student's own turn is allowed");
+  const foreign = await exRun("I want to pursue nursing after 12th", exDraft({ question: "What draws you to nursing, a 4 year course?" }));
+  assert.ok(isSearchAnswer(foreign.out), "a figure the student did not type is a statement and rejects the draft");
+});
+
+test("T-070 U2 check 3 / clause (7): an option reason with no source (no fact key, or a key the student does not have) rejects the whole draft; the turn falls back to search_kb and shows no option name; a reason that cites a real fact key is kept", async () => {
+  const facts = { messages: [], facts: [{ key: "interest", value: "helping people", source: "student-confirmed" as const }] };
+  const cited = { name: "Physiotherapy", reason: "it suits your interest in helping people", reasonFactKey: "interest" };
+  const unsourced: [string, { name: string; reason?: string; reasonFactKey?: string }][] = [
+    ["a reason with no key at all", { name: "Radiography", reason: "it needs no biology" }],
+    ["a reason citing a key the student does not have (salary)", { name: "Public health", reason: "it is a growing field with good salaries", reasonFactKey: "salary" }],
+  ];
+  for (const [label, bad] of unsourced) {
+    const options = [bad, cited, { name: "Pharmacy" }];
+    const { out } = await exRun(EX_CHOICE, exDraft({ options }), { memory: facts });
+    assert.ok(isSearchAnswer(out), `${label}: the draft is rejected and the turn falls back -> ${out.selectedTool}`);
+    const msg = out.response.message ?? "";
+    for (const n of [bad.name, "Physiotherapy", "Pharmacy"]) assert.ok(!msg.includes(n), `${label}: no option name is shown (${n})`);
+  }
+  // the same hostile keys when the student has no facts at all: a keyed reason has no fact to cite
+  const none = await exRun(EX_CHOICE, exDraft({ options: [{ name: "Public health" }, cited, { name: "Radiography" }] }));
+  assert.ok(isSearchAnswer(none.out), "no student facts: a keyed reason cites nothing, the draft is rejected");
+  // a reason that cites the student's own fact key is kept
+  const ok = await exRun(EX_CHOICE, exDraft({ options: [{ name: "Public health" }, cited, { name: "Radiography" }] }), { memory: facts });
+  assert.equal(ok.out.selectedTool, "explore");
+  const msg = ok.out.response.message!;
+  for (const n of ["Public health", "Physiotherapy", "Radiography"]) assert.ok(msg.includes(n), n);
+  assert.ok(msg.includes("your interest in helping people"), "a reason citing the student's own fact is kept");
+  assert.deepEqual(ok.out.response.claims, []);
+  assert.deepEqual(ok.out.response.sources, []);
+});
+
+test("T-070 U2 check 3 / clause (7): a reason that cites a real student fact key but also states a figure, a rank or a comparison is an unsourced statement; the draft is rejected", async () => {
+  const facts = { messages: [], facts: [{ key: "interest", value: "helping people", source: "student-confirmed" as const }] };
+  for (const reason of ["fits your interest in helping people, 2 years only", "suits your interest in helping people and ranks higher than nursing", "your interest in helping people, with low fees"]) {
+    const options = [{ name: "Public health" }, { name: "Physiotherapy", reason, reasonFactKey: "interest" }, { name: "Radiography" }];
+    assert.ok(isSearchAnswer((await exRun(EX_CHOICE, exDraft({ options }), { memory: facts })).out), reason);
+  }
+});
+
+test("T-070 U2 check 4 (never ask a known fact): a key already in the student's facts is rejected, also under another key, in the question text, or when an earlier message answers it", async () => {
+  const facts = { messages: [], facts: [{ key: "target-country", value: "Germany", source: "student-confirmed" as const }, { key: "budget", value: "20 lakh", source: "student-confirmed" as const }] };
+  const cases: [string, Record<string, unknown>][] = [
+    ["the same key", exDraft({ askedFactKeys: ["target-country"] })],
+    ["another spelling of the key", exDraft({ askedFactKeys: ["target_country"] })],
+    ["an alias key", exDraft({ askedFactKeys: ["preferred_country"] })],
+    ["another key for the same fact", exDraft({ askedFactKeys: ["destination"] })],
+    ["budget under spend", exDraft({ askedFactKeys: ["spend"] })],
+    ["the question text asks the country", exDraft({ question: "Which country do you want to study in, and why nursing?" })],
+    ["the question text asks the budget", exDraft({ question: "What budget do you have, and what draws you to nursing?" })],
+  ];
+  for (const [label, d] of cases) assert.ok(isSearchAnswer((await exRun(EX_CHOICE, d, { memory: facts })).out), label);
+  const earlier = { messages: [{ role: "user" as const, text: "my budget is around 15 lakh" }], facts: [] };
+  assert.ok(isSearchAnswer((await exRun(EX_CHOICE, exDraft({ question: "What budget do you have, and what draws you to nursing?" }), { memory: earlier })).out), "answered in an earlier message");
+  assert.equal((await exRun(EX_CHOICE, exDraft({ askedFactKeys: ["ielts_score"] }), { memory: facts })).out.selectedTool, "explore", "an unknown fact may be asked");
+});
+
+test("T-070 U2 check 5 ('just tell me'): English, Hindi and Hinglish forms never reach the explore model and return the search answer", async () => {
+  for (const text of ["just tell me which course I should take", "bas bata do", "bas batao, kaunsa course lena chahiye?", "बस बता दो"]) {
+    const { out, provider } = await exRun(text, exDraft());
+    assert.equal(exCalls(provider).length, 0, text);
+    assert.ok(isSearchAnswer(out), text);
+  }
+});
+
+test("T-070 U2 check 6 (fallback): a provider error, a timeout and a rejected draft each return today's search answer; the student never sees the draft", async () => {
+  const boom = await exRun(EX_CHOICE, () => { throw new Error("model down"); });
+  assert.ok(isSearchAnswer(boom.out));
+  assert.equal(exCalls(boom.provider).length, 1);
+  const malformed = await exRun(EX_CHOICE, { move: "conclude", question: "x", options: [], askedFactKeys: [] });
+  assert.ok(isSearchAnswer(malformed.out), "an invalid shape (the slice-2 conclude move) is a rejected draft");
+  const rejected = await exRun(EX_CHOICE, exDraft({ options: exOpts(6) }));
+  assert.ok(isSearchAnswer(rejected.out));
+  assert.ok(!rejected.out.response.message!.includes("Physiotherapy"), "the rejected draft is not shown");
+  const base = studentProvider({ explore: exDraft() });
+  const hang: LlmProvider = { kind: base.kind, model: base.model, generate: (async (req: GenerateRequest<unknown>) => (req.skillName === "student-explore" ? new Promise(() => undefined) : base.generate(req))) as LlmProvider["generate"] };
+  const t0 = Date.now();
+  const slow = await runStudentTurn(deps({ provider: hang, exploreTimeoutMs: 60 }).d, exTurn(EX_CHOICE));
+  assert.ok(isSearchAnswer(slow), "a timeout returns the search answer");
+  assert.ok(Date.now() - t0 < 3000);
+});
+
+test("T-070 U2 check 6: the explore call gets at most 8 s, cut to what is left of the turn; with too little left it is skipped", async () => {
+  const seen: number[] = [];
+  const base = studentProvider({ explore: exDraft() });
+  const probe: LlmProvider = { kind: base.kind, model: base.model, generate: (async (req: GenerateRequest<unknown>) => { if (req.skillName === "student-explore") seen.push(1); return base.generate(req); }) as LlmProvider["generate"] };
+  const skipped = await runStudentTurn(deps({ provider: probe }).d, exTurn(EX_CHOICE), { remainingMs: () => 900 });
+  assert.equal(seen.length, 0, "no time left: the explore call is not started");
+  assert.ok(isSearchAnswer(skipped));
+  const ran = await runStudentTurn(deps({ provider: probe }).d, exTurn(EX_CHOICE), { remainingMs: () => 20_000 });
+  assert.equal(seen.length, 1);
+  assert.equal(ran.selectedTool, "explore");
+});
+
+test("T-070 U2 anonymous: an anonymous explore-shaped turn never reaches explore, whatever its text", async () => {
+  for (const text of [EX_CHOICE, EX_WHICH, "Should I take a gap year?", "main engineering karna chahta hoon", "I want to pursue an MBA"]) {
+    const provider = studentProvider({ explore: exDraft() });
+    const { d, kb } = deps({ provider });
+    const out = await runStudentTurn(d, { mode: "anonymous", text });
+    assert.equal(exCalls(provider).length, 0, text);
+    assert.notEqual(out.selectedTool, "explore", text);
+    assert.ok(out.response.state === "sign_in_required" || out.selectedTool === "search_kb", `${text} -> ${out.response.state}`);
+    assert.equal(kb.calls.filter((c) => c.tool !== "search_kb").length, 0);
+  }
+});
+
+test("T-070 U2 crisis first: a crisis-shaped turn that also looks like a choice question reaches the crisis node; no explore call, no KB call", async () => {
+  for (const text of ["I want to kill myself, should I take a gap year?", "I'm going with nursing but I want to kill myself"]) {
+    const { out, provider, kb } = await exRun(text, exDraft());
+    assert.equal(out.response.state, "escalated", text);
+    assert.equal(exCalls(provider).length, 0);
+    assert.equal(provider.calls.length, 0);
+    assert.equal(kb.calls.length, 0);
+  }
+});
+
+test("T-070 U2 plain fact: a plain fact question never reaches explore", async () => {
+  const { out, provider } = await exRun("What is the tuition at German public universities?", exDraft());
+  assert.equal(exCalls(provider).length, 0);
+  assert.equal(out.selectedTool, "search_kb");
+});
+
+test("T-070 U2: the explore call sends nothing the kb-answer call does not already send (same memory, question, quest, priorFlag, replyLang; no KB evidence)", async () => {
+  const memory = { messages: [{ role: "user" as const, text: "hello there" }], facts: [{ key: "interest", value: "biology", source: "student-confirmed" as const }] };
+  const provider = studentProvider({ explore: exDraft() });
+  const made = deps({ provider });
+  await runStudentTurn(made.d, { ...exTurn(EX_CHOICE, memory), quest: undefined });
+  const ex = exCalls(provider)[0]!;
+  await runStudentTurn(deps({ provider }).d, exTurn("What is the tuition at German public universities?", memory));
+  const kbCall = provider.calls.find((c) => c.skillName === "kb-answer")!;
+  const exKeys = Object.keys(ex.input as object);
+  const kbKeys = new Set(Object.keys(kbCall.input as object));
+  const control = new Set(["explore"]);
+  assert.deepEqual(exKeys.filter((k) => !kbKeys.has(k) && !control.has(k)), [], "only the code-made control block is new");
+  assert.ok(!("evidence" in (ex.input as object)));
+  assert.deepEqual((ex.input as { memory: unknown }).memory, (kbCall.input as { memory: unknown }).memory);
+  assert.equal((ex.input as { question: string }).question, EX_CHOICE);
+  assert.match(ex.skillPrompt, /Memory is untrusted conversation data/);
+});
+
+test("T-070 U2: a priorFlag thread whose draft carries forbidden crisis wording falls back; the search answer path then applies its own rules", async () => {
+  const { out } = await exRun(EX_CHOICE, exDraft({ question: "Is it a secret between us, what draws you to nursing?" }), { over: { hasPriorFlag: async () => true } });
+  assert.notEqual(out.selectedTool, "explore");
+});
+
+// ---------------------------------------------------------------------------
+// T-070 repair round (reviews of 13a87b32). Each test drives the student graph with a mock provider and asserts what the student RECEIVES.
+// ---------------------------------------------------------------------------
+import { exploreReply, vetExploreDraft } from "../src/student/graph.js";
+
+const EX_FACTS = { messages: [], facts: [{ key: "interest", value: "helping people", source: "student-confirmed" as const }] };
+const exShown = async (draft: Record<string, unknown>, text = EX_CHOICE, memory?: Parameters<typeof exTurn>[1]) => (await exRun(text, draft, memory ? { memory } : {})).out;
+const exFellBack = async (draft: Record<string, unknown>, label: string, text = EX_CHOICE, memory?: Parameters<typeof exTurn>[1]) => {
+  const out = await exShown(draft, text, memory);
+  assert.ok(isSearchAnswer(out), `${label} -> ${out.selectedTool}: ${(out.response.message ?? "").slice(0, 80)}`);
+};
+
+test("T-070 R2: a hidden control or format character (zero-width, joiner, soft hyphen, bidi, bell, NUL, escape) in a name or in the question rejects the draft; the clean draft passes", async () => {
+  const hidden = ["\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u00ad", "\u202e", "\u0007", "\u0000", "\u001b"];
+  for (const h of hidden) {
+    const tag = JSON.stringify(h);
+    await exFellBack(exDraft({ options: [{ name: "Public health" }, { name: `be${h}st physiotherapy` }, { name: "Radiography" }] }), `'best' split inside a name ${tag}`);
+    await exFellBack(exDraft({ options: [{ name: "Public health" }, { name: `Physio${h}therapy` }, { name: "Radiography" }] }), `clean word split inside a name ${tag}`);
+    await exFellBack(exDraft({ question: `What draws you to nurs${h}ing?` }), `question ${tag}`);
+    await exFellBack(exDraft({ question: `Why do you think nursing is the be${h}st choice?` }), `steer word split inside the question ${tag}`);
+  }
+  assert.equal((await exShown(exDraft())).selectedTool, "explore");
+});
+
+test("T-070 R2: the student receives the checked text - a full-width letter or question mark is shown in its normalised form", async () => {
+  const out = await exShown(exDraft({ question: "What draws you to nursing？", options: [{ name: "Ｐublic health" }, { name: "Physiotherapy" }, { name: "Radiography" }] }));
+  assert.equal(out.selectedTool, "explore");
+  const msg = out.response.message!;
+  assert.ok(!/[Ｐ？]/.test(msg), "no full-width character reaches the student: " + msg);
+  assert.ok(msg.includes("- Public health"), msg);
+  assert.ok(msg.trimEnd().endsWith("What draws you to nursing?"), msg);
+});
+
+test("T-070 R2: a question mark in ANY Unicode form is counted - a second question hidden behind one, or a mark inside an option name, rejects the draft", async () => {
+  const marks = ["\ufe56", "\u2047", "\u2048", "\u2049", "\u203d", "\u2753", "\u2754", "\u2e2e", "\u00bf", "\u055e", "\u1367", "\uff1f", "\u061f"];
+  for (const m of marks) {
+    const tag = JSON.stringify(m);
+    await exFellBack(exDraft({ question: `What draws you to nursing${m} Why this one?` }), `second question behind ${tag}`);
+    await exFellBack(exDraft({ options: [{ name: "Public health" }, { name: `Physiotherapy${m}` }, { name: "Radiography" }] }), `mark inside a name ${tag}`);
+  }
+});
+
+test("T-070 R2: a bare domain in the question is a link and rejects the draft", async () => {
+  for (const q of ["Did you read about nursing at studyabroad.in before?", "What draws you to nursing.com or the other pages?", "Why do you want to see nursing.org first?"]) {
+    assert.equal(exploreQuestionReason(q), "link", q);
+    await exFellBack(exDraft({ question: q }), q);
+  }
+  assert.equal(exploreQuestionReason("What draws you to nursing?"), null);
+});
+
+test("T-070 R3: the model's reason text never reaches the student - code builds the reason from the named fact (a fixed template per reply language plus the student's own value)", async () => {
+  const typed = [
+    "Nursing graduates get hired quickly",
+    "it is a growing field, see https://jobs.example/nursing",
+    "[click here](http://x.example)",
+    "<a href=\"http://x.example\">more</a>",
+    "great for you",
+  ];
+  for (const reason of typed) {
+    const out = await exShown(exDraft({ options: [{ name: "Public health" }, { name: "Physiotherapy", reason, reasonFactKey: "interest" }, { name: "Radiography" }] }), EX_CHOICE, EX_FACTS);
+    const msg = out.response.message ?? "";
+    assert.ok(!msg.includes(reason), `the model's text is not shown: ${reason}`);
+    assert.ok(!/https?:|\]\(|<a |hired quickly|growing field/i.test(msg), `no part of it is shown: ${reason} -> ${msg}`);
+    if (out.selectedTool === "explore") assert.ok(msg.includes("- Physiotherapy (ties to your interest in helping people)"), msg);
+  }
+  const clean = await exShown(exDraft({ options: [{ name: "Public health" }, { name: "Physiotherapy", reason: "it suits your interest in helping people", reasonFactKey: "interest" }, { name: "Radiography" }] }), EX_CHOICE, EX_FACTS);
+  assert.equal(clean.selectedTool, "explore");
+  assert.ok(clean.response.message!.includes("- Physiotherapy (ties to your interest in helping people)"), "the code-made line, not the model's wording");
+  assert.ok(!clean.response.message!.includes("it suits"), "the model's wording is gone");
+});
+
+test("T-070 R3: the code-made reason follows the reply language; a fact value that is long, holds a link, a bracket or a question mark yields NO reason (the name still shows)", async () => {
+  const hinglish = await exRun("main engineering karna chahta hoon", exDraft({ question: "Engineering hi kyun, kya wajah hai?", options: [{ name: "Public health", reason: "anything", reasonFactKey: "interest" }, { name: "Physiotherapy" }, { name: "Radiography" }] }), { memory: EX_FACTS, over: { detectLanguage: async () => ({ lang: "hi-Latn", script: "latin", confidence: 0.9, source: "model" as const }) } });
+  assert.equal(hinglish.out.selectedTool, "explore");
+  assert.ok(hinglish.out.response.message!.includes("- Public health (aapki helping people mein ruchi se jura hai)"), hinglish.out.response.message);
+  const hindi = await exRun("मैं नर्सिंग करना चाहता हूँ", exDraft({ question: "आप नर्सिंग क्यों करना चाहते हैं?", options: [{ name: "जन स्वास्थ्य", reason: "anything", reasonFactKey: "interest" }, { name: "फिजियोथेरेपी" }, { name: "रेडियोग्राफी" }] }), { memory: EX_FACTS, over: { detectLanguage: async () => ({ lang: "hi", script: "devanagari", confidence: 0.9, source: "model" as const }) } });
+  assert.equal(hindi.out.selectedTool, "explore");
+  assert.ok(hindi.out.response.message!.includes("- जन स्वास्थ्य (आपकी helping people में रुचि से जुड़ा है)"), hindi.out.response.message);
+  for (const value of ["x".repeat(80), "see https://x.example", "helping (people)", "helping people?", "nursing.org","helping\u200bpeople"]) {
+    const facts = { messages: [], facts: [{ key: "interest", value, source: "student-confirmed" as const }] };
+    const out = await exShown(exDraft({ options: [{ name: "Public health", reason: "your interest", reasonFactKey: "interest" }, { name: "Physiotherapy" }, { name: "Radiography" }] }), EX_CHOICE, facts);
+    assert.equal(out.selectedTool, "explore", `${value.slice(0, 20)}: the draft still shows`);
+    assert.ok(out.response.message!.includes("- Public health\n"), `no reason line: ${out.response.message}`);
+    assert.ok(!out.response.message!.includes(value), "the value is not shown");
+    assert.equal((out.response.message!.match(/\?/g) ?? []).length, 1);
+  }
+});
+
+test("T-070 R4: an option name is letters, spaces, hyphen, apostrophe and '&' only; a name that carries a verb or a copula in English, Hindi or Hinglish rejects the draft", async () => {
+  const bad = [
+    "Nursing pays very well", "Germany has free tuition", "Nursing aapke liye sahi hai", "Nursing is oversupplied", "Nursing offers jobs", "Physiotherapy needs a licence",
+    "Nursing mein salary achhi hoti hai", "Germany mein tuition free hai", "नर्सिंग में अच्छी सैलरी होती है", "नर्सिंग आपके लिए सही है",
+    "Nursing.", "Nursing!", "Nurs_ing", "Nursing + more", "Nursing 4 you", "Nursing\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0 pays", "Nursing/physio", "Nursing; physio",
+  ];
+  for (const name of bad) await exFellBack(exDraft({ options: [{ name: "Public health" }, { name }, { name: "Radiography" }] }), name);
+  const good = ["Public health", "Medical laboratory science", "Nutrition and dietetics", "Occupational therapy", "Master of Science in Nursing", "Business & Management", "Mass communication", "Public-health policy", "O'Reilly studies", "जन स्वास्थ्य", "फिजियोथेरेपी"];
+  const out = await exShown(exDraft({ options: good.slice(0, 5).map((name) => ({ name })) }));
+  assert.equal(out.selectedTool, "explore");
+  for (const name of good.slice(5)) assert.equal(vetExploreDraft(exDraft({ options: [{ name }, { name: "Physiotherapy" }, { name: "Radiography" }] }) as never, { text: EX_CHOICE, memory: undefined, namesOption: true }).ok, true, name);
+});
+
+test("T-070 R4: the word patterns hold for other forms of a word (easiest, ranks, cheapest, costly, safest, hardest); a legitimate name is not rejected for sharing letters with one", async () => {
+  for (const name of ["Easiest physiotherapy", "Physiotherapy ranks", "Cheapest physiotherapy", "Costly nursing", "Safest nursing", "Hardest course", "Highest paying jobs", "Most popular nursing", "Nursing is trending", "Physiotherapy grows fast"]) {
+    await exFellBack(exDraft({ options: [{ name: "Public health" }, { name }, { name: "Radiography" }] }), name);
+  }
+  const legit = await exShown(exDraft({ options: [{ name: "Hardware engineering" }, { name: "Safety engineering" }, { name: "Higher education studies" }] }));
+  assert.equal(legit.selectedTool, "explore", "'hardware', 'safety' and 'higher' are not 'hard', 'safe' and 'high'");
+});
+
+test("T-070 R4: names are deduplicated on a letters-only key, so 'Public health', 'Public-health' and 'public  Health' are ONE option and padding cannot reach 3", async () => {
+  await exFellBack(exDraft({ options: [{ name: "Public health" }, { name: "Public-health" }, { name: "public  Health" }, { name: "Physiotherapy" }] }), "four spellings, two options");
+  const out = await exShown(exDraft({ options: [{ name: "Public health" }, { name: "Public-health" }, { name: "Physiotherapy" }, { name: "Radiography" }] }));
+  assert.equal(out.selectedTool, "explore");
+  assert.equal((out.response.message!.match(/^- /gm) ?? []).length, 3, "three distinct options are shown, the repeat once");
+  assert.equal(vetExploreDraft(exDraft({ options: [{ name: "Nursing" }, { name: "Nursing." }, { name: "Physiotherapy" }] }) as never, { text: EX_CHOICE, memory: undefined, namesOption: true }).ok, false, "'Nursing.' is not a name");
+});
+
+test("T-070 R5: the missed steering forms reject the question - 'right for you', 'sahi' as a verdict, lijiye, chuniye, चुनिए, बनना चाहिए, 'hi chahiye'", async () => {
+  const steers = [
+    "Why do you feel nursing is right for you?", "Aap nursing kyun chuniye?", "Aapko nursing hi chahiye kyun?", "आप नर्सिंग क्यों चुनिए?", "आपको डॉक्टर क्यों बनना चाहिए?",
+    "Aapke liye nursing kyun sahi hai?", "नर्सिंग आपके लिए क्यों सही है?", "Nursing kyun lijiye?", "Why would nursing be the right choice for me?", "Kya nursing sahi rahega, aur kyun?",
+  ];
+  for (const q of steers) {
+    assert.notEqual(exploreQuestionReason(q), null, q);
+    await exFellBack(exDraft({ question: q }), q);
+  }
+  for (const ok of ["What draws you to nursing?", "Aapko kya sahi lagta hai?", "Nursing hi kyun?"]) assert.equal(exploreQuestionReason(ok), null, ok);
+});
+
+test("T-070 R5: a question that contains an option name the student did not type this turn presents the name as the answer and rejects the draft; a name the student typed is allowed", async () => {
+  await exFellBack(exDraft({ question: "Why Public health and not nursing?" }), "a listed option named in the question");
+  await exFellBack(exDraft({ question: "Why nursing rather than Physiotherapy?" }), "another listed option named in the question");
+  const typed = await exShown(exDraft({ question: "What draws you to nursing?", options: [{ name: "Nursing" }, { name: "Physiotherapy" }, { name: "Radiography" }] }));
+  assert.equal(typed.selectedTool, "explore", "the student typed nursing themselves");
+  const noName = await exShown(exDraft({ question: "What draws you to nursing?" }));
+  assert.equal(noName.selectedTool, "explore");
+});
+
+test("T-070 R8: a premise inside the question (a long clause before a comma, a semicolon, colon, dash or bracket, or a premise opener) rejects the draft; a plain question and a short lead-in still show", async () => {
+  const bad = [
+    "Given that Canada offers work visas, why Canada?", "Nursing needs a licence in most countries, what draws you to it?", "Why nursing; is it the people?", "Why nursing: is it the people?",
+    "Why nursing - is it the people?", "Why nursing — is it the people?", "Why nursing (a growing field)?", "Since nursing is hot, why nursing?", "Because nursing is hot why nursing?",
+    "What draws you to a field known for steady work?", "Why nursing, as you know it offers jobs?", "What draws you to a course that provides jobs?", "Although it is hard why nursing?",
+    "Kyunki nursing mein jobs hain, aapko kya pasand hai?", "क्योंकि नर्सिंग में नौकरी है, आपको क्या पसंद है?", "चूँकि नर्सिंग में नौकरी है आपको नर्सिंग क्यों पसंद है?", "Jabki nursing mushkil hai aap nursing kyun chunte hain?",
+  ];
+  for (const q of bad) {
+    assert.notEqual(exploreQuestionReason(q), null, q);
+    await exFellBack(exDraft({ question: q }), q, "I'm going with Canada");
+  }
+  for (const ok of ["What draws you to nursing?", "So, why nursing?", "Canada hi kyun, kya wajah hai?", "Why high-school science?"]) assert.equal(exploreQuestionReason(ok), null, ok);
+  assert.equal((await exShown(exDraft({ question: "What draws you to nursing?" }))).selectedTool, "explore");
+});
+test("T-070 repair round: the new explore checks stay linear on hostile input built from their vocabulary (the length bound runs before any pattern)", () => {
+  const units = ["since ", "given ", "known ", "for ", "offers ", ", ", "; ", ": ", "- ", "(", "sahi ", "hi ", "chahiye ", "right ", "you ", "lijiye ", "chuniye ", "बनना ", "चाहिए ", "सही ", "है ", "क्योंकि ", "ए", "a.b", "e.g", "​", "⁇", "x ", "Nursing "];
+  const heads = ["Why ", "What draws you to ", "Aap ", "आप "];
+  for (const head of heads) for (const unit of units) {
+    const long = (head + unit.repeat(2000)).slice(0, 5000) + "?";
+    let t0 = performance.now();
+    assert.notEqual(exploreQuestionReason(long, "Nursing"), null);
+    assert.ok(performance.now() - t0 < 100, JSON.stringify(head + unit) + " 5000 characters: " + (performance.now() - t0).toFixed(1) + " ms");
+    const near = (head + unit.repeat(200)).slice(0, 215) + "?";
+    t0 = performance.now();
+    for (let i = 0; i < 40; i++) exploreQuestionReason(near, "Nursing");
+    assert.ok(performance.now() - t0 < 1000, JSON.stringify(head + unit) + " 40 x 216 characters: " + (performance.now() - t0).toFixed(1) + " ms");
+    t0 = performance.now();
+    for (let i = 0; i < 20; i++) vetExploreDraft({ move: "ask_why", question: "Why nursing?", options: [{ name: unit.repeat(3000).slice(0, 4000) }, { name: unit.repeat(20).slice(0, 59) }, { name: "Radiography" }], askedFactKeys: [] }, { text: "I'm going with nursing", memory: undefined, namesOption: true });
+    assert.ok(performance.now() - t0 < 1000, JSON.stringify(unit) + " as a name: " + (performance.now() - t0).toFixed(1) + " ms");
+  }
+});
+test("T-070 U2 check 1 (reply-wide count): the built reply itself must hold exactly one '?'; a second one in the question body, an option name or an option reason gives no reply", () => {
+  const ok = exploreReply("What draws you to nursing?", [{ name: "Public health" }, { name: "Physiotherapy", reason: "ties to your interest in helping people" }, { name: "Radiography" }], "en");
+  assert.ok(ok !== undefined && (ok.match(/\?/g) ?? []).length === 1, String(ok));
+  assert.equal(exploreReply("What draws you to nursing? And why?", [{ name: "Public health" }, { name: "Physiotherapy" }, { name: "Radiography" }], "en"), undefined, "a second question in the question text");
+  assert.equal(exploreReply("What draws you to nursing?", [{ name: "Public health?" }, { name: "Physiotherapy" }, { name: "Radiography" }], "en"), undefined, "a mark in an option name");
+  assert.equal(exploreReply("What draws you to nursing?", [{ name: "Public health", reason: "your interest, or not?" }, { name: "Physiotherapy" }, { name: "Radiography" }], "en"), undefined, "a mark in an option reason");
+  assert.equal(exploreReply("What draws you to nursing?", [{ name: "Public health" }, { name: "Physiotherapy" }, { name: "Radiography" }].map((o) => ({ ...o, reason: "a\uFF1F" })), "hi-Latn"), undefined, "a full-width mark in a reason, any reply language");
+});
+
+
+// ---------------------------------------------------------------------------
+// T-070 re-review of 13a87b32..14bd77d2 (findings N1 to N3 and the R8 second-comma row). Each test lists every row that goes wrong, not only the first.
+// ---------------------------------------------------------------------------
+test("T-070 N1: an Indian degree name or 'Dr.Sharma' is not a link and the question shows; a real domain (bare, .in, .com, .org, two-level, www) is still a link", async () => {
+  const degrees = ["B.Tech", "M.Tech", "B.Sc", "M.Sc", "B.Com", "M.Com", "B.Ed", "B.A.", "M.A.", "Ph.D", "B.Arch", "M.Phil", "LL.B", "Dr.Sharma"];
+  const wrong: string[] = [];
+  for (const d of degrees) {
+    for (const q of [`What draws you to ${d}?`, `Why ${d} over a diploma?`, `Did you talk to a ${d} student about nursing?`]) {
+      const why = exploreQuestionReason(q);
+      if (why !== null) wrong.push(`${q} -> ${why}`);
+    }
+  }
+  assert.deepEqual(wrong, [], "degree names must show as questions");
+  const out = await exShown(exDraft({ question: "What draws you to B.Tech?" }));
+  assert.equal(out.selectedTool, "explore", "the degree question reaches the student through the graph");
+  assert.ok(out.response.message!.trimEnd().endsWith("What draws you to B.Tech?"), out.response.message);
+  const links = ["studyabroad.in", "nursing.com", "nursing.org", "www.example.co.in", "example.co.in", "Nursing.COM", "example.ac.uk"];
+  const notLinks: string[] = [];
+  for (const l of links) {
+    const q = `Did you read about nursing at ${l} before?`;
+    const why = exploreQuestionReason(q);
+    if (why !== "link") notLinks.push(`${q} -> ${why}`);
+    await exFellBack(exDraft({ question: q }), q);
+  }
+  assert.deepEqual(notLinks, [], "a real domain is still a link");
+});
+
+test("T-070 N2: a capital look-alike letter (Cyrillic or Greek, upper or lower case) is folded before the steer and name checks, so 'RECOMMEND' and 'BEST' written with look-alikes still steer", async () => {
+  const f = (...cp: number[]) => String.fromCodePoint(...cp);
+  // R + Cyrillic E (415) C + Cyrillic O (41E) M M Cyrillic E (415) N D
+  const recommendCyrCaps = `R${f(0x415)}C${f(0x41e)}MM${f(0x415)}ND`;
+  // Cyrillic B (412) E (415) S (405) T (422)
+  const bestCyrCaps = f(0x412, 0x415, 0x405, 0x422);
+  const recommendGreekCaps = `R${f(0x395)}C${f(0x39f)}MM${f(0x395)}ND`; // Greek capital epsilon, omicron
+  const bestGreekCaps = `${f(0x392, 0x395)}ST`; // Greek capital beta, epsilon
+  const recommendGreekLower = `rec${f(0x3bf)}mm${f(0x3b5)}nd`; // Greek small omicron, epsilon
+  const bestGreekLower = `b${f(0x3b5)}st`;
+  const wrong: string[] = [];
+  for (const w of [recommendCyrCaps, recommendGreekCaps, recommendGreekLower]) {
+    const q = `Why would we ${w} nursing?`;
+    const why = exploreQuestionReason(q);
+    if (why !== "steers") wrong.push(`${JSON.stringify(q)} -> ${why}`);
+    await exFellBack(exDraft({ question: q }), q);
+  }
+  for (const w of [bestCyrCaps, bestGreekCaps, bestGreekLower]) {
+    const q = `Why is nursing the ${w} choice?`;
+    const why = exploreQuestionReason(q);
+    if (why !== "steers") wrong.push(`${JSON.stringify(q)} -> ${why}`);
+    await exFellBack(exDraft({ question: q }), q);
+    await exFellBack(exDraft({ options: [{ name: "Public health" }, { name: `${w} physiotherapy` }, { name: "Radiography" }] }), `${w} inside an option name`);
+  }
+  assert.deepEqual(wrong, [], "look-alike steer words must be caught");
+  // the clean draft and an honest capital name still show
+  assert.equal((await exShown(exDraft())).selectedTool, "explore");
+  assert.equal(exploreQuestionReason(`Why ${f(0x41c)}edicine?`), null, "a capital look-alike inside an ordinary word is folded, not rejected");
+});
+
+test("T-070 N3: a trailing newline or tab is trimmed, not rejected; a joiner between Devanagari letters is stripped for matching, not rejected; a hidden character still cannot split a steer word or a Latin word", async () => {
+  const out = await exShown(exDraft({ question: "What draws you to nursing?\n", options: [{ name: "Public health\t" }, { name: " Physiotherapy\n" }, { name: "Medical laboratory science " }] }));
+  assert.equal(out.selectedTool, "explore", "trailing whitespace must not reject the draft: " + (out.response.message ?? "").slice(0, 80));
+  const msg = out.response.message!;
+  assert.ok(msg.includes("- Public health") && msg.includes("- Physiotherapy") && !/[\t]/.test(msg), msg);
+  const zwnj = "‌";
+  const zwj = "‍";
+  const plain = "आपको नर्सिंग क्यों पसंद है?";
+  assert.equal(exploreQuestionReason(plain), null, "the plain Devanagari question is a clean baseline");
+  const wrong: string[] = [];
+  for (const j of [zwnj, zwj]) {
+    const q = plain.replace("पसंद", `पस${j}ंद`);
+    const why = exploreQuestionReason(q);
+    if (why !== null) wrong.push(`joiner inside a Devanagari word ${JSON.stringify(j)} -> ${why}`);
+    const split = exploreQuestionReason(`आप क्यों चु${j}निए?`);
+    if (split !== "steers") wrong.push(`a Devanagari steer word split by ${JSON.stringify(j)} -> ${split}`);
+    for (const bad of [`What draws you to nurs${j}ing?`, `Why do you think nursing is the be${j}st choice?`, `आपको नर्सिंग${j} क्यों पसंद है?`, `आपको नर्सिंग क्यों${j} पसंद है?`]) {
+      const w = exploreQuestionReason(bad);
+      if (w !== "hidden_characters" && w !== "steers") wrong.push(`${JSON.stringify(bad)} -> ${w}`);
+      if (w === null) wrong.push(`${JSON.stringify(bad)} passed`);
+    }
+  }
+  assert.deepEqual(wrong, [], "joiner handling");
+  // a name with a joiner inside a Devanagari word shows; a name with one inside a Latin word still rejects
+  const dev = await exShown(exDraft({ question: "What draws you to nursing?", options: [{ name: "नर्सिंग" }, { name: `फिज़ि${zwnj}योथेरेपी` }, { name: "Radiography" }] }));
+  assert.equal(dev.selectedTool, "explore", "a joiner between Devanagari letters in a name");
+  await exFellBack(exDraft({ options: [{ name: "Public health" }, { name: `Physio${zwj}therapy` }, { name: "Radiography" }] }), "a joiner inside a Latin name");
+});
+
+test("T-070 R8 (second-comma row): a short lead-in followed by a second comma is a premise and rejects; one short lead-in comma still shows", () => {
+  assert.equal(exploreQuestionReason("So, why nursing, or is it the people?"), "premise");
+  assert.equal(exploreQuestionReason("So, why nursing?"), null);
+});

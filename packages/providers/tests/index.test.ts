@@ -766,3 +766,11 @@ test("S13 fix-b: withRoleModels refuses a bad role model id naming the key, neve
   assert.throws(() => withRoleModels({ VC_LLM_PROVIDER: "mock", VC_MODEL_ROUTER: "bad id//x" }, base, ["router"]), (e: unknown) => /VC_MODEL_ROUTER/.test(String(e)) && !/bad id/.test(String(e)));
   assert.throws(() => withRoleModels({ VC_MODEL_ROUTER: "ok-model" }, base, ["router"]), /VC_LLM_PROVIDER/);
 });
+
+test("T-070 U3: the student-explore skill belongs to the answer role, so an exploring reply runs on the answer model like kb-answer", () => {
+  assert.ok(ROLE_SKILLS.answer.includes("student-explore"));
+  assert.ok(!ROLE_SKILLS.router.includes("student-explore") && !ROLE_SKILLS.summary.includes("student-explore"));
+  const base = new MockProvider({ model: "base-model", responses: {} });
+  const routed = withRoleModels({ VC_LLM_PROVIDER: "mock", VC_LLM_MODEL: "base-model", VC_MODEL_ANSWER: "ans-model" }, base, ["answer", "router"], { mockResponses: {} });
+  assert.equal((routed as RoleRoutedProvider).providerFor("student-explore").model, "ans-model");
+});

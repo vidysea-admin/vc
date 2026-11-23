@@ -1,0 +1,267 @@
+{
+ "oldRoot": "D:/_chk_sounding_board_b/base",
+ "newRoot": "D:/vc/.worktrees/sounding-board",
+ "corpus": 5316,
+ "sinks": [
+  "qStart",
+  "qMid",
+  "qEnd",
+  "qOnly",
+  "name",
+  "reason",
+  "factValue"
+ ],
+ "comparisons": 37212,
+ "mismatches": 0,
+ "firstMismatches": [],
+ "anchorsAllOk": true,
+ "anchors": [
+  {
+   "label": "ZWJ between two Devanagari letters is NOT hidden",
+   "old": "null",
+   "neu": "null",
+   "hiddenOld": false,
+   "hiddenNew": false,
+   "expectHidden": false,
+   "ok": true
+  },
+  {
+   "label": "ZWNJ between two Devanagari letters is NOT hidden",
+   "old": "null",
+   "neu": "null",
+   "hiddenOld": false,
+   "hiddenNew": false,
+   "expectHidden": false,
+   "ok": true
+  },
+  {
+   "label": "ZWJ between Latin letters IS hidden",
+   "old": "\"hidden_characters\"",
+   "neu": "\"hidden_characters\"",
+   "hiddenOld": true,
+   "hiddenNew": true,
+   "expectHidden": true,
+   "ok": true
+  },
+  {
+   "label": "ZWNJ between Latin letters IS hidden",
+   "old": "\"hidden_characters\"",
+   "neu": "\"hidden_characters\"",
+   "hiddenOld": true,
+   "hiddenNew": true,
+   "expectHidden": true,
+   "ok": true
+  },
+  {
+   "label": "ZWJ between Latin and Devanagari IS hidden",
+   "old": "\"hidden_characters\"",
+   "neu": "\"hidden_characters\"",
+   "hiddenOld": true,
+   "hiddenNew": true,
+   "expectHidden": true,
+   "ok": true
+  },
+  {
+   "label": "ZWJ between Devanagari and U+0980 IS hidden (0980 is outside the block)",
+   "old": "\"hidden_characters\"",
+   "neu": "\"hidden_characters\"",
+   "hiddenOld": true,
+   "hiddenNew": true,
+   "expectHidden": true,
+   "ok": true
+  },
+  {
+   "label": "ZWJ between U+0980 and Devanagari IS hidden",
+   "old": "\"hidden_characters\"",
+   "neu": "\"hidden_characters\"",
+   "hiddenOld": true,
+   "hiddenNew": true,
+   "expectHidden": true,
+   "ok": true
+  },
+  {
+   "label": "ZWJ between U+0900 and Devanagari is NOT hidden (0900 is inside)",
+   "old": "null",
+   "neu": "null",
+   "hiddenOld": false,
+   "hiddenNew": false,
+   "expectHidden": false,
+   "ok": true
+  },
+  {
+   "label": "ZWNJ between Devanagari and U+097F is NOT hidden (097F is inside)",
+   "old": "null",
+   "neu": "null",
+   "hiddenOld": false,
+   "hiddenNew": false,
+   "expectHidden": false,
+   "ok": true
+  },
+  {
+   "label": "ZWNJ between U+097F and U+0980 IS hidden",
+   "old": "\"hidden_characters\"",
+   "neu": "\"hidden_characters\"",
+   "hiddenOld": true,
+   "hiddenNew": true,
+   "expectHidden": true,
+   "ok": true
+  },
+  {
+   "label": "trailing newline is trimmed, not hidden",
+   "old": "null",
+   "neu": "null",
+   "hiddenOld": false,
+   "hiddenNew": false,
+   "expectHidden": false,
+   "ok": true
+  },
+  {
+   "label": "empty string: nothing hidden",
+   "old": "\"length\"",
+   "neu": "\"length\"",
+   "hiddenOld": false,
+   "hiddenNew": false,
+   "expectHidden": false,
+   "ok": true
+  }
+ ],
+ "nameAnchors": [
+  {
+   "label": "name: Devanagari copula है alone",
+   "nameOld": "{\"ok\":false,\"why\":\"option_name\"}",
+   "nameNew": "{\"ok\":false,\"why\":\"option_name\"}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in है\"},{\"name\":\"Law\"},{\"name\":\"Hist",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in है\"},{\"name\":\"Law\"},{\"name\":\"Hist",
+   "same": true
+  },
+  {
+   "label": "name: U+0980 then है (0980 outside the block, copula still matches)",
+   "nameOld": "{\"ok\":false,\"why\":\"option_name\"}",
+   "nameNew": "{\"ok\":false,\"why\":\"option_name\"}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in ঀहै\"},{\"name\":\"Law\"},{\"name\":\"His",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in ঀहै\"},{\"name\":\"Law\"},{\"name\":\"His",
+   "same": true
+  },
+  {
+   "label": "name: है then U+0980",
+   "nameOld": "{\"ok\":false,\"why\":\"option_name\"}",
+   "nameNew": "{\"ok\":false,\"why\":\"option_name\"}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in हैঀ\"},{\"name\":\"Law\"},{\"name\":\"His",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in हैঀ\"},{\"name\":\"Law\"},{\"name\":\"His",
+   "same": true
+  },
+  {
+   "label": "name: U+097F then है (inside the block)",
+   "nameOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"ॿहै\"},{\"name\":\"Biology\"},{\"name\":\"Law\"}]}",
+   "nameNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"ॿहै\"},{\"name\":\"Biology\"},{\"name\":\"Law\"}]}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in ॿहै\"},{\"name\":\"Law\"},{\"name\":\"His",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in ॿहै\"},{\"name\":\"Law\"},{\"name\":\"His",
+   "same": true
+  },
+  {
+   "label": "name: U+0900 then है (inside the block)",
+   "nameOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"ऀहै\"},{\"name\":\"Biology\"},{\"name\":\"Law\"}]}",
+   "nameNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"ऀहै\"},{\"name\":\"Biology\"},{\"name\":\"Law\"}]}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in ऀहै\"},{\"name\":\"Law\"},{\"name\":\"His",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in ऀहै\"},{\"name\":\"Law\"},{\"name\":\"His",
+   "same": true
+  },
+  {
+   "label": "name: Hindi नर्सिंग (no verb)",
+   "nameOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"नर्सिंग\"},{\"name\":\"Biology\"},{\"name\":\"Law\"}]}",
+   "nameNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"नर्सिंग\"},{\"name\":\"Biology\"},{\"name\":\"Law\"}]}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in नर्सिंग\"},{\"name\":\"Law\"},{\"name\":",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in नर्सिंग\"},{\"name\":\"Law\"},{\"name\":",
+   "same": true
+  },
+  {
+   "label": "name: mixed Latin and Devanagari, Nursing है",
+   "nameOld": "{\"ok\":false,\"why\":\"option_name\"}",
+   "nameNew": "{\"ok\":false,\"why\":\"option_name\"}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in Nursing है\"},{\"name\":\"Law\"},{\"nam",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in Nursing है\"},{\"name\":\"Law\"},{\"nam",
+   "same": true
+  },
+  {
+   "label": "name: empty",
+   "nameOld": "{\"ok\":false,\"why\":\"option_name\"}",
+   "nameNew": "{\"ok\":false,\"why\":\"option_name\"}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\"},{\"name\":\"Law\"},{\"name\":\"History\"}]}",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\"},{\"name\":\"Law\"},{\"name\":\"History\"}]}",
+   "same": true
+  },
+  {
+   "label": "fact value: ही चाहिए at the start (steer, lookbehind at string start)",
+   "nameOld": "{\"ok\":false,\"why\":\"option_name\"}",
+   "nameNew": "{\"ok\":false,\"why\":\"option_name\"}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\"},{\"name\":\"Law\"},{\"name\":\"History\"}]}",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\"},{\"name\":\"Law\"},{\"name\":\"History\"}]}",
+   "same": true
+  },
+  {
+   "label": "fact value: कही चाहिए (a letter before ही, lookbehind blocks the steer)",
+   "nameOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"कही चाहिए\"},{\"name\":\"Biology\"},{\"name\":\"Law\"}]}",
+   "nameNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"कही चाहिए\"},{\"name\":\"Biology\"},{\"name\":\"Law\"}]}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in कही चाहिए\"},{\"name\":\"Law\"},{\"name",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in कही चाहिए\"},{\"name\":\"Law\"},{\"name",
+   "same": true
+  },
+  {
+   "label": "fact value: U+0980 then ही चाहिए (lookbehind sees 0980, outside the block, steer matches)",
+   "nameOld": "{\"ok\":false,\"why\":\"option_name\"}",
+   "nameNew": "{\"ok\":false,\"why\":\"option_name\"}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\"},{\"name\":\"Law\"},{\"name\":\"History\"}]}",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\"},{\"name\":\"Law\"},{\"name\":\"History\"}]}",
+   "same": true
+  },
+  {
+   "label": "fact value: U+097F then ही चाहिए (inside the block, steer blocked)",
+   "nameOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"ॿही चाहिए\"},{\"name\":\"Biology\"},{\"name\":\"Law\"}]}",
+   "nameNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"ॿही चाहिए\"},{\"name\":\"Biology\"},{\"name\":\"Law\"}]}",
+   "factOld": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in ॿही चाहिए\"},{\"name\":\"Law\"},{\"name",
+   "factNew": "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"options\":[{\"name\":\"Biology\",\"reason\":\"ties to your interest in ॿही चाहिए\"},{\"name\":\"Law\"},{\"name",
+   "same": true
+  }
+ ],
+ "nameAnchorsAllSame": true,
+ "distribution": {
+  "qStart": {
+   "null": 2292,
+   "\"steers\"": 1262,
+   "\"hidden_characters\"": 1541,
+   "\"more_than_one_sentence\"": 86,
+   "\"factual_statement\"": 135
+  },
+  "qMid": {
+   "null": 2230,
+   "\"hidden_characters\"": 1655,
+   "\"steers\"": 1210,
+   "\"more_than_one_sentence\"": 86,
+   "\"factual_statement\"": 135
+  },
+  "qEnd": {
+   "null": 2230,
+   "\"hidden_characters\"": 1655,
+   "\"steers\"": 1210,
+   "\"more_than_one_sentence\"": 86,
+   "\"factual_statement\"": 135
+  },
+  "qOnly": {
+   "\"length\"": 1969,
+   "\"not_a_question\"": 2031,
+   "\"hidden_characters\"": 1316
+  },
+  "name": {
+   "{\"ok\":false,\"why\":\"option_name\"}": 3861,
+   "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"option": 1435,
+   "{\"ok\":false,\"why\":\"option_count\"}": 20
+  },
+  "reason": {
+   "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"option": 2461,
+   "{\"ok\":false,\"why\":\"option_reason\"}": 2855
+  },
+  "factValue": {
+   "{\"ok\":true,\"question\":\"What draws you to this kind of course?\",\"option": 5316
+  }
+ }
+}

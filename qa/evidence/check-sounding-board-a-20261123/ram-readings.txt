@@ -1,0 +1,7 @@
+read1 ram_kb=837604 c_free_gb=7 2026-11-23T12:20:06+05:30
+read2 ram_kb=754016 c_free_gb=7.4 2026-11-23T12:21:13+05:30
+read3 ram_kb=1276932 c_free_gb=7 2026-11-23T12:22:18+05:30
+read4 ram_kb=2050776 c_free_gb=7 2026-11-23T12:23:23+05:30
+read5 ram_kb=1312712 c_free_gb=7 2026-11-23T12:24:30+05:30
+read6 ram_kb=1249920 c_free_gb=7 2026-11-23T12:25:34+05:30
+BLOCKED-PROCESS resources

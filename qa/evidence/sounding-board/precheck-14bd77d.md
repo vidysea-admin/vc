@@ -1,0 +1,30 @@
+# Pre-check round, T-070 sounding-board slice 1 (after the repair round R1-R8)
+
+Final code SHA: 14bd77d25fc7cae544b362f28bd6ea1f70c808e0 (14bd77d), branch wave/sounding-board. Product code last changed in c8e2e218; 14bd77d2 changes only `packages/engine/tests/student-graph.test.ts` (one test added, one import line widened). Seven of the nine files and both typechecks ran on c8e2e218; their test files and all product code are byte-identical on 14bd77d2 (blob ids below are the same at both heads). The two files that differ or are load-sensitive (student-graph, student-classify) were run again on 14bd77d2.
+One lock call for the first round: `VC_TESTLOCK_RAM_RETRIES=2 VC_TESTLOCK_RAM_RETRY_SLEEP_SECS=20 VC_TESTLOCK_TIMEOUT_SECS=7200 bash D:/vc/scripts/vc-testlock.sh bash round.sh`; inside it each file runs alone under `timeout 900` with `--test-timeout=60000 --test-force-exit` (node:test runner via tsx). Reruns were further lock calls. No full suite.
+Each line: command (from the package directory), exit code, the runner's own counts, wall seconds, blob of the test file.
+
+## Round 1, on c8e2e218
+- `cd packages/engine && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/student-classify.test.ts` | exit 1 | tests 25;pass 23;fail 2;skipped 0; | 12 s | blob f104435 | failing (timing tests only): "T-070 U1 (ReDoS): the explore rules stay linear on hostile input built from their vocabulary" (2498 ms) and "TF-5 (ReDoS): classifyIntent stays linear on hostile input built from the new rule vocabulary" (711 ms)
+- `cd packages/engine && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/student-graph.test.ts` | exit 1 | tests 182;pass 181;fail 1;skipped 0; | 226 s | blob b3e7031 | failing (timing test only): "S13 fix-c1: promisesOutcome stays linear on a 20,000-char hostile obfuscation input" (69 ms against 50 ms)
+- `cd packages/engine && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/crisis-defaults.test.ts` | exit 0 | tests 19;pass 19;fail 0;skipped 0; | 65 s | blob 56b765e
+- `cd packages/engine && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/capability-manifest.test.ts` | exit 0 | tests 3;pass 3;fail 0;skipped 0; | 43 s | blob 103d430
+- `cd packages/engine && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/loader.test.ts` | exit 0 | tests 23;pass 23;fail 0;skipped 0; | 8 s | blob 1c8a5c0
+- `cd packages/engine && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/pathlynks-tools.test.ts` | exit 0 | tests 60;pass 60;fail 0;skipped 0; | 129 s | blob 4f18378
+- `cd packages/engine && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/routing-probe.test.ts` | exit 0 | tests 3;pass 3;fail 0;skipped 0; | 4 s | blob 8051317
+- `cd packages/engine && pnpm run typecheck` | exit 0 | 0 TS errors | 344 s
+- `cd packages/providers && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/index.test.ts` | exit 0 | tests 50;pass 50;fail 0;skipped 0; | 19 s | blob efbe262 | (the round script flagged this line "ENVIRONMENTAL (memory)" because a test name contains the word "Aborted"; that was a false positive, the run was green and no rerun was needed)
+- `cd packages/providers && pnpm run typecheck` | exit 0 | 0 TS errors | 18 s
+- `cd apps/api && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/anonymous-zero-persistence.test.ts` | exit 0 | tests 36;pass 36;fail 0;skipped 0; | 58 s | blob 7bed020
+
+## Round 2, the two load-sensitive files, on 14bd77d2
+- `cd packages/engine && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/student-graph.test.ts` | exit 0 | tests 183;pass 183;fail 0;skipped 0; | 70 s | blob 7a59713
+- `cd packages/engine && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/student-classify.test.ts` | exit 1 | tests 25;pass 24;fail 1;skipped 0; | 18 s | blob f104435 | failing (timing test only): "TF-5 (ReDoS): classifyIntent stays linear ..." (1967 ms)
+- Round 3 on 14bd77d2 (resume on 2026-11-23, one lock call with `VC_TESTLOCK_SLOTS=1`, machine idle: C: 7.3 GB free, free RAM 3.5 GB): `cd packages/engine && pnpm exec tsx --test --test-timeout=60000 --test-force-exit tests/student-classify.test.ts` | exit 0 | tests 25;pass 25;fail 0;skipped 0; | 5 s | blob f104435. First run of up to three; it was green, so no repeat was needed. The TF-5 failures above are therefore load-related, as the probe below shows for the unrepaired 13a87b32 as well.
+- An earlier run of student-classify alone, before the commit (working tree = c8e2e218 code): exit 0, tests 25, pass 25, fail 0, 15 s; and of student-graph alone: exit 1, 181 of 182, S13 fix-c1 only (167 s).
+
+## TF-5 probe: load or regression?
+TF-5 alone (`--test-name-pattern="TF-5"`), 5 runs each in one lock hold (free RAM 1.9 GB at start), each result is the raw line from the run logs on `D:/vc_tmp/sounding-board/tf_*.log`:
+- Repair head (classify.ts and test file of 14bd77d2): run 1 exit 0; run 2 exit 0; run 3 exit 1 ("make my compare !": 200 reps 2.57 ms, 600 reps 22.94 ms); run 4 exit 1 ("help me compare !": 4.78 ms, 32.93 ms); run 5 exit 1 ("compare x": 1.51 ms, 12.18 ms).
+- Unrepaired 13a87b32 (classify.ts and test file of that head): run 1 exit 1 ("where do i compare x": 1.48 ms, 14.20 ms); run 2 exit 1 ("find compare !": 1.90 ms, 12.51 ms); run 3 exit 0; run 4 exit 1 ("find compare ": 1.91 ms, 12.09 ms); run 5 exit 1 ("compare !": 2.62 ms, 16.98 ms).
+Reading: the 13a87b32 code, which passed TF-5 earlier, failed it 4 of 5 times under the same load, and the repair head failed 3 of 5. The ratio flips between samples of the same pattern at millisecond scale (timer and scheduler noise), so the test is load-sensitive and this is not evidence that the repair made a pattern slow. Neither the test nor its limit was changed. Whether a pattern is truly slow on hostile input was not measured apart from these tests and the new "T-070 repair round: the new explore checks stay linear" test, which passed in every run.

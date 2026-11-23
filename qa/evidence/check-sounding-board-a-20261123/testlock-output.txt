@@ -1,0 +1,2 @@
+[testlock] waiting for lock held by: 
+[testlock] running slot 0 (free RAM 1.37 GB): bash D:/_chk_sounding_board_a/run-all.sh M1 M1b M2 M3 M3q M4 M5 M5g M6a M6b M7a M7b M7c MA2layers

@@ -1,0 +1,25 @@
+// Checker A cycle 1: which anonymous texts are both generic (classifyQuestion) and explore-shaped (exploreRule)? Run on the shipped copy and on the MA2layers mutant copy.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { runStudentTurn } from "../src/student/graph.js";
+import { classifyIntent, classifyQuestion, exploreRule } from "../src/student/classify.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
+const TEXTS = [
+  "Which is better, nursing or physiotherapy?", "Which course is better for a career, nursing or pharmacy?", "Which country is best, Canada or Germany?", "Which university should one choose, Oxford or Cambridge?",
+  "Is nursing or pharmacy a better course?", "Nursing or pharmacy, which one is better?", "Which stream to choose after 12th, science or commerce?", "Which degree is more useful, MBA or MS?",
+  "Should students study abroad or in India?", "Should one choose nursing or pharmacy?", "Which one to pick: Canada, Germany or Australia?", "What should a student choose between nursing and pharmacy?",
+  "Which course to take after 12th?", "Which should students take, a gap year or college?", "Nursing hi lena chahiye ya pharmacy?", "Kaun sa course better hai, nursing ya pharmacy?",
+  "कौन सा कोर्स बेहतर है, नर्सिंग या फार्मेसी?", "Which programme should students pick after school?", "Which college should be chosen for nursing in Canada?", "I'm going with nursing", "Which course should I take after 12th?", "Should I take a gap year?",
+];
+const out: Record<string, unknown> = {};
+for (const [i, t] of TEXTS.entries()) {
+  test(`ANON2 ${i}`, async () => {
+    const provider = studentProvider({ explore: { move: "ask_why", question: "What draws you to nursing?", options: [{ name: "Public health" }, { name: "Physiotherapy" }, { name: "Radiography" }], askedFactKeys: [] } });
+    const d = { kb: fakeKb({ anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => {}, countAnonymous: async () => {} } as never;
+    const r = await runStudentTurn(d, { mode: "anonymous", text: t } as never);
+    const ex = provider.calls.filter((c: { skillName: string }) => c.skillName === "student-explore").length;
+    out[t] = { generic: classifyQuestion(t).class === "generic", exploreShaped: Boolean(exploreRule(t)), intent: classifyIntent(t), tool: r.selectedTool, state: r.response.state, exploreCalls: ex };
+  });
+}
+test.after(() => { writeFileSync(process.env.CHK_OUT ?? "D:/_chk_sounding_board_a/c1/anon2-out.json", JSON.stringify(out, null, 1)); });

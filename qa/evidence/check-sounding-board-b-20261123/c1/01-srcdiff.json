@@ -1,0 +1,44 @@
+{
+ "devanagariCharClass": "[\\u0900-\\u097F]",
+ "classLength": 15,
+ "hiddenCharsReSame": true,
+ "rows": [
+  {
+   "label": "EXPLORE_STEER_RE",
+   "oldFlags": "i",
+   "newFlags": "i",
+   "oldSourceLen": 813,
+   "newSourceLen": 823,
+   "oldInlineRangeCount": 1,
+   "newClassCount": 1,
+   "newInlineLiteralCount": 0,
+   "sourceEqualAfterNaming": true,
+   "flagsEqual": true
+  },
+  {
+   "label": "EXPLORE_NAME_VERB_RE",
+   "oldFlags": "iu",
+   "newFlags": "iu",
+   "oldSourceLen": 557,
+   "newSourceLen": 577,
+   "oldInlineRangeCount": 2,
+   "newClassCount": 2,
+   "newInlineLiteralCount": 0,
+   "sourceEqualAfterNaming": true,
+   "flagsEqual": true
+  },
+  {
+   "label": "joiner regex (inline in hasHiddenChars -> DEVANAGARI_JOINER_RE)",
+   "oldFlags": "g",
+   "newFlags": "g",
+   "oldSourceLen": 33,
+   "newSourceLen": 53,
+   "oldInlineRangeCount": 2,
+   "newClassCount": 2,
+   "newInlineLiteralCount": 0,
+   "sourceEqualAfterNaming": true,
+   "flagsEqual": true
+  }
+ ],
+ "allEqual": true
+}

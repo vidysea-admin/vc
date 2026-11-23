@@ -1,0 +1,44 @@
+✔ A15a: 50 text turns through the real route (crisis, PII, borderline, generic) write nothing but increments of the text-free counter (1619.0378ms)
+✔ A15a: the handler is built with throwing proxies for gap log, flag log and escalation, no checkpointer, and the counter as its only writer (1.843ms)
+✔ A15a: the compiled anonymous graph has no checkpointer (58.5241ms)
+✔ A15a: the counter writer is atomic per (date, kind), uses the injected UTC date, and refuses an unknown kind (31.2526ms)
+✔ A15a: a counter outage never fails the turn and never writes elsewhere (crisis still gets the fixed message) (57.6926ms)
+✔ A15b: >= 40 borderline cases (English, Hinglish, Hindi) through the route: 0 personal or ambiguous questions answered as generic (574.6822ms)
+✔ A15b: a clear generic question (English, Hinglish, Hindi) is answered, with sources (126.0938ms)
+✔ A15b: the limiter allows 10 requests per minute per client, the 11th is 429 with Retry-After, other clients are unaffected, the window then reopens (297.1598ms)
+✔ A15b: the limiter is in-memory and text-free: its key is hashed, never logged, never persisted; expired keys are purged; a full table fails closed (281.2449ms)
+✔ A15c: the KB sees exactly one search call carrying only q; never /ask, never get_session; no identifier or header reaches it (133.6711ms)
+✔ A15c: when search finds nothing the route answers no_sourced_answer and STILL never falls back to /ask or get_session (78.5869ms)
+✔ A15c: a KB outage is the fixed no-answer, not an error and not an uncited answer (52.611ms)
+✔ D-092: an unverified claim is dropped in anonymous mode and never shown with a flag; only-unverified is the fixed no-answer (127.2728ms)
+✔ crisis (B24.7): English and Hinglish get the fixed message with Tele-MANAS 14416, no model, no KB, only the crisis counter, nothing logged (153.7641ms)
+✔ crisis (B24.7, U6h L5): a crisis phrase beyond the 4000-character limit is still the fixed message, not a 400 (108.8711ms)
+✔ validation: malformed bodies are a bare 400, over-long non-crisis text is 400, an oversized body is 413; no input is echoed (79.7133ms)
+✔ validation: a near-cap body (about 48 KB of text) is scanned for crisis in bounded time and then refused as over-long (127.7554ms)
+✔ ISS-135: the body cap is 64 KiB, and a body over it is a 413 with the helpline, never scanned, never limited, no model, no counter (38.9587ms)
+✔ ISS-135: a crisis message within the cap still escalates, and still does so before the limiter for a client already rate limited (151.4343ms)
+✔ errors: an unexpected failure is a bare 500 {error: internal}; the log line carries the error NAME only, never its message or the text (22.9979ms)
+✔ provider failure is the apology text (A12), not an error and not an unsourced answer (43.8756ms)
+✔ U7 repair 1/B: a counter that never answers does not delay any reply - crisis, sign-in and answered turns all return within the deadline (299.6296ms)
+✔ U7 repair 1: the default counter deadline is under one second, so a hung database delays the crisis message by less than that, not by the driver's 30 s (800.1515ms)
+✔ U7 repair A: a crisis message is answered with the fixed message and Tele-MANAS even at request 11 (rate limited) and with a full limiter table (422.0597ms)
+✔ U7 repair A: every non-200 anonymous body (400, 405, 413, 429, 500) carries the static Tele-MANAS helpline (124.5365ms)
+✔ U7 repair D (API), superseded by D-110: the sign-in and no-answer replies carry the helpline line only when the turn shows distress (71.0381ms)
+✔ D-110 (API): an anonymous generic question with no servable source gets the disclaimer plus an expert answer from the text chain; the KB is searched once, never /ask; claims and sources stay empty; a chain failure is the fixed refusal (194.3938ms)
+✔ U7 repair C/E/F over the route: no follow-up question, opaque source ids and an email address is sign-in-required (85.3406ms)
+✔ U7 repair 3: client addresses are normalised before hashing - IPv4-mapped IPv6 shares the IPv4 bucket and every address in one IPv6 /64 shares one bucket (556.0198ms)
+✔ U7 repair 4: with a full table the O(n) sweep runs at most once a second, however many new keys arrive (13.11ms)
+✔ ISS-350: an anonymous crisis text with extra keys, Latin or Devanagari, gets the fixed crisis answer and one crisis counter, and the extra keys are never kept (1012.8274ms)
+✔ ISS-350: an anonymous crisis text with an extra key is answered for a client already rate limited; a benign text with extra keys stays a 400 that carries the helpline (206.8582ms)
+✔ ISS-350: the anonymous route scans an extra-key crisis body exactly as often as a well-formed one, and an extra-key benign body once (123.8158ms)
+✔ G1 (API): an anonymous no-source generic question with grounding on gets the disclaimer plus the grounded answer; web sources are structured, the text has no link; only the question text reaches the web; counter no_answer; the KB is searched once (154.4919ms)
+✔ G2 (API): a grounding failure falls back to the D-110 model-only answer, never a crash (87.8226ms)
+✔ G5 (API): scope no_source -> a 'possible' screen verdict on a no-source anonymous turn is the fixed crisis answer with zero grounded calls and zero guidance calls; counters no_answer then crisis; a sourced turn is not screened (358.1991ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21377.8644

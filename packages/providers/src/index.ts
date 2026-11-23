@@ -323,7 +323,7 @@ export function resolveRoleModel(env: ProviderEnv, role: ModelRole): string {
  */
 export const ROLE_SKILLS: Readonly<Record<ModelRole, readonly string[]>> = {
   summary: ["session-summary"],
-  answer: ["kb-answer", "kb-general-guidance", "vc-capabilities"],
+  answer: ["kb-answer", "kb-general-guidance", "vc-capabilities", "student-explore"],
   router: ["lang-detect", "kb-query-rewrite", "student-public-followup"],
 };
 

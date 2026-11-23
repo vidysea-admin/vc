@@ -1,0 +1,51 @@
+{
+ "oldState_9e86240f": {
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "failing": [
+   "C7 no inline Devanagari language test is left in the student graph or the voice escalation"
+  ],
+  "assertion": "graph.ts has no inline Devanagari range",
+  "msg": "AssertionError [ERR_ASSERTION]: graph.ts has no inline Devanagari range\n      at TestContext.<anonymous> (D:\\_chk_sounding_board_b\\base\\packages\\engine\\tests\\lang.test.ts:406:10)"
+ },
+ "F1": {
+  "editOccurrences": 1,
+  "green": {
+   "exit": 0,
+   "tests": 1,
+   "pass": 1,
+   "fail": 0,
+   "failing": [],
+   "assertion": "",
+   "msg": ""
+  },
+  "red": {
+   "exit": 1,
+   "tests": 1,
+   "pass": 0,
+   "fail": 1,
+   "failing": [
+    "C7 no inline Devanagari language test is left in the student graph or the voice escalation"
+   ],
+   "assertion": "graph.ts has no inline Devanagari range",
+   "msg": "AssertionError [ERR_ASSERTION]: graph.ts has no inline Devanagari range\n      at TestContext.<anonymous> (D:\\_chk_sounding_board_b\\F1\\packages\\engine\\tests\\lang.test.ts:406:10)"
+  },
+  "restoredIdentical": true,
+  "greenAfterRestore": {
+   "exit": 0,
+   "tests": 1,
+   "pass": 1,
+   "fail": 0,
+   "failing": [],
+   "assertion": "",
+   "msg": ""
+  }
+ },
+ "F2": {
+  "editOccurrences": 1
+ }
+}
+(node:60644) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)

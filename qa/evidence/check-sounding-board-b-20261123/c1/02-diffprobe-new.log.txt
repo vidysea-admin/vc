@@ -1,0 +1,25 @@
+corpus=5316 comparisons=37212 mismatches=0 anchorsAllOk=true nameAnchorsAllSame=true
+ok   ZWJ between two Devanagari letters is NOT hidden :: old=null new=null
+ok   ZWNJ between two Devanagari letters is NOT hidden :: old=null new=null
+ok   ZWJ between Latin letters IS hidden :: old="hidden_characters" new="hidden_characters"
+ok   ZWNJ between Latin letters IS hidden :: old="hidden_characters" new="hidden_characters"
+ok   ZWJ between Latin and Devanagari IS hidden :: old="hidden_characters" new="hidden_characters"
+ok   ZWJ between Devanagari and U+0980 IS hidden (0980 is outside the block) :: old="hidden_characters" new="hidden_characters"
+ok   ZWJ between U+0980 and Devanagari IS hidden :: old="hidden_characters" new="hidden_characters"
+ok   ZWJ between U+0900 and Devanagari is NOT hidden (0900 is inside) :: old=null new=null
+ok   ZWNJ between Devanagari and U+097F is NOT hidden (097F is inside) :: old=null new=null
+ok   ZWNJ between U+097F and U+0980 IS hidden :: old="hidden_characters" new="hidden_characters"
+ok   trailing newline is trimmed, not hidden :: old=null new=null
+ok   empty string: nothing hidden :: old="length" new="length"
+same name: Devanagari copula है alone :: name old={"ok":false,"why":"option_name"} | new={"ok":false,"why":"option_name"} || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same name: U+0980 then है (0980 outside the block, copula still matches) :: name old={"ok":false,"why":"option_name"} | new={"ok":false,"why":"option_name"} || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same name: है then U+0980 :: name old={"ok":false,"why":"option_name"} | new={"ok":false,"why":"option_name"} || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same name: U+097F then है (inside the block) :: name old={"ok":true,"question":"What draws you to this kind of course?","option | new={"ok":true,"question":"What draws you to this kind of course?","option || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same name: U+0900 then है (inside the block) :: name old={"ok":true,"question":"What draws you to this kind of course?","option | new={"ok":true,"question":"What draws you to this kind of course?","option || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same name: Hindi नर्सिंग (no verb) :: name old={"ok":true,"question":"What draws you to this kind of course?","option | new={"ok":true,"question":"What draws you to this kind of course?","option || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same name: mixed Latin and Devanagari, Nursing है :: name old={"ok":false,"why":"option_name"} | new={"ok":false,"why":"option_name"} || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same name: empty :: name old={"ok":false,"why":"option_name"} | new={"ok":false,"why":"option_name"} || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same fact value: ही चाहिए at the start (steer, lookbehind at string start) :: name old={"ok":false,"why":"option_name"} | new={"ok":false,"why":"option_name"} || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same fact value: कही चाहिए (a letter before ही, lookbehind blocks the steer) :: name old={"ok":true,"question":"What draws you to this kind of course?","option | new={"ok":true,"question":"What draws you to this kind of course?","option || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same fact value: U+0980 then ही चाहिए (lookbehind sees 0980, outside the block, steer matches) :: name old={"ok":false,"why":"option_name"} | new={"ok":false,"why":"option_name"} || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology
+same fact value: U+097F then ही चाहिए (inside the block, steer blocked) :: name old={"ok":true,"question":"What draws you to this kind of course?","option | new={"ok":true,"question":"What draws you to this kind of course?","option || fact old={"ok":true,"question":"What draws you to this kind of course?","options":[{"name":"Biology

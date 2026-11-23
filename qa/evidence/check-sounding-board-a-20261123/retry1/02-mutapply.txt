@@ -1,0 +1,10 @@
+applied M1 (1 hunk(s))
+applied M2 (1 hunk(s))
+applied M3 (1 hunk(s))
+applied M3q (1 hunk(s))
+applied M4 (1 hunk(s))
+applied M5 (1 hunk(s))
+applied M6a (1 hunk(s))
+applied M7a (1 hunk(s))
+applied M7b (1 hunk(s))
+edit not applied for MA2layers: 0 occurrences of "if (input.mode !== \"authenticated\") return fallback();\n    c"

@@ -1,0 +1,103 @@
+[
+ {
+  "id": "M1",
+  "clause": "1",
+  "applied": true,
+  "greenFail": [
+   "45/45p 0f"
+  ],
+  "redFail": [
+   "44/45p 1f :: T-070 U2 check 1"
+  ]
+ },
+ {
+  "id": "M2",
+  "clause": "2",
+  "applied": true,
+  "greenFail": [
+   "45/45p 0f"
+  ],
+  "redFail": [
+   "44/45p 1f :: T-070 U2 check 2"
+  ]
+ },
+ {
+  "id": "M3",
+  "clause": "3",
+  "applied": true,
+  "greenFail": [
+   "45/45p 0f"
+  ],
+  "redFail": [
+   "39/45p 6f :: T-070 U2 check 3 | T-070 U2 check 3: duplicates are counted once, so padding cannot reach 3 | T-070 U2 check 3: a 'which' question that names no option allows 0"
+  ]
+ },
+ {
+  "id": "M4",
+  "clause": "4",
+  "applied": true,
+  "greenFail": [
+   "45/45p 0f"
+  ],
+  "redFail": [
+   "44/45p 1f :: T-070 U2 check 4"
+  ]
+ },
+ {
+  "id": "M5",
+  "clause": "5",
+  "applied": true,
+  "greenFail": [
+   "45/45p 0f",
+   "12/12p 0f"
+  ],
+  "redFail": [
+   "44/45p 1f :: T-070 U2 check 5",
+   "6/12p 6f :: T-070 U1: the 20 fixed openings | T-070 U1: 'just tell me' in English, Hindi and Hinglish never explores, even on an explore-shaped text | T-070 U1: exploreRule"
+  ]
+ },
+ {
+  "id": "M6a",
+  "clause": "6",
+  "applied": true,
+  "greenFail": [
+   "45/45p 0f"
+  ],
+  "redFail": [
+   "17/45p 28f :: T-070 U2 check 1 | T-070 U2 check 1: a '?' in a Devanagari or full-width form is counted too | T-070 U2 check 2 | T-070 U2 check 3 | T-070 U2 check 3: duplicate"
+  ]
+ },
+ {
+  "id": "M7a",
+  "clause": "7",
+  "applied": true,
+  "greenFail": [
+   "45/45p 0f"
+  ],
+  "redFail": [
+   "40/45p 5f :: T-070 U2 check 3: an option name carries no descriptor, rank, figure or 'best' mark; a draft whose name does is rejected | T-070 U2 check 3: no recommendation w"
+  ]
+ },
+ {
+  "id": "M7b",
+  "clause": "7",
+  "applied": true,
+  "greenFail": [
+   "45/46p 1f"
+  ],
+  "redFail": [
+   "44/46p 2f :: \\ | T-070 U2 check 3 / clause"
+  ]
+ },
+ {
+  "id": "MA",
+  "clause": "anon (two hunks, checker extra)",
+  "applied": false,
+  "greenFail": [
+   "45/45p 0f"
+  ],
+  "redFail": []
+ }
+]
+(node:37108) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)

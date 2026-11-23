@@ -1,0 +1,7 @@
+[testlock] waiting for lock held by another session (details omitted)
+[testlock] running slot 0 (free RAM 3.98 GB): bash D:/_chk_sounding_board_b/scripts/round3.sh
+2026-11-23T12:39:57+05:30
+floor read 1: free_ram_gb=3.89 commit_free_gb=8.39 free_C_gb=6.68 at 2026-11-23T12:40:07+05:30
+engine-cand exit 1
+api-cand exit 0
+2026-11-23T12:43:24+05:30

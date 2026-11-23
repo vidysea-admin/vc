@@ -120,6 +120,9 @@ export interface DetectedLanguage {
 
 export type LanguageDetector = (text: string) => Promise<DetectedLanguage>;
 
+/** Regex source of one Devanagari character: the Unicode block U+0900 to U+097F (letters, marks, danda, digits). Other modules build their regexes from this, so no script range is written inline outside `lang.ts` (D-105 Q3). */
+export const DEVANAGARI_CHAR_CLASS = "[\\u0900-\\u097F]";
+
 const SCRIPT_TESTS: [Script, RegExp][] = [
   ["latin", /\p{Script=Latin}/gu],
   ["devanagari", /\p{Script=Devanagari}/gu],
@@ -1023,6 +1026,32 @@ export const FIXED_TEXTS: { en: FixedTexts } & Partial<Record<ReplyLang, FixedTe
 export function fixedText(lang: string, key: FixedTextKey): string {
   const table = (FIXED_TEXTS as Record<string, FixedTexts | undefined>)[lang];
   return table?.[key] ?? FIXED_TEXTS.en[key];
+}
+
+/**
+ * T-070 (B24.10): the one fixed line that introduces the options of an exploring reply. It presents them as things to look at, never as the answer,
+ * a recommendation or a fact, and it holds no question mark (the reply's one question is the model's, checked in code). English is the original;
+ * the Hindi and Hinglish lines are NOT human-vetted yet (like every other non-English fixed text here): a person must vet them before a release.
+ */
+export const EXPLORE_OPTIONS_FRAME: Record<ReplyLang, string> = {
+  en: "Here are a few nearby options you could look at. They are things to think about, not a recommendation.",
+  hi: "ये कुछ पास के विकल्प हैं जिन्हें आप देख सकते हैं। ये सोचने के लिए हैं, कोई सिफ़ारिश नहीं।",
+  "hi-Latn": "Yeh kuch paas ke options hain jinhe aap dekh sakte hain. Yeh sochne ke liye hain, koi sifarish nahi.",
+};
+
+export function exploreOptionsFrame(lang: string): string {
+  return replyLangIs(lang, "hi") ? EXPLORE_OPTIONS_FRAME.hi : replyLangIs(lang, "hi-Latn") ? EXPLORE_OPTIONS_FRAME["hi-Latn"] : EXPLORE_OPTIONS_FRAME.en;
+}
+
+/**
+ * T-070 R3 (B24.10 clause 7): the short reason shown beside an option is built by code, never taken from the model: a fixed template per reply language plus
+ * the student's OWN value for the named fact (checked and length-capped by the caller). It states only that the option ties to what the student said. The
+ * Hindi and Hinglish templates are NOT human-vetted yet, like the frame above: a person must vet them before a release.
+ */
+export function exploreReasonLine(lang: string, topic: string, value: string): string {
+  if (replyLangIs(lang, "hi")) return topic === "interest" ? `आपकी ${value} में रुचि से जुड़ा है` : `आपने जो बताया उससे जुड़ा है: ${value}`;
+  if (replyLangIs(lang, "hi-Latn")) return topic === "interest" ? `aapki ${value} mein ruchi se jura hai` : `aapne jo bataya usse jura hai: ${value}`;
+  return topic === "interest" ? `ties to your interest in ${value}` : `ties to what you told us: ${value}`;
 }
 
 export interface CrisisEntry {
