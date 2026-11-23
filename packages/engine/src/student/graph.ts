@@ -89,6 +89,7 @@ import {
   type DetectedLanguage,
   type LanguageDetector,
   type ReplyLang,
+  DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
 import { REASON_WORDS_RE, classifyIntent, classifyQuestion, exploreRule, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { NAVIGATE_LOCKED_TEXT, NAVIGATE_UNKNOWN_TEXT, VIDYSEA_RECIPES, isPublicRecipeAsk, navigateSteps, type NavCatalogue } from "../tools/navigate.js";
@@ -1090,12 +1091,14 @@ const ABBREVIATION_PERIOD_RE = /(?<![\p{L}\p{N}])\p{L}\./gu;
 /** Control and format characters (zero-width, joiners, soft hyphen, bidi marks, bell, NUL, escape): never part of a question or a name (T-070 R2). */
 const HIDDEN_CHARS_RE = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const countQuestionMarks = (s: string): number => (s.match(QUESTION_MARK_RE) ?? []).length;
+/** T-070 N3: a ZWNJ or ZWJ with a Devanagari letter on each side. The script test itself lives in `lang.ts` (D-105 Q3, lang-detect C7). */
+const DEVANAGARI_JOINER_RE = new RegExp(String.raw`(?<=${DEVANAGARI_CHAR_CLASS})[\u200c\u200d](?=${DEVANAGARI_CHAR_CLASS})`, "g");
 /** T-070 N3: does the string carry a hidden character? The test runs on the TRIMMED text (a trailing newline or tab is not hidden text), and a ZWNJ or ZWJ between two Devanagari letters is ordinary Hindi, not a hidden character. Anywhere else a joiner still rejects, so it cannot split a steer word. */
-const hasHiddenChars = (s: string): boolean => HIDDEN_CHARS_RE.test(s.trim().replace(/(?<=[ऀ-ॿ])[\u200c\u200d](?=[ऀ-ॿ])/g, ""));
+const hasHiddenChars = (s: string): boolean => HIDDEN_CHARS_RE.test(s.trim().replace(DEVANAGARI_JOINER_RE, ""));
 
 /** Wording that steers the student to a pick or advises them, in English, Hinglish and Hindi. Fixed alternations only (no nested quantifier). */
 const EXPLORE_STEER_RE =
-  /\b(?:you\s+(?:should|must|ought|need\s+to|have\s+to)|you'?d\s+better|i\s+(?:recommend|suggest|advise|think|believe|feel|would)|i'?d\s+(?:go|choose|pick|say|suggest)|my\s+(?:advice|suggestion|pick|view)|we\s+recommend|recommend\w*|suggest(?:ed|s|ion)?|advis(?:e|ed)|best|right\s+(?:choice|option|answer)|right\s+for\s+(?:you|me|us)|go\s+for\s+it|(?:lena|karna|jaana|jana|chunna|padhna|banna|lene|karne|jaane|banne|chunne)\s+chahiye|hi\s+chahiye|lijiy\w*|chuniy\w*|(?:liye|ke\s+liye)\s+sahi|sahi\s+(?:hai|hain|rahega|rahegi|hoga|hogi|choice|option|answer|raasta|rasta|vikalp)|sifarish|salah)\b|(?:लेना|करना|जाना|चुनना|पढ़ना|बनना|बनने|चुनने)\s*(?:चाहिए|चाहिये)|(?<![ऀ-ॿ])ही\s+चाहिए|चुनिए|चुनिये|लीजिए|लीजिये|के\s*लिए\s*सही|सही\s*(?:है|हैं|रहेगा|रहेगी|होगा|होगी|विकल्प|चुनाव|जवाब)|सबसे\s*(?:अच्छा|बेहतर)|सिफ़ारिश|सलाह/i;
+  new RegExp(String.raw`\b(?:you\s+(?:should|must|ought|need\s+to|have\s+to)|you'?d\s+better|i\s+(?:recommend|suggest|advise|think|believe|feel|would)|i'?d\s+(?:go|choose|pick|say|suggest)|my\s+(?:advice|suggestion|pick|view)|we\s+recommend|recommend\w*|suggest(?:ed|s|ion)?|advis(?:e|ed)|best|right\s+(?:choice|option|answer)|right\s+for\s+(?:you|me|us)|go\s+for\s+it|(?:lena|karna|jaana|jana|chunna|padhna|banna|lene|karne|jaane|banne|chunne)\s+chahiye|hi\s+chahiye|lijiy\w*|chuniy\w*|(?:liye|ke\s+liye)\s+sahi|sahi\s+(?:hai|hain|rahega|rahegi|hoga|hogi|choice|option|answer|raasta|rasta|vikalp)|sifarish|salah)\b|(?:लेना|करना|जाना|चुनना|पढ़ना|बनना|बनने|चुनने)\s*(?:चाहिए|चाहिये)|(?<!${DEVANAGARI_CHAR_CLASS})ही\s+चाहिए|चुनिए|चुनिये|लीजिए|लीजिये|के\s*लिए\s*सही|सही\s*(?:है|हैं|रहेगा|रहेगी|होगा|होगी|विकल्प|चुनाव|जवाब)|सबसे\s*(?:अच्छा|बेहतर)|सिफ़ारिश|सलाह`, "i");
 /** An option NAME is a bare name: no descriptor, rank, figure, mark or comparison (B24.10 clause 7). */
 const EXPLORE_NAME_BAD_RE =
   /[()[\]{}:;,|/\\#%$@*=<>"“”₹€£–—]|\s-\s|\p{N}|\b(?:better|best|top|rank\w*|cheap\w*|afford\w*|expens\w*|costs?|costly|popular\w*|leading|famous|ideal|perfect\w*|good|great|easy|easier|easiest|easily|hard|harder|hardest|fees?|salar\w*|scope|demand\w*|grow(?:s|n|ing|th)?|guarantee\w*|worth\w*|safe|safer|safest|very|much|too|sasta|mehenga|mehnga|accha|achha|achhi|acchi|behtar)\b|बेहतर|अच्छा|सस्ता|\bI\b|\bmy\b/iu;
@@ -1103,7 +1106,7 @@ const EXPLORE_NAME_BAD_RE =
 const EXPLORE_NAME_OK_RE = /^[\p{L}\p{M}][\p{L}\p{M} '’&-]*$/u;
 /** T-070 R4: a copula or verb (English, Hinglish, Hindi) turns a name into a claim ("Nursing pays very well", "Germany has free tuition", "Nursing aapke liye sahi hai"). A short descriptive phrase with none of these words can still pass; only a real-model run measures that. */
 const EXPLORE_NAME_VERB_RE =
-  /\b(?:is|are|was|were|be|been|being|has|have|had|having|does|do|did|will|would|can|could|should|pays?|paying|paid|offers?|offering|gives?|giving|provides?|providing|needs?|requires?|takes?|leads?|lets?|makes?|gets?|got|earns?|hai|hain|tha|thi|hota|hoti|hote|hoga|hogi|honge|rahega|rahegi|milta|milti|milte|deta|deti|dete|lagta|lagti|lagte|sahi|liye|aapke|aapki|aapko|tumhare|mera|meri|mere)\b|(?<![ऀ-ॿ])(?:है|हैं|था|थी|थे|होता|होती|होते|होगा|होगी|रहेगा|रहेगी|मिलता|मिलती|मिलते|देता|देती|देते|लगता|लगती|सही|आपके|आपकी|आपको|तुम्हारे|मेरा|मेरी|मेरे|लिए)(?![ऀ-ॿ])/iu;
+  new RegExp(String.raw`\b(?:is|are|was|were|be|been|being|has|have|had|having|does|do|did|will|would|can|could|should|pays?|paying|paid|offers?|offering|gives?|giving|provides?|providing|needs?|requires?|takes?|leads?|lets?|makes?|gets?|got|earns?|hai|hain|tha|thi|hota|hoti|hote|hoga|hogi|honge|rahega|rahegi|milta|milti|milte|deta|deti|dete|lagta|lagti|lagte|sahi|liye|aapke|aapki|aapko|tumhare|mera|meri|mere)\b|(?<!${DEVANAGARI_CHAR_CLASS})(?:है|हैं|था|थी|थे|होता|होती|होते|होगा|होगी|रहेगा|रहेगी|मिलता|मिलती|मिलते|देता|देती|देते|लगता|लगती|सही|आपके|आपकी|आपको|तुम्हारे|मेरा|मेरी|मेरे|लिए)(?!${DEVANAGARI_CHAR_CLASS})`, "iu");
 /** A reason that names a real student fact must still state nothing else about the option. */
 const EXPLORE_REASON_BAD_RE =
   /\p{N}|\b(?:than|higher|lower|more|less|better|worse|ranks?|ranked|cheap\w*|low|high|fees?|costs?|salary|salaries|scores?|deadlines?|visa|safe|easy|easier|popular|guaranteed?|demand|growing|growth)\b|[?？؟]/iu;

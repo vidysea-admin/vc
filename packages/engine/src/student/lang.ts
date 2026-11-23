@@ -120,6 +120,9 @@ export interface DetectedLanguage {
 
 export type LanguageDetector = (text: string) => Promise<DetectedLanguage>;
 
+/** Regex source of one Devanagari character: the Unicode block U+0900 to U+097F (letters, marks, danda, digits). Other modules build their regexes from this, so no script range is written inline outside `lang.ts` (D-105 Q3). */
+export const DEVANAGARI_CHAR_CLASS = "[\\u0900-\\u097F]";
+
 const SCRIPT_TESTS: [Script, RegExp][] = [
   ["latin", /\p{Script=Latin}/gu],
   ["devanagari", /\p{Script=Devanagari}/gu],
