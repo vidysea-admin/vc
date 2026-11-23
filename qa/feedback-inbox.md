@@ -339,3 +339,55 @@ Verbatim: "haan voice wala medium finding chalega?"
 The maker's reading: yes. The message begins with "haan"; it ends in a question mark, and the reading was told back to him in chat in the same turn.
 
 For the checker: clause B25.12 carries `[PROPOSED, HUMAN_GATE-REQUEST pending Umesh]`. With this answer the mark can be settled at the check. Status: not folded.
+
+## 2026-11-22 host-proxy-ref (T-071): proposed criterion
+FOLDED: 2026-11-22T15:23:48+05:30 by /checker into `qa/contracts/partner-chatbot.md` section "pc-host-proxy-ref", criterion [D3] (D3.1 to D3.15), routine/additive, in the commit that carries this line. Answers: (a) file and number: partner-chatbot.md, D3; (b) I5: not a duplicate module, on four conditions checked by D3.15; (c) Q16 does not apply and the new test file is required; (d) criticality: routine by the protocol table, but tier L with a dual check. Plan verdict: `qa/verdicts/host-proxy-ref-plan.md` (CHANGES-NEEDED, six small edits).
+For: the contract maintainer (the checker). From: the maker, planning pass for T-071. Documents: `docs/features/host-proxy-ref/intent.md`, `spec.md`, `plan.md` on branch `wave/host-proxy-ref`. No product code exists yet.
+
+### Do Q2, Q5, Q15 and Q23 already cover a reference handler in this repo?
+No. Each is written for the real host sites, and none asks for a handler this repo can import and test. Quotes (read 2026-11-22):
+- Q2: "Host verifyToken plus case-normalized student role is mandatory for send/mint; identity is req.user.id. Ignore browser identity/thread/tenant/age/consent, all incoming X-VC-* assertions and studentContext facts. ... Partner key stays server-side and determines tenant." The subject is the host's own verifyToken and `req.user.id`.
+- Q5: "POST /api/pathlynks-quest/ai/voice/session accepts only allowlisted role/island and uses R1/R2 verified student and owned text thread to call central authenticated mint." This is Pathlynks' route.
+- Q15: "In the named isolated host checkouts, extend existing controller/router/service/AIChatWidget in place ... New list/create/profile/decision proxies use verifyToken, student-only policy and req.user.id". Named host checkouts only.
+- Q23: "In isolated host checkouts extend existing ai_counsellor_router.py and ChatWidget.tsx ..." Vidysea's route only.
+- I5: "No deployment/publishing/push/production-data mutation is authorized by this contract. ... Existing named source targets and isolated host checkouts retain plan ownership; no duplicate product modules." This is the point to rule on: a reference handler is not deployed and is not a module of either host, but it is new code in this repo.
+- `partner-chatbot.md` D2 asks for "a Node proxy example" inside a document, W2 says "In proxy mode, it posts the same body to the host's `data-vc-proxy` URL", and K3 and K4 cover the VC side. Nothing there covers the signed-in widget's seven routes.
+- `counselling-engine.md` B24.1: "VC owns no UI, login or chat page." The host owns the session, which is why the handler trusts only the host's session object.
+
+Result: the seven routes of the widget's `authenticated` mode (`apps/widget/src/vc-widget.js:458, 763, 783-787, 865, 884, 906, 932`) have no criterion in this repo, and the example in `docs/partner-integration.md:24-56` serves only the older `data-vc-proxy` mode. Facts found while planning that the criterion should carry: (1) the widget's proxy-mode voice code refuses a mint answer with no `threadId` (`voice.js:276`) and VC's mint answer has none (`student-api.ts:304-312`, strict), so the host adds it; Q5's "server-owned threadId" is the same point; (2) the VC mint accepts only an empty body (`voice.ts:1982-1998`); (3) a minor without consent gets `403 consent_required` on list, profile and decision (`chat.ts:1215`), so a host that omits the age sees no past chats and no memory.
+
+### Proposed new criterion
+The number and the file are the checker's call. Suggested home: `partner-chatbot.md` as D3, or `quest-successor.md` as Q26.
+
+**[D3] Reference host proxy for the signed-in widget.** (serves: the T-071 task row; Q2, Q5, Q15, Q23 as their local, importable form)
+1. The handler `apps/widget/host-proxy/vc-host-proxy.js` serves exactly seven routes under the host's base path: `GET /threads`, `POST /threads`, `GET /threads/{id}`, `POST /threads/{id}/turns`, `GET /profile[?cursor]`, `POST /profile/facts/{id}/decision`, `POST /voice/session`. Any other method or path, a trailing slash, `HEAD` and `OPTIONS` are 404 and make no upstream call. A test reads the widget source and fails if the widget's calls and the handler's table differ.
+2. Identity comes only from the host's session function. The upstream path student id is the session's. A browser-supplied student id (header, query, body, or the thread id of another student) changes nothing, and through the real chat API another student's thread, turn and voice mint are 404.
+3. The upstream headers are exactly: `authorization` (the server key), `x-vc-student-id`, `x-vc-student-age` and `x-vc-guardian-consent` only by clause 5, `content-type` when there is a body, and `accept`. No browser `Authorization`, any `X-VC-*`, cookie, `Host`, `Forwarded` or `X-Forwarded-*` is copied. A redirect from VC is not followed.
+4. The server key comes from host configuration. Construction refuses a page key, a malformed key, a VC address that is not `https` or loopback, and a bad base path, without echoing the key. The key is in no response, no log line, no error text and no thrown message, including when the upstream failure text contains it.
+5. `x-vc-student-age` is sent only for an integer 0 to 120 from the session; `x-vc-guardian-consent: true` only when the session says `true`. Otherwise the header is omitted. Never `false`, never guessed. With no age, VC's own `403 consent_required` on list and profile passes through.
+6. VC's status, JSON body and a digits-only `Retry-After` reach the browser unchanged. No other upstream header is copied. An upstream 401 is a 502 with a fixed log line.
+7. Refused before any upstream call, in this order: not in the allow-list (404), foreign `Origin` or a POST with no `Origin` (403), no session or a throwing or unusable session (401), POST content type not `application/json` (415), body over 64 KiB (413), invalid JSON, field types, path ids or query (400). The session function is not called for a refused origin.
+8. A network error, timeout, redirect, non-JSON or over-size answer gives one byte-identical `502 {"error":"upstream_unavailable"}` with no upstream status, body, host or text. There is one attempt and no retry. The timeout aborts the call and is below the widget's 130 s.
+9. Only allow-listed body fields are forwarded (`text`, `clientTurnId`; `action`, `value`, `candidateId`, `expectedVersion`, `threadId`). `quest`, `memoryConfirmation` and identity fields from the browser are dropped.
+10. The voice mint takes `threadId` from the browser body (validated), calls VC with an empty body, and returns VC's 2xx JSON plus that `threadId`. `403 voice_unavailable` and `429 voice_busy` with `Retry-After` pass through unchanged.
+11. No `access-control-*` header on any response.
+12. A contract test drives all seven routes through the handler against the real chat and voice handlers in process, with the real partner registry, the fake Db and a fake host session. A full journey works: create, turn (and the same `clientTurnId` again answered once), history, list, profile, decision, voice mint, crisis message unchanged.
+13. `docs/partner-integration.md` and `apps/widget/README.md` describe the signed-in mode, the seven routes, the voice mint and the consent consequence. "Voice sessions are coming" is gone. Neither holds a key literal (placeholders with `...` only) or an email address.
+14. The widget source, `apps/api/src/chat.ts`, `partners.ts`, `auth.ts` and `qa/contracts/` are unchanged by the unit, and no dependency is added.
+
+**Proof:** `apps/api/tests/host-proxy-contract.test.ts`, run through `vc-testlock.sh`, single file, red before green. Part A drives the handler with a recording fake `fetch` (clauses 1 to 11). Hostile variants: other-student ids and headers; a browser `Authorization` and cookie; a page key as the server key; key text inside an upstream error; ages `-1`, `121`, `17.5`, `"17"`, `null`; consent `"true"` and `1`; upstream 401, redirect, HTML and over-size answers; `Origin: null` and look-alike origins; five wrong content types; `__proto__` keys; `%2e%2e`, `%2F`, double-encoded and empty path segments; repeated and CRLF query values; a base-path look-alike. Part B drives the real chat and voice handlers over a loopback server (clauses 2, 5, 6, 10 and 12, including the cross-student calls and the real 429 `Retry-After`). The exact test names are in `docs/features/host-proxy-ref/spec.md`, HP-1 to HP-17. The key never leaves the test file.
+
+**Does NOT cover:**
+- deploying or configuring any host;
+- the real Pathlynks and Vidysea sites and their own session, cookie flags and CSRF;
+- the Vidysea FastAPI host (the table and clauses 3 to 10 are its specification, not code);
+- how a host derives age and guardian consent (Q2's live-consent proof stays UNVERIFIED);
+- a real-browser walk with the widget mounted over the handler (NOT-YET-MEASURED);
+- a live call to VC or a real model, including the 110 s turn timeout under real latency (NOT-YET-MEASURED);
+- Quest role and island context (parked), rate limiting in the proxy (VC's limit passes through), a VC token route and CORS on student routes (not built, by decision).
+
+**Questions for the checker:**
+- (a) Which file and number?
+- (b) Is a reference handler a "duplicate product module" under I5? The maker's reading: no, it is not deployed and has a different owner from the host checkouts.
+- (c) Does Q16's "No new product module/collection/test file" apply here? The maker's reading: no, it belongs to the Q10 to Q15 amendment, and T-071 is a separate task.
+- (d) Criticality: it touches identity and a secret, so the maker expects "critical" and a human signature.

@@ -1,0 +1,9 @@
+✔ HP-8: network error, timeout, redirect, non-JSON, over-size, non-object, 401, a throwing key function and an echoed key each give the same 502 (368.0171ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13447.9608

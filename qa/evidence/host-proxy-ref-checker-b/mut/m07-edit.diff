@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m07/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:15:25.010084700 +0530
+@@ -301,7 +301,7 @@
+     const origins = headerValues(req.headers, 'origin');
+     if (origins.length === 0) {
+       if (isPost) return refuse(route, 403, 'forbidden_origin');
+-    } else if (origins.length !== 1 || typeof origins[0] !== 'string' || allowed.indexOf(origins[0]) === -1) {
++    } else if (false) {
+       return refuse(route, 403, 'forbidden_origin');
+     }
+ 

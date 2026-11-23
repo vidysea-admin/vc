@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m04/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:10:13.251016200 +0530
+@@ -384,7 +384,7 @@
+     } catch (e) {
+       if (state.reader) state.reader.cancel().catch(function () {});
+       emit('upstream_failed', route, 502);
+-      return refusal(502, 'upstream_unavailable');
++      return refusal(502, 'upstream_unavailable' + serverKey);
+     }
+     if (typeof status !== 'number' || !Number.isInteger(status) || status < 200 || status > 599 || (status >= 300 && status < 400)) {
+       emit('upstream_failed', route, 502);

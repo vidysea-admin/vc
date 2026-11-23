@@ -1,0 +1,52 @@
+✔ V2: Pathlynks' backend mints a voice session for its adult student with the server key and K3 headers; the student's words are stored under the partner's tenant (823.7649ms)
+✔ V2: a partner backend that sends no age header is treated as a minor without consent: voice answers, but no turn text is stored (171.6793ms)
+✔ V2: a minor whose partner vouches guardian consent 'true' has voice turns stored; the word 'yes' is not consent (239.9793ms)
+✔ V2: the page key (vck_pub_) in public HTML cannot mint a student voice session, and every other bad key gets the same uniform 401 (106.8347ms)
+✔ V2: a server key without the student headers is a 400, and a header naming another student than the path is a 404 (never someone else's thread) (100.1423ms)
+✔ V2: a second partner's server key cannot open the first partner's student thread (tenant is the partner id) (95.1007ms)
+✔ V2: the student voice session route never gets CORS, even for a partner origin with a valid server key (84.3633ms)
+✔ V2: a visitor on the partner's site mints an anonymous voice session with the page key; the response is the session contract and carries CORS for that origin only (88.0646ms)
+✔ V2: the browser's CORS preflight for the anonymous voice route is answered for a partner origin and for no other (95.4173ms)
+✔ V2: on the anonymous voice route the server key, no key, a malformed key, a revoked partner and a foreign Origin are all the same uniform 401 (no session is minted) (107.4886ms)
+✔ V2: a script without an Origin header holding the page key can mint (a browser-side control only), and a registry outage is a 503, never a session (169.3689ms)
+✔ V2: without the anonymous voice option the public voice route does not exist (404), and a visitor with a key gets nothing (79.2505ms)
+✔ V2: one office behind one address cannot flood the partner: the 11th anonymous mint in a minute is a 429 with Retry-After, while another client of the same partner is unaffected (123.1408ms)
+✔ V2: the anonymous limit is per partner AND client: a second partner's visitor behind the same address has a fresh budget (96.7955ms)
+✔ V2: the voice WebSocket origin check uses the page key's allowedOrigins: a connection from the partner's site opens, from a foreign site it is refused 403 before the socket is accepted (142.4667ms)
+✔ V2: a token minted for a browser at one origin is useless from another partner origin, and a token minted by a script (no Origin) is refused for a browser (111.1092ms)
+✔ V2: an anonymous token is single use, works in the subprotocol form too, and a query-string token is refused (115.427ms)
+✔ V2: scopes do not cross at the socket: an anonymous token cannot open a student stream (even a student named 'anonymous'), and a student token cannot open the anonymous stream (97.8784ms)
+✔ V2: a token whose claims were minted without the anonymous flag cannot be turned into one, and a forged anonymous claim without the secret is refused (113.0475ms)
+✔ V2: a visitor may hold only two sockets that have not started; the third is a 429 and the token is not spent (141.2306ms)
+✔ V2 active cap (review 2): a visitor may hold only two ACTIVE anonymous voice sessions; the third is a 429 with Retry-After, and a slot frees when one ends (204.0601ms)
+✔ V2 active cap (review 2): a partner's anonymous sessions are capped across all its visitors (configurable); the refusal is the same 429 + Retry-After, and the default is sane (344.5639ms)
+✔ V2 active cap (review 2): the cap is checked again at start, so a session that slipped under it at the upgrade is refused and closed before any provider session opens (135.6047ms)
+✔ V2: an anonymous voice conversation of several turns leaves nothing in the database and never opens a tenant Db: no turn text, no audio, no usage, no resume log (142.7535ms)
+✔ V2: an anonymous visitor cannot resume or replay an earlier anonymous session's events, and the start must name the anonymous thread (266.5858ms)
+✔ V2 (same-as-chat): an anonymous visitor who says a crisis phrase sees the anonymous chat crisis message (no audio), sees the crisis flag, and nothing is stored or escalated to a tenant (161.9928ms)
+✔ V2: a failing anonymous crisis counter is logged text-free and the visitor still gets the crisis message (121.482ms)
+✔ V2: anonymous voice sessions get no student tools and no student instruction; the student tools see a student session only (137.6152ms)
+✔ V2: an anonymous voice session ends at the per-session time cap with the same message as a student session, and the mint tells the widget the cap (116.649ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-22T17:49:45.380Z"}
+✔ V2: two anonymous visitors talk at once without superseding each other (a shared office address is not one student) (138.5521ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-22T17:49:45.747Z"}
+✔ V2 wiring: a started process with a partner pepper and a client-key source mints an anonymous voice session for the page key and opens the stream from the partner's site (1177.7163ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-22T17:49:46.178Z"}
+✔ V2 wiring: without VC_PARTNER_KEY_PEPPER, or without a way to tell visitors apart, the anonymous voice routes are not served at all (643.0107ms)
+✔ H1: a non-finite, negative or non-integer anonymous cap value never disables a cap: it falls back to the documented default (like voice.ts's drainTimeoutMs), 0 and whole numbers are kept (1.0096ms)
+✔ H1: through the running voice API, every bad maxActivePerClient still holds the default of two active sessions per visitor (the third is a 429), and a bad per-partner function result does not open the partner gate (1419.374ms)
+✔ H2: a capped (429) anonymous voice upgrade leaves the voice token unspent: the same token connects once a slot frees, within its life, and is spent only by that success (153.4929ms)
+✔ H3 server: when the visitor's or the partner's active cap is reached, the session mint says 429 voice_busy (a readable signal for the widget) with the cap Retry-After, no token is minted, a rate-limit stays rate_limited, and the mint works again after a slot frees (202.0272ms)
+✔ J2: a cap of 0 (anonymous voice deliberately off, per client or per partner) is not reported as busy: the mint says 403 voice_unavailable with no Retry-After and no token, positive caps at capacity keep 429 voice_busy, and a negative or invalid value falls back to the default (voice stays on) (1178.1053ms)
+✔ J3: the per-partner anonymous cap is discriminated by the API: with a configured cap of 3, exactly three visitors of the partner open a session and the fourth is refused (429 at the mint and at the upgrade), the cap function is asked for THIS partner, and a mutant with no cap, or with any other number, turns this red (202.4457ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-22T17:49:49.965Z"}
+✔ R3: with a cap of 0 (voice off) a bad key, a missing key and a wrong Origin each get byte-for-byte the same 401 as with the default cap, so the 403 voice_unavailable can never move ahead of the key or Origin check and tell a stranger the switch state (273.243ms)
+✔ K1 (pc-hardening-3) wiring: with partners on, a student JWT whose tenant is an existing partner id gets the uniform 401 on the voice session route; an unrelated tenant is not refused by the tenant check (447.4046ms)
+ℹ tests 40
+ℹ suites 0
+ℹ pass 40
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18228.5333

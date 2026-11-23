@@ -1,0 +1,51 @@
+
+<--- Last few GCs --->
+
+[55988:000002A86368E000]     2187 ms: Scavenge (interleaved) 33.4 (50.9) -> 28.5 (58.9) MB, pooled: 0 MB, 26.53 / 0.00 ms  (average mu = 0.998, current mu = 0.998) allocation failure; 
+
+FATAL ERROR: Zone Allocation failed - process out of memory
+----- Native stack trace -----
+
+
+<--- Last few GCs --->
+
+[55988:000002A86368E000]     2187 ms: Scavenge (interleaved) 33.4 (50.9) -> 28.5 (58.9) MB, pooled: 0 MB, 26.53 / 0.00 ms  (average mu = 0.998, current mu = 0.998) allocation failure; 
+
+FATAL ERROR: Zone Allocation failed - process out of memory
+----- Native stack trace -----
+
+ 1: 00007FF6F215B6AF 
+ 2: 00007FF6F2DA3257 
+ 3: 00007FF6F271E096 
+ 4: 00007FF6F22DF51A 
+ 5: 00007FF6F22DF473 
+ 6: 00007FF6F22DF3E6 
+ 7: 00007FF6F3DE8CB8 
+ 8: 00007FF6F3DCD68F 
+ 9: 00007FF6F3A83B22 
+10: 00007FF6F3797A4D 
+11: 00007FF6F378E33B 
+12: 00007FF6F2D16E8F 
+13: 00007FF6F2CDBF1D 
+14: 00007FF6F2CDBC15 
+15: 00007FF6F357C7DF 
+16: 00007FF6F20AC76E 
+17: 00007FF6F2DF85C6 
+18: 00007FF6F4050373 
+19: 00007FFBEE50DDA7 
+20: 00007FFBEE719C5C 
+✖ tests\host-proxy-contract.test.ts (2411.6882ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2425.9785
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:1:1
+✖ tests\host-proxy-contract.test.ts (2411.6882ms)
+  'test failed'

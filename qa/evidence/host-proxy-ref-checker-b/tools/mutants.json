@@ -1,0 +1,20 @@
+[
+ {"id":"m01","crit":"D3.1","pat":"HP-1:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":289,"from":"if (m.route.method !== method) continue;","to":"if (false) continue;"},
+ {"id":"m02","crit":"D3.2","pat":"HP-2:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":317,"from":"const studentId = student.studentId;","to":"const studentId = headerValues(req.headers, 'x-vc-student-id')[0] || student.studentId;"},
+ {"id":"m03","crit":"D3.3","pat":"HP-3:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":367,"from":"if (sendBody !== undefined) headers['content-type'] = 'application/json';","to":"if (sendBody !== undefined) headers['content-type'] = 'application/json'; { const ba = headerValues(req.headers, 'authorization'); if (ba.length) headers['authorization'] = ba[0]; }"},
+ {"id":"m04","crit":"D3.4","pat":"HP-4:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":387,"from":"return refusal(502, 'upstream_unavailable');","to":"return refusal(502, 'upstream_unavailable' + serverKey);"},
+ {"id":"m05","crit":"D3.5","pat":"HP-5:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":366,"from":"if (consent) headers['x-vc-guardian-consent'] = 'true';","to":"headers['x-vc-guardian-consent'] = String(consent);"},
+ {"id":"m06","crit":"D3.6","pat":"HP-6:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":393,"from":"if (status === 401) {","to":"if (false) {"},
+ {"id":"m07","crit":"D3.7","pat":"HP-7:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":304,"from":"} else if (origins.length !== 1 || typeof origins[0] !== 'string' || allowed.indexOf(origins[0]) === -1) {","to":"} else if (false) {"},
+ {"id":"m08","crit":"D3.8","pat":"HP-8:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":387,"from":"return refusal(502, 'upstream_unavailable');","to":"return refusal(502, 'upstream_unavailable: ' + e.message);"},
+ {"id":"m09","crit":"D3.9","pat":"HP-10:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":156,"from":"const b = { text: o.text };","to":"const b = Object.assign({}, o);"},
+ {"id":"m10","crit":"D3.10","pat":"HP-11:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":410,"from":"out = JSON.stringify(Object.assign({}, parsed, { threadId: requestedThread }));","to":"out = text;"},
+ {"id":"m11","crit":"D3.11","pat":"HP-13:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":102,"from":"const headers = { 'cache-control': 'no-store',","to":"const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store',"},
+ {"id":"m12","crit":"D3.12a","pat":"HP-16:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":207,"from":"const line = { event: event, status: status };","to":"const line = { event: event, status: status, path: 'x' };"},
+ {"id":"m12b","crit":"D3.12b","pat":"HP-16:","file":"apps/widget/host-proxy/vc-host-proxy.js","lines":[210,215],"to":"const r = logSink(line); if (r && typeof r.then === 'function') r.then(undefined, function () {});"},
+ {"id":"m13","crit":"D3.13","pat":"HP-14:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":353,"from":"'/voice/sessions';","to":"'/voice/sessionz';"},
+ {"id":"m14","crit":"D3.14","pat":"HP-15:","file":"docs/partner-integration.md","replaceOnce":true,"from":"The list and profile routes answer","to":"The lists answer"},
+ {"id":"m15","crit":"D3.15","pat":"D3.15:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":1,"from":"'use strict';","to":"'use strict'; const _dep = require('fs');"},
+ {"id":"m16","crit":"D3.1-H1","pat":"HP-17:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":477,"from":"url: typeof req.originalUrl === 'string' && req.originalUrl !== '' ? req.originalUrl : req.url,","to":"url: req.url,"},
+ {"id":"m17","crit":"D3.8-H2","pat":"HP-8:","file":"apps/widget/host-proxy/vc-host-proxy.js","line":270,"from":"const k = typeof key === 'function' ? await within(timeouts.session, null, Promise.resolve().then(function () { return key(); })) : key;","to":"const k = typeof key === 'function' ? await key() : key;"}
+]

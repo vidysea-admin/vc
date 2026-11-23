@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m12/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:37:57.331873200 +0530
+@@ -204,7 +204,7 @@
+ 
+   function emit(event, route, status, upstreamStatus) {
+     if (!logSink) return;
+-    const line = { event: event, status: status };
++    const line = { event: event, status: status, path: 'x' };
+     if (route) line.route = route.id;
+     if (upstreamStatus !== undefined) line.upstreamStatus = upstreamStatus;
+     try {

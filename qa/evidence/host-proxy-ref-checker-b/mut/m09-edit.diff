@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m09/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:24:57.472098000 +0530
+@@ -153,7 +153,7 @@
+   if (route.id === 'R2') return {};
+   if (route.id === 'R4') {
+     if (!has(o, 'text') || !str(o.text, 1, 4000)) return null;
+-    const b = { text: o.text };
++    const b = Object.assign({}, o);
+     if (has(o, 'clientTurnId')) {
+       if (!str(o.clientTurnId, 1, 128)) return null;
+       b.clientTurnId = o.clientTurnId;

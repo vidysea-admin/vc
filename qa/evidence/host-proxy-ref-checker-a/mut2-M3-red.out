@@ -1,0 +1,28 @@
+✖ HP-4: the server key is in no response body, response header or log line, and no property of what the builders return (220.8057ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10103.2478
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:381:1
+✖ HP-4: the server key is in no response body, response header or log line, and no property of what the builders return (220.8057ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(!all.includes(key) && !all.includes(secretOf(key)) && !all.includes(key.slice(-30)))
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M3\apps\api\tests\host-proxy-contract.test.ts:391:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

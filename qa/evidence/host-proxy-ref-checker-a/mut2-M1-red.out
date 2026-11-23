@@ -1,0 +1,28 @@
+✖ HP-2: the upstream student id and path id are the session's, whatever the browser sends (35.8791ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9997.2953
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:215:1
+✖ HP-2: the upstream student id and path id are the session's, whatever the browser sends (35.8791ms)
+  AssertionError [ERR_ASSERTION]: https://vc.example/v1/students/victim/chat/threads
+  
+  false !== true
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M1\apps\api\tests\host-proxy-contract.test.ts:226:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

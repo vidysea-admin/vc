@@ -1,0 +1,29 @@
+✖ HP-7: a foreign Origin is refused before any session lookup or upstream call, on all seven routes (50.2643ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6848.6577
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:590:1
+✖ HP-7: a foreign Origin is refused before any session lookup or upstream call, on all seven routes (50.2643ms)
+  AssertionError [ERR_ASSERTION]: R1 "null" status {"ok":true}
+  
+  200 !== 403
+  
+      at assertRefusal (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M5\apps\api\tests\host-proxy-contract.test.ts:116:10)
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M5\apps\api\tests\host-proxy-contract.test.ts:595:7)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 403,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

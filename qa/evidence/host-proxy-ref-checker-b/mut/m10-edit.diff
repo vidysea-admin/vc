@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m10/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:30:50.499236200 +0530
+@@ -407,7 +407,7 @@
+     }
+     let out = text;
+     if (route.id === 'R7' && status >= 200 && status < 300) {
+-      out = JSON.stringify(Object.assign({}, parsed, { threadId: requestedThread }));
++      out = text;
+     }
+     const result = plain(status, typeof retryAfter === 'string' && RETRY_AFTER_RE.test(retryAfter) ? retryAfter : undefined);
+     result.body = out;

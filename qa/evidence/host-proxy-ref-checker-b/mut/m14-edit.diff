@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/docs/partner-integration.md	2026-11-22 20:05:00.689599600 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m14/docs/partner-integration.md	2026-11-22 22:46:54.249308900 +0530
+@@ -95,7 +95,7 @@
+ - A GET with no `Origin` header is served (browsers leave it out on some same-site requests), so a page on another site could make the student's browser send one and spend the student's rate limit, even though it cannot read the answer. Set your session cookie to `SameSite=Lax` or stricter.
+ - Bodies over 64 KiB get `413`; a non-JSON POST gets `415`; a malformed or over-long field gets `400`. Any failure on the way to VC (network, timeout, redirect, non-JSON, oversize) is one plain `502`.
+ - If VC answers `401`, your server key is wrong or revoked: the browser sees a plain `502` (not "please sign in") and the handler logs the fixed event `vc_key_rejected`. Log lines hold only an event, a route id and status numbers, never a student, thread, text, cookie or key.
+-- The list and profile routes answer `403 consent_required` for a student VC treats as a minor without consent; the handler passes VC's answer through unchanged, with `Retry-After` for a `429`.
++- The lists answer `403 consent_required` for a student VC treats as a minor without consent; the handler passes VC's answer through unchanged, with `Retry-After` for a `429`.
+ 
+ Age and consent: if `getSession` returns no `age` and no `guardianConsent`, the widget is degraded. VC then treats the student as a minor and answers `403 consent_required` on past chats, memory and decisions (create, open and turns still work, with the fixed minor behaviour). Send `age` (whole years) and `guardianConsent: true` only when you hold them. The age must come from your own verified record of the student, never from a field or value the student or the browser can edit, or a student could declare themselves an adult.
+ 

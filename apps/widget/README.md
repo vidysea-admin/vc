@@ -73,6 +73,25 @@ const voice = window.VCWidgetVoice.create({
 
 `state` receives `idle | connecting | listening`; `transcript` receives `{role,text,final}`; `sources` receives sanitized `{title,href}` entries; `crisis` receives `{help}`; `error` receives `{code,message,help}`; `fallback` receives a reason (including `permission`, `no_mic`, `unsupported`, `unavailable`, `off`, `busy`, `rate`, `network`, `error`); `ended` receives `{reason}`. Call `voice.stop()` on Chat selection, unmount, panel close or identity/context change. Keep both modes in one visible log, switch to text on fallback, and refresh server-redacted history after returning to Chat. The standalone widget keeps its log in memory; the host owns authenticated history refresh and deduplication.
 
+## Signed-in mode (host proxy, seven routes)
+
+Past chats, `What I remember`, decisions and voice for a signed-in student need the widget's authenticated mode. A script tag cannot turn it on: there is no attribute for it. Load the script with `data-vc-manual="true"` (the script then does not start itself), then mount it from your own code:
+
+    <script src="https://VC_HOST/widget/vc-widget.v1.js" data-vc-manual="true" defer></script>
+    <script>
+      window.addEventListener("load", function () {
+        var cfg = VCWidget.parseConfig({ vcProxy: "/api/vc" }, document.querySelector("script[data-vc-manual]").src);
+        cfg.authenticated = { basePath: "/api/vc" };   // optional: getHeaders (async, extra headers, for example a CSRF token) and transport (a fetch-like function)
+        VCWidget.mount(cfg, document);
+      });
+    </script>
+
+`basePath` is a root-relative path on the host (a single leading `/`, no query, fragment, `%` or dot segments). The widget calls seven routes under it with the host's session cookie (`credentials: same-origin`, no redirects, no key): `GET /threads`, `POST /threads`, `GET /threads/{tid}`, `POST /threads/{tid}/turns`, `GET /profile`, `POST /profile/facts/{fid}/decision` and `POST /voice/session` (body `{threadId}`, answer `{token, wsUrl, expiresAt, threadId}`). The host answers them and forwards to VC with the partner server key.
+
+A reference handler for all seven is `host-proxy/vc-host-proxy.js`: one plain CommonJS file with no dependency, imported only by its contract test (`apps/api/tests/host-proxy-contract.test.ts`), not packaged with the widget and not served by nginx. Copy it into the host's own server code; the guide `docs/partner-integration.md` (section 2a) has the route table, the wiring and the guarantees.
+
+Age and consent: the host's `getSession` should return the student's `age` and `guardianConsent` when it knows them. A host that sends no age and no consent gets a degraded widget: VC then treats the student as a minor and answers `403 consent_required` on past chats, memory and decisions. The age must come from the host's own verified record of the student, never from a field or value the student or the browser can edit.
+
 ## Hosting (W4)
 
 `nginx-widget.conf.snippet` serves `src/vc-widget.js` at `/widget/vc-widget.v1.js` (cache one year, immutable) and `/widget/vc-widget.js` (alias, cache 5 minutes). It is a snippet because `infra/ubuntu/nginx-vc.conf` belongs to pc-partner-keys. The version in the hosted name is the major of `VERSION` in the file (a test keeps it equal to `package.json`).

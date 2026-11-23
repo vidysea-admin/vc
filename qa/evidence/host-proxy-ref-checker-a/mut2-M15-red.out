@@ -1,0 +1,27 @@
+✖ D3.15: nothing but this test imports the handler, no package entry lists it, nginx does not serve it, and there is exactly one copy (244.9636ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5833.0427
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:1640:1
+✖ D3.15: nothing but this test imports the handler, no package entry lists it, nginx does not serve it, and there is exactly one copy (244.9636ms)
+  AssertionError [ERR_ASSERTION]: C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M15\apps/widget/src/vc-widget.js mentions the handler
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M15\apps\api\tests\host-proxy-contract.test.ts:1643:43)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.start (node:internal/test_runner/test:1000:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

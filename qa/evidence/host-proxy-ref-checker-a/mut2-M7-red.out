@@ -1,0 +1,32 @@
+✖ HP-8: network error, timeout, redirect, non-JSON, over-size, non-object, 401, a throwing key function and an echoed key each give the same 502 (11.928ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5438.6724
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:661:1
+✖ HP-8: network error, timeout, redirect, non-JSON, over-size, non-object, 401, a throwing key function and an echoed key each give the same 502 (11.928ms)
+  AssertionError [ERR_ASSERTION]: network
+  + actual - expected
+  
+  + '{"error":"upstream_unavailable: connect ECONNREFUSED upstream-secret-host.example:443"}'
+  - '{"error":"upstream_unavailable"}'
+  
+      at assertRefusal (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M7\apps\api\tests\host-proxy-contract.test.ts:117:10)
+      at assertPlain502 (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M7\apps\api\tests\host-proxy-contract.test.ts:120:50)
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M7\apps\api\tests\host-proxy-contract.test.ts:680:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '{"error":"upstream_unavailable: connect ECONNREFUSED upstream-secret-host.example:443"}',
+    expected: '{"error":"upstream_unavailable"}',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

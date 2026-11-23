@@ -1,0 +1,29 @@
+✖ HP-14: a signed-in student's whole widget journey works through the proxy against the real chat API (994.4989ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13477.2111
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:1523:1
+✖ HP-14: a signed-in student's whole widget journey works through the proxy against the real chat API (994.4989ms)
+  AssertionError [ERR_ASSERTION]: {"error":"internal"}
+  
+  500 !== 200
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M13\apps\api\tests\host-proxy-contract.test.ts:1539:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 500,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

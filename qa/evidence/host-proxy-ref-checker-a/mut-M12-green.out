@@ -1,0 +1,9 @@
+✔ HP-16: log lines hold only the fixed fields, and none of the student, thread, text, cookie or key (296.0789ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 28387.1523

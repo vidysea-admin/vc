@@ -1,0 +1,11 @@
+--- D:/vc/.worktrees/host-proxy-ref/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 20:04:39.889159700 +0530
++++ C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/cb/m16/apps/widget/host-proxy/vc-host-proxy.js	2026-11-22 22:50:21.208432300 +0530
+@@ -474,7 +474,7 @@
+       out = await proxy.handle({
+         method: req.method,
+         // Mounted on a path, Express and Connect strip the mount path from req.url and keep the whole request path in req.originalUrl (set from the same request line as req.url, never from a header).
+-        url: typeof req.originalUrl === 'string' && req.originalUrl !== '' ? req.originalUrl : req.url,
++        url: req.url,
+         headers: req.headers,
+         nodeRequest: req,
+         readBody: function (limit) {

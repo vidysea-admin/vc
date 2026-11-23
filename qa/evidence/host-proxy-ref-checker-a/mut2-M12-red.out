@@ -1,0 +1,25 @@
+✖ HP-16: log lines hold only the fixed fields, and none of the student, thread, text, cookie or key (39.1524ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8141.2795
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:1005:1
+✖ HP-16: log lines hold only the fixed fields, and none of the student, thread, text, cookie or key (39.1524ms)
+  AssertionError [ERR_ASSERTION]: {"event":"forwarded","status":200,"route":"R1","path":"/threads","upstreamStatus":200}
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M12\apps\api\tests\host-proxy-contract.test.ts:1009:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

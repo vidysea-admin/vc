@@ -55,6 +55,50 @@ app.post("/api/vc", express.json({ limit: "64kb" }), requireLogin, async (req, r
 app.listen(3000);
 ```
 
+The Express sample above serves the older `data-vc-proxy` mode only: one text route that starts a thread and sends a turn. Past chats, memory and voice need the seven routes of section 2a.
+
+### 2a. Signed-in mode: the seven host routes
+
+The widget's signed-in mode (past chats, "What I remember", voice) calls seven routes on YOUR site, with your session cookie. Your server forwards each one to the VC API with the partner SERVER key. A reference handler for all seven is in `apps/widget/host-proxy/vc-host-proxy.js`: plain CommonJS, no dependency, meant to be copied into your own server code (VC does not serve or package it).
+
+| Your route (under your `basePath`) | Forwarded to VC (`/v1/students/{studentId}/chat/...`) |
+|---|---|
+| `GET /threads` | `GET .../threads` |
+| `POST /threads` | `POST .../threads` (empty body `{}`) |
+| `GET /threads/{tid}` | `GET .../threads/{tid}` |
+| `POST /threads/{tid}/turns` | `POST .../threads/{tid}/turns` with `{text, clientTurnId?}` |
+| `GET /profile` (optional `?cursor=`) | `GET .../profile` |
+| `POST /profile/facts/{fid}/decision` | `POST .../profile/facts/{fid}/decision` |
+| `POST /voice/session` with `{threadId}` | `POST .../threads/{tid}/voice/sessions` (empty body) |
+
+Wire it up (the page side sets the widget to signed-in mode in script, since a script tag cannot turn it on):
+
+```js
+const { createVcHostProxy, nodeHandler } = require("./vc-host-proxy.js");
+const proxy = createVcHostProxy({
+  vcBaseUrl: "https://VC_HOST",
+  serverKey: () => process.env.VC_SERVER_KEY,            // vck_srv_..., read for each request so a rotation takes effect
+  basePath: "/api/vc",
+  allowedOrigins: ["https://www.acme.example"],          // your own page origins
+  getSession: (req) => sessionFor(req.headers.cookie),   // your own session: { studentId, age?, guardianConsent? } or null
+});
+app.use("/api/vc", nodeHandler(proxy));                  // mount it before any body parser: it reads the request body itself
+```
+
+What the handler guarantees, and what stays yours:
+
+- Who the student is comes only from `getSession`. A student id, tenant, key, cookie or header from the browser is never forwarded; the upstream request is built from nothing, with an allow-list of fields.
+- The server key is never in a response, a log line or an error. If VC's answer would carry it, the browser gets a plain `502`. The browser's own `Authorization` or cookie never goes upstream.
+- A request from another origin is refused with `403` before your session is even looked up, and a POST with no `Origin` is refused. There is no CORS: the handler answers only your own pages.
+- The handler answers `404` for every path outside its `basePath`, so mount it on that path only (as `app.use("/api/vc", ...)` above) and never on the whole site. A framework that strips the mount path from `req.url` (Express and Connect do) keeps the full path in `req.originalUrl`; `nodeHandler` reads that one when it is there.
+- A `studentId` is accepted only if it starts with a letter or digit and holds only letters, digits, dot, underscore and hyphen, up to 128 characters (VC's own rule). An id with an at-sign, a plus, a colon or any other character is refused with `401`; map your own ids to this form before you return them from `getSession`.
+- A GET with no `Origin` header is served (browsers leave it out on some same-site requests), so a page on another site could make the student's browser send one and spend the student's rate limit, even though it cannot read the answer. Set your session cookie to `SameSite=Lax` or stricter.
+- Bodies over 64 KiB get `413`; a non-JSON POST gets `415`; a malformed or over-long field gets `400`. Any failure on the way to VC (network, timeout, redirect, non-JSON, oversize) is one plain `502`.
+- If VC answers `401`, your server key is wrong or revoked: the browser sees a plain `502` (not "please sign in") and the handler logs the fixed event `vc_key_rejected`. Log lines hold only an event, a route id and status numbers, never a student, thread, text, cookie or key.
+- The list and profile routes answer `403 consent_required` for a student VC treats as a minor without consent; the handler passes VC's answer through unchanged, with `Retry-After` for a `429`.
+
+Age and consent: if `getSession` returns no `age` and no `guardianConsent`, the widget is degraded. VC then treats the student as a minor and answers `403 consent_required` on past chats, memory and decisions (create, open and turns still work, with the fixed minor behaviour). Send `age` (whole years) and `guardianConsent: true` only when you hold them. The age must come from your own verified record of the student, never from a field or value the student or the browser can edit, or a student could declare themselves an adult.
+
 ## 3. curl
 
 Page key (anonymous; `Origin` is what a browser sends, and is checked when present):
@@ -73,7 +117,7 @@ curl -sS -X POST "${H[@]}" https://VC_HOST/v1/students/stu-42/chat/threads      
 curl -sS -X POST "${H[@]}" https://VC_HOST/v1/students/stu-42/chat/threads/THREAD_ID/turns -d '{"text":"Which colleges suit me?"}'
 ```
 
-The answer carries `state`, `message`, `claims` (each `verified`, `attributed` or `unverified`) and `sources`. Other student routes: `GET .../chat/threads/{threadId}`, `GET .../chat/profile`, `POST .../chat/profile/facts/{factId}/decision`. Voice sessions are coming with pc-voice and are not part of this guide yet.
+The answer carries `state`, `message`, `claims` (each `verified`, `attributed` or `unverified`) and `sources`. Other student routes: `GET .../chat/threads/{threadId}`, `GET .../chat/profile`, `POST .../chat/profile/facts/{factId}/decision`. Voice (a signed-in student): `POST .../chat/threads/{threadId}/voice/sessions` with an empty body returns `{token, wsUrl, expiresAt}` for that student's own thread; a refusal keeps VC status (`404` for another student's thread, `403`, `429` with `Retry-After`). The host route `POST /voice/session` of section 2a wraps it for the widget.
 
 ## 4. Add, rotate, revoke (Vidysea ops, on the VC server)
 
