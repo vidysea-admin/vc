@@ -119,4 +119,4 @@ The first five-file run of U5 (22 Nov, 23:16 IST) showed 153 tests, 152 pass, 1 
 ## Data boundary
 `python D:/ai_os/.claude/skills/_shared_validation/data_boundary.py D:/vc/.worktrees/widget-extras`, run unpiped in the background: exit 1 (the check exits 1 on this tree before this unit): flagged 118 files, all of the "email address outside the three safe domains" kind (old verdicts, briefs, evidence, manifests, `qa/issues.jsonl`, `qa/QUEUE.md`; known since gate `qa/gates/data-boundary-safe-domains.md`); added by this unit 0 (the intersection with `git diff --name-only 9256b85a HEAD` plus the untracked and new files, including this manifest and the evidence folder, is empty). No address is written in any file this unit added.
 
-## Status: ready-for-check
+## Status: checked-PASS (verdict qa/verdicts/widget-extras.md, cycle 0 retry 1, 87a768ea)
