@@ -19,3 +19,21 @@ Base: da97efbb. Tier L. Policy proportional-verification/2026-11-22.19.
 
 ## Leftovers
 - Scratch only under D:/_chk_sounding_board_b/ (copies base, probecopy, M1..M7b, M7b2, MA, MA1..MA3). No process of mine is left running.
+
+# Cycle 1 (repair re-check), coordinator B
+Dispatched 2026-11-23T14:32:42+05:30. Code head 7c8b8f53, manifest commit 16ae8609, repair base 9e86240f (ancestor of HEAD, verified), base da97efbb (equals merge-base with integrate/vc-22nov, verified). Policy proportional-verification/2026-11-22.19. Tier L.
+
+## Done (evidence identity: command, scope, code hashes, result, attribution = this coordinator; files under qa/evidence/check-sounding-board-b-20261123/c1/)
+- Repair diff read in full: git diff 9e86240f..7c8b8f53 outside qa touches only packages/engine/src/student/graph.ts (blob 591cff76) and lang.ts (blob accadd74); both are named in the manifest; 3 lines deleted, all three are the old inline Devanagari ranges; no test, contract, skill or other product file changed. Bound-tree blobs equal the 7c8b8f53 blobs (git hash-object).
+- Source-text readers of graph.ts, lang.ts or voice.ts under packages/*/tests, apps/*/tests, mcp/*/tests: only packages/engine/tests/lang.test.ts C7 (reads graph.ts and voice.ts) and apps/widget/tests/voice.test.js R1 (reads lang.ts for the Hindi helpline fragments). No other.
+- Regex source and flag comparison (node script scripts/srcdiff.mjs, reads git blobs only, run outside the lock; result 01-srcdiff-outside-lock.json; inputs graph.ts blobs 55dc89a1 and 591cff76, lang.ts blob accadd74): EXPLORE_STEER_RE, EXPLORE_NAME_VERB_RE and the joiner regex are identical in source after naming the class (old inline range U+0900 to U+097F vs the class), identical flags (i, iu, g); HIDDEN_CHARS_RE identical; the class is 15 characters. Old had 5 inline ranges (1 + 2 + 2), new has 0 inline and 5 class uses.
+
+## Not done (all need the test lock; the floors never held)
+- Round 1, one lock call, script scripts/run-all.sh, copies F1 and F2 made at 7c8b8f53 under D:/_chk_sounding_board_b: srcdiff in the lock; differential probe old (base copy at 9e86240f) vs new on exploreQuestionReason and vetExploreDraft over a corpus with ZWJ, ZWNJ, U+0900, U+097F, U+0980, mixed Latin and Devanagari, empty; probe-teeth run on F2; engine lang, student-graph, crisis-defaults, routing-probe, pathlynks-tools; API anonymous-zero-persistence; widget voice.test.js; engine typecheck; C7 falsification (old state red, copy F1 green then red after one hunk).
+- No result exists for any of them.
+
+## Waits (blocked_min about 39)
+- Four bounded waits, 14:37:50 to 15:16:18, 75 readings every 30 s. Zero readings met all three floors. Best commit-free 3.92 GB (floor 4); free C: 5.80 to 10.09 GB (floor 6, met from 14:40); free RAM 0.47 to 3.13 GB (floor 1.5). Log: 00-floor-waits.txt.
+
+## Leftovers
+- Scratch only under D:/_chk_sounding_board_b/ (cycle1/, F1, F2, base, probecopy, older copies). No process of mine is running.
