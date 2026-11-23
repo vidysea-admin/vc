@@ -6,7 +6,7 @@
 **Executor:** one Sonnet build agent (handler, contract test, two documents, the repair round after the senior review, the falsification runs). The maker (main session) wrote the plan, the brief and the follow-ups.
 **Executor rationale:** one owner for the handler and its contract test, so the test and the code are built clause by clause against each other. Worktree `D:\vc\.worktrees\host-proxy-ref`, branch `wave/host-proxy-ref`, check base 9256b85a, D3.15 scope diff base 4aea79fe.
 **Fix cycle:** 0
-**Status:** ready-for-check
+**Status:** checked-PASS (dual, cycle 0: A qa/verdicts/host-proxy-ref.md at bfc79edd, B qa/verdicts/host-proxy-ref.b.md at c97bfa58; code head 492444f9)
 
 Policy-Version: proportional-verification/2026-11-22.19
 
