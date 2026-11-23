@@ -1,7 +1,7 @@
 # engine-stale-tests pre-check (T-074)
 
 Test commit: 8d9a41b4eee52ffb516a33d47f45e1bba48be2a6 (branch wave/engine-stale-tests, cut from 90930699).
-This file and falsify-8d9a41b.md are evidence-only commits after it; the two test files are unchanged by them.
+This file and falsify-8d9a41b.md are evidence-only commits after it. The ONE later change to a test file is commit a7f0e3de (adds one test to scribe-per-fact.test.ts, see the last section); the tables below up to that section are the 8d9a41b4 runs.
 Product code changed on the branch: none. Files changed: packages/engine/tests/b18-suppression-outcome.test.ts, packages/engine/tests/scribe-per-fact.test.ts.
 Every run went through `VC_TESTLOCK_RAM_RETRIES=2 VC_TESTLOCK_RAM_RETRY_SLEEP_SECS=20 VC_TESTLOCK_TIMEOUT_SECS=7200 bash D:/vc/scripts/vc-testlock.sh bash <script>`; the script runs the commands below from packages/engine, each under `timeout`. Run window 2026-11-22T18:48 to 19:15 IST.
 
@@ -66,3 +66,14 @@ Forged serialized config (per-fact, was line 714): CHANGED.
 - B3, lines 162-163: "A profile change reaches the student graph only after the counsellor approves it, through LangGraph `interrupt`. A test proves no write happens before approval." (0 facts, 0 claims in the nested test).
 - B18, lines 293-297: "A topic the student's own facts make irrelevant is suppressed ... An approved fact is never asked again as if it were unknown ... Proof is an outcome test on synthetic transcripts." (the b18 history tests).
 - B23.3, lines 417-421: "Each invocation preserves its original authority, creation attempt and deadline across reads, CAS races, retries and late settlement. Awaited operations are followed by current consent-incarnation and erasure-fence checks before publication ... Revoked, changed, expired or fenced authority refuses activation/publication and cannot recreate authority." (the four abort-during-held-read tests).
+
+## Head a7f0e3de (one test added for row e; re-run)
+
+Commit a7f0e3de adds ONE test to scribe-per-fact.test.ts ("T-062 bare graph invoke without startScribe/resumeScribe is refused before any provider call, fact or claim"); nothing else changed in code or tests after 8d9a41b4. Run through the lock on 2026-11-22 between 19:48 and 19:53 IST (free RAM 4.4 GB):
+
+| command (cwd D:/vc/.worktrees/engine-stale-tests/packages/engine) | exit | tests | pass | fail | skipped |
+|---|---|---|---|---|---|
+| `npx tsx --test --test-timeout=60000 --test-force-exit tests/scribe-per-fact.test.ts` | 0 | 48 | 48 | 0 | 0 |
+| `pnpm run typecheck` | 0 | | | | |
+
+Blob ids (git rev-parse): b18-suppression-outcome.test.ts is b70c99dcfb6f8dfee2c9338b9c81ef034d7010b2 at both 8d9a41b4 and a7f0e3de, so the b18 whole-file run above (81 pass, 45 skipped, 0 fail) stays valid. packages/engine/src/scribe/graph.ts is 9c72b03783082f7ff0e44b8d6e1d83c0d8481661 at 90930699, 8d9a41b4 and a7f0e3de (product code unchanged). scribe-per-fact.test.ts is 2427f99a67c76514bdd37a2970302ff00a977ec3 at 8d9a41b4 and 22852342aeb2f986371ff57a1a94fd80373aa146 at a7f0e3de (the 47 pass above is the earlier blob; 48 pass is the head). Skip counts: b18 45 base, 45 final; per-fact 0 base, 0 final.
