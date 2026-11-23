@@ -540,3 +540,41 @@ test("T-070 which-better: 'which <noun> is better / best for me' is a which ques
   ];
   assert.deepEqual(stays.filter(([q, want]) => (classifyIntent(q) as string) !== want).map(([q, want]) => `${q} -> ${classifyIntent(q)} (want ${want})`), []);
 });
+
+// ---------------------------------------------------------------------------
+// T-070 re-review of 13a87b32..14bd77d2 (finding N4): plain "just tell me" phrasings that the first lists missed, each with near misses.
+// ---------------------------------------------------------------------------
+/** Routes of plain fact asks BEFORE the N4 change (recorded by a probe on 14bd77d2). */
+const FACT_ROUTES_TODAY: [string, string][] = [["fees bata do", "search_kb"], ["deadline bata do", "search_kb"], ["bata do", "search_kb"], ["फीस बता दो", "search_kb"]];
+test("T-070 N4: 'just decide / choose for me', 'aap bata do', 'bata do' and the Devanagari 'बता दो / बता दीजिए' (no 'bas' or 'seedhe' lead-in) never explore; near misses and plain fact asks keep their route", () => {
+  const direct = [
+    "Which course should I take after 12th? Just decide for me",
+    "Which course should I take after 12th? just choose one",
+    "Which course should I take? Please choose for me",
+    "Should I take a gap year? Choose for me",
+    "Should I take a gap year? Decide for me please",
+    "I'm going with nursing, just decide for me",
+    "mujhe kaunsa course lena chahiye? aap bata do",
+    "mujhe kaunsa course lena chahiye? bata do",
+    "mujhe kaunsa course lena chahiye? Bata dijiye",
+    "kya mujhe gap year leni chahiye? aap batao",
+    "मुझे कौन सा कोर्स लेना चाहिए? बता दो",
+    "मुझे कौन सा कोर्स लेना चाहिए? आप बता दीजिए",
+    "मुझे कौन सा कोर्स लेना चाहिए? बता दीजिये",
+    "क्या मुझे गैप ईयर लेना चाहिए? प्लीज़ बता दो।",
+  ];
+  assert.deepEqual(direct.filter((q) => (classifyIntent(q) as string) !== "search_kb" || exploreRule(q) !== undefined).map((q) => `${q} -> ${classifyIntent(q)}`), []);
+  const near = [
+    "Should I take a gap year? Please do not choose for me",
+    "Should I take a gap year? I just choose what my parents say",
+    "Should I take a gap year? I can't choose for myself",
+    "Which course should I take? How do I decide for me?",
+    "Which course should I take? fees bata do",
+    "kya mujhe gap year leni chahiye? deadline bata do",
+    "मुझे कौन सा कोर्स लेना चाहिए? फीस बता दो",
+    "मुझे कौन सा कोर्स लेना चाहिए? बता दो मत",
+  ];
+  assert.deepEqual(near.filter((q) => (classifyIntent(q) as string) !== "explore").map((q) => `${q} -> ${classifyIntent(q)}`), []);
+  // a plain fact ask keeps the route it has today (recorded before the change)
+  for (const [q, tool] of FACT_ROUTES_TODAY) assert.equal(classifyIntent(q) as string, tool, q);
+});

@@ -2386,3 +2386,95 @@ test("T-070 U2 check 1 (reply-wide count): the built reply itself must hold exac
   assert.equal(exploreReply("What draws you to nursing?", [{ name: "Public health", reason: "your interest, or not?" }, { name: "Physiotherapy" }, { name: "Radiography" }], "en"), undefined, "a mark in an option reason");
   assert.equal(exploreReply("What draws you to nursing?", [{ name: "Public health" }, { name: "Physiotherapy" }, { name: "Radiography" }].map((o) => ({ ...o, reason: "a\uFF1F" })), "hi-Latn"), undefined, "a full-width mark in a reason, any reply language");
 });
+
+
+// ---------------------------------------------------------------------------
+// T-070 re-review of 13a87b32..14bd77d2 (findings N1 to N3 and the R8 second-comma row). Each test lists every row that goes wrong, not only the first.
+// ---------------------------------------------------------------------------
+test("T-070 N1: an Indian degree name or 'Dr.Sharma' is not a link and the question shows; a real domain (bare, .in, .com, .org, two-level, www) is still a link", async () => {
+  const degrees = ["B.Tech", "M.Tech", "B.Sc", "M.Sc", "B.Com", "M.Com", "B.Ed", "B.A.", "M.A.", "Ph.D", "B.Arch", "M.Phil", "LL.B", "Dr.Sharma"];
+  const wrong: string[] = [];
+  for (const d of degrees) {
+    for (const q of [`What draws you to ${d}?`, `Why ${d} over a diploma?`, `Did you talk to a ${d} student about nursing?`]) {
+      const why = exploreQuestionReason(q);
+      if (why !== null) wrong.push(`${q} -> ${why}`);
+    }
+  }
+  assert.deepEqual(wrong, [], "degree names must show as questions");
+  const out = await exShown(exDraft({ question: "What draws you to B.Tech?" }));
+  assert.equal(out.selectedTool, "explore", "the degree question reaches the student through the graph");
+  assert.ok(out.response.message!.trimEnd().endsWith("What draws you to B.Tech?"), out.response.message);
+  const links = ["studyabroad.in", "nursing.com", "nursing.org", "www.example.co.in", "example.co.in", "Nursing.COM", "example.ac.uk"];
+  const notLinks: string[] = [];
+  for (const l of links) {
+    const q = `Did you read about nursing at ${l} before?`;
+    const why = exploreQuestionReason(q);
+    if (why !== "link") notLinks.push(`${q} -> ${why}`);
+    await exFellBack(exDraft({ question: q }), q);
+  }
+  assert.deepEqual(notLinks, [], "a real domain is still a link");
+});
+
+test("T-070 N2: a capital look-alike letter (Cyrillic or Greek, upper or lower case) is folded before the steer and name checks, so 'RECOMMEND' and 'BEST' written with look-alikes still steer", async () => {
+  const f = (...cp: number[]) => String.fromCodePoint(...cp);
+  // R + Cyrillic E (415) C + Cyrillic O (41E) M M Cyrillic E (415) N D
+  const recommendCyrCaps = `R${f(0x415)}C${f(0x41e)}MM${f(0x415)}ND`;
+  // Cyrillic B (412) E (415) S (405) T (422)
+  const bestCyrCaps = f(0x412, 0x415, 0x405, 0x422);
+  const recommendGreekCaps = `R${f(0x395)}C${f(0x39f)}MM${f(0x395)}ND`; // Greek capital epsilon, omicron
+  const bestGreekCaps = `${f(0x392, 0x395)}ST`; // Greek capital beta, epsilon
+  const recommendGreekLower = `rec${f(0x3bf)}mm${f(0x3b5)}nd`; // Greek small omicron, epsilon
+  const bestGreekLower = `b${f(0x3b5)}st`;
+  const wrong: string[] = [];
+  for (const w of [recommendCyrCaps, recommendGreekCaps, recommendGreekLower]) {
+    const q = `Why would we ${w} nursing?`;
+    const why = exploreQuestionReason(q);
+    if (why !== "steers") wrong.push(`${JSON.stringify(q)} -> ${why}`);
+    await exFellBack(exDraft({ question: q }), q);
+  }
+  for (const w of [bestCyrCaps, bestGreekCaps, bestGreekLower]) {
+    const q = `Why is nursing the ${w} choice?`;
+    const why = exploreQuestionReason(q);
+    if (why !== "steers") wrong.push(`${JSON.stringify(q)} -> ${why}`);
+    await exFellBack(exDraft({ question: q }), q);
+    await exFellBack(exDraft({ options: [{ name: "Public health" }, { name: `${w} physiotherapy` }, { name: "Radiography" }] }), `${w} inside an option name`);
+  }
+  assert.deepEqual(wrong, [], "look-alike steer words must be caught");
+  // the clean draft and an honest capital name still show
+  assert.equal((await exShown(exDraft())).selectedTool, "explore");
+  assert.equal(exploreQuestionReason(`Why ${f(0x41c)}edicine?`), null, "a capital look-alike inside an ordinary word is folded, not rejected");
+});
+
+test("T-070 N3: a trailing newline or tab is trimmed, not rejected; a joiner between Devanagari letters is stripped for matching, not rejected; a hidden character still cannot split a steer word or a Latin word", async () => {
+  const out = await exShown(exDraft({ question: "What draws you to nursing?\n", options: [{ name: "Public health\t" }, { name: " Physiotherapy\n" }, { name: "Medical laboratory science " }] }));
+  assert.equal(out.selectedTool, "explore", "trailing whitespace must not reject the draft: " + (out.response.message ?? "").slice(0, 80));
+  const msg = out.response.message!;
+  assert.ok(msg.includes("- Public health") && msg.includes("- Physiotherapy") && !/[\t]/.test(msg), msg);
+  const zwnj = "‌";
+  const zwj = "‍";
+  const plain = "आपको नर्सिंग क्यों पसंद है?";
+  assert.equal(exploreQuestionReason(plain), null, "the plain Devanagari question is a clean baseline");
+  const wrong: string[] = [];
+  for (const j of [zwnj, zwj]) {
+    const q = plain.replace("पसंद", `पस${j}ंद`);
+    const why = exploreQuestionReason(q);
+    if (why !== null) wrong.push(`joiner inside a Devanagari word ${JSON.stringify(j)} -> ${why}`);
+    const split = exploreQuestionReason(`आप क्यों चु${j}निए?`);
+    if (split !== "steers") wrong.push(`a Devanagari steer word split by ${JSON.stringify(j)} -> ${split}`);
+    for (const bad of [`What draws you to nurs${j}ing?`, `Why do you think nursing is the be${j}st choice?`, `आपको नर्सिंग${j} क्यों पसंद है?`, `आपको नर्सिंग क्यों${j} पसंद है?`]) {
+      const w = exploreQuestionReason(bad);
+      if (w !== "hidden_characters" && w !== "steers") wrong.push(`${JSON.stringify(bad)} -> ${w}`);
+      if (w === null) wrong.push(`${JSON.stringify(bad)} passed`);
+    }
+  }
+  assert.deepEqual(wrong, [], "joiner handling");
+  // a name with a joiner inside a Devanagari word shows; a name with one inside a Latin word still rejects
+  const dev = await exShown(exDraft({ question: "What draws you to nursing?", options: [{ name: "नर्सिंग" }, { name: `फिज़ि${zwnj}योथेरेपी` }, { name: "Radiography" }] }));
+  assert.equal(dev.selectedTool, "explore", "a joiner between Devanagari letters in a name");
+  await exFellBack(exDraft({ options: [{ name: "Public health" }, { name: `Physio${zwj}therapy` }, { name: "Radiography" }] }), "a joiner inside a Latin name");
+});
+
+test("T-070 R8 (second-comma row): a short lead-in followed by a second comma is a premise and rejects; one short lead-in comma still shows", () => {
+  assert.equal(exploreQuestionReason("So, why nursing, or is it the people?"), "premise");
+  assert.equal(exploreQuestionReason("So, why nursing?"), null);
+});
