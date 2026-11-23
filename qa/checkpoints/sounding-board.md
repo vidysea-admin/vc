@@ -23,3 +23,7 @@ Round 1 (re-run the 9 manifest verify commands), Round 2 (hostile probe), Round 
 1. One lock call: bound-tree Pre-check commands (student-graph, student-classify, crisis-defaults, capability-manifest, loader, pathlynks-tools, routing-probe, providers index, api anonymous-zero-persistence); the probe; the mutant rows M1, M1b, M2, M3, M3q, M4, M5, M5g, M6a, M6b, M7a, M7b, M7c, MA2layers (green-before, red-after, each in its own copy).
 2. Judge from the probe: routing table (English, Devanagari, Roman Hindi, just-tell-me variants), crisis byte-identical, anonymous no explore call, clause-4 known-fact gaps for topics outside country/budget/intake/level, plain-words steering ("a great choice") in the question, timing tests.
 Estimate: 20 to 25 min wall once RAM is at least 3 GB free.
+
+## Retry 1 update (2026-11-23 13:01 IST)
+Done: 9 verify commands green; hostile probe 63 of 64 (the one failure is the checker's own anonymous input bug, fixed); 9 of 10 mutants red-after-green on the named test; verdict written (qa/verdicts/sounding-board.md; the first dispatch is qa/verdicts/sounding-board.r0-1.md).
+Remaining (resource floors blocked, last read RAM 0.83 GB, commit-free 1.87 GB, C: 5.29 GB): D:/_chk_sounding_board_a/run-r1b.sh = probe re-run with the fixed anonymous input and the MA2layers both-layers copy (hunk 2 now a single-line match). Evidence: qa/evidence/check-sounding-board-a-20261123/retry1/.

@@ -1,0 +1,7 @@
+round3-read1 ram_gb=2.23 commit_free_gb=4.5 c_free_gb=5.39 2026-11-23T12:53:45+05:30
+round3-read2 ram_gb=0.78 commit_free_gb=4.37 c_free_gb=5.37 2026-11-23T12:54:54+05:30
+round3-read3 ram_gb=0.59 commit_free_gb=5.95 c_free_gb=5.82 2026-11-23T12:56:04+05:30
+round3-read4 ram_gb=0.6 commit_free_gb=2.45 c_free_gb=5.41 2026-11-23T12:57:17+05:30
+round3-read5 ram_gb=0.39 commit_free_gb=1.86 c_free_gb=5.4 2026-11-23T12:58:31+05:30
+round3-read6 ram_gb=0.83 commit_free_gb=1.87 c_free_gb=5.29 2026-11-23T12:59:45+05:30
+BLOCKED-RES

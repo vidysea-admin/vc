@@ -1,0 +1,189 @@
+[
+ {
+  "id": "M1",
+  "clause": "1",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 1 .reply-wide count.",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "return countQuestionMarks(message) === 1 ? message : undefined;",
+    "new": "return message;"
+   }
+  ]
+ },
+ {
+  "id": "M1b",
+  "clause": "1",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 1 .one question.",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "const QUESTION_MARK_RE = /[?？؟﹖⁇⁈⁉‽❓❔⸮¿՞፧]/g;",
+    "new": "const QUESTION_MARK_RE = /[]/g;"
+   }
+  ]
+ },
+ {
+  "id": "M2",
+  "clause": "2",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 2 .ask for the reason.",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "if (!exploreReasonKnown(ctx.text, ctx.memory) && !(draft.move === \"ask_why\" && EXPLORE_ASKS_WHY_RE.test(question))) return { ok: false, why: \"reason_not_asked\" };",
+    "new": ""
+   }
+  ]
+ },
+ {
+  "id": "M3",
+  "clause": "3",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 3 .3 to 5 options",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "if (options.length > 5 || (ctx.namesOption && options.length < 3)) return { ok: false, why: \"option_count\" };",
+    "new": ""
+   }
+  ]
+ },
+ {
+  "id": "M3q",
+  "clause": "3",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 3 .question text.",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "|| EXPLORE_QUESTION_FACT_RE.test(q)) return \"factual_statement\";",
+    "new": ") return \"factual_statement\";"
+   }
+  ]
+ },
+ {
+  "id": "M4",
+  "clause": "4",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 4 .never ask a known fact.",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "if (asksKnownFact({ ...draft, question }, ctx.text, ctx.memory)) return { ok: false, why: \"asks_known_fact\" };",
+    "new": ""
+   }
+  ]
+ },
+ {
+  "id": "M5",
+  "clause": "5",
+  "test": "tests/student-classify.test.ts",
+  "pattern": "T-070 U1: 'just tell me' in English",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/classify.ts",
+    "old": "return JUST_TELL_ME_RULES.some((re) => re.test(t));",
+    "new": "return false;"
+   }
+  ]
+ },
+ {
+  "id": "M5g",
+  "clause": "5",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 5",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/classify.ts",
+    "old": "return JUST_TELL_ME_RULES.some((re) => re.test(t));",
+    "new": "return false;"
+   }
+  ]
+ },
+ {
+  "id": "M6a",
+  "clause": "6",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 6 .fallback.",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "if (!verdict.ok) return fallback();",
+    "new": "if (!verdict.ok) return { response: emptyResponse(input, \"ok\", draft.question), selectedTool: \"explore\", claimSourceKinds: [] };"
+   }
+  ]
+ },
+ {
+  "id": "M6b",
+  "clause": "6",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 6 .fallback.",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "if (!draft) return fallback();",
+    "new": "if (!draft) return { response: emptyResponse(input, \"ok\", \"What draws you to this?\"), selectedTool: \"explore\", claimSourceKinds: [] };"
+   }
+  ]
+ },
+ {
+  "id": "M7a",
+  "clause": "7",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 3: an option name carries no descriptor",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "if (!name || name.length > 60 || name.split(\" \").length > 6 || !EXPLORE_NAME_OK_RE.test(name) || EXPLORE_NAME_BAD_RE.test(name) || EXPLORE_NAME_VERB_RE.test(name) || EXPLORE_STEER_RE.test(name)) return",
+    "new": "if (!name) return"
+   }
+  ]
+ },
+ {
+  "id": "M7b",
+  "clause": "7",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 3 / clause .7.: an option reason with no source",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "if (!fact) return { ok: false, why: \"option_reason_unsourced\" };",
+    "new": ""
+   }
+  ]
+ },
+ {
+  "id": "M7c",
+  "clause": "7",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 check 3 / clause .7.: a reason that cites a real student fact key but also",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "if (reason.length > 200 || hasHiddenChars(rawReason) || countQuestionMarks(text) > 0 || EXPLORE_REASON_BAD_RE.test(text) || EXPLORE_STEER_RE.test(text)) return { ok: false, why: \"option_reason\" };",
+    "new": ""
+   }
+  ]
+ },
+ {
+  "id": "MA2layers",
+  "clause": "anon",
+  "test": "tests/student-graph.test.ts",
+  "pattern": "T-070 U2 anonymous",
+  "edits": [
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "return { ...langState, tool: \"search_kb\" as const };",
+    "new": "return { ...langState, tool: classifyIntent(input.text) };"
+   },
+   {
+    "file": "packages/engine/src/student/graph.ts",
+    "old": "if (input.mode !== \"authenticated\") return fallback();",
+    "new": ""
+   }
+  ]
+ }
+]
