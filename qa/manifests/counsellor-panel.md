@@ -6,7 +6,7 @@
 **Executor:** one Sonnet build agent (parts U1 to U4, two small fixes, then a review repair), dispatched by the main session (maker). The maker wrote the plan and this manifest's frame; the build agent wrote the code, the evidence files and the persona lines from its own browser run.
 **Executor rationale:** one owner for the web files of one app (`CardsPanel.tsx`, `labels.ts`, `contracts.ts`, `cards-service.ts` share the view schema and the labels). Worktree `D:\vc\.worktrees\counsellor-panel`, branch `wave/counsellor-panel`, base 9256b85a.
 **Fix cycle:** 0
-**Status:** ready-for-check
+**Status:** checked-PASS (verdict qa/verdicts/counsellor-panel.md, cycle 0, e3a4f36f)
 
 Policy-Version: proportional-verification/2026-11-22.19
 
