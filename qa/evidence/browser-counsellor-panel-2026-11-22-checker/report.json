@@ -1,0 +1,25 @@
+{
+  "checker": "claude-sonnet-5-5 (Mode D, own browser: Playwright MCP, Chromium, desktop 1312x800 plus one 390x800 pass)",
+  "date": "2026-11-22",
+  "head_checked": "e6adea72 (product code identical to 60bc3423: git diff 60bc3423..HEAD over apps packages mcp skills config scripts is empty)",
+  "app": "next dev --webpack on 127.0.0.1:3193 (checker's own port), demo mode (VC_WEB_MODE unset), no .env read, started and stopped by the checker (PID 10572 plus its two children, taskkill /T of that PID only)",
+  "network": {"origins_seen": ["http://127.0.0.1:3193"], "other_hosts": 0},
+  "console": {"page_errors": 0, "page_warnings": 0, "note": "every console error recorded came from the checker's own deliberate hostile POSTs (400) and mocked 403/503/500 answers: 'Failed to load resource' lines only"},
+  "walks": {
+    "hi_home_to_live": {"result": "ok", "detail": "/ opened in Hindi (cookie), link 'लाइव कार्ड पैनल खोलें' (data-testid live-cards-link) clicked, /sessions/live shows chips 'संदर्भ स्क्रीन' and 'काल्पनिक डेमो डेटा'; 3 cards (हालचाल 100%, विस्तार 80%, स्पष्टीकरण 70%), each Sources group open, transcript quote visible; counts रोके गए 2, शांत मोड में छिपे 0, असत्यापित होने से हटाए 3; card text stays English under Hindi labels"},
+    "en_live": {"result": "ok", "detail": "chips 'Reference screen' 'Synthetic demo data'; 3 details elements all open; 3 .conf meters; 1 button 1 input in main; quiet box opens unticked; cards container aria-live=polite"},
+    "quiet_on": {"result": "ok", "detail": "1 check-in card only, Hidden by quiet mode 4, Held back 0, Dropped as unverified 3, no hidden-card text"},
+    "P1_latest_request_wins": {"result": "ok", "detail": "first answer delayed 4 s, quiet ticked then unticked 300 ms later: request bodies quiet [true,false]; after the slow answer arrived last the box was unticked and the screen held 3 cards, hidden 0 (older answer did not overwrite)"},
+    "P2_refresh_keeps_focus": {"result": "ok", "detail": "Enter, Enter, Space with a 2.5 s answer: document.activeElement stayed on the Refresh button while busy and after, 'disabled' attribute absent, aria-disabled=true while busy, exactly 1 request sent"},
+    "state_blocks_en_hi": {"result": "ok", "detail": "mocked fulfil of the four refused/failed answers and an escalated and an empty view, in en and hi: labels 'Safety flag | Crisis | t3', 'Consent required', 'Access refused', 'Cards unavailable right now', 'No cards yet'; no card (0 details), no pre-brief list in any of them; Hindi: सुरक्षा चेतावनी, सहमति आवश्यक, पहुँच अस्वीकृत, अभी कार्ड उपलब्ध नहीं, अभी कोई कार्ड नहीं"},
+    "mobile_390_hi": {"result": "ok", "detail": "scrollWidth 375 <= 390, no horizontal page scroll with real demo data"}
+  },
+  "hostile": {
+    "api_bodies": "{} / turns [] / extra key / string / null / malformed JSON / duplicate turnId / 201 turns: all 400 invalid with cache-control no-store; valid body for an id not in the demo and for a student id of markup: 403 consent_required no-store; crisis turn: 200 {state:escalated, level:crisis, turnId:t1} only, no message or matched; a 200,000-character single turn: 200 cards (no per-turn text limit, low finding)",
+    "xss_render": "view served by a mocked route with '\"><img src=x onerror=alert(1)>' in a quote and in two source ids: shown as literal text, 0 img elements, 0 alert calls",
+    "script_like_prompt": "a prompt containing <script> and a 10,000-character prompt not ending in a question mark: the view is refused (B1 refine) and the panel shows 'Cards unavailable right now'",
+    "four_cards_and_500": "a 4-card view: unavailable state, not cut to 3; a 500 'secret-stack-trace' text body: unavailable state, the text is not on screen",
+    "layout_finding": "a 10,000-character quote with no space makes the page 81,687 px wide on a 1,312 px viewport (the .quote rule has no overflow-wrap); escaped and no throw, so B25.2 hostile text is met, the layout is a low finding"
+  },
+  "screenshots": ["01-live-en.png", "02-after-500.png", "03-hostile-render.png", "04-hi-escalated.png", "05-hi-mobile.png"]
+}
