@@ -7,7 +7,7 @@
 **Review:** a fresh read-only `senior-software-engineer` agent reviewed 90930699..a7f0e3de and returned Warning (no block). The review is evidence: `qa/evidence/engine-stale-tests/senior-review.md`. Its finding 1 (E1) and the claim half of finding 2 (E2) were repaired in bfde391c; findings 3, 4, 5 and the binding-check half of finding 2 are recorded under Not done.
 **Executor rationale:** the two files share one guard (`packages/engine/src/scribe/graph.ts` session authority) and one set of fixtures, so one owner. Worktree `D:/vc/.worktrees/engine-stale-tests`, branch `wave/engine-stale-tests`, cut from integrate/vc-22nov 90930699.
 **Fix cycle:** 0
-**Status:** ready-for-check
+**Status:** checked-PASS (verdict qa/verdicts/engine-stale-tests.md, cycle 0, 371567bf)
 
 Policy-Version: proportional-verification/2026-11-22.19
 
