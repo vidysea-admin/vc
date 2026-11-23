@@ -236,6 +236,10 @@ const JUST_TELL_ME_RULES: RegExp[] = [
   /\bjust\s+(?:tell|give|answer|say)\s+(?:me|us)\b|\bjust\s+pick\b|(?:^|[.,;!?]\s*|\b(?:ok|okay|so|then|please)\s+)you\s+(?:just\s+)?decide(?:\s+(?:for\s+(?:me|us)|please|it))?[\s.!?]*$|\bjust\s+(?:the\s+)?answer\b|\b(?:tell|answer)\s+me\s+(?:directly|straight|plainly)\b|\b(?:straight|direct)\s+answer\b|\bdirectly\s+(?:tell|answer)\b|\bstop\s+asking\b|\bno\s+more\s+questions\b|\bskip\s+the\s+questions\b|\bdon'?t\s+ask\s+(?:me\s+)?(?:any\s+)?questions\b/i,
   /\b(?:bas|bus)\s+(?:bata|batao|bataiye|bol|bolo)\b|\b(?:seedha|seedhe|sidha|sidhe|direct)\s+(?:bata|batao|bataiye|bol|bolo)\b|\b(?:sawal|sawaal|question)\s+(?:mat|na)\s+(?:pucho|puchho|poocho)\b|\b(?:aap|tum|tu)\s+hi\s+(?:bata|batao|bataiye|bol|bolo|decide|chun|chuno|chuniye)\b/i,
   /(?<![ऀ-ॿ])(?:बस|सीधे|सीधा)\s+(?:बता|बताओ|बताइए|बताइये|बताईए|बताईये|बोल|बोलो)(?![ऀ-ॿ])|सवाल\s+मत\s+पूछो|(?<![ऀ-ॿ])(?:आप|तुम|तू)\s+ही\s+(?:बता|बताओ|बताइए|बताइये|बोल|बोलो)(?![ऀ-ॿ])|(?<![ऀ-ॿ])(?:बताइये|बताइए|बोलो)[\s?.!।]*$/,
+  // T-070 N4: plain phrasings the lists above missed. Each is anchored to the START of a clause (or a lead word such as please, aap, tum) and to the END of the turn, so "fees bata do" and "please do not choose for me" are not "just tell me".
+  /\bjust\s+(?:decide|choose)(?:\s+(?:one|something|for\s+(?:me|us)|it|please))*[\s.!?]*$|(?:^|[.,;!?]\s*|\b(?:ok|okay|so|then|please|just)\s+)(?:choose|decide|pick)\s+(?:one\s+)?for\s+(?:me|us)(?:\s+please)?[\s.!?]*$/i,
+  /(?:^|[.,;!?]\s*|\b(?:ok|okay|so|then|please|plz|aap|tum|tu|toh|to)\s+)(?:bata\s+do|bata\s+dijiye|bata\s+dijiyega|bata\s+de|batao|bataiye|bol\s+do|bolo)[\s.!?]*$/i,
+  /(?:^|[.,;!?।]\s*|(?<![ऀ-ॿ])(?:आप|तुम|तू|प्लीज\u093c?|कृपया|तो)\s+)(?:बता|बोल)\s+(?:दो|दीजिए|दीजिये|दीजिएगा|दें|दे)(?![ऀ-ॣ])[\s.!?।]*$/,
 ];
 
 /**

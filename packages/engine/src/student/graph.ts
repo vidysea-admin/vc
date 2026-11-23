@@ -774,18 +774,21 @@ const CONFUSABLES: Readonly<Record<string, string>> = {
   "ᴊ": "j", "ᴋ": "k", "ʟ": "l", "ᴍ": "m", "ɴ": "n", "ᴏ": "o", "ᴘ": "p", "ʀ": "r", "ꜱ": "s",
   "ᴛ": "t", "ᴜ": "u", "ᴠ": "v", "ᴡ": "w", "ʏ": "y", "ᴢ": "z",
   "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ѕ": "s",
+  // T-070 N2: Greek look-alikes (small and capital) and the capital Cyrillic letters whose small form is not a look-alike (В К М Н Т). Capital forms of the keys above are folded by case.
+  "α": "a", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "ο": "o", "ρ": "p", "τ": "t", "υ": "u", "χ": "x", "η": "h", "ζ": "z", "β": "b", "μ": "m",
+  "В": "B", "К": "K", "М": "M", "Н": "H", "Т": "T",
 };
-const CONFUSABLE_RE = /[ɢᴀʙᴄᴅᴇꜰʜɪᴊᴋʟᴍɴᴏᴘʀꜱᴛᴜᴠᴡʏᴢаеорсухіѕ]/g;
+/** A confusable letter or its capital form (T-070 N2): the capital of a lower-case key folds to the capital ASCII letter, so the case can be kept. */
+const CONFUSABLE_RE = new RegExp(`[${Object.keys(CONFUSABLES).join("")}${Object.keys(CONFUSABLES).map((c) => c.toUpperCase()).join("")}]`, "g");
+const foldConfusable = (c: string): string => CONFUSABLES[c] ?? (CONFUSABLES[c.toLowerCase()] ?? c).toUpperCase();
 /** A run of at least three single letters/digits separated by space . - _ * (a word spelled out: "g u a r a n t e e d", "g-u-a-r-a-n-t-e-e-d"). Each run starts at a token boundary, so the scan is linear. */
 const SPELLED_OUT_RUN = /(?<![\p{L}\p{N}])[\p{L}\p{N}](?:[ .\-_*]{1,3}[\p{L}\p{N}]){2,}(?![\p{L}\p{N}])/gu;
 
 /** NFKC, lower case (unless `keepCase`: the T-070 explore checks keep the case, since the student is shown the checked text), invisible characters removed, confusable letters folded, whitespace collapsed, bounded at 20,000 characters. */
 function deobfuscate(text: string, keepCase = false): string {
-  const folded = text.slice(0, 20_000).normalize("NFKC");
-  return (keepCase ? folded : folded.toLowerCase())
-    .replace(INVISIBLE_CHARS, "")
-    .replace(CONFUSABLE_RE, (c) => CONFUSABLES[c] ?? c)
-    .replace(/\s+/g, " ");
+  // T-070 N2: the look-alikes are folded BEFORE the case is dropped, so a capital Cyrillic or Greek letter is folded too (it used to be lower-cased into a letter the map did not hold).
+  const folded = text.slice(0, 20_000).normalize("NFKC").replace(INVISIBLE_CHARS, "").replace(CONFUSABLE_RE, foldConfusable);
+  return (keepCase ? folded : folded.toLowerCase()).replace(/\s+/g, " ");
 }
 
 /**
@@ -1076,9 +1079,19 @@ type ExploreMemory = { messages: { role: "user" | "assistant"; text: string }[];
 
 /** A question mark in any Unicode form (T-070 R2): the ASCII, full-width, Arabic and small forms, the double and exclamation forms, the interrobang, the inverted, Armenian, Ethiopic and reversed marks and the emoji. NFKC already folds ? ？ ﹖ ⁇ ⁈ ⁉ to "?". */
 const QUESTION_MARK_RE = /[?？؟﹖⁇⁈⁉‽❓❔⸮¿՞፧]/g;
+/**
+ * T-070 N1: a link in a question: a scheme, "www.", an "@", or a bare domain, that is a label of two or more characters followed by a real top-level domain
+ * (a closed list, whole word). A label of ONE letter never makes a domain, so "B.Tech", "M.Sc", "B.Com", "B.Ed", "Ph.D", "LL.B" and "B.A." are degree names, not links;
+ * "Dr.Sharma" is no domain because "sharma" is no listed top-level domain. The limit: a country or generic domain that is not on the list is not caught.
+ */
+const LINK_RE = /https?:|www\.|@|(?<![\p{L}\p{N}-])[\p{L}\p{N}][\p{L}\p{N}-]+\.(?:com|org|net|edu|gov|mil|int|info|biz|io|co|in|ac|uk|us|ca|au|de|fr|nz|sg|ae|ie|eu|ai|app|dev|me|tv|xyz|online|site|tech|store|blog|news|link|page|live|cloud)(?![\p{L}\p{N}])/iu;
+/** T-070 N1: the period of a one-letter abbreviation ("B.A.", "M.A. over", "Ph.D.") is not the end of a sentence. */
+const ABBREVIATION_PERIOD_RE = /(?<![\p{L}\p{N}])\p{L}\./gu;
 /** Control and format characters (zero-width, joiners, soft hyphen, bidi marks, bell, NUL, escape): never part of a question or a name (T-070 R2). */
 const HIDDEN_CHARS_RE = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const countQuestionMarks = (s: string): number => (s.match(QUESTION_MARK_RE) ?? []).length;
+/** T-070 N3: does the string carry a hidden character? The test runs on the TRIMMED text (a trailing newline or tab is not hidden text), and a ZWNJ or ZWJ between two Devanagari letters is ordinary Hindi, not a hidden character. Anywhere else a joiner still rejects, so it cannot split a steer word. */
+const hasHiddenChars = (s: string): boolean => HIDDEN_CHARS_RE.test(s.trim().replace(/(?<=[ऀ-ॿ])[\u200c\u200d](?=[ऀ-ॿ])/g, ""));
 
 /** Wording that steers the student to a pick or advises them, in English, Hinglish and Hindi. Fixed alternations only (no nested quantifier). */
 const EXPLORE_STEER_RE =
@@ -1114,18 +1127,18 @@ const EXPLORE_ASKS_WHY_RE =
  */
 export function exploreQuestionReason(raw: string, own = ""): string | null {
   const head = raw.slice(0, 1000);
-  if (HIDDEN_CHARS_RE.test(head)) return "hidden_characters"; // T-070 R2: a control, format or line-break character is never part of a question
+  if (hasHiddenChars(head)) return "hidden_characters"; // T-070 R2: a control, format or line-break character is never part of a question
   const q = deobfuscate(head, true).trim(); // T-070 R2: the text the student receives. NFKC, invisible characters and look-alike letters folded, the case kept
   if (q.length < 8 || q.length > 220) return "length";
   if (!q.endsWith("?")) return "not_a_question";
   const body = q.slice(0, -1);
   if (countQuestionMarks(body) > 0) return "second_question"; // a mark in any Unicode form (T-070 R2)
-  if (/[.!।](?:\s|$)/.test(body)) return "more_than_one_sentence";
+  if (/[.!।](?:\s|$)/.test(body.replace(ABBREVIATION_PERIOD_RE, ""))) return "more_than_one_sentence";
   if (EXPLORE_STEER_RE.test(q)) return "steers";
   // B24.10 clause (3): a factual statement in the question text (a figure the student did not type, a currency, a percent, a duration, a rank or a comparison) rejects the draft.
   const typed = new Set(deobfuscate(own, true).match(/\p{N}+/gu) ?? []);
   if ((q.match(/\p{N}+/gu) ?? []).some((n) => !typed.has(n)) || EXPLORE_QUESTION_FACT_RE.test(q)) return "factual_statement";
-  if (/https?:|www\.|@|[\p{L}\p{N}-]\.\p{L}{2,}/iu.test(q)) return "link"; // a link, an address or a bare domain
+  if (LINK_RE.test(q)) return "link"; // a link, an address or a bare domain
   // T-070 R8: a premise clause inside the question states something about an option. The limit stays: a premise in plain words with none of these marks or openers can still pass.
   if (EXPLORE_PREMISE_RE.test(q) || EXPLORE_PREMISE_MARK_RE.test(q) || hasPremiseComma(q)) return "premise";
   if (!/[^\x00-\x7F]/.test(q) && !HINGLISH_MARKER_RE.test(q)) {
@@ -1200,7 +1213,7 @@ const EXPLORE_FACT_VALUE_BAD_RE = /[()[\]{}<>"“”;:|\/@#*=_]|https?|www\.|[\p
 /** T-070 R3: the reason line for an option is built by code from the student's own fact: a fixed template per reply language plus the fact value. Undefined (no reason shown) when the value is not safe to show. */
 function factReasonLine(fact: { key: string; value: string }, replyLang: string): string | undefined {
   const raw = fact.value.slice(0, 200);
-  if (HIDDEN_CHARS_RE.test(raw)) return undefined;
+  if (hasHiddenChars(raw)) return undefined;
   const value = deobfuscate(raw, true).trim();
   if (!value || value.length > 60 || countQuestionMarks(value) > 0 || EXPLORE_FACT_VALUE_BAD_RE.test(value) || EXPLORE_STEER_RE.test(value)) return undefined;
   const form = factKeyForm(fact.key);
@@ -1227,7 +1240,7 @@ export function vetExploreDraft(draft: ExploreDraft, ctx: { text: string; memory
   const options: { name: string; reason?: string }[] = [];
   for (const o of draft.options) {
     const rawName = o.name.slice(0, 200);
-    if (HIDDEN_CHARS_RE.test(rawName)) return { ok: false, why: "option_name" };
+    if (hasHiddenChars(rawName)) return { ok: false, why: "option_name" };
     const name = deobfuscate(rawName, true).trim();
     if (!name || name.length > 60 || name.split(" ").length > 6 || !EXPLORE_NAME_OK_RE.test(name) || EXPLORE_NAME_BAD_RE.test(name) || EXPLORE_NAME_VERB_RE.test(name) || EXPLORE_STEER_RE.test(name)) return { ok: false, why: "option_name" };
     const words = exploreWords(name);
@@ -1242,7 +1255,7 @@ export function vetExploreDraft(draft: ExploreDraft, ctx: { text: string; memory
       if (!fact) return { ok: false, why: "option_reason_unsourced" }; // B24.10 (7): an option with an unsourced statement rejects the draft
       const rawReason = reason.slice(0, 400);
       const text = deobfuscate(rawReason, true);
-      if (reason.length > 200 || HIDDEN_CHARS_RE.test(rawReason) || countQuestionMarks(text) > 0 || EXPLORE_REASON_BAD_RE.test(text) || EXPLORE_STEER_RE.test(text)) return { ok: false, why: "option_reason" };
+      if (reason.length > 200 || hasHiddenChars(rawReason) || countQuestionMarks(text) > 0 || EXPLORE_REASON_BAD_RE.test(text) || EXPLORE_STEER_RE.test(text)) return { ok: false, why: "option_reason" };
     }
     const line = fact ? factReasonLine(fact, ctx.replyLang ?? "en") : undefined;
     options.push(line ? { name, reason: line } : { name });
