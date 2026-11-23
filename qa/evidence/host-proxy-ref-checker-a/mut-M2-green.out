@@ -1,0 +1,47 @@
+
+<--- Last few GCs --->
+
+[54696:00000195F00EC000]      448 ms: Scavenge 9.2 (12.5) -> 8.2 (17.0) MB, pooled: 0 MB, 1.40 / 0.01 ms  (average mu = 1.000, current mu = 1.000) allocation failure; 
+[54696:00000195F00EC000]      463 ms: Scavenge 11.8 (17.5) -> 10.3 (17.5) MB, pooled: 0 MB, 3.19 / 0.00 ms  (average mu = 1.000, current mu = 1.000) allocation failure; 
+[54696:00000195F00EC000]      592 ms: Scavenge 14.2 (19.1) -> 13.0 (21.4) MB, pooled: 7 MB, 15.13 / 0.01 ms  (average mu = 1.000, current mu = 1.000) allocation failure; 
+
+FATAL ERROR: Zone Allocation failed - process out of memory
+----- Native stack trace -----
+
+ 1: 00007FF6F215B6AF node::OnFatalError+1343
+ 2: 00007FF6F2DA3257 v8::Function::NewInstance+423
+ 3: 00007FF6F271E096 v8::SnapshotCreator::GetIsolate+56566
+ 4: 00007FF6F2547F98 SSL_CTX_get_client_CA_list+11096
+ 5: 00007FF6F2542474 v8::internal::OptimizingCompileInputQueue::OptimizingCompileInputQueue+196644
+ 6: 00007FF6F254A52E SSL_CTX_get_client_CA_list+20718
+ 7: 00007FF6F254A180 SSL_CTX_get_client_CA_list+19776
+ 8: 00007FF6F25AE695 SSL_CTX_get_client_CA_list+430677
+ 9: 00007FF6F25AC421 SSL_CTX_get_client_CA_list+421857
+10: 00007FF6F25AA433 SSL_CTX_get_client_CA_list+413683
+11: 00007FF6F257F20B SSL_CTX_get_client_CA_list+237003
+12: 00007FF6F25F7376 SSL_CTX_get_client_CA_list+728886
+13: 00007FF6F25F6090 SSL_CTX_get_client_CA_list+724048
+14: 00007FF6F25F3E8A SSL_CTX_get_client_CA_list+715338
+15: 00007FF6F2D16E8F X509_STORE_set_get_issuer+200559
+16: 00007FF6F25F596B SSL_CTX_get_client_CA_list+722219
+17: 00007FF6F357C7DF v8::platform::DefaultJobHandle::UpdatePriority+591
+18: 00007FF6F20AC76E node::GetNodeReport+90334
+19: 00007FF6F2DF85C6 uv_thread_detach+150
+20: 00007FF6F4050373 v8::base::UnsignedDivisionByConstant<unsigned __int64>+2903987
+21: 00007FFBEE50DDA7 BaseThreadInitThunk+23
+22: 00007FFBEE719C5C RtlUserThreadStart+44
+✖ tests\host-proxy-contract.test.ts (979.4092ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 996.9341
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:1:1
+✖ tests\host-proxy-contract.test.ts (979.4092ms)
+  'test failed'

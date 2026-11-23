@@ -1,0 +1,116 @@
+{
+ "total": 22,
+ "failed": 1,
+ "results": [
+  {
+   "name": "P1 express GET /api/vc/threads -> 200 forwarded",
+   "ok": true,
+   "detail": "{\"status\":200,\"url\":\"https://vc.example/v1/students/stu-A/chat/threads\"}"
+  },
+  {
+   "name": "P1 express POST turns -> 200, body allow-listed",
+   "ok": true,
+   "detail": "{\"status\":200,\"body\":\"{\\\"text\\\":\\\"hi\\\"}\"}"
+  },
+  {
+   "name": "P1 express hostile paths never reach upstream",
+   "ok": true,
+   "detail": "[[\"/api/vc//threads\",404],[\"/api/vc/%2e%2e/threads\",404],[\"/api/vc/threads/%2e%2e\",404],[\"/api/vc/threads/\",404],[\"/api/vc/Threads\",404],[\"/api/vc/threads;x\",404],[\"/api/vc/./threads\",404],[\"/api/vc/threads/a/../b\",404],[\"//api/vc/threads\",418],[\"/api/vcx/threads\",418],[\"/other/api/vc/threads\",418]]"
+  },
+  {
+   "name": "P1 express with body parser first: not a hang",
+   "ok": true,
+   "detail": "{\"status\":400,\"body\":\"{\\\"error\\\":\\\"invalid_request\\\"}\"}"
+  },
+  {
+   "name": "P2 statuses",
+   "ok": true,
+   "detail": "[[\"GET /threads?\",400],[\"GET /threads\",200],[\"POST /threads\",200],[\"GET /threads/t1\",200],[\"POST /threads/t1/turns\",200],[\"GET /profile?cursor=abc_-\",200],[\"POST /profile/facts/f1/decision\",200],[\"POST /voice/session\",200]]"
+  },
+  {
+   "name": "P2 upstream: 8 calls, only allow-listed headers, session identity, no browser value",
+   "ok": false,
+   "detail": "{\"n\":7,\"bad\":[]}"
+  },
+  {
+   "name": "P2 logs fixed shape",
+   "ok": true,
+   "detail": "[{\"event\":\"refused\",\"status\":400,\"route\":\"R1\"},{\"event\":\"forwarded\",\"status\":200,\"route\":\"R1\",\"upstreamStatus\":200}]"
+  },
+  {
+   "name": "P3 chunked 300 KiB -> 413, no upstream, next request ok",
+   "ok": true,
+   "detail": "{\"s\":413,\"b\":\"{\\\"error\\\":\\\"body_too_large\\\"}\",\"calls\":1,\"next\":200}"
+  },
+  {
+   "name": "P3 normal-size turn ok",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "P4 key only in upstream header is not copied or flagged",
+   "ok": true,
+   "detail": "{\"cache-control\":\"no-store\",\"content-type\":\"application/json; charset=utf-8\",\"x-content-type-options\":\"nosniff\"}"
+  },
+  {
+   "name": "P4 stall after headers -> byte-identical 502 within ~timeout",
+   "ok": true,
+   "detail": "{\"status\":502,\"headers\":{\"cache-control\":\"no-store\",\"content-type\":\"application/json; charset=utf-8\",\"x-content-type-options\":\"nosniff\"},\"body\":\"{\\\"error\\\":\\\"upstream_unavailable\\\"}\"} 459ms"
+  },
+  {
+   "name": "P4 endless body -> 502 quickly (cap 2 MiB)",
+   "ok": true,
+   "detail": "19ms"
+  },
+  {
+   "name": "P4 key in a 500 body -> 502 not passed",
+   "ok": true,
+   "detail": "{\"status\":502,\"headers\":{\"cache-control\":\"no-store\",\"content-type\":\"application/json; charset=utf-8\",\"x-content-type-options\":\"nosniff\"},\"body\":\"{\\\"error\\\":\\\"up"
+  },
+  {
+   "name": "P4 key hidden as \\u escapes -> 502",
+   "ok": true,
+   "detail": "{\"status\":502,\"headers\":{\"cache-control\":\"no-store\",\"content-type\":\"application/json; charset=utf-8\",\"x-content-type-options\":\"nosniff\"},\"body\":\"{\\\"error\\\":\\\"up"
+  },
+  {
+   "name": "P4 voice mint overwrites threadId, no pollution",
+   "ok": true,
+   "detail": "{\"token\":\"t\",\"wsUrl\":\"wss://x\",\"expiresAt\":\"z\",\"threadId\":\"t9\"}"
+  },
+  {
+   "name": "P4 hung getSession -> 401 unauthorized fast, no upstream",
+   "ok": true,
+   "detail": "401 221"
+  },
+  {
+   "name": "P4 hung key fn -> 502 fast, no upstream",
+   "ok": true,
+   "detail": "{\"status\":502,\"headers\":{\"cache-control\":\"no-store\",\"content-type\":\"application/json; charset=utf-8\",\"x-content-type-options\":\"nosniff\"},\"body\":\"{\\\"error\\\":\\\"upstream_unavailable\\\"}\"} 212"
+  },
+  {
+   "name": "P4 rotation: key function value is the one sent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "P5 all hostile constructions throw VcHostProxyConfigError, no key in message",
+   "ok": true,
+   "detail": "{\"pagekey\":\"VcHostProxyConfigError\",\"shortsecret\":\"VcHostProxyConfigError\",\"baseUserinfo\":\"VcHostProxyConfigError\",\"basePath\":\"VcHostProxyConfigError\",\"baseQuery\":\"VcHostProxyConfigError\",\"baseHttp\":\"VcHostProxyConfigError\",\"baseLocalLook\":\"VcHostProxyConfigError\",\"originStar\":\"VcHostProxyConfigError\",\"originNull\":\"VcHostProxyConfigError\",\"originEmpty\":\"VcHostProxyConfigError\",\"originSlash\":\"VcHostProxyConfigError\",\"originHttp\":\"VcHostProxyConfigError\",\"originCase\":\"VcHostProxyConfigError\",\"bpDots\":\"VcHostProxyConfigError\",\"bpEnc\":\"VcHostProxyConfigError\",\"bpRoot\":\"VcHostProxyConfigError\",\"bpRel\":\"VcHostProxyConfigError\",\"bpDbl\":\"VcHostProxyConfigError\"}"
+  },
+  {
+   "name": "P5 loopback http and https:port accepted",
+   "ok": true,
+   "detail": "true"
+  },
+  {
+   "name": "P5 key not in inspect/JSON of returned objects",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "P6 stalled client body (info): handler has no own request-body timer",
+   "ok": true,
+   "detail": "{\"stalled\":true,\"ms\":4038} calls=0"
+  }
+ ]
+}

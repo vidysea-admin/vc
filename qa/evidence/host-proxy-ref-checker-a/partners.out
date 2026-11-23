@@ -1,0 +1,96 @@
+✔ K1: ops adds Pathlynks: two keys come back once (vck_pub_ and vck_srv_ form), and only their HMACs and short prefixes are stored (41.4627ms)
+✔ K1: two partners get different keys, and a key is never accepted for a different partner id even with a copied secret (8.4946ms)
+✔ K1: partner ids follow ^[a-z0-9-]{2,32}$ so a key splits on its first three underscores (clarified default 2) (8.0053ms)
+✔ K1: a name with no usable letters, a duplicate id and an unsafe origin are all refused before anything is written (7.8273ms)
+✔ K1: rotating the page key leaves the server key working (and the other way round); the old key stops working within the 60 s cache bound (18.2933ms)
+✔ K1: a revoked partner's keys (both) are refused within 60 s on a running server, rotating does not bring them back, and re-adding the id is refused (6.5709ms)
+✔ K1: list shows ids, names, status and the key prefixes but never a hash or a key (4.8314ms)
+✔ K1: the CLI prints both raw keys on add and one on rotate --scope; list and revoke print none (14.4244ms)
+✔ K1: the pepper and the required flag are read strictly: a short pepper is a config error, a mistyped flag is never silently on or off (5.0183ms)
+✔ scope: a page key copied from the Vidysea website cannot read a Pathlynks student (pub key on the student routes is the uniform 401, nothing read or written) (93.4685ms)
+✔ scope: a server key pasted into a web page is refused on the public route, with the same 401 as any bad key, and gets no CORS (708.2943ms)
+✔ scope: a page key sent with an Origin the partner did not list is refused, one sent with no Origin (a script) or the listed Origin is answered (319.2818ms)
+✔ scope: the two keys of one partner are independent: revoking the partner ends both, and neither key opens the other's routes before or after (1.9235ms)
+✔ K2: the Vidysea website widget sends its active key and is answered; the partner id reaches the usage count and the log, and no turn text is stored (113.5966ms)
+✔ K2: a malformed, unknown, revoked or repeated key all get the same 401, and the route is not reached (67.4102ms)
+✔ K2: a refused key still carries the static helpline in the 401 body, like every other refusal on this route (46.9559ms)
+✔ K2: a visitor whose site sends no key is unchanged unless VC_PARTNER_KEY_REQUIRED is on, and then gets 401 (269.512ms)
+✔ K2: a key sent to a server that has no partner registry configured is refused (fail closed), not silently ignored (52.4498ms)
+✔ K2: the limit is per partner and client: one partner exhausting its 10 a minute from one address does not limit another partner or another address (932.7318ms)
+✔ K2: a crisis message from a keyed visitor is answered with the fixed message and is never rate limited (745.6552ms)
+✔ K2: a partner revoked while a widget page is open is refused within 60 s of the revoke (77.8298ms)
+✔ K2: when the partner store is down, a keyed turn fails closed with a 503 that carries the helpline and no cause, never an answer (37.4084ms)
+✔ K2: the registry looks a key up through one cached list (at most one store read per 60 s), however many keys are presented (4.6874ms)
+✔ K3: Pathlynks' backend starts a thread and asks a question for its adult student with its key and the student headers; the tenant is the partner id (463.4429ms)
+✔ K3: Pathlynks' backend sends a key for another partner's student: the thread, the history and the profile answer 404, and nothing of the other partner is written or read (247.5745ms)
+✔ K3: a backend that forgets the student headers, or sends an unsafe student id, is told 400 and nothing is read or written (44.384ms)
+✔ K3: a missing, blank, non-numeric or out-of-range age is a minor with no model call; an adult age is answered; consent counts only when exactly true (244.0894ms)
+✔ K3: a keyed minor's crisis message still gets the fixed crisis message and helpline (118.16ms)
+✔ K3: a revoked, unknown or malformed vck_ bearer gets the same 401 as a bad JWT, and never reaches the JWT verifier (44.2087ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-22T17:49:16.526Z"}
+✔ K3: without a partner registry a vck_ bearer is a 401, and a real student JWT keeps working unchanged next to the partner path (558.182ms)
+✔ K3: a key whose partner id is not a valid tenant cannot be minted, so no key can address a tenant that the JWT path could not (0.8765ms)
+✔ K4: a browser preflight from a partner's own site is answered 204 with exactly that origin, never *, on the public chat and openapi routes (5.2847ms)
+✔ K4: a preflight from any other origin gets a 204 with no CORS headers (a look-alike host, another scheme or port, a revoked partner, the null origin) (6.2804ms)
+✔ K4: a preflight for any student route (chat, voice session or stream) or a counsellor route is never granted CORS, because only a server key opens them and a server key never gets CORS (2.7894ms)
+✔ K4: the actual request gets Allow-Origin only when its key is active and the Origin is in THAT key's list; every other combination gets no CORS header (9.0514ms)
+✔ K4: the inner route's own 401 or 429 reaches the browser only for an allowed origin so the widget can read Retry-After; a failure never widens CORS (4.2283ms)
+✔ K4: when the partner store is down the wrapper adds no CORS header and still lets the inner handler answer (2.3654ms)
+✔ K5: a partner developer fetches /v1/partner/openapi.json and gets PARTNER_OPENAPI, the partner OpenAPI 3.1 document (not the student draft) (22.5915ms)
+✔ K5: nginx proxies the public chat route, the student chat routes, the partner openapi route and the voice stream; everything else under /v1/ is still 404 (13.5205ms)
+✔ K2 (pc-hardening-3): both voice stream locations are rate limited like the other public locations, and their access log never records the Sec-WebSocket-Protocol header or a query string (2.926ms)
+✔ H3 (pc-hardening-6, ISS-pc-hardening-3-6): both voice stream locations log a limit_req rejection below the default error_log level (error), so nginx's error log does not print the request line; no other location changes (1.5456ms)
+✔ K5 (clarified default 5): nginx serves the widget statically with a one-year immutable cache for the versioned file and 300 s for the alias (2.834ms)
+{"level":"info","event":"anonymous_partner_turn","partnerId":"vidysea-website","state":"no_sourced_answer","ts":"2026-11-22T17:49:17.061Z"}
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-22T17:49:17.165Z"}
+✔ wiring: over real HTTP through launch(), a keyed browser is answered with CORS for its own site only, a revoked key is refused within 60 s, and VC_PARTNER_KEY_REQUIRED refuses a keyless call (834.9418ms)
+✔ wiring: VC_PARTNER_KEY_REQUIRED=true with no pepper, or a short pepper, refuses to start naming the variable and never echoing a value (31.3923ms)
+✔ K1 (c1): two operators rotate the page key and the server key of one partner at the same moment: both new keys work and both old keys are dead (7.8737ms)
+✔ K1 (c1, J4): two overlapping rotates of the SAME scope leave exactly one printed key working (the first to commit; the other fails visibly and prints none), and never the old key (7.9257ms)
+✔ K1 (c1): rotate sends the store only the one scope's dotted path, never the whole keys object (4.8078ms)
+✔ registry (c1): a store.list() that throws synchronously once does not poison the registry: the next call reads again and authenticates (4.2434ms)
+✔ K1 (c1): a partner id equal to the sandbox tenant id (or another reserved or configured tenant id) is refused, naming only the id, and nothing is written (4.8086ms)
+✔ K4 (c1): a look-alike Origin on the actual request path (vidysea.com.evil.io, evil-vidysea.com) gets no Allow-Origin and the real anonymous route answers 401 (135.2387ms)
+✔ R1: add refuses sandbox-1, SANDBOX, Sandbox-x, admin_2, root.x and every other built-in reserved name or name+separator+suffix, case-insensitively, and writes nothing (11.8545ms)
+✔ R1: add refuses an id equal to any configured tenant id (case-insensitive) and to the repo's own known tenants, but only the exact id (4.3424ms)
+✔ R1: isReservedPartnerId normalises case and width, and ids are ASCII-validated so a unicode look-alike cannot reach the check or a key (9.3449ms)
+✔ R1: the CLI takes the configured tenant ids from the environment by itself (VC_RESERVED_TENANT_IDS), and a malformed list fails closed naming the variable (11.2438ms)
+✔ R2: a partner record made before the fix (sandbox-1, or an id later configured as a tenant) is refused at request time on the real student chat route: uniform 401, nothing read or written (63.4798ms)
+✔ R2: the same refusal on the public chat route (vck_pub_), and no CORS is granted to the blocked partner's origin (110.3707ms)
+{"event":"kb_breaker_open","endpoint":"/search","failures":2}
+{"level":"info","event":"anonymous_partner_turn","partnerId":"fine-site","state":"no_sourced_answer","ts":"2026-11-22T17:49:18.030Z"}
+✔ R2 wiring: through launch(), VC_RESERVED_TENANT_IDS and chat.sandboxTenantId both reach the running registry; a bad list refuses to start before connecting (388.6534ms)
+✔ S1: partner add and partner list warn on stderr when VC_RESERVED_TENANT_IDS is empty or unset, and say nothing when it is set (15.3851ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-22T17:49:18.545Z"}
+✔ S1: startApi logs one warning naming VC_RESERVED_TENANT_IDS when partners are on and the list is empty or unset; none when set or when partners are off; the server still starts (377.6525ms)
+✔ S2: an operator can list a tenant equal to an existing partner's own id and bind it, and only that exact partner stays usable; any other partner on that tenant is refused at add and per request (10.6736ms)
+✔ S2: built-in names, the repo tenants and the sandbox tenant can never be exempted, in the env parser, in addPartner, in the registry and at startApi (46.316ms)
+{"level":"info","event":"anonymous_partner_turn","partnerId":"pathlynks","state":"no_sourced_answer","ts":"2026-11-22T17:49:18.738Z"}
+✔ S2 wiring: through launch(), VC_PARTNER_OWN_TENANTS lets the bound partner (id = listed JWT tenant) in on the running server, and keeps every other listed tenant out (207.4526ms)
+✔ S3: a malformed VC_RESERVED_TENANT_IDS is fatal only when partners are enabled; with the pepper unset startup ignores it and logs a note, no throw (94.7343ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-22T17:49:19.128Z"}
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-22T17:49:19.136Z"}
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-22T17:49:19.147Z"}
+✔ P2 (pc-hardening-4, ISS-pc-hardening-3-4): with VC_PARTNER_KEY_PEPPER unset startApi logs exactly one partner_tenant_guard_off line (no ids, no secrets) through the partners.log sink or, by default, stderr; with the pepper set there is none; startup is not blocked and opens no extra Mongo connection (227.9634ms)
+✔ S4: programmatic reservedIds entries are trimmed and case-folded like the env parser, in isReservedPartnerId, addPartner and createPartnerRegistry (6.8076ms)
+✔ S5: partner rotate on a partner whose id is reserved refuses with a clear message and mints no key; revoke still works (8.6236ms)
+✔ H4: the sandbox-tenant exemption guard folds case and width like isReservedPartnerId: a mixed-case sandbox id with a lowercase (or full-width) binding is refused at startup, before anything connects (118.9418ms)
+✔ H5: partner list marks every partner whose id is currently reserved (built-in family, repo tenant, listed tenant) with RESERVED and the reason, and spares a bound or clean partner; list --check exits non-zero (PartnerError reserved_ids) when any is flagged; no key material in the flags (23.5251ms)
+✔ H6: listing pathlynks in VC_RESERVED_TENANT_IDS does not refuse partner pathlynks-2 (a configured tenant matches by exact id, folded; only built-in names have suffix families), at add and per request, and the integration doc says so (13.9251ms)
+✔ J4: two overlapping rotates of the same key scope cannot both report success: the loser's update is refused (compare-and-set on the hash it read), it says to run again and prints no key, and the winner's printed key is the one that authenticates (10.7556ms)
+✔ J4: a rotate of an unknown or vanished partner is still partner_not_found, and overlapping rotates of DIFFERENT scopes both succeed (the K1 guarantee is kept) (8.0405ms)
+✔ J5: the partner CLI's catch-all prints a fixed message plus the error class and code only, never a raw driver message: a mongodb:// URI with a password in the message appears nowhere on stdout or stderr (9393.443ms)
+✔ R4: a revoke that lands between rotate's read and rotate's write makes rotate fail with partner_revoked and print no key; the stored key stays the old one and the partner stays revoked (3.0888ms)
+✔ K1 (pc-hardening-3): a student JWT whose tenant equals (or case-folds to) an existing partner id is refused with AuthError, unless that tenant is the partner's own bound tenant; an unrelated tenant is allowed (240.3979ms)
+✔ Q13 memory policy: create persists enabled caps and update preserves keys/origins with independent zero flags (5.5917ms)
+✔ Q13 memory policy: parser rejects coercion, partials, unknown fields and invalid bounds; retains zero (1.3853ms)
+✔ Q13 memory policy: a stalled store read is bounded and fails off (1509.1979ms)
+✔ Q13 memory policy: fresh exact-partner resolution fails off for legacy, malformed, revoked, unknown and read error (6.0511ms)
+ℹ tests 78
+ℹ suites 0
+ℹ pass 78
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 43981.9915

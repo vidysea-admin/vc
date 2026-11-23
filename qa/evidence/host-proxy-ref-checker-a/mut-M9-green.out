@@ -1,0 +1,9 @@
+✔ HP-11: the upstream mint call has an empty body and no content type, and the answer gains the requested threadId over any other (61.9263ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14127.5593

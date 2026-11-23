@@ -1,0 +1,377 @@
+[
+ {
+  "id": "M11",
+  "crit": "D3.1",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-1: hostile paths and methods are 404 not_found",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-1: hostile paths and methods are 404 not_found with no upstream call and no session lookup",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: DELETE /threads/t1  status {\"ok\":true}",
+   "actual: 200,",
+   "expected: 404,"
+  ],
+  "secs": 18,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M1",
+  "crit": "D3.2",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-2: the upstream student id and path id are the session",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-2: the upstream student id and path id are the session's, whatever the browser sends",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: https://vc.example/v1/students/victim/chat/threads",
+   "actual: false,",
+   "expected: true,"
+  ],
+  "secs": 12,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M2",
+  "crit": "D3.3",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-3: the upstream request carries only the allow-listed headers",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-3: the upstream request carries only the allow-listed headers",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:",
+   "+ actual - expected",
+   "actual: 'Bearer vck_srv_other_j_Fe6mMSKLsYda-RPVVUtEODCidevZMWR0hmFfok03A',"
+  ],
+  "secs": 11,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M3",
+  "crit": "D3.4",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-4: the server key is in no response body",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-4: the server key is in no response body, response header or log line, and no property of what the builders return",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:",
+   "actual: false,",
+   "expected: true,"
+  ],
+  "secs": 12,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M4",
+  "crit": "D3.5",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-5: age and consent headers follow the session exactly",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-5: age and consent headers follow the session exactly",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: age -1 is left out",
+   "actual: false,",
+   "expected: true,"
+  ],
+  "secs": 7,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M6",
+  "crit": "D3.6",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-6: an upstream 401 is a plain 502",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-6: an upstream 401 is a plain 502 with the fixed vc_key_rejected log event, so the widget never says sign in again",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]:  status {\"error\":\"unauthorized\"}",
+   "actual: 401,",
+   "expected: 502,"
+  ],
+  "secs": 8,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M5",
+  "crit": "D3.7",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-7: a foreign Origin is refused before any session lookup",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-7: a foreign Origin is refused before any session lookup or upstream call, on all seven routes",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: R1 \"null\" status {\"ok\":true}",
+   "actual: 200,",
+   "expected: 403,"
+  ],
+  "secs": 8,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M7",
+  "crit": "D3.8",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-8: network error, timeout, redirect",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-8: network error, timeout, redirect, non-JSON, over-size, non-object, 401, a throwing key function and an echoed key each give the same 502",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: network",
+   "+ actual - expected",
+   "actual: '{\"error\":\"upstream_unavailable: connect ECONNREFUSED upstream-secret-host.example:443\"}',"
+  ],
+  "secs": 7,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M8",
+  "crit": "D3.9",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-10: the upstream body holds only the allow-listed fields",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-10: the upstream body holds only the allow-listed fields, and __proto__ and constructor pollute nothing",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:",
+   "+ actual - expected",
+   "actual: { text: 'hello', clientTurnId: 'c1', quest: { role: 'coach', island: 'hub' }, memoryConfirmation: { factId: 'f', promptId: 'p' }, studentId: 'victim', t"
+  ],
+  "secs": 6,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M9",
+  "crit": "D3.10",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-11: the upstream mint call has an empty body",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-11: the upstream mint call has an empty body and no content type, and the answer gains the requested threadId over any other",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:",
+   "+ actual - expected",
+   "actual: { token: 'tok', wsUrl: 'wss://v.example/s', expiresAt: '2099-01-01T00:00:00.000Z', sessionMaxMinutes: 5, threadId: 'someone-elses-thread' },"
+  ],
+  "secs": 6,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M10",
+  "crit": "D3.11",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-13: no response carries an access-control header",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-13: no response carries an access-control header, and OPTIONS is 404",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: R1",
+   "actual: false,",
+   "expected: true,"
+  ],
+  "secs": 7,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M12",
+  "crit": "D3.12",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-16: log lines hold only the fixed fields",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-16: log lines hold only the fixed fields, and none of the student, thread, text, cookie or key",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: {\"event\":\"forwarded\",\"status\":200,\"route\":\"R1\",\"path\":\"/threads\",\"upstreamStatus\":200}",
+   "actual: false,",
+   "expected: true,"
+  ],
+  "secs": 10,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M13",
+  "crit": "D3.13",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-14: a signed-in student's whole widget journey",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-14: a signed-in student's whole widget journey works through the proxy against the real chat API",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: {\"error\":\"internal\"}",
+   "actual: 500,",
+   "expected: 200,"
+  ],
+  "secs": 7,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M14",
+  "crit": "D3.14",
+  "file": "docs/partner-integration.md",
+  "test": "HP-15: partner-integration says voice sessions exist",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "HP-15: partner-integration says voice sessions exist, lists the seven routes and the age rule",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: never from a field the student can edit",
+   "actual: '# Partner integration guide\\r\\n\\r\\nPut the Virtual Counsellor on your site with one script tag, or call the same API from your own backend. The machine",
+   "expected: /never[^.\\n]*(field|value)[^.\\n]*(student|browser)[^.\\n]*(edit|set|change)/i,"
+  ],
+  "secs": 8,
+  "verdict": "FALSIFIED (red after, named test)"
+ },
+ {
+  "id": "M15",
+  "crit": "D3.15",
+  "file": "apps/widget/src/vc-widget.js",
+  "test": "D3.15: nothing but this test imports the handler",
+  "hashEqual": true,
+  "occurrences": 1,
+  "restored": true,
+  "exit": 1,
+  "tests": 1,
+  "pass": 0,
+  "fail": 1,
+  "oom": false,
+  "failing": [
+   "D3.15: nothing but this test imports the handler, no package entry lists it, nginx does not serve it, and there is exactly one copy",
+   "failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: C:\\Users\\Lenovo\\AppData\\Local\\Temp\\claude\\d07d3b0535c71b0b\\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\\scratchpad\\checker-a\\copy-M15\\ap",
+   "actual: false,",
+   "expected: true,"
+  ],
+  "secs": 7,
+  "verdict": "FALSIFIED (red after, named test)"
+ }
+]

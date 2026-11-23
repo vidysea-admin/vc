@@ -1,0 +1,36 @@
+✖ HP-11: the upstream mint call has an empty body and no content type, and the answer gains the requested threadId over any other (14.627ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4186.4833
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:887:1
+✖ HP-11: the upstream mint call has an empty body and no content type, and the answer gains the requested threadId over any other (14.627ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      sessionMaxMinutes: 5,
+  +   threadId: 'someone-elses-thread',
+  -   threadId: 't_1-X',
+      token: 'tok',
+      wsUrl: 'wss://v.example/s'
+    }
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M9\apps\api\tests\host-proxy-contract.test.ts:896:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { token: 'tok', wsUrl: 'wss://v.example/s', expiresAt: '2099-01-01T00:00:00.000Z', sessionMaxMinutes: 5, threadId: 'someone-elses-thread' },
+    expected: { token: 'tok', wsUrl: 'wss://v.example/s', expiresAt: '2099-01-01T00:00:00.000Z', sessionMaxMinutes: 5, threadId: 't_1-X' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

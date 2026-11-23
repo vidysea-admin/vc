@@ -1,0 +1,39 @@
+
+<--- Last few GCs --->
+
+[14208:000001A431D7A000]     2209 ms: Scavenge (interleaved) 33.1 (51.2) -> 28.2 (58.7) MB, pooled: 1 MB, 84.70 / 0.00 ms  (average mu = 0.991, current mu = 0.991) allocation failure; 
+
+FATAL ERROR: Committing semi space failed. Allocation failed - JavaScript heap out of memory
+----- Native stack trace -----
+
+ 1: 00007FF6F215B6AF 
+ 2: 00007FF6F2DA3257 
+ 3: 00007FF6F2BA3937 
+ 4: 00007FF6F2B3C35B 
+ 5: 00007FF6F2B646CA 
+ 6: 00007FF6F2BA5D16 
+ 7: 00007FF6F2BA5366 
+ 8: 00007FF6F2BB62F2 
+ 9: 00007FF6F2BB5E1B 
+10: 00007FF6F4034BAD 
+11: 00007FF6F2BA1400 
+12: 00007FF6F2BA9320 
+13: 00007FF6F2A1FF54 
+14: 00007FF6F2DCACBE 
+15: 00007FF6F219BFD5 
+16: 000001A46A34F64D 
+✖ tests\host-proxy-contract.test.ts (6501.0696ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6528.6405
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:1:1
+✖ tests\host-proxy-contract.test.ts (6501.0696ms)
+  'test failed'

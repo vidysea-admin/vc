@@ -1,0 +1,37 @@
+node:fs:439
+    return binding.readFileUtf8(path, stringToFlags(options.flag));
+                   ^
+
+Error: UNKNOWN: unknown error, open 'D:\vc\.worktrees\host-proxy-ref\node_modules\.pnpm\@opentelemetry+otlp-transfo_ccc1acd205b9d91bacc050d0daa569fc\node_modules\@opentelemetry\otlp-transformer\build\src\trace\internal.js'
+    at Object.readFileSync (node:fs:439:20)
+    at Object.transformer (D:\vc\.worktrees\host-proxy-ref\node_modules\.pnpm\tsx@4.23.15\node_modules\tsx\dist\register-B1c7OH6V.cjs:22:1740)
+    at Module.load (node:internal/modules/cjs/loader:1525:32)
+    at Module._load (node:internal/modules/cjs/loader:1327:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:328:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)
+    at Module.require (node:internal/modules/cjs/loader:1548:12)
+    at require (node:internal/modules/helpers:152:16)
+    at Object.<anonymous> (D:\vc\.worktrees\host-proxy-ref\node_modules\.pnpm\@opentelemetry+otlp-transfo_ccc1acd205b9d91bacc050d0daa569fc\node_modules\@opentelemetry\otlp-transformer\src\trace\json\trace.ts:8:1)
+    at Module._compile (node:internal/modules/cjs/loader:1804:14) {
+  errno: -4094,
+  code: 'UNKNOWN',
+  syscall: 'open',
+  path: 'D:\\vc\\.worktrees\\host-proxy-ref\\node_modules\\.pnpm\\@opentelemetry+otlp-transfo_ccc1acd205b9d91bacc050d0daa569fc\\node_modules\\@opentelemetry\\otlp-transformer\\build\\src\\trace\\internal.js'
+}
+
+Node.js v24.13.1
+✖ tests\host-proxy-contract.test.ts (15852.4986ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15873.1644
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:1:1
+✖ tests\host-proxy-contract.test.ts (15852.4986ms)
+  'test failed'

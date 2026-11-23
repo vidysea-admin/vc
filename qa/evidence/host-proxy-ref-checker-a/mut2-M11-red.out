@@ -1,0 +1,29 @@
+✖ HP-1: hostile paths and methods are 404 not_found with no upstream call and no session lookup (40.3802ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15574.3085
+
+✖ failing tests:
+
+test at tests\host-proxy-contract.test.ts:193:1
+✖ HP-1: hostile paths and methods are 404 not_found with no upstream call and no session lookup (40.3802ms)
+  AssertionError [ERR_ASSERTION]: DELETE /threads/t1  status {"ok":true}
+  
+  200 !== 404
+  
+      at assertRefusal (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M11\apps\api\tests\host-proxy-contract.test.ts:116:10)
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\bc92182c-0fa9-4f91-ab58-ed580a3c8ff8\scratchpad\checker-a\copy-M11\apps\api\tests\host-proxy-contract.test.ts:197:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 404,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

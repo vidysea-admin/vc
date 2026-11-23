@@ -1,0 +1,350 @@
+[
+ {
+  "id": "M11",
+  "crit": "D3.1",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-1: hostile paths and methods are 404 not_found",
+  "green": {
+   "exit": 0,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [],
+   "secs": 95
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M16",
+  "crit": "D3.1",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-17: mounted on a path \\(the framework strips it",
+  "green": {
+   "exit": 0,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [],
+   "secs": 80
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M1",
+  "crit": "D3.2",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-2: the upstream student id and path id are the session",
+  "green": {
+   "exit": 1,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [
+    "tests\\host-proxy-contract.test.ts",
+    "failing tests:"
+   ],
+   "secs": 6
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M2",
+  "crit": "D3.3",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-3: the upstream request carries only the allow-listed headers",
+  "green": {
+   "exit": 1,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [
+    "tests\\host-proxy-contract.test.ts",
+    "failing tests:"
+   ],
+   "secs": 2
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M3",
+  "crit": "D3.4",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-4: the server key is in no response body",
+  "green": {
+   "exit": 1,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [
+    "tests\\host-proxy-contract.test.ts",
+    "failing tests:"
+   ],
+   "secs": 8
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M4",
+  "crit": "D3.5",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-5: age and consent headers follow the session exactly",
+  "green": {
+   "exit": 0,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [],
+   "secs": 21
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M6",
+  "crit": "D3.6",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-6: an upstream 401 is a plain 502",
+  "green": {
+   "exit": 1,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [
+    "tests\\host-proxy-contract.test.ts",
+    "failing tests:"
+   ],
+   "secs": 32
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M5",
+  "crit": "D3.7",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-7: a foreign Origin is refused before any session lookup",
+  "green": {
+   "exit": 1,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [
+    "tests\\host-proxy-contract.test.ts",
+    "failing tests:"
+   ],
+   "secs": 4
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M7",
+  "crit": "D3.8",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-8: network error, timeout, redirect",
+  "green": {
+   "exit": 0,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [],
+   "secs": 15
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M17",
+  "crit": "D3.8",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-8: a key function that never settles",
+  "green": {
+   "exit": 1,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [
+    "tests\\host-proxy-contract.test.ts",
+    "failing tests:"
+   ],
+   "secs": 18
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M8",
+  "crit": "D3.9",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-10: the upstream body holds only the allow-listed fields",
+  "green": {
+   "exit": 0,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [],
+   "secs": 16
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M9",
+  "crit": "D3.10",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-11: the upstream mint call has an empty body",
+  "green": {
+   "exit": 0,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [],
+   "secs": 16
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M10",
+  "crit": "D3.11",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-13: no response carries an access-control header",
+  "green": {
+   "exit": 0,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [],
+   "secs": 17
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M12",
+  "crit": "D3.12",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-16: log lines hold only the fixed fields",
+  "green": {
+   "exit": 0,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [],
+   "secs": 30
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M18",
+  "crit": "D3.12",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-16: a log function that throws, or rejects",
+  "green": {
+   "exit": 0,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [],
+   "secs": 49
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M13",
+  "crit": "D3.13",
+  "file": "apps/widget/host-proxy/vc-host-proxy.js",
+  "test": "HP-14: a signed-in student's whole widget journey",
+  "green": {
+   "exit": 1,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [
+    "HP-14: a signed-in student's whole widget journey works through the proxy against the real chat API",
+    "failing tests:"
+   ],
+   "secs": 15
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M14",
+  "crit": "D3.14",
+  "file": "docs/partner-integration.md",
+  "test": "HP-15: partner-integration says voice sessions exist",
+  "green": {
+   "exit": 0,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [],
+   "secs": 18
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ },
+ {
+  "id": "M15",
+  "crit": "D3.15",
+  "file": "apps/widget/src/vc-widget.js",
+  "test": "D3.15: nothing but this test imports the handler",
+  "green": {
+   "exit": 1,
+   "signal": null,
+   "tests": null,
+   "pass": null,
+   "fail": null,
+   "skipped": null,
+   "failing": [
+    "tests\\host-proxy-contract.test.ts",
+    "failing tests:"
+   ],
+   "secs": 18
+  },
+  "greenOk": false,
+  "verdict": "UNVERIFIED-by-checker (copy not green before edit)"
+ }
+]

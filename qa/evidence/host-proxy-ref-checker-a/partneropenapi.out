@@ -1,0 +1,23 @@
+✔ D1: PARTNER_OPENAPI is its own OpenAPI 3.1 document, not the student draft and not the JWT document (12.4309ms)
+✔ D1: valid 3.1 shape: unique operationIds, every operation has a 2xx, path templates are declared, no 3.0-only keywords, plain JSON (20.0876ms)
+✔ D1: every $ref resolves, and every document component is used (3.8646ms)
+✔ D1: every partner route in the partner, anonymous and chat code is documented, and nothing else is (no voice, no JWT routes) (1.6312ms)
+✔ D1: the served route returns this document (GET), and refuses other methods (10.6393ms)
+✔ D1: two security schemes, one per key kind; the page key is the X-VC-Key header, the server key is a bearer (1.1567ms)
+✔ D1: scope rule: the page key opens only the public turn; the server key opens only the five student routes; the openapi route needs no key (1.5326ms)
+✔ D1: every student route documents the three student headers exactly as the code reads them (age and consent optional, id required) (2.6308ms)
+✔ D1: the public turn and every student route document 400, 401, 429 (with a required Retry-After) and 5xx; student routes also 404 (2.2111ms)
+✔ D1: error bodies: the public route's errors carry the static Tele-MANAS line (AnonymousError); student errors are {error} (2.77ms)
+✔ D1: published limits are the D-088 defaults in the code (anonymous 10/min per partner+client, student 30/min), 60 s windows (1.7535ms)
+✔ D1: component schemas match the Zod shapes (names, required, strictness) and are the very objects of the student draft (18.6948ms)
+✔ D1: enums and bounds are the exact Zod values (0.7465ms)
+✔ D1: the request/response schemas wired to each operation are the right ones (1.0623ms)
+✔ D1: no request body carries a tenant, student, partner or role (identity is the key and the headers) (0.6402ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4978.0906

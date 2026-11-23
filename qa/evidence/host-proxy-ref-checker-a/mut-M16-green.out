@@ -1,0 +1,9 @@
+✔ HP-17: mounted on a path (the framework strips it from req.url and keeps originalUrl), nodeHandler serves the full path (680.3789ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 74527.323
