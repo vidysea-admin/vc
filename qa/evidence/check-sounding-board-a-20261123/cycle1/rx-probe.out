@@ -1,0 +1,40 @@
+DEVANAGARI_CHAR_CLASS = [\u0900-\u097F]
+EXPLORE_STEER_RE flags old/new: i i same-after-class-substitution: false
+EXPLORE_NAME_VERB_RE flags old/new: iu iu same-after-class-substitution: false
+old literal range code points: 900 97f
+old src (hasHiddenChars): const hasHiddenChars = (s: string): boolean => HIDDEN_CHARS_RE.test(s.trim().replace(/(?<=[ऀ-ॿ])[\u200c\u200d](?=[ऀ-ॿ])/g, ""));
+new src (hasHiddenChars): const hasHiddenChars = (s: string): boolean => HIDDEN_CHARS_RE.test(s.trim().replace(DEVANAGARI_JOINER_RE, ""));
+hasHiddenChars: strings 41371 differences 0
+ hidden "" old false new false
+ hidden "क‍ष" old false new false
+ hidden "क‌ष" old false new false
+ hidden "a‍b" old true new true
+ hidden "ऀ‍ऀ" old false new false
+ hidden "ॿ‍ॿ" old false new false
+ hidden "ঀ‍ঀ" old true new true
+ hidden "क‍ঀ" old true new true
+ hidden "ঀ‍क" old true new true
+ hidden "a‍क" old true new true
+ hidden "क‍" old true new true
+ hidden "‍क" old true new true
+ hidden "क‍‍ष" old true new true
+ hidden "क‍‌ष" old true new true
+ hidden "abc" old false new false
+ hidden "क्ष\n" old false new false
+ hidden "x­" old true new true
+EXPLORE_STEER_RE inputs 225293 matching 72306 differences 0
+EXPLORE_NAME_VERB_RE inputs 225293 matching 67792 differences 0
+{"EXPLORE_STEER_RE":{"U+0900":{"before":[false,false]},"U+097F":{"before":[false,false]},"U+0980":{"before":[true,true]},"ZWJ":{"before":[true,true]},"ZWNJ":{"before":[true,true]},"latin":{"before":[true,true]},"none":{"before":[true,true]},"devanagari letter":{"before":[false,false]}},"EXPLORE_NAME_VERB_RE":{"U+0900":{"before":[false,false],"after":[false,false]},"U+097F":{"before":[false,false],"after":[false,false]},"U+0980":{"before":[true,true],"after":[true,true]},"ZWJ":{"before":[true,true],"after":[true,true]},"ZWNJ":{"before":[true,true],"after":[true,true]},"latin":{"before":[true,true],"after":[true,true]},"none":{"before":[true,true],"after":[true,true]},"devanagari letter":{"before":[false,false],"after":[false,false]}}}
+mixed: [
+  [
+    [ 'Nursing hai', true, true ],
+    [ 'x ही चाहिए y', true, true ],
+    [ 'Nursing है', true, true ],
+    [ 'Nursing हैक', true, true ],
+    [ 'कहै', true, true ],
+    [ 'abc है abc', true, true ],
+    [ 'mix: you should लेना चाहिए', true, true ]
+  ]
+]
+empty: verb false false steer false false
+SUMMARY {"regexes":{"EXPLORE_STEER_RE":{"inputs":225293,"matches":72306,"differences":0},"EXPLORE_NAME_VERB_RE":{"inputs":225293,"matches":67792,"differences":0}},"hidden":{"strings":41371,"differences":0}}

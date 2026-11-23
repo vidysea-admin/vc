@@ -1,0 +1,10 @@
+const fs=require('fs');const s=JSON.parse(fs.readFileSync('../spec.json','utf8'));
+const BS=String.fromCharCode(92);
+const keep=['M1','M2','M3','M4','M5','M6a','M6b','M7a','M7b','MA2layers'];
+const out=s.filter(x=>keep.includes(x.id));
+const tail='[' + BS+'u200c'+BS+'u200d]';
+out.push({id:'c7mut',clause:'C7',test:'tests/lang.test.ts',pattern:'C7 no inline Devanagari',edits:[{file:'packages/engine/src/student/graph.ts',old:'(?<=${DEVANAGARI_CHAR_CLASS})'+tail,new:'(?<=['+BS+'u0900-'+BS+'u097F])'+tail}]});
+fs.writeFileSync('spec-c1.json',JSON.stringify(out,null,1));
+const e=out.find(x=>x.id==='c7mut').edits[0];
+const src=fs.readFileSync('D:/_chk_sounding_board_a/new/'+e.file,'utf8');
+console.log('c7mut occurrences',src.split(e.old).length-1, JSON.stringify(e));

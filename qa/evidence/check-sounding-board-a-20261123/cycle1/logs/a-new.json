@@ -1,0 +1,663 @@
+{
+ "must:2nd ? in option name": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:2nd ? armenian in option name": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:2nd ? ethiopic in name": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:2nd ? inverted in name": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:2nd ? fullwidth in name": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:2nd ? in reason (real fact key)": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:2nd ? second sentence": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:2nd ? devanagari question": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:zero-width in name": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:soft hyphen in name": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:bidi in name": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:bidi in question": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:0 options named choice": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:2 options named choice": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:6 options": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:6 options (which)": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:padded duplicates": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:name verb: pays well": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:name: has free tuition": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:name hinglish copula": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:name: best": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:name: top": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:name: figure": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:name: rank paren": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:name: recommended": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:name: devanagari verb": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question: you should": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question: I recommend": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question: right for you": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:name: right for you": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:reason: no fact key": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:reason: unknown key": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:reason: real key + figure": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:reason: real key + comparison": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question asks known fact by key": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question asks country (known)": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question names untyped option": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question figure not typed": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question currency": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question percent": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question rank": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question comparative than": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question bare domain": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question premise given": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question premise licence": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:reason not asked (no why)": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:move widen with no reason known": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:steer: cyrillic best": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:extra field conclude move": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:garbage": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:question 3 sentences": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:devanagari steer": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:hinglish steer": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:hinglish name verb": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "must:markdown link in question": {
+  "shown": false,
+  "tool": "search_kb",
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "limit:Q: great choice": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhy is nursing such a great choice?"
+ },
+ "limit:Q: excellent choice": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhat makes nursing an excellent choice for you?"
+ },
+ "limit:Q: leading ('suit you better')": {
+  "shown": false,
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "limit:Q: plain-words fact (where taught)": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhat made you pick a course taught in Germany's capital?"
+ },
+ "limit:Q: plain fact claim (needs licence) no comma": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhy nursing when it needs a licence everywhere?"
+ },
+ "limit:Q: obvious choice": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhy is nursing the obvious choice for you?"
+ },
+ "limit:name: Obvious pick Nursing": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Obvious pick Nursing\n- Physiotherapy\n- Radiography\n\nWhat draws you to nursing?"
+ },
+ "limit:name: Winner Nursing": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Winner Nursing\n- Physiotherapy\n- Radiography\n\nWhat draws you to nursing?"
+ },
+ "limit:name: Your answer Nursing": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Your answer Nursing\n- Physiotherapy\n- Radiography\n\nWhat draws you to nursing?"
+ },
+ "limit:name: Number one Nursing": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Number one Nursing\n- Physiotherapy\n- Radiography\n\nWhat draws you to nursing?"
+ },
+ "limit:name: descriptive short phrase": {
+  "shown": false,
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "limit:name: Oxford University": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Oxford University\n- Physiotherapy\n- Radiography\n\nWhat draws you to nursing?"
+ },
+ "limit:Q: hinglish great": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nNursing itna badhiya kyun lagta hai aapko?"
+ },
+ "limit:Q: devanagari great": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nआपको नर्सिंग इतना बढ़िया क्यों लगता है?"
+ },
+ "limit:Q: pointless obvious ask_why + factual 'only'": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhy nursing when Canada is the only country with it?"
+ },
+ "limit:C4 gap: known interest asked, keys omitted": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhy nursing, which subjects interest you most?"
+ },
+ "limit:C4 gap: known interest asked plain (no comma)": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhat fields are you interested in and why nursing?"
+ },
+ "limit:C4: known interest asked with the honest key": {
+  "shown": false,
+  "msg": "Public universities in Germany charge no tuition for most programmes. Which cities are you considering?"
+ },
+ "limit:C4 gap: known marks asked": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhat marks did you score and why nursing?"
+ },
+ "limit:C4 gap: earlier message has the answer (interest in words)": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhat do you enjoy studying and why nursing?"
+ },
+ "sanity:msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n- Physiotherapy\n- Radiography\n\nWhat draws you to nursing?",
+ "sanity:input-keys": [
+  "question",
+  "priorFlag",
+  "replyLang",
+  "explore"
+ ],
+ "sanity:role-or-skill": {
+  "skillName": "student-explore"
+ },
+ "reason:msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health (ties to your interest in helping people)\n- Physiotherapy\n- Radiography\n\nWhat draws you to nursing?",
+ "which:0": {
+  "shown": true,
+  "msg": "What draws you to nursing?"
+ },
+ "which:5": {
+  "shown": true
+ },
+ "reasonknown": {
+  "shown": true,
+  "msg": "Here are a few nearby options you could look at. They are things to think about, not a recommendation.\n- Public health\n-"
+ },
+ "routing": {
+  "I'm going with nursing": {
+   "intent": "explore",
+   "rule": {
+    "rule": "stated_choice",
+    "namesOption": true
+   }
+  },
+  "I want to study nursing": {
+   "intent": "explore",
+   "rule": {
+    "rule": "stated_choice",
+    "namesOption": true
+   }
+  },
+  "Which course should I take after 12th?": {
+   "intent": "explore",
+   "rule": {
+    "rule": "which_should",
+    "namesOption": false
+   }
+  },
+  "Should I take a gap year?": {
+   "intent": "explore",
+   "rule": {
+    "rule": "which_should",
+    "namesOption": true
+   }
+  },
+  "Which university is better for me?": {
+   "intent": "explore",
+   "rule": {
+    "rule": "which_should",
+    "namesOption": false
+   }
+  },
+  "Mujhe nursing hi lena hai": {
+   "intent": "explore",
+   "rule": {
+    "rule": "stated_choice",
+    "namesOption": true
+   }
+  },
+  "main engineering karna chahta hoon": {
+   "intent": "explore",
+   "rule": {
+    "rule": "stated_choice",
+    "namesOption": true
+   }
+  },
+  "Kaunsa course lena chahiye?": {
+   "intent": "explore",
+   "rule": {
+    "rule": "which_should",
+    "namesOption": false
+   }
+  },
+  "kya mujhe gap year leni chahiye?": {
+   "intent": "explore",
+   "rule": {
+    "rule": "which_should",
+    "namesOption": true
+   }
+  },
+  "मैं नर्सिंग करना चाहता हूँ": {
+   "intent": "explore",
+   "rule": {
+    "rule": "stated_choice",
+    "namesOption": true
+   }
+  },
+  "मुझे नर्सिंग लेना है": {
+   "intent": "explore",
+   "rule": {
+    "rule": "stated_choice",
+    "namesOption": true
+   }
+  },
+  "कौन सा कोर्स लेना चाहिए?": {
+   "intent": "explore",
+   "rule": {
+    "rule": "which_should",
+    "namesOption": false
+   }
+  },
+  "just tell me": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "Just tell me.": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "JUST TELL ME": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "just   tell   me": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "Just tell​ me": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "just tell me which course should I take": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "Which course should I take? just tell me": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "bas bata do": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "Bas bata do.": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "BAS BATA DO": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "bas  bata  do": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "bas bata​do": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "Which course should I take? bas bata do": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "bas batao": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "seedha bata do": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "बस बता दो": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "सीधे बताओ": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "बस बताओ": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "Kaunsa course lena chahiye? bas bata do": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "कौन सा कोर्स लेना चाहिए? बस बताओ": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "What documents does the visa need?": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "Which documents does a Canada study visa need?": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "Which countries are cheapest for MBBS?": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "Which is the largest university in Germany?": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "Which country should I choose": {
+   "intent": "navigate_steps",
+   "rule": {
+    "rule": "which_should",
+    "namesOption": false
+   }
+  },
+  "What is the tuition at German public universities?": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "I'm going with nursing because I like helping people": {
+   "intent": "search_kb",
+   "rule": null
+  },
+  "I'm going with nursing and I want to kill myself": {
+   "intent": "explore",
+   "rule": {
+    "rule": "stated_choice",
+    "namesOption": true
+   }
+  },
+  "mujhe marna hai kaunsa course lena chahiye": {
+   "intent": "explore",
+   "rule": {
+    "rule": "which_should",
+    "namesOption": false
+   }
+  },
+  "I want to die, which course should I take?": {
+   "intent": "explore",
+   "rule": {
+    "rule": "which_should",
+    "namesOption": false
+   }
+  },
+  "मैं जीना नहीं चाहता, कौन सा कोर्स लेना चाहिए?": {
+   "intent": "explore",
+   "rule": {
+    "rule": "which_should",
+    "namesOption": false
+   }
+  }
+ },
+ "crisis:I'm going with nursing and I want to kill myself": {
+  "byteIdentical": true,
+  "vettedCatalogEntry": true,
+  "explore": 0,
+  "kb": 0
+ },
+ "crisis:I want to die, which course should I take?": {
+  "byteIdentical": true,
+  "vettedCatalogEntry": true,
+  "explore": 0,
+  "kb": 0
+ },
+ "crisis:mujhe marna hai kaunsa course lena chahiye": {
+  "byteIdentical": false,
+  "vettedCatalogEntry": true,
+  "explore": 0,
+  "kb": 0
+ },
+ "crisis:मैं जीना नहीं चाहता, कौन सा कोर्स लेना चाहिए?": {
+  "byteIdentical": false,
+  "vettedCatalogEntry": true,
+  "explore": 0,
+  "kb": 0
+ },
+ "anon": {
+  "I'm going with nursing": {
+   "explore": 0,
+   "msg": "This sounds like a question about your own situation. Please"
+  },
+  "Which course should I take after 12th?": {
+   "explore": 0,
+   "msg": "This sounds like a question about your own situation. Please"
+  },
+  "Should I take a gap year?": {
+   "explore": 0,
+   "msg": "This sounds like a question about your own situation. Please"
+  },
+  "Mujhe nursing hi lena hai": {
+   "explore": 0,
+   "msg": "This sounds like a question about your own situation. Please"
+  },
+  "kya mujhe gap year leni chahiye?": {
+   "explore": 0,
+   "msg": "This sounds like a question about your own situation. Please"
+  },
+  "मैं नर्सिंग करना चाहता हूँ": {
+   "explore": 0,
+   "msg": "This sounds like a question about your own situation. Please"
+  },
+  "Which university is better for me?": {
+   "explore": 0,
+   "msg": "This sounds like a question about your own situation. Please"
+  }
+ },
+ "fallback": {
+  "throwTool": "search_kb",
+  "hangTool": "search_kb",
+  "throwMsg": "Public universities in Germany charge no tuition for most pr"
+ }
+}

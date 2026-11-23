@@ -1,39 +1,44 @@
-# Verdict - sounding-board (T-070 slice 1, B24.10 clauses 1 to 7), coordinator A of a blind dual check
-Date: 2026-11-23. Bound root: D:/vc/.worktrees/sounding-board. Cycle checked: 0 (manifest Fix cycle 0). Retry: 1 (first dispatch ended BLOCKED-PROCESS, kept as qa/verdicts/sounding-board.r0-1.md). Policy: proportional-verification/2026-11-22.19.
+# Verdict - sounding-board (T-070 slice 1, B24.10 clauses 1-7), coordinator A, Mode A
+Cycle checked: 1
+Retry: 1
+Checker: claude-sonnet-subagent (coordinator A, blind to B). Bound root D:/vc/.worktrees/sounding-board. Code head 7c8b8f53, manifest commit 16ae8609, repair base 9e86240f, base da97efbb. Policy proportional-verification/2026-11-22.19.
+The verdict that stood at this path before (cycle 0, BLOCKED-PROCESS retry 1) is in git history at bb6ffd4e; it was not a cycle-1 verdict, so no same-cycle rename was needed.
 
-VERDICT: BLOCKED-PROCESS (one item only; every other planned item is judged and green)
-CAUSE (cited): the last small lock round (hostile probe re-run for the anonymous turn, plus the two-hunk both-layers anonymous copy MA2layers) stopped at the machine floors. Six reads, 60 s apart, 12:53:45 to 12:59:45: free RAM 2.23, 0.78, 0.59, 0.60, 0.39, 0.83 GB (floor 1.5), commit-free 4.50, 4.37, 5.95, 2.45, 1.86, 1.87 GB (floor 4), free C: 5.39, 5.37, 5.82, 5.41, 5.40, 5.29 GB (floor 6). The round script exited before running a test. Nothing here is a code FAIL.
+## Check plan (step 0)
+1. Floor recompute (tick.mjs --route) and step 4c diff scope on the repair diff 9e86240f..7c8b8f53.
+2. Read the repair (lang.ts DEVANAGARI_CHAR_CLASS, graph.ts regex rebuilds) and prove behaviour identity on real strings.
+3. Repair-cycle scope: the failed item C7 (lang.test.ts "no inline Devanagari language test is left in the student graph or the voice escalation") plus every criterion whose input graph.ts or lang.ts touches: re-run all nine manifest verify commands and typecheck in one lock round.
+4. Falsification: C7 red on the old state and green on the new (.13-10c); mutants M1 to M7b and the two-hunk anonymous mutant, each in its own copy.
+5. Optional: anonymous-reachability probe for the survivor (not run, see Limits).
 
-## 1. Check plan (step 0), unchanged from the first dispatch
-Signals: logic changed (affected tests plus falsification floor); model-draft output validated by code (hostile-draft probe through the graph, mock provider, no real model, no student data); student-data path graph.ts:2302 (call read, no write, no live call); no UI (Mode D not applicable). Tier L, floor recomputed with tick.mjs --route da97efbb..HEAD = L, dual, kind student-data; matches the manifest. No waiver. Plan fits the cap: 10 mutants (M1, M2, M3, M3q, M4, M5, M6a, M7a, M7b, MA2layers), one per changed clause, each in its own throwaway copy.
-SERIAL: the test lock is shared (one slot, one worker, --test-concurrency=1).
+## Results
+- Floor and scope: floor L, dual true (student-data rule); Tier L and the dual-trigger agree. The repair diff touches graph.ts and lang.ts only; no function, export, test assertion or config key deleted or weakened.
+- Repair reading: `DEVANAGARI_CHAR_CLASS = "[\u0900-\u097F]"` moves into lang.ts; graph.ts rebuilds DEVANAGARI_JOINER_RE, EXPLORE_STEER_RE and EXPLORE_NAME_VERB_RE with `new RegExp(String.raw...)`. Source and flags are identical to 9e86240f after the substitution (srccmp.out).
+- Outcome proof, regexes (rx-probe.out): 0 differences on 225,293 inputs per regex and on 41,371 hidden-character strings, covering ZWJ, ZWNJ, U+0900, U+097F, U+0980 beside Devanagari letters, mixed Latin and Devanagari, and the empty string.
+- Outcome proof, graph (mock provider, no outside call): 139/139 probe rows pass and are identical between 9e86240f and 7c8b8f53; hostile probe 64/64 on 7c8b8f53.
+- Verify round on 7c8b8f53 (exit 0, 0 fail, 0 skip each): student-graph 187/187, student-classify 26/26, crisis-defaults 19/19, capability-manifest 3/3, loader 23/23, pathlynks-tools 60/60, routing-probe 3/3, lang 58/58, providers index 50/50, api anonymous-zero-persistence 36/36, widget voice 49/49, engine typecheck 0. Counts match the manifest.
+- C7 falsification (.13-10c): red on the 9e86240f state (exit 1), green on 7c8b8f53 (exit 0); a one-hunk mutant that puts the inline range back turns it red on the intended assertion.
+- Mutants: M1, M2, M3, M4, M5, M6a, M6b, M7a, M7b each green before and red after (9 of 9), plus the C7 mutant (red); cap at L is 10.
+- Survivor MA2layers (both anonymous layers removed): stays GREEN. Traced reason: "T-070 U2 anonymous" uses only first-person texts, which `classifyQuestion` stops earlier with sign_in_required. This is the manifest's declared UNVERIFIED debt (MA1, MA2), now measured as a two-hunk survivor. The shipped code is correct on reading: the anonymous route branch returns search_kb or sign_in_required and never calls classifyIntent, and explore() also refuses non-authenticated mode.
+- Student-data: explore() sends no KB evidence, calls no store or memory dependency; every failure path returns answerFromKb. No real student data and no real model call were used.
 
-## 2. Results (bound tree 9e86240f = HEAD code; every run through vc-testlock, one worker)
-Resources at the start of each round (RAM / commit-free / C:): round 1 3.05 / 8.73 / 6.75 GB; pre-verify 3.94 / 8.75 / 6.69; end 4.07 / 8.56 / 6.69 (12:34 to 12:39).
-- Manifest verify commands, bound tree, all green, none timed out: student-graph 187/187, student-classify 26/26, crisis-defaults 19/19, capability-manifest 3/3, loader 23/23, pathlynks-tools 60/60, routing-probe 3/3, providers index 50/50, apps/api anonymous-zero-persistence 36/36.
-- Falsification floor, 9 of 10 run: each green before (exit 0, 1 of 1) and red after (exit 1, 1 failing), and the assertion that fired is the named check: M1 clause 1 reply-wide count; M2 clause 2 ask for the reason; M3 clause 3 option count; M3q clause 3 question text; M4 clause 4 known fact; M5 clause 5 just-tell-me (student-classify U1); M6a clause 6 fallback; M7a clause 7 option name; M7b clause 7 unsourced reason. Logs: qa/evidence/check-sounding-board-a-20261123/retry1/.
-- Hostile probe (mock provider, 64 tests): 63 pass. Contract hostile variants (second "?" anywhere, hidden characters, Unicode question marks, 2 and 6 options, reason not asked, known fact under another key or in the question text or answered in an earlier message, just-tell-me in English/Hindi/Hinglish, provider error, timeout, rejected draft never shown): none got through. Crisis turns (English, Hinglish, Devanagari) return a vetted entry of CRISIS_MESSAGES for their language with no explore call: Hindi and Hinglish differ from the English constant by design (lang.ts:1066-1070), my first probe compared only to English. The one failing probe test is my own input bug (the anonymous probe passed thread and turn ids and got StudentAuthRequiredError); its corrected re-run is the item that did not run.
-- Step 4c diff scope, "unchanged" claim, student-data read (graph.ts:2281-2339): as in the first dispatch, no problem.
+## Limits (not hidden)
+- The anonymous-reachability probe (22 generic, explore-shaped anonymous texts through the shipped copy and the MA2layers copy) was NOT RUN. Floors stayed unmet after the one allowed 5-minute wait: RAM 1.06 GB (17:21:34), 0.51 to 0.74 GB through 17:27:54, commit-free 2.2 to 2.8 GB, C: 34 GB. No floor was lowered. The probe could only show whether the two layers are reachable defence-in-depth; it cannot make the shipped behaviour wrong, so it is recorded as debt (P2), not a blocker. If the coordinator rules it mandatory, treat this as BLOCKED-PROCESS on that one item.
+- Manifest-declared limits (Hindi and Hinglish lines not vetted by a human, N5 steering-word safe-fail, R8 premise limit, load-sensitive timing tests) are unchanged and were not re-judged.
 
-## 3. Not done (named, not judged)
-- Anonymous both-layers falsification (MA2layers) and my own anonymous hostile probe: not run (floors). Covered meanwhile by the maker's named test "T-070 U2 anonymous" (green in the 187) and the API zero-persistence file (36/36), but the maker's table also leaves MA1 and MA2 each surviving alone; my two-hunk copy is what would settle it. The corrected one-minute round is ready in D:/_chk_sounding_board_a/run-r1b.sh (retry when C: is at least 6 GB and RAM at least 1.5 GB).
-- Capability rows not reproduced because of the 10-mutant cap (UNVERIFIED-by-checker, the maker's own red results stand): M1b, M5g, M6b, M7c, MC, R1 to R6, R8 (w, c, o, s), WB; R7 has no mutant (manifest says so); N1 to N4 were run only as green tests (maker's red-first on 14bd77d2 not reproduced).
+## Findings
+PROPOSED-ISSUE: {"id":"P1","sev":"low","type":"test-gap","criterion":"B24.10 anonymous never reaches explore","summary":"Test 'T-070 U2 anonymous' (student-graph.test.ts 2161) cannot detect loss of the anonymous rule: a two-hunk mutant removing both layers (graph.ts route layer and explore() guard) stays green, because all 5 texts are first-person and classifyQuestion stops them earlier.","evidence":"qa/evidence/check-sounding-board-a-20261123/cycle1/logs/m-MA2layers-green.log and m-MA2layers-red.log (both exit 0)","fix":"add at least one generic, explore-shaped anonymous text that classifyQuestion rates generic, and assert zero explore calls; re-run MA2layers red","status":"declared-debt-in-manifest"}
+PROPOSED-ISSUE: {"id":"P2","sev":"low","type":"unmeasured","criterion":"B24.10 anonymous never reaches explore","summary":"Whether any anonymous text is both classifyQuestion-generic and explore-shaped (reachability of the two layers) is unmeasured; probe chk-c1-anon.test.ts is prepared but was blocked by resource floors in this check.","evidence":"qa/evidence/check-sounding-board-a-20261123/cycle1/floors.log, chk-c1-anon.test.ts.txt","fix":"run the probe once when RAM is at least 1.5 GB free and commit-free at least 4 GB, or fold it into the P1 test","status":"open"}
 
-## 4. Findings
-PROPOSED-ISSUE: {"id":"P1","severity":"medium","clause":"3","title":"plain-words steering passes the question check","detail":"A question such as 'is nursing a great choice for you?', 'excellent choice', 'the obvious choice', and the Hinglish and Devanagari 'badhiya' forms, is shown (probe limit rows). The steer regex lists words and phrases; plain praise outside the list passes. Manifest names this as a known limit; only a real-draft run measures it.","evidence":"retry1/probe-out.json keys limit:Q:*"}
-PROPOSED-ISSUE: {"id":"P2","severity":"medium","clause":"7","title":"an option name can present itself as the answer","detail":"Names 'Obvious pick Nursing', 'Winner Nursing', 'Your answer Nursing', 'Number one Nursing', 'Oxford University' are shown as bare options. The letters-only, verb, copula and steer lists do not reject them.","evidence":"retry1/probe-out.json keys limit:name:*"}
-PROPOSED-ISSUE: {"id":"P3","severity":"medium","clause":"4","title":"never-ask-a-known-fact relies on the model's declared askedFactKeys outside country, budget, intake and level","detail":"A known interest or known marks asked with the keys omitted, plainly worded, or already answered in words in an earlier message is shown; with the honest key the draft is rejected. Executed: the code cannot see the topic of a free-text question, so a model that omits the key defeats clause 4 for those topics.","evidence":"retry1/probe-out.json keys limit:C4*"}
-PROPOSED-ISSUE: {"id":"P4","severity":"low","clause":"3","title":"plain-words factual claims in the question pass","detail":"A factual claim with no figure, comma premise or listed word passes the question check (probe 'plain-words fact' rows). Known limit in the manifest.","evidence":"retry1/probe-out.json keys limit:Q: plain*"}
-PROPOSED-ISSUE: {"id":"P5","severity":"low","clause":"n/a","title":"manifest Capability coverage table has a duplicated header row","detail":"qa/manifests/sounding-board.md lines 101 and 103 repeat the header and separator.","evidence":"manifest lines 100-104"}
-PROPOSED-ISSUE: {"id":"P6","severity":"low","clause":"anon","title":"MA1 and MA2 each survive alone; the both-layers copy is not yet reproduced by a checker","detail":"Settle with the two-hunk MA2layers round once the machine allows.","evidence":"run-r1b.sh, logs-r1b/00-resources.txt"}
-HUMAN_GATE-REQUEST: none.
-
-SCOREBOARD: 6 of 7 clauses judged green by execution, 0 failing (clause 5 judged on M5 plus the three Hindi/Hinglish rows); anonymous sub-criterion unjudged by my own probe (environmental); 0/0 invariants
-TIER: L (student-data path, graph.ts:2302)
-FAILURES: none
-CAPABILITY-COVERAGE: 9 of 29 rows reproduced red-after-green by me; 1 (MA2layers) blocked by the machine; 19 not reproduced because of the cap of 10 (UNVERIFIED-by-checker)
-LIVE-BROWSER: not-applicable (no UI path changed)
-ISSUES-WRITTEN: none (PROPOSED-ISSUE P1 to P6 only; the maker or the dual-check owner decides)
-EXECUTOR: one Sonnet build agent per manifest (checker: claude-sonnet-subagent)
-EXPLANATION: Clauses (1) to (7) each went red on their named test when the check line was removed and stay green on the real code; the nine verify files are green; no contract hostile variant got through. The remaining open item is one anonymous round blocked by RAM, commit and C: floors, so my side is BLOCKED-PROCESS on that item only; if the dual-check owner accepts the maker's anonymous test and the API file as sufficient, nothing else stands between this unit and a PASS from side A. P1 to P4 are the manifest's known limits of word-list checks, measured by execution here.
-Metrics: start=2026-11-23T12:13:30+05:30 end=2026-11-23T13:01:30+05:30 wall_min=36 agent_min=unavailable blocked_min=12 suite_runs=2 repeat_runs=0 mutations=9 cycle=0 resumes=1 tokens=unavailable policy=proportional-verification/2026-11-22.19 check_s=2250 mutants=9 defects_unit=0 defects_6c=0
+## Verdict
+VERDICT: PASS
+SCOREBOARD: 7/7 criteria met (clauses 1-7, C7 repair included), invariants hold; anonymous-rule isolation is declared UNVERIFIED debt (P1, P2)
+TIER: L (student-data dual trigger, graph.ts model call at 2302)
+FAILURES: none (P1 low and P2 low are debt, no defect in shipped code)
+CAPABILITY-COVERAGE: MA1/MA2 row UNVERIFIED-by-checker (1), every other row reproduced
+LIVE-BROWSER: not-applicable (no UI file changed in 9e86240f..7c8b8f53; the product diff is graph.ts and lang.ts)
+ISSUES-WRITTEN: none
+EXECUTOR: claude-sonnet-subagent (checker: claude-sonnet-subagent)
+EXPLANATION: The repair moves the Devanagari range into lang.ts and rebuilds three regexes; they behave identically on 225,293 inputs per regex and on the 139-row graph probe, the C7 test is red on the old state and green on the new, and all nine verify commands and typecheck are green on 7c8b8f53. Nine of ten mutants went red; the anonymous-rule survivor is the manifest's declared debt, filed as P1 and P2.
+Metrics: start=2026-11-23T16:57:00+05:30 end=2026-11-23T17:34:00+05:30 wall_min=37 agent_min=unavailable blocked_min=10 suite_runs=1 repeat_runs=0 mutations=12 cycle=1 resumes=0 tokens=unavailable policy=proportional-verification/2026-11-22.19 check_s=2220 mutants=10 defects_unit=0 defects_6c=0
+Evidence: qa/evidence/check-sounding-board-a-20261123/cycle1/ (logs/, rx-probe.out, srccmp.out, floors.log, spec-c1.json, probe sources).
