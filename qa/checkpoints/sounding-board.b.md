@@ -37,3 +37,16 @@ Dispatched 2026-11-23T14:32:42+05:30. Code head 7c8b8f53, manifest commit 16ae86
 
 ## Leftovers
 - Scratch only under D:/_chk_sounding_board_b/ (cycle1/, F1, F2, base, probecopy, older copies). No process of mine is running.
+
+## Cycle 1, retry 1 (lock round done, 2026-11-23T15:28:45 to 15:31:37 IST; supersedes the "Not done" and "Waits" blocks above)
+Floors at the lock start: free RAM 2.05 GB, commit-free 4.12 GB, free C: 6.08 GB. Slot 0, one lock call. Environment fingerprint: Windows 11, node via pnpm exec tsx --test, bound tree D:/vc/.worktrees/sounding-board, code blobs graph.ts 591cff76, lang.ts accadd74 (old graph.ts 55dc89a1). Attribution: this coordinator. Files under qa/evidence/check-sounding-board-b-20261123/c1/.
+- srcdiff in the lock: identical regex source and flags after naming the class (01-srcdiff.json). allEqual true.
+- Differential probe old (base copy, 9e86240f) vs new, exploreQuestionReason and vetExploreDraft, 7 sinks: 5316 strings, 37212 comparisons, 0 mismatches, 24 anchors identical (02-diffprobe-new.json).
+- Probe teeth on F2 (class shrunk by one code point, in a copy): exit 3, 74 mismatches (03-diffprobe-F2.json).
+- C7 falsification: old state RED, copy F1 GREEN, one hunk RED, restored identical, GREEN (falsify-results.json, falsify-c7-*.out).
+- Engine lang, student-graph, crisis-defaults, routing-probe, pathlynks-tools: 327/327 (04-engine.log). API anonymous-zero-persistence 36/36 (05-api.log). Widget voice.test.js 49/49 (06-widget.log). Engine typecheck exit 0 (07-typecheck.log).
+- No environmental error. Result: PASS for coordinator B at cycle 1, no PROPOSED-ISSUE.
+- Earlier verdict for the blocked first attempt kept as qa/verdicts/sounding-board.b.r1-1.md.
+
+## Leftovers (retry 1)
+- Scratch only under D:/_chk_sounding_board_b/ (cycle1/, F1, F2, base, probecopy, older copies). No process of mine is running. Nothing deleted.

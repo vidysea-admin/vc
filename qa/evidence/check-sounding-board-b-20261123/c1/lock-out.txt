@@ -1,0 +1,35 @@
+[testlock] running slot 0 (free RAM 2.18 GB): bash D:/_chk_sounding_board_b/cycle1/run-all.sh
+lock-held start 2026-11-23T15:28:45+05:30
+free_ram_gb=2.05
+commit_free_gb=4.12
+free_C_gb=6.08
+== 1 srcdiff (regex source + flags, old vs new)
+srcdiff exit 0
+== 2 differential probe through exploreQuestionReason / vetExploreDraft: OLD 9e86240f (base copy) vs NEW 7c8b8f53 (bound tree)
+diffprobe new exit 0
+== 2b falsification of C7 (old state red; copy F1 green then red after one hunk; also prepares F2)
+falsify exit 0
+== 3 probe teeth: same probe against F2 (class shrunk by one code point, in a copy)
+diffprobe F2 exit 3 (3 expected)
+== 4 engine tests on the bound tree
+engine exit 0
+ℹ tests 327
+ℹ pass 327
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+api exit 0
+ℹ tests 36
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+widget exit 0
+ℹ tests 49
+ℹ pass 49
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+== 5 engine typecheck
+typecheck exit 0
+lock-held end 2026-11-23T15:31:37+05:30

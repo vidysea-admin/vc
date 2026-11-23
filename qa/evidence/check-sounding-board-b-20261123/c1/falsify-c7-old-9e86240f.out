@@ -1,0 +1,27 @@
+✖ C7 no inline Devanagari language test is left in the student graph or the voice escalation (14.4091ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7257.7982
+
+✖ failing tests:
+
+test at tests\lang.test.ts:402:1
+✖ C7 no inline Devanagari language test is left in the student graph or the voice escalation (14.4091ms)
+  AssertionError [ERR_ASSERTION]: graph.ts has no inline Devanagari range
+      at TestContext.<anonymous> (D:\_chk_sounding_board_b\base\packages\engine\tests\lang.test.ts:406:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.start (node:internal/test_runner/test:1000:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
