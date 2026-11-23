@@ -1,0 +1,136 @@
+[testlock] waiting for lock held by: PID=44460 STARTED=639309747508102684 ACQUIRED_AT=1795358681 TOKEN=1795358681511465200-274612-18393 DESC=bash C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/final.sh 
+[testlock] running slot 1 (free RAM 2.91 GB): timeout 600 pnpm exec tsx --test tests/cards-ui.test.tsx
+✔ new labels exist in both dictionaries and hi is Devanagari (B25.6) (8.136ms)
+✔ view schema accepts a plain result and refuses what B25.3 lists, never trimming it (11.5023ms)
+✔ escalation view carries the level and the turn id only (B25.4) (5.6037ms)
+✔ reference screen notice in en and hi; an unknown locale falls back to English (B25.1) (24.6252ms)
+✔ home page links to the live panel with a label (B25.1) (3.383ms)
+✔ card shows type, prompt, confidence and sources; a transcript source shows its quote, others kind and id only (B25.2) (4.1106ms)
+✔ sources are open without a click, and all three of a 3-source card are in the markup (B25.2) (8.6758ms)
+✔ confidence 0.0 and 1.0 render as 0% and 100% (B25.2) (4.8259ms)
+✔ check-in card comes first whatever the order of the result (B25.2) (5.099ms)
+✔ never renders more than three cards: a 4-card result shows the unavailable state, not a cut-down list (B25.3) (21.7435ms)
+✔ escalation shows the level and the turn id, no card, no pre-brief; message and matched appear nowhere (B25.4) (8.9113ms)
+✔ error states show their plain label and no card, in en and hi (B25.5) (20.5814ms)
+✔ no stray text in en and hi (B25.6) (78.998ms)
+✔ escapes card text: markup in a prompt, a quote, a source id and the student id is never live (B25.6) (9.0714ms)
+✔ a 10,000-character single word and quote are rendered, escaped, without a throw (B25.2) (8.9325ms)
+✔ no feedback anywhere (B25.7) (801.1219ms)
+✔ quiet mode: opens unticked, sends quiet, shows check-ins and a hidden count only (B25.8) (49.6605ms)
+✔ dropped candidates are counted, never shown (B25.8) (40.9336ms)
+✔ counts shown from the result: zero, and very large (B25.2) (52.4839ms)
+✔ pre-brief shows three headings; an empty list shows the heading only (B25.2) (173.9531ms)
+✔ refresh posts the request to /api/cards and fails closed (B25.3, B25.9) (40.6475ms)
+✔ the new UI files make no call to another host (B25.9) (36.2048ms)
+✔ quiet toggle sends quiet true then false to the one load, and Refresh re-sends the current setting (B25.8, P4) (8.2276ms)
+✖ latest request wins: a second toggle while the first is pending shows the latest result, whichever answers last (P1) (28.7624ms)
+✖ Refresh is ignored while a request is in flight and works when idle (P2) (12.0652ms)
+✖ a load that throws ends as the unavailable state and the panel is not left busy (P1) (1.1191ms)
+✖ the Refresh button is never `disabled` while busy (focus stays), and says so with aria-disabled (P2) (9.3809ms)
+✖ the cards container is a polite live region and the page gains no visible word for it (P3, B25.6) (30.1178ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 23
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4927.7514
+
+✖ failing tests:
+
+test at tests\cards-ui.test.tsx:435:1
+✖ latest request wins: a second toggle while the first is pending shows the latest result, whichever answers last (P1) (28.7624ms)
+  AssertionError [ERR_ASSERTION]: only the latest request's view is ever shown
+  + actual - expected
+  
+    [
+      'view:consent_required',
+  +   'view:cards_unavailable'
+    ]
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:442:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'view:consent_required', 'view:cards_unavailable' ],
+    expected: [ 'view:consent_required' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:456:1
+✖ Refresh is ignored while a request is in flight and works when idle (P2) (12.0652ms)
+  AssertionError [ERR_ASSERTION]: no second request while one is in flight
+  
+  2 !== 1
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:460:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:468:1
+✖ a load that throws ends as the unavailable state and the panel is not left busy (P1) (1.1191ms)
+  Error: boom
+      at <anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:470:64)
+      at run (D:\vc\.worktrees\counsellor-panel\apps\web\src\components\CardsPanel.tsx:67:26)
+      at Object.press (D:\vc\.worktrees\counsellor-panel\apps\web\src\components\CardsPanel.tsx:74:37)
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:473:20)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7)
+
+test at tests\cards-ui.test.tsx:477:1
+✖ the Refresh button is never `disabled` while busy (focus stays), and says so with aria-disabled (P2) (9.3809ms)
+  AssertionError [ERR_ASSERTION]: busy must not set disabled: a disabled button under focus drops focus to the page
+  
+  true !== false
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:478:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\cards-ui.test.tsx:492:1
+✖ the cards container is a polite live region and the page gains no visible word for it (P3, B25.6) (30.1178ms)
+  AssertionError [ERR_ASSERTION]: the cards container exists
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-ui.test.tsx:495:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+EXIT 1

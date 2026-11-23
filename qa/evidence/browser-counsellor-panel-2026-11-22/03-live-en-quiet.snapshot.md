@@ -1,0 +1,27 @@
+- region "Live cards" [ref=f71e35]:
+  - heading "Live cards" [level=2] [ref=f71e36]
+  - generic [ref=f71e37]:
+    - generic [ref=f71e38]:
+      - checkbox "Quiet mode" [checked] [active] [ref=f71e39]
+      - text: Quiet mode
+    - button "Refresh cards" [ref=f71e40] [cursor=pointer]
+  - generic [ref=f71e41]:
+    - list "Live cards" [ref=f71e42]:
+      - listitem [ref=f71e43]:
+        - generic [ref=f71e44]:
+          - generic [ref=f71e45]: Check in
+          - generic [ref=f71e46]: 100%
+        - paragraph [ref=f71e47]: Would it help to pause and gently check how the student is feeling before going further?
+        - group [ref=f71e48]:
+          - generic "Sources" [ref=f71e49]
+          - list [ref=f71e50]:
+            - listitem [ref=f71e51]:
+              - text: Transcript t3
+              - blockquote [ref=f71e52]: Honestly, so much pressure I can't cope, everything feels like too much right now.
+    - generic [ref=f71e71]:
+      - term [ref=f71e72]: Held back
+      - definition [ref=f71e73]: "0"
+      - term [ref=f71e74]: Hidden by quiet mode
+      - definition [ref=f71e75]: "4"
+      - term [ref=f71e76]: Dropped as unverified
+      - definition [ref=f71e77]: "3"

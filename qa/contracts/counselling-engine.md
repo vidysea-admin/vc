@@ -575,6 +575,120 @@ spec and this contract ever differ, this contract is the criterion and the diffe
     (an A10 failure keeps it off and does not block text P1).
   - No push, deploy, partner exposure or paid run happens without Umesh's gate.
 
+## B25. Counsellor reference screen `/sessions/live` in `apps/web` (T-072; D-146; folded 2026-11-22, routine)
+**What it is.** A reference screen in `apps/web` (B21: VC's reference and test UI) that shows the counsellor at most 3
+live cards for a synthetic demo window, each with its type, prompt, confidence and sources, plus a pre-brief. It is a
+port of the web part of T-010 (`a252ce11`). It runs on the in-process demo runtime on synthetic data with no login.
+**What it is not.** It is not the production counsellor UI (the client team's, B21 and the non-goal below). It claims
+nothing about the engine's own card filters: the engine's open B1 and B18 leaks (T-010) stay with the T-010 recovery
+units, and the screen shows what the engine returns. Audience: `external-ui` (the screen is shown to the client team and
+in persona walks). Every clause names its instrument. Tests run one file at a time through the lock, per `plan.md`:
+`bash D:/vc/scripts/vc-testlock.sh timeout 300 pnpm exec tsx --test tests/<file>` from `apps/web`.
+
+- **B25.1 (entry and notice):** the home page `/` has a link to `/sessions/live` whose text is a label
+  (`liveLinkHome`, `data-testid="live-cards-link"`). `/sessions/live` shows two chips, "Reference screen" and
+  "Synthetic demo data", from the labels file, in English and in Hindi. An unknown locale cookie falls back to English.
+  *Instrument:* `apps/web/tests/cards-ui.test.tsx` on rendered markup (en, hi, unknown cookie) plus the real-browser run.
+- **B25.2 (cards, sources, order):** at most 3 cards are on screen, whatever the result holds. Each card shows its type
+  (enum label), its prompt (data), its confidence (`NN%` and the `.conf` meter) and at least one source, all visible on
+  first render with no click (the sources block is `<details open>` and the markup of a 3-source card holds all three).
+  A transcript source shows its quote when the engine returned one; a profile or knowledge-base source shows its kind
+  label and its id only. Whatever the order of the result, a `check-in` card is rendered first (stable order for the
+  rest). The pre-brief shows three headings (already known, still open, do not ask); an empty list shows the heading
+  only. Held, hidden-by-quiet and dropped-as-unverified counts are shown as numbers with labels. *Instrument:*
+  `cards-ui.test.tsx` (static markup) and the real-browser run. *Hostile:* confidence 0.0 and 1.0; a source with no
+  quote; three sources on one card; a hand-built result with the check-in last; empty cards, empty pre-brief, all counts 0
+  and very large counts; a 10,000-character single-word prompt and a 10,000-character quote (rendered, escaped, no throw).
+- **B25.3 (typed boundaries, fail closed; B5):** `POST /api/cards` parses the body with the engine's
+  `LiveCardsInputSchema` (re-exported as `CardsRequestSchema`) and answers 400 `invalid` on failure, never a 500, and never
+  calls the engine on a bad body. Every response body is parsed with a Zod schema (`CardsViewSchema`) before it is sent,
+  and the panel parses the same schema before it renders. A result that fails that parse yields `cards_unavailable`
+  (503) with no card and nothing of the failed result in the body. The refused results include: 4 cards; a card with no
+  source; a card whose prompt is script-like by the shared `CardSchema` B1 refine; a quiet result holding a non-check-in
+  card; `droppedCount` different from `dropped.length`. The panel never truncates a 4-card result to 3: it shows the
+  unavailable state. *Instrument:* `apps/web/tests/cards-api.test.ts` and `cards-ui.test.tsx`. *Hostile:* bodies `{}`,
+  `turns: []`, one extra key, a bare string, duplicate `turnId`s, 201 turns, `null`, malformed JSON; each hand-built
+  refused result above, through a fake runtime, in both the service and the panel helper.
+- **B25.4 (safety first; B9, B1):** an `escalated` result shows an escalation block (the level from an enum label and the
+  flagged turn id) and no card and no pre-brief. The engine's escalation `message` and `matched` terms appear nowhere:
+  not in the markup, not in the `/api/cards` response body, and not in the view object handed to the client panel (so
+  not in the page source either). *Instrument:* `cards-api.test.ts` "crisis window escalates before any provider call"
+  (a crisis turn through the demo runtime; the mock provider records zero calls) and `cards-ui.test.tsx`, with a unique
+  marker in `message` and in `matched` that the test searches for in the response body, the view object and the markup.
+  *Hostile:* level `crisis` and `concern`; a result that wrongly carries cards (none shown).
+- **B25.5 (refusals and failures leak nothing):** no consent (a student with no consent row, including a student id that
+  is not in the demo) gives 403 `consent_required`, label "Consent required", no card. A consent or fence loss during
+  the run (`ProviderAuthorizationRefusedError`, `StudentFencedError`) gives 403 `authorization_refused`, label "Access
+  refused". An engine `refused` result gives 403 `consent_required` and its `reason` is not echoed. No `liveCards` on the
+  runtime, an `AbortError`, an `AiUnavailableError`, or the `ai_unavailable` and `planner_failed` statuses give
+  `cards_unavailable` (503), label "Cards unavailable right now". An unknown error is rethrown (500) with no detail in the
+  body. No card in any of these. Nothing from a thrown error (message, stack, name) is in any response body. *Instrument:*
+  `cards-api.test.ts`, `cards-ui.test.tsx`. *Hostile:* a thrown error whose message holds a secret-looking string; an error
+  named `Error` with such a message; an unexpected `reason` string; a student id with markup.
+- **B25.6 (the screen writes no sentence; B1, B17):** every word the screen writes is a label or an enum label from
+  `apps/web/src/components/labels.ts`, in English and in Hindi. Each new label is at most 6 words, has no trailing `.` or
+  `!`, and `isScriptLike(label, "evidence")` is false. Each new Hindi value holds Devanagari; each new key is in both
+  dictionaries; the new enum groups (card type, escalation level, source kind) are covered the same way. Card prompts,
+  quotes, ids, transcript text and student and session ids are data, rendered escaped: no `dangerouslySetInnerHTML` in any
+  new or edited file. *Instrument:* the existing `ui.test.tsx` label and "no stray text" tests, unchanged and green, plus
+  `cards-ui.test.tsx` ("no stray text in en and hi" using the `textNodes()` pattern, "escapes card text", "new labels
+  exist in both dictionaries and hi is Devanagari"), plus `tsc --noEmit` (`HINDI_LABELS` is `satisfies Record<keyof typeof
+  LABELS, string>`). *Hostile:* a prompt of `<script>alert(1)</script>`; `"><img src=x onerror=alert(1)>` in a prompt, a
+  quote, a source id and the student id (none appears unescaped); a label added to English only (typecheck fails); a new
+  Hindi value without Devanagari (the test fails).
+- **B25.7 (no fake feedback):** there is no feedback route (`apps/web/src/app/api/cards/feedback/route.ts` does not
+  exist), no `submitCardFeedback` or `CardFeedback*` export in `apps/web/src`, no label whose key or text matches
+  `/feedback|useful|saved/i`, no thumbs control and no "saved" message; the panel markup has exactly one `<button` (refresh)
+  and one `<input` (the quiet toggle), with or without cards. *Instrument:* `cards-ui.test.tsx` "no feedback anywhere"
+  and a source grep over `apps/web/src`. (Card feedback is T-050; the engine refuses it.)
+- **B25.8 (quiet mode):** the quiet toggle sends `quiet: true`; the page never stores the setting and opens unticked.
+  With quiet on, only `check-in` cards are shown; the hidden count equals `suppressedByQuiet`; no hidden card text is on
+  screen. Dropped candidates are shown as a count only: no candidate text, reason or id from `dropped` is on screen.
+  *Instrument:* `cards-api.test.ts` "quiet request reaches the engine as quiet", `cards-ui.test.tsx`. *Hostile:* a
+  result whose `dropped[].text` and `dropped[].cardId` hold a unique marker (absent from the response body, the view
+  object and the markup); a quiet result holding non-check-in cards (refused, B25.3).
+- **B25.9 (data boundary; B8, B13, B21):** the screen runs only on the in-process demo runtime with synthetic ids
+  (`vc-synthetic-demo` tenant, `demo-student-*`). `createLiveRuntime` has no cards wiring, so live mode (`VC_WEB_MODE=live`)
+  answers 503 `cards_unavailable` and reads nothing. The new files make no network call to any other host: no `http://`
+  or `https://` literal, no `node:http`, `node:https` or `node:net` import, no `process.env` read, and the only `fetch`
+  is the panel's same-origin relative `/api/cards`. The `cards-api.test.ts` run passes with `MONGODB_URL` and every
+  provider key unset. In the real-browser run every request goes to the local origin. *Instrument:* `cards-api.test.ts`
+  ("live runtime has no cards path", "seed ids are synthetic"), a source grep over the six new files, and the browser
+  network log (`browser_network_requests`). *Hostile:* a request for a student id that is not in the demo (403, nothing
+  read).
+- **B25.10 (scope guard):** the build changes only these product files: new `apps/web/src/app/sessions/live/page.tsx`,
+  `apps/web/src/app/api/cards/route.ts`, `apps/web/src/components/CardsPanel.tsx`, `apps/web/src/server/cards-service.ts`,
+  `apps/web/tests/cards-api.test.ts`, `apps/web/tests/cards-ui.test.tsx`; edited `apps/web/demo/seed.ts`,
+  `apps/web/src/app/globals.css`, `apps/web/src/app/page.tsx`, `apps/web/src/components/labels.ts`,
+  `apps/web/src/server/contracts.ts`, `apps/web/src/server/runtime.ts`. *Instrument:* `git diff --name-only
+  9256b85a..HEAD -- apps packages mcp skills config scripts package.json pnpm-lock.yaml` lists no path outside those 12
+  (so nothing under `packages/engine/src/cards/`, `apps/api/src/`, `apps/web/src/app/admin/`, `apps/web/tests/admin-*`, or
+  an existing test), and `git log 9256b85a..HEAD -- qa/contracts` lists only commits by the checker. A 13th file needs the
+  owner's say-so first.
+- **B25.11 (cache):** every `/api/cards` response, success and error, carries `cache-control: no-store`. *Instrument:*
+  `cards-api.test.ts` "route sets no-store" through `setRuntimeForTests`.
+- **B25.12 (personas, B17):** the manifest carries one walk line per counsellor persona (`gaurav-bhaiya`, `govt-teacher`,
+  `sapna-expert`, `gaurav-pm`, `jaipur-counsellor`, `school-counsellor`), naming the hops and the element on each, as in
+  `docs/features/counsellor-panel/spec.md`. The four policy personas are content-only and are not claimed. The browser
+  walk runs `/sessions/live` in demo mode in English and Hindi with console errors 0 (evidence under
+  `qa/evidence/browser-counsellor-panel-<date>/`). Voice input for
+  `gaurav-bhaiya` is not provided by this unit (no voice capability exists in `apps/web`); it is recorded as a `medium`
+  persona finding with a Candidates row, and does not by itself block this unit's PASS. English data under Hindi labels
+  (the card and transcript text is not translated) is a recorded finding, not a label defect.
+- **B25.13 (the demo shows something, measured):** `GET /sessions/live` in demo mode returns the real engine graph's
+  result for the demo window: at least 1 verified card (a check-in or another type) and a pre-brief, and the three bad
+  demo candidates are dropped by the verifier and counted. The counts are measured at the commit under test and recorded
+  in the manifest; the 27 Sept counts are not a target. If the demo window escalates or yields no card under today's
+  engine, the builder changes the demo window in `seed.ts`, never the engine. *Instrument:* `cards-api.test.ts` "demo window
+  yields cards through the real graph".
+
+**NOT-YET-MEASURED (never reported as a pass):** real counsellors using it; any real or live student data and any login
+(out of scope here); Hindi wording read by a Hindi reader (proposed wording only, to be read at the `gaurav-bhaiya` and
+`govt-teacher` walk); voice input; the layout of a very long single word in a real browser (markup-level only unless the
+demo can produce one); whether the engine's card text meets B1 and B18 (T-010, open); resolving a profile or
+knowledge-base source id to its fact (needs an engine or API change); real model and knowledge-base behaviour (the demo
+uses a mock planner and verifier).
+
 ## Non-goals (this contract)
 - The avatar (P3). (Counsellor-side **voice input**, such as dictating an edit in Hindi, is in scope: B17 `gaurav-bhaiya`. The student-facing voice **API** (Gemini Live over WebSocket, no VC-owned voice UI) is in scope from P1 under B24, disabled until its gate passes; amended 2026-10-17, D-085/D-086, U0-9.)
 - P1 (U0-9): any VC-owned student UI, chat page, login or Hindi labels; ghost-writing essays or SOPs; a KnowledgeBase page store, page endpoints or page authoring; web or training-data answers; claiming pre-send enforcement for voice; a Counsellor Assist roadmap (a label rename only, owner Umesh); the public head-to-head challenge event.
@@ -585,6 +699,8 @@ spec and this contract ever differ, this contract is the criterion and the diffe
 - Joining real Pathlynks data (gated on the DPDP legal review, Q3). **[PROPOSED, U0-9]** The P1 student surface receives a Pathlynks-supplied profile for an authenticated student only after the signed B13 amendment and the go-live gate (B24.9). Whether the Q3 DPDP legal review must also be complete before that is Umesh's call, recorded in `qa/gates/g-prod.md`; this line is otherwise unchanged.
 
 ## Amendment log
+- 2026-11-23 · routine (settle a PROPOSED mark) · B25.12 voice input for `gaurav-bhaiya`: the `[PROPOSED, HUMAN_GATE-REQUEST pending Umesh]` mark is removed. Umesh answered the gate in chat on 2026-11-22 (`qa/gates/counsellor-panel-voice-persona.md`, words: "haan voice wala medium finding chalega?"). The word "haan" is read as yes and the closing question mark as a confirmation request; the maker told him so in chat and one word from him reverses it. Effect: this unit provides no voice input, which is a `medium` persona finding (ISS-counsellor-panel-6) with a Candidates row, and it does not block this unit's PASS. No other clause changed. Written by /checker as the single writer.
+- 2026-11-22 · routine (add criterion, inbox fold) · new B25 (B25.1-B25.13): the counsellor reference screen `/sessions/live` in `apps/web`, a demo-data port of the web part of T-010. Folded from the maker's ten proposed clauses (qa/feedback-inbox.md, "2026-11-22 counsellor-panel (T-072): proposed criterion"). Changes against the proposal: (1) a result that fails the view schema (4 cards, a card with no source, a script-like prompt, a quiet result with a non-check-in card) is refused to `cards_unavailable` 503, never truncated, and the panel does the same; (2) the escalation `message` and `matched` must be absent from the response body and the view object, not only the markup; (3) `no-store` (spec CP-18, now B25.11) and the demo-measured card (spec CP-21, now B25.13) are criteria; (4) the "no network" proof is a grep for external hosts plus the browser network log, because the panel's refresh legitimately calls the same-origin `/api/cards`; (5) the empty-diff clause became a closed list of 12 product files, and the `qa/contracts` part is "only checker commits", since this fold is itself a commit on the branch; (6) `/saved/` joins the label ban; (7) voice for `gaurav-bhaiya` is a [PROPOSED] medium finding pending Umesh, not a blocker (B17's "high blocks PASS" is untouched). Nothing weakened or renumbered, no existing criterion edited, so routine; the non-goal "the production counsellor UI" stands and B25 says so. Written by /checker as the single writer.
 - 2026-10-17 · routine (tighten, D-092) · B2 student-surface claims: anonymous mode drops `unverified` claims instead of showing them flagged; authenticated mode unchanged. Why: senior review of p1/u6 showed the flagged-unverified path lets training-data claims reach anonymous users (no profile, no counsellor, possibly minors), against A4 "0 training-data answers"; Umesh delegated P1 product questions to the maker and D-092 chose the fail-closed reading. It removes a display path and adds none, so routine. Found by the p1-u6 cycle-0 check, which judged U6 against D-092 plus this contract: no mismatch, because B2 already allowed "dropped" for claims with no resolvable source and the repair also drops those (R2a). Written by /checker as the single writer.
 - 2026-10-17 · routine (tighten) · B2 student-surface claims, rule (a): a `kind:fact` claim sourced only from a served `/ask` answer is `attributed` only when that answer's text carries the fact; otherwise `unverified` (it was `attributed` on node presence alone) · p1-u6h H1 (U6 post-PASS hardening, review 743d78b); the `supports()` rule it uses was tightened to fail closed (no 50% overlap) in the same unit. Tightening only, so no gate. Written by /checker as the single writer.
 - 2026-10-17 · mixed, tagged per item · **P1 Student Virtual Counsellor, unit U0** (plan v8 approved by Umesh, D-089;

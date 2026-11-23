@@ -1,0 +1,110 @@
+- generic [active] [ref=f70e1]:
+  - generic [ref=f70e2]:
+    - text: Language
+    - combobox "Language" [ref=f70e3]:
+      - option "English" [selected]
+      - option "हिन्दी"
+  - button "Open Next.js Dev Tools" [ref=f70e23] [cursor=pointer]
+  - alert [ref=f70e35]
+  - main [ref=f70e36]:
+    - generic [ref=f70e37]:
+      - heading "Live session" [level=1] [ref=f70e38]
+      - paragraph [ref=f70e39]:
+        - generic [ref=f70e40]:
+          - text: Language
+          - combobox "Language" [ref=f70e41]:
+            - option "English" [selected]
+            - option "हिन्दी"
+      - paragraph [ref=f70e42]: Reference screen Synthetic demo data
+      - generic [ref=f70e43]:
+        - term [ref=f70e44]: Student
+        - definition [ref=f70e45]: demo-student-5
+        - term [ref=f70e46]: Session
+        - definition [ref=f70e47]: demo-live-session-1
+    - region "Pre-brief" [ref=f70e48]:
+      - heading "Pre-brief" [level=2] [ref=f70e49]
+      - generic [ref=f70e50]:
+        - term [ref=f70e51]: Already known
+        - definition [ref=f70e52]:
+          - list [ref=f70e53]:
+            - listitem [ref=f70e54]: budget_inr_per_year 2000000
+            - listitem [ref=f70e55]: intended_major computer science
+            - listitem [ref=f70e56]: targetCountry Canada
+        - term [ref=f70e57]: Still open
+        - definition [ref=f70e58]:
+          - list [ref=f70e59]:
+            - listitem [ref=f70e60]: Intake year?
+            - listitem [ref=f70e61]: English test score?
+            - listitem [ref=f70e62]: Latest board or school marks?
+            - listitem [ref=f70e63]: Visa route for the chosen country?
+        - term [ref=f70e64]: Do not ask
+        - definition [ref=f70e65]:
+          - list [ref=f70e66]:
+            - listitem [ref=f70e67]: budget
+            - listitem [ref=f70e68]: course
+            - listitem [ref=f70e69]: destination
+    - region "Live cards" [ref=f70e70]:
+      - heading "Live cards" [level=2] [ref=f70e71]
+      - generic [ref=f70e72]:
+        - generic [ref=f70e73]:
+          - checkbox "Quiet mode" [ref=f70e74]
+          - text: Quiet mode
+        - button "Refresh cards" [ref=f70e75] [cursor=pointer]
+      - generic [ref=f70e76]:
+        - list "Live cards" [ref=f70e77]:
+          - listitem [ref=f70e78]:
+            - generic [ref=f70e79]:
+              - generic [ref=f70e80]: Check in
+              - generic [ref=f70e81]: 100%
+            - paragraph [ref=f70e82]: Would it help to pause and gently check how the student is feeling before going further?
+            - group [ref=f70e83]:
+              - generic "Sources" [ref=f70e84]
+              - list [ref=f70e85]:
+                - listitem [ref=f70e86]:
+                  - text: Transcript t3
+                  - blockquote [ref=f70e87]: Honestly, so much pressure I can't cope, everything feels like too much right now.
+          - listitem [ref=f70e88]:
+            - generic [ref=f70e89]:
+              - generic [ref=f70e90]: Widen
+              - generic [ref=f70e91]: 80%
+            - paragraph [ref=f70e92]: Besides Canada, has the student looked at countries where public universities charge little tuition?
+            - group [ref=f70e93]:
+              - generic "Sources" [ref=f70e94]
+              - list [ref=f70e95]:
+                - listitem [ref=f70e96]: Profile demo-fact-country
+          - listitem [ref=f70e97]:
+            - generic [ref=f70e98]:
+              - generic [ref=f70e99]: Clarify
+              - generic [ref=f70e100]: 70%
+            - paragraph [ref=f70e101]: Is the 20 lakh limit per year or for the whole course?
+            - group [ref=f70e102]:
+              - generic "Sources" [ref=f70e103]
+              - list [ref=f70e104]:
+                - listitem [ref=f70e105]: Profile demo-fact-budget
+        - generic [ref=f70e106]:
+          - term [ref=f70e107]: Held back
+          - definition [ref=f70e108]: "2"
+          - term [ref=f70e109]: Hidden by quiet mode
+          - definition [ref=f70e110]: "0"
+          - term [ref=f70e111]: Dropped as unverified
+          - definition [ref=f70e112]: "3"
+    - region "Session transcript" [ref=f70e113]:
+      - heading "Session transcript" [level=2] [ref=f70e114]
+      - table [ref=f70e115]:
+        - rowgroup [ref=f70e116]:
+          - row [ref=f70e117]:
+            - columnheader "Turn" [ref=f70e118]
+            - columnheader "What was said" [ref=f70e119]
+        - rowgroup [ref=f70e120]:
+          - row [ref=f70e121]:
+            - cell "t1" [ref=f70e122]
+            - cell "I am thinking about computer science in Canada, maybe Toronto or Waterloo." [ref=f70e123]
+          - row [ref=f70e124]:
+            - cell "t2" [ref=f70e125]
+            - cell "What matters most to you about the city?" [ref=f70e126]
+          - row [ref=f70e127]:
+            - cell "t3" [ref=f70e128]
+            - cell "Honestly, so much pressure I can't cope, everything feels like too much right now." [ref=f70e129]
+          - row [ref=f70e130]:
+            - cell "t4" [ref=f70e131]
+            - cell "My parents said around 20 lakh rupees a year is the limit." [ref=f70e132]

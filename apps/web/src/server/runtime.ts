@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { connectFromEnv } from "@vc/db";
 import { compileScribeGraph, initScribeCheckpointer, inspectScribe, resumeScribe, scribeThreadId, startScribe } from "@vc/engine";
 import { createProvider, loadProviderConfig } from "@vc/providers";
+import type { CardsRequest } from "./contracts";
 import type { ApprovalRuntime } from "./approval-service";
 import type { SessionRuntime } from "./session-service";
 
@@ -28,6 +29,12 @@ export interface WebRuntime extends ApprovalRuntime, SessionRuntime {
   threads?: Record<string, string>;
   /** Demo only: a read-back of the fake db for one student (browser evidence, B14). */
   readback?: (studentId: string) => unknown;
+  /**
+   * T-072 (B25), demo only: the synthetic live window and the engine's live-cards graph over the demo
+   * db. The live runtime sets neither, so /api/cards answers 503 there and nothing real is read.
+   */
+  liveDemo?: CardsRequest;
+  liveCards?: (input: CardsRequest) => Promise<unknown>;
 }
 
 const KEY = Symbol.for("vc.web.runtime");

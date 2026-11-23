@@ -1,0 +1,233 @@
+[
+ {
+  "id": "M1",
+  "clause": "B25.1",
+  "desc": "CardsPanel.tsx: the reference-screen chip shows the title label instead",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / reference screen notice",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ reference screen notice in en and hi; an unknown locale falls back to English (B25.1) (115.2359ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: en: Reference screen chip"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M2",
+  "clause": "B25.2",
+  "desc": "CardsPanel.tsx: <details open> becomes <details> (sources hidden until a click)",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / sources are open without a click",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ sources are open without a click, and all three of a 3-source card are in the markup (B25.2) (75.7572ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M3",
+  "clause": "B25.3",
+  "desc": "contracts.ts: the shown-cards cap max(MAX_VISIBLE_CARDS) becomes max(4)",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / never renders more than three cards",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ never renders more than three cards: a 4-card result shows the unavailable state, not a cut-down list (B25.3) (102.2218ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: no card at all"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M4",
+  "clause": "B25.4",
+  "desc": "cards-service.ts: the escalated view also carries the engine message (and replies skip the view parse)",
+  "status": "RED",
+  "test": "cards-api.test.ts / escalation: level concern and crisis map through",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ escalation: level concern and crisis map through; a marker in message and matched never reaches the body (B25.4) (10.3489ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M5",
+  "clause": "B25.5",
+  "desc": "cards-service.ts: an engine refused result is answered 503 unavailable instead of 403 consent_required",
+  "status": "RED",
+  "test": "cards-api.test.ts / refused result becomes 403 consent_required",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ refused result becomes 403 consent_required and its reason is not echoed (B25.5) (25.8102ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M6",
+  "clause": "B25.6",
+  "desc": "labels.ts: the Hindi cardSources label loses its Devanagari",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / new labels exist in both dictionaries",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ new labels exist in both dictionaries and hi is Devanagari (B25.6) (13.813ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: hi.cardSources has no Devanagari"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M7",
+  "clause": "B25.7",
+  "desc": "new file src/app/api/cards/feedback/route.ts (a feedback route)",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / no feedback anywhere",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ no feedback anywhere (B25.7) (10.6229ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: no feedback route"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M8",
+  "clause": "B25.8",
+  "desc": "CardsPanel.tsx: the quiet toggle opens ticked (useState(true))",
+  "status": "RED",
+  "test": "cards-ui.test.tsx / quiet mode: opens unticked",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ quiet mode: opens unticked, sends quiet, shows check-ins and a hidden count only (B25.8) (252.4382ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: the page opens unticked even if the request said quiet"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M9",
+  "clause": "B25.9",
+  "desc": "runtime.ts: the live runtime gets a liveCards",
+  "status": "RED",
+  "test": "cards-api.test.ts / live runtime has no cards path",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ live runtime has no cards path (B25.9) (37.9854ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: createLiveRuntime wires no cards"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M10",
+  "clause": "B25.10",
+  "desc": "scope guard: a 13th product file is committed (apps/web/src/extra.ts)",
+  "status": "RED",
+  "failing": "guard lists a path outside the 12: ['apps/web/src/extra.ts']"
+ },
+ {
+  "id": "M11",
+  "clause": "B25.11",
+  "desc": "route.ts: the success response drops its no-store header",
+  "status": "RED",
+  "test": "cards-api.test.ts / route sets no-store",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ route sets no-store on success and on every error path (B25.11) (1527.4417ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
+  ],
+  "tree_clean_after_restore": true
+ },
+ {
+  "id": "M12",
+  "clause": "B25.12",
+  "desc": "no automated instrument: B25.12 is the browser walk (see the screenshots and the network log)",
+  "status": "NO-INSTRUMENT"
+ },
+ {
+  "id": "M13",
+  "clause": "B25.13",
+  "desc": "seed.ts: the demo window's concern turn becomes a crisis turn (the window escalates)",
+  "status": "RED",
+  "test": "cards-api.test.ts / demo window yields cards through the real graph",
+  "counts": {
+   "tests": "1",
+   "pass": "0",
+   "fail": "1"
+  },
+  "failing": [
+   "✖ demo window yields cards through the real graph (B25.13) (622.3036ms)",
+   "✖ failing tests:"
+  ],
+  "assertion": [
+   "AssertionError [ERR_ASSERTION]: the demo window is not escalated or refused: {\"status\":\"escalated\",\"escalation\":{\"type\":\"escalation\",\"level\":\"crisis\",\"message\":\"Hey — what you just shared matters more than this session. "
+  ],
+  "tree_clean_after_restore": true
+ }
+]

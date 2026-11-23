@@ -1,0 +1,171 @@
+[testlock] waiting for lock held by: PID=51152 STARTED=639309674870796042 ACQUIRED_AT=1795352665 TOKEN=1795352665889100900-222514-32639 DESC=bash C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/hp-batch.sh D:/vc/.worktrees/host-proxy-ref C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/b1 
+[testlock] running slot 0 (free RAM 2.51 GB): bash C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/green34.sh
+=== tests/cards-api.test.ts
+✔ seed ids are synthetic (B25.9) (480.7213ms)
+✔ live runtime has no cards path (B25.9) (4.7926ms)
+✔ demo window yields cards through the real graph (B25.13) (537.1442ms)
+✔ rejects a body the engine schema refuses: 400 invalid, the engine is never called (B25.3) (22.8655ms)
+✔ route: malformed JSON is 400, never a 500, and nothing is echoed (B25.3, B25.11) (387.8116ms)
+✔ refuses a result that fails the view schema: 503 cards_unavailable, nothing of it in the body (B25.3, B25.8) (9.0337ms)
+✔ a good result is sent as a view without the engine's dropped list or any card text it did not return (B25.8) (1.4876ms)
+✔ crisis window escalates before any provider call, and message and matched appear nowhere (B25.4) (371.237ms)
+✔ escalation: level concern and crisis map through; a marker in message and matched never reaches the body (B25.4) (1.174ms)
+✔ 403 consent required for a student with no consent, including an unknown id (B25.5) (267.7693ms)
+✔ refused result becomes 403 consent_required and its reason is not echoed (B25.5) (0.6657ms)
+✔ 403 access refused for authorization errors, with nothing of the error in the body (B25.5) (1.3257ms)
+✔ 503 when cards are unavailable: no liveCards, AbortError, AiUnavailableError, planner statuses (B25.5) (3.2153ms)
+✖ an unknown error is rethrown (500) and nothing of it is sent as a body (B25.5) (216.9229ms)
+✔ quiet request reaches the engine as quiet (B25.8) (606.4779ms)
+✔ route sets no-store on success and on every error path (B25.11) (349.3756ms)
+✔ data boundary: the new server files make no network call and read no environment (B25.9) (5.2054ms)
+✔ the demo path runs with no database URL and no provider key set (B25.9) (227.493ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 17
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12987.7746
+
+✖ failing tests:
+
+test at tests\cards-api.test.ts:235:1
+✖ an unknown error is rethrown (500) and nothing of it is sent as a body (B25.5) (216.9229ms)
+  AssertionError [ERR_ASSERTION]: no secret in a 500 response
+  
+  true !== false
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\counsellor-panel\apps\web\tests\cards-api.test.ts:246:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+rc=1
+=== tests/cards-ui.test.tsx
+✔ new labels exist in both dictionaries and hi is Devanagari (B25.6) (9.8919ms)
+✔ view schema accepts a plain result and refuses what B25.3 lists, never trimming it (14.7362ms)
+✔ escalation view carries the level and the turn id only (B25.4) (2.0874ms)
+✔ reference screen notice in en and hi; an unknown locale falls back to English (B25.1) (41.8089ms)
+✔ home page links to the live panel with a label (B25.1) (4.3557ms)
+✔ card shows type, prompt, confidence and sources; a transcript source shows its quote, others kind and id only (B25.2) (9.7551ms)
+✔ sources are open without a click, and all three of a 3-source card are in the markup (B25.2) (13.7742ms)
+✔ confidence 0.0 and 1.0 render as 0% and 100% (B25.2) (21.2113ms)
+✔ check-in card comes first whatever the order of the result (B25.2) (7.7473ms)
+✔ never renders more than three cards: a 4-card result shows the unavailable state, not a cut-down list (B25.3) (41.4359ms)
+✔ escalation shows the level and the turn id, no card, no pre-brief; message and matched appear nowhere (B25.4) (21.2456ms)
+✔ error states show their plain label and no card, in en and hi (B25.5) (37.6277ms)
+✔ no stray text in en and hi (B25.6) (102.2547ms)
+✔ escapes card text: markup in a prompt, a quote, a source id and the student id is never live (B25.6) (16.7148ms)
+✔ a 10,000-character single word and quote are rendered, escaped, without a throw (B25.2) (10.7033ms)
+✔ no feedback anywhere (B25.7) (178.1098ms)
+✔ quiet mode: opens unticked, sends quiet, shows check-ins and a hidden count only (B25.8) (7.6207ms)
+✔ dropped candidates are counted, never shown (B25.8) (8.7267ms)
+✔ counts shown from the result: zero, and very large (B25.2) (15.6631ms)
+✔ pre-brief shows three headings; an empty list shows the heading only (B25.2) (28.6659ms)
+✔ refresh posts the request to /api/cards and fails closed (B25.3, B25.9) (3.4313ms)
+✔ the new UI files make no call to another host (B25.9) (9.6833ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2431.1767
+rc=0
+=== tests/ui.test.tsx
+✔ pending: every proposed fact renders with key, value, quote, turn, confidence and its controls (36.5342ms)
+✔ D078 Hindi capability: approval controls localize while proposal data stays verbatim (15.9938ms)
+✔ D078 dictionaries: strict locale fallback, identical complete keys and short non-script labels (6.9445ms)
+✔ D078 Hindi: every fixed approval enum is localized without translating same-named fact values (216.1625ms)
+✔ D078 Hindi done outcomes: fixed status localizes, outcome privacy remains unchanged (14.3985ms)
+✔ pending: a needsReview fact is flagged with its reasons; an unflagged fact is not (9.9457ms)
+✔ pending: dropped facts render with their reasons, and the draft summary renders (9.6644ms)
+✔ pending: a model-withheld summary (B1) shows the reason and offers no approve (8.6538ms)
+✔ states: fenced, in_progress, not_found and done each render a distinct labelled state with no fact data (6.3277ms)
+✔ B1: every UI label is a short label, never a script-like sentence (1.3818ms)
+✔ B1: the only text on the screen is labels or data from the proposal (nothing the UI composes itself) (9.7526ms)
+✔ pending: no fact is decided yet, so no reject-reason field is rendered (it only appears once a fact is marked reject) (7.0435ms)
+✔ buildRejectDecision: a typed reason is trimmed and sent (0.4087ms)
+✔ buildRejectDecision: an empty or whitespace-only reason is OMITTED, never sent as reason: "" (0.2218ms)
+✔ buildRejectDecision: a reason at exactly MAX_REJECT_REASON_LENGTH is sent as-is (the server, RejectReasonSchema, is the length authority) (0.2073ms)
+✔ reasonCounter: empty text uses 0, remaining equals max, not at limit (0.3746ms)
+✔ reasonCounter: partial text counts used/remaining correctly (0.1649ms)
+✔ reasonCounter: one character below the cap shows remaining 1 and is not yet at limit (0.1947ms)
+✔ reasonCounter: exactly at the cap is atLimit with 0 remaining (0.2064ms)
+✔ reasonCounter: a value longer than max (a paste/programmatic set that bypasses the input's maxLength) clamps remaining at 0 and is still atLimit, never negative (0.2824ms)
+✔ T-023 (T-020 verdict note): ApprovalScreen.tsx and labels.ts never use dangerouslySetInnerHTML in actual code (comments may discuss it by name) (3.7599ms)
+✔ T-023 (T-020 verdict note): a stored string containing <script> or <img onerror> markup renders inert, as escaped text, on every existing free-text render path (a review reason, a dropped-fact reason) (9.8062ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1081.744
+rc=0
+=== tests/api.test.ts
+✔ GET: a paused thread returns the proposal fact by fact, the dropped facts with reasons and the draft summary (541.8773ms)
+✔ B3: reading the pending approval (repeatedly) writes nothing and claims nothing (289.1997ms)
+✔ POST: approve / reject / edit per fact + withhold the summary writes exactly the approved and edited facts (371.2721ms)
+✔ POST twice: the second submit is already_resolved (409) and writes nothing new; GET then shows the resolved state (350.5998ms)
+✔ B5: invalid decision bodies are refused (400) and write nothing, claim nothing (251.2863ms)
+✔ T-018 ISS-t-008-c0-1: an edit value that does not match the proposed value's type is refused (400) through the full API, and writes nothing (304.5016ms)
+✔ T-020 ISS-t-018-c0-1: a per-fact reject with a typed reason writes an audit record the demo read-back exposes (decisions collection) (258.033ms)
+✔ T-020 ISS-t-018-c0-1: a reject reason over MAX_REJECT_REASON_LENGTH is refused (400), writes nothing and records no audit (258.7763ms)
+✔ fenced: a student with an erasure in progress -> GET and POST both 423 fenced, no student data, nothing written (215.1989ms)
+✔ in_progress: a claimed thread shows in_progress; a new submit is already_resolved with the claimed decision (178.9302ms)
+✔ not found and malformed thread ids (128.8113ms)
+✔ route handlers: GET and POST through the Next route module, JSON in and out (200.0839ms)
+✔ runtime mode: demo unless VC_WEB_MODE is exactly 'live' (a typo never reaches the production server) (0.4008ms)
+✔ T046 demo persists trusted canonical edit provenance and stable replay (154.0902ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12148.8715
+rc=0
+=== tests/session-api.test.ts
+✔ T-021: the first submit hits the exhausted failover chain and returns 503 ai_unavailable, with no key/transcript leak (580.2973ms)
+✔ T-021: Retry — resubmitting the SAME body after an ai_unavailable reply succeeds and reaches the normal awaiting_approval flow (585.7924ms)
+✔ T-021: an invalid body (missing turns) is refused 400 before anything runs (231.1893ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10442.0354
+rc=0
+=== tests/new-session-ui.test.tsx
+✔ NewSessionForm: renders the title, the student id and every transcript turn, with a Submit button (27.86ms)
+✔ D078 Hindi capability: new session labels and speaker display localize, transcript stays verbatim (5.9335ms)
+✔ NewSessionForm: the apologetic AI-unavailable copy is plain language, not a script, and never mentions a model/vendor name (3.9456ms)
+✔ NewSessionForm: the initial idle render offers no Retry button and no ai_unavailable banner (only Submit) (6.0976ms)
+✔ T-021 fix cycle 1 (ISS-t-021-c0-1, B17): the transcript table has its OWN column label for the spoken text, never the approval screen's colValue ("Proposed value") (4.7997ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1969.711
+rc=0
+=== tsc
+tests/cards-ui.test.tsx(255,91): error TS18046: 's' is of type 'unknown'.
+tests/cards-ui.test.tsx(255,108): error TS18046: 's' is of type 'unknown'.
+tests/cards-ui.test.tsx(255,146): error TS2339: Property 'type' does not exist on type 'Record<"quote", unknown>'.
+rc=2
+EXIT 0

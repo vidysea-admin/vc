@@ -308,3 +308,34 @@ The local source map is [goal.md](D:/vc/goal.md) for the original brief, [docs/D
 2026-10-27T00:12:09+05:30 · maker vc-admin-control fix1 · PATTERN: `git -C <root> worktree add <path> -b <br> HEAD` resolves HEAD in the MAIN checkout, not the feature worktree; always pass the explicit feature sha. Also the compact-handoff Agent hook refuses a call without subagent_type ("unknown Claude agent schema"). · EVIDENCE: vca-fix-eng landed on main b340f31, reset to 994e79f; first Agent dispatch refused until subagent_type general-purpose. · APPLIES NEXT: every fix-cycle worktree and every COMPACT_HANDOFF dispatch.
 
 2026-10-27T16:48:05.705Z · S12 fresh final reviewers · PATTERN: a green focused request/Retry check does not prove privacy-safe history publication; preserve no-text lifetime semantics, exact native query caps and explicit real-provider model configuration. · EVIDENCE: verbatim reviewer findings retained in vc-completion-local.a/b.md and s12-sse/data/ai.md; canonical ISS-T057-S12-01..04. · APPLIES NEXT: same T057 scope only after owner disposition; no new cycle or acceptance implied.
+
+## 2026-11-22 counsellor-panel (T-072): proposed criterion
+FOLDED: 2026-11-22T15:25+05:30 by /checker as B25 (B25.1-B25.13) in qa/contracts/counselling-engine.md; changes against this proposal are listed in that file's amendment log. Plan verdict: qa/verdicts/counsellor-panel-plan.md. Open: HUMAN_GATE-REQUEST on B25.12 (voice finding severity).
+SOURCE: maker planning pass for T-072, `docs/features/counsellor-panel/{intent,spec,plan}.md` on branch `wave/counsellor-panel`. FOR /checker (contract maintainer): the maker proposes the clauses below, the checker owns the wording, the B-number and the criticality. Audience: `external-ui [ASSUMPTION: maker]`. Context: B21 says `apps/web` is VC's reference and test UI and the production counsellor UI is the client team's; T-010's web slice (`a252ce11`) never integrated; the engine already returns live cards (`runLiveCards`).
+
+Proposed clauses (each one a test can check):
+1. `apps/web` has a counsellor reference screen at `/sessions/live`, reachable by a link from `/`. It states, in words that come from the labels file, that it is a reference screen on synthetic demo data, in English and in Hindi.
+2. It shows at most 3 cards. Each card shows its type, its prompt, its confidence and at least one source (the quote when the engine returned one). Sources are visible without a click. A check-in card, when present, comes first.
+3. An escalated result shows an escalation block (level and flagged turn id) and no card. The engine's message text and matched terms are not shown.
+4. No consent shows "consent required" (403), a lost consent or erasure fence during the run shows "access refused" (403), and an unavailable engine or model, an abort, or live mode shows "cards unavailable" (503). Each is a short plain message with no card, and nothing from the thrown error is in the response.
+5. Every word the screen writes is a label or an enum label from the labels file, in English and in Hindi. Each label is at most 6 words, has no trailing `.` or `!`, and is not script-like (B1). Card text, quotes, ids and transcript text are engine or demo-window data, rendered escaped.
+6. There is no feedback route, no thumbs control and no "saved" message (card feedback is T-050 and the engine refuses it).
+7. B5: the request body is parsed with the engine's own Zod input schema (400 on failure, never a 500); every response body is parsed with a Zod schema before it is sent and before the panel uses it; a result with 4 cards is refused.
+8. Quiet mode sends `quiet: true`, shows only the check-in, and shows the hidden cards as a count only. Dropped candidates are shown as a count only, never as text.
+9. Data boundary (B13, B8): the screen runs on the demo runtime with synthetic ids only; the live runtime has no cards wiring (live mode answers 503 "cards unavailable"); the new files make no network call.
+10. The diff against the base is empty under `packages/engine/src/cards/`, `apps/api/src/`, `qa/contracts/` and `apps/web/src/app/admin/`.
+
+Proof (maker proposal): `apps/web/tests/cards-api.test.ts` and `cards-ui.test.tsx`, single files under `bash D:/vc/scripts/vc-testlock.sh`, plus the existing `ui.test.tsx` label tests unchanged and green, plus `tsc --noEmit`, plus a real-browser run on `/sessions/live` in demo mode in English and Hindi with console errors 0 (evidence under `qa/evidence/browser-counsellor-panel-<date>/`). Hostile variants: request bodies `{}`, `turns: []`, an extra key, a string, duplicate turn ids, 201 turns, `null`, malformed JSON; a hand-built 4-card result; a card prompt of `<script>alert(1)</script>`; a result whose `dropped[].text` is a unique marker (absent from the markup); a thrown error whose message holds a secret-looking string (absent from the body); a crisis turn (escalated, the mock provider saw no call); a label added only in English (typecheck fails); the panel with cards still has exactly one button and one input. The checker adds its own: a very long single-word prompt, a 10,000-character quote, a student id with markup. The counts of the 27 Sept demo are not a target; the demo is measured at the commit under test.
+
+Personas to walk (B17): gaurav-bhaiya (hi; voice is not provided, see below), govt-teacher (hi; no hidden step), sapna-expert, gaurav-pm (no jargon, a "why" on every card), jaipur-counsellor (short list), school-counsellor (pre-brief across sessions). The four policy personas (uk-counsellor, us-counselor, au-agent, ca-consultant) are content-only and are not walked: the panel composes no advice.
+
+What it does NOT cover: engine B1/B18 leak classes (T-010 stays open for them; the screen shows what the engine returns); card feedback (T-050); the production counsellor UI (B21); live or real student data and any login; voice input for gaurav-bhaiya (parked: no voice capability exists in `apps/web`); resolving a profile or knowledge base source id to its fact (needs an engine or API change); real model or knowledge base behaviour (the demo uses a mock planner and verifier); the escalation message text; the Hindi wording until a Hindi reader checks it at the persona walk.
+
+## 2026-11-22T17:56:16+05:30 counsellor-panel (T-072): gate answer, voice for `gaurav-bhaiya` (B25.12)
+Source: Umesh, chat, 2026-11-22, in reply to the question in `qa/gates/counsellor-panel-voice-persona.md`.
+
+Verbatim: "haan voice wala medium finding chalega?"
+
+The maker's reading: yes. The message begins with "haan"; it ends in a question mark, and the reading was told back to him in chat in the same turn.
+
+For the checker: clause B25.12 carries `[PROPOSED, HUMAN_GATE-REQUEST pending Umesh]`. With this answer the mark can be settled at the check. Status: not folded.

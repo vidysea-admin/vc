@@ -80,6 +80,26 @@ export const LABELS = {
   // knowing why. Plain language, translatable (jaipur-counsellor / gaurav-bhaiya personas).
   rejectReasonRemaining: "Characters left",
   rejectReasonLimitReached: "Limit reached",
+  liveTitle: "Live session",
+  liveLinkHome: "Open the live cards panel",
+  referenceScreen: "Reference screen",
+  referenceDemoData: "Synthetic demo data",
+  sectionPreBrief: "Pre-brief",
+  preBriefKnown: "Already known",
+  preBriefOpen: "Still open",
+  preBriefDoNotAsk: "Do not ask",
+  sectionCards: "Live cards",
+  quietMode: "Quiet mode",
+  refreshCards: "Refresh cards",
+  cardsNone: "No cards yet",
+  cardsHeld: "Held back",
+  cardsSuppressed: "Hidden by quiet mode",
+  cardsDropped: "Dropped as unverified",
+  cardSources: "Sources",
+  stateConsentRequired: "Consent required",
+  stateAccessRefused: "Access refused",
+  stateEscalated: "Safety flag",
+  stateCardsUnavailable: "Cards unavailable right now",
 } as const;
 
 /** UI-only dictionaries: student values, evidence and protocol enums are never rewritten. */
@@ -146,7 +166,27 @@ const HINDI_LABELS = {
   "stateSessionStarted": "सत्र भेजा गया",
   "openApprovalScreen": "स्वीकृति स्क्रीन खोलें",
   "rejectReasonRemaining": "शेष अक्षर",
-  "rejectReasonLimitReached": "सीमा पूरी"
+  "rejectReasonLimitReached": "सीमा पूरी",
+  "liveTitle": "लाइव सत्र",
+  "liveLinkHome": "लाइव कार्ड पैनल खोलें",
+  "referenceScreen": "संदर्भ स्क्रीन",
+  "referenceDemoData": "काल्पनिक डेमो डेटा",
+  "sectionPreBrief": "सत्र से पहले का सार",
+  "preBriefKnown": "पहले से ज्ञात",
+  "preBriefOpen": "अभी खुला",
+  "preBriefDoNotAsk": "न पूछें",
+  "sectionCards": "लाइव कार्ड",
+  "quietMode": "शांत मोड",
+  "refreshCards": "कार्ड फिर लाएँ",
+  "cardsNone": "अभी कोई कार्ड नहीं",
+  "cardsHeld": "रोके गए",
+  "cardsSuppressed": "शांत मोड में छिपे",
+  "cardsDropped": "असत्यापित होने से हटाए",
+  "cardSources": "स्रोत",
+  "stateConsentRequired": "सहमति आवश्यक",
+  "stateAccessRefused": "पहुँच अस्वीकृत",
+  "stateEscalated": "सुरक्षा चेतावनी",
+  "stateCardsUnavailable": "अभी कार्ड उपलब्ध नहीं"
 } satisfies Record<keyof typeof LABELS, string>;
 
 const EN_ENUMS = {
@@ -155,6 +195,9 @@ const EN_ENUMS = {
   sensitivity: { low: "low", medium: "medium", high: "high" },
   source: { kb: "kb", profile: "profile", "student-direct": "student-direct", "counsellor-edit": "counsellor-edit" },
   speaker: { student: "student", counsellor: "counsellor" },
+  cardType: { widen: "Widen", challenge: "Challenge", clarify: "Clarify", compare: "Compare", evidence: "Evidence", "check-in": "Check in" },
+  escalationLevel: { concern: "Concern", crisis: "Crisis" },
+  sourceKind: { transcript: "Transcript", profile: "Profile", kb: "Knowledge base" },
 } as const;
 const HI_ENUMS = {
   outcome: { written: "दर्ज", refused: "अनुरोध अस्वीकृत", rejected: "अस्वीकृत", escalated: "सहायता को भेजा गया", conflict: "विरोध", partial_conflict: "आंशिक विरोध", extraction_failed: "तथ्य निकालने में त्रुटि", summary_failed: "सारांश में त्रुटि" },
@@ -162,6 +205,9 @@ const HI_ENUMS = {
   sensitivity: { low: "कम", medium: "मध्यम", high: "अधिक" },
   source: { kb: "ज्ञान भंडार", profile: "प्रोफ़ाइल", "student-direct": "विद्यार्थी से", "counsellor-edit": "परामर्शदाता का बदलाव" },
   speaker: { student: "विद्यार्थी", counsellor: "परामर्शदाता" },
+  cardType: { widen: "विस्तार", challenge: "चुनौती", clarify: "स्पष्टीकरण", compare: "तुलना", evidence: "प्रमाण", "check-in": "हालचाल" },
+  escalationLevel: { concern: "चिंता", crisis: "संकट" },
+  sourceKind: { transcript: "बातचीत", profile: "प्रोफ़ाइल", kb: "ज्ञान भंडार" },
 } satisfies { [G in keyof typeof EN_ENUMS]: Record<keyof typeof EN_ENUMS[G], string> };
 const DICTIONARIES = {
   en: { labels: LABELS, enums: EN_ENUMS, metadata: { title: "Counsellor approval", description: "Vidysea counselling engine: scribe diff approval (T-008)" } },

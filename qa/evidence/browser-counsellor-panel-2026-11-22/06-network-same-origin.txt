@@ -1,0 +1,14 @@
+6872. [GET] http://127.0.0.1:3172/sessions/live => [200] OK
+6873. [GET] http://127.0.0.1:3172/_next/static/css/app/layout.css?v=1795356035818 => [200] OK
+6874. [GET] http://127.0.0.1:3172/_next/static/chunks/webpack.js?v=1795356035818 => [200] OK
+6875. [GET] http://127.0.0.1:3172/_next/static/chunks/main-app.js?v=1795356035818 => [200] OK
+6876. [GET] http://127.0.0.1:3172/_next/static/chunks/app-pages-internals.js => [200] OK
+6877. [GET] http://127.0.0.1:3172/_next/static/chunks/app/page.js => [200] OK
+6878. [GET] http://127.0.0.1:3172/_next/static/chunks/app/sessions/live/page.js => [200] OK
+6879. [GET] http://127.0.0.1:3172/__nextjs_font/geist-latin.woff2 => [200] OK
+6880. [GET] http://127.0.0.1:3172/icon.svg?37d78d50b51fd605 => [200] OK
+6881. [POST] http://127.0.0.1:3172/api/cards => [200] OK
+6882. [GET] http://127.0.0.1:3172/_next/static/webpack/ae870c4d47f87842.webpack.hot-update.json => [200] OK
+6883. [GET] http://127.0.0.1:3172/_next/static/webpack/webpack.ae870c4d47f87842.hot-update.js => [200] OK
+6884. [POST] http://127.0.0.1:3172/api/cards => [200] OK
+6885. [POST] http://127.0.0.1:3172/api/cards => [200] OK

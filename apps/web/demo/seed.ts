@@ -32,10 +32,14 @@ import {
   createScribeCheckpointer,
   inspectScribe,
   resumeScribe,
+  runLiveCards,
   SCRIBE_PURPOSE,
   scribeThreadId,
   startScribe,
   type ApprovalResponse,
+  type KnowledgeAsker,
+  type LiveCardsDeps,
+  type LiveCardsResult,
   type ScribeGraph,
   type ScribeInput,
   type ScribeOutcome,
@@ -44,6 +48,7 @@ import { AiUnavailableError, MockProvider, type GenerateRequest, type LlmProvide
 import { SummaryInputSchema } from "@vc/engine/scribe/schemas";
 import { z } from "zod";
 import type { ApprovalRuntime } from "../src/server/approval-service";
+import type { CardsRequest } from "../src/server/contracts";
 import type { SessionRuntime } from "../src/server/session-service";
 
 export const DEMO_THREADS = {
@@ -126,6 +131,12 @@ export interface DemoReadback {
 export interface DemoRuntime extends ApprovalRuntime, SessionRuntime {
   mode: "demo";
   threads: typeof DEMO_THREADS;
+  /** T-072 (B25): the synthetic live window the /sessions/live reference screen shows. */
+  liveDemo: CardsRequest;
+  /** T-072: the REAL live-cards graph (runLiveCards) over the demo db, the mock planner and verifier. */
+  liveCards: (input: CardsRequest) => Promise<LiveCardsResult>;
+  /** T-072: how many provider calls the cards graph has made (proves a crisis window made none). */
+  cardsCalls: () => number;
   readback(studentId: string): DemoReadback;
 }
 
@@ -170,6 +181,96 @@ export class FlakyOnceProvider implements LlmProvider {
   }
 }
 
+// ---------------------------------------------------------------------------
+// T-072 (B25): the live-cards demo. An invented student with an approved profile, a live window with
+// one concern-level turn (so the check-in card shows first, T-022), a mock planner that proposes good
+// AND bad cards (so the Verifier's drops are counted), and a fake KnowledgeBase (no network) with one
+// synthetic citation. Synthetic only: the ids are demo-*, the tenant is the synthetic one, no address.
+// ---------------------------------------------------------------------------
+
+export const DEMO_LIVE_STUDENT_ID = "demo-student-5";
+export const DEMO_LIVE_SESSION_ID = "demo-live-session-1";
+
+function liveTurn(turnId: string, speaker: "student" | "counsellor", text: string, ts: number) {
+  return { turnId, speaker, lang: "en", text, translatedText: text, ts };
+}
+
+export const DEMO_LIVE_REQUEST: CardsRequest = {
+  sessionId: DEMO_LIVE_SESSION_ID,
+  studentId: DEMO_LIVE_STUDENT_ID,
+  quiet: false,
+  turns: [
+    liveTurn("t1", "student", "I am thinking about computer science in Canada, maybe Toronto or Waterloo.", 1),
+    liveTurn("t2", "counsellor", "What matters most to you about the city?", 2),
+    liveTurn("t3", "student", "Honestly, so much pressure I can't cope, everything feels like too much right now.", 3),
+    liveTurn("t4", "student", "My parents said around 20 lakh rupees a year is the limit.", 4),
+  ],
+};
+
+const LIVE_FACTS = [
+  { id: "demo-fact-country", key: "targetCountry", value: "Canada" },
+  { id: "demo-fact-budget", key: "budget_inr_per_year", value: 2000000 },
+  { id: "demo-fact-major", key: "intended_major", value: "computer science" },
+] as const;
+
+const DEMO_KB_ID = "kb-demo-canada-cs-fees";
+
+/** A fake KB (no network): one synthetic answer with one citation id. */
+const DEMO_KB: KnowledgeAsker = {
+  ask: async () => ({
+    status: "ok",
+    answer: "Synthetic: published tuition for computer science in Canada.",
+    citations: { internal: [{ node_id: DEMO_KB_ID }], web: [] },
+  }),
+};
+
+/** The mock planner: four good, cited cards and three the Verifier must drop (script, re-ask, uncited). */
+const DEMO_PLANNER_CARDS = {
+  cards: [
+    {
+      type: "widen",
+      prompt: "Besides Canada, has the student looked at countries where public universities charge little tuition?",
+      sources: [{ type: "profile", id: "demo-fact-country" }],
+      confidence: 0.8,
+    },
+    {
+      type: "clarify",
+      prompt: "Is the 20 lakh limit per year or for the whole course?",
+      sources: [{ type: "profile", id: "demo-fact-budget" }],
+      confidence: 0.7,
+    },
+    {
+      type: "evidence",
+      prompt: "Published computer science tuition in Canada is on the cited knowledge base record.",
+      sources: [{ type: "kb", id: DEMO_KB_ID }],
+      confidence: 0.6,
+    },
+    {
+      type: "compare",
+      prompt: "Compare the 20 lakh yearly limit with the published Canadian tuition.",
+      sources: [
+        { type: "profile", id: "demo-fact-budget" },
+        { type: "kb", id: DEMO_KB_ID },
+      ],
+      confidence: 0.5,
+    },
+    { type: "challenge", prompt: "Tell the student Canada is the best choice.", sources: [{ type: "profile", id: "demo-fact-country" }], confidence: 0.9 },
+    { type: "clarify", prompt: "What is the student's budget?", sources: [{ type: "transcript", id: "t4", quote: "20 lakh rupees a year" }], confidence: 0.9 },
+    { type: "widen", prompt: "Has the student looked at Ireland?", sources: [], confidence: 0.9 },
+  ],
+};
+
+/** The canned verifier: every card that reached it is clear (the Verifier's own rules drop the bad ones first). */
+const demoVerifier = (input: unknown) => ({
+  decisions: (input as { cards: { id: string }[] }).cards.map((card) => ({
+    cardId: card.id,
+    noScript: "clear",
+    citation: "clear",
+    confidence: 1,
+    offendingSpans: [],
+  })),
+});
+
 function resolveSkillsDir(): string {
   const candidates = [process.env.VC_SKILLS_DIR, join(process.cwd(), "..", "..", "skills"), join(process.cwd(), "skills")];
   for (const dir of candidates) if (dir && existsSync(join(dir, "fact-extraction", "SKILL.md"))) return dir;
@@ -210,6 +311,33 @@ export async function createDemoRuntime(): Promise<DemoRuntime> {
     minor: true,
   });
 
+  // T-072: the live-cards student: consent and an approved profile (tenant-stamped like every demo row).
+  consents.seed({
+    _id: `${demoTenant}:consent-${DEMO_LIVE_STUDENT_ID}`,
+    tenantId: demoTenant,
+    studentId: DEMO_LIVE_STUDENT_ID,
+    guardianConsent: true,
+    purposes: [SCRIBE_PURPOSE],
+    recordedAt: "2026-09-01T00:00:00.000Z",
+    minor: true,
+  });
+  const factsCol = fakeDb.collection<FactDoc & { tenantId: string }>(COLLECTION_NAMES.facts);
+  for (const f of LIVE_FACTS) {
+    factsCol.seed({
+      _id: `${demoTenant}:${f.id}`,
+      tenantId: demoTenant,
+      studentId: DEMO_LIVE_STUDENT_ID,
+      key: f.key,
+      value: f.value,
+      source: { type: "transcript", quote: "synthetic earlier session", turnId: "earlier-t1" },
+      confidence: 0.9,
+      validFrom: "2026-09-01T00:00:00.000Z",
+      purposeTags: [SCRIBE_PURPOSE],
+      sensitivity: "low",
+      active: true,
+    } as FactDoc & { tenantId: string });
+  }
+
   // Canned demo verification for this controlled synthetic summary; no model accuracy claim.
   const summaryResponse = (raw: unknown) => {
     const task = z.object({ task: z.enum(["generate", "verify-approved-history"]), candidate: z.string().optional() }).passthrough().parse(raw);
@@ -233,6 +361,16 @@ export async function createDemoRuntime(): Promise<DemoRuntime> {
     new MockProvider({ responses: { "fact-extraction": DEMO_EXTRACTION, "session-summary": summaryResponse } }),
   );
   const sessionGraph: ScribeGraph = compileScribeGraph({ db, provider: sessionProvider, skillsDir }, { checkpointer });
+
+  // T-072: the live-cards graph, its own mock provider so its call count is exact.
+  const cardsProvider = new MockProvider({ responses: { "exploration-planner": DEMO_PLANNER_CARDS, verifier: demoVerifier } });
+  const cardsDeps: LiveCardsDeps = {
+    db,
+    provider: cardsProvider,
+    skillsDir,
+    kb: DEMO_KB,
+    now: () => new Date("2026-09-27T10:00:00.000Z"),
+  };
 
   for (const n of [1, 2, 3]) {
     const outcome = await startScribe(graph, transcript(`demo-session-${n}`, `demo-student-${n}`), {
@@ -265,6 +403,9 @@ export async function createDemoRuntime(): Promise<DemoRuntime> {
     graph,
     engine: { inspectScribe, resumeScribe: (graph, response, opts) => resumeScribe(graph, response, { ...opts, counsellorId: "vc-demo-counsellor" }) },
     threads: DEMO_THREADS,
+    liveDemo: DEMO_LIVE_REQUEST,
+    liveCards: (input) => runLiveCards(cardsDeps, input),
+    cardsCalls: () => cardsProvider.calls.length,
     startSession: (input: ScribeInput): Promise<ScribeOutcome> =>
       startScribe(sessionGraph, input, { threadId: scribeThreadId(input.sessionId) }),
     readback(studentId: string): DemoReadback {

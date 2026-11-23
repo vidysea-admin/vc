@@ -1,0 +1,65 @@
+[testlock] waiting for lock held by: PID=41724 STARTED=639309692943072009 ACQUIRED_AT=1795355526 TOKEN=1795355526703620600-242219-1911 DESC=bash C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/round.sh C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/round_out.md 
+[testlock] running slot 0 (free RAM 3.25 GB): bash C:/Users/Lenovo/AppData/Local/Temp/claude/d07d3b0535c71b0b/bc92182c-0fa9-4f91-ab58-ed580a3c8ff8/scratchpad/green34b.sh
+=== tests/cards-api.test.ts
+✔ seed ids are synthetic (B25.9) (697.4643ms)
+✔ live runtime has no cards path (B25.9) (12.9619ms)
+✔ demo window yields cards through the real graph (B25.13) (447.8449ms)
+✔ rejects a body the engine schema refuses: 400 invalid, the engine is never called (B25.3) (10.1141ms)
+✔ route: malformed JSON is 400, never a 500, and nothing is echoed (B25.3, B25.11) (283.2555ms)
+✔ refuses a result that fails the view schema: 503 cards_unavailable, nothing of it in the body (B25.3, B25.8) (11.0386ms)
+✔ a good result is sent as a view without the engine's dropped list or any card text it did not return (B25.8) (1.5594ms)
+✔ crisis window escalates before any provider call, and message and matched appear nowhere (B25.4) (637.6818ms)
+✔ escalation: level concern and crisis map through; a marker in message and matched never reaches the body (B25.4) (1.7509ms)
+✔ 403 consent required for a student with no consent, including an unknown id (B25.5) (614.323ms)
+✔ refused result becomes 403 consent_required and its reason is not echoed (B25.5) (1.1521ms)
+✔ 403 access refused for authorization errors, with nothing of the error in the body (B25.5) (3.0736ms)
+✔ 503 when cards are unavailable: no liveCards, AbortError, AiUnavailableError, planner statuses (B25.5) (4.4436ms)
+✔ an unknown error is rethrown (500) and nothing of it is sent as a body (B25.5) (443.529ms)
+✔ quiet request reaches the engine as quiet (B25.8) (696.9109ms)
+✔ route sets no-store on success and on every error path (B25.11) (555.3842ms)
+✔ data boundary: the new server files make no network call and read no environment (B25.9) (12.5419ms)
+✔ the demo path runs with no database URL and no provider key set (B25.9) (398.7357ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15886.6855
+rc=0
+=== tests/cards-ui.test.tsx
+✔ new labels exist in both dictionaries and hi is Devanagari (B25.6) (9.1769ms)
+✔ view schema accepts a plain result and refuses what B25.3 lists, never trimming it (23.5187ms)
+✔ escalation view carries the level and the turn id only (B25.4) (3.3722ms)
+✔ reference screen notice in en and hi; an unknown locale falls back to English (B25.1) (50.2772ms)
+✔ home page links to the live panel with a label (B25.1) (10.0993ms)
+✔ card shows type, prompt, confidence and sources; a transcript source shows its quote, others kind and id only (B25.2) (7.0105ms)
+✔ sources are open without a click, and all three of a 3-source card are in the markup (B25.2) (15.0259ms)
+✔ confidence 0.0 and 1.0 render as 0% and 100% (B25.2) (8.4696ms)
+✔ check-in card comes first whatever the order of the result (B25.2) (8.354ms)
+✔ never renders more than three cards: a 4-card result shows the unavailable state, not a cut-down list (B25.3) (42.5747ms)
+✔ escalation shows the level and the turn id, no card, no pre-brief; message and matched appear nowhere (B25.4) (16.5515ms)
+✔ error states show their plain label and no card, in en and hi (B25.5) (34.3327ms)
+✔ no stray text in en and hi (B25.6) (104.248ms)
+✔ escapes card text: markup in a prompt, a quote, a source id and the student id is never live (B25.6) (8.5845ms)
+✔ a 10,000-character single word and quote are rendered, escaped, without a throw (B25.2) (7.9257ms)
+✔ no feedback anywhere (B25.7) (179.1144ms)
+✔ quiet mode: opens unticked, sends quiet, shows check-ins and a hidden count only (B25.8) (13.4731ms)
+✔ dropped candidates are counted, never shown (B25.8) (12.5627ms)
+✔ counts shown from the result: zero, and very large (B25.2) (21.6162ms)
+✔ pre-brief shows three headings; an empty list shows the heading only (B25.2) (34.7087ms)
+✔ refresh posts the request to /api/cards and fails closed (B25.3, B25.9) (7.0838ms)
+✔ the new UI files make no call to another host (B25.9) (20.5809ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3496.5698
+rc=0
+=== tsc
+rc=0
+EXIT 0
