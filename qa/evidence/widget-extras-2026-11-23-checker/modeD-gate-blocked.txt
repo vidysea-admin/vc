@@ -1,0 +1,7 @@
+[testlock] running slot 0 (free RAM 2.76 GB): bash D:/_chk_widget_extras/roundC.sh
+gate read 1: C_free_GB=9 ram_free_GB=2.76 at 2026-11-23T11:40:44+05:30
+gate read 2: C_free_GB=9 ram_free_GB=2.5 at 2026-11-23T11:41:47+05:30
+gate read 3: C_free_GB=9 ram_free_GB=2.96 at 2026-11-23T11:42:50+05:30
+gate read 4: C_free_GB=9 ram_free_GB=2.15 at 2026-11-23T11:43:53+05:30
+gate read 5: C_free_GB=9 ram_free_GB=1.93 at 2026-11-23T11:44:57+05:30
+GATE_FAIL C=9 ram=1.93

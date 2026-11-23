@@ -1,0 +1,7 @@
+[testlock] waiting for lock held by: PID=61512 STARTED=639310329292944257 ACQUIRED_AT=1795416330 TOKEN=1795416331474731500-406748-8467 DESC=bash D:/_chk_sounding_board_b/scripts/round1.sh 
+[testlock] running slot 0 (free RAM 3.68 GB): bash D:/_chk_widget_extras/roundC.sh
+gate read 1: C_free_GB=8 ram_free_GB=3.54 at 2026-11-23T12:17:15+05:30
+GATE_OK
+MODED_RESULT checks=69 failed=1 consoleErrors=9 pageErrors=0
+FAIL W11.edge.empty-key-skeleton: {"sk":"line[x1,x2,y1,y2] circle[class,cx,cy,r] text[class,x,y] svg[aria-hidden,class,height,width,x,y] title[] rect[height,rx,width,x,y] text[class,lengthAdjust,x,y] text[class,lengthAdjust,textLength,x,y]","plain":"line[x1,x2,y1,y2] circle[class,cx,cy,r] text[class,x,y] svg[aria-hidden,class,height,width,x,y] title[] rect[height,rx,width,x,y] text[class,lengthAdjust,textLength,x,y] text[class,len
+EXIT=0

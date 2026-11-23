@@ -213,9 +213,9 @@ test("Q5: proxy Chat/Voice/Chat retains typed and voice history, releases the mi
 
 // ---- version ----------------------------------------------------------------------------------------------
 
-test("VA18: VERSION is 1.2.0 (T-068 layout) and the hosted name keeps major 1", () => {
-  assert.equal(W.VERSION, "1.2.0");
-  assert.equal(require("../package.json").version, "1.2.0");
+test("VA18: VERSION is 1.3.0 (T-073 theme, page layout, picture) and the hosted name keeps major 1", () => {
+  assert.equal(W.VERSION, "1.3.0");
+  assert.equal(require("../package.json").version, "1.3.0");
   assert.equal(W.VERSION.split(".")[0], "1");
 });
 
@@ -1268,4 +1268,1565 @@ test("T-068 footer geometry (real browser): the helpline (14416 / 112) is fully 
   } finally { await browser.close(); }
   assert.deepEqual(bad, [], "the helpline or the composer left the panel (or was covered) at these sizes");
   assert.ok(logAtPhone >= 312, "the conversation at 360x640 keeps at least the 312 px it had before the fix, got " + logAtPhone);
+});
+
+// ======================================================================================================
+// T-073 (widget-extras): the real-browser instrument. Everything below that says "(real browser)" drives Chrome (or the bundled Chromium)
+// through the playwright package that resolves from this folder upward. With no playwright or no browser a test SKIPS with the reason and proves
+// nothing (a PASS needs 0 skipped). Nothing is installed or downloaded. The in-page functions between the two markers are serialised into the
+// page, so each is self-contained.
+// ======================================================================================================
+const FSX = require("node:fs"), PATHX = require("node:path");
+const WIDGET_PATH = PATHX.join(__dirname, "..", "src", "vc-widget.js");
+const WIDGET_SRC = () => FSX.readFileSync(WIDGET_PATH, "utf8");
+
+async function rbLaunch(t) {
+  try {
+    const pw = require("playwright");
+    try { return await pw.chromium.launch({ channel: "chrome", headless: true }); }
+    catch (e1) { return await pw.chromium.launch({ headless: true }); }
+  } catch (e) { t.skip("no playwright or no browser here, nothing measured: " + String(e && e.message).split("\n")[0]); return null; }
+}
+
+// One page: a blank document with the widget script injected (it does not auto-mount: __vcWidgetMounted is set first).
+async function rbPage(browser, o) {
+  const ctx = await browser.newContext({ viewport: { width: o.w, height: o.h }, colorScheme: o.scheme || "light", reducedMotion: "reduce" });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e && e.message)));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.addInitScript(() => { window.__vcWidgetMounted = true; });
+  await page.setContent("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'></head><body style='margin:0'></body></html>");
+  await page.addScriptTag({ content: o.src || WIDGET_SRC() });
+  return { ctx, page, errors };
+}
+
+// RB-FIXTURE-BEGIN
+// Mounts the widget in the page with a fixture fetch. spec: theme, layout, auth (signed in through a proxy), facts (a number, "hostile", or an items array),
+// color, title, voice, send (texts typed and sent in order), sheet ("mem" | "chats"), memFail, noOpen, settle (ms).
+const rbFixture = async function (spec) {
+  spec = spec || {};
+  const BASE = "/api/v1/student/ai-counsellor/vc";
+  const rs = (status, body) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null }, json: async () => body });
+  const hostile = [
+    ['<img src=x onerror="window.__x=1">', "<script>window.__x=2</script>"],
+    ["note_two", "</text><circle r=999 />"],
+    ["note_three", '"><svg onload=1>'],
+    ["link_a", "javascript:alert(1)"],
+    ["link_b", "https://evil.test/"],
+    ["nul", "\u0000"],
+    ["amp", "&amp;"],
+    ["k".repeat(200), "12th"],
+    ["emoji", "\u{1F600}".repeat(40)],
+    ["भाषा", "मुझे इंजीनियरिंग पसंद है"],
+    ["WWWWWWWWWWWWWW", "WWWWWWWWWWWWWW"],
+  ];
+  const itemsFor = (f) => {
+    if (Array.isArray(f)) return f;
+    if (f === "hostile") return hostile.map((kv, i) => ({ factId: "f" + i, key: kv[0], value: kv[1], status: i % 3 === 2 ? "proposed" : "confirmed", source: "chat", readOnly: false }));
+    const out = [];
+    for (let i = 0; i < (f || 0); i++) out.push({ factId: "f" + i, key: "interest_" + i, value: "A fairly long remembered value number " + i, status: i % 4 === 3 ? "proposed" : "confirmed", source: "chat", readOnly: false });
+    return out;
+  };
+  const state = { items: itemsFor(spec.facts), memFail: !!spec.memFail, nodes: null, edges: null };
+  window.__rb = state;
+  const reply = (text) => {
+    const t = String(text || "").toLowerCase();
+    if (/crisis/.test(t)) return rs(200, { state: "escalated", message: "I am really sorry you are feeling this way. You are not alone.", claims: [], sources: [] });
+    if (/nosource/.test(t)) return rs(200, { state: "no_sourced_answer", message: "I could not find a sourced answer to that.", claims: [], sources: [{ id: "w1", kind: "web", title: "Example govt page", url: "https://example.org/page" }] });
+    if (/boom/.test(t)) return rs(500, { error: "internal", helpline: "Tele-MANAS 14416 (24x7) · Emergency 112" });
+    if (/claims/.test(t)) return rs(200, { state: "ok", message: "Computer Science is a strong option if you like problem solving.", claims: [{ text: "Fees vary by college", sourceIds: ["a"], status: "verified" }, { text: "Placement rates differ by year", sourceIds: ["w"], status: "unverified" }], sources: [{ id: "a", kind: "toc", title: "Course guide" }, { id: "w", kind: "web", title: "AICTE", url: "https://www.aicte-india.org/" }], profileFactsUsed: [{ key: "grade", value: "12th", source: "pathlynks" }] });
+    return rs(200, { state: "ok", message: "Hello from VC.", claims: [], sources: [] });
+  };
+  const threads = [{ threadId: "t1", createdAt: "2026-10-27T10:00:00Z", lastActivityAt: "2026-10-27T10:00:00Z" }, { threadId: "t2", createdAt: "2026-10-26T10:00:00Z", lastActivityAt: "2026-10-26T10:00:00Z" }];
+  const fx = async (url, init) => {
+    init = init || {};
+    if (!spec.auth) return reply(JSON.parse(init.body).text);
+    if (url === BASE + "/profile") {
+      if (state.memFail) return rs(500, {});
+      const memory = { items: state.items };
+      if (state.nodes) memory.nodes = state.nodes;
+      if (state.edges) memory.edges = state.edges;
+      return rs(200, { memory });
+    }
+    if (url === BASE + "/threads" && init.method === "GET") return rs(200, { threads });
+    if (url === BASE + "/threads" && init.method === "POST") return rs(200, { threadId: "t3" });
+    if (url.indexOf(BASE + "/threads/") === 0 && /turns$/.test(url)) return reply(JSON.parse(init.body).text);
+    if (url.indexOf(BASE + "/threads/") === 0) return rs(200, { threadId: "t1", turns: [] });
+    return rs(404, {});
+  };
+  const cfg = { ok: true, errors: [], title: spec.title || "Career Counsellor", color: spec.color || "#0a1e44", voice: !!spec.voice };
+  if (spec.theme !== undefined) cfg.theme = spec.theme;
+  if (spec.layout !== undefined) cfg.layout = spec.layout;
+  if (spec.auth) Object.assign(cfg, { mode: "proxy", key: "", turnUrl: BASE + "/threads", authenticated: { basePath: BASE }, site: "" });
+  else Object.assign(cfg, { mode: "key", key: "vck_demo_key", turnUrl: "http://127.0.0.1:1/v1/public/chat/turns", site: "demo" });
+  const h = window.VCWidget.mount(cfg, document, fx, { profilePollMs: [] });
+  window.__h = h;
+  if (spec.auth) await h.ready;
+  if (!spec.noOpen) h.open();
+  if (spec.voice) h.attachVoice({ create() { return { state: () => "idle", start() {}, stop() {} }; } });
+  const sh = h.host.shadowRoot;
+  for (const text of spec.send || []) {
+    const ta = sh.querySelector("textarea");
+    ta.value = text;
+    ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true, cancelable: true }));
+    for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 50)); const ty = sh.querySelector(".typing"); if (ty && ty.hidden && i > 1) break; }
+  }
+  if (spec.sheet === "mem") sh.querySelector('[aria-label="What I remember"]').click();
+  if (spec.sheet === "chats") sh.querySelector('[aria-label="Past chats"]').click();
+  await new Promise((r) => setTimeout(r, spec.settle || 250));
+  return true;
+};
+
+// Computed values of named elements (parity table): list of [label, selector, props]; "::placeholder" reads the placeholder colour.
+const rbSample = function (list) {
+  const sh = window.__h.host.shadowRoot, out = {};
+  for (const [label, sel, props] of list) {
+    const el = sh.querySelector(sel);
+    if (!el) { out[label] = null; continue; }
+    const cs = getComputedStyle(el), o = {};
+    for (const p of props) o[p] = p === "::placeholder" ? getComputedStyle(el, "::placeholder").color : cs[p];
+    out[label] = o;
+  }
+  return out;
+};
+
+// Geometry of the panel, the footer (both lines) and the composer, and what covers the footer.
+const rbGeom = function () {
+  const sh = window.__h.host.shadowRoot;
+  const panel = sh.querySelector(".panel"), foot = sh.querySelector(".foot"), form = sh.querySelector("form");
+  const pr = panel.getBoundingClientRect(), fr = form.getBoundingClientRect();
+  const top = pr.top + panel.clientTop, bottom = top + panel.clientHeight, left = pr.left + panel.clientLeft, right = left + panel.clientWidth;
+  const out = { panel: { left: pr.left, top: pr.top, right: pr.right, bottom: pr.bottom }, vw: document.documentElement.clientWidth, vh: window.innerHeight };
+  const lines = [];
+  for (const span of foot.querySelectorAll("span")) {
+    const rg = document.createRange(); rg.selectNodeContents(span);
+    for (const l of rg.getClientRects()) if (l.width > 0 && l.height > 0) lines.push(l);
+  }
+  out.lines = lines.length;
+  out.inside = lines.length > 0 && lines.every((l) => l.top >= top - 0.5 && l.bottom <= bottom + 0.5 && l.left >= left - 0.5 && l.right <= right + 0.5 && l.bottom <= window.innerHeight + 0.5);
+  const pts = [];
+  for (const l of lines) pts.push([l.left + 1, l.top + 1], [l.right - 1, l.top + 1], [l.left + 1, l.bottom - 1], [l.right - 1, l.bottom - 1], [(l.left + l.right) / 2, (l.top + l.bottom) / 2]);
+  out.uncovered = pts.length > 0 && pts.every(([x, y]) => { const e = sh.elementFromPoint(x, y); return !!(e && (e === foot || foot.contains(e))); });
+  out.out = +(Math.max(...lines.map((l) => l.bottom)) - bottom).toFixed(1);
+  out.formInside = fr.top >= top - 0.5 && fr.bottom <= bottom + 0.5 && fr.left >= left - 0.5 && fr.right <= right + 0.5;
+  out.footText = /14416/.test(foot.textContent) && /112/.test(foot.textContent);
+  out.logH = +sh.querySelector(".log").getBoundingClientRect().height.toFixed(1);
+  out.crisis = sh.querySelector(".crisis") ? sh.querySelector(".crisis").textContent : null;
+  return out;
+};
+// RB-FIXTURE-END
+
+// RB-LISTS-BEGIN
+// The elements and properties compared by the light-parity test (U0). Labels are stable; the values live in PARITY_V120 below.
+const RB_ANON_LIST = [
+  ["root", ".root", ["color"]],
+  ["panel", ".panel", ["backgroundColor", "borderTopColor"]],
+  ["head", ".head", ["color", "backgroundColor"]],
+  ["title", ".head h2", ["color"]],
+  ["mark", ".mark", ["color"]],
+  ["mode", ".mode", ["color", "backgroundColor"]],
+  ["mode-on", ".mode[aria-pressed=true]", ["color", "backgroundColor"]],
+  ["log", ".log", ["color"]],
+  ["welcome", ".m.welcome", ["backgroundColor", "borderTopColor", "color"]],
+  ["wt", ".wt", ["color"]],
+  ["bot", ".m.bot:not(.welcome)", ["backgroundColor", "borderTopColor", "borderBottomColor", "color"]],
+  ["me", ".m.me", ["backgroundColor", "color"]],
+  ["claims", ".claims", ["color"]],
+  ["ct", ".ct", ["color"]],
+  ["flag", ".flag", ["backgroundColor", "borderTopColor", "color"]],
+  ["chip", ".refs .chip", ["backgroundColor", "borderTopColor", "color"]],
+  ["a-chip", "a.chip", ["backgroundColor", "borderTopColor", "color"]],
+  ["src", ".src", ["borderTopColor"]],
+  ["lbl", ".lbl", ["color"]],
+  ["note", ".m.note", ["backgroundColor", "borderTopColor", "color"]],
+  ["crisis", ".m.crisis", ["backgroundColor", "borderTopColor", "color"]],
+  ["err", ".m.err", ["backgroundColor", "borderTopColor", "color"]],
+  ["typing", ".typing", ["backgroundColor", "borderTopColor", "color"]],
+  ["status", ".status", ["color"]],
+  ["form", "form", ["backgroundColor", "borderTopColor"]],
+  ["textarea", "textarea", ["color", "backgroundColor", "::placeholder"]],
+  ["send", ".send", ["backgroundColor", "color"]],
+  ["mic", ".mic", ["backgroundColor", "borderTopColor", "color"]],
+  ["foot", ".foot", ["backgroundColor", "borderTopColor", "color"]],
+  ["help", ".foot .help", ["color"]],
+  ["grip", ".grip", ["backgroundImage"]],
+  ["grip-tl", ".grip-tl", ["backgroundImage"]],
+];
+const RB_AUTH_LIST = [
+  ["sessions", ".sessions", ["backgroundColor", "borderBottomColor"]],
+  ["select", ".sessions select", ["color", "backgroundColor", "borderTopColor"]],
+  ["sess-btn", ".sessions button", ["color", "backgroundColor", "borderTopColor"]],
+  ["hbtn", ".hbtn", ["color", "backgroundColor"]],
+  ["hbtn-on", ".hbtn[aria-expanded=true]", ["color", "backgroundColor"]],
+  ["memory", ".memory", ["color"]],
+  ["ask", ".ask", ["backgroundColor", "borderTopColor", "borderLeftColor"]],
+  ["ask-strong", ".ask strong", ["color"]],
+  ["ask-btn", ".ask button", ["color", "backgroundColor", "borderTopColor"]],
+  ["facts", ".facts", ["backgroundColor", "borderBottomColor"]],
+  ["facts-title", ".facts>strong", ["color"]],
+  ["fact", ".fact", ["borderTopColor", "color"]],
+  ["fact-input", ".memory input", ["color", "backgroundColor", "borderTopColor"]],
+  ["fact-btn", ".fact button", ["color", "backgroundColor", "borderTopColor"]],
+  ["used", ".used", ["borderTopColor"]],
+  ["used-chip", ".used .chip", ["backgroundColor", "borderTopColor", "color"]],
+];
+const RB_WARN_LIST = [["warn", ".memory .warn", ["backgroundColor", "borderTopColor", "color"]]];
+// The three fixtures that together show every element of the lists above.
+const RB_PARITY_SPECS = {
+  anon: { voice: true, send: ["claims", "nosource", "crisis", "boom"], listName: "RB_ANON_LIST" },
+  auth: { auth: true, facts: 4, send: ["claims"], sheet: "mem", listName: "RB_AUTH_LIST" },
+  warn: { auth: true, facts: 0, memFail: true, listName: "RB_WARN_LIST" },
+};
+const RB_LISTS = { RB_ANON_LIST, RB_AUTH_LIST, RB_WARN_LIST };
+// RB-LISTS-END
+
+// The computed colours of the v1.2.0 widget (git show 9256b85a:apps/widget/src/vc-widget.js), captured in Chrome 157 at 1280x800 with the three fixtures of RB_PARITY_SPECS
+// (anonymous with every reply kind; signed in with 4 facts and the memory sheet open; signed in with a failed profile load). Light and dark system schemes gave the same table.
+// The light-parity test compares the CURRENT file against it; the checker re-captures from the git blob and does not rely on this table alone.
+const PARITY_V120 = {"anon":{"root":{"color":"rgb(27, 31, 35)"},"panel":{"backgroundColor":"rgb(245, 245, 245)","borderTopColor":"rgb(207, 214, 226)"},"head":{"color":"rgb(255, 255, 255)","backgroundColor":"rgb(10, 30, 68)"},"title":{"color":"rgb(255, 255, 255)"},"mark":{"color":"rgb(255, 255, 255)"},"mode":{"color":"rgb(10, 30, 68)","backgroundColor":"rgb(255, 255, 255)"},"mode-on":{"color":"rgb(10, 30, 68)","backgroundColor":"rgb(255, 255, 255)"},"log":{"color":"rgb(27, 31, 35)"},"welcome":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(223, 227, 234)","color":"rgb(27, 31, 35)"},"wt":{"color":"rgb(10, 30, 68)"},"bot":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(223, 227, 234)","borderBottomColor":"rgb(223, 227, 234)","color":"rgb(27, 31, 35)"},"me":{"backgroundColor":"rgb(10, 30, 68)","color":"rgb(255, 255, 255)"},"claims":{"color":"rgb(42, 51, 66)"},"ct":{"color":"rgb(42, 51, 66)"},"flag":{"backgroundColor":"rgb(255, 244, 214)","borderTopColor":"rgb(234, 170, 67)","color":"rgb(107, 69, 0)"},"chip":{"backgroundColor":"rgb(238, 246, 255)","borderTopColor":"rgb(207, 229, 251)","color":"rgb(10, 30, 68)"},"a-chip":{"backgroundColor":"rgb(238, 246, 255)","borderTopColor":"rgb(207, 229, 251)","color":"rgb(11, 74, 168)"},"src":{"borderTopColor":"rgb(230, 234, 240)"},"lbl":{"color":"rgb(85, 96, 122)"},"note":{"backgroundColor":"rgb(255, 248, 230)","borderTopColor":"rgb(234, 170, 67)","color":"rgb(27, 31, 35)"},"crisis":{"backgroundColor":"rgb(253, 231, 231)","borderTopColor":"rgb(179, 38, 30)","color":"rgb(27, 31, 35)"},"err":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(179, 38, 30)","color":"rgb(140, 29, 24)"},"typing":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(223, 227, 234)","color":"rgb(85, 96, 122)"},"status":{"color":"rgb(68, 68, 68)"},"form":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(10, 30, 68)"},"textarea":{"color":"rgb(27, 31, 35)","backgroundColor":"rgba(0, 0, 0, 0)","::placeholder":"rgb(117, 117, 117)"},"send":{"backgroundColor":"rgb(10, 30, 68)","color":"rgb(255, 255, 255)"},"mic":{"backgroundColor":"rgb(242, 246, 251)","borderTopColor":"rgb(185, 194, 208)","color":"rgb(10, 30, 68)"},"foot":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(223, 227, 234)","color":"rgb(85, 96, 122)"},"help":{"color":"rgb(10, 30, 68)"},"grip":{"backgroundImage":"linear-gradient(135deg, rgba(0, 0, 0, 0) 46%, rgb(93, 103, 115) 46%, rgb(93, 103, 115) 56%, rgba(0, 0, 0, 0) 56%, rgba(0, 0, 0, 0) 68%, rgb(93, 103, 115) 68%, rgb(93, 103, 115) 78%, rgba(0, 0, 0, 0) 78%)"},"grip-tl":{"backgroundImage":"linear-gradient(135deg, rgb(255, 255, 255) 0px, rgb(255, 255, 255) 22%, rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 34%, rgb(255, 255, 255) 34%, rgb(255, 255, 255) 44%, rgba(0, 0, 0, 0) 44%)"}},"auth":{"sessions":{"backgroundColor":"rgb(255, 255, 255)","borderBottomColor":"rgb(223, 227, 234)"},"select":{"color":"rgb(27, 31, 35)","backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(185, 194, 208)"},"sess-btn":{"color":"rgb(10, 30, 68)","backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(185, 194, 208)"},"hbtn":{"color":"rgb(255, 255, 255)","backgroundColor":"rgba(0, 0, 0, 0)"},"hbtn-on":{"color":"rgb(10, 30, 68)","backgroundColor":"rgb(255, 255, 255)"},"memory":{"color":"rgb(27, 31, 35)"},"ask":{"backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(220, 212, 251)","borderLeftColor":"rgb(139, 92, 246)"},"ask-strong":{"color":"rgb(10, 30, 68)"},"ask-btn":{"color":"rgb(255, 255, 255)","backgroundColor":"rgb(10, 30, 68)","borderTopColor":"rgb(10, 30, 68)"},"facts":{"backgroundColor":"rgb(255, 255, 255)","borderBottomColor":"rgb(223, 227, 234)"},"facts-title":{"color":"rgb(10, 30, 68)"},"fact":{"borderTopColor":"rgb(238, 241, 245)","color":"rgb(27, 31, 35)"},"fact-input":{"color":"rgb(27, 31, 35)","backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(185, 194, 208)"},"fact-btn":{"color":"rgb(10, 30, 68)","backgroundColor":"rgb(255, 255, 255)","borderTopColor":"rgb(185, 194, 208)"},"used":{"borderTopColor":"rgb(230, 234, 240)"},"used-chip":{"backgroundColor":"rgb(243, 240, 255)","borderTopColor":"rgb(220, 212, 251)","color":"rgb(10, 30, 68)"}},"warn":{"warn":{"backgroundColor":"rgb(255, 248, 230)","borderTopColor":"rgb(234, 170, 67)","color":"rgb(27, 31, 35)"}}};
+
+test("T-073 light parity (real browser): computed colours of the sampled elements equal v1.2.0, also under a dark system", async (t) => {
+  // the table itself is big enough to mean something
+  let els = 0, pairs = 0;
+  for (const g of Object.values(PARITY_V120)) for (const v of Object.values(g)) { els++; pairs += Object.keys(v).length; }
+  assert.ok(els >= 30, "at least 30 elements in the table, got " + els);
+  assert.ok(pairs >= 40, "at least 40 (element, property) pairs in the table, got " + pairs);
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  let compared = 0;
+  try {
+    for (const scheme of ["light", "dark"]) {
+      for (const theme of [undefined, "light"]) {
+        for (const [name, spec0] of Object.entries(RB_PARITY_SPECS)) {
+          const spec = Object.assign({}, spec0);
+          if (theme !== undefined) spec.theme = theme;
+          const { ctx, page, errors } = await rbPage(browser, { w: 1280, h: 800, scheme });
+          try {
+            await page.evaluate(rbFixture, spec);
+            const got = await page.evaluate(rbSample, RB_LISTS[spec.listName]);
+            const label = name + " / system " + scheme + " / theme " + (theme === undefined ? "(none)" : theme);
+            for (const [elName, want] of Object.entries(PARITY_V120[name])) {
+              assert.ok(got[elName], label + ": " + elName + " is on the page");
+              assert.deepEqual(got[elName], want, label + ": " + elName);
+              compared += Object.keys(want).length;
+            }
+            assert.deepEqual(errors, [], label + ": no page error");
+          } finally { await ctx.close(); }
+        }
+      }
+    }
+  } finally { await browser.close(); }
+  assert.ok(compared >= 4 * pairs, "every pair was compared in every run, got " + compared);
+});
+
+// ======================================================================================================
+// T-073 U1: the two options at mount, the colour variables, the light table, the dark table (spec WX-1 to WX-5, WX-8; contract W5 to W7).
+// ======================================================================================================
+const SRC_URL = "https://vc.example.org/widget/vc-widget.v1.js";
+const styleText = (q) => q.shadow.find((n) => n.tagName === "STYLE").textContent;
+const rootEl = (q) => byClass(q.shadow, "root");
+
+test("T-073 config: init logs each warning once with console.warn and still mounts", () => {
+  const vm = require("node:vm");
+  const src = WIDGET_SRC();
+  const run = (dataset) => {
+    const warns = [], errors = [];
+    const document = makeDoc();
+    const window = Object.assign(makeWin(1280, 800), { document, console: { warn: (m) => warns.push(String(m)), error: (m) => errors.push(String(m)), log() {} } });
+    vm.runInNewContext(src, { window, URL });
+    const cfg = window.VCWidget.init({ dataset, src: SRC_URL });
+    return { cfg, warns, errors, window, document };
+  };
+  const bad = run({ vcKey: "vck_pub_acme_xx", vcTheme: "darker", vcLayout: "fullscreen" });
+  assert.ok(bad.cfg && bad.cfg.ok, "a bad option does not stop the widget");
+  assert.equal(bad.window.__vcWidgetMounted, true, "it mounted");
+  assert.equal(bad.document.body.children.length, 1, "the host element is on the page");
+  assert.equal(bad.warns.filter((m) => /data-vc-theme/.test(m)).length, 1, "one warning for the theme");
+  assert.equal(bad.warns.filter((m) => /data-vc-layout/.test(m)).length, 1, "one warning for the layout");
+  assert.equal(bad.errors.length, 0, "a bad option is a warning, not an error");
+  const good = run({ vcKey: "vck_pub_acme_xx", vcTheme: "Dark", vcLayout: "PAGE" });
+  assert.ok(good.cfg.ok);
+  assert.equal(good.warns.length, 0, "good values make no warning");
+  assert.equal(good.window.__vcWidgetMounted, true);
+  const none = run({ vcKey: "vck_pub_acme_xx" });
+  assert.equal(none.warns.length, 0, "no options, no warning");
+  assert.equal(none.cfg.theme, "light");
+  assert.equal(none.cfg.layout, "float");
+});
+
+test("T-073 mount: an older caller's config (no theme, no layout) or an unknown one gets light and float", () => {
+  const got = (extra) => { const q = setup(extra); const r = rootEl(q); return [r.getAttribute("data-theme"), r.getAttribute("data-layout")]; };
+  assert.deepEqual(got({}), ["light", "float"], "no theme and no layout field: the v1.2.0 look");
+  for (const t of ["dark", "auto"]) assert.equal(got({ theme: t })[0], t, t);
+  assert.equal(got({ layout: "page" })[1], "page");
+  assert.deepEqual(got({ theme: "dark", layout: "page" }), ["dark", "page"]);
+  assert.deepEqual(got({ theme: "auto", layout: "float" }), ["auto", "float"]);
+  // mount trusts nothing: exact match only (parseConfig is where trimming and case happen)
+  for (const t of ["DARK", "Auto", " dark", "dark ", {}, [], 1, 0, null, true, "", "darker", "dark;x", "url(x)", "light", "float", "page"]) {
+    assert.equal(got({ theme: t })[0], "light", "theme " + JSON.stringify(t));
+  }
+  for (const l of ["PAGE", "Page", "page ", " page", {}, [], 1, 0, null, true, "", "fullscreen", "page;position:absolute", "float", "dark"]) {
+    assert.equal(got({ layout: l })[1], "float", "layout " + JSON.stringify(l));
+  }
+  // the raw value never reaches the CSS: the style text is the same for every value
+  const base = styleText(setup({}));
+  for (const [t, l] of [["dark}body{background:red}", "page; position:absolute"], ["url(x)", "fullscreen"], ["dark", "page"], ["auto", "float"], [{}, 1]]) {
+    const css = styleText(setup({ theme: t, layout: l }));
+    assert.equal(css, base, "the CSS does not depend on the option: " + JSON.stringify([t, l]));
+  }
+  assert.doesNotMatch(base, /darker|fullscreen|body\{background:red\}/);
+});
+
+test("T-073 theme: a partner colour still sets --c and --ct in dark", () => {
+  for (const [theme, color] of [["dark", "#ffee00"], ["dark", "#fff"], ["dark", "#000"], ["dark", "#0a1e44"], ["dark", "#0a7"], ["auto", "#ffee00"], ["auto", "#000"], ["light", "#ffee00"]]) {
+    const q = setup({ theme, color });
+    const r = rootEl(q);
+    assert.equal(r.getAttribute("data-theme"), theme);
+    assert.equal(r.style._p["--c"], color, "--c " + theme + " " + color);
+    assert.equal(r.style._p["--ct"], W.contrastText(color), "--ct " + theme + " " + color);
+  }
+  assert.equal(W.contrastText("#ffee00"), "#1b1f23", "a light partner colour keeps dark text on it, in every theme");
+  assert.equal(W.contrastText("#fff"), "#1b1f23");
+  assert.equal(W.contrastText("#000"), "#ffffff");
+  // an invalid colour falls back to navy before it ever reaches mount
+  const c = W.parseConfig({ vcColor: "red; background:url(x)", vcTheme: "dark", vcKey: "vck_pub_acme_xx" }, SRC_URL);
+  assert.equal(c.color, "#0a1e44");
+  const q = setup({ theme: c.theme, color: c.color });
+  assert.equal(rootEl(q).style._p["--c"], "#0a1e44");
+  assert.equal(rootEl(q).style._p["--ct"], "#ffffff");
+  // the dark table does not touch the partner colour, and no stylesheet block defines it
+  assert.ok(!("--c" in W.THEME.dark) && !("--ct" in W.THEME.dark) && !("--c" in W.THEME.light) && !("--ct" in W.THEME.light));
+  for (const r of cssRules(styleText(setup({})))) assert.deepEqual(defsOf(r.body).filter((v) => v === "--c" || v === "--ct"), [], "no rule defines the partner colour: " + r.sel);
+});
+
+// ---- the stylesheet checkers (pure functions, proven on doctored copies below) ----------------------------
+
+function cssRules(text, media) {
+  const out = [];
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf("{", i);
+    if (open < 0) break;
+    const sel = text.slice(i, open).trim();
+    let depth = 1, j = open + 1;
+    while (j < text.length && depth) { if (text[j] === "{") depth++; else if (text[j] === "}") depth--; j++; }
+    const body = text.slice(open + 1, j - 1);
+    if (sel.charAt(0) === "@") { if (/^@media/.test(sel)) out.push(...cssRules(body, sel)); }
+    else out.push({ sel, body, media: media || "" });
+    i = j;
+  }
+  return out;
+}
+function defsOf(body) { const o = []; body.replace(/(?:^|;)\s*(--[a-z0-9-]+)\s*:/g, (m, n) => { o.push(n); return m; }); return o; }
+const NAMED_COLOURS = "black white red green blue gray grey silver maroon purple fuchsia lime olive navy teal aqua orange yellow pink brown gold crimson salmon tomato coral indigo violet cyan magenta lightgray lightgrey darkgray darkgrey whitesmoke gainsboro ivory beige khaki".split(" ");
+// Colour literals outside the variable blocks. Allowed: the fixed brand colours, #fff and #b3261e only in .mark and .mic[aria-pressed=true], and rgba() shadows and glows.
+function colourViolations(css) {
+  const out = [];
+  const FIXED = ["#3cb2fb", "#5b6bff", "#8b5cf6", "#eaaa43", "#f0a100"];
+  for (const r of cssRules(css)) {
+    const decls = r.body.split(";").map((d) => d.trim()).filter((d) => d && d.indexOf("--") !== 0); // custom-property declarations are the variable blocks
+    for (const d of decls) {
+      const val = d.slice(d.indexOf(":") + 1).replace(/"[^"]*"/g, "");
+      const where = r.sel + "{" + d + "}";
+      for (const h of val.match(/#[0-9a-fA-F]{3,8}\b/g) || []) {
+        const x = h.toLowerCase();
+        if (FIXED.indexOf(x) >= 0) continue;
+        if ((x === "#fff" || x === "#b3261e") && (r.sel === ".mark" || r.sel === ".mic[aria-pressed=true]")) continue;
+        out.push(where + " has " + h);
+      }
+      if (/\b(?:rgb|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i.test(val)) out.push(where + " has a colour function");
+      for (const w of NAMED_COLOURS) if (new RegExp("(^|[\\s,(])" + w + "(?=[\\s,;)]|$)", "i").test(val)) out.push(where + " has the colour name " + w);
+    }
+  }
+  return out;
+}
+// Variables used (outside the partner colour) against what each block that can apply defines.
+function varProblems(css, blocks) {
+  const used = new Set();
+  css.replace(/var\((--[a-z0-9-]+)/g, (m, n) => { used.add(n); return m; });
+  used.delete("--c"); used.delete("--ct"); // set inline on the root from the partner colour
+  const rules = cssRules(css);
+  const problems = [];
+  for (const [name, find] of Object.entries(blocks)) {
+    const defined = new Set();
+    for (const r of rules.filter(find)) for (const v of defsOf(r.body)) defined.add(v);
+    for (const u of used) if (!defined.has(u)) problems.push(name + " does not define " + u);
+  }
+  return problems;
+}
+const LIGHT_BLOCK = (r) => r.sel === ".root" && defsOf(r.body).length > 0 && !r.media;
+const DARK_BLOCK = (r) => r.sel === ".root[data-theme=dark]" && !r.media;
+
+// the v1.2.0 colour table, frozen from the CSS text at 9256b85a (the literals each variable replaced)
+const FROZEN_LIGHT = {
+  "--bg": "#f5f5f5", "--card": "#fff", "--edge": "#cfd6e2", "--line": "#dfe3ea", "--line-2": "#b9c2d0", "--rule": "#e6eaf0", "--rule-2": "#eef1f5",
+  "--ink": "#1b1f23", "--ink-2": "#2a3342", "--muted": "#55607a", "--muted-2": "#444", "--navy": "#0a1e44", "--link": "#0b4aa8",
+  "--chip-bg": "#eef6ff", "--chip-line": "#cfe5fb", "--used-bg": "#f3f0ff", "--used-line": "#dcd4fb", "--note-bg": "#fff8e6",
+  "--warn-bg": "#fff4d6", "--warn-ink": "#6b4500", "--crisis-bg": "#fde7e7", "--red": "#b3261e", "--red-ink": "#8c1d18", "--mic-bg": "#f2f6fb", "--grip": "#5d6773",
+  "--ask-edge": "var(--c)", // the Confirm button edge: the partner colour at v1.2.0 (border-color:var(--c)), now a variable so dark can give it a visible edge
+  "--ph": "#757575", // the text box placeholder: Chrome's default colour at v1.2.0 (PARITY_V120 textarea ::placeholder rgb(117, 117, 117)), now a variable so dark can change it
+};
+const sameTable = (a, b) => { const ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]); };
+
+test("T-073 theme tokens: no colour literal sits outside the variable blocks except the fixed brand colours", () => {
+  const css = styleText(setup({}));
+  assert.deepEqual(colourViolations(css), [], "the real stylesheet");
+  assert.ok(cssRules(css).length > 60, "the scanner read the whole stylesheet, not an empty one");
+  // the checker is proven able to fail: doctored copies of the real CSS
+  const stray = css.replace(".status{", ".status{background:#1b1f23;");
+  assert.notEqual(stray, css);
+  assert.ok(colourViolations(stray).some((v) => /#1b1f23/.test(v)), "a stray #1b1f23 in a rule is flagged");
+  const bot = css.replace(/(\.bot\{[^}]*?)background:var\(--card\)/, "$1background:#fff");
+  assert.notEqual(bot, css);
+  assert.ok(colourViolations(bot).some((v) => /\.bot/.test(v) && /#fff/.test(v)), "background:#fff in .bot is flagged");
+  assert.ok(colourViolations(css.replace(".status{", ".status{color:rgb(1,2,3);")).length > 0, "rgb() is flagged");
+  assert.ok(colourViolations(css.replace(".status{", ".status{color:red;")).length > 0, "a colour name is flagged");
+  assert.ok(colourViolations(css.replace(".status{", ".status{color:#B3261E;")).length > 0, "#b3261e outside .mark and the pressed mic is flagged, in any case");
+  assert.deepEqual(colourViolations(css.replace(".status{", ".status{box-shadow:0 1px 2px rgba(0,0,0,.2);")), [], "rgba shadows and glows are allowed");
+  // the allowed fixed colours are still there
+  for (const c of ["#3cb2fb", "#5b6bff", "#8b5cf6", "#eaaa43", "#f0a100"]) assert.ok(css.indexOf(c) >= 0, c + " stays in the stylesheet");
+});
+
+test("T-073 theme tokens: the light block holds exactly the v1.2.0 colours", () => {
+  assert.ok(W.THEME && W.THEME.light && W.THEME.dark, "THEME is exported for the tests");
+  assert.ok(sameTable(W.THEME.light, FROZEN_LIGHT), "THEME.light equals the frozen v1.2.0 table: " + JSON.stringify(Object.keys(FROZEN_LIGHT).filter((k) => W.THEME.light[k] !== FROZEN_LIGHT[k])));
+  // the stylesheet's light block is that object, written out
+  const css = styleText(setup({}));
+  const blocks = cssRules(css).filter(LIGHT_BLOCK);
+  assert.equal(blocks.length, 1, "one light block on the root");
+  const written = {};
+  blocks[0].body.split(";").map((d) => d.trim()).filter(Boolean).forEach((d) => { const k = d.slice(0, d.indexOf(":")), v = d.slice(d.indexOf(":") + 1); if (k.indexOf("--") === 0) written[k] = v; });
+  assert.ok(sameTable(written, FROZEN_LIGHT), "the CSS light block equals the frozen table");
+  // the same variable names in both themes, and a value changed by one digit is caught
+  assert.deepEqual(Object.keys(W.THEME.dark).sort(), Object.keys(W.THEME.light).sort(), "the dark table defines every variable the light one does");
+  assert.equal(sameTable({ ...FROZEN_LIGHT, "--bg": "#f5f5f6" }, FROZEN_LIGHT), false, "one digit off is caught");
+  assert.equal(sameTable({ ...FROZEN_LIGHT, "--extra": "#000" }, FROZEN_LIGHT), false, "an added variable is caught");
+  // every variable used is defined in each block that can apply (and the checker can fail)
+  assert.deepEqual(varProblems(css, { light: LIGHT_BLOCK, dark: DARK_BLOCK }), []);
+  assert.ok(varProblems(css + ".x{color:var(--nope)}", { light: LIGHT_BLOCK, dark: DARK_BLOCK }).length >= 2, "a variable used but defined nowhere is caught in both blocks");
+  assert.ok(varProblems(css.replace("--rule-2:#eef1f5;", ""), { light: LIGHT_BLOCK, dark: DARK_BLOCK }).length >= 1, "a variable dropped from the light block is caught");
+  const lonelyDark = css.replace(/(\.root\[data-theme=dark\]\{[^}]*?)--grip:[^;}]*;?/, "$1");
+  assert.notEqual(lonelyDark, css);
+  assert.ok(varProblems(lonelyDark, { light: LIGHT_BLOCK, dark: DARK_BLOCK }).some((p) => /^dark /.test(p)), "a variable dropped from the dark block is caught");
+});
+
+// ---- dark: the contrast rule by computation ---------------------------------------------------------------
+
+function lumOf(hex) {
+  let h = String(hex).replace("#", "");
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  const n = parseInt(h, 16);
+  const lin = (c) => { c = c / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }; // the formula contrastText uses
+  return 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+}
+const ratioOf = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const TEXT_PAIRS = [["--ink", "--bg"], ["--ink", "--card"], ["--ink-2", "--card"], ["--muted", "--card"], ["--muted", "--bg"], ["--muted-2", "--bg"], ["--navy", "--card"], ["--navy", "--bg"],
+  ["--link", "--chip-bg"], ["--navy", "--chip-bg"], ["--navy", "--used-bg"], ["--ink", "--used-bg"], ["--ink", "--note-bg"], ["--warn-ink", "--warn-bg"], ["--ink", "--crisis-bg"],
+  ["--red-ink", "--card"], ["--navy", "--mic-bg"], ["--ink", "--mic-bg"], ["--ph", "--card"]];
+
+const BORDER_PAIRS = [["--line-2", "--card"], ["--line-2", "--bg"], ["--red", "--crisis-bg"], ["--red", "--bg"], ["--ask-edge", "--card"]];
+function darkFailures(t) {
+  const out = [];
+  for (const [a, b] of TEXT_PAIRS) if (ratioOf(t[a], t[b]) < 4.5) out.push(a + "/" + b + " text " + ratioOf(t[a], t[b]).toFixed(2));
+  for (const [a, b] of BORDER_PAIRS) if (ratioOf(t[a], t[b]) < 3) out.push(a + "/" + b + " border " + ratioOf(t[a], t[b]).toFixed(2));
+  return out;
+}
+
+test("T-073 theme dark: every text pair is 4.5:1 or better and every input border 3:1 or better (computed)", () => {
+  assert.equal(TEXT_PAIRS.length, 19);
+  assert.equal(BORDER_PAIRS.length, 5);
+  assert.deepEqual(darkFailures(W.THEME.dark), [], "the dark table passes the rule");
+  // the checker is proven able to fail
+  assert.ok(darkFailures({ ...W.THEME.dark, "--muted": "#777" }).some((f) => /--muted\//.test(f)), "a --muted of #777 fails");
+  assert.ok(darkFailures({ ...W.THEME.dark, "--line-2": "#2e394d" }).some((f) => /--line-2\//.test(f)), "a faint control border fails");
+  assert.ok(darkFailures({ ...W.THEME.dark, "--red": "#7a2020" }).some((f) => /--red\//.test(f)), "a dim crisis border fails");
+  // the formula agrees with the widget's own: it picks dark text on white and white text on black
+  assert.ok(ratioOf("#ffffff", "#000000") > 20.9 && ratioOf("#ffffff", "#000000") < 21.1);
+  // the dark block in the stylesheet is the dark table, written out, and color-scheme:dark is set
+  const css = styleText(setup({}));
+  const blocks = cssRules(css).filter(DARK_BLOCK);
+  assert.equal(blocks.length, 1, "one dark block, on .root[data-theme=dark]");
+  assert.match(blocks[0].body, /(^|;)color-scheme:dark(;|$)/);
+  const written = {};
+  blocks[0].body.split(";").map((d) => d.trim()).filter(Boolean).forEach((d) => { const k = d.slice(0, d.indexOf(":")), v = d.slice(d.indexOf(":") + 1); if (k.indexOf("--") === 0) written[k] = v; });
+  assert.ok(sameTable(written, W.THEME.dark), "the CSS dark block equals THEME.dark");
+  assert.deepEqual(colourViolations(css), []);
+});
+
+// ======================================================================================================
+// T-073 U2: dark and auto (spec WX-5 to WX-8; contract W7).
+// ======================================================================================================
+
+function stripComments(src) { return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'\\])\/\/[^\n]*/g, "$1"); }
+
+// The auto rule: exactly one prefers-color-scheme block, on the auto root only, carrying the dark table.
+function autoProblems(css) {
+  const out = [];
+  const media = cssRules(css).filter((r) => /prefers-color-scheme/.test(r.media));
+  const blocks = Array.from(new Set(media.map((r) => r.media)));
+  if (blocks.length !== 1) out.push("expected one prefers-color-scheme block, found " + blocks.length);
+  if ((css.match(/@media[^{]*prefers-color-scheme/g) || []).length !== 1) out.push("the stylesheet text holds " + (css.match(/@media[^{]*prefers-color-scheme/g) || []).length + " prefers-color-scheme queries");
+  if (blocks.length === 1 && !/^@media \(prefers-color-scheme:dark\)$/.test(blocks[0])) out.push("the query is not (prefers-color-scheme:dark): " + blocks[0]);
+  if (media.length !== 1) out.push("the block holds " + media.length + " rules, expected 1");
+  for (const r of media) {
+    if (r.sel !== ".root[data-theme=auto]") out.push("the media rule targets " + r.sel);
+    const decl = {};
+    r.body.split(";").map((d) => d.trim()).filter(Boolean).forEach((d) => { const k = d.slice(0, d.indexOf(":")); decl[k] = d.slice(d.indexOf(":") + 1); });
+    const want = { "color-scheme": "dark", ...W.THEME.dark };
+    if (!sameTable(decl, want)) out.push("the media rule's declarations are not color-scheme:dark plus THEME.dark");
+  }
+  return out;
+}
+
+test("T-073 theme auto: one media query, on the auto root only, and no script reads the system setting", () => {
+  const css = styleText(setup({}));
+  assert.deepEqual(autoProblems(css), []);
+  // the checker is proven able to fail
+  assert.ok(autoProblems(css.replace(".root[data-theme=auto]", ".root")).length > 0, "a media block on .root is caught");
+  assert.ok(autoProblems(css.replace(".root[data-theme=auto]", ".root[data-theme=auto],.root[data-theme=light]")).length > 0, "a wider selector is caught");
+  assert.ok(autoProblems(css + "@media (prefers-color-scheme:dark){.panel{background:var(--bg)}}").length > 0, "a second block is caught");
+  assert.ok(autoProblems(css.replace("(prefers-color-scheme:dark)", "(prefers-color-scheme:light)")).length > 0, "the wrong query is caught");
+  assert.ok(autoProblems(css.replace(/(\.root\[data-theme=auto\]\{[^}]*?)--bg:#[0-9a-f]{3,6}/, "$1--bg:#000")).length > 0, "a value that drifted from the dark table is caught");
+  // no script reads the system setting, listens for it or stores anything
+  const code = stripComments(WIDGET_SRC());
+  assert.doesNotMatch(code, /matchMedia/, "no matchMedia");
+  assert.doesNotMatch(code, /prefers-color-scheme[^"]*"\s*\)/, "no script queries the setting by name");
+  assert.equal((code.match(/prefers-color-scheme/g) || []).length, 1, "the setting is named once, in the stylesheet");
+  assert.doesNotMatch(code, /addListener|MediaQueryList/, "no listener for the system setting");
+  // the same dark table feeds the dark block and the media block, so they cannot drift
+  assert.equal(cssRules(css).filter(DARK_BLOCK).length, 1);
+});
+
+test("T-073 theme dark: the crisis block, the Not verified tag and the error line keep their own colours", () => {
+  const D = W.THEME.dark;
+  const css = styleText(setup({}));
+  const rule = (sel) => { const r = cssRules(css).find((x) => x.sel === sel); assert.ok(r, sel + " rule found"); return r.body; };
+  // the crisis block: a 2 px red border and a background of its own
+  assert.match(rule(".crisis"), /border:2px solid var\(--red\)/);
+  assert.match(rule(".crisis"), /background:var\(--crisis-bg\)/);
+  assert.notEqual(D["--crisis-bg"], D["--card"]);
+  assert.notEqual(D["--crisis-bg"], D["--bg"]);
+  assert.notEqual(D["--red"], D["--line"], "the crisis border is not the plain bubble's border");
+  assert.ok(ratioOf(D["--red"], D["--crisis-bg"]) >= 3 && ratioOf(D["--red"], D["--bg"]) >= 3);
+  // the tag keeps its gold border and its own background
+  assert.match(rule(".flag"), /border:1px solid #eaaa43/);
+  assert.match(rule(".flag"), /background:var\(--warn-bg\)/);
+  assert.notEqual(D["--warn-bg"], D["--card"]);
+  assert.ok(ratioOf(D["--warn-ink"], D["--warn-bg"]) >= 4.5);
+  // the error line: a red border and red-tinted text
+  assert.match(rule(".err"), /border:1px solid var\(--red\)/);
+  assert.match(rule(".err"), /color:var\(--red-ink\)/);
+  assert.notEqual(D["--red-ink"], D["--ink"], "the error text is tinted, not the plain ink");
+  assert.ok(ratioOf(D["--red-ink"], D["--card"]) >= 4.5);
+  // and the same rules in light (they did not move)
+  assert.equal(W.THEME.light["--red"], "#b3261e");
+  assert.equal(W.THEME.light["--crisis-bg"], "#fde7e7");
+});
+
+// ---- real browser: dark and auto -------------------------------------------------------------------------------
+
+const hexRgb = (h) => { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map((c) => c + c).join(""); const n = parseInt(h, 16); return "rgb(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ")"; };
+
+// RB-WALK-BEGIN
+// Every element in the shadow root that holds text: its computed colour against the first opaque background up the tree (4.5:1), the placeholder, and the border of every
+// text box, select, button and the composer (3:1 against what it sits on). Disabled controls are exempt (WCAG 1.4.3) and listed.
+const rbWalk = function () {
+  const sh = window.__h.host.shadowRoot;
+  const parse = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) return null; const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  const lum = (o) => 0.2126 * lin(o.r) + 0.7152 * lin(o.g) + 0.0722 * lin(o.b);
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+  const bgOf = (el) => { // the colours layered under the element, from the first opaque ancestor down to the element itself; the page behind the widget is white
+    const layers = [];
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a === 1) break; } }
+    let base = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = layers.length - 1; i >= 0; i--) base = over(layers[i], base);
+    return base;
+  };
+  const name = (n) => n.tagName.toLowerCase() + (n.className && typeof n.className === "string" ? "." + n.className.trim().split(/\s+/).join(".") : "");
+  const rows = [], exempt = [], borders = [];
+  for (const n of sh.querySelectorAll("*")) {
+    if (n.tagName === "STYLE" || n.namespaceURI === "http://www.w3.org/2000/svg") continue;
+    const r = n.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) continue;
+    const cs = getComputedStyle(n);
+    if (cs.visibility === "hidden" || cs.display === "none") continue;
+    const own = Array.from(n.childNodes).some((c) => c.nodeType === 3 && c.textContent.trim());
+    const isField = n.tagName === "TEXTAREA" || n.tagName === "INPUT" || n.tagName === "SELECT";
+    if (own || (isField && (n.value || n.placeholder))) {
+      const fg = parse(cs.color), bg = bgOf(n);
+      const eff = fg.a < 1 ? over(fg, bg) : fg;
+      const row = { el: name(n), text: (n.textContent || n.value || n.placeholder || "").trim().slice(0, 24), ratio: +ratio(eff, bg).toFixed(2), color: cs.color, bg: "rgb(" + [bg.r, bg.g, bg.b].map(Math.round).join(", ") + ")" };
+      if (n.disabled) { row.disabled = true; exempt.push(row); } else rows.push(row);
+    }
+    const isControl = isField || n.tagName === "BUTTON" || n.tagName === "FORM";
+    if (isControl && parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== "none") {
+      const bc = parse(cs.borderTopColor), sits = bgOf(n.parentElement);
+      const row = { el: name(n), border: cs.borderTopColor, ratio: +ratio(over(bc, sits), sits).toFixed(2) };
+      if (n.disabled) { row.disabled = true; exempt.push(row); } else borders.push(row);
+    }
+  }
+  const ta = sh.querySelector("textarea");
+  const ph = ta ? { color: getComputedStyle(ta, "::placeholder").color, text: ta.placeholder, ratio: null } : null;
+  if (ph) { const f = parse(ph.color), bg = bgOf(ta); ph.ratio = f ? +ratio(f.a < 1 ? over(f, bg) : f, bg).toFixed(2) : null; }
+  return { rows, borders, exempt, placeholder: ph };
+};
+// RB-WALK-END
+
+const RB_WALK_FIXTURES = {
+  anonymous: { voice: true, send: ["claims", "nosource", "crisis", "boom"] },
+  signedIn: { auth: true, facts: 5, send: ["claims", "nosource", "crisis", "boom"], sheet: "mem" },
+  chats: { auth: true, facts: 3, send: ["claims"], sheet: "chats" },
+  memoryFailed: { auth: true, facts: 0, memFail: true, sheet: "mem" },
+};
+const RB_PARTNER_COLOURS = { light: "#ffee00", dark: "#0a1e44", default: undefined };
+
+async function rbWalkAll(browser, theme, scheme, note) {
+  const seen = { rows: 0, borders: 0, exempt: [], lowest: 99, lowestBorder: 99, placeholder: [], failures: [] };
+  for (const [fname, f] of Object.entries(RB_WALK_FIXTURES)) {
+    for (const [cname, color] of Object.entries(RB_PARTNER_COLOURS)) {
+      const spec = Object.assign({}, f, { theme });
+      if (color) spec.color = color;
+      const { ctx, page, errors } = await rbPage(browser, { w: 1280, h: 800, scheme });
+      try {
+        await page.evaluate(rbFixture, spec);
+        const w = await page.evaluate(rbWalk);
+        const where = note + " / " + fname + " / partner " + cname;
+        for (const r of w.rows) { seen.rows++; seen.lowest = Math.min(seen.lowest, r.ratio); if (r.ratio < 4.5) seen.failures.push(where + ": text " + JSON.stringify(r)); }
+        for (const b of w.borders) { seen.borders++; seen.lowestBorder = Math.min(seen.lowestBorder, b.ratio); if (b.ratio < 3) seen.failures.push(where + ": border " + JSON.stringify(b)); }
+        for (const e of w.exempt) seen.exempt.push(where + ": " + e.el + (e.border ? " border" : " text"));
+        if (w.placeholder) { seen.placeholder.push(w.placeholder.ratio); if (!(w.placeholder.ratio >= 4.5)) seen.failures.push(where + ": placeholder " + JSON.stringify(w.placeholder)); }
+        assert.deepEqual(errors, [], where + ": no page error");
+        assert.ok(w.rows.length >= (fname === "memoryFailed" ? 6 : 10), where + ": the walk saw the page (" + w.rows.length + " text elements)"); // the memory-failed page is short: title, notice, buttons
+      } finally { await ctx.close(); }
+    }
+  }
+  return seen;
+}
+
+// the dark table as computed colours: (selector, property, variable)
+const DARK_SAMPLE = [[".panel", "backgroundColor", "--bg"], [".panel", "borderTopColor", "--edge"], [".m.bot:not(.welcome)", "backgroundColor", "--card"], [".m.bot:not(.welcome)", "borderTopColor", "--line"], [".m.bot:not(.welcome)", "color", "--ink"],
+  [".claims", "color", "--ink-2"], [".lbl", "color", "--muted"], [".foot", "backgroundColor", "--card"], [".foot", "color", "--muted"], [".foot .help", "color", "--navy"], [".status", "color", "--muted-2"],
+  [".m.crisis", "backgroundColor", "--crisis-bg"], [".m.crisis", "borderTopColor", "--red"], [".m.err", "color", "--red-ink"], [".flag", "backgroundColor", "--warn-bg"], [".flag", "color", "--warn-ink"],
+  ["a.chip", "color", "--link"], [".refs .chip", "backgroundColor", "--chip-bg"], ["form", "backgroundColor", "--card"], ["form", "borderTopColor", "--line-2"], [".mic", "backgroundColor", "--mic-bg"]];
+const rbDarkSample = function (list) {
+  const sh = window.__h.host.shadowRoot, out = {};
+  if (sh.activeElement && sh.activeElement.blur) sh.activeElement.blur(); // an open panel focuses the input, and form:focus-within is --navy; sample the resting form
+  for (const [sel, prop] of list) { const n = sh.querySelector(sel); out[sel + "|" + prop] = n ? getComputedStyle(n)[prop] : null; }
+  return out;
+};
+
+test("T-073 dark and auto (real browser): computed colours follow the dark table; every visible text is 4.5:1; auto flips live", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const D = W.THEME.dark, L = W.THEME.light;
+  const report = {};
+  try {
+    // 1. dark under a light system, auto under a dark system: the dark table, every pair and the walk
+    for (const [theme, scheme] of [["dark", "light"], ["dark", "dark"], ["auto", "dark"]]) {
+      const label = theme + " theme under a " + scheme + " system";
+      const { ctx, page } = await rbPage(browser, { w: 1280, h: 800, scheme });
+      try {
+        await page.evaluate(rbFixture, Object.assign({}, RB_WALK_FIXTURES.anonymous, { theme, voice: true }));
+        const got = await page.evaluate(rbDarkSample, DARK_SAMPLE);
+        for (const [sel, prop, v] of DARK_SAMPLE) assert.equal(got[sel + "|" + prop], hexRgb(D[v]), label + ": " + sel + " " + prop + " follows " + v);
+        const cs = await page.evaluate(() => { const r = window.__h.host.shadowRoot.querySelector(".root"); return { scheme: getComputedStyle(r).colorScheme, theme: r.getAttribute("data-theme") }; });
+        assert.equal(cs.scheme, "dark", label + ": color-scheme is dark");
+        assert.equal(cs.theme, theme);
+      } finally { await ctx.close(); }
+      const seen = await rbWalkAll(browser, theme, scheme, label);
+      assert.deepEqual(seen.failures, [], label + ": every text 4.5:1 and every control border 3:1");
+      assert.ok(seen.rows >= 120, label + ": the walk covered " + seen.rows + " text elements");
+      assert.ok(seen.borders >= 12, label + ": " + seen.borders + " control borders");
+      assert.ok(seen.placeholder.length === 12 && seen.placeholder.every((x) => x >= 4.5), label + ": the placeholder was read in every run (" + seen.placeholder.join(",") + ")");
+      report[label] = { texts: seen.rows, lowestText: seen.lowest, borders: seen.borders, lowestBorder: seen.lowestBorder, placeholder: Math.min(...seen.placeholder), exempt: Array.from(new Set(seen.exempt)) };
+    }
+    // 2. light, auto under a light system, and no option under a dark system stay on the light table
+    for (const [theme, scheme] of [[undefined, "dark"], ["light", "dark"], ["auto", "light"], ["light", "light"]]) {
+      const label = "theme " + theme + " under a " + scheme + " system";
+      const { ctx, page } = await rbPage(browser, { w: 1280, h: 800, scheme });
+      try {
+        await page.evaluate(rbFixture, Object.assign({}, RB_WALK_FIXTURES.anonymous, { theme }));
+        const got = await page.evaluate(rbDarkSample, DARK_SAMPLE);
+        for (const [sel, prop, v] of DARK_SAMPLE) assert.equal(got[sel + "|" + prop], hexRgb(L[v]), label + ": " + sel + " " + prop + " stays on the light table (" + v + ")");
+      } finally { await ctx.close(); }
+    }
+    // 3. auto flips live with no reload, both ways; light and a missing option do not flip
+    for (const [theme, flips] of [["auto", true], ["light", false], [undefined, false]]) {
+      const { ctx, page } = await rbPage(browser, { w: 1280, h: 800, scheme: "light" });
+      try {
+        await page.evaluate(rbFixture, { theme, send: ["claims"] });
+        const bg = () => page.evaluate(() => getComputedStyle(window.__h.host.shadowRoot.querySelector(".panel")).backgroundColor);
+        assert.equal(await bg(), hexRgb(L["--bg"]), String(theme) + ": light system, light");
+        await page.emulateMedia({ colorScheme: "dark" });
+        assert.equal(await bg(), flips ? hexRgb(D["--bg"]) : hexRgb(L["--bg"]), String(theme) + ": after the system turned dark");
+        await page.emulateMedia({ colorScheme: "light" });
+        assert.equal(await bg(), hexRgb(L["--bg"]), String(theme) + ": after the system turned light again");
+        const kept = await page.evaluate(() => window.__h.history().length);
+        assert.ok(kept >= 2, "the chat survived the flips: no reload");
+      } finally { await ctx.close(); }
+    }
+    // 4. the crisis block, the tag and the error line stay distinct in dark, with the helpline and the 2 px border
+    {
+      const { ctx, page } = await rbPage(browser, { w: 1280, h: 800, scheme: "dark" });
+      try {
+        await page.evaluate(rbFixture, { theme: "auto", send: ["claims", "crisis", "boom"] });
+        const m = await page.evaluate(() => {
+          const sh = window.__h.host.shadowRoot, g = (s, p) => getComputedStyle(sh.querySelector(s))[p];
+          return { botBorder: g(".m.bot:not(.welcome)", "borderTopColor"), crisisBorder: g(".m.crisis", "borderTopColor"), crisisWidth: g(".m.crisis", "borderTopWidth"), crisisBg: g(".m.crisis", "backgroundColor"),
+            cardBg: g(".m.bot:not(.welcome)", "backgroundColor"), flagBorder: g(".flag", "borderTopColor"), errBorder: g(".m.err", "borderTopColor"), errColor: g(".m.err", "color"), inkColor: g(".m.bot:not(.welcome)", "color"), crisisText: sh.querySelector(".m.crisis").textContent };
+        });
+        assert.notEqual(m.crisisBorder, m.botBorder); assert.equal(m.crisisWidth, "2px"); assert.notEqual(m.crisisBg, m.cardBg);
+        assert.equal(m.flagBorder, "rgb(234, 170, 67)", "the tag keeps its gold border");
+        assert.notEqual(m.errBorder, m.botBorder); assert.equal(m.errBorder, hexRgb(D["--red"])); assert.equal(m.errColor, hexRgb(D["--red-ink"])); assert.notEqual(m.errColor, m.inkColor);
+        assert.match(m.crisisText, /14416/); assert.match(m.crisisText, /112/); assert.match(m.crisisText, /Tele-MANAS 14416 \(24x7\) · Emergency 112/);
+      } finally { await ctx.close(); }
+    }
+    // 5. the partner colour is the same in every theme: --c and --ct on the root, and light text on dark partner colours, dark text on light ones
+    for (const [theme, color, ct] of [["dark", "#ffee00", "rgb(27, 31, 35)"], ["dark", "#fff", "rgb(27, 31, 35)"], ["dark", "#000", "rgb(255, 255, 255)"], ["auto", "#ffee00", "rgb(27, 31, 35)"]]) {
+      const { ctx, page } = await rbPage(browser, { w: 1280, h: 800, scheme: "dark" });
+      try {
+        await page.evaluate(rbFixture, { theme, color });
+        const m = await page.evaluate(() => { const sh = window.__h.host.shadowRoot, h = getComputedStyle(sh.querySelector(".head")); return { bg: h.backgroundColor, fg: h.color }; });
+        assert.equal(m.bg, hexRgb(color), theme + " " + color + ": the header keeps the partner colour");
+        assert.equal(m.fg, ct, theme + " " + color + ": and its own text colour");
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); }
+  t.diagnostic("DARK-WALK " + JSON.stringify(report)); // read from the run output for the evidence file
+});
+
+// ======================================================================================================
+// T-073 U3: page layout (spec WX-9 to WX-12; contract W8, W9). The float checks sit in the same tests as the page checks.
+// ======================================================================================================
+
+const selectorsOf = (r) => r.sel.split(",").map((x) => x.trim());
+const STYLE_PROPS = ["left", "top", "width", "height", "right", "bottom"];
+
+test("T-073 layout page: it is open at mount, with no bubble, no Close button, no grips and no focus taken", () => {
+  const fl = setup({});
+  assert.equal(fl.panel.hidden, true, "float: closed at mount");
+  assert.equal(fl.bubble.hidden, false, "float: the bubble is shown");
+  assert.equal(fl.close.hidden, false, "float: the Close button is shown");
+  assert.ok(byClass(fl.shadow, "grip") && byClass(fl.shadow, "grip-tl"), "float: both resize grips exist");
+  const pg = setup({ layout: "page" });
+  assert.equal(pg.panel.hidden, false, "page: open at mount");
+  assert.equal(pg.bubble.hidden, true, "page: no bubble");
+  assert.equal(pg.close.hidden, true, "page: no Close button");
+  assert.equal(byClass(pg.shadow, "grip"), null, "page: no resize grip");
+  assert.equal(byClass(pg.shadow, "grip-tl"), null, "page: no second resize grip");
+  assert.equal(pg.doc.activeElement, null, "page: the document's active element is untouched");
+  assert.equal(pg.input.focused, 0, "page: the text box took no focus");
+  assert.equal(pg.bubble.focused + pg.close.focused, 0, "page: nothing else took focus");
+  const hist = pg.h.history();
+  assert.equal(hist.length, 1);
+  assert.match(hist[0].text, /Virtual Counsellor/, "page: the welcome card names the product");
+  assert.ok(byClass(pg.shadow, "welcome"), "page: and is drawn as the welcome card");
+  // an author display rule beats the hidden attribute, so each hidden element has its own rule
+  const rules = cssRules(styleText(pg));
+  for (const sel of [".bubble[hidden]", ".close[hidden]"]) {
+    assert.ok(rules.some((r) => selectorsOf(r).indexOf(sel) >= 0 && /display:none/.test(r.body)), sel + " has its own display:none rule");
+  }
+  assert.ok(rules.some((r) => /data-layout=page/.test(r.sel) && /grip/.test(r.sel) && /display:none/.test(r.body)), "the grips are also hidden by CSS under the page layout");
+});
+
+test("T-073 layout page: no drag, no resize and no window-resize effect; the float layout still moves and resizes", () => {
+  const fl = setup({});
+  fl.h.open();
+  fl.head.fire("pointerdown", { clientX: 900, clientY: 200, pointerId: 7 });
+  fl.head.fire("pointermove", { clientX: 400, clientY: 200, pointerId: 7 });
+  fl.head.fire("pointerup", { pointerId: 7 });
+  assert.equal(px(fl.panel.style.left), 888 - 500, "float: a 500 px header drag moves the panel");
+  const g = byClass(fl.shadow, "grip");
+  g.fire("pointerdown", { clientX: 1268, clientY: 716, pointerId: 3 });
+  g.fire("pointermove", { clientX: 1268, clientY: 700, pointerId: 3 });
+  assert.ok(fl.panel.style.height, "float: the grip resizes it");
+  const pg = setup({ layout: "page" });
+  pg.head.fire("pointerdown", { clientX: 900, clientY: 200, pointerId: 7 });
+  pg.head.fire("pointermove", { clientX: 400, clientY: 200, pointerId: 7 });
+  pg.head.fire("pointermove", { clientX: 900, clientY: 700, pointerId: 7 });
+  pg.head.fire("pointerup", { pointerId: 7 });
+  assert.deepEqual(pg.head.captured, [], "page: the header never captures the pointer");
+  for (const p of STYLE_PROPS) assert.equal(pg.panel.style[p], undefined, "page: inline " + p + " stays unset after a drag");
+  pg.win.resizeTo(700, 500);
+  pg.win.resizeTo(1600, 900);
+  for (const p of STYLE_PROPS) assert.equal(pg.panel.style[p], undefined, "page: inline " + p + " stays unset after a window resize");
+  assert.equal((pg.win.handlers.resize || []).length, 0, "page: no window resize listener");
+  assert.equal(pg.panel.hidden, false);
+});
+
+test("T-073 layout page: Esc does not close it, the Esc event is not stopped, and close() does nothing; destroy() still removes it", () => {
+  const fl = setup({});
+  fl.h.open();
+  const fe = fl.shadow.fire("keydown", { key: "Escape" });
+  assert.equal(fl.panel.hidden, true, "float: Esc closes");
+  assert.equal(fe.stopped, true, "float: the Esc event is stopped, as in v1.2.0");
+  fl.h.open(); fl.h.close();
+  assert.equal(fl.panel.hidden, true, "float: close() closes");
+  const pg = setup({ layout: "page" });
+  const pe = pg.shadow.fire("keydown", { key: "Escape" });
+  assert.equal(pg.panel.hidden, false, "page: Esc does not close it");
+  assert.equal(pe.stopped, false, "page: propagation continues");
+  assert.equal(pe.defaultPrevented, false, "page: the default is not prevented");
+  pg.h.close(); pg.h.close();
+  assert.equal(pg.panel.hidden, false, "page: close(), twice, does nothing");
+  pg.close.fire("click");
+  pg.bubble.fire("click");
+  assert.equal(pg.panel.hidden, false, "page: neither the Close button nor the bubble closes it");
+  assert.equal(pg.doc.activeElement, null, "page: and nothing took focus");
+  // destroy() works in both layouts: the host leaves the page, the listeners go, a later Esc or open() does nothing
+  for (const q of [fl, pg]) {
+    assert.ok(q.doc.body.children.indexOf(q.h.host) >= 0, "the host is on the page");
+    q.h.close(); q.h.close();
+    q.h.destroy();
+    assert.equal(q.doc.body.children.indexOf(q.h.host), -1, "destroy() removes the host");
+    assert.deepEqual(q.shadow.handlers.keydown || [], [], "destroy() removes the Esc listener");
+    assert.deepEqual(q.input.handlers.keydown || [], [], "destroy() removes the text box listeners");
+    const was = q.input.focused;
+    q.h.open();
+    assert.equal(q.input.focused, was, "after destroy() open() does nothing");
+  }
+});
+
+test("T-073 layout page: with voice on, the Chat | Voice toggle still works and stays in the header", () => {
+  for (const layout of ["float", "page"]) {
+    const q = setup({ layout, voice: true });
+    q.h.open();
+    const voice = byLabel(q.shadow, "Voice mode"), chat = byLabel(q.shadow, "Chat mode");
+    assert.ok(q.head.find((n) => n === voice) && q.head.find((n) => n === chat), layout + ": the toggle is in the header");
+    assert.equal(q.h.mode(), "chat");
+    voice.fire("click");
+    assert.equal(q.h.mode(), "voice", layout + ": Voice works");
+    assert.equal(q.panel.getAttribute("data-mode"), "voice");
+    chat.fire("click");
+    assert.equal(q.h.mode(), "chat", layout + ": Chat works");
+  }
+});
+
+test("T-073 layout page: the pop-out button is unchanged", async () => {
+  const seen = {};
+  for (const layout of ["float", "page"]) {
+    const q = setup({ layout });
+    q.h.open();
+    const pop = byLabel(q.shadow, "Open in a new window");
+    assert.equal(pop.hidden, false, layout + ": shown when there is a site id");
+    pop.fire("click");
+    assert.equal(q.win.opened.length, 1);
+    seen[layout] = q.win.opened[0];
+    assert.equal(q.win.opened[0].url, "https://vc.example.org/vc-popout?site=acme");
+    assert.equal(q.win.opened[0].name, "_blank");
+    assert.match(q.win.opened[0].features, /noopener/);
+    assert.equal(byLabel(setup({ layout, site: "" }).shadow, "Open in a new window").hidden, true, layout + ": hidden with no site id");
+    const signed = setup(Object.assign(AUTH_CFG({ color: "#1f5fbf", title: "Career Counsellor", voice: false }), { layout }), { fetch: authFetch() });
+    await signed.h.ready;
+    assert.equal(byLabel(signed.shadow, "Open in a new window").hidden, true, layout + ": absent when signed in");
+  }
+  assert.deepEqual(seen.page, seen.float, "the same URL, name and features in both layouts");
+});
+
+test("T-073 layout page: the CSS fills the viewport and keeps the footer rules", () => {
+  const css = styleText(setup({ layout: "page" }));
+  const rules = cssRules(css);
+  const page = rules.find((r) => r.sel === ".root[data-layout=page] .panel");
+  assert.ok(page, "a page-layout panel rule exists");
+  for (const d of ["position:fixed", "top:0", "right:0", "bottom:0", "left:0", "width:auto", "height:auto", "max-width:none", "border:0", "border-radius:0", "box-shadow:none"]) {
+    assert.ok(page.body.split(";").indexOf(d) >= 0, "the page panel has " + d);
+  }
+  // the footer and the crisis block are never hidden by any block
+  for (const r of rules) {
+    if (selectorsOf(r).some((s) => /(^|[\s>+~])\.foot(\b|$)/.test(s) || /\.crisis/.test(s))) assert.doesNotMatch(r.body, /display:none/, "no display:none on " + r.sel);
+  }
+  assert.ok(rules.some((r) => selectorsOf(r).indexOf(".foot") >= 0 || /^\.foot\b/.test(r.sel)), "the footer rule is still there");
+  assert.match(WIDGET_SRC(), /"\.foot\{flex:none;/, "the pinned footer rule is kept");
+});
+
+// ---- real browser: page layout, and the 12-combination matrix -------------------------------------------------------
+
+const RB_PAGE_SIZES = [[360, 640], [360, 320], [1280, 800], [1920, 1080], [360, 300], [400, 340]];
+
+test("T-073 page layout (real browser): the panel is the viewport, with no bubble, no Close, no grip, no drag, no focus and no Esc close", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  let runs = 0;
+  try {
+    for (const [w, h] of RB_PAGE_SIZES) {
+      for (const layout of ["page", "float"]) {
+        const { ctx, page, errors } = await rbPage(browser, { w, h });
+        try {
+          await page.evaluate(() => { window.__esc = 0; window.__escPrevented = null; window.addEventListener("keydown", (e) => { if (e.key === "Escape") { window.__esc++; window.__escPrevented = e.defaultPrevented; } }); });
+          const before = await page.evaluate(() => document.activeElement && document.activeElement.tagName);
+          await page.evaluate(rbFixture, { layout, noOpen: layout === "page", settle: 100 });
+          const m = await page.evaluate(() => {
+            const sh = window.__h.host.shadowRoot, g = (s) => sh.querySelector(s), cs = (s, p) => getComputedStyle(g(s))[p];
+            const r = g(".panel").getBoundingClientRect();
+            return { rect: [r.left, r.top, r.right, r.bottom], vw: document.documentElement.clientWidth, vh: window.innerHeight, hidden: g(".panel").hidden, pos: cs(".panel", "position"),
+              bw: cs(".panel", "borderTopWidth"), rad: cs(".panel", "borderTopLeftRadius"), shadow: cs(".panel", "boxShadow"), bubble: cs(".bubble", "display"), close: cs(".close", "display"),
+              grip: !!g(".grip"), gripTl: !!g(".grip-tl"), active: document.activeElement && document.activeElement.tagName, shActive: sh.activeElement ? sh.activeElement.tagName : null,
+              inline: ["left", "top", "width", "height"].map((p) => g(".panel").style[p]), layoutAttr: g(".root").getAttribute("data-layout") };
+          });
+          const label = layout + " " + w + "x" + h;
+          assert.equal(m.layoutAttr, layout, label);
+          if (layout === "page") {
+            assert.equal(m.hidden, false, label + ": open at mount");
+            assert.ok(Math.abs(m.rect[0]) <= 1 && Math.abs(m.rect[1]) <= 1 && Math.abs(m.rect[2] - m.vw) <= 1 && Math.abs(m.rect[3] - m.vh) <= 1, label + ": the panel is the viewport " + JSON.stringify(m.rect) + " vs " + m.vw + "x" + m.vh);
+            assert.equal(m.pos, "fixed"); assert.equal(m.bw, "0px", label + ": no border"); assert.equal(m.rad, "0px", label + ": no radius"); assert.equal(m.shadow, "none", label + ": no shadow");
+            assert.equal(m.bubble, "none", label + ": the bubble is not displayed"); assert.equal(m.close, "none", label + ": the Close button is not displayed");
+            assert.equal(m.grip || m.gripTl, false, label + ": no grip");
+            assert.equal(m.active, before, label + ": the document's active element is unchanged"); assert.equal(m.shActive, null, label + ": the widget took no focus");
+            // a 500 px header drag, both grips (absent), then Esc and a window resize
+            const hb = await page.evaluate(() => { const r = window.__h.host.shadowRoot.querySelector(".head").getBoundingClientRect(); return [r.left + 40, r.top + 20]; });
+            await page.mouse.move(hb[0], hb[1]); await page.mouse.down(); await page.mouse.move(hb[0] - 300, hb[1] + 500, { steps: 6 }); await page.mouse.up();
+            const after = await page.evaluate(() => { const p = window.__h.host.shadowRoot.querySelector(".panel"); const r = p.getBoundingClientRect(); return { inline: ["left", "top", "width", "height"].map((q) => p.style[q]), rect: [r.left, r.top, r.right, r.bottom] }; });
+            assert.deepEqual(after.inline, ["", "", "", ""], label + ": a header drag leaves the inline rectangle unset");
+            assert.deepEqual(after.rect, m.rect, label + ": and the panel did not move");
+            await page.evaluate(() => { const ta = window.__h.host.shadowRoot.querySelector("textarea"); ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true, cancelable: true })); });
+            const esc = await page.evaluate(() => ({ n: window.__esc, prevented: window.__escPrevented, hidden: window.__h.host.shadowRoot.querySelector(".panel").hidden }));
+            assert.equal(esc.hidden, false, label + ": Esc does not close it"); assert.equal(esc.n, 1, label + ": the Esc event reached the page"); assert.equal(esc.prevented, false, label + ": and was not prevented");
+            await page.setViewportSize({ width: w + 40, height: h + 40 });
+            const r2 = await page.evaluate(() => { const r = window.__h.host.shadowRoot.querySelector(".panel").getBoundingClientRect(); return [r.right, r.bottom, document.documentElement.clientWidth, window.innerHeight]; });
+            assert.ok(Math.abs(r2[0] - r2[2]) <= 1 && Math.abs(r2[1] - r2[3]) <= 1, label + ": still the viewport after the window changed size");
+            const d = await page.evaluate(() => { const hp = window.__h; hp.close(); hp.close(); return window.__h.host.shadowRoot.querySelector(".panel").hidden; });
+            assert.equal(d, false, label + ": close() twice does nothing");
+          } else {
+            assert.equal(m.hidden, false, label + ": the float panel is open here too (the fixture opens it)");
+            assert.equal(m.bubble, "flex", label + ": float shows the bubble"); assert.notEqual(m.close, "none", label + ": float shows Close");
+            assert.equal(m.grip && m.gripTl, true, label + ": float draws both grips");
+            assert.notEqual(m.shadow, "none", label + ": float keeps its shadow");
+            const hb = await page.evaluate(() => { const r = window.__h.host.shadowRoot.querySelector(".head").getBoundingClientRect(); return [r.left + 40, r.top + 20]; });
+            await page.mouse.move(hb[0], hb[1]); await page.mouse.down(); await page.mouse.move(Math.max(hb[0] - 60, 5), hb[1] + 30, { steps: 4 }); await page.mouse.up();
+            const inl = await page.evaluate(() => ["left", "top"].map((q) => window.__h.host.shadowRoot.querySelector(".panel").style[q]));
+            assert.ok(inl[0] && inl[1], label + ": float: a header drag sets the inline rectangle " + JSON.stringify(inl));
+            await page.evaluate(() => { const ta = window.__h.host.shadowRoot.querySelector("textarea"); ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true, cancelable: true })); });
+            const esc = await page.evaluate(() => ({ n: window.__esc, hidden: window.__h.host.shadowRoot.querySelector(".panel").hidden }));
+            assert.equal(esc.hidden, true, label + ": float: Esc closes"); assert.equal(esc.n, 0, label + ": float: the Esc event is stopped at the widget");
+          }
+          assert.deepEqual(errors, [], label + ": no page error");
+          runs++;
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally { await browser.close(); }
+  assert.equal(runs, RB_PAGE_SIZES.length * 2);
+  t.diagnostic("PAGE-LAYOUT runs=" + runs);
+});
+
+const RB_MATRIX_SIZES = [[360, 640], [360, 320], [1280, 800], [1920, 1080]];
+const RB_MATRIX_HOSTILE = [[360, 300], [360, 340], [400, 340]];
+const CRISIS_MESSAGE = "I am really sorry you are feeling this way. You are not alone.";
+
+async function rbMatrixRun(browser, c) { // c: theme, layout, auth, sheet, w, h
+  const spec = { theme: c.theme, layout: c.layout, auth: c.auth, facts: c.auth ? 12 : 0, sheet: c.auth ? c.sheet : undefined, send: ["crisis"] };
+  const { ctx, page, errors } = await rbPage(browser, { w: c.w, h: c.h, scheme: c.theme === "auto" ? "dark" : "light" });
+  const label = [c.theme, c.layout, c.auth ? "signed-in/" + c.sheet : "anonymous", c.w + "x" + c.h].join(" ");
+  try {
+    await page.evaluate(rbFixture, spec);
+    const g = await page.evaluate(rbGeom);
+    const extra = await page.evaluate(() => { const sh = window.__h.host.shadowRoot, w = sh.querySelector(".welcome"); return { welcome: w ? w.textContent : null, sheetShown: !!sh.querySelector(".facts:not([hidden])") || !!sh.querySelector(".sessions:not([hidden])") }; });
+    assert.ok(g.lines >= 2, label + ": both footer lines are laid out (" + g.lines + ")");
+    assert.equal(g.inside, true, label + ": both helpline lines lie inside the panel's padding box and the viewport (out by " + g.out + " px)");
+    assert.equal(g.uncovered, true, label + ": elementFromPoint at the corners and the middle of each helpline line resolves to the footer");
+    assert.equal(g.formInside, true, label + ": the composer is inside the panel");
+    assert.equal(g.footText, true, label + ": the footer holds 14416 and 112");
+    assert.ok(g.crisis && g.crisis.indexOf(CRISIS_MESSAGE) >= 0 && g.crisis.indexOf("Tele-MANAS 14416 (24x7) · Emergency 112") >= 0, label + ": the crisis block holds the server's message and the helpline");
+    if (!c.auth) assert.match(String(extra.welcome), /Virtual Counsellor/, label + ": the welcome card names the product");
+    if (c.auth) assert.equal(extra.sheetShown, true, label + ": the sheet is open");
+    if (c.layout === "page") assert.ok(Math.abs(g.panel.right - g.vw) <= 1 && Math.abs(g.panel.bottom - g.vh) <= 1 && Math.abs(g.panel.left) <= 1 && Math.abs(g.panel.top) <= 1, label + ": the page panel is the viewport");
+    assert.deepEqual(errors, [], label + ": no page error");
+    return label;
+  } finally { await ctx.close(); }
+}
+
+test("T-073 combined (real browser): the footer and the crisis block hold in all 12 combinations at 4 sizes, and at the hostile sizes with both sheets", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const runs = [];
+  for (const theme of ["light", "dark", "auto"]) for (const layout of ["float", "page"]) {
+    for (const [w, h] of RB_MATRIX_SIZES) { runs.push({ theme, layout, auth: false, w, h }); runs.push({ theme, layout, auth: true, sheet: "mem", w, h }); }
+  }
+  const main = runs.length;
+  for (const theme of ["light", "dark", "auto"]) for (const layout of ["float", "page"]) {
+    for (const [w, h] of RB_MATRIX_HOSTILE) { runs.push({ theme, layout, auth: false, w, h }); runs.push({ theme, layout, auth: true, sheet: "mem", w, h }); runs.push({ theme, layout, auth: true, sheet: "chats", w, h }); }
+    for (const [w, h] of RB_MATRIX_SIZES) runs.push({ theme, layout, auth: true, sheet: "chats", w, h });
+  }
+  assert.equal(main, 48, "the 12 combinations x 4 sizes");
+  const done = [];
+  try {
+    for (let i = 0; i < runs.length; i += 4) {
+      const labels = await Promise.all(runs.slice(i, i + 4).map((c) => rbMatrixRun(browser, c)));
+      done.push(...labels);
+    }
+  } finally { await browser.close(); }
+  assert.equal(done.length, runs.length);
+  t.diagnostic("MATRIX main=" + main + " hostile-and-chats=" + (runs.length - main) + " total=" + runs.length);
+});
+
+// ======================================================================================================
+// T-073 U4: the memory picture (spec WX-13 to WX-19; contract W10, W11).
+// ======================================================================================================
+
+const PIC_LABEL = "A picture of what I remember about you: you in the middle, each fact around you. The list below has the details.";
+const PIC_NOTE = "Showing some of what I remember. The list below has all of it.";
+const clsOf = (n) => (n.attrs && n.attrs["class"]) || n.className || "";
+const hasCls = (n, c) => (" " + clsOf(n) + " ").indexOf(" " + c + " ") >= 0;
+const pics = (q) => q.shadow.findAll((n) => n.tagName === "SVG" && hasCls(n, "map"));
+const picOf = (q) => pics(q)[0] || null;
+const nodesOf = (pic) => pic.findAll((n) => n.tagName === "SVG" && n !== pic);
+const textsOf = (pic) => pic.findAll((n) => n.tagName === "TEXT" || n.tagName === "TITLE").map((n) => n.textContent);
+const noteOf = (q) => byClass(q.shadow, "mapnote");
+const factRows = (q) => q.shadow.findAll((n) => n.className === "fact");
+const rowLabel = (row) => row.children[0].textContent.replace(/ \((account|awaiting confirmation)\)$/, "");
+const cutLbl = (s) => { if (s.length <= 14) return s; let c = s.slice(0, 14); if (/[\ud800-\udbff]$/.test(c)) c = c.slice(0, -1); return c + "…"; };
+const item = (i, over) => Object.assign({ factId: "f" + i, key: "interest_" + i, value: "value " + i, status: "confirmed", source: "chat", readOnly: false }, over || {});
+const items = (n, over) => Array.from({ length: n }, (_, i) => item(i, over));
+const tick = (ms) => new Promise((r) => setTimeout(r, ms || 10));
+
+// A signed-in mount whose profile answers come from state.items (and may be held back, or fail).
+function memMount(state, extra) {
+  state.holds = state.holds || [];
+  const f = authFetch(async (url, init) => {
+    if (url === AUTH_BASE + "/profile") {
+      if (state.hold) { state.hold = false; return await new Promise((res) => state.holds.push(() => res(state.fail ? resp(500, {}) : resp(200, { memory: Object.assign({ items: state.items }, state.extraMemory || {}) }))));  }
+      if (state.fail) return resp(500, {});
+      return resp(200, { memory: state.raw !== undefined ? state.raw : Object.assign({ items: state.items }, state.extraMemory || {}) });
+    }
+    if (url === AUTH_BASE + "/threads" && init.method === "GET") return resp(200, { threads: [{ threadId: "owned-1", createdAt: "2026-10-27T10:00:00Z", lastActivityAt: "2026-10-27T10:00:00Z" }, { threadId: "owned-2", createdAt: "2026-10-26T10:00:00Z", lastActivityAt: "2026-10-26T10:00:00Z" }] });
+    if (url === AUTH_BASE + "/threads/owned-2") return resp(200, { threadId: "owned-2", turns: [] });
+    if (url === AUTH_BASE + "/threads/owned-1") return resp(200, { threadId: "owned-1", turns: [] });
+    if (/\/decision$/.test(url)) { if (state.onDecision) state.onDecision(url, init); return state.decisionStatus ? resp(state.decisionStatus, {}) : resp(200, {}); }
+    return null;
+  });
+  const q = setup(AUTH_CFG(), Object.assign({ fetch: f }, extra || {}));
+  q.f = f;
+  return q;
+}
+
+test("T-073 picture: three items give You and three fact nodes joined by three lines", async () => {
+  const state = { items: items(3, { value: "India" }) };
+  state.items[1].status = "proposed";
+  const q = memMount(state);
+  await q.h.ready; q.h.open();
+  const all = pics(q);
+  assert.equal(all.length, 1, "one picture");
+  const pic = all[0];
+  const facts = byClass(q.shadow, "facts");
+  assert.equal(facts.children[0].tagName, "STRONG", "the sheet's title comes first");
+  assert.equal(facts.children[1], pic, "the picture follows the title and comes before the first fact row");
+  assert.equal(facts.children[2].className, "fact", "then the list");
+  assert.equal(pic.parentNode, facts, "the picture is inside .facts");
+  const texts = pic.findAll((n) => n.tagName === "TEXT").map((n) => n.textContent);
+  assert.equal(texts.filter((x) => x === "You").length, 1, "one You");
+  assert.equal(nodesOf(pic).length, 3, "three fact nodes");
+  assert.equal(pic.findAll((n) => n.tagName === "LINE").length, 3, "one line from the middle to each node");
+  assert.equal(pic.findAll((n) => n.tagName === "CIRCLE").length, 1, "one middle circle");
+  const titles = nodesOf(pic).map((n) => n.find((c) => c.tagName === "TITLE").textContent);
+  assert.deepEqual(titles, ["interest_0: India", "interest_1: India", "interest_2: India"], "each node's title is key: value, in list order");
+  assert.deepEqual(factRows(q).map(rowLabel), titles, "the same rows as the list");
+  assert.equal(pic.getAttribute("viewBox"), "0 0 320 80", "320 wide, max(64, 8 + 36 x 2 rows) high");
+  assert.equal(noteOf(q), null, "no note for three");
+  q.h.destroy();
+});
+
+test("T-073 picture: only items are drawn; the nodes and edges of the response are ignored", async () => {
+  const state = { items: [null, { factId: "f1", key: "", value: "x" }, { factId: "f2", key: "no_value" }, { factId: "f3", key: "numeric", value: 5 }, { factId: "f4", key: "real", value: "fact", status: "confirmed" }],
+    extraMemory: { nodes: [{ id: "n1", label: "OTHERNODE" }], edges: [{ from: "n1", to: "n2", label: "OTHEREDGE" }] } };
+  const q = memMount(state);
+  await q.h.ready; q.h.open();
+  const pic = picOf(q);
+  assert.ok(pic);
+  assert.equal(nodesOf(pic).length, factRows(q).length, "one node per list row");
+  assert.equal(nodesOf(pic).length, 2, "the empty key is a list row (key is a string), the others are skipped as the list skips them");
+  assert.doesNotMatch(pic.textContent, /OTHERNODE|OTHEREDGE|n1|n2/);
+  assert.doesNotMatch(q.shadow.textContent, /OTHERNODE|OTHEREDGE/);
+  const code = stripComments(WIDGET_SRC());
+  assert.doesNotMatch(code, /\.(nodes|edges)\b|["'](nodes|edges)["']|\[\s*["'](nodes|edges)/, "the source never reads nodes or edges");
+  q.h.destroy();
+});
+
+test("T-073 picture: nothing is drawn with no items, for an anonymous visitor, or when memory cannot be read", async () => {
+  const cases = [
+    ["items:[]", { items: [] }],
+    ["only invalid rows", { items: [null, { key: "a" }, { key: "b", value: 1 }, 7, "x"] }],
+  ];
+  for (const [name, state] of cases) {
+    const q = memMount(state); await q.h.ready; q.h.open();
+    assert.equal(pics(q).length, 0, name + ": no picture");
+    assert.equal(noteOf(q), null, name + ": no note");
+    assert.match(q.shadow.textContent, /Nothing saved yet\./, name);
+    q.h.destroy();
+  }
+  { const q = memMount({ raw: {} }); await q.h.ready; q.h.open();
+    assert.equal(pics(q).length, 0, "memory:{}: no picture"); assert.match(q.shadow.textContent, /Memory unavailable\. Please refresh before making a decision\./); q.h.destroy(); }
+  { const q = memMount({ fail: true, items: items(3) }); await q.h.ready; q.h.open();
+    assert.equal(pics(q).length, 0, "a failed read: no picture"); assert.match(q.shadow.textContent, /Memory unavailable/); q.h.destroy(); }
+  { // an anonymous visitor: no memory box, no picture, even when the reply carries profileFactsUsed
+    const f = async () => resp(200, { state: "ok", message: "Hi", claims: [], sources: [], profileFactsUsed: [{ key: "k", value: "v" }] });
+    const q = setup({}, { fetch: f }); q.h.open(); await sendText(q, "hello"); await tick();
+    assert.equal(pics(q).length, 0, "anonymous: no picture"); assert.equal(q.shadow.findAll((n) => n.tagName === "SVG" && hasCls(n, "map")).length, 0);
+    assert.equal(byLabel(q.shadow, "What I remember"), null, "anonymous: no What I remember button"); q.h.destroy(); }
+  { // the sheet says "Not loaded yet." while a chat switch is in flight: no picture then, a picture when the new list arrives
+    const state = { items: items(2, { value: "A" }) };
+    const q = memMount(state); await q.h.ready; q.h.open();
+    assert.equal(nodesOf(picOf(q)).length, 2);
+    state.hold = true; state.items = items(3, { value: "B" });
+    const p = q.h.selectThread("owned-2"); await tick(20);
+    assert.match(q.shadow.textContent, /Not loaded yet\./);
+    assert.equal(pics(q).length, 0, "no picture while the sheet says Not loaded yet.");
+    state.holds.shift()(); await p;
+    assert.equal(pics(q).length, 1); assert.equal(nodesOf(picOf(q)).length, 3, "the new chat's set is drawn");
+    q.h.destroy(); }
+});
+
+test("T-073 picture: at most 8 nodes, in list order, and no number anywhere", async () => {
+  const note = PIC_NOTE;
+  for (const [name, list] of [["1", items(1)], ["8", items(8)], ["9", items(9)], ["100", items(100)], ["20 with one key", items(20, { key: "same_key" })].map((x, i) => i === 1 ? x : x)]) {
+    const arr = Array.isArray(name) ? null : list;
+    const state = { items: arr };
+    const q = memMount(state); await q.h.ready; q.h.open();
+    const pic = picOf(q);
+    const n = Math.min(8, arr.length);
+    assert.equal(nodesOf(pic).length, n, name + " items: " + n + " nodes");
+    assert.deepEqual(nodesOf(pic).map((x) => x.find((c) => c.tagName === "TITLE").textContent), arr.slice(0, n).map((it) => it.key + ": " + it.value), name + ": the first 8, in list order");
+    assert.equal(factRows(q).length, arr.length, name + ": the list holds every item");
+    const allowed = new Set(["You"]);
+    arr.slice(0, n).forEach((it) => { allowed.add(cutLbl(it.key)); allowed.add(cutLbl(it.value)); allowed.add(it.key + ": " + it.value); });
+    const strings = textsOf(pic);
+    assert.ok(strings.length > 0 && strings.every((s) => allowed.has(s)), name + ": every string is You or a drawn fact's: " + JSON.stringify(strings.filter((s) => !allowed.has(s))));
+    const nt = noteOf(q);
+    if (arr.length > 8) { assert.ok(nt, name + ": a note"); assert.equal(nt.textContent, note); assert.match(nt.textContent, /^[^0-9]*$/); assert.equal(nt.tagName, "P"); assert.equal(nt.parentNode, pic.parentNode); assert.equal(pic.parentNode.children.indexOf(nt), pic.parentNode.children.indexOf(pic) + 1, "the note follows the picture"); }
+    else assert.equal(nt, null, name + ": no note");
+    q.h.destroy();
+  }
+  // a fact's own digits are allowed as part of its cut text only
+  const q = memMount({ items: [item(0, { key: "class", value: "12th" })] }); await q.h.ready; q.h.open();
+  assert.deepEqual(textsOf(picOf(q)).sort(), ["12th", "You", "class", "class: 12th"].sort());
+  q.h.destroy();
+});
+
+const HOSTILE_VALUES = ['<img src=x onerror="window.__x=1">', "<script>window.__x=2</script>", "</text><circle r=999 />", '"><svg onload=1>', "javascript:alert(1)", "https://evil.test/", "\u0000", "&amp;"];
+const shapeOf = (pic) => { const els = [pic].concat(pic.findAll(() => true).filter((n) => n !== pic)); return { count: els.length, tags: els.map((n) => n.tagName).join(","), attrs: els.map((n) => Object.keys(n.attrs).sort().join("|")).join(",") }; };
+
+test("T-073 picture: fact text is text only; hostile values add no element, attribute or link", async () => {
+  async function shape(key, value) {
+    const q = memMount({ items: [item(0, { key, value }), item(1, { key: "plain", value: "plain" })] }); await q.h.ready; q.h.open();
+    const pic = picOf(q); const s = shapeOf(pic);
+    const els = pic.findAll(() => true);
+    const tags = new Set(els.map((n) => n.tagName));
+    for (const t of tags) assert.ok(["SVG", "RECT", "LINE", "CIRCLE", "TEXT", "TITLE"].indexOf(t) >= 0, "only the fixed element set, not " + t);
+    for (const n of els) {
+      for (const a of Object.keys(n.attrs)) {
+        assert.doesNotMatch(a, /^(href|xlink:href|style|on.*|tabindex)$/i, "no " + a + " attribute on " + n.tagName);
+        const v = String(n.attrs[a]);
+        if (typeof value === "string" && value.length > 2) assert.equal(v.indexOf(value), -1, "no attribute holds the item's text");
+        if (key.length > 2) assert.equal(v.indexOf(key), -1);
+      }
+      assert.equal(n.className, "", "the class is set with setAttribute, never className, on " + n.tagName);
+    }
+    assert.equal(pic.findAll((n) => n.tagName === "A").length, 0);
+    assert.equal(q.shadow.findAll((n) => n.tagName === "IMG" || n.tagName === "SCRIPT").length, 0, "no element came out of the text");
+    const nt = pic.findAll((n) => n.tagName === "TITLE")[0];
+    assert.equal(nt.textContent, key.slice(0, 128) + ": " + value.slice(0, 1000), "the text reached the page through textContent, whole, in the title");
+    q.h.destroy();
+    return s;
+  }
+  const plain = await shape("plain_key", "plain value");
+  for (const v of HOSTILE_VALUES) {
+    assert.deepEqual(await shape("plain_key", v), plain, "hostile value " + JSON.stringify(v) + ": the same element count and attribute names as a plain value");
+    assert.deepEqual(await shape(v, "plain value"), plain, "hostile key " + JSON.stringify(v));
+  }
+  const code = stripComments(WIDGET_SRC());
+  assert.doesNotMatch(code, /innerHTML|insertAdjacentHTML|outerHTML|document\.write|xlink/);
+  const fn = /function memoryPicture[\s\S]*?\r?\n  }\r?\n/.exec(code);
+  assert.ok(fn, "memoryPicture is in the file");
+  assert.doesNotMatch(fn[0], /\.className\s*=|\.innerHTML|\.style\b|setAttribute\(\s*["'](href|style|on)/, "memoryPicture sets class with setAttribute and never touches style, href or event attributes");
+});
+
+test("T-073 picture: long and wide labels are cut with an ellipsis, whole characters only, and the full text is in the title", async () => {
+  const lone = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+  const cases = [
+    ["k".repeat(200), "12th"], ["short", "\u{1F600}".repeat(40)], ["a", "a" + "\u{1F600}".repeat(20)], ["भाषा", "मुझे इंजीनियरिंग पसंद है और विज्ञान"],
+    ["exactly14chars", "fifteen_chars_x"], ["WWWWWWWWWWWWWW", "WWWWWWWWWWWWWW"],
+  ];
+  for (const [key, value] of cases) {
+    const q = memMount({ items: [item(0, { key, value })] }); await q.h.ready; q.h.open();
+    const pic = picOf(q), node = nodesOf(pic)[0];
+    const lines = node.findAll((n) => n.tagName === "TEXT").map((n) => n.textContent);
+    assert.equal(lines.length, 2, "two text lines");
+    assert.equal(lines[0], cutLbl(key), "the key is cut at 14 characters plus an ellipsis");
+    assert.equal(lines[1], cutLbl(value), "the value too");
+    for (const l of lines) { assert.equal(lone.test(l), false, "never inside a two-unit character: " + JSON.stringify(l)); assert.ok(l.length <= 15); }
+    assert.equal(node.find((n) => n.tagName === "TITLE").textContent, key.slice(0, 128) + ": " + value.slice(0, 1000), "the full text is in the title");
+    q.h.destroy();
+  }
+  assert.equal(cutLbl("exactly14chars"), "exactly14chars"); assert.equal(cutLbl("fifteen_chars_x"), "fifteen_chars_…");
+});
+
+test("T-073 picture: a screen reader gets one image with a label that points to the list", async () => {
+  const q = memMount({ items: [item(0, { key: "key", value: 'try to set the label: "><x aria-label=y>' }), item(1)] }); await q.h.ready; q.h.open();
+  const pic = picOf(q);
+  assert.equal(pic.getAttribute("role"), "img");
+  assert.equal(pic.getAttribute("aria-label"), PIC_LABEL);
+  assert.equal(pic.getAttribute("focusable"), "false");
+  assert.equal(pic.hasAttribute("tabindex"), false);
+  assert.equal(pic.findAll((n) => n.hasAttribute && n.hasAttribute("tabindex")).length, 0, "no tabindex anywhere in the picture");
+  assert.doesNotMatch(PIC_LABEL, /[0-9]/, "no number in the label");
+  assert.equal(q.shadow.findAll((n) => n.attrs && n.attrs.role === "img").length, 1, "one image in the sheet");
+  assert.equal(pic.findAll((n) => n.tagName === "BUTTON" || n.tagName === "INPUT" || n.tagName === "TEXTAREA").length, 0, "nothing in the picture can be tabbed to");
+  assert.equal(pic.getAttribute("aria-label").indexOf("try to set"), -1, "no fact text in the label");
+  q.h.destroy();
+});
+
+test("T-073 picture: a proposed fact is drawn dashed, a confirmed one solid", async () => {
+  const state = { items: [item(0), item(1, { status: "proposed" }), item(2, { status: "confirmed" }), item(3, { status: "proposed", readOnly: false })] };
+  const q = memMount(state); await q.h.ready; q.h.open();
+  const marks = nodesOf(picOf(q)).map((n) => hasCls(n, "pr"));
+  assert.deepEqual(marks, [false, true, false, true], "the pr class marks exactly the proposed facts");
+  assert.ok(nodesOf(picOf(q)).every((n) => hasCls(n, "node")));
+  const css = styleText(q);
+  const dash = cssRules(css).find((r) => /(^|,)\.map \.pr rect(,|$)/.test(r.sel) || /\.pr rect/.test(r.sel));
+  assert.ok(dash && /stroke-dasharray:[^;n][^;]*/.test(dash.body) && !/stroke-dasharray:none/.test(dash.body), "a dashed outline rule exists for .pr");
+  const solid = cssRules(css).filter((r) => /\.map rect/.test(r.sel) && !/\.pr/.test(r.sel));
+  assert.ok(solid.length > 0 && solid.every((r) => !/stroke-dasharray:(?!none)/.test(r.body)), "a plain node has no dash");
+  q.h.destroy();
+});
+
+test("T-073 picture: after Confirm, Reject, Correct, Forget, a poll, a failed decision (409) and a chat switch the picture follows the list", async () => {
+  const same = (q, label) => {
+    const rows = factRows(q).map(rowLabel).slice(0, 8);
+    const all = pics(q);
+    if (!rows.length) { assert.equal(all.length, 0, label + ": no picture without rows"); return; }
+    assert.equal(all.length, 1, label + ": exactly one picture");
+    assert.deepEqual(nodesOf(all[0]).map((n) => n.find((c) => c.tagName === "TITLE").textContent), rows, label + ": the picture shows the list's items, in order");
+  };
+  // Forget (3 -> 2), Confirm (proposed -> confirmed: the dash goes), Correct, 409
+  const state = { items: [item(0), item(1, { status: "proposed" }), item(2)] };
+  const q = memMount(state); await q.h.ready; q.h.open();
+  same(q, "start"); assert.equal(nodesOf(picOf(q)).length, 3);
+  state.onDecision = (url, init) => { const b = JSON.parse(init.body); if (b.action === "erase") state.items = state.items.filter((x) => url.indexOf("/" + x.factId + "/") < 0); if (b.action === "confirm") state.items = state.items.map((x) => url.indexOf("/" + x.factId + "/") >= 0 ? { ...x, status: "confirmed" } : x); if (b.action === "correct") state.items = state.items.map((x) => url.indexOf("/" + x.factId + "/") >= 0 ? { ...x, value: b.value } : x); };
+  byLabel(q.shadow, "Forget interest_2").fire("click"); await tick(30);
+  same(q, "after Forget"); assert.equal(nodesOf(picOf(q)).length, 2);
+  assert.deepEqual(nodesOf(picOf(q)).map((n) => hasCls(n, "pr")), [false, true]);
+  byLabel(q.shadow, "Confirm interest_1").fire("click"); await tick(30);
+  same(q, "after Confirm"); assert.deepEqual(nodesOf(picOf(q)).map((n) => hasCls(n, "pr")), [false, false], "the dash went with the status");
+  const edit = q.shadow.find((n) => n.tagName === "INPUT" && n.attrs["aria-label"] === "Correct value for interest_0");
+  edit.value = "corrected"; byLabel(q.shadow, "Correct interest_0").fire("click"); await tick(30);
+  same(q, "after Correct"); assert.equal(nodesOf(picOf(q)).find((n) => true).find((c) => c.tagName === "TITLE").textContent, "interest_0: corrected");
+  state.decisionStatus = 409; state.onDecision = () => { state.items = state.items.concat([item(7, { key: "arrived", value: "meanwhile" })]); };
+  byLabel(q.shadow, "Forget interest_0").fire("click"); await tick(30);
+  same(q, "after a 409"); assert.match(q.shadow.textContent, /Memory changed/); assert.equal(nodesOf(picOf(q)).length, 3, "the list was rebuilt, so the picture is too, with no stale node");
+  q.h.destroy();
+  // Reject: the default profile carries a pending change; rejecting it leaves one confirmed fact
+  { let stale = false; const f = authFetch((url, init) => { if (/\/decision$/.test(url)) { stale = true; return resp(200, {}); } if (url.endsWith("/profile") && stale) return resp(200, { memory: { items: [{ factId: "fact-1", key: "preferred_country", value: "India", status: "confirmed", readOnly: false }] } }); });
+    const r = setup(AUTH_CFG(), { fetch: f }); await r.h.ready; r.h.open();
+    same(r, "pending change"); assert.equal(nodesOf(picOf(r)).length, 1);
+    byLabel(r.shadow, "Reject change to preferred_country").fire("click"); await tick(30);
+    same(r, "after Reject"); assert.equal(nodesOf(picOf(r)).length, 1); r.h.destroy(); }
+  // a poll that brings a new proposal
+  { const st = { items: items(2) }; const p = memMount(st, { profilePollMs: [20] }); await p.h.ready; p.h.open();
+    assert.equal(nodesOf(picOf(p)).length, 2);
+    st.items = st.items.concat([item(5, { status: "proposed", key: "new_one" })]);
+    await sendText(p, "hello"); await tick(80);
+    same(p, "after a poll"); assert.equal(nodesOf(picOf(p)).length, 3); assert.equal(hasCls(nodesOf(picOf(p))[2], "pr"), true); p.h.destroy(); }
+  // a chat switch, and a refresh that arrives after the student has left the thread
+  { const st = { items: items(2, { value: "A" }) }; const c = memMount(st); await c.h.ready; c.h.open();
+    st.items = items(4, { value: "B" }); await c.h.selectThread("owned-2"); same(c, "after a chat switch"); assert.equal(nodesOf(picOf(c)).length, 4);
+    st.hold = true; st.items = items(1, { key: "stale_thread", value: "X" });
+    const old = c.h.refreshProfile(); await tick(10);
+    st.items = items(2, { key: "fresh", value: "Y" }); await c.h.selectThread("owned-1");
+    same(c, "on the new thread"); assert.equal(nodesOf(picOf(c)).length, 2);
+    st.holds.shift()(); await old; await tick(10);
+    same(c, "after the stale refresh arrived"); assert.doesNotMatch(c.shadow.textContent, /stale_thread/, "the left thread's refresh is discarded and its picture is not drawn"); assert.equal(pics(c).length, 1);
+    c.h.destroy(); }
+});
+
+test("T-073 picture: the stylesheet scales the picture, hides it on a short viewport and keeps the sheet's scroll rules", () => {
+  const css = styleText(setup({}));
+  const rules = cssRules(css);
+  const map = rules.find((r) => r.sel === ".map" && !r.media);
+  assert.ok(map, ".map rule");
+  for (const d of ["display:block", "width:100%", "max-width:360px", "height:auto", "margin:4px auto 8px"]) assert.ok(map.body.split(";").indexOf(d) >= 0, ".map has " + d);
+  assert.ok(rules.some((r) => r.sel === ".mapnote" && !r.media), ".mapnote rule");
+  const short = rules.filter((r) => /max-height:420px/.test(r.media || "") && /\.map/.test(r.sel));
+  assert.ok(short.some((r) => selectorsOf(r).indexOf(".map") >= 0 && selectorsOf(r).indexOf(".mapnote") >= 0 && /display:none/.test(r.body)), ".map and .mapnote are display:none at 420 px high or less");
+  assert.ok(rules.some((r) => r.sel === ".memory" && /max-height:58%/.test(r.body) && /overflow-y:auto/.test(r.body)), ".memory keeps its 58% and its scroll");
+  assert.equal(rules.filter((r) => /prefers-color-scheme/.test(r.media || "") && /\.map/.test(r.sel)).length, 0, "no picture colour sits in the media block: it uses the variables");
+  assert.deepEqual(colourViolations(css), [], "the picture's colours are variables too");
+  const text = rules.find((r) => /(^|,)\.map text(,|$)/.test(r.sel));
+  assert.ok(text && /font-size:12px/.test(text.body), "the node text is 12 units");
+});
+
+// ---- real browser: the picture ---------------------------------------------------------------------------------
+
+const rbPicture = function () {
+  const sh = window.__h.host.shadowRoot;
+  const map = sh.querySelector(".map"), facts = sh.querySelector(".facts"), memory = sh.querySelector(".memory"), note = sh.querySelector(".mapnote");
+  const out = { present: !!map, display: map ? getComputedStyle(map).display : null, noteDisplay: note ? getComputedStyle(note).display : null, hasNote: !!note, x: typeof window.__x,
+    factsScroll: facts ? [facts.scrollWidth, facts.clientWidth] : null, memScroll: memory ? [memory.scrollWidth, memory.clientWidth] : null, sheetHeight: facts ? facts.getBoundingClientRect().height : null };
+  if (!map) return out;
+  const mr = map.getBoundingClientRect();
+  out.w = mr.width; out.h = mr.height; out.scale = mr.width / 320;
+  const nodes = Array.from(map.querySelectorAll("svg"));
+  out.nodes = nodes.length; out.lines = map.querySelectorAll("line").length;
+  out.outside = []; out.fonts = []; out.proposed = 0; out.dashed = 0; out.solid = 0;
+  for (const n of nodes) {
+    const rr = n.querySelector("rect").getBoundingClientRect(), cs = getComputedStyle(n.querySelector("rect"));
+    if (n.getAttribute("class").split(" ").indexOf("pr") >= 0) { out.proposed++; if (cs.strokeDasharray !== "none") out.dashed++; } else if (cs.strokeDasharray === "none") out.solid++;
+    for (const t of n.querySelectorAll("text")) {
+      const tr = t.getBoundingClientRect();
+      const px = parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().a;
+      out.fonts.push(+px.toFixed(2));
+      if (tr.left < rr.left - 0.75 || tr.right > rr.right + 0.75 || tr.top < rr.top - 0.75 || tr.bottom > rr.bottom + 0.75) out.outside.push({ text: t.textContent, text_box: [tr.left, tr.top, tr.right, tr.bottom].map((v) => +v.toFixed(1)), node: [rr.left, rr.top, rr.right, rr.bottom].map((v) => +v.toFixed(1)) });
+    }
+  }
+  const you = Array.from(map.querySelectorAll("text")).find((t) => t.textContent === "You");
+  if (you) { const yr = you.getBoundingClientRect(), cr = map.querySelector("circle").getBoundingClientRect(); out.youInside = yr.left >= cr.left - 0.5 && yr.right <= cr.right + 0.5 && yr.top >= cr.top - 0.5 && yr.bottom <= cr.bottom + 0.5; }
+  return out;
+};
+
+test("T-073 picture (real browser): fits, text legible and inside its nodes, sheet never overflows sideways, footer and composer stay inside", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const heights = {}; let runs = 0; const asked = [];
+  try {
+    for (const theme of ["light", "dark"]) for (const [w, h] of [[360, 640], [768, 1024], [1280, 800]]) for (const facts of [1, 3, 8, 12, "hostile"]) {
+      const { ctx, page, errors } = await rbPage(browser, { w, h });
+      const label = [theme, w + "x" + h, "facts=" + facts].join(" ");
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts, theme, sheet: "mem", send: facts === "hostile" ? [] : [] });
+        const g = await page.evaluate(rbGeom), p = await page.evaluate(rbPicture);
+        const want = facts === "hostile" ? 8 : Math.min(8, facts);
+        assert.equal(p.present, true, label + ": a picture is drawn"); assert.notEqual(p.display, "none", label + ": and shown");
+        assert.equal(p.nodes, want, label + ": nodes = min(8, facts)"); assert.equal(p.lines, want);
+        assert.equal(p.hasNote, (facts === 12 || facts === "hostile") && true, label + ": the note appears only above 8 valid facts");
+        assert.equal(p.x, "undefined", label + ": window.__x is undefined: nothing in the text ran");
+        assert.deepEqual(p.outside, [], label + ": every node's text box lies inside its node rectangle");
+        assert.equal(p.youInside, true, label + ": You lies inside its circle");
+        assert.ok(p.fonts.every((f) => f >= 9), label + ": text at least 9 px even at this width: " + Math.min(...p.fonts));
+        assert.ok(p.factsScroll[0] <= p.factsScroll[1] && p.memScroll[0] <= p.memScroll[1], label + ": no sideways overflow " + JSON.stringify([p.factsScroll, p.memScroll]));
+        assert.equal(g.inside, true, label + ": the helpline lines are inside the panel"); assert.equal(g.uncovered, true, label + ": and uncovered"); assert.equal(g.formInside, true, label + ": the composer is inside");
+        assert.equal(g.footText, true);
+        assert.deepEqual(errors, [], label + ": no page error");
+        if (w === 360 && h === 640 && facts === 12 && theme === "light") heights.twelve = g.logH;
+        if (w === 360 && h === 640 && facts === 1 && theme === "light") heights.one = g.logH;
+        if (w === 360 && h === 640 && facts === 0) heights.zero = g.logH;
+        runs++;
+      } finally { await ctx.close(); }
+    }
+    // the same panel with the sheet closed, for the record
+    { const { ctx, page } = await rbPage(browser, { w: 360, h: 640 }); try { await page.evaluate(rbFixture, { auth: true, facts: 1, theme: "light" }); heights.closed = (await page.evaluate(rbGeom)).logH; /* one confirmed fact: the sheet stays closed (with 12 facts, 3 are proposed and the sheet opens by itself, as in v1.2.0) */ } finally { await ctx.close(); } }
+    // two sheets toggled quickly: still one picture, the footer inside
+    { const { ctx, page } = await rbPage(browser, { w: 360, h: 640 });
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 12, sheet: "mem" });
+        for (let i = 0; i < 6; i++) await page.evaluate(() => { const sh = window.__h.host.shadowRoot; sh.querySelector('[aria-label="Past chats"]').click(); sh.querySelector('[aria-label="What I remember"]').click(); });
+        const g = await page.evaluate(rbGeom), n = await page.evaluate(() => window.__h.host.shadowRoot.querySelectorAll(".map").length);
+        assert.equal(n, 1, "one picture after toggling both sheets quickly"); assert.equal(g.inside, true); assert.equal(g.uncovered, true);
+      } finally { await ctx.close(); } }
+  } finally { await browser.close(); }
+  assert.equal(runs, 30);
+  t.diagnostic("PICTURE runs=" + runs + " conversation-height-at-360x640 " + JSON.stringify(heights));
+});
+
+test("T-073 picture (real browser): the text is at least 10 px with the panel at its 300 px floor; the picture is hidden at 420 px high and shown at 421", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const seen = {};
+  try {
+    // 1. a tall viewport, the panel dragged down to its width floor with the real grip
+    for (const theme of ["light", "dark"]) {
+      const { ctx, page } = await rbPage(browser, { w: 360, h: 640 });
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 8, theme, sheet: "mem" });
+        const grip = await page.evaluate(() => { const r = window.__h.host.shadowRoot.querySelector(".grip").getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+        await page.mouse.move(grip[0], grip[1]); await page.mouse.down(); await page.mouse.move(grip[0] - 300, grip[1], { steps: 8 }); await page.mouse.up();
+        const wpx = await page.evaluate(() => window.__h.host.shadowRoot.querySelector(".panel").getBoundingClientRect().width);
+        assert.ok(Math.abs(wpx - 300) <= 1, theme + ": the panel is at its 300 px floor (" + wpx + ")");
+        const p = await page.evaluate(rbPicture);
+        assert.notEqual(p.display, "none");
+        assert.ok(p.fonts.length >= 16 && p.fonts.every((f) => f >= 10), theme + ": every rendered text is at least 10 px at the 300 px floor: " + Math.min(...p.fonts));
+        assert.deepEqual(p.outside, [], theme + ": text inside its nodes at the floor");
+        assert.ok(p.factsScroll[0] <= p.factsScroll[1], theme + ": no sideways overflow at the floor");
+        seen["floor-" + theme] = { panelWidth: wpx, minFont: Math.min(...p.fonts), pictureWidth: +p.w.toFixed(1) };
+      } finally { await ctx.close(); }
+    }
+    // 2. the hide rule at the boundary and at the hostile sizes
+    for (const [w, h, shown] of [[360, 420, false], [360, 421, true], [360, 340, false], [300, 400, false], [400, 340, false], [360, 640, true]]) {
+      const { ctx, page } = await rbPage(browser, { w, h });
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 12, sheet: "mem" });
+        const p = await page.evaluate(rbPicture), g = await page.evaluate(rbGeom);
+        const label = w + "x" + h;
+        assert.equal(p.present, true, label + ": the picture is in the sheet either way");
+        assert.equal(p.display !== "none", shown, label + ": picture " + (shown ? "displayed" : "display:none") + " (" + p.display + ")");
+        assert.equal(p.noteDisplay !== "none", shown, label + ": the note follows the picture (" + p.noteDisplay + ")");
+        assert.equal(await page.evaluate(() => window.__h.host.shadowRoot.querySelectorAll(".fact").length), 12, label + ": the list still holds the 12 facts");
+        assert.equal(g.inside, true, label + ": footer inside"); assert.equal(g.uncovered, true, label + ": footer uncovered"); assert.equal(g.formInside, true, label + ": composer inside");
+        seen[label] = { display: p.display, noteDisplay: p.noteDisplay, conversationHeight: g.logH };
+      } finally { await ctx.close(); }
+    }
+    // 3. the accessibility tree: one image with the label, the list rows; Tab never lands in the picture; dashed and solid outlines
+    { const { ctx, page } = await rbPage(browser, { w: 1280, h: 800 });
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 5, sheet: "mem" });
+        const snap = await page.locator("#vc-facts").ariaSnapshot();
+        assert.equal((snap.match(/^\s*- '?img\b/gm) || []).length, 1, "the accessibility tree of the sheet holds one image:\n" + snap);
+        assert.ok(snap.indexOf(PIC_LABEL) >= 0, "named with the fixed label");
+        assert.ok(snap.indexOf("interest_0") >= 0, "and the list rows are there");
+        const landed = [];
+        await page.evaluate(() => window.__h.host.shadowRoot.querySelector('[aria-label="What I remember"]').focus());
+        for (let i = 0; i < 40; i++) { await page.keyboard.press("Tab"); landed.push(await page.evaluate(() => { const a = window.__h.host.shadowRoot.activeElement; return a ? (a.closest && a.closest(".map") ? "IN-PICTURE" : a.tagName) : "none"; })); }
+        assert.equal(landed.indexOf("IN-PICTURE"), -1, "Tab never lands in the picture");
+        const p = await page.evaluate(rbPicture);
+        assert.ok(p.proposed >= 1 && p.dashed === p.proposed, "every proposed node has a computed dash: " + p.dashed + "/" + p.proposed);
+        assert.ok(p.solid >= 1, "a confirmed node's computed dash is none");
+        seen.tree = { images: 1, tabStops: landed.length };
+      } finally { await ctx.close(); } }
+  } finally { await browser.close(); }
+  t.diagnostic("PICTURE-RULES " + JSON.stringify(seen));
+});
+
+// ======================================================================================================
+// T-073 U5: the standing rules in all 12 combinations, version 1.3.0, README and demo, stub routes (spec WX-20, WX-21; contract W12, W13).
+// ======================================================================================================
+
+const WX = require("node:fs");
+const WXP = require("node:path");
+const widgetFile = (...p) => WXP.join(__dirname, "..", ...p);
+const readWidgetFile = (...p) => WX.readFileSync(widgetFile(...p), "utf8");
+
+test("T-073 rules: VERSION is 1.3.0 in the file, in its header comment and in package.json, and the header lists the two new options", () => {
+  const raw = readWidgetFile("src", "vc-widget.js");
+  assert.match(raw.split(/\r?\n/)[0], /^\/\*! vc-widget v1\.3\.0 /, "the first header line names 1.3.0");
+  assert.match(raw, /var VERSION = "1\.3\.0";/);
+  assert.equal(W.VERSION, "1.3.0");
+  assert.equal(JSON.parse(readWidgetFile("package.json")).version, "1.3.0");
+  const header = raw.slice(0, raw.indexOf("(function (root)"));
+  assert.match(header, /data-vc-theme/, "the header lists data-vc-theme");
+  assert.match(header, /data-vc-layout/, "the header lists data-vc-layout");
+  assert.equal((header.match(/1\.2\.0/g) || []).length, 0, "no stale 1.2.0 in the header");
+});
+
+test("T-073 rules: the README has a v1.3.0 section and the demo has the switches", () => {
+  const readme = readWidgetFile("README.md");
+  assert.match(readme, /v1\.3\.0/);
+  for (const needle of ["data-vc-theme", "data-vc-layout", "`light`", "`dark`", "`auto`", "`float`", "`page`", "memory picture", "Showing some of what I remember"]) assert.ok(readme.indexOf(needle) >= 0, "README mentions " + needle);
+  assert.match(readme, /conversation[^\n]*\b\d{2,3} px\b[^\n]*12 (facts|remembered)/i, "the recorded conversation height with 12 facts at 360 x 640 is in the README");
+  assert.match(readme, /Known limits?/i);
+  const demo = readWidgetFile("demo.html");
+  for (const needle of ['q.get("layout")', 'q.get("theme")', 'q.get("auth")', 'q.get("facts")', "hostile", "data-vc-theme", "data-vc-layout"]) assert.ok(demo.indexOf(needle) >= 0, "demo.html has " + needle);
+  assert.doesNotMatch(demo, /@[a-z0-9._-]+\.[a-z]{2,}/i, "no email address in the demo");
+});
+
+test("T-073 rules: the stub serves the signed-in routes with made-up facts only", async () => {
+  const stub = require("./stub-server.js");
+  const server = await stub.start(0);
+  const base = "http://127.0.0.1:" + server.address().port, API = "/api/v1/student/ai-counsellor/vc";
+  try {
+    const get = async (p, facts) => { const r = await fetch(base + p, { headers: facts === undefined ? {} : { "x-demo-facts": String(facts) } }); return { status: r.status, body: await r.json() }; };
+    const none = await get(API + "/profile", 0);
+    assert.equal(none.status, 200); assert.deepEqual(none.body.memory.items, []);
+    const five = await get(API + "/profile", 5);
+    assert.equal(five.body.memory.items.length, 5);
+    for (const it of five.body.memory.items) { assert.equal(typeof it.key, "string"); assert.equal(typeof it.value, "string"); assert.ok(["confirmed", "proposed"].indexOf(it.status) >= 0); }
+    assert.ok(five.body.memory.items.some((i) => i.status === "proposed"), "some are proposed, so the dashed node can be seen");
+    assert.equal((await get(API + "/profile", 30)).body.memory.items.length, 30);
+    const hostile = await get(API + "/profile", "hostile");
+    assert.ok(hostile.body.memory.items.length >= 9, "the hostile set is longer than 8");
+    assert.ok(hostile.body.memory.items.some((i) => /<script|<img|javascript:/.test(i.value)), "it carries made-up markup text, to see it drawn as text");
+    assert.equal((await get(API + "/profile")).body.memory.items.length, 3, "three by default");
+    const threads = await get(API + "/threads");
+    assert.ok(Array.isArray(threads.body.threads) && threads.body.threads.length >= 1);
+    const id = threads.body.threads[0].threadId;
+    const one = await get(API + "/threads/" + id);
+    assert.equal(one.body.threadId, id); assert.deepEqual(one.body.turns, []);
+    const made = await fetch(base + API + "/threads", { method: "POST", body: "{}" });
+    assert.equal(made.status, 201);
+    const turn = await fetch(base + API + "/threads/" + id + "/turns", { method: "POST", body: JSON.stringify({ text: "crisis" }) });
+    assert.equal((await turn.json()).state, "escalated", "the same trigger words work on the signed-in route");
+    const dec = await fetch(base + API + "/profile/facts/f1/decision", { method: "POST", body: JSON.stringify({ action: "confirm" }) });
+    assert.equal(dec.status, 200);
+    assert.equal((await fetch(base + "/nothing-here")).status, 404);
+  } finally { await new Promise((r) => server.close(r)); }
+  const text = readWidgetFile("tests", "stub-server.js");
+  assert.doesNotMatch(text, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/, "no email address in the stub");
+});
+
+// The 12 combinations: theme x layout x sign-in. One mount each, a real use of every feature, and a spy on everything the widget must never touch.
+async function rulesRun(theme, layout, signedIn) {
+  const label = [theme, layout, signedIn ? "signed-in" : "anonymous"].join(" ");
+  const touched = [];
+  const spy = (name) => new Proxy({}, { get(_t, k) { touched.push(name + "." + String(k)); return undefined; }, set(_t, k) { touched.push(name + "." + String(k) + "="); return true; } });
+  const saved = {};
+  for (const n of ["localStorage", "sessionStorage", "indexedDB"]) { saved[n] = Object.getOwnPropertyDescriptor(globalThis, n); Object.defineProperty(globalThis, n, { configurable: true, get() { touched.push("globalThis." + n); return undefined; } }); }
+  const urls = [];
+  const base = signedIn ? { fetch: authFetch(async (url) => { urls.push(url); if (/\/turns$/.test(url)) return resp(200, { state: "escalated", message: "I am really sorry you are feeling this way.", claims: [], sources: [{ id: "w1", kind: "web", title: "Example", url: "javascript:alert(1)" }, { id: "w2", kind: "web", title: "Fine", url: "https://example.org/p" }] }); if (url === AUTH_BASE + "/profile") return resp(200, { memory: { items: items(12).map((x, i) => i % 3 === 2 ? { ...x, status: "proposed" } : x) } }); return null; }) }
+    : { fetch: async (url) => { urls.push(url); return resp(200, { state: "escalated", message: "I am really sorry you are feeling this way.", claims: [], sources: [{ id: "w1", kind: "web", title: "Example", url: "javascript:alert(1)" }, { id: "w2", kind: "web", title: "Fine", url: "https://example.org/p" }] }); } };
+  try {
+    const cfg = Object.assign(signedIn ? AUTH_CFG({ voice: false }) : { voice: true }, { theme, layout });
+    const q = setup(cfg, base);
+    q.win.localStorage = spy("win.localStorage"); q.win.sessionStorage = spy("win.sessionStorage"); q.win.indexedDB = spy("win.indexedDB");
+    if (signedIn) await q.h.ready;
+    q.h.open();
+    // every feature: drag and resize (float), the Chat | Voice toggle, the pop-out button, a turn, both sheets
+    q.head.fire("pointerdown", { clientX: 900, clientY: 200, pointerId: 7 }); q.head.fire("pointermove", { clientX: 800, clientY: 250, pointerId: 7 }); q.head.fire("pointerup", { pointerId: 7 });
+    const grip = byClass(q.shadow, "grip"); if (grip) { grip.fire("pointerdown", { clientX: 1268, clientY: 716, pointerId: 3 }); grip.fire("pointermove", { clientX: 1200, clientY: 700, pointerId: 3 }); grip.fire("pointerup", { pointerId: 3 }); }
+    if (!signedIn) { byLabel(q.shadow, "Voice mode").fire("click"); byLabel(q.shadow, "Chat mode").fire("click"); }
+    const pop = byLabel(q.shadow, "Open in a new window"); if (pop && !pop.hidden) pop.fire("click");
+    await sendText(q, "crisis please"); await tick(20);
+    if (signedIn) { const m = byLabel(q.shadow, "What I remember"); if (m) m.fire("click"); const c = byLabel(q.shadow, "Past chats"); if (c) c.fire("click"); }
+    // the standing rules
+    assert.equal(q.doc.calls.cookieWrites, 0, label + ": no cookie read or write");
+    assert.deepEqual(touched, [], label + ": no localStorage, sessionStorage or IndexedDB access");
+    const foot = byClass(q.shadow, "foot");
+    assert.ok(foot && /14416/.test(foot.textContent) && /112/.test(foot.textContent), label + ": the 14416 / 112 footer is in the tree");
+    assert.equal(foot.hidden, false, label + ": and not hidden");
+    assert.ok(foot.textContent.indexOf("Tele-MANAS 14416 (24x7) · Emergency 112") >= 0, label + ": the footer holds the exact helpline line");
+    assert.equal(byClass(q.shadow, "panel").findAll((n) => n === foot).length, 1, label + ": the footer is inside the panel");
+    const crisis = q.shadow.findAll((n) => hasCls(n, "crisis"));
+    assert.ok(crisis.length >= 1, label + ": a crisis reply stays a crisis block");
+    assert.ok(crisis[0].textContent.indexOf("I am really sorry you are feeling this way.") >= 0, label + ": the crisis block holds the server message");
+    assert.match(crisis[0].textContent, /14416/, label + ": with the helpline in it");
+    if (!signedIn) { const w = byClass(q.shadow, "welcome"); assert.ok(w && /Virtual Counsellor/.test(w.textContent), label + ": the anonymous welcome card names Virtual Counsellor"); }
+    if (signedIn) assert.equal(pics(q).length, 1, label + ": the memory sheet is open with its picture, so the spies cover the picture path too");
+    const links = q.shadow.findAll((n) => n.tagName === "A");
+    for (const a of links) assert.match(String(a.href), /^https?:\/\//, label + ": links are http or https only");
+    assert.equal(q.shadow.findAll((n) => n.tagName === "A" && /javascript:/i.test(String(n.href))).length, 0, label + ": a javascript: source is not a link");
+    for (const p of pics(q)) assert.equal(p.findAll((n) => n.tagName === "A").length, 0, label + ": the picture has no link");
+    const css = styleText(q);
+    assert.doesNotMatch(css, /url\(/i, label + ": no url() in the CSS"); assert.doesNotMatch(css, /@import|@font-face|fonts\.g/i, label + ": no font or stylesheet import");
+    assert.equal(q.shadow.findAll((n) => n.tagName === "LINK" || n.tagName === "IMG" || n.tagName === "SCRIPT").length, 0, label + ": no external element");
+    for (const u of urls) assert.ok(/^(https:\/\/vc\.example\.org\/v1\/public\/chat\/turns|\/api\/v1\/student\/ai-counsellor\/vc\/(profile|threads)(\/[A-Za-z0-9_-]+(\/turns)?)?)$/.test(u) || u.indexOf(AUTH_BASE + "/") === 0, label + ": only known paths were requested: " + u);
+    assert.equal(q.shadow.findAll((n) => n.attrs && n.attrs["data-theme"] !== undefined).length, 1);
+    assert.equal(q.shadow.find((n) => n.attrs && n.attrs["data-layout"] !== undefined).getAttribute("data-layout"), layout);
+    assert.equal(q.shadow.find((n) => n.attrs && n.attrs["data-theme"] !== undefined).getAttribute("data-theme"), theme);
+    q.h.destroy();
+    return label;
+  } finally { for (const n of ["localStorage", "sessionStorage", "indexedDB"]) { if (saved[n]) Object.defineProperty(globalThis, n, saved[n]); else delete globalThis[n]; } }
+}
+
+test("T-073 rules: all 12 theme x layout x sign-in combinations keep the standing widget rules", async () => {
+  const done = [];
+  for (const theme of ["light", "dark", "auto"]) for (const layout of ["float", "page"]) for (const signedIn of [false, true]) done.push(await rulesRun(theme, layout, signedIn));
+  assert.equal(done.length, 12); assert.equal(new Set(done).size, 12);
+});
+
+test("T-073 rules: the source has no matchMedia, no url(), no URL literal but the SVG namespace, and no storage or cookie use", () => {
+  const code = stripComments(WIDGET_SRC());
+  assert.doesNotMatch(code, /matchMedia/);
+  assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|document\.cookie/);
+  assert.doesNotMatch(code, /url\(/, "no url() anywhere in the CSS strings");
+  const literals = code.match(/https?:\/\/[^\s"'`)]*/g) || [];
+  assert.ok(literals.length >= 1 && literals.every((u) => u === "http://www.w3.org/2000/svg"), "the only URL literal is the SVG namespace: " + JSON.stringify(Array.from(new Set(literals))));
+  assert.doesNotMatch(code, /new\s+WebSocket|XMLHttpRequest|importScripts|\bimport\s*\(/);
+});
+
+test("T-073 rules: the You circle has an edge (visible in dark), and page layout contains the log's overscroll while float is untouched", () => {
+  const rules = cssRules(styleText(setup({})));
+  const you = rules.find((r) => r.sel === ".map .you");
+  assert.ok(you && /(^|;)stroke:var\(--line-2\)/.test(you.body), ".map .you has stroke:var(--line-2), so the circle shows on the dark card: " + (you && you.body));
+  assert.ok(you && /fill:var\(--c\)/.test(you.body), "and keeps the partner colour fill");
+  const page = rules.find((r) => r.sel === ".root[data-layout=page] .log");
+  assert.ok(page && /overscroll-behavior:contain/.test(page.body), "page layout: the log contains its overscroll so the host page behind does not scroll");
+  assert.deepEqual(rules.filter((r) => /overscroll/.test(r.body) && r.sel.indexOf("data-layout=page") < 0).map((r) => r.sel), [], "no float rule sets overscroll");
 });

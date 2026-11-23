@@ -1,0 +1,1190 @@
+{
+ "checker": "widget-extras checker cycle 0",
+ "head": "7716bbe29603cede5da33ef39f7fc2334eebe57b",
+ "checks": [
+  {
+   "id": "W6.light-parity-vs-git-9256b85a",
+   "ok": true,
+   "detail": {
+    "elements": 320,
+    "pairs": 2880,
+    "diffs": [],
+    "ndiff": 0
+   }
+  },
+  {
+   "id": "W7.contrast.dark-anon",
+   "ok": true,
+   "detail": {
+    "textElements": 25,
+    "bad": [],
+    "placeholder": {
+     "color": "rgb(154, 165, 186)",
+     "ratio": 6.27
+    },
+    "minControlBorder": 14.01,
+    "exempt": []
+   }
+  },
+  {
+   "id": "W7.distinct.dark-anon",
+   "ok": true,
+   "detail": {
+    "crisisBorder": "rgb(255, 107, 97)",
+    "bot": "rgb(46, 57, 77)",
+    "w": "2px",
+    "crisisBg": "rgb(65, 26, 28)",
+    "panel": "rgb(20, 26, 38)",
+    "card": "rgb(28, 36, 51)",
+    "flag": "rgb(234, 170, 67)",
+    "errBorder": "rgb(255, 107, 97)",
+    "errColor": "rgb(255, 180, 174)",
+    "footer": "nsellor.In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  {
+   "id": "W7.contrast.dark-auth",
+   "ok": true,
+   "detail": {
+    "textElements": 86,
+    "bad": [],
+    "placeholder": {
+     "color": "rgb(154, 165, 186)",
+     "ratio": 6.27
+    },
+    "minControlBorder": 3.5,
+    "exempt": []
+   }
+  },
+  {
+   "id": "W7.distinct.dark-auth",
+   "ok": true,
+   "detail": {
+    "crisisBorder": "rgb(255, 107, 97)",
+    "bot": "rgb(46, 57, 77)",
+    "w": "2px",
+    "crisisBg": "rgb(65, 26, 28)",
+    "panel": "rgb(20, 26, 38)",
+    "card": "rgb(28, 36, 51)",
+    "flag": "rgb(234, 170, 67)",
+    "errBorder": "rgb(255, 107, 97)",
+    "errColor": "rgb(255, 180, 174)",
+    "footer": "nsellor.In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  {
+   "id": "W7.contrast.auto-dark-auth",
+   "ok": true,
+   "detail": {
+    "textElements": 86,
+    "bad": [],
+    "placeholder": {
+     "color": "rgb(154, 165, 186)",
+     "ratio": 6.27
+    },
+    "minControlBorder": 3.5,
+    "exempt": []
+   }
+  },
+  {
+   "id": "W7.distinct.auto-dark-auth",
+   "ok": true,
+   "detail": {
+    "crisisBorder": "rgb(255, 107, 97)",
+    "bot": "rgb(46, 57, 77)",
+    "w": "2px",
+    "crisisBg": "rgb(65, 26, 28)",
+    "panel": "rgb(20, 26, 38)",
+    "card": "rgb(28, 36, 51)",
+    "flag": "rgb(234, 170, 67)",
+    "errBorder": "rgb(255, 107, 97)",
+    "errColor": "rgb(255, 180, 174)",
+    "footer": "nsellor.In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  {
+   "id": "W7.contrast.dark-anon-yellowpartner",
+   "ok": true,
+   "detail": {
+    "textElements": 25,
+    "bad": [],
+    "placeholder": {
+     "color": "rgb(154, 165, 186)",
+     "ratio": 6.27
+    },
+    "minControlBorder": 14.01,
+    "exempt": []
+   }
+  },
+  {
+   "id": "W7.distinct.dark-anon-yellowpartner",
+   "ok": true,
+   "detail": {
+    "crisisBorder": "rgb(255, 107, 97)",
+    "bot": "rgb(46, 57, 77)",
+    "w": "2px",
+    "crisisBg": "rgb(65, 26, 28)",
+    "panel": "rgb(20, 26, 38)",
+    "card": "rgb(28, 36, 51)",
+    "flag": "rgb(234, 170, 67)",
+    "errBorder": "rgb(255, 107, 97)",
+    "errColor": "rgb(255, 180, 174)",
+    "footer": "nsellor.In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  {
+   "id": "W7.contrast.dark-anon-blackpartner",
+   "ok": true,
+   "detail": {
+    "textElements": 25,
+    "bad": [],
+    "placeholder": {
+     "color": "rgb(154, 165, 186)",
+     "ratio": 6.27
+    },
+    "minControlBorder": 14.01,
+    "exempt": []
+   }
+  },
+  {
+   "id": "W7.distinct.dark-anon-blackpartner",
+   "ok": true,
+   "detail": {
+    "crisisBorder": "rgb(255, 107, 97)",
+    "bot": "rgb(46, 57, 77)",
+    "w": "2px",
+    "crisisBg": "rgb(65, 26, 28)",
+    "panel": "rgb(20, 26, 38)",
+    "card": "rgb(28, 36, 51)",
+    "flag": "rgb(234, 170, 67)",
+    "errBorder": "rgb(255, 107, 97)",
+    "errColor": "rgb(255, 180, 174)",
+    "footer": "nsellor.In distress? Tele-MANAS 14416 (24x7) · Emergency 112"
+   }
+  },
+  {
+   "id": "W7.auto-flips-no-reload",
+   "ok": true,
+   "detail": {
+    "light": "rgb(245, 245, 245)",
+    "dark": "rgb(20, 26, 38)",
+    "back": "rgb(245, 245, 245)"
+   }
+  },
+  {
+   "id": "W7.light-stays-light-under-dark-system.undefined",
+   "ok": true,
+   "detail": {
+    "b": "rgb(245, 245, 245)"
+   }
+  },
+  {
+   "id": "W7.light-stays-light-under-dark-system.light",
+   "ok": true,
+   "detail": {
+    "b": "rgb(245, 245, 245)"
+   }
+  },
+  {
+   "id": "W7.dark-under-light-sets-color-scheme",
+   "ok": true,
+   "detail": {}
+  },
+  {
+   "id": "W5.hostile.dark}body{background:red}",
+   "ok": true,
+   "detail": {
+    "st": {
+     "theme": "light",
+     "layout": "float",
+     "bodyBg": "rgba(0, 0, 0, 0)",
+     "styleHasValue": false
+    },
+    "warns": [
+     "vc-widget: data-vc-theme must be light, dark or auto; using light",
+     "vc-widget: data-vc-layout must be float or page; using float"
+    ]
+   }
+  },
+  {
+   "id": "W5.hostile.url(x)",
+   "ok": true,
+   "detail": {
+    "st": {
+     "theme": "light",
+     "layout": "float",
+     "bodyBg": "rgba(0, 0, 0, 0)",
+     "styleHasValue": false
+    },
+    "warns": [
+     "vc-widget: data-vc-theme must be light, dark or auto; using light",
+     "vc-widget: data-vc-layout must be float or page; using float"
+    ]
+   }
+  },
+  {
+   "id": "W5.hostile.dark; x",
+   "ok": true,
+   "detail": {
+    "st": {
+     "theme": "light",
+     "layout": "float",
+     "bodyBg": "rgba(0, 0, 0, 0)",
+     "styleHasValue": false
+    },
+    "warns": [
+     "vc-widget: data-vc-theme must be light, dark or auto; using light",
+     "vc-widget: data-vc-layout must be float or page; using float"
+    ]
+   }
+  },
+  {
+   "id": "W5.hostile.page; position:absolute",
+   "ok": true,
+   "detail": {
+    "st": {
+     "theme": "light",
+     "layout": "float",
+     "bodyBg": "rgba(0, 0, 0, 0)",
+     "styleHasValue": false
+    },
+    "warns": [
+     "vc-widget: data-vc-theme must be light, dark or auto; using light",
+     "vc-widget: data-vc-layout must be float or page; using float"
+    ]
+   }
+  },
+  {
+   "id": "W5.hostile.fullscreen",
+   "ok": true,
+   "detail": {
+    "st": {
+     "theme": "light",
+     "layout": "float",
+     "bodyBg": "rgba(0, 0, 0, 0)",
+     "styleHasValue": false
+    },
+    "warns": [
+     "vc-widget: data-vc-theme must be light, dark or auto; using light",
+     "vc-widget: data-vc-layout must be float or page; using float"
+    ]
+   }
+  },
+  {
+   "id": "W5.hostile.darker",
+   "ok": true,
+   "detail": {
+    "st": {
+     "theme": "light",
+     "layout": "float",
+     "bodyBg": "rgba(0, 0, 0, 0)",
+     "styleHasValue": false
+    },
+    "warns": [
+     "vc-widget: data-vc-theme must be light, dark or auto; using light",
+     "vc-widget: data-vc-layout must be float or page; using float"
+    ]
+   }
+  },
+  {
+   "id": "W5.accept.?theme=Dark%20&layout=Page",
+   "ok": true,
+   "detail": {
+    "st": [
+     "dark",
+     "page"
+    ],
+    "warns": []
+   }
+  },
+  {
+   "id": "W5.accept.?theme=AUTO",
+   "ok": true,
+   "detail": {
+    "st": [
+     "auto",
+     "float"
+    ],
+    "warns": []
+   }
+  },
+  {
+   "id": "W5.accept.?theme=&layout=",
+   "ok": true,
+   "detail": {
+    "st": [
+     "light",
+     "float"
+    ],
+    "warns": []
+   }
+  },
+  {
+   "id": "W8.page-at-360x640",
+   "ok": true,
+   "detail": {
+    "r": {
+     "rect": [
+      0,
+      0,
+      360,
+      640
+     ],
+     "vp": [
+      360,
+      640
+     ],
+     "hidden": false,
+     "bubble": "none",
+     "close": "none",
+     "grips": 0,
+     "radius": "0px",
+     "border": "0px",
+     "shadow": "none",
+     "activeDoc": "hostfocus",
+     "activeShadow": null,
+     "scrollW": 360,
+     "innerW": 360
+    },
+    "r2": {
+     "inline": [
+      "",
+      "",
+      "",
+      ""
+     ],
+     "hidden": false,
+     "esc": {
+      "reached": 1,
+      "prevented": false
+     },
+     "still": true
+    },
+    "r3": {
+     "size": [
+      360,
+      640
+     ],
+     "removed": true
+    }
+   }
+  },
+  {
+   "id": "W8.page-at-360x320",
+   "ok": true,
+   "detail": {
+    "r": {
+     "rect": [
+      0,
+      0,
+      360,
+      320
+     ],
+     "vp": [
+      360,
+      320
+     ],
+     "hidden": false,
+     "bubble": "none",
+     "close": "none",
+     "grips": 0,
+     "radius": "0px",
+     "border": "0px",
+     "shadow": "none",
+     "activeDoc": "hostfocus",
+     "activeShadow": null,
+     "scrollW": 360,
+     "innerW": 360
+    },
+    "r2": {
+     "inline": [
+      "",
+      "",
+      "",
+      ""
+     ],
+     "hidden": false,
+     "esc": {
+      "reached": 1,
+      "prevented": false
+     },
+     "still": true
+    },
+    "r3": {
+     "size": [
+      360,
+      320
+     ],
+     "removed": true
+    }
+   }
+  },
+  {
+   "id": "W8.page-at-1280x800",
+   "ok": true,
+   "detail": {
+    "r": {
+     "rect": [
+      0,
+      0,
+      1280,
+      800
+     ],
+     "vp": [
+      1280,
+      800
+     ],
+     "hidden": false,
+     "bubble": "none",
+     "close": "none",
+     "grips": 0,
+     "radius": "0px",
+     "border": "0px",
+     "shadow": "none",
+     "activeDoc": "hostfocus",
+     "activeShadow": null,
+     "scrollW": 1280,
+     "innerW": 1280
+    },
+    "r2": {
+     "inline": [
+      "",
+      "",
+      "",
+      ""
+     ],
+     "hidden": false,
+     "esc": {
+      "reached": 1,
+      "prevented": false
+     },
+     "still": true
+    },
+    "r3": {
+     "size": [
+      1280,
+      800
+     ],
+     "removed": true
+    }
+   }
+  },
+  {
+   "id": "W8.page-at-1920x1080",
+   "ok": true,
+   "detail": {
+    "r": {
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "vp": [
+      1920,
+      1080
+     ],
+     "hidden": false,
+     "bubble": "none",
+     "close": "none",
+     "grips": 0,
+     "radius": "0px",
+     "border": "0px",
+     "shadow": "none",
+     "activeDoc": "hostfocus",
+     "activeShadow": null,
+     "scrollW": 1920,
+     "innerW": 1920
+    },
+    "r2": {
+     "inline": [
+      "",
+      "",
+      "",
+      ""
+     ],
+     "hidden": false,
+     "esc": {
+      "reached": 1,
+      "prevented": false
+     },
+     "still": true
+    },
+    "r3": {
+     "size": [
+      1920,
+      1080
+     ],
+     "removed": true
+    }
+   }
+  },
+  {
+   "id": "W8.page-at-360x300",
+   "ok": true,
+   "detail": {
+    "r": {
+     "rect": [
+      0,
+      0,
+      360,
+      300
+     ],
+     "vp": [
+      360,
+      300
+     ],
+     "hidden": false,
+     "bubble": "none",
+     "close": "none",
+     "grips": 0,
+     "radius": "0px",
+     "border": "0px",
+     "shadow": "none",
+     "activeDoc": "hostfocus",
+     "activeShadow": null,
+     "scrollW": 360,
+     "innerW": 360
+    },
+    "r2": {
+     "inline": [
+      "",
+      "",
+      "",
+      ""
+     ],
+     "hidden": false,
+     "esc": {
+      "reached": 1,
+      "prevented": false
+     },
+     "still": true
+    },
+    "r3": {
+     "size": [
+      360,
+      300
+     ],
+     "removed": true
+    }
+   }
+  },
+  {
+   "id": "W8.page-at-400x340",
+   "ok": true,
+   "detail": {
+    "r": {
+     "rect": [
+      0,
+      0,
+      400,
+      340
+     ],
+     "vp": [
+      400,
+      340
+     ],
+     "hidden": false,
+     "bubble": "none",
+     "close": "none",
+     "grips": 0,
+     "radius": "0px",
+     "border": "0px",
+     "shadow": "none",
+     "activeDoc": "hostfocus",
+     "activeShadow": null,
+     "scrollW": 400,
+     "innerW": 400
+    },
+    "r2": {
+     "inline": [
+      "",
+      "",
+      "",
+      ""
+     ],
+     "hidden": false,
+     "esc": {
+      "reached": 1,
+      "prevented": false
+     },
+     "still": true
+    },
+    "r3": {
+     "size": [
+      400,
+      340
+     ],
+     "removed": true
+    }
+   }
+  },
+  {
+   "id": "W8.float-unchanged",
+   "ok": true,
+   "detail": {
+    "f0": {
+     "panelHidden": true,
+     "bubble": "flex",
+     "grips": 2
+    },
+    "f1": {
+     "open": true
+    },
+    "f2": true,
+    "f3": true,
+    "f4": "678px"
+   }
+  },
+  {
+   "id": "W9.matrix-84-runs",
+   "ok": true,
+   "detail": {
+    "runs": 84,
+    "failures": [],
+    "nfail": 0
+   }
+  },
+  {
+   "id": "W10.nodes-1",
+   "ok": true,
+   "detail": {
+    "nodes": 1,
+    "note": null,
+    "rows": 1,
+    "role": "img",
+    "label": "A picture of what I remember about you: "
+   }
+  },
+  {
+   "id": "W10.no-numbers-nodes-same-shape-1",
+   "ok": true,
+   "detail": {
+    "dash": [
+     "none"
+    ],
+    "pr": [
+     false
+    ]
+   }
+  },
+  {
+   "id": "W10.nodes-3",
+   "ok": true,
+   "detail": {
+    "nodes": 3,
+    "note": null,
+    "rows": 3,
+    "role": "img",
+    "label": "A picture of what I remember about you: "
+   }
+  },
+  {
+   "id": "W10.no-numbers-nodes-same-shape-3",
+   "ok": true,
+   "detail": {
+    "dash": [
+     "none",
+     "none",
+     "none"
+    ],
+    "pr": [
+     false,
+     false,
+     false
+    ]
+   }
+  },
+  {
+   "id": "W10.nodes-8",
+   "ok": true,
+   "detail": {
+    "nodes": 8,
+    "note": null,
+    "rows": 8,
+    "role": "img",
+    "label": "A picture of what I remember about you: "
+   }
+  },
+  {
+   "id": "W10.no-numbers-nodes-same-shape-8",
+   "ok": true,
+   "detail": {
+    "dash": [
+     "none",
+     "none",
+     "none",
+     "4px, 3px",
+     "none",
+     "none",
+     "none",
+     "4px, 3px"
+    ],
+    "pr": [
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     true
+    ]
+   }
+  },
+  {
+   "id": "W10.nodes-9",
+   "ok": true,
+   "detail": {
+    "nodes": 8,
+    "note": "Showing some of what I remember. The list below has all of it.",
+    "rows": 9,
+    "role": "img",
+    "label": "A picture of what I remember about you: "
+   }
+  },
+  {
+   "id": "W10.no-numbers-nodes-same-shape-9",
+   "ok": true,
+   "detail": {
+    "dash": [
+     "none",
+     "none",
+     "none",
+     "4px, 3px",
+     "none",
+     "none",
+     "none",
+     "4px, 3px"
+    ],
+    "pr": [
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     true
+    ]
+   }
+  },
+  {
+   "id": "W10.nodes-12",
+   "ok": true,
+   "detail": {
+    "nodes": 8,
+    "note": "Showing some of what I remember. The list below has all of it.",
+    "rows": 12,
+    "role": "img",
+    "label": "A picture of what I remember about you: "
+   }
+  },
+  {
+   "id": "W10.no-numbers-nodes-same-shape-12",
+   "ok": true,
+   "detail": {
+    "dash": [
+     "none",
+     "none",
+     "none",
+     "4px, 3px",
+     "none",
+     "none",
+     "none",
+     "4px, 3px"
+    ],
+    "pr": [
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     true
+    ]
+   }
+  },
+  {
+   "id": "W10.nodes-100",
+   "ok": true,
+   "detail": {
+    "nodes": 8,
+    "note": "Showing some of what I remember. The list below has all of it.",
+    "rows": 100,
+    "role": "img",
+    "label": "A picture of what I remember about you: "
+   }
+  },
+  {
+   "id": "W10.no-numbers-nodes-same-shape-100",
+   "ok": true,
+   "detail": {
+    "dash": [
+     "none",
+     "none",
+     "none",
+     "4px, 3px",
+     "none",
+     "none",
+     "none",
+     "4px, 3px"
+    ],
+    "pr": [
+     false,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     true
+    ]
+   }
+  },
+  {
+   "id": "W10.nothing-drawn-empty",
+   "ok": true,
+   "detail": {
+    "n": 0
+   }
+  },
+  {
+   "id": "W10.nothing-drawn-noitems",
+   "ok": true,
+   "detail": {
+    "n": 0
+   }
+  },
+  {
+   "id": "W10.anonymous-no-picture",
+   "ok": true,
+   "detail": {}
+  },
+  {
+   "id": "W11.hostile-values-skeleton-equals-plain",
+   "ok": true,
+   "detail": {
+    "plainSkeleton": "line[x1,x2,y1,y2] circle[class,cx,cy,r] text[class,x,y] svg[aria-hidden,class,height,width,x,y] title[] rect[height,rx,width,x,y] text[class,lengthAdjust,textLength,x,y] text[class,lengthAdjust,textLength,x,y]",
+    "diffs": []
+   }
+  },
+  {
+   "id": "W11.edge.empty-key-skeleton",
+   "ok": false,
+   "detail": {
+    "sk": "line[x1,x2,y1,y2] circle[class,cx,cy,r] text[class,x,y] svg[aria-hidden,class,height,width,x,y] title[] rect[height,rx,width,x,y] text[class,lengthAdjust,x,y] text[class,lengthAdjust,textLength,x,y]",
+    "plain": "line[x1,x2,y1,y2] circle[class,cx,cy,r] text[class,x,y] svg[aria-hidden,class,height,width,x,y] title[] rect[height,rx,width,x,y] text[class,lengthAdjust,textLength,x,y] text[class,lengthAdjust,textLength,x,y]"
+   }
+  },
+  {
+   "id": "W11.cut-14-plus-ellipsis",
+   "ok": true,
+   "detail": {
+    "texts": [
+     "You",
+     "kkkkkkkkkkkkkk…",
+     "vvvvvvvvvvvvvv…"
+    ]
+   }
+  },
+  {
+   "id": "W11.height-420x360",
+   "ok": true,
+   "detail": {
+    "map": "none",
+    "note": "none"
+   }
+  },
+  {
+   "id": "W11.height-421x360",
+   "ok": true,
+   "detail": {
+    "map": "block",
+    "note": "block"
+   }
+  },
+  {
+   "id": "W11.height-340x360",
+   "ok": true,
+   "detail": {
+    "map": "none",
+    "note": "none"
+   }
+  },
+  {
+   "id": "W11.height-400x300",
+   "ok": true,
+   "detail": {
+    "map": "none",
+    "note": "none"
+   }
+  },
+  {
+   "id": "W11.text>=10px-at-300px-panel",
+   "ok": true,
+   "detail": {
+    "panelW": 300,
+    "px": 10.27,
+    "shown": true
+   }
+  },
+  {
+   "id": "W11.sheet-geometry-3x2x4-all",
+   "ok": true,
+   "detail": {}
+  },
+  {
+   "id": "W11.follows-list-one-picture",
+   "ok": true,
+   "detail": {
+    "before": 5,
+    "after": 5,
+    "rows": 5,
+    "pics": 1
+   }
+  },
+  {
+   "id": "W12.no-storage-cookie-idb-calls-whole-run",
+   "ok": true,
+   "detail": {
+    "calls": []
+   }
+  },
+  {
+   "id": "W12.no-external-requests",
+   "ok": true,
+   "detail": {
+    "external": []
+   }
+  },
+  {
+   "id": "W13.demo-layout-page",
+   "ok": true,
+   "detail": {
+    "w": 1280,
+    "h": 800,
+    "bubble": "none",
+    "madeUp": true
+   }
+  },
+  {
+   "id": "W13.demo-theme-dark",
+   "ok": true,
+   "detail": {
+    "b": "rgb(20, 26, 38)"
+   }
+  },
+  {
+   "id": "W13.demo-theme-auto",
+   "ok": true,
+   "detail": {
+    "b": "rgb(20, 26, 38)"
+   }
+  },
+  {
+   "id": "W13.demo-theme-light",
+   "ok": true,
+   "detail": {
+    "b": "rgb(245, 245, 245)"
+   }
+  },
+  {
+   "id": "W13.demo-auth-facts5",
+   "ok": true,
+   "detail": {
+    "rows": 5,
+    "nodes": 5,
+    "pics": 1
+   }
+  },
+  {
+   "id": "W13.demo-auth-facts-hostile",
+   "ok": true,
+   "detail": {
+    "rows": 10,
+    "nodes": 8,
+    "note": true,
+    "x": true
+   }
+  },
+  {
+   "id": "PERSONA.visitor-anon-float-phone",
+   "ok": true,
+   "detail": {
+    "info": {
+     "sw": true,
+     "bot": true,
+     "claims": 2,
+     "foot": true,
+     "pic": 0
+    },
+    "consoleErrorsOnLoad": 0
+   }
+  },
+  {
+   "id": "PERSONA.visitor-anon-page-phone",
+   "ok": true,
+   "detail": {
+    "info": {
+     "sw": true,
+     "bot": true,
+     "claims": 2,
+     "foot": true,
+     "pic": 0
+    },
+    "consoleErrorsOnLoad": 0
+   }
+  },
+  {
+   "id": "PERSONA.student-signed-page-phone",
+   "ok": true,
+   "detail": {
+    "info": {
+     "sw": true,
+     "bot": true,
+     "claims": 2,
+     "foot": true,
+     "pic": 1
+    },
+    "consoleErrorsOnLoad": 0
+   }
+  },
+  {
+   "id": "PERSONA.student-signed-float-desktop",
+   "ok": true,
+   "detail": {
+    "info": {
+     "sw": true,
+     "bot": true,
+     "claims": 2,
+     "foot": true,
+     "pic": 1
+    },
+    "consoleErrorsOnLoad": 0
+   }
+  }
+ ],
+ "pages": {},
+ "failures": [
+  "W11.edge.empty-key-skeleton: {\"sk\":\"line[x1,x2,y1,y2] circle[class,cx,cy,r] text[class,x,y] svg[aria-hidden,class,height,width,x,y] title[] rect[height,rx,width,x,y] text[class,lengthAdjust,x,y] text[class,lengthAdjust,textLength,x,y]\",\"plain\":\"line[x1,x2,y1,y2] circle[class,cx,cy,r] text[class,x,y] svg[aria-hidden,class,height,width,x,y] title[] rect[height,rx,width,x,y] text[class,lengthAdjust,textLength,x,y] text[class,len"
+ ],
+ "port": 52485,
+ "pid": 42608,
+ "browser": "157.0.8103.79",
+ "walks": {
+  "dark-anon": {
+   "n": 25,
+   "badCount": 0,
+   "placeholder": {
+    "color": "rgb(154, 165, 186)",
+    "ratio": 6.27
+   },
+   "minControlBorder": 14.01,
+   "exempt": []
+  },
+  "dark-auth": {
+   "n": 86,
+   "badCount": 0,
+   "placeholder": {
+    "color": "rgb(154, 165, 186)",
+    "ratio": 6.27
+   },
+   "minControlBorder": 3.5,
+   "exempt": []
+  },
+  "auto-dark-auth": {
+   "n": 86,
+   "badCount": 0,
+   "placeholder": {
+    "color": "rgb(154, 165, 186)",
+    "ratio": 6.27
+   },
+   "minControlBorder": 3.5,
+   "exempt": []
+  },
+  "dark-anon-yellowpartner": {
+   "n": 25,
+   "badCount": 0,
+   "placeholder": {
+    "color": "rgb(154, 165, 186)",
+    "ratio": 6.27
+   },
+   "minControlBorder": 14.01,
+   "exempt": []
+  },
+  "dark-anon-blackpartner": {
+   "n": 25,
+   "badCount": 0,
+   "placeholder": {
+    "color": "rgb(154, 165, 186)",
+    "ratio": 6.27
+   },
+   "minControlBorder": 14.01,
+   "exempt": []
+  }
+ },
+ "notes": [
+  {
+   "demo ?facts=hostile without auth=on": {
+    "memBtn": false
+   }
+  }
+ ],
+ "consoleErrors": 9,
+ "consoleErrorTexts": [
+  "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+ ],
+ "pageErrors": 0,
+ "consoleWarnSample": [],
+ "demoLoads": [
+  {
+   "q": "?layout=page",
+   "errs": 0,
+   "warns": []
+  },
+  {
+   "q": "?theme=dark",
+   "errs": 0,
+   "warns": []
+  },
+  {
+   "q": "?theme=auto",
+   "errs": 0,
+   "warns": []
+  },
+  {
+   "q": "?theme=light",
+   "errs": 0,
+   "warns": []
+  },
+  {
+   "q": "?auth=on&facts=5&layout=page",
+   "errs": 0,
+   "warns": []
+  },
+  {
+   "q": "?auth=on&facts=hostile&layout=page",
+   "errs": 0,
+   "warns": []
+  },
+  {
+   "q": "?facts=hostile",
+   "errs": 0,
+   "warns": []
+  }
+ ],
+ "summary": {
+  "checks": 69,
+  "failed": 1
+ }
+}

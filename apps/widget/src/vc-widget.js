@@ -1,8 +1,9 @@
-/*! vc-widget v1.2.0 - embeddable Virtual Counsellor chat (partner-chatbot, D-111; floater, vc-admin-control S7; layout, T-068).
+/*! vc-widget v1.3.0 - embeddable Virtual Counsellor chat (partner-chatbot, D-111; floater, vc-admin-control S7; layout, T-068; theme, page layout and memory picture, T-073).
  * One script tag, no dependencies, no build step. Renders a floating bubble inside a shadow DOM.
  *   <script src=".../widget/vc-widget.v1.js" data-vc-key="vck_..." defer></script>   key mode
  *   <script src=".../widget/vc-widget.v1.js" data-vc-proxy="/api/vc" defer></script> proxy mode
  * Options: data-vc-key, data-vc-api, data-vc-proxy, data-vc-title, data-vc-color, data-vc-voice ("on" adds a mic button and a Chat|Voice toggle), data-vc-voice-proxy (same-origin mint path), data-vc-site (site id for the pop-out window).
+ * Theme and layout: data-vc-theme ("light" default, "dark", or "auto" to follow the system setting through one CSS media query) and data-vc-layout ("float" default, or "page" to fill the page: open from the start, no bubble, no Close, no drag or resize). Anything else falls back to the default with one console warning.
  * The panel floats: drag it by the header, resize it from the bottom-right corner, or pop it out into its own window.
  * Look: Vidysea navy by default (data-vc-color overrides the header, bubble and buttons); font stacks only, so nothing is fetched.
  * Safety: model text is only ever written with textContent; links are limited to http/https; nothing is stored
@@ -11,7 +12,7 @@
 (function (root) {
   "use strict";
 
-  var VERSION = "1.2.0";
+  var VERSION = "1.3.0";
   var TURN_PATH = "/v1/public/chat/turns";
   var HELP = "Tele-MANAS 14416 (24x7) · Emergency 112";
   var FOOTER_TOP = "AI assists. The student decides. Not a substitute for a counsellor.";
@@ -36,6 +37,24 @@
   var POPOUT_FEATURES = "popup=yes,width=420,height=680,noopener,noreferrer";
   var VOICE_RENDERED = true; // data-vc-voice="on" with a key or explicit voice proxy loads the mic add-on from this script's folder.
   var VOICE_MAJOR = "1"; // the add-on's file name carries its major version: vc-widget-voice.v1.js
+
+  // T-073 colour tables (CSS variable name -> value). light is the v1.2.0 look, exactly. dark is the maker's choice [ASSUMPTION: maker]: text pairs are 4.5:1 or better and control borders 3:1 or better
+  // by the WCAG formula (the T-073 theme dark test computes it). The partner colour (--c, --ct) and the brand accents are not here: they are the same in every theme.
+  var THEME = {
+    light: {
+      "--bg": "#f5f5f5", "--card": "#fff", "--edge": "#cfd6e2", "--line": "#dfe3ea", "--line-2": "#b9c2d0", "--rule": "#e6eaf0", "--rule-2": "#eef1f5",
+      "--ink": "#1b1f23", "--ink-2": "#2a3342", "--muted": "#55607a", "--muted-2": "#444", "--navy": "#0a1e44", "--link": "#0b4aa8",
+      "--chip-bg": "#eef6ff", "--chip-line": "#cfe5fb", "--used-bg": "#f3f0ff", "--used-line": "#dcd4fb", "--note-bg": "#fff8e6",
+      "--warn-bg": "#fff4d6", "--warn-ink": "#6b4500", "--crisis-bg": "#fde7e7", "--red": "#b3261e", "--red-ink": "#8c1d18", "--mic-bg": "#f2f6fb", "--grip": "#5d6773", "--ph": "#757575", "--ask-edge": "var(--c)"
+    },
+    dark: {
+      "--bg": "#141a26", "--card": "#1c2433", "--edge": "#3a475e", "--line": "#2e394d", "--line-2": "#6a7893", "--rule": "#2e394d", "--rule-2": "#263044",
+      "--ink": "#e8ecf3", "--ink-2": "#cfd6e2", "--muted": "#a9b4c8", "--muted-2": "#a9b4c8", "--navy": "#dbe7ff", "--link": "#8cc8ff",
+      "--chip-bg": "#1a3350", "--chip-line": "#33608f", "--used-bg": "#2a2552", "--used-line": "#5a50a0", "--note-bg": "#33290f",
+      "--warn-bg": "#3d2f0c", "--warn-ink": "#ffd98a", "--crisis-bg": "#411a1c", "--red": "#ff6b61", "--red-ink": "#ffb4ae", "--mic-bg": "#1f2c42", "--grip": "#8a95a8", "--ph": "#9aa5ba", "--ask-edge": "#6a7893"
+    }
+  };
+  function themeVars(t) { return Object.keys(t).map(function (k) { return k + ":" + t[k]; }).join(";"); }
 
   // ---- config -----------------------------------------------------------------------------------------------
 
@@ -76,6 +95,19 @@
     }
     var site = str("vcSite");
     if (!SITE_RE.test(site)) site = "";
+    // T-073 options: trimmed and lower-cased; no value (or an empty one) is the default and says nothing; anything else that is not allowed is the default plus one warning that never repeats the value.
+    var warnings = [];
+    function choice(key, attr, allowed, dflt) {
+      var raw = d[key];
+      if (raw === undefined) return dflt;
+      var v = typeof raw === "string" ? raw.trim().toLowerCase() : null;
+      if (v === "") return dflt;
+      if (v !== null && allowed.indexOf(v) >= 0) return v;
+      warnings.push(attr + " must be " + allowed.slice(0, -1).join(", ") + " or " + allowed[allowed.length - 1] + "; using " + dflt);
+      return dflt;
+    }
+    var theme = choice("vcTheme", "data-vc-theme", ["light", "dark", "auto"], "light");
+    var layout = choice("vcLayout", "data-vc-layout", ["float", "page"], "float");
     var mode, turnUrl = "";
 
     if (proxy) {
@@ -104,7 +136,7 @@
       var km = /^vck_pub_([a-z0-9-]{2,32})_/.exec(key);
       if (km) site = km[1];
     }
-    return { ok: errors.length === 0, errors: errors, mode: mode, key: key, turnUrl: turnUrl, title: title, color: color, voice: voice, voiceProxy: voiceProxy, site: site };
+    return { ok: errors.length === 0, errors: errors, mode: mode, key: key, turnUrl: turnUrl, title: title, color: color, voice: voice, voiceProxy: voiceProxy, site: site, theme: theme, layout: layout, warnings: warnings };
   }
 
   // ---- floater geometry (vc-admin-control S7) ---------------------------------------------------------------
@@ -329,11 +361,22 @@
       ":host{all:initial}",
       "*{box-sizing:border-box}",
       // T-068 theme: Vidysea navy #0a1e44 is the default --c (data-vc-color overrides it), sky #3cb2fb, gold #eaaa43, Pathlynks gradient #5b6bff -> #8b5cf6. Font stacks only: nothing is fetched (W1).
-      ".root{position:fixed;right:16px;bottom:16px;z-index:2147483000;font:16px/1.45 Inter,Montserrat,Poppins,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1b1f23}",
+      ".root{position:fixed;right:16px;bottom:16px;z-index:2147483000;font:16px/1.45 Inter,Montserrat,Poppins,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink)}",
+      // T-073: every colour the theme changes is a variable on the root. The light block is the v1.2.0 look; dark applies under data-theme=dark. The partner colour (--c, --ct) is set inline by mount and is in neither.
+      ".root{" + themeVars(THEME.light) + "}",
+      ".root[data-theme=dark]{color-scheme:dark;" + themeVars(THEME.dark) + "}",
+      // auto follows the system setting with one CSS media query (no script reads it): the same dark table, so the two blocks cannot drift
+      "@media (prefers-color-scheme:dark){.root[data-theme=auto]{color-scheme:dark;" + themeVars(THEME.dark) + "}}",
       ".bubble{width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;background:var(--c);color:var(--ct);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(10,30,68,.35),0 0 0 3px rgba(60,178,251,.35);padding:0}",
       ".bubble svg{width:28px;height:28px;fill:currentColor}",
-      ".panel{position:fixed;right:12px;bottom:84px;max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:min(680px,calc(100vh - 100px));height:min(680px,calc(100dvh - 100px));background:#f5f5f5;border:1px solid #cfd6e2;border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
+      ".panel{position:fixed;right:12px;bottom:84px;max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:min(680px,calc(100vh - 100px));height:min(680px,calc(100dvh - 100px));background:var(--bg);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
       ".panel[hidden]{display:none}",
+      ".bubble[hidden],.close[hidden]{display:none}", // an author display rule beats the hidden attribute
+      // T-073 page layout: the panel is the viewport; the footer, composer and crisis rules are the same rules as in the floater
+      ".root[data-layout=page] .panel{position:fixed;top:0;right:0;bottom:0;left:0;width:auto;height:auto;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}",
+      ".root[data-layout=page] .grip,.root[data-layout=page] .grip-tl{display:none}",
+      ".root[data-layout=page] .head{cursor:default}",
+      ".root[data-layout=page] .log{overscroll-behavior:contain}",
       ".head{flex:none;position:relative;display:flex;align-items:center;gap:6px;padding:8px 6px 11px 12px;background:var(--c);color:var(--ct);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}",
       ".head::after{content:\"\";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#3cb2fb,#5b6bff,#8b5cf6)}",
       ".mark{flex:none;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#5b6bff,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px rgba(255,255,255,.3)}",
@@ -353,77 +396,87 @@
       ".log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:12px}",
       ".m{max-width:88%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}",
       ".me{align-self:flex-end;background:var(--c);color:var(--ct);border-bottom-right-radius:4px}",
-      ".bot{align-self:flex-start;background:#fff;border:1px solid #dfe3ea;border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
+      ".bot{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
       ".welcome{position:relative;align-self:stretch;max-width:100%;padding-top:16px;border-radius:14px;overflow:hidden}",
       ".welcome::before{content:\"\";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#3cb2fb,#5b6bff,#8b5cf6)}",
-      ".wt{display:block;margin-bottom:4px;font-size:1.05rem;color:#0a1e44}",
-      ".note{align-self:flex-start;background:#fff8e6;border:1px solid #eaaa43}",
-      ".crisis{align-self:flex-start;background:#fde7e7;border:2px solid #b3261e}",
-      ".err{align-self:flex-start;background:#fff;border:1px solid #b3261e;color:#8c1d18}",
+      ".wt{display:block;margin-bottom:4px;font-size:1.05rem;color:var(--navy)}",
+      ".note{align-self:flex-start;background:var(--note-bg);border:1px solid #eaaa43}",
+      ".crisis{align-self:flex-start;background:var(--crisis-bg);border:2px solid var(--red)}",
+      ".err{align-self:flex-start;background:var(--card);border:1px solid var(--red);color:var(--red-ink)}",
       // the answer card: one row per claim (its text, an amber tag when not verified, the chips of its own sources), then a Sources row and a From your profile row
-      ".claims{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;white-space:normal;font-size:.88rem;color:#2a3342}",
+      ".claims{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;white-space:normal;font-size:.88rem;color:var(--ink-2)}",
       ".claims li{position:relative;padding-left:16px}",
       ".claims li::before{content:\"\";position:absolute;left:1px;top:.5em;width:7px;height:7px;border-radius:50%;background:#3cb2fb}",
       ".claims li.uv::before{background:#eaaa43}",
       ".ct{display:block}",
       ".refs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}",
-      ".chip{display:inline-block;max-width:100%;padding:2px 9px;border-radius:10px;background:#eef6ff;border:1px solid #cfe5fb;color:#0a1e44;font-size:.75rem;font-weight:600;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}",
-      "a.chip{color:#0b4aa8;text-decoration:underline}",
+      ".chip{display:inline-block;max-width:100%;padding:2px 9px;border-radius:10px;background:var(--chip-bg);border:1px solid var(--chip-line);color:var(--navy);font-size:.75rem;font-weight:600;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}",
+      "a.chip{color:var(--link);text-decoration:underline}",
       "a.chip::after{content:\" \\2197\"}",
-      ".flag{display:inline-block;margin-top:4px;padding:1px 9px;border-radius:10px;background:#fff4d6;border:1px solid #eaaa43;color:#6b4500;font-size:.72rem;font-weight:700}",
-      ".src,.used{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:10px;padding-top:8px;border-top:1px solid #e6eaf0;white-space:normal}",
-      ".lbl{flex:none;font-size:.75rem;font-weight:700;color:#55607a}",
-      ".used .chip{background:#f3f0ff;border-color:#dcd4fb}",
-      ".typing{align-self:flex-start;display:flex;align-items:center;gap:5px;padding:9px 14px;background:#fff;border:1px solid #dfe3ea;border-radius:16px;border-bottom-left-radius:4px;font-size:.82rem;color:#55607a}",
+      ".flag{display:inline-block;margin-top:4px;padding:1px 9px;border-radius:10px;background:var(--warn-bg);border:1px solid #eaaa43;color:var(--warn-ink);font-size:.72rem;font-weight:700}",
+      ".src,.used{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--rule);white-space:normal}",
+      ".lbl{flex:none;font-size:.75rem;font-weight:700;color:var(--muted)}",
+      ".used .chip{background:var(--used-bg);border-color:var(--used-line)}",
+      ".typing{align-self:flex-start;display:flex;align-items:center;gap:5px;padding:9px 14px;background:var(--card);border:1px solid var(--line);border-radius:16px;border-bottom-left-radius:4px;font-size:.82rem;color:var(--muted)}",
       ".typing[hidden]{display:none}",
       ".typing i{flex:none;width:7px;height:7px;border-radius:50%;background:#3cb2fb;animation:b 1.2s infinite ease-in-out}",
       ".typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}",
       ".tt{margin-left:4px}",
       "@keyframes b{0%,60%,100%{opacity:.3}30%{opacity:1}}",
       "@media (prefers-reduced-motion:reduce){.typing i{animation:none;opacity:.7}}",
-      ".status{min-height:1.2em;margin:0;padding:0 16px;font-size:.8rem;color:#444}",
+      ".status{min-height:1.2em;margin:0;padding:0 16px;font-size:.8rem;color:var(--muted-2)}",
       ".log:has(.typing:not([hidden]))+.status{clip-path:inset(50%)}", // while the typing card says what is awaited, the status line is still read out, just not drawn a second time
       // the composer is one pill: the text box has no border of its own, so the pill shows the keyboard focus
-      "form{flex:none;display:flex;gap:6px;align-items:flex-end;margin:4px 10px 8px;padding:4px 4px 4px 14px;background:#fff;border:1px solid #b9c2d0;border-radius:26px}",
-      "form:focus-within{border-color:#0a1e44;box-shadow:0 0 0 3px rgba(60,178,251,.4)}",
-      "textarea{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 0;border:0;outline:0;resize:none;height:44px;max-height:96px;background:transparent;color:#1b1f23}",
+      "form{flex:none;display:flex;gap:6px;align-items:flex-end;margin:4px 10px 8px;padding:4px 4px 4px 14px;background:var(--card);border:1px solid var(--line-2);border-radius:26px}",
+      "form:focus-within{border-color:var(--navy);box-shadow:0 0 0 3px rgba(60,178,251,.4)}",
+      "textarea{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 0;border:0;outline:0;resize:none;height:44px;max-height:96px;background:transparent;color:var(--ink)}",
+      "textarea::placeholder{color:var(--ph);opacity:1}",
       ".send{flex:none;min-width:64px;min-height:44px;padding:0 16px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ct);background:var(--c);border:0;border-radius:999px;cursor:pointer}",
       ".send:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}",
-      ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid #b9c2d0;border-radius:999px;background:#f2f6fb;color:#0a1e44;cursor:pointer;font:inherit;font-weight:600}",
+      ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
       ".mic[hidden]{display:none}",
       ".mic[aria-pressed=true]{background:#b3261e;border-color:#b3261e;color:#fff}",
       ".mic svg{width:20px;height:20px;fill:currentColor;vertical-align:middle}",
       ".panel[data-mode=voice] textarea,.panel[data-mode=voice] .send{display:none}",
       ".panel[data-mode=voice] form{padding:0;border-color:transparent;background:transparent;box-shadow:none}",
       ".panel[data-mode=voice] .mic{flex:1}",
-      ".grip{position:absolute;right:0;bottom:0;width:26px;height:26px;cursor:nwse-resize;touch-action:none;z-index:1;background:linear-gradient(135deg,transparent 46%,#5d6773 46%,#5d6773 56%,transparent 56%,transparent 68%,#5d6773 68%,#5d6773 78%,transparent 78%)}",
+      ".grip{position:absolute;right:0;bottom:0;width:26px;height:26px;cursor:nwse-resize;touch-action:none;z-index:1;background:linear-gradient(135deg,transparent 46%,var(--grip) 46%,var(--grip) 56%,transparent 56%,transparent 68%,var(--grip) 68%,var(--grip) 78%,transparent 78%)}",
       ".grip-tl{position:absolute;left:0;top:0;width:18px;height:18px;cursor:nwse-resize;touch-action:none;z-index:2;opacity:.85;border-top-left-radius:16px;background:linear-gradient(135deg,var(--ct) 0,var(--ct) 22%,transparent 22%,transparent 34%,var(--ct) 34%,var(--ct) 44%,transparent 44%)}",
-      ".foot{flex:none;padding:6px 28px 8px;font-size:.74rem;line-height:1.4;text-align:center;color:#55607a;background:#fff;border-top:1px solid #dfe3ea}",
+      ".foot{flex:none;padding:6px 28px 8px;font-size:.74rem;line-height:1.4;text-align:center;color:var(--muted);background:var(--card);border-top:1px solid var(--line)}",
       ".foot span{display:block;text-wrap:balance}",
-      ".foot .help{font-weight:700;color:#0a1e44}",
+      ".foot .help{font-weight:700;color:var(--navy)}",
       "button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #f0a100;outline-offset:2px}",
       // the two sheets under the header (signed-in only): Past chats, and What I remember; a Should I remember this? card stays on screen with both closed
-      ".sessions{flex:none;display:flex;gap:8px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #dfe3ea}",
+      ".sessions{flex:none;display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line)}",
       ".sessions[hidden],.memory[hidden],.facts[hidden]{display:none}",
-      ".sessions select{flex:1;min-width:0;min-height:36px;padding:0 8px;font:inherit;font-size:.88rem;color:#1b1f23;background:#fff;border:1px solid #b9c2d0;border-radius:10px}",
-      ".sessions button,.memory button{min-height:34px;padding:0 12px;font:inherit;font-size:.82rem;font-weight:600;color:#0a1e44;background:#fff;border:1px solid #b9c2d0;border-radius:999px;cursor:pointer}",
+      ".sessions select{flex:1;min-width:0;min-height:36px;padding:0 8px;font:inherit;font-size:.88rem;color:var(--ink);background:var(--card);border:1px solid var(--line-2);border-radius:10px}",
+      ".sessions button,.memory button{min-height:34px;padding:0 12px;font:inherit;font-size:.82rem;font-weight:600;color:var(--navy);background:var(--card);border:1px solid var(--line-2);border-radius:999px;cursor:pointer}",
       ".sessions button:disabled,.sessions select:disabled{opacity:.55;cursor:not-allowed}",
       // the memory box gives way first (it scrolls), so the composer and the helpline footer are never pushed out of the panel
       ".memory{flex:0 1 auto;min-height:0;max-height:58%;overflow-y:auto;font-size:.85rem}",
       ".memory p{margin:0 0 6px}",
       ".memory button{margin:0 6px 4px 0}",
-      ".memory input{min-height:34px;max-width:100%;margin:0 6px 4px 0;padding:0 8px;font:inherit;font-size:.85rem;color:#1b1f23;background:#fff;border:1px solid #b9c2d0;border-radius:10px}",
+      ".memory input{min-height:34px;max-width:100%;margin:0 6px 4px 0;padding:0 8px;font:inherit;font-size:.85rem;color:var(--ink);background:var(--card);border:1px solid var(--line-2);border-radius:10px}",
       ".asks{padding:10px 12px 2px}",
       ".asks:empty{display:none}",
-      ".ask{margin-bottom:8px;padding:10px 12px;background:#fff;border:1px solid #dcd4fb;border-left:4px solid #8b5cf6;border-radius:12px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
-      ".ask strong,.facts>strong{display:block;margin-bottom:4px;color:#0a1e44}",
-      ".ask button:first-of-type{color:var(--ct);background:var(--c);border-color:var(--c)}",
-      ".memory .warn{margin:0 0 8px;padding:8px 12px;background:#fff8e6;border:1px solid #eaaa43;border-radius:12px}",
-      ".facts{padding:10px 12px;background:#fff;border-bottom:1px solid #dfe3ea}",
-      ".fact{padding:8px 0 4px;border-top:1px solid #eef1f5}",
+      ".ask{margin-bottom:8px;padding:10px 12px;background:var(--card);border:1px solid var(--used-line);border-left:4px solid #8b5cf6;border-radius:12px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
+      ".ask strong,.facts>strong{display:block;margin-bottom:4px;color:var(--navy)}",
+      ".ask button:first-of-type{color:var(--ct);background:var(--c);border-color:var(--ask-edge)}",
+      ".memory .warn{margin:0 0 8px;padding:8px 12px;background:var(--note-bg);border:1px solid #eaaa43;border-radius:12px}",
+      ".facts{padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line)}",
+      ".fact{padding:8px 0 4px;border-top:1px solid var(--rule-2);overflow-wrap:anywhere}",
+      ".map{display:block;width:100%;max-width:360px;height:auto;margin:4px auto 8px}",
+      ".mapnote{margin:0 0 8px;font-size:.8rem;color:var(--muted)}",
+      ".map line{stroke:var(--line-2);stroke-width:1}",
+      ".map .you{fill:var(--c);stroke:var(--line-2)}",
+      ".map .you-t{fill:var(--ct);font-weight:700;text-anchor:middle;dominant-baseline:central}",
+      ".map rect{fill:var(--card);stroke:var(--line-2);stroke-width:1;stroke-dasharray:none}",
+      ".map .pr rect{stroke-dasharray:4 3}", // a proposed fact is dashed: the outline, not colour alone, tells it from a confirmed one
+      ".map text{font-size:12px;fill:var(--ink)}",
+      ".map .vt{fill:var(--muted)}",
       "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:80px}.root{right:12px;bottom:12px}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
       // a short viewport (a phone on its side, a small laptop window, the keyboard up): the fixed rows tighten so the footer with the helpline stays inside the panel; the two sheets scroll instead (F1)
-      "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}}"
+      "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}.map,.mapnote{display:none}}"
     ].join("\n");
   }
 
@@ -435,6 +488,41 @@
   }
 
   // A decorative 24x24 icon. d: one of the ICON_ paths; the launcher's chat bubble when omitted.
+  // T-073: the memory picture. One <svg> with You in the middle and one node per fact (the first 8 of the list). Item text reaches the page only through textContent of a <text> or <title>;
+  // no attribute of a picture element comes from item data (positions are computed numbers; the one class, pr, is chosen by comparing the status). SVG classes are set with setAttribute.
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var PICTURE_MAX = 8;
+  var PICTURE_LABEL = "A picture of what I remember about you: you in the middle, each fact around you. The list below has the details.";
+  var PICTURE_NOTE = "Showing some of what I remember. The list below has all of it.";
+  function svgNode(doc, tag, cls, attrs) {
+    var n = doc.createElementNS(SVG_NS, tag);
+    if (cls) n.setAttribute("class", cls);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
+    return n;
+  }
+  function cutLabel(text) { // 14 characters plus an ellipsis, never inside a two-unit character
+    if (text.length <= 14) return text;
+    var c = text.slice(0, 14);
+    if (/[\ud800-\udbff]$/.test(c)) c = c.slice(0, -1);
+    return c + "…";
+  }
+  function memoryPicture(doc, list) { // list: the valid items the list shows; returns {svg, note}
+    var shown = list.slice(0, PICTURE_MAX), rows = Math.ceil(shown.length / 2), h = Math.max(64, 8 + 36 * rows), mid = h / 2;
+    var svg = svgNode(doc, "svg", "map", { viewBox: "0 0 320 " + h, role: "img", focusable: "false", "aria-label": PICTURE_LABEL });
+    shown.forEach(function (f, i) { svg.appendChild(svgNode(doc, "line", "", { x1: 160, y1: mid, x2: i % 2 ? 262 : 58, y2: 8 + 36 * Math.floor(i / 2) + 16 })); });
+    svg.appendChild(svgNode(doc, "circle", "you", { cx: 160, cy: mid, r: 22 }));
+    var you = svgNode(doc, "text", "you-t", { x: 160, y: mid }); you.textContent = "You"; svg.appendChild(you);
+    shown.forEach(function (f, i) {
+      var node = svgNode(doc, "svg", f.status === "proposed" ? "node pr" : "node", { x: i % 2 ? 212 : 8, y: 8 + 36 * Math.floor(i / 2), width: 100, height: 32, "aria-hidden": "true" }); // a nested svg clips what is too wide; 32 high so both text boxes (about 17 units tall) lie inside it
+      var title = svgNode(doc, "title", "", {}); title.textContent = f.key.slice(0, 128) + ": " + f.value.slice(0, 1000); node.appendChild(title);
+      node.appendChild(svgNode(doc, "rect", "", { x: 0.5, y: 0.5, width: 99, height: 31, rx: 6 }));
+      var k = svgNode(doc, "text", "kt", { x: 6, y: 15, lengthAdjust: "spacingAndGlyphs" }); k.textContent = cutLabel(f.key); node.appendChild(k);
+      var v = svgNode(doc, "text", "vt", { x: 6, y: 28, lengthAdjust: "spacingAndGlyphs" }); v.textContent = cutLabel(f.value); node.appendChild(v);
+      svg.appendChild(node);
+    });
+    return { svg: svg, note: list.length > PICTURE_MAX ? el(doc, "p", "mapnote", PICTURE_NOTE) : null };
+  }
+
   function bubbleIcon(doc, d) {
     var ns = "http://www.w3.org/2000/svg";
     var svg = doc.createElementNS(ns, "svg");
@@ -475,6 +563,12 @@
     var wrap = el(doc, "div", "root");
     wrap.style.setProperty("--c", cfg.color);
     wrap.style.setProperty("--ct", contrastText(cfg.color));
+    // mount trusts nothing it was handed: exactly "dark" or "auto" is non-light, exactly "page" is non-float (parseConfig is where trimming and case happen)
+    var theme = cfg.theme === "dark" || cfg.theme === "auto" ? cfg.theme : "light";
+    var layout = cfg.layout === "page" ? "page" : "float";
+    wrap.setAttribute("data-theme", theme);
+    wrap.setAttribute("data-layout", layout);
+    var page = layout === "page"; // T-073: one page, open from mount and filling the viewport: nothing to open, close, move or resize
 
     var bubble = el(doc, "button", "bubble");
     bubble.type = "button";
@@ -482,6 +576,7 @@
     bubble.setAttribute("aria-expanded", "false");
     bubble.setAttribute("aria-controls", "vc-panel");
     bubble.appendChild(bubbleIcon(doc));
+    if (page) bubble.hidden = true;
 
     var panel = el(doc, "section", "panel");
     panel.id = "vc-panel";
@@ -540,6 +635,7 @@
     close.type = "button";
     close.setAttribute("aria-label", "Close chat");
     head.appendChild(close);
+    if (page) close.hidden = true;
 
     var log = el(doc, "div", "log");
     log.setAttribute("role", "log");
@@ -601,17 +697,21 @@
       if (factsBox) factsBox.hidden = !memOpen;
       if (chatsBtn) chatsBtn.setAttribute("aria-expanded", chatsOpen ? "true" : "false");
       if (memBtn) memBtn.setAttribute("aria-expanded", memOpen ? "true" : "false");
+      if (memOpen) fitPicture();
     }
     panel.appendChild(log);
     panel.appendChild(status);
     panel.appendChild(form);
     panel.appendChild(foot);
-    var grip = el(doc, "div", "grip");
-    grip.setAttribute("aria-hidden", "true"); // pointer-only resize handle; the panel is fully usable at its default size from the keyboard
-    panel.appendChild(grip);
-    var gripTL = el(doc, "div", "grip-tl"); // the panel opens bottom-right, so up-and-left is the side with room to grow
-    gripTL.setAttribute("aria-hidden", "true");
-    panel.appendChild(gripTL);
+    var grip = null, gripTL = null;
+    if (!page) {
+      grip = el(doc, "div", "grip");
+      grip.setAttribute("aria-hidden", "true"); // pointer-only resize handle; the panel is fully usable at its default size from the keyboard
+      panel.appendChild(grip);
+      gripTL = el(doc, "div", "grip-tl"); // the panel opens bottom-right, so up-and-left is the side with room to grow
+      gripTL.setAttribute("aria-hidden", "true");
+      panel.appendChild(gripTL);
+    }
     panel.setAttribute("data-mode", "chat");
     wrap.appendChild(panel);
     wrap.appendChild(bubble);
@@ -778,6 +878,14 @@
       }
       return null;
     }
+    function fitPicture() { // a label wider than its node (WWWWWWWWWWWWWW) is squeezed to the node; every label gets its measured length, so the attribute set does not depend on the text
+      if (typeof memory.querySelectorAll !== "function") return;
+      Array.prototype.forEach.call(memory.querySelectorAll(".map .node text"), function (t) {
+        if (typeof t.getComputedTextLength !== "function") return;
+        var len = t.getComputedTextLength();
+        if (len > 0) t.setAttribute("textLength", String(Math.min(Math.round(len * 10) / 10, 86)));
+      });
+    }
     async function refreshProfile() {
       var epoch = ++profileEpoch, thread = selectedThread;
       var r = await resource('/profile');
@@ -799,7 +907,7 @@
       if (!r.ok || !r.body || !r.body.memory || !Array.isArray(r.body.memory.items)) {
         asks.appendChild(el(doc,'p','warn','Memory unavailable. Please refresh before making a decision.')); return false;
       }
-      var choices = [];
+      var choices = [], valid = [], firstRow = null;
       r.body.memory.items.slice(0,100).forEach(function (item) {
         if (!item || typeof item.key !== 'string' || typeof item.value !== 'string') return;
         var row = el(doc,'div','fact');
@@ -835,9 +943,10 @@
           row.appendChild(edit); row.appendChild(correct);
           button(row,'Forget','erase',{factId:item.factId,threadId:selectedThread},item.key); // Forget erases the saved fact itself, so its label names the fact, not a pending change
         }
-        facts.appendChild(row); rows++;
+        facts.appendChild(row); rows++; valid.push(item); if (!firstRow) firstRow = row;
       });
       if (!rows) facts.appendChild(el(doc,'p','','Nothing saved yet.'));
+      else { var pic = memoryPicture(doc, valid); facts.insertBefore(pic.svg, firstRow); if (pic.note) facts.insertBefore(pic.note, firstRow); if (memOpen) fitPicture(); }
       if (choices.length === 1) pendingChoice = choices[0];
       return true;
     }
@@ -1043,20 +1152,20 @@
       listen(handle, "pointercancel", end);
       listen(handle, "lostpointercapture", end);
     }
-    gesture(head, function (ev) { return !isControl(ev.target); }, function (dx, dy, g) {
+    if (!page) gesture(head, function (ev) { return !isControl(ev.target); }, function (dx, dy, g) {
       return { left: g.left + dx, top: g.top + dy, width: g.width, height: g.height };
     });
-    gesture(grip, function () { return true; }, function (dx, dy, g, v) {
+    if (!page) gesture(grip, function () { return true; }, function (dx, dy, g, v) {
       // keep the top-left corner fixed: cap the size at the viewport edge first, so clampRect does not slide the panel
       return { left: g.left, top: g.top, width: Math.max(Math.min(g.width + dx, v.w - g.left), MIN_W), height: Math.max(Math.min(g.height + dy, v.h - g.top), MIN_H) };
     });
-    gesture(gripTL, function () { return true; }, function (dx, dy, g) {
+    if (!page) gesture(gripTL, function () { return true; }, function (dx, dy, g) {
       // keep the bottom-right corner fixed: the size is capped by the room above/left of it and floored at MIN_W x MIN_H
       var right = g.left + g.width, bottom = g.top + g.height;
       var w = Math.max(Math.min(g.width - dx, right), MIN_W), h = Math.max(Math.min(g.height - dy, bottom), MIN_H);
       return { left: right - w, top: bottom - h, width: w, height: h };
     });
-    if (win.addEventListener) {
+    if (!page && win.addEventListener) {
       listen(win, "resize", function () {
         if (!geom) return; // never dragged: the CSS placement already fits
         var v = vp();
@@ -1088,7 +1197,8 @@
       if (popUrl && typeof win.open === "function") win.open(popUrl, "_blank", POPOUT_FEATURES);
     });
 
-    function open() {
+    function open() { reveal(true); }
+    function reveal(takeFocus) {
       if (destroyed) return;
       if (geom) { var v0 = vp(); applyGeom(clampRect(geom, v0.w, v0.h)); }
       panel.hidden = false;
@@ -1102,7 +1212,7 @@
         w.appendChild(el(doc, "strong", "wt", GREETING_TITLE));
         w.appendChild(el(doc, "span", "", GREETING_BODY));
       }
-      if (!input.disabled) input.focus(); else close.focus();
+      if (takeFocus) { if (!input.disabled) input.focus(); else close.focus(); }
     }
     // pc-voice V3: the mic button. Added only when the add-on has loaded (voice.js) and the config allows voice; the text chat works either way.
     var voiceCtl = null, micBtn = null, liveLine = { user: null, assistant: null }, liveText = { user: "", assistant: "" }, lastBot = null, crisisLine = null, crisisHasMsg = false;
@@ -1196,7 +1306,7 @@
       return true;
     }
     function shut() {
-      if (destroyed) return;
+      if (destroyed || page) return;
       if (voiceCtl) voiceCtl.stop(); // closing the panel ends the call and releases the mic
       panel.hidden = true;
       bubble.setAttribute("aria-expanded", "false");
@@ -1211,7 +1321,7 @@
       if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); }
     });
     listen(shadow, "keydown", function (ev) {
-      if (ev.key === "Escape" && !panel.hidden) { ev.stopPropagation(); shut(); }
+      if (ev.key === "Escape" && !page && !panel.hidden) { ev.stopPropagation(); shut(); }
     });
 
     listen(threadSelect, 'change', function () { selectThread(threadSelect.value); });
@@ -1223,6 +1333,7 @@
       observer = new win.MutationObserver(function () { if (!host.isConnected) destroy(); });
       observer.observe(doc.documentElement, {childList:true,subtree:true});
     }
+    if (page) reveal(false);
     refreshControls();
     var ready = (async function () {
       if (!auth || !authValid) return false;
@@ -1247,6 +1358,7 @@
     var doc = root.document;
     if (!doc || root.__vcWidgetMounted) return null;
     var cfg = parseConfig(scriptEl && scriptEl.dataset ? scriptEl.dataset : {}, scriptEl && scriptEl.src);
+    if (root.console) cfg.warnings.forEach(function (w) { root.console.warn("vc-widget: " + w); });
     if (!cfg.ok) {
       if (root.console) root.console.error("vc-widget: " + cfg.errors.join("; "));
       return null;
@@ -1272,7 +1384,7 @@
 
   var api = {
     VERSION: VERSION, HELP: HELP, FOOTER: FOOTER, UNAVAILABLE_TEXT: UNAVAILABLE_TEXT, VOICE_RENDERED: VOICE_RENDERED,
-    MIN_W: MIN_W, MIN_H: MIN_H, clampRect: clampRect, popoutUrl: popoutUrl,
+    MIN_W: MIN_W, MIN_H: MIN_H, THEME: THEME, clampRect: clampRect, popoutUrl: popoutUrl,
     parseConfig: parseConfig, buildRequest: buildRequest, parseRetryAfter: parseRetryAfter, sanitizeUrl: sanitizeUrl,
     normalizeReply: normalizeReply, send: send, contrastText: contrastText, mount: mount, init: init,
     voiceAvailable: voiceAvailable, voiceScriptUrl: voiceScriptUrl, voiceFallbackText: voiceFallbackText, voiceErrorNotice: voiceErrorNotice

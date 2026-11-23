@@ -1,0 +1,21 @@
+falsify head c98fb9c at 2026-11-23T11:19:33+05:30
+MUTANT W5 applied: parseConfig no longer trims and lower-cases the option value
+RESULT W5 file=config.test.js pattern='T-073 config' before: exit=0 pass=2 fail=0 | after: exit=1 pass=0 fail=2 | failing: ✖ T-073 config: data-vc-theme is light, dark or auto; anything else is light with a warning (3.6232ms);✖ T-073 config: data-vc-layout is float or page; anything else is float with a warning (0.4791ms); | assertion: 
+MUTANT W6 applied: one light value changed by one digit (--ph #757575 -> #757576)
+RESULT W6 file=floater.test.js pattern='T-073 theme tokens' before: exit=0 pass=2 fail=0 | after: exit=1 pass=1 fail=1 | failing: ✖ T-073 theme tokens: the light block holds exactly the v1.2.0 colours (1.3734ms);✖ T-073 theme tokens: the light block holds exactly the v1.2.0 colours (1.3734ms); | assertion: 
+MUTANT W7 applied: dark --muted #a9b4c8 -> #777777 (fails 4.5:1)
+RESULT W7 file=floater.test.js pattern='T-073 theme dark: every text pair' before: exit=0 pass=1 fail=0 | after: exit=1 pass=0 fail=1 | failing: ✖ T-073 theme dark: every text pair is 4.5:1 or better and every input border 3:1 or better (computed) (3.9766ms);✖ T-073 theme dark: every text pair is 4.5:1 or better and every input border 3:1 or better (computed) (3.9766ms); | assertion: 
+MUTANT W8 applied: page layout panel no longer reaches the left edge (left:0 -> left:8px)
+RESULT W8 file=floater.test.js pattern='T-073 layout page: the CSS fills' before: exit=0 pass=1 fail=0 | after: exit=1 pass=0 fail=1 | failing: ✖ T-073 layout page: the CSS fills the viewport and keeps the footer rules (4.5479ms);✖ T-073 layout page: the CSS fills the viewport and keeps the footer rules (4.5479ms); | assertion: 
+MUTANT W9a applied: page layout drops the helpline line of the footer (DOM loop, R1)
+RESULT W9a file=floater.test.js pattern='T-073 rules: all 12' before: exit=0 pass=1 fail=0 | after: exit=1 pass=0 fail=1 | failing: ✖ T-073 rules: all 12 theme x layout x sign-in combinations keep the standing widget rules (159.4221ms);✖ T-073 rules: all 12 theme x layout x sign-in combinations keep the standing widget rules (159.4221ms); | assertion: 
+MUTANT W10 applied: PICTURE_MAX 8 -> 9
+RESULT W10 file=floater.test.js pattern='T-073 picture: at most 8' before: exit=0 pass=1 fail=0 | after: exit=1 pass=0 fail=1 | failing: ✖ T-073 picture: at most 8 nodes, in list order, and no number anywhere (73.2617ms);✖ T-073 picture: at most 8 nodes, in list order, and no number anywhere (73.2617ms); | assertion: 
+MUTANT W11 applied: the picture is no longer hidden on a viewport 420 px high or less
+RESULT W11 file=floater.test.js pattern='T-073 picture: the stylesheet scales' before: exit=0 pass=1 fail=0 | after: exit=1 pass=0 fail=1 | failing: ✖ T-073 picture: the stylesheet scales the picture, hides it on a short viewport and keeps the sheet's scroll rules (6.1228ms);✖ T-073 picture: the stylesheet scales the picture, hides it on a short viewport and keeps the sheet's scroll rules (6.1228ms); | assertion: 
+MUTANT W12 applied: page layout touches localStorage through a string-built name (the source scan misses it; the spy must not)
+RESULT W12 file=floater.test.js pattern='T-073 rules: all 12' before: exit=0 pass=1 fail=0 | after: exit=1 pass=0 fail=1 | failing: ✖ T-073 rules: all 12 theme x layout x sign-in combinations keep the standing widget rules (173.9541ms);✖ T-073 rules: all 12 theme x layout x sign-in combinations keep the standing widget rules (173.9541ms); | assertion: 
+MUTANT W13 applied: VERSION "1.3.0" -> "1.3.1" in the file only
+RESULT W13 file=floater.test.js pattern='T-073 rules: VERSION' before: exit=0 pass=1 fail=0 | after: exit=1 pass=0 fail=1 | failing: ✖ T-073 rules: VERSION is 1.3.0 in the file, in its header comment and in package.json, and the header lists the two new options (3.853ms);✖ T-073 rules: VERSION is 1.3.0 in the file, in its header comment and in package.json, and the header lists the two new options (3.853ms); | assertion: 
+falsify done at 2026-11-23T11:19:46+05:30
+fals-marker-done

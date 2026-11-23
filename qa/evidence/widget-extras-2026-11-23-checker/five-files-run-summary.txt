@@ -1,0 +1,61 @@
+gate read 1: C_free_GB=9 ram_free_GB=2.15 at 2026-11-23T11:33:22+05:30
+gate read 2: C_free_GB=9 ram_free_GB=1.63 at 2026-11-23T11:34:24+05:30
+gate read 3: C_free_GB=9 ram_free_GB=1.76 at 2026-11-23T11:35:26+05:30
+gate read 4: C_free_GB=9 ram_free_GB=0.94 at 2026-11-23T11:36:28+05:30
+gate read 5: C_free_GB=9 ram_free_GB=3.36 at 2026-11-23T11:37:30+05:30
+GATE_OK
+head=a7390b3ecce9318c42becf740f95779e0c00658f start=2026-11-23T11:37:31+05:30
+✔ T-073 config: data-vc-theme is light, dark or auto; anything else is light with a warning (4.0292ms)
+✔ T-073 config: data-vc-layout is float or page; anything else is float with a warning (1.0058ms)
+✔ T-068 footer: two lines, the north-star line and the helpline with 14416 and 112, for anonymous and signed-in alike (1.73ms)
+✔ T-068 footer geometry (real browser): the helpline (14416 / 112) is fully inside the panel and not covered at short viewport heights (27630.6972ms)
+✔ T-073 light parity (real browser): computed colours of the sampled elements equal v1.2.0, also under a dark system (9870.1626ms)
+✔ T-073 config: init logs each warning once with console.warn and still mounts (7.6553ms)
+✔ T-073 mount: an older caller's config (no theme, no layout) or an unknown one gets light and float (3.5701ms)
+✔ T-073 theme: a partner colour still sets --c and --ct in dark (1.7384ms)
+✔ T-073 theme tokens: no colour literal sits outside the variable blocks except the fixed brand colours (63.3065ms)
+✔ T-073 theme tokens: the light block holds exactly the v1.2.0 colours (1.5257ms)
+✔ T-073 theme dark: every text pair is 4.5:1 or better and every input border 3:1 or better (computed) (8.2111ms)
+✔ T-073 theme auto: one media query, on the auto root only, and no script reads the system setting (2.3074ms)
+✔ T-073 theme dark: the crisis block, the Not verified tag and the error line keep their own colours (0.5608ms)
+✔ T-073 dark and auto (real browser): computed colours follow the dark table; every visible text is 4.5:1; auto flips live (45706.1474ms)
+ℹ DARK-WALK {"dark theme under a light system":{"texts":321,"lowestText":6.86,"borders":69,"lowestBorder":3.5,"placeholder":6.27,"exempt":[]},"dark theme under a dark system":{"texts":321,"lowestTex
+✔ T-073 layout page: it is open at mount, with no bubble, no Close button, no grips and no focus taken (1.0694ms)
+✔ T-073 layout page: no drag, no resize and no window-resize effect; the float layout still moves and resizes (0.7463ms)
+✔ T-073 layout page: Esc does not close it, the Esc event is not stopped, and close() does nothing; destroy() still removes it (0.4835ms)
+✔ T-073 layout page: with voice on, the Chat | Voice toggle still works and stays in the header (0.4508ms)
+✔ T-073 layout page: the pop-out button is unchanged (1.1945ms)
+✔ T-073 layout page: the CSS fills the viewport and keeps the footer rules (1.1455ms)
+✔ T-073 page layout (real browser): the panel is the viewport, with no bubble, no Close, no grip, no drag, no focus and no Esc close (4665.5302ms)
+ℹ PAGE-LAYOUT runs=12
+✔ T-073 combined (real browser): the footer and the crisis block hold in all 12 combinations at 4 sizes, and at the hostile sizes with both sheets (31546.8058ms)
+ℹ MATRIX main=48 hostile-and-chats=78 total=126
+✔ T-073 picture: three items give You and three fact nodes joined by three lines (1.8528ms)
+✔ T-073 picture: only items are drawn; the nodes and edges of the response are ignored (1.7522ms)
+✔ T-073 picture: nothing is drawn with no items, for an anonymous visitor, or when memory cannot be read (62.1925ms)
+✔ T-073 picture: at most 8 nodes, in list order, and no number anywhere (3.2414ms)
+✔ T-073 picture: fact text is text only; hostile values add no element, attribute or link (5.8243ms)
+✔ T-073 picture: long and wide labels are cut with an ellipsis, whole characters only, and the full text is in the title (1.8364ms)
+✔ T-073 picture: a screen reader gets one image with a label that points to the list (0.4947ms)
+✔ T-073 picture: a proposed fact is drawn dashed, a confirmed one solid (0.7973ms)
+✔ T-073 picture: after Confirm, Reject, Correct, Forget, a poll, a failed decision (409) and a chat switch the picture follows the list (298.1113ms)
+✔ T-073 picture: the stylesheet scales the picture, hides it on a short viewport and keeps the sheet's scroll rules (12.684ms)
+✔ T-073 picture (real browser): fits, text legible and inside its nodes, sheet never overflows sideways, footer and composer stay inside (17216.1566ms)
+ℹ PICTURE runs=30 conversation-height-at-360x640 {"one":81,"twelve":24,"closed":312.3}
+✔ T-073 picture (real browser): the text is at least 10 px with the panel at its 300 px floor; the picture is hidden at 420 px high and shown at 421 (5172.8475ms)
+ℹ PICTURE-RULES {"floor-light":{"panelWidth":300,"minFont":10.27,"pictureWidth":274},"floor-dark":{"panelWidth":300,"minFont":10.27,"pictureWidth":274},"360x420":{"display":"none","noteDisplay":"non
+✔ T-073 rules: VERSION is 1.3.0 in the file, in its header comment and in package.json, and the header lists the two new options (1.6325ms)
+✔ T-073 rules: the README has a v1.3.0 section and the demo has the switches (3.253ms)
+✔ T-073 rules: the stub serves the signed-in routes with made-up facts only (205.4458ms)
+✔ T-073 rules: all 12 theme x layout x sign-in combinations keep the standing widget rules (557.7399ms)
+✔ T-073 rules: the source has no matchMedia, no url(), no URL literal but the SVG namespace, and no storage or cookie use (2.806ms)
+✔ T-073 rules: the You circle has an edge (visible in dark), and page layout contains the log's overscroll while float is untouched (0.9002ms)
+ℹ tests 189
+ℹ suites 0
+ℹ pass 189
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 144155.5546
+EXIT=0 end=2026-11-23T11:39:55+05:30
