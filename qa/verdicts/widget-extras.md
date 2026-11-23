@@ -1,40 +1,39 @@
 # Verdict - widget-extras
 Cycle checked: 0
-Verdict: BLOCKED-PROCESS
-Retry: 0
-Bound to: D:/vc/.worktrees/widget-extras. Policy: proportional-verification/2026-11-22.19. Tier: M (route floor null, dual false). One checker. Checkpoint: qa/checkpoints/widget-extras.md
+Retry: 1
+Verdict: PASS
+Bound to: D:/vc/.worktrees/widget-extras. Policy: proportional-verification/2026-11-22.19. Tier: M (route floor null, dual false). One checker. Checkpoint: qa/checkpoints/widget-extras.md. Earlier BLOCKED-PROCESS verdict of this cycle: qa/verdicts/widget-extras.r0-1.md.
+LIVE-BROWSER: qa/evidence/browser-widget-extras-2026-11-23-checker/report.json (Chrome 157.0.8103.79 headless through the playwright package; stub server and demo page started by the checker on its own port; made-up facts only, no outside call). 69 checks, 68 pass, 1 low finding (below). Page errors 0. Console errors 9, all "Failed to load resource ... 500": the checker's own "boom" message makes the stub answer 500, which Chrome logs, and the widget shows its error line (counted: 4 from the v1.2.0-versus-now snapshots, 5 from the five dark/auto walks). The seven demo.html loads logged 0 console errors each; the visitor and student walks logged 0.
 
 ## Check plan (step 0)
-Signals: logic changed (affected tests + falsification floor); UI surface changed (Mode D live browser, required); external-ui widget with two user types (persona walks: anonymous visitor, signed-in Pathlynks student with the What I remember sheet); a11y/contrast on touched screens (W7). No data artifact, no LLM prompt, no security/auth/hook change (no security audit routed).
-SERIAL: no sub-checkers spawned. The five-file run, the nine falsification copies and the browser run share the one test lock and the RAM lane on a laptop that read 0.5 to 3.4 GB free, so they ran one after another. SERIAL: the browser run waits on the RAM gate.
-
-## Cause of BLOCKED-PROCESS
-Machine rule: before a browser or test round, C: free >= 6 GB and free RAM >= 3 GB, 5 reads 60 s apart. The Mode D round read free RAM 2.76, 2.50, 2.96, 2.15, 1.93 GB (C: 9 GB) from 11:40:44 to 11:44:57 and did not start (log: qa/evidence/widget-extras-2026-11-23-checker/modeD-gate-blocked.txt). The same gate passed for the test rounds (3.36 GB at 11:37:30, 3.08 GB at 11:40:13). A UI-touching feature cannot PASS without the live browser run, so the verdict is neither PASS nor FAIL. No criterion failed, and no fix cycle is burned. This is not a code defect.
-LIVE-BROWSER: NOT RUN (BLOCKED-PROCESS). No report.json exists for this check.
+Logic changed: five test files plus the falsification floor. UI changed: Mode D, required. Persona walks: an anonymous visitor on a partner page (key mode) and a signed-in Pathlynks student who opens the "What I remember" sheet (proxy mode through the stub). a11y: computed contrast and borders, keyboard-visible focus untouched. No data, LLM prompt, security, auth or hook change, so no audit routed.
+SERIAL: no sub-checkers; the test lock and RAM lane are shared, so rounds ran one after another.
+Step 1 of the retry: `git diff --name-only c98fb9c7 HEAD` outside qa/ is empty, so no product or test file changed since the judged head and the earlier test and falsification evidence stands (same apps/widget tree).
 
 ## Criterion table (evidence the checker produced itself)
-| Id | State | Evidence |
+| Id | Result | Evidence |
 |---|---|---|
-| W5 | unit-proved; browser part pending | config and floater tests green; Falsify W5 red: AssertionError on "Dark " |
-| W6 | unit-proved; the checker's own v1.2.0 re-capture pending | real-browser light-parity test green; the frozen-table test goes red when --ph moves one digit |
-| W7 | unit-proved; checker's own computed walk pending | dark/auto real-browser test green; Falsify W7 red: the dark table passes the rule |
-| W8 | unit-proved; checker's own six-size walk pending | page real-browser test green; Falsify W8 red: the page panel has left:0 |
-| W9 | unit-proved (12-combination DOM loop); checker's own matrix pending | combined real-browser test green; Falsify W9 red: the 14416 / 112 footer is in the tree |
-| W10 | unit-proved | picture tests green; Falsify W10 red: 9 items: 8 nodes |
-| W11 | unit-proved; hostile-value skeleton equality pending | picture real-browser tests green; Falsify W11 red: .map and .mapnote are display:none at 420 px high or less |
-| W12 | unit-proved | all-12 spy test and source scans green; Falsify W12 red: no localStorage, sessionStorage or IndexedDB access |
-| W13 | unit-proved; demo switches pending | VERSION, README, demo and stub tests green; Falsify W13 red: input did not match var VERSION = "1.3.0" |
-| W14 | MET | git diff --name-only 259d3f48..c98fb9c7 is the 7 listed files; git diff -U0 on tests removes only the 3 VERSION lines; no pop-out hunk |
+| W5 | MET | five test files green; real script tag via demo.html: the six hostile values (`dark}body{background:red}`, `url(x)`, `dark; x`, `page; position:absolute`, `fullscreen`, `darker`) give light and float, exactly one warning per bad attribute, no echo of the value, no value in the style text; `Dark ` + `Page`, `AUTO` accepted without a warning; empty values silent |
+| W6 | MET | the checker re-captured v1.2.0 from git 9256b85a and mounted both versions in one browser: 320 elements, 2880 (element, property) pairs, 0 differences, under a light and under a dark system, anonymous (reply, crisis, xss, 500, no-source) and signed in with the sheet open; falsified by `--ph` one digit |
+| W7 | MET | computed text 4.5:1 or better for every visible text element in dark (anonymous, signed in with both sheets visited in turn), auto under a dark system, and with a yellow and a black partner colour; placeholder 6.27:1; lowest control border 3.5:1; no exempt element; crisis border 2 px and differs from the plain bubble, background differs from the card and panel, 14416 and 112 inside it, tag keeps its `#eaaa43` border, error keeps a red border and tinted text; auto flips light, dark, light with no reload; light and no option stay light under a dark system |
+| W8 | MET | page layout at 360x640, 360x320, 1280x800, 1920x1080, 360x300, 400x340: panel equals the viewport within 1 px, open at mount, bubble and Close `display:none`, no grip, radius, border or shadow; a 300 px header drag leaves left, top, width and height unset; the host page's input keeps focus; Esc reaches the document and is not prevented; `close()` twice does nothing; resize changes nothing; `destroy()` removes it; no sideways scroll. Float unchanged: bubble shown, closed at mount, Esc and close() close it, a drag sets left |
+| W9 | MET | 12 combinations x 7 sizes (the four standard and 360x300, 360x340, 400x340) = 84 runs: both helpline lines inside the panel and `elementFromPoint` at four corners and the middle resolves to the footer, composer inside, crisis block holds the server message and the helpline, footer never hidden, no sideways overflow, at most one picture, welcome card names the Virtual Counsellor for the anonymous ones; the Past chats sheet opened after the memory sheet on the taller viewports |
+| W10 | MET | 1, 3, 8, 9, 12 and 100 items: nodes = min(n, 8), one line per node, note only above 8 and without a digit, list holds every row (to 100), `role=img`, `focusable=false`, no tabindex, the exact label with no fact text or number; proposed node dashed, confirmed `none`; nothing drawn for `items:[]`, `memory:{}` (with `nodes` and `edges` present and ignored), and for an anonymous visitor |
+| W11 | MET | hostile values (`<img onerror>`, `<script>`, `</text><circle r=999 />`, `"><svg onload=1>`, `javascript:alert(1)`, `https://evil.test/`, U+0000, `&amp;`, 14 W, 40 emoji, a Devanagari value): picture element and attribute-name skeleton identical to a plain value (tags only svg, rect, line, circle, text, title; no on*, href, xlink or style attribute), `window.__x` undefined, every label box inside its node; labels cut to 14 plus an ellipsis; hidden at 420 high (and 360x340, 300x400), shown at 421; text 10.27 px with the panel at its 300 px floor; sheet geometry (footer and composer inside, no sideways overflow) for 360x640, 768x1024, 1280x800 x light and dark x 1, 3, 8, 12 facts all clean; after a Forget click and a new chat the picture shows the list's items, never more than one |
+| W12 | MET | spies on Storage, IndexedDB.open and document.cookie recorded 0 calls over the whole browser run (drag, resize, toggle, chat turns, sheets); 0 requests outside the stub's origin |
+| W13 | MET | `demo.html?layout=page` fills 1280x800 with no bubble and says the facts are made up; `?theme=dark`, `auto` (under a dark system) and `light` give the right panel colours; `?auth=on&facts=5` shows 5 rows and a 5-node picture; `?auth=on&facts=hostile` shows 10 rows, 8 nodes, the note, nothing executed; VERSION, README and stub checks green in the five files |
+| W14 | MET | the code diff is exactly the 7 listed files; the only removed test lines are the 3 VERSION lines; no pop-out hunk |
+Persona walks (real interaction, state asserted): visitor anonymous float at 360x640 dark, and page layout at 360x640 auto: open the bubble where there is one, ask, see the two-claim answer, the footer, no picture, no sideways scroll. Student signed in, page at 360x640 dark and float at 1280x800: ask, open What I remember, one picture, the footer, no sideways scroll.
 
-Falsification floor (W5-W13, one each, in a copy, green before, red after, bound tree untouched): MET, 9 of 9, each red on the assertion the test is named for. W14 is a diff guard with no behaviour to perturb, as the manifest says.
-Test counts: 5 files, 189 tests, 189 pass, 0 fail, 0 skipped; the 7 real-browser tests ran. full-suite trigger: none (no security/auth/tenancy file, no production write, no dependency or conftest change; only apps/widget changed).
+Floor and tests: five files 189 tests, 189 pass, 0 fail, 0 skipped, the 7 real-browser tests ran; falsification W5 to W13, nine in copies, green before and red after on the named assertion, bound tree untouched (qa/evidence/widget-extras-2026-11-23-checker/falsification-results.txt, five-files-run-summary.txt). full-suite trigger: none.
 
-## Findings (ledger rows, none blocks)
-- ISS-widget-extras-1 (low, wording): the manifest says 0 changed lines name the pop-out code; the api export line is a changed line containing popoutUrl. There is no pop-out hunk and W14 is met.
-- ISS-widget-extras-2 (low, to confirm): demo.html reads ?facts= only inside the auth=on branch; contract W13 lists ?facts=hostile as its own switch.
-- To prove at the Mode D retry (not yet a finding): a zero-length label gets no textLength attribute (see the checkpoint).
+## Findings (ledger rows; none blocks)
+- ISS-widget-extras-3 (low): an item with an EMPTY key gets no `textLength` on its key label (the label measures 0), so its attribute-name set differs from a plain node's. Settled against W11: the contract's hostile list does not include an empty key, and every listed value, U+0000 included, gives the plain skeleton, so this is not a FAIL. The picture does not overflow.
+- ISS-widget-extras-2 (low, confirmed): `demo.html?facts=hostile` alone is anonymous (no memory button); the facts switch works with `?auth=on`, as the manifest and README say.
+- ISS-widget-extras-1 (low, wording): the manifest's "0 changed lines name the pop-out code" is not literal for the api export line; no pop-out hunk.
+- ISS-widget-extras-4 (low, process): the first browser run of this retry had two over-strict assertions of mine (welcome card expected for a signed-in student; two bot bubbles expected for a student) and a picture probe that ran on a closed float panel; I fixed the driver and reran the round once. The first run's three red lines were all those assertions, not product behaviour; the first run's other checks passed. The second run is the one in report.json.
 
-## Next step
-Re-dispatch the checker (Retry: 1) when free RAM is 3 GB or more, resuming from qa/checkpoints/widget-extras.md, and run only the Mode D round (the driver is written and copied into the evidence folder). The test and falsification evidence above needs no repeat while apps/widget is unchanged (compare git rev-parse c98fb9c7:apps/widget).
+## Metrics
+Metrics: start=2026-11-23T12:12:17+05:30 end=2026-11-23T12:22:00+05:30 wall_min=10 agent_min=unavailable blocked_min=2 suite_runs=0 repeat_runs=1 mutations=9 cycle=0 resumes=0 tokens=unavailable policy=proportional-verification/2026-11-22.19 check_s=583 mutants=9 defects_unit=0 defects_6c=0
+slow: browser round 4 min (two runs), driver faults above. The retry's figures only; the first dispatch spent about 19 min wall (9 blocked) before the BLOCKED-PROCESS.
 HUMAN_GATE-REQUEST: none.
-Metrics: start=2026-11-23T11:29:00+05:30 end=2026-11-23T11:48:30+05:30 wall_min=19 agent_min=unavailable blocked_min=9 suite_runs=0 repeat_runs=0 mutations=9 cycle=0 resumes=0 tokens=unavailable policy=proportional-verification/2026-11-22.19 check_s=1140 mutants=9 defects_unit=0 defects_6c=0

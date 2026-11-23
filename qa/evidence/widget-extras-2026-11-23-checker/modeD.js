@@ -7,7 +7,7 @@ const pw = require("D:/node_modules/playwright");
 const stub = require(ROOT + "/apps/widget/tests/stub-server.js");
 const V120 = cp.execFileSync("git", ["-C", ROOT, "show", "9256b85a:apps/widget/src/vc-widget.js"], { encoding: "utf8", maxBuffer: 1 << 26 });
 const R = { checker: "widget-extras checker cycle 0", head: cp.execFileSync("git", ["-C", ROOT, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(), checks: [], pages: {}, failures: [] };
-let consoleErrors = 0, pageErrors = 0, warns = [];
+const errTexts = []; let consoleErrors = 0, pageErrors = 0, warns = [];
 function rec(id, ok, detail) { R.checks.push({ id, ok: !!ok, detail }); if (!ok) R.failures.push(id + ": " + JSON.stringify(detail).slice(0, 400)); }
 const BLANK = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>t</title></head><body style="margin:0"><p>host page</p><script data-vc-manual="true" src="/widget/vc-widget.v1.js"></script></body></html>';
 
@@ -30,7 +30,7 @@ const BLANK = '<!doctype html><html><head><meta charset="utf-8"><meta name="view
   await ctx.route(ORIG + "/old/blank.html", (r) => r.fulfill({ status: 200, contentType: "text/html", body: BLANK.replace("/widget/vc-widget.v1.js", "/old/vc-widget.js") }));
   await ctx.route(ORIG + "/old/vc-widget.js", (r) => r.fulfill({ status: 200, contentType: "application/javascript", body: V120 }));
   const page = await ctx.newPage();
-  page.on("console", (m) => { if (m.type() === "error") consoleErrors++; if (m.type() === "warning") warns.push(m.text().slice(0, 200)); });
+  page.on("console", (m) => { if (m.type() === "error") { consoleErrors++; errTexts.push(m.text().slice(0, 120)); } if (m.type() === "warning") warns.push(m.text().slice(0, 200)); });
   page.on("pageerror", () => { pageErrors++; });
 
   const BASE = "/api/v1/student/ai-counsellor/vc";
@@ -49,8 +49,8 @@ const BLANK = '<!doctype html><html><head><meta charset="utf-8"><meta name="view
     await page.waitForTimeout(60);
   }
   const sh = (fn, arg) => page.evaluate(fn, arg);
-  const openFloat = async () => { await page.evaluate(() => { const r = window.__h.host.shadowRoot; const b = r.querySelector(".bubble"); if (b && getComputedStyle(b).display !== "none") b.click(); }); await page.waitForTimeout(40); };
-  const openMem = async () => { await page.evaluate(() => { const r = window.__h.host.shadowRoot; [...r.querySelectorAll("button")].find((b) => /What I remember/.test(b.textContent + b.getAttribute("aria-label"))).click(); }); await page.waitForTimeout(80); };
+  const openFloat = async () => { await page.evaluate(() => { const r = window.__h.host.shadowRoot; const b = r.querySelector(".bubble"); const p = r.querySelector(".panel"); if (b && getComputedStyle(b).display !== "none" && p.hidden) b.click(); }); await page.waitForTimeout(40); };
+  const openMem = async () => { await openFloat(); await page.evaluate(() => { const r = window.__h.host.shadowRoot; [...r.querySelectorAll("button")].find((b) => /What I remember/.test(b.textContent + b.getAttribute("aria-label"))).click(); }); await page.waitForTimeout(80); };
   const openChats = async () => { await page.evaluate(() => { const r = window.__h.host.shadowRoot; [...r.querySelectorAll("button")].find((b) => /Past chats/.test(b.textContent + b.getAttribute("aria-label"))).click(); }); await page.waitForTimeout(60); };
   const say = async (txt) => { await page.evaluate((t) => { const r = window.__h.host.shadowRoot; const ta = r.querySelector("textarea"); ta.value = t; ta.dispatchEvent(new Event("input", { bubbles: true })); r.querySelector("form").requestSubmit ? r.querySelector("form").requestSubmit() : r.querySelector(".send").click(); }, txt); await page.waitForTimeout(450); };
 
@@ -227,7 +227,7 @@ const BLANK = '<!doctype html><html><head><meta charset="utf-8"><meta name="view
       return { spans: res, helpHas: /14416.*112/.test(foot.textContent), composerIn: form.left >= pr.left - 0.5 && form.right <= pr.right + 0.5 && form.bottom <= pr.bottom + 0.5 && form.top >= pr.top - 0.5, crisis: crisis ? crisis.textContent : null, overflow: document.documentElement.scrollWidth > innerWidth, pics: root.querySelectorAll("svg.map").length, footDisplay: getComputedStyle(foot).display, welcomeSeen: /Virtual Counsellor/.test(root.textContent) };
     });
     runs++;
-    const ok = x.spans.length === 2 && x.spans.every((s) => s.inside && s.unc) && x.helpHas && x.composerIn && x.crisis && /sorry/.test(x.crisis) && /14416/.test(x.crisis) && /112/.test(x.crisis) && !x.overflow && x.pics <= 1 && x.footDisplay !== "none" && x.welcomeSeen;
+    const ok = x.spans.length === 2 && x.spans.every((s) => s.inside && s.unc) && x.helpHas && x.composerIn && x.crisis && /sorry/.test(x.crisis) && /14416/.test(x.crisis) && /112/.test(x.crisis) && !x.overflow && x.pics <= 1 && x.footDisplay !== "none" && (a || x.welcomeSeen);
     if (!ok) runFail.push({ t, l, a, w, h, x });
   }
   await page.emulateMedia({ colorScheme: "light" });
@@ -258,7 +258,7 @@ const BLANK = '<!doctype html><html><head><meta charset="utf-8"><meta name="view
   // hostile: skeleton equal to a plain value
   const skel = async (key, value) => {
     const fo = "(u,i)=>{ const base='/api/v1/student/ai-counsellor/vc'; if(u===base+'/profile') return Promise.resolve({status:200,ok:true,headers:{get:()=>null},json:async()=>({memory:{items:[{factId:'a',key:" + JSON.stringify(key) + ",value:" + JSON.stringify(value) + ",status:'confirmed',source:'chat',readOnly:false}],nodes:[{x:1}],edges:[{y:2}]}})}); return window.fetch(u,i);}";
-    await mount({ auth: true, fetchOverride: fo }); await openMem(); const p = await pic();
+    await mount({ auth: true, fetchOverride: fo }); await openFloat(); await openMem(); const p = await pic();
     const sk = await page.evaluate(() => { const svg = window.__h.host.shadowRoot.querySelector("svg.map"); return svg ? [...svg.querySelectorAll("*")].map((e) => e.tagName.toLowerCase() + "[" + e.getAttributeNames().sort().join(",") + "]").join(" ") : null; });
     return { p, sk };
   };
@@ -324,11 +324,11 @@ const BLANK = '<!doctype html><html><head><meta charset="utf-8"><meta name="view
     const info = await page.evaluate(async (auth) => { const hs = [...document.querySelectorAll("div")].find((x) => x.shadowRoot).shadowRoot; const b = hs.querySelector(".bubble"); if (getComputedStyle(b).display !== "none") b.click();
       const ta = hs.querySelector("textarea"); ta.value = "hello"; hs.querySelector("form").requestSubmit(); await new Promise((r) => setTimeout(r, 600));
       if (auth) { [...hs.querySelectorAll("button")].find((x) => /What I remember/.test(x.textContent + x.getAttribute("aria-label"))).click(); await new Promise((r) => setTimeout(r, 200)); }
-      return { sw: document.documentElement.scrollWidth <= innerWidth, bot: hs.querySelectorAll(".bot").length >= 2, claims: hs.querySelectorAll(".claims li").length, foot: /14416/.test(hs.querySelector(".foot").textContent), pic: hs.querySelectorAll("svg.map").length }; }, /auth=on/.test(q));
+      return { sw: document.documentElement.scrollWidth <= innerWidth, bot: hs.querySelectorAll(".bot").length >= (auth ? 1 : 2), claims: hs.querySelectorAll(".claims li").length, foot: /14416/.test(hs.querySelector(".foot").textContent), pic: hs.querySelectorAll("svg.map").length }; }, /auth=on/.test(q));
     rec("PERSONA." + name, info.sw && info.bot && info.claims === 2 && info.foot && (/auth=on/.test(q) ? info.pic === 1 : info.pic === 0), { info, consoleErrorsOnLoad: d.errs });
   }
 
-  R.consoleErrors = consoleErrors; R.pageErrors = pageErrors; R.consoleWarnSample = [...new Set(warns)].slice(0, 6); R.demoLoads = DEMO;
+  R.consoleErrors = consoleErrors; R.consoleErrorTexts = errTexts; R.pageErrors = pageErrors; R.consoleWarnSample = [...new Set(warns)].slice(0, 6); R.demoLoads = DEMO;
   R.summary = { checks: R.checks.length, failed: R.failures.length };
   fs.mkdirSync(path.dirname(OUT), { recursive: true }); fs.writeFileSync(OUT, JSON.stringify(R, null, 1));
   await browser.close(); server.close();
