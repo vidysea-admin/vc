@@ -219,12 +219,13 @@ export function buildLauncherConfig(env: Env, deps: LauncherDeps = {}): HttpOpti
 /**
  * ISS-vidysea-main-merge-1: the admin options the launcher adds. On the public bind (0.0.0.0, which bindingFromEnv ties to
  * cloud-run) the admin login limiter keys on the same client key as the anonymous limiter, because X-Real-IP is client-controlled
- * there. Behind nginx (loopback) nothing is added and the admin default stays. Test overrides win.
+ * there. Behind nginx (loopback) nothing is added and the admin default stays. A test override's own clientKey wins; an
+ * absent or undefined one never erases the bound key.
  */
 export function adminOptionsFromEnv(env: Env, over?: StartApiOptions["admin"]): StartApiOptions["admin"] {
   const binding = bindingFromEnv(env);
   if (binding.host !== "0.0.0.0") return over;
-  return { clientKey: binding.clientKey, ...over };
+  return { ...over, clientKey: over?.clientKey ?? binding.clientKey };
 }
 
 /**
