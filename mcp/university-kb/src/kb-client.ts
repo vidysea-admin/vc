@@ -504,7 +504,7 @@ function resolveBreaker(options: KnowledgeBaseClientOptions): { failThreshold: n
 }
 
 /** T-069: the `/search` ceiling: option, then env `VC_KB_SEARCH_TIMEOUT_CAP_MS`, then 4 s; a value that is not a positive whole number is ignored; never above the maximum. */
-function resolveSearchTimeoutCapMs(options: KnowledgeBaseClientOptions): number {
+export function resolveSearchTimeoutCapMs(options: Pick<KnowledgeBaseClientOptions, "searchTimeoutCapMs">): number {
   const env = typeof process === "undefined" ? {} : process.env;
   const given = options.searchTimeoutCapMs;
   const cap = given !== undefined && Number.isInteger(given) && given > 0 ? given : positiveInt(env.VC_KB_SEARCH_TIMEOUT_CAP_MS, KB_SEARCH_TIMEOUT_CAP_MS);

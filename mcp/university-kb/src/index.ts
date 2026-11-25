@@ -55,7 +55,16 @@ export {
   createKnowledgeBaseClient,
   loadAnonymousKbConfigFromEnv,
   loadKbConfigFromEnv,
+  resolveSearchTimeoutCapMs,
 } from "./kb-client.js";
+// Direct read-only search over the KnowledgeBase's own data (kb-direct-read plan); needs no KB service or key.
+export {
+  createDirectKbClient,
+  KB_RULES_PORTED_FROM,
+  type DirectKbClientOptions,
+  type KbDirectDb,
+  type KbDirectLogEvent,
+} from "./kb-direct.js";
 
 // ---------------------------------------------------------------------------
 // Course shape -- local to this unit (ARCHITECTURE Q1 leaves the KB shape

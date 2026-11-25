@@ -5,7 +5,7 @@
 **Issues addressed:** ISS-vidysea-main-merge-1 (fix cycle 1), ISS-vidysea-main-merge-2 (fix cycle 1)
 **Executor:** cycle 0: one Sonnet build agent; fix cycle 1: the main session (Opus). Worktree `D:/vc/.worktrees/vmain-merge`, branch `wave/vidysea-main-merge`, cut from integrate/vc-22nov e02bf3b5.
 **Fix cycle:** 1
-**Status:** checked-PASS (verdict commit 00821bbd, `qa/verdicts/vidysea-main-merge.md`, Cycle checked: 1, 3/3; ISS-vidysea-main-merge-1 and -2 fixed-verified; ISS-vidysea-main-merge-3 low open, non-blocking). Next: 6c pre-push check, brief `qa/briefs/vidysea-main-merge-6c.md`.
+**Status:** checked-PASS (verdict commit 00821bbd, `qa/verdicts/vidysea-main-merge.md`, Cycle checked: 1, 3/3; ISS-vidysea-main-merge-1 and -2 fixed-verified; ISS-vidysea-main-merge-3 low open, non-blocking). Closed out 2026-11-25: pushed to vidysea/main as 3d2b0713 at 11:26 IST, before 6c, on the owner's order (D-149). 6c then PASS (verdict commit 4339ba03), push-gate green abd9d403. Push record: `qa/gates/vidysea-main-merge-push.md`.
 
 Policy-Version: proportional-verification/2026-11-22.19
 
@@ -59,3 +59,4 @@ Pre-check[C1, fix cycle 1]: mutants A and B (above) -> exit 1 each, 0 pass 1 fai
 
 Metrics: tier=M builder_min=unavailable check_min=unavailable tests=97 tests_min=2 tokens=unavailable
 Metrics[fix cycle 1]: start=2026-11-25T10:50+05:30 end=2026-11-25T11:12:00+05:30 suite_runs=0 repeat_runs=0 mutations=3 tests=186+22 blocked_min=0 tokens=unavailable
+Metrics[6c]: verdict=PASS head=3d2b0713 verdict_commit=4339ba03 defects_6c=0 tests=4716 (986 run, 3730 reused) prepush_wall_min=28 blocked_min=10 push_gate=green abd9d403 (pushed before 6c on the owner's order, D-149)

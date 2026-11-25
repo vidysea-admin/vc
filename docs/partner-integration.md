@@ -21,6 +21,8 @@ A key used on the wrong route, a wrong, unknown, revoked or replaced key, and a 
 
 Optional: `data-vc-title`, `data-vc-color` (`#rrggbb`), `data-vc-api` (API origin, default the script's origin). Your page origin must be on your registered origin list, or the widget shows "chat unavailable".
 
+`VC_HOST` is the address of the VC server itself. On Cloud Run that is the service address Vidysea gives you: the VC API serves the script at `https://VC_HOST/widget/vc-widget.v1.js` (also `/widget/vc-widget.js`, and the voice add-on `/widget/vc-widget-voice.v1.js` that the widget loads from the same folder). No key is needed to fetch the script, and any other name under `/widget/` answers `404`. The VC server lets browsers keep the script for 5 minutes (`Cache-Control: public, max-age=300`) and sends an `ETag`, so a browser that asks again with that `ETag` gets `304` and no body. A new VC deploy therefore reaches browsers within about 5 minutes, and a site does not need to redeploy to pick up a widget change. Because the widget sends its chat calls to the origin it was loaded from, a script tag from `VC_HOST` needs no `data-vc-api`.
+
 ## 2. Widget, proxy mode (logged-in students)
 
 ```html
@@ -195,6 +197,7 @@ Build the host images with public asset settings, not runtime-only environment i
 
 - Pathlynks: repository variable/build argument `NEXT_PUBLIC_VC_WIDGET_BASE_URL=https://<confirmed-vc-origin>/widget/releases/<reviewed-40-character-commit>`.
 - Vidysea: CodeBuild variable/build argument `NEXT_PUBLIC_VC_WIDGET_SCRIPT_URL=https://<confirmed-vc-origin>/widget/releases/<reviewed-40-character-commit>/vc-widget.v1.js`.
+- The `/widget/releases/<40-hex>/...` form exists only on the Ubuntu and nginx runbook (`docs/DEVOPS-HANDOVER.md`, Part B). On Cloud Run the VC API does not serve it (it answers `404`). There, set `NEXT_PUBLIC_VC_WIDGET_SCRIPT_URL=https://<vc-origin>/widget/vc-widget.v1.js` and `NEXT_PUBLIC_VC_WIDGET_BASE_URL=https://<vc-origin>/widget` (the `/widget` folder of the VC address; the three script files are in it). The next bullet applies only to the Ubuntu and nginx plan.
 - Place the reviewed `apps/widget/src/vc-widget.js` in that release directory as `vc-widget.js` and `vc-widget.v1.js`, and reviewed `voice.js` as `vc-widget-voice.v1.js`. These are deployment artifacts from the same source revision. Record their SHA256 values; never overwrite a released directory. The voice loader resolves beside its widget. Existing immutable v1 URLs must not be reused for changed bytes.
 - Vidysea's built headers allow that configured script origin and microphone permission on `/student/*`; other routes retain their existing microphone denial. Verify the final CDN/reverse-proxy headers too.
 

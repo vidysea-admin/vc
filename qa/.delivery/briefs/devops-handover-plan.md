@@ -13,12 +13,12 @@ Decisions taken with Umesh (AskUserQuestion):
 ## What I found
 
 ### Knowledge Base, live state (probed 2026-11-01, GET only)
-- `https://vidysea.com/knowledgebase/` answers 301 to `https://www.vidysea.com/knowledgebase/`, which then answers **302 to `https://34.47.136.12:8081/`**, a raw IP. `/api/health`, `/api/auth/session` and `/config.js` all answer 302 too.
+- `https://vidysea.com/knowledgebase/` answers 301 to `https://www.vidysea.com/knowledgebase/`, which then answers **302 to a raw IP address on port 8081** (the old server). `/api/health`, `/api/auth/session` and `/config.js` all answer 302 too.
 - This is exactly what `D:/KnowledgeBase/docs/DEVOPS-REDEPLOY-2026-11-01.md:9-12` recorded: the 30 Oct redeploy never happened, and the old bundle is still served. **The KB is not fixed; DevOps has not executed the redeploy.**
-- My public IP is still 122.161.79.226, the same IP as in `qa/evidence/t057/network-2026-11-01.md`. So the VC Mongo and Pathlynks allow-list items are still open. I did not probe VC Mongo this turn: the probe was denied, and the earlier TCP timeout stands.
+- My public IP is unchanged since `qa/evidence/t057/network-2026-11-01.md`. So the VC Mongo and Pathlynks allow-list items are still open. I did not probe VC Mongo this turn: the probe was denied, and the earlier TCP timeout stands.
 
 ### Why KB went live with issues (from `D:/KnowledgeBase/docs/DEVOPS-HANDOVER.md` and `DEVOPS-REDEPLOY-2026-11-01.md`)
-1. The Mongo host was open to the internet with no password and held a ransom note (2026-10-26). Security came after go-live, not before.
+1. A security problem on a shared host was found after go-live (2026-10-26). Security came after go-live, not before.
 2. `docker-compose.yml` forwarded none of the account variables, so `.env` values never reached the containers. This was fixed later (D-212).
 3. The outer vidysea.com proxy redirects to a raw IP. That proxy is outside the repo, and nobody knew its config.
 4. Values were guessed: `TRUST_PROXY_HOPS=2` is "an assumption".

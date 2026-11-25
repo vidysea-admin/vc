@@ -1,0 +1,34 @@
+clean                              OK    {"answer":"hi"} (8.2ms)
+fence json tag                     OK    {"answer":"hi"} (1.6ms)
+fence no tag                       OK    {"answer":"hi"} (2.1ms)
+fenced array (array schema)        OK    ["a","b"] (3.6ms)
+fenced array (obj schema)          ERR   ModelOutputSchemaError (2.1ms)
+bare keys                          OK    {"answer":"hi"} (1.9ms)
+value contains fence/colon/braces  OK    {"answer":"x ```json\n{\"a\": 1, b: [2,3]}\n``` y: {z, \"q\": 1}"} (0.8ms)
+   byte-for-byte: true
+escaped quotes + key-like          OK    {"answer":"say \"hello\", foo: 1, {bar: 2} and \\\"baz\\\": 3"} (1.7ms)
+   byte-for-byte: true
+bare key + escaped-quote value     OK    {"answer":"he said \"x, y: 1\" ok, z: 2","other":1} (2.0ms)
+   raw3 = {"answer": "path C:\dir\\", note: "a, b: c"}
+backslash-end string then bare key ERR   OllamaMalformedResponseError (1.3ms)
+prose before fence                 ERR   OllamaMalformedResponseError (0.6ms)
+prose after fence                  ERR   OllamaMalformedResponseError (0.4ms)
+two fenced blocks                  ERR   OllamaMalformedResponseError (0.4ms)
+unterminated fence                 OK    {"answer":"hi"} (0.4ms)
+BOM + clean                        OK    {"answer":"hi"} (0.4ms)
+BOM + fence                        OK    {"answer":"hi"} (0.2ms)
+empty reply                        ERR   OllamaMalformedResponseError (0.2ms)
+whitespace only                    ERR   OllamaMalformedResponseError (0.2ms)
+fence empty body                   ERR   OllamaMalformedResponseError (0.2ms)
+fence empty body 2                 ERR   OllamaMalformedResponseError (0.2ms)
+200KB clean                        OK    {"answer":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (2.4ms)
+200KB fenced                       OK    {"answer":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (3.2ms)
+200KB bare-key repair              ERR   OllamaMalformedResponseError (49.4ms)
+200KB quote soup (malformed)       ERR   OllamaMalformedResponseError (48.0ms)
+200KB brace soup (malformed)       ERR   OllamaMalformedResponseError (4.2ms)
+--- schema / class checks
+wrong shape -> ModelOutputSchemaError true
+fenced wrong shape -> ModelOutputSchemaError true
+malformed -> OllamaMalformedResponseError true | OllamaMalformedResponseError: the ollama provider (model "glm-5.3-flash") returned an unusable response: message.content was not valid JSON
+chain result: {"answer":"from second"} calls: 2
+chain all-malformed -> AiUnavailableError calls: 2

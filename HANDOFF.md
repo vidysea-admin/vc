@@ -1,3 +1,4 @@
+GATES OPEN 2026-11-25 12:11 IST (branch wave/vidysea-main-merge): signed-in-hook (b or c), kb-anon-key (a or b), vendor-reply-25nov (send yes or no). Files: qa/gates/. One action each: answer in chat.
 # Session Handoff — VC completion — 2026-11-11
 
 ## TL;DR

@@ -57,7 +57,7 @@ Preflight now (22:28): `mongo virtual_counsellor OK · pathlynks db FAIL connect
 | # | What | Owner | Unblocks |
 |---|---|---|---|
 | A | KB `/api/search` redeploy (PR #33 is merged but not deployed) | DevOps | C1, C5 |
-| B | Pathlynks DB allow-list for this machine (IP `106.219.71.21` changes; a fixed IP or VPN is better) | DevOps | C1, C2, C4, C11 |
+| B | Pathlynks DB allow-list for this machine (its address changes; a fixed IP or VPN is better) | DevOps | C1, C2, C4, C11 |
 | C | Send the Pathlynks PR (fix is ready but uncommitted in both Pathlynks worktrees) | Umesh | C5 on Pathlynks |
 | D | Pathlynks deploy of that PR | Pathlynks team | C5 live |
 | E | Rotate DB_PASS | Umesh | hygiene |

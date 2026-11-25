@@ -50,7 +50,7 @@ import {
   type OllamaRequestEstimate,
 } from "@vc/providers";
 import { createJwtVerifier, createStudentJwtVerifier, jwtConfigFromEnv, refuseTenantClaims, studentJwtConfigFromEnv, type JwtVerifier, type StudentJwtVerifier } from "./auth.js";
-import { createApiHandler, createApiServer, createTenantWiring, withHealthRoutes, type ApiLogLine } from "./server.js";
+import { createApiHandler, createApiServer, createTenantWiring, withHealthRoutes, withWidgetRoutes, type ApiLogLine, type WidgetDeps } from "./server.js";
 import { loadSourcesFile, mongoSourceForTenant, postgresSourceForTenant, type SourcesFile, type ProfileFact } from "@vc/schemas";
 import type { QuestDbLike } from "@vc/mcp-pathlynks";
 import { adminJwtSecretFromEnv } from "./admin-auth.js";
@@ -422,6 +422,8 @@ export interface StartApiHttpOptions {
    * needs it and refuses to start without. 'store' is for tests (default: the 'partners' collection of the virtual_counsellor Db); 'nowMs' drives the 60 s cache.
    */
   partners?: { store?: PartnerStore; nowMs?: () => number; log?: PartnerNoteSink };
+  /** widget-served-by-api: where the chat-window script is read from and where a missing file is logged. Tests only; the default is apps/widget/src and stderr. */
+  widget?: WidgetDeps;
 }
 
 /** pc-hardening-4 P2: a partner-config note (names a variable, never a value or an id). Default sink: one JSON line on stderr. */
@@ -1125,8 +1127,9 @@ export async function startApi(
           adminLog({ level: "error", event: "admin_sources_seed_failed", error: errorLabel(err) });
         }
       }
+      // widget-served-by-api: /widget/* (the three nginx-aliased script files) is answered outside the wrappers too, so a site needs no key to load the script.
       // devops-handover H1: /health and /ready answer before every other wrapper (no auth, no anonymous limiter); the ping is one round trip on the virtual_counsellor Db.
-      const s = createApiServer(withHealthRoutes(mountedHandler, { ping: () => db.command({ ping: 1 }) }), {
+      const s = createApiServer(withHealthRoutes(withWidgetRoutes(mountedHandler, http?.widget), { ping: () => db.command({ ping: 1 }) }), {
         ...(voice ? { onUpgrade: voice.upgrade } : {}),
       });
       server = s;

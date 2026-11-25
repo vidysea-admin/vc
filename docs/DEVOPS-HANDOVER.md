@@ -1,6 +1,190 @@
-# DevOps handover: take the Virtual Counsellor (VC) live on Ubuntu
+# DevOps handover: run the Virtual Counsellor (VC) on Google Cloud Run
 
-Audience: the Vidysea DevOps team. Written 2026-11-02. This is the one ordered runbook for VC.
+Audience: the Vidysea DevOps / SRE team. Updated 2026-11-25.
+
+**Part A (this part) is the live route: Google Cloud Run.** Part B, further down, is the older Ubuntu and nginx runbook. It is kept only as an alternative if VC is ever run on its own server. Do not mix the two. Part B's section numbers (1 to 14) refer to Part B only.
+
+Rules for values (both parts):
+- This file names settings only. Values come from Umesh by a private channel, never by chat, git, email or tickets.
+- Secrets go in Secret Manager and are exposed to the service as environment variables with the same name. Plain values are normal Cloud Run environment variables.
+- Never print a secret into a log, a ticket or a command line.
+
+Related files: `Dockerfile` (repo root), `deploy/cloudrun.env.template` (the list of setting names, with notes), `qa/gates/` (the signed go-live records, part of the build).
+
+## A1. What you are deploying
+
+- One container image, built from the `Dockerfile` at the repo root, from the commit Umesh names on the public repo's `main` branch. The service runs in project `vidysea-prod`, region `asia-south1`.
+- One Node (TypeScript) process. It serves the API over HTTP on the port Cloud Run gives it. No nginx, no systemd, no TLS work on your side: Cloud Run ends TLS.
+- State is in one MongoDB database, `virtual_counsellor`. The service also calls the Knowledge Base (KB) and the language model (LLM) over HTTPS.
+- First release (called M1): anonymous text chat only. Authenticated chat, voice, partner keys and the admin console stay off.
+- The image holds the API and the chat-window (widget) script. It does not hold the student page, so there is no web page at `/`. The API itself serves the script at three fixed public addresses, the same ones nginx served on the old Ubuntu plan: `/widget/vc-widget.v1.js`, `/widget/vc-widget.js` and `/widget/vc-widget-voice.v1.js` (route table `WIDGET_ROUTES` in `apps/api/src/server.ts`). `.dockerignore` re-includes exactly the two files behind them, `apps/widget/src/vc-widget.js` and `apps/widget/src/voice.js`, and nothing else of `apps/widget`. The three addresses need no key, login or switch; any other address under `/widget/` answers `404`. Each answers `Cache-Control: public, max-age=300` (5 minutes, so a new revision reaches browsers quickly) and a strong `ETag`; a request with `If-None-Match` naming that `ETag` gets `304` with no body. The `/widget/releases/<sha>/...` addresses of Part B are not served on Cloud Run.
+
+## A2. The image
+
+| Fact | Value | Where |
+|---|---|---|
+| Listens on | `0.0.0.0`, port `8080` (Cloud Run's `PORT`) | `Dockerfile` lines 23-25, 29 |
+| Image sets | `VC_BIND_HOST=0.0.0.0`, `VC_CLIENT_IP_SOURCE=cloud-run`, `PORT=8080`, `NODE_ENV=production` | `Dockerfile` lines 22-25 |
+| Start command | maps `PORT` onto `VC_API_PORT` when `VC_API_PORT` is not set, then runs `node --import tsx src/main.ts` | `Dockerfile` line 32 |
+| Secrets in the image | none (`.env` files are not copied) | `.dockerignore` lines 2-9 |
+| Go-live records | `qa/gates` is copied into the image and read at start | `.dockerignore` lines 40-41 |
+
+Build from the exact commit Umesh sends you, not from a cached build or an older commit. The signed gate records (A6) and the setting checks come with that commit, so an old commit can refuse to start for reasons that are already fixed. After the deploy, check that the running revision was built from that commit.
+
+## A3. Settings
+
+**One rule: delete any setting you have no value for. Never leave one empty.**
+Most settings treat an empty value as not set (`apps/api/src/main.ts` lines 97-100, `apps/api/src/auth.ts` lines 125-128). Some do not: `VC_LLM_MODELS`, `VC_LLM_RETRY_BUDGET`, `VC_LLM_DEADLINE_MS` and `VC_LLM_ATTEMPT_TIMEOUT_MS` refuse to start when present but empty under `litellm` (`packages/providers/src/index.ts` lines 226-258). An empty value in a setting that must be set also refuses to start. Do not copy `deploy/cloudrun.env.template` as it is: it lists every name with an empty value. Copy only the lines you have values for.
+
+### A3.1 Must be set, or the service refuses to start
+
+| Name | Secret? | What it is | Checked at |
+|---|---|---|---|
+| `MONGODB_URL` | yes | connection string for database `virtual_counsellor` | `packages/db/src/client.ts` line 220 |
+| `VC_KB_BASE_URL` | no | the KB service address (the template shows it; Umesh confirms) | `apps/api/src/main.ts` line 192 |
+| `VC_KB_ANON_API_KEY` | yes | the KB search-only key. Needed while `VC_ANONYMOUS_ENABLED` is `true` | `apps/api/src/main.ts` line 192 |
+| `VC_ANONYMOUS_ENABLED` | no | exactly `true` for M1 | `apps/api/src/main.ts` line 177 |
+| `VC_GATE_APPROVER` | no | the approver's name, exactly as signed in the gate records (the template shows it) | `apps/api/src/go-live-gate.ts` line 123 |
+| `VC_JWT_ISSUER` | no | text | `apps/api/src/auth.ts` lines 163-164 |
+| exactly one of `VC_JWT_PUBLIC_KEY`, `VC_JWT_JWKS_URL`, `VC_JWT_HS256_SECRET` | the secret one: yes | the key that checks counsellor tokens. Not one, or more than one, refuses | `apps/api/src/auth.ts` lines 174-180 |
+| `VC_JWT_ALGORITHMS` | no | needed only with `VC_JWT_HS256_SECRET`: set it to `HS256`, and HS256 must be the only algorithm. With a public key or a JWKS address you may leave it out (default `RS256,ES256`) | `apps/api/src/auth.ts` lines 131, 182-192 |
+| `VC_LLM_PROVIDER` | no | exactly `gemini` or `litellm`. There is no default. Never `mock` or `rules` | `packages/providers/src/index.ts` lines 211-275 |
+| `VC_LLM_MODEL` | no | model id for that provider | same, lines 217, 222 |
+| `GEMINI_API_KEY` | yes | when the provider is `gemini` | same, line 218 |
+| `VC_LLM_BASE_URL` | no | when the provider is `litellm` (required) | same, line 223 |
+| `VC_LLM_API_KEY` | yes | when the provider is `litellm` (optional, only if the gateway wants a key) | same, line 263 |
+
+Notes:
+- The counsellor-token settings (`VC_JWT_*`) are needed even for anonymous-only M1, because the verifier is built at start (`apps/api/src/main.ts`, `auth.ts`). Never invent a value, in particular never make up an HS256 secret (32 bytes or more, `auth.ts` line 101). Ask Umesh.
+- `VC_JWT_AUDIENCE` is optional in the code (`auth.ts` line 165). The template marks it required. If Umesh gives a value, set it; if not, leave it out.
+- A PEM public key goes on one line, with each line break written as the two characters `\n`; the API converts them (`auth.ts` line 198). It must be an RSA key of 2048 bits or more, or an EC P-256 key (`auth.ts` lines 147-156).
+- Optional: a student text chain (`VC_TEXT_CHAIN`, with `OLLAMA_API_KEY` and `VC_CHAIN_MONTHLY_CAP_USD`, all three together). Only if Umesh asks for it.
+- The names for later stages (chat, voice, partner keys, admin store) and the optional tuning names are in Part B sections 4d and 4e. They are the same names on Cloud Run. Do not set any of them for M1.
+
+### A3.2 Must NOT be set on Cloud Run
+
+| Name | Why |
+|---|---|
+| `VC_BIND_HOST` | The image sets it to `0.0.0.0`. An empty value counts as not set and falls back to `127.0.0.1`, so nothing can reach the container and the revision fails to listen on `PORT`. Any other pairing with `VC_CLIENT_IP_SOURCE` is refused (`apps/api/src/main.ts` lines 88-94). |
+| `VC_CLIENT_IP_SOURCE` | The image sets it to `cloud-run`. A different value is refused (`main.ts` lines 90-93). It makes the rate limit read the right-most `X-Forwarded-For` entry, which is the address Google's front end saw (`main.ts` lines 64-77). |
+| `VC_API_PORT` | A value here overrides Cloud Run's `PORT` (`Dockerfile` line 32). If it differs from the container port, the revision never answers. |
+| `PORT` | Cloud Run sets it itself. |
+| `VC_SPEAKERS_FILE` | There is no speakers file in the image. A set but unreadable path refuses to start (`main.ts` lines 108-117). |
+| `LANGSMITH_TRACING`, `LANGSMITH_TRACING_V2`, `LANGCHAIN_TRACING`, `LANGCHAIN_TRACING_V2` | If any is `true`, the student surfaces refuse to start. Leave them out. |
+| `VC_CHAT_ENABLED`, `VC_VOICE_ENABLED` | Off when not set. Leave them out for M1 (`false` is also accepted; any other word stops the start). |
+| `VC_EVIDENCE_*` | Local test runs only. |
+
+## A4. Network
+
+| Direction | To | Why |
+|---|---|---|
+| Out | MongoDB host, port 27017 | the only database, `virtual_counsellor` |
+| Out | the KB service, HTTPS | search for the anonymous chat |
+| Out | the LLM provider, HTTPS (Gemini, or the `litellm` gateway at `VC_LLM_BASE_URL`) | answers |
+| Out | the JWKS address, HTTPS | only if `VC_JWT_JWKS_URL` is used |
+| In | the public internet, HTTPS | allow unauthenticated invocations. The API does its own checks (`deploy/cloudrun.env.template` line 18) |
+
+**MongoDB allows listed addresses only, so the service needs a fixed outbound address.** Cloud Run has none by default. Do this before the first start:
+1. Send the service's outbound traffic through a VPC connector (or Direct VPC egress) and Cloud NAT with a reserved static IP. Route all outbound traffic through it, not only private ranges, because Mongo, the KB and the LLM are public addresses.
+2. Send that static IP to Umesh. He gets it added to the Mongo allow-list.
+3. Check `/ready` (A7). If `/ready` fails with 503, or the log shows Mongo timeouts, the cause is the allow-list or the egress route, not the code.
+
+## A5. Copies: exactly one instance
+
+Set **min instances 1 and max instances 1.** The rate limits and the monthly LLM spend cap are kept in the memory of the process:
+- the anonymous limiter, 10 requests a minute per client (`apps/api/src/anonymous.ts` lines 168-170, 437-444);
+- the chat limiter (`apps/api/src/chat.ts` lines 29, 477) and the admin login limiter (`apps/api/src/admin-auth.ts` line 155);
+- the monthly chain cap (`deploy/cloudrun.env.template` line 20).
+
+With two copies each one counts on its own, so every limit doubles. When a copy restarts or scales to zero, the counters start again. If you ever put a Google load balancer or CDN in front of the service, tell Umesh first: the rate limit then sees the balancer's address for every client (`main.ts` lines 64-70).
+
+## A6. Switch-on: the signed gate records
+
+Each surface is switched on by a setting and a signed record. At start, a surface whose setting is `true` checks its record and refuses to start without it.
+
+| Setting that is `true` | Gate target | Needs |
+|---|---|---|
+| `VC_ANONYMOUS_ENABLED` | `anonymous` | records for the approver, publish, prod (option b or c) and nights (`apps/api/src/go-live-gate.ts` lines 202-203) |
+| `VC_CHAT_ENABLED` | `student-routes` | the same, with prod options a, b or c (line 200-201) |
+| `VC_VOICE_ENABLED` | `voice` | the same, plus the voice record `a10-voice-gate.md` (lines 204-205) |
+
+(`publish` is a fourth target, `go-live-gate.ts` line 30. It is not tied to a setting.)
+
+- The records are files in `qa/gates` in the commit, and they are in the image. DevOps never edits them. Only Umesh records gate decisions, and a new commit carries them.
+- `VC_GATE_APPROVER` must equal the signer's name in the records, exactly (`go-live-gate.ts` line 123).
+- A refusal ends the process. The log shows `vc-api failed to start: GoLiveRefusedError: go-live refused for <target>: ...`, naming the missing record (`apps/api/src/main.ts` line 271). A new revision keeps failing until the record is in the commit.
+- To check before you switch a surface on, run the check from a checkout of the same commit, with `VC_GATE_APPROVER` set to the same value as in Cloud Run (the check reads it from its own environment):
+
+  `pnpm --filter @vc/api go-live-gate anonymous`
+
+  Other targets: `student-routes`, `voice`. Exit code 0 is allowed, 1 is refused, 2 is wrong usage (`apps/api/scripts/go-live-gate.ts` lines 2-3). The command only reads files. `pnpm` is not in the final image (`Dockerfile` line 15 installs it only in the build stage), so inside Cloud Run the start-up log is the check.
+
+Expected output for `anonymous` (the same four `ok` lines appear for `student-routes`):
+
+```
+go-live gate (A20) target=anonymous: ALLOWED
+  ok       p1-u0-amendment-signatures.md
+  ok       g-publish.md
+  ok       g-prod.md
+  ok       nights.md
+```
+
+For M1, only `VC_ANONYMOUS_ENABLED` is on. Chat (`VC_CHAT_ENABLED`) needs more settings first (student-token settings, the KB chat key, an admin-store key: Part B section 4d). Do not turn it on until Umesh says so.
+
+## A7. How to tell it is really up
+
+Use the service address (the Cloud Run URL of the VC service) as `B`. **Read the response body, not only the status code.** Before any VC revision has started, Cloud Run's placeholder page answers `200` on every path, so a `200` alone proves nothing.
+
+| # | Check | Expected |
+|---|---|---|
+| 1 | Log of the new revision | a line with `"event":"vc_api_listening"` (`apps/api/src/main.ts` line 274), and no `vc-api failed to start` line |
+| 2 | `GET B/health` | `200` and the body exactly `{"status":"ok"}` (`apps/api/src/server.ts` line 1020) |
+| 3 | `GET B/ready` | `200` and the body `{"status":"ready"}`. It answers `503` and `{"status":"unavailable"}` when MongoDB does not answer (`server.ts` line 1021) |
+| 4 | `POST B/v1/public/chat/turns` with JSON `{"text":"hello"}` and header `content-type: application/json` | `200` and a JSON body with a `state` field. `404` means the route is off (`VC_ANONYMOUS_ENABLED` is not `true`). A reply that says to try again means the KB address or key, or the LLM key, is wrong. Do not retry in a loop |
+| 5 | `GET B/v1/partner/openapi.json` | `200` and a JSON document |
+| 6 | `GET B/widget/vc-widget.v1.js` | `200`, header `content-type: application/javascript; charset=utf-8`, header `cache-control: public, max-age=300`, header `etag` (a double-quoted string of 32 hex characters), header `x-content-type-options: nosniff`, and a body that starts with `/*! vc-widget v`. Repeat the request with the header `If-None-Match` set to that `etag` value: it answers `304` with no body. Also `GET B/widget/vc-widget-voice.v1.js` answers `200` the same way. A `404` with `{"error":"not_found"}` means the image was built without the widget files (the log then holds one line with `"event":"vc_widget_file_missing"` naming the file). A site adds the script as `<script src="B/widget/vc-widget.v1.js" data-vc-key="..." defer></script>`: the widget sends its chat calls to the origin it was loaded from, so no `data-vc-api` is needed when the script comes from the VC service address (`data-vc-api` overrides that origin; `apps/widget/src/vc-widget.js`, `parseConfig`). Its voice add-on is loaded from the same folder, so nothing more is set for it |
+| 7 | The serving revision | its image was built from the commit Umesh named |
+
+If check 1 shows `vc-api failed to start: <name> ...`, the message names the setting (never its value). Fix it, then deploy a new revision.
+
+| Symptom | Likely cause |
+|---|---|
+| The revision fails to start and listen on `PORT` | a required setting is missing or wrong (read the log), or `VC_BIND_HOST`, `VC_CLIENT_IP_SOURCE` or `VC_API_PORT` was set (A3.2) |
+| `/ready` is `503`, or Mongo timeouts in the log | the Mongo allow-list or the outbound address (A4) |
+| `GoLiveRefusedError` in the log | the gate record is not in the commit that was built, or `VC_GATE_APPROVER` is not the signer's name (A6) |
+| `404` on the anonymous route | `VC_ANONYMOUS_ENABLED` is not exactly `true` |
+| Every path answers `200` with a Cloud Run welcome page | no VC revision is serving yet |
+| `429` on repeated checks | the anonymous rate limit (10 a minute per client). Wait a minute |
+
+## A8. Upgrade and rollback
+
+- Upgrade: build the new commit, deploy a new revision, repeat A7. The service runs no migrations, so a code rollback does not touch the data.
+- Rollback: send traffic back to the previous revision.
+- Switch the anonymous chat off without a new build: remove `VC_ANONYMOUS_ENABLED` and deploy a new revision. With every surface off the service still starts and answers `/health` and `/ready`; the other required settings are still checked (`apps/api/src/main.ts` line 180).
+- Never store a value in the revision name, a label or a ticket.
+
+## A9. What to send back to Umesh
+
+1. The service address.
+2. The static outbound IP (A4).
+3. The commit the running revision was built from.
+4. The result of A7 checks 1 to 6: the HTTP code and the body of each (for check 4, the HTTP code and the `state` value only; for check 6, the HTTP code and the headers only).
+5. The list of setting names you set (names only, no values).
+
+## A10. Ready-to-send request
+
+> Subject: VC (Virtual Counsellor) on Cloud Run, vidysea-prod, asia-south1
+>
+> Please deploy VC by following Part A of `docs/DEVOPS-HANDOVER.md` in the VC repository. Build the root `Dockerfile` from the commit Umesh names.
+> Set only the settings you have values for (never empty), do not set `VC_BIND_HOST`, `VC_CLIENT_IP_SOURCE` or `VC_API_PORT`, run one instance only, and give the service a fixed outbound IP that Umesh can have allow-listed on MongoDB.
+> Umesh sends the values by a private channel; do not ask for them in chat or tickets. Tell us how it is up using the checks in A7, and send back the items in A9.
+
+---
+
+# Part B. Alternative: own Ubuntu server with nginx (not used for Cloud Run)
+
+Everything below is the earlier runbook for running VC on one Ubuntu server with nginx and systemd. It is **not** the Cloud Run route. Use it only if VC is moved to its own server. Its section numbers (1 to 14) and cross-references are inside Part B. Dates and gaps in it were written 2026-11-02.
+
 It names environment variables only. Values come from Umesh by a private channel, never chat, git or tickets. Never print `/etc/vc/vc.env`. Never paste a connection string into a command line you type; the commands below read it from the env file.
 `systemctl` and `journalctl` need `sudo` here, and the examples add `--no-pager` so output never opens a pager. Supported OS: Ubuntu 22.04 LTS or 24.04 LTS.
 
@@ -217,6 +401,7 @@ Voice stays off until Umesh says go: `VC_VOICE_ENABLED=true`, `VC_VOICE_MODEL`, 
 | `VC_API_PORT` | default 8080; nginx points at 8080, so leave it |
 | `VC_SPEAKERS_FILE` | `/etc/vc/speakers.json`. If set and the file is missing or invalid the launcher refuses to start. With no file, delete the line. |
 | `VC_KB_TIMEOUT_MS`, `VC_KB_BREAKER_FAILS`, `VC_KB_BREAKER_COOLDOWN_MS`, `VC_KB_ROUTE` | KB client tuning (`VC_KB_TIMEOUT_MS` is 1000 to 30000) |
+| `VC_KB_SOURCE`, `VC_KB_TENANT_ID`, `VC_KB_DB_NAME` | Direct knowledge-base read (kb-direct-read). `VC_KB_SOURCE` is unset or `service` (the KB service, as above) or `direct` (VC reads the knowledge base's own database read-only over a second connection made from `MONGODB_URL`; then `VC_KB_BASE_URL` and the KB keys are not needed). Any other value stops the start. In `direct` mode `VC_KB_TENANT_ID` is required and has no default; `VC_KB_DB_NAME` is optional and must be left unset or be the knowledge-base database name. Leave `VC_KB_SOURCE` unset unless Umesh says. |
 | `VC_TEXT_CHAIN_HOP_TIMEOUT_MS`, `VC_TEXT_CHAIN_DEADLINE_MS`, `OLLAMA_BASE_URL` | chain tuning |
 | `VC_CONCERN_MODEL`, `VC_MODEL_SUMMARY`, `VC_MODEL_ANSWER`, `VC_MODEL_ROUTER`, `VC_REPLY_LANGS`, `VC_ANONYMOUS_SAFETY_SCREEN` | model and language options |
 | `MONGO_CLIENT_TIMEOUT_MS`, `VC_SKILLS_DIR`, `VC_PATHLYNKS_TIMEOUT_MS`, `PATHLYNKS_ALLOW_PRIVILEGED_ROLE` | advanced; leave unset unless Umesh says |
@@ -576,7 +761,7 @@ Answered from code, so not open: Ubuntu 22.04 or 24.04 and Node 22 are decided (
 
 ## 12. Known gaps (later, not blocking M1)
 
-- No Dockerfile, no CI, no widget release script (section 9 is manual): the install is manual on Ubuntu with systemd. The widget pop-out path `/vc-popout` is not routed; it falls through to the student page.
+- No CI and no widget release script (section 9 is manual): the Ubuntu install is manual with systemd. (The `Dockerfile` in the repo root is for Cloud Run, Part A, and is not used here.) The widget pop-out path `/vc-popout` is not routed; it falls through to the student page.
 - No production Langfuse stack (`infra/langfuse/` is development only). Alerts are JSON lines on stderr, with no email, Slack or webhook transport: tail journald.
 - Single replica only. Rate limits and the monthly chain cap live in process memory and reset on restart. Do not run two copies. The API binds `127.0.0.1` only and has no setting to change it.
 - The admin console is out of scope for this go-live (section 9b).

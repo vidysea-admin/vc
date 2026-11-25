@@ -17,8 +17,10 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const WORKTREE = "D:/vc/.worktrees/vc-completion";
+// The VC checkout this script lives in (<root>/qa/.delivery/requests/), unless VC_WALK_CHECKOUT names another.
+const WORKTREE = path.resolve(process.env.VC_WALK_CHECKOUT || path.join(path.dirname(fileURLToPath(import.meta.url)), "../../.."));
 const require = createRequire(path.join(WORKTREE, "apps/web/package.json"));
 const { chromium } = require("playwright");
 
@@ -43,7 +45,7 @@ function readEnv(file) {
   }
   return out;
 }
-const env = readEnv(path.join(WORKTREE, ".env"));
+const env = readEnv(process.env.VC_ENV_FILE || path.join(WORKTREE, ".env"));
 const EMAIL = env.VC_TEST_USER || env[platform === "pathlynks" ? "VC_TEST_PATHLYNKS_EMAIL" : "VC_TEST_VIDYSEA_EMAIL"];
 const PASSWORD = env.VC_TEST_PASSWORD;
 if (!EMAIL || !PASSWORD) {

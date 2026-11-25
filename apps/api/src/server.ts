@@ -20,7 +20,11 @@
  * (name + code only, B13) and the route id.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { Duplex } from "node:stream";
+import { fileURLToPath } from "node:url";
 import { ZodError, z, type ZodTypeAny } from "zod";
 
 import {
@@ -1052,6 +1056,115 @@ export function withHealthRoutes(main: ApiHandler, deps: HealthDeps): ApiHandler
     if (pathname !== HEALTH_PATH && pathname !== READY_PATH) return main(req);
     if (req.method.toUpperCase() !== "GET") return Promise.resolve(respond(405, { error: "method_not_allowed" }, { allow: "GET" }));
     return pathname === HEALTH_PATH ? Promise.resolve(respond(200, { status: "ok" })) : ready();
+  };
+}
+
+/** widget-served-by-api: one public widget route. The request path and the file are both fixed strings; no part of a request is ever joined into a file path. */
+export interface WidgetRoute {
+  /** The public path, exactly as infra/ubuntu/nginx-vc.conf aliased it. */
+  path: string;
+  /** The file under the widget source folder (apps/widget/src) that answers it. */
+  file: string;
+  /** What the log line names (repo-relative, never an absolute path). */
+  logName: string;
+  cacheControl: string;
+}
+
+/** Five minutes on every address: on Cloud Run the bytes behind a `.v1` name change with each deploy, so nginx's one-year immutable value for the versioned names would pin old widget code in browsers. */
+const WIDGET_CACHE = "public, max-age=300";
+/** The three nginx aliases (nginx-vc.conf: `location = /widget/vc-widget.v1.js`, `/widget/vc-widget.js`, `/widget/vc-widget-voice.v1.js`). */
+export const WIDGET_ROUTES: readonly WidgetRoute[] = [
+  { path: "/widget/vc-widget.v1.js", file: "vc-widget.js", logName: "apps/widget/src/vc-widget.js", cacheControl: WIDGET_CACHE },
+  { path: "/widget/vc-widget.js", file: "vc-widget.js", logName: "apps/widget/src/vc-widget.js", cacheControl: WIDGET_CACHE },
+  { path: "/widget/vc-widget-voice.v1.js", file: "voice.js", logName: "apps/widget/src/voice.js", cacheControl: WIDGET_CACHE },
+];
+
+/** apps/widget/src next to this package (in the Cloud Run image: /app/apps/widget/src; .dockerignore re-includes exactly the files above). */
+export const DEFAULT_WIDGET_DIR = fileURLToPath(new URL("../../widget/src", import.meta.url));
+
+export type WidgetLogLine = { level: "error"; event: "vc_widget_file_missing" | "vc_widget_file_invalid"; file: string; ts: string };
+
+export interface WidgetDeps {
+  /** Folder holding the widget files. Default DEFAULT_WIDGET_DIR; tests point it elsewhere. */
+  dir?: string;
+  /** One line per missing file per process. Default: one JSON line on stderr. */
+  log?: (line: WidgetLogLine) => void;
+}
+
+const WIDGET_PREFIX = "/widget/";
+
+/**
+ * widget-served-by-api: the chat-window script, for hosts without nginx (Cloud Run). Mounted OUTERMOST in startApi next to the health routes, so it needs no
+ * key, login or go-live gate and never reaches the anonymous limiter. The route matches the RAW request path (query and fragment cut off, as nginx's
+ * `location =` does) against the fixed table: any other path under /widget/ is 404, whatever the method, and no path text becomes a file name.
+ * GET and HEAD answer 200 with the file's bytes; other methods on a known path answer 405 with Allow. Headers: Cache-Control `public, max-age=300` on all three
+ * addresses, a strong ETag (first 32 hex characters of the sha256 of the file's bytes, in double quotes; it comes only from the file), X-Content-Type-Options:
+ * nosniff, a JavaScript Content-Type (plus charset=utf-8: the files hold non-ASCII text). A GET or HEAD whose If-None-Match names that ETag (comma list, a `W/`
+ * prefix ignored, or a lone `*`) answers 304 with no body and the same ETag, Cache-Control and nosniff headers. No CORS or CORP header: the widget loads its
+ * voice add-on with a plain classic script tag (no `crossorigin`), which needs none, and nginx set none. A file that cannot be read is a 404 whatever the
+ * If-None-Match header says, with one log line naming it (once per file per process); it never stops the API from starting. An absolute-form request target
+ * (`GET http://host/widget/...`) does not start with `/widget/`, so it is handed to `main` untouched, which answers its fixed 404.
+ */
+export function withWidgetRoutes(main: ApiHandler, deps: WidgetDeps = {}): ApiHandler {
+  const dir = deps.dir ?? DEFAULT_WIDGET_DIR;
+  const log = deps.log ?? ((line: WidgetLogLine) => console.error(JSON.stringify(line))); // eslint-disable-line no-console
+  const byPath = new Map(WIDGET_ROUTES.map((r) => [r.path, r] as const));
+  const cache = new Map<string, { text: string; etag: string }>();
+  const reported = new Set<string>();
+  const notFound = () => respond(404, { error: "not_found" });
+  const unavailable = (route: WidgetRoute, event: WidgetLogLine["event"]): ApiResponse => {
+    if (!reported.has(route.logName)) {
+      reported.add(route.logName);
+      log({ level: "error", event, file: route.logName, ts: new Date().toISOString() });
+    }
+    return notFound();
+  };
+  const load = async (route: WidgetRoute): Promise<{ text: string; etag: string } | { event: WidgetLogLine["event"] }> => {
+    const hit = cache.get(route.file);
+    if (hit !== undefined) return hit;
+    let bytes: Buffer;
+    try {
+      bytes = await readFile(join(dir, route.file));
+    } catch {
+      return { event: "vc_widget_file_missing" };
+    }
+    const text = bytes.toString("utf8");
+    if (!Buffer.from(text, "utf8").equals(bytes)) return { event: "vc_widget_file_invalid" }; // not UTF-8: the string body could not carry its exact bytes
+    const loaded = { text, etag: `"${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}"` };
+    cache.set(route.file, loaded);
+    return loaded;
+  };
+  /** If-None-Match: a comma list, each part trimmed, a leading `W/` dropped; a lone `*` matches any file we serve. */
+  const matches = (header: string | string[] | undefined, etag: string): boolean => {
+    if (header === undefined) return false;
+    const value = Array.isArray(header) ? header.join(",") : header;
+    if (value.trim() === "*") return true;
+    return value.split(",").some((part) => part.trim().replace(/^W\//, "") === etag);
+  };
+  return async (req) => {
+    if (!req.url.startsWith(WIDGET_PREFIX)) return main(req);
+    const rawPath = req.url.split(/[?#]/, 1)[0]!;
+    const route = byPath.get(rawPath);
+    if (!route) return notFound();
+    const method = req.method.toUpperCase();
+    if (method !== "GET" && method !== "HEAD") return respond(405, { error: "method_not_allowed" }, { allow: "GET, HEAD" });
+    const loaded = await load(route);
+    if ("event" in loaded) return unavailable(route, loaded.event);
+    const { text, etag } = loaded;
+    if (matches(req.headers["if-none-match"], etag)) {
+      return { status: 304, headers: { etag, "cache-control": route.cacheControl, "x-content-type-options": "nosniff" }, body: "" };
+    }
+    return {
+      status: 200,
+      headers: {
+        "content-type": "application/javascript; charset=utf-8",
+        "cache-control": route.cacheControl,
+        etag,
+        "x-content-type-options": "nosniff",
+        "content-length": String(Buffer.byteLength(text, "utf8")),
+      },
+      body: text,
+    };
   };
 }
 

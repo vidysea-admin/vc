@@ -2068,7 +2068,8 @@ export class OllamaProvider implements LlmProvider {
     }
     let parsed: unknown;
     try {
-      parsed = JSON.parse(content);
+      // llm-ollama-primary C1: the hosted models answer HTTP 200 with the JSON inside one markdown fence; the same tolerant helper the litellm provider uses strips it.
+      parsed = parseModelJson(content);
     } catch {
       throw new OllamaMalformedResponseError(this.model, "message.content was not valid JSON");
     }

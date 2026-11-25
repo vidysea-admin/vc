@@ -720,3 +720,64 @@ test("p1-lk1 C12: VC_TEXT_CHAIN=default is glm-5.3-flash then deepseek-v4.1-flas
   assert.deepEqual(c.chain.map((h) => h.model), ["glm-5.3-flash", "deepseek-v4.1-flash"]);
   assert.equal(c.model, "glm-5.3-flash");
 });
+
+// llm-ollama-primary C1: the native provider accepts ONE markdown code fence around the JSON reply (same helper the litellm provider uses).
+// Live finding 25 Nov: glm-5.3-flash and deepseek-v4.1-flash answered HTTP 200 with a ```json fence, which the bare JSON.parse refused.
+test("llm-ollama-primary C1: a fenced object reply (```json) is accepted and validated by the caller's schema", async () => {
+  const { fetchImpl } = mockFetch(() => okChat('```json\n{"answer": "hi"}\n```'));
+  assert.deepEqual(await provider(fetchImpl).generate(req()), { answer: "hi" });
+});
+
+test("llm-ollama-primary C1: a fenced array reply is parsed (and then judged by the caller's schema)", async () => {
+  const ArraySchema = z.array(z.object({ key: z.string() }));
+  const { fetchImpl } = mockFetch(() => okChat('```json\n[\n  {"key": "target_country"}\n]\n```'));
+  assert.deepEqual(await provider(fetchImpl).generate(req({ outputSchema: ArraySchema })), [{ key: "target_country" }]);
+});
+
+test("llm-ollama-primary C1: a fence without the json tag, and with surrounding whitespace, is accepted", async () => {
+  const { fetchImpl } = mockFetch(() => okChat('  ```\n{"answer": "plain fence"}\n```  \n'));
+  assert.deepEqual(await provider(fetchImpl).generate(req()), { answer: "plain fence" });
+});
+
+test("llm-ollama-primary C1: clean JSON behaves as before (including a fence-looking string INSIDE a value)", async () => {
+  const { fetchImpl } = mockFetch(() => okChat({ answer: "use ```code``` blocks" }));
+  assert.deepEqual(await provider(fetchImpl).generate(req()), { answer: "use ```code``` blocks" });
+});
+
+test("llm-ollama-primary C1: a fenced reply that is not JSON once the fence is removed, and a fenced empty body, are still OllamaMalformedResponseError", async () => {
+  await assert.rejects(provider(mockFetch(() => okChat("```json\nnot json at all\n```")).fetchImpl).generate(req()), OllamaMalformedResponseError);
+  await assert.rejects(provider(mockFetch(() => okChat("```json\n```")).fetchImpl).generate(req()), OllamaMalformedResponseError);
+});
+
+test("llm-ollama-primary C1: an empty reply is still OllamaMalformedResponseError, and a fenced reply that is schema-invalid is still ModelOutputSchemaError", async () => {
+  await assert.rejects(provider(mockFetch(() => okChat("")).fetchImpl).generate(req()), OllamaMalformedResponseError);
+  await assert.rejects(provider(mockFetch(() => okChat('```json\n{"answer": ""}\n```')).fetchImpl).generate(req()), ModelOutputSchemaError);
+});
+
+// llm-ollama-primary review notes (senior review of f61272e7, verdict Approve): the native provider now shares `parseModelJson` with the litellm and Gemini
+// paths, so it also tolerates what that helper tolerates beyond ONE fence: a trim first (a byte-order mark goes with it), an independently stripped leading
+// and trailing fence (an unterminated fence parses when the inner text is JSON), and a bare-key repair. These tests pin that reading and the limits of it.
+test("llm-ollama-primary review: bare identifier keys are repaired ({answer: ...} is accepted); a string VALUE that looks like a key is left byte-for-byte intact", async () => {
+  const bare = mockFetch(() => okChat('{answer: "hi"}'));
+  assert.deepEqual(await provider(bare.fetchImpl).generate(req()), { answer: "hi" });
+  const clean = mockFetch(() => okChat('{"answer": "a, b: c"}'));
+  assert.deepEqual(await provider(clean.fetchImpl).generate(req()), { answer: "a, b: c" });
+  const fencedLookalike = mockFetch(() => okChat('```json\n{"answer": "x, key: y {z: 1}"}\n```'));
+  assert.deepEqual(await provider(fencedLookalike.fetchImpl).generate(req()), { answer: "x, key: y {z: 1}" });
+});
+
+test("llm-ollama-primary review: prose around the JSON still fails as OllamaMalformedResponseError (text before the fence, text after the closing fence)", async () => {
+  await assert.rejects(provider(mockFetch(() => okChat('Here you go:\n```json\n{"answer": "hi"}\n```')).fetchImpl).generate(req()), OllamaMalformedResponseError);
+  await assert.rejects(provider(mockFetch(() => okChat('```json\n{"answer": "hi"}\n```\nHope that helps!')).fetchImpl).generate(req()), OllamaMalformedResponseError);
+  await assert.rejects(provider(mockFetch(() => okChat('Sure. {"answer": "hi"}')).fetchImpl).generate(req()), OllamaMalformedResponseError);
+});
+
+test("llm-ollama-primary review: two fenced blocks in one reply fail as OllamaMalformedResponseError (only one leading and one trailing fence are stripped)", async () => {
+  const two = '```json\n{"answer": "one"}\n```\n```json\n{"answer": "two"}\n```';
+  await assert.rejects(provider(mockFetch(() => okChat(two)).fetchImpl).generate(req()), OllamaMalformedResponseError);
+});
+
+test("llm-ollama-primary review: an unterminated fence with valid inner JSON, and a byte-order mark before clean JSON, are accepted (the helper trims first)", async () => {
+  assert.deepEqual(await provider(mockFetch(() => okChat('```json\n{"answer": "open fence"}')).fetchImpl).generate(req()), { answer: "open fence" });
+  assert.deepEqual(await provider(mockFetch(() => okChat('\uFEFF{"answer": "bom"}')).fetchImpl).generate(req()), { answer: "bom" });
+});

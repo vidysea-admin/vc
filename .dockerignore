@@ -34,6 +34,9 @@ apps/widget
 # keep their manifests so the frozen pnpm lockfile still matches the workspace
 !apps/web/package.json
 !apps/widget/package.json
+# ...and the two files the API serves at /widget/* (apps/api/src/server.ts WIDGET_ROUTES); nothing else of apps/widget, no tests
+!apps/widget/src/vc-widget.js
+!apps/widget/src/voice.js
 deploy
 
 # QA: only the go-live gate records and the evidence files they cite are read at runtime.

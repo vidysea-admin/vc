@@ -89,7 +89,7 @@ Port discrepancy to settle before the allow-list request is sent: `qa/evidence/t
 | VC Mongo `virtual_counsellor` | reachable from the dev IP in run 8c; server IP not allow-listed yet | **yes** | `t057-demo.md:3-4,21`, checklist `:88` |
 | KnowledgeBase `/search` | **FAIL** (unavailable, 4025 ms); redeploy pending; anonymous route refuses to start without `VC_KB_BASE_URL` and `VC_KB_ANON_API_KEY` (`main.ts:155`); without a working KB every answer is `no_sourced_answer` (checklist `:87`) | **yes** | `t057-demo.md:24,33` |
 | LLM provider (Ollama Cloud key, monthly cap) | key and cap are required to start the chain (`.env.example:117-120`) | **yes** | `.env.example` |
-| Pathlynks DB | **FAIL** connect_error, IP 122.161.79.226 not allow-listed | no (M2 personalised) | `t057-demo.md:23` |
+| Pathlynks DB | **FAIL** connect_error, this machine's address not allow-listed | no (M2 personalised) | `t057-demo.md:23` |
 | Vidysea DB | OK from the dev IP; the server IP is a separate allow-list entry | no (M2 personalised) | `t057-demo.md:24` |
 | Langfuse | no production stack; not wired from API/web | no | `infra/langfuse/README.md`, grep above |
 | GitHub token | source-navigation catalogue only | no | `config/sources.json` `tokenRef` |

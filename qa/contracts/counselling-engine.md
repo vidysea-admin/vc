@@ -245,6 +245,29 @@ Checked by /outcome-grader against `qa/rubrics/plan-doc.md`.
   - (c) Voice reaches Gemini Live only after the voice conditions of B6 and B24.9 are met.
   - (d) Minors' consent is the partner's (B4 student-surface consent). Whether minors are served before counsel clears
     DPDP is not decided here; it is a go-live decision recorded in G-PROD (`qa/gates/g-prod.md`).
+  - (e) **Owner override, 2026-11-25 (CRITICAL; given by the B13 signer himself; Ollama service as a processor):** the
+    Ollama cloud service (the model provider behind the `ollama:` entries of the B6 failover chain, D-105/D-108) **may
+    receive production student chat text from the live server, from 2026-11-25, for as long as Gemini is unavailable.**
+    On the owner's word: Umesh, 2026-11-25, in chat. First answer, "2 yes", to "Live server on Ollama too: yes or no? If
+    yes: Ollama gets named as an approved recipient of production chat text" (D-155 item 2). Second answer, "let it go to
+    ollama , i allow", to "Add Ollama to the signed list of outside services that may receive student text (B13). You sign
+    it, or it goes to the legal team first and Ollama stays off on live until they answer." (D-156 item 1). He chose to
+    allow it himself, so no legal review gates this row. His earlier order for the period: "jab tak gemini nhi hai use
+    OLLama api key and make it primary". **This is a row for the processor register of condition (a), recorded here
+    because the signed register sheet (`qa/gates/p1-u0-amendment-signatures.md`, whose `B13-signed:` line and
+    legal/consent ownership note stay untouched) is not edited by the checker.** Like every other row there, its terms,
+    retention, training-use, region and DPDP-basis fields are not asserted by this clause and stay PENDING until the
+    owner fills the register. Scope, and nothing wider:
+    - (e1) **Text chat only.** Voice is not covered (it stays on the B6 and B24.9 voice conditions and is Gemini-only).
+    - (e2) **Only while Gemini is unavailable.** When Gemini is back, this row lapses until the owner says otherwise;
+      lapse is not a revocation of past, recorded use.
+    - (e3) **Web grounding is not covered** (it was not asked). **Tavily was not asked and is not covered**: the Tavily
+      wording of this clause (3) is unchanged and stays gated on the signer (see the 2026-11-24 sweep HUMAN_GATE-REQUEST).
+    - (e4) Everything else in B13 stands: this row does not touch (b) (tests, evals and CI stay synthetic), the
+      anonymous-mode rule, the go-live gate (B24.9) or the minors' consent position in (d), and no student text enters
+      the tree, logs or traces (B11, B24.6).
+    - (e5) **D-122 cross-reference:** D-122 item 2 allowed Ollama for the local demo only; D-155 item 2 and D-156 item 1
+      extend that to the live server for text chat, within (e1)-(e3).
 
 - **B14 (outcome, not construction):** Every integration unit (tracing, Mongo, model provider, MCP, STT) proves its
   claimed effect end to end against a real or in-process fake: data written and read back, a span exported, a request
@@ -1001,3 +1024,4 @@ uses a mock planner and verifier).
   amendment rests on. The gap is expected until he confirms in either session · issue ISS-t-036 family,
   gate `qa/gates/auto-verify-surface.md`.
 - 2026-11-22 · routine (clarify only; no clause loosened or tightened) · B2 edit provenance, B3, B4 and B23.3 test-instrument bar for unit engine-stale-tests (T-074). The session-invocation guard (`packages/engine/src/scribe/graph.ts` authorizeSnapshot, D-144 / T-062, `qa/manifests/authority-guard-120-121.md` implementation invariant 3) refuses a scribe graph run made outside startScribe / resumeScribe / inspectScribe; that refusal is intended, so a test that calls the compiled graph directly is stale, not the product. A repaired test must enter through the authorized path and keep its original trigger and expected outcome wherever that path reaches them. Fixed bar for the final check: (a) a test named for a graph abort must abort through a caller-owned signal injected into the run config by a test wrapper on `graph.invoke`; a writer-deadline expiry may be added but never replaces it, and it may be used alone only with a recorded failed attempt showing the caller signal cannot reach the node; (b) every repaired test keeps its guarded-property assertions (0 provider calls after the abort, 0 facts, 0 claims, no write after a refusal); (c) the edit-actor refusal (ApprovalResponseError, `nodes.ts` decisionFromResponse) stays covered through resumeScribe without an actor (`scribe-per-fact.test.ts` "T046 genuine changed-value approval without trusted actor refuses before claim or write"), and a forged serialized config field must be shown to grant nothing through the authorized path with a real actor present (the fact and claim carry the real actor, never the forged one); (d) a nested second graph is refused at the exact-binding check, with 0 facts. Independent plan review: `qa/verdicts/engine-stale-tests-plan.md`.
+- 2026-11-25T15:00:45+05:30 · **critical (human-approved, the B13 signer's own answer)** · B13 gains sub-clause (e): the Ollama cloud service may receive production student text chat from the live server while Gemini is unavailable; text chat only, no voice, no web grounding, Tavily untouched · authorised by Umesh's answers of 2026-11-25 on disk in D-155 item 2 ("2 yes") and D-156 item 1 ("let it go to ollama , i allow"), folded from the inbox entries of 13:31:01 and 14:59:00 (the 13:08:37 entry is the earlier order); recorded beside the signed register as an owner override because the checker does not edit the signed sheet; the register fields for this row stay PENDING; nothing else in B13 changes.

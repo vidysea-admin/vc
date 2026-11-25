@@ -10,10 +10,18 @@ import { studentVerifier, studentToken, adult } from "./chat-fixtures.js";
 import { until } from "./voice-fixtures.js";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { request as httpRequest } from "node:http";
+import { connect as netConnect } from "node:net";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { createFakeMongoClient } from "@vc/db/testing";
-import { CLIENT_KEY_HEADER, LauncherConfigError, adminOptionsFromEnv, buildLauncherConfig, clientKeyFromForwardedFor, clientKeyFromRequest, describeStartupError, launch, loadSpeakers } from "../src/main.js";
+import { CLIENT_KEY_HEADER, LauncherConfigError, adminOptionsFromEnv, buildLauncherConfig, buildLauncherParts, clientKeyFromForwardedFor, clientKeyFromRequest, describeStartupError, launch, loadSpeakers } from "../src/main.js";
 import { startApi, type Api, type StartApiAdminOptions } from "../src/index.js";
+import { WIDGET_ROUTES, DEFAULT_WIDGET_DIR, type WidgetLogLine } from "../src/server.js";
 import { ADMIN_EMAILS, ADMIN_PATH, JWT_SECRET_TEXT, MASTER_KEY, passwordHash } from "./admin-fixtures.js";
 import { ANONYMOUS_PATH, normalizeClientAddress } from "../src/anonymous.js";
 import { SKILLS_DIR, cleanupGates, gatesFixture, kbAnswerProvider } from "./anonymous-fixtures.js";
@@ -353,5 +361,803 @@ test("T057: VC_KB_TIMEOUT_MS is optional and bounded; an out-of-range value refu
   assert.ok(buildLauncherConfig({ ...base, VC_KB_TIMEOUT_MS: "25000" }).anonymous);
   for (const bad of ["999", "30001", "abc", "2.5"]) {
     assert.throws(() => buildLauncherConfig({ ...base, VC_KB_TIMEOUT_MS: bad }), (e: unknown) => e instanceof LauncherConfigError && /VC_KB_TIMEOUT_MS/.test(e.message), bad);
+  }
+});
+
+
+// ---- widget-served-by-api: the chat-window script is served by the API itself (Cloud Run has no nginx) ----------------------------------------
+// Ground truth: the three nginx aliases in infra/ubuntu/nginx-vc.conf (lines 159-175; the paths and files) and the script tag in docs/partner-integration.md.
+// Cache differs on purpose (C1 amendment): all three answer max-age=300, because on Cloud Run the bytes behind a .v1 name change with each deploy.
+const WIDGET_SRC_DIR = fileURLToPath(new URL("../../widget/src/", import.meta.url));
+const NGINX_ALIASES: ReadonlyArray<{ path: string; file: string; cache: string }> = [
+  { path: "/widget/vc-widget.v1.js", file: "vc-widget.js", cache: "public, max-age=300" },
+  { path: "/widget/vc-widget.js", file: "vc-widget.js", cache: "public, max-age=300" },
+  { path: "/widget/vc-widget-voice.v1.js", file: "voice.js", cache: "public, max-age=300" },
+];
+const WIDGET_ENV = { MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_JWT_ISSUER: "https://issuer.synthetic.test", VC_JWT_ALGORITHMS: "HS256", VC_JWT_HS256_SECRET: "j".repeat(40) };
+type RawReply = { status: number; headers: Record<string, string | string[] | undefined>; body: Buffer };
+
+/** A request with the path sent exactly as given (no URL normalisation on the client side). */
+function rawRequest(port: number, method: string, path: string): Promise<RawReply> {
+  return new Promise((resolve, reject) => {
+    const r = httpRequest({ host: "127.0.0.1", port, method, path, headers: method === "POST" ? { "content-length": "0" } : {} }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    r.on("error", reject);
+    r.end();
+  });
+}
+
+async function withWidgetApi<T>(mode: "loopback" | "cloud-run", fn: (port: number) => Promise<T>, widget?: { dir?: string; log?: (l: WidgetLogLine) => void }): Promise<T> {
+  const fake = createFakeMongoClient();
+  const http = { port: 0, provider: kbAnswerProvider(), skillsDir: SKILLS_DIR, ...(widget ? { widget } : {}) };
+  const api = mode === "cloud-run"
+    ? await launch({ ...WIDGET_ENV, VC_BIND_HOST: "0.0.0.0", VC_CLIENT_IP_SOURCE: "cloud-run" }, { clientFactory: () => fake.client, http: { ...http, host: "127.0.0.1" } })
+    : await startApi(WIDGET_ENV, { clientFactory: () => fake.client, http });
+  try { return await fn(api.port!); } finally { await api.stop(); }
+}
+
+for (const mode of ["loopback", "cloud-run"] as const) {
+  test(`C1 (${mode}): GET and HEAD serve each nginx-aliased widget file at its public path, byte for byte, with the nginx headers and no credentials`, async () => {
+    await withWidgetApi(mode, async (port) => {
+      assert.deepEqual(WIDGET_ROUTES.map((r) => r.path).sort(), NGINX_ALIASES.map((a) => a.path).sort(), "the route table is exactly the three nginx aliases");
+      for (const a of NGINX_ALIASES) {
+        const bytes = readFileSync(join(WIDGET_SRC_DIR, a.file));
+        const g = await rawRequest(port, "GET", a.path);
+        assert.equal(g.status, 200, a.path);
+        assert.ok(g.body.equals(bytes), `${a.path}: exact bytes of ${a.file}`);
+        assert.match(String(g.headers["content-type"]), /^application\/javascript(;|$)/);
+        assert.equal(g.headers["x-content-type-options"], "nosniff");
+        assert.equal(g.headers["cache-control"], a.cache);
+        assert.equal(g.headers["content-length"], String(bytes.length));
+        const h = await rawRequest(port, "HEAD", a.path);
+        assert.equal(h.status, 200);
+        assert.equal(h.body.length, 0);
+        assert.equal(h.headers["content-length"], String(bytes.length));
+        assert.equal(h.headers["cache-control"], a.cache);
+        assert.equal(h.headers["x-content-type-options"], "nosniff");
+        assert.match(String(h.headers["content-type"]), /^application\/javascript(;|$)/);
+      }
+      // Existing routes behave as before.
+      const health = await rawRequest(port, "GET", "/health");
+      assert.equal(health.status, 200);
+      assert.equal(health.body.toString(), '{"status":"ok"}');
+      const oa = await rawRequest(port, "GET", "/v1/partner/openapi.json");
+      assert.equal(oa.status, 200);
+      assert.equal(oa.headers["cache-control"], "no-store");
+      const none = await rawRequest(port, "GET", "/nope");
+      assert.equal(none.status, 404);
+    });
+  });
+}
+
+test("C1: hostile and near-miss paths under /widget/ answer 404, other methods 405, and a query string on a good path is ignored (served), as nginx does", async () => {
+  await withWidgetApi("loopback", async (port) => {
+    const jsBytes = readFileSync(join(WIDGET_SRC_DIR, "vc-widget.js"));
+    const hostile = [
+      "/widget/../package.json", "/widget/%2e%2e/%2e%2e/.env", "/widget/%2E%2E/package.json", "/widget/..%2fpackage.json", "/widget/..%5cpackage.json",
+      "/widget/vc-widget.v1.js/", "/widget/vc-widget.v1.js.", "/widget/VC-WIDGET.V1.JS", "/widget//vc-widget.v1.js", "/widget/./vc-widget.v1.js",
+      "/widget/vc-widget.v1.js%00", "/widget/vc-widget.v1.js%00.png", "/widget/voice.js", "/widget/vc-widget-voice.js", "/widget/", "/widget/releases/" + "a".repeat(40) + "/vc-widget.v1.js",
+      "/widget/vc-widget.v1.js;x", "/widget/vc-widget.v1.js%20", "/widget/%76c-widget.v1.js",
+    ];
+    for (const p of hostile) {
+      const r = await rawRequest(port, "GET", p);
+      assert.equal(r.status, 404, p);
+      assert.equal(r.body.toString(), '{"error":"not_found"}', p);
+      assert.ok(!r.body.includes(jsBytes.subarray(0, 40)), p);
+    }
+    for (const a of NGINX_ALIASES) {
+      for (const method of ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"]) {
+        const r = await rawRequest(port, method, a.path);
+        assert.equal(r.status, 405, `${method} ${a.path}`);
+        assert.equal(r.headers["allow"], "GET, HEAD");
+        assert.equal(r.body.toString(), '{"error":"method_not_allowed"}');
+      }
+    }
+    assert.equal((await rawRequest(port, "POST", "/widget/unknown.js")).status, 404, "an unknown name is 404 whatever the method");
+    // Decision: a query string is not part of the path (nginx `location =` ignores it), so cache-busting `?v=2` works.
+    const q = await rawRequest(port, "GET", "/widget/vc-widget.v1.js?v=2");
+    assert.equal(q.status, 200);
+    assert.ok(q.body.equals(jsBytes));
+    assert.equal((await rawRequest(port, "GET", "/widget/vc-widget.v1.js?")).status, 200);
+    assert.equal((await rawRequest(port, "GET", "/widget/vc-widget.v1.js?/../x")).status, 200);
+    assert.equal((await rawRequest(port, "GET", "/widget/other.js?/widget/vc-widget.v1.js")).status, 404);
+  });
+});
+
+/** The Docker context filter: patterns in order, last match wins, a pattern that matches a parent directory matches the file too (moby fileutils MatchesOrParentMatches). */
+function dockerKept(patterns: string[], file: string): boolean {
+  const toRegex = (pat: string) => new RegExp("^" + pat.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\//g, "\u0001").replace(/\*\*/g, "\u0002").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(/\u0001/g, "(?:.*/)?").replace(/\u0002/g, ".*") + "$");
+  const parts = file.split("/");
+  const prefixes = parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+  let excluded = false;
+  for (const raw of patterns) {
+    const neg = raw.startsWith("!");
+    const re = toRegex((neg ? raw.slice(1) : raw).replace(/^\/+/, "").replace(/\/+$/, ""));
+    if (prefixes.some((p) => re.test(p))) excluded = !neg;
+  }
+  return !excluded;
+}
+
+test("C2: .dockerignore keeps exactly the widget files the route reads and still excludes the rest of apps/widget (patterns applied in order, last match wins)", () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const patterns = readFileSync(join(root, ".dockerignore"), "utf8").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  const readByRoute = [...new Set(WIDGET_ROUTES.map((r) => r.file))].map((f) => relative(root, join(DEFAULT_WIDGET_DIR, f)).split(sep).join("/"));
+  assert.deepEqual([...readByRoute].sort(), ["apps/widget/src/vc-widget.js", "apps/widget/src/voice.js"]);
+  for (const f of readByRoute) assert.equal(dockerKept(patterns, f), true, `${f} must be in the image`);
+  const all: string[] = [];
+  const walk = (d: string) => { for (const n of readdirSync(join(root, d))) { if (n === "node_modules") continue; const rel = `${d}/${n}`; if (statSync(join(root, rel)).isDirectory()) walk(rel); else all.push(rel); } };
+  walk("apps/widget");
+  const kept = all.filter((f) => dockerKept(patterns, f)).sort();
+  assert.deepEqual(kept, ["apps/widget/package.json", ...readByRoute].sort(), "only the manifest and the two route files are kept");
+  assert.equal(dockerKept(patterns, "apps/widget/tests/config.test.js"), false, "a widget test file stays out");
+  assert.equal(dockerKept(patterns, "apps/widget/demo.html"), false);
+  assert.equal(dockerKept(patterns, "apps/student/index.html"), false, "the student page is still out");
+  assert.equal(dockerKept(patterns, "apps/widget/src/.env"), false, "secret patterns still win over the re-include");
+  // Control: the matcher really excludes before the re-include lines (drop them and the route files are out).
+  assert.equal(dockerKept(patterns.filter((p) => !p.startsWith("!apps/widget/src")), "apps/widget/src/vc-widget.js"), false);
+});
+
+test("C2: a missing widget file answers 404, logs one vc_widget_file_missing line naming it, and the API still starts and serves everything else", async () => {
+  const empty = mkdtempSync(join(tmpdir(), "vc-widget-empty-"));
+  const lines: WidgetLogLine[] = [];
+  try {
+    await withWidgetApi("loopback", async (port) => {
+      const r = await rawRequest(port, "GET", "/widget/vc-widget-voice.v1.js");
+      assert.equal(r.status, 404);
+      assert.equal(r.body.toString(), '{"error":"not_found"}');
+      assert.equal((await rawRequest(port, "HEAD", "/widget/vc-widget-voice.v1.js")).status, 404);
+      const miss = lines.filter((l) => l.event === "vc_widget_file_missing");
+      assert.equal(miss.length, 1, "one line, however many requests");
+      assert.equal(miss[0]!.file, "apps/widget/src/voice.js");
+      assert.equal((await rawWithHeader(port, "GET", "/widget/vc-widget-voice.v1.js", { "if-none-match": "*" })).status, 404, "a missing file is a 404 whatever If-None-Match says");
+      assert.equal(JSON.stringify(lines).includes(empty), false, "no absolute path in the log");
+      assert.equal((await rawRequest(port, "GET", "/widget/vc-widget.v1.js")).status, 404);
+      assert.deepEqual(lines.map((l) => [l.level, l.event, l.file]), [["error", "vc_widget_file_missing", "apps/widget/src/voice.js"], ["error", "vc_widget_file_missing", "apps/widget/src/vc-widget.js"]], "exactly two lines, in request order: the exact event and the exact repo-relative file, once each");
+      assert.equal((await rawRequest(port, "GET", "/widget/vc-widget.js")).status, 404);
+      assert.equal(lines.length, 2, "the second name of the same file adds no line");
+      assert.equal((await rawRequest(port, "GET", "/health")).status, 200);
+    }, { dir: empty, log: (l) => lines.push(l) });
+  } finally { rmSync(empty, { recursive: true, force: true }); }
+});
+
+test("C3: the docs name the three served script addresses and how a site points the tag, and the widget really takes the API address from its own script src", async () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const doc = (f: string) => readFileSync(join(root, f), "utf8");
+  const handover = doc("docs/DEVOPS-HANDOVER.md");
+  const partA = handover.slice(0, handover.indexOf("# Part B"));
+  assert.ok(!/does not hold the student page or the chat widget script/.test(partA), "A1 no longer says the image serves no widget");
+  assert.ok(!/no `\/widget\/\.\.\.` address/.test(partA));
+  for (const a of NGINX_ALIASES) {
+    assert.ok(partA.includes(a.path), `A1/A7 name ${a.path}`);
+    assert.ok(doc("apps/widget/README.md").includes(a.path), `widget README names ${a.path}`);
+  }
+  const a7 = partA.slice(partA.indexOf("## A7."), partA.indexOf("## A8."));
+  assert.ok(a7.includes("GET B/widget/vc-widget.v1.js") && a7.includes("vc_widget_file_missing") && a7.includes("data-vc-api"), "A7 has the script up-check, its failure line and the address rule");
+  assert.ok(doc("docs/partner-integration.md").includes("the VC API serves the script at `https://VC_HOST/widget/vc-widget.v1.js`"));
+  assert.ok(a7.includes("cache-control: public, max-age=300") && a7.includes("If-None-Match") && !a7.includes("31536000"), "A7 expects the 5-minute cache, the ETag and the 304");
+  assert.ok(partA.includes("public, max-age=300") && !partA.includes("immutable"), "A1 says 5 minutes and no longer claims immutable");
+  const guide = doc("docs/partner-integration.md");
+  assert.ok(guide.includes("Cache-Control: public, max-age=300") && guide.includes("`ETag`") && guide.includes("a site does not need to redeploy"), "section 1 says 5 minutes with an ETag");
+  assert.ok(guide.includes("exists only on the Ubuntu and nginx runbook") && guide.includes("NEXT_PUBLIC_VC_WIDGET_SCRIPT_URL=https://<vc-origin>/widget/vc-widget.v1.js") && guide.includes("NEXT_PUBLIC_VC_WIDGET_BASE_URL=https://<vc-origin>/widget`"), "S13 gives the Cloud Run values");
+  assert.ok(/5 minutes[^\r\n]*ETag/.test(doc("apps/widget/README.md")), "README says 5 minutes with an ETag");
+  // The rule the docs state: with no data-vc-api, the chat calls go to the origin of the script's own src.
+  const { createRequire } = await import("node:module");
+  const widget = createRequire(import.meta.url)("../../widget/src/vc-widget.js") as { parseConfig: (d: Record<string, string>, src: string) => { ok: boolean; turnUrl: string } };
+  const c = widget.parseConfig({ vcKey: "vck_pub_acme_x" }, "https://vc.example.org/widget/vc-widget.v1.js");
+  assert.equal(c.turnUrl, "https://vc.example.org/v1/public/chat/turns");
+  assert.equal(widget.parseConfig({ vcKey: "vck_pub_acme_x", vcApi: "https://api.partner.test/" }, "https://vc.example.org/widget/vc-widget.v1.js").turnUrl, "https://api.partner.test/v1/public/chat/turns");
+});
+
+const etagOf = (bytes: Buffer) => `"${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}"`;
+
+/** One raw request on a plain socket: the request line is sent exactly as given (absolute-form targets, odd paths). */
+function rawSocket(port: number, requestLine: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const sock = netConnect({ host: "127.0.0.1", port }, () => sock.write(`${requestLine}\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`));
+    const chunks: Buffer[] = [];
+    sock.on("data", (c: Buffer) => chunks.push(c));
+    sock.on("error", reject);
+    sock.on("close", () => {
+      const text = Buffer.concat(chunks).toString("utf8");
+      resolve({ status: Number(/^HTTP\/1\.1 (\d{3})/.exec(text)?.[1] ?? 0), body: text.slice(text.indexOf("\r\n\r\n") + 4) });
+    });
+  });
+}
+
+async function rawWithHeader(port: number, method: string, path: string, headers: Record<string, string>): Promise<RawReply> {
+  return new Promise((resolve, reject) => {
+    const r = httpRequest({ host: "127.0.0.1", port, method, path, headers }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    r.on("error", reject);
+    r.end();
+  });
+}
+
+for (const mode of ["loopback", "cloud-run"] as const) {
+  test(`C1 (${mode}): every address caches for 5 minutes and carries a strong ETag; If-None-Match naming it answers 304 without a body`, async () => {
+    await withWidgetApi(mode, async (port) => {
+      for (const a of NGINX_ALIASES) {
+        const bytes = readFileSync(join(WIDGET_SRC_DIR, a.file));
+        const etag = etagOf(bytes);
+        assert.equal(a.cache, "public, max-age=300");
+        for (const method of ["GET", "HEAD"]) {
+          const ok = await rawRequest(port, method, a.path);
+          assert.equal(ok.status, 200);
+          assert.equal(ok.headers["cache-control"], "public, max-age=300", `${method} ${a.path}`);
+          assert.equal(ok.headers["etag"], etag, `${method} ${a.path}: first 32 hex of sha256 of the file, double-quoted`);
+          assert.match(String(ok.headers["etag"]), /^"[0-9a-f]{32}"$/);
+          const same = (value: string) => rawWithHeader(port, method, a.path, { "if-none-match": value });
+          for (const value of [etag, `W/${etag}`, `"zzz", ${etag}`, `${etag} , "other"`, "*", ` ${etag} `]) {
+            const r = await same(value);
+            assert.equal(r.status, 304, `${method} ${a.path} If-None-Match: ${value}`);
+            assert.equal(r.body.length, 0);
+            assert.equal(r.headers["etag"], etag);
+            assert.equal(r.headers["cache-control"], "public, max-age=300");
+            assert.equal(r.headers["x-content-type-options"], "nosniff");
+          }
+          for (const value of ['"0123456789abcdef0123456789abcdef"', etag.slice(0, -2) + '"', `${etag}x`, "", "x*", "W/", "**"]) {
+            const r = await same(value);
+            assert.equal(r.status, 200, `${method} ${a.path} If-None-Match: ${value}`);
+            if (method === "GET") assert.ok(r.body.equals(bytes));
+            assert.equal(r.headers["etag"], etag);
+          }
+        }
+        // The two names of one file share an ETag; the voice file has its own.
+        assert.equal((await rawRequest(port, "GET", a.path)).headers["etag"], etagOf(readFileSync(join(WIDGET_SRC_DIR, a.file))));
+      }
+      assert.equal((await rawRequest(port, "GET", "/widget/vc-widget.v1.js")).headers["etag"], (await rawRequest(port, "GET", "/widget/vc-widget.js")).headers["etag"]);
+      assert.notEqual((await rawRequest(port, "GET", "/widget/vc-widget.v1.js")).headers["etag"], (await rawRequest(port, "GET", "/widget/vc-widget-voice.v1.js")).headers["etag"]);
+      // A 405 or 404 is not turned into a 304 by the header.
+      assert.equal((await rawWithHeader(port, "POST", "/widget/vc-widget.v1.js", { "if-none-match": "*" })).status, 405);
+      assert.equal((await rawWithHeader(port, "GET", "/widget/other.js", { "if-none-match": "*" })).status, 404);
+    });
+  });
+}
+
+test("C1: /widget, a different case, and an absolute-form target are not served by the widget route: the API answers its fixed 404, never the script", async () => {
+  await withWidgetApi("loopback", async (port) => {
+    const script = readFileSync(join(WIDGET_SRC_DIR, "vc-widget.js"));
+    const baseline = await rawRequest(port, "GET", "/nope");
+    assert.equal(baseline.status, 404);
+    assert.equal(baseline.body.toString(), '{"error":"not_found"}');
+    // These do not start with "/widget/", so they go to the rest of the API untouched: the same 404 any unknown path gets (as before this unit).
+    for (const p of ["/widget", "/Widget/vc-widget.v1.js", "/WIDGET/vc-widget.v1.js", "/widgets/vc-widget.v1.js", "//widget/vc-widget.v1.js"]) {
+      const r = await rawRequest(port, "GET", p);
+      assert.equal(r.status, 404, p);
+      assert.equal(r.body.toString(), baseline.body.toString(), p);
+      assert.ok(!r.body.includes(script.subarray(0, 40)), p);
+    }
+    // Absolute-form request target: the widget route does not match it (it does not start with /widget/); the rest of the API parses the URL, finds no route, and answers the same 404.
+    // No file is chosen by the request in either case.
+    for (const target of [`http://127.0.0.1:${port}/widget/vc-widget.v1.js`, "http://evil.example/widget/vc-widget.v1.js", `http://127.0.0.1:${port}/widget/../package.json`, `http://127.0.0.1:${port}/widget/vc-widget.v1.js?x=1`]) {
+      const r = await rawSocket(port, `GET ${target} HTTP/1.0`);
+      assert.equal(r.status, 404, target);
+      assert.equal(r.body, '{"error":"not_found"}', target);
+      assert.ok(!r.body.includes(script.subarray(0, 40).toString("utf8")), target);
+    }
+    const head = await rawSocket(port, `HEAD http://127.0.0.1:${port}/widget/vc-widget.v1.js HTTP/1.0`);
+    assert.equal(head.status, 404);
+    assert.equal(head.body, "");
+  });
+});
+
+test("C2: a widget file that is not valid UTF-8 answers 404 and logs exactly one vc_widget_file_invalid line naming it, also after a second request", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "vc-widget-bad-"));
+  writeFileSync(join(dir, "vc-widget.js"), Buffer.from([0x2f, 0x2a, 0xff, 0xfe, 0x2a, 0x2f]));
+  writeFileSync(join(dir, "voice.js"), "/* fine */\n");
+  const lines: WidgetLogLine[] = [];
+  try {
+    await withWidgetApi("loopback", async (port) => {
+      for (const p of ["/widget/vc-widget.v1.js", "/widget/vc-widget.v1.js", "/widget/vc-widget.js"]) {
+        const r = await rawRequest(port, "GET", p);
+        assert.equal(r.status, 404, p);
+        assert.equal(r.body.toString(), '{"error":"not_found"}');
+        assert.ok(!r.body.includes(0xff));
+      }
+      assert.equal((await rawWithHeader(port, "GET", "/widget/vc-widget.v1.js", { "if-none-match": "*" })).status, 404, "an invalid file is a 404 whatever If-None-Match says");
+      assert.equal(lines.length, 1, "exactly one line for the bad file, however many requests");
+      assert.deepEqual({ level: lines[0]!.level, event: lines[0]!.event, file: lines[0]!.file }, { level: "error", event: "vc_widget_file_invalid", file: "apps/widget/src/vc-widget.js" });
+      assert.match(lines[0]!.ts, /^\d{4}-\d{2}-\d{2}T/);
+      assert.equal(JSON.stringify(lines).includes(dir), false, "no absolute path in the log");
+      const ok = await rawRequest(port, "GET", "/widget/vc-widget-voice.v1.js");
+      assert.equal(ok.status, 200, "the other file is still served");
+      assert.equal(ok.body.toString(), "/* fine */\n");
+      assert.equal(lines.length, 1);
+    }, { dir, log: (l) => lines.push(l) });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ---------------------------------------------------------------------------
+// kb-direct-read A2 (D-153 item 2, D-155; plan criteria 8, 9, 10): VC_KB_SOURCE=direct builds both student knowledge-base ports over the
+// read-only knowledge-base database instead of the KB service. Synthetic values only; the "Mongo client" below is a recording fake
+// handed in through the tests-only `kbClientFactory` launcher dependency, so no test opens a real database or a socket to it.
+// ---------------------------------------------------------------------------
+
+import type { MongoClientFactory } from "@vc/db";
+import { HIT, captureOutput } from "./anonymous-fixtures.js";
+
+type KbRow = Record<string, unknown>;
+const KB_TENANT = "toc";
+const DIRECT = { VC_KB_SOURCE: "direct", VC_KB_TENANT_ID: KB_TENANT, MONGODB_URL: "mongodb://kb-fake-host/ignored" };
+
+function kbRowMatches(row: KbRow, filter: Record<string, unknown>): boolean {
+  for (const [key, value] of Object.entries(filter)) {
+    if (key === "$or") {
+      if (!(value as Record<string, unknown>[]).some((clause) => kbRowMatches(row, clause))) return false;
+    } else if (value !== null && typeof value === "object" && "$regex" in value) {
+      const v = value as { $regex: string; $options?: string };
+      if (!new RegExp(v.$regex, v.$options).test(String(row[key]))) return false;
+    } else if (value !== null && typeof value === "object" && "$in" in value) {
+      if (!(value as { $in: unknown[] }).$in.includes(row[key])) return false;
+    } else if (value !== null && typeof value === "object") {
+      throw new Error(`kb fake: unsupported filter operator on ${key}`);
+    } else if (row[key] !== value) return false;
+  }
+  return true;
+}
+
+/** A recording stand-in for the driver's MongoClient: it honours the filter, records every call, and can refuse to connect. */
+function kbMongoFake(data: Record<string, KbRow[]>, opts: { connectFails?: () => boolean; connectHangs?: () => boolean; connectGate?: () => Promise<void> | undefined; closeFails?: () => boolean; makeThrows?: () => string | undefined } = {}) {
+  const dbCalls: string[] = [];
+  const finds: { db: string; coll: string; filter: Record<string, unknown>; options: Record<string, unknown> }[] = [];
+  const state = { made: 0, connects: 0, closes: 0 };
+  const made: { url: string; options: Record<string, unknown> }[] = [];
+  const factory = ((url: string, options: Record<string, unknown>) => {
+    const boom = opts.makeThrows?.();
+    if (boom !== undefined) throw new Error(boom);
+    state.made += 1;
+    made.push({ url, options });
+    const client = {
+      db(name: string) {
+        dbCalls.push(name);
+        return {
+          collection: (coll: string) => new Proxy({}, {
+            get(_t, method: string) {
+              if (method !== "find") throw new Error(`kb fake: forbidden method ${method}`);
+              return (filter: Record<string, unknown>, options: Record<string, unknown> = {}) => {
+                finds.push({ db: name, coll, filter, options });
+                return { toArray: async () => structuredClone((data[coll] ?? []).filter((r) => kbRowMatches(r, filter))) };
+              };
+            },
+          }),
+        };
+      },
+      connect: async () => {
+        state.connects += 1;
+        if (opts.connectHangs?.()) return new Promise<never>(() => undefined);
+        const gate = opts.connectGate?.();
+        if (gate) await gate;
+        if (opts.connectFails?.()) throw new Error("connect failed to kb-fake-host with secret mongodb://user:pw@kb-fake-host");
+        return client;
+      },
+      appendMetadata: () => undefined,
+      close: async () => {
+        state.closes += 1;
+        if (opts.closeFails?.()) throw new Error("close failed for kb-fake-host SENTINELCLOSE");
+      },
+    };
+    return client;
+  }) as unknown as MongoClientFactory;
+  return { factory, dbCalls, finds, state, made };
+}
+
+const kbSession = (id: string, sourceId: string, tenantId = KB_TENANT): KbRow => ({
+  tenantId, _id: id, sourceId, title: "Study in Germany seminar", date: "2026-03-04",
+  status: { transcribe: "done", index: "done" }, indexAttempt: { state: "complete", sessionId: id, sourceId },
+});
+const kbSource = (id: string, tenantId = KB_TENANT): KbRow => ({ tenantId, _id: id, kind: "recording", consent: { given: true } });
+const kbTurn = (id: string, sessionId: string, text: string, tenantId = KB_TENANT): KbRow => ({ tenantId, _id: id, sessionId, text, speakerRef: "spk:0", tStart: 1, tEnd: 5 });
+/** Holds every content word of the test question: the direct scorer is the KB's word-overlap fraction, and the student graph keeps a hit only at score 1.0 (all query words), exactly as with the KB service. */
+const KB_TEXT = "Tuition fees at public universities in Germany are waived for most programmes, though students pay a semester contribution of about 300 euros.";
+/** Another tenant holds the same text: only tenant toc may come back. */
+function kbData(): Record<string, KbRow[]> {
+  return {
+    turns: [kbTurn("t-sem-1", "sess-sem-1", KB_TEXT), kbTurn("t-other", "sess-other", KB_TEXT, "other-tenant")],
+    sessions: [kbSession("sess-sem-1", "src-sem-1"), kbSession("sess-other", "src-other", "other-tenant")],
+    sources: [kbSource("src-sem-1"), kbSource("src-other", "other-tenant")],
+    transcript_reviews: [],
+  };
+}
+
+/** A paraphrase: a hit of unknown source kind (the launcher passes no source-kind list, as in service mode) is paraphrase-only, so a claim may not copy its words. */
+const KB_PARAPHRASE_CLAIM = { text: "Public universities in Germany waive tuition fees for most programmes.", kind: "fact", sourceIds: ["t-sem-1"] };
+
+const KB_CHAT_ENV = { VC_CHAT_ENABLED: "true", ...STUDENT_JWT };
+const directMsg = (e: unknown, name: string, value?: string): boolean =>
+  e instanceof LauncherConfigError && e.message.includes(name) && (value === undefined || value.trim() === "" || !e.message.includes(value));
+
+// (b) criterion 9, start-up: what direct mode requires, and what it no longer requires
+test("kb-direct A2 (b): direct mode needs MONGODB_URL and VC_KB_TENANT_ID, and no knowledge-base address or key; each missing one is named", () => {
+  const fake = kbMongoFake(kbData());
+  const deps = { kbClientFactory: fake.factory };
+  const cfg = buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...DIRECT }, deps);
+  assert.ok(cfg.anonymous?.kb && cfg.anonymous.speakers && cfg.anonymous.clientKey);
+  assert.equal(cfg.chat, undefined);
+  const chat = buildLauncherConfig({ ...KB_CHAT_ENV, ...DIRECT }, deps);
+  assert.ok(chat.chat?.kb);
+  assert.throws(() => buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", VC_KB_SOURCE: "direct", MONGODB_URL: DIRECT.MONGODB_URL }, deps), (e) => directMsg(e, "VC_KB_TENANT_ID"));
+  assert.throws(() => buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", VC_KB_SOURCE: "direct", VC_KB_TENANT_ID: KB_TENANT }, deps), (e) => directMsg(e, "MONGODB_URL"));
+  assert.throws(() => buildLauncherConfig({ ...KB_CHAT_ENV, VC_KB_SOURCE: "direct", MONGODB_URL: DIRECT.MONGODB_URL }, deps), (e) => directMsg(e, "VC_KB_TENANT_ID"));
+  // direct chat still needs its student JWT settings, by name
+  assert.throws(() => buildLauncherConfig({ VC_CHAT_ENABLED: "true", ...DIRECT }, deps), (e) => directMsg(e, "VC_STUDENT_JWT_ISSUER"));
+  assert.deepEqual(fake.state, { made: 0, connects: 0, closes: 0 }, "building the config opens nothing");
+  assert.deepEqual(fake.dbCalls, []);
+});
+
+test("kb-direct A2 (b): both direct ports come from the direct client: the anonymous port is search-only, the chat port has no ask and no getSession", () => {
+  const deps = { kbClientFactory: kbMongoFake(kbData()).factory };
+  const anon = buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...DIRECT }, deps).anonymous!.kb as unknown as Record<string, unknown>;
+  const chat = buildLauncherConfig({ ...KB_CHAT_ENV, ...DIRECT }, deps).chat!.kb as unknown as Record<string, unknown>;
+  for (const port of [anon, chat]) {
+    assert.equal(typeof port.searchKb, "function");
+    assert.equal(port.askKnowledgeBase, undefined, "no /ask in direct mode");
+    assert.equal(port.getSession, undefined, "no getSession in direct mode");
+    assert.deepEqual(Object.keys(port).sort(), ["searchKb"]);
+  }
+});
+
+test("kb-direct A2 (b): a missing, empty-looking or hostile VC_KB_TENANT_ID refuses start, naming the setting and never its value", () => {
+  const deps = { kbClientFactory: kbMongoFake(kbData()).factory };
+  for (const surface of [{ VC_ANONYMOUS_ENABLED: "true" }, KB_CHAT_ENV]) {
+    for (const bad of [undefined, "", " toc", "toc ", "  ", "to\nc", "to\u0000c", "to\u007fc", "to c", `SENTINEL${"x".repeat(60)}`]) {
+      const env = { ...surface, ...DIRECT, VC_KB_TENANT_ID: bad };
+      assert.throws(() => buildLauncherConfig(env, deps), (e) => directMsg(e, "VC_KB_TENANT_ID", bad), JSON.stringify(bad));
+    }
+  }
+  assert.doesNotThrow(() => buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...DIRECT, VC_KB_TENANT_ID: "a".repeat(64) }, deps));
+});
+
+// (c) criterion 8, start-up side
+test("kb-direct A2 (c): VC_KB_DB_NAME is optional (default lkb_prod); any other value refuses start, naming the setting and never the value", () => {
+  const deps = { kbClientFactory: kbMongoFake(kbData()).factory };
+  const base = { VC_ANONYMOUS_ENABLED: "true", ...DIRECT };
+  assert.doesNotThrow(() => buildLauncherConfig(base, deps));
+  assert.doesNotThrow(() => buildLauncherConfig({ ...base, VC_KB_DB_NAME: "lkb_prod" }, deps));
+  assert.doesNotThrow(() => buildLauncherConfig({ ...base, VC_KB_DB_NAME: "" }, deps), "an empty value is the default");
+  for (const bad of ["virtual_counsellor", "pathlynks_journey", "admin", "LKB_PROD", "lkb_prod ", " lkb_prod", "lkb_prod.x", "SENTINELDB"]) {
+    assert.throws(() => buildLauncherConfig({ ...base, VC_KB_DB_NAME: bad }, deps), (e) => directMsg(e, "VC_KB_DB_NAME", bad), JSON.stringify(bad));
+    assert.throws(() => buildLauncherConfig({ ...KB_CHAT_ENV, ...DIRECT, VC_KB_DB_NAME: bad }, deps), (e) => directMsg(e, "VC_KB_DB_NAME", bad), JSON.stringify(bad));
+  }
+});
+
+// (d) VC_KB_SOURCE
+test("kb-direct A2 (d): an unknown VC_KB_SOURCE refuses start (never a silent fallback), naming the setting and never the value", () => {
+  for (const bad of ["Direct", "DIRECT", "directt", "mongo", " ", "direct ", "SENTINELSRC"]) {
+    assert.throws(() => buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...KB, VC_KB_SOURCE: bad }), (e) => directMsg(e, "VC_KB_SOURCE", bad), JSON.stringify(bad));
+    assert.throws(() => buildLauncherConfig({ VC_KB_SOURCE: bad }), (e) => directMsg(e, "VC_KB_SOURCE", bad), `no surface enabled: ${JSON.stringify(bad)}`);
+  }
+});
+
+// (e) service mode is unchanged
+test("kb-direct A2 (e): service mode (absent, empty or explicit) still requires its address and keys exactly as before, and ignores the direct settings", () => {
+  const fake = kbMongoFake(kbData());
+  for (const source of [{}, { VC_KB_SOURCE: "" }, { VC_KB_SOURCE: "service" }]) {
+    assert.throws(() => buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...source }, { kbClientFactory: fake.factory }), (e) => directMsg(e, "VC_KB_BASE_URL"));
+    assert.throws(() => buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", VC_KB_BASE_URL: KB.VC_KB_BASE_URL, ...source }), (e) => directMsg(e, "VC_KB_ANON_API_KEY"));
+    assert.throws(() => buildLauncherConfig({ ...KB_CHAT_ENV, VC_KB_ANON_API_KEY: "k", ...source }), (e) => directMsg(e, "VC_KB_BASE_URL"));
+    const ok = buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...KB, ...source, VC_KB_TENANT_ID: " bad tenant ", VC_KB_DB_NAME: "not-lkb" }, { kbClientFactory: fake.factory });
+    assert.ok(ok.anonymous?.kb);
+    const chat = buildLauncherConfig({ ...KB_CHAT_ENV, ...KB, ...source }).chat!.kb as unknown as Record<string, unknown>;
+    assert.equal(typeof chat.askKnowledgeBase, "function", "service chat port still has /ask");
+    assert.equal(typeof chat.getSession, "function", "service chat port still has getSession");
+  }
+  assert.deepEqual(fake.state, { made: 0, connects: 0, closes: 0 });
+});
+
+// (a) criterion 10: an anonymous turn's search reaches the injected handle; the hit has the service-mode shape
+test("kb-direct A2 (a): in direct mode a search reaches only the injected lkb_prod handle, every find carries the tenant, the hit has the service-mode shape, and the connection is opened lazily once", async () => {
+  const fake = kbMongoFake(kbData());
+  const cfg = buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...DIRECT }, { kbClientFactory: fake.factory });
+  assert.equal(fake.state.made, 0);
+  const query = "What are the tuition fees for public universities in Germany?";
+  const result = await cfg.anonymous!.kb.searchKb(query);
+  assert.equal(result.status, "ok");
+  if (result.status !== "ok") return;
+  assert.deepEqual(result.hits.map((h) => h.turnId), ["t-sem-1"], "only the tenant's turn; the other tenant's identical text never comes back");
+  const hit = result.hits[0]! as unknown as Record<string, unknown>;
+  assert.deepEqual(Object.keys(hit).sort(), Object.keys(HIT).filter((k) => k in hit).sort());
+  for (const key of Object.keys(HIT)) assert.ok(key in hit, `hit has ${key}`);
+  assert.equal(hit.sessionId, "sess-sem-1");
+  assert.equal(hit.sourceId, "src-sem-1");
+  assert.equal(hit.sessionTitle, "Study in Germany seminar");
+  assert.equal(hit.sessionDate, "2026-03-04");
+  assert.equal(hit.text, KB_TEXT);
+  assert.equal(typeof hit.score, "number");
+  assert.ok(fake.finds.length > 0);
+  for (const f of fake.finds) {
+    assert.equal(f.db, "lkb_prod", "every read goes to the knowledge-base database");
+    assert.equal(f.filter.tenantId, KB_TENANT, `${f.coll} find carries the tenant`);
+    assert.equal(typeof f.filter.tenantId, "string");
+    assert.equal(f.options.readPreference, "secondaryPreferred");
+    assert.equal(typeof f.options.maxTimeMS, "number");
+    assert.equal(typeof f.options.limit, "number");
+  }
+  // `virtual_counsellor` appears once: connectFromEnv's own local, never-used handle on the new client. No collection was read from it.
+  assert.deepEqual([...new Set(fake.dbCalls)].sort(), ["lkb_prod", "virtual_counsellor"]);
+  const searchResultAgain = await cfg.anonymous!.kb.searchKb(query);
+  assert.equal(searchResultAgain.status, "ok");
+  assert.deepEqual({ made: fake.state.made, connects: fake.state.connects }, { made: 1, connects: 1 }, "one second client, connected once, reused by the next search");
+});
+
+/** One anonymous turn over real HTTP through launch(). */
+async function kbDirectLaunch(extraEnv: Record<string, string>, fake: ReturnType<typeof kbMongoFake>) {
+  const startupMongo = createFakeMongoClient();
+  const gates = gatesFixture();
+  const env = {
+    MONGODB_URL: DIRECT.MONGODB_URL, VC_GATE_APPROVER: "Umesh", VC_JWT_ISSUER: "https://issuer.synthetic.test", VC_JWT_ALGORITHMS: "HS256", VC_JWT_HS256_SECRET: "j".repeat(40),
+    VC_ANONYMOUS_ENABLED: "true", VC_KB_SOURCE: "direct", VC_KB_TENANT_ID: KB_TENANT, ...extraEnv,
+  };
+  const api = await launch(env, { clientFactory: () => startupMongo.client, http: { port: 0, provider: kbAnswerProvider([KB_PARAPHRASE_CLAIM]), skillsDir: SKILLS_DIR, anonymous: { gatesDir: gates.gates } } }, { kbClientFactory: fake.factory });
+  const turn = async (text = "What are the tuition fees for public universities in Germany?", ip = "203.0.113.9") => {
+    const res = await fetch(`http://127.0.0.1:${api.port}${ANONYMOUS_PATH}`, { method: "POST", headers: { "content-type": "application/json", "x-real-ip": ip }, body: JSON.stringify({ text }) });
+    return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+  };
+  return { api, turn, cleanup: () => cleanupGates(gates), done: async () => { await api.stop(); cleanupGates(gates); } };
+}
+
+test("kb-direct A2 (a): real HTTP through launch(), direct mode with no knowledge-base address or key answers a sourced turn from the injected handle, and stop() closes the second client", async () => {
+  const fake = kbMongoFake(kbData());
+  const { turn, done } = await kbDirectLaunch({}, fake);
+  try {
+    const { status, json } = await turn();
+    assert.equal(status, 200);
+    assert.equal(json.state, "ok", JSON.stringify(json).slice(0, 300));
+    assert.equal((json.claims as unknown[]).length, 1, "the answer is sourced from the direct-read turn");
+    assert.doesNotMatch(JSON.stringify(json), /src-sem-1|sess-sem-1|t-sem-1|src-other|toc/, "no knowledge-base id or tenant name reaches the visitor");
+    assert.ok(fake.finds.length > 0);
+    assert.ok(fake.finds.every((f) => f.db === "lkb_prod" && f.filter.tenantId === KB_TENANT));
+    assert.equal(fake.state.closes, 0, "still open while the API runs");
+  } finally {
+    await done();
+  }
+  assert.equal(fake.state.closes, 1, "the API's shutdown closed the knowledge-base client it opened");
+});
+
+test("kb-direct A2: when no search ever ran, shutdown has no knowledge-base client to close (it was never opened)", async () => {
+  const fake = kbMongoFake(kbData());
+  const { done } = await kbDirectLaunch({}, fake);
+  await done();
+  assert.deepEqual(fake.state, { made: 0, connects: 0, closes: 0 });
+});
+
+// (f) no HTTP to the knowledge-base service in direct mode
+test("kb-direct A2 (f): in direct mode no HTTP request goes to the knowledge-base service even when its address and keys are set", async () => {
+  const fake = kbMongoFake(kbData());
+  const realFetch = globalThis.fetch;
+  const toKb: string[] = [];
+  globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+    if (url.startsWith(KB.VC_KB_BASE_URL)) { toKb.push(url); throw new Error("the knowledge-base service must not be called in direct mode"); }
+    return realFetch(input, init);
+  }) as typeof fetch;
+  const { turn, done } = await kbDirectLaunch({ ...KB }, fake);
+  try {
+    const { status, json } = await turn();
+    assert.equal(status, 200);
+    assert.equal(json.state, "ok");
+    assert.deepEqual(toKb, []);
+  } finally {
+    globalThis.fetch = realFetch;
+    await done();
+  }
+});
+
+// (g) a failing opener
+test("kb-direct A2 (g): a failed connection gives the no-source reply (never a 500, no connection value in the output) and the next search tries again", async () => {
+  let failing = true;
+  const fake = kbMongoFake(kbData(), { connectFails: () => failing });
+  const { turn, done } = await kbDirectLaunch({}, fake);
+  try {
+    const { result: first, output } = await captureOutput(() => turn("What are the tuition fees for public universities in Germany?", "203.0.113.20"));
+    assert.equal(first.status, 200, "an outage is a reply, not a 500");
+    assert.equal(first.json.state, "no_sourced_answer");
+    assert.equal(fake.state.connects, 1);
+    assert.equal(fake.state.closes, 1, "the failed client was closed");
+    assert.doesNotMatch(output, /kb-fake-host|user:pw|mongodb:/, "no connection value in any log line");
+    assert.doesNotMatch(JSON.stringify(first.json), /kb-fake-host|user:pw|mongodb:/);
+    failing = false;
+    const second = await turn("What are the tuition fees for public universities in Germany?", "203.0.113.21");
+    assert.equal(second.status, 200);
+    assert.equal(second.json.state, "ok", "the failed connection was not cached");
+    assert.equal(fake.state.connects, 2);
+    assert.equal(fake.state.made, 2);
+  } finally {
+    await done();
+  }
+  assert.equal(fake.state.closes, 2, "shutdown closed the client that did open");
+});
+
+test("kb-direct A2 (g): a connection that never settles is bounded by the search deadline, gives the no-source reply, is not remembered, and the next search opens again", async () => {
+  let hanging = true;
+  const fake = kbMongoFake(kbData(), { connectHangs: () => hanging });
+  const { turn, done } = await kbDirectLaunch({ VC_KB_SEARCH_TIMEOUT_CAP_MS: "300" }, fake);
+  try {
+    const started = Date.now();
+    const first = await turn("What are the tuition fees for public universities in Germany?", "203.0.113.30");
+    assert.equal(first.status, 200);
+    assert.equal(first.json.state, "no_sourced_answer");
+    assert.ok(Date.now() - started < 5000, "the hung open did not hold the turn");
+    assert.equal(fake.state.closes, 1, "the hung client was closed");
+    hanging = false;
+    const second = await turn("What are the tuition fees for public universities in Germany?", "203.0.113.31");
+    assert.equal(second.status, 200);
+    assert.equal(second.json.state, "ok", "the hung open was not remembered");
+    assert.equal(fake.state.made, 2);
+  } finally {
+    await done();
+  }
+});
+
+test("kb-direct A2: one direct client serves both ports and every search (one second connection, built once at launch), and no source list or id is ever handed to a route", async () => {
+  const fake = kbMongoFake(kbData());
+  const cfg = buildLauncherConfig({ ...KB_CHAT_ENV, VC_ANONYMOUS_ENABLED: "true", ...DIRECT }, { kbClientFactory: fake.factory });
+  const q = "What are the tuition fees for public universities in Germany?";
+  await cfg.anonymous!.kb.searchKb(q);
+  await cfg.chat!.kb.searchKb(q);
+  await cfg.anonymous!.kb.searchKb(q);
+  assert.deepEqual({ made: fake.state.made, connects: fake.state.connects }, { made: 1, connects: 1 });
+  // the source-kind map lives inside the port's closure: neither port exposes anything but searchKb
+  assert.deepEqual(Object.keys(cfg.anonymous!.kb), ["searchKb"]);
+  assert.deepEqual(Object.keys(cfg.chat!.kb), ["searchKb"]);
+});
+
+// ---- review fixes on 19b60298 (items 1 to 5) ----
+const KB_Q = "What are the tuition fees for public universities in Germany?";
+const settle = (ms = 40) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+async function waitFor(condition: () => boolean, ms = 2000): Promise<void> {
+  const until = Date.now() + ms;
+  while (!condition()) {
+    if (Date.now() > until) throw new Error("waitFor: condition not reached");
+    await settle(5);
+  }
+}
+/** Runs `fn` with one process environment value set (the shared search ceiling reads the process environment), then restores it. */
+async function withProcessEnv<T>(name: string, value: string | undefined, fn: () => Promise<T>): Promise<T> {
+  const before = process.env[name];
+  if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  try {
+    return await fn();
+  } finally {
+    if (before === undefined) delete process.env[name]; else process.env[name] = before;
+  }
+}
+const manualGate = () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  return { gate, release };
+};
+
+test("kb-direct A2 fix 1: stop() while a connect is in flight, then the connect resolves: that client is closed, the open fails, and no later search opens another", async () => {
+  const { gate, release } = manualGate();
+  const fake = kbMongoFake(kbData(), { connectGate: () => gate });
+  const parts = buildLauncherParts({ VC_ANONYMOUS_ENABLED: "true", ...DIRECT }, { kbClientFactory: fake.factory });
+  const kb = parts.http.anonymous!.kb;
+  const pending = kb.searchKb(KB_Q);
+  await waitFor(() => fake.state.connects === 1);
+  await parts.close();
+  assert.equal(fake.state.closes, 0, "nothing had finished opening, so the closer had nothing to close yet");
+  release();
+  const result = await pending;
+  assert.notEqual(result.status, "ok", "an open that finished after shutdown is not used");
+  await settle();
+  assert.equal(fake.state.closes, 1, "the client the late connect produced was closed, not left holding sockets");
+  const again = await kb.searchKb(KB_Q);
+  assert.notEqual(again.status, "ok");
+  assert.deepEqual({ made: fake.state.made, connects: fake.state.connects }, { made: 1, connects: 1 }, "after shutdown no search builds another client");
+});
+
+test("kb-direct A2 fix 1: a connect that resolves after the opener's timeout is closed and not kept, and the next search opens a new client", async () => {
+  await withProcessEnv("VC_KB_SEARCH_TIMEOUT_CAP_MS", "300", async () => {
+    const hold = manualGate();
+    let gateNow: Promise<void> | undefined = hold.gate;
+    const fake = kbMongoFake(kbData(), { connectGate: () => gateNow });
+    const parts = buildLauncherParts({ VC_ANONYMOUS_ENABLED: "true", ...DIRECT }, { kbClientFactory: fake.factory });
+    const kb = parts.http.anonymous!.kb;
+    const first = await kb.searchKb(KB_Q);
+    assert.notEqual(first.status, "ok");
+    assert.equal(fake.state.closes, 1, "closed when the open timed out");
+    hold.release();
+    await settle();
+    assert.equal(fake.state.closes, 2, "the connect that finished late was closed again, not kept");
+    gateNow = undefined;
+    const second = await kb.searchKb(KB_Q);
+    assert.equal(second.status, "ok", "the late client was not remembered: a new one opened");
+    assert.deepEqual({ made: fake.state.made, connects: fake.state.connects }, { made: 2, connects: 2 });
+    await parts.close();
+    assert.equal(fake.state.closes, 3);
+  });
+});
+
+test("kb-direct A2 fix 1: two first searches arriving together make one client and one connect", async () => {
+  const { gate, release } = manualGate();
+  const fake = kbMongoFake(kbData(), { connectGate: () => gate });
+  const parts = buildLauncherParts({ ...KB_CHAT_ENV, VC_ANONYMOUS_ENABLED: "true", ...DIRECT }, { kbClientFactory: fake.factory });
+  const both = Promise.all([parts.http.anonymous!.kb.searchKb(KB_Q), parts.http.chat!.kb.searchKb(KB_Q)]);
+  await waitFor(() => fake.state.connects >= 1);
+  await settle();
+  assert.deepEqual({ made: fake.state.made, connects: fake.state.connects }, { made: 1, connects: 1 }, "both first searches share the one open in flight");
+  release();
+  const [a, b] = await both;
+  assert.equal(a.status, "ok");
+  assert.equal(b.status, "ok");
+  assert.deepEqual({ made: fake.state.made, connects: fake.state.connects }, { made: 1, connects: 1 });
+  await parts.close();
+  assert.equal(fake.state.closes, 1);
+});
+
+test("kb-direct A2 fix 2: a client builder that throws with a setting value in its message gives the fixed text everywhere: no value in the search result, the visitor's response or any log line, and the next search tries again", async () => {
+  let boom: string | undefined = "SENTINELURL malformed mongodb://u:pw@kb-fake-host/x";
+  const fake = kbMongoFake(kbData(), { makeThrows: () => boom });
+  const direct = buildLauncherParts({ VC_ANONYMOUS_ENABLED: "true", ...DIRECT }, { kbClientFactory: fake.factory });
+  const { result: viaPort, output: portOutput } = await captureOutput(() => direct.http.anonymous!.kb.searchKb(KB_Q));
+  assert.equal(viaPort.status, "unavailable");
+  assert.doesNotMatch(JSON.stringify(viaPort) + portOutput, /SENTINELURL|kb-fake-host|u:pw|mongodb:/);
+  const { turn, done } = await kbDirectLaunch({}, fake);
+  try {
+    const { result: first, output } = await captureOutput(() => turn(KB_Q, "203.0.113.50"));
+    assert.equal(first.status, 200);
+    assert.equal(first.json.state, "no_sourced_answer");
+    assert.doesNotMatch(JSON.stringify(first.json) + output, /SENTINELURL|kb-fake-host|u:pw|mongodb:/, "no setting value in the response body or the output");
+    boom = undefined;
+    const second = await turn(KB_Q, "203.0.113.51");
+    assert.equal(second.json.state, "ok", "a failed build was not remembered");
+  } finally {
+    await done();
+  }
+});
+
+test("kb-direct A2 fix 3: if closing the knowledge-base client fails, stop() still resolves and the log line holds the event name only", async () => {
+  const fake = kbMongoFake(kbData(), { closeFails: () => true });
+  const { api, turn, cleanup } = await kbDirectLaunch({}, fake);
+  try {
+    assert.equal((await turn()).json.state, "ok");
+    const { output } = await captureOutput(() => api.stop());
+    assert.match(output, /vc_kb_direct_close_failed/);
+    assert.doesNotMatch(output, /SENTINELCLOSE|kb-fake-host/);
+    assert.equal(fake.state.closes, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test("kb-direct A2 fix 4: the search ceiling comes from the one shared parser (the process setting), not a second parse in the launcher", async () => {
+  const { resolveSearchTimeoutCapMs } = await import("@vc/mcp-university-kb");
+  for (const raw of ["300", "1e3", "0x10", " 700 ", "-5", "abc", undefined]) {
+    await withProcessEnv("VC_KB_SEARCH_TIMEOUT_CAP_MS", raw, async () => {
+      const fake = kbMongoFake(kbData());
+      const env = { VC_ANONYMOUS_ENABLED: "true", ...DIRECT, VC_KB_SEARCH_TIMEOUT_CAP_MS: "9999" };
+      const cfg = buildLauncherConfig(env, { kbClientFactory: fake.factory });
+      await cfg.anonymous!.kb.searchKb(KB_Q);
+      assert.equal(fake.made[0]!.options.timeoutMS, Math.min(resolveSearchTimeoutCapMs({}), 5000), `same value as the shared parser for ${JSON.stringify(raw)}`);
+    });
+  }
+});
+
+test("kb-direct A2 fix 5: the second client gets a client-level timeout equal to the search deadline, a malformed operator value is never read for it, and the environment object is untouched", async () => {
+  const cases: { cap: string | undefined; kbTimeout?: string; expect: number }[] = [
+    { cap: "300", expect: 300 },
+    { cap: "20000", expect: 5000 },
+    { cap: "20000", kbTimeout: "2000", expect: 2000 },
+    { cap: "300", kbTimeout: "2000", expect: 300 },
+  ];
+  for (const c of cases) {
+    await withProcessEnv("VC_KB_SEARCH_TIMEOUT_CAP_MS", c.cap, async () => {
+      const fake = kbMongoFake(kbData());
+      const env = Object.freeze({ VC_ANONYMOUS_ENABLED: "true", ...DIRECT, MONGO_CLIENT_TIMEOUT_MS: "SENTINELTIMEOUT", ...(c.kbTimeout ? { VC_KB_TIMEOUT_MS: c.kbTimeout } : {}) });
+      const before = JSON.stringify(env);
+      const cfg = buildLauncherConfig(env, { kbClientFactory: fake.factory });
+      const result = await cfg.anonymous!.kb.searchKb(KB_Q);
+      assert.equal(result.status, "ok", JSON.stringify(c));
+      assert.equal(fake.made.length, 1);
+      assert.equal(fake.made[0]!.options.timeoutMS, c.expect, JSON.stringify(c));
+      assert.equal(JSON.stringify(env), before, "the environment passed in was not changed");
+      assert.equal(env.MONGO_CLIENT_TIMEOUT_MS, "SENTINELTIMEOUT");
+    });
   }
 });

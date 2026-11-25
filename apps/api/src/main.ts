@@ -5,6 +5,9 @@
  * It owns only wiring, no behaviour:
  *   - the knowledge-base ports come from mcp/university-kb (`createStudentKbPort` over the real KB client): an ANONYMOUS
  *     port from the search-only key VC_KB_ANON_API_KEY, a CHAT port from VC_KB_API_KEY (`/ask` + sessions);
+ *   - kb-direct-read (D-153 item 2, D-155): VC_KB_SOURCE=direct builds BOTH ports over the knowledge base's own database, read-only
+ *     (`createDirectKbClient` over `openKbReadOnlyDb`), instead of the KB service: no KB address or key is read, VC_KB_TENANT_ID names the
+ *     one tenant (required, no default) and the database is opened lazily on the first search, on a second client from MONGODB_URL;
  *   - the speakers file comes from VC_SPEAKERS_FILE (JSON, SpeakersFileSchema), else an empty list (nothing is quotable
  *     by name until the KnowledgeBase team supplies one, gate Q5);
  *   - the per-client rate-limit key is the `X-Real-IP` header nginx sets from `$remote_addr` (gate Q3). `X-Forwarded-For`
@@ -23,10 +26,14 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SpeakersFileSchema, type SpeakersFile } from "@vc/engine";
 import { GeminiLiveProvider, type GeminiLiveConnector } from "@vc/providers";
+import { KB_DB_NAME, connectFromEnv, openKbReadOnlyDb, type MongoClientFactory } from "@vc/db";
 import {
   createAnonymousKbClient,
+  createDirectKbClient,
   createKnowledgeBaseClient,
   createStudentKbPort,
+  resolveSearchTimeoutCapMs,
+  type KbDirectDb,
 } from "@vc/mcp-university-kb";
 import { anonymousEnabledFromEnv, normalizeClientAddress } from "./anonymous.js";
 import { STUDENT_JWT_ENV, studentJwtConfigFromEnv } from "./auth.js";
@@ -127,6 +134,90 @@ export interface LauncherDeps {
   voiceConnector?: GeminiLiveConnector;
   /** Trusted programmatic wiring, never supplied by a browser. */
   voiceOverride?: StartApiVoiceOptions;
+  /** Tests only: the Mongo client factory for the direct knowledge-base read (default: the real driver). Never read from the environment. */
+  kbClientFactory?: MongoClientFactory;
+}
+
+type KbSource = "service" | "direct";
+
+/** Mirrors KB_DIRECT_MAX_DEADLINE_MS in mcp/university-kb/src/kb-direct.ts (the direct client's own ceiling); a test pins that the second client's timeout never exceeds it. */
+const KB_DIRECT_DEADLINE_CEILING_MS = 5000;
+
+/** VC_KB_SOURCE: absent or empty is `service` (today's behaviour); only the exact words `service` and `direct` are accepted, anything else refuses start. */
+function kbSourceFromEnv(env: Env): KbSource {
+  const raw = env.VC_KB_SOURCE;
+  if (raw === undefined || raw === "") return "service";
+  if (raw === "service" || raw === "direct") return raw;
+  throw new LauncherConfigError("VC_KB_SOURCE must be service or direct");
+}
+
+/** VC_KB_DB_NAME (direct mode): unset or empty is the default database; any other value (even a padded or re-cased default) refuses start. */
+function kbDbNameFromEnv(env: Env): string {
+  const raw = env.VC_KB_DB_NAME;
+  if (raw === undefined || raw === "") return KB_DB_NAME;
+  if (raw !== KB_DB_NAME) throw new LauncherConfigError("VC_KB_DB_NAME must be the knowledge-base database name, or left unset");
+  return raw;
+}
+
+/**
+ * The lazy second connection for the direct knowledge-base read (plan section 2, the KB contract section 9): the first search builds a client from
+ * MONGODB_URL (the one connection setting), connects, and opens the knowledge-base database read-only. Only a SUCCESSFUL open is kept; a failed connect
+ * closes that client, logs an event name only (never the error text, which can echo the connection value) and is thrown so the search reads as
+ * "unavailable", and the next search tries again. `closers` receives the one function that closes the client if it was opened.
+ */
+function kbDirectOpener(env: Env, deps: LauncherDeps, dbName: string, deadlineMs: number, closers: Array<() => Promise<void>>): () => Promise<KbDirectDb> {
+  let client: ReturnType<typeof connectFromEnv>["client"] | undefined;
+  let ready: Promise<KbDirectDb> | undefined;
+  let closed = false; // set by the closer: after shutdown no client is kept and none is built
+  closers.push(async () => {
+    closed = true;
+    const open = client;
+    client = undefined;
+    ready = undefined;
+    if (open) await open.close();
+  });
+  // One fixed text for every way an open can fail: a driver or builder error can carry a setting value and must never be copied on.
+  const failure = (): Error => new Error("knowledge-base connection failed");
+  // The knowledge-base client's own timeout is never longer than the search deadline: a copy of the settings carries it (the process environment is not changed,
+  // and the first database client, built elsewhere from the real environment, is unaffected).
+  const clientEnv: Env = { ...env, MONGO_CLIENT_TIMEOUT_MS: String(deadlineMs) };
+  const open = async (): Promise<KbDirectDb> => {
+    let connected: ReturnType<typeof connectFromEnv>["client"] | undefined;
+    try {
+      connected = connectFromEnv(clientEnv, deps.kbClientFactory).client;
+      // The connect is bounded: a connect that never settles must not become the remembered open (the next search would wait on it forever).
+      const attempt = connected.connect();
+      attempt.catch(() => undefined);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([attempt, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), deadlineMs); })]);
+      } catch (error) {
+        // A connect that finishes after its timeout leaves a connected client nobody owns: close it again when it does.
+        const late = connected;
+        void attempt.then(() => late.close().catch(() => undefined), () => undefined);
+        throw error;
+      } finally {
+        clearTimeout(timer);
+      }
+      if (closed) throw new Error("closed while connecting"); // shutdown ran while the connect was in flight
+      const db = openKbReadOnlyDb(connected, dbName);
+      client = connected;
+      return db;
+    } catch {
+      // not awaited: closing a client that is still connecting must not block the search
+      if (connected) void connected.close().catch(() => undefined);
+      throw failure();
+    }
+  };
+  return () => {
+    if (closed) return Promise.reject(failure());
+    ready ??= open().catch((err: unknown) => {
+      ready = undefined; // a failed attempt is never cached: the next search tries again
+      console.warn(JSON.stringify({ level: "warn", event: "vc_kb_direct_connect_failed", ts: new Date().toISOString() }));
+      throw err;
+    });
+    return ready;
+  };
 }
 
 function voiceConfig(env: Env, deps: LauncherDeps): StartApiVoiceOptions {
@@ -172,12 +263,22 @@ function voiceConfig(env: Env, deps: LauncherDeps): StartApiVoiceOptions {
  * speakers file; opens nothing. Throws `LauncherConfigError` naming the missing variable when an enabled surface lacks config.
  */
 export function buildLauncherConfig(env: Env, deps: LauncherDeps = {}): HttpOptions {
+  return buildLauncherParts(env, deps).http;
+}
+
+/** `buildLauncherConfig` plus the function that closes what the config opened lazily (the direct knowledge-base client). Opens nothing itself. Exported so tests can drive the shutdown path without a server. */
+export function buildLauncherParts(env: Env, deps: LauncherDeps): { http: HttpOptions; close: () => Promise<void> } {
+  const closers: Array<() => Promise<void>> = [];
+  const close = async (): Promise<void> => {
+    for (const fn of closers) await fn();
+  };
   const binding = bindingFromEnv(env);
   const http: HttpOptions = { host: binding.host };
   const anonymous = anonymousEnabledFromEnv(env);
   const chat = chatEnabledFromEnv(env);
   const voice = voiceEnabledFromEnv(env);
-  if (!anonymous && !chat && !voice) return http;
+  const kbSource = kbSourceFromEnv(env);
+  if (!anonymous && !chat && !voice) return { http, close };
 
   const speakers = loadSpeakers(env, deps.readFile);
   // T-057: optional KB client timeout (ms), bounded 1000..30000; unset keeps the client default. A bad value fails startup by name.
@@ -188,14 +289,38 @@ export function buildLauncherConfig(env: Env, deps: LauncherDeps = {}): HttpOpti
   }
   const kbTimeout = kbTimeoutMs === undefined ? {} : { timeoutMs: kbTimeoutMs };
 
+  // kb-direct-read: ONE direct client serves both ports (one lazy second connection). Built on first use, after the surface's own checks, so a refusal names the surface.
+  let direct: ReturnType<typeof createDirectKbClient> | undefined;
+  const directClient = (surface: string): ReturnType<typeof createDirectKbClient> => {
+    requireVars(env, surface, ["VC_KB_TENANT_ID", "MONGODB_URL"]);
+    const dbName = kbDbNameFromEnv(env);
+    if (direct === undefined) {
+      // The ceiling is the shared parser's own (it reads VC_KB_SEARCH_TIMEOUT_CAP_MS from the process environment, as the service client does): no second parse here.
+      // The direct client never uses more than KB_DIRECT_MAX_DEADLINE_MS (not exported by the package), so the opener's bound and the second client's timeout use the same effective value.
+      const cap = Math.min(resolveSearchTimeoutCapMs({}), KB_DIRECT_DEADLINE_CEILING_MS);
+      const deadlineMs = kbTimeoutMs === undefined ? cap : Math.min(cap, kbTimeoutMs);
+      try {
+        // The tenant is read raw (never trimmed): a padded, control-character or over-long value is refused by the client, and the refusal never carries the value.
+        direct = createDirectKbClient({ openDb: kbDirectOpener(env, deps, dbName, deadlineMs, closers), tenantId: env.VC_KB_TENANT_ID!, deadlineMs });
+      } catch {
+        throw new LauncherConfigError("VC_KB_TENANT_ID must be a non-empty string of at most 64 characters, without surrounding whitespace or control characters");
+      }
+    }
+    return direct;
+  };
+
   if (anonymous) {
-    requireVars(env, "VC_ANONYMOUS_ENABLED", ["VC_KB_BASE_URL", "VC_KB_ANON_API_KEY"]);
-    const client = createAnonymousKbClient({ baseUrl: present(env, "VC_KB_BASE_URL")!, apiKey: present(env, "VC_KB_ANON_API_KEY")!, ...kbTimeout });
-    http.anonymous = { kb: createStudentKbPort({ client }), speakers, clientKey: binding.clientKey };
+    if (kbSource === "direct") {
+      http.anonymous = { kb: createStudentKbPort({ client: directClient("VC_ANONYMOUS_ENABLED") }), speakers, clientKey: binding.clientKey };
+    } else {
+      requireVars(env, "VC_ANONYMOUS_ENABLED", ["VC_KB_BASE_URL", "VC_KB_ANON_API_KEY"]);
+      const client = createAnonymousKbClient({ baseUrl: present(env, "VC_KB_BASE_URL")!, apiKey: present(env, "VC_KB_ANON_API_KEY")!, ...kbTimeout });
+      http.anonymous = { kb: createStudentKbPort({ client }), speakers, clientKey: binding.clientKey };
+    }
   }
 
   if (chat) {
-    requireVars(env, "VC_CHAT_ENABLED", ["VC_KB_BASE_URL", "VC_KB_API_KEY"]);
+    if (kbSource === "service") requireVars(env, "VC_CHAT_ENABLED", ["VC_KB_BASE_URL", "VC_KB_API_KEY"]);
     // The student JWT verifier is built here only to fail early and by name; startApi builds its own from the same env.
     const jwtVars = [STUDENT_JWT_ENV.issuer, STUDENT_JWT_ENV.audience];
     requireVars(env, "VC_CHAT_ENABLED", jwtVars);
@@ -209,11 +334,14 @@ export function buildLauncherConfig(env: Env, deps: LauncherDeps = {}): HttpOpti
     } catch (err) {
       throw new LauncherConfigError(`VC_CHAT_ENABLED is enabled but the student JWT configuration is invalid (${err instanceof Error ? err.message : "error"})`);
     }
-    const client = createKnowledgeBaseClient({ baseUrl: present(env, "VC_KB_BASE_URL")!, apiKey: present(env, "VC_KB_API_KEY")!, ...kbTimeout });
+    // Direct mode: the same search-only client; the chat port then has no /ask and no getSession (zero hits give the fixed no-sourced-answer text).
+    const client = kbSource === "direct"
+      ? directClient("VC_CHAT_ENABLED")
+      : createKnowledgeBaseClient({ baseUrl: present(env, "VC_KB_BASE_URL")!, apiKey: present(env, "VC_KB_API_KEY")!, ...kbTimeout });
     http.chat = { kb: createStudentKbPort({ client }), speakers };
   }
   if (voice) http.voice = { speakers, ...voiceConfig(env, deps) };
-  return http;
+  return { http, close };
 }
 
 /**
@@ -234,7 +362,7 @@ export function adminOptionsFromEnv(env: Env, over?: StartApiOptions["admin"]): 
  */
 export async function launch(env: Env = process.env, overrides: Partial<StartApiOptions> & { http?: HttpOptions } = {}, deps: LauncherDeps = {}): Promise<Api> {
   const { http: over, ...rest } = overrides;
-  const built = buildLauncherConfig(env, { ...deps, ...(over?.voice ? { voiceOverride: over.voice } : {}) });
+  const { http: built, close: closeKb } = buildLauncherParts(env, { ...deps, ...(over?.voice ? { voiceOverride: over.voice } : {}) });
   const http: HttpOptions = {
     ...built,
     ...over,
@@ -243,7 +371,26 @@ export async function launch(env: Env = process.env, overrides: Partial<StartApi
     ...(built.voice || over?.voice ? { voice: { ...built.voice, ...over?.voice } } : {}),
   };
   const admin = adminOptionsFromEnv(env, rest.admin);
-  return startApi(env, { ...rest, ...(admin ? { admin } : {}), http });
+  let api: Api;
+  try {
+    api = await startApi(env, { ...rest, ...(admin ? { admin } : {}), http });
+  } catch (err) {
+    await closeKb().catch(() => undefined);
+    throw err;
+  }
+  // kb-direct-read: the lazily opened knowledge-base client (if any search opened one) closes with the API, so the process can exit.
+  const stopApi = api.stop;
+  return {
+    ...api,
+    stop: async () => {
+      try {
+        await stopApi();
+      } finally {
+        // A failing close must not turn a finished shutdown into a rejection; the log line holds the event name only (a driver error can echo a setting).
+        await closeKb().catch(() => console.warn(JSON.stringify({ level: "warn", event: "vc_kb_direct_close_failed", ts: new Date().toISOString() })));
+      }
+    },
+  };
 }
 
 /** A Mongo URI's userinfo (user:password@) up to the LAST "@" before the first "/" (a raw "@" in a password must not end the match early). */

@@ -1,0 +1,9 @@
+valid backslash-end string + bare key          ERR OllamaMalformedResponseError
+escaped quote then key-like (bare top key)     OK  {"note":"he said \"hi, x: 1\" ok, y: 2","z":3}
+unbalanced inner quote                         ERR OllamaMalformedResponseError
+bare key inside nested + string w/ brace-colon OK  {"a":{"b":"{c: 1}, d: 2"},"e":["f, g: 3"]}
+single-quoted                                  ERR OllamaMalformedResponseError
+trailing comma                                 ERR OllamaMalformedResponseError
+fence w/ CRLF                                  OK  {"answer":"hi"}
+fence tag w/ digits (json5)                    ERR OllamaMalformedResponseError
+fence opener same line as json                 OK  {"answer":"hi"}

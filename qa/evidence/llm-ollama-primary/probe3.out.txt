@@ -1,0 +1,10 @@
+  raw: {"answer": "path C:\\dir\\", note: "a, b: c"}
+backslash-end string + bare key                  OK  {"answer":"path C:\\dir\\","note":"a, b: c"}
+  raw: {note: "he said \"hi, x: 1\" ok, y: 2", z: 3}
+escaped quote + key-like in bare-key doc         OK  {"note":"he said \"hi, x: 1\" ok, y: 2","z":3}
+  raw: {a: "x\\", b: "y, c: 1"}
+string ends with escaped backslash then key-like OK  {"a":"x\\","b":"y, c: 1"}
+  raw: {a: "x\"", b: "y, c: 1"}
+escaped quote at string end                      OK  {"a":"x\"","b":"y, c: 1"}
+  raw: {"answer": "he said "hi, x: 1" ok"}
+unbalanced inner quote (invalid)                 ERR OllamaMalformedResponseError

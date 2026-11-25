@@ -104,6 +104,10 @@ Age and consent: the host's `getSession` should return the student's `age` and `
 
 ## Hosting (W4)
 
+On Cloud Run (no nginx) the VC API itself serves the script: `GET https://<VC server address>/widget/vc-widget.v1.js`, `/widget/vc-widget.js` and the voice add-on `/widget/vc-widget-voice.v1.js` (from `src/voice.js`). All three are cached for 5 minutes (`Cache-Control: public, max-age=300`) and carry an `ETag` (a request with a matching `If-None-Match` gets `304`), so a new deploy reaches browsers within about 5 minutes; nginx's one-year immutable value is not used because the bytes behind a `.v1` name change with each deploy. The route table is `WIDGET_ROUTES` in `apps/api/src/server.ts`; the image carries exactly `src/vc-widget.js` and `src/voice.js` (`.dockerignore`). Needs no key. A query string is ignored (`?v=2` works), any other path under `/widget/` is 404, any method but GET and HEAD is 405. The widget sends its chat calls to the origin it was loaded from (`data-vc-api` overrides it), so a script tag from the VC server address needs nothing more.
+
+On the old Ubuntu plan nginx did the same:
+
 `nginx-widget.conf.snippet` serves `src/vc-widget.js` at `/widget/vc-widget.v1.js` (cache one year, immutable) and `/widget/vc-widget.js` (alias, cache 5 minutes). It is a snippet because `infra/ubuntu/nginx-vc.conf` belongs to pc-partner-keys. The version in the hosted name is the major of `VERSION` in the file (a test keeps it equal to `package.json`).
 
 ## Test and demo

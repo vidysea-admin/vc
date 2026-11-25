@@ -1374,3 +1374,192 @@ Separately, the remaining T-057 demo work runs as parallel subagent lanes:
 **Result:** Pending. Demo preflight re-run on integrate/vc-22nov e02bf3b5 dispatched 2026-11-25 (read-only). NOT authorized by this entry and each still needs its own yes from Umesh: any message to DevOps, any push to vidysea-admin/vc (public), any worktree or branch delete.
 **Links:** T-057; T-070; D-122; D-124; D-147; docs/demo-contract.md; qa/evidence/t057-demo.md; docs/DEVOPS-HANDOVER.md
 **Changes-authorized:** none to ARCHITECTURE.md, contracts, qa/contracts or enforcement paths. TASKS status note for the parked T-070 slice 2 only.
+
+## D-149 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** Public push before the pre-push check, on the owner's order. `vidysea` (vidysea-admin/vc, PUBLIC) main was fast-forwarded a7cb4e90 -> 3d2b0713 at 2026-11-25 11:26:38 +05:30, and `origin` integrate/vc-22nov was moved to the same commit at 11:26:48. 3d2b0713 holds integrate/vc-22nov up to D-148, the merge of the vendor Dockerfile commit a7cb4e90, and the fix for ISS-vidysea-main-merge-1 (the admin login limiter keyed on the Cloud Run client key). A deploy request for that commit went to the vendor ticket thread at 11:27 IST (helpdesk number INC-2217).
+**Why:** Umesh, 2026-11-25, in chat: "jo jo validate ho chuka hai vo sabb push krr and live krr wait mat krr", then "what is really stopping you to push the thing those are validated". The vendor deploys only from vidysea main (24 Nov), so nothing reaches Cloud Run until that branch moves. The unit was checker-validated (PASS cycle 1, 3/3) and the exposure scan of everything new to the public repo was CLEAN, but the 6c run had not finished; `tick.mjs --push-gate` printed "no green stamp" and exited 1. The owner's order overrode the gate for this one push only.
+**Result:** Push done, fast-forward, no force. Exposure scan CLEAN (960 new blobs across 193 commits and all 135 PNGs). The 6c run on 3d2b0713 was INCOMPLETE the first time (plan mode came on mid-run; free RAM under the 1.5 GB floor); the re-run PASSED on 3d2b0713 (verdict commit 4339ba03: apps/api 986/986 run, 9 packages reused byte-identical, 4716 tests, 0 fail, 46 skip), and `tick.mjs --push-gate` then printed "push-gate: green abd9d403..." with exit 0. So the public commit is covered by a green 6c after the fact. No vendor reply yet. Every later push to the public repo still needs its own yes and a green push-gate.
+**Links:** T-066; ISS-vidysea-main-merge-1; ISS-vidysea-main-merge-2; ISS-vidysea-main-merge-3; D-145; D-148; qa/gates/vidysea-main-merge-push.md; qa/manifests/vidysea-main-merge.md; qa/verdicts/vidysea-main-merge.md; qa/verdicts/vidysea-main-merge-6c.md
+**Changes-authorized:** none to ARCHITECTURE.md, contracts, qa/contracts or enforcement paths. This entry records an owner choice and its result only.
+
+## D-150 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** Local-first route to live. This replaces D-148's exit condition and keeps the rest of D-148.
+- Phase 1 (now): the maker pulls only work that moves one of these:
+  - a T-057 demo check (C1-C11), walked on the local full stack: the VC API, local copies of the Vidysea and Pathlynks sites with their uncommitted VC integration code, and the real connections cleared by D-122;
+  - a Step 2 repair: answers with sources (T-069's 0 of 8), Pathlynks answers (C2, C4), the vc-completion-local failure and its 11 high memory/erasure defects, the crisis catch-rate measurement with the model safety screen on and off, and the 3 high privacy defects;
+  - the deploy path (6c close-out, vendor deploy, site integration packets).
+- Phase 2 opens when Phase 1 is green on the laptop, with evidence bound to a commit. Feature work then runs in this order:
+  1. T-064 (starter chips, pop-out page);
+  2. T-070 slice 2 (conclude and hand-over, un-parked then);
+  3. T-048 (real microphone, spoken Hindi);
+  4. T-035 (crisis alert to a human);
+  5. T-052 (session lifecycle, student forget-me and export);
+  6. T-038 then T-055 (application draft in chat, form filling);
+  7. T-049, T-050, T-010 (counsellor cards and feedback);
+  8. VA20, VA21, T-058 (admin on the real database);
+  9. T-063 (expert score, waiting on the rubric).
+- The vendor deploy (M1) runs beside both phases and no longer holds feature work back.
+- Release stays one surface at a time, each with a signed gate record: anonymous chat on Vidysea first, then signed-in chat on both sites, then voice, then staff tools.
+- Kept from D-148:
+  - the checking floor (no dual check beyond the policy's own triggers, review before check, falsification at the floor, one test round at a time);
+  - new ledger rows are recorded, and only blocking rows are worked.
+**Supersedes:** D-148 -- D-148 made feature work wait for M1 to be live at the vendor, which this repo cannot move (the vendor owns the deploy and this session may not call Google Cloud), so features would wait on another company's queue; this entry keeps D-148's checking floor and its priority for the demo checks and moves only the exit condition from M1 live to the local full-stack proof being green.
+**Why:** On 2026-11-25 Umesh asked for the final end-to-end plan to make everything live. He said that DevOps will switch it on when they do, but that everything can be built, tested and validated locally on the laptop, with the real Vidysea and Pathlynks connections, without DevOps. He asked which features are still not built. The read-only survey that day found:
+- none of the 12 user journeys is complete end to end on real connections;
+- both sites' VC integration code exists in local checkouts but is uncommitted;
+- the live sites cannot use a laptop server, because each site must be redeployed with the chat code and a deployed site backend cannot reach a laptop.
+Umesh approved the plan "end-to-end route to live, local first" (plan file check-waht-all-have-golden-piglet) on 2026-11-25.
+**Result:** Pending. Phase 1 started: 6c re-run on 3d2b0713 dispatched 11:45 IST; local runbook surveys dispatched. A public tunnel to the laptop is rejected for this route: it would expose a machine holding production database access, and it would not remove the site redeploy.
+**Links:** T-057; T-064; T-070; T-048; T-035; T-052; T-038; T-055; T-049; T-050; T-010; T-058; T-063; T-069; D-102; D-122; D-146; D-148; D-149; docs/demo-contract.md; docs/partner-integration.md; qa/evidence/t057-demo.md
+**Changes-authorized:** none to ARCHITECTURE.md, contracts, qa/contracts or enforcement paths. A TASKS.md status note on T-070 (slice 2 un-parked) only when Phase 2 opens.
+
+## D-151 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** Three owner choices for the route to live (D-150).
+1. **Integration model: VC is a separate entity and the sites only hook it in.**
+   - VC keeps its own code, branch, repo and server. The Vidysea and Pathlynks developers do not build VC features on their side; they add a hook where their chatbot sits and the chat appears.
+   - The VC side therefore owns the hosted widget script, the hosted public chat API, and the least host-side work for signed-in chat.
+   - A design pass will find the smallest hook that still proves who the student is. The default is one script tag plus the site's existing login token, verified by VC. The written host-proxy code in the local site checkouts is the fallback.
+   - The access the sites' teams provided (databases, APIs) is taken as complete.
+2. **Crisis alert recipient and channel: email to Umesh's Vidysea mailbox through Gmail.**
+   - This answers the "recipient directory and transport" gap behind D-102 and opens T-035 delivery work in Phase 2.
+   - The address lives only in the local settings file, never in repo files.
+   - The mail carries the least data that lets a human act: alert id, time, site, risk level, and a pointer to the session in the counsellor panel. The student's own words are not copied into the mail unless Umesh later asks for that.
+3. **Standing release order.**
+   - After each feature is built, committed and validated, the maker pushes the release to vidysea-admin/vc main (PUBLIC, the branch the vendor deploys from) without asking again.
+   - "Validated" means all of these:
+     - checker PASS on the unit;
+     - a green 6c and `tick.mjs --push-gate` exit 0, run unpiped;
+     - the exposure scan CLEAN for everything new to the public repo;
+     - a pass in a real browser on the local full stack.
+   - After the vendor deploys, the maker validates the release again in a real browser on the live address.
+**Why:** Umesh, 2026-11-25, in chat (Hindi, the maker's English rendering): the developers say VC will be a separate entity that they hook into the chatbot place on their website through the API, and once hooked it shows on the site; they will not have to build at their end; it stays an overall separate server with its own VC branch and code; they have already provided all the access needed. "For the crisis alert send it all to me", to his Vidysea mailbox, "you already have Gmail, send it there". In English, verbatim: "keep pushing the release after you build and commit a feature and validate it all and later validate too in a real browser too".
+**Result:** Pending. Recorded before any build. Not changed by this entry:
+- each mail to the vendor or to the site developers still needs Umesh's yes;
+- a push that fails any validation step is not made;
+- no delete without his yes;
+- the D-122 data clearance stands, and so does the rule that the maker never sets a *_ALLOW_PRIVILEGED_ROLE value itself (the two present in the local settings file came from D-123).
+**Links:** T-035; T-057; T-066; D-102; D-122; D-149; D-150; docs/partner-integration.md; apps/widget/host-proxy/vc-host-proxy.js
+**Changes-authorized:** none to ARCHITECTURE.md, contracts, qa/contracts or enforcement paths. This entry records owner choices only.
+
+## D-152 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** Owner choices after the Step 1 walk on the laptop (D-150), all three given in chat on 25 Nov.
+1. **Signed-in chat uses option (b) of `qa/gates/signed-in-hook.md`: one small token route on each site.**
+   - Behind its own login, the site signs a short-lived token (5 to 15 minutes, RS256 or ES256). The student's browser sends it to VC directly, and VC checks it with a public key only.
+   - The owner left the choice to the maker with one rule: if both options are equally reliable and standard practice, take the smaller one. Both are standard: a short-lived signed token for an embedded chat window, and a backend pass-through. Option (b) is the smaller change on the site side (about 40 to 60 lines against 150 to 350) and fits D-151 item 1 (the sites only hook VC in).
+   - It needs one VC unit: browser access for the student routes from the partner's own addresses, and a direct mode in the chat window and the voice path. That unit is a multi-file login change, so it gets a written plan and the owner's approval before any code, and a dual check.
+   - The 7-route pass-through already written in the local site checkouts stays uncommitted as the fallback.
+   - The Vidysea eligibility defect (age and consent details produced only in demo mode) must be fixed under either option.
+2. **`widget-served-by-api` is approved: build it, push it, make it live.**
+   - The VC API serves the chat-window script itself, and the Cloud Run image carries the widget files. On Cloud Run nothing serves the script today (docs/DEVOPS-HANDOVER.md A1).
+   - The push follows the standing release order of D-151 item 3. Going live needs the vendor to rebuild from the new commit.
+3. **Knowledge-base key for anonymous chat: still open.**
+   - The owner asked the maker to check whether the knowledge base can issue a new key for VC.
+   - The owner also raised an alternative: VC reads the knowledge base's MongoDB data directly, with no call to the knowledge-base service. It is being evaluated; nothing is decided.
+**Why:** Umesh, 2026-11-25, in chat. On the signed-in hook, verbatim: "which one is the best, if both are equality reliable and best industry standardnacy go with the smaller one". On the widget, verbatim: "build it and push it and make it live". On the key, verbatim: "check if we can provide the d:/vc a new key so that they can communicate with", and (Hindi, the maker's English rendering) the knowledge base stores its data in MongoDB and we already have that access, so fetch from there directly without disturbing it; the login stays in the settings file, and no communication is needed.
+**Result:** Pending. Recorded before any build.
+**Links:** T-057; T-066; D-150; D-151; qa/gates/signed-in-hook.md; qa/gates/kb-anon-key.md; qa/QUEUE.md (widget-served-by-api); docs/DEVOPS-HANDOVER.md
+**Changes-authorized:** none to ARCHITECTURE.md, contracts, qa/contracts or enforcement paths. This entry records owner choices only.
+
+## D-153 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** Owner answers to the four questions left open by the 25 Nov root-cause checks, all given in chat at about 13:00 IST.
+1. **Ollama is the primary model provider until Gemini is available again.**
+   - This answers `qa/gates/gemini-spend-cap.md`. Gemini refuses every call because the Google project is over its monthly spending cap; the cap itself is not raised by this answer.
+   - While it is in force, the text VC sends to a model goes to the Ollama service instead of Google. Parts that only Gemini provides stay unavailable until Gemini is back.
+   - Settings first. A code unit follows only if a read-only check shows settings are not enough.
+2. **Knowledge-base data is read directly from MongoDB. No knowledge-base API key is requested.**
+   - This is option (c) of `qa/gates/kb-anon-key.md`. The maker had recommended a search-only key (a); the owner chose the direct read.
+   - The unit keeps two conditions. They are part of the build, not a reopening of the choice: access is read-only, and the knowledge base's own rules on which text may be shown are ported into VC with tests.
+   - The knowledge-base repo is a read-only source for the port (D-001) and is not edited.
+   - This authorizes adding the knowledge-base database to the databases VC may open read-only. The contract line (B12) changes through the checker, from the owner's words in `qa/feedback-inbox.md`.
+3. **`VC_KB_BASE_URL`.** The owner allowed the maker to change it in the local settings file and said it is not needed once item 2 is built. It was not changed.
+4. **The signed-in token plan (`docs/features/signed-in-token-hook/plan.md`) goes ahead; the two consent questions are parked.**
+   - No new consent work is built and VC's existing consent rule is not changed. The site's token states what the site already knows: Pathlynks its recorded consent, Vidysea the age from the date of birth with consent false.
+   - The owner's view: consent is not VC's call and belongs to sign-in on the site, and Vidysea users are mostly adults.
+   - The maker reads his reply as approval of the plan with defaults 3 to 7. He did not say "ok" in that word, and the maker told him how it read the reply.
+**Why:** Umesh, 2026-11-25, in chat, verbatim. On the model: "jab tak gemini nhi hai use OLLama api key and make it primary". On the knowledge-base key: "direct db se data le loo, no need of api thing right". On the address: "tu khud krr lee but need hai nhi aur kyu hi hai , like we have to get data from the mongo db". On the signed-in plan: "leave the concent thing for now , this is not our take, ye sing in k time dekh loo otherwise , and vidysea mai nhi hai kyuki mostly the user there are all 18+ and this one is really not taking any such recommendations or data for personal prefrences".
+**Result:** Pending. Recorded before any build.
+**Links:** T-057; D-001; D-122; D-150; D-151; D-152; qa/gates/gemini-spend-cap.md; qa/gates/kb-anon-key.md; qa/gates/signed-in-token-hook-plan.md; qa/QUEUE.md (llm-ollama-primary, kb-direct-read, signed-in-token-hook); qa/evidence/t057-demo.md
+**Changes-authorized:** ARCHITECTURE.md Open Questions, the line on which production databases VC opens: it may be updated at landplane to name the knowledge-base database as a read-only source. None to Frozen sections, contracts/, qa/contracts or enforcement paths.
+
+## D-154 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** Three maker choices made while carrying out D-152 and D-153. None changes what the owner decided; each says how it is done.
+1. **The Ollama switch (D-153 item 1) is settings-only, in the local settings file.**
+   - The base provider (safety screen, summaries, counsellor cards) now goes to the Ollama service through its OpenAI-style address, with model `glm-5.3-flash`. The text chain that was already in the file is no longer ignored, so the student surfaces (answers, fact extraction, language detection, rewriting) use it.
+   - The Ollama key was copied inside the same file under the setting name the base provider reads. No value was displayed and no key moved between files.
+   - The two earlier Gemini lines are kept as comments, and the new lines sit in one marked block, so going back to Gemini is: delete the block, uncomment two lines.
+   - Stays down: web grounding and voice are Gemini-only. Both were already off in the local file.
+   - Not covered: the monthly cap setting covers the chain only. Base-provider calls are not metered.
+   - Scope: the local settings file only. The deployed service's settings are not changed by this entry. D-122 names the Ollama chain as a recipient for the local demo only; production use needs the processor register (B13) to name Ollama, which is the owner's call.
+2. **`widget-served-by-api` is checked as security class (auth), with a dual check, and its cache rule changes.**
+   - The D-014 round cap counted 12 earlier PASSes on files this unit shares. The unit is a new one ordered by the owner (D-152 item 2), and it mounts a route outside every login wrapper, go-live gate and limiter on the public bind, answering with files read from disk. That is an auth-boundary change, so the security class is claimed and the dual check that comes with it is paid. No waiver was written.
+   - All three script addresses answer with a 5-minute cache and an ETag, instead of mirroring the nginx one-year immutable cache for the versioned names. Reason: on Cloud Run the bytes behind a versioned name change with each deploy, so the long cache would keep old widget code in browsers. Found by the senior review.
+3. **`kb-direct-read` first version is fail-closed and smaller.**
+   - Rule: VC never shows text the knowledge base's own rules would hide; where a rule is not ported, the rows it governs are left out.
+   - Version 1 shows no WhatsApp text and leaves out any session that has a review record. The WhatsApp approval port and the review-overlay port move to a follow-up unit.
+   - Reason: a read-only probe found that the collections those rules read do not exist in any knowledge-base database today, so nothing a student can see is lost, and the unit is about half the size.
+   - The knowledge-base database is reached through its own opener limited to one database and the collections version 1 reads. It is not added to the general read-only list, because that list is also trusted by the Pathlynks source opener.
+   - Two questions stay with the owner in `qa/gates/kb-direct-read-plan.md`: one new source file or the existing file, and which tenant VC reads.
+**Why:** Item 1: D-153 item 1 says settings first, and the read-only check showed a settings route exists (three synthetic calls: plain generation passed, the safety screen passed through the OpenAI-style address and failed once through the native address). Item 2: claiming the security class without the dual check, or recording an approval the owner did not give, would both misstate what happened. Item 3: the owner asked for the direct read (D-153 item 2) and earlier asked for the smaller option when two are equally sound; the maker's two conditions (read-only, visibility rules kept) hold in the smaller version because unported rules exclude rows.
+**Result:** Pending. Item 1: the settings are changed; a six-call verification through the real loaders is running. Item 2: the repair round is running; no checker verdict yet. Item 3: the plan is being written to disk; no code.
+**Links:** T-057; D-014; D-105; D-122; D-151; D-152; D-153; qa/gates/gemini-spend-cap.md; qa/manifests/widget-served-by-api.md; docs/features/kb-direct-read/plan.md; qa/gates/kb-direct-read-plan.md; qa/QUEUE.md (llm-ollama-primary, widget-served-by-api, kb-direct-read)
+**Changes-authorized:** None.
+
+## D-155 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** Owner answers to three questions the maker asked in chat on 2026-11-25, answered at about 13:28 IST.
+1. **The knowledge-base direct-read plan is approved** (`docs/features/kb-direct-read/plan.md`), with both defaults.
+   - One new source file, `mcp/university-kb/src/kb-direct.ts`, plus its test file. This is the owner's yes that his no-new-file rule asks for.
+   - VC reads tenant `toc`. The tenant stays a setting.
+   - This answers `qa/gates/kb-direct-read-plan.md`. The build may start.
+2. **The live server also runs on Ollama until Gemini is back.**
+   - The Ollama service is approved as a recipient of production chat text for that period. Before this, D-122 allowed it for the local demo only.
+   - The processor register line (B13) is the checker's to write, from the owner's words in `qa/feedback-inbox.md`.
+   - The vendor gets the setting names by mail. The mail's text still needs the owner's yes before it is sent.
+   - Voice and web grounding are Gemini-only and stay off; this answer does not cover them.
+3. **The helpline text stays as it is when the safety check cannot run.**
+   - If the model behind the safety check is down, a normal answer is replaced by the helpline text. That is the fail-closed design of D-105 and it is kept.
+   - The candidate `safety-screen-outage-tool-answers` is closed with no change.
+**Why:** Umesh, 2026-11-25, in chat, verbatim: "1 ok, 2 yes, 3 keep". The questions as the maker asked them: (1) "Knowledge-base direct read: reply ok. That accepts the plan with two defaults: one new source file, mcp/university-kb/src/kb-direct.ts, plus its test file; VC reads tenant toc." (2) "Live server on Ollama too: yes or no? I switched only the laptop. If yes: Ollama gets named as an approved recipient of production chat text; I draft a short mail to the vendor with the setting names, and you approve it before it goes." (3) "Helpline text when the safety check cannot run: keep or change? Keep is the safer choice and my recommendation."
+**Approved-by:** Umesh (item 2, Ollama as a recipient of production chat text; his explicit "2 yes" to the question quoted above)
+**Result:** Pending. Item 1: the gate is answered and the first two builders start. Item 2: the laptop already runs on Ollama (D-154 item 1); the vendor mail is drafted together with the next push, so the vendor gets one request. Item 3: no change to code.
+**Links:** T-057; D-105; D-122; D-151; D-153; D-154; qa/gates/kb-direct-read-plan.md; qa/gates/gemini-spend-cap.md; qa/feedback-inbox.md; qa/QUEUE.md (kb-direct-read, llm-ollama-primary; Candidates: safety-screen-outage-tool-answers)
+**Changes-authorized:** None beyond D-153.
+
+## D-156 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** Owner answers to seven items the maker put to him in chat on 2026-11-25, answered in chat the same afternoon.
+1. **Ollama may receive student chat text from the live server.**
+   - The owner allows it himself; it does not go to the legal team first. This repeats D-155 item 2.
+   - Scope as asked: text chat, for the period Gemini is unavailable. Voice and web grounding were not asked and are not covered.
+   - The processor register line (B13) is the checker's to write, from the owner's words in `qa/feedback-inbox.md`.
+2. **Two note passages are reworded before the public push.**
+   - The passages are in `docs/features/kb-direct-read/plan.md` and `qa/gates/kb-anon-key.md`. They describe how the knowledge-base database is guarded and how its keys are made.
+   - The owner did not pick "reword" or "publish as written". He asked what the problem is. The maker answers him in chat: reading works and stays read-only; the item is only about wording in a public repository.
+   - The maker takes the careful default, which can be undone: the public release carries the reworded passages. If the owner later says publish as written, a new entry records it.
+   - On the way the owner confirmed the access rule: the knowledge-base database is read only (D-153 item 2).
+3. **The vendor mail text is not approved yet.**
+   - The owner found the draft unclear. The maker rewrites it step by step, with the reason for each change.
+   - The mail goes only after the owner's yes on its text, and only after the push.
+4. **Key values stay with the owner.**
+   - The owner pointed to the local settings file. The maker checked that the setting names are present there and read no value.
+   - The maker does not copy a key value into a mail, a file or a field. The vendor uses the settings copy the owner gave them. If a line is missing there, the owner sends it himself.
+5. **Deletes are approved.**
+   - Covered: the finished check copies in the session's scratch folder and the names-only settings list in the temp folder.
+   - They run after the release, as the item said. Nothing inside the repository is deleted.
+6. **Three follow-ups are approved for build.**
+   - `kb-direct-scale-path`, `llm-chain-hop-timeout-vs-deadline` and `llm-base-provider-spend-uncapped` move from Candidates to TODO in `qa/QUEUE.md`.
+   - This is the maker's reading of "6 abc": the three rows the question labelled a, b and c. `llm-failure-cause-in-logs` and `widget-served-by-api-low-notes` stay in Candidates. The owner corrects the reading if it is wrong.
+   - They are built after the release. `kb-direct-scale-path` waits for the `kb-direct-read` close-out, because it changes the same file.
+7. **A note to the database administrator may be drafted.**
+   - The draft stays out of the repository. The recipient and the sending need the owner's yes.
+   - The owner asked whether the Virtual Counsellor database is separate. The maker answers in chat: VC writes only to its own database and its own collections (B12), and reads the knowledge-base database read-only.
+**Why:** Umesh, 2026-11-25, in chat, verbatim, one answer per item.
+(1) "let it go to ollama , i allow". Question as asked: "Add Ollama to the signed list of outside services that may receive student text (B13). You sign it, or it goes to the legal team first and Ollama stays off on live until they answer."
+(2) "we are getting data from kb database that is in mongo uri right, tho firr humko dikkat kyaa hai and database mai humko bss read only krna hai access okay aur ye hogaa". Question as asked: "Two passages in internal notes describe how the knowledge-base database is guarded and how its keys are made. Reword them before the public push, or publish as written."
+(3) "ye clear nhi hua hai, inko properly explain kroo". Question as asked: "The vendor mail text in my earlier message above (deploy the new commit, add the two knowledge-base settings and the Ollama settings, 50 USD monthly limit for student chat, then report three checks)."
+(4) "check these D:\vc\.env -- they are already here". Question as asked: "Send the Ollama key value to the vendor yourself; I never handle key values."
+(5) "ok delete it". Question as asked: "Delete finished check copies in my scratch folder and the names-only settings list at /tmp/x_env.txt, after the release."
+(6) "6 abc -- fix lall of these". The question listed follow-up rows from the Candidates section of `qa/QUEUE.md` and asked which to build (paraphrase).
+(7) "YES LIKE YE SAB THO STORE HOGA HI NAA, CHAT HI VHAA STORE HONI HAI BUT ITS vc DB IS seprate from other db right, seprate db and sepreate collections right". The question asked whether the maker should draft a note to the database administrator, with nothing sent without the owner's yes (paraphrase; the question's own text is kept out of this file).
+**Approved-by:** Umesh (item 1, Ollama as a recipient of live student chat text, his explicit "let it go to ollama , i allow"; item 5, his "ok delete it"; item 6, his "6 abc -- fix lall of these")
+**Result:** Pending. Item 1: the owner's words are in `qa/feedback-inbox.md` and a checker fold-in is dispatched. Item 2: the rewording is done on the release branch. Item 3: a new mail text goes to the owner in chat. Item 5: runs after the release. Item 6: the rows are moved; no build has started. Item 7: the draft goes to the owner in chat.
+**Links:** T-057; D-122; D-151; D-153; D-155; qa/feedback-inbox.md; qa/QUEUE.md (kb-direct-read; kb-direct-scale-path; llm-chain-hop-timeout-vs-deadline; llm-base-provider-spend-uncapped); docs/features/kb-direct-read/plan.md; qa/gates/kb-anon-key.md; qa/gates/mongo-host.md
+**Changes-authorized:** None beyond D-153.
