@@ -5,7 +5,7 @@
 **Issues addressed:** ISS-vidysea-main-merge-1 (fix cycle 1), ISS-vidysea-main-merge-2 (fix cycle 1)
 **Executor:** cycle 0: one Sonnet build agent; fix cycle 1: the main session (Opus). Worktree `D:/vc/.worktrees/vmain-merge`, branch `wave/vidysea-main-merge`, cut from integrate/vc-22nov e02bf3b5.
 **Fix cycle:** 1
-**Status:** ready-for-check
+**Status:** checked-PASS (verdict commit 00821bbd, `qa/verdicts/vidysea-main-merge.md`, Cycle checked: 1, 3/3; ISS-vidysea-main-merge-1 and -2 fixed-verified; ISS-vidysea-main-merge-3 low open, non-blocking). Next: 6c pre-push check, brief `qa/briefs/vidysea-main-merge-6c.md`.
 
 Policy-Version: proportional-verification/2026-11-22.19
 
