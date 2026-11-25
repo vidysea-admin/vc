@@ -4,7 +4,7 @@
  * socket except the loopback test server that startApi opens on port 0.
  */
 import { GeminiLiveProvider, MockLiveProvider, type GeminiLiveConnector, type GeminiLiveConnection } from "@vc/providers";
-import { VC_DB_NAME, tenantScopedDb, createChatThread } from "@vc/db";
+import { VC_DB_NAME, tenantScopedDb, createChatThread, createAdminStore, getVcDb } from "@vc/db";
 import { WebSocket } from "ws";
 import { studentVerifier, studentToken, adult } from "./chat-fixtures.js";
 import { until } from "./voice-fixtures.js";
@@ -12,7 +12,9 @@ import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { createFakeMongoClient } from "@vc/db/testing";
-import { CLIENT_KEY_HEADER, LauncherConfigError, buildLauncherConfig, clientKeyFromRequest, describeStartupError, launch, loadSpeakers } from "../src/main.js";
+import { CLIENT_KEY_HEADER, LauncherConfigError, adminOptionsFromEnv, buildLauncherConfig, clientKeyFromForwardedFor, clientKeyFromRequest, describeStartupError, launch, loadSpeakers } from "../src/main.js";
+import { startApi, type StartApiAdminOptions } from "../src/index.js";
+import { ADMIN_EMAILS, ADMIN_PATH, JWT_SECRET_TEXT, MASTER_KEY, passwordHash } from "./admin-fixtures.js";
 import { ANONYMOUS_PATH, normalizeClientAddress } from "../src/anonymous.js";
 import { SKILLS_DIR, cleanupGates, gatesFixture, kbAnswerProvider } from "./anonymous-fixtures.js";
 
@@ -94,6 +96,53 @@ test("cr: in cloud-run mode the anonymous limiter keys on the X-Forwarded-For en
   // the default (nginx) mode still keys on X-Real-IP only
   const nginx = buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...KB }).anonymous!.clientKey!;
   assert.equal(nginx, clientKeyFromRequest);
+});
+
+// ISS-vidysea-main-merge-1: on the public Cloud Run bind the admin login limiter must not key on the client-controlled X-Real-IP.
+test("cr: in cloud-run mode the launcher hands the admin login limiter the X-Forwarded-For client key; behind nginx nothing is added", () => {
+  const cloud = { VC_BIND_HOST: "0.0.0.0", VC_CLIENT_IP_SOURCE: "cloud-run" };
+  assert.equal(adminOptionsFromEnv(cloud)?.clientKey, clientKeyFromForwardedFor);
+  const nowMs = () => 0;
+  assert.equal(adminOptionsFromEnv(cloud, { nowMs })?.nowMs, nowMs, "test overrides are kept");
+  assert.equal(adminOptionsFromEnv(cloud, { nowMs })?.clientKey, clientKeyFromForwardedFor);
+  assert.equal(adminOptionsFromEnv({}), undefined, "loopback + nginx: no admin option is added");
+  assert.equal(adminOptionsFromEnv({}, { nowMs })?.clientKey, undefined, "loopback keeps the admin default key");
+});
+
+/** Seven wrong-password admin logins over real HTTP: every X-Real-IP is new, the X-Forwarded-For client is the same. */
+async function adminLoginStatuses(admin: StartApiAdminOptions | undefined): Promise<number[]> {
+  const fake = createFakeMongoClient();
+  const store = createAdminStore(getVcDb(fake.client, VC_DB_NAME), { masterKey: MASTER_KEY });
+  await store.users.create({ email: ADMIN_EMAILS.admin, passwordHash: await passwordHash(), role: "admin" });
+  const env = {
+    MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh",
+    VC_JWT_ISSUER: "https://issuer.synthetic.test", VC_JWT_ALGORITHMS: "HS256", VC_JWT_HS256_SECRET: "j".repeat(40),
+    VC_ADMIN_JWT_SECRET: JWT_SECRET_TEXT, VC_ADMIN_MASTER_KEY: MASTER_KEY,
+  };
+  const api = await startApi(env, { clientFactory: () => fake.client, ...(admin ? { admin } : {}), http: { port: 0, provider: kbAnswerProvider(), skillsDir: SKILLS_DIR } });
+  try {
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i += 1) {
+      const res = await fetch(`http://127.0.0.1:${api.port}${ADMIN_PATH}login`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-real-ip": `198.51.100.${i + 1}`, "x-forwarded-for": "203.0.113.9" },
+        body: JSON.stringify({ email: ADMIN_EMAILS.admin, password: "wrong-password-xyz" }),
+      });
+      statuses.push(res.status);
+    }
+    return statuses;
+  } finally {
+    await api.stop();
+  }
+}
+
+test("cr: over real HTTP through startApi, the bound cloud-run key limits admin password guesses however X-Real-IP rotates", async () => {
+  const bound = await adminLoginStatuses(adminOptionsFromEnv({ VC_BIND_HOST: "0.0.0.0", VC_CLIENT_IP_SOURCE: "cloud-run" }));
+  assert.deepEqual(bound.slice(0, 5), Array(5).fill(401));
+  assert.deepEqual(bound.slice(5), [429, 429], "one X-Forwarded-For client: the 6th guess is limited although every X-Real-IP was new");
+  // Control: the admin default (X-Real-IP, right behind nginx) gives a rotating header a fresh bucket each time, which is why cloud-run must not use it.
+  const unbound = await adminLoginStatuses(undefined);
+  assert.deepEqual(unbound, Array(7).fill(401));
 });
 
 test("b: over real HTTP through launch(), the limiter keys on X-Real-IP and a rotating X-Forwarded-For does not buy a fresh bucket", async () => {

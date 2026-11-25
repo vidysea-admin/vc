@@ -33,7 +33,6 @@ apps/student
 apps/widget
 # keep their manifests so the frozen pnpm lockfile still matches the workspace
 !apps/web/package.json
-!apps/student/package.json
 !apps/widget/package.json
 deploy
 

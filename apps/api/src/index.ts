@@ -541,6 +541,11 @@ export interface StartApiAdminOptions {
   vidysea?: StudentGraphDeps["vidysea"];
   nowMs?: () => number;
   log?: (line: Record<string, unknown>) => void;
+  /**
+   * ISS-vidysea-main-merge-1: the admin login limiter's client key. The launcher passes the bound key on the public Cloud Run bind
+   * (right-most X-Forwarded-For); unset keeps the admin default (X-Real-IP, set by nginx in front).
+   */
+  clientKey?: AdminRoutesDeps["clientKey"];
 }
 
 export const DEFAULT_SOURCES_FILE = fileURLToPath(new URL("../../../config/sources.json", import.meta.url));
@@ -1101,6 +1106,7 @@ export async function startApi(
               jwtSecret: adminJwtSecret,
               ...(adminUsdInr !== undefined ? { usdInrRate: adminUsdInr } : {}),
               ...(options.admin?.nowMs ? { nowMs: options.admin.nowMs } : {}),
+              ...(options.admin?.clientKey ? { clientKey: options.admin.clientKey } : {}),
               github: options.admin?.github ?? ((token) => createGithubPort(token)),
               postgres: options.admin?.postgres ?? createPostgresTestPort({ env }),
               env,

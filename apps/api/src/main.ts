@@ -217,6 +217,17 @@ export function buildLauncherConfig(env: Env, deps: LauncherDeps = {}): HttpOpti
 }
 
 /**
+ * ISS-vidysea-main-merge-1: the admin options the launcher adds. On the public bind (0.0.0.0, which bindingFromEnv ties to
+ * cloud-run) the admin login limiter keys on the same client key as the anonymous limiter, because X-Real-IP is client-controlled
+ * there. Behind nginx (loopback) nothing is added and the admin default stays. Test overrides win.
+ */
+export function adminOptionsFromEnv(env: Env, over?: StartApiOptions["admin"]): StartApiOptions["admin"] {
+  const binding = bindingFromEnv(env);
+  if (binding.host !== "0.0.0.0") return over;
+  return { clientKey: binding.clientKey, ...over };
+}
+
+/**
  * Builds the config and starts the API. `overrides` are for tests (a fake Mongo client, a mock provider, a port 0, a gates
  * directory): the built `anonymous` / `chat` options are extended by, not replaced with, the override's.
  */
@@ -230,7 +241,8 @@ export async function launch(env: Env = process.env, overrides: Partial<StartApi
     ...(built.chat || over?.chat ? { chat: { ...built.chat, ...over?.chat } } : {}),
     ...(built.voice || over?.voice ? { voice: { ...built.voice, ...over?.voice } } : {}),
   };
-  return startApi(env, { ...rest, http });
+  const admin = adminOptionsFromEnv(env, rest.admin);
+  return startApi(env, { ...rest, ...(admin ? { admin } : {}), http });
 }
 
 /** A Mongo URI's userinfo (user:password@) up to the LAST "@" before the first "/" (a raw "@" in a password must not end the match early). */
