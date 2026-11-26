@@ -1,0 +1,16 @@
+✔ PROBE alarm read returns a non-list (object, null, string, number): search unchanged, fixed-code line (47.0003ms)
+✔ PROBE log function throws on every event incl. alarm lines: search unchanged, no unhandled rejection, alarm still reads once (51.821ms)
+✔ PROBE shutdown: closed after search before the alarm read starts, and while it is in flight (11.6945ms)
+✔ PROBE rate: failed alarm read then 25 searches inside the hour = still one read; next after an hour; three at once = one read (62.2969ms)
+✔ PROBE timing: after await search() nothing of the alarm is visible; ok path, error path, real-timer timeout path (72.6655ms)
+✔ PROBE tenancy: a foreign row with text from the alarm read reaches no log line and no search result (2.9036ms)
+✔ PROBE 5000 and 5001 rows through a handle that honours limit (59.3823ms)
+✔ PROBE alarm read resolves null / undefined (handle built by hand, the fake ignores falsy replacements) (2.8602ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 962.7617

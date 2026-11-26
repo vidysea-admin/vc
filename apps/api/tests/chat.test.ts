@@ -14,8 +14,10 @@ import { STUDENT_API_DRAFT } from "../src/openapi.js";
 import { GATE_FILES, GoLiveRefusedError } from "../src/go-live-gate.js";
 import { CHAT_FLAG_ENV, CHAT_ROUTES, ChatConfigError, MAX_CHAT_BODY_BYTES, chatEnabledFromEnv, createChatApi, withChatRoutes } from "../src/chat.js";
 import { API_ROUTES, BodyTooLargeError, createApiHandler } from "../src/server.js";
-import { createJwtVerifier, jwtConfigFromEnv } from "../src/auth.js";
-import { APPROVER, GERMANY_QUESTION, NOW, adult, call, chatRequest, chatWorld, cleanupGates, everythingStored, gatesFixture, kbAnswerProvider, minor, newThread, recordingKb, studentToken, studentVerifier, threadsPath, turnsPath } from "./chat-fixtures.js";
+import { createJwtVerifier, createPartnerStudentVerifier, jwtConfigFromEnv } from "../src/auth.js";
+import { addPartner, createMongoPartnerStore, createPartnerRegistry } from "../src/partners.js";
+import { SignJWT } from "jose";
+import { APPROVER, GERMANY_QUESTION, NOW, adult, call, chatRequest, chatWorld, cleanupGates, everythingStored, gatesFixture, kbAnswerProvider, minor, newThread, profilePath, recordingKb, studentToken, studentVerifier, threadsPath, turnsPath } from "./chat-fixtures.js";
 import { SKILLS_DIR, SPEAKERS, realGatesWithB13Pending } from "./anonymous-fixtures.js";
 import { GroundingBudget, MockGroundedAnswerer, MockProvider } from "@vc/providers";
 import { STUDENT_CRISIS_MESSAGE, TELE_MANAS_LINE, crisisGuard } from "@vc/engine";
@@ -987,6 +989,62 @@ test("S13 fixA-1b: guardian consent withdrawn mid-turn (thread becomes no-text) 
     assert.ok(!JSON.stringify(w.logs).includes("kill"), "log lines are text-free");
   } finally {
     release?.();
+    w.cleanup();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// signed-in-token-hook C5: a partner site's token is for ONE student; another student's path is a 404 that reads nothing
+// ---------------------------------------------------------------------------
+
+test("signed-in-token-hook C5: student A's site token on student B's path gives 404 with no store read, on every student chat route", async () => {
+  const pepper = "synthetic-pepper-".padEnd(40, "x");
+  const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const partnerStore = createMongoPartnerStore(createFakeDb().db);
+  await addPartner(partnerStore, { name: "Site A", origins: [], id: "site-a" }, { pepper });
+  await partnerStore.update("site-a", { studentToken: { issuer: "https://site-a.synthetic.test", audience: "vc-site-a", rev: 1, keys: [{ kid: "k1", pem: keys.publicKey.export({ type: "spki", format: "pem" }).toString() }] } } as never);
+  const registry = createPartnerRegistry({ store: partnerStore, pepper });
+  const { db, fakeDb } = createFakeDb();
+  const reads: string[] = [];
+  const w = chatWorld({
+    deps: {
+      verifier: createPartnerStudentVerifier(registry, studentVerifier()),
+      dbForTenant: (tenantId) => {
+        reads.push(tenantId);
+        return tenantScopedDb(db, tenantId);
+      },
+    },
+  });
+  try {
+    const token = await new SignJWT({ tenant: "site-a", studentId: "stu-1", role: "student", age: 25, guardianConsent: false })
+      .setProtectedHeader({ alg: "RS256", kid: "k1" })
+      .setIssuer("https://site-a.synthetic.test")
+      .setAudience("vc-site-a")
+      .setIssuedAt()
+      .setExpirationTime(Math.floor(Date.now() / 1000) + 600)
+      .setJti("jti-c5-1")
+      .sign(keys.privateKey);
+    const own = await call(w, "POST", threadsPath("stu-1"), { token });
+    assert.equal(own.status, 201, "student A's own path works (positive control)");
+    assert.ok(reads.length > 0, "the own-path call did read the store");
+    const stored = everythingStored(fakeDb);
+    reads.length = 0;
+    const b = "stu-2";
+    const attempts: Array<[string, string, unknown?]> = [
+      ["POST", threadsPath(b), {}],
+      ["GET", threadsPath(b)],
+      ["GET", `${threadsPath(b)}/${own.json.threadId}`],
+      ["POST", turnsPath(b, own.json.threadId), { text: GERMANY_QUESTION, clientTurnId: "c5-1" }],
+      ["GET", profilePath(b)],
+      ["POST", `${profilePath(b)}/facts/f-1/decision`, { decision: "confirm" }],
+    ];
+    for (const [method, path, body] of attempts) {
+      const res = await call(w, method, path, { token, ...(body !== undefined ? { body } : {}) });
+      assert.equal(res.status, 404, `${method} ${path}`);
+    }
+    assert.deepEqual(reads, [], "no store was opened for another student's path");
+    assert.equal(everythingStored(fakeDb), stored, "nothing was written");
+  } finally {
     w.cleanup();
   }
 });

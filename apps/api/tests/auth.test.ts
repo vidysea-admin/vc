@@ -13,6 +13,7 @@ import {
   createJwtVerifier,
   jwtConfigFromEnv,
   MAX_TOKEN_LENGTH,
+  refuseTenantClaims,
   type AuthFailureReason,
 } from "../src/auth.js";
 
@@ -301,4 +302,35 @@ test("T-025 B21 contract: no issuer or key is hard-coded in apps/api/src, .env.e
     if (/-----BEGIN (RSA |EC |ENCRYPTED )?PRIVATE KEY-----/.test(text)) offenders.push(rel);
   }
   assert.deepEqual(offenders, [], "a private key is tracked in git");
+});
+
+// ---------------------------------------------------------------------------
+// signed-in-token-hook: a partner site's student token is not a counsellor token, and the guards that were there stay there
+// ---------------------------------------------------------------------------
+
+test("signed-in-token-hook C3: a partner site's student token is refused on the counsellor verifier, and the tenant guard still refuses a partner-id tenant", async () => {
+  const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const pemText = pair.publicKey.export({ type: "spki", format: "pem" }).toString();
+  const counsellor = createJwtVerifier(jwtConfigFromEnv({ VC_JWT_ISSUER: "https://site-a.synthetic.test", VC_JWT_AUDIENCE: "vc-site-a", VC_JWT_PUBLIC_KEY: pemText }));
+  const now = Math.floor(Date.now() / 1000);
+  const site = await new SignJWT({ tenant: "site-a", studentId: "stu-1", role: "student", age: 25, guardianConsent: false })
+    .setProtectedHeader({ alg: "RS256", kid: "k1" })
+    .setIssuer("https://site-a.synthetic.test")
+    .setAudience("vc-site-a")
+    .setIssuedAt(now)
+    .setExpirationTime(now + 600)
+    .setJti("jti-1")
+    .sign(pair.privateKey);
+  await assert.rejects(counsellor.verify(site), (e: unknown) => e instanceof AuthError && e.reason === "claims", "a student claim set is not a counsellor claim set");
+  // even when the counsellor claim set is valid, a tenant equal to a partner id is refused by the guard that wraps the counsellor verifier
+  const staff = await new SignJWT({ tenant: "site-a", counsellorId: "c-1", role: "counsellor" })
+    .setProtectedHeader({ alg: "RS256" })
+    .setIssuer("https://site-a.synthetic.test")
+    .setAudience("vc-site-a")
+    .setIssuedAt(now)
+    .setExpirationTime(now + 600)
+    .sign(pair.privateKey);
+  assert.equal((await counsellor.verify(staff)).tenantId, "site-a", "the bare verifier accepts it (the guard is the layer under test)");
+  const guarded = refuseTenantClaims(counsellor, (tenantId) => tenantId === "site-a");
+  await assert.rejects(guarded.verify(staff), (e: unknown) => e instanceof AuthError && e.reason === "claims");
 });

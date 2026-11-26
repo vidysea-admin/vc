@@ -1,0 +1,4 @@
+1101c1101
+<       if (token === undefined || token.startsWith("vck_")) return inner(req);
+---
+>       if (token === undefined) return inner(req);

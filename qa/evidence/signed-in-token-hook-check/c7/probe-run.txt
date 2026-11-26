@@ -1,0 +1,57 @@
+[testlock] waiting for lock held by: PID=42396 STARTED=639312284351347955 ACQUIRED_AT=1795611870 TOKEN=1795611871008985600-363598-7904 DESC=timeout 300 pnpm exec tsx probe-b1.ts D:/vc/.worktrees/signed-in-token-hook/qa/evidence/signed-in-token-hook-check-b/probe-b1.out 
+[testlock] running slot 0 (free RAM 1.06 GB): pnpm exec tsx --test D:/vc/.worktrees/signed-in-token-hook/qa/evidence/signed-in-token-hook-check/c7/probe.ts
+P1 refused other host via header: {"ok":false,"status":403}
+P1 refused other listed host via header: {"ok":false,"status":403}
+P1 refused other scheme via header: {"ok":false,"status":403}
+P1 refused other port via header: {"ok":false,"status":403}
+P1 refused explicit default port via header: {"ok":false,"status":403}
+P1 refused upper case via header: {"ok":false,"status":403}
+P1 refused trailing dot via header: {"ok":false,"status":403}
+P1 refused trailing slash via header: {"ok":false,"status":403}
+P1 refused null via header: {"ok":false,"status":403}
+P1 refused empty string via header: {"ok":false,"status":403}
+P1 refused no header via header: {"ok":false,"status":403}
+P1 refused other host via protocol: {"ok":false,"status":403}
+P1 refused other listed host via protocol: {"ok":false,"status":403}
+P1 refused other scheme via protocol: {"ok":false,"status":403}
+P1 refused other port via protocol: {"ok":false,"status":403}
+P1 refused explicit default port via protocol: {"ok":false,"status":403}
+P1 refused upper case via protocol: {"ok":false,"status":403}
+P1 refused trailing dot via protocol: {"ok":false,"status":403}
+P1 refused trailing slash via protocol: {"ok":false,"status":403}
+P1 refused null via protocol: {"ok":false,"status":403}
+P1 refused empty string via protocol: {"ok":false,"status":403}
+P1 refused no header via protocol: {"ok":false,"status":403}
+P1 right-address open after 22 refusals: ok; replay: 401
+✔ P1: site-token student mints on a listed address; session records exact Origin; every other address refused 403 before open; token not spent (1133.8831ms)
+P2 bound session, socket with no Origin: 403
+P2 site-token mint with no Origin -> 201 recorded undefined
+P2 no-Origin server-key session, socket from arbitrary Origin -> {"ok":true}
+✔ P2: script mint (no Origin) ties to no address; socket without Origin for an address-bound session refused (536.2345ms)
+P3 site token as socket credential: 401 in header/protocol, with and without Origin
+P3 global token as socket credential: 401 in header/protocol, with and without Origin
+✔ P3: site token and a global student JWT offered as the socket credential are refused 401 without opening (294.7119ms)
+P4 site-token mint empty Origin -> 401 {"error":"unauthorized"}
+P4 site-token mint repeated Origin -> 401 {"error":"unauthorized"}
+P4 site-token mint 257 Origin -> 401 {"error":"unauthorized"}
+P4 server-key mint empty Origin -> 401
+P4 server-key mint 257 Origin -> 401
+P4 server-key repeated Origin -> 401
+P4 server-key 256-char Origin -> 201 recorded len 256
+P4 site-token 256-char (unlisted address) mint -> 401 (limiter may answer first)
+✔ P4: mint-time Origin rules (empty, repeated, 257, 256) and server-key behaviour (152.0908ms)
+P4b srv+listed Origin -> 201 ACAO: undefined
+P4b proxy flow: bound session, server-side socket with NO Origin -> 403
+P4b srv+UNLISTED Origin -> 201 recorded https://unlisted.example
+P4b srv+Origin 'null' -> 201 recorded null
+✔ P4b: server-key mint with an Origin: valid binds the socket; unlisted also binds; socket with no Origin then refused (proxy flow) (66.7766ms)
+P5 12 cross-student attempts: 404, dbCalls=[], limiter budget intact (2 own mints 201, 3rd 429)
+✔ P5: site token for student A on student B's session path: 404, no store read, no limiter spend (136.2715ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20011.6801

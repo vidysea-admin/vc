@@ -617,9 +617,136 @@ test("p1-lk1 C4b: defaults - 12000 ms product deadline and 8000 ms hop timeout w
   assert.equal(c.deadlineMs, TEXT_CHAIN_DEFAULT_DEADLINE_MS);
   assert.equal(c.hopTimeoutMs, TEXT_CHAIN_DEFAULT_HOP_TIMEOUT_MS);
   assert.equal(TEXT_CHAIN_DEFAULT_DEADLINE_MS, 12_000);
-  assert.equal(TEXT_CHAIN_DEFAULT_HOP_TIMEOUT_MS, 8_000);
+  assert.equal(TEXT_CHAIN_DEFAULT_HOP_TIMEOUT_MS, 6_000);
   const o = loadTextChainConfig({ ...CHAIN_ENV, VC_TEXT_CHAIN_DEADLINE_MS: "5000", VC_TEXT_CHAIN_HOP_TIMEOUT_MS: "2500" })!;
   assert.ok(o.provider === "ollama" && o.deadlineMs === 5000 && o.hopTimeoutMs === 2500);
+});
+
+// ---------------------------------------------------------------------------
+// C13 (ISS-llm-ollama-primary-1): a first model that hangs to its own hop limit must leave the second model a usable
+// share of the 12 s product bound. Node mock timers (setTimeout + Date), shipped defaults, no timing settings.
+// ---------------------------------------------------------------------------
+const C13_MIN_SECOND_HOP_MS = 6_000;
+/** Advances fake time in small steps, letting promise chains settle between steps, until `settled()` or `maxMs`. */
+async function c13Advance(t: { mock: { timers: { tick(ms: number): void } } }, settled: () => boolean, maxMs: number, stepMs = 10): Promise<number> {
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+  let elapsed = 0;
+  for (let i = 0; i < 5; i += 1) await flush(); // let the first hop start before any fake time passes
+  while (!settled() && elapsed < maxMs) {
+    t.mock.timers.tick(stepMs);
+    elapsed += stepMs;
+    for (let i = 0; i < 3; i += 1) await flush();
+  }
+  return elapsed;
+}
+
+test("C13 hop budget: with the shipped defaults a first model that hangs to its own limit still leaves the second model 6000 ms", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  try {
+    const slowAnswer: ModelResponder = (cap) =>
+      new Promise<Response>((resolve, reject) => {
+        const timer = setTimeout(() => resolve(okChat({ answer: "from-deepseek" })), 5_900);
+        (cap.init.signal as AbortSignal).addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+        });
+      });
+    const { provider: chain, order, exhausted } = chainRig({
+      [GLM]: hang,
+      [DSK]: slowAnswer,
+    });
+    let outcome: { ok: unknown } | { err: unknown } | undefined;
+    chain.generate(req()).then(
+      (v) => (outcome = { ok: v }),
+      (e: unknown) => (outcome = { err: e }),
+    );
+    await c13Advance(t, () => outcome !== undefined, 13_000);
+    assert.deepEqual(outcome, { ok: { answer: "from-deepseek" } }, "hop 2 answers 5900 ms after it starts: it must not be cut off");
+    assert.deepEqual(order, [GLM, DSK]);
+    assert.equal(exhausted.length, 0);
+  } finally {
+    t.mock.timers.reset();
+  }
+});
+
+test("C13 hop budget invariant: deadline minus default hop timeout leaves a two-model chain at least 6000 ms for the second model", () => {
+  const c = loadTextChainConfig(CHAIN_ENV)!;
+  assert.ok(c.provider === "ollama");
+  if (c.provider !== "ollama") return;
+  assert.equal(c.deadlineMs, 12_000, "the product bound stays 12 s");
+  assert.ok(
+    c.deadlineMs - c.hopTimeoutMs >= C13_MIN_SECOND_HOP_MS,
+    `deadline ${c.deadlineMs} - hop ${c.hopTimeoutMs} leaves ${c.deadlineMs - c.hopTimeoutMs} ms for hop 2`,
+  );
+  assert.ok(
+    TEXT_CHAIN_DEFAULT_DEADLINE_MS - TEXT_CHAIN_DEFAULT_HOP_TIMEOUT_MS >= C13_MIN_SECOND_HOP_MS,
+    "the exported defaults keep the same relationship",
+  );
+});
+
+test("C13 hop budget explicit settings win: a user-set pair (hop 5000, deadline 120) still loads as written", () => {
+  const o = loadTextChainConfig({ ...CHAIN_ENV, VC_TEXT_CHAIN_HOP_TIMEOUT_MS: "5000", VC_TEXT_CHAIN_DEADLINE_MS: "120" })!;
+  assert.ok(o.provider === "ollama" && o.hopTimeoutMs === 5000 && o.deadlineMs === 120);
+});
+
+test("C13 hop budget: both models hung with the shipped defaults still ends within 12 s with AiUnavailableError and one alert", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  try {
+    const { provider: chain, order, exhausted } = chainRig({ [GLM]: hang, [DSK]: hang });
+    let outcome: { ok: unknown } | { err: unknown } | undefined;
+    chain.generate(req()).then(
+      (v) => (outcome = { ok: v }),
+      (e: unknown) => (outcome = { err: e }),
+    );
+    const elapsed = await c13Advance(t, () => outcome !== undefined, 13_000);
+    assert.ok(outcome && "err" in outcome && outcome.err instanceof AiUnavailableError, "must end with AiUnavailableError");
+    assert.ok(elapsed <= TEXT_CHAIN_DEFAULT_DEADLINE_MS, `ended after ${elapsed} ms of fake time`);
+    assert.deepEqual(order, [GLM, DSK]);
+    assert.equal(exhausted.length, 1);
+  } finally {
+    t.mock.timers.reset();
+  }
+});
+
+test("C13 hop budget exact: the second model is still alive 5999 ms after it starts, and the call ends at 12000 ms", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  try {
+    let dskAborted = false;
+    const dskHang: ModelResponder = (cap) =>
+      new Promise<Response>((_, reject) => {
+        (cap.init.signal as AbortSignal).addEventListener("abort", () => {
+          dskAborted = true;
+          reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+        });
+      });
+    const { provider: chain, order, exhausted } = chainRig({ [GLM]: hang, [DSK]: dskHang });
+    let outcome: { ok: unknown } | { err: unknown } | undefined;
+    chain.generate(req()).then(
+      (v) => (outcome = { ok: v }),
+      (e: unknown) => (outcome = { err: e }),
+    );
+    const flush = async () => {
+      for (let i = 0; i < 5; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+    };
+    await flush(); // hop 1 starts at fake time 0
+    t.mock.timers.tick(6_000); // one tick: hop 1 aborts at exactly 6000
+    await flush();
+    // The chain sleeps 0 ms between hops (baseDelayMs 0), a setTimeout that node floors to 1 ms: hop 2 starts at 6001.
+    t.mock.timers.tick(1);
+    await flush();
+    assert.deepEqual(order, [GLM, DSK], "hop 1 was cut at 6000 and hop 2 started");
+    t.mock.timers.tick(5_998); // fake time 11999: 5999 ms after hop 1 was cut
+    await flush();
+    assert.equal(outcome, undefined, "the call has not settled 5999 ms after hop 1 was cut");
+    assert.equal(dskAborted, false, "hop 2 is still alive 5999 ms after hop 1 was cut");
+    t.mock.timers.tick(1); // fake time 12000
+    await flush();
+    assert.ok(outcome && "err" in outcome && outcome.err instanceof AiUnavailableError, "must end with AiUnavailableError at 12000 ms");
+    assert.equal(dskAborted, true);
+    assert.equal(exhausted.length, 1);
+  } finally {
+    t.mock.timers.reset();
+  }
 });
 
 test("p1-lk1 C5: a budget stop (beforeRequest throws) does NOT fail over: it surfaces, no request is sent, hop 2 is not tried", async () => {

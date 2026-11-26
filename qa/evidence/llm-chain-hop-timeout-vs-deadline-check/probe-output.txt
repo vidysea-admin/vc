@@ -1,0 +1,15 @@
+PROBE cfg hop=6000 deadline=12000 | hop2 answers 5900 ms after its start | hop1 cut at 6000, hop2 started at 6001, hop2 aborted at never | result: ANSWER {"answer":"from-hop2"} | call ended at fake 11901 ms | alerts 0
+PROBE cfg hop=6000 deadline=12000 | hop2 answers 5998 ms after its start | hop1 cut at 6000, hop2 started at 6001, hop2 aborted at never | result: ANSWER {"answer":"from-hop2"} | call ended at fake 11999 ms | alerts 0
+PROBE cfg hop=6000 deadline=12000 | hop2 answers 5999 ms after its start | hop1 cut at 6000, hop2 started at 6001, hop2 aborted at 12000 | result: ERR AiUnavailableError | call ended at fake 12000 ms | alerts 1
+PROBE cfg hop=6000 deadline=12000 | hop2 answers 6000 ms after its start | hop1 cut at 6000, hop2 started at 6001, hop2 aborted at 12000 | result: ERR AiUnavailableError | call ended at fake 12000 ms | alerts 1
+PROBE cfg hop=6000 deadline=12000 | hop2 answers hang ms after its start | hop1 cut at 6000, hop2 started at 6001, hop2 aborted at 12000 | result: ERR AiUnavailableError | call ended at fake 12000 ms | alerts 1
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+--- explicit settings (probe2)
+PROBE cfg hop=5000 deadline=120 | hop2 answers hang ms after its start | hop1 cut at 120, hop2 started at -1, hop2 aborted at never | result: ERR AiUnavailableError | call ended at fake 120 ms | alerts 1
+PROBE cfg hop=9000 deadline=12000 | hop2 answers hang ms after its start | hop1 cut at 9000, hop2 started at 9001, hop2 aborted at 12000 | result: ERR AiUnavailableError | call ended at fake 12000 ms | alerts 1
+PROBE cfg hop=5000 deadline=20000 | hop2 answers hang ms after its start | hop1 cut at 5000, hop2 started at 5001, hop2 aborted at 10001 | result: ERR AiUnavailableError | call ended at fake 10001 ms | alerts 1
+ℹ tests 3
+ℹ pass 3
+ℹ fail 0

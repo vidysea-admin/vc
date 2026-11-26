@@ -1,0 +1,38 @@
+[testlock] running slot 0 (free RAM 4.48 GB): npx tsx --test --test-concurrency=1 --test-name-pattern=PROBE tests/chat-profile.test.ts
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:04:51.621Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:04:51.686Z"}
+PROBE-A status 200 calls [{"skill":"fact-extraction","model":"synth-gateway-model"},{"skill":"other","model":"summary-litellm-model"},{"skill":"other","model":"summary-litellm-model"}] spent 0.0002999999999999999
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:04:52.177Z"}
+✖ PROBE-A: summary role model is counted when a scribe runs (VC_MODEL_SUMMARY on a second litellm model) (1626.8684ms)
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:04:52.184Z"}
+PROBE-B start 503 resume 503 {"error":"ai_unavailable"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:04:52.307Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:04:52.330Z"}
+✔ PROBE-B: scribe resume with the cap spent is 503 ai_unavailable and sends nothing (116.3582ms)
+PROBE-C {"mid":{"month":"2026-11","capUsd":2,"spentUsd":1.2000000000000002,"capRefusals":0,"chainExhausted":0},"after":{"month":"2026-12","capUsd":2,"spentUsd":0,"capRefusals":0,"chainExhausted":0}}
+✔ PROBE-C: month change on base spend over HTTP resets the figure (373.4679ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 2
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11723.2114
+
+✖ failing tests:
+
+test at tests\chat-profile.test.ts:2036:1
+✖ PROBE-A: summary role model is counted when a scribe runs (VC_MODEL_SUMMARY on a second litellm model) (1626.8684ms)
+  AssertionError [ERR_ASSERTION]: every call incl. the summary role counted: spent 0.0002999999999999999 for 3
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\p2\apps\api\tests\chat-profile.test.ts:2043:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

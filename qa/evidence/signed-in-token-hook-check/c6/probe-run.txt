@@ -1,0 +1,218 @@
+C6 probe run (synthetic; started server, real HTTP, node:http)
+== a) valid site-a token from site-a's listed address
+ok       | a voice-session | POST /v1/students/stu-9/chat/threads/th-1/.. | status=404 acao=https://site-a.example vary=Origin creds=- wwwauth=- body={"error":"not_found"}
+ok       | a threads | POST /v1/students/stu-9/chat/threads | status=404 acao=https://site-a.example vary=Origin creds=- wwwauth=- body={"error":"not_found"}
+== g) no Origin header; another student's path; wrong-method/other inner statuses
+ok       | g no-origin script | POST /v1/students/stu-9/chat/threads/th-1/.. | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | g other student's path from listed addr | POST /v1/students/stu-8/chat/threads/th-1/.. | status=404 acao=https://site-a.example vary=Origin creds=- wwwauth=- body={"error":"not_found"}
+ok       | g GET threads from listed addr | GET /v1/students/stu-9/chat/threads | status=404 acao=https://site-a.example vary=Origin creds=- wwwauth=- body={"error":"not_found"}
+== b) verified site-a token from addresses not on site-a's own list: wrapper 401, no header, uniform body
+ok       | b site-b listed addr (another partner) | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b Origin: null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b empty Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b upper-case host+scheme | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b mixed case host | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b other port | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b other scheme | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b trailing dot | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b trailing slash | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b with path | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b two Origin lines (real) | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b two Origin lines (real, same) | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | b revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+== c) server key / page key: never an access-control-allow-origin
+ok       | c srv bearer from https://site-a.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=400 acao=- vary=- creds=- wwwauth=- body={"error":"invalid_request"}
+ok       | c srv bearer from https://site-b.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=400 acao=- vary=- creds=- wwwauth=- body={"error":"invalid_request"}
+ok       | c srv bearer from https://evil.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=400 acao=- vary=- creds=- wwwauth=- body={"error":"invalid_request"}
+ok       | c srv bearer from https://site-a.example on threads | POST /v1/students/stu-9/chat/threads | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | c srv x-vc-key from https://site-a.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | c srv x-vc-key from https://site-b.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | c srv x-vc-key from https://evil.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | c srv x-vc-key from https://site-a.example on threads | POST /v1/students/stu-9/chat/threads | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | c pub x-vc-key from https://site-a.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | c pub x-vc-key from https://site-b.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | c pub x-vc-key from https://evil.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | c pub x-vc-key from https://site-a.example on threads | POST /v1/students/stu-9/chat/threads | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | c pub bearer from https://site-a.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | c pub bearer from https://site-b.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | c pub bearer from https://evil.example | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | c pub bearer from https://site-a.example on threads | POST /v1/students/stu-9/chat/threads | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+== d) tokens that do not verify: from listed addr -> readable 401; from unlisted/null/empty/repeated -> no header
+ok       | d forged signature from own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-a.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d forged signature from other partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-b.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d forged signature from unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d forged signature from null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d forged signature from empty | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d forged signature from repeated real | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d forged signature from revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d forged signature from reserved partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d forged signature no Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d expired from own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-a.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d expired from other partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-b.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d expired from unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d expired from null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d expired from empty | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d expired from repeated real | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d expired from revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d expired from reserved partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d expired no Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d alg none from own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-a.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d alg none from other partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-b.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d alg none from unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d alg none from null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d alg none from empty | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d alg none from repeated real | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d alg none from revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d alg none from reserved partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d alg none no Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d HS256 with public key text as secret from own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-a.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d HS256 with public key text as secret from other partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-b.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d HS256 with public key text as secret from unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d HS256 with public key text as secret from null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d HS256 with public key text as secret from empty | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d HS256 with public key text as secret from repeated real | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d HS256 with public key text as secret from revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d HS256 with public key text as secret from reserved partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d HS256 with public key text as secret no Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d wrong tenant (not a partner) from own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-a.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d wrong tenant (not a partner) from other partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-b.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d wrong tenant (not a partner) from unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d wrong tenant (not a partner) from null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d wrong tenant (not a partner) from empty | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d wrong tenant (not a partner) from repeated real | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d wrong tenant (not a partner) from revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d wrong tenant (not a partner) from reserved partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d wrong tenant (not a partner) no Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d staff role from own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=403 acao=- vary=- creds=- wwwauth=- body={"error":"forbidden"}
+ok       | d staff role from other partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=403 acao=- vary=- creds=- wwwauth=- body={"error":"forbidden"}
+ok       | d staff role from unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=403 acao=- vary=- creds=- wwwauth=- body={"error":"forbidden"}
+ok       | d staff role from null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=403 acao=- vary=- creds=- wwwauth=- body={"error":"forbidden"}
+ok       | d staff role from empty | POST /v1/students/stu-9/chat/threads/th-1/.. | status=403 acao=- vary=- creds=- wwwauth=- body={"error":"forbidden"}
+ok       | d staff role from repeated real | POST /v1/students/stu-9/chat/threads/th-1/.. | status=403 acao=- vary=- creds=- wwwauth=- body={"error":"forbidden"}
+ok       | d staff role from revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=403 acao=- vary=- creds=- wwwauth=- body={"error":"forbidden"}
+ok       | d staff role from reserved partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=403 acao=- vary=- creds=- wwwauth=- body={"error":"forbidden"}
+ok       | d staff role no Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=403 acao=- vary=- creds=- wwwauth=- body={"error":"forbidden"}
+ok       | d vck_x bearer from own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d vck_x bearer from other partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d vck_x bearer from unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d vck_x bearer from null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d vck_x bearer from empty | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d vck_x bearer from repeated real | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d vck_x bearer from revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d vck_x bearer from reserved partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d vck_x bearer no Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d garbage from own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-a.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d garbage from other partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-b.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d garbage from unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d garbage from null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d garbage from empty | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d garbage from repeated real | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d garbage from revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d garbage from reserved partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d garbage no Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d revoked partner's valid token from own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-a.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d revoked partner's valid token from other partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-b.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d revoked partner's valid token from unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d revoked partner's valid token from null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d revoked partner's valid token from empty | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d revoked partner's valid token from repeated real | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d revoked partner's valid token from revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d revoked partner's valid token from reserved partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d revoked partner's valid token no Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d reserved-id partner's valid token from own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-a.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d reserved-id partner's valid token from other partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=https://site-b.example vary=Origin creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d reserved-id partner's valid token from unlisted | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d reserved-id partner's valid token from null | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d reserved-id partner's valid token from empty | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d reserved-id partner's valid token from repeated real | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d reserved-id partner's valid token from revoked partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d reserved-id partner's valid token from reserved partner's addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d reserved-id partner's valid token no Origin | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+== d2) reserved partner (site-z, id reserved by env) address must not count
+ok       | d2 any token from reserved partner's own addr | POST /v1/students/stu-9/chat/threads/th-1/.. | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | d2 preflight from reserved partner's addr | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+== e) preflights
+ok       | e chat preflight site-a | OPTIONS /v1/students/stu-9/chat/threads | status=204 acao=https://site-a.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight site-b (other listed) | OPTIONS /v1/students/stu-9/chat/threads | status=204 acao=https://site-b.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight unlisted | OPTIONS /v1/students/stu-9/chat/threads | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight null | OPTIONS /v1/students/stu-9/chat/threads | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight empty | OPTIONS /v1/students/stu-9/chat/threads | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight repeated real | OPTIONS /v1/students/stu-9/chat/threads | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight revoked partner | OPTIONS /v1/students/stu-9/chat/threads | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight reserved partner | OPTIONS /v1/students/stu-9/chat/threads | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight site-a | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=https://site-a.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight site-b (other listed) | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=https://site-b.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight unlisted | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight null | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight empty | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight repeated real | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight revoked partner | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight reserved partner | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight site-a | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=https://site-a.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight site-b (other listed) | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=https://site-b.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight unlisted | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight null | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight empty | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight repeated real | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight revoked partner | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight reserved partner | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight site-a | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=https://site-a.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight site-b (other listed) | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=https://site-b.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight unlisted | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight null | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight empty | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight repeated real | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight revoked partner | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight reserved partner | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight site-a | OPTIONS /v1/students/stu-9/chat/profile | status=204 acao=https://site-a.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight site-b (other listed) | OPTIONS /v1/students/stu-9/chat/profile | status=204 acao=https://site-b.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight unlisted | OPTIONS /v1/students/stu-9/chat/profile | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight null | OPTIONS /v1/students/stu-9/chat/profile | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight empty | OPTIONS /v1/students/stu-9/chat/profile | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight repeated real | OPTIONS /v1/students/stu-9/chat/profile | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight revoked partner | OPTIONS /v1/students/stu-9/chat/profile | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight reserved partner | OPTIONS /v1/students/stu-9/chat/profile | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight site-a | OPTIONS /v1/students/stu-9/chat/profile/facts/f-1/decision | status=204 acao=https://site-a.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight site-b (other listed) | OPTIONS /v1/students/stu-9/chat/profile/facts/f-1/decision | status=204 acao=https://site-b.example vary=Origin creds=- wwwauth=- body=
+ok       | e chat preflight unlisted | OPTIONS /v1/students/stu-9/chat/profile/facts/f-1/decision | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight null | OPTIONS /v1/students/stu-9/chat/profile/facts/f-1/decision | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight empty | OPTIONS /v1/students/stu-9/chat/profile/facts/f-1/decision | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight repeated real | OPTIONS /v1/students/stu-9/chat/profile/facts/f-1/decision | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight revoked partner | OPTIONS /v1/students/stu-9/chat/profile/facts/f-1/decision | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e chat preflight reserved partner | OPTIONS /v1/students/stu-9/chat/profile/facts/f-1/decision | status=204 acao=- vary=- creds=- wwwauth=- body=
+ok       | e non-chat preflight from https://site-a.example | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat preflight from https://site-b.example | OPTIONS /v1/students/stu-9/chat/threads/th-1/.. | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat POST verified token from site-a | POST /v1/students/stu-9/chat/threads/th-1/.. | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat preflight from https://site-a.example | OPTIONS /v1/students/stu-9/openapi | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat preflight from https://site-b.example | OPTIONS /v1/students/stu-9/openapi | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat POST verified token from site-a | POST /v1/students/stu-9/openapi | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat preflight from https://site-a.example | OPTIONS /v1/students/stu-9/sessions/s-1/scribe | status=405 acao=- vary=- creds=- wwwauth=- body={"error":"method_not_allowed"}
+ok       | e non-chat preflight from https://site-b.example | OPTIONS /v1/students/stu-9/sessions/s-1/scribe | status=405 acao=- vary=- creds=- wwwauth=- body={"error":"method_not_allowed"}
+ok       | e non-chat POST verified token from site-a | POST /v1/students/stu-9/sessions/s-1/scribe | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | e non-chat preflight from https://site-a.example | OPTIONS /v1/students/stu-9/erasure-requests | status=405 acao=- vary=- creds=- wwwauth=- body={"error":"method_not_allowed"}
+ok       | e non-chat preflight from https://site-b.example | OPTIONS /v1/students/stu-9/erasure-requests | status=405 acao=- vary=- creds=- wwwauth=- body={"error":"method_not_allowed"}
+ok       | e non-chat POST verified token from site-a | POST /v1/students/stu-9/erasure-requests | status=401 acao=- vary=- creds=- wwwauth=Bearer realm="vc-api" body={"error":"unauthorized"}
+ok       | e non-chat preflight from https://site-a.example | OPTIONS /v1/students/stu-9/profile | status=405 acao=- vary=- creds=- wwwauth=- body={"error":"method_not_allowed"}
+ok       | e non-chat preflight from https://site-b.example | OPTIONS /v1/students/stu-9/profile | status=405 acao=- vary=- creds=- wwwauth=- body={"error":"method_not_allowed"}
+ok       | e non-chat POST verified token from site-a | POST /v1/students/stu-9/profile | status=405 acao=- vary=- creds=- wwwauth=- body={"error":"method_not_allowed"}
+ok       | e non-chat preflight from https://site-a.example | OPTIONS /v1/counsellors/c-1/students | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat preflight from https://site-b.example | OPTIONS /v1/counsellors/c-1/students | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat POST verified token from site-a | POST /v1/counsellors/c-1/students | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat preflight from https://site-a.example | OPTIONS /v1/openapi.json | status=405 acao=- vary=- creds=- wwwauth=- body={"error":"method_not_allowed"}
+ok       | e non-chat preflight from https://site-b.example | OPTIONS /v1/openapi.json | status=405 acao=- vary=- creds=- wwwauth=- body={"error":"method_not_allowed"}
+ok       | e non-chat POST verified token from site-a | POST /v1/openapi.json | status=405 acao=- vary=- creds=- wwwauth=- body={"error":"method_not_allowed"}
+ok       | e non-chat preflight from https://site-a.example | OPTIONS /v1/students | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat preflight from https://site-b.example | OPTIONS /v1/students | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+ok       | e non-chat POST verified token from site-a | POST /v1/students | status=404 acao=- vary=- creds=- wwwauth=- body={"error":"not_found"}
+== f) body of readable 401 identical to a foreign address's 401
+f readable.body={"error":"unauthorized"} | foreign(unverified).body={"error":"unauthorized"} | foreign(verified).body={"error":"unauthorized"}
+f header-sets: readable=access-control-allow-origin,cache-control,connection,content-type,date,transfer-encoding,vary,www-authenticate,x-content-type-options
+f header-sets: unlisted-unverified=cache-control,connection,content-type,date,transfer-encoding,www-authenticate,x-content-type-options
+f header-sets: verified-foreign=cache-control,connection,content-type,date,transfer-encoding,www-authenticate,x-content-type-options
+== R-b oracle: what a page on site-b's listed address can observe about a site-a token
+oracle from site-b page: valid site-a token -> status=401 acao=- (browser: opaque, fetch rejects)
+oracle from site-b page: forged token      -> status=401 acao=https://site-b.example (browser: readable 401)
+oracle from site-b page: expired token     -> status=401 acao=https://site-b.example (browser: readable 401)
+oracle from UNLISTED page: valid -> acao=-; forged -> acao=- (both opaque: no oracle)
+TOTAL MISMATCHES=0

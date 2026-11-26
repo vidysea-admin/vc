@@ -824,3 +824,98 @@ test("followups: the flag and the state of ONE signal still make one notice, eve
   assert.equal(s.of("crisis").filter((c) => c.message === undefined).length, 2, "one helpline-only notice per signal");
   assert.equal(s.of("transcript").length, 0);
 });
+
+// ---- signed-in direct mode (signed-in-token-hook, C8): the voice session request ---------------------------------------------
+// In token mode the chat window mints the voice session itself (bearer header to VC's own route) and hands the add-on a fetch. The add-on never
+// sees the site token. VC's answer has no threadId (the proxy adds one), so the window adds it; the add-on then treats it like a proxy mint.
+
+const tokenCfg = (over) => Object.assign({}, W.parseConfig({ vcTokenUrl: "/student/vc-token", vcVoice: "on" }, SRC), { authenticated: {}, voiceProxy: "/voice/session" }, over || {});
+const directSession = (over) => session(Object.assign({ threadId: "owned-1", expiresAt: "2099-01-01T00:00:00.000Z" }, over || {}));
+
+test("token mode: sessionUrl is the window's own marker path when it is a clean root-relative path, and empty otherwise", () => {
+  assert.equal(V.sessionUrl(tokenCfg()), "/voice/session");
+  for (const bad of ["", "//evil.example/x", "https://evil.example/x", "/a?b=1", "/a#b", "/a\\b", undefined]) assert.equal(V.sessionUrl(tokenCfg({ voiceProxy: bad })), "", String(bad));
+  assert.equal(V.sessionUrl({ mode: "token" }), "");
+});
+
+test("token mode: with no injected fetch the add-on does not use the page's own fetch, so it falls back to text and asks nothing", async () => {
+  const s = setup({ cfg: tokenCfg(), fetch: undefined });
+  const saved = globalThis.fetch;
+  let used = 0;
+  globalThis.fetch = () => { used++; return Promise.reject(new Error("must not be called")); };
+  try { await s.vc.start(); } finally { globalThis.fetch = saved; }
+  assert.equal(used, 0);
+  assert.deepEqual(s.of("fallback"), [{ reason: "unsupported" }]);
+  assert.equal(s.o.mediaDevices.asked.length, 0);
+});
+
+test("token mode: the mint carries no key, no cookies, no body; a 201 with the window's threadId opens the socket and start names that thread", async () => {
+  const f = fakeFetch(resp(201, directSession()));
+  const s = setup({ cfg: tokenCfg(), fetch: f });
+  await s.vc.start();
+  const { url, init } = f.calls[0];
+  assert.equal(url, "/voice/session");
+  assert.equal(init.method, "POST");
+  assert.deepEqual(init.headers, {});
+  assert.equal(init.credentials, "omit", "VC never gets the site's cookies");
+  assert.equal(init.redirect, "error");
+  assert.equal(init.body, undefined);
+  assert.equal(JSON.stringify(init).includes("X-VC-Key"), false);
+  const ws = s.ws();
+  assert.deepEqual(ws.protocols, ["vc-voice-v1", "vc-token.tok.en.sig"], "the socket carries VC's own single-use token, never the site token");
+  ws.open();
+  assert.deepEqual(ws.json(), [{ type: "start", threadId: "owned-1" }]);
+  await s.vc.stop();
+});
+
+test("token mode: a mint answer without a thread, with the anonymous thread, expired, or with a bad socket address is refused like a proxy mint", async () => {
+  const bad = [
+    directSession({ threadId: undefined }),
+    directSession({ threadId: "anonymous" }),
+    directSession({ expiresAt: "2000-01-01T00:00:00.000Z" }),
+    directSession({ wsUrl: "wss://vc.example.org/v1/stream?token=x" }),
+    directSession({ token: "has space" }),
+  ];
+  for (const body of bad) {
+    const s = setup({ cfg: tokenCfg(), fetch: fakeFetch(resp(201, body)) });
+    await s.vc.start();
+    assert.equal(FakeWS.all.length, 0);
+    assert.equal(s.of("fallback")[0].reason, "error");
+  }
+});
+
+test("token mode: 403 voice_unavailable, 401 and 429 voice_busy are read as in the other modes", async () => {
+  let s = setup({ cfg: tokenCfg(), fetch: fakeFetch(resp(403, { error: "voice_unavailable" })) });
+  await s.vc.start();
+  assert.deepEqual(s.of("fallback"), [{ reason: "off" }]);
+  s = setup({ cfg: tokenCfg(), fetch: fakeFetch(resp(401, {})) });
+  await s.vc.start();
+  assert.deepEqual(s.of("fallback"), [{ reason: "unavailable" }]);
+  s = setup({ cfg: tokenCfg(), fetch: fakeFetch(resp(429, { error: "voice_busy" }, { "Retry-After": "12" })) });
+  await s.vc.start();
+  assert.deepEqual(s.of("fallback"), [{ reason: "busy", wait: 12 }]);
+});
+
+test("token mode: a server confirm prompt is surfaced and answered only for the exact current choice, as in proxy mode", async () => {
+  const s = setup({ cfg: tokenCfg(), fetch: fakeFetch(resp(201, directSession())) });
+  const prompts = [];
+  s.o.on.confirm = (m) => prompts.push(m);
+  await s.vc.start();
+  s.ws().open();
+  const prompt = { type: "confirm", fact: { key: "interest", value: "astronomy", candidateId: "candidate-1", expectedVersion: "version-1" }, threadId: "owned-1", promptId: "prompt-1" };
+  s.ws().say(prompt);
+  assert.equal(prompts.length, 1);
+  const choice = { ...prompt.fact, threadId: prompt.threadId, promptId: prompt.promptId };
+  assert.equal(s.vc.confirm({ ...choice, promptId: "stale" }, true), false);
+  assert.equal(s.vc.confirm(choice, true), true);
+  await s.vc.stop();
+});
+
+test("key, proxy and open voice requests are unchanged: key mode still sends X-VC-Key with credentials omit, proxy still sends same-origin credentials", async () => {
+  const k = fakeFetch(resp(201, session()));
+  await setup({ fetch: k }).vc.start();
+  assert.deepEqual(k.calls[0].init, { method: "POST", headers: { "X-VC-Key": KEY }, credentials: "omit" });
+  const p = fakeFetch(resp(201, directSession()));
+  await setup({ cfg: { mode: "proxy", voiceProxy: "/api/vc/voice/session", authenticated: { basePath: "/api/vc" } }, fetch: p }).vc.start();
+  assert.deepEqual(p.calls[0].init, { method: "POST", headers: {}, credentials: "same-origin", redirect: "error" });
+});

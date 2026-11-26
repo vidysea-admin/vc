@@ -1,0 +1,104 @@
+[testlock] running slot 0 (free RAM 1.16 GB): npx tsx --test --test-concurrency=1 tests/litellm.test.ts
+✔ a real request goes out and a well-formed response is parsed by the caller's schema (211.0952ms)
+✔ no Authorization header is sent when no apiKey is configured (37.3102ms)
+✔ a non-2xx HTTP response gives a typed LiteLlmHttpError naming the status, no key value in the message (30.3515ms)
+✔ a response whose content is not valid JSON gives a typed LiteLlmMalformedResponseError (38.5816ms)
+✔ a response with no choices[0].message.content gives a typed LiteLlmMalformedResponseError (60.4434ms)
+✔ a response body that is not valid JSON at all gives a typed LiteLlmMalformedResponseError (31.7965ms)
+✔ well-formed JSON that fails the caller's outputSchema throws a typed sanitized schema error (retryable upstream) (16.539ms)
+✔ a server that never responds times out with a typed LiteLlmTimeoutError, no key value in the message (160.5271ms)
+✔ T-037 (ISS-066): a caller-supplied AbortSignal that is ALREADY aborted rejects immediately with LiteLlmAbortedError, and no request is ever sent (4.5173ms)
+✔ T-037 (ISS-066): a caller-supplied AbortSignal that fires MID-FLIGHT actually cancels the real HTTP request (the stub server observes the connection close) with a typed LiteLlmAbortedError — never mistaken for LiteLlmTimeoutError (16.2076ms)
+✔ no server listening at all (connection refused) gives a typed LiteLlmNetworkError, no key value in the message (2.0237ms)
+✔ B11: the apiKey never appears in JSON.stringify / String() of the provider instance (0.3227ms)
+✔ kind and model are exposed for logging/observability (0.1901ms)
+✔ golive-json-robust: JSON inside a ```json fence parses and validates against the caller's schema (14.5577ms)
+✔ golive-json-robust: a bare ``` fence (no language tag) also parses (11.8778ms)
+✔ golive-json-robust: JS-style unquoted keys parse after the bounded repair (16.8161ms)
+✔ golive-json-robust: the repair never rewrites inside a string value (a colon in a value survives) (13.0519ms)
+✔ golive-json-robust: garbage still throws LiteLlmMalformedResponseError, including a fenced garbage body (40.8227ms)
+✔ golive-json-robust: repaired-but-schema-invalid output is still rejected by the caller's schema (11.7062ms)
+✔ C14 base spend: beforeRequest runs once, before the request is sent, with an upper-bound estimate the afterResponse usage points back to (12.8132ms)
+✔ C14 base spend: a reply with no usable usage block is reported as unreported (no figure invented), and the hook still runs when the content is unusable (75.9011ms)
+✔ C14 base spend: a throw in beforeRequest sends no request, surfaces unchanged (not as a network error), and afterResponse never runs (5.044ms)
+✔ C14 base spend: an afterResponse that throws neither discards the reply nor causes a second request (15.4802ms)
+✔ C14 base spend: hooks without a price are refused at construction (an unknown price is never zero) (1.5435ms)
+✔ C14 base spend (guard): the request bytes are the same with or without hooks (21.8484ms)
+✖ C14 base spend: createProvider passes the hooks to a single litellm provider, priced per model through litellmPrice (43.6141ms)
+✖ C14 base spend: createProvider passes the hooks to every chain member; a budget stop at the first member is not failed over (208.4911ms)
+✖ C14 base spend: createProvider with hooks but no price source is refused (1.3646ms)
+✔ C14 base spend (guard): createProvider with no hooks still builds the plain litellm provider (1.1521ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 26
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5285.5966
+
+✖ failing tests:
+
+test at tests\litellm.test.ts:492:1
+✖ C14 base spend: createProvider passes the hooks to a single litellm provider, priced per model through litellmPrice (43.6141ms)
+  AssertionError [ERR_ASSERTION]: the model was priced
+  + actual - expected
+  
+  + []
+  - [
+  -   'single-model'
+  - ]
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m1\packages\providers\tests\litellm.test.ts:503:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'single-model' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\litellm.test.ts:512:1
+✖ C14 base spend: createProvider passes the hooks to every chain member; a budget stop at the first member is not failed over (208.4911ms)
+  AssertionError [ERR_ASSERTION]: each member charged before its own request
+  + actual - expected
+  
+  + []
+  - [
+  -   'm1',
+  -   'm2'
+  - ]
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m1\packages\providers\tests\litellm.test.ts:523:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ 'm1', 'm2' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\litellm.test.ts:538:1
+✖ C14 base spend: createProvider with hooks but no price source is refused (1.3646ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m1\packages\providers\tests\litellm.test.ts:539:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: /price/i,
+    operator: 'throws',
+    diff: 'simple'
+  }

@@ -1,0 +1,8 @@
+✖ a student whose token names a different student than the path gets 404 (not 403) and nothing is created (25.0632ms)
+✖ signed-in-token-hook C5: student A's site token on student B's path gives 404 with no store read, on every student chat route (134.3826ms)
+ℹ tests 45
+ℹ pass 43
+ℹ fail 2
+✖ failing tests:
+✖ a student whose token names a different student than the path gets 404 (not 403) and nothing is created (25.0632ms)
+✖ signed-in-token-hook C5: student A's site token on student B's path gives 404 with no store read, on every student chat route (134.3826ms)

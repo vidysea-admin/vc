@@ -1,0 +1,10 @@
+✖ signed-in-token-hook C2: a token signed by one site is refused for the other, even with the tenant field changed, and the student route answers one uniform 401 (57.8053ms)
+✖ signed-in-token-hook C3: each bad site token fails for its own reason, and the student route answers the same 401 for all of them (41.1132ms)
+✖ signed-in-token-hook: a partner with no key of its own falls to the global verifier, and a partner with one never does (10.9142ms)
+ℹ tests 15
+ℹ pass 12
+ℹ fail 3
+✖ failing tests:
+✖ signed-in-token-hook C2: a token signed by one site is refused for the other, even with the tenant field changed, and the student route answers one uniform 401 (57.8053ms)
+✖ signed-in-token-hook C3: each bad site token fails for its own reason, and the student route answers the same 401 for all of them (41.1132ms)
+✖ signed-in-token-hook: a partner with no key of its own falls to the global verifier, and a partner with one never does (10.9142ms)

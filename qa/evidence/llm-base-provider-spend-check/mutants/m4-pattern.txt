@@ -1,0 +1,95 @@
+[testlock] running slot 0 (free RAM 4.45 GB): npx tsx --test --test-concurrency=1 --test-name-pattern=C14 base spend tests/chat-profile.test.ts
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:45.989Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:03:46.002Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:46.306Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:03:46.315Z"}
+✔ C14 base spend: a base call is counted and settled to the reported usage, so spend is the actual figure and not the reservation (1756.4814ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:46.413Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:03:46.423Z"}
+✔ C14 base spend: base calls feed the same per-turn usage meter as Gemini (tokens and cost on the turn's row) (106.1786ms)
+{"level":"error","event":"chat_write_failed","ts":"2026-11-26T08:03:46.498Z","write":"safety_screen"}
+{"level":"error","event":"alert_safety_screen_outage","write":"safety_screen"}
+{"level":"error","event":"chat_fact_extraction_failed","ts":"2026-11-26T08:03:46.506Z"}
+{"level":"error","event":"chat_write_failed","ts":"2026-11-26T08:03:46.521Z","write":"safety_screen"}
+{"level":"error","event":"chat_fact_extraction_failed","ts":"2026-11-26T08:03:46.528Z"}
+{"level":"error","event":"chat_write_failed","ts":"2026-11-26T08:03:46.545Z","write":"safety_screen"}
+{"level":"error","event":"chat_fact_extraction_failed","ts":"2026-11-26T08:03:46.553Z"}
+{"level":"error","event":"chat_write_failed","ts":"2026-11-26T08:03:46.575Z","write":"safety_screen"}
+{"level":"error","event":"chat_fact_extraction_failed","ts":"2026-11-26T08:03:46.583Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:46.606Z"}
+✖ C14 base spend: once the cap has no room a base call is refused before it is sent (the usual degraded reply, status 200), the cap alert fires once, and the 80 percent alert fires once (186.7789ms)
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:03:46.621Z"}
+{"level":"error","event":"chat_write_failed","ts":"2026-11-26T08:03:46.656Z","write":"safety_screen"}
+{"level":"error","event":"alert_safety_screen_outage","write":"safety_screen"}
+{"level":"error","event":"chat_fact_extraction_failed","ts":"2026-11-26T08:03:46.665Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:46.679Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:03:46.690Z"}
+✖ C14 base spend: screen: with the cap spent a student turn is still screened (sent, counted, 80 percent alert) and gets the degraded reply, never the crisis text (79.2383ms)
+{"level":"error","event":"chat_write_failed","ts":"2026-11-26T08:03:46.725Z","write":"safety_screen"}
+{"level":"error","event":"alert_safety_screen_outage","write":"safety_screen"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:46.753Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:03:46.764Z"}
+✔ C14 base spend: screen: a real provider error on the screen still fails closed to the fixed crisis message (69.3091ms)
+{"event":"provider_failover_exhausted","models":["glm-5.3-flash","deepseek-v4.1-flash"],"attempts":2,"lastErrorName":"ModelOutputSchemaError"}
+{"level":"error","event":"chat_fact_extraction_failed","ts":"2026-11-26T08:03:46.811Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:46.835Z"}
+✔ C14 base spend: with a text chain and a litellm base there is one cap: chain calls and base calls land in the same spend figure (77.2325ms)
+✔ C14 base spend: startup: a litellm base with no cap stops startup naming the cap setting, before any connection (4.2031ms)
+✔ C14 base spend: startup: a bad cap value stops startup naming the cap setting and never echoing the value (2.7901ms)
+✔ C14 base spend: startup: a litellm model with no known price stops startup naming the price settings, before any connection (3.3736ms)
+{"level":"error","event":"chat_fact_extraction_failed","ts":"2026-11-26T08:03:46.879Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:46.888Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:03:46.890Z"}
+✔ C14 base spend: startup: an injected provider is unchanged (no litellm cap or price is asked for) and a litellm env alone does not build a guard (56.8299ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:46.943Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:03:46.945Z"}
+✔ C14 base spend: counsellor: live cards with the cap spent answer like an outage (200 ai_unavailable, no card), never a 500, and send no request (53.5062ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:46.994Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:03:47.004Z"}
+✔ C14 base spend: counsellor: a scribe start with the cap spent is 503 ai_unavailable (what an outage gives), never a 500, and sends no extraction request (45.158ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:47.017Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:47.036Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:03:47.047Z"}
+✔ C14 base spend (guard): the planned production settings start: litellm base, a two-model Ollama chain, cap 50 and no price setting (29.8122ms)
+✔ C14 base spend (guard): an unknown price for the classifier model (VC_CONCERN_MODEL) stops startup naming the price settings and no model id, before any connection (5.6716ms)
+✔ C14 base spend (guard): an unknown price for a role model (VC_MODEL_ANSWER) stops startup naming the price settings and no model id, before any connection (3.4848ms)
+✔ C14 base spend (guard): an unknown price for one member of a litellm model list (VC_LLM_MODELS) stops startup naming the price settings and no model id, before any connection (3.1193ms)
+✔ C14 base spend (guard): a call through a role model (VC_MODEL_ANSWER on a second litellm model) is counted in the same spend figure (68.9492ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 15
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6045.1375
+
+✖ failing tests:
+
+test at tests\chat-profile.test.ts:1765:1
+✖ C14 base spend: once the cap has no room a base call is refused before it is sent (the usual degraded reply, status 200), the cap alert fires once, and the 80 percent alert fires once (186.7789ms)
+  AssertionError [ERR_ASSERTION]: turn 2 stays degraded
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m4\apps\api\tests\chat-profile.test.ts:1782:14)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1794:1
+✖ C14 base spend: screen: with the cap spent a student turn is still screened (sent, counted, 80 percent alert) and gets the degraded reply, never the crisis text (79.2383ms)
+  AssertionError [ERR_ASSERTION]: turn 0 is not the crisis path
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m4\apps\api\tests\chat-profile.test.ts:1804:14)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'escalated',
+    expected: 'escalated',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }

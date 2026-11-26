@@ -11,11 +11,14 @@ import {
   JwtConfigError,
   STUDENT_JWT_ENV,
   createJwtVerifier,
+  createPartnerStudentVerifier,
   createStudentJwtVerifier,
   jwtConfigFromEnv,
   studentJwtConfigFromEnv,
   type AuthFailureReason,
+  type PartnerStudentTokenConfig,
 } from "../src/auth.js";
+import { call, chatWorld, threadsPath } from "./chat-fixtures.js";
 
 const ISSUER = "https://pathlynks.synthetic.test";
 const AUDIENCE = "vc-student";
@@ -155,4 +158,162 @@ test("a student id with control characters or over 128 characters is refused", a
   await rejectsWith(v.verify(await sign({ ...ADULT, studentId: "a\nb" })), "claims");
   await rejectsWith(v.verify(await sign({ ...ADULT, studentId: "x".repeat(129) })), "claims");
   await rejectsWith(v.verify(await sign({ ...ADULT, tenant: "bad:tenant" })), "claims");
+});
+
+// ---------------------------------------------------------------------------
+// signed-in-token-hook: a token signed by a partner site, verified against THAT partner's own keys only
+// ---------------------------------------------------------------------------
+
+const ecA = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+const rsaB = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const rsaStranger = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const SITE_A: PartnerStudentTokenConfig = {
+  partnerId: "site-a",
+  issuer: "https://site-a.synthetic.test",
+  audience: "vc-site-a",
+  keys: [
+    { kid: "shared", pem: pem(rsa.publicKey) },
+    { kid: "a-ec", pem: pem(ecA.publicKey) },
+  ],
+  allowedOrigins: ["https://site-a.example"],
+};
+const SITE_B: PartnerStudentTokenConfig = {
+  partnerId: "site-b",
+  issuer: "https://site-b.synthetic.test",
+  audience: "vc-site-b",
+  keys: [{ kid: "shared", pem: pem(rsaB.publicKey) }],
+  allowedOrigins: ["https://site-b.example"],
+};
+const sites = () => {
+  const byId = new Map([SITE_A, SITE_B].map((c) => [c.partnerId, c]));
+  return { studentTokenConfig: async (id: string) => byId.get(id) };
+};
+const siteVerifier = () => createPartnerStudentVerifier(sites());
+const sec = () => Math.floor(Date.now() / 1000);
+
+interface SiteOpts {
+  key?: KeyObject | Uint8Array;
+  alg?: string;
+  kid?: string | null;
+  iss?: string;
+  aud?: string | null;
+  iat?: number | null;
+  exp?: number | null;
+  jti?: string | null;
+}
+/** A site token with every field controllable; `null` leaves a field out. Defaults: partner A, RS256, its key "shared", 10 minutes. */
+async function siteToken(claims: Record<string, unknown> = {}, o: SiteOpts = {}): Promise<string> {
+  const iat = o.iat === undefined ? sec() : o.iat;
+  const jwt = new SignJWT({ tenant: "site-a", studentId: "stu-1", role: "student", age: 25, guardianConsent: false, ...claims } as JWTPayload).setProtectedHeader({
+    alg: o.alg ?? "RS256",
+    ...(o.kid === null ? {} : { kid: o.kid ?? "shared" }),
+  });
+  if (iat !== null) jwt.setIssuedAt(iat);
+  jwt.setIssuer(o.iss ?? SITE_A.issuer);
+  if (o.aud !== null) jwt.setAudience(o.aud ?? SITE_A.audience);
+  if (o.exp !== null) jwt.setExpirationTime(o.exp ?? (iat ?? sec()) + 600);
+  if (o.jti !== null) jwt.setJti(o.jti ?? `jti-${Math.random().toString(16).slice(2)}`);
+  return jwt.sign(o.key ?? rsa.privateKey);
+}
+
+/** What a call resolved to, or what it rejected with: an assertion line then reports the difference instead of the test dying on an exception. */
+async function outcome<T>(p: Promise<T>): Promise<T | { rejected: string }> {
+  try {
+    return await p;
+  } catch (err) {
+    return { rejected: err instanceof AuthError ? err.reason : String(err) };
+  }
+}
+
+test("signed-in-token-hook C1: a valid RS256 and a valid ES256 site token give the partner's tenant, the student, the age group and the consent claim", async () => {
+  const v = siteVerifier();
+  assert.deepEqual(await outcome(v.verify(await siteToken({ age: 25, guardianConsent: false }))), { tenantId: "site-a", studentId: "stu-1", role: "student", minor: false, guardianConsent: false });
+  const es = await siteToken({ studentId: "stu-2", age: 16, guardianConsent: true }, { key: ecA.privateKey, alg: "ES256", kid: "a-ec" });
+  assert.deepEqual(await outcome(v.verify(es)), { tenantId: "site-a", studentId: "stu-2", role: "student", minor: true, guardianConsent: true });
+  // No age at all is a minor (fail closed), as on the global path; a lifetime of exactly 900 s is the longest that passes.
+  assert.equal(((await outcome(v.verify(await siteToken({ age: undefined, studentId: "stu-3" })))) as { minor: boolean }).minor, true);
+  const at = sec();
+  assert.equal(((await outcome(v.verify(await siteToken({ studentId: "stu-4" }, { iat: at, exp: at + 900 })))) as { studentId: string }).studentId, "stu-4");
+  // verifyPartner names the partner's browser addresses for the caller's browser rule, and key text is never part of what it returns.
+  const verified = await v.verifyPartner(await siteToken());
+  assert.deepEqual(verified?.allowedOrigins, ["https://site-a.example"]);
+  assert.ok(!JSON.stringify(verified).includes("PUBLIC KEY"));
+});
+
+test("signed-in-token-hook C2: a token signed by one site is refused for the other, even with the tenant field changed, and the student route answers one uniform 401", async () => {
+  const v = siteVerifier();
+  const w = chatWorld({ deps: { verifier: v } });
+  try {
+    const own = await call(w, "POST", threadsPath("stu-1"), { token: await siteToken() });
+    assert.equal(own.status, 201, "partner A's own token works (positive control)");
+    const bOwn = await siteToken({ tenant: "site-b" }, { key: rsaB.privateKey, kid: "shared", iss: SITE_B.issuer, aud: SITE_B.audience });
+    assert.equal((await call(w, "POST", threadsPath("stu-1"), { token: bOwn })).status, 201, "partner B's own token works (positive control)");
+    const aSignedForB = await siteToken({ tenant: "site-b" }, { iss: SITE_B.issuer, aud: SITE_B.audience });
+    const bSignedForA = await siteToken({ tenant: "site-a" }, { key: rsaB.privateKey, kid: "shared" });
+    const bWithAKid = await siteToken({ tenant: "site-a" }, { key: rsaB.privateKey, kid: "a-ec" });
+    const bodies = new Set<string>();
+    for (const [name, token] of [["A key, B tenant", aSignedForB], ["B key, A tenant", bSignedForA], ["B key under A's other kid", bWithAKid]] as const) {
+      const res = await call(w, "POST", threadsPath("stu-1"), { token });
+      assert.equal(res.status, 401, name);
+      bodies.add(`${res.status} ${res.body}`);
+    }
+    assert.equal(bodies.size, 1, "the refusals look the same");
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("signed-in-token-hook C3: each bad site token fails for its own reason, and the student route answers the same 401 for all of them", async () => {
+  const v = siteVerifier();
+  const at = sec();
+  const hsWithPublicKeyText = await siteToken({}, { key: new TextEncoder().encode(pem(rsa.publicKey)), alg: "HS256" });
+  const none = `${Buffer.from('{"alg":"none","kid":"shared"}').toString("base64url")}.${Buffer.from(JSON.stringify({ tenant: "site-a", studentId: "stu-1", role: "student", iss: SITE_A.issuer, aud: SITE_A.audience, iat: at, exp: at + 300, jti: "j1" })).toString("base64url")}.`;
+  const good = await siteToken();
+  const table: Array<[string, string, AuthFailureReason]> = [
+    ["HS256 signed with the partner's public key text", hsWithPublicKeyText, "algorithm"],
+    ["alg none", none, "algorithm"],
+    ["a kid that belongs to another partner", await siteToken({}, { key: rsaB.privateKey, kid: "b-only" }), "key"],
+    ["no kid", await siteToken({}, { kid: null }), "key"],
+    ["partner A's key with partner B's tenant", await siteToken({ tenant: "site-b" }, { iss: SITE_B.issuer, aud: SITE_B.audience }), "signature"],
+    ["a stranger's key under A's kid", await siteToken({}, { key: rsaStranger.privateKey }), "signature"],
+    ["expired", await siteToken({}, { iat: at - 1200, exp: at - 600 }), "expired"],
+    ["issued in the future", await siteToken({}, { iat: at + 3600, exp: at + 4200 }), "not_yet_valid"],
+    ["lifetime above 900 s", await siteToken({}, { iat: at, exp: at + 901 }), "claims"],
+    ["no iat", await siteToken({}, { iat: null, exp: at + 300 }), "claims"],
+    ["no exp", await siteToken({}, { exp: null }), "claims"],
+    ["no aud", await siteToken({}, { aud: null }), "audience"],
+    ["no jti", await siteToken({}, { jti: null }), "claims"],
+    ["wrong audience", await siteToken({}, { aud: "someone-else" }), "audience"],
+    ["wrong issuer", await siteToken({}, { iss: "https://evil.test" }), "issuer"],
+    ["a counsellor role", await siteToken({ role: "counsellor" }), "role"],
+    ["a student id with a control character", await siteToken({ studentId: "a\nb" }), "claims"],
+    ["a malformed token", "not-a-token", "malformed"],
+  ];
+  assert.deepEqual(await outcome(v.verify(good)), { tenantId: "site-a", studentId: "stu-1", role: "student", minor: false, guardianConsent: false }, "a good token passes (positive control)");
+  for (const [name, token, reason] of table) {
+    assert.deepEqual(await outcome(v.verify(token)), { rejected: reason }, name);
+  }
+  const w = chatWorld({ deps: { verifier: v } });
+  try {
+    const bodies = new Set<string>();
+    for (const [name, token, reason] of table) {
+      const res = await call(w, "POST", threadsPath("stu-1"), { token });
+      assert.equal(res.status, reason === "role" ? 403 : 401, name);
+      if (reason !== "role") bodies.add(res.body);
+    }
+    assert.equal(bodies.size, 1, "one uniform 401 body");
+    assert.equal(w.fakeDb.collection<{ _id: string }>("chat_threads").size(), 0, "nothing was written");
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("signed-in-token-hook: a partner with no key of its own falls to the global verifier, and a partner with one never does", async () => {
+  const global = verifier();
+  const plain = createPartnerStudentVerifier({ studentTokenConfig: async () => undefined }, global);
+  assert.equal((await plain.verify(await sign(ADULT))).tenantId, "tenant-a", "no partner keys: the global verifier answers");
+  const both = createPartnerStudentVerifier(sites(), global);
+  // The global key is valid for the global issuer, but a token claiming partner A's tenant is judged by A's keys only (no kid, wrong issuer: refused).
+  assert.deepEqual(await outcome(both.verify(await sign({ ...ADULT, tenant: "site-a" }))), { rejected: "key" });
+  assert.equal((await both.verify(await sign(ADULT))).tenantId, "tenant-a", "another tenant still goes to the global verifier");
 });

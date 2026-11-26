@@ -1,0 +1,73 @@
+
+// ---------------- CHECKER PROBES (copy only, never in the bound tree) ----------------
+async function probeCounsellor(env: Record<string, string | undefined>, routes: Parameters<typeof stubLitellmFetch>[0] = {}) {
+  const stub = stubLitellmFetch(routes);
+  const fake = createFakeMongoClient();
+  const logs: Record<string, unknown>[] = [];
+  const api = await startApi(
+    { MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_ADMIN_MASTER_KEY: MASTER_KEY, ...LITELLM_ENV, ...env },
+    { clientFactory: () => fake.client, http: httpBase({ provider: undefined, log: (l: Record<string, unknown>) => void logs.push(l), chainSpend: { alert: () => undefined, log: () => undefined } }) },
+  );
+  await tenantScopedDb(fake.dbFor(VC_DB_NAME) as unknown as Parameters<typeof tenantScopedDb>[0], "tenant-a")
+    .collection(COLLECTION_NAMES.consents)
+    .insertOne({ _id: "consent-stu-1", studentId: "stu-1", guardianConsent: true, purposes: ["profile_synthesis", "counselling_session"], recordedAt: "2026-09-01T00:00:00.000Z", minor: true } as never);
+  const token = await counsellorToken({ tenant: "tenant-a", counsellorId: "c-1", role: "counsellor" });
+  return {
+    api, stub, logs,
+    async post(path: string, body: unknown) {
+      const res = await fetch(`http://127.0.0.1:${api.port}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+      return { status: res.status, text: await res.text() };
+    },
+    async close() { await api.stop(); stub.restore(); },
+  };
+}
+
+test("PROBE-A: summary role model is counted when a scribe runs (VC_MODEL_SUMMARY on a second litellm model)", async () => {
+  const s = await probeCounsellor({ VC_CHAIN_MONTHLY_CAP_USD: "50", VC_MODEL_SUMMARY: "summary-litellm-model" }, { usage: { prompt_tokens: 100, completion_tokens: 50 } });
+  try {
+    const res = await s.post("/v1/students/stu-1/sessions/sess-1/scribe", { sessionEndedAt: "2026-09-25T10:00:00.000Z", turns: C14_COUNSELLOR_TURNS });
+    const onSummary = s.stub.calls.filter((c) => c.model === "summary-litellm-model");
+    console.log("PROBE-A status", res.status, "calls", JSON.stringify(s.stub.calls), "spent", s.api.chainSpend!().spentUsd);
+    assert.ok(onSummary.length >= 1, `a summary-role call went out: ${JSON.stringify(s.stub.calls)}`);
+    assert.ok(Math.abs(s.api.chainSpend!().spentUsd - s.stub.calls.length * 0.0003) < 1e-9, `every call incl. the summary role counted: spent ${s.api.chainSpend!().spentUsd} for ${s.stub.calls.length}`);
+  } finally { await s.close(); }
+});
+
+test("PROBE-B: scribe resume with the cap spent is 503 ai_unavailable and sends nothing", async () => {
+  const s = await probeCounsellor({ VC_CHAIN_MONTHLY_CAP_USD: "0.001" });
+  try {
+    const start = await s.post("/v1/students/stu-1/sessions/sess-1/scribe", { sessionEndedAt: "2026-09-25T10:00:00.000Z", turns: C14_COUNSELLOR_TURNS });
+    const res = await s.post("/v1/students/stu-1/sessions/sess-1/scribe/resume", {});
+    console.log("PROBE-B start", start.status, "resume", res.status, res.text.slice(0, 200));
+    assert.ok([503, 404].includes(res.status), `resume at the cap: ${res.status} ${res.text}`);
+    assert.equal(nonScreen(s.stub.calls).length, 0, "no base request left after the stop");
+  } finally { await s.close(); }
+});
+
+test("PROBE-C: month change on base spend over HTTP resets the figure", async () => {
+  const stub = stubLitellmFetch({ usage: { prompt_tokens: 400_000, completion_tokens: 0 } });
+  let nowMs = Date.parse("2026-11-15T10:00:00Z");
+  const fake = createFakeMongoClient();
+  const f = gatesFixture();
+  const api = await startApi(
+    { MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_CHAT_ENABLED: "true", VC_ADMIN_MASTER_KEY: MASTER_KEY, ...LITELLM_ENV, VC_CHAIN_MONTHLY_CAP_USD: "2" },
+    { clientFactory: () => fake.client, http: httpBase({ provider: undefined, chainSpend: { now: () => new Date(nowMs), alert: () => undefined, log: () => undefined }, chat: { memoryPolicyForTenant: enabledPolicy } as never }) },
+  );
+  try {
+    const before = api.chainSpend!();
+    assert.equal(before.month, "2026-11");
+    // drive one extra base spend through the real provider via a student turn
+    const base = `http://127.0.0.1:${api.port}`;
+    const headers = { authorization: `Bearer ${await studentToken(adult())}`, "content-type": "application/json" };
+    const { threadId } = (await (await fetch(`${base}${threadsPath("stu-1")}`, { method: "POST", headers })).json()) as { threadId: string };
+    await fetch(`${base}${turnsPath("stu-1", threadId)}`, { method: "POST", headers, body: JSON.stringify({ text: GERMANY_QUESTION, clientTurnId: "p-1" }) });
+    await settle(40);
+    const mid = api.chainSpend!();
+    assert.ok(mid.spentUsd > 0, `spent in Nov: ${mid.spentUsd}`);
+    nowMs = Date.parse("2026-12-01T00:00:01Z");
+    const after = api.chainSpend!();
+    console.log("PROBE-C", JSON.stringify({ mid, after }));
+    assert.equal(after.month, "2026-12");
+    assert.equal(after.spentUsd, 0, "new month starts at zero");
+  } finally { await api.stop(); cleanupGates(f); stub.restore(); }
+});

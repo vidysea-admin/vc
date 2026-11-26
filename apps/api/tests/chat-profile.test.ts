@@ -1659,3 +1659,353 @@ test("S13 fix-b: VC_MODEL_ANSWER switches only the answer call's model; unset ke
     (e: unknown) => /VC_MODEL_ROUTER/.test(String(e)) && !/bad id/.test(String(e)),
   );
 });
+
+// ---------------------------------------------------------------------------
+// C14 base spend (llm-base-provider-spend-uncapped): the litellm BASE provider (scribe, summary, cards, the answer when there is no chain, the
+// concern classifier and the safety screen) counts against the same monthly cap as the text chain. The screen and the classifier are counted
+// and may raise the 80 percent alert but are NEVER refused by the cap (a refusal would show the crisis text to every student).
+// No network: the litellm host is a synthetic name answered by a fetch stub; the Ollama chain (one test) is stubbed the same way.
+// ---------------------------------------------------------------------------
+import type { EngineeringAlert } from "@vc/providers";
+
+const LITELLM_BASE_URL = "http://litellm.synthetic.test/v1";
+const LITELLM_ENV = { VC_LLM_PROVIDER: "litellm", VC_LLM_MODEL: "synth-gateway-model", VC_LLM_BASE_URL: LITELLM_BASE_URL, OLLAMA_PRICE_USD_PER_MTOK: "1,4" };
+type LitellmSkill = "concern-classifier" | "fact-extraction" | "lang-detect" | "other";
+
+/** Replaces globalThis.fetch: the synthetic litellm host is answered per skill (told apart by the system prompt); every other URL goes to the real fetch. */
+function stubLitellmFetch(routes: { usage?: { prompt_tokens: number; completion_tokens: number }; screenStatus?: number } = {}) {
+  const real = globalThis.fetch;
+  const calls: { skill: LitellmSkill; model: string }[] = [];
+  const screenPrompt = loadSkill(SKILLS_DIR, "concern-classifier");
+  const extractPrompt = loadSkill(SKILLS_DIR, "fact-extraction");
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (!url.startsWith(LITELLM_BASE_URL)) return real(input, init);
+    const body = JSON.parse(String(init?.body ?? "{}")) as { model: string; messages: { content: string }[] };
+    const system = String(body.messages[0]?.content ?? "");
+    const skill: LitellmSkill = system === screenPrompt ? "concern-classifier" : system === extractPrompt ? "fact-extraction" : system.includes("Identify the language of the student's message") ? "lang-detect" : "other";
+    calls.push({ skill, model: body.model });
+    if (skill === "concern-classifier" && routes.screenStatus !== undefined) return new Response("{}", { status: routes.screenStatus });
+    const userInput = JSON.parse(String(body.messages[1]?.content ?? "{}")) as { turns?: { turnId: string }[] };
+    const content =
+      skill === "concern-classifier" ? { severity: "none", likelyBenign: true, rationale: "synthetic" }
+      : skill === "fact-extraction" ? { facts: [lk6Cand("target_country", "Germany", "universities in Germany", userInput.turns![0]!.turnId)] }
+      : skill === "lang-detect" ? { lang: "en", confidence: 0.9 }
+      : { claims: [GOOD_CLAIM] };
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }], ...(routes.usage ? { usage: routes.usage } : {}) }), { status: 200 });
+  }) as typeof fetch;
+  return { calls, restore: () => { globalThis.fetch = real; } };
+}
+const nonScreen = (calls: { skill: LitellmSkill }[]) => calls.filter((c) => c.skill !== "concern-classifier");
+
+/** A chat session over real HTTP through startApi with NO injected provider: the base provider is built from the litellm env. */
+async function litellmSession(env: Record<string, string | undefined>, opts: { alert?: (a: EngineeringAlert) => void } = {}) {
+  const fake = createFakeMongoClient();
+  const f = gatesFixture();
+  const api = await startApi(
+    { MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_CHAT_ENABLED: "true", VC_ADMIN_MASTER_KEY: MASTER_KEY, ...LITELLM_ENV, ...env },
+    { clientFactory: () => fake.client, http: httpBase({ provider: undefined, ...(opts.alert ? { chainSpend: { alert: opts.alert, log: () => undefined } } : {}), chat: { memoryPolicyForTenant: enabledPolicy, kb: recordingKb(), speakers: SPEAKERS, gatesDir: f.gates, verifier: studentVerifier() } }) },
+  );
+  const base = `http://127.0.0.1:${api.port}`;
+  const headers = { authorization: `Bearer ${await studentToken(adult())}`, "content-type": "application/json" };
+  const { threadId } = (await (await fetch(`${base}${threadsPath("stu-1")}`, { method: "POST", headers })).json()) as { threadId: string };
+  let n = 0;
+  return {
+    api,
+    fake,
+    async ask(text: string = GERMANY_QUESTION) {
+      const res = await fetch(`${base}${turnsPath("stu-1", threadId)}`, { method: "POST", headers, body: JSON.stringify({ text, clientTurnId: `c14-${++n}` }) });
+      const json = (await res.json()) as { state: string; message?: string };
+      await settle(40); // the fact extraction runs after the reply
+      return { status: res.status, json };
+    },
+    async close() {
+      await api.stop();
+      cleanupGates(f);
+    },
+  };
+}
+
+test("C14 base spend: a base call is counted and settled to the reported usage, so spend is the actual figure and not the reservation", async () => {
+  const stub = stubLitellmFetch({ usage: { prompt_tokens: 100, completion_tokens: 50 } });
+  const s = await litellmSession({ VC_CHAIN_MONTHLY_CAP_USD: "50" });
+  try {
+    const out = await s.ask();
+    assert.equal(out.status, 200);
+    assert.equal(out.json.state, "ok");
+    assert.ok(s.api.chainSpend, "a litellm base with a cap has a spend figure");
+    const snap = s.api.chainSpend!();
+    assert.ok(stub.calls.length >= 2, `the screen, the answer and the extraction ran on the litellm base: ${JSON.stringify(stub.calls)}`);
+    assert.equal(snap.capUsd, 50);
+    // (100 * 1 + 50 * 4) / 1e6 = 0.0003 per call at the "1,4" price; a bare reservation (2048 output tokens) would be about 0.008 per call.
+    assert.ok(Math.abs(snap.spentUsd - stub.calls.length * 0.0003) < 1e-9, `spent ${snap.spentUsd} for ${stub.calls.length} calls`);
+  } finally {
+    await s.close();
+    stub.restore();
+  }
+});
+
+test("C14 base spend: base calls feed the same per-turn usage meter as Gemini (tokens and cost on the turn's row)", async () => {
+  const stub = stubLitellmFetch({ usage: { prompt_tokens: 100, completion_tokens: 50 } });
+  const s = await litellmSession({ VC_CHAIN_MONTHLY_CAP_USD: "50" });
+  try {
+    assert.equal((await s.ask()).json.state, "ok");
+    const rows = s.fake.dbFor(VC_DB_NAME).collection<any>("turn_usage").all();
+    assert.equal(rows.length, 1, "one usage row for the turn");
+    const metered = rows[0].inputTokens / 100;
+    assert.ok(Number.isInteger(metered) && metered >= 2 && metered <= stub.calls.length, `the turn's litellm calls were metered: ${JSON.stringify(rows[0])}`);
+    assert.equal(rows[0].outputTokens, 50 * metered);
+    assert.ok(rows[0].costUsd > 0, "the price made a cost figure");
+  } finally {
+    await s.close();
+    stub.restore();
+  }
+});
+
+test("C14 base spend: once the cap has no room a base call is refused before it is sent (the usual degraded reply, status 200), the cap alert fires once, and the 80 percent alert fires once", async () => {
+  // 400000 reported input tokens at 1 USD per million is 0.4 USD per call; the cap of 2 holds a handful of calls.
+  const stub = stubLitellmFetch({ usage: { prompt_tokens: 400_000, completion_tokens: 0 } });
+  const alerts: EngineeringAlert[] = [];
+  const s = await litellmSession({ VC_CHAIN_MONTHLY_CAP_USD: "2" }, { alert: (a) => alerts.push(a) });
+  try {
+    assert.ok(s.api.chainSpend, "a litellm base with a cap has a spend figure");
+    const results: { status: number; message?: string; sent: number }[] = [];
+    for (let i = 0; i < 6; i++) {
+      const out = await s.ask();
+      results.push({ status: out.status, message: out.json.message, sent: nonScreen(stub.calls).length });
+    }
+    assert.ok(results.every((r) => r.status === 200), JSON.stringify(results));
+    assert.equal(results[0]!.message?.includes(PROVIDER_APOLOGY_TEXT), false, "the first turn was served");
+    const firstDegraded = results.findIndex((r) => r.message?.includes(PROVIDER_APOLOGY_TEXT));
+    assert.ok(firstDegraded > 0, `a later turn is degraded: ${JSON.stringify(results)}`);
+    for (let i = firstDegraded; i < results.length; i++) {
+      assert.ok(results[i]!.message?.includes(PROVIDER_APOLOGY_TEXT), `turn ${i} stays degraded`);
+      assert.equal(results[i]!.sent, results[firstDegraded]!.sent, "no base request left after the stop");
+    }
+    assert.ok(s.api.chainSpend!().capRefusals >= 1);
+    assert.equal(alerts.filter((a) => a.event === "alert_chain_cap_80pct").length, 1, "the 80 percent alert fires once");
+    assert.equal(alerts.filter((a) => a.event === "alert_chain_cap_exhausted").length, 1, "the cap alert fires once");
+  } finally {
+    await s.close();
+    stub.restore();
+  }
+});
+
+test("C14 base spend: screen: with the cap spent a student turn is still screened (sent, counted, 80 percent alert) and gets the degraded reply, never the crisis text", async () => {
+  const stub = stubLitellmFetch();
+  const alerts: EngineeringAlert[] = [];
+  // 0.001 USD is below the smallest possible reservation: every refusable base call is refused from the first turn on.
+  const s = await litellmSession({ VC_CHAIN_MONTHLY_CAP_USD: "0.001" }, { alert: (a) => alerts.push(a) });
+  try {
+    assert.ok(s.api.chainSpend, "a litellm base with a cap has a spend figure");
+    for (let i = 0; i < 3; i++) {
+      const out = await s.ask();
+      assert.equal(out.status, 200);
+      assert.notEqual(out.json.state, "escalated", `turn ${i} is not the crisis path`);
+      assert.notEqual(out.json.message, STUDENT_CRISIS_MESSAGE, `turn ${i} is not the crisis text`);
+      assert.ok(out.json.message?.includes(PROVIDER_APOLOGY_TEXT), `turn ${i} is the degraded reply`);
+    }
+    assert.equal(stub.calls.filter((c) => c.skill === "concern-classifier").length, 3, "the screen was sent on every turn");
+    assert.deepEqual(nonScreen(stub.calls), [], "every other base call was refused before it was sent");
+    const snap = s.api.chainSpend!();
+    assert.ok(snap.spentUsd > snap.capUsd, `the screen calls are counted even past the cap: ${snap.spentUsd}`);
+    assert.ok(snap.capRefusals >= 1);
+    assert.equal(alerts.filter((a) => a.event === "alert_chain_cap_80pct").length, 1, "the 80 percent alert fires once");
+  } finally {
+    await s.close();
+    stub.restore();
+  }
+});
+
+test("C14 base spend: screen: a real provider error on the screen still fails closed to the fixed crisis message", async () => {
+  const stub = stubLitellmFetch({ screenStatus: 503 });
+  const s = await litellmSession({ VC_CHAIN_MONTHLY_CAP_USD: "50" });
+  try {
+    const out = await s.ask();
+    assert.equal(out.json.state, "escalated");
+    assert.equal(out.json.message, STUDENT_CRISIS_MESSAGE);
+  } finally {
+    await s.close();
+    stub.restore();
+  }
+});
+
+test("C14 base spend: with a text chain and a litellm base there is one cap: chain calls and base calls land in the same spend figure", async () => {
+  const lit = stubLitellmFetch({ usage: { prompt_tokens: 100, completion_tokens: 50 } });
+  const oll = stubOllamaRouted({ usage: { prompt_eval_count: 100, eval_count: 50 } });
+  const s = await litellmSession({ ...CHAIN_ENV, VC_CHAIN_MONTHLY_CAP_USD: "50" });
+  try {
+    assert.equal((await s.ask()).json.state, "ok");
+    assert.ok(lit.calls.length >= 1 && oll.calls.length >= 1, "both routes served calls");
+    assert.ok(s.api.chainSpend, "there is a spend figure");
+    const snap = s.api.chainSpend!();
+    assert.ok(Math.abs(snap.spentUsd - (lit.calls.length + oll.calls.length) * 0.0003) < 1e-9, `spent ${snap.spentUsd} for ${lit.calls.length} base and ${oll.calls.length} chain calls`);
+  } finally {
+    await s.close();
+    oll.restore();
+    lit.restore();
+  }
+});
+
+/** startApi must refuse with `message`, before any connection and before any request leaves for the litellm host. */
+async function mustRefuseBeforeConnecting(env: Record<string, string | undefined>, message: RegExp, secrets: string[]): Promise<void> {
+  const stub = stubLitellmFetch();
+  const fake = createFakeMongoClient();
+  let connected = 0;
+  (fake.client as unknown as { connect: () => Promise<void> }).connect = async () => { connected += 1; };
+  try {
+    await mustRefuseWith(startApi({ MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", ...env }, { clientFactory: () => fake.client, http: httpBase({ provider: undefined }) }).catch((e: unknown) => {
+      for (const secret of secrets) assert.ok(!String((e as Error).message).includes(secret), "the refusal names the setting, never a value");
+      throw e;
+    }), message);
+    assert.equal(connected, 0, "nothing connected");
+    assert.equal(stub.calls.length, 0, "no request left");
+  } finally {
+    stub.restore();
+  }
+}
+
+test("C14 base spend: startup: a litellm base with no cap stops startup naming the cap setting, before any connection", async () => {
+  await mustRefuseBeforeConnecting({ ...LITELLM_ENV }, new RegExp(CHAIN_MONTHLY_CAP_ENV), [LITELLM_ENV.VC_LLM_MODEL, LITELLM_BASE_URL]);
+});
+
+test("C14 base spend: startup: a bad cap value stops startup naming the cap setting and never echoing the value", async () => {
+  await mustRefuseBeforeConnecting({ ...LITELLM_ENV, VC_CHAIN_MONTHLY_CAP_USD: "fifty-dollars-secret" }, new RegExp(CHAIN_MONTHLY_CAP_ENV), ["fifty-dollars-secret"]);
+});
+
+test("C14 base spend: startup: a litellm model with no known price stops startup naming the price settings, before any connection", async () => {
+  const { OLLAMA_PRICE_USD_PER_MTOK: _price, ...noPrice } = LITELLM_ENV;
+  await mustRefuseBeforeConnecting({ ...noPrice, VC_CHAIN_MONTHLY_CAP_USD: "50" }, /OLLAMA_PRICE_USD_PER_MTOK/, [LITELLM_ENV.VC_LLM_MODEL, LITELLM_BASE_URL]);
+});
+
+test("C14 base spend: startup: an injected provider is unchanged (no litellm cap or price is asked for) and a litellm env alone does not build a guard", async () => {
+  const { OLLAMA_PRICE_USD_PER_MTOK: _price, ...noPrice } = LITELLM_ENV;
+  const s = await lk7Session({ ...noPrice }, kbAnswerProvider());
+  try {
+    assert.equal((await s.ask(GERMANY_QUESTION)).status, 200);
+    assert.equal(s.api.chainSpend, undefined, "no guard without a chain or a litellm base built from the environment");
+  } finally {
+    await s.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// C14 repair S1: with the cap spent, a counsellor route that makes a base call gives the answer an outage gives, never a logged 500.
+// The cap is 0.001 USD, below the smallest reservation, so every refusable base call is refused. The classifier call (counted, never refused) may still go out.
+// ---------------------------------------------------------------------------
+import { tenantScopedDb } from "@vc/db";
+
+const C14_COUNSELLOR_TURNS = [
+  { turnId: "t1", speaker: "student", lang: "en", text: "I want to study computer science in Canada.", translatedText: "I want to study computer science in Canada.", ts: 1 },
+  { turnId: "t2", speaker: "counsellor", lang: "en", text: "What budget does your family have in mind?", translatedText: "What budget does your family have in mind?", ts: 2 },
+  { turnId: "t3", speaker: "student", lang: "en", text: "We can manage around 20 lakh rupees a year.", translatedText: "We can manage around 20 lakh rupees a year.", ts: 3 },
+];
+
+/** A counsellor over real HTTP through startApi with a litellm base and a spent cap; consent for stu-1 is seeded in tenant-a. */
+async function spentCapCounsellor() {
+  const stub = stubLitellmFetch();
+  const fake = createFakeMongoClient();
+  const logs: Record<string, unknown>[] = [];
+  const api = await startApi(
+    { MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_ADMIN_MASTER_KEY: MASTER_KEY, ...LITELLM_ENV, VC_CHAIN_MONTHLY_CAP_USD: "0.001" },
+    { clientFactory: () => fake.client, http: httpBase({ provider: undefined, log: (l: Record<string, unknown>) => void logs.push(l), chainSpend: { alert: () => undefined, log: () => undefined } }) },
+  );
+  await tenantScopedDb(fake.dbFor(VC_DB_NAME) as unknown as Parameters<typeof tenantScopedDb>[0], "tenant-a")
+    .collection(COLLECTION_NAMES.consents)
+    .insertOne({ _id: "consent-stu-1", studentId: "stu-1", guardianConsent: true, purposes: ["profile_synthesis", "counselling_session"], recordedAt: "2026-09-01T00:00:00.000Z", minor: true } as never);
+  const token = await counsellorToken({ tenant: "tenant-a", counsellorId: "c-1", role: "counsellor" });
+  return {
+    api, stub, logs,
+    async post(path: string, body: unknown) {
+      const res = await fetch(`http://127.0.0.1:${api.port}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+      return { status: res.status, text: await res.text() };
+    },
+    async close() {
+      await api.stop();
+      stub.restore();
+    },
+  };
+}
+
+test("C14 base spend: counsellor: live cards with the cap spent answer like an outage (200 ai_unavailable, no card), never a 500, and send no request", async () => {
+  const s = await spentCapCounsellor();
+  try {
+    const res = await s.post("/v1/students/stu-1/sessions/sess-1/cards", { turns: C14_COUNSELLOR_TURNS });
+    assert.equal(res.status, 200, `live cards at the cap: ${res.text}; logged: ${JSON.stringify(s.logs.map((l) => l.error))}`);
+    const json = JSON.parse(res.text) as { status: string; cards: unknown[] };
+    assert.equal(json.status, "ai_unavailable");
+    assert.deepEqual(json.cards, []);
+    assert.equal(nonScreen(s.stub.calls).length, 0, "no base request left after the stop");
+  } finally {
+    await s.close();
+  }
+});
+
+test("C14 base spend: counsellor: a scribe start with the cap spent is 503 ai_unavailable (what an outage gives), never a 500, and sends no extraction request", async () => {
+  const s = await spentCapCounsellor();
+  try {
+    const res = await s.post("/v1/students/stu-1/sessions/sess-1/scribe", { sessionEndedAt: "2026-09-25T10:00:00.000Z", turns: C14_COUNSELLOR_TURNS });
+    assert.equal(res.status, 503, `scribe start at the cap: ${res.text}; logged: ${JSON.stringify(s.logs.map((l) => l.error))}`);
+    assert.deepEqual(JSON.parse(res.text), { error: "ai_unavailable" });
+    assert.equal(nonScreen(s.stub.calls).length, 0, "no base request left after the stop");
+  } finally {
+    await s.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// C14 repair S3: guard tests. Each of these pins behaviour that already held when it was written (green from the start; none is a red-then-green proof).
+// ---------------------------------------------------------------------------
+
+/** The settings of the planned production deployment: no price setting, both chain models and the base model are in the built-in price table. */
+const PLANNED_PRODUCTION_ENV = {
+  VC_LLM_MODEL: "glm-5.3-flash",
+  VC_CONCERN_MODEL: "glm-5.3-flash",
+  VC_TEXT_CHAIN: "ollama:deepseek-v4.1-flash,ollama:glm-5.3-flash",
+  OLLAMA_API_KEY: "synthetic-key-not-real",
+  OLLAMA_BASE_URL: "http://ollama.synthetic.test",
+  VC_CHAIN_MONTHLY_CAP_USD: "50",
+  OLLAMA_PRICE_USD_PER_MTOK: undefined,
+};
+
+test("C14 base spend (guard): the planned production settings start: litellm base, a two-model Ollama chain, cap 50 and no price setting", async () => {
+  const stub = stubLitellmFetch();
+  const s = await litellmSession({ ...PLANNED_PRODUCTION_ENV });
+  try {
+    assert.ok(s.api.chainSpend, "one spend figure covers the base and the chain");
+    assert.equal(s.api.chainSpend!().capUsd, 50);
+    assert.equal(s.api.chainSpend!().spentUsd, 0);
+    assert.equal(stub.calls.length, 0, "starting sent nothing");
+  } finally {
+    await s.close();
+    stub.restore();
+  }
+});
+
+for (const [label, patch, unpriced] of [
+  ["the classifier model (VC_CONCERN_MODEL)", { VC_CONCERN_MODEL: "unpriced-classifier-model" }, "unpriced-classifier-model"],
+  ["a role model (VC_MODEL_ANSWER)", { VC_MODEL_ANSWER: "unpriced-role-model" }, "unpriced-role-model"],
+  ["one member of a litellm model list (VC_LLM_MODELS)", { VC_LLM_MODELS: "glm-5.3-flash,unpriced-member-model" }, "unpriced-member-model"],
+] as const) {
+  test(`C14 base spend (guard): an unknown price for ${label} stops startup naming the price settings and no model id, before any connection`, async () => {
+    const { OLLAMA_PRICE_USD_PER_MTOK: _price, ...noPrice } = LITELLM_ENV;
+    await mustRefuseBeforeConnecting({ ...noPrice, VC_LLM_MODEL: "glm-5.3-flash", VC_CHAIN_MONTHLY_CAP_USD: "50", ...patch }, /OLLAMA_PRICE_USD_PER_MTOK/, [unpriced, LITELLM_BASE_URL]);
+  });
+}
+
+test("C14 base spend (guard): a call through a role model (VC_MODEL_ANSWER on a second litellm model) is counted in the same spend figure", async () => {
+  const stub = stubLitellmFetch({ usage: { prompt_tokens: 100, completion_tokens: 50 } });
+  const s = await litellmSession({ VC_CHAIN_MONTHLY_CAP_USD: "50", VC_MODEL_ANSWER: "second-litellm-model" });
+  try {
+    assert.equal((await s.ask()).json.state, "ok");
+    const onRole = stub.calls.filter((c) => c.model === "second-litellm-model");
+    const onBase = stub.calls.filter((c) => c.model === LITELLM_ENV.VC_LLM_MODEL);
+    assert.ok(onRole.length >= 1, `the answer ran on the role model: ${JSON.stringify(stub.calls)}`);
+    assert.ok(onBase.length >= 1, "the screen and the extraction stayed on the base model");
+    // Every call, on either model, settles to 0.0003 at the "1,4" price: one figure for all of them.
+    assert.ok(Math.abs(s.api.chainSpend!().spentUsd - stub.calls.length * 0.0003) < 1e-9, `spent ${s.api.chainSpend!().spentUsd} for ${stub.calls.length} calls`);
+  } finally {
+    await s.close();
+    stub.restore();
+  }
+});

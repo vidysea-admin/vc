@@ -214,14 +214,43 @@ Checked by /outcome-grader against `qa/rubrics/plan-doc.md`.
   and holds no values. No key value appears in the tree, git history, logs, traces, manifests or verdicts. The checker
   greps history for each key value on any unit that touches config.
 - **B12 (single DB on the production server):** `MONGODB_URL` is the production server. The engine's only database
-  there is `virtual_counsellor` (answer in `qa/gates/mongo-host.md`). Code never takes the database name from the
+  there is `virtual_counsellor` (answer in `qa/gates/mongo-host.md`), apart from the one read-only source of sub-clause (a) below. Code never takes the database name from the
   URI default. One shared DB helper names `virtual_counsellor` explicitly and refuses any other database name. Tests
   prove that the helper rejects another name and that no module calls `client.db(` outside the helper. The engine
   never reads, writes, drops or indexes any other database on that server, including Pathlynks and
-  `global_university_db`. Using another database needs a new gate. **Inside `virtual_counsellor` the engine has full
+  `global_university_db`; sub-clause (a) below is the single read-only exception, approved by the owner. Using another database needs a new gate. **Inside `virtual_counsellor` the engine has full
   CRUD**: insert, find, update, delete (including bulk), and creating or dropping its own collections and indexes.
   Only `dropDatabase` on `virtual_counsellor` needs a gate. Automated tests never connect to it (B8: offline, mocks or
   in-memory). Live CRUD runs through the app or an explicit script.
+  - (a) **Owner-approved read-only source, 2026-11-25 (CRITICAL; widens which database may be opened; given by the owner;
+    knowledge-base database for unit `kb-direct-read`):** the knowledge-base database on the same server may be opened,
+    **read only**, by ONE dedicated opener (`openKbReadOnlyDb`, `packages/db/src/client.ts`), for the knowledge-base search
+    and nothing else. On the owner's word: Umesh, 2026-11-25, in chat, answering gate `kb-anon-key` with option (c):
+    "direct db se data le loo, no need of api thing right" (D-153 item 2, which authorizes adding that database to the ones VC
+    may open read-only and says the B12 line changes through the checker); and, confirming the access rule: "we are getting data
+    from kb database that is in mongo uri right, tho firr humko dikkat kyaa hai and database mai humko bss read only krna hai
+    access okay aur ye hogaa" (D-156 item 2). Limits, nothing wider:
+    - (a1) **Read only.** Find and count only. No insert, update, delete, replace, drop, index, `aggregate`, `$out` or
+      `$merge`; VC writes nothing there. A test reads the direct-read module and finds no write verb, and the handle given to
+      it records every call.
+    - (a2) **A fixed list of collections.** Only the four collections the knowledge base's own read contract for VC allows
+      for search, as named in the opener; any other collection (its keys, claims, usage and every WhatsApp collection) is
+      refused. A test proves each refusal.
+    - (a3) **One tenant.** The tenant comes from configuration, never from a request, token, student or partner. It is on
+      every query as a validated plain string, and every returned row is checked; another tenant's row makes the search
+      "unavailable" and is never served.
+    - (a4) **The knowledge base's own visibility rules are ported and fail closed.** Only a published session, from a
+      source whose kind is allowed and whose consent is not false, is shown; a WhatsApp or unknown-kind source, a session
+      with a review record, and a row that fails the validity checks are left out. Proved by tests with hostile rows, each
+      with a clean control.
+    - (a5) **One database name.** The opener fixes the database name; any other name, including `virtual_counsellor`'s own
+      and the Pathlynks database, is refused through it, and the existing read-only allow-list for Pathlynks sources is
+      unchanged. No module calls `client.db(` outside `packages/db/src/client.ts`.
+    - (a6) **Bounded, and an error is never "empty".** Every read has a time bound and a limit; hitting a ceiling is
+      "unavailable", never a partial list. A student's query or hit text is not written to a log.
+    Everything else in B12 stands, including the full CRUD only inside `virtual_counsellor`. Using any further database
+    still needs a new gate. `qa/adapter.json` (`isolation.forbidden`, `isolation.done`) is the maker's to bring into line;
+    this clause does not edit it.
 - **B13 (no student data to external models):** Only synthetic or anonymised text reaches Gemini or any other external
   API, except the P1 production exception at the end of this clause. Using real transcripts, even the ikigai fixtures, needs Umesh's per-use approval recorded in `qa/gates/`, and
   the approval names the files. Automated tests run offline with mock providers (B8); live-provider runs use synthetic
@@ -1025,3 +1054,4 @@ uses a mock planner and verifier).
   gate `qa/gates/auto-verify-surface.md`.
 - 2026-11-22 · routine (clarify only; no clause loosened or tightened) · B2 edit provenance, B3, B4 and B23.3 test-instrument bar for unit engine-stale-tests (T-074). The session-invocation guard (`packages/engine/src/scribe/graph.ts` authorizeSnapshot, D-144 / T-062, `qa/manifests/authority-guard-120-121.md` implementation invariant 3) refuses a scribe graph run made outside startScribe / resumeScribe / inspectScribe; that refusal is intended, so a test that calls the compiled graph directly is stale, not the product. A repaired test must enter through the authorized path and keep its original trigger and expected outcome wherever that path reaches them. Fixed bar for the final check: (a) a test named for a graph abort must abort through a caller-owned signal injected into the run config by a test wrapper on `graph.invoke`; a writer-deadline expiry may be added but never replaces it, and it may be used alone only with a recorded failed attempt showing the caller signal cannot reach the node; (b) every repaired test keeps its guarded-property assertions (0 provider calls after the abort, 0 facts, 0 claims, no write after a refusal); (c) the edit-actor refusal (ApprovalResponseError, `nodes.ts` decisionFromResponse) stays covered through resumeScribe without an actor (`scribe-per-fact.test.ts` "T046 genuine changed-value approval without trusted actor refuses before claim or write"), and a forged serialized config field must be shown to grant nothing through the authorized path with a real actor present (the fact and claim carry the real actor, never the forged one); (d) a nested second graph is refused at the exact-binding check, with 0 facts. Independent plan review: `qa/verdicts/engine-stale-tests-plan.md`.
 - 2026-11-25T15:00:45+05:30 · **critical (human-approved, the B13 signer's own answer)** · B13 gains sub-clause (e): the Ollama cloud service may receive production student text chat from the live server while Gemini is unavailable; text chat only, no voice, no web grounding, Tavily untouched · authorised by Umesh's answers of 2026-11-25 on disk in D-155 item 2 ("2 yes") and D-156 item 1 ("let it go to ollama , i allow"), folded from the inbox entries of 13:31:01 and 14:59:00 (the 13:08:37 entry is the earlier order); recorded beside the signed register as an owner override because the checker does not edit the signed sheet; the register fields for this row stay PENDING; nothing else in B13 changes.
+- 2026-11-25T16:55:16+05:30 · **critical (human-approved, the owner's own answer)** · B12 gains sub-clause (a): the knowledge-base database may be opened read-only, by one dedicated opener, four fixed collections, one configured tenant, the knowledge base's visibility rules ported and fail-closed, bounded reads; every other B12 rule stands (full CRUD only inside `virtual_counsellor`; no other database) · authorised by Umesh's answers of 2026-11-25 on disk in D-153 item 2 ("direct db se data le loo, no need of api thing right"; D-153 says the B12 line changes through the checker) and D-156 item 2 ("... database mai humko bss read only krna hai access okay aur ye hogaa"), folded from the inbox entry of 2026-11-25T13:08:37+05:30 (kb-anon-key option c); the owner's approval preceded the build and the release, so no criterion was softened for a failing artifact; B12 is not on the signed register sheet, so no signature line applies · found by sweep-20261125 (ISS-sweep-20261125-1): the unit kb-direct-read PASSed and was released on 2026-11-25 with this clause still unwritten, and the unit's manifest says `Contract: none new`; `qa/adapter.json` still lists the other-database ban and is the maker's to correct.

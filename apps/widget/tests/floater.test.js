@@ -2830,3 +2830,222 @@ test("T-073 rules: the You circle has an edge (visible in dark), and page layout
   assert.ok(page && /overscroll-behavior:contain/.test(page.body), "page layout: the log contains its overscroll so the host page behind does not scroll");
   assert.deepEqual(rules.filter((r) => /overscroll/.test(r.body) && r.sel.indexOf("data-layout=page") < 0).map((r) => r.sel), [], "no float rule sets overscroll");
 });
+
+
+// ---- signed-in direct mode (signed-in-token-hook, C8): the mounted chat window -------------------------------------------------
+// token mode: the window asks the page's own route for a short-lived token and calls VC with it. These tests mount the real window on the fake DOM.
+const DX_API = "https://vc.example.org";
+const DX_TOKEN_URL = "/student/vc-token";
+const DX_CHAT = DX_API + "/v1/students/stu-1/chat";
+const DX_T0 = Date.parse("2026-11-25T10:00:00Z");
+const DX_CFG = (extra) => ({ ok: true, errors: [], mode: "token", key: "", turnUrl: "", tokenUrl: DX_TOKEN_URL, apiBase: DX_API, title: "Career Counsellor", color: "#1f5fbf", voice: false, voiceProxy: "", site: "", theme: "light", layout: "float", warnings: [], ...(extra || {}) });
+function dxWorld(over) {
+  const o = over || {};
+  const w = { now: DX_T0, calls: [], issued: 0 };
+  w.site = o.site || (() => resp(200, { token: "site.tok.SECRET" + (++w.issued), expiresAt: new Date(w.now + 600000).toISOString(), studentId: "stu-1" }));
+  w.vc = o.vc || (() => undefined);
+  w.fetch = async (url, init) => {
+    w.calls.push({ url, init });
+    if (url === DX_TOKEN_URL) return w.site(init);
+    const custom = await w.vc(url, init);
+    if (custom) return custom;
+    if (url === DX_CHAT + "/profile") return resp(200, { memory: { items: [] } });
+    if (url === DX_CHAT + "/threads" && init.method === "GET") return resp(200, threadList);
+    if (url === DX_CHAT + "/threads" && init.method === "POST") return resp(201, { threadId: "owned-2" });
+    if (url === DX_CHAT + "/threads/owned-1") return resp(200, { threadId: "owned-1", turns: [{ turnId: "a", role: "user", text: "Earlier", at: "2026-10-27T10:01:00Z" }] });
+    return okReply("Fresh answer");
+  };
+  w.vcCalls = () => w.calls.filter((c) => c.url !== DX_TOKEN_URL);
+  w.siteCalls = () => w.calls.filter((c) => c.url === DX_TOKEN_URL);
+  return w;
+}
+function dxMount(w, cfgOver, authOver) {
+  const doc = makeDoc();
+  const win = makeWin(1280, 800);
+  const cfg = DX_CFG(cfgOver);
+  if (authOver) cfg.authenticated = authOver;
+  const h = W.mount(cfg, doc, w.fetch, { win, profilePollMs: [], now: () => w.now });
+  const shadow = h.host.shadowRoot;
+  return { h, doc, win, shadow, log: byClass(shadow, "log"), input: shadow.find((n) => n.tagName === "TEXTAREA"), status: byClass(shadow, "status") };
+}
+
+test("dx mount: chats, history and memory load from VC's own paths with a bearer token and no cookies; the turn goes to the thread's turns route", async () => {
+  const w = dxWorld();
+  const q = dxMount(w);
+  await q.h.ready; q.h.open();
+  assert.match(q.log.textContent, /Earlier/);
+  await sendText(q, "Which course?");
+  assert.match(q.log.textContent, /Fresh answer/);
+  const urls = w.vcCalls().map((c) => c.method || c.init.method + " " + c.url);
+  assert.deepEqual(urls.slice(0, 3), ["GET " + DX_CHAT + "/threads", "GET " + DX_CHAT + "/threads/owned-1", "GET " + DX_CHAT + "/profile"]);
+  const turn = w.vcCalls().find((c) => c.url === DX_CHAT + "/threads/owned-1/turns");
+  assert.ok(turn);
+  assert.equal(turn.init.method, "POST");
+  assert.equal(JSON.parse(turn.init.body).text, "Which course?");
+  assert.ok(JSON.parse(turn.init.body).clientTurnId);
+  for (const c of w.vcCalls()) {
+    assert.ok(c.url.startsWith(DX_CHAT + "/"), c.url);
+    assert.equal(c.init.headers.authorization, "Bearer site.tok.SECRET1");
+    assert.equal(c.init.credentials, "omit");
+    assert.equal(c.init.redirect, "error");
+    assert.equal(c.url.includes("SECRET") || String(c.init.body || "").includes("SECRET"), false);
+  }
+  assert.equal(w.siteCalls().length, 1, "one token served every call");
+  assert.equal(w.siteCalls()[0].init.credentials, "same-origin", "only the page's own route gets the page's cookies");
+  assert.equal(q.doc.calls.cookieWrites, 0);
+  q.h.destroy();
+});
+
+test("dx mount: a fresh student with no chats starts one with POST to VC's threads route", async () => {
+  const w = dxWorld({ vc: (url, init) => (url === DX_CHAT + "/threads" && init.method === "GET" ? resp(200, { threads: [] }) : undefined) });
+  const q = dxMount(w);
+  await q.h.ready;
+  const post = w.vcCalls().find((c) => c.init.method === "POST");
+  assert.equal(post.url, DX_CHAT + "/threads");
+  q.h.destroy();
+});
+
+test("dx mount: a token with under 60 s left is replaced before the next call; the call carries the new token", async () => {
+  const w = dxWorld();
+  const q = dxMount(w);
+  await q.h.ready;
+  w.now += 600000 - 59000;
+  await sendText(q, "Later question");
+  const turn = w.vcCalls().find((c) => c.url.endsWith("/turns"));
+  assert.equal(turn.init.headers.authorization, "Bearer site.tok.SECRET2");
+  assert.equal(w.siteCalls().length, 2);
+  q.h.destroy();
+});
+
+test("dx mount: a 401 from VC gets one fresh token and one retry of that call; the student sees the answer", async () => {
+  let first = true;
+  const w = dxWorld({ vc: (url) => { if (url.endsWith("/turns") && first) { first = false; return resp(401, { error: "unauthorized" }); } } });
+  const q = dxMount(w);
+  await q.h.ready;
+  await sendText(q, "Hello");
+  const turns = w.vcCalls().filter((c) => c.url.endsWith("/turns"));
+  assert.equal(turns.length, 2);
+  assert.equal(turns[0].init.headers.authorization, "Bearer site.tok.SECRET1");
+  assert.equal(turns[1].init.headers.authorization, "Bearer site.tok.SECRET2");
+  assert.equal(turns[0].init.body, turns[1].init.body, "same clientTurnId, so VC replays it safely");
+  assert.match(q.log.textContent, /Fresh answer/);
+  q.h.destroy();
+});
+
+test("dx mount: two 401s in a row stop after one retry and show the sign-in message with the question kept", async () => {
+  const w = dxWorld({ vc: (url) => (url.endsWith("/turns") ? resp(401, {}) : undefined) });
+  const q = dxMount(w);
+  await q.h.ready;
+  await sendText(q, "Keep me");
+  assert.equal(w.vcCalls().filter((c) => c.url.endsWith("/turns")).length, 2);
+  assert.match(q.log.textContent, /sign in again/i);
+  assert.equal(q.input.value, "Keep me");
+  q.h.destroy();
+});
+
+test("dx mount: the site's route failing at the start shows the existing unavailable state, calls VC never, and never goes anonymous", async () => {
+  for (const status of [401, 403, 500]) {
+    const w = dxWorld({ site: () => resp(status, {}) });
+    const q = dxMount(w);
+    await q.h.ready;
+    assert.equal(w.vcCalls().length, 0, String(status));
+    assert.deepEqual(w.calls.map((c) => c.url), [DX_TOKEN_URL], "nothing else was requested: no anonymous or turn route");
+    assert.match(q.shadow.textContent, /Could not load your chats/);
+    q.h.destroy();
+  }
+  const w = dxWorld({ site: () => { throw new TypeError("fetch failed"); } });
+  const q = dxMount(w);
+  await q.h.ready;
+  assert.equal(w.vcCalls().length, 0);
+  q.h.destroy();
+});
+
+test("dx mount: when the site says signed out on a refresh, the turn is not sent and the sign-in message shows", async () => {
+  let n = 0;
+  const w = dxWorld({ site: () => (++n === 1 ? resp(200, { token: "site.tok.SECRET1", expiresAt: new Date(DX_T0 + 600000).toISOString(), studentId: "stu-1" }) : resp(401, {})) });
+  const q = dxMount(w);
+  await q.h.ready;
+  w.now += 601000;
+  await sendText(q, "Hello?");
+  assert.equal(w.vcCalls().filter((c) => c.url.endsWith("/turns")).length, 0);
+  assert.match(q.log.textContent, /sign in again/i);
+  q.h.destroy();
+});
+
+test("dx mount: an unusable token route address makes no request at all (not even anonymous)", async () => {
+  for (const tokenUrl of ["//evil.example/x", "javascript:alert(1)", "", undefined, "/a\\b"]) {
+    const w = dxWorld();
+    const q = dxMount(w, { tokenUrl });
+    await q.h.ready;
+    assert.equal(w.calls.length, 0, String(tokenUrl));
+    q.h.destroy();
+  }
+  const w = dxWorld();
+  const q = dxMount(w, { apiBase: "ftp://x.example" });
+  await q.h.ready;
+  assert.equal(w.calls.length, 0);
+  q.h.destroy();
+});
+
+test("dx mount: a hand-built config with an http VC address or an http absolute token route (not localhost) makes no request at all", async () => {
+  for (const over of [{ apiBase: "http://vc.example.com" }, { tokenUrl: "http://www.example.edu/vc-token" }, { apiBase: "http://localhost.example.com" }]) {
+    const w = dxWorld();
+    const q = dxMount(w, over);
+    await q.h.ready;
+    assert.equal(w.calls.length, 0, JSON.stringify(over));
+    q.h.destroy();
+  }
+});
+
+test("dx mount: destroying the window while the token is being fetched sends nothing to VC afterwards", async () => {
+  let finish;
+  const w = dxWorld({ site: () => new Promise((r) => { finish = () => r(resp(200, { token: "site.tok.SECRET1", expiresAt: new Date(DX_T0 + 600000).toISOString(), studentId: "stu-1" })); }) });
+  const q = dxMount(w);
+  await new Promise((r) => setImmediate(r));
+  q.h.destroy();
+  finish();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(w.vcCalls().length, 0);
+});
+
+test("dx mount: a page-supplied header function reaches the site's route only (never VC)", async () => {
+  const w = dxWorld();
+  const q = dxMount(w, {}, { getHeaders: async () => ({ Authorization: "Bearer SITE-LOGIN" }) });
+  await q.h.ready;
+  assert.equal(w.siteCalls()[0].init.headers.authorization, "Bearer SITE-LOGIN");
+  for (const c of w.vcCalls()) assert.equal(c.init.headers.authorization, "Bearer site.tok.SECRET1");
+  q.h.destroy();
+});
+
+test("dx voice: the mint goes to VC's session route for the open thread with the bearer header, an empty body and no cookies; the site token never reaches the socket", async () => {
+  const V = require("../src/voice.js");
+  let socket;
+  class Socket { constructor(url, protocols) { socket = this; this.url = url; this.protocols = protocols; this.readyState = 0; this.sent = []; } send(d) { this.sent.push(d); } close() { this.readyState = 3; } }
+  const w = dxWorld({ vc: (url) => (url.endsWith("/voice/sessions") ? resp(201, { token: "vc.single.use", wsUrl: "wss://vc.example.org/v1/students/stu-1/chat/threads/owned-1/voice/stream", expiresAt: "2099-01-01T00:00:00Z", sessionMaxMinutes: 20 }) : undefined) });
+  const q = dxMount(w, { voice: true });
+  await q.h.ready;
+  assert.equal(q.h.attachVoice(V, { WebSocket: Socket, mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) }, audio: { capture() { return () => {}; }, close() {} } }), true);
+  q.h.setMode("voice");
+  byLabel(q.shadow, "Start voice conversation").fire("click");
+  await new Promise((r) => setTimeout(r, 10));
+  const mint = w.vcCalls().find((c) => c.url.endsWith("/voice/sessions"));
+  assert.equal(mint.url, DX_CHAT + "/threads/owned-1/voice/sessions");
+  assert.equal(mint.init.method, "POST");
+  assert.equal(mint.init.body, undefined, "VC's session route takes an empty body");
+  assert.equal(mint.init.headers.authorization, "Bearer site.tok.SECRET1");
+  assert.equal(mint.init.credentials, "omit");
+  assert.deepEqual(socket.protocols, ["vc-voice-v1", "vc-token.vc.single.use"]);
+  assert.equal(JSON.stringify([socket.url, socket.protocols]).includes("SECRET"), false);
+  socket.readyState = 1; socket.onopen();
+  assert.deepEqual(socket.sent.map((s) => JSON.parse(s)), [{ type: "start", threadId: "owned-1" }]);
+  q.h.destroy();
+});
+
+test("dx voice: a token-mode window offers voice only through the add-on; with data-vc-voice off there is no mic", async () => {
+  const V = require("../src/voice.js");
+  const q = dxMount(dxWorld(), { voice: false });
+  await q.h.ready;
+  assert.equal(q.h.attachVoice(V, {}), false);
+  assert.equal(byClass(q.shadow, "mic"), null);
+  q.h.destroy();
+});

@@ -8,10 +8,12 @@ Vidysea ops registers you and prints two keys, once each:
 
 | Key | Looks like | Where it lives | What it opens |
 |---|---|---|---|
-| Page key | `vck_pub_<id>_<43 chars>` | In your public HTML. | Only `POST /v1/public/chat/turns`, sent as header `X-VC-Key`, and from a browser only from your registered origins. |
+| Page key | `vck_pub_<id>_<43 chars>` | In your public HTML. | Only `POST /v1/public/chat/turns` and `POST /v1/public/voice/sessions` (anonymous chat and voice), sent as header `X-VC-Key`, and from a browser only from your registered origins. |
 | Server key | `vck_srv_<id>_<43 chars>` | Only on your backend. **Never in a browser, an app bundle or a repo.** | Only the student chat routes, sent as `Authorization: Bearer`. |
 
 A key used on the wrong route, a wrong, unknown, revoked or replaced key, and a page key sent from a foreign origin all get the same `401`.
+
+The student chat routes also accept a short-lived token that your site signs for one logged-in student (section 2b). It is not a key: it opens that one student's chats only, and VC refuses it at most 15 minutes after it was issued, plus 30 seconds of clock tolerance.
 
 ## 1. Widget, key mode (public site, anonymous visitors)
 
@@ -73,7 +75,7 @@ The widget's signed-in mode (past chats, "What I remember", voice) calls seven r
 | `POST /profile/facts/{fid}/decision` | `POST .../profile/facts/{fid}/decision` |
 | `POST /voice/session` with `{threadId}` | `POST .../threads/{tid}/voice/sessions` (empty body) |
 
-Wire it up (the page side sets the widget to signed-in mode in script, since a script tag cannot turn it on):
+Wire it up (the page side sets the widget to signed-in mode in script, because this proxy mode has no script attribute; the proxy-free mode of section 2b does, `data-vc-token-url`):
 
 ```js
 const { createVcHostProxy, nodeHandler } = require("./vc-host-proxy.js");
@@ -100,6 +102,176 @@ What the handler guarantees, and what stays yours:
 - The list and profile routes answer `403 consent_required` for a student VC treats as a minor without consent; the handler passes VC's answer through unchanged, with `Retry-After` for a `429`.
 
 Age and consent: if `getSession` returns no `age` and no `guardianConsent`, the widget is degraded. VC then treats the student as a minor and answers `403 consent_required` on past chats, memory and decisions (create, open and turns still work, with the fixed minor behaviour). Send `age` (whole years) and `guardianConsent: true` only when you hold them. The age must come from your own verified record of the student, never from a field or value the student or the browser can edit, or a student could declare themselves an adult.
+
+### 2b. Signed-in mode without a proxy: the token route (`data-vc-token-url`)
+
+Section 2a puts a proxy on your site that holds the server key. This mode needs no proxy. Your site gives the logged-in student's browser a short-lived signed token, and the chat window talks to VC directly with it. A script tag turns it on:
+
+```html
+<script src="https://VC_HOST/widget/vc-widget.v1.js" data-vc-token-url="/student/vc-token" defer></script>
+```
+
+Add `data-vc-api="https://VC_HOST"` if the script is not loaded from the VC address, and `data-vc-voice="on"` for voice. `data-vc-token-url` is a path on your site starting with one `/` (use this form), or a full `https://` address. This mode carries a bearer token and your cookies, so the VC address and an absolute token address must be `https://`; plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, for testing on one machine. If `data-vc-proxy` is also set, the proxy wins and the token address is ignored (one console warning). If `data-vc-key` is also set, the token mode wins and the key is dropped. `data-vc-voice-proxy` is ignored in this mode. A token address or VC address that is not valid (including a plain `http://` one) logs a `vc-widget:` error in the browser console and shows no window at all on a script tag. Only a manual mount that ignores `cfg.ok` (see the README) gets a window: it shows no greeting and no error text, its input and Send are disabled, and it sends nothing; it never falls back to the anonymous chat.
+
+An absolute token address on another origin also needs your route to allow cross-origin requests with credentials and a session cookie that the browser sends cross-site. The two sample patches below do neither, so use a path on your own site.
+
+Why it works this way, in steps:
+
+1. Your site already knows who is logged in. So your site, not VC and not the browser, decides who the student is: it signs a token that says "this is student X". (Reason: a student id typed or sent by the browser cannot be trusted.)
+2. The page asks your route for a token with its normal session cookie. The token is kept in the page's memory only: no cookie, no localStorage, no URL. (Reason: nothing stays behind on the student's device.)
+3. The window then calls VC itself with `Authorization: Bearer <token>`. It never sends your cookies to VC. (Reason: VC never sees your session.)
+4. VC checks the signature against the public key you registered, the lifetime, the issuer and audience, and that the page's own address is on your partner record. Only then does it answer for that one student.
+5. When under 60 seconds of life remain, the window asks your route again. A route that gives no answer within 15 seconds counts as unavailable, and the window asks again on its next call. If that refresh fails for any reason other than "signed out" (an error, no network, no answer) and the current token has not yet expired, the window keeps using the current token until it expires. If VC answers `401` the window asks your route once more and retries that call once; a second `401` is shown as the error.
+6. What the student sees when your route says nobody is logged in (`401` or `403`): when this happens while the student sends a chat turn, the window shows "Please sign in again. Your question is kept for Retry."; when it happens as the page loads, the student sees "Could not load your chats. Please refresh or start a new chat." (The same text shows if the route or VC fails at load for any other reason.)
+7. MUST: when the student signs out, and when a different student signs in without the page being reloaded, your site must remove the chat window (the `[data-vc-widget]` element) from the page or reload the page. (Reason: the window learns that the login changed only when it next asks your route, which is only when under 60 seconds of its token's life remain. Until then it keeps using the previous student's token: with the sample's 600 second lifetime that is up to about 9 minutes, and the next student's questions would be stored under the previous student.)
+
+#### What your route returns
+
+`POST <your token route>`, with your session cookie, no body. Answer `200`, `Cache-Control: no-store`, JSON:
+
+```json
+{ "token": "<signed token>", "expiresAt": "2026-11-25T10:10:00.000Z", "studentId": "stu-42" }
+```
+
+`expiresAt` is an ISO time in the future. `studentId` must match the token's `studentId` claim and must start with a letter or digit and hold only letters, digits, dot, underscore and hyphen, up to 128 characters (VC's own rule). If it changes between two answers for one page, the window treats the student as signed out. Answer `401` when nobody is logged in. Do not redirect (the window refuses redirects). Answer within 15 seconds: the window gives up on a route that is slower. Check the page's `Origin` header on this route like any other state-changing route of yours.
+
+#### The token
+
+A JWT signed with RS256 (RSA key of 2048 bits or more) or ES256 (P-256 key). VC picks the algorithm from the registered key, never from the token. The header carries `kid`, the id of the key you registered.
+
+| Claim | Value |
+|---|---|
+| `iss` | The issuer you registered with the first key. |
+| `aud` | The audience you registered with the first key. |
+| `tenant` | Your partner id, exactly. |
+| `studentId` | Your id for the student (the rule above). |
+| `role` | `"student"`. |
+| `age` | Optional, a number, whole years, from your own verified record. If you send neither `age` nor `isMinor: false`, VC treats the student as a minor (the same as the degraded case in section 2a). |
+| `isMinor` | Optional. `true` always means a minor. `false` states an adult, unless `age` is a number under 18, which still counts as a minor. Set it only from your own verified record. |
+| `guardianConsent` | `true` only when your own record shows consent; otherwise `false`. Only the boolean `true` counts; any other value is read as `false`. |
+| `iat`, `exp` | Issue and expiry in seconds. `exp - iat` must be 900 or less. Use 600. |
+| `jti` | A new random id for each token. |
+
+What the code enforces, so you can check your own side:
+
+- All of `exp`, `iat`, `iss`, `aud` and `jti` are required. VC refuses a token missing any of them, with a longer life, or signed by a key it does not hold.
+- Your site's clock must be right (use NTP). VC allows 30 seconds of difference: a token whose `iat` is more than 30 seconds in the future is refused, and an expired token is refused 30 seconds after `exp`.
+- The `kid` is 1 to 64 characters: letters, digits, dot, dash and underscore. The issuer and the audience are each 1 to 200 characters with no space and no control character.
+- The partner is chosen from the `tenant` claim. Once a partner has a token key, a token that names that partner is checked only against that partner's own keys, never against any other way of signing in, and the `tenant` claim must be that partner's id.
+- The partner's address list (the page addresses on its record) is a browser rule, not a lock on the token. A call that carries an `Origin` header from an address that is not on the list is refused with `401`; a call with no `Origin` header (a script, not a browser) is served. So treat the token like a password for as long as it lives. A server key never gets browser access.
+- VC keeps keys and records for up to 60 seconds, so a change takes up to a minute to apply.
+
+#### Registering the key (Vidysea ops)
+
+1. Make a key pair on your server side and keep the private half secret. For ES256: `openssl ecparam -name prime256v1 -genkey -noout -out vc-token-private.pem` then `openssl ec -in vc-token-private.pem -pubout -out vc-token-public.pem`. For RS256: `openssl genrsa -out vc-token-private.pem 2048` then `openssl rsa -in vc-token-private.pem -pubout -out vc-token-public.pem`. (Reason: VC holds only the public half, so a leak at VC cannot mint tokens.)
+2. Send the public file and your chosen `kid`, issuer and audience to Vidysea ops. The private file never leaves your side.
+3. Ops registers it on the VC server (see section 4): `pnpm -C apps/api partner token-key add acme --kid acme-2026-11 --pem-file vc-token-public.pem --issuer https://www.acme.example --audience vc-acme`. The first key needs the issuer and audience; a second key reuses them. A partner holds at most 2 keys.
+4. Your page addresses must be on the partner record, because VC refuses a browser call from any other address (reason: this keeps a stolen token from being used from a page you did not list). They are set when the partner is added (`partner add ... --origin https://www.acme.example`). For a partner that already exists there is no `partner` command for it: a Vidysea admin changes the list in the admin console, which sends `PATCH /admin/api/sites/<partner id>` with a body such as `{"origins": ["https://www.acme.example", "https://app.acme.example"]}`. The list you send replaces the whole old list, so send every address you want to keep as well as the new one. An address is `https://host` with an optional port (plain `http://` only for `localhost` and `127.0.0.1`), with no path and no wildcard. This is the `sites.update` action of `apps/api/src/admin-routes.ts` and needs the admin role.
+5. Ship your token route (the patches below) and the script tag.
+
+Rotating with no downtime, in steps:
+
+1. Add the new key B with `token-key add` and a new `--kid`. (Reason: at most 2 keys can be registered at a time, so the old key A stays.)
+2. Wait 60 seconds, then switch your route to sign with B. (Reason: VC keeps its key list for up to 60 seconds, so before that a token signed with B can still be refused.)
+3. Wait the token lifetime plus 30 seconds of clock tolerance plus 60 seconds of cache: 17 minutes for the 900 second maximum, 12 minutes for the sample's 600 seconds. (Reason: tokens signed with A are still alive for that long, and they stop working the moment A is removed.)
+4. Remove A: `partner token-key remove acme --kid <old kid>`.
+
+`partner token-key list acme` prints the issuer, audience and kids and never the key text.
+
+#### If the window says "Please sign in again" or "Could not load your chats"
+
+These can look like a login problem when the cause is a setting. Check in this order:
+
+1. Is the page's own address (scheme, host and port, exactly) on the partner's address list? (`pnpm -C apps/api partner list` shows it as `origins`.) If it is missing, VC sends no cross-origin access header: a valid token from an address that is not on its own partner's list gets a `401` without it, and an address that no active partner lists never gets it. So the browser hides the answer and reports a failed request (the browser console and Network tab show a blocked cross-origin call). The window does not see a `401`, does not retry, and shows "Could not get a reply" on a chat turn and "Could not load your chats" at load. Fix this first.
+2. Is the token acceptable to VC? When VC refuses the token itself (wrong `iss`, `aud` or `tenant`, a `kid` that is not registered, a lifetime over 900 seconds, a bad signature, an expired token or a wrong clock, see the list above) and the page's address is on some partner's list, the window sees the `401`, gets a fresh token, retries once, and shows "Please sign in again" on a chat turn or "Could not load your chats" at load.
+3. Does your token route answer `401` or `403` only when nobody is logged in, `200` with the right shape otherwise, and within 15 seconds?
+4. Are the VC address and an absolute token address `https://` (or `localhost`)? Otherwise there is no window at all, only a console error.
+5. Does the token say `role: "student"`? VC answers any other role with `403 forbidden`. VC adds the cross-origin access header only to a `401`, so the browser hides this `403` and the window shows "Could not get a reply" on a chat turn and "Could not load your chats" at load. (A `401` or `403` from your own token route is different: that means "signed out", see step 6 of "Why it works this way".)
+6. Is the student a minor without `guardianConsent: true`? VC then answers the list and profile routes with `403 consent_required`, which the window shows at load as "Could not load your chats", not as a consent message.
+7. Is the token 4096 characters or shorter? VC accepts up to 8192, but the window refuses a longer token from your route as a wrong answer and shows "Could not get a reply" on a turn or "Could not load your chats" at load. A normal RS256 or ES256 token is well under 2000 characters.
+
+#### If your login is not a cookie
+
+The script-tag window asks your token route with your site's cookies only. If your site keeps the student's login as a bearer header in browser storage, the route cannot see it that way. Load the script with `data-vc-manual="true"`, then mount from your own code (the README, section "Signed-in mode", shows the pattern): `cfg = VCWidget.parseConfig({ vcTokenUrl: "/student/vc-token" }, <the script's src>)`, then `cfg.authenticated = { getHeaders: async () => ({ Authorization: "Bearer " + yourLoginToken }) }`, then `VCWidget.mount(cfg, document)`. `getHeaders` is called before each request to your token route and its headers go to that route only, never to VC.
+
+#### Patch for the Vidysea backend (Python, FastAPI, python-jose)
+
+Names marked "adapt" are placeholders: replace them with your own session and student helpers. Do not read the VC server key or the demo flag here; this route needs neither.
+
+```python
+# routes/vc_token.py   (add to the student router)
+import os, time, uuid
+from datetime import date
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from jose import jwt
+
+router = APIRouter()
+
+def _age_in_years(dob: date) -> int:
+    t = date.today()
+    return t.year - dob.year - ((t.month, t.day) < (dob.month, dob.day))
+
+@router.post("/student/ai-counsellor/vc-token")
+async def vc_token(request: Request, response: Response, student=Depends(current_student)):  # adapt: your own logged-in student dependency (401 when nobody is logged in)
+    if request.headers.get("origin") != os.environ["VC_PAGE_ORIGIN"]:   # your own page origin, e.g. https://www.acme.example
+        raise HTTPException(status_code=403)
+    now = int(time.time())
+    claims = {
+        "iss": os.environ["VC_TOKEN_ISSUER"],
+        "aud": os.environ["VC_TOKEN_AUDIENCE"],
+        "tenant": os.environ["VC_PARTNER_ID"],
+        "studentId": str(student.id),            # adapt: must follow the id rule above
+        "role": "student",
+        "guardianConsent": False,                # this site sends false
+        "iat": now,
+        "exp": now + 600,
+        "jti": uuid.uuid4().hex,
+    }
+    if student.date_of_birth:                    # adapt: your verified record, never a value the student typed this session
+        claims["age"] = _age_in_years(student.date_of_birth)
+    token = jwt.encode(claims, os.environ["VC_TOKEN_SIGNING_KEY"], algorithm="ES256",   # RS256 if you registered an RSA key
+                       headers={"kid": os.environ["VC_TOKEN_KID"]})
+    response.headers["Cache-Control"] = "no-store"
+    return {"token": token, "expiresAt": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(now + 600)), "studentId": str(student.id)}
+```
+
+Settings: `VC_TOKEN_SIGNING_KEY` (the private key PEM), `VC_TOKEN_KID`, `VC_PARTNER_ID`, `VC_TOKEN_ISSUER`, `VC_TOKEN_AUDIENCE`, `VC_PAGE_ORIGIN`. Page tag: `data-vc-token-url="/student/ai-counsellor/vc-token"`.
+
+#### Patch for the Pathlynks backend (Node, Express, jsonwebtoken)
+
+```js
+// routes/vcToken.js   (mount behind your normal login check)
+const crypto = require("node:crypto");
+const jwt = require("jsonwebtoken");
+
+router.post("/ai/vc-token", verifyToken, async (req, res) => {          // adapt: verifyToken is your own login middleware (401 when nobody is logged in)
+  if (req.get("origin") !== process.env.VC_PAGE_ORIGIN) return res.sendStatus(403);
+  const student = await loadStudent(req.user.id);                        // adapt: your own record of the logged-in student
+  if (!student) return res.sendStatus(401);
+  const claims = {
+    tenant: process.env.VC_PARTNER_ID,
+    studentId: String(student.id),                                       // adapt: must follow the id rule above
+    role: "student",
+    guardianConsent: student.guardianConsentOnRecord === true,           // true only when this site's own record shows consent
+  };
+  if (Number.isInteger(student.ageYears)) claims.age = student.ageYears; // adapt: from your verified record
+  const token = jwt.sign(claims, process.env.VC_TOKEN_SIGNING_KEY, {
+    algorithm: "RS256",                                                  // ES256 if you registered a P-256 key
+    keyid: process.env.VC_TOKEN_KID,
+    issuer: process.env.VC_TOKEN_ISSUER,
+    audience: process.env.VC_TOKEN_AUDIENCE,
+    expiresIn: 600,
+    jwtid: crypto.randomUUID(),
+  });                                                                    // iat is added by the library
+  const { exp } = jwt.decode(token);
+  res.set("Cache-Control", "no-store");
+  res.json({ token, expiresAt: new Date(exp * 1000).toISOString(), studentId: claims.studentId });
+});
+```
+
+Settings are the same six names as above. Page tag: `data-vc-token-url="/api/pathlynks-quest/ai/vc-token"` (use the path your router is mounted on).
+
+What stays yours: who is logged in, the student id, and the `age` and `guardianConsent` values. VC trusts what a correctly signed token says, so sign them only from your own verified records. The consent rules themselves are not set here.
 
 ## 3. curl
 
@@ -128,6 +300,9 @@ pnpm -C apps/api partner add "Acme" --id acme --origin https://www.acme.example 
 pnpm -C apps/api partner rotate acme --scope pub     # new page key; --scope srv for the server key; the other key is unchanged
 pnpm -C apps/api partner revoke acme                 # both keys stop working
 pnpm -C apps/api partner list                        # status and key prefixes, never a key
+pnpm -C apps/api partner token-key add acme --kid acme-2026-11 --pem-file vc-token-public.pem --issuer https://www.acme.example --audience vc-acme   # section 2b; at most 2 keys
+pnpm -C apps/api partner token-key remove acme --kid acme-2026-11   # stops working within 60 s
+pnpm -C apps/api partner token-key list acme         # issuer, audience, kids; never the key text
 ```
 
 A partner id is lower-case letters, digits and hyphens (2 to 32). It is also the tenant id of everything your server key reaches, so `add` refuses an id that is, or looks like, an existing tenant: `sandbox`, `admin`, `system`, `root`, `default` or `internal` alone or followed by a separator and suffix (`sandbox-1`, `admin_2`), any tenant id listed in `VC_RESERVED_TENANT_IDS` (list every `tenant` your student JWTs carry; **an empty list protects only the built-in names and the repo's own tenants**, and `add` and `list` warn on stderr when it is empty), and the repo's own demo and evaluation tenants. The running server applies the same rule to every key, so an older partner record with such an id gets the plain `401` too, and `rotate` on such a partner refuses without minting a key (`revoke` still works). Run `pnpm -C apps/api partner list --check` before deploying a new list: it marks each partner whose id is now reserved and exits 1 if any active partner is flagged. A listed tenant matches by its exact id only (only the built-in names have a suffix family), so listing `pathlynks` does not refuse a partner `pathlynks-2`, which reaches only its own tenant `pathlynks-2`.

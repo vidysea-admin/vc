@@ -1,0 +1,1 @@
+const fs=require('fs');const [,,file,find,rep]=process.argv;let t=fs.readFileSync(file,'utf8');const i=t.indexOf(find);if(i<0||t.indexOf(find,i+1)>=0){console.log('NOMATCH_OR_AMBIG '+(i<0?'0':'>1'));process.exit(2)}fs.writeFileSync(file,t.slice(0,i)+rep+t.slice(i+find.length));console.log('mutated');

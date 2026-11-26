@@ -1,0 +1,226 @@
+✖ C12 scale: corpus-size alarm logs the size at 3999, adds near-ceiling at 4000 and 5000, and its own event at 5001; a search still answers (52.5117ms)
+✖ C12 scale: corpus-size alarm does not depend on the question and never reads before the first search (12.4309ms)
+✖ C12 scale: corpus-size alarm read that throws leaves the search result exactly as it is, with a count-only failure line (5.926ms)
+✖ C12 scale: corpus-size alarm read that is slow does not delay the search (4.9854ms)
+✖ C12 scale: corpus-size alarm makes one read for two searches at once, and one more only after an hour of the injected clock (5.1535ms)
+✖ C12 scale: corpus-size alarm read that returns a row of another tenant is an error line, never the row's content (4.022ms)
+✖ C12 scale: corpus-size alarm read does not start until the event loop turns, however many microtasks pass (3.7592ms)
+✖ C12 scale: corpus-size alarm runs again when the injected clock has moved backwards since the last check (2.2334ms)
+✖ C12 scale: corpus-size alarm follows a search that ends unavailable on more than 5000 matches, once (29.163ms)
+✖ C12 scale: corpus-size alarm follows a search that hit its deadline after the handle opened (5.0721ms)
+✔ C12 scale: corpus-size alarm does not follow a search whose handle could not be opened (3.9644ms)
+✖ C12 scale: corpus-size alarm read that rejects after the search returned gives no unhandled rejection and one fixed-code line (4.5209ms)
+✖ C12 scale: corpus-size alarm read that never settles ends at the read deadline, blocks no search and starts no second read inside the hour (3.1648ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 1
+ℹ fail 12
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1312.3222
+
+✖ failing tests:
+
+test at tests\kb-direct.test.ts:1260:1
+✖ C12 scale: corpus-size alarm logs the size at 3999, adds near-ceiling at 4000 and 5000, and its own event at 5001; a search still answers (52.5117ms)
+  AssertionError [ERR_ASSERTION]: corpus of 3999
+  + actual - expected
+  
+  + []
+  - [
+  -   {
+  -     count: 3999,
+  -     event: 'kb_direct_corpus_size'
+  -   }
+  - ]
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ { event: 'kb_direct_corpus_size', count: 3999 } ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1286:1
+✖ C12 scale: corpus-size alarm does not depend on the question and never reads before the first search (12.4309ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   {
+  -     count: 10,
+  -     event: 'kb_direct_corpus_size'
+  -   }
+  - ]
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ { event: 'kb_direct_corpus_size', count: 10 } ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1299:1
+✖ C12 scale: corpus-size alarm read that throws leaves the search result exactly as it is, with a count-only failure line (5.926ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   {
+  -     code: 'read_failed',
+  -     event: 'kb_direct_corpus_check_failed'
+  -   }
+  - ]
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ { event: 'kb_direct_corpus_check_failed', code: 'read_failed' } ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1335:1
+✖ C12 scale: corpus-size alarm read that is slow does not delay the search (4.9854ms)
+  AssertionError [ERR_ASSERTION]: the alarm read has started
+  
+  0 !== 1
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1354:1
+✖ C12 scale: corpus-size alarm makes one read for two searches at once, and one more only after an hour of the injected clock (5.1535ms)
+  AssertionError [ERR_ASSERTION]: two searches at once: one alarm read
+  
+  0 !== 1
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1381:1
+✖ C12 scale: corpus-size alarm read that returns a row of another tenant is an error line, never the row's content (4.022ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   {
+  -     count: 1,
+  -     event: 'kb_direct_tenant_mismatch'
+  -   }
+  - ]
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ { event: 'kb_direct_tenant_mismatch', count: 1 } ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1398:1
+✖ C12 scale: corpus-size alarm read does not start until the event loop turns, however many microtasks pass (3.7592ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1409:1
+✖ C12 scale: corpus-size alarm runs again when the injected clock has moved backwards since the last check (2.2334ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1428:1
+✖ C12 scale: corpus-size alarm follows a search that ends unavailable on more than 5000 matches, once (29.163ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1438:1
+✖ C12 scale: corpus-size alarm follows a search that hit its deadline after the handle opened (5.0721ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1473:1
+✖ C12 scale: corpus-size alarm read that rejects after the search returned gives no unhandled rejection and one fixed-code line (4.5209ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + []
+  - [
+  -   {
+  -     code: 'read_failed',
+  -     event: 'kb_direct_corpus_check_failed'
+  -   }
+  - ]
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [],
+    expected: [ { event: 'kb_direct_corpus_check_failed', code: 'read_failed' } ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\kb-direct.test.ts:1496:1
+✖ C12 scale: corpus-size alarm read that never settles ends at the read deadline, blocks no search and starts no second read inside the hour (3.1648ms)
+  AssertionError [ERR_ASSERTION]: the alarm read is waiting
+  
+  0 !== 1
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,29 @@
+[testlock] running slot 0 (free RAM 1.77 GB): npx tsx --test --test-concurrency=1 tests/alerts.test.ts
+✔ A1: when the authenticated safety screen is down, the student still gets the fixed crisis message AND an engineering alert fires with no student text (241.8939ms)
+✔ A1: an outage lasting many turns is one alert per 5 minutes per process, not one per turn; the next window alerts again (211.7036ms)
+✔ A1: a healthy screen (and a turn with no screen at all) raises no alert (110.3872ms)
+✔ A1: a throwing alert sink never fails the student's turn, and the failure is not retried on every later turn within the window (63.9331ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T07:56:17.724Z"}
+✔ A1: the default sink is the existing engineering-alert line on stderr (one JSON line, event name, no student text) (62.5404ms)
+✔ A2: crossing 80% of the monthly cap raises alert_chain_cap_80pct exactly once that month, naming the month, cap and spend (no text) (0.8252ms)
+✔ A2: a reported usage that settles spend UP across 80% also warns (the warning follows real spend, not only reservations) (0.313ms)
+✔ A2: a settle that brings spend back down does not clear the once-per-month latch (no flapping alert) (0.1678ms)
+✔ A2: hitting the cap raises alert_chain_cap_exhausted once that month (after the 80% warning), and the refusal is unchanged (0.8732ms)
+✔ A2: a request that jumps straight past the cap still raises the exhausted alert (not only after an 80% warning) (0.294ms)
+✔ A2: both alerts re-arm in a new UTC month, and only then (0.2678ms)
+✔ A2: a throwing alert sink never turns a reservation into a crash or hides the refusal (0.2357ms)
+✔ A2: the default sink is the existing engineering-alert line on stderr (event name, no student text) (0.4052ms)
+{"level":"error","event":"chat_write_failed","ts":"2026-11-26T07:56:17.798Z","write":"safety_screen"}
+✔ A1 wiring: startApi passes http.chat.alert to the chat routes, so an outage over real HTTP reaches the sink (197.2284ms)
+✔ C14 base spend: countOnly counts a request and never refuses it, even when the cap has no room; every other request is still refused (0.5844ms)
+✔ C14 base spend: count-only requests alone raise the 80 percent alert exactly once that month (0.1765ms)
+✔ C14 base spend: a count-only reservation settles to the reported usage like any other, and a bad estimate never crashes it (0.1846ms)
+✔ C14 base spend (guard): count-only spend across a month change: the new month starts at zero and the 80 percent alert can fire again (0.2533ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4425.7633

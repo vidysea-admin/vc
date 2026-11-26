@@ -1,0 +1,119 @@
+✔ key mode: POST to <api>/v1/public/chat/turns with X-VC-Key and body exactly {text} (3.2023ms)
+✔ proxy mode: POST to the proxy URL with the same body and NO X-VC-Key (0.6339ms)
+✔ a proxy config that also carries a key never sends the key (0.3247ms)
+✔ open mode sends no key header (0.3477ms)
+✔ 401 -> unavailable (chat unavailable) (0.3046ms)
+✔ 429 -> rate with the Retry-After seconds (0.5065ms)
+✔ Retry-After parsing: seconds, clamping, HTTP-date, junk and missing (0.3266ms)
+✔ a network failure and a non-JSON 200 are distinct, safe results (0.4068ms)
+✔ other errors carry the status and the helpline from the body (0.6374ms)
+✔ a reply is normalised: message, claims, sources; unknown shapes are dropped (0.8853ms)
+✔ T-068: a reply keeps which sources back each claim, and the profile facts it used (0.5653ms)
+✔ T-068 answer card: a profile value that had to be cut ends with an ellipsis, so it does not read as the whole value (0.2883ms)
+✔ an unknown state is treated as ok and a missing message becomes empty text (0.1005ms)
+✔ sanitizeUrl allows only http and https absolute URLs (0.2222ms)
+✔ the source never uses storage, cookies, eval or HTML injection (1.9131ms)
+✔ token: the site route is asked with POST, the site's cookies (same-origin), no redirect following, and nothing else (1.8876ms)
+✖ token: a token with 60 s or more of life is reused; at 59 s the next call fetches a fresh one first (1.4254ms)
+✖ token: a VC call made 59 s before expiry refreshes first and carries the NEW token (0.8385ms)
+✔ token: two calls at once share ONE token request (14.2434ms)
+✔ token: a wrong-shaped or non-200 answer from the site's route is refused, nothing is cached, and the next call asks again (3.3085ms)
+✔ token: 401 and 403 from the site's route mean signed out; a network failure or a refused redirect means unavailable (0.4779ms)
+✔ token: the student cannot change inside one window (a refresh that names a different student is refused as signed out) (0.2268ms)
+✔ token: a site route that never answers is cut after 15 s: unavailable (not signed out), the shared request is cleared, the next call asks again (1.281ms)
+✔ token: the 15 s timer is stopped when the route answers, and a hung route never reaches VC (0.6719ms)
+✖ token: when a refresh fails (500, network, hung) and the held token has not expired, that token is used; signed out or expired still fail (0.6276ms)
+✖ token: a token VC just refused (401) is never handed back as the answer to a failed refresh, and a closed session gives nothing (0.5295ms)
+✔ direct: a call at 30 s of life while the site route is down still goes to VC with the held token (0.3084ms)
+✔ direct: all seven chat calls and the voice session go to VC's own paths with the bearer header and no cookies (0.544ms)
+✔ direct: the student id in the path comes from the token route's answer (VC's own id rule: letters, digits, dot, underscore, hyphen) (0.2536ms)
+✔ direct: a 401 from VC fetches a fresh token and retries that call exactly once (0.3588ms)
+✔ direct: a second 401 is handed back as the answer: no third call and no third token (0.2321ms)
+✔ direct: only 401 is retried (400, 403, 404, 409, 429, 500 and 503 are returned at once) (0.3968ms)
+✔ direct: two calls that both get a 401 on the same old token share one refresh (0.2683ms)
+✔ direct: if the site's route fails or says signed out during the retry, the call fails and VC is not called again (0.4343ms)
+✔ direct: if the token route fails at the start, VC is never called (nothing is sent anonymously) (0.2707ms)
+✔ direct: a call cancelled while its token was being fetched is not sent (0.2102ms)
+✔ direct: the token never reaches storage, a cookie, the DOM or a log line (0.5182ms)
+✔ token mode never sends the anonymous text route (a config in token mode gets no request from send) (0.3133ms)
+✔ proxy, key and open request shapes are exactly what they were before token mode existed (0.1752ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 35
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 168.4128
+
+✖ failing tests:
+
+test at tests\request.test.js:225:1
+✖ token: a token with 60 s or more of life is reused; at 59 s the next call fetches a fresh one first (1.4254ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'site.token.SECRET1'
+  - 'site.token.SECRET2'
+                      ^
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\mut-d\apps\widget\tests\request.test.js:233:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'site.token.SECRET1',
+    expected: 'site.token.SECRET2',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\request.test.js:237:1
+✖ token: a VC call made 59 s before expiry refreshes first and carries the NEW token (0.8385ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 2
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\mut-d\apps\widget\tests\request.test.js:243:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\request.test.js:364:1
+✖ token: when a refresh fails (500, network, hung) and the held token has not expired, that token is used; signed out or expired still fail (0.6276ms)
+  AssertionError [ERR_ASSERTION]: 500: the route was asked
+  
+  1 !== 2
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\mut-d\apps\widget\tests\request.test.js:378:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\request.test.js:395:1
+✖ token: a token VC just refused (401) is never handed back as the answer to a failed refresh, and a closed session gives nothing (0.5295ms)
+  AssertionError [ERR_ASSERTION]: expected a rejection
+      at rejects (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\mut-d\apps\widget\tests\request.test.js:208:17)
+      at async TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\mut-d\apps\widget\tests\request.test.js:411:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+exit=1

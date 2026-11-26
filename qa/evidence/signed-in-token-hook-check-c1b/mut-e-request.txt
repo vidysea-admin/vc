@@ -1,0 +1,67 @@
+✔ key mode: POST to <api>/v1/public/chat/turns with X-VC-Key and body exactly {text} (4.8666ms)
+✔ proxy mode: POST to the proxy URL with the same body and NO X-VC-Key (0.6781ms)
+✔ a proxy config that also carries a key never sends the key (0.3502ms)
+✔ open mode sends no key header (0.3887ms)
+✔ 401 -> unavailable (chat unavailable) (0.3425ms)
+✔ 429 -> rate with the Retry-After seconds (0.6354ms)
+✔ Retry-After parsing: seconds, clamping, HTTP-date, junk and missing (0.325ms)
+✔ a network failure and a non-JSON 200 are distinct, safe results (1.799ms)
+✔ other errors carry the status and the helpline from the body (0.5226ms)
+✔ a reply is normalised: message, claims, sources; unknown shapes are dropped (0.918ms)
+✔ T-068: a reply keeps which sources back each claim, and the profile facts it used (0.5623ms)
+✔ T-068 answer card: a profile value that had to be cut ends with an ellipsis, so it does not read as the whole value (0.2419ms)
+✔ an unknown state is treated as ok and a missing message becomes empty text (0.0934ms)
+✔ sanitizeUrl allows only http and https absolute URLs (0.2349ms)
+✔ the source never uses storage, cookies, eval or HTML injection (2.2917ms)
+✔ token: the site route is asked with POST, the site's cookies (same-origin), no redirect following, and nothing else (2.3461ms)
+✔ token: a token with 60 s or more of life is reused; at 59 s the next call fetches a fresh one first (0.43ms)
+✔ token: a VC call made 59 s before expiry refreshes first and carries the NEW token (0.6211ms)
+✔ token: two calls at once share ONE token request (11.635ms)
+✔ token: a wrong-shaped or non-200 answer from the site's route is refused, nothing is cached, and the next call asks again (4.9198ms)
+✔ token: 401 and 403 from the site's route mean signed out; a network failure or a refused redirect means unavailable (0.7463ms)
+✔ token: the student cannot change inside one window (a refresh that names a different student is refused as signed out) (0.3904ms)
+✔ token: a site route that never answers is cut after 15 s: unavailable (not signed out), the shared request is cleared, the next call asks again (1.8329ms)
+✔ token: the 15 s timer is stopped when the route answers, and a hung route never reaches VC (0.9573ms)
+✔ token: when a refresh fails (500, network, hung) and the held token has not expired, that token is used; signed out or expired still fail (1.1149ms)
+✔ token: a token VC just refused (401) is never handed back as the answer to a failed refresh, and a closed session gives nothing (0.5963ms)
+✔ direct: a call at 30 s of life while the site route is down still goes to VC with the held token (0.5683ms)
+✔ direct: all seven chat calls and the voice session go to VC's own paths with the bearer header and no cookies (0.7392ms)
+✔ direct: the student id in the path comes from the token route's answer (VC's own id rule: letters, digits, dot, underscore, hyphen) (0.4275ms)
+✔ direct: a 401 from VC fetches a fresh token and retries that call exactly once (0.5284ms)
+✖ direct: a second 401 is handed back as the answer: no third call and no third token (2.2871ms)
+✔ direct: only 401 is retried (400, 403, 404, 409, 429, 500 and 503 are returned at once) (0.8991ms)
+✔ direct: two calls that both get a 401 on the same old token share one refresh (0.4995ms)
+✔ direct: if the site's route fails or says signed out during the retry, the call fails and VC is not called again (0.7736ms)
+✔ direct: if the token route fails at the start, VC is never called (nothing is sent anonymously) (0.2663ms)
+✔ direct: a call cancelled while its token was being fetched is not sent (2.012ms)
+✔ direct: the token never reaches storage, a cookie, the DOM or a log line (0.6652ms)
+✔ token mode never sends the anonymous text route (a config in token mode gets no request from send) (0.3427ms)
+✔ proxy, key and open request shapes are exactly what they were before token mode existed (0.1946ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 38
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 221.444
+
+✖ failing tests:
+
+test at tests\request.test.js:472:1
+✖ direct: a second 401 is handed back as the answer: no third call and no third token (2.2871ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  3 !== 2
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\mut-e\apps\widget\tests\request.test.js:476:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit=1

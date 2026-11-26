@@ -1,0 +1,220 @@
+[testlock] running slot 0 (free RAM 1.52 GB): node --test --test-reporter=spec /d/vc/.worktrees/signed-in-token-hook/qa/evidence/signed-in-token-hook-check/widget/probe.test.cjs
+FACT[1] storage/history/indexedDB/caches/BroadcastChannel hits during run: []
+FACT[1] console output during run: []
+FACT[1] document.cookie reads+writes: 0
+FACT[1] token string in DOM dump (attrs/text/style/value/href, host+shadow): false
+FACT[1] token string in any fetch URL or body: false
+FACT[1] fetch calls carrying a token string, and where: 12 calls, only as header 'authorization' to VC: true
+FACT[1] where the token appears: /v1/students/stu-1/chat/threads <- header authorization | /v1/students/stu-1/chat<path> <- header authorization
+FACT[2] 30 s-life tokens: 3 VC calls cost 1 site-route fetches; bearers tok-A,tok-A,tok-A
+FACT[3] always-401: vcCalls=2 siteFetches=2 returned status 401
+FACT[3] two independent calls each 401 once: statuses 200,200 vcCalls=4 siteFetches=3 bearers tok-A,tok-B,tok-B,tok-C
+FACT[3] 3 concurrent always-401 calls: statuses 401,401,401 vcCalls=6 (max 6 allowed) siteFetches=2
+FACT[3] route repeats the same token on refresh + VC always 401: vcCalls=2 siteFetches=2
+✔ ITEM1 runtime: a full token session (history, memory, decision, turn with a 401 retry, voice mint) writes nothing anywhere (58.394ms)
+✖ ITEM2 edge: reuse when remaining life >= 60000 ms, replace when < 60000 ms (session and client, 61/60/59.999/59/1 s) (2.3258ms)
+✖ ITEM2b a token issued with < 60 s of life is accepted and used for the call, but is never reused (every call re-asks); 0 s or past is refused (0.6089ms)
+✔ ITEM3 401,401,... : exactly 2 VC calls, 2 token fetches; a later independent call has a fresh allowance (1.2997ms)
+FACT[3] mount: turn calls=2; voice mint calls=2; site fetches after turn=2 after voice=3; sign-in text shown=true
+✔ ITEM3 mount: turn that gets 401 twice -> 2 turn calls and sign-in message; voice mint 401 twice -> 2 mint calls (24.2369ms)
+FACT[4] path route: {"SITE cred=same-origin redirect=error cache=no-store bearer=false body=none":1,"VC cred=omit redirect=error cache=no-store bearer=true body=none":6,"VC cred=omit redirect=error cache=no-store bearer=true body=json":2}
+FACT[4] absolute https route: {"SITE cred=include redirect=error cache=no-store bearer=false body=none":1,"VC cred=omit redirect=error cache=no-store bearer=true body=none":6,"VC cred=omit redirect=error cache=no-store bearer=true body=json":2}
+✔ ITEM4 every fetch init: VC calls and voice mint omit cookies, refuse redirects, carry bearer; the site route gets cookies and no bearer (92.0015ms)
+FACT[4] voice.js mint init (token mode): url=/voice/session {"method":"POST","headers":{},"credentials":"omit","redirect":"error"}
+✔ ITEM4b a page getHeaders() reaches the site route only; the voice add-on's own mint (voice.js) uses credentials omit + redirect error in token mode (30.6174ms)
+FACT[5] calls seen:
+  SITE POST /student/vc-token
+  VC   GET /v1/students/stu-1/chat/threads
+  VC   GET /v1/students/stu-1/chat/threads/owned-1
+  VC   GET /v1/students/stu-1/chat/profile
+  VC   GET /v1/students/stu-1/chat/profile?cursor=c%201%2Fx
+  VC   POST /v1/students/stu-1/chat/threads/owned-1/turns
+  VC   POST /v1/students/stu-1/chat/profile/facts/fact-1/decision
+  VC   POST /v1/students/stu-1/chat/threads/owned-1/voice/sessions
+  VC   POST /v1/students/stu-1/chat/threads
+FACT[5] W.send(token cfg) -> {"kind":"unavailable"}
+FACT[6] data-vc-api (token route '/t', page https):
+  "http://example.invalid" -> REFUSE
+  "https://vc.example.org" -> ACCEPT apiBase=https://vc.example.org
+  "http://localhost:3000" -> ACCEPT apiBase=http://localhost:3000
+  "http://127.0.0.1" -> ACCEPT apiBase=http://127.0.0.1
+  "http://127.0.0.1:8080/x" -> ACCEPT apiBase=http://127.0.0.1:8080/x
+  "http://[::1]" -> ACCEPT apiBase=http://[::1]
+  "http://[::1]:3000" -> ACCEPT apiBase=http://[::1]:3000
+  "http://LOCALHOST" -> ACCEPT apiBase=http://localhost
+  "http://localhost.evil.invalid" -> REFUSE
+  "http://127.0.0.1.evil.invalid" -> REFUSE
+  "http://localhost[at]evil.invalid" -> REFUSE
+  "http://localhost:3000[at]evil.invalid" -> REFUSE
+  "http://evil.invalid\\[at]localhost" -> REFUSE
+  "http://localhost\\[at]evil.invalid" -> ACCEPT apiBase=http://localhost/[at]evil.invalid
+  "https://user:pw[at]vc.example.org" -> ACCEPT apiBase=https://vc.example.org
+  "https://vc.example.org\\[at]evil.invalid" -> ACCEPT apiBase=https://vc.example.org/[at]evil.invalid
+  "http://localhost." -> REFUSE
+  "http://0.0.0.0" -> REFUSE
+  "http://127.1" -> ACCEPT apiBase=http://127.0.0.1
+  "http://[::ffff:127.0.0.1]" -> REFUSE
+  "http://127.0.0.2" -> REFUSE
+  "http://foo.localhost" -> REFUSE
+  "ftp://x.example" -> REFUSE
+  "//vc.example.org" -> REFUSE
+  "https://" -> REFUSE
+FACT[6] data-vc-token-url (api https):
+  "http://example.invalid/t" -> REFUSE
+  "https://www.example.edu/t" -> ACCEPT
+  "http://localhost:3000/t" -> ACCEPT
+  "http://127.0.0.1/t" -> ACCEPT
+  "http://[::1]/t" -> ACCEPT
+  "http://localhost.evil.invalid/t" -> REFUSE
+  "http://127.0.0.1.evil.invalid/t" -> REFUSE
+  "http://localhost[at]evil.invalid/t" -> REFUSE
+  "https://user[at]www.example.edu/t" -> REFUSE
+  "https://user:pw[at]www.example.edu/t" -> REFUSE
+  "https://www.example.edu\\[at]evil.invalid/t" -> ACCEPT
+  "https://www.example.edu\\.evil.invalid/t" -> ACCEPT
+  "http://evil.invalid\\[at]localhost/t" -> REFUSE
+  "/t" -> ACCEPT
+  "//evil.invalid/t" -> REFUSE
+  "/\\evil.invalid" -> REFUSE
+  "/t\u0000" -> REFUSE
+  "/a b" -> REFUSE
+  "javascript:alert(1)" -> REFUSE
+  "https://aaaaaaaaaaaa...(2108)" -> REFUSE
+FACT[6] script address as VC address:
+  http://example.invalid/widget.js -> REFUSE
+  https://vc.example.org/widget.js -> ACCEPT
+  http://localhost:3000/widget.js -> ACCEPT
+  http://localhost.evil.invalid/widget.js -> REFUSE
+FACT[6] hand-built config at mount():
+  {"apiBase":"http://vc.example.com"} -> no request
+  {"tokenUrl":"http://www.example.edu/t"} -> no request
+  {"apiBase":"http://localhost.evil.invalid"} -> no request
+  {"apiBase":"http://127.0.0.1.evil.invalid"} -> no request
+  {"apiBase":"http://localhost:3000"} -> REQUESTS MADE (2)
+  {"apiBase":"http://[::1]:3000"} -> REQUESTS MADE (2)
+  {"tokenUrl":"https://u[at]www.example.edu/t"} -> no request
+FACT[6] hostile accepted wrongly: []
+FACT[7] b/c route answers:
+  expiresAt in the past -> REFUSED (token route answer has the wrong shape)
+  expiresAt == now -> REFUSED (token route answer has the wrong shape)
+  token 1 MB -> REFUSED (token route answer has the wrong shape)
+  token 4096 chars -> ACCEPTED len=4096
+  token 4097 chars -> REFUSED (token route answer has the wrong shape)
+  token with newline in middle -> REFUSED (token route answer has the wrong shape)
+  token with trailing newline -> REFUSED (token route answer has the wrong shape)
+  token with space -> REFUSED (token route answer has the wrong shape)
+  token with CR LF header-injection -> REFUSED (token route answer has the wrong shape)
+  token with unicode -> REFUSED (token route answer has the wrong shape)
+  token with quotes -> REFUSED (token route answer has the wrong shape)
+FACT[7] d redirect:
+  fetch rejects (redirect:error) -> REFUSED signedOut=undefined
+  opaqueredirect response status 0 -> REFUSED signedOut=undefined
+  response flagged redirected:true status 200 (a custom transport that ignores redirect:error) -> ACCEPTED
+  302 status -> REFUSED signedOut=undefined
+  undefined response -> REFUSED signedOut=undefined
+FACT[7] d note: the code never reads res.redirected/res.url; the redirect refusal rests on init.redirect='error' (src:427) being honoured by the transport
+✔ ITEM5 enumerate every call the window makes in token mode (method + path), and the anonymous route is never used (62.6507ms)
+✔ ITEM6 parseConfig + mount: https required except localhost/127.0.0.1/[::1]; hostile hosts (4.2921ms)
+✖ ITEM7a the route names another student mid-session (0.7075ms)
+✔ ITEM7b..c expired / shape / size (1.3302ms)
+✔ ITEM7d redirected / opaque answers (0.5356ms)
+FACT[7] e: timer armed with ms=15000
+FACT[7] e: after the timer fires -> rejected 'token route timed out' signedOut=undefined; request aborted=true
+FACT[7] e: mount()'s createDirectClient call passes no setTimer, so the real setTimeout carries the 15 s (src:704-709)
+FACT[7] f: route 500 with held token 59 s from expiry -> VC call made with Bearer tok-A status 200
+FACT[7] f: route 500 and held token expired -> rejected 'token route unavailable', VC calls total 2
+FACT[7] g: route 401 -> signedOut=true
+FACT[7] g: route 403 -> signedOut=true
+FACT[7] g mount: route 403 at start -> VC calls=0 text has 'sign in'/'Could not load': true
+FACT[7] h: a token a year long is accepted (no ceiling in the window); 300 days later it is still reused: site fetches=1 (the 401 retry is the only backstop)
+FACT[7] h: max-date expiresAt accepted, exp=8640000000000000
+FACT[7] i: student id rule is /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/ (vc-widget.js:43; identical to server.ts:103 PATH_ID_PATTERN).
+  "../x" -> REFUSE
+  "a/b" -> REFUSE
+  "a b" -> REFUSE
+  "a\\b" -> REFUSE
+  "." -> REFUSE
+  ".." -> REFUSE
+  "..." -> REFUSE
+  "a/../b" -> REFUSE
+  "a%2f" -> REFUSE
+  "a?x=1" -> REFUSE
+  "a#h" -> REFUSE
+  "xxxxxxxx..(128)" -> ACCEPT path=/v1/students/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  "xxxxxxxx..(129)" -> REFUSE
+  "a.." -> ACCEPT path=/v1/students/a../chat/threads
+  "a..b" -> ACCEPT path=/v1/students/a..b/chat/threads
+  "a." -> ACCEPT path=/v1/students/a./chat/threads
+  "-a" -> REFUSE
+  "_a" -> REFUSE
+  ".a" -> REFUSE
+  "a\n" -> REFUSE
+  "a\u0000" -> REFUSE
+  "Stu_9-x.1" -> ACCEPT path=/v1/students/Stu_9-x.1/chat/threads
+  "éa" -> REFUSE
+  "1" -> ACCEPT path=/v1/students/1/chat/threads
+  "" -> REFUSE
+FACT[7] i: dot-segment produced into a path: []
+✔ ITEM7e route never answers: 15 s cut with injected timer (1.4987ms)
+✔ ITEM7f 500 with a valid held token / expired held token; g 401 403 (0.9459ms)
+✔ ITEM7h far-future expiresAt (0.2752ms)
+✔ ITEM7i student id into the path (1.1619ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 13
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 378.8053
+
+✖ failing tests:
+
+test at ..\..\qa\evidence\signed-in-token-hook-check\widget\probe.test.cjs:277:1
+✖ ITEM2 edge: reuse when remaining life >= 60000 ms, replace when < 60000 ms (session and client, 61/60/59.999/59/1 s) (2.3258ms)
+  AssertionError [ERR_ASSERTION]: session at 59999
+  
+  'tok-A' !== 'tok-B'
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\signed-in-token-hook\qa\evidence\signed-in-token-hook-check\widget\probe.test.cjs:295:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'tok-A',
+    expected: 'tok-B',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ..\..\qa\evidence\signed-in-token-hook-check\widget\probe.test.cjs:301:1
+✖ ITEM2b a token issued with < 60 s of life is accepted and used for the call, but is never reused (every call re-asks); 0 s or past is refused (0.6089ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 3
+  
+      at TestContext.<anonymous> (D:\vc\.worktrees\signed-in-token-hook\qa\evidence\signed-in-token-hook-check\widget\probe.test.cjs:306:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 3,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ..\..\qa\evidence\signed-in-token-hook-check\widget\probe.test.cjs:481:1
+✖ ITEM7a the route names another student mid-session (0.7075ms)
+  AssertionError [ERR_ASSERTION]: expected a rejection
+      at rejects (D:\vc\.worktrees\signed-in-token-hook\qa\evidence\signed-in-token-hook-check\widget\probe.test.cjs:151:87)
+      at async TestContext.<anonymous> (D:\vc\.worktrees\signed-in-token-hook\qa\evidence\signed-in-token-hook-check\widget\probe.test.cjs:487:13)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }

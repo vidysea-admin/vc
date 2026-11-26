@@ -185,8 +185,8 @@ function errorName(err: unknown): string | undefined {
   return typeof name === "string" ? name : undefined;
 }
 
-/** Provider errors that mean "no AI right now" (checked by name: another bundled copy may throw them). */
-const AI_DOWN_ERRORS = new Set(["AiUnavailableError", "RulesProviderUnsupportedSkillError", "ProviderNotWiredError", "GeminiHttpError", "GeminiNetworkError", "GeminiTimeoutError", "GeminiMalformedResponseError"]);
+/** Provider errors that mean "no AI right now" (checked by name: another bundled copy may throw them). ChainBudgetExhaustedError is the monthly spend stop: for the cards it is an outage. */
+const AI_DOWN_ERRORS = new Set(["AiUnavailableError", "ChainBudgetExhaustedError","RulesProviderUnsupportedSkillError", "ProviderNotWiredError", "GeminiHttpError", "GeminiNetworkError", "GeminiTimeoutError", "GeminiMalformedResponseError"]);
 
 export async function planCards(
   input: { turns: ScribeTurn[]; knownFacts: KnownFact[]; preBrief: { openQuestions: string[]; doNotAsk: string[] }; knowledge: KnowledgeOutput },

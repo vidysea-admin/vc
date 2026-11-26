@@ -724,7 +724,7 @@ export const STUDENT_API_DRAFT = {
 
 /**
  * pc-docs-openapi D1 (D-111; K5 serves it at GET /v1/partner/openapi.json): the OpenAPI 3.1 document for the PARTNER routes: the public chat turn (page key),
- * the student chat routes (server key + student headers) and this document itself. Voice sessions are not described: they arrive with pc-voice.
+ * the student chat routes (server key + student headers, or a site token the partner's own site signs) and this document itself. Voice sessions are not described: they arrive with pc-voice.
  *
  * Schemas are NOT copied: each one is the very object STUDENT_API_DRAFT already keeps in step with the Zod schemas of @vc/schemas, so the two documents cannot
  * diverge, and apps/api/tests/partner-openapi.test.ts re-checks every one against Zod. What is written here is only what the draft does not say: the two key kinds,
@@ -732,7 +732,8 @@ export const STUDENT_API_DRAFT = {
  *
  * The auth facts (partners.ts, anonymous.ts, chat.ts): a PAGE key `vck_pub_<partnerId>_<43>` opens only POST /v1/public/chat/turns (header X-VC-Key; from a browser the
  * Origin must be one of the partner's allowed origins); a SERVER key `vck_srv_<partnerId>_<43>` opens only the student chat routes (Authorization: Bearer, plus the
- * X-VC-Student-* headers; never CORS, never in a browser). A key of the wrong scope, a malformed, unknown, revoked or rotated-out key, or a page key from a foreign
+ * X-VC-Student-* headers; never CORS, never in a browser; the same routes also take a site token, and only a VERIFIED site token from one of its partner's listed origins is
+ * given a served answer with the browser access headers; the one other case is the 401 for a site token that does not verify, readable from an address an active partner lists). A key of the wrong scope, a malformed, unknown, revoked or rotated-out key, or a page key from a foreign
  * origin is one uniform 401. A rotate or revoke reaches a running server within 60 s.
  */
 const PD = STUDENT_API_DRAFT.components.schemas;
@@ -815,6 +816,10 @@ export const PARTNER_OPENAPI = {
       "Chat with the Virtual Counsellor from your own site or backend. Every partner has two keys. " +
       "The PAGE key (`vck_pub_<partnerId>_<43 characters>`) may sit in public HTML: it opens only POST /v1/public/chat/turns, sent as the X-VC-Key header, and from a browser only for the partner's own origins. " +
       "The SERVER key (`vck_srv_<partnerId>_<43 characters>`) stays on your backend, never in a browser: it opens only the student chat routes, sent as `Authorization: Bearer`, together with the X-VC-Student-Id, X-VC-Student-Age and X-VC-Guardian-Consent headers (a missing age means a minor). " +
+      "The student chat routes also accept a site token: a short-lived bearer token that your own site signs (RS256 or ES256) for its signed-in student, so the student's browser can call them directly. " +
+      "A served answer carries the browser access header only for a verified site token whose page address is on that partner's own list. " +
+      "One refusal is readable: when a site token does not verify, the 401 answer (and only that answer) carries the access header for a page address that an active partner has listed, with no credentials header and no data. " +
+      "A server key never gets an access header. " +
       "A key used on the wrong route, a malformed, unknown, revoked or rotated-out key, and a page key from a foreign origin all get the same 401. " +
       "A rotate or revoke takes effect within 60 seconds. Limits (per minute, with a Retry-After on 429): 10 anonymous turns per partner and client, 30 student requests per partner's student. " +
       "A crisis message always gets the fixed crisis answer (state `escalated`) with Tele-MANAS 14416 (112 in immediate danger), and is never rate limited on the anonymous route.",
@@ -834,7 +839,7 @@ export const PARTNER_OPENAPI = {
         type: "http",
         scheme: "bearer",
         bearerFormat: "vck_srv_<partnerId>_<43 characters>",
-        description: "The SERVER key, sent as `Authorization: Bearer vck_srv_...`. Secret: keep it on your backend, never in a browser (it gets no CORS headers). Works only on the student chat routes, which also need the X-VC-Student-* headers. The tenant is your partner id.",
+        description: "The SERVER key, sent as `Authorization: Bearer vck_srv_...`. Secret: keep it on your backend, never in a browser (it gets no CORS headers). Works only on the student chat routes, which also need the X-VC-Student-* headers. The tenant is your partner id. The student chat routes also accept a site token (a bearer token your site signs with RS256 or ES256); that is the only student credential a browser may carry, and a server key never gets an access header, not even on a 401.",
       },
     },
     responses: partnerResponses,

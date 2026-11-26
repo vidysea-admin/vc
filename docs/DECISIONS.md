@@ -1563,3 +1563,117 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Pending. Item 1: the owner's words are in `qa/feedback-inbox.md` and a checker fold-in is dispatched. Item 2: the rewording is done on the release branch. Item 3: a new mail text goes to the owner in chat. Item 5: runs after the release. Item 6: the rows are moved; no build has started. Item 7: the draft goes to the owner in chat.
 **Links:** T-057; D-122; D-151; D-153; D-155; qa/feedback-inbox.md; qa/QUEUE.md (kb-direct-read; kb-direct-scale-path; llm-chain-hop-timeout-vs-deadline; llm-base-provider-spend-uncapped); docs/features/kb-direct-read/plan.md; qa/gates/kb-anon-key.md; qa/gates/mongo-host.md
 **Changes-authorized:** None beyond D-153.
+
+## D-157 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** The 25 Nov release (three units) is on the public vendor main as one commit, pushed under the standing release order.
+1. **The push.**
+   - `vidysea` main (vidysea-admin/vc, PUBLIC) moved 3d2b0713 -> 77891997 at 2026-11-25 16:13:18 IST. Fast-forward, no force.
+   - It carries `widget-served-by-api`, `llm-ollama-primary` and `kb-direct-read`.
+   - The five conditions of D-151 were met: checker PASS per unit, a green 6c, the push gate at exit 0 run unpiped, an exposure scan with verdict CLEAN, and a real-browser pass. The evidence is in `qa/gates/rel-25nov-push.md`.
+2. **One release commit instead of the branch history (the maker's choice).**
+   - The release commit's tree is identical to the checked head 556aacd7. The 6c stamp binds a tree, so the 6c result covers it.
+   - The working branch's intermediate commits, which hold earlier wording of some notes, stay private.
+3. **Wording made general and IP addresses removed before the push (the maker's choice).**
+   - `qa/gates/kb-anon-key.md` is first published by this release. Its key-handling detail was made general in two rounds, each after a fresh reviewer's scan. The `Answered:` line and the owner's quotes were not touched.
+   - IP addresses were removed from four older notes. Those lines were already public, so they remain in the public history.
+   - No rewrite of the public history was done. It needs the owner's explicit word (ledger ISS-rel-25nov-7; a Candidates row).
+   - Each wording commit after the 6c PASS was re-checked by the 6c coordinator, who re-issued the stamp. The maker did not write the stamp.
+4. **Three wording notes of the delta scan were accepted as they stand (the maker's disposition).** They are listed in the push record. The final re-check by the reviewer gave CLEAN.
+5. **A short reply went to the vendor at 15:52 IST.**
+   - Its content: no key value is needed; switch anonymous chat off for the old build and redeploy; open the health address; a new commit id follows.
+   - The owner said "send the mail" after the maker had shown him the vendor's error. The maker's reading: the short reply only.
+   - The full deploy mail is not sent. It waits for the owner's yes on its text.
+6. **Not live yet.** At 16:13 IST the vendor's service address still showed the hosting platform's placeholder page. The vendor has to build 77891997 and set the new settings. Known limits of the release are ledger rows ISS-rel-25nov-1 to -7.
+7. **Open for the owner.** Coordinator B's release point ISS-kb-direct-read-1 is not closed. The owner decides whether anonymous chat is switched on at the vendor before it is. The maker asks him in chat together with the mail text.
+**Why:** The standing release order D-151: a fully validated feature goes to the public main without a new question. Umesh, 2026-11-25, in chat, verbatim: "build it and push it and make it live" (the three units), and "send the mail" (item 5). Items 2 to 4 follow from the D-151 condition that the exposure scan must be CLEAN, and from the rule that a fresh reviewer's finding is repaired, not overruled by the writer.
+**Approved-by:** Umesh (item 1, the push: the standing order D-151 and his "build it and push it and make it live"; item 5, the short reply: his "send the mail"). Items 2, 3 and 4 are the maker's choices and carry no approval; a later commit can undo them.
+**Result:** Pushed. The vendor rebuild is pending. The full deploy mail and item 7 wait for the owner. The approved deletes of D-156 item 5 run now that the release is done.
+**Links:** T-057; D-151; D-152; D-153; D-155; D-156; qa/gates/rel-25nov-push.md; qa/verdicts/rel-25nov-6c.md; qa/gates/kb-anon-key.md; qa/QUEUE.md (widget-served-by-api; llm-ollama-primary; kb-direct-read; public-history-ip-addresses; anon-turn-sequential-model-calls; anon-answers-no-source; rel-25nov-low-notes); qa/issues.jsonl (ISS-rel-25nov-1 to -7; ISS-kb-direct-read-1)
+**Changes-authorized:** None.
+
+## D-158 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** Four owner-approved units are in build as one parallel wave after the 25 Nov release. This entry records the maker's design choices where the plan or the code was silent.
+1. **`signed-in-token-hook` (option b of D-152 item 1): two builders, one check.**
+   - One worktree, two builders with separate files. Builder "api" owns the token check, the partner record, browser access and voice (criteria 1 to 7). Builder "widget-docs" owns the chat window and the integration text (criterion 8 and the text part of criterion 10).
+   - Tier L with a dual check. The trigger is auth: the unit adds a token verifier in `apps/api/src/auth.ts`.
+   - Criterion 9 (consent) is parked by the owner's plan answer. No consent code, test or document rule is built. The token still carries the `guardianConsent` field and VC maps it as it does today.
+   - Criterion 11 (real-browser pass) is a maker step after the check, before any release.
+2. **Refusing a call from a foreign web address (criterion 6).**
+   - The plan asks for a 401. The refusal is decided from the partner of the VERIFIED token, after the signature check. An unverified field may only select which partner's keys to try, as the verifier itself does.
+   - A call with no Origin header is served. `Origin: null` is refused. A server key or a staff token never gets browser access.
+3. **Start-up behaviour does not change.** The global student-token settings are still required as today. The existing tenant-claim guard on the global verifier stays, and the partner verifier runs before it.
+4. **The two site patches are a separate, later step.**
+   - The checker is bound to this repository, so it cannot judge files in the two site checkouts.
+   - In this unit, criterion 10 means the integration text only: section 2b of `docs/partner-integration.md`, the token fields and limits, and the registration command.
+   - The patches are written in the site checkouts after this unit passes: local, uncommitted, not pushed. A push to a site repository needs the owner's yes each time.
+5. **`llm-chain-hop-timeout-vs-deadline`: the first model's default time limit goes from 8 s to 6 s.**
+   - The whole-call limit stays 12 s. The second model then keeps at least 6 s when the first one hangs (ledger ISS-llm-ollama-primary-1: it had about 4 s and was cut off).
+   - The other options were a 5 s limit, a 16 s whole-call limit, or a reserve mechanism in a shared class. The 6 s value is 1.5 times the slowest ordinary answer in the ledger and changes one constant.
+   - Tier S, one checker.
+6. **`llm-base-provider-spend-uncapped`: built after item 5, in the same worktree.**
+   - SERIAL: `llm-base-provider-spend-uncapped` waits on `llm-chain-hop-timeout-vs-deadline` (both edit `packages/providers/src/index.ts`).
+   - Calls of the safety screen and the concern classifier are counted and can raise the 80 percent alert, but the cap never refuses them. A refused safety screen would show the crisis text to every student.
+   - Other base calls are refused before they are sent once the cap has no room.
+   - The price table of the chain is reused. A model with no known price stops start-up and names the setting, never a value.
+   - One cap for everything: the same setting and the same guard as the chain. A build with this unit needs `VC_CHAIN_MONTHLY_CAP_USD` set; the deploy mail draft already lists it.
+   - Tier M. The checker is asked to probe the safety-screen criterion.
+7. **`kb-direct-scale-path`: only the corpus-size alarm is built now.**
+   - The alarm logs the tenant's corpus size at most once an hour and warns at 80 percent of the 5000 ceiling. It reads through the one existing bounded read helper. It adds no write, no index and no new setting.
+   - The in-process turn cache is NOT built. It moves the limit from about 5000 matching turns per question to about 20000 turns in the corpus and holds word lists in memory. That is the owner's choice; the maker asks him in chat with the numbers.
+   - If the read helper's body has to change, the unit is checked as tier L with a dual check (tenancy), as its parent was.
+8. **Evidence shape for all four builds.** Tests are committed first and must fail on their own assertion. The implementation follows in a later commit. That red and green pair is the falsification of each criterion.
+9. **Sweep `sweep-20261125`, one exposure finding acted on.**
+   - One older evidence note held the resolved addresses of two cloud database servers, and on the next line a database host name, a database name and a user name. The release scan had missed the addresses because each was glued to the word before it.
+   - The maker made both lines general at the tip of the working branch. The lines were already public, so they remain in the public history. The owner is asked together with the open history question (ledger ISS-rel-25nov-7).
+   - A fresh read-only scan of all tracked files for addresses and host names runs now, with patterns that need no word boundary. Its findings are repaired before the next release.
+   - The sweep's ledger rows, queue rows and stamps are written by the sweep's checker, not by the maker.
+**Why:** The owner approved the four units on 2026-11-25: `signed-in-token-hook` with option b (D-152 item 1; plan answer in `qa/gates/signed-in-token-hook-plan.md`), and the three follow-ups with "6 abc -- fix lall of these" (D-156 item 6). His standing rule for open choices on that day: "if both are equally reliable and standard practice, go with the smaller one". Items 1 to 8 apply that rule and the plan's recommended defaults. Item 9 follows from the D-151 condition that a release needs a CLEAN exposure scan, and from the rule that an empty scan is a claim about the pattern used.
+**Approved-by:** None for the choices in this entry. The units themselves carry the owner's approval in the queue rows (D-152 item 1, D-156 item 6). Every item here is the maker's choice and a later commit can undo it. The turn cache (item 7) and the public history (item 9) wait for the owner's word.
+**Result:** In build. Four builders and the sweep consolidation were dispatched at about 16:47 IST from commit f8342c5e. Nothing is merged, checked or pushed yet.
+**Links:** T-057; D-151; D-152; D-153; D-156; D-157; docs/features/signed-in-token-hook/plan.md; qa/gates/signed-in-hook.md; qa/gates/signed-in-token-hook-plan.md; qa/QUEUE.md (signed-in-token-hook; llm-chain-hop-timeout-vs-deadline; llm-base-provider-spend-uncapped; kb-direct-scale-path; public-history-ip-addresses); qa/issues.jsonl (ISS-llm-ollama-primary-1; ISS-kb-direct-read-10; ISS-rel-25nov-7; the sweep-20261125 rows)
+**Changes-authorized:** None.
+
+## D-159 | 2026-11-25 | type: decision | status: ACTIVE
+**What:** The four units of D-158 went through review and repair. This entry records the maker's choices in that round, where a review finding had more than one possible answer.
+1. **`kb-direct-scale-path`: checked at tier M by one checker, then merged.**
+   - No dual check: the body of the one bounded read helper is unchanged, the alarm reads through it, and the route tool gives no floor for the diff.
+   - The alert rule for whoever reads the logs is written in the manifest: the near-ceiling line, the over-ceiling line, or a repeated check-failed line with a timeout code.
+2. **`llm-chain-hop-timeout-vs-deadline`: repair after a review with five findings, none a must-fix.**
+   - Fixed: the settings example still named the old default. Added: one test that pins the exact numbers.
+   - That test showed the second model gets 5999 ms, not 6000 ms, because the failover class waits 1 ms between two models. The criterion says "at least 6000 ms". The gap is stated in the manifest and left to the checker. Closing it would need a 5999 ms constant or a change in the shared failover class; neither was built.
+   - One test title still says 8000 while its assertion expects 6000. The criterion allows one edited existing line, and that line is the assertion.
+   - The value 6000 is the maker's choice (D-158 item 5). The manifest says so, because the criterion text calls it "the owner's value".
+3. **`signed-in-token-hook`: one repair round after two reviews (both Warning, no security must-fix).**
+   - A browser on a registered page address may now READ the refusal of a failed site token: the 401 answer, and only that answer, carries the access header for that address. Conditions: student chat path, a bearer that is not a server key, a token the partner check did not verify, and an address registered by an active partner. No data is served and no credentials header is sent. Reason: without it the browser hides the 401, so the chat window's planned single retry after a 401 could never run from a partner page. This refines D-158 item 2; a verified token from an address that is not on its own partner's list still gets a refusal the browser cannot read. The builder was told to stop if the plan's criterion 6 forbids it.
+   - Adding a key no longer rewrites the issuer and audience shared with an existing key: a different value is refused. The key file's size is checked before it is read.
+   - In token mode the chat window requires https for the VC address and for an absolute token route, except on the local machine. The token route call is cut after 15 s. When a refresh fails for a reason other than "signed out", a token that has not expired is still used.
+   - The integration guide gained a MUST step for sign-out (remove the window or reload, otherwise the next student could write under the previous student for up to about 9 minutes), the waiting times for key rotation, the rules the token check enforces, and how to add a page address to an existing partner.
+   - Not built, recorded as limits: a replay store for token ids, removing the double verification, and a 503 instead of a 401 when the partner store fails. The window's version text stays 1.3.0 because an older test pins it.
+   - The older guide lines that name database items are not touched; they wait for the owner's pick on the open exposure question.
+4. **`llm-base-provider-spend-uncapped`: one repair round after review (Warning).**
+   - When the cap is spent, the counsellor routes must give the same "unavailable" answer as an outage, not a server error.
+   - Four document lines called the price setting optional. They now say it is required for a base model that is not in the built-in price table, and that the single override price applies to every model.
+   - A new guard test starts the server with the settings planned for production, so a release cannot refuse to start there for a missing price.
+   - Not built, added as candidate rows for the owner: the web process builds its provider without the cap; a failed request keeps its reservation against the cap; grounded Gemini calls are outside the cap when no text chain is set.
+   - The spend branch was merged with the hop-limit branch, so its check runs on top of that unit's final state.
+   - Review routing: one senior engineering review. No separate AI-engineering review, because the unit changes spend counting and start-up checks, not a prompt, retrieval or model output.
+5. **Five candidate rows were added to the queue** (none is built without the owner's approval): the three of item 4, the window's version text, and a missing measurement of the explore call's duration (with the 6 s first-model limit the second model gets about 2 s inside that call's own 8 s limit).
+**Why:** The owner approved the four units on 2026-11-25 (D-152 item 1, D-156 item 6). His rule for open choices that day: "if both are equally reliable and standard practice, go with the smaller one". Each item above takes the smaller repair that removes the review finding, and writes down what was left out. The order is review first, then repair, then the independent check, so that a check is not spent on a state the review already faults.
+**Approved-by:** None for the choices in this entry. Every item is the maker's choice and a later commit can undo it. The owner's open answers (database names in the public repository, the deploy mail, the public history, the turn cache) are not decided here.
+**Result:** `kb-direct-scale-path` passed its check and is merged into the integration branch. The hop-limit unit is at its check. The spend unit and the API half of the signed-in unit are in repair; the chat-window half is repaired (242 window tests pass). Nothing is pushed.
+**Links:** T-057; D-151; D-152; D-156; D-158; qa/manifests/kb-direct-scale-path.md; qa/verdicts/kb-direct-scale-path.md; qa/manifests/llm-chain-hop-timeout-vs-deadline.md; docs/features/signed-in-token-hook/plan.md; qa/QUEUE.md (web-runtime-litellm-spend-uncapped; llm-spend-reservation-kept-on-failure; grounded-gemini-outside-cap-without-chain; widget-version-literal; explore-call-latency-unmeasured); qa/issues.jsonl (ISS-llm-ollama-primary-1; ISS-kb-direct-read-10)
+**Changes-authorized:** None.
+
+## D-160 | 2026-11-26 | type: decision | status: ACTIVE
+**What:** Two of the D-158 units passed their independent checks and are merged into the integration branch `wave/vidysea-main-merge`. Nothing is pushed.
+1. **`llm-base-provider-spend-uncapped`: checked-PASS cycle 0 (verdict 8588a280), merged as e77ab885.** Every model call (counsellor, safety check, note-taker, summaries) now counts against the monthly spend cap. Tests on the merged branch: providers 262/262, api alerts + chat-profile 108/108, engine cards-graph + cards-verifier 85/85, 0 failed. Low gaps left as proposed issues: the summary role is not counted by any test, scribe resume at the cap is covered only by a probe, and the router role has no named test.
+2. **`signed-in-token-hook`: dual checked-PASS, merged as 2cf33b62.** Both coordinators met C1-C8 in cycle 0; only C10 (the integration text) failed, and only on documentation sentences. Three documentation repair cycles, code unchanged since 4fe6a0a1:
+   - cycle 1: guide sentences on the manual mount, store outage, wrong role, consent, token length;
+   - cycle 2: repaired two FALSE sentences that cycle 1 had introduced (manual mount shows no greeting; a non-student 403 is hidden by the browser);
+   - cycle 3: a FALSE key-table sentence older than this unit, raised by coordinator A (the page key also opens `POST /v1/public/voice/sessions`).
+   Coordinator A PASS cycle 2 (c3cca32e, head d7d95840, mutants a, b1, b2, c all killed); coordinator B PASS cycle 3 (748789b7, head 5e4923ec). A's PASS was not re-run on 5e4923ec, because the only change after it is the one table cell A asked for, and B rated that cell TRUE. Tests on the merged branch: api 420/420 (auth, chat, partner-openapi, partner-voice, partners, student-auth, voice, host-proxy-contract, main), widget 242/242, 0 failed.
+**Why:** Maker LITE (D-120) still requires independent checks for auth and student-data paths; both units got them before the merge. Fixing the older key-table sentence in this unit cost one table cell and removes a sentence a partner would act on.
+**Approved-by:** None. No owner decision is taken here. The push to public `vidysea/main` still needs the D-151 conditions (6c full suite, push gate, exposure scan, a real-browser pass on an https page), and going live still needs the vendor deploy.
+**Result:** Integration branch at 2cf33b62 holds both units. LOOSE guide sentences (5 from coordinator B, 16 from coordinator A's wider table) and the low test gaps stay as proposed issues; none blocks the merge.
+**Links:** T-057; D-120; D-151; D-158; D-159; qa/manifests/llm-base-provider-spend-uncapped.md; qa/verdicts/llm-base-provider-spend-uncapped.md; qa/manifests/signed-in-token-hook.md; qa/verdicts/signed-in-token-hook.md; qa/verdicts/signed-in-token-hook.b.md
+**Changes-authorized:** None.

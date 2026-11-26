@@ -1,0 +1,22 @@
+cfg.ok false token [
+  'data-vc-token-url must be an https URL (http works only for localhost) or a path starting with a single /'
+]
+INVALID-closed->opened {"log":["typing: "],"inputDisabled":true,"sendDisabled":true,"status":"","fetches":0}
+INVALID-after-enter {"log":["typing: "],"inputDisabled":true,"sendDisabled":true,"status":"","fetches":0}
+✔ probe: manual mount ignoring cfg.ok, token mode, invalid http token route (101.3982ms)
+INVALID-no-auth {"log":["typing: "],"inputDisabled":true,"sendDisabled":true,"status":"","fetches":0}
+✔ probe: manual mount cfg.ok false, no authenticated at all (30.132ms)
+VALID-open {"log":["typing: "],"inputDisabled":false,"sendDisabled":false,"status":"","fetches":4}
+✔ probe: valid token mode window; open (29.3357ms)
+TURN 403 ["hi","Please sign in again. Your question is kept for Retry.",""]
+TURN net ["hi","Could not get a reply. Your question is kept for Retry.",""]
+TURN 401 ["hi","Please sign in again. Your question is kept for Retry.",""]
+✔ probe: turn outcomes (309.3575ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 60410.732

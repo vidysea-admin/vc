@@ -754,6 +754,9 @@ function mapError(err: unknown, routeId: string): Result | null {
   if ((err as { code?: unknown } | null)?.code === 11000) return { status: 409, body: { error: "conflict" } };
   if (err instanceof FencedWriterDeadlineError) return { status: 503, body: { error: "writer_deadline" } };
   if (err instanceof AiUnavailableError) return { status: 503, body: { error: "ai_unavailable" } };
+  // The monthly spend stop (ChainBudgetExhaustedError, apps/api/src/index.ts) is an outage to a counsellor route: the same 503 body.
+  // Matched by name: index.ts imports this file, so the class cannot be imported here.
+  if (err instanceof Error && err.name === "ChainBudgetExhaustedError") return { status: 503, body: { error: "ai_unavailable" } };
   // T-010: a provider authorization refusal (fence or consent lost mid-run) is a constant 403 on every route.
   if (err instanceof ProviderAuthorizationRefusedError) return { status: 403, body: { error: "authorization_refused" } };
   // T-010: the next two are matched by exact name on an Error and ONLY for the cards routes, so no other

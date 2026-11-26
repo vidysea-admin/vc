@@ -1,0 +1,123 @@
+OK   C1 RS256 adult :: {"tenantId":"site-a","studentId":"stu-1","role":"student","minor":false,"guardianConsent":false}
+OK   C1 ES256 minor with consent :: {"tenantId":"site-a","studentId":"stu-9","role":"student","minor":true,"guardianConsent":true}
+OK   C1 site B own token, minor no consent
+OK   C1 no age -> minor
+OK   C1 consent must be boolean true
+OK   C3 refused: A key, B tenant (site B record, A's key) :: signature
+OK   C3 refused: B key, A tenant under a1 :: signature
+OK   C3 refused: B key, A tenant under B's kid b1 :: key
+OK   C3 refused: A key under kid a2 (ec kid) RS256 :: algorithm
+OK   C3 refused: ES256 header on RSA kid :: algorithm
+OK   C3 refused: expired :: expired
+OK   C3 refused: expired 31 s ago :: expired
+BAD  C3 refused: iat 31 s ahead :: ACCEPTED
+OK   C3 refused: nbf in the future :: not_yet_valid
+OK   C3 refused: alg none empty sig :: algorithm
+OK   C3 refused: alg none junk sig :: algorithm
+OK   C3 refused: HS256 secret=public key text :: algorithm
+OK   C3 refused: HS256 secret=public key text, kid a2 :: algorithm
+OK   C3 refused: unknown kid :: key
+OK   C3 refused: no kid :: key
+OK   C3 refused: wrong issuer :: issuer
+OK   C3 refused: wrong audience :: audience
+OK   C3 refused: lifetime 901 :: claims
+OK   C3 refused: missing jti :: claims
+OK   C3 refused: empty jti :: claims
+OK   C3 refused: missing iat :: claims
+OK   C3 refused: role counsellor :: role
+OK   C3 refused: tenant partner with no key (site-c), signed by A key :: signature
+OK   C3 refused: tenant unknown, signed by stranger :: issuer
+OK   C3 refused: huge token :: malformed
+OK   C3 refused: private-key-less garbage :: malformed
+OK   C3 boundary accepted: lifetime exactly 900
+OK   C3 boundary accepted: iat 30 s ahead
+BAD  route 401 for iat 31 s ahead :: 201
+BAD  route: one uniform 401 (status+body+headers identical) for every bad class :: 401 {"error":"unauthorized"} {"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","www-authenticate":"Bearer realm=\"vc-api\""} | 201 {"threadId":"f190eb2b-2cc6-4d74-96d2-50f44c462a4f"} {"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}
+INFO role counsellor through route: 403 {"error":"forbidden"}
+BAD  route: dbForTenant never called for refused tokens :: 1
+OK   route positive control 201 :: 201 {"threadId":"92995593-e1b2-43e6-8005-54792e48eead"}
+OK   C5 GET /v1/students/stu-2/chat/threads :: 404 dbCalls+0
+OK   C5 POST /v1/students/stu-2/chat/threads :: 404 dbCalls+0
+OK   C5 GET /v1/students/stu-2/chat/threads/.. :: 404 dbCalls+0
+OK   C5 POST /v1/students/stu-2/chat/threads/.. :: 404 dbCalls+0
+OK   C5 GET /v1/students/stu-2/chat/profile :: 404 dbCalls+0
+OK   C5 POST /v1/students/stu-2/chat/profile/facts/f1/decision :: 404 dbCalls+0
+OK   C5 GET /v1/students/stu-1./chat/threads :: 404 dbCalls+0
+OK   C5 GET /v1/students/STU-1/chat/threads :: 404 dbCalls+0
+OK   C5 GET /v1/students/stu-1%20/chat/threads :: 404 dbCalls+0
+OK   C5 GET /v1/students/stu%2D1/chat/threads :: 404 dbCalls+0
+OK   C4 both keys work
+OK   C4 at 59.999 s old list may still answer
+OK   C4 at 60 s removed key refused
+OK   C4 other key untouched
+INFO C4 cache: +30s ok, +60s refused
+OK   C4 +60s refused
+OK   C4 refused: third key :: PartnerError: at most 2 keys; remove one first
+OK   C4 no key text in error: third key :: PartnerError: at most 2 keys; remove one first
+OK   C4 refused: repeated kid :: PartnerError: kid "a1" is already in use; remove it first
+OK   C4 no key text in error: repeated kid :: PartnerError: kid "a1" is already in use; remove it first
+OK   C4 refused: private key :: PartnerError: the key must be a public key in PEM form; a private key is never accepted
+OK   C4 no key text in error: private key :: PartnerError: the key must be a public key in PEM form; a private key is never accepted
+OK   C4 refused: P-384 :: PartnerError: the key is not a readable RSA (2048 bits or more) or EC P-256 public key
+OK   C4 no key text in error: P-384 :: PartnerError: the key is not a readable RSA (2048 bits or more) or EC P-256 public key
+OK   C4 refused: RSA 1024 :: PartnerError: the key is not a readable RSA (2048 bits or more) or EC P-256 public key
+OK   C4 no key text in error: RSA 1024 :: PartnerError: the key is not a readable RSA (2048 bits or more) or EC P-256 public key
+OK   C4 refused: ed25519 :: PartnerError: the key is not a readable RSA (2048 bits or more) or EC P-256 public key
+OK   C4 no key text in error: ed25519 :: PartnerError: the key is not a readable RSA (2048 bits or more) or EC P-256 public key
+OK   C4 refused: private key wrapped in public header :: PartnerError: the key is not a readable RSA (2048 bits or more) or EC P-256 public key
+OK   C4 no key text in error: private key wrapped in public header :: PartnerError: the key is not a readable RSA (2048 bits or more) or EC P-256 public key
+OK   C4 refused: oversize :: PartnerError: the key must be a public key in PEM form; a private key is never accepted
+OK   C4 no key text in error: oversize :: PartnerError: the key must be a public key in PEM form; a private key is never accepted
+OK   C4 refused: garbage :: PartnerError: the key is not a readable RSA (2048 bits or more) or EC P-256 public key
+OK   C4 no key text in error: garbage :: PartnerError: the key is not a readable RSA (2048 bits or more) or EC P-256 public key
+OK   C4 nothing written by refusals
+OK   C4 refused while a key is stored: other issuer :: PartnerError: "site-a" already has a key: its issuer and audience cannot change while a key is stored (remove the keys first)
+OK   C4 refused while a key is stored: other audience :: PartnerError: "site-a" already has a key: its issuer and audience cannot change while a key is stored (remove the keys first)
+OK   C4 still nothing written
+INFO CLI list output: site-a  issuer: https://iss-a.synthetic.test  audience: aud-a  kids: a1
+OK   C4 CLI list shows no key text
+INFO concurrent: fulfilled,rejected kids=a1,c1
+OK   C4 same-moment writes: at most 2 keys and no lost write (a1 + exactly one of c1/c2 only if capacity; else refusal)
+OK   C4 two writes at the same moment both land :: fulfilled,fulfilled c1,c2
+OK   C6 allowed address: 201 + header, vary Origin, no credentials :: 201 {"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","access-control-allow-origin":"https://site-a.example","vary":"Origin","access-control-expose-headers":"Retry-After"}
+OK   C6 verified token from "https://evil.example" -> 401, no header :: 401 undefined
+OK   C6 verified token from "https://site-b.example" -> 401, no header :: 401 undefined
+OK   C6 verified token from "null" -> 401, no header :: 401 undefined
+OK   C6 verified token from "" -> 401, no header :: 401 undefined
+OK   C6 verified token from "https://SITE-A.example" -> 401, no header :: 401 undefined
+OK   C6 verified token from "https://site-a.example:443" -> 401, no header :: 401 undefined
+OK   C6 verified token from "http://site-a.example" -> 401, no header :: 401 undefined
+OK   C6 verified token from "https://site-a.example." -> 401, no header :: 401 undefined
+OK   C6 verified token from "https://site-a.example/" -> 401, no header :: 401 undefined
+OK   C6 verified token from " https://site-a.example" -> 401, no header :: 401 undefined
+OK   C6 verified token from "https://site-a.example, https://evil.example" -> 401, no header :: 401 undefined
+OK   C6 two Origin headers (verified) -> 401 no header :: 401
+INFO no-Origin verified call: 201 acao=undefined
+OK   C6 server key never gets header: srv bearer own origin :: 400 undefined
+OK   C6 server key never gets header: srv bearer foreign :: 400 undefined
+BAD  C6 server key never gets header: srv x-vc-key :: 201 https://site-a.example
+OK   C6 server key never gets header: pub bearer :: 401 undefined
+OK   C6 server key never gets header: srv bearer, bad student headers (401/400 path) :: 401 undefined
+OK   C6 server key never gets header: srv uppercase scheme :: 400 undefined
+OK   C6 readable 401 forged from own listed: 401 WITH header, no data :: 401 acao=https://site-a.example
+OK   C6 readable 401 forged from other partner's listed: 401 WITH header, no data :: 401 acao=https://site-b.example
+OK   C6 readable 401 forged from unlisted: 401 without header, no data :: 401 acao=undefined
+OK   C6 readable 401 forged from null: 401 without header, no data :: 401 acao=undefined
+OK   C6 readable 401 forged from empty: 401 without header, no data :: 401 acao=undefined
+OK   C6 readable 401 garbage token listed: 401 WITH header, no data :: 401 acao=https://site-a.example
+OK   C6 readable 401 no Authorization header listed: 401 without header, no data :: 401 acao=undefined
+OK   C6 forged + two Origin headers -> no header :: 401 undefined
+OK   C6 preflight "https://site-a.example" :: 204 https://site-a.example
+OK   C6 preflight "https://site-b.example" :: 204 https://site-b.example
+OK   C6 preflight "https://evil.example" :: 204 undefined
+OK   C6 preflight "null" :: 204 undefined
+OK   C6 preflight "https://site-a.example." :: 204 undefined
+OK   C6 preflight "https://SITE-A.example" :: 204 undefined
+OK   C6 preflight "" :: 204 undefined
+OK   C6 preflight "https://site-c.example" :: 204 https://site-c.example
+OK   C6 preflight two Origin headers -> none
+OK   C6 revoked partner's token from its address: 401 no header :: 401 undefined
+OK   C6 forged token from revoked partner's address: no header :: 401 undefined
+OK   C6 preflight for revoked partner's address: none
+OK   C6 reserved id: originAllowedByAnyPartner false for its address
+OK   C6 reserved id token: 401 no header :: 401 undefined

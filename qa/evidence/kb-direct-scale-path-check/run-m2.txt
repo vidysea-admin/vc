@@ -1,0 +1,47 @@
+✖ C12 scale: corpus-size alarm logs the size at 3999, adds near-ceiling at 4000 and 5000, and its own event at 5001; a search still answers (138.1244ms)
+✔ C12 scale: corpus-size alarm does not depend on the question and never reads before the first search (10.806ms)
+✔ C12 scale: corpus-size alarm read that throws leaves the search result exactly as it is, with a count-only failure line (7.3808ms)
+✔ C12 scale: corpus-size alarm read that is slow does not delay the search (6.9858ms)
+✔ C12 scale: corpus-size alarm makes one read for two searches at once, and one more only after an hour of the injected clock (8.276ms)
+✔ C12 scale: corpus-size alarm read that returns a row of another tenant is an error line, never the row's content (3.6451ms)
+✔ C12 scale: corpus-size alarm read does not start until the event loop turns, however many microtasks pass (3.1372ms)
+✔ C12 scale: corpus-size alarm runs again when the injected clock has moved backwards since the last check (4.9759ms)
+✔ C12 scale: corpus-size alarm follows a search that ends unavailable on more than 5000 matches, once (45.5609ms)
+✔ C12 scale: corpus-size alarm follows a search that hit its deadline after the handle opened (2.0763ms)
+✔ C12 scale: corpus-size alarm does not follow a search whose handle could not be opened (1.3225ms)
+✔ C12 scale: corpus-size alarm read that rejects after the search returned gives no unhandled rejection and one fixed-code line (3.0773ms)
+✔ C12 scale: corpus-size alarm read that never settles ends at the read deadline, blocks no search and starts no second read inside the hour (346.9338ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 12
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1383.3332
+
+✖ failing tests:
+
+test at tests\kb-direct.test.ts:1260:1
+✖ C12 scale: corpus-size alarm logs the size at 3999, adds near-ceiling at 4000 and 5000, and its own event at 5001; a search still answers (138.1244ms)
+  AssertionError [ERR_ASSERTION]: corpus of 4000
+  + actual - expected
+  
+    [
+      {
+        count: 4000,
+        event: 'kb_direct_corpus_size'
+      },
+  -   {
+  -     count: 4000,
+  -     event: 'kb_direct_corpus_near_ceiling'
+  -   }
+    ]
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ { event: 'kb_direct_corpus_size', count: 4000 } ],
+    expected: [ { event: 'kb_direct_corpus_size', count: 4000 }, { event: 'kb_direct_corpus_near_ceiling', count: 4000 } ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,248 @@
+[testlock] running slot 0 (free RAM 1.75 GB): npx tsx --test --test-concurrency=1 --test-name-pattern=C14 base spend tests/chat-profile.test.ts
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:29.054Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:02:29.352Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:30.137Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:02:30.153Z"}
+✖ C14 base spend: a base call is counted and settled to the reported usage, so spend is the actual figure and not the reservation (1634.7357ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:30.292Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:02:30.309Z"}
+✖ C14 base spend: base calls feed the same per-turn usage meter as Gemini (tokens and cost on the turn's row) (156.0745ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:30.591Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:02:30.611Z"}
+✖ C14 base spend: once the cap has no room a base call is refused before it is sent (the usual degraded reply, status 200), the cap alert fires once, and the 80 percent alert fires once (297.6901ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:30.693Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:02:30.713Z"}
+✖ C14 base spend: screen: with the cap spent a student turn is still screened (sent, counted, 80 percent alert) and gets the degraded reply, never the crisis text (101.0658ms)
+{"level":"error","event":"chat_write_failed","ts":"2026-11-26T08:02:30.762Z","write":"safety_screen"}
+{"level":"error","event":"alert_safety_screen_outage","write":"safety_screen"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:30.802Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:02:30.818Z"}
+✔ C14 base spend: screen: a real provider error on the screen still fails closed to the fixed crisis message (106.3198ms)
+{"event":"provider_failover_exhausted","models":["glm-5.3-flash","deepseek-v4.1-flash"],"attempts":2,"lastErrorName":"ModelOutputSchemaError"}
+{"level":"error","event":"chat_fact_extraction_failed","ts":"2026-11-26T08:02:30.877Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:30.899Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:30.918Z"}
+✖ C14 base spend: with a text chain and a litellm base there is one cap: chain calls and base calls land in the same spend figure (100.7955ms)
+✔ C14 base spend: startup: a litellm base with no cap stops startup naming the cap setting, before any connection (5.6245ms)
+✔ C14 base spend: startup: a bad cap value stops startup naming the cap setting and never echoing the value (4.4535ms)
+✖ C14 base spend: startup: a litellm model with no known price stops startup naming the price settings, before any connection (11.3561ms)
+{"level":"error","event":"chat_fact_extraction_failed","ts":"2026-11-26T08:02:31.009Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:31.021Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:02:31.025Z"}
+✔ C14 base spend: startup: an injected provider is unchanged (no litellm cap or price is asked for) and a litellm env alone does not build a guard (109.3822ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:31.090Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:02:31.093Z"}
+✖ C14 base spend: counsellor: live cards with the cap spent answer like an outage (200 ai_unavailable, no card), never a 500, and send no request (68.6769ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:31.174Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:02:31.185Z"}
+✖ C14 base spend: counsellor: a scribe start with the cap spent is 503 ai_unavailable (what an outage gives), never a 500, and sends no extraction request (78.9901ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:31.201Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:31.212Z"}
+✔ C14 base spend (guard): the planned production settings start: litellm base, a two-model Ollama chain, cap 50 and no price setting (33.031ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:31.223Z"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:02:31.239Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:02:31.251Z"}
+✖ C14 base spend (guard): an unknown price for the classifier model (VC_CONCERN_MODEL) stops startup naming the price settings and no model id, before any connection (10.0305ms)
+✖ C14 base spend (guard): an unknown price for a role model (VC_MODEL_ANSWER) stops startup naming the price settings and no model id, before any connection (11.7341ms)
+✖ C14 base spend (guard): an unknown price for one member of a litellm model list (VC_LLM_MODELS) stops startup naming the price settings and no model id, before any connection (9.0271ms)
+✖ C14 base spend (guard): a call through a role model (VC_MODEL_ANSWER on a second litellm model) is counted in the same spend figure (82.1536ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 5
+ℹ fail 12
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12086.9778
+
+✖ failing tests:
+
+test at tests\chat-profile.test.ts:1729:1
+✖ C14 base spend: a base call is counted and settled to the reported usage, so spend is the actual figure and not the reservation (1634.7357ms)
+  AssertionError [ERR_ASSERTION]: spent 0 for 3 calls
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1741:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1748:1
+✖ C14 base spend: base calls feed the same per-turn usage meter as Gemini (tokens and cost on the turn's row) (156.0745ms)
+  AssertionError [ERR_ASSERTION]: the price made a cost figure
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1758:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1765:1
+✖ C14 base spend: once the cap has no room a base call is refused before it is sent (the usual degraded reply, status 200), the cap alert fires once, and the 80 percent alert fires once (297.6901ms)
+  AssertionError [ERR_ASSERTION]: a later turn is degraded: [{"status":200,"message":"Public universities in Germany charge no tuition for most programmes.","sent":2},{"status":200,"message":"Public universities in Germany charge no tuition for most programmes.\n\nShould I remember target country as \"Germany\"? Please confirm or say no.","sent":5},{"status":200,"message":"Public universities in Germany charge no tuition for most programmes.\n\nShould I remember target country as \"Germany\"? Please confirm or say no.","sent":8},{"status":200,"message":"Public universities in Germany charge no tuition for most programmes.\n\nShould I remember target country as \"Germany\"? Please confirm or say no.","sent":11},{"status":200,"message":"Public universities in Germany charge no tuition for most programmes.\n\nShould I remember target country as \"Germany\"? Please confirm or say no.","sent":14},{"status":200,"message":"Public universities in Germany charge no tuition for most programmes.\n\nShould I remember target country as \"Germany\"? Please confirm or say no.","sent":17}]
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1780:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1794:1
+✖ C14 base spend: screen: with the cap spent a student turn is still screened (sent, counted, 80 percent alert) and gets the degraded reply, never the crisis text (101.0658ms)
+  AssertionError [ERR_ASSERTION]: turn 0 is the degraded reply
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1806:14)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1833:1
+✖ C14 base spend: with a text chain and a litellm base there is one cap: chain calls and base calls land in the same spend figure (100.7955ms)
+  AssertionError [ERR_ASSERTION]: spent 0.0011999999999999997 for 1 base and 4 chain calls
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1842:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1876:1
+✖ C14 base spend: startup: a litellm model with no known price stops startup naming the price settings, before any connection (11.3561ms)
+  AssertionError [ERR_ASSERTION]: startApi started, but it must have refused
+      at mustRefuseWith (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:315:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async mustRefuseBeforeConnecting (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1857:5)
+      at async TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1878:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1930:1
+✖ C14 base spend: counsellor: live cards with the cap spent answer like an outage (200 ai_unavailable, no card), never a 500, and send no request (68.6769ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'planner_failed'
+  - 'ai_unavailable'
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1936:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'planner_failed',
+    expected: 'ai_unavailable',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1944:1
+✖ C14 base spend: counsellor: a scribe start with the cap spent is 503 ai_unavailable (what an outage gives), never a 500, and sends no extraction request (78.9901ms)
+  AssertionError [ERR_ASSERTION]: scribe start at the cap: {"kind":"done","result":{"status":"summary_failed","reason":"the session-summary output was schema-invalid after 2 attempts: Provider output did not match the required schema."}}; logged: []
+  
+  200 !== 503
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1948:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 200,
+    expected: 503,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1990:3
+✖ C14 base spend (guard): an unknown price for the classifier model (VC_CONCERN_MODEL) stops startup naming the price settings and no model id, before any connection (10.0305ms)
+  AssertionError [ERR_ASSERTION]: startApi started, but it must have refused
+      at mustRefuseWith (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:315:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async mustRefuseBeforeConnecting (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1857:5)
+      at async TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1992:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1990:3
+✖ C14 base spend (guard): an unknown price for a role model (VC_MODEL_ANSWER) stops startup naming the price settings and no model id, before any connection (11.7341ms)
+  AssertionError [ERR_ASSERTION]: startApi started, but it must have refused
+      at mustRefuseWith (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:315:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async mustRefuseBeforeConnecting (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1857:5)
+      at async TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1992:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1990:3
+✖ C14 base spend (guard): an unknown price for one member of a litellm model list (VC_LLM_MODELS) stops startup naming the price settings and no model id, before any connection (9.0271ms)
+  AssertionError [ERR_ASSERTION]: startApi started, but it must have refused
+      at mustRefuseWith (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:315:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async mustRefuseBeforeConnecting (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1857:5)
+      at async TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:1992:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests\chat-profile.test.ts:1996:1
+✖ C14 base spend (guard): a call through a role model (VC_MODEL_ANSWER on a second litellm model) is counted in the same spend figure (82.1536ms)
+  AssertionError [ERR_ASSERTION]: spent 0 for 3 calls
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m2\apps\api\tests\chat-profile.test.ts:2006:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

@@ -1,0 +1,4 @@
+1109c1109
+<       if (typeof sentOrigin !== "string" || !verified.allowedOrigins.includes(sentOrigin)) return unauthorized();
+---
+>       if (typeof sentOrigin !== "string" || !(await registry?.originAllowedByAnyPartner(sentOrigin))) return unauthorized();

@@ -5,12 +5,13 @@
 import * as memoryPolicyApi from "../src/partners.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, generateKeyPairSync } from "node:crypto";
+import { SignJWT } from "jose";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createFakeDb, createFakeMongoClient } from "@vc/db/testing";
-import { AuthError, refuseTenantClaims } from "../src/auth.js";
+import { AuthError, createPartnerStudentVerifier, refuseTenantClaims } from "../src/auth.js";
 import {
   KNOWN_TENANT_IDS,
   PARTNER_ID_PATTERN,
@@ -740,16 +741,6 @@ test("K4: a preflight from any other origin gets a 204 with no CORS headers (a l
     const res = await h(corsReq("OPTIONS", ANONYMOUS_PATH, { origin, "access-control-request-method": "POST" }));
     assert.equal(res.status, 204, JSON.stringify(origin));
     assert.deepEqual(Object.keys(cors(res)).filter((k) => k.toLowerCase().startsWith("access-control-")), [], JSON.stringify(origin));
-  }
-});
-
-test("K4: a preflight for any student route (chat, voice session or stream) or a counsellor route is never granted CORS, because only a server key opens them and a server key never gets CORS", async () => {
-  const p = partnerWorld();
-  await p.add("Vidysea Website", ["https://vidysea.example"], "vidysea-web");
-  const h = withPartnerRoutes(innerSpy().handler, p.registry);
-  for (const path of ["/v1/students/stu-1/chat/threads", "/v1/students/stu-1/chat/profile", "/v1/openapi.json", "/v1/students/stu-1/sessions/s-1/scribe", "/v1/students/stu-1/chat/threads/th-1/voice/stream", VOICE_SESSION]) {
-    const res = await h(corsReq("OPTIONS", path, { origin: "https://vidysea.example", "access-control-request-method": "POST" }));
-    assert.equal(res.headers["access-control-allow-origin"], undefined, path);
   }
 });
 
@@ -1932,4 +1923,494 @@ test("Q13 memory policy: fresh exact-partner resolution fails off for legacy, ma
   }
   assert.deepEqual(await memoryPolicyApi.resolveMemoryPolicy({...w.store,get:async()=>{throw Error("private-db-url")}},"site-two"),memoryPolicyApi.NO_MEMORY_POLICY);
   assert.deepEqual(await memoryPolicyApi.resolveMemoryPolicy(w.store,"unknown"),memoryPolicyApi.NO_MEMORY_POLICY);
+});
+
+// ---------------------------------------------------------------------------
+// signed-in-token-hook: per-partner student-token keys (the registry, the ops, the CLI) and the browser rule for the student chat routes
+// ---------------------------------------------------------------------------
+
+const SITE_ISS = "https://site-a.synthetic.test";
+const SITE_AUD = "vc-site-a";
+const SITE_ORIGIN = "https://site-a.example";
+const siteKeys = { k1: generateKeyPairSync("rsa", { modulusLength: 2048 }), k2: generateKeyPairSync("ec", { namedCurve: "prime256v1" }), k3: generateKeyPairSync("rsa", { modulusLength: 2048 }), stranger: generateKeyPairSync("rsa", { modulusLength: 2048 }) };
+const sitePem = (k: { publicKey: import("node:crypto").KeyObject }) => k.publicKey.export({ type: "spki", format: "pem" }).toString();
+const siteKeyDoc = (kid: keyof typeof siteKeys) => ({ kid, pem: sitePem(siteKeys[kid]) });
+/** What `partners.studentToken` holds for a partner: written straight to the store, as an earlier release of the ops would have. */
+const siteRecord = (kids: Array<keyof typeof siteKeys>, rev = 1) => ({ studentToken: { issuer: SITE_ISS, audience: SITE_AUD, rev, keys: kids.map(siteKeyDoc) } });
+
+async function siteToken(partnerId: string, kid: keyof typeof siteKeys, claims: Record<string, unknown> = {}, over: { key?: import("node:crypto").KeyObject; alg?: string; aud?: string } = {}): Promise<string> {
+  const pair = siteKeys[kid];
+  const alg = over.alg ?? (pair.publicKey.asymmetricKeyType === "ec" ? "ES256" : "RS256");
+  return new SignJWT({ tenant: partnerId, studentId: "stu-1", role: "student", age: 25, guardianConsent: false, ...claims })
+    .setProtectedHeader({ alg, kid })
+    .setIssuer(SITE_ISS)
+    .setAudience(over.aud ?? SITE_AUD)
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + 600)
+    .setJti(`jti-${Math.random().toString(16).slice(2)}`)
+    .sign(over.key ?? pair.privateKey);
+}
+
+/** What a verifier call gave: the student id it accepted, or the reason it refused. */
+async function verdict(v: { verify(token: string): Promise<{ studentId: string }> }, token: string): Promise<string> {
+  try {
+    return (await v.verify(token)).studentId;
+  } catch (err) {
+    return `refused:${err instanceof AuthError ? err.reason : String(err)}`;
+  }
+}
+
+test("signed-in-token-hook C4: two keys both work, and a removed key stops working within the 60 s registry cache (injected clock)", async () => {
+  const w = partnerWorld();
+  await w.add("Site A", [SITE_ORIGIN], "site-a");
+  await w.store.update("site-a", siteRecord(["k1", "k2"]) as never);
+  const v = createPartnerStudentVerifier(w.registry);
+  const t1 = await siteToken("site-a", "k1");
+  const t2 = await siteToken("site-a", "k2");
+  assert.deepEqual([await verdict(v, t1), await verdict(v, t2)], ["stu-1", "stu-1"], "both keys work");
+
+  // The operator removes k1. A running server may still serve its cached list for less than 60 s, and never for longer.
+  await w.store.update("site-a", siteRecord(["k2"], 2) as never);
+  w.clock.ms += 59_999;
+  assert.equal(await verdict(v, t1), "stu-1", "inside the cache window the old list can still answer");
+  w.clock.ms += 1;
+  assert.equal(await verdict(v, t1), "refused:key", "at 60 s the removed key is gone");
+  assert.equal(await verdict(v, t2), "stu-1", "the other key is untouched");
+});
+
+test("signed-in-token-hook: a revoked partner, a partner with no key and a partner whose id is reserved have no student-token settings", async () => {
+  const w = partnerWorld();
+  await w.add("Site A", [SITE_ORIGIN], "site-a");
+  await w.add("Site C", [], "site-c");
+  await w.store.update("site-a", siteRecord(["k1"]) as never);
+  assert.deepEqual((await w.registry.studentTokenConfig("site-a"))?.keys.map((k) => k.kid), ["k1"]);
+  assert.deepEqual((await w.registry.studentTokenConfig("site-a"))?.allowedOrigins, [SITE_ORIGIN]);
+  assert.equal(await w.registry.studentTokenConfig("site-c"), undefined, "no key");
+  assert.equal(await w.registry.studentTokenConfig("nobody"), undefined, "no such partner");
+  await revokePartner(w.store, "site-a");
+  w.clock.ms += 61_000;
+  assert.equal(await w.registry.studentTokenConfig("site-a"), undefined, "revoked");
+  await w.store.update("site-c", siteRecord([]) as never);
+  assert.equal(await w.registry.studentTokenConfig("site-c"), undefined, "an empty key list is no configuration");
+  const reserved = createPartnerRegistry({ store: w.store, pepper: PEPPER, nowMs: () => w.clock.ms, reservedIds: ["site-a"] });
+  await w.store.update("site-a", { status: "active" });
+  assert.equal(await reserved.studentTokenConfig("site-a"), undefined, "a reserved id never gets student-token settings");
+});
+
+test("signed-in-token-hook: ops add and remove token keys; at most two, a kid once, a readable key only, and no listing or error ever shows key text", async () => {
+  const w = partnerWorld();
+  await w.add("Site A", [SITE_ORIGIN], "site-a");
+  const first = await memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { ...siteKeyDoc("k1"), issuer: SITE_ISS, audience: SITE_AUD });
+  assert.deepEqual(first.studentToken, { issuer: SITE_ISS, audience: SITE_AUD, kids: ["k1"] });
+  const second = await memoryPolicyApi.setStudentTokenKey(w.store, "site-a", siteKeyDoc("k2"));
+  assert.deepEqual(second.studentToken?.kids, ["k1", "k2"], "the issuer and audience stay when only a key is added");
+  const everything: string[] = [JSON.stringify(first), JSON.stringify(second), JSON.stringify(await listPartners(w.store))];
+  const refusal = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (err) {
+      everything.push(String((err as Error).message));
+      return (err as PartnerError).code;
+    }
+    return "accepted";
+  };
+  assert.equal(await refusal(memoryPolicyApi.setStudentTokenKey(w.store, "site-a", siteKeyDoc("k3"))), "usage", "a third key is refused");
+  assert.equal(await refusal(memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { ...siteKeyDoc("k1") })), "usage", "a kid already in use is refused");
+  assert.equal(await refusal(memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { kid: "bad kid!", pem: sitePem(siteKeys.k3) })), "usage");
+  assert.equal(await refusal(memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { kid: "k9", pem: `-----BEGIN ${"PRIVATE"} KEY-----\nMIIsecret\n-----END ${"PRIVATE"} KEY-----` })), "usage", "not a public key");
+  assert.equal(await refusal(memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { kid: "k9", pem: sitePem({ publicKey: generateKeyPairSync("rsa", { modulusLength: 1024 }).publicKey }) })), "usage", "an RSA key under 2048 bits");
+  assert.equal(await refusal(memoryPolicyApi.setStudentTokenKey(w.store, "nobody", siteKeyDoc("k3"))), "partner_not_found");
+  assert.equal(await refusal(memoryPolicyApi.removeStudentTokenKey(w.store, "site-a", "k7")), "usage", "no such kid");
+  const afterRemove = await memoryPolicyApi.removeStudentTokenKey(w.store, "site-a", "k1");
+  assert.deepEqual(afterRemove.studentToken?.kids, ["k2"]);
+  const third = await memoryPolicyApi.setStudentTokenKey(w.store, "site-a", siteKeyDoc("k3"));
+  assert.deepEqual(third.studentToken?.kids, ["k2", "k3"], "room again after a removal");
+  assert.equal(((await w.store.get("site-a"))!.studentToken as { rev: number }).rev, 4, "every write moved the revision");
+  await revokePartner(w.store, "site-a");
+  assert.equal(await refusal(memoryPolicyApi.setStudentTokenKey(w.store, "site-a", siteKeyDoc("k1"))), "partner_revoked", "no key is added to a revoked partner");
+  assert.deepEqual((await memoryPolicyApi.removeStudentTokenKey(w.store, "site-a", "k2")).studentToken?.kids, ["k3"], "a revoked partner can still lose a key");
+  const blob = everything.join("\n");
+  assert.ok(!/PUBLIC KEY|PRIVATE KEY|MIIsecret/.test(blob), "no key text in any summary, listing or error");
+});
+
+test("signed-in-token-hook: two key writes in a row (even at the same moment) both land; a lost race is retried, not lost", async () => {
+  const w = partnerWorld();
+  await w.add("Site A", [SITE_ORIGIN], "site-a");
+  await memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { ...siteKeyDoc("k1"), issuer: SITE_ISS, audience: SITE_AUD });
+  await w.add("Site B", [], "site-b");
+  await Promise.all([
+    memoryPolicyApi.setStudentTokenKey(w.store, "site-b", { ...siteKeyDoc("k1"), issuer: SITE_ISS, audience: SITE_AUD }),
+    memoryPolicyApi.setStudentTokenKey(w.store, "site-b", { ...siteKeyDoc("k2"), issuer: SITE_ISS, audience: SITE_AUD }),
+  ]);
+  assert.deepEqual((await w.store.get("site-b"))!.studentToken?.keys.map((k) => k.kid).sort(), ["k1", "k2"]);
+  // add against remove at the same moment (one key left, so there is room either way): the removal of k1 and the addition of k3 both hold
+  await memoryPolicyApi.removeStudentTokenKey(w.store, "site-b", "k2");
+  await Promise.all([memoryPolicyApi.removeStudentTokenKey(w.store, "site-b", "k1"), memoryPolicyApi.setStudentTokenKey(w.store, "site-b", siteKeyDoc("k3"))]);
+  assert.deepEqual((await w.store.get("site-b"))!.studentToken?.keys.map((k) => k.kid).sort(), ["k3"]);
+});
+
+test("signed-in-token-hook: the CLI `partner token-key add|remove|list` reads the key from a file, never prints it, and drives the same operations", async () => {
+  const w = partnerWorld();
+  await w.add("Site A", [SITE_ORIGIN], "site-a");
+  const files = new Map([["/keys/a.pem", sitePem(siteKeys.k1)], ["/keys/b.pem", sitePem(siteKeys.k2)]]);
+  const deps = { store: w.store, pepper: PEPPER, now: () => new Date(w.clock.ms), readText: (path: string) => files.get(path) ?? (() => { throw new Error(`cannot read ${path}`); })() };
+  const out: string[] = [];
+  out.push(...(await runPartnerCli(["token-key", "add", "site-a", "--kid", "k1", "--pem-file", "/keys/a.pem", "--issuer", SITE_ISS, "--audience", SITE_AUD], deps)));
+  out.push(...(await runPartnerCli(["token-key", "add", "site-a", "--kid", "k2", "--pem-file", "/keys/b.pem"], deps)));
+  const listing = await runPartnerCli(["token-key", "list", "site-a"], deps);
+  out.push(...listing);
+  assert.match(listing.join("\n"), /k1/);
+  assert.match(listing.join("\n"), /k2/);
+  assert.match(listing.join("\n"), new RegExp(SITE_AUD));
+  out.push(...(await runPartnerCli(["token-key", "remove", "site-a", "--kid", "k1"], deps)));
+  assert.deepEqual((await w.store.get("site-a"))!.studentToken?.keys.map((k) => k.kid), ["k2"]);
+  // a first key without issuer and audience, an unreadable file, an unknown verb and a missing option are usage errors
+  await w.add("Site D", [], "site-d");
+  for (const argv of [
+    ["token-key", "add", "site-d", "--kid", "k1", "--pem-file", "/keys/a.pem"],
+    ["token-key", "add", "site-a", "--kid", "k3", "--pem-file", "/keys/missing.pem"],
+    ["token-key", "add", "site-a", "--pem-file", "/keys/a.pem"],
+    ["token-key", "frob", "site-a"],
+    ["token-key"],
+  ]) {
+    await assert.rejects(runPartnerCli(argv, deps), (err: unknown) => {
+      out.push(String((err as Error).message));
+      return err instanceof PartnerError || err instanceof Error;
+    }, argv.join(" "));
+  }
+  assert.ok(!/PUBLIC KEY|BEGIN/.test(out.join("\n")), "no key text in anything the CLI printed or threw");
+  assert.ok(PARTNER_USAGE.join("\n").includes("token-key add"), "the usage text names the command");
+});
+
+test("signed-in-token-hook C4: adding a key never changes the issuer or audience a partner's existing keys share; the same value or none is fine; after the last key is removed they can be set anew", async () => {
+  const w = partnerWorld();
+  await w.add("Site A", [SITE_ORIGIN], "site-a");
+  await memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { ...siteKeyDoc("k1"), issuer: SITE_ISS, audience: SITE_AUD });
+  const before = JSON.stringify(await w.store.get("site-a"));
+  const texts: string[] = [];
+  for (const [name, extra] of [["another issuer", { issuer: "https://other.example" }], ["another audience", { audience: "other-aud" }], ["both", { issuer: "https://other.example", audience: "other-aud" }], ["a new issuer with the same audience", { issuer: "https://other.example", audience: SITE_AUD }]] as const) {
+    await assert.rejects(memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { ...siteKeyDoc("k2"), ...extra }), (err: unknown) => {
+      texts.push(String((err as Error).message));
+      return err instanceof PartnerError && err.code === "token_issuer_audience_locked";
+    }, `${name}: refused with the fixed code`);
+    assert.equal(JSON.stringify(await w.store.get("site-a")), before, `${name}: nothing was written`);
+  }
+  assert.ok(!/BEGIN|PUBLIC KEY/.test(texts.join("\n")), "no key text in a refusal");
+  // the same values, or none, are as before
+  const same = await memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { ...siteKeyDoc("k2"), issuer: SITE_ISS, audience: SITE_AUD });
+  assert.deepEqual(same.studentToken, { issuer: SITE_ISS, audience: SITE_AUD, kids: ["k1", "k2"] });
+  await memoryPolicyApi.removeStudentTokenKey(w.store, "site-a", "k1");
+  const kept = await memoryPolicyApi.setStudentTokenKey(w.store, "site-a", siteKeyDoc("k3"));
+  assert.deepEqual(kept.studentToken, { issuer: SITE_ISS, audience: SITE_AUD, kids: ["k2", "k3"] });
+  // with no key left, there is nothing to share: the operator may set a new issuer and audience
+  await memoryPolicyApi.removeStudentTokenKey(w.store, "site-a", "k2");
+  await memoryPolicyApi.removeStudentTokenKey(w.store, "site-a", "k3");
+  const fresh = await memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { ...siteKeyDoc("k1"), issuer: "https://new.example", audience: "new-aud" });
+  assert.deepEqual(fresh.studentToken, { issuer: "https://new.example", audience: "new-aud", kids: ["k1"] });
+});
+
+test("signed-in-token-hook C4: the CLI refuses a different --issuer or --audience for a partner that already has a key, writes nothing and prints no key text", async () => {
+  const w = partnerWorld();
+  await w.add("Site A", [SITE_ORIGIN], "site-a");
+  const files = new Map([["/keys/a.pem", sitePem(siteKeys.k1)], ["/keys/b.pem", sitePem(siteKeys.k2)]]);
+  const deps = { store: w.store, pepper: PEPPER, now: () => new Date(w.clock.ms), readText: (path: string) => files.get(path) ?? (() => { throw new Error(`cannot read ${path}`); })() };
+  await runPartnerCli(["token-key", "add", "site-a", "--kid", "k1", "--pem-file", "/keys/a.pem", "--issuer", SITE_ISS, "--audience", SITE_AUD], deps);
+  const before = JSON.stringify(await w.store.get("site-a"));
+  const printed: string[] = [];
+  for (const extra of [["--issuer", "https://other.example"], ["--audience", "other-aud"]]) {
+    await assert.rejects(runPartnerCli(["token-key", "add", "site-a", "--kid", "k2", "--pem-file", "/keys/b.pem", ...extra], deps), (err: unknown) => {
+      printed.push(String((err as Error).message));
+      return err instanceof PartnerError && err.code === "token_issuer_audience_locked";
+    }, extra.join(" "));
+    assert.equal(JSON.stringify(await w.store.get("site-a")), before, "nothing was written");
+  }
+  assert.ok(!/BEGIN|PUBLIC KEY/.test(printed.join("\n")));
+  const ok = await runPartnerCli(["token-key", "add", "site-a", "--kid", "k2", "--pem-file", "/keys/b.pem", "--issuer", SITE_ISS, "--audience", SITE_AUD], deps);
+  assert.match(ok.join("\n"), /k1, k2/);
+});
+
+test("signed-in-token-hook C4: token-key add looks at the size of the --pem-file before it reads it: over 4096 bytes is the too-large refusal and the file is not read", async () => {
+  const w = partnerWorld();
+  await w.add("Site A", [SITE_ORIGIN], "site-a");
+  const reads: string[] = [];
+  const sizes = new Map([["/keys/a.pem", sitePem(siteKeys.k1).length], ["/keys/huge.pem", 4097], ["/keys/edge.pem", 4096]]);
+  const deps = {
+    store: w.store,
+    pepper: PEPPER,
+    now: () => new Date(w.clock.ms),
+    fileSize: (path: string) => sizes.get(path) ?? (() => { throw new Error(`no such file ${path}`); })(),
+    readText: (path: string) => {
+      reads.push(path);
+      return path === "/keys/a.pem" ? sitePem(siteKeys.k1) : "x".repeat(sizes.get(path) ?? 0);
+    },
+  };
+  const argv = (file: string) => ["token-key", "add", "site-a", "--kid", "k1", "--pem-file", file, "--issuer", SITE_ISS, "--audience", SITE_AUD];
+  await assert.rejects(runPartnerCli(argv("/keys/huge.pem"), deps), (err: unknown) => err instanceof PartnerError && err.code === "usage" && /public key in PEM form/.test(err.message));
+  assert.deepEqual(reads, [], "the oversized file was not read");
+  assert.equal((await w.store.get("site-a"))!.studentToken, undefined, "nothing was written");
+  // a file of exactly 4096 bytes is read (and then refused as no key); an unreadable size is the same unreadable-file usage error as before
+  await assert.rejects(runPartnerCli(argv("/keys/edge.pem"), deps), PartnerError);
+  assert.deepEqual(reads, ["/keys/edge.pem"], "the size limit is over 4096, not 4096");
+  await assert.rejects(runPartnerCli(argv("/keys/missing.pem"), deps), (err: unknown) => err instanceof PartnerError && /cannot read --pem-file/.test(err.message));
+  const ok = await runPartnerCli(argv("/keys/a.pem"), deps);
+  assert.match(ok.join("\n"), /added key k1/);
+});
+
+// --- the browser rule for the student chat routes ----------------------------------------------------------------
+
+const STUDENT_THREADS = "/v1/students/stu-1/chat/threads";
+const NOT_CORS_KEYS = ["access-control-allow-credentials"];
+
+/** Like innerSpy, but answering a fixed status (a 401 is the shape the real handler gives a token it does not accept). */
+function innerAnswering(status: number) {
+  const seen: ApiRequest[] = [];
+  const handler: ApiHandler = async (req) => {
+    seen.push(req);
+    return status === 200 ? respond(200, { ok: true }) : respond(status, { error: status === 401 ? "unauthorized" : "other" }, status === 401 ? { "www-authenticate": 'Bearer realm="vc-api"' } : {});
+  };
+  return { seen, handler };
+}
+
+async function siteWorld(innerStatus = 200) {
+  const p = partnerWorld();
+  await p.add("Site A", [SITE_ORIGIN], "site-a");
+  await p.add("Site B", ["https://site-b.example"], "site-b");
+  await p.store.update("site-a", siteRecord(["k1", "k2"]) as never);
+  const inner = innerAnswering(innerStatus);
+  const tokens = createPartnerStudentVerifier(p.registry);
+  const h = withPartnerRoutes(inner.handler, p.registry, tokens);
+  return { p, inner, h, post: (headers: Record<string, string | string[]>, path = STUDENT_THREADS) => h(corsReq("POST", path, headers)) };
+}
+
+test("signed-in-token-hook C6: an allowed address gets Allow-Origin and no credentials header; a foreign address gets none and a 401; server keys never get it", async () => {
+  const { p, inner, post } = await siteWorld();
+  const token = await siteToken("site-a", "k1");
+  const good = await post({ origin: SITE_ORIGIN, authorization: `Bearer ${token}` });
+  assert.equal(good.status, 200);
+  assert.equal(good.headers["access-control-allow-origin"], SITE_ORIGIN);
+  assert.match(good.headers.vary ?? "", /Origin/i);
+  for (const name of NOT_CORS_KEYS) assert.equal(good.headers[name], undefined, name);
+  assert.equal(inner.seen.length, 1);
+
+  // the same token from any address that is not on THIS partner's list: 401, no header, and the routes never ran
+  const foreign = ["https://evil.example", "https://site-b.example", SITE_ORIGIN + ".", "https://SITE-A.example", "https://site-a.example:8443", "http://site-a.example", "https://site-a.example/", "null", ""];
+  for (const origin of foreign) {
+    const res = await post({ origin, authorization: `Bearer ${token}` });
+    assert.equal(res.status, 401, JSON.stringify(origin));
+    assert.equal(res.headers["access-control-allow-origin"], undefined, JSON.stringify(origin));
+    assert.equal(JSON.parse(res.body).error, "unauthorized");
+  }
+  const repeated = await post({ origin: [SITE_ORIGIN, "https://evil.example"], authorization: `Bearer ${token}` });
+  assert.equal(repeated.status, 401, "a repeated Origin header");
+  assert.equal(inner.seen.length, 1, "no refused call reached the routes");
+
+  // a call with no Origin is a script, not a browser: served, no header
+  const script = await post({ authorization: `Bearer ${token}` });
+  assert.equal(script.status, 200);
+  assert.equal(script.headers["access-control-allow-origin"], undefined);
+
+  // server keys never get browser access, from the partner's own address or any other; the call itself is answered as before
+  const w = await p.add("Site E", [SITE_ORIGIN], "site-e");
+  for (const headers of [{ origin: SITE_ORIGIN, authorization: `Bearer ${w.srv}` }, { origin: SITE_ORIGIN, "x-vc-key": w.srv }, { origin: SITE_ORIGIN, "x-vc-key": w.pub }, { origin: "https://evil.example", authorization: `Bearer ${w.srv}` }]) {
+    const res = await post(headers);
+    assert.equal(res.status, 200, JSON.stringify(Object.keys(headers)));
+    assert.equal(res.headers["access-control-allow-origin"], undefined, JSON.stringify(headers));
+  }
+});
+
+test("signed-in-token-hook C6: a token that does not verify never earns a 401 of the wrapper's own; only the inner handler's 401, read by a listed address, carries the access header", async () => {
+  const { p, inner, post } = await siteWorld(401);
+  const forged = await siteToken("site-a", "k1", {}, { key: siteKeys.stranger.privateKey });
+  const staff = await siteToken("site-a", "k1", { role: "counsellor" });
+  const global = await siteToken("tenant-a", "k1");
+  const unverified = [["signed by a stranger", forged], ["a counsellor role", staff], ["a tenant that is not a partner", global], ["not a token", "not-a-token"]] as const;
+  let calls = 0;
+  // a listed address (this partner's, and another active partner's: the rule is the preflight's) can READ the inner 401
+  for (const origin of [SITE_ORIGIN, "https://site-b.example"]) {
+    for (const [name, token] of unverified) {
+      const res = await post({ origin, authorization: `Bearer ${token}` });
+      calls += 1;
+      assert.equal(res.status, 401, `${name} from ${origin}: the inner handler's own 401 stands`);
+      assert.equal(res.headers["www-authenticate"], 'Bearer realm="vc-api"', `${name}: the inner answer is passed through unchanged`);
+      assert.equal(res.headers["access-control-allow-origin"], origin, `${name} from ${origin}: the browser must be able to read this 401`);
+      assert.match(res.headers.vary ?? "", /Origin/i, name);
+      for (const key of NOT_CORS_KEYS) assert.equal(res.headers[key], undefined, `${name}: ${key}`);
+    }
+  }
+  assert.equal(inner.seen.length, calls, "every call reached the inner handler (the wrapper answered none of them)");
+  // an address no active partner lists, a null or empty or repeated Origin, and no Origin at all: the plain 401, no header
+  for (const [name, headers] of [["an unlisted address", { origin: "https://evil.example" }], ["null", { origin: "null" }], ["empty", { origin: "" }], ["a near miss", { origin: SITE_ORIGIN + "." }], ["repeated", { origin: [SITE_ORIGIN, SITE_ORIGIN] }], ["none", {}]] as const) {
+    const res = await post({ ...headers, authorization: `Bearer ${forged}` });
+    assert.equal(res.status, 401, name);
+    assert.equal(res.headers["access-control-allow-origin"], undefined, name);
+  }
+  // a VERIFIED token from an address that is not on its own partner's list keeps the wrapper's header-less 401, even when another partner lists that address
+  const seenBefore = inner.seen.length;
+  const good = await siteToken("site-a", "k1");
+  for (const origin of ["https://site-b.example", "https://evil.example"]) {
+    const res = await post({ origin, authorization: `Bearer ${good}` });
+    assert.equal(res.status, 401, origin);
+    assert.equal(res.headers["access-control-allow-origin"], undefined, origin);
+  }
+  assert.equal(inner.seen.length, seenBefore, "the wrapper's own 401 never reached the routes");
+  // server keys, page keys and a vck_ bearer never get the header, whatever the address and whatever the inner answer
+  const w = await p.add("Site E", [SITE_ORIGIN], "site-e");
+  for (const headers of [{ origin: SITE_ORIGIN, authorization: `Bearer ${w.srv}` }, { origin: SITE_ORIGIN, authorization: "Bearer vck_x" }, { origin: SITE_ORIGIN, "x-vc-key": w.srv }, { origin: SITE_ORIGIN, "x-vc-key": w.pub }]) {
+    const res = await post(headers);
+    assert.equal(res.status, 401, JSON.stringify(Object.keys(headers)));
+    assert.equal(res.headers["access-control-allow-origin"], undefined, JSON.stringify(headers));
+  }
+});
+
+test("signed-in-token-hook C6: an unverified site token gets the access header only on the inner handler's 401, never on another status", async () => {
+  const forged = await siteToken("site-a", "k1", {}, { key: siteKeys.stranger.privateKey });
+  for (const status of [200, 403, 404, 429, 500]) {
+    const { post } = await siteWorld(status);
+    const res = await post({ origin: SITE_ORIGIN, authorization: `Bearer ${forged}` });
+    assert.equal(res.status, status);
+    assert.equal(res.headers["access-control-allow-origin"], undefined, `inner status ${status}`);
+    assert.equal(res.headers.vary, undefined, `inner status ${status}`);
+  }
+});
+
+test("signed-in-token-hook C6: when the registry cannot be read the 401 stays plain: no header, and never a 500", async () => {
+  const p = partnerWorld();
+  await p.add("Site A", [SITE_ORIGIN], "site-a");
+  await p.store.update("site-a", siteRecord(["k1"]) as never);
+  let failing = false;
+  const store: PartnerStore = { ...p.store, list: async () => { if (failing) throw new Error("db down"); return p.store.list(); } };
+  const registry = createPartnerRegistry({ store, pepper: PEPPER, nowMs: () => p.clock.ms });
+  const inner = innerAnswering(401);
+  const h = withPartnerRoutes(inner.handler, registry, createPartnerStudentVerifier(registry));
+  const forged = await siteToken("site-a", "k1", {}, { key: siteKeys.stranger.privateKey });
+  const call = () => h(corsReq("POST", STUDENT_THREADS, { origin: SITE_ORIGIN, authorization: `Bearer ${forged}` }));
+  assert.equal((await call()).headers["access-control-allow-origin"], SITE_ORIGIN, "with a readable registry the listed address reads the 401");
+  failing = true;
+  p.clock.ms += 61_000; // past the 60 s cache, so the next read hits the failing store
+  const res = await call();
+  assert.equal(res.status, 401, "the plain 401, not a 500");
+  assert.equal(res.headers["access-control-allow-origin"], undefined);
+  assert.equal(res.headers.vary, undefined);
+});
+
+test("signed-in-token-hook C6: a preflight for the student chat routes is granted to a listed address with no credentials header, and to no other", async () => {
+  const { inner, h } = await siteWorld();
+  const paths = [STUDENT_THREADS, `${STUDENT_THREADS}/th-1`, `${STUDENT_THREADS}/th-1/turns`, `${STUDENT_THREADS}/th-1/voice/sessions`, "/v1/students/stu-1/chat/profile", "/v1/students/stu-1/chat/profile/facts/f-1/decision"];
+  for (const path of paths) {
+    const ok = await h(corsReq("OPTIONS", path, { origin: SITE_ORIGIN, "access-control-request-method": "POST", "access-control-request-headers": "authorization,content-type" }));
+    assert.equal(ok.status, 204, path);
+    assert.equal(ok.headers["access-control-allow-origin"], SITE_ORIGIN, path);
+    assert.match(ok.headers["access-control-allow-headers"] ?? "", /Authorization/i);
+    for (const name of NOT_CORS_KEYS) assert.equal(ok.headers[name], undefined, name);
+    for (const origin of ["https://evil.example", "null", "https://site-a.example."]) {
+      const bad = await h(corsReq("OPTIONS", path, { origin, "access-control-request-method": "POST" }));
+      assert.equal(bad.headers["access-control-allow-origin"], undefined, `${path} ${origin}`);
+    }
+  }
+  assert.equal(inner.seen.length, 0, "a preflight never reaches the routes");
+});
+
+test("K4: a preflight is granted for the student chat routes only; every other student route, the counsellor routes and the voice stream are never granted CORS", async () => {
+  const p = partnerWorld();
+  await p.add("Vidysea Website", ["https://vidysea.example"], "vidysea-web");
+  const h = withPartnerRoutes(innerSpy().handler, p.registry);
+  for (const path of ["/v1/openapi.json", "/v1/students/stu-1/sessions/s-1/scribe", "/v1/students/stu-1/chat/threads/th-1/voice/stream", "/v1/students/stu-1/chat", "/v1/students/stu-1/chat/threads/th-1/other", "/v1/students/stu-1/profile", "/v1/students/stu-1/erasure-requests"]) {
+    const res = await h(corsReq("OPTIONS", path, { origin: "https://vidysea.example", "access-control-request-method": "POST" }));
+    assert.equal(res.headers["access-control-allow-origin"], undefined, path);
+  }
+  for (const path of ["/v1/students/stu-1/chat/threads", "/v1/students/stu-1/chat/profile", VOICE_SESSION]) {
+    const res = await h(corsReq("OPTIONS", path, { origin: "https://vidysea.example", "access-control-request-method": "POST" }));
+    assert.equal(res.headers["access-control-allow-origin"], "https://vidysea.example", path);
+    assert.equal(res.headers["access-control-allow-credentials"], undefined, path);
+  }
+});
+
+// --- R4 guards (green from the start; they pin behaviour the review found untested) ------------------------------------
+
+test("signed-in-token-hook guard: the compare-and-set of the key record: two writers that both read before either writes, exactly one retries and both keys are stored", async () => {
+  const w = partnerWorld();
+  await w.add("Site B", [], "site-b");
+  const log = { gets: 0, updates: [] as boolean[] };
+  let arrived = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const store: PartnerStore = {
+    ...w.store,
+    get: async (id) => {
+      const doc = await w.store.get(id);
+      log.gets += 1;
+      if (arrived < 2) {
+        arrived += 1;
+        if (arrived === 2) release();
+        await gate; // neither writer goes on until both have read
+      }
+      return doc;
+    },
+    update: async (id, patch, expect) => {
+      const ok = await w.store.update(id, patch, expect);
+      log.updates.push(ok);
+      return ok;
+    },
+  };
+  await Promise.all([
+    memoryPolicyApi.setStudentTokenKey(store, "site-b", { ...siteKeyDoc("k1"), issuer: SITE_ISS, audience: SITE_AUD }),
+    memoryPolicyApi.setStudentTokenKey(store, "site-b", { ...siteKeyDoc("k2"), issuer: SITE_ISS, audience: SITE_AUD }),
+  ]);
+  assert.deepEqual(log.updates, [true, false, true], "the first write landed, the second was refused by the compare-and-set, and its retry landed");
+  assert.equal(log.gets, 3, "two first reads and one re-read: exactly one writer retried");
+  const stored = (await w.store.get("site-b"))!.studentToken!;
+  assert.deepEqual(stored.keys.map((k) => k.kid).sort(), ["k1", "k2"], "both keys are stored");
+  assert.equal(stored.rev, 2);
+});
+
+test("signed-in-token-hook C3 guard: the algorithm comes from the key, not the token: an ES256 token that names an RSA kid, and an RS256 token that names an EC kid, are refused", async () => {
+  const w = partnerWorld();
+  await w.add("Site A", [SITE_ORIGIN], "site-a");
+  await w.store.update("site-a", siteRecord(["k1", "k2"]) as never);
+  const v = createPartnerStudentVerifier(w.registry);
+  assert.deepEqual([await verdict(v, await siteToken("site-a", "k1")), await verdict(v, await siteToken("site-a", "k2"))], ["stu-1", "stu-1"], "positive controls: each key with its own algorithm");
+  const es256OnRsaKid = await siteToken("site-a", "k1", {}, { alg: "ES256", key: siteKeys.k2.privateKey });
+  const rs256OnEcKid = await siteToken("site-a", "k2", {}, { alg: "RS256", key: siteKeys.k1.privateKey });
+  assert.equal(await verdict(v, es256OnRsaKid), "refused:algorithm", "ES256 against an RSA key");
+  assert.equal(await verdict(v, rs256OnEcKid), "refused:algorithm", "RS256 against an EC key");
+});
+
+test("signed-in-token-hook guard: a P-384 public key (and any curve but P-256) is refused by token-key add, by the operation and by the CLI, with nothing written and no key text", async () => {
+  const w = partnerWorld();
+  await w.add("Site A", [SITE_ORIGIN], "site-a");
+  const text: string[] = [];
+  for (const curve of ["secp384r1", "secp521r1", "secp256k1"]) {
+    const pem = sitePem(generateKeyPairSync("ec", { namedCurve: curve }));
+    await assert.rejects(memoryPolicyApi.setStudentTokenKey(w.store, "site-a", { kid: "kp", pem, issuer: SITE_ISS, audience: SITE_AUD }), (err: unknown) => {
+      text.push(String((err as Error).message));
+      return err instanceof PartnerError && err.code === "usage" && /RSA \(2048 bits or more\) or EC P-256/.test(err.message);
+    }, curve);
+    const deps = { store: w.store, pepper: PEPPER, readText: () => pem };
+    await assert.rejects(runPartnerCli(["token-key", "add", "site-a", "--kid", "kp", "--pem-file", "/k.pem", "--issuer", SITE_ISS, "--audience", SITE_AUD], deps), (err: unknown) => {
+      text.push(String((err as Error).message));
+      return err instanceof PartnerError && err.code === "usage";
+    }, `${curve} by the CLI`);
+  }
+  assert.equal((await w.store.get("site-a"))!.studentToken, undefined, "nothing was written");
+  assert.ok(!/BEGIN|PUBLIC KEY/.test(text.join("\n")));
+});
+
+test("signed-in-token-hook guard (R4g): a partner id bound as its own tenant (VC_PARTNER_OWN_TENANTS) that gets a token key stops accepting a global student JWT for that tenant: a partner with keys never falls back", async () => {
+  const w = partnerWorld();
+  const reservedIds = ["pathlynks"];
+  const ownTenants = ["pathlynks"];
+  await addPartner(w.store, { name: "Pathlynks" }, { pepper: PEPPER, reservedIds, ownTenants, now: () => new Date(w.clock.ms) });
+  const registry = createPartnerRegistry({ store: w.store, pepper: PEPPER, nowMs: () => w.clock.ms, reservedIds, ownTenants });
+  // the wiring of index.ts guardStudentVerifier: the partner's own keys first, then the global verifier behind the tenant guard
+  const v = createPartnerStudentVerifier(registry, refuseTenantClaims(studentVerifier(), (tenantId) => registry.isPartnerTenantClaim(tenantId)));
+  const globalJwt = await studentToken(adult("stu-1", "pathlynks"));
+  assert.equal(await verdict(v, globalJwt), "stu-1", "before any token key the global JWT for the bound tenant works (the S2 binding)");
+  await memoryPolicyApi.setStudentTokenKey(w.store, "pathlynks", { ...siteKeyDoc("k1"), issuer: SITE_ISS, audience: SITE_AUD });
+  w.clock.ms += 61_000;
+  assert.equal(await verdict(v, globalJwt), "refused:key", "after a token key is added the global JWT for that tenant is refused (no fallback)");
+  assert.equal(await verdict(v, await siteToken("pathlynks", "k1")), "stu-1", "the site's own token works");
+  assert.equal(await verdict(v, await studentToken(adult("stu-1", "tenant-a"))), "stu-1", "a global JWT for another tenant is untouched");
+  await memoryPolicyApi.removeStudentTokenKey(w.store, "pathlynks", "k1");
+  w.clock.ms += 61_000;
+  assert.equal(await verdict(v, globalJwt), "stu-1", "with the last key removed the global JWT works again");
 });

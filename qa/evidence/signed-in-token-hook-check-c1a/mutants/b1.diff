@@ -1,0 +1,2 @@
+1044d1043
+<     if (!(await registry.originAllowedByAnyPartner(origin))) return res;

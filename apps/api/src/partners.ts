@@ -18,17 +18,22 @@
  *  - A partner id is ^[a-z0-9-]{2,32}$ (no underscore), so a key splits on its first two underscores and the id is always a valid tenant id.
  *  - A key is checked by comparing HMACs with timingSafeEqual; an unknown id, a revoked partner and a wrong secret cost the same work and give the
  *    same answer (undefined). The caller maps every one of them to one 401.
- *  - CORS is decided per key, never by nginx and never `*`. A browser preflight carries no key, so it is granted when the Origin is in the list of ANY
- *    active partner; the real request is granted only when ITS key is active and the Origin is in THAT key's list. Only the public chat route and the partner openapi
- *    route take part (a later anonymous voice route, pc-voice, joins them); no other route is ever granted CORS, and the student voice routes never do.
+ *  - CORS is decided per credential, never by nginx and never `*`. A browser preflight carries no credential, so it is granted when the Origin is in the list of ANY
+ *    active partner; the real request is granted only when ITS credential is valid and the Origin is in THAT partner's list: a page key for the public chat route and
+ *    the anonymous voice session route, and (signed-in-token-hook) a partner site's VERIFIED student token for the student chat routes (isStudentChatPath), where an
+ *    Origin that is not on the token's own partner's list is a 401. A server key never gets CORS. The partner openapi route also takes part; the student voice stream
+ *    and every other route never do. Credentials (cookies) are never allowed.
+ *  - A partner's own student-token keys (`studentToken`, up to two, by kid) are written only by the CLI (`partner token-key`); the registry hands them to the
+ *    student-token verifier (auth.ts createPartnerStudentVerifier) from the same 60 s cache, so a removed key stops working within 60 s.
  *  - A page key is public by construction (it is in the page source), so it can open nothing but the anonymous public chat route, which anyone can already
  *    call; it can never read or write a student. The server key is the only credential for student data.
  *  - The store is the only thing this module writes, and only from the CLI. The request path only reads.
  */
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, createPublicKey, randomBytes, timingSafeEqual } from "node:crypto";
 import { invalidatePendingPublications, type anonymousCountersCollection } from "@vc/db";
 import { PATH_ID_PATTERN, respond, type ApiHandler, type ApiRequest, type ApiResponse } from "./server.js";
 import { PARTNER_OPENAPI } from "./openapi.js";
+import { bearerToken, publicKeyAlgorithm, type PartnerStudentTokenConfig, type PartnerStudentVerifier } from "./auth.js";
 
 type VcDb = Parameters<typeof anonymousCountersCollection>[0];
 
@@ -155,7 +160,16 @@ export type PartnerErrorCode =
   | "partner_exists"
   | "partner_not_found"
   | "partner_revoked"
-  | "rotated_concurrently";
+  | "rotated_concurrently"
+  | "token_issuer_audience_locked";
+
+/** What a partner's `studentToken` field holds: the issuer and audience its site puts in its tokens, up to two public keys by kid, and a revision that moves on every write. */
+export interface PartnerStudentTokenRecord {
+  issuer: string;
+  audience: string;
+  rev: number;
+  keys: { kid: string; pem: string }[];
+}
 
 /** A refusal of an ops command. The message never holds a key or a hash. */
 export class PartnerError extends Error {
@@ -256,6 +270,8 @@ export interface PartnerDoc {
   memoryPolicy?: MemoryPolicy;
   /** Durable barrier while a policy change invalidates prepared answers. */
   memoryPolicyPending?: number;
+  /** signed-in-token-hook: the keys this partner's site signs its students' tokens with. Absent or an empty key list = not configured. */
+  studentToken?: PartnerStudentTokenRecord;
 }
 
 /** What a listing and a command result show: a partner without its hashes. */
@@ -267,6 +283,8 @@ export interface PartnerSummary {
   allowedOrigins: string[];
   status: "active" | "revoked";
   createdAt: string;
+  /** The student-token setup without any key text: issuer, audience and the kids. */
+  studentToken?: { issuer: string; audience: string; kids: string[] };
 }
 
 export interface PartnerStore {
@@ -285,6 +303,8 @@ export interface PartnerStore {
 export type PartnerExpect = Partial<Record<`keys.${KeyScope}.hash`, string | null>> & {
   /** Fix cycle 1 R4: the update also applies only while the partner is still active (a revoke that landed since the read makes it resolve false). */
   status?: "active";
+  /** signed-in-token-hook: the token-key write applies only while the stored revision is still this one (null = no record yet). */
+  "studentToken.rev"?: number | null;
 };
 
 /** What `update` may write: any top-level field except the ids and the whole `keys` object, plus ONE scope's key record by dotted path. */
@@ -381,6 +401,9 @@ const summaryOf = (doc: PartnerDoc): PartnerSummary => ({
   status: doc.status,
   createdAt: doc.createdAt,
   ...(parseMemoryPolicy(doc.memoryPolicy) ? { memoryPolicy: parseMemoryPolicy(doc.memoryPolicy)! } : {}),
+  ...(doc.studentToken && typeof doc.studentToken.issuer === "string" && Array.isArray(doc.studentToken.keys)
+    ? { studentToken: { issuer: doc.studentToken.issuer, audience: String(doc.studentToken.audience), kids: doc.studentToken.keys.map((k) => String(k.kid)) } }
+    : {}),
 });
 
 /**
@@ -426,6 +449,10 @@ export interface PartnerOpContext {
   ownTenants?: readonly string[];
   /** CLI only: where `add` and `list` print the empty-list warning (the script passes stderr). */
   warn?: (line: string) => void;
+  /** CLI only: reads a text file (the public key for `token-key add`); the script passes fs.readFileSync. */
+  readText?: (path: string) => string;
+  /** CLI only: the size in bytes of a file, asked before `readText` (the script passes fs.statSync). */
+  fileSize?: (path: string) => number;
 }
 
 function requirePepper(ctx: PartnerOpContext): void {
@@ -541,6 +568,90 @@ export async function unrevokePartner(store: PartnerStore, partnerId: string): P
   return summaryOf({ ...existing, status: "active" });
 }
 
+// ---------------------------------------------------------------------------
+// signed-in-token-hook: the partner's own student-token keys (a partner site signs a short-lived token for its signed-in student; VC verifies it with these)
+// ---------------------------------------------------------------------------
+
+/** At most two keys at a time, so a site can rotate (add the new one, switch, remove the old one) without a gap. */
+export const STUDENT_TOKEN_MAX_KEYS = 2;
+const TOKEN_KID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+// eslint-disable-next-line no-control-regex
+const TOKEN_TEXT_PATTERN = /^[^\u0000-\u001f\u007f\s]{1,200}$/;
+const STUDENT_TOKEN_WRITE_TRIES = 5;
+/** A public key in PEM form is far under this; a longer text is refused (by `setStudentTokenKey`, and by the CLI before it reads the file). */
+const TOKEN_PEM_MAX_CHARS = 4096;
+const TOKEN_KEY_FORM_MESSAGE = "the key must be a public key in PEM form; a private key is never accepted";
+const tokenUsage = (message: string) => new PartnerError("usage", message);
+
+/** The stored record, or undefined when it is missing or not shaped like one. */
+function studentTokenRecordOf(doc: PartnerDoc): PartnerStudentTokenRecord | undefined {
+  const st = doc.studentToken;
+  if (!st || typeof st !== "object" || typeof st.issuer !== "string" || typeof st.audience !== "string" || !Array.isArray(st.keys)) return undefined;
+  const keys = st.keys.filter((k) => k && typeof k.kid === "string" && typeof k.pem === "string");
+  return { issuer: st.issuer, audience: st.audience, rev: typeof st.rev === "number" ? st.rev : 0, keys };
+}
+
+/**
+ * Read, change, write back only if nobody wrote in between: the write is a compare-and-set on `studentToken.rev`, so two key writes at the same moment cannot
+ * lose one (the loser reads again and applies its change on top of the winner's). After a few lost races it says so (rotated_concurrently); it never overwrites.
+ */
+async function mutateStudentToken(store: PartnerStore, partnerId: string, requireActive: boolean, build: (current: PartnerStudentTokenRecord | undefined) => Omit<PartnerStudentTokenRecord, "rev">): Promise<PartnerSummary> {
+  for (let attempt = 0; attempt < STUDENT_TOKEN_WRITE_TRIES; attempt++) {
+    const doc = await store.get(partnerId);
+    if (!doc) throw new PartnerError("partner_not_found", `no partner "${partnerId}"`);
+    if (requireActive && doc.status !== "active") throw new PartnerError("partner_revoked", `partner "${partnerId}" is revoked; no key is added to it`);
+    const current = studentTokenRecordOf(doc);
+    const record: PartnerStudentTokenRecord = { ...build(current), rev: (current?.rev ?? 0) + 1 };
+    const expect: PartnerExpect = { "studentToken.rev": typeof doc.studentToken?.rev === "number" ? doc.studentToken.rev : null, ...(requireActive ? { status: "active" as const } : {}) };
+    if (await store.update(partnerId, { studentToken: record }, expect)) return summaryOf({ ...doc, studentToken: record });
+  }
+  throw new PartnerError("rotated_concurrently", `another change to the token keys of "${partnerId}" landed at the same moment; run the command again`);
+}
+
+/**
+ * Adds one public key (PEM) to the partner's student-token keys. The first key also needs the issuer and the audience the site puts in its tokens; later keys keep them
+ * (a different issuer or audience is refused while a key is stored: token_issuer_audience_locked; the same value or none is as before). A key must be a readable RSA (2048 bits or more) or EC P-256 public key; it is stored in normalised PEM form. Refused: a third key, a
+ * kid already in use, a revoked partner. A refusal never repeats the key text.
+ */
+export async function setStudentTokenKey(store: PartnerStore, partnerId: string, input: { kid: string; pem: string; issuer?: string; audience?: string }): Promise<PartnerSummary> {
+  if (typeof input.kid !== "string" || !TOKEN_KID_PATTERN.test(input.kid)) throw tokenUsage("a kid is 1 to 64 letters, digits, dot, dash or underscore");
+  if (typeof input.pem !== "string" || input.pem.length > TOKEN_PEM_MAX_CHARS || /PRIVATE/.test(input.pem) || !/-----BEGIN (RSA )?PUBLIC KEY-----/.test(input.pem)) {
+    throw tokenUsage(TOKEN_KEY_FORM_MESSAGE);
+  }
+  let pem: string;
+  try {
+    const key = createPublicKey(input.pem);
+    publicKeyAlgorithm(key, "key");
+    pem = key.export({ type: "spki", format: "pem" }).toString();
+  } catch {
+    throw tokenUsage("the key is not a readable RSA (2048 bits or more) or EC P-256 public key");
+  }
+  for (const [name, value] of [["issuer", input.issuer], ["audience", input.audience]] as const) {
+    if (value !== undefined && (typeof value !== "string" || !TOKEN_TEXT_PATTERN.test(value))) throw tokenUsage(`the ${name} is 1 to 200 characters with no space or control character`);
+  }
+  return mutateStudentToken(store, partnerId, true, (current) => {
+    // The keys of one partner share one issuer and one audience; a later key never changes them (they change only when no key is left to share them).
+    if (current && current.keys.length > 0 && ((input.issuer !== undefined && input.issuer !== current.issuer) || (input.audience !== undefined && input.audience !== current.audience))) {
+      throw new PartnerError("token_issuer_audience_locked", `"${partnerId}" already has a key: its issuer and audience cannot change while a key is stored (remove the keys first)`);
+    }
+    const issuer = input.issuer ?? current?.issuer;
+    const audience = input.audience ?? current?.audience;
+    if (issuer === undefined || audience === undefined) throw tokenUsage("the first key needs --issuer and --audience (what the site puts in its tokens)");
+    const keys = current?.keys ?? [];
+    if (keys.some((k) => k.kid === input.kid)) throw tokenUsage(`kid "${input.kid}" is already in use; remove it first`);
+    if (keys.length >= STUDENT_TOKEN_MAX_KEYS) throw tokenUsage(`at most ${STUDENT_TOKEN_MAX_KEYS} keys; remove one first`);
+    return { issuer, audience, keys: [...keys, { kid: input.kid, pem }] };
+  });
+}
+
+/** Removes one key by its kid (allowed on a revoked partner). Removing the last key leaves the partner with no student-token setup: its tokens are then refused. */
+export async function removeStudentTokenKey(store: PartnerStore, partnerId: string, kid: string): Promise<PartnerSummary> {
+  return mutateStudentToken(store, partnerId, false, (current) => {
+    if (!current || !current.keys.some((k) => k.kid === kid)) throw tokenUsage(`no key with kid "${String(kid).slice(0, 64)}"`);
+    return { issuer: current.issuer, audience: current.audience, keys: current.keys.filter((k) => k.kid !== kid) };
+  });
+}
+
 export async function listPartners(store: PartnerStore): Promise<PartnerSummary[]> {
   return (await store.list()).map(summaryOf);
 }
@@ -554,6 +665,9 @@ export const PARTNER_USAGE = [
   "  partner add <name> [--id <partner-id>] [--origin <https://site>]...   register a partner; prints its page key and server key once",
   "  partner rotate <partner-id> --scope pub|srv                          new page or server key (printed once); the old one stops working",
   "  partner revoke <partner-id>                                          both keys stop working (within 60 s on a running server)",
+  "  partner token-key add <partner-id> --kid <kid> --pem-file <path> [--issuer <iss> --audience <aud>]   add a public key the partner's site signs student tokens with (the first key needs --issuer and --audience; at most 2 keys)",
+  "  partner token-key remove <partner-id> --kid <kid>                    remove one key (its tokens stop working within 60 s on a running server)",
+  "  partner token-key list <partner-id>                                  the issuer, audience and kids (never the key text)",
   "  partner list [--check]                                               partners, status and key prefixes (never a key); an id that is now reserved is marked RESERVED; --check exits 1 when any active partner is",
 ];
 
@@ -567,6 +681,55 @@ const RESERVED_REASON_TEXT: Record<ReservedIdReason, string> = {
 
 function row(p: PartnerSummary): string {
   return `${p.partnerId}  ${p.status}  pub ${p.keys.pub.prefix}...  srv ${p.keys.srv.prefix}...  origins: ${p.allowedOrigins.length > 0 ? p.allowedOrigins.join(", ") : "(none)"}  name: ${p.name}`;
+}
+
+/** `partner token-key add|remove|list`. The key is read from a file and never printed; every failure is a usage or PartnerError without key text. */
+async function tokenKeyCli(args: readonly string[], deps: { store: PartnerStore } & PartnerOpContext): Promise<string[]> {
+  const [verb, ...rest] = args;
+  if (verb !== "add" && verb !== "remove" && verb !== "list") throw usageError(verb === undefined ? "token-key needs add, remove or list" : `unknown token-key command ${verb.slice(0, 40)}`);
+  const positional: string[] = [];
+  const opts = new Map<string, string>();
+  const allowed = verb === "add" ? ["--kid", "--pem-file", "--issuer", "--audience"] : verb === "remove" ? ["--kid"] : [];
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!;
+    if (a.startsWith("--")) {
+      if (!allowed.includes(a)) throw usageError(`unknown option ${a.slice(0, 40)}`);
+      const v = rest[++i];
+      if (v === undefined) throw usageError(`${a} needs a value`);
+      opts.set(a, v);
+    } else positional.push(a);
+  }
+  if (positional.length !== 1) throw usageError(`token-key ${verb} needs exactly one <partner-id>`);
+  const partnerId = positional[0]!;
+  if (verb === "list") {
+    const doc = await deps.store.get(partnerId);
+    if (!doc) throw new PartnerError("partner_not_found", `no partner "${partnerId}"`);
+    const st = summaryOf(doc).studentToken;
+    return st ? [`${partnerId}  issuer: ${st.issuer}  audience: ${st.audience}  kids: ${st.kids.length > 0 ? st.kids.join(", ") : "(none)"}`] : [`${partnerId}  no student-token keys`];
+  }
+  const kid = opts.get("--kid");
+  if (kid === undefined) throw usageError(`token-key ${verb} needs --kid`);
+  if (verb === "remove") {
+    const partner = await removeStudentTokenKey(deps.store, partnerId, kid);
+    return [`removed key ${kid} of ${partnerId}; kids now: ${partner.studentToken?.kids.join(", ") || "(none)"}`, "Tokens signed with it stop working within 60 s on a running server."];
+  }
+  const file = opts.get("--pem-file");
+  if (file === undefined) throw usageError("token-key add needs --pem-file");
+  if (!deps.readText) throw usageError("token-key add cannot read files here");
+  let pem: string;
+  try {
+    // The size is looked at first, so a huge file (or a device) is never read into memory: over the limit is the same refusal as a key text that long.
+    if (deps.fileSize && deps.fileSize(file) > TOKEN_PEM_MAX_CHARS) throw tokenUsage(TOKEN_KEY_FORM_MESSAGE);
+    pem = deps.readText(file);
+  } catch (err) {
+    if (err instanceof PartnerError) throw err;
+    throw usageError(`cannot read --pem-file "${file.slice(0, 120)}"`);
+  }
+  const issuer = opts.get("--issuer");
+  const audience = opts.get("--audience");
+  const partner = await setStudentTokenKey(deps.store, partnerId, { kid, pem, ...(issuer !== undefined ? { issuer } : {}), ...(audience !== undefined ? { audience } : {}) });
+  const st = partner.studentToken!;
+  return [`added key ${kid} to ${partnerId}  issuer: ${st.issuer}  audience: ${st.audience}  kids: ${st.kids.join(", ")}`, "The key works within 60 s on a running server."];
 }
 
 /** Runs one CLI command and returns the lines to print. Throws PartnerError (code "usage" for a bad command line). */
@@ -611,6 +774,8 @@ export async function runPartnerCli(argv: readonly string[], deps: { store: Part
       if (rest.length !== 1) throw usageError("revoke needs exactly one <partner-id>");
       return [`revoked ${row(await revokePartner(deps.store, rest[0]!))}`];
     }
+    case "token-key":
+      return tokenKeyCli(rest, deps);
     case "list": {
       const check = rest.length === 1 && rest[0] === "--check";
       if (rest.length !== 0 && !check) throw usageError("list takes no arguments except --check");
@@ -660,6 +825,8 @@ export interface PartnerRegistry {
    * partner id AND that id is listed in VC_PARTNER_OWN_TENANTS. Reads the same cached partner list as authenticate. Rejects with PartnerRegistryUnavailableError when the store cannot be read.
    */
   isPartnerTenantClaim(tenantId: string): Promise<boolean>;
+  /** The partner's own student-token settings (issuer, audience, keys, allowed origins) from the same 60 s cache, or undefined. */
+  studentTokenConfig(partnerId: string): Promise<PartnerStudentTokenConfig | undefined>;
   /** Counts one answered turn for a partner (in memory, text-free). */
   noteTurn(partnerId: string): void;
   /** Turns answered per partner since this process started. */
@@ -750,6 +917,13 @@ export function createPartnerRegistry(options: PartnerRegistryOptions): PartnerR
       }
       return false;
     },
+    async studentTokenConfig(partnerId) {
+      const doc = typeof partnerId === "string" ? (await partners()).get(partnerId) : undefined;
+      if (!doc || doc.status !== "active" || isReservedPartnerId(doc.partnerId, reservedNow(), ownTenants)) return undefined;
+      const record = studentTokenRecordOf(doc);
+      if (!record || record.keys.length === 0 || record.issuer === "" || record.audience === "") return undefined;
+      return { partnerId: doc.partnerId, issuer: record.issuer, audience: record.audience, keys: record.keys.map((k) => ({ kid: k.kid, pem: k.pem })), allowedOrigins: [...doc.allowedOrigins] };
+    },
     noteTurn(partnerId) {
       const entry = turns.get(partnerId);
       if (entry) entry.turns += 1;
@@ -813,11 +987,29 @@ const CORS_HEADERS = "Content-Type,X-VC-Key,Authorization";
 export const PUBLIC_VOICE_SESSIONS_PATH = "/v1/public/voice/sessions";
 
 /**
- * The routes that take part in CORS: the public chat route, the public (anonymous) voice session route and the partner openapi route. Student routes
- * (chat, voice session, voice stream) take only a server key, which never gets CORS, so they are not here.
+ * signed-in-token-hook: the student chat routes a partner's signed-in student calls from the browser: threads, one thread, its turns, its voice session, the profile
+ * and one profile fact's decision. Nothing else under /v1/students (the voice stream, scribe, erasure, openapi) is ever here.
+ */
+export function isStudentChatPath(pathname: string): boolean {
+  const seg = pathname.split("/");
+  const id = (s: string | undefined): boolean => s !== undefined && PATH_ID_PATTERN.test(s);
+  if (seg.length < 6 || seg[0] !== "" || seg[1] !== "v1" || seg[2] !== "students" || !id(seg[3]) || seg[4] !== "chat") return false;
+  const rest = seg.slice(5);
+  if (rest[0] === "threads") {
+    if (rest.length === 1) return true;
+    if (!id(rest[1])) return false;
+    return rest.length === 2 || (rest.length === 3 && rest[2] === "turns") || (rest.length === 4 && rest[2] === "voice" && rest[3] === "sessions");
+  }
+  if (rest[0] === "profile") return rest.length === 1 || (rest.length === 4 && rest[1] === "facts" && id(rest[2]) && rest[3] === "decision");
+  return false;
+}
+
+/**
+ * The routes that take part in CORS: the public chat route, the public (anonymous) voice session route, the partner openapi route and (signed-in-token-hook) the
+ * student chat routes (isStudentChatPath). The student voice stream, the other student routes and every counsellor route are not here.
  */
 export function isCorsEligiblePath(pathname: string): boolean {
-  return pathname === ANONYMOUS_CHAT_PATH || pathname === PUBLIC_VOICE_SESSIONS_PATH || pathname === PARTNER_OPENAPI_PATH;
+  return pathname === ANONYMOUS_CHAT_PATH || pathname === PUBLIC_VOICE_SESSIONS_PATH || pathname === PARTNER_OPENAPI_PATH || isStudentChatPath(pathname);
 }
 
 function pathOf(req: Pick<ApiRequest, "url">): string | undefined {
@@ -838,16 +1030,41 @@ function keyForCors(req: ApiRequest): string | undefined {
   return k.kind === "key" ? k.key : undefined;
 }
 
+/** The one 401 of this wrapper: the same body and header as every other refusal of the API. */
+const unauthorized = (): ApiResponse => respond(401, { error: "unauthorized" }, { "www-authenticate": 'Bearer realm="vc-api"' });
+
+/**
+ * A token the partner verifier did not verify gets the inner handler's own 401. Without an access header a browser hides that status, so the chat window could not
+ * see it and ask its site for a new token. The header is added to that 401 only (never another status) and only for an address some active partner lists (the
+ * preflight's rule); a registry that cannot be read means the plain 401. Never a credentials header.
+ */
+async function readableUnauthorized(res: ApiResponse, origin: string | null, registry: PartnerRegistry | undefined): Promise<ApiResponse> {
+  if (res.status !== 401 || !registry || typeof origin !== "string" || origin === "") return res;
+  try {
+    if (!(await registry.originAllowedByAnyPartner(origin))) return res;
+  } catch {
+    return res;
+  }
+  return withHeaders(res, { "access-control-allow-origin": origin, vary: "Origin" });
+}
+
 /**
  * Wraps the whole handler (outermost). With a registry it answers preflights and adds Access-Control-Allow-Origin to a page-keyed response; without
  * one nothing is ever granted CORS. In both cases it serves GET /v1/partner/openapi.json. It never swallows an error from the inner handler, and a
  * registry that cannot be read only means no CORS header (the inner handler still answers).
+ *
+ * signed-in-token-hook: a call to a student chat route that carries a partner site's student token AND an Origin header is decided from the VERIFIED token. Only after
+ * the signature, issuer, audience and time checks pass is the token's partner known; then the Origin must be exactly on THAT partner's list, else the answer is a 401
+ * and the routes never run (no Origin header means a script, not a browser: served, with no CORS header). A token that does not verify, a staff token, a server key
+ * and a page key get no 401 of this wrapper's own: the inner handler judges them. Only the inner handler's 401 for a token that did not verify carries the access header,
+ * and only for an address some active partner lists (readableUnauthorized), so a browser can read it and fetch a new token. Credentials are never allowed (the token travels in Authorization).
  */
-export function withPartnerRoutes(inner: ApiHandler, registry: PartnerRegistry | undefined): ApiHandler {
+export function withPartnerRoutes(inner: ApiHandler, registry: PartnerRegistry | undefined, studentTokens?: PartnerStudentVerifier): ApiHandler {
   return async (req) => {
     const pathname = pathOf(req);
     const method = req.method.toUpperCase();
     if (pathname === undefined || !isCorsEligiblePath(pathname)) return inner(req);
+    const studentRoute = isStudentChatPath(pathname);
 
     if (method === "OPTIONS") {
       const origin = singleHeader(req.headers, "origin");
@@ -874,6 +1091,23 @@ export function withPartnerRoutes(inner: ApiHandler, registry: PartnerRegistry |
           : base,
         body: "",
       };
+    }
+
+    if (studentRoute) {
+      const sentOrigin = singleHeader(req.headers, "origin");
+      if (!studentTokens || sentOrigin === undefined) return inner(req);
+      const authorization = singleHeader(req.headers, "authorization");
+      const token = typeof authorization === "string" ? bearerToken(authorization) : undefined;
+      if (token === undefined || token.startsWith("vck_")) return inner(req);
+      let verified: Awaited<ReturnType<PartnerStudentVerifier["verifyPartner"]>>;
+      try {
+        verified = await studentTokens.verifyPartner(token);
+      } catch {
+        verified = undefined;
+      }
+      if (verified === undefined) return readableUnauthorized(await inner(req), sentOrigin, registry);
+      if (typeof sentOrigin !== "string" || !verified.allowedOrigins.includes(sentOrigin)) return unauthorized();
+      return withHeaders(await inner(req), { "access-control-allow-origin": sentOrigin, vary: "Origin", "access-control-expose-headers": "Retry-After" });
     }
 
     let res: ApiResponse;

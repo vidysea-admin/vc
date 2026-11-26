@@ -12,11 +12,12 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { SignJWT } from "jose";
 import { WebSocket } from "ws";
 import { VC_DB_NAME, createChatThread, listChatTurns, tenantScopedDb } from "@vc/db";
 import { createFakeDb, createFakeMongoClient } from "@vc/db/testing";
 import { MockLiveProvider } from "@vc/providers";
-import { createJwtVerifier, jwtConfigFromEnv } from "../src/auth.js";
+import { createJwtVerifier, createPartnerStudentVerifier, jwtConfigFromEnv } from "../src/auth.js";
 import { startApi } from "../src/index.js";
 import { VoiceSessionResponseSchema } from "@vc/schemas";
 import { addPartner, createMongoPartnerStore, createPartnerRegistry, revokePartner, withPartnerRoutes, type PartnerStore } from "../src/partners.js";
@@ -52,12 +53,29 @@ interface PV {
   close(): Promise<void>;
 }
 
-async function pvWorld(opts: { deps?: Partial<VoiceApiDeps>; anonymous?: boolean; origins?: string[]; registry?: ReturnType<typeof createPartnerRegistry> } = {}): Promise<PV> {
+/** signed-in-token-hook: the partner's own site signs short-lived student tokens with this key (generated here, never a real one). */
+const SITE_KEYS = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const SITE_ISS = "https://pathlynks.synthetic.test";
+const SITE_AUD = "vc-pathlynks";
+const siteTok = (studentId: string, claims: Record<string, unknown> = {}) =>
+  new SignJWT({ tenant: "pathlynks", studentId, role: "student", age: 25, guardianConsent: false, ...claims })
+    .setProtectedHeader({ alg: "RS256", kid: "k1" })
+    .setIssuer(SITE_ISS)
+    .setAudience(SITE_AUD)
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + 600)
+    .setJti(`jti-${Math.random().toString(16).slice(2)}`)
+    .sign(SITE_KEYS.privateKey);
+
+async function pvWorld(opts: { deps?: Partial<VoiceApiDeps>; anonymous?: boolean; origins?: string[]; registry?: ReturnType<typeof createPartnerRegistry>; siteTokens?: boolean } = {}): Promise<PV> {
   const { db: pdb } = createFakeDb();
   const store = createMongoPartnerStore(pdb);
   const pclock = { ms: T0 };
   const registry = opts.registry ?? createPartnerRegistry({ store, pepper: PEPPER, nowMs: () => pclock.ms });
   const added = await addPartner(store, { name: "Pathlynks", origins: opts.origins ?? [ORIGIN] }, { pepper: PEPPER, now: () => new Date(T0) });
+  if (opts.siteTokens) {
+    await store.update(added.partner.partnerId, { studentToken: { issuer: SITE_ISS, audience: SITE_AUD, rev: 1, keys: [{ kid: "k1", pem: SITE_KEYS.publicKey.export({ type: "spki", format: "pem" }).toString() }] } } as never);
+  }
   const counters: string[] = [];
   const escalations: unknown[] = [];
   const dbCalls: string[] = [];
@@ -65,6 +83,7 @@ async function pvWorld(opts: { deps?: Partial<VoiceApiDeps>; anonymous?: boolean
   let holder!: VoiceWorld;
   const deps: Partial<VoiceApiDeps> = {
     partners: registry,
+    ...(opts.siteTokens ? { verifier: createPartnerStudentVerifier(registry, studentVerifier()) } : {}),
     ...(anonymousOn
       ? {
           anonymous: {
@@ -84,7 +103,7 @@ async function pvWorld(opts: { deps?: Partial<VoiceApiDeps>; anonymous?: boolean
   holder = w;
   return {
     w,
-    handler: withPartnerRoutes(w.handler, registry),
+    handler: withPartnerRoutes(w.handler, registry, createPartnerStudentVerifier(registry)),
     pub: added.keys.pub,
     srv: added.keys.srv,
     partnerId: added.partner.partnerId,
@@ -305,7 +324,7 @@ test("V2: a second partner's server key cannot open the first partner's student 
   }
 });
 
-test("V2: the student voice session route never gets CORS, even for a partner origin with a valid server key", async () => {
+test("V2: a server-key call on the student voice session route never gets a CORS header, even from a partner origin; the preflight is the address list's alone", async () => {
   const pv = await pvWorld();
   try {
     const threadId = await partnerThread(pv);
@@ -313,7 +332,10 @@ test("V2: the student voice session route never gets CORS, even for a partner or
     assert.equal(res.status, 201);
     assert.equal(res.headers["access-control-allow-origin"], undefined);
     const preflight = await send(pv, "OPTIONS", studentSessions(STUDENT, threadId), { headers: { origin: ORIGIN, "access-control-request-method": "POST" } });
-    assert.equal(preflight.headers["access-control-allow-origin"], undefined);
+    assert.equal(preflight.headers["access-control-allow-origin"], ORIGIN, "a preflight carries no key: it is granted to a listed address");
+    assert.equal(preflight.headers["access-control-allow-credentials"], undefined);
+    const evil = await send(pv, "OPTIONS", studentSessions(STUDENT, threadId), { headers: { origin: EVIL, "access-control-request-method": "POST" } });
+    assert.equal(evil.headers["access-control-allow-origin"], undefined);
   } finally {
     await pv.close();
   }
@@ -1161,5 +1183,128 @@ test("K1 (pc-hardening-3) wiring: with partners on, a student JWT whose tenant i
     assert.equal(other.status, 404);
   } finally {
     await b.stop();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// signed-in-token-hook C7: the partner's own site signs the student's token; the session is tied to the address that asked for it
+// ---------------------------------------------------------------------------
+
+test("signed-in-token-hook C7: a site token opens a voice session only from the partner's address; the session records that address, a socket from another address is refused, and the site token is never the socket credential", async () => {
+  const pv = await pvWorld({ siteTokens: true, origins: [ORIGIN, "https://other-site.example"] });
+  try {
+    const threadId = await partnerThread(pv, STUDENT);
+    const site = await siteTok(STUDENT);
+    const minted = await send(pv, "POST", studentSessions(STUDENT, threadId), { token: site, headers: { origin: ORIGIN } });
+    assert.equal(minted.status, 201, minted.body);
+    assert.equal(minted.headers["access-control-allow-origin"], ORIGIN);
+    const wsToken = minted.json.token as string;
+    assert.notEqual(wsToken, site, "the socket gets VC's own single-use token, not the site token");
+    assert.equal(JSON.parse(Buffer.from(wsToken.split(".")[1]!, "base64url").toString("utf8")).origin, ORIGIN, "the session records the address");
+
+    // another address cannot even ask for a session with this token
+    const evil = await send(pv, "POST", studentSessions(STUDENT, threadId), { token: site, headers: { origin: EVIL } });
+    assert.equal(evil.status, 401);
+    assert.equal(evil.headers["access-control-allow-origin"], undefined);
+
+    const opts = { studentId: STUDENT, threadId };
+    assert.deepEqual(await pv.w.connect(wsToken, { ...opts, origin: "https://other-site.example" }), { ok: false, status: 403 }, "a listed address that is not the one that asked");
+    assert.deepEqual(await pv.w.connect(wsToken, { ...opts, origin: EVIL }), { ok: false, status: 403 });
+    assert.deepEqual(await pv.w.connect(site, { ...opts, origin: ORIGIN }), { ok: false, status: 401 }, "the site token as the socket credential");
+    assert.deepEqual(await pv.w.connect(site, { ...opts, how: "protocol", origin: ORIGIN }), { ok: false, status: 401 });
+    assert.equal((await pv.w.connect(wsToken, { ...opts, origin: ORIGIN })).ok, true, "the right address still opens: the refusals spent nothing");
+  } finally {
+    await pv.close();
+  }
+});
+
+// R4a guard (green from the start): student A's site token on student B's voice session path
+test("signed-in-token-hook C5 guard: student A's site token on student B's voice session path is a 404 with no store read and no limiter spend", async () => {
+  const pv = await pvWorld({ siteTokens: true, deps: { limitsForTenant: () => ({ requestsPerMinute: 2 }) } });
+  try {
+    const threadA = await partnerThread(pv, STUDENT);
+    const threadB = await partnerThread(pv, "stu-8");
+    const site = await siteTok(STUDENT);
+    pv.dbCalls.length = 0;
+    for (let i = 0; i < 6; i++) {
+      const headers = i % 2 === 0 ? { origin: ORIGIN } : {};
+      for (const thread of [threadA, threadB]) {
+        const res = await send(pv, "POST", studentSessions("stu-8", thread), { token: site, headers });
+        assert.equal(res.status, 404, `attempt ${i} on thread ${thread}`);
+        assert.equal(res.json.token, undefined);
+      }
+    }
+    assert.deepEqual(pv.dbCalls, [], "no store was opened for another student's path");
+    // the limit is 2 a minute for the token's own student: twelve refused attempts spent none of it
+    const own = [await send(pv, "POST", studentSessions(STUDENT, threadA), { token: site, headers: { origin: ORIGIN } }), await send(pv, "POST", studentSessions(STUDENT, threadA), { token: site, headers: { origin: ORIGIN } })];
+    assert.deepEqual(own.map((r) => r.status), [201, 201]);
+    assert.equal((await send(pv, "POST", studentSessions(STUDENT, threadA), { token: site, headers: { origin: ORIGIN } })).status, 429, "the limiter itself is armed (positive control)");
+  } finally {
+    await pv.close();
+  }
+});
+
+// R4e guard (green from the start): the real started process, a revoked partner and an active one
+test("signed-in-token-hook C6 guard: through the started server a REVOKED partner's validly signed site token gets the uniform 401 and no access header; an active partner's token gets past authentication", async () => {
+  const fake = createFakeMongoClient();
+  const gates = gatesFixture({ gProd: "Answered: 2026-10-16T10:10:00+05:30 - c - all three including voice\n" });
+  const provider = new MockLiveProvider();
+  const port = await new Promise<number>((resolve) => {
+    const s = createServer();
+    s.listen(0, "127.0.0.1", () => {
+      const p = (s.address() as AddressInfo).port;
+      s.close(() => resolve(p));
+    });
+  });
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const SITE_B_ORIGIN = "https://site-b.example";
+  const keysB = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const revokedPartner = await addPartner(store, { name: "Pathlynks", origins: [ORIGIN] }, { pepper: PEPPER, now: () => new Date(T0) });
+  await store.update(revokedPartner.partner.partnerId, { studentToken: { issuer: SITE_ISS, audience: SITE_AUD, rev: 1, keys: [{ kid: "k1", pem: SITE_KEYS.publicKey.export({ type: "spki", format: "pem" }).toString() }] } } as never);
+  await revokePartner(store, revokedPartner.partner.partnerId);
+  await addPartner(store, { name: "Site B", origins: [SITE_B_ORIGIN], id: "site-b" }, { pepper: PEPPER, now: () => new Date(T0) });
+  await store.update("site-b", { studentToken: { issuer: "https://site-b.synthetic.test", audience: "vc-site-b", rev: 1, keys: [{ kid: "kb", pem: keysB.publicKey.export({ type: "spki", format: "pem" }).toString() }] } } as never);
+  const siteB = await new SignJWT({ tenant: "site-b", studentId: STUDENT, role: "student", age: 25, guardianConsent: false })
+    .setProtectedHeader({ alg: "ES256", kid: "kb" })
+    .setIssuer("https://site-b.synthetic.test")
+    .setAudience("vc-site-b")
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + 600)
+    .setJti("jti-r4e-b")
+    .sign(keysB.privateKey);
+  const api = await startApi(
+    { MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_VOICE_ENABLED: "true", VC_PARTNER_KEY_PEPPER: PEPPER },
+    {
+      clientFactory: () => fake.client,
+      http: {
+        port,
+        verifier: createJwtVerifier(jwtConfigFromEnv({ VC_JWT_ISSUER: "https://issuer.synthetic.test", VC_JWT_PUBLIC_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "pem" }).toString() })),
+        provider: kbAnswerProvider(),
+        skillsDir: SKILLS_DIR,
+        voice: { live: provider, crisis: {}, wsSecret: new Uint8Array(randomBytes(32)), wsBaseUrl: `ws://127.0.0.1:${port}`, verifier: studentVerifier(), gatesDir: gates.gates },
+      } as any,
+    },
+  );
+  try {
+    const mint = (token: string, origin: string) =>
+      fetch(`http://127.0.0.1:${port}${studentSessions(STUDENT, "th-r4e")}`, { method: "POST", headers: { authorization: `Bearer ${token}`, origin } });
+    const revoked = await mint(await siteTok(STUDENT), ORIGIN);
+    assert.equal(revoked.status, 401, "a revoked partner's validly signed token");
+    assert.equal(revoked.headers.get("access-control-allow-origin"), null, "no access header: the address is listed only by the revoked partner");
+    assert.equal(revoked.headers.get("access-control-allow-credentials"), null);
+    assert.deepEqual(await revoked.json(), { error: "unauthorized" });
+    // the same revoked partner's token from the other partner's address: still the same 401, and that address (listed by an active partner) may read it
+    const crossed = await mint(await siteTok(STUDENT), SITE_B_ORIGIN);
+    assert.equal(crossed.status, 401);
+    assert.equal(crossed.headers.get("access-control-allow-origin"), SITE_B_ORIGIN, "R1's rule: an unverified token's 401 is readable from an address an active partner lists");
+    assert.deepEqual(await crossed.json(), { error: "unauthorized" });
+    // positive control: the active partner's token passes authentication (here: no such thread) and gets the access header for its own address
+    const active = await mint(siteB, SITE_B_ORIGIN);
+    assert.equal(active.status, 404, "past authentication; the thread does not exist");
+    assert.equal(active.headers.get("access-control-allow-origin"), SITE_B_ORIGIN);
+    assert.equal(active.headers.get("access-control-allow-credentials"), null);
+  } finally {
+    await api.stop();
+    cleanupGates(gates);
   }
 });

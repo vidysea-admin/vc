@@ -1,0 +1,38 @@
+[testlock] running slot 0 (free RAM 2.05 GB): npx tsx --test --test-concurrency=1 tests/litellm.test.ts
+✔ a real request goes out and a well-formed response is parsed by the caller's schema (83.3971ms)
+✔ no Authorization header is sent when no apiKey is configured (16.1847ms)
+✔ a non-2xx HTTP response gives a typed LiteLlmHttpError naming the status, no key value in the message (13.7695ms)
+✔ a response whose content is not valid JSON gives a typed LiteLlmMalformedResponseError (11.6691ms)
+✔ a response with no choices[0].message.content gives a typed LiteLlmMalformedResponseError (8.1546ms)
+✔ a response body that is not valid JSON at all gives a typed LiteLlmMalformedResponseError (10.0364ms)
+✔ well-formed JSON that fails the caller's outputSchema throws a typed sanitized schema error (retryable upstream) (11.7109ms)
+✔ a server that never responds times out with a typed LiteLlmTimeoutError, no key value in the message (112.4938ms)
+✔ T-037 (ISS-066): a caller-supplied AbortSignal that is ALREADY aborted rejects immediately with LiteLlmAbortedError, and no request is ever sent (3.2848ms)
+✔ T-037 (ISS-066): a caller-supplied AbortSignal that fires MID-FLIGHT actually cancels the real HTTP request (the stub server observes the connection close) with a typed LiteLlmAbortedError — never mistaken for LiteLlmTimeoutError (9.6371ms)
+✔ no server listening at all (connection refused) gives a typed LiteLlmNetworkError, no key value in the message (0.8645ms)
+✔ B11: the apiKey never appears in JSON.stringify / String() of the provider instance (0.1676ms)
+✔ kind and model are exposed for logging/observability (0.0842ms)
+✔ golive-json-robust: JSON inside a ```json fence parses and validates against the caller's schema (6.6357ms)
+✔ golive-json-robust: a bare ``` fence (no language tag) also parses (5.5555ms)
+✔ golive-json-robust: JS-style unquoted keys parse after the bounded repair (5.1274ms)
+✔ golive-json-robust: the repair never rewrites inside a string value (a colon in a value survives) (4.907ms)
+✔ golive-json-robust: garbage still throws LiteLlmMalformedResponseError, including a fenced garbage body (12.6491ms)
+✔ golive-json-robust: repaired-but-schema-invalid output is still rejected by the caller's schema (4.7726ms)
+✔ C14 base spend: beforeRequest runs once, before the request is sent, with an upper-bound estimate the afterResponse usage points back to (4.9129ms)
+✔ C14 base spend: a reply with no usable usage block is reported as unreported (no figure invented), and the hook still runs when the content is unusable (34.8912ms)
+✔ C14 base spend: a throw in beforeRequest sends no request, surfaces unchanged (not as a network error), and afterResponse never runs (1.7865ms)
+✔ C14 base spend: an afterResponse that throws neither discards the reply nor causes a second request (5.1658ms)
+✔ C14 base spend: hooks without a price are refused at construction (an unknown price is never zero) (0.4816ms)
+✔ C14 base spend (guard): the request bytes are the same with or without hooks (9.8069ms)
+✔ C14 base spend: createProvider passes the hooks to a single litellm provider, priced per model through litellmPrice (7.5223ms)
+✔ C14 base spend: createProvider passes the hooks to every chain member; a budget stop at the first member is not failed over (129.4176ms)
+✔ C14 base spend: createProvider with hooks but no price source is refused (0.2998ms)
+✔ C14 base spend (guard): createProvider with no hooks still builds the plain litellm provider (0.3123ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3793.4005

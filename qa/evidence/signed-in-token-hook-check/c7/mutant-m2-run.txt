@@ -1,0 +1,232 @@
+[testlock] waiting for lock held by: PID=43336 STARTED=639312287864639333 ACQUIRED_AT=1795612246 TOKEN=1795612247482559000-369020-11708 DESC=pnpm exec tsx --test tests/partners.test.ts tests/partner-voice.test.ts tests/c6probe.test.ts 
+[testlock] owner PID 43336 is not running (or was recycled onto a different process) -- lock is stale
+[testlock] breaking stale lock at /c/Users/Lenovo/AppData/Local/Temp/claude/vc-testlock
+[testlock] running slot 0 (free RAM 1.23 GB): pnpm exec tsx --test tests/partner-voice.test.ts tests/voice.test.ts /c/Users/Lenovo/AppData/Local/Temp/claude/c7-mut/m2/qa/evidence/signed-in-token-hook-check/c7/probe.ts
+P1 refused other host via header: {"ok":false,"status":403}
+P1 refused other listed host via header: {"ok":false,"status":403}
+P1 refused other scheme via header: {"ok":false,"status":403}
+P1 refused other port via header: {"ok":false,"status":403}
+P1 refused explicit default port via header: {"ok":false,"status":403}
+P1 refused upper case via header: {"ok":false,"status":403}
+P1 refused trailing dot via header: {"ok":false,"status":403}
+P1 refused trailing slash via header: {"ok":false,"status":403}
+P1 refused null via header: {"ok":false,"status":403}
+P1 refused empty string via header: {"ok":false,"status":403}
+P1 refused no header via header: {"ok":false,"status":403}
+P1 refused other host via protocol: {"ok":false,"status":403}
+P1 refused other listed host via protocol: {"ok":false,"status":403}
+P1 refused other scheme via protocol: {"ok":false,"status":403}
+P1 refused other port via protocol: {"ok":false,"status":403}
+P1 refused explicit default port via protocol: {"ok":false,"status":403}
+P1 refused upper case via protocol: {"ok":false,"status":403}
+P1 refused trailing dot via protocol: {"ok":false,"status":403}
+P1 refused trailing slash via protocol: {"ok":false,"status":403}
+P1 refused null via protocol: {"ok":false,"status":403}
+P1 refused empty string via protocol: {"ok":false,"status":403}
+P1 refused no header via protocol: {"ok":false,"status":403}
+P1 right-address open after 22 refusals: ok; replay: 401
+✔ P1: site-token student mints on a listed address; session records exact Origin; every other address refused 403 before open; token not spent (1010.8913ms)
+P2 bound session, socket with no Origin: 403
+P2 site-token mint with no Origin -> 201 recorded undefined
+P2 no-Origin server-key session, socket from arbitrary Origin -> {"ok":true}
+✔ P2: script mint (no Origin) ties to no address; socket without Origin for an address-bound session refused (247.3118ms)
+P3 site token as socket credential: 401 in header/protocol, with and without Origin
+P3 global token as socket credential: 401 in header/protocol, with and without Origin
+✔ P3: site token and a global student JWT offered as the socket credential are refused 401 without opening (336.1335ms)
+P4 site-token mint empty Origin -> 401 {"error":"unauthorized"}
+P4 site-token mint repeated Origin -> 401 {"error":"unauthorized"}
+P4 site-token mint 257 Origin -> 401 {"error":"unauthorized"}
+P4 server-key mint empty Origin -> 401
+P4 server-key mint 257 Origin -> 401
+P4 server-key repeated Origin -> 401
+P4 server-key 256-char Origin -> 201 recorded len 256
+P4 site-token 256-char (unlisted address) mint -> 401 (limiter may answer first)
+✔ P4: mint-time Origin rules (empty, repeated, 257, 256) and server-key behaviour (410.8821ms)
+P4b srv+listed Origin -> 201 ACAO: undefined
+P4b proxy flow: bound session, server-side socket with NO Origin -> 403
+P4b srv+UNLISTED Origin -> 201 recorded https://unlisted.example
+P4b srv+Origin 'null' -> 201 recorded null
+✔ P4b: server-key mint with an Origin: valid binds the socket; unlisted also binds; socket with no Origin then refused (proxy flow) (108.9042ms)
+✖ P5: site token for student A on student B's session path: 404, no store read, no limiter spend (86.0868ms)
+✔ V2: Pathlynks' backend mints a voice session for its adult student with the server key and K3 headers; the student's words are stored under the partner's tenant (478.9601ms)
+✔ V2: a partner backend that sends no age header is treated as a minor without consent: voice answers, but no turn text is stored (190.0176ms)
+✔ V2: a minor whose partner vouches guardian consent 'true' has voice turns stored; the word 'yes' is not consent (196.652ms)
+✔ V2: the page key (vck_pub_) in public HTML cannot mint a student voice session, and every other bad key gets the same uniform 401 (116.6621ms)
+✔ V2: a server key without the student headers is a 400, and a header naming another student than the path is a 404 (never someone else's thread) (283.4734ms)
+✔ V2: a second partner's server key cannot open the first partner's student thread (tenant is the partner id) (65.6908ms)
+✔ V2: a server-key call on the student voice session route never gets a CORS header, even from a partner origin; the preflight is the address list's alone (67.7409ms)
+✔ V2: a visitor on the partner's site mints an anonymous voice session with the page key; the response is the session contract and carries CORS for that origin only (84.9184ms)
+✔ V2: the browser's CORS preflight for the anonymous voice route is answered for a partner origin and for no other (107.4723ms)
+✔ V2: on the anonymous voice route the server key, no key, a malformed key, a revoked partner and a foreign Origin are all the same uniform 401 (no session is minted) (68.9949ms)
+✔ V2: a script without an Origin header holding the page key can mint (a browser-side control only), and a registry outage is a 503, never a session (116.9193ms)
+✔ V2: without the anonymous voice option the public voice route does not exist (404), and a visitor with a key gets nothing (57.3784ms)
+✔ V2: one office behind one address cannot flood the partner: the 11th anonymous mint in a minute is a 429 with Retry-After, while another client of the same partner is unaffected (151.9563ms)
+✔ V2: the anonymous limit is per partner AND client: a second partner's visitor behind the same address has a fresh budget (175.5154ms)
+✔ V2: the voice WebSocket origin check uses the page key's allowedOrigins: a connection from the partner's site opens, from a foreign site it is refused 403 before the socket is accepted (129.5775ms)
+✔ V2: a token minted for a browser at one origin is useless from another partner origin, and a token minted by a script (no Origin) is refused for a browser (110.7898ms)
+✔ V2: an anonymous token is single use, works in the subprotocol form too, and a query-string token is refused (130.5429ms)
+✔ V2: scopes do not cross at the socket: an anonymous token cannot open a student stream (even a student named 'anonymous'), and a student token cannot open the anonymous stream (147.5264ms)
+✔ V2: a token whose claims were minted without the anonymous flag cannot be turned into one, and a forged anonymous claim without the secret is refused (90.8683ms)
+✔ V2: a visitor may hold only two sockets that have not started; the third is a 429 and the token is not spent (179.1029ms)
+✔ V2 active cap (review 2): a visitor may hold only two ACTIVE anonymous voice sessions; the third is a 429 with Retry-After, and a slot frees when one ends (326.173ms)
+✔ V2 active cap (review 2): a partner's anonymous sessions are capped across all its visitors (configurable); the refusal is the same 429 + Retry-After, and the default is sane (398.4015ms)
+✔ V2 active cap (review 2): the cap is checked again at start, so a session that slipped under it at the upgrade is refused and closed before any provider session opens (122.5817ms)
+✔ V2: an anonymous voice conversation of several turns leaves nothing in the database and never opens a tenant Db: no turn text, no audio, no usage, no resume log (154.4485ms)
+✔ V2: an anonymous visitor cannot resume or replay an earlier anonymous session's events, and the start must name the anonymous thread (310.6365ms)
+✔ V2 (same-as-chat): an anonymous visitor who says a crisis phrase sees the anonymous chat crisis message (no audio), sees the crisis flag, and nothing is stored or escalated to a tenant (170.4421ms)
+✔ V2: a failing anonymous crisis counter is logged text-free and the visitor still gets the crisis message (546.3773ms)
+✔ V2: anonymous voice sessions get no student tools and no student instruction; the student tools see a student session only (439.6633ms)
+✔ V2: an anonymous voice session ends at the per-session time cap with the same message as a student session, and the mint tells the widget the cap (270.9004ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-25T13:13:48.881Z"}
+✔ V2: two anonymous visitors talk at once without superseding each other (a shared office address is not one student) (551.4567ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-25T13:13:49.227Z"}
+✔ V2 wiring: a started process with a partner pepper and a client-key source mints an anonymous voice session for the page key and opens the stream from the partner's site (315.9925ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-25T13:13:49.790Z"}
+✔ V2 wiring: without VC_PARTNER_KEY_PEPPER, or without a way to tell visitors apart, the anonymous voice routes are not served at all (1054.7733ms)
+✔ H1: a non-finite, negative or non-integer anonymous cap value never disables a cap: it falls back to the documented default (like voice.ts's drainTimeoutMs), 0 and whole numbers are kept (0.5973ms)
+✔ H1: through the running voice API, every bad maxActivePerClient still holds the default of two active sessions per visitor (the third is a 429), and a bad per-partner function result does not open the partner gate (2356.344ms)
+✔ H2: a capped (429) anonymous voice upgrade leaves the voice token unspent: the same token connects once a slot frees, within its life, and is spent only by that success (363.1474ms)
+✔ H3 server: when the visitor's or the partner's active cap is reached, the session mint says 429 voice_busy (a readable signal for the widget) with the cap Retry-After, no token is minted, a rate-limit stays rate_limited, and the mint works again after a slot frees (400.3261ms)
+✔ J2: a cap of 0 (anonymous voice deliberately off, per client or per partner) is not reported as busy: the mint says 403 voice_unavailable with no Retry-After and no token, positive caps at capacity keep 429 voice_busy, and a negative or invalid value falls back to the default (voice stays on) (844.3096ms)
+✔ J3: the per-partner anonymous cap is discriminated by the API: with a configured cap of 3, exactly three visitors of the partner open a session and the fourth is refused (429 at the mint and at the upgrade), the cap function is asked for THIS partner, and a mutant with no cap, or with any other number, turns this red (353.8652ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-25T13:13:55.069Z"}
+✔ R3: with a cap of 0 (voice off) a bad key, a missing key and a wrong Origin each get byte-for-byte the same 401 as with the default cap, so the 403 voice_unavailable can never move ahead of the key or Origin check and tell a stranger the switch state (503.9303ms)
+✔ K1 (pc-hardening-3) wiring: with partners on, a student JWT whose tenant is an existing partner id gets the uniform 401 on the voice session route; an unrelated tenant is not refused by the tenant check (455.9208ms)
+✔ signed-in-token-hook C7: a site token opens a voice session only from the partner's address; the session records that address, a socket from another address is refused, and the site token is never the socket credential (259.0308ms)
+✖ signed-in-token-hook C5 guard: student A's site token on student B's voice session path is a 404 with no store read and no limiter spend (203.6583ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-25T13:13:56.004Z"}
+✔ signed-in-token-hook C6 guard: through the started server a REVOKED partner's validly signed site token gets the uniform 401 and no access header; an active partner's token gets past authentication (430.4299ms)
+✔ C1: POST voice/sessions mints a short-lived token with the D-088 audio format and no token in the URL (221.4461ms)
+✖ C1: session route refusals: no token, wrong role, other student's path, unknown thread, other tenant's thread, bad body, bad method, fenced (176.6002ms)
+✔ C1: a fenced (erasure in progress) student gets 409 student_fenced and no token (90.2329ms)
+✔ A6: the sandbox tenant accepts only syn- student ids at the voice session route (66.6945ms)
+✔ C2: no token, a garbage token and a token in the URL query are each refused with 401 (148.3357ms)
+✔ C2: a token with the wrong audience (a student JWT, or any other aud) is refused (176.9343ms)
+✔ C2: a token signed with another key, another algorithm, or alg none is refused (163.078ms)
+✔ C2: an expired token is refused (fake clock), and a token without exp or jti is refused (120.1146ms)
+✔ C2: a token is single use: a replay is refused, and two concurrent upgrades with one token admit exactly one (121.0636ms)
+✔ C2: a token minted for one student or thread is refused on another student's or thread's path (same 401) (167.2944ms)
+✔ C2: the token is accepted from the Authorization header or the vc-token subprotocol, and the server selects vc-voice-v1 (124.9909ms)
+✔ C2: another path or method is 404 and an Origin outside the allowed list is 403 (no token read) (148.8146ms)
+✔ C2: no token and no raw frame text reaches the server log, on refusals or on a normal session (239.1188ms)
+✔ C3: audio in reaches the provider; model audio comes back as binary; transcripts are events with monotonic ids; state follows the finals (275.4321ms)
+✔ C3: odd-length audio is refused with bad_audio and the session continues (310.2697ms)
+✔ C3: interrupt reaches the provider, end closes the socket and the provider session (308.9545ms)
+✔ C3: control-message misuse: junk, extra fields, audio before start, a second start, a wrong thread, too many bad messages (292.7177ms)
+✔ C3: start with a thread other than the token's is refused (forbidden) and the socket closes (270.3342ms)
+✔ C3: a frame over the size limit closes the socket (1009) and nothing buffers without limit (143.2706ms)
+✔ C3: every eligible speech preference is read back; legacy first-proposal confirmation remains compatible (236.8899ms)
+✔ C3: rejecting a read-back figure erases the proposed fact (333.704ms)
+✔ D-096 item 3 (same-as-chat): after a crisis the chat message and flag are forwarded, no audio is sent, model audio is dropped, and nothing is synthesised here (388.8045ms)
+✔ C4: resume with lastEventId replays the events the client missed, with their original ids, for the same student and thread only (614.3454ms)
+✔ C4: resume of an expired, unknown or someone else's session id replays nothing (503.7599ms)
+✔ C4: 60 s of silence ends the session with a fixed message; speech and model output restart the clock; the timeout is configurable (488.5373ms)
+✔ C4/D-088: a session ends at the 20-minute cap with a fixed message, and exactly 20 minutes are recorded (234.4976ms)
+✔ C4: text fallback: after a voice failure, a cap or a silence end, text chat continues in the same thread (530.6787ms)
+✔ C8/A12: LiveConfigError is its own fixed error event (live_config), the socket closes, and no provider detail leaks (134.7718ms)
+✔ C8/A12: a provider error mid-session is an error event and the session continues; a backend close ends the session with live_closed (131.5748ms)
+✔ C9: a socket that closes while the provider connect is still in flight leaves no provider session behind (206.5887ms)
+✔ C8/A20: default off: no flag builds nothing, no route is mounted, and the upgrade path does not exist (97.8717ms)
+✔ C8/A20: enabled without the go-live records (or the passing A10 record) is refused, and tracing on is refused (408.5658ms)
+✔ C9: tenants are isolated: a tenant-b token for tenant-a's thread finds nothing, resume across tenants replays nothing, and usage is per tenant (382.0479ms)
+✔ C9: a student has one voice session: a second start replaces the first, which is told it was superseded (211.8023ms)
+✔ C9: the socket cap refuses more connections with 503 without opening anything (187.7863ms)
+✔ C9: 50 connect/abort cycles (before start, mid-session, after speech, at the cap) leak no socket, timer, provider session, slot or retained state beyond the resume log (5294.6586ms)
+✔ C9: closing the API closes every open connection and its provider session (shutdown does not strand a session) (125.9658ms)
+✔ C10: B and C start together while A is active and A's drain is slow -> exactly one live provider session at the end, and the loser is told superseded (775.7687ms)
+✔ C10: a connection closed while it waits to supersede the old session never takes the student's slot (activeSessions returns to 0) (248.6842ms)
+✔ C10: a start whose provider connect never returns is closed by the start timer, and the socket slot and the student's lock are freed (2197.6929ms)
+✔ C10: a start that arrived late gets its own budget: a slow but finishing connect is not cut short by the connection's first timer (530.1852ms)
+✔ C10: the start timer still closes a socket that never sent start (553.9991ms)
+✔ C12: a crisis flag write that fails once is retried once and stored; nothing is logged and the session continues (210.6337ms)
+✔ C12: a crisis flag write that keeps failing is tried twice, logged as voice_crisis_flag_failed (text-free) and never ends the session (158.2244ms)
+✔ C12: a crisis is escalated through the optional escalateForTenant port with the REDACTED words, like the text path (135.6368ms)
+✔ C12: no escalation port -> behaviour is exactly as before (the flag only) (383.8255ms)
+✔ C12: an under-18 student without guardian consent is flagged (ids and time) but never escalated: no text is kept for them (206.8598ms)
+✔ C12: a minor WITH guardian consent is escalated, like the text path (372.8542ms)
+✔ C12: an escalation that keeps failing is tried twice and logged as voice_crisis_escalate_failed (text-free); the flag does not depend on it (191.9373ms)
+✔ C12: an escalation that fails once is retried once and delivered, with nothing logged (104.2584ms)
+✔ C13: an expired resume log is dropped when a reconnect asks for it (read), and replays nothing (306.3759ms)
+✔ C13: the prune timer drops an expired resume log although nobody reads it, and is not counted in the per-connection timers (354.4377ms)
+✔ C13: shutdown drops every retained resume log (no transcript events are kept after close) (156.3303ms)
+✔ C14: a crisis whose flag write is still in flight when the socket drops is flagged once and escalated once (209.5106ms)
+✔ C14: a crisis whose flag write is still in flight when the socket ends gracefully is flagged once and escalated once (237.7965ms)
+✔ C14: a student fenced for erasure is the one crisis that is not escalated, and the skip is logged text-free (voice_crisis_escalate_skipped_fenced) (289.3581ms)
+✔ C14: an unconsented minor is flagged, not escalated, and the skip is logged text-free (voice_crisis_escalate_skipped_text_not_stored) (194.3858ms)
+✔ C16: A active with a slow drain, B starts, C starts and then aborts: B (the only waiter left) becomes the one live session and is not told superseded (463.641ms)
+✔ C16: the supersede loop's second pass is needed: a start that took the slot while B re-read the month is superseded before B opens its provider session (507.9049ms)
+✔ C17: an escalateForTenant factory that throws synchronously is retried, logged as voice_crisis_escalate_failed (text-free), and is never a persist_failed event (110.3589ms)
+✔ C17: a factory that throws once is retried and the escalation is delivered, with nothing logged (169.6409ms)
+✔ C18: a crisis with no words of its own is escalated with the fixed text-free marker, never with an earlier turn's words (260.4975ms)
+✔ C18: the crisis utterance's own redacted words are escalated even when an earlier student turn was never answered (129.6509ms)
+✔ C19: a crisis sink write that never settles cannot hold the slot: finalize waits at most drainTimeoutMs, logs voice_drain_timeout and frees the socket, the provider session and the student's slot (608.4512ms)
+✔ p1-lk6: a Hindi spoken turn becomes an English proposed fact with the Devanagari quote kept as its source (349.42ms)
+✔ p1-lk6: an under-18 student without guardian consent makes no extraction call at all (no text is stored, so none is read) (765.8765ms)
+✔ p1-lk6: a failing extraction never ends the voice session and logs the event name and error class only, never the student's words (345.4583ms)
+✔ signed-in-token-hook C7: the student voice session records the asking address, and a socket from another address is refused 403 before it opens, without spending the token (231.0928ms)
+✔ signed-in-token-hook C7: a session minted with no Origin header (a script) records none, and its socket is not tied to an address; an oversized Origin is a 401 (101.4712ms)
+✔ signed-in-token-hook C7 guard: a session minted WITH an Origin is refused 403 at a socket that sends NO Origin header, before the token is spent (180.3595ms)
+✔ signed-in-token-hook C7 guard: an empty Origin header and a repeated Origin header at the mint are the uniform 401 and mint nothing (pinned: what the code answers today) (133.5944ms)
+ℹ tests 120
+ℹ suites 0
+ℹ pass 117
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 66207.1514
+
+✖ failing tests:
+
+test at ..\..\qa\evidence\signed-in-token-hook-check\c7\probe.ts:215:1
+✖ P5: site token for student A on student B's session path: 404, no store read, no limiter spend (86.0868ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  201 !== 404
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m2\qa\evidence\signed-in-token-hook-check\c7\probe.ts:225:16)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 201,
+    expected: 404,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\partner-voice.test.ts:1222:1
+✖ signed-in-token-hook C5 guard: student A's site token on student B's voice session path is a 404 with no store read and no limiter spend (203.6583ms)
+  AssertionError [ERR_ASSERTION]: attempt 0 on thread 557a1d62-b871-4949-8136-f63b1c662e3d
+  
+  201 !== 404
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m2\apps\api\tests\partner-voice.test.ts:1233:16)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 201,
+    expected: 404,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\voice.test.ts:87:1
+✖ C1: session route refusals: no token, wrong role, other student's path, unknown thread, other tenant's thread, bad body, bad method, fenced (176.6002ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  201 !== 404
+  
+      at <anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m2\apps\api\tests\voice.test.ts:100:12)
+      at async withWorld (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m2\apps\api\tests\voice.test.ts:50:5)
+      at async TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m2\apps\api\tests\voice.test.ts:88:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 201,
+    expected: 404,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

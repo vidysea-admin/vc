@@ -1,0 +1,22 @@
+[testlock] running slot 0 (free RAM 1.75 GB): npx tsx --test --test-concurrency=1 --test-name-pattern=C12 scale: corpus-size alarm tests/kb-direct.test.ts
+✔ C12 scale: corpus-size alarm logs the size at 3999, adds near-ceiling at 4000 and 5000, and its own event at 5001; a search still answers (153.2635ms)
+✔ C12 scale: corpus-size alarm does not depend on the question and never reads before the first search (5.1588ms)
+✔ C12 scale: corpus-size alarm read that throws leaves the search result exactly as it is, with a count-only failure line (5.4362ms)
+✔ C12 scale: corpus-size alarm read that is slow does not delay the search (4.4869ms)
+✔ C12 scale: corpus-size alarm makes one read for two searches at once, and one more only after an hour of the injected clock (5.458ms)
+✔ C12 scale: corpus-size alarm read that returns a row of another tenant is an error line, never the row's content (2.8569ms)
+✔ C12 scale: corpus-size alarm read does not start until the event loop turns, however many microtasks pass (2.3317ms)
+✔ C12 scale: corpus-size alarm runs again when the injected clock has moved backwards since the last check (1.8462ms)
+✔ C12 scale: corpus-size alarm follows a search that ends unavailable on more than 5000 matches, once (23.2442ms)
+✔ C12 scale: corpus-size alarm follows a search that hit its deadline after the handle opened (1.5104ms)
+✔ C12 scale: corpus-size alarm does not follow a search whose handle could not be opened (0.9724ms)
+✔ C12 scale: corpus-size alarm read that rejects after the search returned gives no unhandled rejection and one fixed-code line (2.7675ms)
+✔ C12 scale: corpus-size alarm read that never settles ends at the read deadline, blocks no search and starts no second read inside the hour (310.6644ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1295.641

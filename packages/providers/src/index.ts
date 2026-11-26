@@ -375,8 +375,8 @@ export function withRoleModels(env: ProviderEnv, base: LlmProvider, roles: reado
 export const TEXT_CHAIN_DEFAULT_DEADLINE_MS = 12_000;
 /** P1 LK1 (D-105): the documented default chain, selected with `VC_TEXT_CHAIN=default`. Order is Umesh's (GLM first); the LK9 streamed first-token probe reports whether to flip it. The Gemini Lite slot is reserved (LK3, held) and is not in it. */
 export const TEXT_CHAIN_DEFAULT_SPEC = "ollama:glm-5.3-flash,ollama:deepseek-v4.1-flash";
-/** P1 LK1: a hop that has not answered in this long is a retryable timeout and the chain moves on. */
-export const TEXT_CHAIN_DEFAULT_HOP_TIMEOUT_MS = 8_000;
+/** P1 LK1: a hop that has not answered in this long is a retryable timeout and the chain moves on. C13 (ISS-llm-ollama-primary-1): kept at 6 s so that after a first hop that hangs to this limit the second model still has at least 6 s of the 12 s product bound (deadline minus this value stays >= 6000). */
+export const TEXT_CHAIN_DEFAULT_HOP_TIMEOUT_MS = 6_000;
 
 function positiveIntEnv(env: ProviderEnv, key: string): number | undefined {
   const raw = env[key];
@@ -863,6 +863,17 @@ export interface LiteLlmProviderOptions {
   apiKey?: string;
   /** Overridable for tests; production leaves this at LITELLM_DEFAULT_TIMEOUT_MS. */
   timeoutMs?: number;
+  /**
+   * C14 base spend: USD per million tokens for THIS model. Required whenever a hook below is set (a missing price is never zero); with no hook
+   * it is unused and the provider is exactly the plain one.
+   */
+  price?: OllamaPrice;
+  /** C14 base spend: the output-token figure the pre-request reservation assumes. Never sent: the request carries no max_tokens, so the reservation is settled to the reply's reported usage. Default OLLAMA_DEFAULT_MAX_OUTPUT_TOKENS. */
+  maxOutputTokens?: number;
+  /** C14 base spend: same shape as the Ollama provider's. Called after authorization and BEFORE the request is sent; throwing (e.g. a budget stop) sends no request and the error surfaces unchanged. */
+  beforeRequest?: (estimate: OllamaRequestEstimate) => void;
+  /** C14 base spend: same shape as the Ollama provider's. Called once per 2xx JSON reply with the reported `usage` counts (or `actual: "unreported"`), even when the content proves unusable. A throw is swallowed (the reply is already paid for). */
+  afterResponse?: (usage: OllamaActualUsage) => void;
 }
 
 export class LiteLlmProvider implements LlmProvider {
@@ -870,6 +881,10 @@ export class LiteLlmProvider implements LlmProvider {
   readonly model: string;
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly price: OllamaPrice | undefined;
+  private readonly maxOutputTokens: number;
+  private readonly beforeRequest: ((estimate: OllamaRequestEstimate) => void) | undefined;
+  private readonly afterResponse: ((usage: OllamaActualUsage) => void) | undefined;
   // A private class field (#), so the key never shows up in JSON.stringify, String() or
   // util.inspect output (B11: no key value in logs, traces or error messages).
   readonly #apiKey: string | undefined;
@@ -879,6 +894,14 @@ export class LiteLlmProvider implements LlmProvider {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.timeoutMs = options.timeoutMs ?? LITELLM_DEFAULT_TIMEOUT_MS;
     this.#apiKey = options.apiKey;
+    this.beforeRequest = options.beforeRequest;
+    this.afterResponse = options.afterResponse;
+    this.price = options.price;
+    this.maxOutputTokens = options.maxOutputTokens ?? OLLAMA_DEFAULT_MAX_OUTPUT_TOKENS;
+    if ((this.beforeRequest || this.afterResponse) && !this.price) {
+      // Fail closed: a spend hook with no price would count every call as free.
+      throw new Error("LiteLlmProvider: a spend hook needs a price (an unknown price is never assumed zero)");
+    }
   }
 
   /** True when a key is configured; the value itself is never exposed. */
@@ -916,8 +939,23 @@ export class LiteLlmProvider implements LlmProvider {
     const onExternalAbort = (): void => controller.abort();
     externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
     let res: Response;
+    let phase: "pre" | "sent" = "pre";
+    let estimate: OllamaRequestEstimate | undefined;
     try {
       await authorizeExecution({ ...request, signal: controller.signal });
+      if (this.price && (this.beforeRequest || this.afterResponse)) {
+        // C14 base spend: an UPPER BOUND on this request's cost (UTF-8 bytes >= tokens for any tokenizer, as the Ollama provider counts it).
+        const estimatedInputTokens = Buffer.byteLength(request.skillPrompt, "utf8") + Buffer.byteLength(JSON.stringify(request.input), "utf8");
+        estimate = {
+          model: this.model,
+          skillName: request.skillName,
+          estimatedInputTokens,
+          maxOutputTokens: this.maxOutputTokens,
+          estimatedCostUsd: (estimatedInputTokens * this.price.inputUsdPerMTok + this.maxOutputTokens * this.price.outputUsdPerMTok) / 1e6,
+        };
+        this.beforeRequest?.(estimate); // charge BEFORE the spend can happen
+      }
+      phase = "sent";
       res = await fetch(`${this.baseUrl}/chat/completions`, {
         method: "POST",
         headers: {
@@ -940,6 +978,7 @@ export class LiteLlmProvider implements LlmProvider {
         if (externalSignal?.aborted) throw new LiteLlmAbortedError(this.model);
         throw new LiteLlmTimeoutError(this.model, this.timeoutMs);
       }
+      if (phase === "pre") throw err; // C14 base spend: a budget stop from beforeRequest surfaces unchanged, never as a network error
       throw new LiteLlmNetworkError(this.model, err instanceof Error ? err.message : String(err));
     } finally {
       clearTimeout(timer);
@@ -955,6 +994,27 @@ export class LiteLlmProvider implements LlmProvider {
       body = await res.json();
     } catch {
       throw new LiteLlmMalformedResponseError(this.model, "response body was not valid JSON");
+    }
+    if (this.afterResponse && estimate && this.price) {
+      // The tokens were spent whether or not the content turns out usable, so record them first (same rule as the Ollama provider).
+      const counts = (body as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } } | null)?.usage;
+      const validCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+      const usage: OllamaActualUsage =
+        validCount(counts?.prompt_tokens) && validCount(counts?.completion_tokens)
+          ? {
+              model: this.model,
+              estimate,
+              actual: "reported",
+              inputTokens: counts.prompt_tokens,
+              outputTokens: counts.completion_tokens,
+              usd: (counts.prompt_tokens * this.price.inputUsdPerMTok + counts.completion_tokens * this.price.outputUsdPerMTok) / 1e6,
+            }
+          : { model: this.model, estimate, actual: "unreported" };
+      try {
+        this.afterResponse(usage);
+      } catch {
+        // The reply is already paid for: a failing hook must not discard it or cause a re-send.
+      }
     }
     const content = (body as { choices?: Array<{ message?: { content?: unknown } }> } | null)?.choices?.[0]?.message
       ?.content;
@@ -1896,6 +1956,8 @@ export class OllamaNetworkError extends Error {
 /** What is about to be sent: an UPPER BOUND on its cost, so a budget guard never under-counts. */
 export interface OllamaRequestEstimate {
   model: string;
+  /** C14 base spend: the skill this request serves, set by the litellm provider only (a spend guard can tell the safety screen and the classifier apart). Absent on Ollama and Gemini estimates. */
+  skillName?: string;
   /** Prompt-size bound: one token per UTF-8 byte (never fewer tokens than reality for the price bound). */
   estimatedInputTokens: number;
   maxOutputTokens: number;
@@ -2090,7 +2152,15 @@ export function parseRealModel(env: ProviderEnv): { backend: "gemini" } | { back
   throw new OllamaRefusedError(`VC_REAL_MODEL must be unset, "gemini" or "ollama:<model-id>" (got ${JSON.stringify(raw)})`);
 }
 
-function resolveOllamaPrice(model: string, env: ProviderEnv): OllamaPrice {
+/**
+ * C14 base spend: the price of a litellm model, from the same table / `OLLAMA_PRICE_USD_PER_MTOK` override the Ollama chain uses. An unknown price is a
+ * refusal that names the two price settings and never the model id (the id is a setting's value).
+ */
+export function resolveLiteLlmPrice(model: string, env: ProviderEnv): OllamaPrice {
+  return resolveOllamaPrice(model, env, "a litellm model in use");
+}
+
+function resolveOllamaPrice(model: string, env: ProviderEnv, subject: string = `ollama model "${model}"`): OllamaPrice {
   const override = env[OLLAMA_PRICE_ENV];
   if (override !== undefined) {
     const parts = override.split(",").map((s) => Number(s.trim()));
@@ -2105,7 +2175,7 @@ function resolveOllamaPrice(model: string, env: ProviderEnv): OllamaPrice {
   const key = Object.hasOwn(OLLAMA_PRICE_TABLE_USD_PER_MTOK, model) ? model : base;
   const known = Object.hasOwn(OLLAMA_PRICE_TABLE_USD_PER_MTOK, key) ? OLLAMA_PRICE_TABLE_USD_PER_MTOK[key] : undefined;
   if (!known) {
-    throw new OllamaRefusedError(`no price for ollama model "${model}": add it to OLLAMA_PRICE_TABLE_USD_PER_MTOK or set ${OLLAMA_PRICE_ENV}; REAL runs never assume a zero price`);
+    throw new OllamaRefusedError(`no price for ${subject}: add it to OLLAMA_PRICE_TABLE_USD_PER_MTOK or set ${OLLAMA_PRICE_ENV}; REAL runs never assume a zero price`);
   }
   return known;
 }
@@ -2156,16 +2226,32 @@ export function prepareOllamaProvider(
 export interface CreateProviderDeps {
   /** Canned responses when `config.provider === "mock"`. */
   mockResponses?: Record<string, MockResponse>;
-  /** P1 LK1, `provider: "ollama"` only. Charged on EVERY hop before its request is sent; a throw (a budget stop) stops the chain, it does not fail over. */
+  /** P1 LK1, `provider: "ollama"`; C14 base spend, `provider: "litellm"` (single provider and every chain member; needs `litellmPrice`). Charged on EVERY hop before its request is sent; a throw (a budget stop) stops the chain, it does not fail over. */
   beforeRequest?: (estimate: OllamaRequestEstimate) => void;
-  /** P1 LK1, `provider: "ollama"` (per hop) and, S13 fix-b, `provider: "gemini"`. Usage: the actual token counts the call reported, or `actual: "unreported"`; called once per 2xx response, even when its content proves unusable. */
+  /** P1 LK1, `provider: "ollama"` (per hop), S13 fix-b, `provider: "gemini"`, and C14 base spend, `provider: "litellm"` (needs `litellmPrice`). Usage: the actual token counts the call reported, or `actual: "unreported"`; called once per 2xx response, even when its content proves unusable. */
   onUsage?: (usage: OllamaActualUsage) => void;
+  /** C14 base spend, `provider: "litellm"` only: the price (USD per million tokens) of each model the provider is built for. Required whenever `beforeRequest` or `onUsage` is set; it may throw (an unknown price stops startup). */
+  litellmPrice?: (model: string) => OllamaPrice;
   /** S13 fix-b, `provider: "gemini"` only: optional USD per million tokens (`loadGeminiPrice`). Without it a usage report carries tokens and no `usd`. */
   geminiPrice?: OllamaPrice;
   /** P1 LK1, `provider: "ollama"` only. Replaces the default engineering alert when the whole chain is exhausted. */
   onExhausted?: (info: FailoverExhaustedInfo) => void;
   /** P1 LK1, `provider: "ollama"` only. Injected in tests; production uses the global fetch. */
   fetchImpl?: typeof fetch;
+}
+
+/**
+ * C14 base spend: the spend options of one litellm provider. Empty when the caller passed no hook (the provider is then exactly the plain one);
+ * otherwise the model's price (from `deps.litellmPrice`, which may throw for an unknown price) plus the hooks. Hooks without a price source are refused.
+ */
+function litellmSpendHooks(model: string, deps: CreateProviderDeps): Pick<LiteLlmProviderOptions, "price" | "beforeRequest" | "afterResponse"> {
+  if (!deps.beforeRequest && !deps.onUsage) return {};
+  if (!deps.litellmPrice) throw new Error("createProvider: a litellm provider with spend hooks needs deps.litellmPrice (an unknown price is never assumed zero)");
+  return {
+    price: deps.litellmPrice(model),
+    ...(deps.beforeRequest ? { beforeRequest: deps.beforeRequest } : {}),
+    ...(deps.onUsage ? { afterResponse: deps.onUsage } : {}),
+  };
 }
 
 /** Picks the implementation from config (B6). */
@@ -2194,12 +2280,12 @@ export function createProvider(config: ProviderConfig, deps: CreateProviderDeps 
         // whole wall-clock deadline on a single hung attempt.
         const attemptTimeoutMs = parsed.attemptTimeoutMs ?? LITELLM_DEFAULT_ATTEMPT_TIMEOUT_MS;
         return new FailoverProvider({
-          chain: parsed.models.map((model) => new LiteLlmProvider({ model, baseUrl: parsed.baseUrl, apiKey: parsed.apiKey, timeoutMs: attemptTimeoutMs })),
+          chain: parsed.models.map((model) => new LiteLlmProvider({ model, baseUrl: parsed.baseUrl, apiKey: parsed.apiKey, timeoutMs: attemptTimeoutMs, ...litellmSpendHooks(model, deps) })),
           ...(parsed.maxAttempts !== undefined ? { maxAttempts: parsed.maxAttempts } : {}),
           ...(parsed.deadlineMs !== undefined ? { deadlineMs: parsed.deadlineMs } : {}),
         });
       }
-      return new LiteLlmProvider({ model: parsed.model, baseUrl: parsed.baseUrl, apiKey: parsed.apiKey });
+      return new LiteLlmProvider({ model: parsed.model, baseUrl: parsed.baseUrl, apiKey: parsed.apiKey, ...litellmSpendHooks(parsed.model, deps) });
     case "rules":
       return new RulesProvider({ model: parsed.model });
     case "ollama": {

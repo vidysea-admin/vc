@@ -1,0 +1,4 @@
+1042c1042
+<   if (res.status !== 401 || !registry || typeof origin !== "string" || origin === "") return res;
+---
+>   if (!registry || typeof origin !== "string" || origin === "") return res;

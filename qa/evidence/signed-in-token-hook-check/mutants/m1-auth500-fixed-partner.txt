@@ -1,0 +1,158 @@
+[testlock] running slot 0 (free RAM 2.27 GB): timeout 400 pnpm exec tsx --test tests/zprobe.ts tests/student-auth.test.ts tests/chat.test.ts
+✔ Q3: owned Quest turn carries validated role/island context to the graph and retries without another answer call (1862.0081ms)
+✔ A20: chat is OFF by default - unset, empty and 'false' read as disabled, only the exact word 'true' enables, anything else is a config error (2.865ms)
+✔ A20 flag off: nothing is built and every chat path answers exactly like an unknown path (404), for every method, without touching the main handler (716.8104ms)
+✔ A20 flag on but gate closed: a temp copy of the real repo qa/gates with B13 set back to pending refuses to build the chat routes (1035.7232ms)
+✔ A20 real gates: the repo's actual qa/gates with VC_GATE_APPROVER unset, empty or blank refuse to build the chat routes with the needs-VC_GATE_APPROVER reason, whoever signed B13 (408.8691ms)
+✔ A20: each missing gate record refuses; voice's A10 and anonymous option b are NOT needed for authenticated chat (1411.4899ms)
+✔ no student text is traced: an environment that switches LangChain/LangSmith tracing on refuses to build the chat routes (92.326ms)
+✔ the chat route list equals the draft student paths (without voice) and none of them is in the counsellor route table (100.9718ms)
+✔ a request with no token, a garbage token or a token signed by a stranger is refused 401 with one identical body, and nothing is read or written (433.933ms)
+✔ a counsellor, admin or approver token, validly signed with the student key, is refused 403 on every student route (580.3999ms)
+✔ a student whose token names a different student than the path gets 404 (not 403) and nothing is created (31.9776ms)
+✔ a student starts a thread, asks a sourced question, and reads the exchange back in order (493.256ms)
+✔ a student whose phone retries the same clientTurnId after a dropped response gets the same answer, one model call, one stored exchange and one usage count (320.4858ms)
+✔ the same clientTurnId reused with different text is refused 409, and the first answer is kept (303.1794ms)
+✔ a second tab sending the same clientTurnId while the first is still being answered gets 409 turn_in_progress and no second model call (316.7032ms)
+✔ a turn without a clientTurnId gets a server-made turn id, and two such turns are two exchanges (383.3905ms)
+✔ a model outage gives the apology answer, keeps nothing, and the student's retry with the same clientTurnId runs again (344.4832ms)
+✔ T-057: a KB search that never answers is cut by the overall turn deadline: 200 with the apology, nothing kept, no 500, and a retry runs again (303.3728ms)
+✔ T-057 r2: the deadline fires while the model safety screen says 'possible' -> the crisis/helpline reply, never the try-again apology; one escalation, a text-free turn_deadline_hit log (338.6254ms)
+✔ T-057 r2: the deadline fires with a clear screen verdict -> still the retryable apology (nothing kept), and the turn_deadline_hit log is written (311.2763ms)
+✔ T-057: the turn deadline never applies to a crisis turn -- even a 1 ms deadline still gets the helpline (267.9276ms)
+✔ a body that carries identity or unknown fields, bad JSON, an empty or over-long text, or an oversized body is refused before anything runs (40.4282ms)
+✔ an unknown thread, or one that belongs to another student of the same tenant, is a 404 that does not say which (30.9462ms)
+✔ a path id with odd characters is refused 404 (path ids are letters, digits, dot, dash, underscore only) (64.8003ms)
+✔ a wrong method on a chat path is 405 with Allow, and a non-chat path is left to the main handler (26.6358ms)
+✔ A23: the 31st request in a minute from one student is 429 with Retry-After, another student is not affected, and the window reopens (238.5387ms)
+✔ A23: a tenant override of requestsPerMinute applies to that tenant only (162.4973ms)
+✔ A23: a crisis message is never rate limited, even from a student already over the limit (1318.8787ms)
+✔ ISS-303: the authenticated chat body cap is the 64 KiB scan budget of the anonymous route (ISS-300), not 256 KiB (0.4033ms)
+✔ ISS-303: a turn body over the cap is a 413 that still carries the helpline, never scanned, no model, nothing stored, whatever the crisis phrase position (483.1999ms)
+✔ ISS-303: a crisis phrase at the start, middle or end of a body inside the cap, far over the 4000-character turn limit, gets the fixed crisis answer (1218.8524ms)
+✔ ISS-303: a student already over the rate limit who sends a long (inside the cap) crisis message still gets the crisis answer; a plain message is 429 (1504.9516ms)
+✔ ISS-350: a crisis text with an unknown key or an invalid clientTurnId, Latin or Devanagari, gets the fixed crisis answer, an escalation and a flag, with no malformed field stored (4346.8845ms)
+✔ ISS-350: a crisis text with a bad field is also answered for a student already over the rate limit, and for an over-long crisis text with an unknown key (796.076ms)
+✔ ISS-350: a benign text with the same unknown key or invalid clientTurnId stays a plain 400, with no model call and nothing stored (1040.9362ms)
+✔ ISS-350: non-string text and unparseable JSON stay a plain 400, whatever else the body carries (183.4342ms)
+✔ ISS-350: the fix adds no scan: a malformed crisis turn scans exactly as often as a well-formed one, and a malformed benign turn is scanned once (226.8503ms)
+✔ D-110: a signed-in student's question with no servable source gets the disclaimer plus an expert answer; the state is still no_sourced_answer, claims and sources are empty, the gap is still counted (293.8198ms)
+✔ a question the knowledge base cannot answer says so, and adds one text-free count to the day's gap total (no student, thread or text) (430.6014ms)
+✔ G1 (API): a signed-in student's no-source question with grounding on gets the disclaimer plus the grounded answer; web sources are structured; the gap is still counted; only the redacted question reaches the web (294.0003ms)
+✔ H6 (API): the grounded-call cap is per chat thread; the next turn in the same thread falls back to the no-source reply (no crash), a new thread is grounded again (1266.5514ms)
+✔ S13 fixA-1: a partner policy change between stage and release cannot cost a crisis turn its helpline: 200 with the helpline text, exactly one escalation, nothing published (72.6712ms)
+✔ S13 fixA-3: a 409 memory_changed followed by a retry counts the student's usage, the usage sink row and the gap once; a replay counts zero (493.1315ms)
+✔ S13 fixA-1b: guardian consent withdrawn mid-turn (thread becomes no-text) cannot cost a crisis turn its helpline: 200, one escalation, no text stored (165.9752ms)
+✔ signed-in-token-hook C5: student A's site token on student B's path gives 404 with no store read, on every student chat route (1012.7316ms)
+✔ student config comes from its own env names: issuer, audience and ONE key source, with the audience mandatory (7.7387ms)
+✔ a student whose adult token verifies gets their tenant, student id and a persist-text context (80.8726ms)
+✔ a Pathlynks student whose claim names differ is accepted once the claim names are configured (50.2511ms)
+✔ an under-18 student with no age or minor claim is treated as a minor (fail closed); a stated adult is not (113.3581ms)
+✔ guardian consent counts only as the boolean true, and a non-boolean value is not consent (175.9154ms)
+✔ a counsellor, admin or approver token is refused on the student verifier with the role reason, even when signed by the same key (47.164ms)
+✔ a student token is refused by the counsellor verifier (not a counsellor claim set), so a student cannot reach counsellor routes (25.4001ms)
+✔ invalid student tokens are refused: wrong key, wrong issuer, wrong audience, expired, none-alg, malformed, empty (74.765ms)
+✔ an HS256 student secret is accepted alone and an RS256 token is not accepted under it (no algorithm confusion) (9.3886ms)
+✔ a JWKS-configured student verifier resolves the signing key by kid from a local fetch (20.7079ms)
+✔ a student id with control characters or over 128 characters is refused (14.9466ms)
+✔ signed-in-token-hook C1: a valid RS256 and a valid ES256 site token give the partner's tenant, the student, the age group and the consent claim (83.2269ms)
+✖ signed-in-token-hook C2: a token signed by one site is refused for the other, even with the tenant field changed, and the student route answers one uniform 401 (255.7463ms)
+✖ signed-in-token-hook C3: each bad site token fails for its own reason, and the student route answers the same 401 for all of them (40.0444ms)
+✖ signed-in-token-hook: a partner with no key of its own falls to the global verifier, and a partner with one never does (11.4126ms)
+C1 RS256 {"tenantId":"site-a","studentId":"stu-1","role":"student","minor":false,"guardianConsent":false}
+C1 ES256 {"tenantId":"site-a","studentId":"s2","role":"student","minor":true,"guardianConsent":true}
+✖ C1 C2 C3 verifier and route (333.0842ms)
+C5 GET /v1/students/stu-2/chat/threads -> 404 reads=0
+C5 POST /v1/students/stu-2/chat/threads -> 404 reads=0
+C5 GET /v1/students/stu-2/chat/threads/th-1 -> 404 reads=0
+C5 POST /v1/students/stu-2/chat/threads/th-1/turns -> 404 reads=0
+C5 GET /v1/students/stu-2/chat/profile -> 404 reads=0
+C5 POST /v1/students/stu-2/chat/profile/facts/f1/decision -> 404 reads=0
+C5 GET /v1/students/stu-2/chat/profile?cursor=abc -> 404 reads=0
+C5 variant STU-1 -> 404 reads=0
+C5 variant stu-1. -> 404 reads=0
+C5 variant stu-1%20 -> 404 reads=0
+C4 third key: usage
+C4 repeated kid: usage
+C4 private key: usage
+C4 P-384: usage
+C4 RSA 1024: usage
+C4 other issuer while key stored: token_issuer_audience_locked
+C4 other audience while key stored: token_issuer_audience_locked
+C4 garbage: usage
+C4 list output: site-a  issuer: https://iss-a.synthetic.test  audience: aud-a  kids: ka
+C4 concurrent: fulfilled/fulfilled kids=c1,c2
+✔ C5 student A on B's path: 404, no store read, every chat route (538.5571ms)
+C4 removed key at 59.999s: ACCEPTED; at 60s: key; other key: ACCEPTED
+C4 store failure: key
+✔ C4 keys: two work, removal within 60 s cache, refusals write nothing, no key text, concurrent writes (411.2942ms)
+ℹ tests 63
+ℹ suites 0
+ℹ pass 59
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 73065.6667
+
+✖ failing tests:
+
+test at tests\student-auth.test.ts:243:1
+✖ signed-in-token-hook C2: a token signed by one site is refused for the other, even with the tenant field changed, and the student route answers one uniform 401 (255.7463ms)
+  AssertionError [ERR_ASSERTION]: partner B's own token works (positive control)
+  
+  401 !== 201
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\chkA-mut\apps\api\tests\student-auth.test.ts:250:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 401,
+    expected: 201,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\student-auth.test.ts:266:1
+✖ signed-in-token-hook C3: each bad site token fails for its own reason, and the student route answers the same 401 for all of them (40.0444ms)
+  AssertionError [ERR_ASSERTION]: partner A's key with partner B's tenant
+  + actual - expected
+  
+    {
+  +   rejected: 'issuer'
+  -   rejected: 'signature'
+    }
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\chkA-mut\apps\api\tests\student-auth.test.ts:294:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { rejected: 'issuer' },
+    expected: { rejected: 'signature' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\student-auth.test.ts:311:1
+✖ signed-in-token-hook: a partner with no key of its own falls to the global verifier, and a partner with one never does (11.4126ms)
+  Error [AuthError]: AuthError: the bearer token was rejected (key)
+      at viaPartner (C:\Users\Lenovo\AppData\Local\Temp\claude\chkA-mut\apps\api\src\auth.ts:506:36)
+      at async Object.verify (C:\Users\Lenovo\AppData\Local\Temp\claude\chkA-mut\apps\api\src\auth.ts:534:24)
+      at async TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\chkA-mut\apps\api\tests\student-auth.test.ts:318:17)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    reason: 'key'
+  }
+
+test at tests\zprobe.ts:44:1
+✖ C1 C2 C3 verifier and route (333.0842ms)
+  Error [AuthError]: AuthError: the bearer token was rejected (signature)
+      at viaPartner (C:\Users\Lenovo\AppData\Local\Temp\claude\chkA-mut\apps\api\src\auth.ts:520:13)
+      at async Object.verify (C:\Users\Lenovo\AppData\Local\Temp\claude\chkA-mut\apps\api\src\auth.ts:534:24)
+      at async TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\chkA-mut\apps\api\tests\zprobe.ts:52:16)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    reason: 'signature'
+  }

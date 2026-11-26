@@ -1,0 +1,6 @@
+✖ signed-in-token-hook C7: a site token opens a voice session only from the partner's address; the session records that address, a socket from another address is refused, and the site token is never the socket credenti
+ℹ tests 43
+ℹ pass 42
+ℹ fail 1
+✖ failing tests:
+✖ signed-in-token-hook C7: a site token opens a voice session only from the partner's address; the session records that address, a socket from another address is refused, and the site token is never the socket credenti

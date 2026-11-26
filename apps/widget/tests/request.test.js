@@ -175,3 +175,385 @@ test("the source never uses storage, cookies, eval or HTML injection", () => {
   const banned = [/localStorage/, /sessionStorage/, /indexedDB/, /document\.cookie/, /innerHTML/, /outerHTML/, /insertAdjacentHTML/, /\beval\s*\(/, /new\s+Function/, /document\.write/, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/];
   for (const re of banned) assert.equal(re.test(src), false, String(re));
 });
+
+// ---- signed-in direct mode (signed-in-token-hook, C8) ---------------------------------------------------------------
+// The site's own route hands out a short-lived token; the window sends it to VC as a bearer header. These tests drive the token session and
+// the direct client with fakes: no network, no DOM. The mount-level wiring is in floater.test.js.
+
+const TOKEN_URL = "/student/vc-token";
+const API = "https://vc.example.com";
+const T0 = Date.parse("2026-11-25T10:00:00Z");
+const iso = (ms) => new Date(ms).toISOString();
+const secretToken = (n) => "site.token.SECRET" + n;
+const tokenBody = (n, life, sid) => ({ token: secretToken(n), expiresAt: iso(T0 + (life === undefined ? 600000 : life)), studentId: sid || "stu-1" });
+
+// A transport that plays the site's token route (calls to TOKEN_URL) and VC (every other call).
+function world(opts) {
+  const o = Object.assign({ now: T0, life: 600000 }, opts || {});
+  const w = { now: o.now, siteCalls: [], vcCalls: [], issued: 0 };
+  w.clock = () => w.now;
+  w.site = o.site || (() => resp(200, { token: secretToken(++w.issued), expiresAt: iso(w.now + o.life), studentId: o.studentId || "stu-1" }));
+  w.vc = o.vc || (() => resp(200, { ok: true }));
+  w.transport = async (url, init) => {
+    if (url === TOKEN_URL) { w.siteCalls.push({ url, init }); return w.site(w.siteCalls.length, init); }
+    w.vcCalls.push({ url, init });
+    return w.vc(w.vcCalls.length, url, init);
+  };
+  w.sess = () => W.createTokenSession({ tokenUrl: TOKEN_URL, transport: w.transport, now: w.clock, credentials: "same-origin" });
+  w.client = (tokens) => W.createDirectClient({ apiBase: API, tokens: tokens || w.sess(), transport: w.transport });
+  return w;
+}
+const rejects = async (p) => {
+  try { await p; } catch (e) { return e; }
+  return assert.fail("expected a rejection");
+};
+
+test("token: the site route is asked with POST, the site's cookies (same-origin), no redirect following, and nothing else", async () => {
+  const w = world();
+  const t = await w.sess().get();
+  assert.equal(w.siteCalls.length, 1);
+  const { url, init } = w.siteCalls[0];
+  assert.equal(url, TOKEN_URL);
+  assert.equal(init.method, "POST");
+  assert.equal(init.credentials, "same-origin");
+  assert.equal(init.redirect, "error");
+  assert.equal(init.body, undefined);
+  assert.equal(Object.keys(init.headers).some((k) => k.toLowerCase() === "authorization"), false, "no bearer goes to the site's route");
+  assert.deepEqual({ token: t.token, studentId: t.studentId }, { token: secretToken(1), studentId: "stu-1" });
+});
+
+test("token: a token with 60 s or more of life is reused; at 59 s the next call fetches a fresh one first", async () => {
+  const w = world();
+  const s = w.sess();
+  await s.get();
+  w.now = T0 + 600000 - 60000; // exactly 60 s left: still fine
+  assert.equal((await s.get()).token, secretToken(1));
+  assert.equal(w.siteCalls.length, 1);
+  w.now = T0 + 600000 - 59000; // 59 s left: refresh before use
+  assert.equal((await s.get()).token, secretToken(2));
+  assert.equal(w.siteCalls.length, 2);
+});
+
+test("token: a VC call made 59 s before expiry refreshes first and carries the NEW token", async () => {
+  const w = world();
+  const c = w.client();
+  await c.call("/threads", { method: "GET" });
+  w.now = T0 + 600000 - 59000;
+  await c.call("/threads", { method: "GET" });
+  assert.equal(w.siteCalls.length, 2);
+  assert.deepEqual(w.vcCalls.map((x) => x.init.headers.authorization), ["Bearer " + secretToken(1), "Bearer " + secretToken(2)]);
+});
+
+test("token: two calls at once share ONE token request", async () => {
+  let release;
+  const w = world({ site: () => new Promise((r) => { release = () => r(resp(200, tokenBody(1))); }) });
+  const s = w.sess();
+  const a = s.get(), b = s.get(), c = s.get();
+  await new Promise((r) => setImmediate(r));
+  release();
+  const got = await Promise.all([a, b, c]);
+  assert.equal(w.siteCalls.length, 1);
+  assert.deepEqual(got.map((t) => t.token), [secretToken(1), secretToken(1), secretToken(1)]);
+});
+
+test("token: a wrong-shaped or non-200 answer from the site's route is refused, nothing is cached, and the next call asks again", async () => {
+  const good = tokenBody(1);
+  const cases = [
+    ["500", () => resp(500, { error: "boom" })],
+    ["201", () => resp(201, good)],
+    ["not json", () => resp(200, undefined)],
+    ["array", () => resp(200, [good])],
+    ["null", () => resp(200, null)],
+    ["no token", () => resp(200, { expiresAt: good.expiresAt, studentId: "stu-1" })],
+    ["empty token", () => resp(200, { ...good, token: "" })],
+    ["token not a string", () => resp(200, { ...good, token: 12345 })],
+    ["token with a space", () => resp(200, { ...good, token: "a b" })],
+    ["token too long", () => resp(200, { ...good, token: "a".repeat(5000) })],
+    ["no studentId", () => resp(200, { token: good.token, expiresAt: good.expiresAt })],
+    ["studentId with a slash", () => resp(200, { ...good, studentId: "stu/../../x" })],
+    ["studentId starting with a dot", () => resp(200, { ...good, studentId: "..x" })],
+    ["studentId with a space or a question mark", () => resp(200, { ...good, studentId: "a b?c" })],
+    ["studentId too long", () => resp(200, { ...good, studentId: "s".repeat(200) })],
+    ["no expiresAt", () => resp(200, { token: good.token, studentId: "stu-1" })],
+    ["expiresAt not a date", () => resp(200, { ...good, expiresAt: "soon" })],
+    ["expiresAt a number", () => resp(200, { ...good, expiresAt: T0 + 600000 })],
+    ["already expired", () => resp(200, { ...good, expiresAt: iso(T0 - 1000) })],
+  ];
+  for (const [name, answer] of cases) {
+    let n = 0;
+    const w = world({ site: () => (++n === 1 ? answer() : resp(200, tokenBody(2))) });
+    const s = w.sess();
+    const err = await rejects(s.get());
+    assert.ok(err instanceof Error, name);
+    assert.equal(err.signedOut, undefined, name + ": a bad answer is not 'signed out'");
+    assert.equal((err.message + String(err.stack)).includes("SECRET"), false, name + ": the error never carries the token");
+    assert.equal((await s.get()).token, secretToken(2), name + ": the failure was not cached");
+    assert.equal(w.siteCalls.length, 2, name);
+  }
+});
+
+test("token: 401 and 403 from the site's route mean signed out; a network failure or a refused redirect means unavailable", async () => {
+  for (const status of [401, 403]) {
+    const err = await rejects(world({ site: () => resp(status, { error: "no" }) }).sess().get());
+    assert.equal(err.signedOut, true, String(status));
+  }
+  for (const boom of [new TypeError("fetch failed"), new TypeError("redirect")]) {
+    const err = await rejects(world({ site: () => { throw boom; } }).sess().get());
+    assert.equal(err.signedOut, undefined);
+  }
+});
+
+test("token: the student cannot change inside one window (a refresh that names a different student is refused as signed out)", async () => {
+  let n = 0;
+  const w = world({ site: () => resp(200, { token: secretToken(++n), expiresAt: iso(w.now + 600000), studentId: n === 1 ? "stu-1" : "stu-2" }) });
+  const s = w.sess();
+  await s.get();
+  w.now = T0 + 600000;
+  const err = await rejects(s.get());
+  assert.equal(err.signedOut, true);
+});
+
+// W2: a hung route must not leave the shared request set for ever.
+function timedSession(w, extra) {
+  const timers = [], cleared = [];
+  const s = W.createTokenSession(Object.assign({
+    tokenUrl: TOKEN_URL, transport: w.transport, now: w.clock, credentials: "same-origin",
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimer: (h) => { cleared.push(h); },
+  }, extra || {}));
+  return { s, timers, cleared };
+}
+const tick = () => new Promise((r) => setImmediate(r));
+
+test("token: a site route that never answers is cut after 15 s: unavailable (not signed out), the shared request is cleared, the next call asks again", async () => {
+  let n = 0;
+  const w = world({ site: () => (++n === 1 ? new Promise(() => {}) : resp(200, tokenBody(2))) });
+  const { s, timers } = timedSession(w);
+  const a = s.get(), b = s.get(); // both share the one hung request
+  await tick();
+  assert.equal(w.siteCalls.length, 1);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 15000);
+  timers[0].fn(); // 15 s pass
+  const [ea, eb] = [await rejects(a), await rejects(b)];
+  assert.equal(ea.signedOut, undefined, "a hung route is 'unavailable', never 'signed out'");
+  assert.equal(eb.signedOut, undefined);
+  assert.equal(w.siteCalls[0].init.signal && w.siteCalls[0].init.signal.aborted, true, "the stuck request itself is aborted");
+  assert.equal((await s.get()).token, secretToken(2), "the next call asks the route again");
+  assert.equal(w.siteCalls.length, 2);
+});
+
+test("token: the 15 s timer is stopped when the route answers, and a hung route never reaches VC", async () => {
+  const w = world();
+  const { s, timers, cleared } = timedSession(w);
+  await s.get();
+  assert.equal(timers.length, 1);
+  assert.deepEqual(cleared, [1], "the timer is cleared after an answer");
+  const hung = world({ site: () => new Promise(() => {}) });
+  const t2 = timedSession(hung);
+  const c = W.createDirectClient({ apiBase: API, tokens: t2.s, transport: hung.transport });
+  const p = c.call("/threads", { method: "GET" });
+  await tick();
+  t2.timers[0].fn();
+  const err = await rejects(p);
+  assert.equal(err.signedOut, undefined);
+  assert.equal(hung.vcCalls.length, 0, "no VC call is made without a token");
+});
+
+// W3: a failed refresh does not drop a token that still works.
+test("token: when a refresh fails (500, network, hung) and the held token has not expired, that token is used; signed out or expired still fail", async () => {
+  const failures = [
+    ["500", () => resp(500, {})],
+    ["network", () => { throw new TypeError("fetch failed"); }],
+    ["bad shape", () => resp(200, { nothing: true })],
+  ];
+  for (const [name, fail] of failures) {
+    let broken = false;
+    const w = world({ site: () => (broken ? fail() : resp(200, tokenBody(1))) });
+    const s = w.sess();
+    await s.get();
+    broken = true;
+    w.now = T0 + 600000 - 30000; // 30 s left: the window wants a refresh
+    assert.equal((await s.get()).token, secretToken(1), name + ": the held token is used");
+    assert.equal(w.siteCalls.length, 2, name + ": the route was asked");
+    w.now = T0 + 600000; // no life left
+    const err = await rejects(s.get());
+    assert.equal(err.signedOut, undefined, name);
+  }
+  // signed out is never papered over
+  let out = false;
+  const w = world({ site: () => (out ? resp(401, {}) : resp(200, tokenBody(1))) });
+  const s = w.sess();
+  await s.get();
+  out = true;
+  w.now = T0 + 600000 - 30000;
+  assert.equal((await rejects(s.get())).signedOut, true);
+  out = false;
+  assert.equal((await s.get()).token, secretToken(1), "the route answering again after a sign-out gives a token again");
+});
+
+test("token: a token VC just refused (401) is never handed back as the answer to a failed refresh, and a closed session gives nothing", async () => {
+  let broken = false;
+  const w = world({ site: () => (broken ? resp(500, {}) : resp(200, tokenBody(1))) });
+  const s = w.sess();
+  const held = await s.get();
+  broken = true;
+  w.now = T0 + 600000 - 30000;
+  await rejects(s.get(held.token));
+  const w2 = world({ site: () => (broken ? resp(500, {}) : resp(200, tokenBody(1))) });
+  broken = false;
+  const s2 = w2.sess();
+  await s2.get();
+  broken = true;
+  w2.now = T0 + 600000 - 30000;
+  const p = s2.get();
+  s2.clear();
+  await rejects(p);
+  await rejects(s2.get());
+});
+
+test("direct: a call at 30 s of life while the site route is down still goes to VC with the held token", async () => {
+  let broken = false;
+  const w = world({ site: () => (broken ? resp(503, {}) : resp(200, tokenBody(1))) });
+  const c = w.client();
+  await c.call("/threads", { method: "GET" });
+  broken = true;
+  w.now = T0 + 600000 - 30000;
+  const r = await c.call("/threads", { method: "GET" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(w.vcCalls.map((x) => x.init.headers.authorization), ["Bearer " + secretToken(1), "Bearer " + secretToken(1)]);
+});
+
+test("direct: all seven chat calls and the voice session go to VC's own paths with the bearer header and no cookies", async () => {
+  const w = world();
+  const c = w.client();
+  const calls = [
+    ["GET", "/threads", "/v1/students/stu-1/chat/threads"],
+    ["GET", "/profile", "/v1/students/stu-1/chat/profile"],
+    ["GET", "/profile?cursor=" + encodeURIComponent("a b/c"), "/v1/students/stu-1/chat/profile?cursor=a%20b%2Fc"],
+    ["POST", "/profile/facts/" + encodeURIComponent("f-1") + "/decision", "/v1/students/stu-1/chat/profile/facts/f-1/decision"],
+    ["GET", "/threads/" + encodeURIComponent("t-1"), "/v1/students/stu-1/chat/threads/t-1"],
+    ["POST", "/threads", "/v1/students/stu-1/chat/threads"],
+    ["POST", "/threads/" + encodeURIComponent("t-1") + "/turns", "/v1/students/stu-1/chat/threads/t-1/turns"],
+    ["POST", c.voicePath("t-1"), "/v1/students/stu-1/chat/threads/t-1/voice/sessions"],
+  ];
+  for (const [method, p] of calls) await c.call(p, { method, body: method === "POST" ? "{}" : undefined });
+  assert.equal(w.vcCalls.length, 8);
+  calls.forEach(([method, , want], i) => {
+    const { url, init } = w.vcCalls[i];
+    assert.equal(url, API + want);
+    assert.equal(init.method, method);
+    assert.equal(init.headers.authorization, "Bearer " + secretToken(1));
+    assert.equal(init.credentials, "omit", "VC never gets the site's cookies");
+    assert.equal(init.redirect, "error");
+    assert.equal(url.includes("SECRET"), false, "the token is never in an address");
+    assert.equal(String(init.body || "").includes("SECRET"), false, "nor in a body");
+  });
+  assert.equal(w.siteCalls.length, 1, "one token served all of them");
+});
+
+test("direct: the student id in the path comes from the token route's answer (VC's own id rule: letters, digits, dot, underscore, hyphen)", async () => {
+  const w = world({ studentId: "Stu_9-x.1" });
+  await w.client().call("/threads", { method: "GET" });
+  assert.equal(w.vcCalls[0].url, API + "/v1/students/Stu_9-x.1/chat/threads");
+});
+
+test("direct: a 401 from VC fetches a fresh token and retries that call exactly once", async () => {
+  const w = world({ vc: (n) => (n === 1 ? resp(401, { error: "unauthorized" }) : resp(200, { ok: true })) });
+  const res = await w.client().call("/threads", { method: "POST", body: "{}" });
+  assert.equal(res.status, 200);
+  assert.equal(w.siteCalls.length, 2, "the first token and one fresh one");
+  assert.equal(w.vcCalls.length, 2);
+  assert.equal(w.vcCalls[0].init.headers.authorization, "Bearer " + secretToken(1));
+  assert.equal(w.vcCalls[1].init.headers.authorization, "Bearer " + secretToken(2));
+  assert.equal(w.vcCalls[1].init.body, "{}", "the retry repeats the same call");
+});
+
+test("direct: a second 401 is handed back as the answer: no third call and no third token", async () => {
+  const w = world({ vc: () => resp(401, { error: "unauthorized" }) });
+  const res = await w.client().call("/threads", { method: "GET" });
+  assert.equal(res.status, 401);
+  assert.equal(w.vcCalls.length, 2);
+  assert.equal(w.siteCalls.length, 2);
+});
+
+test("direct: only 401 is retried (400, 403, 404, 409, 429, 500 and 503 are returned at once)", async () => {
+  for (const status of [400, 403, 404, 409, 429, 500, 503]) {
+    const w = world({ vc: () => resp(status, {}) });
+    const res = await w.client().call("/threads", { method: "GET" });
+    assert.equal(res.status, status);
+    assert.equal(w.vcCalls.length, 1, String(status));
+    assert.equal(w.siteCalls.length, 1, String(status));
+  }
+});
+
+test("direct: two calls that both get a 401 on the same old token share one refresh", async () => {
+  const w = world({ vc: (n, url, init) => (init.headers.authorization === "Bearer " + secretToken(1) ? resp(401, {}) : resp(200, {})) });
+  const c = w.client();
+  const res = await Promise.all([c.call("/threads", { method: "GET" }), c.call("/profile", { method: "GET" })]);
+  assert.deepEqual(res.map((r) => r.status), [200, 200]);
+  assert.equal(w.siteCalls.length, 2, "one first token, one shared refresh");
+  assert.equal(w.vcCalls.length, 4);
+});
+
+test("direct: if the site's route fails or says signed out during the retry, the call fails and VC is not called again", async () => {
+  for (const [answer, signedOut] of [[() => resp(401, {}), true], [() => resp(500, {}), undefined]]) {
+    const w = world({ site: (n) => (n === 1 ? resp(200, tokenBody(1)) : answer()), vc: () => resp(401, {}) });
+    const err = await rejects(w.client().call("/threads", { method: "GET" }));
+    assert.equal(err.signedOut, signedOut);
+    assert.equal(w.vcCalls.length, 1);
+  }
+});
+
+test("direct: if the token route fails at the start, VC is never called (nothing is sent anonymously)", async () => {
+  const w = world({ site: () => resp(500, {}) });
+  await rejects(w.client().call("/threads", { method: "GET" }));
+  assert.equal(w.vcCalls.length, 0);
+});
+
+test("direct: a call cancelled while its token was being fetched is not sent", async () => {
+  const ctl = new AbortController();
+  const w = world({ site: () => { ctl.abort(); return resp(200, tokenBody(1)); } });
+  await rejects(w.client().call("/threads", { method: "GET", signal: ctl.signal }));
+  assert.equal(w.vcCalls.length, 0);
+});
+
+test("direct: the token never reaches storage, a cookie, the DOM or a log line", async () => {
+  const hits = [];
+  const store = { getItem() { hits.push("get"); return null; }, setItem() { hits.push("set"); }, removeItem() {} };
+  const saved = {};
+  const traps = {
+    localStorage: { configurable: true, get() { hits.push("localStorage"); return store; } },
+    sessionStorage: { configurable: true, get() { hits.push("sessionStorage"); return store; } },
+    indexedDB: { configurable: true, get() { hits.push("indexedDB"); return {}; } },
+    document: { configurable: true, value: { get cookie() { hits.push("cookie-read"); return ""; }, set cookie(v) { hits.push("cookie-write"); }, createElement() { hits.push("dom"); } } },
+  };
+  for (const n of Object.keys(traps)) { saved[n] = Object.getOwnPropertyDescriptor(globalThis, n); Object.defineProperty(globalThis, n, traps[n]); }
+  const logged = [];
+  const savedConsole = {};
+  for (const m of ["log", "info", "warn", "error", "debug"]) { savedConsole[m] = console[m]; console[m] = (...a) => logged.push(a.map(String).join(" ")); }
+  try {
+    const w = world({ vc: (n) => (n === 1 ? resp(401, {}) : resp(200, {})) });
+    await w.client().call("/threads", { method: "POST", body: "{}" });
+    await rejects(world({ site: () => resp(500, { token: "SECRETLEAK" }) }).client().call("/threads", { method: "GET" }));
+  } finally {
+    for (const n of Object.keys(saved)) { if (saved[n]) Object.defineProperty(globalThis, n, saved[n]); else delete globalThis[n]; }
+    for (const m of Object.keys(savedConsole)) console[m] = savedConsole[m];
+  }
+  assert.deepEqual(hits, []);
+  assert.equal(logged.join("\n").includes("SECRET"), false);
+});
+
+test("token mode never sends the anonymous text route (a config in token mode gets no request from send)", async () => {
+  const f = fakeFetch(resp(200, okBody));
+  const r = await W.send(W.parseConfig({ vcTokenUrl: TOKEN_URL }, SRC), "hello", f);
+  assert.equal(f.calls.length, 0);
+  assert.equal(r.kind, "unavailable");
+});
+
+test("proxy, key and open request shapes are exactly what they were before token mode existed", () => {
+  const shape = (cfg) => JSON.stringify(W.buildRequest(cfg, "hi"));
+  assert.equal(shape(proxyCfg()), '{"url":"/api/vc","init":{"method":"POST","headers":{"content-type":"application/json"},"body":"{\\"text\\":\\"hi\\"}","credentials":"same-origin"}}');
+  assert.equal(shape(keyCfg()), '{"url":"https://vc.example.org/v1/public/chat/turns","init":{"method":"POST","headers":{"content-type":"application/json","X-VC-Key":"vck_p1_secret"},"body":"{\\"text\\":\\"hi\\"}","credentials":"omit"}}');
+  assert.equal(shape(W.parseConfig({}, SRC)), '{"url":"https://vc.example.org/v1/public/chat/turns","init":{"method":"POST","headers":{"content-type":"application/json"},"body":"{\\"text\\":\\"hi\\"}","credentials":"omit"}}');
+});

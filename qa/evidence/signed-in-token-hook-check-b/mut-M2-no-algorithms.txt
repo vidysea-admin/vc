@@ -1,0 +1,5 @@
+✖ signed-in-token-hook C3: each bad site token fails for its own reason, and the student route answers the same 401 for all of them (309.2728ms)
+ℹ pass 14
+ℹ fail 1
+✖ failing tests:
+✖ signed-in-token-hook C3: each bad site token fails for its own reason, and the student route answers the same 401 for all of them (309.2728ms)

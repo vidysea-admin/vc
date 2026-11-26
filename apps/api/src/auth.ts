@@ -27,7 +27,7 @@
  * for tests and server-side diagnostics only; the HTTP response never includes it.
  */
 import { createPublicKey, type KeyObject } from "node:crypto";
-import { createRemoteJWKSet, customFetch, jwtVerify, type FetchImplementation, type JWTPayload } from "jose";
+import { createRemoteJWKSet, customFetch, decodeJwt, decodeProtectedHeader, jwtVerify, type FetchImplementation, type JWTPayload } from "jose";
 import { TENANT_ID_PATTERN } from "@vc/db";
 
 export const JWT_ALGORITHMS = ["RS256", "ES256", "HS256"] as const;
@@ -145,14 +145,14 @@ function parseAlgorithms(raw: string | undefined, names: JwtEnvNames): JwtAlgori
 }
 
 /** The algorithm a PEM public key verifies (RSA >= 2048 bits -> RS256, EC P-256 -> ES256), else a config error. */
-function publicKeyAlgorithm(key: KeyObject, names: JwtEnvNames): "RS256" | "ES256" {
+export function publicKeyAlgorithm(key: KeyObject, label: string): "RS256" | "ES256" {
   const details = key.asymmetricKeyDetails ?? {};
   if (key.asymmetricKeyType === "rsa") {
-    if ((details.modulusLength ?? 0) < 2048) throw new JwtConfigError(`${names.publicKey}: an RSA key must be at least 2048 bits`);
+    if ((details.modulusLength ?? 0) < 2048) throw new JwtConfigError(`${label}: an RSA key must be at least 2048 bits`);
     return "RS256";
   }
   if (key.asymmetricKeyType === "ec" && details.namedCurve === "prime256v1") return "ES256";
-  throw new JwtConfigError(`${names.publicKey}: only an RSA (RS256) or EC P-256 (ES256) public key is supported`);
+  throw new JwtConfigError(`${label}: only an RSA (RS256) or EC P-256 (ES256) public key is supported`);
 }
 
 /**
@@ -199,7 +199,7 @@ export function jwtConfigFromEnv(env: Record<string, string | undefined>, names:
     } catch {
       throw new JwtConfigError(`${names.publicKey} is not a readable PEM public key`);
     }
-    const algorithm = publicKeyAlgorithm(key, names);
+    const algorithm = publicKeyAlgorithm(key, names.publicKey);
     if (!algorithms.includes(algorithm)) {
       throw new JwtConfigError(`${names.publicKey} is a ${algorithm} key but ${names.algorithms} does not allow ${algorithm}`);
     }
@@ -285,9 +285,13 @@ function verifyOptionsOf(config: JwtConfig, requiredClaims: string[]) {
 }
 
 /** Shared by both verifiers: the cheap pre-checks, then jose's signature / time / issuer / audience checks. */
-async function verifiedPayload(token: string, key: Parameters<typeof jwtVerify>[1], verifyOptions: ReturnType<typeof verifyOptionsOf>): Promise<JWTPayload> {
+function precheckToken(token: string): void {
   if (typeof token !== "string" || token.length === 0) throw new AuthError("missing");
   if (token.length > MAX_TOKEN_LENGTH || !COMPACT_JWS.test(token)) throw new AuthError("malformed");
+}
+
+async function verifiedPayload(token: string, key: Parameters<typeof jwtVerify>[1], verifyOptions: ReturnType<typeof verifyOptionsOf>): Promise<JWTPayload> {
+  precheckToken(token);
   try {
     return (await jwtVerify(token, key, verifyOptions)).payload;
   } catch (err) {
@@ -422,6 +426,115 @@ export function createStudentJwtVerifier(config: StudentJwtConfig, options: JwtV
   return {
     async verify(token: string): Promise<StudentAuthContext> {
       return studentContextFrom(await verifiedPayload(token, key, verifyOptions), config.claims);
+    },
+  };
+}
+
+/** One partner's own student-token settings, as the partner registry hands them out (key text is never logged or printed). */
+export interface PartnerStudentTokenConfig {
+  partnerId: string;
+  issuer: string;
+  audience: string;
+  keys: readonly { kid: string; pem: string }[];
+  /** The browser addresses of this partner (partners.ts allowedOrigins); used by the caller for the browser rule, not by the verifier. */
+  allowedOrigins: readonly string[];
+}
+
+export interface PartnerStudentTokenSource {
+  /** The partner's student-token settings, or undefined (no such partner, revoked, reserved id, or no key configured). */
+  studentTokenConfig(partnerId: string): Promise<PartnerStudentTokenConfig | undefined>;
+}
+
+export interface PartnerStudentVerification {
+  context: StudentAuthContext;
+  allowedOrigins: readonly string[];
+}
+
+export interface PartnerStudentVerifier extends StudentJwtVerifier {
+  /** Verifies against the partner's own keys. undefined = this token is not for a partner that has its own keys. Rejects with AuthError. */
+  verifyPartner(token: string): Promise<PartnerStudentVerification | undefined>;
+}
+
+/** The longest a partner site's token may live (exp - iat), in seconds. */
+export const PARTNER_STUDENT_TOKEN_MAX_LIFETIME_SEC = 900;
+const PARTNER_KEY_CACHE_MAX = 64;
+
+/**
+ * signed-in-token-hook: the student token a PARTNER SITE signs for its own signed-in student, verified against THAT partner's keys only.
+ * The partner is chosen from the token's own (still unverified) `tenant` claim and the key from its `kid` header: both only pick which keys to try; every
+ * claim VC acts on is read after the signature, issuer, audience and time checks pass. A partner with a student-token record never falls back to the global
+ * verifier, so one site's key can never vouch for another site's student; a tenant with no such record goes to `fallback` (the tenant-guarded global verifier),
+ * and with no fallback is refused ("claims"). The algorithm comes from the key (RSA >= 2048 bits: RS256, EC P-256: ES256), never from the token. exp, iat, iss,
+ * aud and jti are required, the lifetime is at most 15 minutes, and a source that cannot be read fails closed ("key").
+ */
+export function createPartnerStudentVerifier(source: PartnerStudentTokenSource, fallback?: StudentJwtVerifier): PartnerStudentVerifier {
+  const parsed = new Map<string, { key: KeyObject; algorithm: "RS256" | "ES256" }>();
+  const keyOf = (pem: string): { key: KeyObject; algorithm: "RS256" | "ES256" } => {
+    let hit = parsed.get(pem);
+    if (hit === undefined) {
+      try {
+        const key = createPublicKey(pem);
+        hit = { key, algorithm: publicKeyAlgorithm(key, "partner student-token key") };
+      } catch {
+        throw new AuthError("key");
+      }
+      if (parsed.size >= PARTNER_KEY_CACHE_MAX) parsed.clear();
+      parsed.set(pem, hit);
+    }
+    return hit;
+  };
+
+  async function viaPartner(token: string): Promise<PartnerStudentVerification | undefined> {
+    precheckToken(token);
+    let tenant: unknown;
+    let kid: unknown;
+    try {
+      tenant = (decodeJwt(token) as Record<string, unknown>)[DEFAULT_STUDENT_CLAIM_NAMES.tenant];
+      kid = decodeProtectedHeader(token).kid;
+    } catch {
+      throw new AuthError("malformed");
+    }
+    if (typeof tenant !== "string" || !TENANT_ID_PATTERN.test(tenant)) return undefined;
+    let config: PartnerStudentTokenConfig | undefined;
+    try {
+      config = await source.studentTokenConfig(tenant);
+    } catch {
+      throw new AuthError("key");
+    }
+    if (config === undefined || config.keys.length === 0) return undefined;
+    const entry = typeof kid === "string" ? config.keys.find((k) => k.kid === kid) : undefined;
+    if (entry === undefined) throw new AuthError("key");
+    const { key, algorithm } = keyOf(entry.pem);
+    let payload: JWTPayload;
+    try {
+      payload = (
+        await jwtVerify(token, key, {
+          issuer: config.issuer,
+          audience: config.audience,
+          algorithms: [algorithm],
+          clockTolerance: DEFAULT_CLOCK_SKEW_SEC,
+          requiredClaims: ["exp", "iat", "iss", "aud", "jti"],
+        })
+      ).payload;
+    } catch (err) {
+      throw new AuthError(reasonFor(err));
+    }
+    const { iat, exp, jti } = payload;
+    if (typeof iat !== "number" || typeof exp !== "number" || typeof jti !== "string" || jti === "") throw new AuthError("claims");
+    if (iat > Math.floor(Date.now() / 1000) + DEFAULT_CLOCK_SKEW_SEC) throw new AuthError("not_yet_valid");
+    if (exp <= iat || exp - iat > PARTNER_STUDENT_TOKEN_MAX_LIFETIME_SEC) throw new AuthError("claims");
+    const context = studentContextFrom(payload, DEFAULT_STUDENT_CLAIM_NAMES);
+    if (context.tenantId !== config.partnerId) throw new AuthError("claims");
+    return { context, allowedOrigins: config.allowedOrigins };
+  }
+
+  return {
+    verifyPartner: viaPartner,
+    async verify(token: string): Promise<StudentAuthContext> {
+      const verified = await viaPartner(token);
+      if (verified !== undefined) return verified.context;
+      if (fallback !== undefined) return fallback.verify(token);
+      throw new AuthError("claims");
     },
   };
 }

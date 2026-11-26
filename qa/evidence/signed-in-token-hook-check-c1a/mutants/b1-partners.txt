@@ -1,0 +1,155 @@
+[testlock] running slot 0 (free RAM 2.23 GB): timeout 400 pnpm exec tsx --test tests/partners.test.ts
+✔ K1: ops adds Pathlynks: two keys come back once (vck_pub_ and vck_srv_ form), and only their HMACs and short prefixes are stored (9.1051ms)
+✔ K1: two partners get different keys, and a key is never accepted for a different partner id even with a copied secret (2.834ms)
+✔ K1: partner ids follow ^[a-z0-9-]{2,32}$ so a key splits on its first three underscores (clarified default 2) (2.4592ms)
+✔ K1: a name with no usable letters, a duplicate id and an unsafe origin are all refused before anything is written (3.2056ms)
+✔ K1: rotating the page key leaves the server key working (and the other way round); the old key stops working within the 60 s cache bound (4.3922ms)
+✔ K1: a revoked partner's keys (both) are refused within 60 s on a running server, rotating does not bring them back, and re-adding the id is refused (2.0583ms)
+✔ K1: list shows ids, names, status and the key prefixes but never a hash or a key (1.1995ms)
+✔ K1: the CLI prints both raw keys on add and one on rotate --scope; list and revoke print none (2.8122ms)
+✔ K1: the pepper and the required flag are read strictly: a short pepper is a config error, a mistyped flag is never silently on or off (0.4327ms)
+✔ scope: a page key copied from the Vidysea website cannot read a Pathlynks student (pub key on the student routes is the uniform 401, nothing read or written) (24.4506ms)
+✔ scope: a server key pasted into a web page is refused on the public route, with the same 401 as any bad key, and gets no CORS (148.4896ms)
+✔ scope: a page key sent with an Origin the partner did not list is refused, one sent with no Origin (a script) or the listed Origin is answered (38.5809ms)
+✔ scope: the two keys of one partner are independent: revoking the partner ends both, and neither key opens the other's routes before or after (0.4736ms)
+✔ K2: the Vidysea website widget sends its active key and is answered; the partner id reaches the usage count and the log, and no turn text is stored (19.1484ms)
+✔ K2: a malformed, unknown, revoked or repeated key all get the same 401, and the route is not reached (10.1735ms)
+✔ K2: a refused key still carries the static helpline in the 401 body, like every other refusal on this route (8.881ms)
+✔ K2: a visitor whose site sends no key is unchanged unless VC_PARTNER_KEY_REQUIRED is on, and then gets 401 (41.686ms)
+✔ K2: a key sent to a server that has no partner registry configured is refused (fail closed), not silently ignored (8.7775ms)
+✔ K2: the limit is per partner and client: one partner exhausting its 10 a minute from one address does not limit another partner or another address (113.3951ms)
+✔ K2: a crisis message from a keyed visitor is answered with the fixed message and is never rate limited (96.6928ms)
+✔ K2: a partner revoked while a widget page is open is refused within 60 s of the revoke (14.2409ms)
+✔ K2: when the partner store is down, a keyed turn fails closed with a 503 that carries the helpline and no cause, never an answer (8.848ms)
+✔ K2: the registry looks a key up through one cached list (at most one store read per 60 s), however many keys are presented (1.0076ms)
+✔ K3: Pathlynks' backend starts a thread and asks a question for its adult student with its key and the student headers; the tenant is the partner id (78.1219ms)
+✔ K3: Pathlynks' backend sends a key for another partner's student: the thread, the history and the profile answer 404, and nothing of the other partner is written or read (35.6107ms)
+✔ K3: a backend that forgets the student headers, or sends an unsafe student id, is told 400 and nothing is read or written (7.3905ms)
+✔ K3: a missing, blank, non-numeric or out-of-range age is a minor with no model call; an adult age is answered; consent counts only when exactly true (28.6103ms)
+✔ K3: a keyed minor's crisis message still gets the fixed crisis message and helpline (13.3382ms)
+✔ K3: a revoked, unknown or malformed vck_ bearer gets the same 401 as a bad JWT, and never reaches the JWT verifier (7.4098ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-26T10:51:23.287Z"}
+✔ K3: without a partner registry a vck_ bearer is a 401, and a real student JWT keeps working unchanged next to the partner path (50.1346ms)
+✔ K3: a key whose partner id is not a valid tenant cannot be minted, so no key can address a tenant that the JWT path could not (0.1951ms)
+✔ K4: a browser preflight from a partner's own site is answered 204 with exactly that origin, never *, on the public chat and openapi routes (0.8323ms)
+✔ K4: a preflight from any other origin gets a 204 with no CORS headers (a look-alike host, another scheme or port, a revoked partner, the null origin) (0.7214ms)
+✔ K4: the actual request gets Allow-Origin only when its key is active and the Origin is in THAT key's list; every other combination gets no CORS header (0.8945ms)
+✔ K4: the inner route's own 401 or 429 reaches the browser only for an allowed origin so the widget can read Retry-After; a failure never widens CORS (0.499ms)
+✔ K4: when the partner store is down the wrapper adds no CORS header and still lets the inner handler answer (0.2619ms)
+✔ K5: a partner developer fetches /v1/partner/openapi.json and gets PARTNER_OPENAPI, the partner OpenAPI 3.1 document (not the student draft) (2.4891ms)
+✔ K5: nginx proxies the public chat route, the student chat routes, the partner openapi route and the voice stream; everything else under /v1/ is still 404 (1.4141ms)
+✔ K2 (pc-hardening-3): both voice stream locations are rate limited like the other public locations, and their access log never records the Sec-WebSocket-Protocol header or a query string (0.5715ms)
+✔ H3 (pc-hardening-6, ISS-pc-hardening-3-6): both voice stream locations log a limit_req rejection below the default error_log level (error), so nginx's error log does not print the request line; no other location changes (0.2543ms)
+✔ K5 (clarified default 5): nginx serves the widget statically with a one-year immutable cache for the versioned file and 300 s for the alias (0.1871ms)
+{"level":"info","event":"anonymous_partner_turn","partnerId":"vidysea-website","state":"no_sourced_answer","ts":"2026-11-26T10:51:23.349Z"}
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-26T10:51:23.364Z"}
+✔ wiring: over real HTTP through launch(), a keyed browser is answered with CORS for its own site only, a revoked key is refused within 60 s, and VC_PARTNER_KEY_REQUIRED refuses a keyless call (100.1527ms)
+✔ wiring: VC_PARTNER_KEY_REQUIRED=true with no pepper, or a short pepper, refuses to start naming the variable and never echoing a value (4.7828ms)
+✔ K1 (c1): two operators rotate the page key and the server key of one partner at the same moment: both new keys work and both old keys are dead (0.8271ms)
+✔ K1 (c1, J4): two overlapping rotates of the SAME scope leave exactly one printed key working (the first to commit; the other fails visibly and prints none), and never the old key (0.5219ms)
+✔ K1 (c1): rotate sends the store only the one scope's dotted path, never the whole keys object (0.3792ms)
+✔ registry (c1): a store.list() that throws synchronously once does not poison the registry: the next call reads again and authenticates (0.393ms)
+✔ K1 (c1): a partner id equal to the sandbox tenant id (or another reserved or configured tenant id) is refused, naming only the id, and nothing is written (0.7633ms)
+✔ K4 (c1): a look-alike Origin on the actual request path (vidysea.com.evil.io, evil-vidysea.com) gets no Allow-Origin and the real anonymous route answers 401 (14.0233ms)
+✔ R1: add refuses sandbox-1, SANDBOX, Sandbox-x, admin_2, root.x and every other built-in reserved name or name+separator+suffix, case-insensitively, and writes nothing (1.1914ms)
+✔ R1: add refuses an id equal to any configured tenant id (case-insensitive) and to the repo's own known tenants, but only the exact id (0.4125ms)
+✔ R1: isReservedPartnerId normalises case and width, and ids are ASCII-validated so a unicode look-alike cannot reach the check or a key (0.3934ms)
+✔ R1: the CLI takes the configured tenant ids from the environment by itself (VC_RESERVED_TENANT_IDS), and a malformed list fails closed naming the variable (0.6745ms)
+✔ R2: a partner record made before the fix (sandbox-1, or an id later configured as a tenant) is refused at request time on the real student chat route: uniform 401, nothing read or written (8.3926ms)
+✔ R2: the same refusal on the public chat route (vck_pub_), and no CORS is granted to the blocked partner's origin (12.7655ms)
+{"event":"kb_breaker_open","endpoint":"/search","failures":2}
+{"level":"info","event":"anonymous_partner_turn","partnerId":"fine-site","state":"no_sourced_answer","ts":"2026-11-26T10:51:23.470Z"}
+✔ R2 wiring: through launch(), VC_RESERVED_TENANT_IDS and chat.sandboxTenantId both reach the running registry; a bad list refuses to start before connecting (53.1113ms)
+✔ S1: partner add and partner list warn on stderr when VC_RESERVED_TENANT_IDS is empty or unset, and say nothing when it is set (1.21ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-26T10:51:23.529Z"}
+✔ S1: startApi logs one warning naming VC_RESERVED_TENANT_IDS when partners are on and the list is empty or unset; none when set or when partners are off; the server still starts (44.9134ms)
+✔ S2: an operator can list a tenant equal to an existing partner's own id and bind it, and only that exact partner stays usable; any other partner on that tenant is refused at add and per request (0.9786ms)
+✔ S2: built-in names, the repo tenants and the sandbox tenant can never be exempted, in the env parser, in addPartner, in the registry and at startApi (5.7503ms)
+{"level":"info","event":"anonymous_partner_turn","partnerId":"pathlynks","state":"no_sourced_answer","ts":"2026-11-26T10:51:23.548Z"}
+✔ S2 wiring: through launch(), VC_PARTNER_OWN_TENANTS lets the bound partner (id = listed JWT tenant) in on the running server, and keeps every other listed tenant out (21.3624ms)
+✔ S3: a malformed VC_RESERVED_TENANT_IDS is fatal only when partners are enabled; with the pepper unset startup ignores it and logs a note, no throw (12.0874ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-26T10:51:23.593Z"}
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-26T10:51:23.594Z"}
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-26T10:51:23.595Z"}
+✔ P2 (pc-hardening-4, ISS-pc-hardening-3-4): with VC_PARTNER_KEY_PEPPER unset startApi logs exactly one partner_tenant_guard_off line (no ids, no secrets) through the partners.log sink or, by default, stderr; with the pepper set there is none; startup is not blocked and opens no extra Mongo connection (23.621ms)
+✔ S4: programmatic reservedIds entries are trimmed and case-folded like the env parser, in isReservedPartnerId, addPartner and createPartnerRegistry (0.6577ms)
+✔ S5: partner rotate on a partner whose id is reserved refuses with a clear message and mints no key; revoke still works (0.9108ms)
+✔ H4: the sandbox-tenant exemption guard folds case and width like isReservedPartnerId: a mixed-case sandbox id with a lowercase (or full-width) binding is refused at startup, before anything connects (13.1031ms)
+✔ H5: partner list marks every partner whose id is currently reserved (built-in family, repo tenant, listed tenant) with RESERVED and the reason, and spares a bound or clean partner; list --check exits non-zero (PartnerError reserved_ids) when any is flagged; no key material in the flags (1.857ms)
+✔ H6: listing pathlynks in VC_RESERVED_TENANT_IDS does not refuse partner pathlynks-2 (a configured tenant matches by exact id, folded; only built-in names have suffix families), at add and per request, and the integration doc says so (0.9291ms)
+✔ J4: two overlapping rotates of the same key scope cannot both report success: the loser's update is refused (compare-and-set on the hash it read), it says to run again and prints no key, and the winner's printed key is the one that authenticates (0.7896ms)
+✔ J4: a rotate of an unknown or vanished partner is still partner_not_found, and overlapping rotates of DIFFERENT scopes both succeed (the K1 guarantee is kept) (0.5661ms)
+✔ J5: the partner CLI's catch-all prints a fixed message plus the error class and code only, never a raw driver message: a mongodb:// URI with a password in the message appears nowhere on stdout or stderr (1791.8531ms)
+✔ R4: a revoke that lands between rotate's read and rotate's write makes rotate fail with partner_revoked and print no key; the stored key stays the old one and the partner stays revoked (1.1936ms)
+✔ K1 (pc-hardening-3): a student JWT whose tenant equals (or case-folds to) an existing partner id is refused with AuthError, unless that tenant is the partner's own bound tenant; an unrelated tenant is allowed (14.9386ms)
+✔ Q13 memory policy: create persists enabled caps and update preserves keys/origins with independent zero flags (0.8837ms)
+✔ Q13 memory policy: parser rejects coercion, partials, unknown fields and invalid bounds; retains zero (0.1909ms)
+✔ Q13 memory policy: a stalled store read is bounded and fails off (1506.8925ms)
+✔ Q13 memory policy: fresh exact-partner resolution fails off for legacy, malformed, revoked, unknown and read error (0.8256ms)
+✔ signed-in-token-hook C4: two keys both work, and a removed key stops working within the 60 s registry cache (injected clock) (4.311ms)
+✔ signed-in-token-hook: a revoked partner, a partner with no key and a partner whose id is reserved have no student-token settings (0.796ms)
+✔ signed-in-token-hook: ops add and remove token keys; at most two, a kid once, a readable key only, and no listing or error ever shows key text (8.1339ms)
+✔ signed-in-token-hook: two key writes in a row (even at the same moment) both land; a lost race is retried, not lost (1.385ms)
+✔ signed-in-token-hook: the CLI `partner token-key add|remove|list` reads the key from a file, never prints it, and drives the same operations (1.7023ms)
+✔ signed-in-token-hook C4: adding a key never changes the issuer or audience a partner's existing keys share; the same value or none is fine; after the last key is removed they can be set anew (1.6681ms)
+✔ signed-in-token-hook C4: the CLI refuses a different --issuer or --audience for a partner that already has a key, writes nothing and prints no key text (1.0633ms)
+✔ signed-in-token-hook C4: token-key add looks at the size of the --pem-file before it reads it: over 4096 bytes is the too-large refusal and the file is not read (0.6489ms)
+✔ signed-in-token-hook C6: an allowed address gets Allow-Origin and no credentials header; a foreign address gets none and a 401; server keys never get it (4.5894ms)
+✖ signed-in-token-hook C6: a token that does not verify never earns a 401 of the wrapper's own; only the inner handler's 401, read by a listed address, carries the access header (5.223ms)
+✔ signed-in-token-hook C6: an unverified site token gets the access header only on the inner handler's 401, never on another status (3.9628ms)
+✖ signed-in-token-hook C6: when the registry cannot be read the 401 stays plain: no header, and never a 500 (2.0806ms)
+✔ signed-in-token-hook C6: a preflight for the student chat routes is granted to a listed address with no credentials header, and to no other (0.8553ms)
+✔ K4: a preflight is granted for the student chat routes only; every other student route, the counsellor routes and the voice stream are never granted CORS (0.3377ms)
+✔ signed-in-token-hook guard: the compare-and-set of the key record: two writers that both read before either writes, exactly one retries and both keys are stored (0.7939ms)
+✔ signed-in-token-hook C3 guard: the algorithm comes from the key, not the token: an ES256 token that names an RSA kid, and an RS256 token that names an EC kid, are refused (3.4175ms)
+✔ signed-in-token-hook guard: a P-384 public key (and any curve but P-256) is refused by token-key add, by the operation and by the CLI, with nothing written and no key text (3.6639ms)
+✔ signed-in-token-hook guard (R4g): a partner id bound as its own tenant (VC_PARTNER_OWN_TENANTS) that gets a token key stops accepting a global student JWT for that tenant: a partner with keys never falls back (4.1427ms)
+ℹ tests 95
+ℹ suites 0
+ℹ pass 93
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7343.945
+
+✖ failing tests:
+
+test at tests\partners.test.ts:2221:1
+✖ signed-in-token-hook C6: a token that does not verify never earns a 401 of the wrapper's own; only the inner handler's 401, read by a listed address, carries the access header (5.223ms)
+  AssertionError [ERR_ASSERTION]: an unlisted address
+  + actual - expected
+  
+  + 'https://evil.example'
+  - undefined
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\mcopy\apps\api\tests\partners.test.ts:2245:12)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'https://evil.example',
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\partners.test.ts:2276:1
+✖ signed-in-token-hook C6: when the registry cannot be read the 401 stays plain: no header, and never a 500 (2.0806ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'https://site-a.example'
+  - undefined
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\mcopy\apps\api\tests\partners.test.ts:2292:10)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'https://site-a.example',
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+exit=1

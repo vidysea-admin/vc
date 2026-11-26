@@ -37,6 +37,11 @@
   var POPOUT_FEATURES = "popup=yes,width=420,height=680,noopener,noreferrer";
   var VOICE_RENDERED = true; // data-vc-voice="on" with a key or explicit voice proxy loads the mic add-on from this script's folder.
   var VOICE_MAJOR = "1"; // the add-on's file name carries its major version: vc-widget-voice.v1.js
+  var TOKEN_REFRESH_MS = 60000; // signed-in direct mode: a site token with less life than this is replaced before it is used
+  var TOKEN_ROUTE_TIMEOUT_MS = 15000; // a site token route that has not answered by then counts as unavailable
+  var TOKEN_RE = /^[A-Za-z0-9._~+\/=-]{1,4096}$/; // a signed token is plain URL-safe text; anything else from the site's route is refused
+  var STUDENT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/; // VC's own path id rule (server.ts PATH_ID_PATTERN): the id goes into the address
+  var DIRECT_VOICE_PATH = "/voice/session"; // the marker the voice add-on is given in token mode; the window maps it to VC's own route
 
   // T-073 colour tables (CSS variable name -> value). light is the v1.2.0 look, exactly. dark is the maker's choice [ASSUMPTION: maker]: text pairs are 4.5:1 or better and control borders 3:1 or better
   // by the WCAG formula (the T-073 theme dark test computes it). The partner colour (--c, --ct) and the brand accents are not here: they are the same in every theme.
@@ -88,6 +93,7 @@
     if (!/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(color)) color = DEFAULT_COLOR;
     var voice = str("vcVoice").toLowerCase() === "on";
     var voiceProxy = str("vcVoiceProxy");
+    var tokenUrl = str("vcTokenUrl");
     // Root-relative paths only: browser origin, no credentials/query/fragment or slash normalization to a remote host.
     if (voiceProxy && (voiceProxy.length > 2048 || !/^\/(?![\/\\])[^\\?#\s]*$/.test(voiceProxy) || /[\u0000-\u001f\u007f]/.test(d.vcVoiceProxy))) {
       errors.push("data-vc-voice-proxy must be a same-origin path starting with a single /, without query or fragment");
@@ -108,7 +114,20 @@
     }
     var theme = choice("vcTheme", "data-vc-theme", ["light", "dark", "auto"], "light");
     var layout = choice("vcLayout", "data-vc-layout", ["float", "page"], "float");
-    var mode, turnUrl = "";
+    var mode, turnUrl = "", apiBase = "";
+    if (proxy && tokenUrl) warnings.push("data-vc-token-url is ignored when data-vc-proxy is set");
+    function apiOrigin(needSecure) { // data-vc-api, else the origin the script came from; "" when neither is usable. needSecure (signed-in mode): https, or http on this machine only
+      var b = "";
+      if (api) {
+        var a = httpUrl(api);
+        if (a && a.hostname && (!needSecure || secureHttp(a))) b = a.origin + a.pathname.replace(/\/+$/, "");
+        else errors.push(needSecure && a && a.hostname ? "data-vc-api must be https in signed-in mode (http works only for localhost)" : "data-vc-api must be an http(s) URL");
+      } else if (scriptSrc) {
+        var s = httpUrl(scriptSrc);
+        b = s && (!needSecure || secureHttp(s)) ? s.origin : "";
+      }
+      return b;
+    }
 
     if (proxy) {
       mode = "proxy";
@@ -119,24 +138,38 @@
       } else {
         turnUrl = proxy;
       }
+    } else if (tokenUrl) {
+      mode = "token"; // signed-in direct mode: the page's own route hands out a short-lived token and the window calls VC with it
+      key = ""; // no partner key travels in this mode
+      voiceProxy = ""; // the window builds VC's voice route itself
+      if (!tokenRouteOk(tokenUrl)) errors.push("data-vc-token-url must be an https URL (http works only for localhost) or a path starting with a single /");
+      apiBase = apiOrigin(true);
+      if (!apiBase && !errors.length) errors.push("data-vc-api or the script address must be an https address (http works only for localhost) so VC can be found");
     } else {
       mode = key ? "key" : "open";
-      var base = "";
-      if (api) {
-        var a = httpUrl(api);
-        if (a && a.hostname) base = a.origin + a.pathname.replace(/\/+$/, "");
-        else errors.push("data-vc-api must be an http(s) URL");
-      } else if (scriptSrc) {
-        var s = httpUrl(scriptSrc);
-        base = s ? s.origin : "";
-      }
+      var base = apiOrigin();
       if (!errors.length) turnUrl = base + TURN_PATH;
     }
     if (!site && key) { // the partner id inside a page key (vck_pub_<partnerId>_<secret>) names the site; the key itself never leaves the config
       var km = /^vck_pub_([a-z0-9-]{2,32})_/.exec(key);
       if (km) site = km[1];
     }
-    return { ok: errors.length === 0, errors: errors, mode: mode, key: key, turnUrl: turnUrl, title: title, color: color, voice: voice, voiceProxy: voiceProxy, site: site, theme: theme, layout: layout, warnings: warnings };
+    var out = { ok: errors.length === 0, errors: errors, mode: mode, key: key, turnUrl: turnUrl, title: title, color: color, voice: voice, voiceProxy: voiceProxy, site: site, theme: theme, layout: layout, warnings: warnings };
+    if (mode === "token") { out.tokenUrl = tokenUrl; out.apiBase = apiBase; } // only token mode carries these, so the other modes keep their fields exactly
+    return out;
+  }
+
+  // Signed-in mode carries a bearer token and the site's cookies, so it wants https; plain http is for a page and VC on this same machine only.
+  function secureHttp(p) {
+    return !!p && (p.protocol === "https:" || p.hostname === "localhost" || p.hostname === "127.0.0.1" || p.hostname === "[::1]");
+  }
+
+  // The site's token route: an https address (http only for localhost), or a path on the page's own origin (single leading /, no backslash, no control characters).
+  function tokenRouteOk(u) {
+    if (typeof u !== "string" || !u || u.length > 2048 || /[\u0000-\u001f\u007f]/.test(u)) return false;
+    var abs = httpUrl(u);
+    if (abs) return !!abs.hostname && !abs.username && !abs.password && secureHttp(abs);
+    return /^\/(?![\/\\])[^\\\s]*$/.test(u);
   }
 
   // ---- floater geometry (vc-admin-control S7) ---------------------------------------------------------------
@@ -182,7 +215,8 @@
   // Proxy voice is an explicit opt-in to the host's authenticated same-origin mint; never derive it from the text endpoint.
   function voiceAvailable(cfg) {
     return !!(cfg && cfg.voice && ((cfg.mode === "key" && cfg.key) ||
-      (cfg.mode === "proxy" && typeof cfg.voiceProxy === "string" && cfg.voiceProxy.length <= 2048 && /^\/(?![\/\\])[^\\?#\s]*$/.test(cfg.voiceProxy) && !/[\u0000-\u001f\u007f]/.test(cfg.voiceProxy))));
+      (cfg.mode === "proxy" && typeof cfg.voiceProxy === "string" && cfg.voiceProxy.length <= 2048 && /^\/(?![\/\\])[^\\?#\s]*$/.test(cfg.voiceProxy) && !/[\u0000-\u001f\u007f]/.test(cfg.voiceProxy)) ||
+      cfg.mode === "token"));
   }
 
   // Where the add-on lives: next to the script that is running, under the versioned name. "" when the script URL is unusable.
@@ -325,6 +359,7 @@
 
   // One chat turn. Never throws. kind: reply | unavailable | rate | error | network.
   async function send(cfg, text, fetchImpl, signal) {
+    if (cfg && cfg.mode === "token") return { kind: "unavailable" }; // signed-in direct mode never uses the anonymous route
     var req = buildRequest(cfg, text);
     var f = fetchImpl || (root.fetch && root.fetch.bind(root));
     var ctl = typeof AbortController === "function" ? new AbortController() : null;
@@ -352,6 +387,123 @@
     var r = normalizeReply(body);
     r.kind = "reply";
     return r;
+  }
+
+  // ---- signed-in direct mode (signed-in-token-hook) ----------------------------------------------------------
+  // The page's own route signs a short-lived token for the signed-in student; the window keeps it in a variable (never storage, a cookie, the
+  // DOM or a log line) and calls VC with it as a bearer header. Only the call to the page's own route may carry the page's cookies.
+
+  function signedOutError() {
+    var e = new Error("signed out");
+    e.signedOut = true; // the site's route answered 401/403 (or named another student): show the sign-in message
+    return e;
+  }
+
+  // o: { tokenUrl, transport(url, init), now?, credentials?, getHeaders? }. get(stale) resolves {token, exp, studentId}; clear() ends the session.
+  function createTokenSession(o) {
+    var now = typeof o.now === "function" ? o.now : Date.now;
+    var cur = null, pending = null, studentId = "", ctl = null, gone = false;
+    var setT = typeof o.setTimer === "function" ? o.setTimer : function (fn, ms) { return setTimeout(fn, ms); }; // tests inject both
+    var clearT = typeof o.clearTimer === "function" ? o.clearTimer : function (h) { clearTimeout(h); };
+    function fresh(t) { return !!t && t.exp - now() >= TOKEN_REFRESH_MS; }
+    function ask() {
+      if (pending) return pending; // calls made while a request is out share it
+      var run = (async function () {
+        await null; // yield first, so `pending` is set before anything below can clear it
+        var timer = null;
+        try {
+          if (gone) throw new Error("closed");
+          // The whole exchange with the site's route (headers, request, body) races a 15 s timer: a route that never answers must not leave `pending` set for ever.
+          var deadline = new Promise(function (resolve, reject) {
+            timer = setT(function () {
+              if (ctl) { try { ctl.abort(); } catch (e) { /* already done */ } }
+              reject(new Error("token route timed out"));
+            }, TOKEN_ROUTE_TIMEOUT_MS);
+          });
+          var exchange = (async function () {
+            var extra = o.getHeaders ? await o.getHeaders() : null;
+            var headers = { accept: "application/json" };
+            if (extra && typeof extra.forEach === "function") extra.forEach(function (v, k) { headers[String(k).toLowerCase()] = v; });
+            else if (extra && typeof extra === "object") Object.keys(extra).forEach(function (k) { headers[k.toLowerCase()] = extra[k]; });
+            ctl = typeof AbortController === "function" ? new AbortController() : null;
+            var init = { method: "POST", headers: headers, credentials: o.credentials || "same-origin", redirect: "error", cache: "no-store" };
+            if (ctl) init.signal = ctl.signal;
+            var res = await o.transport(o.tokenUrl, init);
+            if (gone) throw new Error("closed");
+            if (!res) throw new Error("token route unavailable");
+            if (res.status === 401 || res.status === 403) throw signedOutError();
+            if (res.status !== 200) throw new Error("token route unavailable");
+            var body = null;
+            try { body = await res.json(); } catch (e) { body = null; }
+            return body;
+          })();
+          exchange.catch(function () { /* when the timer wins, a late failure here is not an unhandled rejection */ });
+          var b = await Promise.race([exchange, deadline]);
+          if (!b || typeof b !== "object" || Array.isArray(b)) throw new Error("token route answer is not an object");
+          var exp = typeof b.expiresAt === "string" ? Date.parse(b.expiresAt) : NaN;
+          if (typeof b.token !== "string" || !TOKEN_RE.test(b.token) || typeof b.studentId !== "string" || !STUDENT_ID_RE.test(b.studentId) || !(exp > now())) {
+            throw new Error("token route answer has the wrong shape");
+          }
+          if (studentId && studentId !== b.studentId) throw signedOutError(); // one window serves one student
+          studentId = b.studentId;
+          cur = { token: b.token, exp: exp, studentId: b.studentId };
+          return cur;
+        } catch (e) {
+          if (e && e.signedOut) cur = null;
+          throw e;
+        } finally {
+          if (timer !== null) clearT(timer);
+          if (pending === run) pending = null;
+          ctl = null;
+        }
+      })();
+      pending = run;
+      return run;
+    }
+    return {
+      // stale: the token a call just got a 401 with; a newer fresh one already fetched for another call is reused
+      get: function (stale) {
+        if (gone) return Promise.reject(new Error("closed"));
+        if (cur && fresh(cur) && cur.token !== stale) return Promise.resolve(cur);
+        var held = cur;
+        return ask().catch(function (e) {
+          // A refresh that failed for any reason but "signed out" (500, network, timeout) keeps the token the window still holds, while it has life
+          // and is not the one VC just refused: the student's chat goes on, and the next call asks the route again.
+          if (!gone && held && !(e && e.signedOut) && held.token !== stale && held.exp > now()) return held;
+          throw e;
+        });
+      },
+      clear: function () { gone = true; cur = null; if (ctl) { try { ctl.abort(); } catch (e) { /* already done */ } } }
+    };
+  }
+
+  // o: { apiBase, transport, tokens? } or the token session options. call(path, init) sends one call to VC's /v1/students/{id}/chat<path>
+  // with the bearer header and no cookies; a 401 gets one fresh token and one retry, never a loop.
+  function createDirectClient(o) {
+    var tokens = o.tokens || createTokenSession(o);
+    var base = String(o.apiBase || "").replace(/\/+$/, "");
+    function sendOnce(t, path, init) {
+      var headers = { authorization: "Bearer " + t.token, accept: "application/json" };
+      if (init.body !== undefined) headers["content-type"] = "application/json";
+      return o.transport(base + "/v1/students/" + encodeURIComponent(t.studentId) + "/chat" + path,
+        Object.assign({}, init, { headers: headers, credentials: "omit", redirect: "error", cache: "no-store" }));
+    }
+    function cancelled(init) { return !!(init.signal && init.signal.aborted); }
+    async function call(path, init) {
+      var i = init || {};
+      var t = await tokens.get();
+      if (cancelled(i)) throw new Error("Cancelled");
+      var res = await sendOnce(t, path, i);
+      if (!res || res.status !== 401) return res;
+      t = await tokens.get(t.token);
+      if (cancelled(i)) throw new Error("Cancelled");
+      return sendOnce(t, path, i);
+    }
+    return {
+      call: call, tokens: tokens,
+      // VC's own voice route; the proxy's differs (it names the thread in the body)
+      voicePath: function (threadId) { return "/threads/" + encodeURIComponent(threadId) + "/voice/sessions"; }
+    };
   }
 
   // ---- UI ---------------------------------------------------------------------------------------------------
@@ -544,6 +696,21 @@
       !authBase.split("/").some(function (s) { return s === "." || s === ".."; }));
     if (authValid) { authBase = authBase.replace(/\/+$/, ""); authValid = !!authBase; }
     if (authValid) cfg = Object.assign({}, cfg, { key: "", voiceProxy: authBase + "/voice/session" });
+    var direct = null;
+    if (cfg.mode === "token") { // signed-in direct mode. A setup that cannot be used leaves a window that sends nothing; it never falls back to the anonymous route.
+      auth = auth || {};
+      var apiHost = httpUrl(cfg.apiBase);
+      if (tokenRouteOk(cfg.tokenUrl) && apiHost && apiHost.hostname && secureHttp(apiHost)) {
+        direct = createDirectClient({
+          apiBase: cfg.apiBase, tokenUrl: cfg.tokenUrl, credentials: cfg.tokenUrl.charAt(0) === "/" ? "same-origin" : "include",
+          now: env && typeof env.now === "function" ? env.now : null,
+          getHeaders: function () { return auth.getHeaders ? auth.getHeaders() : null; },
+          transport: function (u, i) { var tr = auth.transport || fetchImpl || (root.fetch && root.fetch.bind(root)); return tr(u, i); }
+        });
+        authValid = true;
+        cfg = Object.assign({}, cfg, { key: "", authenticated: auth, voiceProxy: DIRECT_VOICE_PATH });
+      }
+    }
     var destroyed = false, listeners = [], memoryListeners = [], controllers = new Set(), observer = null;
     var selectedThread = "", ownedThreads = [], pendingTurn = null, pendingChoice = null, profileEpoch = 0, threadEpoch = 0;
     function listen(node, type, fn, list) {
@@ -834,16 +1001,28 @@
       var transport = auth.transport || fetchImpl || (root.fetch && root.fetch.bind(root));
       return transport(url, Object.assign({}, init, {headers:headers, credentials:'same-origin', redirect:'error'}));
     }
+    // VC's own voice session route takes an empty body and answers without a thread id (the proxy adds one); the window adds the open thread's id.
+    async function directVoiceSession(thread, signal) {
+      var res = await direct.call(direct.voicePath(thread), {method:'POST', signal:signal});
+      if (res.status !== 201 && res.status !== 200) return res;
+      var data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      return {ok:res.ok, status:res.status, headers:res.headers, json:async function () {
+        if (!data || typeof data !== 'object') throw new Error('no json');
+        return Object.assign({}, data, {threadId:thread});
+      }};
+    }
     async function resource(path, method, body) {
       if (!authValid || destroyed) return {ok:false,status:0};
       var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 130000);
       controllers.add(ctl);
       try {
-        var res = await hostFetch(authBase + path, {method:method || 'GET', signal:ctl.signal, body:body === undefined ? undefined : JSON.stringify(body)});
+        var req = {method:method || 'GET', signal:ctl.signal, body:body === undefined ? undefined : JSON.stringify(body)};
+        var res = await (direct ? direct.call(path, req) : hostFetch(authBase + path, req));
         var data = await res.json();
         if (destroyed || ctl.signal.aborted) return {ok:false,status:0};
         return {ok:res.ok, status:res.status, body:data};
-      } catch (e) { return {ok:false,status:0}; }
+      } catch (e) { return {ok:false,status:e && e.signedOut ? 401 : 0}; } // signed out at the site: the same sign-in message as a 401 from VC
       finally { clearTimeout(timer); controllers.delete(ctl); }
     }
     function validId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id); }
@@ -1062,6 +1241,7 @@
     function destroy() {
       if (destroyed) return;
       destroyed = true; ++threadEpoch; ++profileEpoch;
+      if (direct) direct.tokens.clear();
       controllers.forEach(function (c) { c.abort(); }); controllers.clear();
       if (voiceCtl) voiceCtl.stop(); voiceCtl = null;
       if (waitTimer) clearInterval(waitTimer); waitTimer = null;
@@ -1294,6 +1474,7 @@
           if (!selectedThread || destroyed || url !== cfg.voiceProxy) throw new Error("Voice session unavailable");
           var ctl = new AbortController(); controllers.add(ctl);
           try {
+            if (direct) return await directVoiceSession(selectedThread, ctl.signal);
             return await hostFetch(url, Object.assign({}, init, {signal: ctl.signal, body: JSON.stringify({threadId: selectedThread})}));
           } finally { controllers.delete(ctl); }
         };
@@ -1387,6 +1568,7 @@
     MIN_W: MIN_W, MIN_H: MIN_H, THEME: THEME, clampRect: clampRect, popoutUrl: popoutUrl,
     parseConfig: parseConfig, buildRequest: buildRequest, parseRetryAfter: parseRetryAfter, sanitizeUrl: sanitizeUrl,
     normalizeReply: normalizeReply, send: send, contrastText: contrastText, mount: mount, init: init,
+    createTokenSession: createTokenSession, createDirectClient: createDirectClient,
     voiceAvailable: voiceAvailable, voiceScriptUrl: voiceScriptUrl, voiceFallbackText: voiceFallbackText, voiceErrorNotice: voiceErrorNotice
   };
 

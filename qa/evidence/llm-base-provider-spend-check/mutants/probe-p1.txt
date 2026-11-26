@@ -1,0 +1,21 @@
+[testlock] running slot 0 (free RAM 4.68 GB): npx tsx --test --test-concurrency=1 --test-name-pattern=PROBE tests/chat-profile.test.ts
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:04:36.161Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:04:36.173Z"}
+PROBE-A status 200 calls [{"skill":"fact-extraction","model":"synth-gateway-model"},{"skill":"other","model":"summary-litellm-model"},{"skill":"other","model":"summary-litellm-model"}] spent 0.0008999999999999998
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:04:36.429Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:04:36.434Z"}
+✔ PROBE-A: summary role model is counted when a scribe runs (VC_MODEL_SUMMARY on a second litellm model) (286.5448ms)
+PROBE-B start 503 resume 503 {"error":"ai_unavailable"}
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:04:36.523Z"}
+{"level":"info","event":"admin_sources_seeded","created":8,"existing":0,"ts":"2026-11-26T08:04:36.541Z"}
+✔ PROBE-B: scribe resume with the cap spent is 503 ai_unavailable and sends nothing (82.212ms)
+PROBE-C {"mid":{"month":"2026-11","capUsd":2,"spentUsd":1.2000000000000002,"capRefusals":0,"chainExhausted":0},"after":{"month":"2026-12","capUsd":2,"spentUsd":0,"capRefusals":0,"chainExhausted":0}}
+✔ PROBE-C: month change on base spend over HTTP resets the figure (275.5682ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4036.8301

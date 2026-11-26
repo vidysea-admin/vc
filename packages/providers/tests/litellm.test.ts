@@ -370,3 +370,176 @@ test("golive-json-robust: repaired-but-schema-invalid output is still rejected b
     await stop(stub.server);
   }
 });
+
+// ---------------------------------------------------------------------------
+// C14 base spend (llm-base-provider-spend-uncapped, C1): optional beforeRequest / afterResponse hooks on the litellm provider, the same shapes
+// as the Ollama provider's, so a spend guard can reserve before a request and settle to the reported usage. Loopback stub only.
+// ---------------------------------------------------------------------------
+import { createProvider, OLLAMA_DEFAULT_MAX_OUTPUT_TOKENS, type OllamaActualUsage, type OllamaRequestEstimate } from "../src/index.js";
+
+const C14_PRICE = { inputUsdPerMTok: 1, outputUsdPerMTok: 4 };
+const c14Request = { skillName: "demo-skill", skillPrompt: "p", outputSchema: OutSchema, input: {} };
+const withUsage = (contentObj: unknown, usage: unknown) => ({ ...chatCompletion(contentObj), usage });
+
+test("C14 base spend: beforeRequest runs once, before the request is sent, with an upper-bound estimate the afterResponse usage points back to", async () => {
+  const seenBeforeSend: number[] = [];
+  const stub = await startStub(() => ({ status: 200, body: withUsage({ answer: "42" }, { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 }) }));
+  const estimates: OllamaRequestEstimate[] = [];
+  const usages: OllamaActualUsage[] = [];
+  try {
+    const provider = new LiteLlmProvider({
+      model: "balanced",
+      baseUrl: stub.baseUrl,
+      price: C14_PRICE,
+      beforeRequest: (e: OllamaRequestEstimate) => { seenBeforeSend.push(stub.requests.length); estimates.push(e); },
+      afterResponse: (u: OllamaActualUsage) => { usages.push(u); },
+    } as never);
+    const out = await provider.generate(c14Request);
+    assert.deepEqual(out, { answer: "42" });
+    assert.equal(estimates.length, 1, "beforeRequest was called exactly once");
+    assert.deepEqual(seenBeforeSend, [0], "the stub had seen no request when beforeRequest ran");
+    assert.equal(estimates[0]!.model, "balanced");
+    assert.equal(estimates[0]!.estimatedInputTokens, 3, "UTF-8 bytes of the prompt plus the JSON input");
+    assert.equal(estimates[0]!.maxOutputTokens, OLLAMA_DEFAULT_MAX_OUTPUT_TOKENS);
+    assert.equal(estimates[0]!.estimatedCostUsd, (3 * 1 + OLLAMA_DEFAULT_MAX_OUTPUT_TOKENS * 4) / 1e6);
+    assert.equal(usages.length, 1, "afterResponse was called exactly once");
+    assert.equal(usages[0]!.actual, "reported");
+    assert.equal(usages[0]!.inputTokens, 120);
+    assert.equal(usages[0]!.outputTokens, 30);
+    assert.equal(usages[0]!.usd, (120 * 1 + 30 * 4) / 1e6);
+    assert.equal(usages[0]!.estimate, estimates[0], "the usage carries the very reservation it settles");
+  } finally {
+    await stop(stub.server);
+  }
+});
+
+test("C14 base spend: a reply with no usable usage block is reported as unreported (no figure invented), and the hook still runs when the content is unusable", async () => {
+  for (const usage of [undefined, {}, { prompt_tokens: 5 }, { prompt_tokens: -1, completion_tokens: 2 }, { prompt_tokens: 1.5, completion_tokens: 2 }, { prompt_tokens: "5", completion_tokens: 2 }]) {
+    const stub = await startStub(() => ({ status: 200, body: { ...chatCompletion({ answer: "42" }), ...(usage === undefined ? {} : { usage }) } }));
+    const usages: OllamaActualUsage[] = [];
+    try {
+      const provider = new LiteLlmProvider({ model: "balanced", baseUrl: stub.baseUrl, price: C14_PRICE, afterResponse: (u: OllamaActualUsage) => { usages.push(u); } } as never);
+      await provider.generate(c14Request);
+      assert.equal(usages.length, 1, `usage ${JSON.stringify(usage)}: the hook ran`);
+      assert.equal(usages[0]!.actual, "unreported", JSON.stringify(usage));
+      assert.equal(usages[0]!.usd, undefined);
+    } finally {
+      await stop(stub.server);
+    }
+  }
+  const bad = await startStub(() => ({ status: 200, body: { choices: [{ message: { content: "not json {{{" } }], usage: { prompt_tokens: 7, completion_tokens: 3 } } }));
+  const usages: OllamaActualUsage[] = [];
+  try {
+    const provider = new LiteLlmProvider({ model: "balanced", baseUrl: bad.baseUrl, price: C14_PRICE, afterResponse: (u: OllamaActualUsage) => { usages.push(u); } } as never);
+    await assert.rejects(provider.generate(c14Request), LiteLlmMalformedResponseError);
+    assert.equal(usages.length, 1, "the tokens were spent, so they are recorded even though the content was unusable");
+    assert.equal(usages[0]!.inputTokens, 7);
+  } finally {
+    await stop(bad.server);
+  }
+});
+
+test("C14 base spend: a throw in beforeRequest sends no request, surfaces unchanged (not as a network error), and afterResponse never runs", async () => {
+  class Stop extends Error {}
+  const stub = await startStub(() => ({ status: 200, body: chatCompletion({ answer: "never" }) }));
+  let after = 0;
+  try {
+    const provider = new LiteLlmProvider({
+      model: "balanced",
+      baseUrl: stub.baseUrl,
+      price: C14_PRICE,
+      beforeRequest: () => { throw new Stop("budget"); },
+      afterResponse: () => { after += 1; },
+    } as never);
+    await assert.rejects(provider.generate(c14Request), (err: unknown) => err instanceof Stop && !(err instanceof LiteLlmNetworkError));
+    assert.equal(stub.requests.length, 0, "no request left");
+    assert.equal(after, 0);
+  } finally {
+    await stop(stub.server);
+  }
+});
+
+test("C14 base spend: an afterResponse that throws neither discards the reply nor causes a second request", async () => {
+  const stub = await startStub(() => ({ status: 200, body: withUsage({ answer: "kept" }, { prompt_tokens: 1, completion_tokens: 1 }) }));
+  try {
+    const provider = new LiteLlmProvider({ model: "balanced", baseUrl: stub.baseUrl, price: C14_PRICE, afterResponse: () => { throw new Error("ledger down"); } } as never);
+    assert.deepEqual(await provider.generate(c14Request), { answer: "kept" });
+    assert.equal(stub.requests.length, 1);
+  } finally {
+    await stop(stub.server);
+  }
+});
+
+test("C14 base spend: hooks without a price are refused at construction (an unknown price is never zero)", () => {
+  assert.throws(() => new LiteLlmProvider({ model: "balanced", baseUrl: "http://127.0.0.1:1/v1", beforeRequest: () => undefined } as never), /price/i);
+  assert.throws(() => new LiteLlmProvider({ model: "balanced", baseUrl: "http://127.0.0.1:1/v1", afterResponse: () => undefined } as never), /price/i);
+});
+
+test("C14 base spend (guard): the request bytes are the same with or without hooks", async () => {
+  const plain = await startStub(() => ({ status: 200, body: chatCompletion({ answer: "42" }) }));
+  const hooked = await startStub(() => ({ status: 200, body: chatCompletion({ answer: "42" }) }));
+  try {
+    await new LiteLlmProvider({ model: "balanced", baseUrl: plain.baseUrl, apiKey: "k" }).generate(c14Request);
+    await new LiteLlmProvider({ model: "balanced", baseUrl: hooked.baseUrl, apiKey: "k", price: C14_PRICE, beforeRequest: () => undefined, afterResponse: () => undefined } as never).generate(c14Request);
+    assert.equal(plain.requests[0]!.body, JSON.stringify({ model: "balanced", response_format: { type: "json_object" }, messages: [{ role: "system", content: "p" }, { role: "user", content: "{}" }] }));
+    assert.equal(hooked.requests[0]!.body, plain.requests[0]!.body, "a hook never changes what is sent");
+  } finally {
+    await stop(plain.server);
+    await stop(hooked.server);
+  }
+});
+
+test("C14 base spend: createProvider passes the hooks to a single litellm provider, priced per model through litellmPrice", async () => {
+  const stub = await startStub(() => ({ status: 200, body: withUsage({ answer: "42" }, { prompt_tokens: 100, completion_tokens: 50 }) }));
+  const estimates: OllamaRequestEstimate[] = [];
+  const usages: OllamaActualUsage[] = [];
+  const priced: string[] = [];
+  try {
+    const provider = createProvider(
+      { provider: "litellm", model: "single-model", baseUrl: stub.baseUrl },
+      { beforeRequest: (e) => { estimates.push(e); }, onUsage: (u) => { usages.push(u); }, litellmPrice: (m: string) => { priced.push(m); return C14_PRICE; } } as never,
+    );
+    await provider.generate(c14Request);
+    assert.deepEqual(priced, ["single-model"], "the model was priced");
+    assert.equal(estimates.length, 1, "beforeRequest was passed through");
+    assert.equal(usages.length, 1, "onUsage was passed through as afterResponse");
+    assert.equal(usages[0]!.usd, (100 * 1 + 50 * 4) / 1e6);
+  } finally {
+    await stop(stub.server);
+  }
+});
+
+test("C14 base spend: createProvider passes the hooks to every chain member; a budget stop at the first member is not failed over", async () => {
+  class Stop extends Error {}
+  const stub = await startStub((req) => ((JSON.parse(req.body) as { model: string }).model === "m1" ? { status: 500, body: {} } : { status: 200, body: withUsage({ answer: "from-m2" }, { prompt_tokens: 10, completion_tokens: 10 }) }));
+  const seen: string[] = [];
+  const usages: OllamaActualUsage[] = [];
+  try {
+    const chain = createProvider(
+      { provider: "litellm", model: "m1", baseUrl: stub.baseUrl, models: ["m1", "m2"] },
+      { beforeRequest: (e) => { seen.push(e.model); }, onUsage: (u) => { usages.push(u); }, litellmPrice: () => C14_PRICE } as never,
+    );
+    assert.deepEqual(await chain.generate(c14Request), { answer: "from-m2" });
+    assert.deepEqual(seen, ["m1", "m2"], "each member charged before its own request");
+    assert.deepEqual(usages.map((u) => u.model), ["m2"], "only the 2xx reply reported usage");
+
+    const stopped = createProvider(
+      { provider: "litellm", model: "m1", baseUrl: stub.baseUrl, models: ["m1", "m2"] },
+      { beforeRequest: () => { throw new Stop("budget"); }, litellmPrice: () => C14_PRICE } as never,
+    );
+    const before = stub.requests.length;
+    await assert.rejects(stopped.generate(c14Request), (err: unknown) => err instanceof Stop);
+    assert.equal(stub.requests.length, before, "no request left for a refused hop, and the next member was not tried");
+  } finally {
+    await stop(stub.server);
+  }
+});
+
+test("C14 base spend: createProvider with hooks but no price source is refused", () => {
+  assert.throws(() => createProvider({ provider: "litellm", model: "m", baseUrl: "http://127.0.0.1:1/v1" }, { beforeRequest: () => undefined } as never), /price/i);
+});
+
+test("C14 base spend (guard): createProvider with no hooks still builds the plain litellm provider", () => {
+  const plain = createProvider({ provider: "litellm", model: "m", baseUrl: "http://127.0.0.1:1/v1" }, {});
+  assert.equal(plain.kind, "litellm");
+});

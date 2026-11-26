@@ -1,0 +1,68 @@
+[testlock] running slot 0 (free RAM 4.28 GB): npx tsx --test --test-concurrency=1 tests/alerts.test.ts
+✔ A1: when the authenticated safety screen is down, the student still gets the fixed crisis message AND an engineering alert fires with no student text (1771.3889ms)
+✔ A1: an outage lasting many turns is one alert per 5 minutes per process, not one per turn; the next window alerts again (191.8486ms)
+✔ A1: a healthy screen (and a turn with no screen at all) raises no alert (102.4629ms)
+✔ A1: a throwing alert sink never fails the student's turn, and the failure is not retried on every later turn within the window (56.7499ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-26T08:03:24.815Z"}
+✔ A1: the default sink is the existing engineering-alert line on stderr (one JSON line, event name, no student text) (30.6274ms)
+✔ A2: crossing 80% of the monthly cap raises alert_chain_cap_80pct exactly once that month, naming the month, cap and spend (no text) (1.1063ms)
+✔ A2: a reported usage that settles spend UP across 80% also warns (the warning follows real spend, not only reservations) (0.427ms)
+✔ A2: a settle that brings spend back down does not clear the once-per-month latch (no flapping alert) (0.2546ms)
+✔ A2: hitting the cap raises alert_chain_cap_exhausted once that month (after the 80% warning), and the refusal is unchanged (1.1483ms)
+✔ A2: a request that jumps straight past the cap still raises the exhausted alert (not only after an 80% warning) (0.3941ms)
+✖ A2: both alerts re-arm in a new UTC month, and only then (0.4403ms)
+✔ A2: a throwing alert sink never turns a reservation into a crash or hides the refusal (0.4392ms)
+✔ A2: the default sink is the existing engineering-alert line on stderr (event name, no student text) (0.6312ms)
+{"level":"error","event":"chat_write_failed","ts":"2026-11-26T08:03:24.901Z","write":"safety_screen"}
+✔ A1 wiring: startApi passes http.chat.alert to the chat routes, so an outage over real HTTP reaches the sink (173.4026ms)
+✔ C14 base spend: countOnly counts a request and never refuses it, even when the cap has no room; every other request is still refused (0.8309ms)
+✔ C14 base spend: count-only requests alone raise the 80 percent alert exactly once that month (0.2487ms)
+✔ C14 base spend: a count-only reservation settles to the reported usage like any other, and a bad estimate never crashes it (0.3382ms)
+✖ C14 base spend (guard): count-only spend across a month change: the new month starts at zero and the 80 percent alert can fire again (0.904ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 16
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7069.5235
+
+✖ failing tests:
+
+test at tests\alerts.test.ts:182:1
+✖ A2: both alerts re-arm in a new UTC month, and only then (0.4403ms)
+  Error [ChainBudgetExhaustedError]: ChainBudgetExhaustedError: the monthly spend cap of USD 10 (2026-11) has no room for this request
+      at Object.beforeRequest (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m3\apps\api\src\index.ts:360:15)
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m3\apps\api\tests\alerts.test.ts:188:5)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    capUsd: 10,
+    month: '2026-11'
+  }
+
+test at tests\alerts.test.ts:290:1
+✖ C14 base spend (guard): count-only spend across a month change: the new month starts at zero and the 80 percent alert can fire again (0.904ms)
+  AssertionError [ERR_ASSERTION]: December starts at zero, then this request
+  
+  9 !== 1
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\d07d3b0535c71b0b\cad6c3f2-e494-486f-9e9b-098f638b412c\scratchpad\m3\apps\api\tests\alerts.test.ts:297:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1103:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:785:18)
+      at Test.postRun (node:internal/test_runner/test:1232:19)
+      at Test.run (node:internal/test_runner/test:1160:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 9,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

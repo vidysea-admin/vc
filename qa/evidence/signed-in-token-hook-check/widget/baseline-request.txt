@@ -1,0 +1,48 @@
+[testlock] running slot 0 (free RAM 1.42 GB): node --test --test-reporter=spec tests/request.test.js
+✔ key mode: POST to <api>/v1/public/chat/turns with X-VC-Key and body exactly {text} (2.9224ms)
+✔ proxy mode: POST to the proxy URL with the same body and NO X-VC-Key (0.561ms)
+✔ a proxy config that also carries a key never sends the key (0.2986ms)
+✔ open mode sends no key header (0.3308ms)
+✔ 401 -> unavailable (chat unavailable) (0.2819ms)
+✔ 429 -> rate with the Retry-After seconds (0.4291ms)
+✔ Retry-After parsing: seconds, clamping, HTTP-date, junk and missing (0.2801ms)
+✔ a network failure and a non-JSON 200 are distinct, safe results (0.3532ms)
+✔ other errors carry the status and the helpline from the body (0.4938ms)
+✔ a reply is normalised: message, claims, sources; unknown shapes are dropped (0.7602ms)
+✔ T-068: a reply keeps which sources back each claim, and the profile facts it used (0.5456ms)
+✔ T-068 answer card: a profile value that had to be cut ends with an ellipsis, so it does not read as the whole value (0.2343ms)
+✔ an unknown state is treated as ok and a missing message becomes empty text (0.0946ms)
+✔ sanitizeUrl allows only http and https absolute URLs (0.2009ms)
+✔ the source never uses storage, cookies, eval or HTML injection (2.1655ms)
+✔ token: the site route is asked with POST, the site's cookies (same-origin), no redirect following, and nothing else (2.6768ms)
+✔ token: a token with 60 s or more of life is reused; at 59 s the next call fetches a fresh one first (0.4553ms)
+✔ token: a VC call made 59 s before expiry refreshes first and carries the NEW token (0.5697ms)
+✔ token: two calls at once share ONE token request (11.0327ms)
+✔ token: a wrong-shaped or non-200 answer from the site's route is refused, nothing is cached, and the next call asks again (3.5979ms)
+✔ token: 401 and 403 from the site's route mean signed out; a network failure or a refused redirect means unavailable (0.4237ms)
+✔ token: the student cannot change inside one window (a refresh that names a different student is refused as signed out) (0.3072ms)
+✔ token: a site route that never answers is cut after 15 s: unavailable (not signed out), the shared request is cleared, the next call asks again (1.2303ms)
+✔ token: the 15 s timer is stopped when the route answers, and a hung route never reaches VC (0.6586ms)
+✔ token: when a refresh fails (500, network, hung) and the held token has not expired, that token is used; signed out or expired still fail (0.763ms)
+✔ token: a token VC just refused (401) is never handed back as the answer to a failed refresh, and a closed session gives nothing (0.3295ms)
+✔ direct: a call at 30 s of life while the site route is down still goes to VC with the held token (0.2796ms)
+✔ direct: all seven chat calls and the voice session go to VC's own paths with the bearer header and no cookies (0.5002ms)
+✔ direct: the student id in the path comes from the token route's answer (VC's own id rule: letters, digits, dot, underscore, hyphen) (0.1714ms)
+✔ direct: a 401 from VC fetches a fresh token and retries that call exactly once (0.2375ms)
+✔ direct: a second 401 is handed back as the answer: no third call and no third token (0.3179ms)
+✔ direct: only 401 is retried (400, 403, 404, 409, 429, 500 and 503 are returned at once) (0.6239ms)
+✔ direct: two calls that both get a 401 on the same old token share one refresh (0.4722ms)
+✔ direct: if the site's route fails or says signed out during the retry, the call fails and VC is not called again (0.4103ms)
+✔ direct: if the token route fails at the start, VC is never called (nothing is sent anonymously) (1.5265ms)
+✔ direct: a call cancelled while its token was being fetched is not sent (0.2982ms)
+✔ direct: the token never reaches storage, a cookie, the DOM or a log line (0.5319ms)
+✔ token mode never sends the anonymous text route (a config in token mode gets no request from send) (0.2852ms)
+✔ proxy, key and open request shapes are exactly what they were before token mode existed (0.1633ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 187.6526

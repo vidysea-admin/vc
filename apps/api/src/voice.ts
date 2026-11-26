@@ -491,7 +491,11 @@ export async function mintAnonymousVoiceToken(secret: Uint8Array, partnerId: str
   return { token, exp };
 }
 
-export async function mintVoiceToken(secret: Uint8Array, who: StudentAuthContext, threadId: string, nowMs: number): Promise<{ token: string; exp: number }> {
+/**
+ * `origin` (signed-in-token-hook): the browser address that asked for this session, recorded in the token so the socket must come from the same address. "" (no
+ * Origin header: a server-to-server caller) records nothing and ties the socket to no address.
+ */
+export async function mintVoiceToken(secret: Uint8Array, who: StudentAuthContext, threadId: string, nowMs: number, origin = ""): Promise<{ token: string; exp: number }> {
   const iat = Math.floor(nowMs / 1000);
   const exp = iat + VOICE_WS_TOKEN_TTL_SEC;
   const token = await new SignJWT({
@@ -501,6 +505,7 @@ export async function mintVoiceToken(secret: Uint8Array, who: StudentAuthContext
     sid: randomUUID(),
     minor: who.minor,
     guardianConsent: who.guardianConsent,
+    ...(origin !== "" ? { origin } : {}),
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(VOICE_WS_ISSUER)
@@ -534,6 +539,8 @@ async function verifyVoiceToken(secret: Uint8Array, token: string, nowMs: number
     // pc-voice V2: the anonymous flag is either absent (a student token, as before) or a boolean; an anonymous token must carry the whole anonymous shape.
     const { anon: anonRaw, origin, ck } = p;
     if (anonRaw !== undefined && typeof anonRaw !== "boolean") return undefined;
+    // signed-in-token-hook: a student token may carry the address its session was asked from (a string of at most 256 characters), else none.
+    if (anonRaw !== true && origin !== undefined && (typeof origin !== "string" || origin.length > 256)) return undefined;
     const anon = anonRaw === true;
     if (anon) {
       if (studentId !== ANONYMOUS_VOICE_THREAD_ID || threadId !== ANONYMOUS_VOICE_THREAD_ID) return undefined;
@@ -549,7 +556,7 @@ async function verifyVoiceToken(secret: Uint8Array, token: string, nowMs: number
       jti: payload.jti,
       exp: payload.exp,
       anon,
-      origin: anon ? (origin as string) : "",
+      origin: typeof origin === "string" ? origin : "",
       ck: anon ? (ck as string) : "",
     };
   } catch {
@@ -1948,6 +1955,10 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     } else if (claims.anon || claims.studentId !== m![1] || claims.threadId !== m![2]) {
       // The path names the student and thread the token was minted for. A token for anyone else (or an anonymous one) is the same 401.
       return refuse(socket, 401, "Unauthorized");
+    } else if (claims.origin !== "" && req.headers.origin !== claims.origin) {
+      // signed-in-token-hook: a session asked for from a browser address opens only from that same address (exact match; a missing Origin is not a match). Refused
+      // BEFORE the socket is accepted and before the token is spent, so the right page can still use it.
+      return refuse(socket, 403, "Forbidden");
     }
     // Single use: checked and marked in one synchronous step, so two concurrent upgrades with one token cannot both pass.
     const nowSec = Math.floor(nowMs() / 1000);
@@ -2035,6 +2046,10 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
     // The token's student is the only student this token may act for; anything else looks like a missing resource.
     if (m[1] !== ctx.studentId) return NOT_FOUND();
     const threadId = m[2]!;
+    // signed-in-token-hook: the browser address that asked (none for a server-to-server call). A repeated, empty or oversized Origin is the uniform 401, not a recorded value.
+    const askedFrom = singleHeader(req.headers, "origin");
+    if (askedFrom !== undefined && (typeof askedFrom !== "string" || askedFrom === "" || askedFrom.length > 256)) return UNAUTHORIZED();
+    const mintOrigin = askedFrom ?? "";
     // D-088 Q5, same limiter and 30/min default as the text route: a student cannot mint tokens (and so open sockets) without bound.
     const limit = resolveLimits(deps.limitsForTenant?.(ctx.tenantId)).requestsPerMinute;
     const verdict = limiterFor(limit).check(`${ctx.tenantId}\u0000${ctx.studentId}`);
@@ -2055,7 +2070,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       return fail(429, "voice_quota_exceeded", { "retry-after": String(Math.max(1, Math.ceil((nextMonth - now.getTime()) / 1000))) });
     }
 
-    const minted = await mintVoiceToken(deps.wsSecret, ctx, threadId, nowMs());
+    const minted = await mintVoiceToken(deps.wsSecret, ctx, threadId, nowMs(), mintOrigin);
     return respond(
       201,
       VoiceSessionResponseSchema.parse({

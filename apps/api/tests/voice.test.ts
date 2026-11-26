@@ -41,7 +41,7 @@ import {
   type VoiceWorld,
   type VoiceWorldOptions,
 } from "./voice-fixtures.js";
-import { APPROVER, NOW, GERMANY_QUESTION, SKILLS_DIR, minor, profilePath } from "./chat-fixtures.js";
+import { APPROVER, NOW, GERMANY_QUESTION, SKILLS_DIR, chatRequest, minor, profilePath } from "./chat-fixtures.js";
 
 async function withWorld(fn: (w: VoiceWorld, threadId: string) => Promise<void>, opts?: VoiceWorldOptions): Promise<void> {
   const w = await voiceWorld(opts);
@@ -1701,4 +1701,69 @@ test("p1-lk6: a failing extraction never ends the voice session and logs the eve
     },
     { deps: { extractFacts: createStudentFactExtractor({ provider: text, skillsDir: SKILLS_DIR }) } },
   );
+});
+
+// ---------------------------------------------------------------------------
+// signed-in-token-hook C7: the session records the browser address that asked for it; the socket must come from the same one
+// ---------------------------------------------------------------------------
+
+test("signed-in-token-hook C7: the student voice session records the asking address, and a socket from another address is refused 403 before it opens, without spending the token", async () => {
+  await withWorld(async (w, threadId) => {
+    const path = `/v1/students/stu-1/chat/threads/${threadId}/voice/sessions`;
+    const minted = await call(w, "POST", path, { token: await studentToken(adult()), headers: { origin: "https://site-a.example" } });
+    assert.equal(minted.status, 201);
+    const token = minted.json.token as string;
+    assert.equal(sessionClaims(token).origin, "https://site-a.example", "the session records the address");
+    const before = w.voice.stats().sockets;
+    for (const origin of ["https://evil.example", "https://site-a.example.", "https://SITE-A.example", "http://site-a.example", "https://site-a.example:8443", "null"]) {
+      assert.deepEqual(await w.connect(token, { threadId, origin }), { ok: false, status: 403 }, origin);
+    }
+    assert.equal(w.voice.stats().sockets, before, "no socket was opened");
+    // the refused attempts did not consume the token: the same token still opens from the address it was minted for
+    assert.equal((await w.connect(token, { threadId, origin: "https://site-a.example" })).ok, true);
+  });
+});
+
+test("signed-in-token-hook C7: a session minted with no Origin header (a script) records none, and its socket is not tied to an address; an oversized Origin is a 401", async () => {
+  await withWorld(async (w, threadId) => {
+    const path = `/v1/students/stu-1/chat/threads/${threadId}/voice/sessions`;
+    const minted = await call(w, "POST", path, { token: await studentToken(adult()) });
+    assert.equal(minted.status, 201);
+    assert.ok(!sessionClaims(minted.json.token).origin, "nothing recorded");
+    assert.equal((await w.connect(minted.json.token, { threadId, origin: "https://any.example" })).ok, true);
+    const huge = await call(w, "POST", path, { token: await studentToken(adult()), headers: { origin: `https://${"a".repeat(300)}.example` } });
+    assert.equal(huge.status, 401);
+    assert.equal(huge.json.token, undefined);
+  });
+});
+
+// R4b guards (green from the start): what an address-tied session does at a socket with no Origin, and what the mint answers to an empty or repeated Origin
+test("signed-in-token-hook C7 guard: a session minted WITH an Origin is refused 403 at a socket that sends NO Origin header, before the token is spent", async () => {
+  await withWorld(async (w, threadId) => {
+    const path = `/v1/students/stu-1/chat/threads/${threadId}/voice/sessions`;
+    const minted = await call(w, "POST", path, { token: await studentToken(adult()), headers: { origin: "https://site-a.example" } });
+    assert.equal(minted.status, 201);
+    const token = minted.json.token as string;
+    const before = w.voice.stats().sockets;
+    for (const how of ["header", "protocol"] as const) {
+      assert.deepEqual(await w.connect(token, { threadId, how }), { ok: false, status: 403 }, `no Origin header (${how})`);
+    }
+    assert.equal(w.voice.stats().sockets, before, "no socket was opened");
+    assert.equal((await w.connect(token, { threadId, origin: "https://site-a.example" })).ok, true, "the refusals spent nothing: the right address still opens it");
+  });
+});
+
+test("signed-in-token-hook C7 guard: an empty Origin header and a repeated Origin header at the mint are the uniform 401 and mint nothing (pinned: what the code answers today)", async () => {
+  await withWorld(async (w, threadId) => {
+    const path = `/v1/students/stu-1/chat/threads/${threadId}/voice/sessions`;
+    const token = await studentToken(adult());
+    const empty = await call(w, "POST", path, { token, headers: { origin: "" } });
+    assert.equal(empty.status, 401, "an empty Origin");
+    assert.equal(empty.json.token, undefined);
+    const base = chatRequest("POST", path, { token });
+    const repeated = await w.handler({ ...base, headers: { ...base.headers, origin: ["https://site-a.example", "https://site-a.example"] } as never });
+    assert.equal(repeated.status, 401, "a repeated Origin");
+    assert.equal(JSON.parse(repeated.body).token, undefined);
+    assert.equal(w.voice.stats().sockets, 0);
+  });
 });

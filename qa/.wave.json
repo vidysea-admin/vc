@@ -618,3 +618,17 @@
 {"slug":"vca-recheck-b","lane":"code","event":"end","ts":"2026-10-26T19:51:40.324Z"}
 {"slug":"vca-6c","lane":"code","event":"start","ts":"2026-10-26T20:29:16.483Z"}
 {"slug":"vca-6c","lane":"code","event":"end","ts":"2026-10-26T20:37:11.583Z"}
+{"slug":"signed-in-token-hook","lane":"claude","event":"start","ts":"2026-11-25T11:14:34.970Z"}
+{"slug":"llm-chain-hop-timeout-vs-deadline","lane":"claude","event":"start","ts":"2026-11-25T11:14:35.065Z"}
+{"slug":"kb-direct-scale-path","lane":"claude","event":"start","ts":"2026-11-25T11:14:35.174Z"}
+{"slug":"kb-direct-scale-path","lane":"claude","event":"end","ts":"2026-11-25T11:25:46.455Z"}
+{"slug":"llm-chain-hop-timeout-vs-deadline","lane":"claude","event":"end","ts":"2026-11-25T11:30:51.861Z"}
+{"slug":"llm-base-provider-spend-uncapped","lane":"claude","event":"start","ts":"2026-11-25T11:31:02.965Z"}
+{"slug":"kb-direct-scale-path","lane":"claude","event":"start","ts":"2026-11-25T11:43:36.730Z"}
+{"slug":"llm-chain-hop-timeout-vs-deadline","lane":"claude","event":"start","ts":"2026-11-25T11:43:36.970Z"}
+{"slug":"signed-in-token-hook","lane":"claude","event":"end","ts":"2026-11-25T11:46:04.077Z"}
+{"slug":"kb-direct-scale-path","lane":"claude","event":"end","ts":"2026-11-25T11:46:04.748Z"}
+{"slug":"llm-base-provider-spend-uncapped","lane":"claude","event":"end","ts":"2026-11-25T12:08:02.570Z"}
+{"slug":"llm-chain-hop-timeout-vs-deadline","lane":"claude","event":"end","ts":"2026-11-25T12:08:02.830Z"}
+{"slug":"llm-base-provider-spend-uncapped","lane":"claude","event":"start","ts":"2026-11-25T12:17:36.652Z"}
+{"slug":"llm-base-provider-spend-uncapped","lane":"claude","event":"end","ts":"2026-11-25T12:51:34.796Z"}

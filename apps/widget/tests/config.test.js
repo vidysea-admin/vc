@@ -155,3 +155,118 @@ test("T-073 config: data-vc-layout is float or page; anything else is float with
     assert.doesNotMatch(c.warnings[0], /data-vc-theme/);
   }
 });
+
+// ---- signed-in direct mode: data-vc-token-url (signed-in-token-hook, C8) ------------------------------------------------
+// The page's own route hands the chat window a short-lived token; the window calls VC with it. The attribute turns the mode on.
+
+test("token mode: data-vc-token-url on the script tag switches signed-in direct mode on, VC address defaults to the script origin", () => {
+  const c = W.parseConfig({ vcTokenUrl: "/student/vc-token" }, SRC);
+  assert.equal(c.ok, true, c.errors.join("; "));
+  assert.equal(c.mode, "token");
+  assert.equal(c.tokenUrl, "/student/vc-token");
+  assert.equal(c.apiBase, "https://vc.example.org");
+  assert.equal(c.key, "", "no partner key is kept in token mode");
+  assert.equal(c.turnUrl, "", "token mode has no anonymous text route to fall back to");
+});
+
+test("token mode: data-vc-api sets the VC address (trailing slash trimmed); an absolute http(s) token route is allowed", () => {
+  const c = W.parseConfig({ vcTokenUrl: "https://www.example.edu/api/vc-token", vcApi: "https://vc.example.com/" }, SRC);
+  assert.equal(c.ok, true);
+  assert.equal(c.tokenUrl, "https://www.example.edu/api/vc-token");
+  assert.equal(c.apiBase, "https://vc.example.com");
+});
+
+test("token mode: a bad token route is a config error and never becomes open or key mode", () => {
+  const bad = ["javascript:alert(1)", "//evil.example/x", "/a\b", "ftp://x.example/t", "data:text/html,x", "/a\nb", "/x\u0000y", "mailto:a@b.example", "https://"];
+  for (const tokenUrl of bad) {
+    const c = W.parseConfig({ vcTokenUrl: tokenUrl, vcKey: "vck_p1_abc" }, SRC);
+    assert.equal(c.ok, false, JSON.stringify(tokenUrl));
+    assert.equal(c.mode, "token", JSON.stringify(tokenUrl) + ": a failed token config never falls back to another mode");
+    assert.equal(c.key, "", "and never keeps a key");
+    assert.ok(c.errors.length >= 1);
+  }
+  assert.equal(W.parseConfig({ vcTokenUrl: "/ok", vcApi: "ftp://x.example" }, SRC).ok, false, "a bad VC address is refused too");
+  assert.equal(W.parseConfig({ vcTokenUrl: "/ok" }, "").ok, false, "with no VC address and no script address there is nowhere to call");
+});
+
+test("token mode: a backslash in the token route (a real one, not a backspace) is a config error", () => {
+  for (const tokenUrl of ["/a\\b", "/\\evil.example/x", "/ok\\"]) {
+    const c = W.parseConfig({ vcTokenUrl: tokenUrl }, SRC);
+    assert.equal(c.ok, false, JSON.stringify(tokenUrl));
+    assert.equal(c.mode, "token", JSON.stringify(tokenUrl) + ": never falls back to another mode");
+    assert.ok(c.errors.length >= 1);
+  }
+});
+
+// W1: a bearer token and the site's cookies must not travel in clear text, so signed-in mode wants https (http only for this machine).
+test("token mode: the VC address and an absolute token route must be https; http is allowed only for localhost, 127.0.0.1 and [::1]", () => {
+  const SRC_HTTP = "http://vc.example.org/widget/vc-widget.js";
+  const refused = [
+    ["http VC address from data-vc-api", { vcTokenUrl: "/t", vcApi: "http://vc.example.com" }, SRC],
+    ["http script address with no data-vc-api", { vcTokenUrl: "/t" }, SRC_HTTP],
+    ["http absolute token route", { vcTokenUrl: "http://www.example.edu/t", vcApi: "https://vc.example.com" }, SRC],
+    ["a host that only starts like localhost", { vcTokenUrl: "/t", vcApi: "http://localhost.example.com" }, SRC],
+    ["localhost only in the path", { vcTokenUrl: "/t", vcApi: "http://vc.example.com/localhost" }, SRC],
+    ["a 127.0.0.1 look-alike host", { vcTokenUrl: "/t", vcApi: "http://127.0.0.1.example.com" }, SRC],
+    ["a key beside an http address does not rescue it", { vcTokenUrl: "/t", vcApi: "http://vc.example.com", vcKey: "vck_pub_acme_abc" }, SRC],
+  ];
+  for (const [name, ds, src] of refused) {
+    const c = W.parseConfig(ds, src);
+    assert.equal(c.ok, false, name);
+    assert.equal(c.mode, "token", name + ": a refused token config never becomes open or key mode");
+    assert.equal(c.key, "", name);
+    assert.equal(c.turnUrl, "", name);
+    assert.ok(c.errors.length >= 1, name);
+    assert.equal(JSON.stringify(c.errors).includes("vc.example.com"), false, name + ": the message does not repeat the address");
+  }
+  const allowed = [
+    ["https everywhere", { vcTokenUrl: "https://www.example.edu/t", vcApi: "https://vc.example.com" }, SRC],
+    ["https script address", { vcTokenUrl: "/t" }, SRC],
+    ["localhost", { vcTokenUrl: "http://localhost:3000/t", vcApi: "http://localhost:8080" }, SRC],
+    ["127.0.0.1", { vcTokenUrl: "http://127.0.0.1:3000/t", vcApi: "http://127.0.0.1:8080" }, SRC],
+    ["[::1]", { vcTokenUrl: "http://[::1]:3000/t", vcApi: "http://[::1]:8080" }, SRC],
+    ["a local script address", { vcTokenUrl: "/t" }, "http://localhost:8080/widget/vc-widget.js"],
+  ];
+  for (const [name, ds, src] of allowed) {
+    const c = W.parseConfig(ds, src);
+    assert.equal(c.ok, true, name + ": " + c.errors.join("; "));
+    assert.equal(c.mode, "token", name);
+  }
+});
+
+test("key, open and proxy modes keep accepting http addresses exactly as before", () => {
+  const SRC_HTTP = "http://vc.example.org/widget/vc-widget.js";
+  const k = W.parseConfig({ vcKey: "vck_pub_acme_abc", vcApi: "http://vc.example.com" }, SRC);
+  assert.deepEqual([k.ok, k.mode, k.turnUrl], [true, "key", "http://vc.example.com/v1/public/chat/turns"]);
+  const o = W.parseConfig({}, SRC_HTTP);
+  assert.deepEqual([o.ok, o.mode, o.turnUrl], [true, "open", "http://vc.example.org/v1/public/chat/turns"]);
+  const p = W.parseConfig({ vcProxy: "http://www.example.edu/api/vc" }, SRC);
+  assert.deepEqual([p.ok, p.mode, p.turnUrl], [true, "proxy", "http://www.example.edu/api/vc"]);
+});
+
+test("token mode: an empty attribute is not token mode; a key beside it is never sent; a proxy beside it keeps proxy mode exactly as before", () => {
+  assert.equal(W.parseConfig({ vcTokenUrl: "   " }, SRC).mode, "open");
+  assert.equal(W.parseConfig({ vcTokenUrl: "", vcKey: "k" }, SRC).mode, "key");
+  const withKey = W.parseConfig({ vcTokenUrl: "/t", vcKey: "vck_p1_leak" }, SRC);
+  assert.equal(withKey.mode, "token");
+  assert.equal(JSON.stringify(withKey).includes("vck_p1_leak"), false);
+  const both = W.parseConfig({ vcTokenUrl: "/t", vcProxy: "/api/vc" }, SRC);
+  assert.equal(both.mode, "proxy");
+  assert.equal(both.turnUrl, "/api/vc");
+  assert.equal("tokenUrl" in both, false, "the proxy config carries no token route");
+  assert.equal(both.warnings.length, 1);
+  assert.equal(both.warnings[0].includes("/t"), false, "the warning never repeats the value");
+});
+
+test("token mode: voice is offered with data-vc-voice=on, and data-vc-voice-proxy is ignored", () => {
+  assert.equal(W.voiceAvailable(W.parseConfig({ vcTokenUrl: "/t", vcVoice: "on" }, SRC)), true);
+  assert.equal(W.voiceAvailable(W.parseConfig({ vcTokenUrl: "/t" }, SRC)), false);
+  const c = W.parseConfig({ vcTokenUrl: "/t", vcVoice: "on", vcVoiceProxy: "/mint" }, SRC);
+  assert.equal(c.voiceProxy, "", "the window builds the voice route itself");
+  assert.equal(c.ok, true);
+});
+
+test("proxy, key and open configs keep exactly the fields they had before token mode existed", () => {
+  const fields = ["ok", "errors", "mode", "key", "turnUrl", "title", "color", "voice", "voiceProxy", "site", "theme", "layout", "warnings"];
+  for (const d of [{ vcProxy: "/api/vc" }, { vcKey: "vck_p1_abc" }, {}]) assert.deepEqual(Object.keys(W.parseConfig(d, SRC)), fields);
+});

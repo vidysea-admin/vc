@@ -25,7 +25,7 @@
 
   // Explicit same-origin proxy mint, or anonymous key mint derived from the chat URL. No identity comes from browser config.
   function sessionUrl(cfg) {
-    if (cfg && cfg.mode === "proxy") {
+    if (cfg && (cfg.mode === "proxy" || cfg.mode === "token")) { // token mode: the window's marker path; the window's own fetch maps it to VC's route
       var p = cfg.voiceProxy;
       return typeof p === "string" && p.length <= 2048 && /^\/(?![\/\\])[^\\?#\s]*$/.test(p) && !/[\u0000-\u001f\u007f]/.test(p) ? p : "";
     }
@@ -200,7 +200,7 @@
     async function start() {
       if (state !== "idle") return false;
       var url = sessionUrl(cfg);
-      if (!url || !f || !WS || !audio || !md || typeof md.getUserMedia !== "function") {
+      if (!url || !f || !WS || !audio || !md || typeof md.getUserMedia !== "function" || (cfg.mode === "token" && !o.fetch)) { // token mode needs the window's own fetch, never the page's
         emit("fallback", { reason: "unsupported" });
         return false;
       }
@@ -224,10 +224,10 @@
       if (mine !== gen) { stopTracks(mic); return false; }
       stream = mic;
       // 2. Mint after mic permission. Proxy authentication belongs to same-origin cookies or an injected host interceptor.
-      var proxy = cfg.mode === "proxy";
+      var direct = cfg.mode === "token", proxy = cfg.mode === "proxy" || direct; // both are minted by the host window; the socket token is VC's own either way
       var res;
       try {
-        res = await f(url, proxy ? { method: "POST", headers: {}, credentials: "same-origin", redirect: "error" } :
+        res = await f(url, direct ? { method: "POST", headers: {}, credentials: "omit", redirect: "error" } : proxy ? { method: "POST", headers: {}, credentials: "same-origin", redirect: "error" } :
           { method: "POST", headers: { "X-VC-Key": cfg.key }, credentials: "omit" });
       } catch (e) {
         if (mine !== gen) { stopTracks(mic); return false; }
@@ -368,7 +368,7 @@
           return;
         case "confirm":
           // This is a server prompt hint, never approval. The authenticated widget re-reads its owned profile.
-          if (cfg && cfg.mode === "proxy" && cfg.authenticated && m.fact && typeof m.fact.key === "string" && typeof m.fact.value === "string") {
+          if (cfg && (cfg.mode === "proxy" || cfg.mode === "token") && cfg.authenticated && m.fact && typeof m.fact.key === "string" && typeof m.fact.value === "string") {
             pendingConfirm = null;
             if (typeof m.fact.candidateId === "string" && typeof m.fact.expectedVersion === "string" && m.threadId === activeThread && typeof m.promptId === "string") {
               pendingConfirm = { key: m.fact.key, value: m.fact.value, candidateId: m.fact.candidateId, expectedVersion: m.fact.expectedVersion, threadId: m.threadId, promptId: m.promptId };

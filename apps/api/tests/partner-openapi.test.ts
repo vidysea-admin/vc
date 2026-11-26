@@ -311,3 +311,16 @@ test("D1: no request body carries a tenant, student, partner or role (identity i
     for (const forbidden of ["tenant", "tenantId", "studentId", "partnerId", "counsellorId", "role", "key"]) assert.equal(props.includes(forbidden), false, `${name}.${forbidden}`);
   }
 });
+
+test("signed-in-token-hook R5: the document says the student chat routes also accept a site token, and when a browser gets access headers", () => {
+  const text = String(doc.info.description);
+  assert.ok(text.includes("The student chat routes also accept a site token: a short-lived bearer token that your own site signs (RS256 or ES256) for its signed-in student"), "the site token is described");
+  assert.ok(text.includes("A served answer carries the browser access header only for a verified site token whose page address is on that partner's own list."), "(a) a served answer");
+  assert.ok(text.includes("One refusal is readable: when a site token does not verify, the 401 answer (and only that answer) carries the access header for a page address that an active partner has listed, with no credentials header and no data."), "(b) the readable 401");
+  assert.ok(text.includes("A server key never gets an access header."), "(c) a server key");
+  assert.ok(!text.includes("sent only for a verified site token from one of that partner's listed addresses"), "the earlier, untrue wording is gone");
+  const serverKeyText = (doc.components.securitySchemes as Json).serverKey.description;
+  assert.match(serverKeyText, /never in a browser/, "the server key text still says so");
+  assert.match(serverKeyText, /site token/);
+  assert.match(serverKeyText, /a server key never gets an access header, not even on a 401/);
+});

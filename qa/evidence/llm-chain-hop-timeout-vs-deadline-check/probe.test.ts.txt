@@ -1,0 +1,42 @@
+// Checker's own probe: chain built the way the app builds it (loadTextChainConfig, NO timing settings), fake fetch, node mock timers.
+import { test } from "node:test";
+import { loadTextChainConfig, createProvider, AiUnavailableError } from "../src/index.ts";
+
+const GLM = "glm-5.3-flash";
+const DSK = "deepseek-v4.1-flash";
+const ENV = { VC_TEXT_CHAIN: `ollama:${GLM},ollama:${DSK}`, OLLAMA_API_KEY: "placeholder" };
+const ok = (a: string) => new Response(JSON.stringify({ message: { role: "assistant", content: JSON.stringify({ answer: a }) }, done: true }), { status: 200 });
+const flush = async () => { for (let i = 0; i < 4; i += 1) await new Promise<void>((r) => setImmediate(r)); };
+
+async function run(t: any, d2: number | "hang") {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  try {
+    let hop2Start = -1, hop1Cut = -1, exhausted = 0, hop2Aborted = -1;
+    const fetchImpl = (async (_u: unknown, init: RequestInit) => {
+      const model = JSON.parse(String(init.body)).model as string;
+      const sig = init.signal as AbortSignal;
+      if (model === GLM) {
+        return new Promise<Response>((_, rej) => sig.addEventListener("abort", () => { hop1Cut = Date.now(); rej(Object.assign(new Error("aborted"), { name: "AbortError" })); }));
+      }
+      hop2Start = Date.now();
+      return new Promise<Response>((res, rej) => {
+        let tm: ReturnType<typeof setTimeout> | undefined;
+        if (d2 !== "hang") tm = setTimeout(() => res(ok("from-hop2")), d2);
+        sig.addEventListener("abort", () => { hop2Aborted = Date.now(); if (tm) clearTimeout(tm); rej(Object.assign(new Error("aborted"), { name: "AbortError" })); });
+      });
+    }) as typeof fetch;
+    const cfg = loadTextChainConfig(ENV)!;
+    const chain = createProvider(cfg, { fetchImpl, onExhausted: () => { exhausted += 1; } } as never);
+    let outcome = "pending"; let endedAt = -1;
+    (chain as any).generate({ skillName: "s", skillPrompt: "P", input: {}, outputSchema: { parse: (x: any) => x, safeParse: (x: any) => ({ success: true, data: x }) } }).then(
+      (v: unknown) => { outcome = "ANSWER " + JSON.stringify(v); endedAt = Date.now(); },
+      (e: unknown) => { outcome = "ERR " + (e instanceof AiUnavailableError ? "AiUnavailableError" : String(e)); endedAt = Date.now(); },
+    );
+    const t0 = Date.now();
+    await flush();
+    let n = 0;
+    while (outcome === "pending" && n < 13000) { t.mock.timers.tick(1); n += 1; await flush(); }
+    console.log(`PROBE cfg hop=${(cfg as any).hopTimeoutMs} deadline=${(cfg as any).deadlineMs} | hop2 answers ${d2} ms after its start | hop1 cut at ${hop1Cut - t0}, hop2 started at ${hop2Start - t0}, hop2 aborted at ${hop2Aborted === -1 ? "never" : hop2Aborted - t0} | result: ${outcome} | call ended at fake ${endedAt - t0} ms | alerts ${exhausted}`);
+  } finally { t.mock.timers.reset(); }
+}
+for (const d of [5900, 5998, 5999, 6000, "hang"] as const) test(`probe hop2=${d}`, async (t) => { await run(t, d); });

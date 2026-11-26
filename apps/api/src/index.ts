@@ -40,6 +40,7 @@ import {
   loadGroundingBudget,
   loadProviderConfig,
   loadTextChainConfig,
+  resolveLiteLlmPrice,
   withRoleModels,
   type CreateProviderDeps,
   type EngineeringAlert,
@@ -49,7 +50,7 @@ import {
   type OllamaActualUsage,
   type OllamaRequestEstimate,
 } from "@vc/providers";
-import { createJwtVerifier, createStudentJwtVerifier, jwtConfigFromEnv, refuseTenantClaims, studentJwtConfigFromEnv, type JwtVerifier, type StudentJwtVerifier } from "./auth.js";
+import { createJwtVerifier, createPartnerStudentVerifier, createStudentJwtVerifier, jwtConfigFromEnv, refuseTenantClaims, studentJwtConfigFromEnv, type JwtVerifier, type StudentJwtVerifier } from "./auth.js";
 import { createApiHandler, createApiServer, createTenantWiring, withHealthRoutes, withWidgetRoutes, type ApiLogLine, type WidgetDeps } from "./server.js";
 import { loadSourcesFile, mongoSourceForTenant, postgresSourceForTenant, type SourcesFile, type ProfileFact } from "@vc/schemas";
 import type { QuestDbLike } from "@vc/mcp-pathlynks";
@@ -217,14 +218,15 @@ export class ChainSpendCapError extends Error {
 /**
  * Thrown from the chain's `beforeRequest` hook when a request would take the month past the cap. The Ollama provider lets a hook's throw
  * surface unchanged and `isRetryableProviderError` is false for it, so the failover chain neither retries it nor tries the next hop (the next
- * hop would cost the same). The student graph turns it into the existing degraded reply.
+ * hop would cost the same). The student graph turns it into the existing degraded reply; a counsellor route answers it as an outage
+ * (apps/api/src/server.ts mapError, packages/engine/src/cards/nodes.ts AI_DOWN_ERRORS).
  */
 export class ChainBudgetExhaustedError extends Error {
   constructor(
     readonly capUsd: number,
     readonly month: string,
   ) {
-    super(`ChainBudgetExhaustedError: the text chain's monthly cap of USD ${capUsd} (${month}) has no room for this request`);
+    super(`ChainBudgetExhaustedError: the monthly spend cap of USD ${capUsd} (${month}) has no room for this request`);
     this.name = "ChainBudgetExhaustedError";
   }
 }
@@ -233,10 +235,10 @@ export class ChainBudgetExhaustedError extends Error {
  * Reads VC_CHAIN_MONTHLY_CAP_USD: a plain positive decimal ("50", "12.5"). Anything else (unset, empty, zero, negative, NaN, Infinity,
  * an exponent or hex form, a currency symbol, a number too large to be finite) throws. A missing cap is never "unlimited".
  */
-export function parseChainMonthlyCap(env: Record<string, string | undefined>): number {
+export function parseChainMonthlyCap(env: Record<string, string | undefined>, requiredWhen: string = "VC_TEXT_CHAIN is set"): number {
   const raw = env[CHAIN_MONTHLY_CAP_ENV]?.trim();
   if (raw === undefined || raw === "") {
-    throw new ChainSpendCapError(`${CHAIN_MONTHLY_CAP_ENV} is required when VC_TEXT_CHAIN is set (a positive USD amount per calendar month)`);
+    throw new ChainSpendCapError(`${CHAIN_MONTHLY_CAP_ENV} is required when ${requiredWhen} (a positive USD amount per calendar month)`);
   }
   const value = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : Number.NaN;
   if (!Number.isFinite(value) || value <= 0) throw new ChainSpendCapError(`${CHAIN_MONTHLY_CAP_ENV} must be a positive USD amount such as 50 or 12.5`);
@@ -261,6 +263,12 @@ export interface ChainSpendSnapshot {
 export interface ChainSpendGuard {
   /** `createProvider`'s `beforeRequest`: reserves the request's upper-bound cost, or throws ChainBudgetExhaustedError. Synchronous, so check-and-reserve is atomic. */
   beforeRequest(estimate: OllamaRequestEstimate): void;
+  /**
+   * C14 base spend: counts a request WITHOUT ever refusing it, even when the cap has no room (the safety screen and the concern classifier: a refusal there
+   * would show the crisis text to every student). It adds the reservation to the month's spend, can raise the 80 percent alert, and settles through `onUsage`
+   * like any other. A figure a cap cannot reason about (NaN, negative) adds nothing. Never throws.
+   */
+  countOnly(estimate: OllamaRequestEstimate): void;
   /** `createProvider`'s `onUsage`: settles a reported usage to the actual figure; an unreported one keeps its reservation. Never throws. */
   onUsage(usage: OllamaActualUsage): void;
   /** `createProvider`'s `onExhausted`: counts the exhaustion and keeps the default failover alert. */
@@ -355,6 +363,18 @@ export function createChainSpendGuard(options: ChainSpendGuardOptions): ChainSpe
       reservedIn.set(estimate, month);
       warnIfNear();
     },
+    countOnly(estimate) {
+      try {
+        roll();
+        const cost = estimate.estimatedCostUsd;
+        if (!Number.isFinite(cost) || cost < 0) return;
+        spent += cost;
+        reservedIn.set(estimate, month);
+        warnIfNear();
+      } catch {
+        // counting must never refuse or fail a request
+      }
+    },
     onUsage(usage) {
       try {
         roll();
@@ -415,7 +435,7 @@ export interface StartApiHttpOptions {
   chat?: StartApiChatOptions;
   /** P1 U10w: the voice WebSocket (flag VC_VOICE_ENABLED plus the A20 `voice` gate). */
   voice?: StartApiVoiceOptions;
-  /** P1 LK7: the text chain's spend guard (only built when VC_TEXT_CHAIN is set). Tests inject a clock and a log; the cap itself is only ever VC_CHAIN_MONTHLY_CAP_USD. */
+  /** P1 LK7: the text chain's spend guard (built when VC_TEXT_CHAIN is set, or, C14 base spend, when the litellm base is built from the environment). Tests inject a clock and a log; the cap itself is only ever VC_CHAIN_MONTHLY_CAP_USD. */
   chainSpend?: Pick<ChainSpendGuardOptions, "now" | "log" | "alert">;
   /**
    * pc-partner-keys (D-111): per-partner API keys. The registry exists only when VC_PARTNER_KEY_PEPPER is set (>= 32 characters); VC_PARTNER_KEY_REQUIRED=true
@@ -520,7 +540,7 @@ export interface StartApiChatOptions {
 }
 
 export interface Api {
-  /** P1 LK7: the text chain's monthly spend figures; present only when VC_TEXT_CHAIN is set. */
+  /** P1 LK7: the monthly spend figures (text chain and, C14 base spend, a litellm base); present only when VC_TEXT_CHAIN is set or the litellm base is built from the environment. */
   chainSpend?: () => ChainSpendSnapshot;
   /** Closes voice (live sessions finalized, usage written), stops the HTTP server (when started) and the fence sweep, then closes the Mongo client. Await once. */
   stop: () => Promise<void>;
@@ -656,6 +676,21 @@ export async function startApi(
   const geminiMeter: CreateProviderDeps = { onUsage: (u) => usageRef.sink?.addUsage(u), ...(geminiPrice ? { geminiPrice } : {}) };
   // Metering is only added for a Gemini deployment: any other provider is built exactly as before.
   const meterDeps: CreateProviderDeps = env.VC_LLM_PROVIDER === "gemini" ? geminiMeter : {};
+  // C14 base spend: a litellm base built from the environment spends real money, so it never starts without the monthly cap and a price for every model it
+  // runs (fail closed, before anything connects). It shares ONE guard with the text chain, so total spend is one number. An injected provider is unchanged.
+  // The safety screen and the concern classifier (skill CONCERN_CLASSIFIER_SKILL) are counted but never refused: a refusal there would be the crisis text.
+  const litellmBase = http !== undefined && http.provider === undefined && env.VC_LLM_PROVIDER === "litellm";
+  const baseGuard = litellmBase ? createChainSpendGuard({ capUsd: parseChainMonthlyCap(env, "VC_LLM_PROVIDER is litellm"), ...(http?.chainSpend ?? {}) }) : undefined;
+  const baseDeps: CreateProviderDeps = baseGuard
+    ? {
+        beforeRequest: (estimate) => (estimate.skillName === CONCERN_CLASSIFIER_SKILL ? baseGuard.countOnly(estimate) : baseGuard.beforeRequest(estimate)),
+        onUsage: (u) => {
+          baseGuard.onUsage(u);
+          usageRef.sink?.addUsage(u);
+        },
+        litellmPrice: (model) => resolveLiteLlmPrice(model, env),
+      }
+    : meterDeps;
   // T-025: every configuration error (JWT, provider, port) surfaces BEFORE anything connects.
   const httpBase = http
     ? {
@@ -663,7 +698,7 @@ export async function startApi(
         host: http.host ?? "127.0.0.1",
         verifier: http.verifier ?? createJwtVerifier(jwtConfigFromEnv(env)),
         // S13 fix-b: VC_MODEL_SUMMARY puts the scribe's session summary on its own model; unset, this is the plain provider.
-        provider: withRoleModels(env, http.provider ?? createProvider(loadProviderConfig(env), meterDeps), ["summary"], meterDeps),
+        provider: withRoleModels(env, http.provider ?? createProvider(loadProviderConfig(env), baseDeps), ["summary"], baseDeps),
         skillsDir: http.skillsDir ?? DEFAULT_SKILLS_DIR,
       }
     : undefined;
@@ -677,8 +712,11 @@ export async function startApi(
   if (geminiOnly && (env.VC_TEXT_CHAIN ?? "").trim() !== "") console.error(JSON.stringify({ level: "warn", event: "text_chain_ignored", reason: "VC_LLM_PROVIDER=gemini", ts: new Date().toISOString() }));
   const textChain = httpBase && !geminiOnly ? loadTextChainConfig(env) : undefined;
   // P1 LK7: a chain spends real money, so it never starts without a valid monthly cap (fail closed, before anything connects). Every hop of the
-  // chain is charged through this one guard; a refused request is the existing degraded reply, never a crash.
-  const chainGuard = textChain ? createChainSpendGuard({ capUsd: parseChainMonthlyCap(env), ...(http?.chainSpend ?? {}) }) : undefined;
+  // chain is charged through this one guard; a refused request is the existing degraded reply, never a crash. Order of the startup checks: with a
+  // litellm base the cap is read first (baseGuard above), then the prices as each provider is built; with VC_TEXT_CHAIN alone the chain's own key
+  // and price checks (loadTextChainConfig above) run before the cap is read here.
+  const chainGuard = textChain ? (baseGuard ?? createChainSpendGuard({ capUsd: parseChainMonthlyCap(env), ...(http?.chainSpend ?? {}) })) : undefined;
+  const spendGuard = chainGuard ?? baseGuard; // C14 base spend: the one guard behind the spend figure (chain, litellm base, or both)
   const httpSetup = httpBase
     ? {
         ...httpBase,
@@ -694,7 +732,7 @@ export async function startApi(
               },
               onExhausted: chainGuard!.onExhausted,
             })
-          : httpBase.provider, ["answer", "router"], meterDeps),
+          : httpBase.provider, ["answer", "router"], baseDeps),
       }
     : undefined;
   // pc-partner-keys: the pepper and the required flag are checked BEFORE anything connects. The store is bound to the Db only after connect (the registry reads
@@ -753,7 +791,7 @@ export async function startApi(
   const classifierModel = (base: ReturnType<typeof loadProviderConfig>): Pick<NonNullable<typeof classifierConfig>, "model"> =>
     base.provider === "gemini" && (env.VC_CONCERN_MODEL ?? "").trim() === "" ? { model: base.model } : classifierConfig!;
   const classifierProvider = httpSetup && !http?.escalationForTenant
-    ? (http?.provider ?? createProvider(concernClassifierProviderConfig(loadProviderConfig(env), classifierModel(loadProviderConfig(env))), meterDeps)) : undefined;
+    ? (http?.provider ?? createProvider(concernClassifierProviderConfig(loadProviderConfig(env), classifierModel(loadProviderConfig(env))), baseDeps)) : undefined;
   const classifierPrompt = httpSetup ? loadSkill(httpSetup.skillsDir, CONCERN_CLASSIFIER_SKILL) : undefined;
   const escalationForTenant = httpSetup ? (http?.escalationForTenant ?? (() => ({
     recipients: async () => ({ adminIds: [], counsellorIds: [] }),
@@ -827,7 +865,12 @@ export async function startApi(
   }
   // pc-hardening-3 K1 (ISS-pc-reserved-ids-6): with partners on, every student JWT verifier (chat, profile, voice sessions; injected or default) also refuses a token whose tenant
   // claim equals an existing partner id (auth.ts refuseTenantClaims), read from the partner store the registry already holds (no new connection). Partners off: unchanged.
-  const guardStudentVerifier = (v: StudentJwtVerifier): StudentJwtVerifier => (partnerRegistry ? refuseTenantClaims(v, (tenantId) => partnerRegistry.isPartnerTenantClaim(tenantId)) : v);
+  // signed-in-token-hook: a token whose tenant is a partner that has its own student-token keys is verified against THOSE keys only (auth.ts createPartnerStudentVerifier, before
+  // the guard); every other token goes to the guarded global verifier exactly as before, so a partner without keys still gets the K1 refusal. The global settings stay required.
+  const guardStudentVerifier = (v: StudentJwtVerifier): StudentJwtVerifier =>
+    partnerRegistry ? createPartnerStudentVerifier(partnerRegistry, refuseTenantClaims(v, (tenantId) => partnerRegistry.isPartnerTenantClaim(tenantId))) : v;
+  // The browser rule (partners.ts withPartnerRoutes) asks the same registry which partner a student token belongs to; it has no global fallback of its own.
+  const partnerStudentTokens = partnerRegistry ? createPartnerStudentVerifier(partnerRegistry) : undefined;
   // w1-counsellor-tenant-guard (ISS-pc-hardening-3-3, gate counsellor-jwt-partner-tenant answered (a)): the counsellor/admin/approver verifier (default or injected) gets the same guard, the same
   // fold and the same registry check, so a counsellor JWT whose tenant claim folds to a partner id gets the uniform 401 on every counsellor route. Partners off: unchanged (the note above says so).
   const guardCounsellorVerifier = (v: JwtVerifier): JwtVerifier => (partnerRegistry ? refuseTenantClaims(v, (tenantId) => partnerRegistry.isPartnerTenantClaim(tenantId)) : v);
@@ -1096,7 +1139,7 @@ export async function startApi(
             { enabled: true, gatesDir: chatSetup.chat.gatesDir ?? DEFAULT_GATES_DIR, env },
           )
         : undefined;
-      const publicHandler = withPartnerRoutes(withVoiceRoutes(withChatRoutes(withAnonymousRoutes(handler, anonymousHandler), chatHandler), voice?.handler), partnerRegistry);
+      const publicHandler = withPartnerRoutes(withVoiceRoutes(withChatRoutes(withAnonymousRoutes(handler, anonymousHandler), chatHandler), voice?.handler), partnerRegistry, partnerStudentTokens);
       // vc-admin-control: /admin/api/* is answered here, before every other wrapper; with no VC_ADMIN_JWT_SECRET nothing is mounted.
       const mountedHandler =
         adminStore && adminJwtSecret
@@ -1146,7 +1189,7 @@ export async function startApi(
     const liveServer = server;
     return {
       ...(port !== undefined ? { port } : {}),
-      ...(chainGuard ? { chainSpend: () => chainGuard.snapshot() } : {}),
+      ...(spendGuard ? { chainSpend: () => spendGuard.snapshot() } : {}),
       stop: async () => {
         // Voice first: it finalizes every live session (usage written, provider sessions closed) and drains within its own timeout, which
         // also lets the HTTP server close (an upgraded socket would otherwise keep it open) and keeps the database open until it is done.

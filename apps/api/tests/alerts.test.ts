@@ -247,3 +247,58 @@ test("A1 wiring: startApi passes http.chat.alert to the chat routes, so an outag
     cleanupGates(f);
   }
 });
+
+// -- C14 base spend: the guard's count-only reservation (the safety screen and the classifier are counted, never refused) -----------------------
+
+test("C14 base spend: countOnly counts a request and never refuses it, even when the cap has no room; every other request is still refused", () => {
+  const { g, alerts } = guardWith(10, "2026-11-03T10:00:00.000Z");
+  assert.equal(typeof g.countOnly, "function", "the guard has a count-only reservation");
+  g.beforeRequest(est(9.5));
+  assert.doesNotThrow(() => g.countOnly(est(2)), "a count-only request past the cap is not refused");
+  assert.equal(g.spentUsd(), 11.5, "it is counted in the same month figure");
+  assert.equal(g.snapshot().capRefusals, 0, "it is not a refusal");
+  assert.throws(() => g.beforeRequest(est(0.1)), ChainBudgetExhaustedError, "a cap with no room still refuses every other request");
+  assert.equal(g.snapshot().capRefusals, 1);
+  assert.deepEqual(events(alerts), ["alert_chain_cap_80pct", "alert_chain_cap_exhausted"]);
+});
+
+test("C14 base spend: count-only requests alone raise the 80 percent alert exactly once that month", () => {
+  const { g, alerts } = guardWith(10, "2026-11-03T10:00:00.000Z");
+  assert.equal(typeof g.countOnly, "function", "the guard has a count-only reservation");
+  g.countOnly(est(7.9));
+  assert.deepEqual(alerts, [], "79 percent is below the line");
+  g.countOnly(est(0.1));
+  g.countOnly(est(1));
+  g.countOnly(est(1));
+  assert.deepEqual(events(alerts), ["alert_chain_cap_80pct"]);
+  assert.deepEqual(alerts[0]!.attributes, { month: "2026-11", capUsd: 10, spentUsd: 8 });
+});
+
+test("C14 base spend: a count-only reservation settles to the reported usage like any other, and a bad estimate never crashes it", () => {
+  const { g } = guardWith(10, "2026-11-03T10:00:00.000Z");
+  assert.equal(typeof g.countOnly, "function", "the guard has a count-only reservation");
+  const a = est(3);
+  g.countOnly(a);
+  g.onUsage({ model: "m", estimate: a, actual: "reported", inputTokens: 1, outputTokens: 1, usd: 0.5 });
+  assert.equal(g.spentUsd(), 0.5);
+  assert.doesNotThrow(() => g.countOnly(est(Number.NaN)));
+  assert.doesNotThrow(() => g.countOnly(est(-1)));
+  assert.equal(g.spentUsd(), 0.5, "a figure a cap cannot reason about adds nothing");
+});
+
+// C14 repair S3c (a guard test: green from the start, it pins behaviour that already held).
+test("C14 base spend (guard): count-only spend across a month change: the new month starts at zero and the 80 percent alert can fire again", () => {
+  const { g, clock, alerts } = guardWith(10, "2026-11-28T10:00:00.000Z");
+  g.countOnly(est(8));
+  assert.deepEqual(events(alerts), ["alert_chain_cap_80pct"], "November: the alert fired");
+  assert.equal(g.spentUsd(), 8);
+  clock.d = new Date("2026-12-01T00:00:00.000Z");
+  g.countOnly(est(1));
+  assert.equal(g.spentUsd(), 1, "December starts at zero, then this request");
+  assert.deepEqual(events(alerts), ["alert_chain_cap_80pct"], "1 of 10 is below the line: no second alert yet");
+  g.countOnly(est(7));
+  assert.deepEqual(events(alerts), ["alert_chain_cap_80pct", "alert_chain_cap_80pct"], "December fires its own alert");
+  assert.deepEqual(alerts[1]!.attributes, { month: "2026-12", capUsd: 10, spentUsd: 8 });
+  g.countOnly(est(1));
+  assert.equal(alerts.length, 2, "once per month");
+});

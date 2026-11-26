@@ -1237,3 +1237,278 @@ test("C7 addendum: a driver client-side timeout (by name) and a server time-limi
   useFailing = false;
   assert.equal((await kb.search("visa requirements")).status, "ok", "the slot is free");
 });
+
+// ---------------------------------------------------------------------------
+// C12 scale: the corpus-size alarm (kb-direct-scale-path, criterion C1). It depends only on how many turns the tenant
+// holds, never on the question; it never changes what a search returns.
+// ---------------------------------------------------------------------------
+const ALARM_EVENTS = ["kb_direct_corpus_size", "kb_direct_corpus_near_ceiling", "kb_direct_corpus_over_ceiling", "kb_direct_corpus_check_failed"];
+/** The alarm read: turns of the tenant, no word filter, ids only, one row past the ceiling. */
+const isAlarmRead = (c: Call): boolean => c.collection === "turns" && !("$or" in c.filter) && c.options.limit === 5001;
+const alarmLogs = (logs: KbDirectLogEvent[]): KbDirectLogEvent[] => logs.filter((l) => ALARM_EVENTS.includes(l.event));
+/** Lets every pending microtask and the alarm's own chain finish (no timer of the fake clock is involved). */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 3; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+};
+/** n filler turns plus one turn that holds the search word, all in one published session. */
+function corpusOf(n: number): Data {
+  const turns = Array.from({ length: n - 1 }, (_, i) => turn(`f${i}`, "s1", "filler words only"));
+  turns.push(turn("z1", "s1", "zebra crossing rules"));
+  return { turns, sessions: [session("s1", "src1")], sources: [source("src1")], transcript_reviews: [] };
+}
+
+test("C12 scale: corpus-size alarm logs the size at 3999, adds near-ceiling at 4000 and 5000, and its own event at 5001; a search still answers", async () => {
+  const expected: [number, KbDirectLogEvent[]][] = [
+    [3999, [{ event: "kb_direct_corpus_size", count: 3999 }]],
+    [4000, [{ event: "kb_direct_corpus_size", count: 4000 }, { event: "kb_direct_corpus_near_ceiling", count: 4000 }]],
+    [5000, [{ event: "kb_direct_corpus_size", count: 5000 }, { event: "kb_direct_corpus_near_ceiling", count: 5000 }]],
+    [5001, [{ event: "kb_direct_corpus_over_ceiling", count: 5001 }]],
+  ];
+  for (const [size, events] of expected) {
+    const { kb, calls, logs } = client(corpusOf(size));
+    const r = await okHits(kb, "zebra");
+    assert.deepEqual(r.hits.map((h) => h.turnId), ["z1"], `a small match set still answers on a corpus of ${size}`);
+    await settle();
+    assert.deepEqual(alarmLogs(logs), events, `corpus of ${size}`);
+    const reads = calls.filter(isAlarmRead);
+    assert.equal(reads.length, 1, "one alarm read");
+    assert.deepEqual(reads[0]!.filter, { tenantId: T });
+    assert.deepEqual(reads[0]!.options.projection, { _id: 1, tenantId: 1 }, "ids only");
+    assert.equal(typeof reads[0]!.options.maxTimeMS, "number");
+    for (const l of alarmLogs(logs)) {
+      assert.deepEqual(Object.keys(l).filter((k) => !["event", "count"].includes(k)), [], "event name and a count only");
+      assert.ok(!JSON.stringify(l).includes("zebra") && !JSON.stringify(l).includes(T) && !JSON.stringify(l).includes("z1"));
+    }
+    assert.equal((await kb.search("zebra")).status, "ok", "the next search is not made unavailable either");
+  }
+});
+
+test("C12 scale: corpus-size alarm does not depend on the question and never reads before the first search", async () => {
+  const { kb, calls, logs } = client(corpusOf(10));
+  await settle();
+  assert.equal(calls.length, 0, "nothing is read at construction");
+  await okHits(kb, "filler words only");
+  await settle();
+  assert.deepEqual(alarmLogs(logs), [{ event: "kb_direct_corpus_size", count: 10 }]);
+  const other = client(corpusOf(10));
+  await okHits(other.kb, "zebra");
+  await settle();
+  assert.deepEqual(alarmLogs(other.logs), alarmLogs(logs), "a different question gives the same alarm line");
+});
+
+test("C12 scale: corpus-size alarm read that throws leaves the search result exactly as it is, with a count-only failure line", async () => {
+  const base = client(corpusOf(50));
+  const want = await base.kb.search("zebra");
+  const boom = client(corpusOf(50), {
+    onFind: (c) => {
+      if (isAlarmRead(c)) throw Object.assign(new Error("boom: secret-host.example reset"), { code: 1 });
+      return undefined;
+    },
+  });
+  const got = await boom.kb.search("zebra");
+  await settle();
+  assert.deepEqual(got, want, "same result as a run where the alarm read works");
+  assert.deepEqual(alarmLogs(boom.logs), [{ event: "kb_direct_corpus_check_failed", code: "read_failed" }]);
+  assert.ok(!JSON.stringify(boom.logs).includes("secret-host") && !JSON.stringify(boom.logs).includes("boom"));
+  assert.equal(boom.logs.filter((l) => l.event === "kb_direct_unavailable").length, 0, "the search itself did not fail");
+  // the handle cannot be opened for the alarm only
+  let opens = 0;
+  const fake = makeFake({ data: corpusOf(50) });
+  const logs: KbDirectLogEvent[] = [];
+  const kb = createDirectKbClient({
+    openDb: () => {
+      opens += 1;
+      if (opens > 1) throw new Error("no handle");
+      return fake.db;
+    },
+    tenantId: T,
+    deadlineMs: 4000,
+    log: (e) => logs.push(e),
+  });
+  assert.equal((await kb.search("zebra")).status, "ok");
+  await settle();
+  assert.equal(opens, 2);
+  assert.equal(alarmLogs(logs).length, 1);
+  assert.equal(alarmLogs(logs)[0]!.event, "kb_direct_corpus_check_failed");
+});
+
+test("C12 scale: corpus-size alarm read that is slow does not delay the search", async () => {
+  let release: (rows: KbDirectRow[]) => void = () => undefined;
+  const pending = new Promise<KbDirectRow[]>((resolve) => {
+    release = resolve;
+  });
+  const { kb, logs, calls } = client(corpusOf(20), { onFind: (c) => (isAlarmRead(c) ? (pending as unknown as KbDirectRow[]) : undefined) });
+  const r = await okHits(kb, "zebra");
+  assert.deepEqual(r.hits.map((h) => h.turnId), ["z1"]);
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 1, "the alarm read has started");
+  assert.deepEqual(alarmLogs(logs), [], "and has not finished, yet the search already returned");
+  // the alarm read holds no search slot: four searches can still run next to it
+  const four = await Promise.all([1, 2, 3, 4].map(() => kb.search("zebra")));
+  assert.deepEqual(four.map((x) => x.status), ["ok", "ok", "ok", "ok"]);
+  release(Array.from({ length: 20 }, (_, i) => ({ _id: `f${i}`, tenantId: T })));
+  await settle();
+  assert.deepEqual(alarmLogs(logs), [{ event: "kb_direct_corpus_size", count: 20 }]);
+});
+
+test("C12 scale: corpus-size alarm makes one read for two searches at once, and one more only after an hour of the injected clock", async () => {
+  const hour = 60 * 60 * 1000;
+  let clock = 0;
+  const { kb, calls, logs } = client(corpusOf(30), { now: () => clock });
+  const both = await Promise.all([kb.search("zebra"), kb.search("filler")]);
+  assert.deepEqual(both.map((x) => x.status), ["ok", "ok"]);
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 1, "two searches at once: one alarm read");
+  assert.equal(alarmLogs(logs).length, 1);
+
+  clock = 59 * 60 * 1000;
+  await okHits(kb, "zebra");
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 1, "59 minutes later: no new read");
+
+  clock = hour + 60 * 1000;
+  await okHits(kb, "zebra");
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 2, "61 minutes later: one new read");
+  assert.equal(alarmLogs(logs).length, 2);
+
+  clock = hour + 60 * 1000 + 59 * 60 * 1000;
+  await okHits(kb, "zebra");
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 2, "the hour counts from the latest read");
+});
+
+test("C12 scale: corpus-size alarm read that returns a row of another tenant is an error line, never the row's content", async () => {
+  const { kb, logs } = client(corpusOf(30), {
+    onFind: (c) => (isAlarmRead(c) ? [{ _id: "leak-turn-77", tenantId: OTHER }] : undefined),
+  });
+  const r = await okHits(kb, "zebra");
+  assert.deepEqual(r.hits.map((h) => h.turnId), ["z1"]);
+  await settle();
+  assert.deepEqual(logs.filter((l) => l.event === "kb_direct_tenant_mismatch"), [{ event: "kb_direct_tenant_mismatch", count: 1 }]);
+  assert.deepEqual(alarmLogs(logs), [{ event: "kb_direct_corpus_check_failed", code: "row outside the tenant" }]);
+  const blob = JSON.stringify(logs);
+  assert.ok(!blob.includes("leak-turn-77") && !blob.includes(OTHER));
+});
+
+// ---------------------------------------------------------------------------
+// C12 scale repair round: the alarm after searches that end unavailable, a clock that moves back, a deterministic
+// deferral, and alarm reads that fail late or never settle.
+// ---------------------------------------------------------------------------
+test("C12 scale: corpus-size alarm read does not start until the event loop turns, however many microtasks pass", async () => {
+  const { kb, calls, logs } = client(corpusOf(10));
+  await okHits(kb, "zebra");
+  for (let i = 0; i < 50; i++) await Promise.resolve();
+  assert.equal(calls.filter(isAlarmRead).length, 0, "no alarm read in the same turn as the search, so a test that checks right after a search never sees it");
+  assert.deepEqual(alarmLogs(logs), []);
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 1);
+  assert.deepEqual(alarmLogs(logs), [{ event: "kb_direct_corpus_size", count: 10 }]);
+});
+
+test("C12 scale: corpus-size alarm runs again when the injected clock has moved backwards since the last check", async () => {
+  const hour = 60 * 60 * 1000;
+  let clock = 10 * hour;
+  const { kb, calls } = client(corpusOf(10), { now: () => clock });
+  await okHits(kb, "zebra");
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 1);
+  clock = 5 * hour; // the clock moved back
+  await okHits(kb, "zebra");
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 2, "a backwards clock does not hold the alarm off until it catches up");
+  clock = 5 * hour + 30 * 60 * 1000; // forward again, still inside the hour of the latest check
+  await okHits(kb, "zebra");
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 2);
+});
+
+// Guards: the next five tests pin behaviour the code already has (a search that opened a handle and ended unavailable
+// still gets its alarm; one that never opened a handle gets none; late and endless alarm reads cannot hurt a search).
+test("C12 scale: corpus-size alarm follows a search that ends unavailable on more than 5000 matches, once", async () => {
+  const turns = Array.from({ length: 5001 }, (_, i) => turn(`t${i}`, "s1", "visa rules"));
+  const { kb, calls, logs } = client({ ...controlData(), turns });
+  const r = await kb.search("visa");
+  assert.equal(r.status, "unavailable");
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 1);
+  assert.deepEqual(alarmLogs(logs), [{ event: "kb_direct_corpus_over_ceiling", count: 5001 }], "exactly one corpus line");
+});
+
+test("C12 scale: corpus-size alarm follows a search that hit its deadline after the handle opened", async () => {
+  let clock = 1_000_000;
+  const { kb, calls, logs } = client(corpusOf(10), {
+    deadlineMs: 4000,
+    now: () => clock,
+    onFind: (c) => {
+      if (!isAlarmRead(c)) clock += 5001;
+      return undefined;
+    },
+  });
+  const r = await kb.search("zebra");
+  assert.equal(r.status === "unavailable" ? r.reason : "", "timeout");
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 1);
+  assert.deepEqual(alarmLogs(logs), [{ event: "kb_direct_corpus_size", count: 10 }]);
+});
+
+test("C12 scale: corpus-size alarm does not follow a search whose handle could not be opened", async () => {
+  let opens = 0;
+  const logs: KbDirectLogEvent[] = [];
+  const kb = createDirectKbClient({
+    openDb: () => {
+      opens += 1;
+      throw new Error("no handle");
+    },
+    tenantId: T,
+    deadlineMs: 4000,
+    log: (e) => logs.push(e),
+  });
+  assert.equal((await kb.search("zebra")).status, "unavailable");
+  await settle();
+  assert.equal(opens, 1, "no second open for an alarm: no read was made at all");
+  assert.deepEqual(alarmLogs(logs), []);
+});
+
+test("C12 scale: corpus-size alarm read that rejects after the search returned gives no unhandled rejection and one fixed-code line", async () => {
+  const seen: unknown[] = [];
+  const onUnhandled = (reason: unknown): void => {
+    seen.push(reason);
+  };
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    const want = await client(corpusOf(20)).kb.search("zebra");
+    const { kb, logs } = client(corpusOf(20), {
+      onFind: (c) => (isAlarmRead(c) ? (Promise.reject(new Error("late boom secret-host.example")) as unknown as KbDirectRow[]) : undefined),
+    });
+    const got = await kb.search("zebra");
+    assert.deepEqual(got, want, "the search result is untouched");
+    await settle();
+    await settle();
+    assert.deepEqual(alarmLogs(logs), [{ event: "kb_direct_corpus_check_failed", code: "read_failed" }]);
+    assert.ok(!JSON.stringify(logs).includes("secret-host") && !JSON.stringify(logs).includes("boom"));
+    assert.deepEqual(seen, [], "no unhandled rejection");
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+});
+
+test("C12 scale: corpus-size alarm read that never settles ends at the read deadline, blocks no search and starts no second read inside the hour", async () => {
+  const never = new Promise<KbDirectRow[]>(() => undefined);
+  const { kb, calls, logs } = client(corpusOf(20), {
+    deadlineMs: 100,
+    onFind: (c) => (isAlarmRead(c) ? (never as unknown as KbDirectRow[]) : undefined),
+  });
+  await okHits(kb, "zebra");
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 1, "the alarm read is waiting");
+  await okHits(kb, "zebra"); // not blocked by the waiting read
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 1, "no second alarm read while the first one is open");
+  // The bound is the read's own deadline (the client deadline, at most 5000 ms): the helper abandons the read then.
+  await new Promise<void>((resolve) => setTimeout(resolve, 300));
+  assert.deepEqual(alarmLogs(logs), [{ event: "kb_direct_corpus_check_failed", code: "deadline exceeded" }]);
+  await okHits(kb, "zebra");
+  await settle();
+  assert.equal(calls.filter(isAlarmRead).length, 1, "the failed read still used up the hour");
+});

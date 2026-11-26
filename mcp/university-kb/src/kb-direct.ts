@@ -91,6 +91,9 @@ export const KB_DIRECT_MAX_DEADLINE_MS = 5000;
 export const KB_DIRECT_MAX_IN_FLIGHT = 4;
 /** One event is logged when a search's candidate count passes this share of the candidate ceiling. */
 const CANDIDATE_HIGH_WATER = Math.floor(KB_DIRECT_MAX_CANDIDATES * 0.8);
+/** The corpus-size alarm: at most one read per this many ms of the client clock. */
+const CORPUS_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+const CORPUS_ID_PROJECTION: Record<string, 0 | 1> = { _id: 1, tenantId: 1 };
 const PER_READ_MAX_TIME_MS = 1500;
 const MAX_TOKEN_REGEX_LENGTH = 512;
 const ID_CHUNK = 50;
@@ -512,7 +515,7 @@ export function createDirectKbClient(options: DirectKbClientOptions): KnowledgeB
     return parsed.success ? parsed.data : null;
   }
 
-  async function runSearch(query: unknown, k: unknown): Promise<KbSearchResult> {
+  async function runSearch(query: unknown, k: unknown, reached: { opened: boolean }): Promise<KbSearchResult> {
     if (typeof query !== "string") throw new KbDirectError("malformed_response", "query must be a string");
     const want = typeof k === "number" && Number.isFinite(k) && k >= 1 ? Math.min(Math.floor(k), KB_DIRECT_MAX_K) : KB_DIRECT_DEFAULT_K;
     // Cheap refusals first: no tokenizing of a huge query, and no filter built for a token that is too long.
@@ -524,6 +527,7 @@ export function createDirectKbClient(options: DirectKbClientOptions): KnowledgeB
 
     const ctx = newContext();
     const db = await handle(ctx);
+    reached.opened = true;
     await ensureShape(db, ctx);
 
     const found = await scopedRead(db, ctx, "turns", { $or: prefilter.$or }, {
@@ -584,6 +588,58 @@ export function createDirectKbClient(options: DirectKbClientOptions): KnowledgeB
     return { status: "ok", hits, dropped };
   }
 
+  /**
+   * Corpus-size alarm: how many turns the tenant holds, whatever the question. One bounded read of ids through the same
+   * `scopedRead`, in its own context (its own deadline, its own read counts), so it never shares a student's budget.
+   * A corpus above the ceiling makes that helper refuse the read; that refusal is the answer here ("more than the
+   * ceiling"), and it never touches a search. Every other failure is one count-only line. Nothing here throws.
+   */
+  async function checkCorpusSize(): Promise<void> {
+    try {
+      const ctx = newContext();
+      const db = await handle(ctx);
+      const rows = await scopedRead(db, ctx, "turns", {}, { max: KB_DIRECT_MAX_CANDIDATES, projection: CORPUS_ID_PROJECTION });
+      emit({ event: "kb_direct_corpus_size", count: rows.length });
+      if (rows.length >= CANDIDATE_HIGH_WATER) emit({ event: "kb_direct_corpus_near_ceiling", count: rows.length });
+    } catch (error) {
+      if (error instanceof KbDirectError && error.code === "candidate limit exceeded") {
+        // 5001 means "more than 5000", not a count: the read stops one row past the ceiling.
+        emit({ event: "kb_direct_corpus_over_ceiling", count: KB_DIRECT_MAX_CANDIDATES + 1 });
+      } else {
+        emit({ event: "kb_direct_corpus_check_failed", code: codeOf(error) });
+      }
+    }
+  }
+
+  let corpusCheckedAt: number | null = null;
+  let corpusCheckRunning = false;
+  /** Starts the alarm read apart from the search that asked: after its result is settled, never awaited by it. */
+  function scheduleCorpusCheck(): void {
+    try {
+      if (corpusCheckRunning) return;
+      const at = now();
+      if (corpusCheckedAt !== null) {
+        // A clock that moved backwards (elapsed below zero) does not hold the alarm off until it catches up.
+        const elapsed = at - corpusCheckedAt;
+        if (elapsed >= 0 && elapsed < CORPUS_CHECK_INTERVAL_MS) return;
+      }
+      corpusCheckRunning = true;
+      corpusCheckedAt = at;
+      // The next turn of the event loop, never a microtask: every await a caller makes on a search result, and every
+      // microtask chain of a fake read handle, finishes before this read starts.
+      setImmediate(() => {
+        checkCorpusSize()
+          .catch(() => undefined)
+          .finally(() => {
+            corpusCheckRunning = false;
+          });
+      });
+    } catch {
+      // a failing clock or scheduler never changes a search outcome
+      corpusCheckRunning = false;
+    }
+  }
+
   let inFlight = 0;
 
   return {
@@ -593,14 +649,18 @@ export function createDirectKbClient(options: DirectKbClientOptions): KnowledgeB
         return unavailable("circuit_open", "kb-direct: too many searches in flight");
       }
       inFlight += 1;
+      // The alarm follows only a search that got as far as an open read handle: a refused question reads nothing, and a
+      // handle that cannot be opened would only be asked again.
+      const reached = { opened: false };
       try {
-        return await runSearch(query, k);
+        return await runSearch(query, k, reached);
       } catch (error) {
         const result = toUnavailable(error);
         emit({ event: "kb_direct_unavailable", reason: result.reason, code: codeOf(error) });
         return result;
       } finally {
         inFlight -= 1;
+        if (reached.opened) scheduleCorpusCheck();
       }
     },
 

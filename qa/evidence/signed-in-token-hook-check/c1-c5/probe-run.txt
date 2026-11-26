@@ -1,0 +1,60 @@
+[testlock] waiting for lock held by: PID=41356 STARTED=639312292242136935 ACQUIRED_AT=1795612666 TOKEN=1795612666481707800-379512-18402 DESC=timeout 240 pnpm exec tsx --test tests/partner-voice.test.ts 
+[testlock] running slot 0 (free RAM 1.5 GB): timeout 600 pnpm exec tsx --test /d/vc/.worktrees/signed-in-token-hook/qa/evidence/signed-in-token-hook-check/c1-c5/probe.ts
+C1 RS256 {"tenantId":"site-a","studentId":"stu-1","role":"student","minor":false,"guardianConsent":false}
+C1 ES256 {"tenantId":"site-a","studentId":"s2","role":"student","minor":true,"guardianConsent":true}
+C2 A-signed tenant B: signature
+C2 A-signed tenant B with B iss/aud: signature
+C2 B-signed tenant A: signature
+C2 B-signed tenant A, A iss: signature
+C3 expired: expired
+C3 not yet valid (iat +3600): not_yet_valid
+C3 alg none: algorithm
+C3 HS256 pubkey secret: algorithm
+C3 unknown kid: key
+C3 no kid: key
+C3 wrong issuer: issuer
+C3 wrong audience: audience
+C3 lifetime 901: claims
+C3 iat 33 ahead: not_yet_valid
+C3 no jti: claims
+C3 empty jti: claims
+C3 role counsellor: role
+C3 tenant without key: claims
+C3 ES256 header on RSA kid: algorithm
+C3 edges: lifetime 900 accepted, iat+29 accepted
+C3 iat+31 (fresh, same second): not_yet_valid
+route role counsellor -> 403
+route distinct 401 shapes (excluding role): 1
+✔ C1 C2 C3 verifier and route (750.6534ms)
+C5 GET /v1/students/stu-2/chat/threads -> 404 reads=0
+C5 POST /v1/students/stu-2/chat/threads -> 404 reads=0
+C5 GET /v1/students/stu-2/chat/threads/th-1 -> 404 reads=0
+C5 POST /v1/students/stu-2/chat/threads/th-1/turns -> 404 reads=0
+C5 GET /v1/students/stu-2/chat/profile -> 404 reads=0
+C5 POST /v1/students/stu-2/chat/profile/facts/f1/decision -> 404 reads=0
+C5 GET /v1/students/stu-2/chat/profile?cursor=abc -> 404 reads=0
+C5 variant STU-1 -> 404 reads=0
+C5 variant stu-1. -> 404 reads=0
+C5 variant stu-1%20 -> 404 reads=0
+C4 third key: usage
+C4 repeated kid: usage
+C4 private key: usage
+C4 P-384: usage
+C4 RSA 1024: usage
+C4 other issuer while key stored: token_issuer_audience_locked
+C4 other audience while key stored: token_issuer_audience_locked
+C4 garbage: usage
+C4 list output: site-a  issuer: https://iss-a.synthetic.test  audience: aud-a  kids: ka
+C4 concurrent: fulfilled/fulfilled kids=c1,c2
+✔ C5 student A on B's path: 404, no store read, every chat route (137.7155ms)
+C4 removed key at 59.999s: ACCEPTED; at 60s: key; other key: ACCEPTED
+C4 store failure: key
+✔ C4 keys: two work, removal within 60 s cache, refusals write nothing, no key text, concurrent writes (119.0695ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24699.2043

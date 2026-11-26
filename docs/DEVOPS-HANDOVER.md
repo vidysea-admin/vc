@@ -351,8 +351,8 @@ Pick the column for the provider Umesh names (section 11). "chain" means: only i
 | `VC_LLM_API_KEY` | no | optional | gateway key | Umesh | yes |
 | `VC_TEXT_CHAIN` | ignored | optional | `ollama:<model>,ollama:<model>` | Umesh | no |
 | `OLLAMA_API_KEY` | no | chain | key | Umesh | yes |
-| `VC_CHAIN_MONTHLY_CAP_USD` | no | chain | positive number; with a chain the API refuses to start without it | Umesh | no |
-| `OLLAMA_PRICE_USD_PER_MTOK` | no | chain, only if needed | `<input>,<output>` USD per million tokens. Needed only when a `VC_TEXT_CHAIN` model has no built-in price (built in: `glm-5.3-flash`, `deepseek-v4.1-flash`); otherwise the API refuses to start (`packages/providers/src/index.ts` lines 2092 to 2108) | Umesh | no |
+| `VC_CHAIN_MONTHLY_CAP_USD` | no | chain or litellm | positive number; with a chain, or with `VC_LLM_PROVIDER=litellm`, the API refuses to start without it. One cap covers every metered call | Umesh | no |
+| `OLLAMA_PRICE_USD_PER_MTOK` | no | chain or litellm, only if needed | `<input>,<output>` USD per million tokens. Needed when a model under the spend cap has no built-in price (built in: `glm-5.3-flash`, `deepseek-v4.1-flash`): a `VC_TEXT_CHAIN` model, or any model on a litellm base (`VC_LLM_MODEL`, `VC_CONCERN_MODEL`, `VC_MODEL_*`, `VC_LLM_MODELS`). Without it the API refuses to start and names this setting. This one price is applied to EVERY model, the classifier model included, so a gateway with mixed prices gets a rough figure (`packages/providers/src/index.ts` `resolveOllamaPrice`) | Umesh | no |
 | `VC_KB_BASE_URL` | yes | yes | KB base URL | Umesh / KB team | no |
 | `VC_KB_ANON_API_KEY` | yes | yes | search-only KB key | Umesh / KB team | yes |
 
@@ -736,7 +736,7 @@ Nothing here is guessed. Each row needs an answer from the owner shown. "Blocks 
 | 5 | KB scheme, base URL and port; is plain `http` acceptable on that link; does A7 (KB redeploy pending) block M1. `vidysea.com/knowledgebase` redirected to a raw IP on 2026-11-01: do not use it | Umesh / KB team | yes |
 | 6 | Repo URL, the sha to deploy, and the clone method (deploy key or HTTPS token) | Umesh | yes |
 | 7 | The private channel for secrets and who sends the `vc.env` values | Umesh | yes |
-| 8 | `VC_LLM_PROVIDER` (gemini or litellm), model ids, whether a `VC_TEXT_CHAIN` is used, and the `VC_CHAIN_MONTHLY_CAP_USD` value; for a chain model other than `glm-5.3-flash` or `deepseek-v4.1-flash`, its `OLLAMA_PRICE_USD_PER_MTOK` | Umesh | yes |
+| 8 | `VC_LLM_PROVIDER` (gemini or litellm), model ids, whether a `VC_TEXT_CHAIN` is used, and the `VC_CHAIN_MONTHLY_CAP_USD` value (needed for litellm too); for any chain or litellm model other than `glm-5.3-flash` or `deepseek-v4.1-flash`, the `OLLAMA_PRICE_USD_PER_MTOK` (one price for every model) | Umesh | yes |
 | 9 | Real counsellor-JWT keys for `VC_JWT_ISSUER` and `VC_JWT_*`, and whether `VC_JWT_AUDIENCE` is set. Never invent a placeholder HS256 secret; ask Umesh | Umesh | yes |
 | 10 | Whether 443 may be public at M1 before sign-off, or should be restricted to named IPs (port 80 stays open for certbot, section 7) | Umesh | yes |
 | 11 | Who declares M1 passed, and whether a degraded anonymous reply counts as a pass | Umesh | yes |

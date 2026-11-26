@@ -1,0 +1,1767 @@
+[testlock] waiting for lock held by: PID=49412 STARTED=639312286907281216 ACQUIRED_AT=1795612091 TOKEN=1795612092220968300-367114-27733 DESC=pnpm exec tsx --test tests/partners.test.ts tests/partner-voice.test.ts tests/c6probe.test.ts 
+[testlock] running slot 1 (free RAM 3.15 GB): pnpm exec tsx --test tests/partner-voice.test.ts tests/voice.test.ts /c/Users/Lenovo/AppData/Local/Temp/claude/c7-mut/m1/qa/evidence/signed-in-token-hook-check/c7/probe.ts
+✖ P1: site-token student mints on a listed address; session records exact Origin; every other address refused 403 before open; token not spent (259.8311ms)
+✖ P2: script mint (no Origin) ties to no address; socket without Origin for an address-bound session refused (210.4767ms)
+P3 site token as socket credential: 401 in header/protocol, with and without Origin
+P3 global token as socket credential: 401 in header/protocol, with and without Origin
+✔ P3: site token and a global student JWT offered as the socket credential are refused 401 without opening (278.9206ms)
+P4 site-token mint empty Origin -> 401 {"error":"unauthorized"}
+P4 site-token mint repeated Origin -> 401 {"error":"unauthorized"}
+P4 site-token mint 257 Origin -> 401 {"error":"unauthorized"}
+P4 server-key mint empty Origin -> 401
+P4 server-key mint 257 Origin -> 401
+P4 server-key repeated Origin -> 401
+P4 server-key 256-char Origin -> 201 recorded len 256
+P4 site-token 256-char (unlisted address) mint -> 401 (limiter may answer first)
+✔ P4: mint-time Origin rules (empty, repeated, 257, 256) and server-key behaviour (228.1052ms)
+P4b srv+listed Origin -> 201 ACAO: undefined
+✖ P4b: server-key mint with an Origin: valid binds the socket; unlisted also binds; socket with no Origin then refused (proxy flow) (262.3528ms)
+P5 12 cross-student attempts: 404, dbCalls=[], limiter budget intact (2 own mints 201, 3rd 429)
+✔ P5: site token for student A on student B's session path: 404, no store read, no limiter spend (369.121ms)
+✔ V2: Pathlynks' backend mints a voice session for its adult student with the server key and K3 headers; the student's words are stored under the partner's tenant (625.6822ms)
+✔ V2: a partner backend that sends no age header is treated as a minor without consent: voice answers, but no turn text is stored (175.3898ms)
+✔ V2: a minor whose partner vouches guardian consent 'true' has voice turns stored; the word 'yes' is not consent (506.7632ms)
+✔ V2: the page key (vck_pub_) in public HTML cannot mint a student voice session, and every other bad key gets the same uniform 401 (237.6062ms)
+✔ V2: a server key without the student headers is a 400, and a header naming another student than the path is a 404 (never someone else's thread) (60.5543ms)
+✔ V2: a second partner's server key cannot open the first partner's student thread (tenant is the partner id) (54.5628ms)
+✔ V2: a server-key call on the student voice session route never gets a CORS header, even from a partner origin; the preflight is the address list's alone (81.6701ms)
+✔ V2: a visitor on the partner's site mints an anonymous voice session with the page key; the response is the session contract and carries CORS for that origin only (112.9469ms)
+✔ V2: the browser's CORS preflight for the anonymous voice route is answered for a partner origin and for no other (233.6759ms)
+✔ V2: on the anonymous voice route the server key, no key, a malformed key, a revoked partner and a foreign Origin are all the same uniform 401 (no session is minted) (53.7656ms)
+✔ V2: a script without an Origin header holding the page key can mint (a browser-side control only), and a registry outage is a 503, never a session (154.0172ms)
+✔ V2: without the anonymous voice option the public voice route does not exist (404), and a visitor with a key gets nothing (77.9145ms)
+✔ V2: one office behind one address cannot flood the partner: the 11th anonymous mint in a minute is a 429 with Retry-After, while another client of the same partner is unaffected (524.8992ms)
+✔ V2: the anonymous limit is per partner AND client: a second partner's visitor behind the same address has a fresh budget (216.8945ms)
+✔ V2: the voice WebSocket origin check uses the page key's allowedOrigins: a connection from the partner's site opens, from a foreign site it is refused 403 before the socket is accepted (108.8048ms)
+✔ V2: a token minted for a browser at one origin is useless from another partner origin, and a token minted by a script (no Origin) is refused for a browser (661.3367ms)
+✔ V2: an anonymous token is single use, works in the subprotocol form too, and a query-string token is refused (273.4705ms)
+✔ V2: scopes do not cross at the socket: an anonymous token cannot open a student stream (even a student named 'anonymous'), and a student token cannot open the anonymous stream (178.6818ms)
+✔ V2: a token whose claims were minted without the anonymous flag cannot be turned into one, and a forged anonymous claim without the secret is refused (739.4791ms)
+✔ V2: a visitor may hold only two sockets that have not started; the third is a 429 and the token is not spent (420.8881ms)
+✔ V2 active cap (review 2): a visitor may hold only two ACTIVE anonymous voice sessions; the third is a 429 with Retry-After, and a slot frees when one ends (343.128ms)
+✔ V2 active cap (review 2): a partner's anonymous sessions are capped across all its visitors (configurable); the refusal is the same 429 + Retry-After, and the default is sane (414.8564ms)
+✔ V2 active cap (review 2): the cap is checked again at start, so a session that slipped under it at the upgrade is refused and closed before any provider session opens (349.2573ms)
+✔ V2: an anonymous voice conversation of several turns leaves nothing in the database and never opens a tenant Db: no turn text, no audio, no usage, no resume log (497.5512ms)
+✔ V2: an anonymous visitor cannot resume or replay an earlier anonymous session's events, and the start must name the anonymous thread (281.5782ms)
+✔ V2 (same-as-chat): an anonymous visitor who says a crisis phrase sees the anonymous chat crisis message (no audio), sees the crisis flag, and nothing is stored or escalated to a tenant (177.8072ms)
+✔ V2: a failing anonymous crisis counter is logged text-free and the visitor still gets the crisis message (167.4186ms)
+✔ V2: anonymous voice sessions get no student tools and no student instruction; the student tools see a student session only (142.2235ms)
+✔ V2: an anonymous voice session ends at the per-session time cap with the same message as a student session, and the mint tells the widget the cap (197.4903ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-25T13:10:41.749Z"}
+✔ V2: two anonymous visitors talk at once without superseding each other (a shared office address is not one student) (167.2289ms)
+{"level":"warn","event":"partner_tenant_guard_off","message":"VC_PARTNER_KEY_PEPPER is not set: partner keys are off, so the student-JWT and counsellor-JWT partner-tenant guards are not installed","ts":"2026-11-25T13:10:42.014Z"}
+✔ V2 wiring: a started process with a partner pepper and a client-key source mints an anonymous voice session for the page key and opens the stream from the partner's site (250.3406ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-25T13:10:42.454Z"}
+✔ V2 wiring: without VC_PARTNER_KEY_PEPPER, or without a way to tell visitors apart, the anonymous voice routes are not served at all (796.6989ms)
+✔ H1: a non-finite, negative or non-integer anonymous cap value never disables a cap: it falls back to the documented default (like voice.ts's drainTimeoutMs), 0 and whole numbers are kept (0.5486ms)
+✔ H1: through the running voice API, every bad maxActivePerClient still holds the default of two active sessions per visitor (the third is a 429), and a bad per-partner function result does not open the partner gate (1988.5292ms)
+✔ H2: a capped (429) anonymous voice upgrade leaves the voice token unspent: the same token connects once a slot frees, within its life, and is spent only by that success (366.9505ms)
+✔ H3 server: when the visitor's or the partner's active cap is reached, the session mint says 429 voice_busy (a readable signal for the widget) with the cap Retry-After, no token is minted, a rate-limit stays rate_limited, and the mint works again after a slot frees (800.3702ms)
+✔ J2: a cap of 0 (anonymous voice deliberately off, per client or per partner) is not reported as busy: the mint says 403 voice_unavailable with no Retry-After and no token, positive caps at capacity keep 429 voice_busy, and a negative or invalid value falls back to the default (voice stays on) (2142.7069ms)
+✔ J3: the per-partner anonymous cap is discriminated by the API: with a configured cap of 3, exactly three visitors of the partner open a session and the fourth is refused (429 at the mint and at the upgrade), the cap function is asked for THIS partner, and a mutant with no cap, or with any other number, turns this red (322.4743ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-25T13:10:50.811Z"}
+✔ R3: with a cap of 0 (voice off) a bad key, a missing key and a wrong Origin each get byte-for-byte the same 401 as with the default cap, so the 403 voice_unavailable can never move ahead of the key or Origin check and tell a stranger the switch state (2376.8676ms)
+✔ K1 (pc-hardening-3) wiring: with partners on, a student JWT whose tenant is an existing partner id gets the uniform 401 on the voice session route; an unrelated tenant is not refused by the tenant check (2368.0244ms)
+✖ signed-in-token-hook C7: a site token opens a voice session only from the partner's address; the session records that address, a socket from another address is refused, and the site token is never the socket credential (700.2546ms)
+✔ signed-in-token-hook C5 guard: student A's site token on student B's voice session path is a 404 with no store read and no limiter spend (1816.4946ms)
+{"level":"warn","event":"reserved_tenant_ids_empty","message":"VC_RESERVED_TENANT_IDS is empty or unset: only the built-in reserved names, this repo's own tenants and the sandbox tenant are protected, so the real student-JWT tenants are unprotected (a partner id equal to one of them would be accepted and its server key would reach that tenant's students). List every \"tenant\" your student JWTs carry in VC_RESERVED_TENANT_IDS.","ts":"2026-11-25T13:10:55.686Z"}
+✔ signed-in-token-hook C6 guard: through the started server a REVOKED partner's validly signed site token gets the uniform 401 and no access header; an active partner's token gets past authentication (1018.1953ms)
+✔ C1: POST voice/sessions mints a short-lived token with the D-088 audio format and no token in the URL (306.1661ms)
+✔ C1: session route refusals: no token, wrong role, other student's path, unknown thread, other tenant's thread, bad body, bad method, fenced (471.6867ms)
+✔ C1: a fenced (erasure in progress) student gets 409 student_fenced and no token (525.734ms)
+✔ A6: the sandbox tenant accepts only syn- student ids at the voice session route (60.146ms)
+✔ C2: no token, a garbage token and a token in the URL query are each refused with 401 (242.241ms)
+✔ C2: a token with the wrong audience (a student JWT, or any other aud) is refused (258.0395ms)
+✔ C2: a token signed with another key, another algorithm, or alg none is refused (94.4114ms)
+✔ C2: an expired token is refused (fake clock), and a token without exp or jti is refused (749.2888ms)
+✔ C2: a token is single use: a replay is refused, and two concurrent upgrades with one token admit exactly one (583.4952ms)
+✔ C2: a token minted for one student or thread is refused on another student's or thread's path (same 401) (198.0549ms)
+✔ C2: the token is accepted from the Authorization header or the vc-token subprotocol, and the server selects vc-voice-v1 (271.2759ms)
+✔ C2: another path or method is 404 and an Origin outside the allowed list is 403 (no token read) (463.5717ms)
+✔ C2: no token and no raw frame text reaches the server log, on refusals or on a normal session (270.8092ms)
+✔ C3: audio in reaches the provider; model audio comes back as binary; transcripts are events with monotonic ids; state follows the finals (450.2688ms)
+✔ C3: odd-length audio is refused with bad_audio and the session continues (164.4307ms)
+✔ C3: interrupt reaches the provider, end closes the socket and the provider session (204.3496ms)
+✔ C3: control-message misuse: junk, extra fields, audio before start, a second start, a wrong thread, too many bad messages (480.6664ms)
+✔ C3: start with a thread other than the token's is refused (forbidden) and the socket closes (228.2076ms)
+✔ C3: a frame over the size limit closes the socket (1009) and nothing buffers without limit (149.235ms)
+✔ C3: every eligible speech preference is read back; legacy first-proposal confirmation remains compatible (325.6396ms)
+✔ C3: rejecting a read-back figure erases the proposed fact (462.1527ms)
+✔ D-096 item 3 (same-as-chat): after a crisis the chat message and flag are forwarded, no audio is sent, model audio is dropped, and nothing is synthesised here (280.3515ms)
+✔ C4: resume with lastEventId replays the events the client missed, with their original ids, for the same student and thread only (546.7371ms)
+✔ C4: resume of an expired, unknown or someone else's session id replays nothing (653.7974ms)
+✔ C4: 60 s of silence ends the session with a fixed message; speech and model output restart the clock; the timeout is configurable (590.8483ms)
+✔ C4/D-088: a session ends at the 20-minute cap with a fixed message, and exactly 20 minutes are recorded (508.0126ms)
+✔ C4: text fallback: after a voice failure, a cap or a silence end, text chat continues in the same thread (1050.6194ms)
+✔ C8/A12: LiveConfigError is its own fixed error event (live_config), the socket closes, and no provider detail leaks (146.2921ms)
+✔ C8/A12: a provider error mid-session is an error event and the session continues; a backend close ends the session with live_closed (148.7291ms)
+✔ C9: a socket that closes while the provider connect is still in flight leaves no provider session behind (171.298ms)
+✔ C8/A20: default off: no flag builds nothing, no route is mounted, and the upgrade path does not exist (92.1175ms)
+✔ C8/A20: enabled without the go-live records (or the passing A10 record) is refused, and tracing on is refused (523.9049ms)
+✔ C9: tenants are isolated: a tenant-b token for tenant-a's thread finds nothing, resume across tenants replays nothing, and usage is per tenant (766.9051ms)
+✔ C9: a student has one voice session: a second start replaces the first, which is told it was superseded (201.191ms)
+✔ C9: the socket cap refuses more connections with 503 without opening anything (307.8959ms)
+✔ C9: 50 connect/abort cycles (before start, mid-session, after speech, at the cap) leak no socket, timer, provider session, slot or retained state beyond the resume log (5390.1555ms)
+✔ C9: closing the API closes every open connection and its provider session (shutdown does not strand a session) (204.9024ms)
+✔ C10: B and C start together while A is active and A's drain is slow -> exactly one live provider session at the end, and the loser is told superseded (621.2319ms)
+✔ C10: a connection closed while it waits to supersede the old session never takes the student's slot (activeSessions returns to 0) (776.8374ms)
+✔ C10: a start whose provider connect never returns is closed by the start timer, and the socket slot and the student's lock are freed (2545.0096ms)
+✔ C10: a start that arrived late gets its own budget: a slow but finishing connect is not cut short by the connection's first timer (181.7946ms)
+✔ C10: the start timer still closes a socket that never sent start (270.6168ms)
+✔ C12: a crisis flag write that fails once is retried once and stored; nothing is logged and the session continues (127.2773ms)
+✔ C12: a crisis flag write that keeps failing is tried twice, logged as voice_crisis_flag_failed (text-free) and never ends the session (137.1293ms)
+✔ C12: a crisis is escalated through the optional escalateForTenant port with the REDACTED words, like the text path (150.7305ms)
+✔ C12: no escalation port -> behaviour is exactly as before (the flag only) (186.6207ms)
+✔ C12: an under-18 student without guardian consent is flagged (ids and time) but never escalated: no text is kept for them (209.0883ms)
+✔ C12: a minor WITH guardian consent is escalated, like the text path (312.5537ms)
+✔ C12: an escalation that keeps failing is tried twice and logged as voice_crisis_escalate_failed (text-free); the flag does not depend on it (208.5091ms)
+✔ C12: an escalation that fails once is retried once and delivered, with nothing logged (102.828ms)
+✔ C13: an expired resume log is dropped when a reconnect asks for it (read), and replays nothing (469.3567ms)
+✔ C13: the prune timer drops an expired resume log although nobody reads it, and is not counted in the per-connection timers (311.0793ms)
+✔ C13: shutdown drops every retained resume log (no transcript events are kept after close) (158.4588ms)
+✔ C14: a crisis whose flag write is still in flight when the socket drops is flagged once and escalated once (218.3119ms)
+✔ C14: a crisis whose flag write is still in flight when the socket ends gracefully is flagged once and escalated once (272.6346ms)
+✔ C14: a student fenced for erasure is the one crisis that is not escalated, and the skip is logged text-free (voice_crisis_escalate_skipped_fenced) (117.6512ms)
+✔ C14: an unconsented minor is flagged, not escalated, and the skip is logged text-free (voice_crisis_escalate_skipped_text_not_stored) (283.6406ms)
+✔ C16: A active with a slow drain, B starts, C starts and then aborts: B (the only waiter left) becomes the one live session and is not told superseded (431.5477ms)
+✔ C16: the supersede loop's second pass is needed: a start that took the slot while B re-read the month is superseded before B opens its provider session (653.1085ms)
+✔ C17: an escalateForTenant factory that throws synchronously is retried, logged as voice_crisis_escalate_failed (text-free), and is never a persist_failed event (512.8564ms)
+✔ C17: a factory that throws once is retried and the escalation is delivered, with nothing logged (163.2909ms)
+✔ C18: a crisis with no words of its own is escalated with the fixed text-free marker, never with an earlier turn's words (184.7454ms)
+✔ C18: the crisis utterance's own redacted words are escalated even when an earlier student turn was never answered (144.6295ms)
+✔ C19: a crisis sink write that never settles cannot hold the slot: finalize waits at most drainTimeoutMs, logs voice_drain_timeout and frees the socket, the provider session and the student's slot (606.5134ms)
+✔ p1-lk6: a Hindi spoken turn becomes an English proposed fact with the Devanagari quote kept as its source (698.2798ms)
+✔ p1-lk6: an under-18 student without guardian consent makes no extraction call at all (no text is stored, so none is read) (597.2579ms)
+✔ p1-lk6: a failing extraction never ends the voice session and logs the event name and error class only, never the student's words (192.595ms)
+✖ signed-in-token-hook C7: the student voice session records the asking address, and a socket from another address is refused 403 before it opens, without spending the token (249.2657ms)
+✔ signed-in-token-hook C7: a session minted with no Origin header (a script) records none, and its socket is not tied to an address; an oversized Origin is a 401 (101.8975ms)
+✖ signed-in-token-hook C7 guard: a session minted WITH an Origin is refused 403 at a socket that sends NO Origin header, before the token is spent (155.5664ms)
+✔ signed-in-token-hook C7 guard: an empty Origin header and a repeated Origin header at the mint are the uniform 401 and mint nothing (pinned: what the code answers today) (83.5033ms)
+ℹ tests 120
+ℹ suites 0
+ℹ pass 114
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 67908.2692
+
+✖ failing tests:
+
+test at ..\..\qa\evidence\signed-in-token-hook-check\c7\probe.ts:78:1
+✖ P1: site-token student mints on a listed address; session records exact Origin; every other address refused 403 before open; token not spent (259.8311ms)
+  AssertionError [ERR_ASSERTION]: other host (header)
+  + actual - expected
+  
+    {
+  +   client: VoiceClient {
+  +     closeCode: undefined,
+  +     events: [],
+  +     frames: [],
+  +     ws: <ref *1> WebSocket {
+  +       Symbol(kCapture): false,
+  +       Symbol(shapeMode): false,
+  +       _autoPong: true,
+  +       _binaryType: 'nodebuffer',
+  +       _bufferedAmount: 0,
+  +       _closeCode: 1006,
+  +       _closeFrameReceived: false,
+  +       _closeFrameSent: false,
+  +       _closeMessage: Buffer(0) [Uint8Array] [],
+  +       _closeTimeout: 30000,
+  +       _closeTimer: null,
+  +       _errorEmitted: false,
+  +       _events: [Object: null prototype] {
+  +         'unexpected-response': [Function (anonymous)],
+  +         close: [Function (anonymous)],
+  +         error: [
+  +           [Function (anonymous)],
+  +           [Function (anonymous)]
+  +         ],
+  +         message: [Function (anonymous)],
+  +         open: [Function (anonymous)]
+  +       },
+  +       _eventsCount: 5,
+  +       _extensions: {},
+  +       _isServer: false,
+  +       _maxListeners: undefined,
+  +       _paused: false,
+  +       _protocol: 'vc-voice-v1',
+  +       _readyState: 1,
+  +       _receiver: Receiver {
+  +         Symbol(kCapture): false,
+  +         Symbol(shapeMode): true,
+  +         Symbol(websocket): [Circular *1],
+  +         _allowSynchronousEvents: true,
+  +         _binaryType: 'nodebuffer',
+  +         _bufferedBytes: 0,
+  +         _buffers: [],
+  +         _compressed: false,
+  +         _errored: false,
+  +         _events: {
+  +           close: undefined,
+  +           conclude: [Function: receiverOnConclude],
+  +           drain: [Function: receiverOnDrain],
+  +           error: [Function: receiverOnError],
+  +           finish: undefined,
+  +           message: [Function: receiverOnMessage],
+  +           ping: [Function: receiverOnPing],
+  +           pong: [Function: receiverOnPong],
+  +           prefinish: undefined
+  +         },
+  +         _eventsCount: 6,
+  +         _extensions: {},
+  +         _fin: false,
+  +         _fragmented: 0,
+  +         _fragments: [],
+  +         _isServer: false,
+  +         _loop: false,
+  +         _mask: undefined,
+  +         _masked: false,
+  +         _maxBufferedChunks: 262144,
+  +         _maxFragments: 16384,
+  +         _maxListeners: undefined,
+  +         _maxPayload: 104857600,
+  +         _messageLength: 0,
+  +         _numFragments: 0,
+  +         _opcode: 0,
+  +         _payloadLength: 0,
+  +         _skipUTF8Validation: false,
+  +         _state: 0,
+  +         _totalPayloadLength: 0,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17580812,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         }
+  +       },
+  +       _redirects: 0,
+  +       _req: null,
+  +       _sender: Sender {
+  +         Symbol(websocket): [Circular *1],
+  +         _bufferedBytes: 0,
+  +         _compress: false,
+  +         _extensions: {},
+  +         _firstFragment: true,
+  +         _queue: [],
+  +         _socket: <ref *2> Socket {
+  +           Symbol(async_id_symbol): 1210,
+  +           Symbol(kBuffer): null,
+  +           Symbol(kBufferCb): null,
+  +           Symbol(kBufferGen): null,
+  +           Symbol(kBytesRead): 0,
+  +           Symbol(kBytesWritten): 0,
+  +           Symbol(kCapture): false,
+  +           Symbol(kHandle): TCP {
+  +             Symbol(owner_symbol): [Circular *2],
+  +             onconnection: null,
+  +             reading: true
+  +           },
+  +           Symbol(kSetKeepAlive): false,
+  +           Symbol(kSetKeepAliveInitialDelay): 0,
+  +           Symbol(kSetNoDelay): true,
+  +           Symbol(lastWriteQueueSize): 0,
+  +           Symbol(shapeMode): true,
+  +           Symbol(timeout): null,
+  +           Symbol(websocket): [Circular *1],
+  +           _closeAfterHandlingError: false,
+  +           _events: {
+  +             close: [Function: socketOnClose],
+  +             connect: undefined,
+  +             data: [Function: socketOnData],
+  +             drain: undefined,
+  +             end: [
+  +               [Function: onReadableStreamEnd],
+  +               [Function: socketOnEnd]
+  +             ],
+  +             error: [Function: socketOnError],
+  +             finish: undefined,
+  +             prefinish: undefined,
+  +             readable: undefined
+  +           },
+  +           _eventsCount: 4,
+  +           _hadError: false,
+  +           _host: null,
+  +           _httpMessage: null,
+  +           _maxListeners: undefined,
+  +           _parent: null,
+  +           _pendingData: null,
+  +           _pendingEncoding: '',
+  +           _readableState: ReadableState {
+  +             Symbol(kState): 194521348,
+  +             awaitDrainWriters: null,
+  +             buffer: [],
+  +             bufferIndex: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             pipes: []
+  +           },
+  +           _server: null,
+  +           _sockname: null,
+  +           _writableState: WritableState {
+  +             Symbol(kBufferedValue): null,
+  +             Symbol(kState): 17563908,
+  +             Symbol(kWriteCbValue): null,
+  +             bufferedIndex: 0,
+  +             corked: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             onwrite: [Function: bound onwrite],
+  +             pendingcb: 0,
+  +             writelen: 0
+  +           },
+  +           allowHalfOpen: false,
+  +           connecting: false,
+  +           parser: null,
+  +           server: null,
+  +           timeout: 0
+  +         },
+  +         _state: 0,
+  +         onerror: [Function: senderOnError]
+  +       },
+  +       _socket: <ref *2> Socket {
+  +         Symbol(async_id_symbol): 1210,
+  +         Symbol(kBuffer): null,
+  +         Symbol(kBufferCb): null,
+  +         Symbol(kBufferGen): null,
+  +         Symbol(kBytesRead): 0,
+  +         Symbol(kBytesWritten): 0,
+  +         Symbol(kCapture): false,
+  +         Symbol(kHandle): TCP {
+  +           Symbol(owner_symbol): [Circular *2],
+  +           onconnection: null,
+  +           reading: true
+  +         },
+  +         Symbol(kSetKeepAlive): false,
+  +         Symbol(kSetKeepAliveInitialDelay): 0,
+  +         Symbol(kSetNoDelay): true,
+  +         Symbol(lastWriteQueueSize): 0,
+  +         Symbol(shapeMode): true,
+  +         Symbol(timeout): null,
+  +         Symbol(websocket): [Circular *1],
+  +         _closeAfterHandlingError: false,
+  +         _events: {
+  +           close: [Function: socketOnClose],
+  +           connect: undefined,
+  +           data: [Function: socketOnData],
+  +           drain: undefined,
+  +           end: [
+  +             [Function: onReadableStreamEnd],
+  +             [Function: socketOnEnd]
+  +           ],
+  +           error: [Function: socketOnError],
+  +           finish: undefined,
+  +           prefinish: undefined,
+  +           readable: undefined
+  +         },
+  +         _eventsCount: 4,
+  +         _hadError: false,
+  +         _host: null,
+  +         _httpMessage: null,
+  +         _maxListeners: undefined,
+  +         _parent: null,
+  +         _pendingData: null,
+  +         _pendingEncoding: '',
+  +         _readableState: ReadableState {
+  +           Symbol(kState): 194521348,
+  +           awaitDrainWriters: null,
+  +           buffer: [],
+  +           bufferIndex: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           pipes: []
+  +         },
+  +         _server: null,
+  +         _sockname: null,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17563908,
+  +           Symbol(kWriteCbValue): null,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         },
+  +         allowHalfOpen: false,
+  +         connecting: false,
+  +         parser: null,
+  +         server: null,
+  +         timeout: 0
+  +       },
+  +       _url: 'ws://127.0.0.1:60550/v1/students/stu-9/chat/threads/06c1de59-d612-4696-b689-769303a54c44/voice/stream'
+  +     }
+  +   },
+  +   ok: true
+  -   ok: false,
+  -   status: 403
+    }
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m1\qa\evidence\signed-in-token-hook-check\c7\probe.ts:107:16)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [Object],
+    expected: [Object],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at ..\..\qa\evidence\signed-in-token-hook-check\c7\probe.ts:120:1
+✖ P2: script mint (no Origin) ties to no address; socket without Origin for an address-bound session refused (210.4767ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   client: VoiceClient {
+  +     closeCode: undefined,
+  +     events: [],
+  +     frames: [],
+  +     ws: <ref *1> WebSocket {
+  +       Symbol(kCapture): false,
+  +       Symbol(shapeMode): false,
+  +       _autoPong: true,
+  +       _binaryType: 'nodebuffer',
+  +       _bufferedAmount: 0,
+  +       _closeCode: 1006,
+  +       _closeFrameReceived: false,
+  +       _closeFrameSent: false,
+  +       _closeMessage: Buffer(0) [Uint8Array] [],
+  +       _closeTimeout: 30000,
+  +       _closeTimer: null,
+  +       _errorEmitted: false,
+  +       _events: [Object: null prototype] {
+  +         'unexpected-response': [Function (anonymous)],
+  +         close: [Function (anonymous)],
+  +         error: [
+  +           [Function (anonymous)],
+  +           [Function (anonymous)]
+  +         ],
+  +         message: [Function (anonymous)],
+  +         open: [Function (anonymous)]
+  +       },
+  +       _eventsCount: 5,
+  +       _extensions: {},
+  +       _isServer: false,
+  +       _maxListeners: undefined,
+  +       _paused: false,
+  +       _protocol: 'vc-voice-v1',
+  +       _readyState: 1,
+  +       _receiver: Receiver {
+  +         Symbol(kCapture): false,
+  +         Symbol(shapeMode): true,
+  +         Symbol(websocket): [Circular *1],
+  +         _allowSynchronousEvents: true,
+  +         _binaryType: 'nodebuffer',
+  +         _bufferedBytes: 0,
+  +         _buffers: [],
+  +         _compressed: false,
+  +         _errored: false,
+  +         _events: {
+  +           close: undefined,
+  +           conclude: [Function: receiverOnConclude],
+  +           drain: [Function: receiverOnDrain],
+  +           error: [Function: receiverOnError],
+  +           finish: undefined,
+  +           message: [Function: receiverOnMessage],
+  +           ping: [Function: receiverOnPing],
+  +           pong: [Function: receiverOnPong],
+  +           prefinish: undefined
+  +         },
+  +         _eventsCount: 6,
+  +         _extensions: {},
+  +         _fin: false,
+  +         _fragmented: 0,
+  +         _fragments: [],
+  +         _isServer: false,
+  +         _loop: false,
+  +         _mask: undefined,
+  +         _masked: false,
+  +         _maxBufferedChunks: 262144,
+  +         _maxFragments: 16384,
+  +         _maxListeners: undefined,
+  +         _maxPayload: 104857600,
+  +         _messageLength: 0,
+  +         _numFragments: 0,
+  +         _opcode: 0,
+  +         _payloadLength: 0,
+  +         _skipUTF8Validation: false,
+  +         _state: 0,
+  +         _totalPayloadLength: 0,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17580812,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         }
+  +       },
+  +       _redirects: 0,
+  +       _req: null,
+  +       _sender: Sender {
+  +         Symbol(websocket): [Circular *1],
+  +         _bufferedBytes: 0,
+  +         _compress: false,
+  +         _extensions: {},
+  +         _firstFragment: true,
+  +         _queue: [],
+  +         _socket: <ref *2> Socket {
+  +           Symbol(async_id_symbol): 3313,
+  +           Symbol(kBuffer): null,
+  +           Symbol(kBufferCb): null,
+  +           Symbol(kBufferGen): null,
+  +           Symbol(kBytesRead): 0,
+  +           Symbol(kBytesWritten): 0,
+  +           Symbol(kCapture): false,
+  +           Symbol(kHandle): TCP {
+  +             Symbol(owner_symbol): [Circular *2],
+  +             onconnection: null,
+  +             reading: true
+  +           },
+  +           Symbol(kSetKeepAlive): false,
+  +           Symbol(kSetKeepAliveInitialDelay): 0,
+  +           Symbol(kSetNoDelay): true,
+  +           Symbol(lastWriteQueueSize): 0,
+  +           Symbol(shapeMode): true,
+  +           Symbol(timeout): null,
+  +           Symbol(websocket): [Circular *1],
+  +           _closeAfterHandlingError: false,
+  +           _events: {
+  +             close: [Function: socketOnClose],
+  +             connect: undefined,
+  +             data: [Function: socketOnData],
+  +             drain: undefined,
+  +             end: [
+  +               [Function: onReadableStreamEnd],
+  +               [Function: socketOnEnd]
+  +             ],
+  +             error: [Function: socketOnError],
+  +             finish: undefined,
+  +             prefinish: undefined,
+  +             readable: undefined
+  +           },
+  +           _eventsCount: 4,
+  +           _hadError: false,
+  +           _host: null,
+  +           _httpMessage: null,
+  +           _maxListeners: undefined,
+  +           _parent: null,
+  +           _pendingData: null,
+  +           _pendingEncoding: '',
+  +           _readableState: ReadableState {
+  +             Symbol(kState): 194521348,
+  +             awaitDrainWriters: null,
+  +             buffer: [],
+  +             bufferIndex: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             pipes: []
+  +           },
+  +           _server: null,
+  +           _sockname: null,
+  +           _writableState: WritableState {
+  +             Symbol(kBufferedValue): null,
+  +             Symbol(kState): 17563908,
+  +             Symbol(kWriteCbValue): null,
+  +             bufferedIndex: 0,
+  +             corked: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             onwrite: [Function: bound onwrite],
+  +             pendingcb: 0,
+  +             writelen: 0
+  +           },
+  +           allowHalfOpen: false,
+  +           connecting: false,
+  +           parser: null,
+  +           server: null,
+  +           timeout: 0
+  +         },
+  +         _state: 0,
+  +         onerror: [Function: senderOnError]
+  +       },
+  +       _socket: <ref *2> Socket {
+  +         Symbol(async_id_symbol): 3313,
+  +         Symbol(kBuffer): null,
+  +         Symbol(kBufferCb): null,
+  +         Symbol(kBufferGen): null,
+  +         Symbol(kBytesRead): 0,
+  +         Symbol(kBytesWritten): 0,
+  +         Symbol(kCapture): false,
+  +         Symbol(kHandle): TCP {
+  +           Symbol(owner_symbol): [Circular *2],
+  +           onconnection: null,
+  +           reading: true
+  +         },
+  +         Symbol(kSetKeepAlive): false,
+  +         Symbol(kSetKeepAliveInitialDelay): 0,
+  +         Symbol(kSetNoDelay): true,
+  +         Symbol(lastWriteQueueSize): 0,
+  +         Symbol(shapeMode): true,
+  +         Symbol(timeout): null,
+  +         Symbol(websocket): [Circular *1],
+  +         _closeAfterHandlingError: false,
+  +         _events: {
+  +           close: [Function: socketOnClose],
+  +           connect: undefined,
+  +           data: [Function: socketOnData],
+  +           drain: undefined,
+  +           end: [
+  +             [Function: onReadableStreamEnd],
+  +             [Function: socketOnEnd]
+  +           ],
+  +           error: [Function: socketOnError],
+  +           finish: undefined,
+  +           prefinish: undefined,
+  +           readable: undefined
+  +         },
+  +         _eventsCount: 4,
+  +         _hadError: false,
+  +         _host: null,
+  +         _httpMessage: null,
+  +         _maxListeners: undefined,
+  +         _parent: null,
+  +         _pendingData: null,
+  +         _pendingEncoding: '',
+  +         _readableState: ReadableState {
+  +           Symbol(kState): 194521348,
+  +           awaitDrainWriters: null,
+  +           buffer: [],
+  +           bufferIndex: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           pipes: []
+  +         },
+  +         _server: null,
+  +         _sockname: null,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17563908,
+  +           Symbol(kWriteCbValue): null,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         },
+  +         allowHalfOpen: false,
+  +         connecting: false,
+  +         parser: null,
+  +         server: null,
+  +         timeout: 0
+  +       },
+  +       _url: 'ws://127.0.0.1:60556/v1/students/stu-9/chat/threads/87abf9fc-65dc-4098-8726-3196a612bb93/voice/stream'
+  +     }
+  +   },
+  +   ok: true
+  -   ok: false,
+  -   status: 403
+    }
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m1\qa\evidence\signed-in-token-hook-check\c7\probe.ts:125:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Object],
+    expected: [Object],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at ..\..\qa\evidence\signed-in-token-hook-check\c7\probe.ts:197:1
+✖ P4b: server-key mint with an Origin: valid binds the socket; unlisted also binds; socket with no Origin then refused (proxy flow) (262.3528ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   client: VoiceClient {
+  +     closeCode: undefined,
+  +     events: [],
+  +     frames: [],
+  +     ws: <ref *1> WebSocket {
+  +       Symbol(kCapture): false,
+  +       Symbol(shapeMode): false,
+  +       _autoPong: true,
+  +       _binaryType: 'nodebuffer',
+  +       _bufferedAmount: 0,
+  +       _closeCode: 1006,
+  +       _closeFrameReceived: false,
+  +       _closeFrameSent: false,
+  +       _closeMessage: Buffer(0) [Uint8Array] [],
+  +       _closeTimeout: 30000,
+  +       _closeTimer: null,
+  +       _errorEmitted: false,
+  +       _events: [Object: null prototype] {
+  +         'unexpected-response': [Function (anonymous)],
+  +         close: [Function (anonymous)],
+  +         error: [
+  +           [Function (anonymous)],
+  +           [Function (anonymous)]
+  +         ],
+  +         message: [Function (anonymous)],
+  +         open: [Function (anonymous)]
+  +       },
+  +       _eventsCount: 5,
+  +       _extensions: {},
+  +       _isServer: false,
+  +       _maxListeners: undefined,
+  +       _paused: false,
+  +       _protocol: 'vc-voice-v1',
+  +       _readyState: 1,
+  +       _receiver: Receiver {
+  +         Symbol(kCapture): false,
+  +         Symbol(shapeMode): true,
+  +         Symbol(websocket): [Circular *1],
+  +         _allowSynchronousEvents: true,
+  +         _binaryType: 'nodebuffer',
+  +         _bufferedBytes: 0,
+  +         _buffers: [],
+  +         _compressed: false,
+  +         _errored: false,
+  +         _events: {
+  +           close: undefined,
+  +           conclude: [Function: receiverOnConclude],
+  +           drain: [Function: receiverOnDrain],
+  +           error: [Function: receiverOnError],
+  +           finish: undefined,
+  +           message: [Function: receiverOnMessage],
+  +           ping: [Function: receiverOnPing],
+  +           pong: [Function: receiverOnPong],
+  +           prefinish: undefined
+  +         },
+  +         _eventsCount: 6,
+  +         _extensions: {},
+  +         _fin: false,
+  +         _fragmented: 0,
+  +         _fragments: [],
+  +         _isServer: false,
+  +         _loop: false,
+  +         _mask: undefined,
+  +         _masked: false,
+  +         _maxBufferedChunks: 262144,
+  +         _maxFragments: 16384,
+  +         _maxListeners: undefined,
+  +         _maxPayload: 104857600,
+  +         _messageLength: 0,
+  +         _numFragments: 0,
+  +         _opcode: 0,
+  +         _payloadLength: 0,
+  +         _skipUTF8Validation: false,
+  +         _state: 0,
+  +         _totalPayloadLength: 0,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17580812,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         }
+  +       },
+  +       _redirects: 0,
+  +       _req: null,
+  +       _sender: Sender {
+  +         Symbol(websocket): [Circular *1],
+  +         _bufferedBytes: 0,
+  +         _compress: false,
+  +         _extensions: {},
+  +         _firstFragment: true,
+  +         _queue: [],
+  +         _socket: <ref *2> Socket {
+  +           Symbol(async_id_symbol): 10580,
+  +           Symbol(kBuffer): null,
+  +           Symbol(kBufferCb): null,
+  +           Symbol(kBufferGen): null,
+  +           Symbol(kBytesRead): 0,
+  +           Symbol(kBytesWritten): 0,
+  +           Symbol(kCapture): false,
+  +           Symbol(kHandle): TCP {
+  +             Symbol(owner_symbol): [Circular *2],
+  +             onconnection: null,
+  +             reading: true
+  +           },
+  +           Symbol(kSetKeepAlive): false,
+  +           Symbol(kSetKeepAliveInitialDelay): 0,
+  +           Symbol(kSetNoDelay): true,
+  +           Symbol(lastWriteQueueSize): 0,
+  +           Symbol(shapeMode): true,
+  +           Symbol(timeout): null,
+  +           Symbol(websocket): [Circular *1],
+  +           _closeAfterHandlingError: false,
+  +           _events: {
+  +             close: [Function: socketOnClose],
+  +             connect: undefined,
+  +             data: [Function: socketOnData],
+  +             drain: undefined,
+  +             end: [
+  +               [Function: onReadableStreamEnd],
+  +               [Function: socketOnEnd]
+  +             ],
+  +             error: [Function: socketOnError],
+  +             finish: undefined,
+  +             prefinish: undefined,
+  +             readable: undefined
+  +           },
+  +           _eventsCount: 4,
+  +           _hadError: false,
+  +           _host: null,
+  +           _httpMessage: null,
+  +           _maxListeners: undefined,
+  +           _parent: null,
+  +           _pendingData: null,
+  +           _pendingEncoding: '',
+  +           _readableState: ReadableState {
+  +             Symbol(kState): 194521348,
+  +             awaitDrainWriters: null,
+  +             buffer: [],
+  +             bufferIndex: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             pipes: []
+  +           },
+  +           _server: null,
+  +           _sockname: null,
+  +           _writableState: WritableState {
+  +             Symbol(kBufferedValue): null,
+  +             Symbol(kState): 17563908,
+  +             Symbol(kWriteCbValue): null,
+  +             bufferedIndex: 0,
+  +             corked: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             onwrite: [Function: bound onwrite],
+  +             pendingcb: 0,
+  +             writelen: 0
+  +           },
+  +           allowHalfOpen: false,
+  +           connecting: false,
+  +           parser: null,
+  +           server: null,
+  +           timeout: 0
+  +         },
+  +         _state: 0,
+  +         onerror: [Function: senderOnError]
+  +       },
+  +       _socket: <ref *2> Socket {
+  +         Symbol(async_id_symbol): 10580,
+  +         Symbol(kBuffer): null,
+  +         Symbol(kBufferCb): null,
+  +         Symbol(kBufferGen): null,
+  +         Symbol(kBytesRead): 0,
+  +         Symbol(kBytesWritten): 0,
+  +         Symbol(kCapture): false,
+  +         Symbol(kHandle): TCP {
+  +           Symbol(owner_symbol): [Circular *2],
+  +           onconnection: null,
+  +           reading: true
+  +         },
+  +         Symbol(kSetKeepAlive): false,
+  +         Symbol(kSetKeepAliveInitialDelay): 0,
+  +         Symbol(kSetNoDelay): true,
+  +         Symbol(lastWriteQueueSize): 0,
+  +         Symbol(shapeMode): true,
+  +         Symbol(timeout): null,
+  +         Symbol(websocket): [Circular *1],
+  +         _closeAfterHandlingError: false,
+  +         _events: {
+  +           close: [Function: socketOnClose],
+  +           connect: undefined,
+  +           data: [Function: socketOnData],
+  +           drain: undefined,
+  +           end: [
+  +             [Function: onReadableStreamEnd],
+  +             [Function: socketOnEnd]
+  +           ],
+  +           error: [Function: socketOnError],
+  +           finish: undefined,
+  +           prefinish: undefined,
+  +           readable: undefined
+  +         },
+  +         _eventsCount: 4,
+  +         _hadError: false,
+  +         _host: null,
+  +         _httpMessage: null,
+  +         _maxListeners: undefined,
+  +         _parent: null,
+  +         _pendingData: null,
+  +         _pendingEncoding: '',
+  +         _readableState: ReadableState {
+  +           Symbol(kState): 194521348,
+  +           awaitDrainWriters: null,
+  +           buffer: [],
+  +           bufferIndex: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           pipes: []
+  +         },
+  +         _server: null,
+  +         _sockname: null,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17563908,
+  +           Symbol(kWriteCbValue): null,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         },
+  +         allowHalfOpen: false,
+  +         connecting: false,
+  +         parser: null,
+  +         server: null,
+  +         timeout: 0
+  +       },
+  +       _url: 'ws://127.0.0.1:60574/v1/students/stu-9/chat/threads/b91aedf6-4a3d-4a4e-8556-660e82f30d69/voice/stream'
+  +     }
+  +   },
+  +   ok: true
+  -   ok: false,
+  -   status: 403
+    }
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m1\qa\evidence\signed-in-token-hook-check\c7\probe.ts:206:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [Object],
+    expected: [Object],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\partner-voice.test.ts:1193:1
+✖ signed-in-token-hook C7: a site token opens a voice session only from the partner's address; the session records that address, a socket from another address is refused, and the site token is never the socket credential (700.2546ms)
+  AssertionError [ERR_ASSERTION]: a listed address that is not the one that asked
+  + actual - expected
+  
+    {
+  +   client: VoiceClient {
+  +     closeCode: undefined,
+  +     events: [],
+  +     frames: [],
+  +     ws: <ref *1> WebSocket {
+  +       Symbol(kCapture): false,
+  +       Symbol(shapeMode): false,
+  +       _autoPong: true,
+  +       _binaryType: 'nodebuffer',
+  +       _bufferedAmount: 0,
+  +       _closeCode: 1006,
+  +       _closeFrameReceived: false,
+  +       _closeFrameSent: false,
+  +       _closeMessage: Buffer(0) [Uint8Array] [],
+  +       _closeTimeout: 30000,
+  +       _closeTimer: null,
+  +       _errorEmitted: false,
+  +       _events: [Object: null prototype] {
+  +         'unexpected-response': [Function (anonymous)],
+  +         close: [Function (anonymous)],
+  +         error: [
+  +           [Function (anonymous)],
+  +           [Function (anonymous)]
+  +         ],
+  +         message: [Function (anonymous)],
+  +         open: [Function (anonymous)]
+  +       },
+  +       _eventsCount: 5,
+  +       _extensions: {},
+  +       _isServer: false,
+  +       _maxListeners: undefined,
+  +       _paused: false,
+  +       _protocol: 'vc-voice-v1',
+  +       _readyState: 1,
+  +       _receiver: Receiver {
+  +         Symbol(kCapture): false,
+  +         Symbol(shapeMode): true,
+  +         Symbol(websocket): [Circular *1],
+  +         _allowSynchronousEvents: true,
+  +         _binaryType: 'nodebuffer',
+  +         _bufferedBytes: 0,
+  +         _buffers: [],
+  +         _compressed: false,
+  +         _errored: false,
+  +         _events: {
+  +           close: undefined,
+  +           conclude: [Function: receiverOnConclude],
+  +           drain: [Function: receiverOnDrain],
+  +           error: [Function: receiverOnError],
+  +           finish: undefined,
+  +           message: [Function: receiverOnMessage],
+  +           ping: [Function: receiverOnPing],
+  +           pong: [Function: receiverOnPong],
+  +           prefinish: undefined
+  +         },
+  +         _eventsCount: 6,
+  +         _extensions: {},
+  +         _fin: false,
+  +         _fragmented: 0,
+  +         _fragments: [],
+  +         _isServer: false,
+  +         _loop: false,
+  +         _mask: undefined,
+  +         _masked: false,
+  +         _maxBufferedChunks: 262144,
+  +         _maxFragments: 16384,
+  +         _maxListeners: undefined,
+  +         _maxPayload: 104857600,
+  +         _messageLength: 0,
+  +         _numFragments: 0,
+  +         _opcode: 0,
+  +         _payloadLength: 0,
+  +         _skipUTF8Validation: false,
+  +         _state: 0,
+  +         _totalPayloadLength: 0,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17580812,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         }
+  +       },
+  +       _redirects: 0,
+  +       _req: null,
+  +       _sender: Sender {
+  +         Symbol(websocket): [Circular *1],
+  +         _bufferedBytes: 0,
+  +         _compress: false,
+  +         _extensions: {},
+  +         _firstFragment: true,
+  +         _queue: [],
+  +         _socket: <ref *2> Socket {
+  +           Symbol(async_id_symbol): 30723,
+  +           Symbol(kBuffer): null,
+  +           Symbol(kBufferCb): null,
+  +           Symbol(kBufferGen): null,
+  +           Symbol(kBytesRead): 0,
+  +           Symbol(kBytesWritten): 0,
+  +           Symbol(kCapture): false,
+  +           Symbol(kHandle): TCP {
+  +             Symbol(owner_symbol): [Circular *2],
+  +             onconnection: null,
+  +             reading: true
+  +           },
+  +           Symbol(kSetKeepAlive): false,
+  +           Symbol(kSetKeepAliveInitialDelay): 0,
+  +           Symbol(kSetNoDelay): true,
+  +           Symbol(lastWriteQueueSize): 0,
+  +           Symbol(shapeMode): true,
+  +           Symbol(timeout): null,
+  +           Symbol(websocket): [Circular *1],
+  +           _closeAfterHandlingError: false,
+  +           _events: {
+  +             close: [Function: socketOnClose],
+  +             connect: undefined,
+  +             data: [Function: socketOnData],
+  +             drain: undefined,
+  +             end: [
+  +               [Function: onReadableStreamEnd],
+  +               [Function: socketOnEnd]
+  +             ],
+  +             error: [Function: socketOnError],
+  +             finish: undefined,
+  +             prefinish: undefined,
+  +             readable: undefined
+  +           },
+  +           _eventsCount: 4,
+  +           _hadError: false,
+  +           _host: null,
+  +           _httpMessage: null,
+  +           _maxListeners: undefined,
+  +           _parent: null,
+  +           _pendingData: null,
+  +           _pendingEncoding: '',
+  +           _readableState: ReadableState {
+  +             Symbol(kState): 194521348,
+  +             awaitDrainWriters: null,
+  +             buffer: [],
+  +             bufferIndex: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             pipes: []
+  +           },
+  +           _server: null,
+  +           _sockname: null,
+  +           _writableState: WritableState {
+  +             Symbol(kBufferedValue): null,
+  +             Symbol(kState): 17563908,
+  +             Symbol(kWriteCbValue): null,
+  +             bufferedIndex: 0,
+  +             corked: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             onwrite: [Function: bound onwrite],
+  +             pendingcb: 0,
+  +             writelen: 0
+  +           },
+  +           allowHalfOpen: false,
+  +           connecting: false,
+  +           parser: null,
+  +           server: null,
+  +           timeout: 0
+  +         },
+  +         _state: 0,
+  +         onerror: [Function: senderOnError]
+  +       },
+  +       _socket: <ref *2> Socket {
+  +         Symbol(async_id_symbol): 30723,
+  +         Symbol(kBuffer): null,
+  +         Symbol(kBufferCb): null,
+  +         Symbol(kBufferGen): null,
+  +         Symbol(kBytesRead): 0,
+  +         Symbol(kBytesWritten): 0,
+  +         Symbol(kCapture): false,
+  +         Symbol(kHandle): TCP {
+  +           Symbol(owner_symbol): [Circular *2],
+  +           onconnection: null,
+  +           reading: true
+  +         },
+  +         Symbol(kSetKeepAlive): false,
+  +         Symbol(kSetKeepAliveInitialDelay): 0,
+  +         Symbol(kSetNoDelay): true,
+  +         Symbol(lastWriteQueueSize): 0,
+  +         Symbol(shapeMode): true,
+  +         Symbol(timeout): null,
+  +         Symbol(websocket): [Circular *1],
+  +         _closeAfterHandlingError: false,
+  +         _events: {
+  +           close: [Function: socketOnClose],
+  +           connect: undefined,
+  +           data: [Function: socketOnData],
+  +           drain: undefined,
+  +           end: [
+  +             [Function: onReadableStreamEnd],
+  +             [Function: socketOnEnd]
+  +           ],
+  +           error: [Function: socketOnError],
+  +           finish: undefined,
+  +           prefinish: undefined,
+  +           readable: undefined
+  +         },
+  +         _eventsCount: 4,
+  +         _hadError: false,
+  +         _host: null,
+  +         _httpMessage: null,
+  +         _maxListeners: undefined,
+  +         _parent: null,
+  +         _pendingData: null,
+  +         _pendingEncoding: '',
+  +         _readableState: ReadableState {
+  +           Symbol(kState): 194521348,
+  +           awaitDrainWriters: null,
+  +           buffer: [],
+  +           bufferIndex: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           pipes: []
+  +         },
+  +         _server: null,
+  +         _sockname: null,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17563908,
+  +           Symbol(kWriteCbValue): null,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         },
+  +         allowHalfOpen: false,
+  +         connecting: false,
+  +         parser: null,
+  +         server: null,
+  +         timeout: 0
+  +       },
+  +       _url: 'ws://127.0.0.1:60954/v1/students/stu-9/chat/threads/09320110-9c45-4c6e-8998-56ab4e11ba4b/voice/stream'
+  +     }
+  +   },
+  +   ok: true
+  -   ok: false,
+  -   status: 403
+    }
+  
+      at TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m1\apps\api\tests\partner-voice.test.ts:1211:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [Object],
+    expected: [Object],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\voice.test.ts:1710:1
+✖ signed-in-token-hook C7: the student voice session records the asking address, and a socket from another address is refused 403 before it opens, without spending the token (249.2657ms)
+  AssertionError [ERR_ASSERTION]: https://evil.example
+  + actual - expected
+  
+    {
+  +   client: VoiceClient {
+  +     closeCode: undefined,
+  +     events: [],
+  +     frames: [],
+  +     ws: <ref *1> WebSocket {
+  +       Symbol(kCapture): false,
+  +       Symbol(shapeMode): false,
+  +       _autoPong: true,
+  +       _binaryType: 'nodebuffer',
+  +       _bufferedAmount: 0,
+  +       _closeCode: 1006,
+  +       _closeFrameReceived: false,
+  +       _closeFrameSent: false,
+  +       _closeMessage: Buffer(0) [Uint8Array] [],
+  +       _closeTimeout: 30000,
+  +       _closeTimer: null,
+  +       _errorEmitted: false,
+  +       _events: [Object: null prototype] {
+  +         'unexpected-response': [Function (anonymous)],
+  +         close: [Function (anonymous)],
+  +         error: [
+  +           [Function (anonymous)],
+  +           [Function (anonymous)]
+  +         ],
+  +         message: [Function (anonymous)],
+  +         open: [Function (anonymous)]
+  +       },
+  +       _eventsCount: 5,
+  +       _extensions: {},
+  +       _isServer: false,
+  +       _maxListeners: undefined,
+  +       _paused: false,
+  +       _protocol: 'vc-voice-v1',
+  +       _readyState: 1,
+  +       _receiver: Receiver {
+  +         Symbol(kCapture): false,
+  +         Symbol(shapeMode): true,
+  +         Symbol(websocket): [Circular *1],
+  +         _allowSynchronousEvents: true,
+  +         _binaryType: 'nodebuffer',
+  +         _bufferedBytes: 0,
+  +         _buffers: [],
+  +         _compressed: false,
+  +         _errored: false,
+  +         _events: {
+  +           close: undefined,
+  +           conclude: [Function: receiverOnConclude],
+  +           drain: [Function: receiverOnDrain],
+  +           error: [Function: receiverOnError],
+  +           finish: undefined,
+  +           message: [Function: receiverOnMessage],
+  +           ping: [Function: receiverOnPing],
+  +           pong: [Function: receiverOnPong],
+  +           prefinish: undefined
+  +         },
+  +         _eventsCount: 6,
+  +         _extensions: {},
+  +         _fin: false,
+  +         _fragmented: 0,
+  +         _fragments: [],
+  +         _isServer: false,
+  +         _loop: false,
+  +         _mask: undefined,
+  +         _masked: false,
+  +         _maxBufferedChunks: 262144,
+  +         _maxFragments: 16384,
+  +         _maxListeners: undefined,
+  +         _maxPayload: 104857600,
+  +         _messageLength: 0,
+  +         _numFragments: 0,
+  +         _opcode: 0,
+  +         _payloadLength: 0,
+  +         _skipUTF8Validation: false,
+  +         _state: 0,
+  +         _totalPayloadLength: 0,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17580812,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         }
+  +       },
+  +       _redirects: 0,
+  +       _req: null,
+  +       _sender: Sender {
+  +         Symbol(websocket): [Circular *1],
+  +         _bufferedBytes: 0,
+  +         _compress: false,
+  +         _extensions: {},
+  +         _firstFragment: true,
+  +         _queue: [],
+  +         _socket: <ref *2> Socket {
+  +           Symbol(async_id_symbol): 80526,
+  +           Symbol(kBuffer): null,
+  +           Symbol(kBufferCb): null,
+  +           Symbol(kBufferGen): null,
+  +           Symbol(kBytesRead): 0,
+  +           Symbol(kBytesWritten): 0,
+  +           Symbol(kCapture): false,
+  +           Symbol(kHandle): TCP {
+  +             Symbol(owner_symbol): [Circular *2],
+  +             onconnection: null,
+  +             reading: true
+  +           },
+  +           Symbol(kSetKeepAlive): false,
+  +           Symbol(kSetKeepAliveInitialDelay): 0,
+  +           Symbol(kSetNoDelay): true,
+  +           Symbol(lastWriteQueueSize): 0,
+  +           Symbol(shapeMode): true,
+  +           Symbol(timeout): null,
+  +           Symbol(websocket): [Circular *1],
+  +           _closeAfterHandlingError: false,
+  +           _events: {
+  +             close: [Function: socketOnClose],
+  +             connect: undefined,
+  +             data: [Function: socketOnData],
+  +             drain: undefined,
+  +             end: [
+  +               [Function: onReadableStreamEnd],
+  +               [Function: socketOnEnd]
+  +             ],
+  +             error: [Function: socketOnError],
+  +             finish: undefined,
+  +             prefinish: undefined,
+  +             readable: undefined
+  +           },
+  +           _eventsCount: 4,
+  +           _hadError: false,
+  +           _host: null,
+  +           _httpMessage: null,
+  +           _maxListeners: undefined,
+  +           _parent: null,
+  +           _pendingData: null,
+  +           _pendingEncoding: '',
+  +           _readableState: ReadableState {
+  +             Symbol(kState): 194521348,
+  +             awaitDrainWriters: null,
+  +             buffer: [],
+  +             bufferIndex: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             pipes: []
+  +           },
+  +           _server: null,
+  +           _sockname: null,
+  +           _writableState: WritableState {
+  +             Symbol(kBufferedValue): null,
+  +             Symbol(kState): 17563908,
+  +             Symbol(kWriteCbValue): null,
+  +             bufferedIndex: 0,
+  +             corked: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             onwrite: [Function: bound onwrite],
+  +             pendingcb: 0,
+  +             writelen: 0
+  +           },
+  +           allowHalfOpen: false,
+  +           connecting: false,
+  +           parser: null,
+  +           server: null,
+  +           timeout: 0
+  +         },
+  +         _state: 0,
+  +         onerror: [Function: senderOnError]
+  +       },
+  +       _socket: <ref *2> Socket {
+  +         Symbol(async_id_symbol): 80526,
+  +         Symbol(kBuffer): null,
+  +         Symbol(kBufferCb): null,
+  +         Symbol(kBufferGen): null,
+  +         Symbol(kBytesRead): 0,
+  +         Symbol(kBytesWritten): 0,
+  +         Symbol(kCapture): false,
+  +         Symbol(kHandle): TCP {
+  +           Symbol(owner_symbol): [Circular *2],
+  +           onconnection: null,
+  +           reading: true
+  +         },
+  +         Symbol(kSetKeepAlive): false,
+  +         Symbol(kSetKeepAliveInitialDelay): 0,
+  +         Symbol(kSetNoDelay): true,
+  +         Symbol(lastWriteQueueSize): 0,
+  +         Symbol(shapeMode): true,
+  +         Symbol(timeout): null,
+  +         Symbol(websocket): [Circular *1],
+  +         _closeAfterHandlingError: false,
+  +         _events: {
+  +           close: [Function: socketOnClose],
+  +           connect: undefined,
+  +           data: [Function: socketOnData],
+  +           drain: undefined,
+  +           end: [
+  +             [Function: onReadableStreamEnd],
+  +             [Function: socketOnEnd]
+  +           ],
+  +           error: [Function: socketOnError],
+  +           finish: undefined,
+  +           prefinish: undefined,
+  +           readable: undefined
+  +         },
+  +         _eventsCount: 4,
+  +         _hadError: false,
+  +         _host: null,
+  +         _httpMessage: null,
+  +         _maxListeners: undefined,
+  +         _parent: null,
+  +         _pendingData: null,
+  +         _pendingEncoding: '',
+  +         _readableState: ReadableState {
+  +           Symbol(kState): 194521348,
+  +           awaitDrainWriters: null,
+  +           buffer: [],
+  +           bufferIndex: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           pipes: []
+  +         },
+  +         _server: null,
+  +         _sockname: null,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17563908,
+  +           Symbol(kWriteCbValue): null,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         },
+  +         allowHalfOpen: false,
+  +         connecting: false,
+  +         parser: null,
+  +         server: null,
+  +         timeout: 0
+  +       },
+  +       _url: 'ws://127.0.0.1:60823/v1/students/stu-1/chat/threads/8d56a3df-d7a3-4e51-bf11-772b9dbb237f/voice/stream'
+  +     }
+  +   },
+  +   ok: true
+  -   ok: false,
+  -   status: 403
+    }
+  
+      at <anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m1\apps\api\tests\voice.test.ts:1719:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async withWorld (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m1\apps\api\tests\voice.test.ts:50:5)
+      at async TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m1\apps\api\tests\voice.test.ts:1711:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [Object],
+    expected: [Object],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\voice.test.ts:1741:1
+✖ signed-in-token-hook C7 guard: a session minted WITH an Origin is refused 403 at a socket that sends NO Origin header, before the token is spent (155.5664ms)
+  AssertionError [ERR_ASSERTION]: no Origin header (header)
+  + actual - expected
+  
+    {
+  +   client: VoiceClient {
+  +     closeCode: undefined,
+  +     events: [],
+  +     frames: [],
+  +     ws: <ref *1> WebSocket {
+  +       Symbol(kCapture): false,
+  +       Symbol(shapeMode): false,
+  +       _autoPong: true,
+  +       _binaryType: 'nodebuffer',
+  +       _bufferedAmount: 0,
+  +       _closeCode: 1006,
+  +       _closeFrameReceived: false,
+  +       _closeFrameSent: false,
+  +       _closeMessage: Buffer(0) [Uint8Array] [],
+  +       _closeTimeout: 30000,
+  +       _closeTimer: null,
+  +       _errorEmitted: false,
+  +       _events: [Object: null prototype] {
+  +         'unexpected-response': [Function (anonymous)],
+  +         close: [Function (anonymous)],
+  +         error: [
+  +           [Function (anonymous)],
+  +           [Function (anonymous)]
+  +         ],
+  +         message: [Function (anonymous)],
+  +         open: [Function (anonymous)]
+  +       },
+  +       _eventsCount: 5,
+  +       _extensions: {},
+  +       _isServer: false,
+  +       _maxListeners: undefined,
+  +       _paused: false,
+  +       _protocol: 'vc-voice-v1',
+  +       _readyState: 1,
+  +       _receiver: Receiver {
+  +         Symbol(kCapture): false,
+  +         Symbol(shapeMode): true,
+  +         Symbol(websocket): [Circular *1],
+  +         _allowSynchronousEvents: true,
+  +         _binaryType: 'nodebuffer',
+  +         _bufferedBytes: 0,
+  +         _buffers: [],
+  +         _compressed: false,
+  +         _errored: false,
+  +         _events: {
+  +           close: undefined,
+  +           conclude: [Function: receiverOnConclude],
+  +           drain: [Function: receiverOnDrain],
+  +           error: [Function: receiverOnError],
+  +           finish: undefined,
+  +           message: [Function: receiverOnMessage],
+  +           ping: [Function: receiverOnPing],
+  +           pong: [Function: receiverOnPong],
+  +           prefinish: undefined
+  +         },
+  +         _eventsCount: 6,
+  +         _extensions: {},
+  +         _fin: false,
+  +         _fragmented: 0,
+  +         _fragments: [],
+  +         _isServer: false,
+  +         _loop: false,
+  +         _mask: undefined,
+  +         _masked: false,
+  +         _maxBufferedChunks: 262144,
+  +         _maxFragments: 16384,
+  +         _maxListeners: undefined,
+  +         _maxPayload: 104857600,
+  +         _messageLength: 0,
+  +         _numFragments: 0,
+  +         _opcode: 0,
+  +         _payloadLength: 0,
+  +         _skipUTF8Validation: false,
+  +         _state: 0,
+  +         _totalPayloadLength: 0,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17580812,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         }
+  +       },
+  +       _redirects: 0,
+  +       _req: null,
+  +       _sender: Sender {
+  +         Symbol(websocket): [Circular *1],
+  +         _bufferedBytes: 0,
+  +         _compress: false,
+  +         _extensions: {},
+  +         _firstFragment: true,
+  +         _queue: [],
+  +         _socket: <ref *2> Socket {
+  +           Symbol(async_id_symbol): 81268,
+  +           Symbol(kBuffer): null,
+  +           Symbol(kBufferCb): null,
+  +           Symbol(kBufferGen): null,
+  +           Symbol(kBytesRead): 0,
+  +           Symbol(kBytesWritten): 0,
+  +           Symbol(kCapture): false,
+  +           Symbol(kHandle): TCP {
+  +             Symbol(owner_symbol): [Circular *2],
+  +             onconnection: null,
+  +             reading: true
+  +           },
+  +           Symbol(kSetKeepAlive): false,
+  +           Symbol(kSetKeepAliveInitialDelay): 0,
+  +           Symbol(kSetNoDelay): true,
+  +           Symbol(lastWriteQueueSize): 0,
+  +           Symbol(shapeMode): true,
+  +           Symbol(timeout): null,
+  +           Symbol(websocket): [Circular *1],
+  +           _closeAfterHandlingError: false,
+  +           _events: {
+  +             close: [Function: socketOnClose],
+  +             connect: undefined,
+  +             data: [Function: socketOnData],
+  +             drain: undefined,
+  +             end: [
+  +               [Function: onReadableStreamEnd],
+  +               [Function: socketOnEnd]
+  +             ],
+  +             error: [Function: socketOnError],
+  +             finish: undefined,
+  +             prefinish: undefined,
+  +             readable: undefined
+  +           },
+  +           _eventsCount: 4,
+  +           _hadError: false,
+  +           _host: null,
+  +           _httpMessage: null,
+  +           _maxListeners: undefined,
+  +           _parent: null,
+  +           _pendingData: null,
+  +           _pendingEncoding: '',
+  +           _readableState: ReadableState {
+  +             Symbol(kState): 194521348,
+  +             awaitDrainWriters: null,
+  +             buffer: [],
+  +             bufferIndex: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             pipes: []
+  +           },
+  +           _server: null,
+  +           _sockname: null,
+  +           _writableState: WritableState {
+  +             Symbol(kBufferedValue): null,
+  +             Symbol(kState): 17563908,
+  +             Symbol(kWriteCbValue): null,
+  +             bufferedIndex: 0,
+  +             corked: 0,
+  +             highWaterMark: 16384,
+  +             length: 0,
+  +             onwrite: [Function: bound onwrite],
+  +             pendingcb: 0,
+  +             writelen: 0
+  +           },
+  +           allowHalfOpen: false,
+  +           connecting: false,
+  +           parser: null,
+  +           server: null,
+  +           timeout: 0
+  +         },
+  +         _state: 0,
+  +         onerror: [Function: senderOnError]
+  +       },
+  +       _socket: <ref *2> Socket {
+  +         Symbol(async_id_symbol): 81268,
+  +         Symbol(kBuffer): null,
+  +         Symbol(kBufferCb): null,
+  +         Symbol(kBufferGen): null,
+  +         Symbol(kBytesRead): 0,
+  +         Symbol(kBytesWritten): 0,
+  +         Symbol(kCapture): false,
+  +         Symbol(kHandle): TCP {
+  +           Symbol(owner_symbol): [Circular *2],
+  +           onconnection: null,
+  +           reading: true
+  +         },
+  +         Symbol(kSetKeepAlive): false,
+  +         Symbol(kSetKeepAliveInitialDelay): 0,
+  +         Symbol(kSetNoDelay): true,
+  +         Symbol(lastWriteQueueSize): 0,
+  +         Symbol(shapeMode): true,
+  +         Symbol(timeout): null,
+  +         Symbol(websocket): [Circular *1],
+  +         _closeAfterHandlingError: false,
+  +         _events: {
+  +           close: [Function: socketOnClose],
+  +           connect: undefined,
+  +           data: [Function: socketOnData],
+  +           drain: undefined,
+  +           end: [
+  +             [Function: onReadableStreamEnd],
+  +             [Function: socketOnEnd]
+  +           ],
+  +           error: [Function: socketOnError],
+  +           finish: undefined,
+  +           prefinish: undefined,
+  +           readable: undefined
+  +         },
+  +         _eventsCount: 4,
+  +         _hadError: false,
+  +         _host: null,
+  +         _httpMessage: null,
+  +         _maxListeners: undefined,
+  +         _parent: null,
+  +         _pendingData: null,
+  +         _pendingEncoding: '',
+  +         _readableState: ReadableState {
+  +           Symbol(kState): 194521348,
+  +           awaitDrainWriters: null,
+  +           buffer: [],
+  +           bufferIndex: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           pipes: []
+  +         },
+  +         _server: null,
+  +         _sockname: null,
+  +         _writableState: WritableState {
+  +           Symbol(kBufferedValue): null,
+  +           Symbol(kState): 17563908,
+  +           Symbol(kWriteCbValue): null,
+  +           bufferedIndex: 0,
+  +           corked: 0,
+  +           highWaterMark: 16384,
+  +           length: 0,
+  +           onwrite: [Function: bound onwrite],
+  +           pendingcb: 0,
+  +           writelen: 0
+  +         },
+  +         allowHalfOpen: false,
+  +         connecting: false,
+  +         parser: null,
+  +         server: null,
+  +         timeout: 0
+  +       },
+  +       _url: 'ws://127.0.0.1:60834/v1/students/stu-1/chat/threads/e5dde13c-b8ea-4f2d-8de0-3b3400112c46/voice/stream'
+  +     }
+  +   },
+  +   ok: true
+  -   ok: false,
+  -   status: 403
+    }
+  
+      at <anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m1\apps\api\tests\voice.test.ts:1749:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+      at async withWorld (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m1\apps\api\tests\voice.test.ts:50:5)
+      at async TestContext.<anonymous> (C:\Users\Lenovo\AppData\Local\Temp\claude\c7-mut\m1\apps\api\tests\voice.test.ts:1742:3)
+      at async Test.run (node:internal/test_runner/test:1110:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:785:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [Object],
+    expected: [Object],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

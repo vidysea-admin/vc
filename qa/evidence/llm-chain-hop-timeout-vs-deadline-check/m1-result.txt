@@ -1,0 +1,10 @@
+# m1: whole tests/ollama.test.ts in a copy at 2d5f4ff5 (src blob unchanged except as stated)
+# mutant 1: TEXT_CHAIN_DEFAULT_HOP_TIMEOUT_MS = 8_000
+ℹ fail 4
+ℹ pass 61
+ℹ tests 65
+✖ C13 hop budget exact: the second model is still alive 5999 ms after it starts, and the call ends at 12000 ms (6.8192ms)
+✖ C13 hop budget invariant: deadline minus default hop timeout leaves a two-model chain at least 6000 ms for the second model (0.8246ms)
+✖ C13 hop budget: with the shipped defaults a first model that hangs to its own limit still leaves the second model 6000 ms (60.1007ms)
+✖ failing tests:
+✖ p1-lk1 C4b: defaults - 12000 ms product deadline and 8000 ms hop timeout when nothing is set; env overrides them (7.9247ms)

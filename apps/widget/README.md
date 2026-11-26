@@ -12,6 +12,10 @@ Proxy mode (Pathlynks and any host with a backend; the host backend adds the key
 
     <script src="https://VC_HOST/widget/vc-widget.v1.js" data-vc-proxy="/api/vc" defer></script>
 
+Signed-in direct mode (no proxy; your site hands the logged-in student a short-lived signed token and the window calls VC itself, see `docs/partner-integration.md` section 2b):
+
+    <script src="https://VC_HOST/widget/vc-widget.v1.js" data-vc-token-url="/student/vc-token" data-vc-voice="on" defer></script>
+
 Authenticated proxy voice is an explicit opt-in; the mint path must be on the embedding page's origin:
 
     <script src="https://VC_HOST/widget/vc-widget.v1.js" data-vc-proxy="/api/vc" data-vc-voice="on" data-vc-voice-proxy="/api/pathlynks-quest/ai/voice/session" defer></script>
@@ -21,6 +25,7 @@ Authenticated proxy voice is an explicit opt-in; the mint path must be on the em
 | `data-vc-key` | Partner key. Sent as `X-VC-Key` to `<api>/v1/public/chat/turns`. Ignored when `data-vc-proxy` is set. |
 | `data-vc-api` | API origin. Default: the origin the script was loaded from. |
 | `data-vc-proxy` | URL (absolute http/https, or a path starting with one `/`) that receives the same `{text}` body. No key is sent. |
+| `data-vc-token-url` | Signed-in direct mode: a path on your site starting with one `/`, or a full https address (plain http only for `localhost`, `127.0.0.1` and `[::1]`; the VC address, from `data-vc-api` or the script address, follows the same rule). The window POSTs to it with the student's session cookie and gets `{token, expiresAt, studentId}`; the token stays in memory only, goes to VC as `Authorization: Bearer` (no cookies to VC), is renewed when under 60 s remain, and a `401` from VC is retried once. A route that gives no answer in 15 s counts as unavailable; if a refresh fails (and the student is not signed out) the window keeps the current token until it expires. The window learns of a sign-out only at its next refresh, so on sign-out, or when another student signs in without a page reload, remove the `[data-vc-widget]` element or reload the page. Past chats, memory, decisions and voice all work. `data-vc-proxy` wins over it (one warning); it wins over `data-vc-key`; `data-vc-voice-proxy` is ignored. An invalid or non-https address logs a console error and shows no window on a script tag, and never falls back to the anonymous chat. Guide: `docs/partner-integration.md` section 2b. |
 | `data-vc-title` | Panel title (max 60 chars). Default `Career Counsellor`. |
 | `data-vc-color` | Main colour, `#rgb` or `#rrggbb`: the bubble, the header, the student's own messages, Send and the sheet buttons. Default `#0a1e44` (Vidysea navy). Text colour is chosen for contrast. The accent stripe, the round mark and the source dots keep the fixed sky-to-violet brand colours. |
 | `data-vc-site` | Site id (`a-z`, `0-9`, `-`, 2 to 32 chars) used by the pop-out window address. Default: the partner id inside a `vck_pub_<partnerId>_...` key. With neither, the pop-out button is not shown. |
@@ -85,7 +90,7 @@ const voice = window.VCWidgetVoice.create({
 
 ## Signed-in mode (host proxy, seven routes)
 
-Past chats, `What I remember`, decisions and voice for a signed-in student need the widget's authenticated mode. A script tag cannot turn it on: there is no attribute for it. Load the script with `data-vc-manual="true"` (the script then does not start itself), then mount it from your own code:
+Past chats, `What I remember`, decisions and voice for a signed-in student need the widget's authenticated mode. For the proxy form (the host routes below), a script tag cannot turn it on: there is no attribute for it. (The proxy-free form, `data-vc-token-url`, is a script attribute: see the table above.) Load the script with `data-vc-manual="true"` (the script then does not start itself), then mount it from your own code:
 
     <script src="https://VC_HOST/widget/vc-widget.v1.js" data-vc-manual="true" defer></script>
     <script>
