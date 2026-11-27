@@ -11,9 +11,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { connectFromEnv } from "../packages/db/src/client.js";
+import { KB_DB_NAME, connectFromEnv, openKbReadOnlyDb } from "../packages/db/src/client.js";
 import { createPathlynksPort, createVidyseaPort } from "../mcp/pathlynks/src/index.js";
 import { createKnowledgeBaseClient } from "../mcp/university-kb/src/kb-client.js";
+import { createDirectKbClient } from "../mcp/university-kb/src/kb-direct.js";
 import { pathlynksTablesFrom } from "../apps/api/src/admin-routes.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -78,6 +79,48 @@ async function block(name: string, run: () => Promise<PortResult>, required = tr
   }
 }
 
+/**
+ * KB search the way the live service does it with VC_KB_SOURCE=direct (apps/api/src/main.ts kbDirectOpener): a second client from MONGODB_URL,
+ * the knowledge-base database opened read-only (openKbReadOnlyDb: find/countDocuments on four collections only), tenant VC_KB_TENANT_ID.
+ * The output is a status, a hit count and a time; never a hit, a setting value or an error text (an error can echo the connection value).
+ */
+async function kbDirectSearch(env: Record<string, string | undefined>): Promise<void> {
+  const label = "kb search (direct, read-only)";
+  if (!env.MONGODB_URL || !env.VC_KB_TENANT_ID) return line("FAIL", label, "MONGODB_URL / VC_KB_TENANT_ID not set");
+  const deadlineMs = 5_000; // the direct client's own ceiling (KB_DIRECT_MAX_DEADLINE_MS)
+  let client: ReturnType<typeof connectFromEnv>["client"] | undefined;
+  const t0 = Date.now();
+  try {
+    client = connectFromEnv({ ...env, MONGO_CLIENT_TIMEOUT_MS: String(deadlineMs) }).client;
+    await client.connect();
+    const db = openKbReadOnlyDb(client, KB_DB_NAME);
+    // After a search the client starts its corpus-size alarm read on its own (never awaited by the search). The client
+    // must stay open until that read reports, or it fails on a closed connection; wait for it, bounded by the deadline.
+    let corpusDone: (event: string) => void = () => undefined;
+    const corpus = new Promise<string>((resolve) => { corpusDone = resolve; });
+    const notes: string[] = []; // counts only: why a search may show fewer hits, or a corpus near the read ceiling
+    const log = (e: { event: string; count?: number; code?: string }): void => {
+      if (e.event === "kb_direct_hidden_unpublished") notes.push(`unpublished hidden=${e.count}`);
+      else if (e.event === "kb_direct_corpus_near_ceiling") notes.push("corpus near ceiling");
+      else if (e.event === "kb_direct_corpus_size") corpusDone(`corpus=${e.count}`);
+      else if (e.event === "kb_direct_corpus_check_failed") corpusDone(`corpus check ${e.code ?? "failed"}`);
+      else if (e.event === "kb_direct_corpus_over_ceiling") corpusDone("corpus over ceiling");
+    };
+    const r = await createDirectKbClient({ openDb: () => db, tenantId: env.VC_KB_TENANT_ID, deadlineMs, log }).search("university admission requirements", 3);
+    const ms = Date.now() - t0;
+    // A failed search may never reach an open handle, and then no alarm read starts: wait for it only after a successful search.
+    if (r.status !== "ok") return line("FAIL", label, `${r.status} (${r.reason}) in ${ms} ms`); // reason is a fixed word, never a value
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const size = await Promise.race([corpus, new Promise<string>((resolve) => { timer = setTimeout(() => resolve("corpus check no report"), deadlineMs); })]);
+    clearTimeout(timer);
+    line(r.hits.length > 0 ? "OK" : "EMPTY", label, [`hits=${r.hits.length} in ${ms} ms`, size, ...notes].join("; "));
+  } catch (err) {
+    line("FAIL", label, err instanceof Error ? err.name : "error");
+  } finally {
+    await client?.close().catch(() => undefined);
+  }
+}
+
 async function preflight(env: Record<string, string | undefined>): Promise<void> {
   // 1. Mongo virtual_counsellor
   try {
@@ -99,6 +142,7 @@ async function preflight(env: Record<string, string | undefined>): Promise<void>
   if (!vid) line("FAIL", "vidysea db", "VC_TEST_VIDYSEA_USER_ID not set");
   else await block("vidysea db (read-only, TLS)", () => vidyseaPort(env).getStudentProfile(vid));
   // 4. KB /search (the chat path; /ask is not on the critical path).
+  if (env.VC_KB_SOURCE === "direct") return kbDirectSearch(env);
   const baseUrl = env.VC_KB_BASE_URL;
   const apiKey = env.VC_KB_API_KEY;
   if (!baseUrl || !apiKey) return line("FAIL", "kb /search", "VC_KB_BASE_URL / VC_KB_API_KEY not set");

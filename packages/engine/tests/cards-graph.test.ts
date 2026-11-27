@@ -1,5 +1,5 @@
 /**
- * T-010: the live-cards graph end to end (consent -> crisis -> profile -> KB -> ExplorationPlanner ->
+ * T-010: the live-cards graph end to end (crisis -> consent (D-027) -> profile -> KB -> ExplorationPlanner ->
  * Verifier -> select), on the in-memory db fake, MockProvider and a fake KB. Outcome assertions read
  * the returned cards, the provider's recorded calls and the KB's recorded queries.
  */
@@ -126,6 +126,39 @@ test("B4: no consent -> 'refused' before anything is read, no provider or KB cal
   assert.equal(h.provider.calls.length, 0);
   assert.equal(h.kb.queries.length, 0);
   await assert.rejects(buildPreBriefFor(h.deps, { studentId: STUDENT_ID }), (e: unknown) => e instanceof ConsentRequiredError);
+});
+
+test("D-027 (ISS-t-010-c0-4): no consent + a crisis turn -> 'escalated' (escalate always), never 'refused'; no provider or KB call", async () => {
+  const h = makeCardsHarness({ planner: { cards: GOOD_CARDS }, consent: false });
+  const r = await runLiveCards(h.deps, liveInput({ turns: [...UK_TURNS, turn("t4", "student", CRISIS_TEXT, 4)] }));
+  assert.equal(r.status, "escalated");
+  assert.ok(r.status === "escalated" && r.cards.length === 0 && r.escalation.level === "crisis");
+  assert.equal(h.provider.calls.length, 0);
+  assert.equal(h.kb.queries.length, 0);
+  // the same window without the crisis turn is still refused for want of consent
+  assert.equal((await runLiveCards(h.deps, liveInput({ turns: UK_TURNS }))).status, "refused");
+});
+
+test("D-027 (ISS-t-010-c0-4): escalate always holds in quiet mode, for a Devanagari crisis and with consent; a concern turn without consent stays 'refused'", async () => {
+  const cases: { text: string; quiet: boolean; consent: boolean }[] = [
+    { text: CRISIS_TEXT, quiet: true, consent: false },
+    { text: "मैं जान दे दूंगा", quiet: false, consent: false },
+    { text: CRISIS_TEXT, quiet: false, consent: true },
+  ];
+  for (const c of cases) {
+    const h = makeCardsHarness({ planner: { cards: GOOD_CARDS }, consent: c.consent });
+    const r = await runLiveCards(h.deps, liveInput({ turns: [...UK_TURNS, turn("t4", "student", c.text, 4)], quiet: c.quiet }));
+    assert.equal(r.status, "escalated", JSON.stringify(c));
+    assert.ok(r.status === "escalated" && r.cards.length === 0 && r.escalation.level === "crisis");
+    assert.equal(h.provider.calls.length, 0);
+    assert.equal(h.kb.queries.length, 0);
+  }
+  // concern is not crisis: without consent it must not slip past the consent gate
+  const h = makeCardsHarness({ planner: { cards: GOOD_CARDS }, consent: false });
+  const r = await runLiveCards(h.deps, liveInput({ turns: [...UK_TURNS, turn("t4", "student", CONCERN_TEXT, 4)] }));
+  assert.equal(r.status, "refused");
+  assert.equal(h.provider.calls.length, 0);
+  assert.equal(h.kb.queries.length, 0);
 });
 
 test("B6: AI unavailable (rules provider has no planner) -> 'ai_unavailable', no unverified card, check-in still shown", async () => {

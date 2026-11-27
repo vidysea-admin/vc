@@ -193,7 +193,7 @@ export function namedInPassing(own: string, topic: RegExp, citedPatterns: readon
 }
 
 /** The do-not-ask marker keys a counsellor-approved fact can carry (value: a topic name or a phrase). */
-const DO_NOT_ASK_KEY = /^do_?not_?(?:ask|raise)$/i;
+export const DO_NOT_ASK_KEY = /^do_?not_?(?:ask|raise)$/i;
 
 export interface RelevanceContext {
   /** Topics an approved fact already answers: never asked again as if unknown. */
@@ -210,12 +210,77 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Leading filler a do-not-ask phrase may carry ("about my family income" -> "family income"). */
+const ITEM_FILLER = /^(?:(?:about|regarding|on|my|our|the|his|her|their|any|parents'?|family's)\s+)+/i;
+
+/** Devanagari nukta letters: the precomposed code point (never produced by NFC) for each base + U+093C. */
+const NUKTA_PRECOMPOSED: Readonly<Record<string, string>> = {
+  "क": "क़", "ख": "ख़", "ग": "ग़", "ज": "ज़", "ड": "ड़", "ढ": "ढ़", "फ": "फ़", "य": "य़",
+};
+
+/** An escaped literal that matches a nukta letter typed either way ("ज़" as one code point or "ज" + "़"). */
+function nuktaEither(escaped: string): string {
+  return escaped.replace(/([कखगजडढफय])़/g, (pair, base: string) => `(?:${pair}|${NUKTA_PRECOMPOSED[base]})`);
+}
+
 function itemPattern(item: string): { label: string; pattern: RegExp } | null {
-  const label = item.trim().toLowerCase();
-  if (label.length < 3) return null;
-  const topic = TOPIC_NAMES.find((t) => t === label || t.replace("_", " ") === label);
+  const spaced = item.normalize("NFD").trim().toLowerCase().replace(/[\s_-]+/g, " ");
+  const minLength = (s: string) => (/[ऀ-ॿ]/.test(s) ? 2 : 3); // Devanagari words are short ("आय", income)
+  let label = spaced.replace(ITEM_FILLER, "").trim();
+  // "the uk" stays "the uk" rather than vanishing as a too-short "uk".
+  if (label.length < minLength(label)) label = spaced;
+  if (label.length < minLength(label)) return null;
+  // A topic name, or a single word the topic's own pattern names ("fees" -> budget), stands for the whole
+  // topic. A word that only contains a key fragment ("feelings", "english", "timeline") stays literal.
+  const keyTopic = label.includes(" ") ? null : topicOfKey(label);
+  const topic = TOPIC_NAMES.find((t) => t.replace("_", " ") === label)
+    ?? (keyTopic && TOPIC_PATTERNS[keyTopic].test(label) ? keyTopic : null);
   if (topic) return { label, pattern: TOPIC_PATTERNS[topic] };
-  return { label, pattern: new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRegExp(label)}(?:$|[^\\p{L}\\p{N}])`, "iu") };
+  // A literal phrase: words joined by any space/underscore/hyphen run, an optional plural, whole words
+  // only (letters, digits and combining marks all count as "inside a word").
+  const body = label.split(" ").map((w) => nuktaEither(escapeRegExp(w))).join(String.raw`[\s_-]+`);
+  return { label, pattern: new RegExp(`(?:^|[^\\p{L}\\p{N}\\p{M}])${body}(?:e?s)?(?=$|[^\\p{L}\\p{N}\\p{M}])`, "iu") };
+}
+
+/** Object fields that describe a do-not-ask entry rather than name a topic ({topic, since, reason}). */
+const DO_NOT_ASK_META_FIELD = /^(?:reason|why|note|notes|since|until|date|at|by|source|set_?at|set_?by|created_?at|updated_?at)$/i;
+
+/**
+ * Every string inside a do-not-ask value (arrays and objects too), split on list separators. "और" / "या"
+ * split only as separate words (never inside "विश्वविद्यालय" or "समस्या"); "&" is not a separator
+ * ("Arts & Humanities" is one item).
+ */
+function doNotAskStrings(value: unknown): string[] {
+  if (typeof value === "string") {
+    return value.split(/\s*(?:[,;/|\n]|\band\b|\baur\b|\bor\b|(?<=\s)(?:और|या)(?=\s))\s*/i).filter((s) => s.length > 0);
+  }
+  if (Array.isArray(value)) return value.flatMap(doNotAskStrings);
+  if (value && typeof value === "object") {
+    return Object.entries(value).filter(([k]) => !DO_NOT_ASK_META_FIELD.test(k)).flatMap(([, v]) => doNotAskStrings(v));
+  }
+  return [];
+}
+
+/**
+ * ISS-t-039-1: the do-not-ask items of a profile (facts keyed do_not_ask / do_not_raise). The one rule the
+ * live cards (buildRelevanceContext) and the scribe share.
+ */
+export function doNotRaiseItems(facts: readonly Pick<Fact, "key" | "value">[]): { label: string; pattern: RegExp }[] {
+  const out = new Map<string, { label: string; pattern: RegExp }>();
+  for (const fact of facts) {
+    if (!DO_NOT_ASK_KEY.test(fact.key)) continue;
+    for (const item of doNotAskStrings(fact.value)) {
+      const p = itemPattern(item);
+      if (p && !out.has(p.label)) out.set(p.label, p);
+    }
+  }
+  return [...out.values()];
+}
+
+/** ISS-t-039-1: the first do-not-ask item `text` mentions, else null. */
+export function doNotRaiseHit(text: string, items: readonly { label: string; pattern: RegExp }[]): string | null {
+  for (const item of items) if (item.pattern.test(text)) return item.label;
+  return null;
 }
 
 /** Builds the B18 context from the approved profile and the live turns. `now` is injectable for tests. */
@@ -227,10 +292,7 @@ export function buildRelevanceContext(knownFacts: readonly Fact[], turns: readon
 
   for (const fact of knownFacts) {
     if (DO_NOT_ASK_KEY.test(fact.key)) {
-      for (const item of stringsOf(fact.value)) {
-        const p = itemPattern(item);
-        if (p) doNotRaise.push(p);
-      }
+      for (const p of doNotRaiseItems([fact])) if (!doNotRaise.some((d) => d.label === p.label)) doNotRaise.push(p);
       continue;
     }
     const topic = topicOfKey(fact.key);

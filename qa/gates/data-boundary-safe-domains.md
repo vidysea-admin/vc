@@ -94,3 +94,4 @@ Adapter-key absence, the safe-domain guard contract, `TEXT_SUFFIXES`, and the gr
 (all four `qa/sweeps/` files plus the ledger, queue and DECISIONS breach) re-verified here before
 this gate was written. Rows: ISS-104, ISS-109, ISS-016.
 Answered: 2026-10-25T06:48:16+05:30 — add vidysea.com, cloud.langfuse.com, eu.cloud.langfuse.com to qa/adapter.json data_boundary_safe_domains — Umesh chat 2026-10-25 "go with the recomemended ones"
+Answered: 2026-11-27T17:36:48+05:30 — also add anthropic.com (commit attribution lines) and example.com (test samples) to qa/adapter.json data_boundary_safe_domains — Umesh chat 2026-11-27 (AskUserQuestion, "Both safe"). Remaining after this: 49 files, all under qa/, carrying reserved test domains (vc.test, example.test, synthetic.test, evil.example, x.org) and npm name@version.json file names; not added, needs its own answer.

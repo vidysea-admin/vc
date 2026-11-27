@@ -1677,3 +1677,19 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Integration branch at 2cf33b62 holds both units. LOOSE guide sentences (5 from coordinator B, 16 from coordinator A's wider table) and the low test gaps stay as proposed issues; none blocks the merge.
 **Links:** T-057; D-120; D-151; D-158; D-159; qa/manifests/llm-base-provider-spend-uncapped.md; qa/verdicts/llm-base-provider-spend-uncapped.md; qa/manifests/signed-in-token-hook.md; qa/verdicts/signed-in-token-hook.md; qa/verdicts/signed-in-token-hook.b.md
 **Changes-authorized:** None.
+
+## D-161 | 2026-11-26 | type: decision | status: ACTIVE
+**What:** The four checked units of D-158 (spend cap, signed-in chat, LLM hop timeout, KB direct read scale path) were pushed to the public `vidysea/main` as one squashed release commit b161acf2 on top of 77891997, before the 6c full suite and before a real-browser pass.
+**Why:** The owner ordered it directly on 2026-11-26 ("wait kis cheez ka hai, jo validate ho gaya hai wo sab push kar do"), to see whether the vendor's build pipeline picks up a push and then validate live in the browser. Every unit had its checker PASS and its affected tests green on the merged branch; both exposure scans were CLEAN.
+**Approved-by:** Umesh (chat order, 2026-11-26), for this push only. It does not change D-151 for later releases.
+**Result:** Public main is b161acf2. The vendor address still served the placeholder page at 16:43; the vendor's newest message says the app stops on a missing JWT setting. The owner offered GCP access so the settings can be set from here. Record: qa/gates/rel-26nov-push.md.
+**Links:** T-057; D-151; D-157; D-158; D-160; qa/gates/rel-26nov-push.md
+**Changes-authorized:** None.
+
+## D-162 | 2026-11-26 | type: decision | status: ACTIVE
+**What:** The vendor service `vidysea-prod-vc` (project vidysea-prod) was configured from this side with the owner's GCP login, and is live on b161acf2 (revision 00011). Secret values now live in Secret Manager as `vidysea-prod-vc-<name>` secrets read by reference; 23 plain settings replace the old list (misspelled names, test-account settings and `VC_API_PORT` removed); the service uses Direct VPC egress through the project's NAT address, like vc-api and the knowledge base, so the database allow-list admits it. The KB is read directly (`VC_KB_SOURCE=direct`, `VC_KB_TENANT_ID=toc`). Anonymous chat stays off.
+**Why:** The owner said "tu kar de, setting aise karna ki baar baar fix na karna pade". The push trigger only swaps the image, so settings, secret references and the network route now survive every push; secret references remove the copy-by-hand step where the names were mistyped.
+**Approved-by:** Umesh (chat, 2026-11-26).
+**Result:** /health ok, /ready ready, the chat window script served. Record: qa/gates/rel-26nov-push.md. Open: the real-browser chat pass, the owner's call on anonymous chat, and telling the vendor that these settings are now managed from Vidysea.
+**Links:** T-057; D-151; D-155; D-161; qa/gates/rel-26nov-push.md; deploy/cloudrun.env.template
+**Changes-authorized:** None.

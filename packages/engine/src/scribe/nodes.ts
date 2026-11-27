@@ -14,6 +14,7 @@ import {
   FENCE_POSTCHECK_TIMEOUT_MS,
   FencedWriterDeadlineError,
   PartialApplyError,
+  SessionIncarnationLostError,
   StudentFencedError,
   applyApprovedDiff,
   factsCollection,
@@ -30,6 +31,7 @@ import { citationGuard } from "../guards/citation.js";
 import { crisisGuard, routeBeforeGeneration } from "../guards/crisis.js";
 import type { EscalationDeps } from "../guards/escalation.js";
 import { loadSkill } from "../skills/loader.js";
+import { DO_NOT_ASK_KEY, doNotRaiseHit, doNotRaiseItems } from "../cards/relevance.js";
 import {
   ApprovalOutputSchema,
   ApprovedContextSchema,
@@ -888,6 +890,9 @@ export const REVIEW_REASONS = {
     "unit-multiplier: a unit multiplier or currency (lakh/crore/k/thousand/million/₹/rs/INR/$/USD/£/€ …) appears " +
     "in the cited turn; the scaled amount must be checked by the counsellor (D-020, fail-safe)",
   reasoning: "reasoning: a reasoning fact is always kept for the counsellor's review (B2/D-020)",
+  doNotAsk:
+    "do-not-ask: this fact is on a topic the student asked not to be asked about; it was volunteered, so it is " +
+    "kept, but the counsellor cross-confirms with the student before it is saved (B18, ISS-t-039-1)",
   interrogative:
     "interrogative: the cited turn is (or contains) a question (?, kya/क्या, should I, can we …); a question is " +
     "not a decided fact (D-020, fail-safe)",
@@ -1208,6 +1213,20 @@ export async function extractFacts(rawInput: unknown, deps: Omit<ScribeDeps, "db
     }
     keptByKey.set(verdict.fact.key, verdict.fact);
   }
+  // ISS-t-039-1 (B18, owner answer 2026-11-27 "cross confirm"): a volunteered fact on a do-not-ask item is
+  // kept (D-020: never dropped) but always goes to the counsellor to cross-confirm. Deterministic (B6).
+  // The list is the approved one plus any do-not-ask the student set in this very session.
+  const doNotRaise = doNotRaiseItems([...input.approvedContext, ...keptByKey.values()]);
+  if (doNotRaise.length > 0) {
+    for (const [key, fact] of keptByKey) {
+      if (DO_NOT_ASK_KEY.test(fact.key)) continue;
+      // " | " between fields: no item can match across two fields.
+      const about = [fact.key, fact.key.replace(/_/g, " "), ...stringsOfValue(fact.value), fact.source.type === "transcript" ? fact.source.quote : ""].join(" | ");
+      if (!doNotRaiseHit(about, doNotRaise)) continue;
+      keptByKey.set(key, FactSchema.parse({ ...fact, needsReview: true,
+        reviewReasons: [...new Set([...(fact.reviewReasons ?? []), REVIEW_REASONS.doNotAsk])] }));
+    }
+  }
   return ExtractOutputSchema.parse({ facts: [...keptByKey.values()], dropped });
 }
 
@@ -1360,6 +1379,161 @@ export type FactExtractionLogEvent =
 // (d) session summary — skill via provider, B1 recital check
 // ---------------------------------------------------------------------------
 
+function stringsOfValue(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (typeof value === "number" || typeof value === "boolean") return [String(value)];
+  if (Array.isArray(value)) return value.flatMap(stringsOfValue);
+  if (value && typeof value === "object") return Object.values(value).flatMap(stringsOfValue);
+  return [];
+}
+
+export const DO_NOT_ASK_SUMMARY_WITHHELD_REASON =
+  "Every line of the generated summary asked, or planned to ask, about a topic on the student's do-not-ask list (B18), so it was withheld.";
+
+/**
+ * An "ask / still unknown / follow up" cue (English, Hinglish, Devanagari). Past tenses ("asked",
+ * "confirmed", "discussed", "pucha", "पूछा") record what happened and are not cues. Words with an everyday
+ * non-asking sense ("needs to apply", "raise funds", "cover tuition", "explore options") are left out.
+ */
+const ASK_CUE = new RegExp([
+  String.raw`\b(?:ask(?:s|ing)?|enquire|inquire|enquiry|inquiry|confirm|clarify|verify|find out|follow[- ]?ups?|unclear|unknown|tbd|tbc`,
+  String.raw`|not yet (?:known|shared|clear|confirmed)|yet to|still need|to be (?:confirmed|discussed|checked|asked|explored)`,
+  String.raw`|probe|check (?:on|about)|discuss(?:ing)?|revisit|bring up|talk about|next steps?|open questions?|questions? (?:for|to)`,
+  String.raw`|next (?:session|time|call|meeting|visit)|agenda|to[- ]?do|pending|outstanding|missing|plan(?:ned)? to (?:ask|discuss|cover|check)`,
+  String.raw`|jaan(?:na|ni|ne)|jaankari|jankari|pata (?:kar|laga)\w*|baat kar\w*|discuss kar\w*|batan[ae]|p(?:u|oo)chh?(?:u|e|n|t|o|iye)\w*)\b`,
+  "|पूछ(?:ना|नी|ने|ें|ो|िए|ेंगे|ेगा|ेगी|ूँगा|ूंगा|ूँगी|ूंगी|ते)|पुछ(?:वाना)?|जानना|जानकारी|पता कर|पता लगा|चर्चा|बात कर",
+].join(""), "giu");
+
+/**
+ * A negation right before a cue in the same clause ("did not ask", "no need to ask", "declined to discuss",
+ * "mat puchhna", "मत पूछना"). Only a closed set of words may stand between the negator and the cue, so
+ * "do not forget to ask" / "don't hesitate to ask" stay asks. Devanagari negators count only as whole
+ * words (not the "ना" of "करना").
+ */
+const NEGATED = new RegExp(
+  String.raw`(?:\b(?:not|never|no|don'?t|didn'?t|doesn'?t|won'?t|without|avoid(?:ing)?|declined?|refused?|mat|nahi|nahin|na)\b`
+  + String.raw`|(?<![\p{L}\p{M}])(?:मत|नहीं|ना)(?![\p{L}\p{M}]))`
+  + String.raw`(?:\s+(?:need|needs|to|longer|further|be|ever|yet|again|any|more|kabhi|bhi|kuch))*\s*$`, "iu");
+
+function asksIn(text: string): boolean {
+  for (const m of text.matchAll(ASK_CUE)) {
+    // The clause the cue sits in: a negation across "," / ";" / ":" / a dash does not cancel it.
+    const before = text.slice(0, m.index);
+    const clause = before.slice(Math.max(...[",", ";", ":", "—", " - "].map((sep) => before.lastIndexOf(sep))) + 1);
+    if (!NEGATED.test(clause)) return true;
+  }
+  return false;
+}
+
+/**
+ * A heading line: ends in ":" (markdown emphasis aside), a markdown "#" heading, a whole-line bold label,
+ * or a short unpunctuated line that is itself an ask ("Next steps", "Follow-ups").
+ */
+function isHeadingLine(line: string): boolean {
+  const bare = line.replace(/[*_`#]+/g, "").trim();
+  return /:\s*$/.test(bare) || /^\s*#{1,6}\s/.test(line) || /^\s*(\*\*|__)[^*_]+\1\s*$/.test(line)
+    || (bare.length > 0 && bare.split(/\s+/).length <= 4 && !/[.!?।;,]$/.test(bare) && asksIn(bare));
+}
+
+const BULLET = /^\s*(?:[-*•–]|\d+[.)])\s+/;
+const GONE = "\u0000";
+/** Abbreviations whose "." does not end a sentence ("Ask Mrs. Sharma about …"). */
+const NOT_A_STOP = /(?:^|\s)(?:mr|mrs|ms|dr|prof|sr|jr|st|approx|re|vs|etc|e\.g|i\.e|govt|dept|univ|[a-z])\.$/i;
+/** A fragment that is only an ask cue ("…unclear; follow up."): it belongs to the clause before it. */
+const CUE_ONLY = /^(?:(?:please|and|so)\s+)?(?:follow[- ]?ups?|tbd|tbc|to be confirmed|unclear|pending|ask|confirm|verify|check)\W*$/i;
+
+/** A line's sentences and ";" clauses, keeping abbreviations and bare cue fragments attached. */
+function sentencesOf(line: string): string[] {
+  const out: string[] = [];
+  for (const part of line.split(/(?<=[.!?।;])\s+/)) {
+    const prev = out[out.length - 1];
+    if (prev !== undefined && (NOT_A_STOP.test(prev) || (/;$/.test(prev) && CUE_ONLY.test(part)))) {
+      out[out.length - 1] = `${prev} ${part}`;
+    } else out.push(part);
+  }
+  return out;
+}
+
+/** Comma clauses of a sentence (", and / but / so / while …"). */
+function summaryClausesOf(sentence: string): string[] {
+  return sentence.split(/(?<=,)\s+(?=(?:and|but|so|while|whereas|though|aur|lekin)\b)/i);
+}
+
+/**
+ * The sentence with its offending part removed ("" when it all goes). A clause that names the item and asks
+ * goes on its own; when no single clause does but the sentence as a whole names the item and asks ("Ask
+ * about it, and family income too"), the whole sentence goes: a leaked ask is worse than a lost record.
+ */
+function stripSentence(sentence: string, items: ReturnType<typeof doNotRaiseItems>, bulletAsks: boolean): string {
+  if (doNotRaiseHit(sentence, items) === null) return sentence;
+  if (bulletAsks) return "";
+  const clauses = summaryClausesOf(sentence);
+  if (clauses.length > 1) {
+    const kept = clauses.filter((c) => !(doNotRaiseHit(c, items) !== null && asksIn(c)));
+    if (kept.length < clauses.length) return kept.join(" ").replace(/,\s*$/, ".");
+  }
+  return asksIn(sentence) ? "" : sentence;
+}
+
+/**
+ * ISS-t-039-1 (B18): the summary without the sentences that ask, or plan to ask, about a do-not-ask item.
+ * A heading that carries an ask cue ("Follow up on:", "**Next steps**", "Next session:") makes each bullet
+ * under it an ask; a heading that itself names the item and asks goes with all its bullets. Only the
+ * offending clauses / sentences / bullets go (a heading whose bullets all went goes too); the rest of the
+ * record stays. Deterministic (B6).
+ */
+export function stripDoNotAskAsks(summary: string, items: ReturnType<typeof doNotRaiseItems>): { summary: string; removed: number } {
+  if (items.length === 0) return { summary, removed: 0 };
+  const out: string[] = [];
+  let removed = 0;
+  let heading = -1; // index in `out` of the open heading line, -1 when none
+  let headingAsks = false;
+  let dropBullets = false; // the open heading itself was an ask about an item: its bullets go with it
+  let headingRemoved = 0;
+  let headingKept = 0;
+  const closeHeading = () => {
+    if (heading >= 0 && headingRemoved > 0 && headingKept === 0) out[heading] = GONE;
+    heading = -1;
+    headingAsks = false;
+    dropBullets = false;
+  };
+  for (const line of summary.split(/\r?\n/)) {
+    const isBullet = BULLET.test(line);
+    if (!isBullet && line.trim().length > 0) closeHeading();
+    if (isBullet && dropBullets) { removed++; out.push(GONE); continue; }
+    if (!isBullet && isHeadingLine(line)) {
+      if (doNotRaiseHit(line, items) !== null && asksIn(line)) { removed++; out.push(GONE); dropBullets = true; continue; }
+      out.push(line);
+      heading = out.length - 1;
+      headingAsks = asksIn(line);
+      headingRemoved = 0;
+      headingKept = 0;
+      continue;
+    }
+    if (line.trim().length === 0) { out.push(line); continue; }
+    const marker = isBullet ? BULLET.exec(line)![0] : "";
+    const kept: string[] = [];
+    for (const sentence of sentencesOf(line.slice(marker.length))) {
+      const left = stripSentence(sentence, items, isBullet && headingAsks);
+      if (left !== sentence) removed++;
+      if (left.length > 0) kept.push(left);
+    }
+    const bulletOfHeading = isBullet && heading >= 0;
+    if (kept.length === 0) {
+      if (bulletOfHeading) headingRemoved++;
+      out.push(GONE);
+      continue;
+    }
+    if (bulletOfHeading) headingKept++;
+    const body = line.slice(marker.length);
+    const joined = kept.join(" ");
+    out.push(marker + (joined === body ? joined : joined.replace(/[;,]\s*$/, ".")));
+  }
+  closeHeading();
+  if (removed === 0) return { summary, removed: 0 };
+  return { summary: out.filter((l) => l !== GONE).join("\n").replace(/\n{3,}/g, "\n\n").trim(), removed };
+}
+
 export async function summarizeSession(rawInput: unknown, deps: Omit<ScribeDeps, "db">): Promise<SummaryOutput> {
   const input = SummaryInputSchema.parse(rawInput);
   const skillPrompt = loadSkill(deps.skillsDir, "session-summary");
@@ -1383,6 +1557,13 @@ export async function summarizeSession(rawInput: unknown, deps: Omit<ScribeDeps,
         "The generated summary read as a script for the counsellor to recite (contract B1), so it was withheld.",
     });
   }
+  // ISS-t-039-1 (B18): never a "still need to ask" line about a do-not-ask item (approved list plus any set
+  // this session). Deterministic (B6). Only the offending sentences go, before the history check below.
+  const stripped = stripDoNotAskAsks(output.summary, doNotRaiseItems([...input.approvedContext, ...input.facts]));
+  if (stripped.removed > 0 && stripped.summary.length === 0) {
+    return SummaryOutputSchema.parse({ summary: "", summaryWithheldReason: DO_NOT_ASK_SUMMARY_WITHHELD_REASON });
+  }
+  output.summary = stripped.summary;
   await deps.authorizeRelease?.();
   if (output.summary.length > 0 && input.approvedContext.length > 0) {
     const withhold = () => SummaryOutputSchema.parse({ summary: "", summaryWithheldReason:
@@ -1665,6 +1846,9 @@ export async function writeApproved(
   try {
     const applied = await applyApprovedDiff(deps.db, input.diff, input.decision, input.sessionId, {
       deadlineMs: boundedDeadlineMs(options.writerDeadlineExpiresAt),
+      // ISS-authority-guard-P2: bind the fact and edge writes to the same session incarnation the
+      // summary was written under, so a held write that outlives an erasure + regrant is undone.
+      ...(options.sessionIncarnation === undefined ? {} : { incarnation: options.sessionIncarnation }),
     });
     await options.authorize?.();
     return ScribeResultSchema.parse({
@@ -1675,7 +1859,7 @@ export async function writeApproved(
   } catch (err) {
     let lostAuthority: unknown;
     try { await options.authorize?.(true); } catch (refused) { lostAuthority = refused; }
-    if (lostAuthority || err instanceof StudentFencedError) {
+    if (lostAuthority || err instanceof StudentFencedError || err instanceof SessionIncarnationLostError) {
       // Undo the owned summary on original-authority loss even if the fence was released.
       // ISS-t-017-rev-1: applyApprovedDiff caught the fence (its own pre-check or post-check) AFTER
       // recordApprovedSessionSummary's own post-check already ran clean. Undo the summary this call

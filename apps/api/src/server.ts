@@ -509,7 +509,8 @@ const ROUTES: RouteDef[] = [
     body: LiveCardsBodySchema,
     // T-010: at most 3 verified cards for the live window. Read-only. No requireSession: a live window is
     // read DURING a session, before the scribe has written the sessions row; cross-tenant reads are
-    // stopped by the tenant-scoped Db and the engine's consent gate instead.
+    // stopped by the tenant-scoped Db and the engine's consent gate instead. A crisis turn is
+    // escalated before the consent gate (D-027); an escalation carries no stored student data.
     run: async (ctx) => {
       const body = ctx.body as z.infer<typeof LiveCardsBodySchema>;
       // The ids are the path's; the engine would throw a bare ZodError (a logged 500) on a bad window.

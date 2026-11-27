@@ -3,11 +3,13 @@
  * ONLY, like the scribe graph: each node picks its slice of state, calls a plain function in
  * nodes.ts / verifier.ts / relevance.ts, and returns that function's Zod-validated output (B5).
  *
- *   consent_gate -> crisis_gate -> load_profile -> retrieve_knowledge
+ *   crisis_gate -> consent_gate -> load_profile -> retrieve_knowledge
  *     -> exploration_planner -> verifier -> select_cards
  *
- * - consent refused -> END "refused"   (B4: before anything else, nothing read)
- * - crisis          -> END "escalated" (B9: before any provider call, no card shown)
+ * - crisis          -> END "escalated" (B9: before any provider call, no card shown). FIRST, with or without
+ *                      consent: D-027 (gate crisis-escalation-consent, option a) escalates always. The gate is the
+ *                      keyword guard over the caller's own window; it reads nothing stored and writes nothing.
+ * - consent refused -> END "refused"   (B4: before anything stored is read)
  * - concern         -> CONTINUES with a cited check-in card (T-022 / B20), shown first
  * - planner down / schema-invalid -> "ai_unavailable" / "planner_failed": the check-in (if any) and
  *   the pre-brief still come back; no unverified card ever does (B2)
@@ -107,21 +109,25 @@ export function buildLiveCardsGraph(deps: LiveCardsDeps) {
     }
     if (authority.signal.aborted || authority.stream?.signal?.aborted) throw new DOMException("Card execution cancelled.", "AbortError");
   };
+  /** The run's own invocation, bound to this compiled graph, over exactly the input it was started with. Checked by the first node (crisis) and again by consent. */
+  const boundAuthority = (s: State) => {
+    const authority = cardAuthority.getStore();
+    if (!authority || compiledBindings.get(authority.compiled) !== authority.binding || !tenantIdOf(deps.db) ||
+        s.studentId !== authority.input.studentId || s.sessionId !== authority.input.sessionId ||
+        !isDeepStrictEqual(s.turns, authority.input.turns) || s.quiet !== authority.input.quiet) throw new ProviderAuthorizationRefusedError();
+    if (authority.signal.aborted) throw new DOMException("Card execution cancelled.", "AbortError");
+    return authority;
+  };
   const builder = new StateGraph(LiveCardsState)
     .addNode(LIVE_CARDS_NODES.consent, async (s: State) => {
-      const authority = cardAuthority.getStore();
-      if (!authority || compiledBindings.get(authority.compiled) !== authority.binding || !tenantIdOf(deps.db) ||
-          s.studentId !== authority.input.studentId || s.sessionId !== authority.input.sessionId ||
-          !isDeepStrictEqual(s.turns, authority.input.turns) || s.quiet !== authority.input.quiet) throw new ProviderAuthorizationRefusedError();
-      if (authority.signal.aborted) throw new DOMException("Card execution cancelled.", "AbortError");
+      boundAuthority(s);
       const out = await checkConsent({ studentId: s.studentId }, deps);
       return out.consent === "refused"
         ? { result: LiveCardsResultSchema.parse({ status: "refused", reason: out.refusalReason ?? "consent required" }) }
         : {};
     })
     .addNode(LIVE_CARDS_NODES.crisis, (s: State) => {
-      const authority = cardAuthority.getStore();
-      if (!authority || compiledBindings.get(authority.compiled) !== authority.binding) throw new ProviderAuthorizationRefusedError();
+      const authority = boundAuthority(s);
       const out = checkConcerns({ sessionId: s.sessionId, studentId: s.studentId, turns: s.turns });
       authority.checkIns = structuredClone(out.checkIns);
       return out.escalation
@@ -185,9 +191,9 @@ export function buildLiveCardsGraph(deps: LiveCardsDeps) {
         }),
       };
     })
-    .addEdge(START, LIVE_CARDS_NODES.consent)
-    .addConditionalEdges(LIVE_CARDS_NODES.consent, endIfResult(LIVE_CARDS_NODES.crisis), [LIVE_CARDS_NODES.crisis, END])
-    .addConditionalEdges(LIVE_CARDS_NODES.crisis, endIfResult(LIVE_CARDS_NODES.profile), [LIVE_CARDS_NODES.profile, END])
+    .addEdge(START, LIVE_CARDS_NODES.crisis)
+    .addConditionalEdges(LIVE_CARDS_NODES.crisis, endIfResult(LIVE_CARDS_NODES.consent), [LIVE_CARDS_NODES.consent, END])
+    .addConditionalEdges(LIVE_CARDS_NODES.consent, endIfResult(LIVE_CARDS_NODES.profile), [LIVE_CARDS_NODES.profile, END])
     .addEdge(LIVE_CARDS_NODES.profile, LIVE_CARDS_NODES.knowledge)
     .addEdge(LIVE_CARDS_NODES.knowledge, LIVE_CARDS_NODES.planner)
     .addEdge(LIVE_CARDS_NODES.planner, LIVE_CARDS_NODES.verifier)
@@ -251,7 +257,9 @@ export function buildLiveCardsGraph(deps: LiveCardsDeps) {
           const result = await Promise.race([invoke(input, { ...options, signal: controller.signal }), cancelled]);
           if (controller.signal.aborted) throw new DOMException("Card execution cancelled.", "AbortError");
           const published = LiveCardsResultSchema.parse(result.result);
-          if (published.status !== "refused") {
+          // D-027: an escalation is published with or without consent. It is the keyword guard over the caller's own
+          // window (crisis_gate runs first and reads nothing stored), so it carries no stored student data to authorize.
+          if (published.status !== "refused" && published.status !== "escalated") {
             const publication = "held" in published
               ? authorize(result)
               : requireConsent(deps.db, input.studentId, LIVE_CARDS_PURPOSE).catch(() => { throw new ProviderAuthorizationRefusedError(); });

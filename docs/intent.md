@@ -47,7 +47,7 @@ hand. The CEO is clear that the tool must not become a crib sheet: "sounding boa
 ### Systems
 - **This repo:** a pnpm TS monorepo (apps/api, apps/web reference UI, packages/{engine,db,providers,schemas,observability}, mcp/*).
 - **Runtime:** LangGraph.js; Mongo database `virtual_counsellor` (full CRUD; D-009, B12); Langfuse; a LiteLLM gateway (Gemini) and a no-AI rules provider (D-019).
-- **External:** the Pathlynks backend (JWT issuer, the webhook consumer), and the KnowledgeBase `POST /ask` (B21).
+- **External:** each partner site's backend (it mints the signed-in site token, D-158; Pathlynks also consumes the webhooks), and the KnowledgeBase `POST /ask` (B21).
 
 ## Constraints
 - Synthetic or anonymised data only (B13). Real student data never goes to an external service without per-use approval.
@@ -63,6 +63,6 @@ hand. The CEO is clear that the tool must not become a crib sheet: "sounding boa
 
 ## Open questions
 - [x] failover-scope: answered 2026-09-26: 10 attempts in total across the 3 models, and wrong-shape output counts as failed (qa/gates/failover-scope.md; built in T-021)
-- [ ] JWT issuer and key rotation from the Pathlynks backend team (D-021 §6)
+- [x] JWT issuer and key rotation (D-021 §6): answered 2026-11-26 by the shipped design: each partner site is its own issuer through a short-lived site token route checked against its server key (signed-in-token-hook, D-152 item 1, D-158, D-160; release b161acf2, D-161). Keys are added, rotated and revoked by Vidysea ops with `partner rotate`, reaching a running server within 60 s (docs/partner-integration.md §4). The Pathlynks backend team now only deploys its own token route.
 - [ ] B22 reference: Sapna ma'am's rubric is not yet recorded. PARKED: B22 is reported NOT-YET-MEASURABLE until then.
 - [ ] Response-time SLA for crisis escalation (B16). PARKED: not yet set.

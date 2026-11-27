@@ -164,6 +164,7 @@ import { requireConsent } from "./consent.js";
 import {
   assertStudentNotFenced,
   compensateIfFenced,
+  FENCE_POSTCHECK_TIMEOUT_MS,
   FencedWriterDeadlineError,
   StudentFencedError,
   WriterDeadline,
@@ -337,6 +338,35 @@ export interface ApplyApprovedDiffOptions {
    * throws RangeError: the fence's minimum hold would not cover it.
    */
   deadlineMs?: number;
+  /**
+   * ISS-authority-guard-P2: the session row incarnation the caller's authority was captured on
+   * (readScribeSessionIncarnation; `null` = a legacy row without one). When given, the write is bound
+   * to that row: after the writes settle, the row `{_id: sessionId, studentId}` must still exist with
+   * exactly this incarnation, or everything this call wrote is undone and SessionIncarnationLostError
+   * is thrown. Requires `sessionId`. Omitted: no incarnation check (direct callers, tests).
+   */
+  incarnation?: string | null;
+}
+
+/**
+ * ISS-authority-guard-P2: the session row this write was authorised on is gone, or was recreated with
+ * a new incarnation (an erasure completed, its fence was released and the session came back) while the
+ * write was in flight. Everything this call wrote was undone; the fence post-check alone can not see
+ * this, because the fence no longer exists.
+ */
+export class SessionIncarnationLostError extends Error {
+  /** "lost": the row is gone or has another incarnation. "unreadable": the post-check read failed (fail-safe). */
+  readonly reason: "lost" | "unreadable";
+  constructor(reason: "lost" | "unreadable", options?: { cause?: unknown }) {
+    super(
+      reason === "lost"
+        ? "SessionIncarnationLostError: the session row this write was authorised on was erased or recreated; the write was undone (B15)"
+        : "SessionIncarnationLostError: the session row could not be read back after the write, so it was undone (fail-safe); retry the approval",
+      options,
+    );
+    this.name = "SessionIncarnationLostError";
+    this.reason = reason;
+  }
 }
 
 export interface ApplyApprovedDiffResult {
@@ -393,6 +423,10 @@ export async function applyApprovedDiff(
     return { written: [], supersededKeys: [] };
   }
 
+  if (options.incarnation !== undefined && !sessionId) {
+    throw new RangeError("applyApprovedDiff: an incarnation expectation needs the sessionId it belongs to");
+  }
+
   // Validate every fact before writing any of them (B2), so a bad fact later
   // in the list can't leave earlier facts partially committed.
   const parsedFacts = decision.edits.map((edit) => FactSchema.parse(edit));
@@ -425,6 +459,31 @@ export async function applyApprovedDiff(
   // when this call CREATED it (ISS-t-011-c2-rev-3), or when its upsert's outcome is unknown.
   const insertedFactIds: string[] = [];
   const createdEdgeIds: string[] = [];
+  // ISS-authority-guard-P2 (review): what an incarnation-lost undo must NOT remove or leave closed.
+  // `retiredFacts`: open facts this call closed (by its own CAS, with its own validTo). After a lost
+  // incarnation the fact it closed may be the NEW session's (the erasure already ran), so it is
+  // re-opened. `replayEdgeIds`: edges this call created for a fact it did NOT insert (a replay: an
+  // identical open fact, possibly the new session's own, whose own link() then found them present).
+  const retiredFacts: { _id: string; validTo: string }[] = [];
+  const replayEdgeIds = new Set<string>();
+  const undoLostIncarnation = async () => {
+    if (insertedFactIds.length > 0) {
+      await facts.deleteMany({ studentId: diff.studentId, _id: { $in: [...insertedFactIds] } } as Filter<FactDoc>);
+    }
+    const ownEdgeIds = createdEdgeIds.filter((id) => !replayEdgeIds.has(id));
+    if (ownEdgeIds.length > 0) await edges.deleteMany({ _id: { $in: ownEdgeIds }, writerToken } as Filter<EdgeDoc>);
+    for (const retired of retiredFacts) {
+      try {
+        // Only the exact closed state this call left; a key that has another open fact again (11000) stays as it is.
+        await facts.updateOne(
+          { _id: retired._id, studentId: diff.studentId, validTo: retired.validTo, active: { $exists: false } } as Filter<FactDoc>,
+          { $set: { active: true }, $unset: { validTo: "" } },
+        );
+      } catch (err) {
+        if ((err as { code?: number } | undefined)?.code !== 11000) throw err;
+      }
+    }
+  };
   const undo = async () => {
     if (insertedFactIds.length > 0) {
       await facts.deleteMany({ studentId: diff.studentId, _id: { $in: [...insertedFactIds] } } as Filter<FactDoc>);
@@ -439,8 +498,9 @@ export async function applyApprovedDiff(
       await edges.deleteMany({ _id: { $in: [...createdEdgeIds] }, writerToken } as Filter<EdgeDoc>);
     }
   };
-  const linkTracked = async (from: EdgeRef, to: EdgeRef, rel: string) => {
+  const linkTracked = async (from: EdgeRef, to: EdgeRef, rel: string, forReplay = false) => {
     const edgeId = deriveEdgeId(from, to, rel);
+    if (forReplay) replayEdgeIds.add(edgeId);
     const opts = deadline.op(); // throws before issuing anything once the deadline has passed
     let known = false;
     try {
@@ -463,7 +523,7 @@ export async function applyApprovedDiff(
   // written, so the edge no longer depends on the order of `decision.edits` (a reasoning fact listed
   // BEFORE its value fact used to find nothing in writtenIdByKey, fall back to the old active fact or
   // nothing, and silently lose the edge).
-  const pendingExplains: { factRef: EdgeRef; key: string; explains: string }[] = [];
+  const pendingExplains: { factRef: EdgeRef; key: string; explains: string; replayed: boolean }[] = [];
 
   const writeAll = async (): Promise<ApplyApprovedDiffResult> => {
     const written: FactDoc[] = [];
@@ -500,6 +560,7 @@ export async function applyApprovedDiff(
               deadline.op(),
             );
             if (retired) {
+              retiredFacts.push({ _id: existingBefore._id, validTo: now });
               supersededKeys.push(fact.key);
             } else {
               // ISS-t-003b-c1-2: another writer retired it between our read and
@@ -552,13 +613,14 @@ export async function applyApprovedDiff(
         const to: EdgeRef = sessionId ? { kind: "session", id: sessionId } : sourceEdgeRef(fact.source);
         const factRef: EdgeRef = { kind: "fact", id: doc._id };
         const studentRef: EdgeRef = { kind: "student", id: diff.studentId };
-        await linkTracked(factRef, to, "sourced_from");
-        await linkTracked(studentRef, factRef, "has");
+        const replayed = !insertedFactIds.includes(doc._id);
+        await linkTracked(factRef, to, "sourced_from", replayed);
+        await linkTracked(studentRef, factRef, "has", replayed);
 
         // T-013 (D-020): a "reasoning" fact is linked to the value fact it explains — deferred to the
         // second pass below (ISS-t-013r-rev-1), so the order of `decision.edits` does not matter.
         if (fact.kind === "reasoning" && fact.explains) {
-          pendingExplains.push({ factRef, key: fact.key, explains: fact.explains });
+          pendingExplains.push({ factRef, key: fact.key, explains: fact.explains, replayed });
         }
       } catch (err) {
         // ISS-028: earlier iterations of this same call already committed
@@ -594,7 +656,7 @@ export async function applyApprovedDiff(
             )
           )?._id;
         if (explainedId) {
-          await linkTracked(pending.factRef, { kind: "fact", id: explainedId }, "explains");
+          await linkTracked(pending.factRef, { kind: "fact", id: explainedId }, "explains", pending.replayed);
         }
       } catch (err) {
         // ISS-028 semantics kept: every fact of this call already landed, so report them.
@@ -641,6 +703,24 @@ export async function applyApprovedDiff(
     ...(failure ? { cause: failure.err } : {}),
     alwaysUndo: timedOut,
   });
+  // ISS-authority-guard-P2: the incarnation post-check, after every write of this call has settled
+  // (a timed-out call was already undone above and is undone again when it settles). A held write that
+  // landed after an erasure completed, released its fence and the session row came back with a new
+  // incarnation is invisible to the fence check; this read sees it. An unreadable row fails safe.
+  // A change AFTER this read is the erasure's job: it deletes every fact of the student.
+  if (options.incarnation !== undefined && !timedOut) {
+    let lost: "lost" | "unreadable" | null;
+    try {
+      const row = await readScribeSessionIncarnation(db, { sessionId: sessionId!, studentId: diff.studentId }, { timeoutMS: FENCE_POSTCHECK_TIMEOUT_MS });
+      lost = row.exists && row.incarnation === options.incarnation ? null : "lost";
+    } catch {
+      lost = "unreadable";
+    }
+    if (lost) {
+      await undoLostIncarnation();
+      throw new SessionIncarnationLostError(lost, failure ? { cause: failure.err } : undefined);
+    }
+  }
   if (timedOut) throw new FencedWriterDeadlineError(settled, { cause: failure!.err });
   if (failure) throw failure.err;
   return result!;

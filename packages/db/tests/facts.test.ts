@@ -1367,3 +1367,150 @@ test("ISS-120 A1: row identity reader and summary selector preserve tenant/stude
   assert.equal(row?.summary, "tenant-b-winner");
   assert.equal(row?.summaryApprovedAt, winner.approvedAt);
 });
+
+// ---------------------------------------------------------------------------
+// ISS-authority-guard-P2: a held fact write must not outlive its session incarnation. An erasure that
+// completed, released its fence and was followed by a regrant + a recreated session row (new
+// incarnation) while this call's insert was still in flight: the fence post-check sees nothing, so
+// only the incarnation post-check can find the lost authority and undo what this call wrote.
+// ---------------------------------------------------------------------------
+
+async function recreateSessionRow(db: Awaited<ReturnType<typeof setup>>["db"], fakeDb: Awaited<ReturnType<typeof setup>>["fakeDb"], input: { sessionId: string; studentId: string; threadId: string }) {
+  const sessions = fakeDb.collection<{ _id: string } & Record<string, unknown>>(COLLECTION_NAMES.sessions);
+  await sessions.deleteMany({ _id: input.sessionId });
+  await ensureScribeSessionRow(db, input);
+}
+
+test("ISS-authority-guard-P2: a held insert that lands after the session was erased and recreated is undone; SessionIncarnationLostError; zero facts and edges", async () => {
+  const { db, fakeDb, factsColl, edgesColl } = setup();
+  const input = { sessionId: "sess-p2", studentId: "stu-p2", threadId: "thr-p2" };
+  await ensureScribeSessionRow(db, input);
+  const captured = await factsApi.readScribeSessionIncarnation(db, input);
+  assert.ok(captured.exists && typeof captured.incarnation === "string");
+  const realInsert = factsColl.insertOne.bind(factsColl);
+  let held = false;
+  factsColl.insertOne = (async (doc, opts) => {
+    if (!held) { held = true; await recreateSessionRow(db, fakeDb, input); } // erasure + regrant happen while held
+    return realInsert(doc, opts);
+  }) as typeof factsColl.insertOne;
+  const decision: CounsellorDecision = { approve: true, edits: [citedFact(), citedFact({ key: "targetCourse", value: "CS" })] };
+  await assert.rejects(
+    applyApprovedDiff(db, emptyDiff({ studentId: input.studentId }), decision, input.sessionId, { incarnation: captured.incarnation }),
+    (e: unknown) => e instanceof factsApi.SessionIncarnationLostError,
+  );
+  assert.equal(factsColl.all().filter((f) => f.studentId === input.studentId).length, 0, "no stale fact survives");
+  assert.equal(edgesColl.all().length, 0, "no stale edge survives");
+  const now = await factsApi.readScribeSessionIncarnation(db, input);
+  assert.ok(now.exists && now.incarnation !== captured.incarnation, "the recreated row is untouched");
+});
+
+test("ISS-authority-guard-P2: the session row erased (not recreated) during the write is also lost authority; a matching incarnation writes normally", async () => {
+  const { db, fakeDb, factsColl, edgesColl } = setup();
+  const input = { sessionId: "sess-p2b", studentId: "stu-p2b", threadId: "thr-p2b" };
+  await ensureScribeSessionRow(db, input);
+  const captured = await factsApi.readScribeSessionIncarnation(db, input);
+  assert.ok(captured.exists);
+  const ok = await applyApprovedDiff(db, emptyDiff({ studentId: input.studentId }), { approve: true, edits: [citedFact()] }, input.sessionId, { incarnation: captured.incarnation });
+  assert.equal(ok.written.length, 1);
+  const sessions = fakeDb.collection<{ _id: string } & Record<string, unknown>>(COLLECTION_NAMES.sessions);
+  const realInsert = factsColl.insertOne.bind(factsColl);
+  factsColl.insertOne = (async (doc, opts) => { await sessions.deleteMany({ _id: input.sessionId }); return realInsert(doc, opts); }) as typeof factsColl.insertOne;
+  const edgesBefore = edgesColl.all().length;
+  await assert.rejects(
+    applyApprovedDiff(db, emptyDiff({ studentId: input.studentId }), { approve: true, edits: [citedFact({ key: "budget", value: "20L" })] }, input.sessionId, { incarnation: captured.incarnation }),
+    (e: unknown) => e instanceof factsApi.SessionIncarnationLostError,
+  );
+  assert.equal(factsColl.all().filter((f) => f.key === "budget").length, 0);
+  assert.equal(edgesColl.all().length, edgesBefore);
+});
+
+test("ISS-authority-guard-P2: a legacy row without an incarnation matches the expectation null; a stamped row does not; no expectation keeps the old behaviour", async () => {
+  const { db, fakeDb, factsColl } = setup();
+  const sessions = fakeDb.collection<{ _id: string } & Record<string, unknown>>(COLLECTION_NAMES.sessions);
+  await sessions.insertOne({ _id: "sess-legacy", sessionId: "sess-legacy", studentId: "stu-leg", scribeThreadIds: ["t"] });
+  const ok = await applyApprovedDiff(db, emptyDiff({ studentId: "stu-leg" }), { approve: true, edits: [citedFact()] }, "sess-legacy", { incarnation: null });
+  assert.equal(ok.written.length, 1);
+  await ensureScribeSessionRow(db, { sessionId: "sess-stamped", studentId: "stu-leg", threadId: "t" });
+  await assert.rejects(
+    applyApprovedDiff(db, emptyDiff({ studentId: "stu-leg" }), { approve: true, edits: [citedFact({ key: "budget", value: "1" })] }, "sess-stamped", { incarnation: null }),
+    (e: unknown) => e instanceof factsApi.SessionIncarnationLostError,
+  );
+  assert.equal(factsColl.all().filter((f) => f.key === "budget").length, 0);
+  const plain = await applyApprovedDiff(db, emptyDiff({ studentId: "stu-leg" }), { approve: true, edits: [citedFact({ key: "budget", value: "2" })] }, "no-row-session");
+  assert.equal(plain.written.length, 1, "without an expectation nothing changes (direct callers, tests)");
+});
+
+test("ISS-authority-guard-P2 (review): a stale held call that retired the NEW session's open fact on the same key re-opens it on undo; the winner's fact and edges are untouched", async () => {
+  const { db, fakeDb, factsColl, edgesColl } = setup();
+  const input = { sessionId: "sess-p2w", studentId: "stu-p2w", threadId: "thr-p2w" };
+  await ensureScribeSessionRow(db, input);
+  const captured = await factsApi.readScribeSessionIncarnation(db, input);
+  assert.ok(captured.exists);
+  const realInsert = factsColl.insertOne.bind(factsColl);
+  let held = false;
+  let winnerFactId = "";
+  let winnerEdges = "";
+  factsColl.insertOne = (async (doc, opts) => {
+    if (!held) {
+      held = true; // the stale call is held on its FIRST insert; erasure + regrant + the winner's approval happen meanwhile
+      await recreateSessionRow(db, fakeDb, input);
+      const now = await factsApi.readScribeSessionIncarnation(db, input);
+      assert.ok(now.exists);
+      const w = await applyApprovedDiff(db, emptyDiff({ studentId: input.studentId }), { approve: true, edits: [citedFact({ key: "budget", value: "10L" })] }, input.sessionId, { incarnation: now.incarnation });
+      winnerFactId = w.written[0]!._id;
+      winnerEdges = JSON.stringify(edgesColl.all());
+    }
+    return realInsert(doc, opts);
+  }) as typeof factsColl.insertOne;
+  const stale: CounsellorDecision = { approve: true, edits: [citedFact(), citedFact({ key: "budget", value: "20L" })] };
+  await assert.rejects(
+    applyApprovedDiff(db, emptyDiff({ studentId: input.studentId }), stale, input.sessionId, { incarnation: captured.incarnation }),
+    (e: unknown) => e instanceof factsApi.SessionIncarnationLostError && e.reason === "lost",
+  );
+  const budget = factsColl.all().filter((f) => f.key === "budget");
+  assert.deepEqual(budget.map((f) => [f._id, f.value, f.active, f.validTo]), [[winnerFactId, "10L", true, undefined]], "the winner's fact is open again, exactly as it was");
+  assert.equal(factsColl.all().filter((f) => f.key === "targetCountry").length, 0, "no stale fact");
+  assert.equal(JSON.stringify(edgesColl.all()), winnerEdges, "only the winner's edges remain");
+});
+
+test("ISS-authority-guard-P2 (review): edges a stale call created for an identical (replayed) open fact are kept on undo; an unreadable row is 'unreadable'", async () => {
+  const { db, fakeDb, factsColl, edgesColl } = setup();
+  const input = { sessionId: "sess-p2r", studentId: "stu-p2r", threadId: "thr-p2r" };
+  await ensureScribeSessionRow(db, input);
+  const captured = await factsApi.readScribeSessionIncarnation(db, input);
+  assert.ok(captured.exists);
+  const realInsert = factsColl.insertOne.bind(factsColl);
+  let held = false;
+  factsColl.insertOne = (async (doc, opts) => {
+    if (!held) {
+      held = true;
+      await recreateSessionRow(db, fakeDb, input);
+      const now = await factsApi.readScribeSessionIncarnation(db, input);
+      assert.ok(now.exists);
+      // the winner's identical fact (same sessionId -> same contentHash) landed, its edges not yet
+      await applyApprovedDiff(db, emptyDiff({ studentId: input.studentId }), { approve: true, edits: [citedFact({ key: "budget", value: "10L" })] }, input.sessionId, { incarnation: now.incarnation });
+      await edgesColl.deleteMany({});
+    }
+    return realInsert(doc, opts);
+  }) as typeof factsColl.insertOne;
+  await assert.rejects(
+    applyApprovedDiff(db, emptyDiff({ studentId: input.studentId }), { approve: true, edits: [citedFact(), citedFact({ key: "budget", value: "10L" })] }, input.sessionId, { incarnation: captured.incarnation }),
+    (e: unknown) => e instanceof factsApi.SessionIncarnationLostError,
+  );
+  const winner = factsColl.all().find((f) => f.key === "budget" && f.active === true);
+  assert.ok(winner, "the winner's fact is open");
+  const rels = edgesColl.all().map((e) => `${e.from.id}-${e.rel}-${e.to.id}`).sort();
+  assert.deepEqual(rels, [`${winner!._id}-sourced_from-${input.sessionId}`, `${input.studentId}-has-${winner!._id}`].sort(), "the replayed fact keeps its edges; the stale fact's are gone");
+
+  const sessions = fakeDb.collection<{ _id: string } & Record<string, unknown>>(COLLECTION_NAMES.sessions);
+  const now = await factsApi.readScribeSessionIncarnation(db, input);
+  assert.ok(now.exists);
+  const realFind = sessions.findOne.bind(sessions);
+  sessions.findOne = (async () => { throw new Error("controlled read failure"); }) as typeof sessions.findOne;
+  await assert.rejects(
+    applyApprovedDiff(db, emptyDiff({ studentId: input.studentId }), { approve: true, edits: [citedFact({ key: "city", value: "Pune" })] }, input.sessionId, { incarnation: now.incarnation }),
+    (e: unknown) => e instanceof factsApi.SessionIncarnationLostError && e.reason === "unreadable",
+  );
+  sessions.findOne = realFind;
+  assert.equal(factsColl.all().filter((f) => f.key === "city").length, 0);
+});

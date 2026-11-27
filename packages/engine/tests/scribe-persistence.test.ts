@@ -772,6 +772,42 @@ test("ISS-120 A2 graph: start -> approve holds the actual summary driver across 
   assert.deepEqual(await h.graph.getState({ configurable: { thread_id: threadId } }), checkpoint, "new thread checkpoint survives");
 });
 
+test("ISS-authority-guard-P2 graph: start -> approve holds the actual FACT driver (after the summary succeeded) across purge/release/regrant/same-ID recreate; the stale facts and edges are undone, the winner untouched", { timeout: 10000 }, async (t) => {
+  const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
+  const threadId = "p2-graph-fact-driver";
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId })).kind, "awaiting_approval");
+  const coll = sessions(h);
+  const insert = h.facts.insertOne.bind(h.facts);
+  const reached = gate();
+  const hold = gate();
+  let held = false;
+  h.facts.insertOne = (async (...args: Parameters<typeof insert>) => {
+    if (!held) {
+      held = true;
+      assert.equal(coll.all()[0]?.summary, DEFAULT_SUMMARY, "the summary write already succeeded: this is P2's window, not A2's");
+      reached.open();
+      await hold.opened;
+    }
+    return insert(...args);
+  }) as typeof insert;
+  t.after(() => { hold.open(); h.facts.insertOne = insert; });
+  const running = resumeScribe(h.graph, { action: "approve" }, { threadId }).then(ok => ({ ok }), (err: unknown) => ({ err }));
+  await Promise.race([reached.opened, running.then(() => { throw new Error("approval settled before the fact driver was held"); })]);
+  await eraseAndRelease(h);
+  seedConsent(h.consents, { _id: `scribe-test:consent-${STUDENT_ID}`, tenantId: "scribe-test" } as never);
+  assert.equal((await startScribe(h.graph, baseInput(), { threadId: "p2-graph-winner" })).kind, "awaiting_approval");
+  await recordApprovedSessionSummary(h.db, { sessionId: SESSION_ID, studentId: STUDENT_ID, summary: "INDEPENDENT-P2-WINNER" });
+  const winner = JSON.stringify(coll.all());
+  hold.open();
+  const result = await running;
+  // writeApproved re-checks the original authority after applyApprovedDiff's SessionIncarnationLostError and
+  // throws that refusal first; with the incarnation expectation NOT passed this test fails on "no stale facts".
+  assert.ok("err" in result && result.err instanceof ProviderAuthorizationRefusedError, "stale approval is refused, never written");
+  assert.equal(h.facts.size(), 0, "no stale facts");
+  assert.equal(h.edges.size(), 0, "no stale edges");
+  assert.equal(JSON.stringify(coll.all()), winner, "winner row is byte-identical");
+});
+
 test("ISS-120 A4: normal start -> approve -> written stamps and keeps ONE incarnation; replay, recovery and a second approval do not trip the guard", { timeout: 10000 }, async (t) => {
   const h = makeHarness({ tenantId: "scribe-test", saver: "mongo" });
   const threadId = "thread-inc-normal";

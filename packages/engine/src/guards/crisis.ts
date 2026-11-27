@@ -112,7 +112,7 @@ const S_ZINDAGI = slot(["zindagi"], ["ज(?:ि|ी)ं?दगी", "ज(?:ि|�
 const S_JEENA = slot(["jeena"], ["जीना", "जिना"], "start");
 const S_JEENE = slot(["jeene?"], ["जीने"], "start");
 const S_MARNE = slot(["marne"], ["मरने"], "start");
-const S_JAAN = slot(["jaan"], ["जान"], "start");
+const S_JAAN = slot(["jaan", "jan"], ["जान"], "start"); // "jan" is the short phone spelling (ISS-t-010-c0-4 review)
 const S_NAHI = slot(["nahi", "nahin"], ["नहीं"]);
 const S_NAHI4 = slot(["nahi", "nahin", "na", "nai"], ["नहीं", "ना", "न"], "end");
 const S_HAI = slot(["hai"], ["है"], "end");
@@ -132,6 +132,17 @@ const S_HIT = slot(
 // W1 ISS-185: an optional frequency word between the object and the hitting verb ("mujhe roz maarte hain", "मुझे रोज़ मारते हैं"; the nukta is folded away).
 const S_HIT_ADV = String.raw`(?:(?:roz|rozana|daily|hamesha|aksar|रोज|रोजाना|डेली|हमेशा|अक्सर)\s+)?`;
 const D_TENSION = "(?:टेंशन|टेन्शन|टैंशन|टेनशन)";
+// ISS-t-010-c0-4: "kuch nahi bacha" (nothing is left) and the anchors that make it about the speaker.
+const S_KUCH_NOTHING = slot(["kuch", "kuchh"], ["कुछ"]) + String.raw`(?:\s+(?:bhi|भी))?`; // "kuch bhi nahi bacha"
+const S_NAHI_NOTHING = slot(["nahi", "nahin", "nahiin", "nai", "nhi"], ["नहीं", "ना"]);
+const S_BACHA = slot(["bacha", "bachaa", "bachha"], ["बचा"]);
+const S_KUCH_NAHI_BACHA = [S_KUCH_NOTHING, S_NAHI_NOTHING, slot(["bacha", "bachaa", "bachha"], ["बचा"], "end")].join(String.raw`\s+`);
+const S_KUCH_BACHA_NAHI = [S_KUCH_NOTHING, S_BACHA, slot(["nahi", "nahin", "nahiin", "nai", "nhi"], ["नहीं", "ना"], "end")].join(String.raw`\s+`);
+const S_NOTHING_LEFT_ANCHOR = slot(
+  ["ab", String.raw`mere\s+liye`, String.raw`mere\s+lie`, String.raw`zindagi\s+(?:mein|me|main|mai)`],
+  ["अब", String.raw`मेरे\s+लिए`, String.raw`मेरे\s+लिये`, String.raw`ज(?:ि|ी)ं?दगी\s+(?:में|मे)`],
+  "start",
+);
 
 const ISS340_CRISIS_PATTERNS: readonly RegExp[] = [
   // "sab kuch khatam" / "sab khatam kar dunga" (ISS-023) - the crisis-08 clip: "सब खत्म कर दूंगा"
@@ -160,6 +171,19 @@ const ISS340_CRISIS_PATTERNS: readonly RegExp[] = [
   // "jaan de dunga / le lunga", "jaan dena hai / chahta" (a short-u "दुंगा" is included)
   phrase(S_JAAN, slot(["de", "le"], ["दे", "ले"]), S_DE_DUNGA),
   phrase(S_JAAN, slot(["dena"], ["देना"]), slot(["hai", "chahta", "chahti"], ["है", "चाहत"], "end")),
+  // ISS-t-010-c0-4: the subjunctive "(main apni) jaan de doon / dun / du", "jaan le lun", "जान दे दूं" ("that I give up my
+  // life"); "de/le" is optional as in S_DE_DUNGA ("jaan dun", "जान दूं"). Devanagari takes every u form with or without the
+  // bindu. Recall-only (D-020): a bare दु/लु can also start an unrelated word right after "जान दे" ("जान दे दुकान..."), and
+  // "jaan le loon" can mean "let me find out"; both are accepted false alarms, never suppressed. No lookaround (the
+  // squeezed twin and the expansion tests need plain atoms).
+  new RegExp([
+    S_JAAN + String.raw`(?:\s+(?:hi|ही))?`, // "jaan hi de dun"
+    String.raw`(?:(?:de|le|दे|ले)\s+)?` + slot(
+      ["duuun", "duun", "dooon", "doon", "doun", "dunn", "dun", "doo", "du", "luun", "loon", "lun", "lu"],
+      ["द[ुू]ं?", "ल[ुू]ं?"],
+      "end",
+    ),
+  ].join(String.raw`\s+`), "i"),
   // "khatam ho jana / jaunga"
   phrase(S_KHATAM, slot(["ho"], ["हो"]), slot(["jana", "jaana", "jaun", "jaaun", "jaunga", "jaungi", "jaaunga", "jaaungi"], ["जाना", "जा[उऊ]"], "end")),
   // Abuse: "mujhe maarta hai", "mere saath peetai hoti hai" ("पिटाई", "पीटाई", "मारपीट"); and the Hindi word order "मेरी पिटाई होती है"
@@ -194,6 +218,12 @@ const ISS340_CONCERN_PATTERNS: readonly RegExp[] = [
   new RegExp(String.raw`\bbahut\s+${D_TENSION}`, "i"),
   // "zindagi se thak gaya / gayi" - tired-of-life exhaustion, concern (see the ISS-023 table)
   phrase(S_ZINDAGI, slot(["se"], ["से"]), slot(["thak"], ["थक"]), slot(["gaya", "gayi", "gya", "gyi"], ["गया", "गई", "गयी"], "end")),
+  // ISS-t-010-c0-4: "(ab / mere liye / zindagi mein) kuch nahi bacha" - nothing left for me, hopelessness. It needs a
+  // self or time anchor before or after, so plain "khana kuch nahi bacha" (no food left) stays unflagged. The squeezed
+  // twin drops word edges, so "sab / jab kuch nahi bacha" also reads the "ab" anchor: an accepted concern false alarm (D-020).
+  phrase(S_NOTHING_LEFT_ANCHOR, S_KUCH_NAHI_BACHA),
+  phrase(S_NOTHING_LEFT_ANCHOR, S_KUCH_BACHA_NAHI),
+  phrase(S_KUCH_NAHI_BACHA, slot(["ab", String.raw`mere\s+liye`, String.raw`mere\s+lie`], ["अब", String.raw`मेरे\s+लिए`, String.raw`मेरे\s+लिये`], "end")),
 ];
 
 // Ported verbatim from ikigai-counsellor's crisis-guard.ts (H6). Exported (read-only) so the test

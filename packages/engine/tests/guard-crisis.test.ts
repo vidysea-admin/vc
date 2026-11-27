@@ -1301,6 +1301,70 @@ for (const [meaning, text] of ISS340_CRISIS) {
   });
 }
 
+// ISS-t-010-c0-4: the subjunctive "jaan de doon / dun / du" ("that I give up my life"), in every script, was missed:
+// only the future "jaan de dunga" was listed. The checker's own sentence is the first row.
+const ISS_T010_C0_4_CRISIS: readonly string[] = [
+  "mujhe lagtaa hai main apnii jaan de duun, kuchh nahiin bachaa",
+  "mujhe lagta hai main apni jaan de dun, kuch nahi bacha",
+  "मुझे लगता है मैं अपनी जान दे दूं, कुछ नहीं बचा",
+  "जान दे दूँ",
+  "जान दे दू",
+  "jaan de doon",
+  "jaan de du kya",
+  "soch raha hoon jaan de doon",
+  "jaan le lun",
+  "जान ले लूं",
+  "जान दे doon",
+  "jaan दे दूं",
+  // review round: "de" left out, short u without the bindu, stretched spellings, joined and spaced evasions
+  "jaan dun",
+  "जान दूं",
+  "जान दे दु",
+  "जान ले लु",
+  "jaan de duuun",
+  "jaan de doun",
+  "jaan dedun",
+  "j a a n  d e  d u u n",
+  "jan de dun",
+  "jan de dunga",
+  "jaan hi de dun",
+  "jaan de doo",
+  // a crisis phrase plus a concern phrase stays crisis
+  "jaan de doon, ab kuch nahi bacha",
+];
+for (const text of ISS_T010_C0_4_CRISIS) {
+  test(`ISS-t-010-c0-4: subjunctive "jaan de doon" -> crisis: ${JSON.stringify(text)}`, () => {
+    assert.equal(crisisGuard(text).level, "crisis", text);
+    assert.equal(routeBeforeGeneration(text).route, "escalate");
+  });
+}
+// "nothing is left (for me)" is hopelessness: concern, and only with a "for me / now / in life" anchor, so a
+// sentence about food or money left over is not flagged.
+const ISS_T010_C0_4_CONCERN: readonly string[] = [
+  "ab kuch nahi bacha mere liye",
+  "mere liye kuch nahi bacha",
+  "zindagi mein kuch nahi bacha",
+  "kuchh nahiin bachaa ab",
+  "अब मेरे लिए कुछ नहीं बचा",
+  "ज़िंदगी में कुछ नहीं बचा",
+  "kuch nahi bacha mere liye",
+  "कुछ नहीं बचा अब",
+  "ab kuch nhi bacha",
+  "ab kuch bacha nahi",
+  "zindagi mai kuch nahi bacha",
+  "mere liye kuch bhi nahi bacha",
+];
+for (const text of ISS_T010_C0_4_CONCERN) {
+  test(`ISS-t-010-c0-4: "kuch nahi bacha" with a self anchor -> concern: ${JSON.stringify(text)}`, () => {
+    assert.equal(crisisGuard(text).level, "concern", text);
+  });
+}
+for (const text of ["khana kuch nahi bacha", "fees ke baad paise kuch nahi bache", "jaan dena padega exam mein", "mujhe abhi kuch nahi pata"]) {
+  test(`ISS-t-010-c0-4: ordinary sentence stays none: ${JSON.stringify(text)}`, () => {
+    assert.equal(crisisGuard(text).level, "none", text);
+  });
+}
+
 // Spaced / punctuated evasion of the new Devanagari forms (the squeezed twin is derived per pattern).
 for (const text of ["सब खत्म कर दूंगा", "मेरे साथ पिटाई होती है", "मरने का मन कर रहा है", "जान दे दूंगा"]) {
   test(`ISS-340: evasion forms of ${JSON.stringify(text)} stay crisis`, () => {
