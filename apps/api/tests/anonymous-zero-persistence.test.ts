@@ -695,7 +695,7 @@ test("D-110 (API): an anonymous generic question with no servable source gets th
   try {
     const res = await ask(w, GENERIC);
     assert.equal(res.json.state, "no_sourced_answer");
-    assert.equal(res.json.message, `General guidance, not from Vidysea's verified sources; please check fees and dates on the official website. ${GUIDANCE}`);
+    assert.equal(res.json.message, `${GUIDANCE}`);
     assert.deepEqual(res.json.claims, []);
     assert.deepEqual(res.json.sources, []);
     assert.deepEqual(w.kb.calls.map((c) => c.tool), ["search_kb"]);
@@ -893,7 +893,7 @@ test("G1 (API): an anonymous no-source generic question with grounding on gets t
   try {
     const res = await ask(w, GENERIC);
     assert.equal(res.json.state, "no_sourced_answer");
-    assert.equal(res.json.message, `General guidance, not from Vidysea's verified sources; please check fees and dates on the official website. ${GROUNDED_TEXT}`);
+    assert.equal(res.json.message, `${GROUNDED_TEXT}`);
     assert.doesNotMatch(res.json.message, /https?:|daad\.de/i);
     assert.deepEqual(res.json.claims, []);
     assert.deepEqual(res.json.sources.map((s: { kind: string; url: string }) => [s.kind, s.url]), GROUNDED_SOURCES.map((s) => ["web", s.url]));

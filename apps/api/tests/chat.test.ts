@@ -790,7 +790,7 @@ test("D-110: a signed-in student's question with no servable source gets the dis
     const threadId = await newThread(w, token);
     const res = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "Which hostel is best in Lisbon?", clientTurnId: "d110-1" } });
     assert.equal(res.json.state, "no_sourced_answer");
-    assert.equal(res.json.message, `General guidance, not from Vidysea's verified sources; please check fees and dates on the official website. ${GUIDANCE}`);
+    assert.equal(res.json.message, `${GUIDANCE}`);
     assert.deepEqual(res.json.claims, []);
     assert.deepEqual(res.json.sources, []);
     assert.doesNotMatch(res.json.message, /14416/);
@@ -837,7 +837,7 @@ test("G1 (API): a signed-in student's no-source question with grounding on gets 
     const threadId = await newThread(w, token);
     const res = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "Which hostel is best in Lisbon?", clientTurnId: "g1-api-1" } });
     assert.equal(res.json.state, "no_sourced_answer");
-    assert.equal(res.json.message, `General guidance, not from Vidysea's verified sources; please check fees and dates on the official website. ${GROUNDED}`);
+    assert.equal(res.json.message, `${GROUNDED}`);
     assert.deepEqual(res.json.claims, []);
     assert.deepEqual(res.json.sources.map((s: { kind: string; url: string; title: string }) => [s.kind, s.title, s.url]), [["web", "Lisbon housing", "https://vertexaisearch.cloud.google.com/grounding-api-redirect/CCC"]]);
     assert.equal(grounding.calls.length, 1);

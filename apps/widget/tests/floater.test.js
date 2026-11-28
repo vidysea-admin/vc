@@ -1053,6 +1053,11 @@ test("T-068 answer card: each claim is a row with its own source chips; a web so
   assert.deepEqual(chips(rows[2]).map((c) => [c.tagName, c.textContent, c.href]), [["SPAN", "Bad", undefined]], "an unsafe address never becomes a link");
   const src = byClass(card, "src");
   assert.match(src.textContent, /^Sources/);
+  // D-165: the Sources list is a native toggle, closed by default, labelled with its count
+  assert.equal(src.tagName, "DETAILS");
+  assert.equal(src.children[0].tagName, "SUMMARY");
+  assert.equal(src.children[0].textContent, "Sources (3)");
+  assert.ok(!src.open && !("open" in (src.attrs || {})), "closed until the visitor clicks it");
   assert.deepEqual(chips(src).map((c) => c.textContent), ["Course guide", "AICTE", "Bad"]);
   assert.deepEqual(card.findAll((n) => n.tagName === "A").map((a) => a.href), ["https://www.aicte-india.org/", "https://www.aicte-india.org/"], "the only links are the http(s) source, in its claim row and in the sources row");
   assert.equal(byClass(card, "used"), null, "no profile row when the reply names no profile facts");

@@ -566,7 +566,14 @@
       "a.chip{color:var(--link);text-decoration:underline}",
       "a.chip::after{content:\" \\2197\"}",
       ".flag{display:inline-block;margin-top:4px;padding:1px 9px;border-radius:10px;background:var(--warn-bg);border:1px solid #eaaa43;color:var(--warn-ink);font-size:.72rem;font-weight:700}",
-      ".src,.used{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:10px;padding-top:8px;border-top:1px solid var(--rule);white-space:normal}",
+      ".used,.srclist{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;white-space:normal}",
+      ".src,.used{margin-top:10px;padding-top:8px;border-top:1px solid var(--rule);white-space:normal}",
+      ".src>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:4px;min-height:24px}",
+      ".src>summary::-webkit-details-marker{display:none}",
+      ".src>summary::before{content:\"\\25B8\";font-size:.7rem;transition:transform .15s}",
+      ".src[open]>summary::before{transform:rotate(90deg)}",
+      ".src>summary:focus-visible{outline:2px solid var(--link);outline-offset:2px;border-radius:4px}",
+      ".srclist{margin-top:6px}",
       ".lbl{flex:none;font-size:.75rem;font-weight:700;color:var(--muted)}",
       ".used .chip{background:var(--used-bg);border-color:var(--used-line)}",
       ".typing{align-self:flex-start;display:flex;align-items:center;gap:5px;padding:9px 14px;background:var(--card);border:1px solid var(--line);border-radius:16px;border-bottom-left-radius:4px;font-size:.82rem;color:var(--muted)}",
@@ -932,9 +939,16 @@
       chips.forEach(function (c) { box.appendChild(c); });
       return box;
     }
+    // Owner direction (29 Nov 2026): the Sources list is closed by default (it took too much room) and opens when the visitor clicks it.
+    // A native <details> keeps it keyboard and screen-reader accessible with no script.
     function linksBlock(sources) {
       if (!sources.length) return null;
-      return chipRow("src", "Sources", sources.map(function (s) { return chip(s.title, s.href); }));
+      var box = el(doc, "details", "src");
+      box.appendChild(el(doc, "summary", "lbl", "Sources (" + sources.length + ")"));
+      var row = el(doc, "div", "srclist");
+      sources.forEach(function (s) { row.appendChild(chip(s.title, s.href)); });
+      box.appendChild(row);
+      return box;
     }
     function showReply(r) {
       var m = r.message;

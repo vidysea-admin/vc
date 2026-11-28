@@ -2067,7 +2067,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(whole, prompt))) return undefined;
     const answer = noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim();
     if (answer === "") return undefined;
-    const message = `${fixedText(replyLang, "guidanceDisclaimer")} ${answer}`;
+    // Owner direction (29 Nov 2026): the answer starts directly; where it comes from is shown by the source chips, not an opening disclaimer
+    // (D-165 supersedes the D-110 disclaimer line). `replyLang` is kept in the signature for callers; it no longer changes the text.
+    void replyLang;
+    const message = answer;
     // Room for the empathy line and the helpline that `finish` may add, so a long answer is refused rather than cut mid-sentence.
     if (message.length > STUDENT_MESSAGE_MAX - 400) return undefined;
     if (input.mode === "authenticated" && priorFlag && violatesCrisisRules(message)) return undefined;

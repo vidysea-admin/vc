@@ -671,7 +671,7 @@ export const STUDENT_API_DRAFT = {
     "/v1/students/{studentId}/chat/threads/{threadId}/turns": {
       post: draftOp(["student"], {
         operationId: "postChatTurn",
-        summary: "Send a text turn; idempotent on clientTurnId. Sourced answers come from the knowledge base; with no servable source the state is no_sourced_answer (no claims) and the message is a short disclaimer plus general expert guidance (with VC_GROUNDING=gemini, an answer grounded in Google Search whose links come back as sources of kind web, never inside the message), or the fixed refusal text if the model chain fails",
+        summary: "Send a text turn; idempotent on clientTurnId. Sourced answers come from the knowledge base; with no servable source the state is no_sourced_answer (no claims) and the message is general expert guidance (with VC_GROUNDING=gemini, an answer grounded in Google Search whose links come back as sources of kind web, never inside the message), or the fixed refusal text if the model chain fails",
         parameters: [studentId, threadId],
         requestBody: { required: true, ...json(ref("TurnRequest")) },
         responses: { "200": ok("The answer", ref("TurnResponse")), ...studentErrors, "413": { description: "Body larger than 64 KiB (never scanned; carries the static Tele-MANAS line)", ...json(ref("AnonymousError")) } },

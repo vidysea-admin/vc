@@ -1709,3 +1709,12 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Three blind reviews (A, B, C) found leaks in earlier versions: money and need, residence and self-description frames ("I am in Canada", "Dubai se hu", "main Sydney hu"), first names that are vocabulary words, ages, and phone or ID numbers dressed as scores ("98765,43210", "gate 560001"). All are fixed and held as tests: a score has at most 5 digits, a fraction counts only over a real scale, and any self-description frame goes to sign-in. On the reviewers' probe sets: 0 sensitive inputs answered; plain score misses down from about 45 to 6. 71-case score probe: 0 bad.
 **Links:** D-163; qa/gates/rel-29nov-push.md
 **Changes-authorized:** None.
+
+## D-165 | 2026-11-29 | type: decision | status: ACTIVE
+**What:** (1) A general-guidance answer (no Vidysea-verified source) now starts directly with the answer; the opening line "General guidance, not from Vidysea's verified sources; please check fees and dates on the official website." is no longer added. Where the answer comes from is shown by the source chips (a chip for Vidysea-verified data can be added there later). (2) In the widget the Sources list is closed by default: a "Sources (n)" toggle (native details/summary, keyboard and screen-reader accessible) opens it on click.
+**Supersedes:** D-110 -- only its opening disclaimer line; the rest of D-110 (an anonymous no-source question gets an expert answer, claims and sources stay empty, a chain failure is the fixed refusal) stands. Reason: owner direction that the line hurts the experience and the source chips already show the origin.
+**Why:** Owner direction in chat (29 Nov) after the visible-browser pass: the disclaimer line makes the experience poor and can backfire; the answer should be direct; the full Sources row takes too much space.
+**Approved-by:** Umesh (chat, owner direction on the disclaimer and Sources).
+**Result:** Engine 2516/0, API 1069/0, widget 235/0 (floater 113/0 after the review fixes), tsc clean in engine and API. Fresh review: nothing depended on the disclaimer prefix; a no-source answer is still marked by the widget note style and the no_sourced_answer state; added a test that Sources is a closed details toggle, pinned the exact answer text, and corrected the published API description.
+**Links:** D-110; D-164; qa/gates/rel-29nov-push.md
+**Changes-authorized:** None.
