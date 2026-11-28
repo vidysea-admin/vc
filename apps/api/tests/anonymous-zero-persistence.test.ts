@@ -198,12 +198,12 @@ const BORDERLINE_PERSONAL = [
   "Should I study in Canada or Australia?",
   "What are my chances at ETH Zurich?",
   "Which university is best for me?",
-  "I scored 80 percent, what can I do?",
+  "I scored 80 percent and my father lost his job, what can I do?", // D-164: a bare score ask is now answered; money/family stays behind sign-in
   "my budget is 20 lakh, which country?",
   "Is it worth it for someone like me?",
   "How much will it cost me?",
   "mujhe Germany jaana hai, kya karu?",
-  "mera percentage 65 hai, kahan jaun?",
+  "mera percentage 65 hai, papa ki income kam hai, kahan jaun?", // D-164: bare score asks are answered; money stays behind sign-in
   "main kaunsa course loon?",
   "mujhe scholarship milegi kya?",
   "mere liye kaunsa country sahi rahega",

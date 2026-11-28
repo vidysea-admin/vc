@@ -94,7 +94,7 @@ import {
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
-import { REASON_WORDS_RE, classifyIntent, classifyQuestion, exploreRule, isDraftingRequest, isOffTopicQuestion, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { REASON_WORDS_RE, classifyIntent, classifyQuestion, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { NAVIGATE_LOCKED_TEXT, NAVIGATE_UNKNOWN_TEXT, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, signInToolReply, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
@@ -942,6 +942,18 @@ export interface StudentGraphDeps {
 /** Review F: a digit counts as a personal detail only next to a score, money, age or rank word ("60%", "8.5 cgpa", "5 lakh"), not "alert(1)". */
 const OWN_NUMBER_DETAIL = /\p{Nd}\s*(?:%|percent|cgpa|gpa|sgpa|marks|lakh|lakhs|lac|crore|k\b|years?|yrs?|months?|band|bands|score|rank|backlogs?)|\b(?:scored|score|got|have|age|aged|cgpa|gpa|ielts|toefl|pte|gre|gmat|sat|neet|jee|marks|percentage|rank|lakh|budget|salary|income)\b[^.?!]{0,20}?\p{Nd}/iu;
 /** Review D: classifier reasons that mean the visitor gave a personal detail (the anonymous refusal then says so). */
+/** Markdown the chat window would show literally: "**bold**", "__bold__", "*   item", "## Heading". Text without markup is unchanged. */
+/** Consultancies, immigration agents and study-abroad aggregators that compete with Vidysea; matched on a domain. */
+export const COMPETITOR_SOURCE = /(?:immigration|immigrate|consultan|overseas|abroad|realty|lawyers?|borderpass|leverageedu|yocket|leapscholar|upgrad|shiksha|collegedunia|careers360|getmyuni|collegedekho|idp\.com|aecc|siecindia|gradright|unischolars|edwise|kcoverseas|globaltree|landmarkglobal|western-overseas|canamerica|globalwings|futurelink|ansari|y-axis|yaxis|visaguide)/i;
+export function plainReplyText(text: string): string {
+  return text
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
+    .replace(/^([ \t]*)[*+][ \t]+/gm, "$1• ")
+    .replace(/\*\*([^*\n]+?)\*\*/g, "$1")
+    .replace(/__([^_\n]+?)__/g, "$1")
+    .replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,;:!?]|$)/gm, "$1$2")
+    .replace(/\*\*/g, "");
+}
 const PERSONAL_DETAIL_REASONS: ReadonlySet<string> = new Set(["own_numbers_hindi", "own_circumstances", "described_person", "self_description", "phone_number", "email_address", "score_conversion", "private_account_data"]);
 export function textForMatching(text: string): string {
   return (text ?? "").normalize("NFKC").replace(/<\/?[a-z][^<>]{0,200}>/gi, " ").replace(/[\p{Cf}\p{Extended_Pictographic}\uFE0F]/gu, " ").replace(/\s+/g, " ").trim();
@@ -1486,6 +1498,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
   const finish = (input: StudentTurnInput, result: StudentTurnResult, outsideAllowList: boolean): StudentTurnResult => {
     let response = result.response;
+    // Browser pass 29 Nov: the chat window writes text as plain text, so model markdown showed as "**Abitur**" and "*   item". Emphasis marks
+    // and heading marks are removed and list stars become bullets; the fixed crisis message is never touched.
+    if (response.state !== "escalated" && response.message) response = { ...response, message: plainReplyText(response.message) };
     // P1 W3 / D-093 3A: ordinary stress language ("pressure bahut hai") is not a crisis flag. The turn is answered as usual with a
     // soft check-in and Tele-MANAS 14416. D-110: the order is the empathy line first, then the reply (the answer, the sign-in or the
     // help sentence), then the helpline; a reply that already carries 14416 gets only the check-in in front. The helpline is added
@@ -1600,7 +1615,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return { ...langState, result: { response: emptyResponse(input, "no_sourced_answer", fixedText(langState.replyLang, "topicDecline")), claimSourceKinds: [] } };
         }
         const asClassified = classifyQuestion(input.text);
-        if (asClassified.class !== "generic") {
+        // Owner direction 29 Nov: a score ask ("I have 60% in 12th, which college?") is answered in general; nothing is stored on this path.
+        if (asClassified.class !== "generic" && !isScoreOnlyAsk(input.text)) {
           await count("sign_in_required");
           // Review 8 / review D: the "personal details" text only when the visitor actually gave one (a digit, own facts, a described person, contact
           // details); a first-person or prediction ask, a number word ("compare two universities") or an unread word gets the neutral rephrase text.
@@ -2028,6 +2044,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (u.protocol !== "https:" || u.username !== "" || u.password !== "" || u.hostname === "" || seen.has(u.toString())) continue;
       seen.add(u.toString());
       const title = typeof item.title === "string" ? item.title.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) : "";
+      // Browser pass 29 Nov: Vidysea's counsellor never links a rival consultancy or an immigration agent as a source (official, university and
+      // reference sites stay). The grounding link is a redirect, so the shown domain (the title) is checked as well as the link host.
+      if (COMPETITOR_SOURCE.test(title) || COMPETITOR_SOURCE.test(u.hostname)) continue;
       out.push({ id: `web:${out.length + 1}`, kind: "web", title: title || u.hostname, url: u.toString() });
     }
     return out;

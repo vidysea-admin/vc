@@ -1693,3 +1693,19 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** /health ok, /ready ready, the chat window script served. Record: qa/gates/rel-26nov-push.md. Open: the real-browser chat pass, the owner's call on anonymous chat, and telling the vendor that these settings are now managed from Vidysea.
 **Links:** T-057; D-151; D-155; D-161; qa/gates/rel-26nov-push.md; deploy/cloudrun.env.template
 **Changes-authorized:** None.
+
+## D-163 | 2026-11-29 | type: decision | status: ACTIVE
+**What:** Release 322cb887 pushed to the public vendor main (fast-forward from 557a6ae2, tree of integration head 86d3e919) and live as revision 00016: privacy classifier closes every leak found by blind reviewers C to I (0 personal questions answered as general on reviewer I's 446-question set; live had 12) and refuses fewer plain questions (17 of 130; live 24); crisis guard keeps every phrasing live caught and adds missed ones (accepted false alarms per D-020); tool links for compare counts and university search; SOP Checker routing; neutral rephrase text.
+**Why:** The CEO reviews the live text chat on Monday 30 Nov for correct answers, no errors and edge cases; the owner ordered "push when green" and an end-to-end quality product.
+**Approved-by:** Umesh (chat, "push when green").
+**Result:** 6c stamp 61b622a5 and push gate green; engine 2509/0, API 1069/0, tsc clean; /health ok, /ready ready; live end-to-end 60/72 (was 51/72). Open: the runtime settings change (grounding cap 100 per session, longer chain timeouts, one warm instance) was refused by the tool's safety check and waits for the owner; most remaining misses come from the default cap of 5 grounded answers per session.
+**Links:** D-020; D-151; D-162; qa/gates/rel-29nov-push.md
+**Changes-authorized:** None.
+
+## D-164 | 2026-11-29 | type: decision | status: ACTIVE
+**What:** On the anonymous path a question whose only personal content is a score (percentage, CGPA, rank, IELTS/GRE/NEET/JEE and similar) is answered in general instead of being sent to sign-in (`isScoreOnlyAsk`, English, Hinglish and Devanagari). Contact details, ID numbers, names, place of residence, money or need, family, health, caste, religion and age still go to sign-in. Also: model replies are sent as plain text (markdown stars and hashes removed, since the widget shows text literally), and rival consultancies, immigration agents and study-abroad aggregators are never shown as web sources.
+**Why:** Owner direction in chat (29 Nov): marks and scores are not personal details like a phone number; refusing a student who shares a score makes the counsellor unfriendly. The visible-browser pass on vidysea.com showed literal `**` in answers and immigration-agent sites as sources.
+**Approved-by:** Umesh (chat, owner direction on scores).
+**Result:** Three blind reviews (A, B, C) found leaks in earlier versions: money and need, residence and self-description frames ("I am in Canada", "Dubai se hu", "main Sydney hu"), first names that are vocabulary words, ages, and phone or ID numbers dressed as scores ("98765,43210", "gate 560001"). All are fixed and held as tests: a score has at most 5 digits, a fraction counts only over a real scale, and any self-description frame goes to sign-in. On the reviewers' probe sets: 0 sensitive inputs answered; plain score misses down from about 45 to 6. 71-case score probe: 0 bad.
+**Links:** D-163; qa/gates/rel-29nov-push.md
+**Changes-authorized:** None.

@@ -1139,11 +1139,11 @@ test("review 7: a CGPA conversion ask is a calculation, so the GPA tool is named
 });
 
 test("tool-refresh: the student's own numbers keep the plain sign-in text and are never echoed", async () => {
-  for (const text of ["which college can I get with 520 in NEET", "I scored 520 in NEET which college will I get"]) {
+  for (const text of ["which college can I get, my family income is 3 lakh", "My father has cancer, which college will I get"]) {
     const out = await runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE }), anon(text));
     assert.equal(out.response.state, "sign_in_required", text);
     assert.equal(out.response.message, ANONYMOUS_SIGN_IN_TEXT, text);
-    assert.doesNotMatch(out.response.message ?? "", /520|8\.2/, text);
+    assert.doesNotMatch(out.response.message ?? "", /3 lakh|cancer/, text);
   }
 });
 
@@ -1228,5 +1228,20 @@ test("review F: compare asks with any count, SOP review asks, and the personal-d
   for (const t of ["I want to compare three universities", "compare five colleges", "compare 5 universities"]) assert.match((await run(t)).response.message ?? "", /\(\/college-compare\)/, t);
   for (const t of ["check my SOP", "review my SOP", "I need help writing SOP"]) assert.match((await run(t)).response.message ?? "", /^SOP Checker: /, t);
   for (const t of ["alert(1)", "<script>alert(1)</script>"]) assert.notEqual((await run(t)).response.message, ANONYMOUS_SIGN_IN_TEXT, t);
-  assert.equal((await run("I scored 60% in 12th, which college?")).response.message, ANONYMOUS_SIGN_IN_TEXT);
+  assert.equal((await run("My father has cancer, which college?")).response.message, ANONYMOUS_SIGN_IN_TEXT);
+});
+
+test("owner direction 29 Nov: an anonymous score ask is answered from the knowledge base, not sent to sign-in", async () => {
+  for (const text of ["which college can I get with 520 in NEET", "I scored 60% in 12th, which college?", "My IELTS score is 6.5, which universities accept it?"]) {
+    const out = await runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE }), anon(text));
+    assert.notEqual(out.response.state, "sign_in_required", text);
+  }
+});
+test("owner direction 29 Nov: a score ask that also carries a sensitive detail still gets the sign-in text and no knowledge-base call", async () => {
+  for (const text of ["I got 85% in Kanpur, which college?", "I have 80% and 2 kids, which college?", "मेरे 90% हैं मेरी माँ बीमार हैं कौन सा कॉलेज मिलेगा"]) {
+    const kb = fakeKb({ anonymous: true });
+    const out = await runStudentTurn(deps({ kb, navCatalogue: async () => REFRESH_GRAPH_CATALOGUE }), anon(text));
+    assert.equal(out.response.state, "sign_in_required", text);
+    assert.equal(kb.calls.length, 0, text);
+  }
 });

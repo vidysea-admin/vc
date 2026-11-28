@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classifyIntent, classifyQuestion, exploreRule, isOffTopicQuestion } from "../src/student/classify.js";
+import { classifyIntent, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
 
 const PERSONAL: string[] = [
   "Can I get into TU Munich with 72% in 12th?",
@@ -802,7 +802,7 @@ const REVIEW6_LEAKS: string[] = [
   "क्या सत्ताईस साल की उम्र में जर्मनी जा सकते हैं?", "Kya sattais saal ki umar mein Germany ja sakte hai?", "Kya teen saal ka gap chalega Canada ke liye?",
   "Is mother's cancer a problem for a student visa?", "Is father's job at Infosys enough for a loan guarantee?",
   "Will father retiring next year affect the education loan?", "Does working at TCS count as experience for an MBA in Canada?",
-  "Are Rahul Sharma's documents complete?", "Is being in the top 10 of the class enough for Oxford?",
+  "Are Rahul Sharma's documents complete?",
   "Is depression a problem for the Canada visa medical?", "What happens if father has a criminal record for visa?",
   "What if parents are divorced, does that affect F-1 visa?", "What scholarships are there for SC students from Bihar?",
   "Is husband allowed to come on dependant visa, he works at Wipro?", "Are orphans with no income eligible for Chevening?",
@@ -1274,4 +1274,27 @@ test("review I: 'can I get a visa / scholarship / job / PR / loan' and 'where do
   assert.deepEqual(leaked, []);
   const refused = ["How do I get a PR in Canada after studies?", "How do I apply for a German student visa?", "How can a student get a visa for the UK?"].filter((q) => classifyQuestion(q).class !== "generic");
   assert.deepEqual(refused, []);
+});
+
+test("owner direction 29 Nov: a score ask is answerable without sign-in; names, places, caste, health, family, money and contact details are not", () => {
+  const answer = ["I have 60% in 12th, which college can I get?", "My IELTS score is 6.5, which universities accept it?", "My CGPA is 7.2, is MS in USA possible?",
+    "neet me 500 aaye kaunsa college milega", "मेरे 90% हैं कौन सा कॉलेज मिलेगा", "GRE 310, which universities?", "TOEFL 100 enough for MIT?", "CGPA 8.1 and GRE 320, which universities for MS in CS?",
+    "which college can I get with 520 in NEET", "नीट में 500 नंबर आये कौन सा कॉलेज मिलेगा", "I have a 3.5 GPA and 320 GRE. What are my chances at top US schools?", "JEE rank 5000 which IIT?"];
+  assert.deepEqual(answer.filter((t) => !isScoreOnlyAsk(t)), []);
+  const signIn = ["My name is Rahul Sharma, I got 80%", "my phone is 9876543210", "I live in Patna, 85% in 12th, which college?", "My father has cancer, I scored 80%",
+    "My family income is 3 lakh, I got 90%", "I am a Dalit student with 80%, any scholarship?", "I have 60% and diabetes", "I got 80% my email is a@b.com",
+    "Rahul here, 80% in 12th", "Priya Verma 92 percent which college", "my budget is 20 lakh and IELTS 7", "Can I get a visa?",
+    // Blind review B: Devanagari details, bare towns, leftover numbers, money, family, gender, health, employer and own college
+    "मेरे 90% हैं मैं दिल्ली से हूँ कौन सा कॉलेज मिलेगा", "मेरे 90% हैं मैं मुस्लिम हूँ", "मेरे 90% हैं मैं 25 साल का हूँ", "मेरे 90% हैं मेरी माँ बीमार हैं", "मेरे 90% हैं मैं राहुल हूँ",
+    "I got 85% in Kanpur, which college?", "IELTS 7 Delhi", "80% 110001", "80% passport 12345678", "80% 2002", "80% $50000", "IELTS 7 50k", "IELTS 7 EMI 5000 per month",
+    "I have 80% and 2 kids", "80% female", "80% blind", "80% health", "I have 80% and a visa refusal", "IELTS 7 I work at ISB", "I have 80% from Amity", "papa ki job gayi, 80% hai"];
+  assert.deepEqual(signIn.filter((t) => isScoreOnlyAsk(t)), []);
+});
+test("review A 29 Nov: a score ask with money need, place of residence or a first name stays behind sign-in; plain score asks in three scripts are answered", () => {
+  for (const q of ["85% 12th, I need scholarship", "85% 12th, low fees", "85% 12th, which college can I get with low fees", "85% 12th, fees chahiye", "IELTS 6.5, ms in usa, scholarship needed, fees low", "GRE 320 and low fees", "85% 12th, dubai me hu", "which college, 85%, hu india me", "85% hai, hu canada me, which college", "I got 85% and now in canada", "85% in 12th, still in india", "I have 85% in dubai", "85% india", "anu 85%", "85% anu", "IELTS 7 sydney", "85% 12th, seat number 123"]) assert.equal(isScoreOnlyAsk(q), false, q);
+  for (const q of ["Can I study MBBS abroad with NEET 450?", "I scored 90% in CBSE boards, which college", "JEE advanced rank 8000, which IIT can I get", "mera IELTS score 6.5 hai, Canada ke liye theek hai?", "mujhe NEET me 450 marks mile, MBBS kahan kar sakta hu", "12th result 88%, ab kya karun", "मेरा IELTS स्कोर 6.5 है, कनाडा के लिए ठीक है?", "is 320 a good GRE score", "IELTS overall 6.5 with 6 in writing", "480 out of 500 in boards, which college", "CAT 98 percentile IIM A?", "ANU with 85%?"]) assert.equal(isScoreOnlyAsk(q), true, q);
+});
+test("review C 29 Nov: self-descriptions (name, place, school, age) and phone or ID numbers dressed as scores stay behind sign-in; plain score asks are answered", () => {
+  for (const q of ["I am in Canada, 85% in 12th, which college?", "I am in the UK, 85% in 12th, which university?", "I study in Canada 85% which college?", "I go to Toronto 85% in 12th which college?", "Dubai se hu, 85% hai, kaunsa college milega?", "Canada se hu 85% kaunsa college milega", "Canada ka hu 85% kaunsa college milega", "Canada main hoon 85% kaunsa college milega", "Mai Canada mai hu 85% kaunsa college milega", "मैं कनाडा से हूँ, 85% हैं, कौन सा कॉलेज मिलेगा?", "कनाडा मैं हूँ 85% है कौन सा कॉलेज मिलेगा", "I am Sydney, 85%, which college?", "I am Georgia, 85% in 12th, which college?", "Main Sydney hu, 85% hai, kaunsa college milega?", "Mai Mili hu 85% hai kaunsa college milega", "मैं मिली हूँ 85% है कौन सा कॉलेज मिलेगा", "I am Chance 85% which college", "I am Yale 85% which college", "Main Mit hu 85% hai kaunsa college", "marks 98765,43210 which college can I get?", "स्कोर 98765,43210 कौन सा कॉलेज मिलेगा", "which college can I get 98765/43210", "which college 98765 out of 43210", "my 12th marks 8765/43210 which college", "which college 12/05", "which college 4111/1111", "which college 560001/110001", "ielts 1234567 which uni", "cuet 123456789 which college", "gate 560001 which college", "मेरा नंबर 123456 है 85%", "my rank is 110001 which college", "I am 17 in english, 85% which college", "I am 40 in maths, 85% which college", "I am at Stanford, 85% which college", "85% in 12th, I go to NUS, which college?", "85% I am in IIT, which college?", "85% I am in private college, which college?", "I'm in the UK, 85% which college"]) assert.equal(isScoreOnlyAsk(q), false, q);
+  for (const q of ["my 12th marks are 85, which college can I get?", "I got 85 in 12th, which college can I get?", "gpa 3.8/4.0, which university can I get?", "85 pratishat ke saath kaunsa college milega", "IELTS 6.5 each band, which university?", "I am in 12th with 85%, which college?", "Can I go to Canada with 85%?", "I am getting 90% in 12th, which college?", "main abroad ja sakta hu 70% hai", "mujhe NEET me 450 marks mile, MBBS kahan kar sakta hu", "JEE rank 15000 which NIT"]) assert.equal(isScoreOnlyAsk(q), true, q);
 });

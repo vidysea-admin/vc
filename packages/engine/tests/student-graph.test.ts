@@ -215,7 +215,7 @@ test("A12: every model failing gives the apology + Retry, never a guessed answer
 
 test("anonymous: personal or ambiguous questions are sign_in_required with no KB call; counter only", async () => {
   const { d, counter, kb } = deps({ kb: fakeKb({ anonymous: true }) });
-  const out = await runStudentTurn(d, { mode: "anonymous", text: "Can I get into TU Munich with 72%?" });
+  const out = await runStudentTurn(d, { mode: "anonymous", text: "My father lost his job, can I get into TU Munich?" });
   assert.equal(out.response.state, "sign_in_required");
   assert.equal(kb.calls.length, 0);
   assert.deepEqual(counter, ["sign_in_required"]);
@@ -286,7 +286,7 @@ test("R1: the anonymous counter throwing on answered / no_answer / sign_in_requi
   const cases = [
     [Q, SEARCH_OK, "ok"],
     [Q, { status: "ok" as const, hits: [], dropped: 0 }, "no_sourced_answer"],
-    ["Can I get into TU Munich with 72%?", SEARCH_OK, "sign_in_required"],
+    ["My father lost his job, can I get into TU Munich?", SEARCH_OK, "sign_in_required"],
   ] as const;
   for (const [text, search, state] of cases) {
     const errors: string[] = [];
@@ -440,7 +440,7 @@ test("R9: the student module is re-exported from the @vc/engine entry point", as
 import { loadSkill } from "../src/skills/loader.js";
 import type { SearchHit } from "../src/student/claims.js";
 import { HIT_SEMINAR, HIT_WHATSAPP } from "./student-fixtures.js";
-import { MAX_STUDENT_TEXT } from "../src/student/graph.js";
+import { COMPETITOR_SOURCE, MAX_STUDENT_TEXT, plainReplyText } from "../src/student/graph.js";
 
 const NO_HITS = { status: "ok" as const, hits: [], dropped: 0 };
 const TOPIC_ASK = (answer: string): AskToolOutput => ({ ...ASK_ANSWERED, answer, citations: { internal: [{ node_id: "topic:germany-costs" }], web: [] } });
@@ -907,7 +907,7 @@ test("D-110 C1: the reply language reaches the guidance call; the disclaimer sta
 test("D-110 C4: an anonymous personal question still gets the sign-in redirect and NO model call; the crisis path makes none either", async () => {
   const provider = guidanceProvider();
   const { d } = deps({ kb: noSourceKb(true), provider });
-  const s = await runStudentTurn(d, { mode: "anonymous", text: "Can I get into TU Munich with 72%?" });
+  const s = await runStudentTurn(d, { mode: "anonymous", text: "My father lost his job, can I get into TU Munich?" });
   assert.equal(s.response.state, "sign_in_required");
   assert.equal(s.response.message, ANONYMOUS_SIGN_IN_TEXT);
   assert.equal(provider.calls.length, 0);
@@ -1215,7 +1215,7 @@ test("G5: the no_source scope does not screen an anonymous turn the knowledge ba
   const a = await runStudentTurn(sourced.d, { mode: "anonymous", text: Q });
   assert.equal(a.response.state, "ok");
   assert.equal(screen.calls.length, 0, "a sourced anonymous answer is not screened in the no_source scope");
-  const personal = await runStudentTurn(sourced.d, { mode: "anonymous", text: "Can I get into TU Munich with 72%?" });
+  const personal = await runStudentTurn(sourced.d, { mode: "anonymous", text: "My father lost his job, can I get into TU Munich?" });
   assert.equal(personal.response.state, "sign_in_required");
   assert.equal(screen.calls.length, 0);
   const all = deps({ kb: fakeKb({ anonymous: true }), provider: studentProvider(), safetyScreen: { provider: screen, anonymous: true } });
@@ -2581,4 +2581,15 @@ test("chat length: an authenticated KB answer shows the verified claims first wh
   assert.match(out.response.message ?? "", /no tuition/);
   assert.match(out.response.message ?? "", /300 euros/);
   assert.doesNotMatch(out.response.message ?? "", /laptop/);
+});
+
+test("browser pass 29 Nov: model markdown is shown as plain text (no ** or list stars)", () => {
+  assert.equal(plainReplyText("The main certificates are:\n*   **Abitur** is the highest.\n*   **Realschulabschluss** comes after Year 10."),
+    "The main certificates are:\n• Abitur is the highest.\n• Realschulabschluss comes after Year 10.");
+  assert.equal(plainReplyText("## Costs\nTuition is *free* at public universities; 5 * 3 = 15."), "Costs\nTuition is free at public universities; 5 * 3 = 15.");
+  assert.equal(plainReplyText("Plain answer with no markup."), "Plain answer with no markup.");
+});
+test("browser pass 29 Nov: rival consultancies and immigration agents are never shown as sources; official and university sites are", () => {
+  for (const d of ["western-overseas.com", "ansariimmigration.com", "borderpass.ai", "realtycarelaw.com", "futurelinkconsultants.com", "canamericaimmigration.com", "globalwingsimmigrations.com", "landmarkglobal.co.in", "leverageedu.com", "yocket.com", "www.shiksha.com"]) assert.equal(COMPETITOR_SOURCE.test(d), true, d);
+  for (const d of ["canada.ca", "www.gov.uk", "daad.de", "study-in-germany.de", "make-it-in-germany.com", "ufv.ca", "uni-assist.de", "kmk.org", "wikipedia.org", "www.ielts.org", "westernsydney.edu.au", "www.mastersportal.com"]) assert.equal(COMPETITOR_SOURCE.test(d), false, d);
 });
