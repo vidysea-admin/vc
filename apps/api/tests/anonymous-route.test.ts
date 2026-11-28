@@ -54,7 +54,7 @@ test("Q9: public greetings answer without sign-in, knowledge retrieval or any mo
       assert.equal(r.status, 200);
       assert.equal(r.json.state, "ok", text);
       assert.ok(r.json.message.length > 0, text);
-      assert.doesNotMatch(r.json.message, /please sign in through Pathlynks/i);
+      assert.doesNotMatch(r.json.message, /your own situation|please sign in so/i);
     }
     assert.equal(w.provider.calls.length, 0, "small-talk must not reach an answer, safety or language model");
     assert.equal(w.kb.calls.length, 0, "small-talk makes no factual retrieval");
@@ -583,6 +583,22 @@ test("LK7 A2: VC_ANONYMOUS_SAFETY_SCREEN=true -> the screen runs on the anonymou
   const clear = kbAnswerProvider();
   assert.equal((await anonymousOverHttp({ VC_ANONYMOUS_SAFETY_SCREEN: "true" }, GERMANY_Q, clear)).state, "ok");
   assert.equal(classifierCallsOf(clear).length, 1);
+});
+
+test("live 28 Nov: VC_CONCERN_TIMEOUT_MS reaches the anonymous screen; unset keeps the 8 s default (a 300 ms screen is then not an outage)", async () => {
+  const slow = () => {
+    const p = kbAnswerProvider();
+    const generate = p.generate.bind(p);
+    p.generate = (async (request: Parameters<typeof p.generate>[0]) => {
+      if (request.skillName === "concern-classifier") await new Promise((r) => setTimeout(r, 300));
+      return generate(request);
+    }) as typeof p.generate;
+    return p;
+  };
+  // 50 ms budget: the 300 ms screen is unavailable, so the turn fails closed (the fixed crisis answer).
+  assert.equal((await anonymousOverHttp({ VC_ANONYMOUS_SAFETY_SCREEN: "true", VC_CONCERN_TIMEOUT_MS: "50" }, GERMANY_Q, slow())).state, "escalated");
+  assert.equal((await anonymousOverHttp({ VC_ANONYMOUS_SAFETY_SCREEN: "true" }, GERMANY_Q, slow())).state, "ok");
+  assert.equal((await anonymousOverHttp({ VC_ANONYMOUS_SAFETY_SCREEN: "true", VC_CONCERN_TIMEOUT_MS: "5000" }, GERMANY_Q, slow())).state, "ok");
 });
 
 test("LK7 A3: with the flag on, a crisis text is still answered by crisisGuard first: the screen is never called", async () => {

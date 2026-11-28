@@ -27,15 +27,279 @@ const MAX_GENERIC_LENGTH = 500;
 
 // First-person / possessive markers. "main"/"mai" (Hinglish "I") is listed knowingly: English "main
 // campus" then reads as personal, which is the safe direction.
-const PERSONAL_EN = /\b(i|i'm|im|i've|i'd|i'll|me|my|mine|myself|we|we're|our|ours|us)\b/i;
-const PERSONAL_HINGLISH = /\b(main|mai|mera|meri|mere|mujhe|mujhko|maine|hum|humein|hamara|hamari|hamare|humara|humari|humare|apna|apni|apne|mko|mjhe)\b/i;
-const PERSONAL_DEVANAGARI = /(?<![ऀ-ॿ])(मैं|मै|मेरा|मेरी|मेरे|मुझे|मुझको|मैंने|हम|हमें|हमारा|हमारी|हमारे|अपना|अपनी|अपने)(?![ऀ-ॿ])/;
+const PERSONAL_EN = /\b(i|i'm|im|i've|i'd|i'll|me|my|mine|myself|we|we're|our|ours)\b/i;
+// "us" is personal unless it is plainly the country: "the US", "in US", or "US universities/visa/colleges" ("to us" is people).
+const US_WORD = /\bus\b/gi;
+function hasPersonalUs(text: string): boolean {
+  for (const m of text.matchAll(US_WORD)) {
+    const before = text.slice(0, m.index);
+    const after = text.slice((m.index ?? 0) + m[0].length);
+    const country = /\b(?:the|in)\s+$/i.test(before) || /^\s+(?:universit|college|visa|student|study|education|f-?1\b|admission|embassy|consulate|immigration|degree|master|ms\b|bachelor|green card|dollar)/i.test(after);
+    if (!country) return true;
+  }
+  return false;
+}
+const PERSONAL_HINGLISH = /(?<!\bjee\s{1,3})\b(main|mai|mera|meri|mere|mujhe|mujhko|muje|mujh|mujhse|mujhpe|mereko|mre|humko|hamko|hame|hume|hamein|humse|maine|hum|humein|hamara|hamari|hamare|humara|humari|humare|apna|apni|apne|mko|mjhe)\b/i;
+const PERSONAL_DEVANAGARI = /(?<![ऀ-ॿ])(मैं|मै|मेरा|मेरी|मेरे|मुझे|मुझको|मुझसे|हमको|मैंने|हम|हमें|हमारा|हमारी|हमारे|अपना|अपनी|अपने)(?![ऀ-ॿ])/;
 // Advice / evaluation verbs that only make sense about a person's own case.
-const ADVICE = /\b(should|recommend|suggest|advise|chances?|eligible|eligibility|suits?|suitable for|better for|best for|someone like|in my case|review|evaluate|assess|help me|choose|decide|pick)\b/i;
-const ADVICE_HINGLISH = /\b(chahiye|batao|bataiye|suggest karo|sahi rahega|milegi|milega|mil jayega|mil jaegi|kahan jaun|kya karu|kya karun)\b/i;
-const PHONE = /(?:\+\d{1,3}[\s-]?)?(?:\d[\s-]?){9,13}\d/;
+// Live 28 Nov 2026: "eligibility", "better for Canada" and Hinglish "chahiye" (= "is needed") are general on their own; they stay
+// personal only with a person ("better for me", "am I eligible"), which the first-person markers below already catch.
+const ADVICE = /\b(recommend|suggest|advise|chances?|(?<!\bwho\s+(?:is|are)\s+)eligible|suits?|suitable for|(?:better|best) for (?:me|us|my|someone|people like)|someone like|in my case|review|evaluate|assess|help me|choose|decide|pick)\b/i;
+const ADVICE_HINGLISH = /\b(batao|bataiye|suggest karo|sahi rahega|kahan jaun|kya karu|kya karun|lena chahiye|karna chahiye|jana chahiye)\b/i;
+/**
+ * Live 28 Nov 2026: the generic "I" of a general question ("what score do I need", "can I work", "how do I apply"). Only an auxiliary
+ * verb directly before "I" counts; "I'm", "I have", "am I", "if I studied" and every other "I" stay personal markers. A question
+ * that also carries a number ("can I get in with 60%?", "after 2 years off") stays personal: numbers are the student's own facts.
+ */
+// Review 8 (28 Nov): "Will I get a visa?", "Would I get a job after MS?" predict the asker's own outcome (A15b "my chances"): will/would/shall/must + I stay personal.
+const GENERIC_I = /\b(?:do|can|could)\s+i\b(?!['’])|(?<=\bhow\s+)(?:will|would|shall)\s+i\b(?!['’])/gi;
+/** Review 8: "Can I get in?", "could I get admission/selected" is a prediction about the asker, not a rule question ("Can I get a job in the US after an MS?" stays generic). */
+/**
+ * Review C (28 Nov 2026): an outcome prediction or own intent with the pronoun dropped is about the asker ("Visa milega kya?", "Kya PR mil
+ * jayega?", "क्या वीज़ा मिलेगा?", "Will the visa be approved?", "Can get admission in Germany?", "MBA kare ya job kare?", "Germany se MS karna
+ * hai"). A how / when / where / how-much question ("Scholarship kaise milegi?") stays a general how-to question.
+ */
+// Review E: "kab" (when) and "kitne din" (how long) ask about the asker's own timeline ("Visa kab milega?"), so they are not how-words here.
+const HOW_HINGLISH = /\b(?:kaise|kaisa|kaisi|kahan|kaha|kidhar|kaunsa|kaunsi|konsa|konsi|kaun|kyun|kyon|kis)\b/i;
+const OUTCOME_HINGLISH = /\b(?:milegi|milega|mil\s+(?:jayega|jayegi|jaega|jaegi|jaayega|jaayegi|payega|payegi)|ho\s+(?:jayega|jayegi|jaega|jaegi|jaayega|payega|payegi)|approved?\s+(?:hoga|hogi|ho\s+jayega|ho\s+jaega))\b|\b(?:admission|visa|pr|scholarship|selection|job|loan)\b[^?.!]{0,20}?\b(?:hoga|hogi)\b/i;
+const HOW_DEVANAGARI = /(कैसे|कहाँ|कहां|कौन|क्यों)/;
+const OUTCOME_DEVANAGARI = /((?:एडमिशन|वीज़ा|वीजा|पीआर|स्कॉलरशिप|नौकरी)[^?।]{0,20}?(?:होगा|होगी)|मिलेगा|मिलेगी|मिल\s+जाएगा|मिल\s+जाएगी|मिल\s+जायेगा|मिल\s+जायेगी|हो\s+जाएगा|हो\s+जाएगी|हो\s+जायेगा|हो\s+जायेगी)/;
+const OUTCOME_EN = /\bwill\s+(?:the\s+|my\s+|an?\s+)?(?:student\s+)?(?:visa|application|applications|admission|pr|scholarship|loan|offer|getting\s+into\s+[\w.-]+)\b[^?.!]{0,40}?\b(?:approved|rejected|accepted|refused|denied|granted|happen|cleared)\b|\b(?:visa|application|admission|pr|scholarship|loan)\b[^?.!]{0,40}?\b(?:will|going\s+to)\s+(?:be|get)\s+(?:approved|rejected|accepted|refused|denied|granted)\b|^\s*(?:can|could|will|would|shall)\s+(?:get|be)\s+(?:in|into|admission|admitted|selected|accepted|a\s+seat|a\s+visa|visa|pr|a\s+scholarship|scholarship|a\s+job|job|jobs|placed|a\s+loan|loan)\b|^\s*(?:is\s+it\s+)?possible\s+(?:for\s+me\s+)?to\s+get\s+(?:in|into|admission|admitted|selected|a\s+seat|a\s+visa|visa|a\s+job|pr)\b/i;
+const OWN_CHOICE_HINGLISH = /\b(?:kare|karu|karun|karoon|karoo|lu|lun|loon|jaun|jau|jaaun|chunu|chunun|padhu|padhun)\s+ya\b|\b(?:karna|krna|padhna|jana|jaana|lena)\s+(?:hai|h|he|hain)\b/i;
+/**
+ * Review H (28 Nov 2026, against live): subject-dropped fragments and choices are about the asker ("Visa approved or not?", "Admission possible
+ * in TUM?", "MBA or MS better?", "MBA karein ya MS?", "एमबीए करें या नौकरी", "Can study in Germany after 12th?", "What if visa refused",
+ * "Admission mil sakta hai kya", "क्या एमबीए करना चाहिए", "band four", "Which course after gap?"). A "which / what / difference / kaunsa"
+ * comparison ("Which is better MBA or MS?") stays a general question.
+ */
+const OR_NOT = /\b(?:or\s+not|ya\s+nahi|ya\s+nahin|ya\s+nhi)\b|या\s+नहीं/i;
+const OUTCOME_NOUN_POSSIBLE = /\b(?:admission|visa|pr|loan|scholarship|job|getting\s+into\s+[\w.-]+|selection)\b[^?.!]{0,30}?\bpossible\s*[?.!]*$|\bpossible\s+(?:in|at|for)\s+[\w .-]{2,30}[?.!]*$/i;
+const COMPARE_ASK = /^\s*(?:please\s+)?(?:tell\s+me\s+|explain\s+)?(?:which|what|difference|differences|compare|comparison|kaunsa|kaunsi|konsa|konsi|kya\s+fark|is\s+there\s+a\s+difference)\b|\bdifferences?\s+between\b|^\s*(?:कौन|क्या\s+अंतर|अंतर|फर्क|तुलना)/i;
+const CHOICE = /\s(?:or|ya)\s|\sया\s/i;
+const SUBJECT_DROPPED = /^\s*get\s+(?:admission|into|in|a\s+visa|visa|pr|a\s+job|job|selected|a\s+seat)\b|\b(?:admission|visa|selection)\s+(?:happens?|will\s+happen)\b|^\s*(?:can|could|should|would|shall|will)\s+(?:apply|study|get|go|do|join|work|take|switch|move|stay|bring|pursue|afford|manage|change|transfer)\b|\b(?:would|shall|will)\s+get\s+(?:admission|a\s+job|job|jobs|visa|a\s+visa|pr|selected|in|into|placed|a\s+seat)\b|\b(?:get|gets|got)\s+(?:approved|accepted|rejected|refused|selected)\b|\b(?:get|will)\s*[?.!]*$/i;
+const OWN_REFUSAL = /(?<!\b(?:a|an|the|any)\s(?:[\w-]+\s)?)\b(?:visa|application|admission)\s+(?:got\s+|was\s+|is\s+|has\s+been\s+|been\s+|gets\s+|were\s+)?(?:refused|rejected|denied)\b/i;
+const OWN_NUMBER_WORD = /\b(?:band|score)\s+(?:one|two|three|four|five|six|seven|eight|nine)\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:years?|months?)\s+(?:break|gap)\b|\bafter\s+(?:a\s+)?(?:gap|break)\b/i;
+const OWN_GROUP = /\b(?:low|lower|poor|weak|average|below\s+average)[\s-]+(?:scoring|scorers?|students?|candidates?|performers?|grades?)\b|\bwith\s+(?:my\s+|the\s+|a\s+)?(?:family|kids|children|spouse|wife|husband|child)\b|\bwhat\s+should\s+(?:do|be\s+done|study|choose|take|pick)\b/i;
+const MIGHT_HINGLISH = /\b(?:mil|ja|kar|padh|le)\s+(?:sakta|sakti|sakte|skta|skte)\b|\bmilna\s+possible\b|\bworth\s+(?:hai|h|he)\b/i;
+const SHOULD_DEVANAGARI = /(?:करना|करनी|लेना|जाना)\s+चाहिए|(?:करें|करूं|करूँ|जाऊं|जाऊँ|लूं|लूँ)/;
+function ownOutcomeOrIntent(t: string): boolean {
+  if (OUTCOME_HINGLISH.test(t) && !HOW_HINGLISH.test(t)) return true;
+  if (OUTCOME_DEVANAGARI.test(t) && !HOW_DEVANAGARI.test(t)) return true;
+  if (MIGHT_HINGLISH.test(t) && !HOW_HINGLISH.test(t)) return true;
+  if (SHOULD_DEVANAGARI.test(t) && !HOW_DEVANAGARI.test(t)) return true;
+  // A choice is the asker's own when it is in Hindi/Hinglish, short, or preference-shaped; "Is IELTS or TOEFL required for Germany?" stays general.
+  if (CHOICE.test(` ${t} `) && !COMPARE_ASK.test(t) && (/\sya\s|\sया\s/i.test(` ${t} `) || t.split(/\s+/).filter(Boolean).length <= 6 || /\b(?:better|best|choose|prefer|good\s+for|right\s+for|worth)\b/i.test(t))) return true;
+  return OUTCOME_EN.test(t) || OWN_CHOICE_HINGLISH.test(t) || OR_NOT.test(t) || OUTCOME_NOUN_POSSIBLE.test(t) || SUBJECT_DROPPED.test(t) || OWN_REFUSAL.test(t) ||
+    OWN_NUMBER_WORD.test(t) || OWN_GROUP.test(t);
+}
+// Review I (28 Nov 2026): "Can I get a visa / a scholarship / a job / PR / a loan" predicts the asker's own outcome, and "where do I start" or
+// "tell me what to do" asks for their own plan; a "how do I get ..." how-to stays general.
+const SELF_PREDICTION = /(?<!\bhow\s)\b(?:can|could|will|would|shall|do)\s+i\s+(?:(?:ever|still|really|even)\s+)?(?:get|be)\s+(?:in|into|through|admission|admitted|selected|accepted|shortlisted|a\s+seat|an?\s+admit|(?:(?:a|an|the|full|good|any|student|study|work|tourist|dependent|spouse)\s+)*(?:visa|scholarship|job|pr|study\s+permit|work\s+permit|permit|loan|education\s+loan)s?)\b|\b(?:where|how)\s+(?:do|should|can)\s+i\s+(?:even\s+)?(?:start|begin)\b|\btell\s+me\s+what\s+(?:to|should\s+i|i\s+should)\s+do\b/i;
+/**
+ * Review 28 Nov 2026 (three blind reviews): a blacklist of "own fact" words can never be complete ("having cancer", "husband is in
+ * Germany", "working at Infosys"). So the generic "I" is an ALLOW-LIST: after the aux + I is removed, the question is generic only when
+ * every word is in this fixed study-abroad topic vocabulary (or is a calendar year). Any other word (a name, a place in India, an
+ * illness, a relative, an employer, a number word, "low", "gap") keeps it personal. Fail-closed by construction.
+ */
+/** Topic words for a question WITHOUT the generic "I" (third person): wider than GENERIC_I_VOCAB, which stays strict because after "I" words like "working", "gap" or "rejected" are the asker's own facts. */
+const TOPIC_VOCAB = new Set((
+  "you convert converted converting conversion pgwp gic cutoff cutoffs seat seats aiims iit iits nit nits replace replacing software reduce reducing raise raising reapply reapplying refusal refusals avoid fake genuine consultant consultants agent agents role letter letters amount amounts balance arriving arrival category categories desh sasta sasti mehenga bombay delhi madras kanpur kharagpur roorkee guwahati blue card green express entry ibt girls women female explore quiz erasmus mundus nirf naac rankings wage wages safe safety syllabus pattern patterns attempts attempt negative marking passing pass percentile percentiles registration register details detail focus edition advanced mains nid dat nift bitsat nata ipmat nda kvpy upsc uceed ias ips ifs ssc gate cat xat mat cmat snap nmat iift jipmer aiims iit iits nit nits iiit iiits iim iims books book coaching limit limits date dates schedule result results declared notification official officer officers product ux ui clinical actuary actuaries pilots civil cybersecurity cyber security analyst analysts physiotherapist physiotherapy secretary investment banker bankers banking architecture biotechnology biotech environmental merchant navy army airforce vfx animation designing designer designers fashion interior graphic vocational highest paying daily basis sports media journalism mass communication hospitality hotel aviation pharmacy pharmacist dentist dental veterinary forensic marine geology statistics mathematics maths math physics chemistry biology zoology botany microbiology genetics neuroscience astronomy robotics mechatronics aerospace aeronautical mechanical electrical electronics chemical software developer developers programmer coding web app game teacher teaching professor lecturer scientist scientists researcher manager managers consultant consultants marketing sales hr human resources accountant accounting chartered ca cs cma cfa acca frm audit auditor tax rmit vit ashoka christ stephens stephen st du jnu bhu amity manipal symbiosis srm lpu nmims xlri isb mit stanford harvard oxford cambridge yale princeton columbia caltech ucla berkeley imperial ucl lse kcl unsw anu monash tum tu munich rwth eth epfl nus ntu hku waterloo mcgill ubc cse ece eee it analytics liberal blind h1b h-1b lottery post fully funded partially one two three four first second third last counselling counseling counsellor counsellors counselor counselors session sessions services service certified writing write writer report reports measure measures accurate accuracy emi contact download create reset password sign signup up login log predictor calculator finder tool tools website site page portal dashboard app mobile feature features option options menu link section free paid charge charges charged price pricing help helps helping provide provides offer offers support supports assist available availability office offices branch branches online offline hi hello thanks kindly share guide guidance understand okay ok please explain describe tell list know learn more information info overview konsa konsi taiyari kaha bane banne banna padta padti badle badlein mil sa se le lena karna kare karein karte kya hota hoti chahiye jati jata jaati milti milta mile sasta sasti mehenga mehngi accha acchi achha achhi kaun kaunse konse liye keliye baad pehle saath bina wala wali wale तैयारी मुफ्त मुफ़्त डॉक्टर बनें बनने बने बनना काउंसलिंग सेशन बुक स्ट्रीम चुनें चुने सीए जेईई नीट मेन सिलेबस दस्तावेज़ दस्तावेज होगा होगी सा सी से ले लें करें करना वीज़ा वीजा स्टूडेंट विदेश लोन मिलेगा मिलेगी मिलता मिलती कौन बाद पहले लिए परीक्षा कोर्स करियर कॉलेज इंजीनियरिंग मेडिकल whether between among other others another such like versus vs compared comparison compare difference differences different similar same important importance necessary compulsory mandatory optional possible allowed allow allows rules rule policy policies process procedure procedures steps step way ways method methods tips tip advantages disadvantages pros cons benefits scope future demand growth trend trends latest current new age old new-age popular famous reputed recognised recognized valid validity accepted acceptance acceptable approved approval salary salaries pay package packages earn earning earnings income stipend money visit visits knowing french german spanish language languages board marks cutoff cutoffs chosen done other company interest interests profile talk call calls certified through milega milegi minimum maximum contribution contributions सार्वजनिक विश्वविद्यालयों कॉलेजों कोर्सों saved save shortlist shortlisted favourite favourites should back have has education educational route extension scored scoring statement purpose collateral tax benefit benefits question questions asked ask schengen guarantor sponsor sponsorship exchange semester-exchange eligible daad chevening fulbright erasmus commonwealth inlaks gates " +
+  // English function words and question words
+  "a an the to for in on at of and or is are was be been being it its it's there their they them this that these those any some all also " +
+  "more most less than then same per by about into from without with after before while during abroad if vs versus between other others " +
+  "how what what's which when where why who whom whose do does did can could would will shall must much many long often usually " +
+  "not no yes only just still each every both either such so as like very well really too up out over under within across around " +
+  "please tell explain list give show describe mean means meaning difference differences compare comparison compared versus " +
+  "get gets getting got need needs needed required require requires requirement requirements apply applying application applications " +
+  "study studying studies work works working job jobs part time part-time full full-time stay bring travel change switch transfer extend " +
+  "renew pay paid open find choose check convert calculate prepare register book take use go going join enrol enroll enrolling admission " +
+  "admissions know learn start starts started become becoming make made allowed allow allows possible option options type types kind kinds " +
+  "process procedure procedures steps step way ways rule rules policy policies important necessary mandatory compulsory valid validity " +
+  "available availability eligibility criteria accepted accept accepts accepting count counts consider considered taught teach teaching " +
+  "happen happens included include includes including cover covers covering offer offers offered give given gets provide provides " +
+  "release releases issue issued process processing take takes long duration period last lasts begin begins end ends due " +
+  "new latest current upcoming next future recent popular famous common main major minor high higher low lower average typical total " +
+  "easy easier easiest hard harder hardest difficult cheap cheaper cheapest expensive affordable best better good great top " +
+  "fast faster quick quickly slow good bad worth safe safest demand demanded scope salary salaries pay package packages earn earning " +
+  // study-abroad topics
+  "visa visas student students international scholarship scholarships loan loans fee fees cost costs tuition ielts toefl pte gre gmat sat " +
+  "act duolingo score scores band bands english test tests exam exams entrance document documents sop sops lor lors transcript transcripts " +
+  "passport intake intakes september january february may fall spring summer autumn winter ms mba mbbs mim phd master master's masters " +
+  "bachelor bachelor's bachelors degree degrees diploma certificate course courses program programme programs programmes university " +
+  "universities college colleges uni school schools institute institutes pr permanent residency resident citizenship post-study psw permit " +
+  "permits opt stem cpt co-op coop internship internships placement placements accommodation hostel housing rent bank banks account blocked " +
+  "proof funds fund funding financial finances living expenses insurance health medical online distance public private government state " +
+  "free graduation graduating graduate graduates accredited accreditation recognised recognized deadline deadlines semester semesters " +
+  "week weeks hour hours day days month months year years engineering medicine nursing law business management computer science sciences " +
+  "data ai psychology commerce arts art design finance economics accounting marketing biology physics chemistry maths mathematics " +
+  "btech bcom bba bsc ba ma msc mtech mca bca meng mres llm llb md ms pg ug postgraduate undergraduate graduate-level diploma pgdm " +
+  "research assistantship assistantships stipend stipends ta ra credits credit ects gpa cgpa percentage grade grades grading system " +
+  "interview interviews slot slots appointment biometrics embassy consulate sevis i-20 cas loa coe gic sds offer offers letter letters " +
+  "conditional unconditional acceptance deposit refund refusal rejection rejected refused appeal reapply success rate rates ratio " +
+  "dependent dependents dependant dependants spouse family partner children kids " +
+  "ucas common app early decision action waiver waived exemption moi wes evaluation apostille attestation equivalence aps uni-assist " +
+  "foundation pathway year-long gap break " +
+  "neet cutoff cut-off fmge nmc nexT mci jee clat cuet cat " +
+  "ranking rankings rank qs times the reputation quality campus campuses city cities country countries region abroad overseas " +
+  "foreign indian indians domestic language languages german french spanish japanese medium taught " +
+  "career careers stream streams subject subjects pcm pcb science arts humanities 10th 11th 12th class grade " +
+  "pilot doctor doctors engineer engineers lawyer lawyers architect architects designer designers teacher teachers scientist scientists " +
+  "accountant accountants chartered analyst analysts developer developers manager managers nurse nurses psychologist psychologists " +
+  "pharmacist software hardware hotel hospitality aviation animation fashion journalism media film animals sports defence army " +
+  "skills skill aptitude psychometric assessment assessments personality interest interests strengths future trends trend industry " +
+  "industries sector sectors field fields role roles profession professions creative technical " +
+  "pathlynks vidysea quest roadmap library tool tools calculator finder predictor estimator checker platform website site page " +
+  // countries and student cities
+  "uk us usa america american united states kingdom britain british canada canadian australia australian germany ireland irish france " +
+  "netherlands dutch new zealand singapore dubai uae japan italy spain sweden finland denmark norway switzerland austria poland russia " +
+  "china korea malaysia europe european india georgia kazakhstan philippines uzbekistan kyrgyzstan hungary czech belgium portugal " +
+  "scotland wales england mauritius cyprus malta latvia lithuania estonia " +
+  "london toronto sydney melbourne berlin munich vancouver montreal dublin paris amsterdam boston new york california texas " +
+  "manchester edinburgh glasgow birmingham brisbane perth adelaide auckland frankfurt hamburg " +
+  // well-known universities (name tokens)
+  "oxford cambridge harvard stanford mit yale princeton columbia imperial ucl lse kings tu tum rwth heidelberg monash unsw anu " +
+  "mcgill ubc waterloo trinity ucd nus ntu iit iim iisc " +
+  // Hinglish
+  "mein me ka ki ke ko se par pe hai hain hota hoti hote tha thi the hoga hogi kya kaise kitna kitni kitne kab kahan kaun kaunsa " +
+  "kaunsi kyun kyon aur ya bhi liye bina baad pehle sabse accha acha achha sasta mehenga zaroori jaruri jaroori kaam naukri padhai " +
+  "dena padhna padhne kharcha kharch lagta lagti lagte milta milti milte saal mahine din ghante sakte sakta skte karte kare karein karna " +
+  "banaye banaen banta banti bante chahiye aata aati jata jati jaate ja kaisa kaisi scope wala wali wale easy tough mushkil " +
+  "nahi nahin ho jaye jayega jaayega kahin kuch " +
+  // Hindi (Devanagari)
+  "क्या कैसे कितना कितनी कितने कब कहाँ कहां कौन कौनसा कौनसी क्यों में का की के को से पर है हैं होता होती होते था थी हो और या भी " +
+  "लिए बिना बाद पहले सबसे अच्छा सस्ता महंगा ज़रूरी जरूरी काम नौकरी पढ़ाई पढ़ने खर्च फीस लगता लगती मिलता मिलती मिलते साल महीने " +
+  "दिन घंटे सकते करते करें करना बनाएं बनाये चाहिए आता जाता वीज़ा वीजा स्टूडेंट छात्र कनाडा जर्मनी अमेरिका यूके ब्रिटेन ऑस्ट्रेलिया " +
+  "आयरलैंड रूस विदेश यूनिवर्सिटी विश्वविद्यालय कॉलेज कोर्स डिग्री स्कॉलरशिप छात्रवृत्ति लोन एजुकेशन शिक्षा आवेदन आईईएलटीएस " +
+  "परीक्षा योग्यता अच्छी अच्छा अच्छे सी सा यूके नीट एमबीबीएस एमएस एमबीए पीआर करियर डेटा साइंस इंजीनियरिंग दौरान दाखिला एडमिशन परीक्षा"
+).split(/\s+/).filter(Boolean).map((w) => w.toLowerCase()));
+const GENERIC_I_VOCAB = new Set((
+  "a an the to for in on at of and or is are be it its there any some all also more than then same per by about into as " +
+  "aps german canadian american british australian irish french dutch swiss swedish finnish italian spanish japanese korean cgpa gpa percentage research assistantship assistantships education " +
+  "neet nift cutoff career careers assessment report finder predictor counselling counsellor counselor session contact talk call download create sign up pathlynks vidysea ucas tu munich through take use course courses book prepare exam exams test tests account login log register find see access website site tool tools calculator compare from science commerce arts humanities stream the " +
+  "without with after before while during abroad if " +
+  "how what which when where why who do does can could would will shall must much many long " +
+  "get getting need needed required require requirements requirement apply applying application applications study studying studies " +
+  "work job jobs part time part-time full full-time stay bring travel change switch transfer extend renew pay open find choose " +
+  "check convert calculate prepare register book take use go join enrol enroll enrolling admission admissions know learn start " +
+  "visa visas student students scholarship scholarships loan loans fee fees cost costs tuition ielts toefl pte gre gmat sat act duolingo " +
+  "score scores english test tests exam exams document documents sop sops lor lors transcript transcripts passport intake intakes " +
+  "september january february fall spring summer autumn ms mba mbbs mim phd master masters bachelor bachelors degree degrees diploma " +
+  "course courses program programme programs programmes university universities college colleges uni pr permanent residency " +
+  "post-study psw permit opt stem cpt internship internships accommodation hostel bank account blocked proof funds financial living " +
+  "expenses insurance online distance public private government free cheap best good top graduation graduating accredited deadline " +
+  "deadlines semester semesters week weeks hour hours month months year years engineering medicine nursing law business management " +
+  "computer science data ai psychology commerce arts design finance economics btech bcom bba bsc ba ma msc mtech mca bca " +
+  "uk us usa america american united states kingdom canada australia germany ireland france netherlands new zealand singapore dubai " +
+  "uae japan italy spain sweden finland denmark norway switzerland austria poland russia china korea malaysia europe european india " +
+  "georgia kazakhstan philippines uzbekistan kyrgyzstan hungary czech belgium portugal london toronto sydney melbourne berlin"
+).split(/\s+/).filter(Boolean));
+const NUMBER_WORDS = /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|point|oh|double)\b/i;
+/** True when every word of the (aux + I removed) question is a study-abroad topic word or a calendar year. */
+const HINGLISH_CONTEXT = /\b(?:hai|hain|hota|hoti|hote|kaise|kya|kitna|kitne|kitni|ka|ki|ke|ko|milta|milti)\b/i;
+/** In a Hinglish sentence, "<topic word> me" is "in" ("Canada me PR kaise milta hai?"), not the English pronoun. */
+const ENGLISH_BEFORE_ME = new Set("me for to with about like from by than of on at give tell show help let guide suit suits suitable good best better right ideal cheap cheaper possible available".split(" "));
+function hinglishMe(text: string): string {
+  if (!HINGLISH_CONTEXT.test(text)) return text;
+  // Review 8: an English preposition or verb before "me" ("good for me kya", "tell me") keeps it the pronoun.
+  // Review C: "me ke liye" / "me ko" is "for me" / "to me", and "worth it me" asks about the asker: the pronoun stays.
+  return text.replace(/([\p{L}\p{M}'-]+)\s+me\b(?!\s+(?:ke\s+li(?:ye|e)|keliye|ko)\b)/giu, (m, w: string, off: number) =>
+    TOPIC_VOCAB.has(w.toLowerCase()) && !ENGLISH_BEFORE_ME.has(w.toLowerCase()) && !/\bworth\s+$/i.test(text.slice(Math.max(0, off - 7), off)) ? `${w} mein` : m);
+}
+const MISSPELLINGS = new Set("wat wht whats wats aply plz pls abt univ univs clg govt pvt reqd info ki ko".split(" "));
+/** One insertion, deletion, substitution or swap apart. */
+function oneEdit(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  if (a.length === b.length) {
+    const d: number[] = [];
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d.push(i);
+    return d.length === 1 || (d.length === 2 && d[1] === d[0] + 1 && a[d[0]] === b[d[1]] && a[d[1]] === b[d[0]]);
+  }
+  const [s, l] = a.length < b.length ? [a, b] : [b, a];
+  let i = 0;
+  while (i < s.length && s[i] === l[i]) i++;
+  return s.slice(i) === l.slice(i + 1);
+}
+/** Review H: "mother" is one edit from "other"; a family word is the asker's own fact, never a typo. */
+const FAMILY_WORDS: ReadonlySet<string> = new Set("mother mothers father fathers wife wives husband husbands son sons daughter daughters child children kids kid spouse spouses parent parents family families brother brothers sister sisters baby babies".split(" "));
+let typoTargets: string[] | undefined;
+/** Review 7: a lowercase word of 5+ letters one edit from a non-fact topic word is a typo ("tution", "univercity"). A capitalised word (a name) never is, and nothing near a fact word is accepted. */
+function isTypoOfTopic(word: string, original: string): boolean {
+  if (FAMILY_WORDS.has(word)) return false;
+  if (word.length < 5 || !/^[a-z]+$/.test(word) || !new RegExp(`(?:^|[^\\p{L}])${word}(?:$|[^\\p{L}])`, "u").test(original)) return false;
+  typoTargets ??= [...TOPIC_VOCAB].filter((v) => v.length >= 4 && /^[a-z]+$/.test(v) && !FACT_WORDS.test(v));
+  if ([...TOPIC_VOCAB].some((v) => FACT_WORDS.test(v) && oneEdit(word, v))) return false;
+  return typoTargets.some((v) => oneEdit(word, v));
+}
+function onlyTopicWords(raw: string, vocab: ReadonlySet<string> = GENERIC_I_VOCAB): boolean {
+  const text = asciiDigits(raw).replace(TOPIC_NUMBERS, " ");
+  if (/[\p{So}\p{Extended_Pictographic}]/u.test(text)) return false;
+  const thisYear = new Date().getUTCFullYear();
+  const words = text.toLowerCase().replace(/['\u2019]s\b/g, "").match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'\u2019.-]*/gu) ?? [];
+  const typos = vocab === TOPIC_VOCAB;
+  return words.every((w) => {
+    const word = w.replace(/[.'\u2019-]+$/u, "");
+    return vocab.has(word) || (/^20\d\d$/.test(w) && Number(w) >= thisYear) || (typos && (MISSPELLINGS.has(word) || isTypoOfTopic(word, raw)));
+  });
+}
+// A person described by their own facts ("Is a student with 60% eligible", "someone with cancer", "a widowed mother").
+const DESCRIBED_PERSON = /\b(?:a|an)\s+(?:[\w-]+\s+){0,3}?(?:student|candidate|person|girl|boy|applicant|someone|graduate|engineer|nurse|doctor|professional|employee|fresher)\s+(?:with|who|from|having|whose|without)\b|\b(?:a|an)\s+(?:[\w-]+\s+){1,3}(?:mother|father|woman|man|parent|wife|husband)\b|\b(?:a|an)\s+(?:mother|father|woman|man|parent|wife|husband|mom|dad)\s+(?:with|of|who|having|whose)\b|\b(?:someone|anyone|students?|candidates?|applicants?)\s+(?:with|who|from|having|whose|without)\b/i;
+/**
+ * Review 7, 28 Nov 2026: words that state the asker's own facts once the pronoun is dropped ("Canada visa rejected, what next?", "Low GPA,
+ * can get admission?"). They are topic words inside a question frame ("Is a gap year accepted?", "Can a spouse work?"), so they count as
+ * personal only outside one: the question does not open with a question word, it is a comma fragment, or it describes a person.
+ */
+const FACT_WORDS = /\b(?:rejected|refused|refusal|refusals|rejection|rejections|denied|gap|gaps|low|lower|average|poor|weak|bad|scored|scoring|got|have|has|had|having|working|worked|living|lived|kids?|children|child|spouse|husband|wife|family|partner|parents|health|medical|illness|disease|issue|issues|graduating|graduated|backlogs?|married|divorced|pregnant|disabled|disability|failed|fail|dropped|ranked)\b/i;
+const QUESTION_OPENER = /^\s*(?:please\s+)?(?:what|how|which|when|where|who|why|is|are|do|does|can|could|will|would|list|explain|tell|kya|kaise|kitna|kitni|kitne|kab|kahan|kaun|kaunsa|kaunsi|kyun|kyon)\b|^\s*(?:क्या|कैसे|कितना|कितनी|कितने|कब|कहाँ|कहां|कौन|क्यों)/i;
+const DESCRIBED_GROUP = /\b(?:students?|candidates?|applicants?|people|those|someone|anyone|graduates?)\s+(?:with|who|having|whose|from)\b|\b(?:wale|wali|waale|waali)\b/i;
+// "Should take MBA or MS?" asks for advice on the asker's own choice even without "I".
+const SHOULD_NO_SUBJECT = /\bshould\s+be\s+(?:taken|chosen|selected|done|preferred|picked|opted)\b|\bshould\s+one\b|^\s*should\s+(?!(?:i|we|students?|international|indian|a|an|the|you|parents|people|applicants?|graduates?|universities|colleges)\b)\w+/i;
+// "Doctor in India can work in UK?": a verb with no subject in a sentence that does not open as a question.
+const SUBJECTLESS_CAN = /(?<!\b(?:students?|people|graduates?|i|we|they|one|spouses?|dependents?|dependants?|anyone|everyone|applicants?|you|universities|colleges)\s+)\b(?:can|could|will)\s+(?:get|work|apply|study|go|join|bring|take|reapply|stay|do|settle|switch|change|continue)\b/i;
+/** Review 8: a weak score, a gap of N years or a visa refusal describes the asker even inside a question ("Which country for a low CGPA?", "options after a visa refusal"). */
+const OWN_SITUATION = /\b(?:low|lower|less|poor|weak|bad|average|below[\s-]average|very\s+low)\s+(?:marks|cgpa|gpa|ielts|toefl|pte|gre|gmat|sat|score|scores|percentage|percent|grades?|bands?|academics?|profile|neet|jee)\b|\bgaps?\s+of\s+(?:about\s+|around\s+|over\s+|more\s+than\s+|almost\s+|nearly\s+)?(?:a|one|two|three|four|five|six|seven|eight|nine|ten|several|many|few|\d+)\s+(?:years?|yrs?|months?)\b|\b(?:after|post|following|despite|with)\s+(?:a\s+|an\s+|the\s+|my\s+)?(?:[\w-]+\s+)?(?:visa\s+)?(?:(?:got|was|were|has\s+been|had\s+been|been|being|is|gets)\s+)?(?:rejections?|refusals?|denials?|rejected|refused)\b/i;
+/** Review C: the same facts in other word orders ("the IELTS score is low", "with a high score", "without money", "the family is in India", "spouse and two kids"). */
+const OWN_SITUATION_2 = /\b(?:marks|cgpa|gpa|sgpa|ielts|toefl|pte|gre|gmat|sat|score|scores|percentage|grades?|bands?|band\s+score|academics?|profile)\s+(?:is|are|was|were)\s+(?:very\s+|too\s+|quite\s+|really\s+)?(?:low|lower|less|poor|weak|bad|average|below\s+average|high|good|great)\b|\bwith\s+(?:an?\s+|good\s+|very\s+)?(?:high|good|great|excellent|decent)\s+(?:marks|cgpa|gpa|ielts|toefl|pte|gre|gmat|sat|score|scores|percentage|grades?|bands?)\b|\b(?:without|no)\s+(?:any\s+)?(?:money|funds|savings|income)\b|\b(?:family|parents|spouse|wife|husband|kids|children)\s+(?:is|are|lives?|stays?|living|staying)\b|\bspouse\s+and\s+(?:\w+\s+)?(?:kids|children|child)\b/i;
+function ownFactsWithoutFrame(t: string): boolean {
+  if ((OWN_SITUATION.test(t) || OWN_SITUATION_2.test(t))) return true;
+  const opener = QUESTION_OPENER.test(t);
+  if (!opener && /[,:;]/.test(t)) return true;
+  if (!opener && SUBJECTLESS_CAN.test(t)) return true;
+  if (SHOULD_NO_SUBJECT.test(t)) return true;
+  if (!FACT_WORDS.test(t.replace(/\b(?:health|medical)\s+(?:insurance|cover|check-?up|exam|examination|test|certificate)\b|\bcost\s+of\s+living\b/gi, " "))) return false;
+  return !opener || /[,:;]/.test(t) || DESCRIBED_GROUP.test(t);
+}
+// A phone number spelled out ("nine eight seven six five four three two one zero"), with or without "I".
+const PHONE_WORDS = /\b(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double)[\s,-]+){6,}(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/i;
+// Hinglish / Hindi first-person verb endings without a pronoun ("padh sakta hu", "\u092a\u0922\u093c \u0938\u0915\u0924\u093e \u0939\u0942\u0901"), and family members.
+const FIRST_PERSON_VERB = /\b(?:sakta|sakti|chahta|chahti|karta|karti|jata|jati|jaata|jaati|padhta|padhti|raha|rahi)\s+(?:hu|hoon|hun)\b|\b(?:hu|hoon|hun)\b|\b(?:papa|mummy|pitaji|mataji|bhai|biwi|behen|didi|dad|daddy|mom|mommy)\b|(?:\u092e\u093e\u0902|\u092d\u093e\u0908|\u0939\u0942\u0901|\u0939\u0942\u0902|\u092a\u093e\u092a\u093e|\u092e\u092e\u094d\u092e\u0940|\u092a\u093f\u0924\u093e\u091c\u0940|\u092e\u093e\u0901)/i;
+const HINDI_SCORE = /\b(?:percent|pratishat|marks|number)\b|(?:\u092a\u094d\u0930\u0924\u093f\u0936\u0924|\u0905\u0902\u0915|\u0928\u0902\u092c\u0930)/i;
+/** Digits that are the student's own facts. A calendar year ("the 2026 intake") is not. Any script's digits count (\p{Nd}). */
+function hasOwnDigits(text: string): boolean {
+  return /\p{Nd}/u.test(text.replace(/\b(?:19|20)\d\d\b/g, ""));
+}
+/**
+ * Review 5, 28 Nov 2026: numbers that are plainly about the topic, not the asker ("top 10", "20 hours a week", "a 2 year MS", "3 year
+ * post-study visa"). Everything else numeric (a score, a band, money, an age, a gap, backlogs) is treated as the asker's own fact.
+ */
+const TOPIC_NUMBERS = /\b(?:[fjmh]-?1b?|i-?20|ds-?160)\b|\btier\s*[1-5]\s+(?:visa|student|dependants?|dependents?|general)\b|\bsubclass\s*\d{3}\b|\b(?:485|500|482|189|190|491)\s+visa\b|\bstamp\s*\d\w*\b|\b\d\+\d(?:\+\d)?\b|\b(?:section\s*)?80e\b|\b(?:10|11|12)th\b|\b(?:10|11|12)\s?(?:वीं|वी)|\bclass\s*(?:[6-9]|1[0-2])(?:th)?\b|\bconvert(?:ing)?\s+(?:an?\s+)?\d{1,3}(?:\.\d{1,2})?\s*(?:%|percent(?:age)?|cgpa|gpa|sgpa)(?=\s|$|[?.!,])|\bvalid\s+for\s+\d+\s+years?\b|\b\d+\s+intakes?\b|\b100\s*%|\b(?:do|does)\s+(?:[\w-]+\s+){1,4}(?:accept|require)\s+(?:an?\s+)?(?:ielts|toefl|pte|duolingo|gre|gmat|sat)\s+(?:score\s+(?:of\s+)?)?\d+(?:\.\d+)?\b|\b(?:minimum|min)\s+(?:an?\s+)?(?:ielts|toefl|pte|duolingo|gre|gmat|sat)\s+(?:score\s+(?:of\s+)?)?\d+(?:\.\d+)?\b|\btop\s+\d+\b|\b\d+\s*(?:hours?|hrs?)\b|\b\d+[\s-]*(?:years?|yrs?|months?|weeks?)\s+(?:long\s+)?(?:ms|mba|mim|masters?|bachelors?|phd|degree|degrees|diploma|course|courses|program|programs|programme|programmes|post-study|psw|work\s+permit|visa|intake)\b/gi;
+// A number word next to a score, money or age unit ("eighty five percent", "thirty year old", "six lakh").
+const NUMBER_WORD_FACT = /\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b[\s-]+(?:[a-z]+[\s-]+){0,2}?(?:percent|per\s*cent|percentage|cgpa|gpa|bands?|marks|lakhs?|crores?|backlogs?|years?[\s-]+old|year[\s-]+gap|years?\s+(?:of\s+)?(?:gap|experience))\b/i;
+/** True when the question carries an own number on any path: a non-topic digit, a past year, or a number word with a fact unit. */
+function hasOwnNumberAnyPath(text: string): boolean {
+  const thisYear = new Date().getUTCFullYear();
+  const a = asciiDigits(text);
+  if ([...a.matchAll(/\b(?:19|20)\d\d\b/g)].some((m) => Number(m[0]) < thisYear)) return true;
+  return hasOwnDigits(a.replace(TOPIC_NUMBERS, " ")) || NUMBER_WORD_FACT.test(text);
+}
+const PHONE = /(?:\+\d{1,3}[\s.-]?)?(?:\d[\s.-]?){9,13}\d/;
+/** Devanagari digits read as ASCII, so a phone number written in them is still a phone number. */
+const asciiDigits = (text: string): string => text.replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x966));
+// A name or date of birth given as a field ("Name: Rahul", "DOB 12/03/2002").
+const SELF_FIELDS = /\b(?:name|dob|d\.o\.b|date of birth|age)\s*[:=-]|\bdob\b/i;
 // U7 repair F: an email address is personal data exactly like a phone number.
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+// An address spelled out in words ("rahul at gmail dot com") is the same personal data.
+const EMAIL_PROSE = /\bat\s+the\s+rate\b|\bat\s+(?:gmail|yahoo|outlook|hotmail|rediffmail|icloud|proton\w*)\b|\bdot\s+(?:com|in|org|net|co|edu|ac|io|ai|info)\b|[([{]\s*at\s*[)\]}]/i;
 
 // Generic question / topic shape. A bare noun ("Germany", "UK?") has neither and stays personal.
 const QUESTION_EN = /^\s*(?:please\s+)?(what|how|which|when|where|who|why|is|are|do|does|can|could|will|would|list|explain|tell)\b/i;
@@ -51,31 +315,91 @@ export function publicSmallTalkReply(text: string): string | undefined {
     return "Hello! I can help you explore careers, courses and study options. What would you like to explore?";
   }
   if (/^(?:thanks|thank you|thank you very much|धन्यवाद|शुक्रिया)$/.test(exact)) return "You're welcome! What would you like to explore next?";
+  // Review 8: goodbye, the assistant's name and a bare acknowledgement.
+  if (/^(?:bye|bye bye|goodbye|good bye|see you|see ya|ok bye|okay bye|alvida|अलविदा)$/.test(exact)) return "Goodbye! Come back any time you have a question about studying or careers.";
+  if (/^(?:what(?:'s| is) your name|who made you|are you a bot|are you human|are you a robot|are you ai)$/.test(exact)) return "I'm Vidysea's Virtual Counsellor. I can help you explore careers, courses and study options. What would you like to explore?";
+  if (/^(?:ok thanks|okay thanks|got it)$/.test(exact)) return "Great. What would you like to explore next?";
   if (/^(?:help|help please|please help|what can you do|how can you help|how can you help me|what do you do|who are you|can you help(?: me)?|what can you help me with|what can i ask|आप क्या कर सकते हैं)$/.test(exact)) {
-    return "I can help you explore careers, courses and study options, and explain how to use Pathlynks. General questions do not need sign-in. Sign in to view your saved careers or account details.";
+    return "I can help you explore careers, courses and study options, and explain how to use this site. General questions do not need sign-in. Sign in to view your saved careers or account details.";
   }
   return undefined;
 }
 
+/**
+ * Review 7 (over-refusal), 28 Nov 2026: a greeting or a polite request ("Hi,", "Can you please tell me", "I want to know about", "Kindly share")
+ * is about the service, not the asker. Only that opening is removed; every personal-data rule still runs on the rest (and PII rules on the full text).
+ */
+function stripPoliteOpening(t: string): string {
+  let s = t.replace(/^(?:(?:hi|hello|hey|hii|namaste|thanks|thank\s+you|ok|okay|sir|ma'?am)\b[\s,!.]*)+(?:and\s+)?/i, "");
+  s = s.replace(/^(?:please\s+|kindly\s+|pls\s+|plz\s+)?(?:(?:what\s+)?(?:can|could|would|will)\s+you\s+(?:please\s+|kindly\s+|pls\s+)?)?(?:tell\s+me|show\s+me|explain\s+to\s+me|let\s+me\s+know|help\s+me\s+(?:understand|know)|give\s+me|share|explain|describe|list|tell|help\s+with)\b(?:\s+(?:about|on|regarding|with|more\s+about))?\s*/i, (m) => (/^(?:share|explain|describe|list|tell)\b/i.test(m.trim()) ? m : ""));
+  s = s.replace(/^(?:please\s+|kindly\s+)?(?:share|explain|describe|tell)\s+(?:me\s+)?(?:about\s+|on\s+|regarding\s+)?/i, "");
+  s = s.replace(/^i\s+(?:want|wanted|would\s+like|wish|need)\s+to\s+(?:know|understand|learn)\s+(?:more\s+)?(?:about\s+|regarding\s+)?/i, "");
+  return s.trim() === "" ? t : s;
+}
+/** A study, admissions or careers word; a question with none of these is off-topic for this assistant. */
+const TOPIC_ANCHOR = /\b(?:stud(?:y|ies|ying|ent|ents)|universit(?:y|ies)|colleges?|uni|schools?|courses?|degrees?|diploma|programm?e?s?|admissions?|apply|application|visas?|permit|pr|immigration|scholarships?|loans?|fees?|tuition|cost|exams?|tests?|ielts|toefl|pte|gre|gmat|sat|neet|jee|cuet|clat|cat|upsc|careers?|jobs?|salary|work|internships?|intake|abroad|masters?|bachelors?|mba|ms|mbbs|phd|btech|sop|lor|documents?|passport|offers?|letters?|consultanc(?:y|ies)|consultants?|agents?|agencies|fraud|scams?|fake|forged|marksheets?|transcripts?|backlogs?|credits?|transfer|budget|living|accommodation|insurance|bank|funds?|cgpa|gpa|marks|stream|subjects?|10th|12th|class|counsell?ing|counsell?or|assessment|pathlynks|vidysea|accommodation|hostel|campus|semester|ranking|engineering|medicine|nursing|law|science|commerce|arts|design|management|become|padhai|naukri|kariyar)\b|(?:पढ़ाई|पढाई|विश्वविद्यालय|यूनिवर्सिटी|कॉलेज|कोर्स|वीज़ा|वीजा|परीक्षा|करियर|नौकरी|स्कॉलरशिप|छात्रवृत्ति|फीस|लोन|एडमिशन|प्रवेश)/i;
+/**
+ * Live e2e, 28 Nov 2026: "Write a poem about the moon" or "Tell me a joke" got the sign-in text. A question refused ONLY for unknown words or
+ * shape (no personal marker, number or PII) that has no study or careers word at all is off-topic: the caller gives the topic decline.
+ */
+const OFF_TOPIC_SIGNAL = /\b(?:write|compose|make|create|generate|tell|sing|recite)\s+(?:me\s+|us\s+)?(?:a\s+|an\s+|some\s+|the\s+|one\s+)?(?:short\s+|funny\s+|small\s+|new\s+|good\s+|nice\s+|love\s+)?(?:poems?|story|stories|songs?|jokes?|raps?|lyrics|haikus?|limericks?|riddles?|shayari|kavita|recipes?)\b|\b(?:jokes?|poems?|poetry|shayari|recipes?|lyrics|horoscope|astrology|weather|cricket|football|ipl|movies?|films?|netflix|web\s+series|songs?|bitcoin|crypto(?:currency)?|stock\s+market|share\s+market|stocks|phones?|smartphones?|laptops?|dating|girlfriend|boyfriend)\b|^\s*(?:what\s+is\s+|what's\s+|calculate\s+|solve\s+)?\d+(?:\.\d+)?\s*(?:[-+*/x×÷^]\s*\d+(?:\.\d+)?\s*)+[?=]?\s*$|\bwho\s+(?:won|will\s+win|is\s+(?:the\s+)?(?:president|prime\s+minister|pm|cm|captain))\b/i;
+export function isOffTopicQuestion(text: string): boolean {
+  const n = (text ?? "").normalize("NFKC");
+  if (!OFF_TOPIC_SIGNAL.test(n) || TOPIC_ANCHOR.test(n)) return false;
+  const c = classifyQuestion(text);
+  // Only a refusal for shape or vocabulary (or a number or advice word with no study word at all, "best phone under 20000"); a personal marker keeps the sign-in text.
+  if (c.class !== "generic" && !c.reasons.every((r) => r === "unknown_words" || r === "ambiguous" || r === "advice_request" || r === "own_numbers")) return false;
+  // A language outside English and Hindi keeps the sign-in text (with the helpline line the reply path adds).
+  if (/[^\p{Script=Latin}\p{Script=Devanagari}\p{Script=Common}\p{Script=Inherited}]/u.test(text ?? "")) return false;
+  return true;
+}
 export function classifyQuestion(text: string): QuestionClassification {
-  const t = (text ?? "").normalize("NFC").trim();
+  // NFKC folds fullwidth and other look-alike letters ("Can ｉ ...") to plain ones before any rule runs.
+  const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").trim();
   const reasons: string[] = [];
   if (t.length === 0) return { class: "personal", reasons: ["empty"] };
   if (t.length > MAX_GENERIC_LENGTH) return { class: "personal", reasons: ["too_long"] };
   if (publicSmallTalkReply(t) !== undefined) return { class: "generic", reasons: ["public_small_talk"] };
   // Remove only the leading service-directed "me"; all remaining personal markers/PII still fail closed.
-  const subject = t.replace(/^(?:please\s+)?(?:(?:what\s+(?:can|could)\s+you\s+)?(?:tell me|show me|explain to me))\b/i, (prefix) => prefix.replace(/\bme\b/i, ""));
-  if (PERSONAL_EN.test(subject)) reasons.push("first_person_en");
+  const subject = stripPoliteOpening(t);
+  const base = hinglishMe(subject).replace(TOPIC_NUMBERS, " ");
+  const withoutGenericI = base.replace(GENERIC_I, (m) => m.replace(/\s+i$/i, ""));
+  if (SELF_PREDICTION.test(subject) || SELF_PREDICTION.test(t) || ownOutcomeOrIntent(t)) reasons.push("self_prediction");
+  if (withoutGenericI !== base && (withoutGenericI.match(/[\p{L}\p{N}]+/gu) ?? []).length < 2) reasons.push("ambiguous");
+  if (withoutGenericI !== base) {
+    if (NUMBER_WORDS.test(t.replace(/\bwhich\s+one\b/gi, ""))) reasons.push("own_numbers");
+    if (!onlyTopicWords(withoutGenericI) || /[,:;()]/.test(t) || /\bwithout\s+(?:a\s+|any\s+)?(?:job|work|money|funds|income|savings)\b/i.test(t)) reasons.push("own_circumstances");
+  }
+  if (hasOwnNumberAnyPath(t)) reasons.push("own_numbers");
+  // Review 8: a conversion ask carries a score that may be the asker own ("convert 85 percent to gpa"): never a general answer. A separate reason, so the
+  // GPA Calculator can still be named (the tool reply never echoes the number).
+  if (/\bconvert/i.test(t) && /\p{Nd}/u.test(t)) reasons.push("score_conversion");
+  // Review 6, 28 Nov 2026: a blacklist of own-fact words cannot be complete on any path, so EVERY question is generic only when each word
+  // is in the topic vocabulary (topic-number shapes such as "F-1" or "10th" removed first). An unknown word fails closed.
+  if (!reasons.includes("own_circumstances") && !onlyTopicWords(withoutGenericI, TOPIC_VOCAB)) reasons.push("unknown_words");
+  if (PERSONAL_EN.test(withoutGenericI) || hasPersonalUs(withoutGenericI)) reasons.push("first_person_en");
+  if (DESCRIBED_PERSON.test(t)) reasons.push("described_person");
+  if (ownFactsWithoutFrame(subject)) reasons.push("own_facts_no_frame");
+  if (FIRST_PERSON_VERB.test(t)) reasons.push("first_person_verb");
+  if ((QUESTION_HINGLISH.test(t) || QUESTION_DEVANAGARI.test(t)) && (hasOwnDigits(asciiDigits(t).replace(TOPIC_NUMBERS, " ")) || HINDI_SCORE.test(t))) reasons.push("own_numbers_hindi");
+  if (PHONE_WORDS.test(t)) reasons.push("phone_number");
+  // Only English and Hindi are supported (spec scope 13); Cyrillic or Greek letters are look-alikes or out of scope: fail closed.
+  if (/[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(t)) reasons.push("unsupported_script");
   if (/\b(?:saved|shortlisted|bookmarked)\s+careers?\s*[?.!]*$|\b(?:account\s+(?:password|details|data)|assessment\s+(?:status|results?|scores?)|profile\s+(?:details|data))\b/i.test(t)) reasons.push("private_account_data");
   if (PERSONAL_HINGLISH.test(t)) reasons.push("first_person_hinglish");
   if (PERSONAL_DEVANAGARI.test(t)) reasons.push("first_person_devanagari");
-  if (ADVICE.test(t) || ADVICE_HINGLISH.test(t)) reasons.push("advice_request");
-  if (PHONE.test(t)) reasons.push("phone_number");
-  if (EMAIL.test(t)) reasons.push("email_address");
+  if (ADVICE.test(subject) || ADVICE_HINGLISH.test(subject)) reasons.push("advice_request");
+  if (PHONE.test(asciiDigits(t))) reasons.push("phone_number");
+  if (SELF_FIELDS.test(t)) reasons.push("self_description");
+  if (EMAIL.test(t) || EMAIL_PROSE.test(t)) reasons.push("email_address");
   if (reasons.length > 0) return { class: "personal", reasons };
-  const looksLikeQuestion = QUESTION_EN.test(t) || QUESTION_HINGLISH.test(t) || QUESTION_DEVANAGARI.test(t);
-  const words = t.split(/\s+/).filter(Boolean).length;
-  if (!looksLikeQuestion || words < 3) return { class: "personal", reasons: ["ambiguous"] };
+  // Review 7: a short topic fragment ("ielts fees", "Part time jobs for students in Germany") is answered; every word already passed the
+  // topic vocabulary and every personal rule above. A single bare word stays ambiguous.
+  // A stripped request ("tell me about Germany") is already a question; a bare evaluation ("best country") is advice-shaped and stays ambiguous.
+  const words = subject.split(/\s+/).filter(Boolean).length;
+  const looksLikeQuestion = subject !== t || QUESTION_EN.test(subject) || QUESTION_HINGLISH.test(subject) || QUESTION_DEVANAGARI.test(subject) || /[?？]\s*$/.test(subject);
+  if (words < (subject !== t ? 1 : 2)) return { class: "personal", reasons: ["ambiguous"] };
+  if (!looksLikeQuestion && words < 3 && /\b(?:best|top|good|better|cheapest|easiest|right|ideal|suitable)\b/i.test(subject)) return { class: "personal", reasons: ["ambiguous"] };
   return { class: "generic", reasons: ["generic_question"] };
 }
 

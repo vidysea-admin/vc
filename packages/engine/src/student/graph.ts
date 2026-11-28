@@ -54,10 +54,13 @@ import { loadSkill } from "../skills/loader.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
+  ANONYMOUS_REPHRASE_TEXT,
   ANONYMOUS_SIGN_IN_TEXT,
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
+  CHAT_MAX_SENTENCES,
+  chatLength,
   GENERAL_GUIDANCE_TIMEOUT_MS,
   GROUNDED_GUIDANCE_PROMPT,
   HELPLINE_GLOSS,
@@ -91,8 +94,8 @@ import {
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
-import { REASON_WORDS_RE, classifyIntent, classifyQuestion, exploreRule, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { NAVIGATE_LOCKED_TEXT, NAVIGATE_UNKNOWN_TEXT, VIDYSEA_RECIPES, isPublicRecipeAsk, navigateSteps, type NavCatalogue } from "../tools/navigate.js";
+import { REASON_WORDS_RE, classifyIntent, classifyQuestion, exploreRule, isDraftingRequest, isOffTopicQuestion, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { NAVIGATE_LOCKED_TEXT, NAVIGATE_UNKNOWN_TEXT, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, signInToolReply, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -118,6 +121,7 @@ export {
   SIGN_IN_REQUIRED_TEXT,
   TELE_MANAS_LINE,
   ANONYMOUS_SIGN_IN_TEXT,
+  ANONYMOUS_REPHRASE_TEXT,
   ANONYMOUS_NO_ANSWER_TEXT,
   STUDENT_CRISIS_MESSAGE,
   ANONYMOUS_CRISIS_MESSAGE,
@@ -934,6 +938,14 @@ export interface StudentGraphDeps {
   navCatalogue?: () => NavCatalogue | undefined | Promise<NavCatalogue | undefined>;
 }
 
+/** Review 8: the text a tool or off-topic ask is matched on: markup tags, emoji and invisible characters become spaces. Never used for the privacy check. */
+/** Review F: a digit counts as a personal detail only next to a score, money, age or rank word ("60%", "8.5 cgpa", "5 lakh"), not "alert(1)". */
+const OWN_NUMBER_DETAIL = /\p{Nd}\s*(?:%|percent|cgpa|gpa|sgpa|marks|lakh|lakhs|lac|crore|k\b|years?|yrs?|months?|band|bands|score|rank|backlogs?)|\b(?:scored|score|got|have|age|aged|cgpa|gpa|ielts|toefl|pte|gre|gmat|sat|neet|jee|marks|percentage|rank|lakh|budget|salary|income)\b[^.?!]{0,20}?\p{Nd}/iu;
+/** Review D: classifier reasons that mean the visitor gave a personal detail (the anonymous refusal then says so). */
+const PERSONAL_DETAIL_REASONS: ReadonlySet<string> = new Set(["own_numbers_hindi", "own_circumstances", "described_person", "self_description", "phone_number", "email_address", "score_conversion", "private_account_data"]);
+export function textForMatching(text: string): string {
+  return (text ?? "").normalize("NFKC").replace(/<\/?[a-z][^<>]{0,200}>/gi, " ").replace(/[\p{Cf}\p{Extended_Pictographic}\uFE0F]/gu, " ").replace(/\s+/g, " ").trim();
+}
 export type StudentWriteKind = "flag_log" | "flag_read" | "escalate" | "gap" | "safety_screen" | "pathlynks" | "nav_catalogue" | `counter:${AnonymousCounterKind}`;
 
 const StudentAuthSchema = z
@@ -1566,11 +1578,34 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (input.mode === "anonymous") {
         // route-fix-1: a recipe with auth "public" (AI University Finder) answers an anonymous visitor with its relative link and steps, from the stored catalogue.
         // No student data is read or stored; a missing page or catalogue falls through to the existing sign-in / KB handling below.
-        const publicNav = await publicNavigate(input);
+        // Review 8: markup, emoji and invisible characters ("best universities in <b>Canada</b>", "compare two colleges 😀") are not part of the ask. The
+        // cleaned copy is used ONLY to match a tool or an off-topic ask; the privacy classifier below still reads the original text.
+        const asked = { ...input, text: textForMatching(input.text) };
+        const publicNav = await publicNavigate(asked);
         if (publicNav) return { ...langState, result: publicNav };
-        if (classifyQuestion(input.text).class !== "generic") {
+        // tool-first: an ask for a sign-in site tool names the tool and says sign-in is needed (no link); the student's own numbers keep the plain sign-in text.
+        // Review D: "write my SOP" / "help me write a statement of purpose" names SOP Checker (sign-in), not the topic decline.
+        const sopDraft = (isDraftingRequest(asked.text) && /\b(?:sops?|statement\s+of\s+purpose|personal\s+statement)\b/i.test(asked.text)) ||
+          /\b(?:write|writing|draft|drafting|check|checking|review|reviewing|improve|edit|correct|proofread)\b[^?.!]{0,30}?\b(?:sops?|statement\s+of\s+purpose)\b/i.test(asked.text);
+        const signInTool = sopDraft
+          ? signInToolReply(await readNavCatalogue(), "SOP checker")
+          : isSignInToolAsk(asked.text) && !hasOwnNumbers(input.text) ? signInToolReply(await readNavCatalogue(), asked.text) : undefined;
+        if (signInTool) {
           await count("sign_in_required");
-          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", ANONYMOUS_SIGN_IN_TEXT), claimSourceKinds: [] } };
+          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInTool), selectedTool: "navigate_steps", claimSourceKinds: [] } };
+        }
+        // Live e2e 28 Nov: an off-topic ask ("Write a poem about the moon") gets the vetted topic decline, not the sign-in text. Rule-based, no model call.
+        if (isOutOfScopeQuestion(asked.text) || isOffTopicQuestion(asked.text)) {
+          await count("no_answer");
+          return { ...langState, result: { response: emptyResponse(input, "no_sourced_answer", fixedText(langState.replyLang, "topicDecline")), claimSourceKinds: [] } };
+        }
+        const asClassified = classifyQuestion(input.text);
+        if (asClassified.class !== "generic") {
+          await count("sign_in_required");
+          // Review 8 / review D: the "personal details" text only when the visitor actually gave one (a digit, own facts, a described person, contact
+          // details); a first-person or prediction ask, a number word ("compare two universities") or an unread word gets the neutral rephrase text.
+          const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
+          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", gaveDetail ? ANONYMOUS_SIGN_IN_TEXT : ANONYMOUS_REPHRASE_TEXT), claimSourceKinds: [] } };
         }
         return { ...langState, tool: "search_kb" as const };
       }
@@ -1882,12 +1917,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
   }
 
+  // Review D: "compare two universities" counts tools' targets, not the visitor's numbers.
+  const hasOwnNumbers = (text: string): boolean =>
+    classifyQuestion(text.replace(/\b(?:two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|multiple|few|some)\s+(?=(?:universit(?:y|ies)|colleges?|courses?|programmes?|programs?|countries|options)\b)/gi, ""))
+      .reasons.some((r) => r.startsWith("own_numbers"));
+
   /**
    * route-fix-1: the answer to an ask for a `auth: "public"` recipe (works without a sign-in), or undefined when the text is not such an ask or its page is not in
    * the catalogue. The reply is the recipe's reviewed constants plus the relative link; nothing from the text is echoed. An anonymous answer is counted as answered.
    */
   async function publicNavigate(input: StudentTurnInput): Promise<StudentTurnResult | undefined> {
     if (!isPublicRecipeAsk(input.text)) return undefined;
+    if (input.mode === "anonymous" && hasOwnNumbers(input.text)) return undefined; // privacy: own numbers from an anonymous visitor get the sign-in text, never a tool reply
     const { steps, routes } = navigateSteps(await readNavCatalogue(), input.text, { publicOnly: true });
     if (routes.length === 0) return undefined;
     if (input.mode === "anonymous") await count("answered");
@@ -1997,11 +2038,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * repeat of the system prompts, names and phone numbers removed (every listed speaker), the no-quote guard, on a flagged thread the forbidden
    * crisis wording. Numbers are allowed. Returns the disclaimer plus the answer, or undefined for "refuse this one".
    */
-  function guardedGuidance(raw: string, input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang): string | undefined {
-    if (hasExplicitLink(raw) || isDraftLike(raw, Number.POSITIVE_INFINITY)) return undefined;
+  function guardedGuidance(full: string, input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, suffix = ""): string | undefined {
+    // Every refusal check sees the FULL model text (plus any suffix) first; only then is the answer cut to chat length (owner, 28 Nov 2026).
+    const whole = full + suffix;
+    if (hasExplicitLink(whole) || isDraftLike(whole, Number.POSITIVE_INFINITY)) return undefined;
+    const raw = chatLength(full) + suffix;
     // S13 fix-b: a deterministic floor, whatever the model or injected text said: no promised outcome is ever shown.
-    if (promisesOutcome(raw)) return undefined;
-    if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(raw, prompt))) return undefined;
+    if (promisesOutcome(whole)) return undefined;
+    if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(whole, prompt))) return undefined;
     const answer = noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim();
     if (answer === "") return undefined;
     const message = `${fixedText(replyLang, "guidanceDisclaimer")} ${answer}`;
@@ -2044,7 +2088,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             ? "\n\nAapki confirmed interests ke hisaab se, inmein se kis option ko aage explore karna chahenge?"
             : "\n\nConsidering your confirmed interests, which of these options would you like to explore further?"
           : "";
-        const message = guardedGuidance(grounded.text + reflection, input, priorFlag, replyLang);
+        const message = guardedGuidance(grounded.text, input, priorFlag, replyLang, reflection);
         if (message !== undefined) return { message, sources: webSources(grounded.sources) };
       }
     }
@@ -2214,8 +2258,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       speakers: deps.speakers,
     });
     // D-092: anonymous mode never shows an unverified claim; authenticated mode flags it (spec item 4).
-    const shown = authenticated ? guarded.claims : guarded.claims.filter((c) => c.status !== "unverified");
-    if (!shown.some((c) => c.status !== "unverified")) return noAnswer(input, priorFlag, lang.reply, screen);
+    const allShown = authenticated ? guarded.claims : guarded.claims.filter((c) => c.status !== "unverified");
+    if (!allShown.some((c) => c.status !== "unverified")) return noAnswer(input, priorFlag, lang.reply, screen);
+    // Owner, 28 Nov 2026 (WhatsApp-length replies): at most CHAT_MAX_SENTENCES claims, verified ones first, in the model's order otherwise.
+    const shown = [...allShown.filter((c) => c.status !== "unverified"), ...allShown.filter((c) => c.status === "unverified")].slice(0, CHAT_MAX_SENTENCES);
 
     // U7 repair C: an anonymous reply never carries a model-written follow-up (it could solicit marks, a school or a link).
     const followUp = authenticated ? safeFollowUp(draft.followUp, guarded.restricted) : undefined;

@@ -66,7 +66,7 @@ export const NAVIGATE_LOCKED_TEXT = "That task is locked. Complete the required 
 // (section 1); the student's text only SELECTS a recipe through its anchored pattern and is never copied into the output. A deep link is
 // the recipe's base path plus `?section=<key>` where the key comes from the closed SECTION_KEYS list, never from the intent.
 // ---------------------------------------------------------------------------
-export const VIDYSEA_RECIPE_VERSION = "vidysea-tool-first/2026-10-29.1";
+export const VIDYSEA_RECIPE_VERSION = "vidysea-tool-first/2026-11-28.1";
 /** The `?section=` keys of the Vidysea student hub (`/student/journey-details`). Verified against the synced FE `STUDENT_SECTIONS` (tests/fixtures/student-sections.json, 2026-10-29): all 15 keys exist. */
 export const SECTION_KEYS = [
   "dashboard", "market", "journey", "shortlisted", "compare", "comparisons", "favourites", "scholarships", "schpipeline", "applications", "visa",
@@ -87,6 +87,8 @@ export interface ToolRecipe {
   readonly steps: readonly string[];
   /** Replaces step `step` (0-based) with a reviewed template over a country NAME from the closed list below, when the student named exactly one. */
   readonly echoCountry?: { readonly step: number; readonly text: (country: string) => string };
+  /** `auth: "student"` only: an anonymous visitor who asks for this tool is told its name and purpose and that signing in is needed (`signInToolReply`), with no link. */
+  readonly namedWhenAnonymous?: boolean;
 }
 
 // Pattern fragments. Every pattern is anchored at both ends (V_LEAD ... V_TAIL), so a message with any other qualifier stays unmatched and goes to the KB.
@@ -110,6 +112,34 @@ const V_DOCS = String.raw`(?:documents?|docs|certificates|transcripts|marksheets
 const V_DEV = String.raw`[ऀ-ॿ]`;
 const V_DEV_END = String.raw`[\s?.!।]*$`;
 const anyOf = (...parts: string[]): RegExp => new RegExp(parts.map((p) => `(?:${p})`).join("|"), "i");
+// tool-first refresh (28 Nov 2026) fragments. Same rules: every pattern is anchored, repeated groups start with a literal word, free-word slots are capped.
+const V_SLOTS = String.raw`(?:${V_SLOT}){0,2}`;
+/** "open the", "where is the", "how do I use the" ... in front of a tool name. */
+const V_OPEN = String.raw`(?:(?:open|use|try|show\s+me|take\s+me\s+to|go\s+to|where\s+is|where\s+can\s+i\s+find|how\s+do\s+i\s+use|i\s+want\s+to\s+use|is\s+there)\s+)?(?:(?:the|a|an)\s+)?`;
+/** "can you help me to ..." / "i want to ..." or "how do I ..." in front of a verb. */
+const V_ASK = String.raw`(?:${V_CAN}${V_HELP}${V_WANT}|${V_HOW}|(?:can|could)\s+i\s+)`;
+/** One free word of a NEET ask: a closed list, so the score or rank is matched but never captured or echoed. */
+const V_NTOK = String.raw`(?:\s+(?:neet|ug|score|rank|marks|percentile|air|of|in|the|a|my|\d{1,6}))`;
+const V_GRADE_NUM = String.raw`(?:\d{1,3}(?:\.\d{1,2})?\s*)?`;
+const V_GRADE_TARGET = String.raw`(?:a\s+|the\s+)?(?:percentage|percent|(?:us\s+)?gpa|cgpa|4\.0(?:\s+(?:scale|gpa))?|4\s+point\s+scale|letter\s+grades?|grades?)`;
+const V_MBBS_COUNTRIES = String.raw`(?:russia|china|ukraine|georgia|kazakhstan|kyrgyzstan|uzbekistan|armenia|philippines|nepal|bangladesh|egypt|poland|romania|vietnam|turkey|mauritius)`;
+/** Review 8 (28 Nov): "will I get into IIT / heaven / the army", "chances of clearing JEE" are not a study-abroad finder ask. */
+const V_NOT_ABROAD_CHANCE = String.raw`(?!.*\b(?:jee|neet|upsc|ias|ips|ssc|nda|cds|gate|clat|cuet|cat|iits?|iims?|aiims|nits?|iiits?|du|bits|army|navy|air\s+force|police|heaven|hell|team|government\s+jobs?|govt\s+jobs?|bank|railways?|relationship|love|clearing|crack(?:ing)?|qualify(?:ing)?)\b)`;
+const V_CMP_LEAD = String.raw`${V_LEAD}${V_CAN}${V_HELP}${V_WANT}compare\s+(?:two\s+|three\s+|four\s+|five\s+|[2-9]\s+|10\s+|multiple\s+|different\s+|some\s+|a\s+few\s+|these\s+)?`;
+
+/** The "best universities in Canada" ask. One pattern, shared by the signed-in University Explorer and the public University Finder (the classifier and `navigateSteps` read it from both). */
+const UNIVERSITY_SEARCH_PATTERN = anyOf(
+  // Review D: "search universities (in Germany)".
+  String.raw`${V_LEAD}${V_CAN}search\s+(?:for\s+)?(?:an?\s+|some\s+)?(?:universit(?:y|ies)|colleges?)(?:\s+in\s+[a-z .'-]{2,40}?)?(?:\s+for\s+me)?${V_TAIL}`,
+  // Review 8: the tool by its own name ("university finder", "where is the university search").
+  String.raw`${V_LEAD}${V_CAN}${V_OPEN}(?:university|universities|college|uni)\s+(?:finder|search|explorer)(?:\s+tool|\s+page)?${V_TAIL}`,
+  String.raw`${V_LEAD}${V_CAN}(?:(?:what|which)\s+(?:are|is)\s+(?:the\s+)?|(?:tell|show|give|suggest|recommend|list|find)\s+(?:me\s+)?(?:the\s+|some\s+)?)?(?:best|top|good|top[- ]ranked)\s+${V_UNI}${V_PLACE}${V_TAIL}`,
+  String.raw`${V_LEAD}${V_CAN}${V_HELP}(?:find|search\s+for|look\s+for|shortlist|explore|show\s+me|suggest|recommend|list)\s+(?:me\s+)?(?:some\s+|the\s+|a\s+few\s+)?${V_PROG}${V_PLACE}${V_TAIL}`,
+  String.raw`${V_LEAD}(?:mujhe\s+)?(?:(?:the\s+)?${V_W}(?:\s+${V_W})?\s+(?:ki|ke|mein|me)\s+)?(?:best|top|achi|acchi|achhi|badhiya)\s+${V_UNI}(?:\s+${V_W}(?:\s+${V_W})?\s+(?:mein|me))?(?:\s+(?:dikhao|dikhaiye|batao|bataiye|chahiye|suggest\s+karo|dhundo|dhoondo|find\s+karo|list\s+karo))?${V_TAIL}`,
+  String.raw`${V_LEAD}(?:mujhe\s+)?(?:(?:the\s+)?${V_W}(?:\s+${V_W})?\s+(?:ki|ke|mein|me)\s+)?${V_UNI}\s+(?:dhundo|dhoondo|dhundna|dhundhna|find\s+karo|shortlist\s+karo|dikhao|dikhaiye|batao|bataiye|chahiye|suggest\s+karo)${V_TAIL}`,
+  String.raw`^\s*(?:${V_DEV}+\s+){0,3}(?:सबसे\s+)?(?:अच्छी|अच्छे|बेस्ट|टॉप)\s+(?:यूनिवर्सिटी|यूनिवर्सिटीज|कॉलेज|कॉलेजेस|विश्वविद्यालय)(?:\s+${V_DEV}+){0,3}${V_DEV_END}`,
+  String.raw`^\s*(?:${V_DEV}+\s+){0,2}(?:यूनिवर्सिटी|यूनिवर्सिटीज|कॉलेज)\s+(?:खोजो|ढूंढो|ढूँढो|खोजें|ढूंढें|दिखाओ|बताओ|चाहिए)${V_DEV_END}`,
+);
 
 export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
   {
@@ -123,6 +153,11 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
       String.raw`${V_LEAD}(?:mere|meri|mera)\s+budget\s+(?:me|mein|ke\s+andar|ke\s+hisab\s+se|ke\s+hisaab\s+se)\s+${V_UNI}(?:\s+(?:batao|bataiye|dikhao|dikhaiye|chahiye|suggest\s+karo|dhundo))?${V_TAIL}`,
       String.raw`${V_LEAD}(?:mujhe\s+)?(?:kaun\s?si|kaunsi|konsi|kon\s?si)\s+country\s+(?:sahi|best|achi|acchi|theek)\s+(?:rahegi|hai|hogi|rahega)${V_TAIL}`,
       String.raw`^\s*(?:मुझे\s+)?(?:कौन\s*सा|कौनसा)\s+देश\s+(?:चुनना\s+चाहिए|सही\s+रहेगा|सही\s+है|बेहतर\s+है)${V_DEV_END}`,
+      // Review 8: the finder by its own name ("AI University Finder", "open the AI finder").
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}ai\s+(?:university\s+|universities\s+|college\s+|course\s+|programme\s+|program\s+)?finder(?:\s+tool)?${V_TAIL}`,
+      // 28 Nov 2026: the country matcher by name.
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}(?:country\s+(?:matcher|finder|selector|recommender)|country\s+match(?:ing)?\s+tool)${V_TAIL}`,
+      String.raw`${V_LEAD}${V_CAN}match\s+me\s+(?:with|to)\s+(?:a\s+|the\s+|my\s+)?(?:right\s+|best\s+)?countr(?:y|ies)${V_TAIL}`,
     ),
     label: "AI University Finder",
     purpose: "Answer a few questions about your country, budget and subject to get ranked programmes that fit you.",
@@ -138,14 +173,7 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
   },
   {
     id: "university_search",
-    pattern: anyOf(
-      String.raw`${V_LEAD}${V_CAN}(?:(?:what|which)\s+(?:are|is)\s+(?:the\s+)?|(?:tell|show|give|suggest|recommend|list|find)\s+(?:me\s+)?(?:the\s+|some\s+)?)?(?:best|top|good|top[- ]ranked)\s+${V_UNI}${V_PLACE}${V_TAIL}`,
-      String.raw`${V_LEAD}${V_CAN}${V_HELP}(?:find|search\s+for|look\s+for|shortlist|explore|show\s+me|suggest|recommend|list)\s+(?:me\s+)?(?:some\s+|the\s+|a\s+few\s+)?${V_PROG}${V_PLACE}${V_TAIL}`,
-      String.raw`${V_LEAD}(?:mujhe\s+)?(?:(?:the\s+)?${V_W}(?:\s+${V_W})?\s+(?:ki|ke|mein|me)\s+)?(?:best|top|achi|acchi|achhi|badhiya)\s+${V_UNI}(?:\s+${V_W}(?:\s+${V_W})?\s+(?:mein|me))?(?:\s+(?:dikhao|dikhaiye|batao|bataiye|chahiye|suggest\s+karo|dhundo|dhoondo|find\s+karo|list\s+karo))?${V_TAIL}`,
-      String.raw`${V_LEAD}(?:mujhe\s+)?(?:(?:the\s+)?${V_W}(?:\s+${V_W})?\s+(?:ki|ke|mein|me)\s+)?${V_UNI}\s+(?:dhundo|dhoondo|dhundna|dhundhna|find\s+karo|shortlist\s+karo|dikhao|dikhaiye|batao|bataiye|chahiye|suggest\s+karo)${V_TAIL}`,
-      String.raw`^\s*(?:${V_DEV}+\s+){0,3}(?:सबसे\s+)?(?:अच्छी|अच्छे|बेस्ट|टॉप)\s+(?:यूनिवर्सिटी|यूनिवर्सिटीज|कॉलेज|कॉलेजेस|विश्वविद्यालय)(?:\s+${V_DEV}+){0,3}${V_DEV_END}`,
-      String.raw`^\s*(?:${V_DEV}+\s+){0,2}(?:यूनिवर्सिटी|यूनिवर्सिटीज|कॉलेज)\s+(?:खोजो|ढूंढो|ढूँढो|खोजें|ढूंढें|दिखाओ|बताओ|चाहिए)${V_DEV_END}`,
-    ),
+    pattern: UNIVERSITY_SEARCH_PATTERN,
     label: "University Explorer",
     purpose: "Search universities and programmes by country, subject and budget in plain words, then open a card for fees and details.",
     path: "/student/journey-details",
@@ -182,8 +210,8 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
   {
     id: "compare",
     pattern: anyOf(
-      String.raw`${V_LEAD}${V_CAN}${V_HELP}${V_WANT}compare\s+(?:two\s+|2\s+|multiple\s+|different\s+|some\s+|a\s+few\s+)?${V_PROG}${V_TAIL}`,
-      String.raw`${V_LEAD}${V_HOW}compare\s+(?:two\s+|2\s+|multiple\s+|different\s+|some\s+)?${V_PROG}${V_ON}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_CAN}${V_HELP}${V_WANT}compare\s+(?:two\s+|three\s+|four\s+|five\s+|[2-9]\s+|10\s+|multiple\s+|different\s+|some\s+|a\s+few\s+)?${V_PROG}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_HOW}compare\s+(?:two\s+|three\s+|four\s+|five\s+|[2-9]\s+|10\s+|multiple\s+|different\s+|some\s+)?${V_PROG}${V_ON}${V_TAIL}`,
       String.raw`${V_LEAD}(?:(?:do|teen|2)\s+)?${V_PROG}\s+(?:ko\s+)?compare\s+(?:karna\s+hai|karo|karna|kaise\s+kare|kaise\s+karu|kaise\s+karein|karne\s+hain)${V_TAIL}`,
     ),
     label: "Compare",
@@ -336,7 +364,8 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
     id: "tools_library",
     pattern: anyOf(
       String.raw`${V_LEAD}(?:(?:open|show\s+me|take\s+me\s+to|where\s+is|where\s+are|where\s+can\s+i\s+find)\s+)?(?:the\s+|my\s+)?(?:tools?\s+library|student\s+tools)${V_TAIL}`,
-      String.raw`${V_LEAD}(?:how\s+do\s+i\s+use|open|use|where\s+is|where\s+can\s+i\s+find|take\s+me\s+to|i\s+want\s+to\s+use|is\s+there)\s+(?:the\s+|a\s+|an\s+)?(?:sop\s+checker|gpa\s+calculator|cost\s+calculator|loan\s+estimator|visa\s+readiness(?:\s+checker)?|profile\s+strength(?:\s+checker)?|offer\s+comparison(?:\s+tool)?|pre-?departure\s+checklist|scholarship\s+finder|document\s+quality\s+checker)${V_TAIL}`,
+      // 28 Nov 2026: each named tool (SOP checker, GPA calculator, ...) now has its own recipe and direct page below; this one answers only "what tools do you have".
+      String.raw`${V_LEAD}(?:what|which)\s+(?:student\s+)?tools\s+(?:do\s+you\s+(?:have|offer|provide)|are\s+(?:there|available)|can\s+i\s+use)${V_ON}${V_TAIL}`,
     ),
     label: "Tools Library",
     purpose: "AI helpers such as the SOP checker, GPA calculator, cost calculator and loan estimator.",
@@ -348,6 +377,421 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
       "Pick a tool.",
       "Fill the form, which is prefilled from your profile where it can be.",
       "Run it, and the result is saved to your history.",
+    ],
+  },
+
+  // -------------------------------------------------------------------------
+  // tool-first refresh, 28 Nov 2026. Public tools first, then the signed-in tools on their own pages. Pages verified against the live sites.
+  // A recipe still fires only when its page is in the synced catalogue (`/student/tools/[code]` is one dynamic route there).
+  // -------------------------------------------------------------------------
+  {
+    // Public. The homepage "Know Your Chances" card hands over to the AI University Finder (its CTA route is this page); the finder is the page that works logged out.
+    id: "know_your_chances",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_NOT_ABROAD_CHANCE}${V_CAN}(?!.*\b(?:visa|jobs?|loans?|scholarships?|rain|win|pass|placement|permanent|pr)\b)(?:what\s+(?:are|is)|tell\s+me|check|know|find\s+out|show\s+me|calculate|see)\s+(?:about\s+)?my\s+(?:admission\s+)?chances?(?:\s+(?:of|at|in|for|to)(?:\s+(?:getting|get))?(?:\s+(?:in|into|to|at))?)?(?:\s+(?:the\s+)?${V_W}(?:\s+${V_W})?){0,2}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_NOT_ABROAD_CHANCE}${V_CAN}(?:(?:will|can|could)\s+i\s+get\s+(?:admission|a\s+seat)\s+(?:in|into|to|at)|(?:will|can|could)\s+i\s+get\s+into|do\s+i\s+have\s+a\s+(?:good\s+|fair\s+)?chance\s+(?:of\s+getting\s+(?:in|into)|at|in|for))\s+(?:the\s+)?${V_W}(?:\s+${V_W})?${V_TAIL}`,
+      String.raw`${V_LEAD}${V_NOT_ABROAD_CHANCE}(?:what\s+(?:are|is)\s+)?(?:the\s+)?(?:admission\s+)?chances?\s+of\s+(?:getting\s+(?:in|into|admission\s+(?:in|into|to|at))|admission\s+(?:in|into|to|at))\s+(?:the\s+)?${V_W}(?:\s+${V_W})?${V_TAIL}`,
+      String.raw`${V_LEAD}${V_OPEN}know\s+your\s+chances(?:\s+tool)?${V_TAIL}`,
+      String.raw`${V_LEAD}${V_NOT_ABROAD_CHANCE}(?:${V_W}(?:\s+${V_W})?\s+(?:me|mein|ke\s+liye)\s+)?(?:mere|mera|meri)\s+(?:admission\s+)?chances?\s+(?:kitne|kya|kaise)(?:\s+(?:hain|hai|hote\s+hain|rahenge))?${V_TAIL}`,
+    ),
+    label: "Know Your Chances",
+    purpose: "Share your grades, budget and target country in AI University Finder to see which universities fit you.",
+    path: "/ai-university-finder-study-abroad",
+    auth: "public",
+    steps: [
+      "Open AI University Finder.",
+      "Answer the questions about your grades, budget and the countries you are considering.",
+      "Open Recommendations to see the universities and programmes that fit you.",
+    ],
+  },
+  {
+    // Public. The India MBBS flow starts on the student MBBS guide page and ends in the NEET college predictor on the search page.
+    id: "neet_predictor",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}(?:${V_OPEN}neet(?:[- ]ug)?(?:\s+\d{4})?\s+(?:(?:college|rank|score|marks)\s+)?(?:predictor|prediction|calculator)(?:\s+tool)?|(?:college|rank)\s+predictor\s+(?:for|of)\s+neet(?:\s+ug)?(?:\s+\d{4})?)${V_TAIL}`,
+      String.raw`${V_LEAD}(?=.*\bneet\b)(?:i\s+)?(?:scored|got|have|secured)\s+(?:a\s+|an\s+)?\d{1,6}(?:\s+(?:marks|score|rank|percentile))?(?:\s+(?:in|on)\s+(?:the\s+)?neet(?:\s+ug)?(?:\s+\d{4})?)?(?:\s*,\s*|\s+)(?:which|what)\s+(?:medical\s+|mbbs\s+)?colleges?\s+(?:can|will|could|would)\s+i\s+(?:get|expect|join|get\s+into)${V_TAIL}`,
+      String.raw`${V_LEAD}(?=.*\bneet\b)(?:which|what)\s+(?:medical\s+|mbbs\s+|government\s+|private\s+)?(?:colleges?|universities)\s+(?:can|will|could|would)\s+i\s+(?:get|expect|join|get\s+into)\s+(?:with|on|in|for|at|using|by)${V_NTOK}{1,6}${V_TAIL}`,
+      String.raw`${V_LEAD}(?=.*\bneet\b)(?:neet|\d{1,6}|marks|score|rank|percentile|pe|par|se|me|mein|mai|ke|ka|liye|aaye|aaya|hain|hai|mile|mila)(?:\s+(?:neet|\d{1,6}|marks|score|rank|percentile|pe|par|se|me|mein|mai|ke|ka|liye|aaye|aaya|hain|hai|mile|mila)){0,8}\s+(?:kaun\s?sa|kaunsa|konsa|kon\s?sa)\s+(?:medical\s+)?college\s+(?:milega|mil\s+sakta\s+hai|mil\s+jayega|milegi|mil\s+sakti\s+hai)${V_TAIL}`,
+      String.raw`${V_LEAD}${V_CAN}(?:predict|find|show|suggest|tell|list)\s+(?:me\s+)?(?:the\s+|some\s+|my\s+)?(?:medical\s+|mbbs\s+)?colleges?\s+(?:for|from|based\s+on|according\s+to|as\s+per|with)\s+(?:my\s+|a\s+)?neet${V_NTOK}{0,4}${V_TAIL}`,
+    ),
+    label: "NEET College Predictor",
+    purpose: "Enter your NEET score or rank and category to see the medical colleges in India you can aim for.",
+    path: "/mbbs/student",
+    auth: "public",
+    steps: [
+      "Open the MBBS guide for students.",
+      "Choose India as your destination, then enter your NEET score or rank and your category.",
+      "Review the predicted colleges and open one for details.",
+    ],
+  },
+  {
+    // Public. Same entry page; the abroad branch of the form lists matching universities by NEET score, budget and country.
+    id: "mbbs_abroad",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}(?:(?:show|find|suggest|list|give|tell)\s+(?:me\s+)?(?:the\s+|some\s+|a\s+few\s+)?)?(?:(?:best|top|good|cheap|affordable|low[- ]cost|low[- ]fee)\s+)?(?:mbbs\s+(?:abroad|overseas)(?:\s+(?:options?|colleges?|universities|countries|programs?|programmes?))?|(?:medical\s+)?(?:colleges?|universities|countries)\s+for\s+mbbs\s+(?:abroad|overseas)|(?:abroad|overseas)\s+mbbs(?:\s+(?:options?|colleges?|universities))?|mbbs\s+options?\s+(?:abroad|overseas))${V_TAIL}`,
+      String.raw`${V_LEAD}${V_ASK}(?:study|do|pursue|take|get)\s+(?:an?\s+)?mbbs\s+(?:abroad|overseas|outside\s+india|in\s+a\s+foreign\s+country|(?:in|from)\s+${V_MBBS_COUNTRIES})${V_TAIL}`,
+      String.raw`${V_LEAD}(?:(?:best|top|cheap|affordable)\s+)?(?:mbbs|medical)\s+(?:(?:colleges?|universities)\s+)?(?:in|from)\s+${V_MBBS_COUNTRIES}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:mujhe\s+)?(?:(?:videsh|abroad|bahar|foreign)\s+(?:me|mein|se)\s+)?mbbs\s+(?:abroad\s+)?(?:karna\s+hai|karni\s+hai|options?\s+(?:batao|bataiye|dikhao)|ke\s+options?)${V_TAIL}`,
+    ),
+    label: "MBBS Abroad Search",
+    purpose: "Find MBBS universities abroad that match your NEET score, budget and preferred countries.",
+    path: "/mbbs/student",
+    auth: "public",
+    steps: [
+      "Open the MBBS guide for students.",
+      "Choose Abroad as your destination, then add your NEET score, budget and the countries you like.",
+      "Review the matching universities and open one for fees and details.",
+    ],
+  },
+  {
+    // Public. The open search page works logged out. Same ask as University Explorer (signed in), so a signed-in student still gets the Explorer first.
+    id: "university_finder",
+    pattern: UNIVERSITY_SEARCH_PATTERN,
+    label: "University Finder",
+    purpose: "Search universities and programmes by country, subject and budget, then open a result for fees and details.",
+    path: "/search",
+    auth: "public",
+    steps: [
+      "Open University Finder.",
+      "Type the country, subject or university you care about.",
+      "Open a result to see its programmes, fees and intakes.",
+    ],
+  },
+  {
+    // Public.
+    id: "college_compare",
+    pattern: anyOf(
+      String.raw`${V_CMP_LEAD}${V_UNI}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_HOW}compare\s+(?:two\s+|three\s+|four\s+|five\s+|[2-9]\s+|10\s+|multiple\s+|different\s+|some\s+)?${V_UNI}${V_ON}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_OPEN}(?:college|university)\s+compar(?:e|ison)(?:\s+tool)?${V_TAIL}`,
+      String.raw`${V_LEAD}(?:(?:do|teen|2)\s+)?${V_UNI}\s+(?:ko\s+)?compare\s+(?:karna\s+hai|karo|karna|kaise\s+kare|kaise\s+karu|kaise\s+karein|karne\s+hain)${V_TAIL}`,
+    ),
+    label: "College Compare",
+    purpose: "Put colleges or universities side by side on rankings, fees and more.",
+    path: "/college-compare",
+    auth: "public",
+    steps: [
+      "Open College Compare.",
+      "Add the colleges or universities you want to compare.",
+      "Read the side-by-side table.",
+    ],
+  },
+  {
+    // Public.
+    id: "course_compare",
+    pattern: anyOf(
+      String.raw`${V_CMP_LEAD}(?:courses?|programmes?|programs?)${V_TAIL}`,
+      String.raw`${V_LEAD}${V_HOW}compare\s+(?:two\s+|three\s+|four\s+|five\s+|[2-9]\s+|10\s+|multiple\s+|different\s+|some\s+)?(?:courses?|programmes?|programs?)${V_ON}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_OPEN}(?:course|programme|program)\s+compar(?:e|ison)(?:\s+tool)?${V_TAIL}`,
+      String.raw`${V_LEAD}(?:(?:do|teen|2)\s+)?(?:courses?|programmes?|programs?)\s+(?:ko\s+)?compare\s+(?:karna\s+hai|karo|karna|kaise\s+kare|kaise\s+karu|kaise\s+karein|karne\s+hain)${V_TAIL}`,
+    ),
+    label: "Course Compare",
+    purpose: "Put courses or programmes side by side to find the best fit for your goals.",
+    path: "/course-compare",
+    auth: "public",
+    steps: [
+      "Open Course Compare.",
+      "Add the courses or programmes you want to compare.",
+      "Read the side-by-side table.",
+    ],
+  },
+
+  // Pathlynks (checked against the site's pages; the catalogue sync is the source of truth at run time).
+  {
+    // Public (full-width page, no sign-in layout).
+    id: "discover",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}${V_HELP}${V_WANT}(?:discover|find|figure\s+out|identify|know)\s+(?:my\s+|the\s+)?(?:right\s+|best\s+|ideal\s+)?career\s+(?:path|direction|interests?)${V_TAIL}`,
+      String.raw`${V_LEAD}${V_CAN}${V_HELP}${V_WANT}(?:(?:take|start|do|try|open|use)\s+)?(?:the\s+|a\s+)?career\s+(?:(?:discovery|interest|aptitude|fit)\s+)?(?:quiz|test)${V_TAIL}`,
+      String.raw`${V_LEAD}${V_OPEN}career\s+discovery(?:\s+(?:quiz|tool))?${V_TAIL}`,
+      String.raw`${V_LEAD}(?:mujhe\s+)?(?:apna\s+|meri\s+)?career\s+(?:path\s+)?(?:discover\s+karna\s+hai|dhundna\s+hai|pata\s+karna\s+hai|discover\s+karo)${V_TAIL}`,
+    ),
+    label: "Career Discovery Quiz",
+    purpose: "Answer five quick questions to see the career areas that fit how you like to work.",
+    path: "/discover",
+    auth: "public",
+    steps: [
+      "Open the Career Discovery quiz.",
+      "Answer the five questions with the picture that feels most natural.",
+      "Read your suggested career areas.",
+    ],
+  },
+  {
+    // Public (full-width page).
+    id: "career_library",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_OPEN}career\s+(?:library|repository|database)${V_TAIL}`,
+      String.raw`${V_LEAD}${V_CAN}(?:explore|browse|search|see|show\s+me|list|view)\s+(?:all\s+|the\s+|different\s+|all\s+the\s+)?(?:available\s+)?careers(?:\s+(?:list|options))?${V_TAIL}`,
+      String.raw`${V_LEAD}(?:what|which)\s+careers\s+(?:are\s+(?:there|available)|can\s+i\s+explore|do\s+you\s+have|exist)${V_ON}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:mujhe\s+)?(?:sab\s+|saare\s+)?careers?\s+(?:dikhao|dikhaiye|explore\s+karna\s+hai|browse\s+karo|ki\s+list\s+chahiye)${V_TAIL}`,
+    ),
+    label: "Career Library",
+    purpose: "Browse careers by category and open one to see what it involves.",
+    path: "/career-library",
+    auth: "public",
+    steps: [
+      "Open Career Library.",
+      "Pick a category and a subcategory.",
+      "Open a career to read about it.",
+    ],
+  },
+  {
+    // Signed in. Caught before the sounding board, so a "which subjects should I take" ask gets the page.
+    id: "subject_selection",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}(?:(?:which|what)\s+subjects?\s+(?:should|do|shall|can|would)\s+i\s+(?:take|choose|pick|select|opt\s+for|study|go\s+for)|(?:which|what)\s+(?:subjects?|subject\s+combination)\s+(?:is|are)\s+(?:best|right|good)\s+for\s+me)${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_ASK}(?:choose|pick|select|decide)\s+(?:my\s+|the\s+|right\s+|best\s+)*subjects?${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_OPEN}subject\s+selection(?:\s+(?:tool|page|help))?${V_TAIL}`,
+      String.raw`${V_LEAD}(?:mujhe\s+)?(?:kaun\s?se|konse|kaunse)\s+subjects?\s+(?:lene|lena|choose\s+karne|select\s+karne|pick\s+karne|chunne)\s+(?:chahiye|hain|hai)(?:\s+${V_W}(?:\s+${V_W})?\s+ke\s+liye)?${V_TAIL}`,
+    ),
+    label: "Subject Selection",
+    purpose: "Pick your subjects and board preference based on your career categories.",
+    path: "/subject-selection",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open Subject Selection.",
+      "Review your top career categories.",
+      "Choose your subjects and your board preference.",
+    ],
+  },
+  {
+    // Signed in. Only the "where" / "take me to" forms, so a request for the matches themselves still reads the student's data.
+    id: "my_matches",
+    pattern: anyOf(
+      String.raw`${V_LEAD}(?:where|how)\s+(?:do|can)\s+i\s+(?:see|find|view|check|open)\s+my\s+(?:career\s+)?matches${V_ON}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:open|take\s+me\s+to|go\s+to)\s+my\s+(?:career\s+)?matches(?:\s+page)?${V_TAIL}`,
+    ),
+    label: "My Matches",
+    purpose: "See your top career categories and how well each one fits you.",
+    path: "/my-matches",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open My Matches.",
+      "Read your top career categories.",
+      "Scroll to the subject group fit and more suitable categories.",
+    ],
+  },
+  {
+    // Signed in.
+    id: "my_roadmap",
+    pattern: anyOf(
+      String.raw`${V_LEAD}(?:where|how)\s+(?:do|can)\s+i\s+(?:see|find|view|check|open)\s+my\s+career\s+(?:roadmap|road\s+map)${V_ON}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:open|take\s+me\s+to|go\s+to|show\s+me)\s+my\s+career\s+(?:roadmap|road\s+map)(?:\s+page)?${V_TAIL}`,
+    ),
+    label: "My Roadmap",
+    purpose: "See your career roadmap with an improvement plan and goals for your target university.",
+    path: "/my-roadmap",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open My Roadmap.",
+      "Read your academic improvement plan.",
+      "Review the goals set for your profile.",
+    ],
+  },
+
+  // Signed-in Vidysea tools, each on its own page (one page per tool code).
+  {
+    id: "gpa_calculator",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_ASK}(?:convert|change|calculate|translate|work\s+out)\s+(?:my\s+|the\s+)?${V_GRADE_NUM}(?:(?:cgpa|gpa|grades?|percentage|percent|marks)\s+(?:to|into)\s+${V_GRADE_TARGET}|cgpa|gpa)${V_ON}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}(?:gpa|cgpa|grade|grades|percentage|marks)\s+(?:calculator|converter|conversion)(?:\s+tool)?${V_TAIL}`,
+      String.raw`${V_LEAD}(?:(?:mera|meri|mere|apna|apni)\s+)?${V_GRADE_NUM}(?:cgpa|gpa|percentage|marks)\s+(?:ko\s+)?(?:percentage|percent|gpa|cgpa|4\.0)\s+(?:me|mein)\s+(?:convert\s+(?:karo|karna\s+hai|kaise\s+kare|kaise\s+karu)|badlo|badalna\s+hai|batao)${V_TAIL}`,
+    ),
+    label: "GPA Calculator",
+    purpose: "Convert any GPA scale to 4.0 and see the equivalent in your target countries.",
+    path: "/student/tools/gpa_calculator",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open GPA Calculator.",
+      "Choose your grading scale and enter your score.",
+      "Add your target countries to see the converted result.",
+    ],
+  },
+  {
+    id: "scholarship_finder",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_ASK}(?:find|search\s+for|look\s+for|discover|get|check)\s+(?:me\s+)?(?:(?:some|the|any|best|good|international)\s+)*scholarships?${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:i\s+)?(?:need|want|require)\s+(?:a\s+|some\s+)?scholarships?${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}scholarship\s+(?:finder|search|matcher|tool)${V_TAIL}`,
+      String.raw`${V_LEAD}(?:which|what)\s+scholarships?\s+(?:can\s+i\s+(?:get|apply\s+for)|am\s+i\s+eligible\s+for|do\s+i\s+qualify\s+for)${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:mujhe\s+|mere\s+liye\s+)?(?:${V_W}(?:\s+${V_W})?\s+(?:ke\s+liye|me|mein|ki)\s+)?scholarships?\s+(?:dhundo|dhoondo|dhundna|dhundhna|find\s+karo|batao|bataiye|dikhao|dikhaiye|chahiye|dhundni\s+hai|kaise\s+(?:dhundhu|dhundu|dhundhe|dhunde|milegi|milega|mile))${V_TAIL}`,
+      String.raw`^\s*(?:(?:मुझे|मेरे\s+लिए)\s+)?(?:${V_DEV}+\s+){0,2}स्कॉलरशिप\s+(?:खोजो|ढूंढो|ढूँढो|चाहिए|दिखाओ|बताओ)${V_DEV_END}`,
+    ),
+    label: "Scholarship Finder",
+    purpose: "Find scholarships you may be eligible for, based on your nationality, target country and field.",
+    path: "/student/tools/scholarship_finder",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open Scholarship Finder.",
+      "Enter your nationality, target country, level and field of study.",
+      "Run it and read the scholarships it finds.",
+    ],
+  },
+  {
+    id: "cost_calculator",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}cost\s+(?:calculator|estimator)(?:\s+tool)?${V_TAIL}`,
+      String.raw`${V_LEAD}${V_ASK}(?:calculate|estimate|work\s+out|compute)\s+(?:the\s+|my\s+)?(?:total\s+)?(?:(?:study(?:ing)?\s+abroad|tuition|living|education)\s+)?(?:cost|costs|expenses|budget)(?:\s+of\s+(?:studying|study|going))?${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:(?:study\s+abroad|padhai|college|university|${V_W})\s+(?:ka|ki|ke)\s+)?(?:kharcha|kharch|cost)\s+(?:calculate\s+karo|calculate\s+karna\s+hai|nikalo|nikaalo|nikalna\s+hai|batao)${V_TAIL}`,
+    ),
+    label: "Cost Calculator",
+    purpose: "Estimate the tuition, living and one-time costs of studying at a university.",
+    path: "/student/tools/cost_calculator",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open Cost Calculator.",
+      "Enter the university, country, city, level and length of the course.",
+      "Run it to see tuition, living and one-time costs.",
+    ],
+  },
+  {
+    id: "loan_estimator",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}(?:(?:(?:education|student|study)\s+)?loan\s+(?:estimator|calculator|emi\s+calculator)|emi\s+calculator)(?:\s+tool)?${V_TAIL}`,
+      String.raw`${V_LEAD}${V_ASK}(?:calculate|estimate|work\s+out|compute|check)\s+(?:the\s+|my\s+)?(?:education\s+|student\s+|study\s+)?(?:loan(?:\s+(?:amount|emi|eligibility))?|emi)${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}how\s+much\s+(?:education\s+|student\s+)?loan\s+(?:do\s+i\s+need|can\s+i\s+get|will\s+i\s+need|should\s+i\s+take|can\s+i\s+take)${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:mujhe\s+)?(?:kitna\s+(?:education\s+)?loan\s+(?:chahiye|lena\s+padega|lena\s+hoga|milega)|loan\s+(?:emi\s+)?(?:calculate|estimate)\s+(?:karo|karna\s+hai))${V_TAIL}`,
+    ),
+    label: "Loan & Finance Estimator",
+    purpose: "See your funding gap, the loan amount, the EMI and lender options.",
+    path: "/student/tools/loan_estimator",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open Loan & Finance Estimator.",
+      "Enter the total cost and any funds or scholarships you already have.",
+      "Run it to see the funding gap, the loan amount and the EMI.",
+    ],
+  },
+  {
+    id: "profile_strength",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}profile\s+strength(?:\s+(?:checker|check|tool|analy[sz]er))?${V_TAIL}`,
+      String.raw`${V_LEAD}${V_ASK}(?:check|analy[sz]e|evaluate|assess|rate|test)\s+(?:my\s+)?profile\s+strength${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}how\s+(?:strong|good|competitive|weak)\s+is\s+my\s+(?:profile|application)${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}is\s+my\s+profile\s+(?:strong|good|competitive|ok|okay)(?:\s+enough)?${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:meri|mera)\s+profile\s+(?:(?:kitni|kitna|kitne)\s+(?:strong|mazboot|achi|acchi|achha|accha)\s+(?:hai|hain)|strength\s+(?:check|batao|dikhao)(?:\s+karo)?)${V_TAIL}`,
+    ),
+    label: "Profile Strength",
+    purpose: "Score how strong your profile is for admission and see the gaps in your documents.",
+    path: "/student/tools/profile_strength",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open Profile Strength.",
+      "Check the details filled in from your profile and complete any that are missing.",
+      "Run it to see your score and the gaps to close.",
+    ],
+  },
+  {
+    id: "visa_readiness",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}(?:(?:mock|practice)\s+visa\s+interview|visa\s+(?:readiness|interview)\s+(?:checker|check|practice|simulator|tool)|visa\s+readiness)${V_TAIL}`,
+      String.raw`${V_LEAD}${V_ASK}(?:practice|practise|prepare\s+for|rehearse)\s+(?:a\s+|an\s+|my\s+|the\s+)?(?:mock\s+|practice\s+)?visa\s+interview${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:mujhe\s+)?(?:mock\s+)?visa\s+interview\s+(?:ki\s+)?(?:practice|preparation)\s+(?:karni\s+hai|karna\s+hai|karo|karwao)${V_TAIL}`,
+    ),
+    label: "Visa Readiness and Mock Interview",
+    purpose: "Check your visa documents and funds, then practise with an AI mock interview.",
+    path: "/student/tools/visa_readiness",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open Visa Readiness and Mock Interview.",
+      "Enter your destination country and details so it can check your documents and funds.",
+      "Run the mock interview and read the feedback.",
+    ],
+  },
+  {
+    id: "offer_comparison",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_ASK}(?:compare|rank|evaluate|weigh)\s+(?:(?:my|the|these|two|2|multiple|all\s+my|both)\s+)*(?:(?:admission|university|college)\s+)?offers?(?:\s+letters?)?${V_ON}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}offer\s+(?:comparison|compare|comparator)(?:\s+tool)?${V_TAIL}`,
+      String.raw`${V_LEAD}(?:(?:mere|apne|meri)\s+)?(?:admission\s+)?offers?\s+(?:ko\s+)?compare\s+(?:karo|karna\s+hai|kaise\s+kare|kaise\s+karu|karne\s+hain)${V_TAIL}`,
+    ),
+    label: "Offer Comparison",
+    purpose: "Rank 2 to 6 admission offers against your own priorities.",
+    path: "/student/tools/offer_comparison",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open Offer Comparison.",
+      "Add your admission offers and your priorities.",
+      "Run it to see the offers ranked.",
+    ],
+  },
+  {
+    id: "document_checklist",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_ASK}(?:make|create|generate|build|prepare|get)\s+(?:me\s+)?(?:a\s+|my\s+|the\s+)?(?:country[- ]specific\s+)?documents?\s+checklist${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:the\s+|a\s+)?documents?\s+checklist\s+(?:for|of)\s+(?:the\s+)?${V_W}(?:\s+${V_W})?${V_TAIL}`,
+    ),
+    label: "Document Checklist",
+    purpose: "Get a list of the documents you need, specific to your country and nationality.",
+    path: "/student/tools/document_checklist",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open Document Checklist.",
+      "Enter your education level, target countries and nationality.",
+      "Run it to get your document list.",
+    ],
+  },
+  {
+    id: "doc_quality_checker",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}(?:doc(?:ument)?\s+quality\s+(?:checker|check|tool)|document\s+checker)${V_TAIL}`,
+      String.raw`${V_LEAD}${V_ASK}(?:check|verify|validate|scan)\s+(?:the\s+|my\s+|all\s+my\s+)?(?:documents?|docs|transcripts?|marksheets?|certificates?|passport)(?:\s+(?:quality|authenticity))?${V_TAIL}`,
+    ),
+    label: "Doc Quality Checker",
+    purpose: "Check the quality and authenticity of a document you upload.",
+    path: "/student/tools/doc_quality_checker",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open Doc Quality Checker.",
+      "Upload the document as a PDF or image and choose its type.",
+      "Run it to see the quality and authenticity check.",
+    ],
+  },
+  {
+    id: "predeparture_checklist",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}pre[- ]?departure\s+(?:checklist|list|tool|guide|planner)${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}${V_ASK}(?:make|create|generate|build|prepare|get)\s+(?:me\s+)?(?:a\s+|my\s+|the\s+)?(?:pre[- ]?departure|moving|packing|arrival)\s+(?:checklist|list)${V_SLOTS}${V_TAIL}`,
+      String.raw`${V_LEAD}(?:mujhe\s+)?pre[- ]?departure\s+(?:checklist|list)\s+(?:chahiye|banao|bana\s+do|dikhao)${V_TAIL}`,
+    ),
+    label: "Pre-Departure Checklist",
+    purpose: "Get a personal checklist for forex, SIM, insurance, accommodation, packing and arrival.",
+    path: "/student/tools/predeparture_checklist",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open Pre-Departure Checklist.",
+      "Enter your destination country, intake and nationality.",
+      "Run it to get your move checklist.",
+    ],
+  },
+  {
+    // Signed in. The Tools Library card for the SOP checker opens this full-page workspace.
+    id: "sop_checker",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}(?:sop|statement\s+of\s+purpose)\s+(?:checker|architect|analy[sz]er|review\s+tool|reviewer)(?:\s+tool)?${V_TAIL}`,
+    ),
+    label: "SOP Checker",
+    purpose: "Get AI feedback on your Statement of Purpose.",
+    path: "/student/sop-architect",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Open SOP Checker.",
+      "Upload your Statement of Purpose.",
+      "Read the feedback and improve your draft.",
     ],
   },
 ];
@@ -521,6 +965,54 @@ function serviceLine(path: string, c: { label: string; summary: string }): strin
 
 const unknown = (): NavigateResult => ({ steps: [NAVIGATE_UNKNOWN_TEXT], routes: [] });
 
+/** A single-segment dynamic route segment of the synced catalogue ("[code]"); a catch-all ("[...slug]") is not one. */
+const isSingleDynamic = (segment: string) => /^\[[^\].[]+\]$/.test(segment);
+
+/**
+ * True when `path` is in the synced catalogue: an exact route, or a route of the same depth whose dynamic segments ("[code]") stand for the path's own
+ * segments. This is how `/student/tools/gpa_calculator` is found through the one `/student/tools/[code]` page the route sync produces.
+ */
+function pathInCatalogue(paths: readonly string[], path: string): boolean {
+  if (paths.includes(path)) return true;
+  const want = segmentsOf(path);
+  return paths.some((p) => {
+    const have = segmentsOf(p);
+    return have.length === want.length && have.some(isSingleDynamic) && have.every((seg, i) => seg === want[i] || isSingleDynamic(seg));
+  });
+}
+
+/** A locked route denies itself and everything below it; a dynamic segment of the locked route covers any segment. */
+function lockedCheck(catalogue: NavCatalogue | null | undefined): (path: string) => boolean {
+  const locked = (catalogue?.routes ?? []).filter((r) => r?.locked === true && isSafeRoute(r.path)).map((r) => segmentsOf(r.path));
+  return (path) => {
+    const want = segmentsOf(path);
+    return locked.some((have) => have.length <= want.length && have.every((seg, i) => seg === want[i] || isSingleDynamic(seg)));
+  };
+}
+
+/**
+ * Anonymous visitor asks for a signed-in tool (tool-first refresh, 28 Nov 2026): the tool's name and one-line purpose, and that signing in is needed to use
+ * it on the site. Reviewed constants only; no link, nothing from the text. Undefined unless the first matching recipe is a student recipe flagged
+ * `namedWhenAnonymous`, its page is in the synced catalogue and not locked. The caller refuses it first when the text carries the student's own numbers.
+ */
+export function isSignInToolAsk(text: unknown): boolean {
+  if (typeof text !== "string") return false;
+  const bounded = text.slice(0, INTENT_MAX_CHARS).normalize("NFKC");
+  const recipe = VIDYSEA_RECIPES.find((r) => r.pattern.test(bounded));
+  return recipe !== undefined && recipe.auth === "student" && recipe.namedWhenAnonymous === true;
+}
+
+export function signInToolReply(catalogue: NavCatalogue | null | undefined, text: unknown): string | undefined {
+  if (typeof text !== "string") return undefined;
+  const paths = usableRoutes(catalogue);
+  if (paths.length === 0) return undefined;
+  const bounded = text.slice(0, INTENT_MAX_CHARS).normalize("NFKC");
+  const recipe = VIDYSEA_RECIPES.find((r) => r.pattern.test(bounded));
+  if (!recipe || recipe.auth !== "student" || recipe.namedWhenAnonymous !== true) return undefined;
+  if (!isSafeRoute(recipe.path) || !pathInCatalogue(paths, recipe.path) || lockedCheck(catalogue)(recipe.path)) return undefined;
+  return `${recipe.label}: ${recipe.purpose} You need to sign in to use it on the site.`;
+}
+
 /** route-fix-1: true when `text` is an ask for a recipe whose `auth` is "public" (answerable without a sign-in). Pure pattern test; the patterns are anchored and linear. */
 export function isPublicRecipeAsk(text: unknown): boolean {
   if (typeof text !== "string") return false;
@@ -537,8 +1029,7 @@ export function navigateSteps(catalogue: NavCatalogue | null | undefined, intent
   const paths = usableRoutes(catalogue);
   if (paths.length === 0) return unknown();
   // A duplicate locked entry or a locked ancestor denies the target; never claim current UI state.
-  const lockedPaths = new Set(catalogue?.routes.filter((r) => r?.locked === true && isSafeRoute(r.path)).map((r) => r.path));
-  const isLocked = (path: string) => [...lockedPaths].some((p) => path === p || path.startsWith(p === "/" ? "/" : p + "/"));
+  const isLocked = lockedCheck(catalogue);
   const boundedIntent = typeof intent === "string" ? intent.slice(0, INTENT_MAX_CHARS).normalize("NFKC") : "";
   const publicOnly = opts?.publicOnly === true;
   for (const recipe of publicOnly ? [] : TASK_RECIPES) {
@@ -552,7 +1043,7 @@ export function navigateSteps(catalogue: NavCatalogue | null | undefined, intent
     if (publicOnly && recipe.auth !== "public") continue;
     if (!recipe.pattern.test(boundedIntent)) continue;
     const link = recipeLink(recipe);
-    if (link === undefined || !paths.includes(recipe.path)) return unknown();
+    if (link === undefined || !pathInCatalogue(paths, recipe.path)) return unknown();
     if (isLocked(recipe.path)) return { steps: [NAVIGATE_LOCKED_TEXT], routes: [] };
     return { steps: recipeSteps(recipe, link, recipe.echoCountry ? namedCountry(boundedIntent, paths) : undefined), routes: [link] };
   }

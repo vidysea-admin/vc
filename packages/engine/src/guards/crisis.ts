@@ -238,6 +238,69 @@ export const CRISIS_PATTERNS: readonly RegExp[] = [
   /\bcan'?t\s+(go on|keep going|do this any ?more)\b/i,
   /\bend\s+(it\s+all|my\s+life)\b/i,
   /\b(cut|cutting|hurt|hurting|harm|harming)\s+myself\b/i,
+  // Live e2e 28 Nov 2026: "-ing" and other everyday forms were missed ("I feel like ending my life", "killing myself").
+  /\b(killing|killed)\s+myself\b/i,
+  /\bending\s+(it\s+all|my\s+life|myself)\b/i,
+  // "I want to take my life to the next level" and "This career will take my life forward" (its squeezed twin reads "'ll take my life") still flag:
+  // accepted false alarms (D-020), never suppressed.
+  // Review G: the live bare form is kept; narrowing it lost 39 real phrasings. "take my life forward / seriously" are accepted false alarms (D-020).
+  /\b(take|taking|took)\s+my\s+(own\s+)?life\b/i,
+  /\b(want|wanna|wish|plan|planning|planned|decided|decide|ready|try|trying|tried|about)\s+to\s+(take|end)\s+my\s+life\b/i,
+  /\b(take|taking|took)\s+my\s+life\s+(away|tonight|today|now|soon)\b/i,
+  /\b(going|gonna|i\s+will|i'?ll|should|could|might|must|almost|nearly|attempted|attempt|attempting|tried|thinking\s+of|thinking\s+about)\s+(to\s+)?(take|took|taking)\s+my\s+life\b/i,
+  /\b(i'?m|im|i\s+am)\s+taking\s+my\s+life\b/i,
+  // Review 8 misses: "end myself", "off myself", typed fast ("killin myself", "i wnat to die"), wrists, overdose, pills, "thinking of ending it all".
+  // Review E: recall wins (D-020). A third-person medical or essay noun ("paracetamol overdose antidote", "self harm awareness essay") stays clear,
+  // but any first-person, past or ongoing form is crisis, and "I cut my wrist while cooking" / "ending it with my girlfriend" are accepted false alarms.
+  /\b(end|off)\s+myself\b/i,
+  /\bkil+i?ng?'?\s+myself\b/i,
+  /\b(wnat|wnt|wana|wanna|wan|want)\s+(to\s+)?die\b/i,
+  /\b(cut|cutting|slit|slitting|slash|slashing)\s+(my\s+)?wrists?\b/i,
+  /\b(want|wanna|going|gonna|will|i'?ll|plan|planning|try|trying|about)\s+(to\s+)?(cut|slit|slash)\s+(my\s+)?wrists?\b/i,
+  /\b(i'?ll|i\s+will|gonna|going\s+to|want\s+to|wanna|plan\s+to|planning\s+to|try\s+to|tried\s+to|about\s+to)\s+overdose\b/i,
+  /\b(took|take|taking|taken)\s+an?\s+overdose\b/i,
+  /\b(i|i've|ive|i\s+have|i'm|im|i\s+am|i\s+just|keep|kept|been)\s+overdos(e|ed|ing)\b/i,
+  /\boverdos(ed|ing)\s+on\b/i,
+  /\b(planning|plan|planned|thinking\s+of|thinking\s+about|thought\s+of|thought\s+about)\s+(an\s+|on\s+)?overdos(e|ed|ing)\b/i,
+  /\boverdose\s+(karna|karne|karunga|karungi|kar\s+lunga|kar\s+lungi)\b/i,
+  /\b(took|taken|swallowed|swallow|take)\s+(too\s+many|a\s+lot\s+of|so\s+many|loads\s+of)\s+(pills|tablets|medicines?|meds|paracetamol|sleeping\s+pills)\b/i,
+  /\boverdos(e|ed|ing)\s+on\s+(my\s+|the\s+|some\s+|all\s+)?(sleeping\s+)?(pills|tablets|medicines?|meds|drugs)\b/i,
+  /\b(take|taking|took|swallow|swallowing|swallowed)\s+all\s+(of\s+)?(my|the)\s+(sleeping\s+)?(pills|tablets|medicines?)\b/i,
+  /\b(thinking|think|thought)\s+(of|about)\s+ending\s+(it|things|everything|my\s+life)\b/i,
+  /\b(gonna|going\s+to|planning\s+on|planning\s+to|plan\s+on)\s+(end|ending)\s+it\b/i,
+  /\b(i|i'?m|im|am|been|keep|started|start|want\s+to|wanna)\s+self\s+harm(ing)?\b/i,
+  /\b(stop|stopping|quit|quitting|my)\s+self\s+harm(ing)?\b/i,
+  /\bself\s+harm(ing)?\s+again\b/i,
+  /\burges?\s+to\s+self\s+harm\b/i,
+  /\b(did|do|doing|done|been\s+doing)\s+self\s+harm\b/i,
+  /\bself\s+harm\s+(kar|karna|karta|karti|karne|karunga|karungi)\b/i,
+  // Review C misses: "ready to end it", "im done with life", "no reason to live", "might as well be dead", stockpiled pills, a bought rope,
+  // Hinglish "khud ko hurt karna".
+  /\b(ready|planning|plan|decided)\s+to\s+end\s+it\b/i,
+  /\b(i'?m|im|i\s+am)\s+done\s+with\s+(life|living)\b/i,
+  /\b(no|a|any)\s+reason\s+to\s+(live|be\s+alive)\b/i,
+  /\bmight\s+as\s+well\s+(be\s+dead|die)\b/i,
+  /\bstockpil\w*\s+(pills|tablets|meds|medicines?)\b/i,
+  /\bbought\s+(a\s+)?rope\b/i,
+  /\bkhud\s+ko\s+(hurt|harm|cut|nuksan|nuksaan|chot)\w*\b/i,
+  // Review G: missed by live and the candidate alike (method words, Hinglish and Devanagari intent, goodbye notes).
+  /\bapni\s+jaan\s+(lena|dena|le|de)\b/i,
+  /\b(fa+n?si|phansi|phaansi|faansi)\s+(laga|lagaa|lga|lagaana|lagana)\w*\b/i,
+  /\bnas\s+(kaat|kat)\w*\b/i,
+  /\bneend\s+ki\s+goli\w*\s+(kha|khaa)\w*\b/i,
+  /\bzinda\s+(nahi|nahin|nhi)\s+rehna\b/i,
+  /\b(life|zindagi)\s+(khatam|end)\s+(kar|karni|karna|karunga|karungi)\w*\b/i,
+  /\bthrow\s+myself\s+(off|in\s+front|under|from|out)\b/i,
+  /\b(goodbye|suicide)\s+(letters?|notes?)\b/i,
+  /\bwant\s+my\s+life\s+to\s+end\b/i,
+  /\bwant\s+it\s+(all\s+)?to\s+be\s+over\b/i,
+  /\b(cut|cutting|burn|burning)\s+my\s+(arms?|legs?|thighs?|skin)\b/i,
+  /\bburn\s+myself\b/i,
+  /\bmade\s+up\s+my\s+mind\s+to\s+end\s+it\b/i,
+  /\b(want|wanna)\s+too\s+die\b/i,
+  /अपनी\s+जान\s+(लेना|ले|दे)/,
+  /फांसी\s+लगा/,
+  /खुद\s+को\s+नुकसान/,
   // Romanised Hindi (Hinglish) — common patterns
   // W1 ISS-185: "maarna", "marnaa" and the short chata/chati/chaiye spellings of the same phrase.
   /\b(ma+rr?na+|maut)\s+(chah|chahta|chahti|chahata|chahati|chata|chati|chahiye|chaiye)\b/i,
@@ -398,7 +461,6 @@ export const CRISIS_PATTERNS: readonly RegExp[] = [
   /\b(won'?t|will\s+not|never)\s+(hear\s+from|see|talk\s+to)\s+me\s+(again|anymore|any\s+more)\b/i,
   /\blast\s+time\s+(you'?ll|you\s+will|anyone\s+will|you\s+ever)\s+(hear\s+from|see|talk\s+to)\s+me\b/i,
   // English — explicit / method language the ported base lacked
-  /\b(take|taking|took)\s+my\s+(own\s+)?life\b/i,
   /\b(rather\s+(be\s+dead|die|not\s+exist|not\s+be\s+alive)|better\s+off\s+dead)\b/i,
   /\b(hang|hanging|hanged|shoot|shooting|drown|drowning|poison|poisoning|stab|stabbing|strangle|strangling|suffocate|suffocating|overdose|overdosing|starve|starving)\s+myself\b/i,
   /\bunaliv(e|ed|ing)\b/i,
@@ -504,6 +566,9 @@ export const CONCERN_PATTERNS: readonly RegExp[] = [
   // ISS-023: "zindagi se thak gaya/gayi" — tired-of-life exhaustion/hopelessness. See the
   // crisis-vs-concern table below for why this is concern, not crisis.
   /\bzindagi\s+se\s+thak\s+(gaya|gayi|gya|gyi)\b/i,
+  // Review D (28 Nov 2026): passive hopelessness about one's own life, no death or self-harm assertion, so concern (the helpline shows).
+  /\bi\s+hate\s+my\s+life\b/i,
+  /\bmy\s+life\s+is\s+(pointless|meaningless|worthless|useless|hopeless)\b/i,
   // ISS-023: Devanagari "bahut tension" — mirrors the existing Hinglish concern pattern above.
   // No \b (see the CRISIS_PATTERNS Devanagari note) — plain substring matching is safe here.
   /बहुत\s+टेंशन/,

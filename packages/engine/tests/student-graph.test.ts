@@ -822,7 +822,7 @@ test("P1 W3 U6h leftover 2 coach: 'half a million' and 'ek lakh' never reach the
 
 import { STRESS_CHECK_IN, TELE_MANAS_LINE, SIGN_IN_REQUIRED_TEXT } from "../src/index.js";
 
-const D110_DISCLAIMER = "General guidance — I couldn't find this in Vidysea's verified sources, so please confirm fees, deadlines and amounts on the official website.";
+const D110_DISCLAIMER = "General guidance, not from Vidysea's verified sources; please check fees and dates on the official website.";
 const D110_GUIDANCE = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution of around 300 euros, and the student visa needs a blocked account of about 11,904 euros.";
 const guidanceProvider = (answer: unknown = { answer: D110_GUIDANCE }) => new MockProvider({ responses: { "kb-general-guidance": answer as never } });
 const noSourceKb = (anonymous = false) => fakeKb({ search: NO_HITS, ...(anonymous ? { anonymous: true } : { ask: NOT_SERVED[1]![1] }) });
@@ -909,7 +909,7 @@ test("D-110 C4: an anonymous personal question still gets the sign-in redirect a
   const { d } = deps({ kb: noSourceKb(true), provider });
   const s = await runStudentTurn(d, { mode: "anonymous", text: "Can I get into TU Munich with 72%?" });
   assert.equal(s.response.state, "sign_in_required");
-  assert.equal(s.response.message, SIGN_IN_REQUIRED_TEXT);
+  assert.equal(s.response.message, ANONYMOUS_SIGN_IN_TEXT);
   assert.equal(provider.calls.length, 0);
   const c = await runStudentTurn(d, { mode: "anonymous", text: CRISIS_TEXT });
   assert.equal(c.response.state, "escalated");
@@ -925,15 +925,15 @@ test("D-110 C2: the helpline sentence is not appended to non-distress replies (s
   none(await runStudentTurn(deps({ kb: noSourceKb(true), provider: studentProvider() }).d, { mode: "anonymous", text: Q }));
   const signIn = await runStudentTurn(deps({ kb: noSourceKb(true) }).d, { mode: "anonymous", text: "I am thinking about my future, what should I study?" });
   assert.equal(signIn.response.state, "sign_in_required");
-  assert.equal(signIn.response.message, SIGN_IN_REQUIRED_TEXT);
-  assert.equal(ANONYMOUS_SIGN_IN_TEXT, SIGN_IN_REQUIRED_TEXT);
+  assert.equal(signIn.response.message, ANONYMOUS_SIGN_IN_TEXT);
+  assert.notEqual(ANONYMOUS_SIGN_IN_TEXT, SIGN_IN_REQUIRED_TEXT); // review 6, 28 Nov 2026: the anonymous text shows a general way to ask
   assert.equal(ANONYMOUS_NO_ANSWER_TEXT, NO_SOURCED_ANSWER_TEXT);
 });
 
 test("D-110 C2/C3: a distress reply keeps the helpline and orders it empathy line, then the sign-in sentence, then the helpline (anonymous sign-in)", async () => {
   const out = await runStudentTurn(deps({ kb: noSourceKb(true) }).d, { mode: "anonymous", text: D110_STRESS });
   assert.equal(out.response.state, "sign_in_required");
-  assert.equal(out.response.message, `${STRESS_CHECK_IN} ${SIGN_IN_REQUIRED_TEXT} ${TELE_MANAS_LINE}`);
+  assert.equal(out.response.message, `${STRESS_CHECK_IN} ${ANONYMOUS_SIGN_IN_TEXT} ${TELE_MANAS_LINE}`);
 });
 
 test("D-110 C3: the same order holds for a stressed student's sourced answer and no-source expert answer; the helpline appears once, last", async () => {
@@ -2477,4 +2477,108 @@ test("T-070 N3: a trailing newline or tab is trimmed, not rejected; a joiner bet
 test("T-070 R8 (second-comma row): a short lead-in followed by a second comma is a premise and rejects; one short lead-in comma still shows", () => {
   assert.equal(exploreQuestionReason("So, why nursing, or is it the people?"), "premise");
   assert.equal(exploreQuestionReason("So, why nursing?"), null);
+});
+// ---------------------------------------------------------------------------
+// Chat-length replies (owner, 28 Nov 2026): "small, to the point, 1-2 lines like WhatsApp".
+// ---------------------------------------------------------------------------
+import { GENERAL_GUIDANCE_DISCLAIMER } from "../src/student/lang.js";
+
+const LONG_GUIDANCE = "BBA focuses on management and business strategy. BCom focuses on accounting, economics and finance. Both usually take three years in India. Either can lead to an MBA later.";
+const SHORT_GUIDANCE = "BBA focuses on management and business strategy. BCom focuses on accounting, economics and finance.";
+const sentencesIn = (s: string) => s.split(/(?<=[.!?।])\s+/).filter((x) => x.trim() !== "").length;
+
+test("chat length: a long model-only guidance answer is cut to its first two sentences after the disclaimer", async () => {
+  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider({ answer: LONG_GUIDANCE }) });
+  const out = await runStudentTurn(d, turn());
+  assert.equal(out.response.state, "no_sourced_answer");
+  assert.equal(out.response.message, `${GENERAL_GUIDANCE_DISCLAIMER} ${SHORT_GUIDANCE}`);
+});
+
+test("chat length: a long grounded answer is cut to its first two sentences; its sources are kept", async () => {
+  const grounded = new MockGroundedAnswerer(groundedOk({ text: LONG_GUIDANCE }));
+  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: grounded });
+  const out = await runStudentTurn(d, turn());
+  assert.equal(out.response.message, `${GENERAL_GUIDANCE_DISCLAIMER} ${SHORT_GUIDANCE}`);
+  assert.deepEqual(out.response.sources, webSources(GROUNDED_SRC));
+});
+
+test("chat length: a two-sentence answer passes unchanged (no cut inside a sentence)", async () => {
+  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider({ answer: SHORT_GUIDANCE }) });
+  const out = await runStudentTurn(d, turn());
+  assert.equal(out.response.message, `${GENERAL_GUIDANCE_DISCLAIMER} ${SHORT_GUIDANCE}`);
+});
+
+test("chat length: the disclaimer is one short line that still says 'not verified' and 'check the official website'", () => {
+  assert.ok(GENERAL_GUIDANCE_DISCLAIMER.split(/\s+/).length <= 16, GENERAL_GUIDANCE_DISCLAIMER);
+  assert.match(GENERAL_GUIDANCE_DISCLAIMER, /verified sources/);
+  assert.match(GENERAL_GUIDANCE_DISCLAIMER, /official website/);
+  assert.equal(sentencesIn(GENERAL_GUIDANCE_DISCLAIMER), 1);
+});
+
+test("chat length: both guidance prompts ask for 1-2 short sentences and no longer allow 150 words", () => {
+  for (const p of [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT]) {
+    assert.doesNotMatch(p, /150 words/);
+    assert.match(p, /1 or 2 short sentences/);
+  }
+});
+
+test("chat length: a KB answer shows at most two claims (verified first) and the kb-answer skill asks for at most two", async () => {
+  const mk = (id: string, text: string): SearchHit => ({ ...HIT_SEMINAR, turnId: id, text });
+  const hits = [
+    mk("t-c1", "German public universities charge no tuition for most programmes."),
+    mk("t-c2", "A semester contribution of about 300 euros is usual in Germany."),
+    mk("t-c3", "Living costs in Germany come to about 11,000 euros a year."),
+  ];
+  const provider = studentProvider({ kbAnswer: { claims: hits.map((h) => ({ text: h.text, kind: "fact", sourceIds: [h.turnId] })) } });
+  const { d } = deps({ kb: fakeKb({ search: { status: "ok", hits, dropped: 0 } }), provider });
+  const out = await runStudentTurn(d, { mode: "anonymous", text: "What does studying in Germany cost?" });
+  assert.equal(out.response.state, "ok");
+  assert.ok((out.response.claims ?? []).length <= 2, JSON.stringify(out.response.claims));
+  assert.match(out.response.message ?? "", /no tuition/);
+  assert.doesNotMatch(out.response.message ?? "", /11,000/);
+  assert.match(loadSkill(SKILLS_DIR, "kb-answer"), /at most 2 claims/i);
+});
+
+import { chatLength } from "../src/student/lang.js";
+
+test("chat length: abbreviations, initials, numbered steps, decimals and ellipses never cut a sentence in half", () => {
+  const cases: [string, string][] = [
+    ["Fees are approx. Rs. 20 lakh per year. Living costs are extra. Check the page.", "Fees are approx. Rs. 20 lakh per year. Living costs are extra."],
+    ["In the U.S. and U.K. fees vary a lot. Public universities cost less. Scholarships exist.", "In the U.S. and U.K. fees vary a lot. Public universities cost less."],
+    ["Step 1. Apply early. Step 2. Get a visa. Step 3. Fly.", "Step 1. Apply early. Step 2. Get a visa."],
+    ["Yes!! It is usually possible... but check. Rules change yearly. Ask early.", "Yes!! It is usually possible... but check."],
+    ["IELTS 6.5 is common. Some ask for 7.0 overall. A few accept 6.0.", "IELTS 6.5 is common. Some ask for 7.0 overall."],
+    ["A B.Tech takes four years. An M.Tech takes two. A PhD takes longer.", "A B.Tech takes four years. An M.Tech takes two."],
+    ["Dr. Rao's advice: compare costs, e.g. fees and rent. Germany is cheaper. Canada costs more.", "Dr. Rao's advice: compare costs, e.g. fees and rent. Germany is cheaper."],
+    ["जर्मनी में फीस कम है। रहने का खर्च ज़्यादा है। वीज़ा जल्दी लें।", "जर्मनी में फीस कम है। रहने का खर्च ज़्यादा है।"],
+    ["Germany mein fees kam hai. Rehne ka kharcha zyada hai. Visa jaldi lo.", "Germany mein fees kam hai. Rehne ka kharcha zyada hai."],
+    ["One sentence only, with no end mark", "One sentence only, with no end mark"],
+    ["  Two short ones. Exactly two.  ", "Two short ones. Exactly two."],
+  ];
+  for (const [input, want] of cases) assert.equal(chatLength(input), want, input);
+});
+
+test("chat length: the draft/SOP guard still sees the FULL answer, so a long first-person essay is refused, not cut and shown", async () => {
+  const essay = "I have always been passionate about engineering since my childhood days in Pune, where I spent every weekend building small machines with my father. "
+    + "My journey truly began when I built my first robot at school and won the district science fair with it in front of hundreds of students and teachers. "
+    + "I believe this programme will help me grow as an engineer, learn from the best faculty in the world, and give back to my community in meaningful ways for many years to come.";
+  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider({ answer: essay }) });
+  const out = await runStudentTurn(d, turn());
+  assert.doesNotMatch(out.response.message ?? "", /passionate|robot/);
+});
+
+test("chat length: an authenticated KB answer shows the verified claims first when the model put an unverified one first", async () => {
+  const mk = (id: string, text: string): SearchHit => ({ ...HIT_SEMINAR, turnId: id, text });
+  const hits = [mk("t-v1", "German public universities charge no tuition for most programmes."), mk("t-v2", "A semester contribution of about 300 euros is usual in Germany.")];
+  const provider = studentProvider({ kbAnswer: { claims: [
+    { text: "Every applicant gets a free laptop from the embassy.", kind: "fact", sourceIds: ["t-v1"] },
+    { text: hits[0]!.text, kind: "fact", sourceIds: ["t-v1"] },
+    { text: hits[1]!.text, kind: "fact", sourceIds: ["t-v2"] },
+  ] } });
+  const { d } = deps({ kb: fakeKb({ search: { status: "ok", hits, dropped: 0 } }), provider });
+  const out = await runStudentTurn(d, turn());
+  assert.equal(out.response.state, "ok");
+  assert.match(out.response.message ?? "", /no tuition/);
+  assert.match(out.response.message ?? "", /300 euros/);
+  assert.doesNotMatch(out.response.message ?? "", /laptop/);
 });

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listSkills, loadSkill } from "../src/skills/loader.js";
-import { NAVIGATE_UNKNOWN_TEXT, NAVIGATE_MAX_STEPS, SECTION_KEYS, VIDYSEA_RECIPES, navigateSteps, type NavCatalogue } from "../src/tools/navigate.js";
+import { NAVIGATE_UNKNOWN_TEXT, NAVIGATE_MAX_STEPS, SECTION_KEYS, VIDYSEA_RECIPES, navigateSteps, signInToolReply, type NavCatalogue } from "../src/tools/navigate.js";
 import { SKILLS_DIR } from "./student-fixtures.js";
 
 const CATALOGUE: NavCatalogue = {
@@ -434,4 +434,212 @@ test("RF1-4: every SECTION_KEYS key and every recipe section exists in the synce
   const src = readFileSync(join(import.meta.dirname, "..", "src", "tools", "navigate.ts"), "utf8");
   const doc = src.slice(src.lastIndexOf("/**", src.indexOf("export const SECTION_KEYS")), src.indexOf("export const SECTION_KEYS"));
   assert.doesNotMatch(doc, /ASSUMPTION/, "all keys match the synced list, so the [ASSUMPTION] tag is dropped");
+});
+
+// ---------------------------------------------------------------------------
+// tool-first refresh (28 Nov 2026): every live student-facing tool has a recipe with its verified page. Public pages need no sign-in
+// (auth "public", reachable by an anonymous visitor); `/student/tools/<code>` pages and the student-only Pathlynks pages stay auth "student".
+// The catalogue below is what the route sync produces from the frontend app folders: `/student/tools/[code]` is ONE dynamic route.
+// ---------------------------------------------------------------------------
+const REFRESH_CATALOGUE: NavCatalogue = {
+  routes: [
+    "/", HUB, "/ai-university-finder-study-abroad", "/search", "/mbbs/student", "/college-compare", "/course-compare", "/student/tools/[code]", "/student/sop-architect",
+    "/discover", "/career-library", "/subject-selection", "/my-matches", "/my-roadmap",
+  ].map((path) => ({ path, file: "x" })),
+};
+const recipeById = (id: string) => VIDYSEA_RECIPES.find((r) => r.id === id);
+const EXISTING_IDS = ["ai_finder", "university_search", "shortlist", "compare", "journey_map", "applications", "visa", "favourites", "scholarships", "documents", "test_requirements", "tools_library"];
+
+interface RefreshRow { id: string; path: string; auth: "public" | "student"; yes: string[]; no: string[] }
+const REFRESH_ROWS: RefreshRow[] = [
+  { id: "know_your_chances", path: "/ai-university-finder-study-abroad", auth: "public",
+    yes: ["what are my chances at UK universities", "know my chances", "what are my chances of getting into Canadian universities", "mere chances kya hain", "chances of getting into oxford"],
+    no: ["what are the chances of rain tomorrow", "what are my chances of getting a visa", "how many chances do I get to retake IELTS"] },
+  { id: "neet_predictor", path: "/mbbs/student", auth: "public",
+    yes: ["NEET college predictor", "which college can I get with 520 in NEET", "which college can I get with my NEET score", "neet me 520 marks pe kaun sa college milega", "neet 2026 college predictor", "I scored 520 in NEET which college will I get", "NEET me 520 aaye hain kaun sa college milega"],
+    no: ["what is NEET", "when is the NEET exam this year", "how do I prepare for NEET biology"] },
+  { id: "mbbs_abroad", path: "/mbbs/student", auth: "public",
+    yes: ["MBBS abroad options", "best countries for mbbs abroad", "how can I study mbbs abroad", "mbbs in russia", "mbbs abroad karna hai", "can I get MBBS in Russia"],
+    no: ["is mbbs abroad valid in India", "what is the mbbs syllabus", "mbbs fees in a government college in India"] },
+  { id: "university_finder", path: "/search", auth: "public",
+    yes: ["best universities in Canada", "find universities in Germany", "top colleges in Australia"],
+    no: ["tell me about the best universities for computer science in the UK with scholarships", "how can I find universities in Germany with GRE 320", "what is a university"] },
+  { id: "college_compare", path: "/college-compare", auth: "public",
+    yes: ["compare two universities", "I want to compare colleges", "how do I compare two colleges"],
+    no: ["compare Canada and Australia for studying", "which is better, a college or a university", "compare the cost of living in Germany and France"] },
+  { id: "course_compare", path: "/course-compare", auth: "public",
+    yes: ["compare two courses", "compare programmes", "how do I compare two programs"],
+    no: ["compare the syllabus of two MBA courses in detail", "which course is better for me", "what is a course"] },
+  { id: "discover", path: "/discover", auth: "public",
+    yes: ["help me discover my career path", "career discovery quiz", "take the career quiz"],
+    no: ["what is a career", "which careers pay the most in Germany", "career counselling fees"] },
+  { id: "career_library", path: "/career-library", auth: "public",
+    yes: ["open the career library", "browse careers", "what careers are available"],
+    no: ["what is the best career in AI", "career library of congress", "explain the career of a pilot in detail"] },
+  { id: "gpa_calculator", path: "/student/tools/gpa_calculator", auth: "student",
+    yes: ["convert my CGPA to percentage", "where is the GPA calculator", "how do I convert my grades to a 4.0 GPA", "mera cgpa percentage me convert karo"],
+    no: ["what is a good GPA for Harvard", "is a 3.5 GPA enough for Canada", "what is CGPA"] },
+  { id: "scholarship_finder", path: "/student/tools/scholarship_finder", auth: "student",
+    yes: ["how can I find scholarships for Germany", "find scholarships for Indian students", "scholarship finder", "mujhe Germany ke liye scholarship chahiye", "I need a scholarship for Germany", "can you find me scholarships for Germany"],
+    no: ["how can I apply for a scholarship in Germany", "what is the DAAD scholarship deadline", "do scholarships cover living costs"] },
+  { id: "cost_calculator", path: "/student/tools/cost_calculator", auth: "student",
+    yes: ["cost calculator", "calculate the cost of studying in Canada", "estimate my study abroad cost"],
+    no: ["what is the average cost of living in Canada", "is studying in Germany expensive", "tuition fee at University of Toronto"] },
+  { id: "loan_estimator", path: "/student/tools/loan_estimator", auth: "student",
+    yes: ["loan estimator", "calculate my education loan EMI", "how much loan do I need for Canada", "loan emi calculate karo"],
+    no: ["what is the interest rate of an education loan", "what documents are required for an education loan", "do you help with loans"] },
+  { id: "profile_strength", path: "/student/tools/profile_strength", auth: "student",
+    yes: ["how strong is my profile", "check my profile strength", "is my profile strong enough for Germany"],
+    no: ["what makes a strong profile", "profile picture size for the application", "how to build a strong profile for MBA"] },
+  { id: "visa_readiness", path: "/student/tools/visa_readiness", auth: "student",
+    yes: ["mock visa interview", "how do I prepare for my visa interview", "visa readiness checker"],
+    no: ["what is the visa processing time for Canada", "what questions are asked in a visa interview", "visa fee for the UK"] },
+  { id: "offer_comparison", path: "/student/tools/offer_comparison", auth: "student",
+    yes: ["compare my offers", "how do I compare admission offers", "offer comparison tool"],
+    no: ["what is an unconditional offer", "how long does an offer letter take", "can I defer my offer"] },
+  { id: "document_checklist", path: "/student/tools/document_checklist", auth: "student",
+    yes: ["generate a document checklist for Germany", "make my documents checklist for Canada"],
+    no: ["what documents do I need for a Canadian student visa", "is a notarised copy needed", "how many documents are required"] },
+  { id: "doc_quality_checker", path: "/student/tools/doc_quality_checker", auth: "student",
+    yes: ["document quality checker", "check my documents quality", "verify my transcript"],
+    no: ["what is a transcript", "how long do transcripts take", "documents needed for admission"] },
+  { id: "predeparture_checklist", path: "/student/tools/predeparture_checklist", auth: "student",
+    yes: ["pre-departure checklist", "make a pre departure checklist for Canada", "predeparture checklist chahiye"],
+    no: ["what should I pack for Canada", "when should I book my flight", "airport pickup rules in Germany"] },
+  { id: "sop_checker", path: "/student/sop-architect", auth: "student",
+    yes: ["SOP checker", "how do I use the SOP checker", "where is the SOP checker"],
+    no: ["what is an SOP", "how long should an SOP be", "sop sample for MBA"] },
+  { id: "subject_selection", path: "/subject-selection", auth: "student",
+    yes: ["which subjects should I take for engineering", "help me choose my subjects", "mujhe kaun se subjects lene chahiye"],
+    no: ["which subjects are taught in IB", "what is the subject code of physics", "which subjects does MIT require"] },
+  { id: "my_matches", path: "/my-matches", auth: "student",
+    yes: ["where can I see my career matches", "take me to my matches"],
+    no: ["what is a match score", "football matches today", "how are matches calculated"] },
+  { id: "my_roadmap", path: "/my-roadmap", auth: "student",
+    yes: ["where can I see my career roadmap", "open my career roadmap"],
+    no: ["what is a roadmap", "roadmap for learning python", "career roadmap for a doctor"] },
+];
+
+test("tool-refresh: every row is a recipe with the verified path and auth; ids are unique", () => {
+  for (const row of REFRESH_ROWS) {
+    const r = recipeById(row.id);
+    assert.ok(r, `recipe ${row.id} exists`);
+    assert.equal(r!.path, row.path, row.id);
+    assert.equal(r!.auth, row.auth, row.id);
+    assert.ok(r!.steps.length >= 3 && r!.steps.length <= 6, row.id);
+    assert.equal(r!.section, undefined, `${row.id}: a direct tool page has no ?section=`);
+  }
+  assert.equal(new Set(VIDYSEA_RECIPES.map((r) => r.id)).size, VIDYSEA_RECIPES.length);
+});
+
+test("tool-refresh: each recipe matches 2+ realistic phrasings and none of 3 near-miss general questions", () => {
+  for (const row of REFRESH_ROWS) {
+    const r = recipeById(row.id)!;
+    assert.ok(row.yes.length >= 2 && row.no.length >= 3, row.id);
+    for (const q of row.yes) {
+      assert.ok(r.pattern.test(q), `${row.id} should match: ${q}`);
+      const out = navigateSteps(REFRESH_CATALOGUE, q);
+      assert.equal(out.routes.length, 1, `${row.id} routes: ${q}`);
+      assert.match(out.steps[0]!, /\(\/.+\)$/, q);
+    }
+    for (const q of row.no) {
+      assert.equal(VIDYSEA_RECIPES.filter((x) => x.pattern.test(q)).map((x) => x.id).join(","), "", `near-miss must match no recipe: ${q}`);
+      assert.deepEqual(navigateSteps(REFRESH_CATALOGUE, q, { publicOnly: true }).routes, [], q);
+    }
+  }
+});
+
+test("tool-refresh: a phrasing reaches its own recipe, or an existing hub recipe that was there first", () => {
+  for (const row of REFRESH_ROWS) {
+    for (const q of row.yes) {
+      const owner = VIDYSEA_RECIPES.find((x) => x.pattern.test(q))!;
+      if (owner.id !== row.id) assert.ok(EXISTING_IDS.includes(owner.id), `${q} is taken by ${owner.id}`);
+      const want = owner.section ? `${owner.path}?section=${owner.section}` : owner.path;
+      assert.deepEqual(navigateSteps(REFRESH_CATALOGUE, q).routes, [want], q);
+    }
+  }
+});
+
+test("tool-refresh: anonymous visitors (publicOnly) get the public page for every public tool, and nothing for a student tool", () => {
+  for (const row of REFRESH_ROWS.filter((x) => x.auth === "public")) {
+    for (const q of row.yes) {
+      const anon = navigateSteps(REFRESH_CATALOGUE, q, { publicOnly: true });
+      assert.deepEqual(anon.routes, [row.path], q);
+      assert.match(anon.steps[0]!, new RegExp(`^${recipeById(row.id)!.label}: .+ \\(${row.path.replace(/\//g, "\\/")}\\)$`), q);
+    }
+  }
+  for (const row of REFRESH_ROWS.filter((x) => x.auth === "student")) {
+    for (const q of row.yes) {
+      const owner = VIDYSEA_RECIPES.find((x) => x.pattern.test(q))!;
+      if (owner.auth !== "student") continue;
+      assert.deepEqual(navigateSteps(REFRESH_CATALOGUE, q, { publicOnly: true }), { steps: [NAVIGATE_UNKNOWN_TEXT], routes: [] }, q);
+    }
+  }
+});
+
+test("tool-refresh: the public tools are auth public and the sign-in tools are auth student", () => {
+  const pub = VIDYSEA_RECIPES.filter((r) => r.auth === "public").map((r) => r.id);
+  for (const id of ["ai_finder", "know_your_chances", "neet_predictor", "mbbs_abroad", "university_finder", "college_compare", "course_compare", "discover", "career_library"]) assert.ok(pub.includes(id), id);
+  for (const id of ["gpa_calculator", "scholarship_finder", "cost_calculator", "loan_estimator", "profile_strength", "sop_checker", "doc_quality_checker", "visa_readiness", "offer_comparison", "predeparture_checklist", "document_checklist"]) {
+    assert.equal(recipeById(id)!.auth, "student", id);
+    assert.ok(recipeById(id)!.path.startsWith("/student/"), id);
+  }
+});
+
+test("tool-refresh: a /student/tools/<code> page is found through the synced dynamic route; without that route the unknown text", () => {
+  const out = navigateSteps(REFRESH_CATALOGUE, "convert my CGPA to percentage");
+  assert.deepEqual(out.routes, ["/student/tools/gpa_calculator"]);
+  assert.match(out.steps[0]!, /^GPA Calculator: .+ \(\/student\/tools\/gpa_calculator\)$/);
+  const without: NavCatalogue = { routes: REFRESH_CATALOGUE.routes.filter((r) => r.path !== "/student/tools/[code]") };
+  assert.deepEqual(navigateSteps(without, "convert my CGPA to percentage"), { steps: [NAVIGATE_UNKNOWN_TEXT], routes: [] });
+  const exact: NavCatalogue = { routes: [{ path: "/student/tools/gpa_calculator", file: "x" }] };
+  assert.deepEqual(navigateSteps(exact, "convert my CGPA to percentage").routes, ["/student/tools/gpa_calculator"]);
+  const locked: NavCatalogue = { routes: REFRESH_CATALOGUE.routes.map((r) => ({ ...r, locked: r.path === "/student/tools/[code]" })) };
+  assert.match(navigateSteps(locked, "convert my CGPA to percentage").steps.join(" "), /locked/i);
+  assert.deepEqual(navigateSteps({ routes: [{ path: "/student/tools/[code]/extra", file: "x" }] }, "convert my CGPA to percentage").routes, [], "a longer dynamic route is not the tool page");
+});
+
+test("tool-refresh: a tool reply never echoes the student's numbers", () => {
+  for (const q of ["which college can I get with 520 in NEET", "neet me 520 marks pe kaun sa college milega", "convert 8.5 CGPA to percentage"]) {
+    const out = navigateSteps(REFRESH_CATALOGUE, q);
+    assert.equal(out.routes.length, 1, q);
+    assert.doesNotMatch(out.steps.join("\n") + out.routes.join(""), /520|8\.5/, q);
+  }
+});
+
+test("tool-refresh: the existing hub recipes keep their answers", () => {
+  assert.deepEqual(navigateSteps(REFRESH_CATALOGUE, "best universities in Canada").routes, [`${HUB}?section=market`]);
+  assert.deepEqual(navigateSteps(REFRESH_CATALOGUE, "compare universities").routes, [`${HUB}?section=compare`]);
+  assert.deepEqual(navigateSteps(REFRESH_CATALOGUE, "open the tools library").routes, [`${HUB}?section=tools`]);
+  assert.deepEqual(navigateSteps(REFRESH_CATALOGUE, "which country should I choose").routes, ["/ai-university-finder-study-abroad"]);
+  assert.deepEqual(navigateSteps(REFRESH_CATALOGUE, "my scholarships").routes, [`${HUB}?section=scholarships`]);
+});
+
+test("tool-refresh: signInToolReply names the tool and says sign-in is needed, only for a student tool on a synced page, never with a link", () => {
+  const r = signInToolReply(REFRESH_CATALOGUE, "how can I find scholarships for Germany");
+  assert.ok(r);
+  assert.match(r!, /^Scholarship Finder: .+ You need to sign in to use it on the site\.$/);
+  assert.doesNotMatch(r!, /https?:|\/student|Germany|[()]/);
+  assert.match(signInToolReply(REFRESH_CATALOGUE, "convert my CGPA to percentage")!, /^GPA Calculator: /);
+  assert.equal(signInToolReply(REFRESH_CATALOGUE, "which college can I get with 520 in NEET"), undefined, "a public tool is answered with its link, not a sign-in line");
+  assert.equal(signInToolReply(REFRESH_CATALOGUE, "what is the capital of France"), undefined);
+  assert.equal(signInToolReply(CATALOGUE, "convert my CGPA to percentage"), undefined, "page not in the catalogue");
+  assert.equal(signInToolReply(undefined, "convert my CGPA to percentage"), undefined);
+  assert.equal(signInToolReply({ routes: REFRESH_CATALOGUE.routes.map((x) => ({ ...x, locked: true })) }, "convert my CGPA to percentage"), undefined);
+  assert.equal(signInToolReply(REFRESH_CATALOGUE, "make my full journey"), undefined, "the hub recipes keep the plain sign-in text");
+});
+
+test("tool-refresh (ReDoS): the new patterns stay linear on hostile input", () => {
+  const heads = ["", "which college can i get with ", "what are my chances ", "mbbs ", "neet ", "how do i ", "compare ", "find scholarships ", "calculate my ", "convert my cgpa ", "mere chances "];
+  const units = ["in ", "at ", "for ", "of ", "me ", "520 ", "neet ", "marks ", " ", ",", "a b ", "pe "];
+  for (const row of REFRESH_ROWS) {
+    const r = recipeById(row.id)!;
+    for (const head of heads) for (const unit of units) for (const tail of ["!", "x", ""]) {
+      const text = head + unit.repeat(400) + tail;
+      const t0 = performance.now();
+      r.pattern.test(text);
+      const ms = performance.now() - t0;
+      assert.ok(ms < 100, `${row.id} ${JSON.stringify(head + unit)}x400 took ${ms.toFixed(1)} ms`);
+    }
+  }
 });

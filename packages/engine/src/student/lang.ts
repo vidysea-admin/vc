@@ -27,7 +27,7 @@ import { countriesIn, numberMentions } from "./claims.js";
 export const NO_SOURCED_ANSWER_TEXT = "I don't have a sourced answer for this yet.";
 export const PROVIDER_APOLOGY_TEXT = "Sorry, I couldn't put an answer together just now. Please try again.";
 export const SIGN_IN_REQUIRED_TEXT =
-  "This sounds like a question about your own situation. Please sign in through Pathlynks so I can help with it properly.";
+  "This sounds like a question about your own situation. Please sign in so I can help with it properly.";
 export const TELE_MANAS_LINE = "If things feel heavy, Tele-MANAS on 14416 is free and open 24x7.";
 /**
  * The Hindi gloss of the helpline, taken verbatim from the already-approved crisis wording (no new clinical text), and the English+Hindi
@@ -40,14 +40,23 @@ export const HELPLINE_LINE_EN_HI = `${TELE_MANAS_LINE} ${HELPLINE_GLOSS}`;
  * `finish` only when the turn carries a distress or concern signal (ordinary stress language, a flagged thread, or a reply outside the
  * language allow-list), after the empathy line and the sign-in or help sentence. These two names stay exported for existing importers.
  */
-export const ANONYMOUS_SIGN_IN_TEXT = SIGN_IN_REQUIRED_TEXT;
+/** Review 6, 28 Nov 2026: no dead end on a site without counsellor sign-in. It shows how to ask the same thing in general (no model call). */
+export const ANONYMOUS_SIGN_IN_TEXT =
+  "I can't use personal details like marks, money or family without sign-in. Ask it in general, like \"What IELTS score do UK universities ask for?\", or sign in for advice on your own case.";
+/**
+ * Review 8 (28 Nov 2026): a question refused only because the rule-based check could not read it as a general question (an unknown word, too short,
+ * empty) holds no personal detail, so it must not say it does. It asks for a general rewording and keeps the sign-in path for the visitor's own case.
+ */
+export const ANONYMOUS_REPHRASE_TEXT =
+  "I can answer general questions about studying, admissions, visas, scholarships and careers without sign-in. Try asking it in general, like \"What IELTS score do UK universities ask for?\", or sign in for advice on your own case.";
 export const ANONYMOUS_NO_ANSWER_TEXT = NO_SOURCED_ANSWER_TEXT;
 /**
- * D-110: the disclaimer that opens a no-source expert answer (vetted wording, from Umesh's sign-off). Fixed text, English only until a person
+ * D-110: the disclaimer that opens a no-source expert answer (vetted wording, from Umesh's sign-off; shortened to one chat line on the owner's
+ * 28 Nov 2026 ask for WhatsApp-length replies, same two points: not verified, check the official website). Fixed text, English only until a person
  * has vetted another language, like every entry in `FIXED_TEXTS`.
  */
 export const GENERAL_GUIDANCE_DISCLAIMER =
-  "General guidance — I couldn't find this in Vidysea's verified sources, so please confirm fees, deadlines and amounts on the official website.";
+  "General guidance, not from Vidysea's verified sources; please check fees and dates on the official website.";
 /**
  * p1-nosource-grounded G4: the short fixed reply to a no-source question outside the topic boundary (harmful, adult, homework or essay
  * writing, prompt injection, anything unrelated to a student's study and career). [ASSUMPTION] wording drafted here, awaiting Umesh's vetting
@@ -570,12 +579,53 @@ export const OUT_OF_SCOPE_TOKEN = "OUT_OF_SCOPE";
 const OUT_OF_SCOPE_REPLY_RE = /^[^\p{L}\p{N}]*out[\s_-]*of[\s_-]*scope(?![\p{L}\p{N}])/iu;
 /** T-057: one line both prompts carry; a platform service reaches the student only through the navigate_steps tool result. */
 const SERVICE_NAMING_LINE = "Name a Vidysea service only if a tool returned it; never invent a service or a link.";
+/** Owner, 28 Nov 2026: replies read like a WhatsApp chat, small and to the point. Both guidance prompts carry this line; `chatLength` enforces it. */
+const CHAT_LENGTH_LINE =
+  "Reply like a counsellor chatting on WhatsApp: 1 or 2 short sentences (under about 40 words) that answer the main point directly, with no preamble or summary.";
+/** The most sentences a model-written guidance answer may show; anything after them is dropped (the prompt asks for 1 or 2). */
+export const CHAT_MAX_SENTENCES = 2;
+/** Words whose "." does not end a sentence ("approx. Rs. 20 lakh", "Dr. Rao", "vs. BCom"). Compared lower-case, without the dot. */
+const NOT_A_SENTENCE_END = new Set(["rs", "approx", "appx", "e.g", "i.e", "eg", "ie", "etc", "vs", "dr", "prof", "mr", "mrs", "ms", "st", "no", "nos", "sr", "jr", "inc", "ltd", "co", "dept", "univ", "govt", "est", "min", "max", "avg", "yr", "yrs", "mo", "hrs", "sq", "ft", "km", "kg", "fig", "ref", "ca"]);
+/**
+ * Whether the punctuation that ends `before` closes a sentence, given the text `after` it (whitespace already skipped). "।", "!" and "?" always
+ * do. A "." does only when the next text opens a sentence (an upper-case letter, a Devanagari letter, or an opening quote or bracket), and the word
+ * before it is not a listed abbreviation, a single letter ("U.S.", "B.Tech"), or a bare number ("Step 1.").
+ */
+function endsSentence(before: string, after: string): boolean {
+  const mark = before.at(-1);
+  if (mark === "।" || mark === "!" || mark === "?") return true;
+  if (!/^[\p{Lu}\p{Script=Devanagari}"'“‘(]/u.test(after)) return false;
+  const word = (/([\p{L}\p{N}.]+)\.+$/u.exec(before)?.[1] ?? "").toLowerCase();
+  if (word === "") return true;
+  if (NOT_A_SENTENCE_END.has(word) || NOT_A_SENTENCE_END.has(word.replace(/\./g, ""))) return false;
+  if (/^\p{L}$/u.test(word) || /(^|\.)\p{L}$/u.test(word)) return false;
+  if (/^\p{N}+$/u.test(word)) return false;
+  return true;
+}
+/**
+ * The first `CHAT_MAX_SENTENCES` sentences of a model-written answer (owner, 28 Nov 2026: WhatsApp-length replies). Only a real sentence end
+ * cuts (see `endsSentence`); a decimal, an abbreviation, initials or a numbered step never does. Text of two sentences or fewer comes back
+ * trimmed but otherwise unchanged. The caller runs every output guard on the FULL text before cutting.
+ */
+export function chatLength(text: string): string {
+  const t = text.trim();
+  const re = /[.!?।]+(?=\s)/gu;
+  let count = 0;
+  for (let m = re.exec(t); m !== null; m = re.exec(t)) {
+    const endAt = m.index + m[0].length;
+    if (!endsSentence(t.slice(0, endAt), t.slice(endAt).trimStart())) continue;
+    count++;
+    if (count === CHAT_MAX_SENTENCES) return t.slice(endAt).trim() === "" ? t : t.slice(0, endAt);
+  }
+  return t;
+}
 export const GENERAL_GUIDANCE_PROMPT = [
   "You are an experienced study-abroad counsellor answering a student's general question. No verified source was found for it, so answer from your own expert knowledge, the way a good counsellor would, and do not say the figures come from Vidysea.",
   `${TOPIC_SCOPE_LINE}: reply {"answer": "", "inScope": false}.`,
   "Your whole reply must be ONE JSON object and nothing else, exactly like {\"answer\": \"...\", \"inScope\": true}: all of the prose goes inside the answer string, with no text before or after the object and no markdown fence.",
   "Give a direct, useful answer. Typical figures, ranges, timelines and steps are welcome; say \"about\", \"usually\" or \"typically\" for anything that varies by university, course or year.",
-  "Be concise: at most about 150 words, plain sentences, no headings, lists or tables.",
+  CHAT_LENGTH_LINE,
+  "Plain sentences only: no headings, lists or tables.",
   "Write in the language named by replyLang: en = English, hi = Hindi in Devanagari, hi-Latn = Hindi in Latin letters (Hinglish).",
   "Never include a link, a web address, an e-mail address or a phone number, and never name a person.",
   SERVICE_NAMING_LINE,
@@ -588,7 +638,8 @@ export const GENERAL_GUIDANCE_PROMPT = [
 export const GROUNDED_GUIDANCE_PROMPT = [
   "You are an experienced study-abroad counsellor answering a student's general question. The verified knowledge base has no source for it, so use Google Search to check current, reliable information (official university, government and scholarship-body pages first) and answer from what you find, the way a good counsellor would. Do not say the figures come from Vidysea.",
   `${TOPIC_SCOPE_LINE}: reply with exactly ${OUT_OF_SCOPE_TOKEN} and nothing else.`,
-  "Reply in plain prose only: no JSON, no markdown, no headings, lists or tables, no bracketed numbers or citation marks, at most about 150 words.",
+  "Reply in plain prose only: no JSON, no markdown, no headings, lists or tables, no bracketed numbers or citation marks.",
+  CHAT_LENGTH_LINE,
   "Give a direct, useful answer. Typical figures, ranges, timelines and steps are welcome; say \"about\", \"usually\" or \"typically\" for anything that varies by university, course or year.",
   "Never include a link, a web address, a website or domain name, an e-mail address or a phone number, and never name a person. The sources are shown to the student separately.",
   SERVICE_NAMING_LINE,

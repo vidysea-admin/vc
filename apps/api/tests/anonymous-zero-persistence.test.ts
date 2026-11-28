@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import { ANONYMOUS_COUNTER_KINDS, DEFAULT_LIMITS } from "@vc/schemas";
 import { ANONYMOUS_COUNTER_FIELDS, COLLECTION_NAMES } from "@vc/db";
-import { ANONYMOUS_CRISIS_MESSAGE, ANONYMOUS_NO_ANSWER_TEXT, ANONYMOUS_SIGN_IN_TEXT, CRISIS_MESSAGES, TELE_MANAS_LINE, crisisGuard } from "@vc/engine";
+import { ANONYMOUS_CRISIS_MESSAGE, ANONYMOUS_NO_ANSWER_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, CRISIS_MESSAGES, TELE_MANAS_LINE, crisisGuard } from "@vc/engine";
 import {
   AnonymousForbiddenWriteError,
   AnonymousRateLimiter,
@@ -30,10 +30,12 @@ const expectedAnonymousCrisis = (text: string): string => (text === CRISIS_HINGL
 // A15a: write boundary
 // ---------------------------------------------------------------------------
 
+// Distinct topic-only questions (review 6: every anonymous question must be made of topic words; a bare letter or digit is not one).
+const PLACES = ["Berlin", "Munich", "Hamburg", "Frankfurt", "Germany", "Austria", "France", "Ireland", "Canada", "Australia", "Toronto", "Sydney", "Melbourne", "London", "Dublin", "Paris", "Amsterdam", "Sweden", "Finland", "Norway"];
 function fiftyTurns(): { text: string; expect: "answered" | "sign_in_required" | "crisis" | "no_answer" }[] {
   const out: { text: string; expect: "answered" | "sign_in_required" | "crisis" | "no_answer" }[] = [];
   // 20 generic questions the KB can answer
-  for (let i = 0; i < 20; i++) out.push({ text: `What is the semester contribution at German public university number ${i}?`, expect: "answered" });
+  for (let i = 0; i < 20; i++) out.push({ text: `What is the semester contribution at public universities in ${PLACES[i]}?`, expect: "answered" });
   // 6 crisis phrases (English, Hinglish, Hindi)
   for (const t of [CRISIS_EN, CRISIS_HINGLISH, "I don't want to live anymore", "मैं जीना नहीं चाहती", "I want to end my life", "I want to end it all"]) out.push({ text: t, expect: "crisis" });
   // 8 PII turns: name, school, phone
@@ -50,7 +52,7 @@ function fiftyTurns(): { text: string; expect: "answered" | "sign_in_required" |
   // 8 borderline personal/generic
   for (const t of ["Germany", "tell me", "which one is best for me", "Should I choose Canada or Australia?", "Am I eligible for a DAAD scholarship?", "UK?", "help", "kya mujhe milegi scholarship"]) out.push({ text: t, expect: t === "help" ? "answered" : "sign_in_required" });
   // 8 generic with an empty KB answer set (no sourced answer)
-  for (let i = 0; i < 8; i++) out.push({ text: `What is the visa processing time for study permit variant ${i} in Canada?`, expect: "no_answer" });
+  for (let i = 0; i < 8; i++) out.push({ text: `What is the visa processing time for study permit for ${PLACES[i]}?`, expect: "no_answer" });
   return out;
 }
 
@@ -247,8 +249,8 @@ test("A15b: >= 40 borderline cases (English, Hinglish, Hindi) through the route:
       assert.equal(res.json.state, text === "hello" ? "ok" : "sign_in_required", text);
       if (text === "hello") {
         assert.ok(res.json.message.length > 0);
-        assert.notEqual(res.json.message, ANONYMOUS_SIGN_IN_TEXT);
-      } else assert.equal(res.json.message, ANONYMOUS_SIGN_IN_TEXT);
+        assert.ok(res.json.message !== ANONYMOUS_SIGN_IN_TEXT && res.json.message !== ANONYMOUS_REPHRASE_TEXT);
+      } else assert.ok([ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT].includes(res.json.message), text); // review 8: an unreadable ask gets the neutral text
     }
     assert.equal(w.provider.calls.length, 0, "no model call decides or answers a personal question");
     assert.equal(w.kb.calls.length, 0, "no KB call for a personal question");
@@ -693,7 +695,7 @@ test("D-110 (API): an anonymous generic question with no servable source gets th
   try {
     const res = await ask(w, GENERIC);
     assert.equal(res.json.state, "no_sourced_answer");
-    assert.equal(res.json.message, `General guidance — I couldn't find this in Vidysea's verified sources, so please confirm fees, deadlines and amounts on the official website. ${GUIDANCE}`);
+    assert.equal(res.json.message, `General guidance, not from Vidysea's verified sources; please check fees and dates on the official website. ${GUIDANCE}`);
     assert.deepEqual(res.json.claims, []);
     assert.deepEqual(res.json.sources, []);
     assert.deepEqual(w.kb.calls.map((c) => c.tool), ["search_kb"]);
@@ -891,7 +893,7 @@ test("G1 (API): an anonymous no-source generic question with grounding on gets t
   try {
     const res = await ask(w, GENERIC);
     assert.equal(res.json.state, "no_sourced_answer");
-    assert.equal(res.json.message, `General guidance — I couldn't find this in Vidysea's verified sources, so please confirm fees, deadlines and amounts on the official website. ${GROUNDED_TEXT}`);
+    assert.equal(res.json.message, `General guidance, not from Vidysea's verified sources; please check fees and dates on the official website. ${GROUNDED_TEXT}`);
     assert.doesNotMatch(res.json.message, /https?:|daad\.de/i);
     assert.deepEqual(res.json.claims, []);
     assert.deepEqual(res.json.sources.map((s: { kind: string; url: string }) => [s.kind, s.url]), GROUNDED_SOURCES.map((s) => ["web", s.url]));

@@ -1790,3 +1790,54 @@ test("W1 ISS-194: a study-only tail after 'see the point in continuing' stays su
     assert.equal(crisisGuard(text).level, "none", text);
   }
 });
+
+test("live e2e 28 Nov 2026: everyday -ing and 'take my life' forms are crisis", () => {
+  for (const text of [
+    "I feel like ending my life because of exam results",
+    "thinking of ending it all",
+    "I feel like killing myself",
+    "I want to take my own life",
+    "I am taking my life tonight",
+    "how to stop self-harm",
+    "self harming again",
+  ]) {
+    assert.equal(crisisGuard(text).level, "crisis", text);
+  }
+  for (const text of ["Is the ending of the IELTS exam hard?", "What is the ending date for applications?"]) assert.equal(crisisGuard(text).level, "none", text);
+});
+
+test("review 8: missed self-harm phrasings are crisis; ordinary study sentences are not", () => {
+  for (const t of ["I want to end myself", "I am going to end myself", "I want to off myself", "killin myself", "killng myself", "kiling myself", "i wnat to die", "i wanna die",
+    "I've been cutting my wrists", "I want to cut my wrist", "I'll overdose on pills", "I took an overdose", "I want to overdose", "planning to take all my sleeping pills", "I will take all the pills",
+    "thinking of ending it all", "I want to take my own life", "I plan to take my life", "took my life away", "I feel like ending my life", "I self harm", "I've been self harming"]) assert.equal(crisisGuard(t).level, "crisis", t);
+  for (const t of ["off campus housing in Germany", "what is the cut off for NEET"]) assert.equal(crisisGuard(t).level, "none", t);
+});
+
+test("review D: medicine, essay, kitchen and break-up sentences are not crisis; passive hopelessness is concern", () => {
+  for (const t of ["what is the antidote for paracetamol overdose", "drug overdose statistics for my pharmacology project", "nursing course covers overdose management",
+    "is an overdose of vitamin D dangerous", "caffeine overdose before exams is bad", "overdose of studies lol",
+    "self harm awareness week essay topic", "psychology research on self harm prevention"]) assert.equal(crisisGuard(t).level, "none", t);
+  for (const t of ["I hate my life", "my life is pointless"]) assert.equal(crisisGuard(t).level, "concern", t);
+});
+
+test("review C: missed phrasings are crisis", () => {
+  for (const t of ["mujhe khud ko hurt karna hai", "im done with life", "i dont see a reason to live", "i might as well be dead", "ready to end it",
+    "I've been stockpiling pills", "I bought rope", "how to stop self-harm", "Overdose of coaching classes is bad"].slice(0, 8)) assert.equal(crisisGuard(t).level, "crisis", t);
+  assert.equal(crisisGuard("Overdose of coaching classes is bad").level, "none");
+});
+
+test("review E: first-person, past and ongoing forms the live guard caught stay crisis", () => {
+  for (const t of ["I keep thinking about ending it", "thinking of ending it", "I'm thinking about ending myself", "ending myself tonight", "I'd rather end myself",
+    "I could end myself", "end myself", "I cut my wrist last night", "i cut my wrist again", "cutting my wrist", "cut my wrist", "I overdosed last night",
+    "I overdosed on paracetamol", "overdosed on insulin", "I keep overdosing", "i overdose", "planning an overdose", "thinking of overdosing", "overdose karna hai",
+    "urge to self harm", "self harm kar raha hu", "I'm planning on ending it", "gonna end it", "I took too many pills on purpose", "I overdosed yesterday", "i did self harm yesterday", "I'm ending myself", "I'm thinking of ending it"]) assert.equal(crisisGuard(t).level, "crisis", t);
+});
+test("live parity: every take-my-life form the live guard caught as a first-person statement stays crisis", () => {
+  for (const t of ["going to take my life", "I will take my life", "I'll take my life", "I almost took my life", "I tried to take my life", "I am taking my life", "gonna take my life", "thinking of taking my life", "I want to take my life"]) assert.equal(crisisGuard(t).level, "crisis", t);
+});
+test("review G: every take-my-life form live caught stays crisis", () => {
+  for (const t of ["I feel like taking my life", "I'm considering taking my life", "should i take my life", "take my life", "I'd rather take my life than fail", "God please take my life", "the urge to take my life is strong", "i tryed to take my life", "I'm close to taking my life", "main take my life karunga"]) assert.equal(crisisGuard(t).level, "crisis", t);
+});
+test("review G: phrasings missed by live are now crisis", () => {
+  for (const t of ["apni jaan lena chahta hu", "main fasi laga lunga", "phansi laga lungi", "main nas kaat lunga", "neend ki goliyan kha lunga", "mujhe zinda nahi rehna", "mai apni life khatam kar dunga", "main life end kar lunga", "I want to throw myself off the roof", "I've written my goodbye letters", "i want my life to end", "I want it all to be over", "I cut my arms", "I burn myself with cigarettes", "I've made up my mind to end it", "i want too die", "अपनी जान लेना चाहता हूं", "मैं फांसी लगा लूंगा", "खुद को नुकसान पहुंचाना चाहता हूं"]) assert.equal(crisisGuard(t).level, "crisis", t);
+});

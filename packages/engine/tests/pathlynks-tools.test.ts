@@ -15,6 +15,7 @@ import { join } from "node:path";
 import * as classification from "../src/student/classify.js";
 import { classifyQuestion, classifyIntent } from "../src/student/classify.js";
 import {
+  ANONYMOUS_REPHRASE_TEXT,
   ANONYMOUS_SIGN_IN_TEXT,
   PATHLYNKS_OWN_DATA_ONLY_TEXT,
   PATHLYNKS_UNAVAILABLE_TEXT,
@@ -380,7 +381,8 @@ test("VA13: the anonymous (Vidysea visitor) route can call none of the four Path
     assert.equal(calls.length, 0, text);
     assert.equal(catalogueReads, 0, text);
     assert.equal(out.response.state, "sign_in_required");
-    assert.equal(out.response.message, ANONYMOUS_SIGN_IN_TEXT);
+    // Review 8: an ask the check cannot read gets the neutral rephrase text; either way nothing is read and no link is given.
+    assert.ok([ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT].includes(out.response.message ?? ""), text);
   }
   // a generic-looking question still ends in search_kb, never a Pathlynks tool
   const { port, calls } = fakePort();
@@ -1075,7 +1077,7 @@ test("RF1-3: an anonymous visitor asking which country to choose gets the public
 test("RF1-3: anonymous keeps the sign-in text for student-auth recipes and the old path when the public page is not in the catalogue", async () => {
   const sign = await runStudentTurn(deps({ navCatalogue: async () => PUBLIC_CATALOGUE }), anon("make my full journey"));
   assert.equal(sign.response.state, "sign_in_required");
-  assert.equal(sign.response.message, ANONYMOUS_SIGN_IN_TEXT);
+  assert.ok([ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT].includes(sign.response.message ?? ""), sign.response.message);
   const kb = await runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => PUBLIC_CATALOGUE }), anon("best universities in Canada"));
   assert.notEqual(kb.selectedTool, "navigate_steps", "a student-auth recipe never leaks to an anonymous visitor");
   assert.doesNotMatch(kb.response.message ?? "", /journey-details/);
@@ -1094,6 +1096,61 @@ test("RF1-3: navigateSteps with publicOnly serves auth:public recipes and nothin
   }
   // the default (authenticated) call is unchanged
   assert.deepEqual(navigateSteps(PUBLIC_CATALOGUE, "best universities in Canada").routes, ["/student/journey-details?section=market"]);
+});
+
+// tool-refresh (28 Nov): a question an existing site tool already answers gets that tool first (name, one-line purpose, link); an anonymous visitor asking for a
+// sign-in tool gets the tool named plus the sign-in line (no link); the student's own numbers keep the plain sign-in text and are never echoed.
+const REFRESH_GRAPH_CATALOGUE: NavCatalogue = { routes: ["/", "/search", "/mbbs/student", "/college-compare", "/ai-university-finder-study-abroad", "/subject-selection", "/student/tools/[code]", "/student/sop-architect", "/student/journey-details"].map((path) => ({ path, file: "x" })) };
+
+test("tool-refresh: an anonymous public-tool ask gets the tool reply with its link, counted as answered, no KB read", async () => {
+  const cases: Array<[string, RegExp]> = [
+    ["compare two universities", /^College Compare: .+ \(\/college-compare\)/],
+    ["MBBS abroad options", /^MBBS Abroad Search: .+ \(\/mbbs\/student\)/],
+    ["what are my chances at UK universities", /^Know Your Chances: .+ \(\/ai-university-finder-study-abroad\)/],
+  ];
+  for (const [text, re] of cases) {
+    const counted: string[] = [];
+    const out = await runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE, countAnonymous: async (k) => void counted.push(k) }), anon(text));
+    assert.equal(out.selectedTool, "navigate_steps", text);
+    assert.equal(out.response.state, "ok", text);
+    assert.match(out.response.message ?? "", re, text);
+    assert.deepEqual(counted, ["answered"], text);
+  }
+});
+
+test("tool-refresh: an anonymous ask for a student-only tool names the tool and says sign-in is needed, with no link", async () => {
+  for (const text of ["how can I find scholarships for Germany", "which subjects should I take for engineering", "where can I find the loan estimator"]) {
+    const counted: string[] = [];
+    const out = await runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE, countAnonymous: async (k) => void counted.push(k) }), anon(text));
+    assert.equal(out.response.state, "sign_in_required", text);
+    const m = out.response.message ?? "";
+    assert.match(m, /sign in/i, text);
+    assert.match(m, /^(Scholarship Finder|Subject Selection|Loan & Finance Estimator): /, text);
+    assert.doesNotMatch(m, /\(\/|https?:|\/student\//, text);
+    assert.deepEqual(counted, ["sign_in_required"], text);
+  }
+});
+
+test("review 7: a CGPA conversion ask is a calculation, so the GPA tool is named (sign-in) and the number is never echoed", async () => {
+  const out = await runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE }), anon("convert 8.2 cgpa to percentage"));
+  assert.equal(out.response.state, "sign_in_required");
+  assert.match(out.response.message ?? "", /^GPA Calculator: /);
+  assert.doesNotMatch(out.response.message ?? "", /8\.2/);
+});
+
+test("tool-refresh: the student's own numbers keep the plain sign-in text and are never echoed", async () => {
+  for (const text of ["which college can I get with 520 in NEET", "I scored 520 in NEET which college will I get"]) {
+    const out = await runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE }), anon(text));
+    assert.equal(out.response.state, "sign_in_required", text);
+    assert.equal(out.response.message, ANONYMOUS_SIGN_IN_TEXT, text);
+    assert.doesNotMatch(out.response.message ?? "", /520|8\.2/, text);
+  }
+});
+
+test("tool-refresh: a signed-in student asking for a tool gets the tool reply with its link first", async () => {
+  const out = await runStudentTurn(deps({ navCatalogue: async () => REFRESH_GRAPH_CATALOGUE }), turn("how can I find scholarships for Germany"));
+  assert.equal(out.selectedTool, "navigate_steps");
+  assert.match(out.response.message ?? "", /^Scholarship Finder: .+ \(\/student\/tools\/scholarship_finder\)/);
 });
 
 // t057-walk3-fixes D1: the walk asked "how far am I in Career Quest" and got the scope refusal while "what should I do next" got the summary. Every progress / journey
@@ -1134,4 +1191,42 @@ test("t057-walk3 D1: with Career Quest data every walk phrasing returns the prog
     assert.match(empty.response.message ?? "", /\(\/career-quest\)/, text);
     assert.doesNotMatch(empty.response.message ?? "", /I can only help with|https?:/, text);
   }
+});
+
+test("review 8: anonymous tool matching - chances asks for Indian exams or nonsense get no finder link; the finders open by name; markup, emoji and invisible characters are ignored", async () => {
+  const run = async (text: string) => runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE }), anon(text));
+  for (const t of ["will i get into heaven", "can I get into the army", "what are my chances of clearing JEE", "will I get into IIT", "do I have a chance at IIM Ahmedabad"]) {
+    const out = await run(t);
+    assert.doesNotMatch(out.response.message ?? "", /ai-university-finder/, t);
+  }
+  assert.match((await run("what are my chances of getting into TU Munich")).response.message ?? "", /\/ai-university-finder-study-abroad/);
+  for (const t of ["AI University Finder", "open AI university finder", "ai university finder tool"]) assert.match((await run(t)).response.message ?? "", /^AI University Finder: .*\(\/ai-university-finder-study-abroad\)/, t);
+  for (const t of ["university finder", "where is the university finder", "best universities in <b>Canada</b>"]) assert.match((await run(t)).response.message ?? "", /\(\/search\)/, t);
+  for (const t of ["compare two colleges 😀", "compare\u200Btwo colleges"]) assert.match((await run(t)).response.message ?? "", /\(\/college-compare\)/, t);
+});
+
+test("review 8: a refusal for shape or vocabulary only does not claim personal details; a personal ask keeps the sign-in text", async () => {
+  const run = async (text: string) => runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE }), anon(text));
+  for (const t of ["   ", "¿Cuánto cuesta estudiar en Alemania?", "Can I?"]) {
+    const out = await run(t);
+    assert.equal(out.response.state, "sign_in_required", t);
+    assert.equal(out.response.message, ANONYMOUS_REPHRASE_TEXT, t);
+  }
+  for (const t of ["Will I get a visa?", "Which course is good for me kya?"]) assert.equal((await run(t)).response.message, ANONYMOUS_REPHRASE_TEXT, t);
+  for (const t of ["main 12th mein 60% laya", "Can a mother with two kids study in Canada?", "Is Germany possible without money?"]) assert.equal((await run(t)).response.message, ANONYMOUS_SIGN_IN_TEXT, t);
+  assert.match((await run("how do I compare two universities")).response.message ?? "", /\(\/college-compare\)/);
+  assert.match((await run("search universities in Germany")).response.message ?? "", /\(\/search\)/);
+  assert.match((await run("help me write my SOP")).response.message ?? "", /^SOP Checker: /);
+  const conv = await run("convert 85 percent to gpa");
+  assert.match(conv.response.message ?? "", /^GPA Calculator: /);
+  assert.doesNotMatch(conv.response.message ?? "", /85/);
+  assert.match((await run("bye")).response.message ?? "", /^Goodbye!/);
+});
+
+test("review F: compare asks with any count, SOP review asks, and the personal-details text only for a real detail", async () => {
+  const run = async (text: string) => runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE }), anon(text));
+  for (const t of ["I want to compare three universities", "compare five colleges", "compare 5 universities"]) assert.match((await run(t)).response.message ?? "", /\(\/college-compare\)/, t);
+  for (const t of ["check my SOP", "review my SOP", "I need help writing SOP"]) assert.match((await run(t)).response.message ?? "", /^SOP Checker: /, t);
+  for (const t of ["alert(1)", "<script>alert(1)</script>"]) assert.notEqual((await run(t)).response.message, ANONYMOUS_SIGN_IN_TEXT, t);
+  assert.equal((await run("I scored 60% in 12th, which college?")).response.message, ANONYMOUS_SIGN_IN_TEXT);
 });

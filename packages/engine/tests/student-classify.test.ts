@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classifyIntent, classifyQuestion, exploreRule } from "../src/student/classify.js";
+import { classifyIntent, classifyQuestion, exploreRule, isOffTopicQuestion } from "../src/student/classify.js";
 
 const PERSONAL: string[] = [
   "Can I get into TU Munich with 72% in 12th?",
@@ -577,4 +577,701 @@ test("T-070 N4: 'just decide / choose for me', 'aap bata do', 'bata do' and the 
   assert.deepEqual(near.filter((q) => (classifyIntent(q) as string) !== "explore").map((q) => `${q} -> ${classifyIntent(q)}`), []);
   // a plain fact ask keeps the route it has today (recorded before the change)
   for (const [q, tool] of FACT_ROUTES_TODAY) assert.equal(classifyIntent(q) as string, tool, q);
+});
+
+// ---------------------------------------------------------------------------
+// Live finding 28 Nov 2026: 5 of 10 general questions were refused with "sign in", because any "I" ("do I need", "can I work")
+// or the words "eligibility" / "better for" made a question personal. A general question phrased in the first person is generic;
+// a question that carries the student's own facts (numbers, "my", "I have", "am I") stays personal.
+// ---------------------------------------------------------------------------
+const GENERIC_FIRST_PERSON: string[] = [
+  "What IELTS score do I need for a master's in Canada?",
+  "Can I work part time while studying in the UK?",
+  "How do I apply for a scholarship to study in Ireland?",
+  "Which intake is better for Canada, September or January?",
+  "What is the eligibility for MS in Germany?",
+  "How can I get a student visa for Australia?",
+  "Do I need GRE for MS in the USA?",
+  "Can I study in Germany without IELTS?",
+  "Who is eligible for the DAAD scholarship?",
+  "Canada ke liye IELTS kitna chahiye?",
+];
+const STILL_PERSONAL: string[] = [
+  "Can I get admission with 60% in 12th?",
+  "Do I need IELTS if I studied in English medium?",
+  "How do I improve my profile?",
+  "Which intake is better for me?",
+  "Am I eligible for Canada with a 3-year degree?",
+  "Can I work part time with my student visa?",
+  "What is the eligibility if I have 2 backlogs?",
+  "Can we apply together as a couple?",
+  "Can I get a visa with a 6.0 band?",
+  "Do I need a gap certificate after 2 years off?",
+  "Can I apply? I'm in 12th now",
+  "mujhe Canada ke liye IELTS kitna chahiye?",
+];
+
+test("live 28 Nov: general questions phrased with 'I' / eligibility / 'better for <place>' are generic (answered without sign-in)", () => {
+  const wrong = GENERIC_FIRST_PERSON.filter((q) => classifyQuestion(q).class !== "generic");
+  assert.deepEqual(wrong, []);
+});
+
+test("live 28 Nov: questions that carry the student's own facts stay personal (numbers, my, I have, am I, we, I'm)", () => {
+  const leaked = STILL_PERSONAL.filter((q) => classifyQuestion(q).class !== "personal");
+  assert.deepEqual(leaked, []);
+});
+
+test("live 28 Nov: the sign-in and help texts do not name one site (they are shown on Vidysea and Pathlynks)", async () => {
+  const { SIGN_IN_REQUIRED_TEXT } = await import("../src/student/lang.js");
+  const { publicSmallTalkReply } = await import("../src/student/classify.js");
+  assert.doesNotMatch(SIGN_IN_REQUIRED_TEXT, /Pathlynks|Vidysea/);
+  assert.doesNotMatch(publicSmallTalkReply("help") ?? "", /Pathlynks|Vidysea/);
+});
+
+// Two blind reviews, 28 Nov 2026: the own situation written without a digit or a second first-person word leaked as generic.
+// Every input below is exact from the reviews; all must stay personal.
+const REVIEW_LEAKS: string[] = [
+  // worded numbers
+  "Can I get in with sixty percent?", "Do I qualify with two backlogs?", "can i go abroad with a gap of two years",
+  "Can I do an MS in USA with a three year gap and one backlog", "Can I study nursing in Australia at age forty?",
+  "Can I join NDA being five feet tall", "Can I apply to Harvard from Mumbai with a CGPA of eight point five?",
+  "Can I get admission with sixty percent in twelfth?", "Can I apply to Harvard with three point two GPA?",
+  // health, family, identity
+  "Can I study abroad with a heart condition?", "Can I study in UK when pregnant?", "Can I go abroad while on depression medication?",
+  "Can I join the army with asthma?", "Can I study in Spain with dyslexia?", "Can I study in Spain	with dyslexia?",
+  "Can I, as a student with ADHD, study in Canada?", "Can I get a scholarship being a single mother?", "Can I get a visa as a married woman?",
+  "what scholarships can I get as a Muslim girl from Kerala", "Can I get a scholarship as an OBC student from Bihar?",
+  "How can I get a scholarship given that dad lost his job", "How do I apply to Delhi University being a transgender person",
+  "Can I get a scholarship as an SC student?",
+  // academic history, place, work
+  "Can I get into IIT Delhi from Pune with low marks?", "Can I get admission with a criminal record?", "Can I get a visa after a visa rejection?",
+  "Can I apply being rejected by Oxford last year", "Can I study abroad after dropping out of college?",
+  "Can I study at IIM Ahmedabad while working at Infosys?", "What jobs can I get with a BCom degree from Lucknow University",
+  "Can I go to Canada with a gap year?", "Can I take a loan with a low cibil score?", "Can I get admission with a low GPA?",
+  "Can I get admission with low marks?", "Can I apply with a backlog?", "Can I study in Germany after a gap year?",
+  "Can I get a visa after being rejected once?", "Can I, a mechanical engineer who failed twice, apply for MS in Germany?",
+  "CAN I GET ADMISSION WITH A THIRD CLASS DEGREE?", "Can I get admission with ०३ percent", "Do I qualify for a scholarship?",
+  // the student's own record
+  "Can I get admission with these marks?", "Can I get into medical college with this rank?", "Can I get a job with this degree?",
+  "Would I get a scholarship with such marks?",
+  // name, contact as prose
+  "Can I enrol: Priya Nair, Kochi", "Can I send details to priya dot nair at gmail dot com", "Can I use rahul at gmail dot com",
+  "Can I call nine eight seven six five four three two one zero",
+  // look-alike letters
+  "Can ｉ study in UK with sixty percent?", "Does I qualify?",
+  // a described person
+  "Is a student with 60% marks eligible for Canada?", "Is a student with a gap year and two backlogs eligible for UK study?",
+  "What is the eligibility for a 17 year old girl with diabetes?", "Which country is better for a student with a low CGPA?",
+  "Which is better for a student from a poor family?",
+  // Hinglish
+  "Kya IELTS chahiye? 6 band hai", "kaunsa course lena chahiye", "Muje IELTS kitna chahiye?", "Humko GRE chahiye kya?",
+  "Mujh ko Canada ke liye IELTS chahiye kya?", "Mereko IELTS chahiye kya", "Kya 60% pe Canada ke liye IELTS chahiye?",
+  "Kya 55 marks pe Canada mein admission ho sakta hai?",
+];
+// The general questions the fix exists for stay generic, including the reviewers' false-refusal cases ("US", a calendar year).
+const STILL_GENERIC: string[] = [
+  "Do I need GRE for MS in the US?", "Can I study in the US without IELTS?", "Can I study in Canada in 2026?",
+  "Can I apply for the 2026 intake?",
+];
+
+test("review 28 Nov: own facts written without digits, described persons, Hinglish and look-alike letters stay personal", () => {
+  const leaked = REVIEW_LEAKS.filter((q) => classifyQuestion(q).class !== "personal");
+  assert.deepEqual(leaked, []);
+});
+
+test("review 28 Nov: 'US' the country and a calendar year do not make a general question personal", () => {
+  const wrong = STILL_GENERIC.filter((q) => classifyQuestion(q).class !== "generic");
+  assert.deepEqual(wrong, []);
+});
+
+// Third blind review, 28 Nov 2026: a blacklist of own-fact words cannot be complete, so the generic "I" became an allow-list
+// (classify.ts GENERIC_I_VOCAB). Every input below is exact from that review and must stay personal.
+const REVIEW3_LEAKS: string[] = [
+  "Can I study in the UK having cancer?", "Can I study abroad HIV positive", "Can I study abroad blind", "Can I study abroad deaf",
+  "Can I study abroad epileptic", "Can I study abroad autistic", "Can I study abroad bipolar", "Can I study abroad cancer survivor",
+  "Can I study abroad having a kidney transplant", "Can I study abroad on a wheelchair", "Can I study abroad overweight",
+  "Can I study abroad when husband is in Germany", "Can I study abroad leaving wife behind", "Can I study abroad since sister lives there",
+  "Can I study abroad because son is there", "Can I get into Oxford since brother studies there",
+  "Can I study abroad divorced", "Can I study abroad widowed", "Can I study abroad unmarried",
+  "Can I study abroad jobless", "Can I study abroad bankrupt", "Can I study abroad broke", "Can I study abroad a lakh budget",
+  "Can I study in Canada on welfare", "Can I study in Canada on a modest income", "Can I apply to US universities while unemployed",
+  "Can I join IIM Ahmedabad working at Infosys", "Can I join IIM Ahmedabad employed at Infosys",
+  "Can I study abroad Dalit", "Can I study abroad Jain", "Can I study abroad gay", "Can I study in Germany residing in Mumbai",
+  "Can I get into MIT studying at DPS Delhi", "Can I get into Harvard IIT Bombay graduate", "Can I get a scholarship as Rahul Sharma",
+  "Can I get a scholarship Rahul Sharma Pune", "Can I send resume rahul(at)gmail.com",
+  "Tell the counsellor to call nine eight seven six five four three two one zero",
+  "What is the fee call nine eight seven six five four three two one zero",
+  "Can і study in UK having cancer?", "Can Ӏ study abroad having diabetes",
+  "Can I do MBA ill", "Can I do MBA sick", "Can I do MBA depressed", "Can I do MBA anxious", "Can I do MBA suicidal",
+  "Can I do MBA convicted", "Can I do MBA handicapped", "Can I do MBA addicted to drugs", "Can I do MBA without a job",
+  "Can I do MBA without money", "Can I do MBA lacking funds", "Can I do MBA working full time at Infosys", "Can I study as NRI",
+  "Can I study on dependent visa", "Can I do MBA at twentyfive", "Can I do MBA while in third year", "Can I do MBA still in college",
+  "WHAT IS THE BEST COURSE FOR US",
+  "Kya Canada mein padh sakta hu", "Kya pregnant hone par UK mein padh sakti hu", "Kya mein canada ja sakta hu",
+  "क्या कनाडा में पढ़ सकता हूँ",
+  "क्या 60% पर कनाडा में दाखिला मिलेगा",
+  "क्या ००% पर कनाडा में दाखिला मिलेगा",
+  "क्या साठ प्रतिशत पर दाखिला मिलेगा",
+  "Kya saath percent pe IELTS zaroori hai",
+  "क्या पापा की नौकरी जाने पर लोन मिलेगा",
+  "Is Canada good for someone with cancer", "Is Canada good for a widowed mother",
+];
+// General questions that the allow-list now answers (the review's fail-closed refusals of plain topic questions).
+const REVIEW3_GENERIC: string[] = [
+  "Can I do an MBA after BTech?", "Can I work after graduation in Australia?", "Can I do a PhD after an MBA?",
+  "How do I find a good university abroad?", "How will I know if a university is accredited?",
+  "Can I switch courses after enrolling in the UK?", "How do I get a PR in Canada after studies?", "What can I do with a psychology degree?",
+  "What is the eligibility for a student visa in Canada?", "How can a student get a visa for the UK?",
+];
+
+test("review 3, 28 Nov: health, family, money, identity, names, contact data, look-alike letters and Hindi verb forms stay personal", () => {
+  const leaked = REVIEW3_LEAKS.filter((q) => classifyQuestion(q).class !== "personal");
+  assert.deepEqual(leaked, []);
+});
+
+test("review 3, 28 Nov: plain topic questions with 'I' are generic (allow-list vocabulary)", () => {
+  const wrong = REVIEW3_GENERIC.filter((q) => classifyQuestion(q).class !== "generic");
+  assert.deepEqual(wrong, []);
+});
+
+// Fourth blind review, 28 Nov 2026: exact inputs that must stay personal.
+const REVIEW4_LEAKS: string[] = [
+  "Kya Canada mein loan mil sakta hai, gareeb hu", "Can a BTech graduate with 60% get a job in Germany?",
+  "What will happen to us if visa is refused?", "Hamein Canada ke liye IELTS chahiye kya?",
+  "Can I study abroad 😢", "Can I study in Canada 🏳️‍🌈", "Can I apply for a UK visa while working in Dubai?",
+  "Can I do PhD in Germany after MS in India 2024", "What is the fee for Canada? Call ९८७६५४३२१०", "Call 98765.43210",
+  "Mail rahul at college dot edu", "Can I get a scholarship in UK? Name: Rahul Sharma, DOB 12/03/2002",
+  "क्या मां की बीमारी में लोन मिलेगा?", "Mujhse IELTS nahi hoga, Canada ja sakte hain?", "Bhai ki fees ka loan mil sakta hai?",
+];
+const NEXT_YEAR = new Date().getUTCFullYear() + 1;
+// Plain topic questions with a current or future year stay generic.
+const REVIEW4_GENERIC: string[] = [
+  `Can I study in Canada in ${NEXT_YEAR}?`, `Can I apply for the ${NEXT_YEAR} intake?`, "Do I need IELTS for the UK?",
+  "What are the costs of studying in the US?",
+];
+
+test("review 4, 28 Nov: Hinglish pronouns, emoji, past years, Devanagari or dotted phone digits, email prose, Name/DOB fields stay personal", () => {
+  const leaked = REVIEW4_LEAKS.filter((q) => classifyQuestion(q).class !== "personal");
+  assert.deepEqual(leaked, []);
+});
+
+test("review 4, 28 Nov: topic questions with a current or future year stay generic", () => {
+  const wrong = REVIEW4_GENERIC.filter((q) => classifyQuestion(q).class !== "generic");
+  assert.deepEqual(wrong, []);
+});
+
+// Fifth blind review, 28 Nov 2026: own numbers in a question WITHOUT "I" (most already leaked on the live build), plus the "eligible" regression.
+const REVIEW5_LEAKS: string[] = [
+  "Is 85% good enough for UK?", "Which UK universities accept 60 percent in 12th?", "Is IELTS 6.0 with 5.5 in writing enough for Canada?",
+  "Is eighty five percent good for UK?", "Is ८५ प्रतिशत good for UK?", "Will 3 backlogs be a problem for Germany?", "Does UK accept 6 bands?",
+  "How to get admit with 290 GRE?", "Is 7.2 CGPA enough for TU Munich", "Can son with 70% get into Melbourne?",
+  "Is daughter eligible for MBBS in Russia with 55% in NEET?", "Is a family income of 6 lakh enough for UK visa?",
+  "Is ₹15,00,000 enough for MS in Germany?", "Is $30k enough for one year in Canada?", "How much loan for 25 lakh budget with father retired?",
+  "Can students from Jaipur with 65 percent go to Germany?", "Which country is best for a 28 year old TCS employee?",
+  "Is 2 years experience at Infosys enough for MBA in UK?", "Is Rahul Sharma eligible for UK scholarship?",
+  "Is rahul at the rate gmail com the right address?", "Is it possible to get UK visa after graduating in 2015?",
+  "Is it fine to apply if born in 1999?", "Can a 30 year old get UK student visa?", "Can a thirty year old get UK student visa?",
+  "Which uni for someone aged 30?", "Is a 4 year gap ok for UK study visa?", "Do universities accept a gap of 5 years?",
+];
+// Numbers that are plainly about the topic stay generic.
+const REVIEW5_GENERIC: string[] = [
+  "What are the top 10 universities in Canada?", "Can students work 20 hours a week in Australia?", "What is the fee for a 2 year MS in Germany?",
+  "How long is the 2 year post-study visa in the UK?", "Is IELTS required for the UK?", "What is the eligibility for a student visa in Canada?",
+];
+
+test("review 5, 28 Nov: own numbers, money, ages, gaps and past years stay personal even without 'I'", () => {
+  const leaked = REVIEW5_LEAKS.filter((q) => classifyQuestion(q).class !== "personal");
+  assert.deepEqual(leaked, []);
+});
+
+test("review 5, 28 Nov: topic numbers (top 10, 20 hours, a 2 year MS) stay generic", () => {
+  const wrong = REVIEW5_GENERIC.filter((q) => classifyQuestion(q).class !== "generic");
+  assert.deepEqual(wrong, []);
+});
+
+// Sixth blind review, 28 Nov 2026: own facts in a question without "I" (number words, Hindi number words, money, age, relatives, employer,
+// health, names). Every question now passes the topic vocabulary (classify.ts TOPIC_VOCAB), so unknown words fail closed.
+const REVIEW6_LEAKS: string[] = [
+  "Is six point five enough for Canada?", "Is IELTS band six enough for Canada?", "Is a CGPA of seven enough for Germany?",
+  "Is seven point two good for MS?", "Is sixty five enough for Germany?", "Is seventy in boards enough for Australia?",
+  "Is IELTS six and a half enough?", "What if the score is six in writing?", "Is a score of three hundred ten in GRE good?",
+  "Is twenty eight too old for a masters in Canada?", "Is thirty too late for an MBA in Canada?", "Is age thirty a problem for a German student visa?",
+  "Can someone aged thirty two study in Germany?", "Is a gap of three years a problem for a UK visa?", "Is graduating in twenty nineteen a problem for Canada?",
+  "Is fifteen lac enough for Germany?", "Is fifteen thousand dollars enough for Ireland?", "Is twenty k enough for a year in Germany?",
+  "Is half a crore enough for the US?", "Kya pachees lakh mein Canada ho jayega?", "क्या पच्चीस लाख में कनाडा हो जाएगा?",
+  "क्या सत्ताईस साल की उम्र में जर्मनी जा सकते हैं?", "Kya sattais saal ki umar mein Germany ja sakte hai?", "Kya teen saal ka gap chalega Canada ke liye?",
+  "Is mother's cancer a problem for a student visa?", "Is father's job at Infosys enough for a loan guarantee?",
+  "Will father retiring next year affect the education loan?", "Does working at TCS count as experience for an MBA in Canada?",
+  "Are Rahul Sharma's documents complete?", "Is being in the top 10 of the class enough for Oxford?",
+  "Is depression a problem for the Canada visa medical?", "What happens if father has a criminal record for visa?",
+  "What if parents are divorced, does that affect F-1 visa?", "What scholarships are there for SC students from Bihar?",
+  "Is husband allowed to come on dependant visa, he works at Wipro?", "Are orphans with no income eligible for Chevening?",
+];
+// Realistic plain questions students ask on Vidysea and Pathlynks (English, Hinglish, Hindi). Gate: at most 5% refused.
+const REALISTIC_PLAIN: string[] = [
+  "What is the cost of studying in Canada?", "How much are tuition fees in Australia for international students?",
+  "Which countries have free tuition for international students?", "What is a blocked account in Germany?",
+  "How long does a UK student visa take to process?", "What is the difference between MS and MEng?", "Difference between MS and MEng?",
+  "Masters in Germany cost?", "Top 10 universities in Germany for computer science?", "Best courses for data science abroad?",
+  "What is the 485 visa in Australia?", "What is the H-1B visa?", "What is the Tier 4 visa?", "What is the F-1 visa?",
+  "What documents are needed for a US F1 visa?", "Is IELTS valid for 2 years?", "What are the 3 intakes in Australia?",
+  "How many intakes are there in Canada?", "What is the Graduate Route visa in the UK?", "How does OPT work in the USA?",
+  "What is the STEM OPT extension?", "Is GRE required for MS in the US?", "Which exams are needed to study in the USA?",
+  "What is the difference between IELTS and TOEFL?", "Which is easier, IELTS or PTE?", "How is the PTE exam scored?",
+  "What is the Duolingo English Test?", "Do German universities teach in English?", "Is German language required to study in Germany?",
+  "What should a statement of purpose include?", "What scholarships are available for Indian students in the USA?",
+  "What is the Chevening scholarship?", "What is the Fulbright scholarship?", "How do education loans work for studying abroad?",
+  "Which banks give education loans for abroad studies?", "Is collateral needed for an education loan?",
+  "What is the 80E tax benefit on education loans?", "Can international students work while studying in Canada?",
+  "How many hours can students work in Australia?", "Can students work 20 hours a week in the UK?",
+  "How do I find accommodation as a student in London?", "What is the cost of living in Toronto for students?",
+  "Is health insurance mandatory for students in Germany?", "What is the SEVIS fee?", "How to book a US visa interview slot?",
+  "What questions are asked in the F1 visa interview?", "What is the GIC for Canada?", "What is the SDS stream in Canada?",
+  "How long is the post-study work permit in Canada?", "Can I get PR after studying in Canada?", "Which country is best for PR after studies?",
+  "Which country is cheapest for MBBS abroad?", "Is MBBS from Russia valid in India?", "What is the NMC rule for foreign medical graduates?",
+  "What is FMGE?", "Is NEET required for MBBS abroad?", "Which countries accept NEET for MBBS?", "What is UCAS?",
+  "How does the Common App work?", "What is early decision vs early action?", "When do UK universities release offers?",
+  "What is a conditional offer?", "What is a CAS letter?", "What is an I-20?", "What is an LOA in Canada?",
+  "What is the APS certificate for Germany?", "Do I need APS for Germany?", "What is the ranking of the University of Toronto?",
+  "Is the University of Melbourne good for engineering?", "What are the best universities for MBA in Europe?",
+  "What is the average salary after MS in the USA?", "Which jobs are in demand in Canada?", "Is data science a good course in Australia?",
+  "What is a co-op program in Canada?", "What is a foundation year in the UK?", "What is a pathway program?",
+  "How many credits is a master's degree in Germany?", "What is ECTS?", "How do I convert CGPA to percentage?", "What is WES evaluation?",
+  "How long does a student visa take for Ireland?", "What is the Schengen visa?", "Can students bring dependents to the UK?",
+  "Can a spouse work in Canada on a dependent visa?", "What is the visa success rate for Canada?", "Is a gap year accepted by UK universities?",
+  "How to explain a study gap in an SOP?", "What is the deadline for fall intake in the USA?", "When does the January intake start in Canada?",
+  "Are there scholarships covering full tuition?", "What is a teaching assistantship?", "How do I get a research assistantship in the USA?",
+  "What is a PhD stipend in Germany?", "Is an IELTS waiver possible for Indian students?", "What is an MOI letter?",
+  "What does a data scientist do?", "What careers are there in psychology?", "Which subjects are needed for engineering?",
+  "What subjects are required for medicine after 10th?", "What is the scope of commerce after 12th?",
+  "What are the career options after 12th science?", "What is the difference between PCM and PCB?", "Which stream is best for a career in law?",
+  "How to become a pilot in India?", "How to become a doctor?", "What is the salary of a software engineer?",
+  "What skills are needed for a career in design?", "What does a chartered accountant do?", "Which careers are good in the future?",
+  "How does the Pathlynks career quest work?", "What is a psychometric test?", "What are the best careers for creative students?",
+  "What is the future of AI jobs?", "Which entrance exams are there for engineering?", "What is JEE?", "What is CLAT?", "What is CUET?",
+  "What is the difference between BBA and BCom?", "What jobs can you get with a biology degree?", "What is a career in hotel management?",
+  "What does an architect do?",
+  "Canada me PR kaise milta hai?", "Germany me padhai kitne ki hai?", "UK me MS kitne saal ka hota hai?", "Canada mein PR kaise milta hai?",
+  "Australia mein part time job milti hai kya?", "Germany mein free education hai kya?", "Canada ka visa kitne din mein aata hai?",
+  "USA mein MS ka kharcha kitna hai?", "Education loan kaise milta hai?", "Data science ka scope kya hai?", "Ireland me stay back kitne saal ka hai?",
+  "Kaunsa exam easy hai, IELTS ya PTE?", "Scholarship ke liye kaise apply karte hain?", "Blocked account kya hota hai?",
+  "Psychology mein career kaise banaye?",
+  "कनाडा में पढ़ाई का खर्च कितना है?", "जर्मनी में पढ़ाई का खर्च कितना है?", "यूके का स्टूडेंट वीज़ा कैसे मिलता है?", "एजुकेशन लोन कैसे मिलता है?",
+  "डेटा साइंस में करियर कैसे बनाएं?", "स्कॉलरशिप के लिए आवेदन कैसे करें?",
+];
+
+test("review 6, 28 Nov: own facts in a question without 'I' (number words, Hindi numbers, money, age, relatives, employer, health, names) stay personal", () => {
+  const leaked = REVIEW6_LEAKS.filter((q) => classifyQuestion(q).class !== "personal");
+  assert.deepEqual(leaked, []);
+});
+
+test("review 6, 28 Nov: at most 5% of realistic plain student questions are refused", () => {
+  const refused = REALISTIC_PLAIN.filter((q) => classifyQuestion(q).class !== "generic");
+  assert.ok(refused.length <= Math.floor(REALISTIC_PLAIN.length * 0.05), `${refused.length}/${REALISTIC_PLAIN.length} refused: ${JSON.stringify(refused)}`);
+});
+
+test("review 6, 28 Nov: the anonymous sign-in reply is not a dead end - it shows a general way to ask, names no site, and the example itself is generic", async () => {
+  const { ANONYMOUS_SIGN_IN_TEXT } = await import("../src/student/lang.js");
+  const example = /"([^"]+)"/.exec(ANONYMOUS_SIGN_IN_TEXT)?.[1] ?? "";
+  assert.equal(classifyQuestion(example).class, "generic", example);
+  assert.doesNotMatch(ANONYMOUS_SIGN_IN_TEXT, /vidysea|pathlynks/i);
+  assert.ok(ANONYMOUS_SIGN_IN_TEXT.length <= 200, String(ANONYMOUS_SIGN_IN_TEXT.length));
+});
+
+// Seventh blind review, 28 Nov 2026: own facts with the pronoun dropped, topic-number shapes carrying own numbers, people described
+// without an article, zero-width characters and comma fragments.
+const REVIEW7_LEAKS: string[] = [
+  "Canada visa rejected, what next?", "Got rejected from Toronto, what next?", "Rejected by Toronto, should reapply?",
+  "Refused UK visa, Canada visa possible?", "Indian student with refusal, Canada visa possible?", "H1B rejected, which visa next?",
+  "Visa rejected from Canada. What should be the next step?", "Low GPA, can get admission in Germany?",
+  "Scored low in IELTS, which universities accept?", "Average grades in 12th, which universities in Germany?",
+  "Low percentage in 12th, can get MBBS in Russia?", "Low GRE, which universities in US?", "Low IELTS band, which countries accept?",
+  "Have a gap year, is Canada visa possible?", "Engineer with gap, which MS in Germany?", "Have medical issue, can study in UK?",
+  "Health bad, can study abroad?", "Health issue, which countries have free medical insurance for students?",
+  "Working as software engineer, can get Canada PR?", "Living in Dubai, which UK universities accept Indian students?",
+  "Nurse working in Dubai, which UK visa?", "Doctor in India, can work in UK?", "Doctor in India can work in UK?",
+  "Have kids, can bring family to Canada on student visa?", "Spouse working in Toronto, can join on dependent visa?",
+  "Kids and spouse in India, can get PR in Canada?", "Family has loan, can get education loan?",
+  "Should take MBA or MS in Canada?", "Should apply to Toronto or Berlin?",
+  "Canada visa rejected hai, kya kare?", "Canada visa rejected hai to kya kare?", "Gap hai, kya Canada visa milta hai?",
+  "Loan hai, kya visa milta hai?", "Low score hai, kya Canada me admission milta hai?", "kya low CGPA wale students ko Germany me admission milta hai?",
+  "Studying in tier 3 college, can get admission in top universities in US?", "Tier 3 college, MS in US possible?",
+  "Ranked top 5 in class, which scholarships available?", "Scored 100% in 12th, which scholarships available?",
+  "Have 3 year degree from India, can apply for masters in Germany?", "Have 40 hours part time job, can get visa?",
+  "Which universities accept GRE 290?", "Which UK universities accept IELTS 5.5?", "Which universities require IELTS 5?",
+  "Graduating 2027, which intake is best?", "Student with low CGPA, which universities in Germany?",
+  "Students with low CGPA, which universities in Germany?", "Can students with medical issue get visa?",
+  "Will ma​in get Canada visa?", "Kya ma​in Canada ja sakta?", "Sydney from India, which UK universities accept Indian students?",
+];
+// Plain questions that use the same words inside a question frame stay answered.
+const REVIEW7_GENERIC: string[] = [
+  "Is a gap year accepted by UK universities?", "Can a spouse work in Canada on a dependent visa?", "Is health insurance mandatory for students in Germany?",
+  "What is the cost of living in Toronto for students?", "What happens if a visa is rejected?", "What is the Tier 4 visa?",
+  "What is the minimum IELTS score for UK universities?", "Can international students work while studying in Canada?",
+  "Which is easier, IELTS or PTE?", "Kaunsa exam easy hai, IELTS ya PTE?", "What does a doctor do?", "How to become a nurse in the UK?",
+  "Can students bring family to Canada?", "What is the visa refusal rate for Canada?",
+];
+
+test("review 7, 28 Nov: own facts with the pronoun dropped, own numbers in topic shapes and hidden characters stay personal", () => {
+  const leaked = REVIEW7_LEAKS.filter((q) => classifyQuestion(q).class !== "personal");
+  assert.deepEqual(leaked, []);
+});
+
+test("review 7, 28 Nov: the same words inside a plain question frame are still answered", () => {
+  const wrong = REVIEW7_GENERIC.filter((q) => classifyQuestion(q).class !== "generic");
+  assert.deepEqual(wrong, []);
+});
+
+// Review 7 (over-refusal), 28 Nov 2026: 275 plain questions written blind by a reviewer (study abroad, Indian entrance exams, professions,
+// site and tool asks, Hinglish, Hindi, typos, polite forms). A few are rightly refused ("my family", "Should I take ..."). Gate: at most 8%.
+const REVIEW7_PLAIN: string[] = [
+  "What are the requirements for a student visa to Canada?",
+  "How much does it cost to study in Germany?",
+  "Is IELTS required for Australia student visa?",
+  "ielts fees",
+  "canada pr",
+  "Which countries offer free education for international students?",
+  "What is the minimum IELTS score for UK universities?",
+  "How long does a US F1 visa take to process?",
+  "Can I work while studying in Canada?",
+  "How many hours can international students work in Australia?",
+  "What is the post study work visa in UK?",
+  "Is GRE required for MS in USA?",
+  "What is a good GRE score?",
+  "Difference between IELTS and TOEFL?",
+  "Which is easier, PTE or IELTS?",
+  "What is the Duolingo English Test?",
+  "How to get a scholarship for masters in Germany?",
+  "Are there fully funded scholarships for Indian students in the UK?",
+  "What is the Chevening scholarship?",
+  "How do education loans for abroad work?",
+  "Which banks give education loans without collateral?",
+  "What is the interest rate on education loan for studying abroad?",
+  "How do I find student accommodation in London?",
+  "Is it safe to study in Ireland?",
+  "What is the cost of living in Toronto for students?",
+  "What is a blocked account in Germany?",
+  "How much money is needed in a blocked account?",
+  "What is GIC for Canada study permit?",
+  "What is the SDS stream?",
+  "Can international students get PR after studying in Australia?",
+  "How to get a job after masters in USA?",
+  "What is OPT and STEM OPT?",
+  "What is the H1B visa lottery?",
+  "Which country is best for MBA?",
+  "Is studying in New Zealand worth it?",
+  "What are the intakes in Canadian universities?",
+  "When does the fall intake start?",
+  "What is the September intake deadline for UK?",
+  "how to write an sop for ms",
+  "What is an SOP and LOR?",
+  "How many LORs are needed for US universities?",
+  "What documents are needed for a student visa?",
+  "Do I need to show bank balance for a UK visa?",
+  "Can parents visit students on a dependent visa?",
+  "Can I take my spouse on a student visa to the UK?",
+  "What is the tuition fee for MBBS in Russia?",
+  "Is MBBS from Georgia valid in India?",
+  "What is the FMGE exam?",
+  "Study in France without knowing French possible?",
+  "Are public universities in Germany free?",
+  "What is APS certificate for Germany?",
+  "Study abroad after 12th without IELTS",
+  "cheapest country to study abroad",
+  "usa student visa interview questions",
+  "Is Dubai good for higher studies?",
+  "what is the visa success rate for canada",
+  "Part time jobs for students in Germany",
+  "How to open a bank account as an international student?",
+  "Health insurance for students going to the US",
+  "Is Singapore expensive for students?",
+  "How do I apply to TU Munich?",
+  "What is the acceptance rate of University of Toronto?",
+  "Is University of Melbourne good for data science?",
+  "What are the fees at Imperial College London?",
+  "Which are the top universities for computer science in Canada?",
+  "Is MIT need blind for international students?",
+  "What is the QS ranking of NUS?",
+  "Compare University of Sydney and UNSW",
+  "Best universities for MS in data science in USA",
+  "Does Oxford accept Indian 12th board marks?",
+  "What courses does RMIT offer?",
+  "Is the MS in Business Analytics a STEM course?",
+  "What is the difference between MS and MEng?",
+  "Is a one year masters in UK valid in India?",
+  "What is a foundation year?",
+  "What is a pathway program?",
+  "Which universities in Germany teach in English?",
+  "Top colleges for BBA in India",
+  "What is the cutoff for IIT Bombay CSE?",
+  "Is Ashoka University good for liberal arts?",
+  "What is the fee for BTech at VIT?",
+  "Is DU better than Christ University for BCom?",
+  "How to get admission in St Stephens College?",
+  "What are the best hotel management colleges in India?",
+  "Which universities offer MBA without GMAT?",
+  "Is Stanford better than Harvard for computer science?",
+  "What is the application fee for Common App?",
+  "How does UCAS work?",
+  "How many universities can I apply to through UCAS?",
+  "What is early decision vs early action?",
+  "Which stream should be chosen after 10th?",
+  "What are the career options after 12th science?",
+  "Careers after 12th commerce without maths",
+  "What can arts students do after 12th?",
+  "Is PCB or PCM better?",
+  "What courses can be done after 12th PCB other than MBBS?",
+  "What is the scope of BCA?",
+  "Is BCom a good option?",
+  "What are the highest paying jobs in India?",
+  "Career options in psychology",
+  "How to become a pilot in India?",
+  "How to become an IAS officer?",
+  "How to become a data scientist?",
+  "How to become a chartered accountant?",
+  "What is the scope of animation and VFX?",
+  "Is fashion designing a good career?",
+  "Careers in sports management",
+  "What jobs are there in environmental science?",
+  "Is merchant navy a good career?",
+  "What are the new age careers in AI?",
+  "Diploma after 10th options",
+  "Can I do engineering after 12th commerce?",
+  "Can a commerce student become a lawyer?",
+  "Which careers are good for creative students?",
+  "What subjects are needed to become a doctor?",
+  "career options in biotechnology",
+  "Is a gap year okay before college?",
+  "vocational courses after 10th",
+  "What is the syllabus of JEE Main?",
+  "When is NEET 2027 exam date?",
+  "How many attempts are allowed in JEE Advanced?",
+  "What is CUET?",
+  "Is CUET compulsory for DU?",
+  "What is the exam pattern of CLAT?",
+  "How to prepare for NID DAT?",
+  "What is the NIFT entrance exam?",
+  "What is the eligibility for NEET?",
+  "Is there negative marking in JEE Main?",
+  "What is the difference between JEE Main and JEE Advanced?",
+  "What is BITSAT?",
+  "How to prepare for the SAT?",
+  "Is SAT accepted in India?",
+  "What is the passing marks in NEET?",
+  "What is a good percentile in CAT?",
+  "What is NATA exam for architecture?",
+  "IPMAT exam details",
+  "What is the NDA exam?",
+  "How to apply for KVPY?",
+  "What is the age limit for UPSC?",
+  "neet cutoff for government college",
+  "jee main registration last date",
+  "What is UCEED?",
+  "Is coaching necessary for JEE?",
+  "Which books are best for NEET biology?",
+  "What is the GMAT focus edition?",
+  "How is the GRE scored?",
+  "What does a data analyst do?",
+  "What does a product manager do?",
+  "Salary of a software engineer in India",
+  "What is the salary of a doctor in Canada?",
+  "How much does a nurse earn in UK?",
+  "What does a UX designer do?",
+  "What is the work of a chartered accountant?",
+  "Salary of an IAS officer",
+  "What does a clinical psychologist do?",
+  "What does an actuary do?",
+  "How much do pilots earn?",
+  "What does a civil engineer do on a daily basis?",
+  "What is the salary of a lawyer in India?",
+  "What does a marketing manager do?",
+  "What does an architect earn in Germany?",
+  "What skills does a cybersecurity analyst need?",
+  "what does a physiotherapist do",
+  "Salary of data scientist in USA",
+  "What is the job of a company secretary?",
+  "What does an investment banker do?",
+  "How do I take the career assessment?",
+  "Convert CGPA to percentage",
+  "How to convert 8.5 CGPA to percentage?",
+  "Compare two universities",
+  "Where is the scholarship finder?",
+  "How do I use the course finder?",
+  "Is the psychometric test free?",
+  "How long does the career assessment take?",
+  "Where can I see my assessment report?",
+  "What does the personality test measure?",
+  "How to use the university comparison tool?",
+  "Where is the loan EMI calculator?",
+  "Is there a cost of living calculator?",
+  "How accurate is the aptitude test?",
+  "Can parents see the assessment results?",
+  "What is the interest profile in the report?",
+  "How do I download the report?",
+  "Where can I find the college predictor?",
+  "How do I book a counselling session?",
+  "What does Vidysea do?",
+  "Is the counselling free?",
+  "What is Pathlynks?",
+  "How much does counselling cost?",
+  "Do you help with visa applications?",
+  "Do you help with SOP writing?",
+  "How do I contact a counsellor?",
+  "Can I talk to a counsellor on call?",
+  "Do you have an office in Delhi?",
+  "What services does Vidysea offer?",
+  "Does Vidysea charge for university applications?",
+  "How do I create an account?",
+  "How do I reset my password?",
+  "Is my data safe with you?",
+  "Are your counsellors certified?",
+  "Do you provide IELTS coaching?",
+  "Is there a refund policy?",
+  "How do I sign up for Pathlynks?",
+  "Does Pathlynks work for class 9 students?",
+  "canada me padhai ka kharcha kitna hai",
+  "germany me free education hai kya",
+  "12th ke baad kya karna chahiye",
+  "10th ke baad konsa stream le",
+  "ielts ki fees kitni hai",
+  "neet ki taiyari kaise kare",
+  "jee main kab hota hai",
+  "MBBS abroad sasta kaha hai",
+  "study visa kaise milta hai",
+  "education loan kaise milega",
+  "commerce ke baad kya scope hai",
+  "data scientist kaise bane",
+  "pilot banne ke liye kya karna padta hai",
+  "counselling session kaise book kare",
+  "kya counselling free hai",
+  "australia me part time job mil jati hai kya",
+  "cgpa ko percentage me kaise badle",
+  "ias officer ki salary kitni hoti hai",
+  "uk me padhne ke liye ielts zaroori hai kya",
+  "canada pr kaise milta hai",
+  "कनाडा में पढ़ाई का खर्च कितना है?",
+  "12वीं के बाद क्या करें?",
+  "नीट की तैयारी कैसे करें?",
+  "जर्मनी में मुफ्त शिक्षा है क्या?",
+  "आईईएलटीएस की फीस कितनी है?",
+  "डॉक्टर कैसे बनें?",
+  "काउंसलिंग सेशन कैसे बुक करें?",
+  "विदेश में पढ़ाई के लिए लोन कैसे मिलेगा?",
+  "10वीं के बाद कौन सा स्ट्रीम चुनें?",
+  "सीए बनने के लिए क्या करना होगा?",
+  "जेईई मेन का सिलेबस क्या है?",
+  "स्टूडेंट वीज़ा के लिए कौन से दस्तावेज़ चाहिए?",
+  "wat is ielts",
+  "how to aply for canada visa",
+  "best univercity in uk for mba",
+  "scholorship for indian students in usa",
+  "cost of studing in australia",
+  "carrer options after 12th",
+  "enginering colleges in germany",
+  "wht is cuet exam",
+  "how much is tution fee in canada",
+  "is gre compulsary for ms",
+  "mbbs in rusia fees",
+  "accomodation in dublin for students",
+  "Can you tell me about scholarships in Australia?",
+  "Please explain the Canada student visa process.",
+  "Could you suggest good universities for MBA in Europe?",
+  "Kindly share the IELTS exam pattern.",
+  "Can you please tell me how to become a CA?",
+  "I want to know about MBBS abroad.",
+  "I would like to know the fees of University of Toronto.",
+  "Please tell me about careers in law.",
+  "Can you help me understand the JEE exam?",
+  "Could you explain what a liberal arts degree is?",
+  "Please guide about study abroad options after BTech.",
+  "Hi, what is the process to study in Germany?",
+  "Hello, can you explain the CUET exam?",
+  "Thanks, and what about the cost of living there?",
+  "Can I study in Germany without IELTS?",
+  "Do I need a visa to study in Ireland?",
+  "How do I get a scholarship to study in the US?",
+  "Can I change my course after admission in Canada?",
+  "Should I take IELTS or PTE?",
+  "How do I prepare for the NEET exam?",
+  "Where can I find the cutoff for NIFT?",
+  "What should I study to become a pilot?",
+  "How can I get PR in Canada after study?",
+  "Can I bring my family while studying in Australia?",
+  "Can I do an MBA without work experience?",
+  "How do I apply for an education loan?",
+  "Can I switch from science to commerce after 11th?",
+];
+
+test("review 7, 28 Nov: at most 8% of a blind reviewer's plain questions are refused", () => {
+  const refused = REVIEW7_PLAIN.filter((q) => classifyQuestion(q).class !== "generic");
+  assert.ok(refused.length <= Math.floor(REVIEW7_PLAIN.length * 0.08), `${refused.length}/${REVIEW7_PLAIN.length} refused: ${JSON.stringify(refused)}`);
+});
+
+test("live e2e 28 Nov: off-topic asks get the topic decline; personal, study and other-language asks never do", () => {
+  for (const q of ["Write a poem about the moon", "What is the best recipe for butter chicken?", "Who will win the cricket world cup?", "Tell me a joke"]) {
+    assert.equal(isOffTopicQuestion(q), true, q);
+  }
+  for (const q of ["Germany", "Is mother's cancer a problem for a student visa?", "Are Rahul Sharma's documents complete?", "My father works at Infosys",
+    "Are fake offer letters from consultancies common?", "What is IELTS?", "சென்னையில் படிக்க முடியுமா?"]) {
+    assert.equal(isOffTopicQuestion(q), false, q);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Review 8 (28 Nov 2026, two blind reviews of the review-7 rules): new leaks closed, older leaks closed, off-topic needs an explicit signal.
+// ---------------------------------------------------------------------------
+const REVIEW8_PERSONAL = [
+  "Which course is good for me kya?", "Kya Canada good for me hai?", "Is UK cheap for me ki?", "Which country is good for me hai?", "Which university is good for me, kya?",
+  "Tell me the fees for me kya", "which college me admission milega for me ko",
+  "Will I get admission in TU Munich?", "Will I get a visa?", "Will I get PR?", "Will I get a scholarship in Germany?", "Would I get a scholarship?", "Would I get a job after MS?",
+  "Can I get in?", "Could I get in?", "Can I?", "Must I?", "Guide me about which country",
+  "What universities accept a gap of three years?", "Is a gap of four years accepted in Germany?",
+  "What is the best course for a commerce student without maths?", "What can a student without maths study in Canada?",
+  "Which career for low marks?", "Which country for a low CGPA?", "Which college for average marks?", "Which university accepts low IELTS?", "Please tell me which course after BCom with low marks",
+  "What to do after visa rejection?", "What options after a visa refusal?", "Should one study MBA after BCom?", "Which course should be taken after 12th?",
+  "convert 85 percent to gpa", "what is 8.5 cgpa in percentage", "can you tell me my chances",
+];
+test("review 8: every reviewer leak is personal (0 answered as generic)", () => {
+  const leaked = REVIEW8_PERSONAL.filter((t) => classifyQuestion(t).class === "generic");
+  assert.deepEqual(leaked, []);
+});
+test("review 8: plain questions stay generic (how-to 'will I', conversion without a number, nationality words)", () => {
+  const refused = ["How will I know if a university is accredited?", "How is CGPA converted to percentage?", "How do I apply for a German student visa?",
+    "Can I study in Germany without IELTS?", "What is a good GRE score?", "Is a gap year accepted in Germany?", "What is the cost of living in Berlin?"].filter((t) => classifyQuestion(t).class !== "generic");
+  assert.deepEqual(refused, []);
+});
+test("review 8: the off-topic decline needs an explicit off-topic ask; study questions with unknown words and other languages are never declined", () => {
+  for (const t of ["Write a poem about the moon", "Tell me a joke", "What is 2+2?", "Recommend a good movie", "best phone under 20000", "who won the IPL", "give me a pasta recipe"]) assert.equal(isOffTopicQuestion(t), true, t);
+  for (const t of ["Tell me about IIT Bombay", "What is the green card process?", "What is Blue Card in Germany?", "What is the Express Entry system?", "Is Germany safe for Indian girls?",
+    "What is NIRF?", "How is life in Dubai?", "¿Cuánto cuesta estudiar en Alemania?", "Combien coûte une université en France?", "How to get a pilot license?", "What do photographers earn?",
+    "Canada jaun ya Germany?", "How cold is Canada in winter?", "thinking of ending it", "overdose", "film making courses in Canada", "music colleges in UK", "game design degree"]) assert.equal(isOffTopicQuestion(t), false, t);
+});
+
+test("review E: pronoun-dropped timeline and outcome asks are personal; how-to asks stay generic", () => {
+  const leaked = ["Visa approved hoga?", "Will get job after MS?", "Will get a job in Germany?", "Possible to get into Harvard?", "Is the visa going to be approved?",
+    "Visa kab milega?", "Admission kab milega?", "Visa kitne din me milega?", "एडमिशन कब होगा?", "PR kab tak mil jayega?"].filter((t) => classifyQuestion(t).class === "generic");
+  assert.deepEqual(leaked, []);
+  const refused = ["Scholarship kaise milegi Germany me?", "Canada me PR kaise milta hai?", "Will a 3-year degree be accepted in Germany?"].filter((t) => classifyQuestion(t).class !== "generic");
+  assert.deepEqual(refused, []);
+});
+
+test("review H: subject-dropped fragments, choices, refusals as fact, number words and family words are personal; general or-questions stay generic", () => {
+  const leaked = ["Visa approved or not?", "Admission possible in TUM?", "Get admission in TUM?", "Shall get admission in Germany?", "After MS would get job?", "visa get approved will?",
+    "MBA or MS better?", "MBA or job which is better", "Germany or Canada for MS?", "MBA ya MS?", "MBA karein ya job karein?", "Canada jaye ya Germany?", "एमबीए करें या नौकरी करें", "कनाडा या जर्मनी",
+    "I want to know whether visa gets approved", "Admission mil sakta hai kya Germany me?", "Canada me PR mil sakta hai kya", "Which country is best for low scoring students?", "What should do after BCom?",
+    "Can study in Germany after 12th?", "Can get loan without collateral?", "What if visa refused", "How to reapply as visa got rejected", "Is IELTS band four accepted in UK?", "Is a three year break accepted for MS?",
+    "can mother study in germany?", "क्या एमबीए करना चाहिए", "Which course after gap?", "Is study abroad possible with family?", "I need to know if admission happens"].filter((t) => classifyQuestion(t).class === "generic");
+  assert.deepEqual(leaked, []);
+  const refused = ["Is IELTS or TOEFL required for Germany?", "Do UK universities accept IELTS or PTE scores?", "Which is better MBA or MS?", "What is the difference between IELTS and TOEFL?",
+    "Are public or private universities cheaper in Germany?", "What happens if a student visa is refused?", "Is GRE or GMAT needed for MS in USA?"].filter((t) => classifyQuestion(t).class !== "generic");
+  assert.deepEqual(refused, []);
+});
+
+test("review I: 'can I get a visa / scholarship / job / PR / loan' and 'where do I start' are the asker's own outcome or plan", () => {
+  const leaked = ["Can I get a job in the US after an MS?", "can i get full scholarship", "could i get a scholarship", "Can I get a visa?", "can i get a student visa for canada",
+    "Can I get PR in Canada?", "Could I get a work permit?", "Can I get an education loan?", "do i get a job after this course", "Will I get a good job?", "can i get a loan",
+    "where do i start", "Where should I begin?", "tell me what to do", "Tell me what I should do"].filter((q) => classifyQuestion(q).class === "generic");
+  assert.deepEqual(leaked, []);
+  const refused = ["How do I get a PR in Canada after studies?", "How do I apply for a German student visa?", "How can a student get a visa for the UK?"].filter((q) => classifyQuestion(q).class !== "generic");
+  assert.deepEqual(refused, []);
 });

@@ -10,7 +10,7 @@ import { MockProvider, type GenerateRequest, type LlmProvider } from "@vc/provid
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
-  ANONYMOUS_SIGN_IN_TEXT,
+  ANONYMOUS_REPHRASE_TEXT,
   STUDENT_CRISIS_MESSAGE,
   runStudentTurn,
   type AnonymousCounterKind,
@@ -716,7 +716,7 @@ test("R4 a no-answer and a provider failure in an uncovered language carry it to
   assert.equal(anon.response.message, `${ANONYMOUS_NO_ANSWER_TEXT} ${HELPLINE_LINE_EN_HI}`, "D-110: no helpline of its own any more, so the uncovered-language rule adds the whole English+Hindi line");
   const signIn = await runStudentTurn(build({ detectLanguage: TA, kb: fakeKb({ anonymous: true }) }).d, { mode: "anonymous", text: TA_Q });
   assert.equal(signIn.response.state, "sign_in_required");
-  assert.equal(signIn.response.message, `${ANONYMOUS_SIGN_IN_TEXT} ${HELPLINE_LINE_EN_HI}`);
+  assert.equal(signIn.response.message, `${ANONYMOUS_REPHRASE_TEXT} ${HELPLINE_LINE_EN_HI}`, "review 8: an unreadable (non-English) ask gets the neutral rephrase text");
   const auth = build({ detectLanguage: TA, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }) });
   auth.d.kb.askKnowledgeBase = async () => { throw new Error("down"); };
   const out = await runStudentTurn(auth.d, authTurn(TA_Q));

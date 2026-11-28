@@ -828,6 +828,9 @@ export async function startApi(
     if (!a.clientKey && a.trustSocketAddress !== true) {
       throw new AnonymousConfigError("VC_ANONYMOUS_ENABLED is true but neither a clientKey nor trustSocketAddress: true was supplied; the per-client limit needs one of them");
     }
+    // Live 28 Nov: the anonymous screen ran on the fixed 8 s default and timed out on slow model replies (each outage is a bare no-source reply);
+    // VC_CONCERN_TIMEOUT_MS now reaches it, as it reaches the concern classifier.
+    const anonymousScreenTimeout = env.VC_CONCERN_TIMEOUT_MS !== undefined && env.VC_CONCERN_TIMEOUT_MS !== "" && classifierConfig ? { timeoutMs: classifierConfig.timeoutMs } : {};
     anonymousHandler = createAnonymousApi(
       {
         kb: a.kb,
@@ -838,9 +841,9 @@ export async function startApi(
         // one that sends the text to a model or the web) is screened first. The rules provider has no concern-classifier handling and makes no model call,
         // so there the no-source screen is left off rather than turning every such turn into the crisis message.
         ...(anonymousScreen
-          ? { safetyScreen: { provider: screenBaseProvider! } }
+          ? { safetyScreen: { provider: screenBaseProvider!, ...anonymousScreenTimeout } }
           : screenBaseProvider && screenBaseProvider.kind !== "rules"
-            ? { safetyScreen: { provider: screenBaseProvider, scope: "no_source" as const } }
+            ? { safetyScreen: { provider: screenBaseProvider, scope: "no_source" as const, ...anonymousScreenTimeout } }
             : {}),
         ...(grounding ? { grounding, ...(groundingBudget ? { groundingBudget } : {}) } : {}),
         counter:
