@@ -707,6 +707,61 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
       "Run the mock interview and read the feedback.",
     ],
   },
+  // D-170 (owner direction 29 Nov 2026): VC shows WHERE the payment, offers and test-score pages are and gives the page. It never pays, buys, accepts an
+  // offer or takes a test for the student. Packages is a public page; Offers and Test Scores are signed-in pages (named to an anonymous visitor, no link).
+  {
+    id: "packages",
+    pattern: anyOf(
+      String.raw`${V_LEAD}${V_CAN}${V_OPEN}(?:(?:your|vidysea|vidysea's|counsell?ing)\s+){0,2}(?:packages?|pricing)(?:\s+page)?${V_TAIL}`,
+      String.raw`${V_LEAD}${V_CAN}(?:where\s+is|where\s+can\s+i\s+find|open|take\s+me\s+to|go\s+to|show\s+me)\s+(?:the\s+)?check\s?out(?:\s+page)?${V_TAIL}`,
+      String.raw`${V_LEAD}where\s+(?:can|do|should)\s+i\s+(?:(?:buy|purchase|pay\s+for|get|see|find)\s+(?:a\s+|the\s+|your\s+)?(?:counsell?ing\s+)?(?:packages?|plans?)|pay\s+for\s+(?:the\s+|your\s+)?counsell?ing)(?:\s+and\s+(?:check\s?out|pay))?${V_TAIL}`,
+      String.raw`${V_LEAD}${V_HOW}(?:buy|purchase|pay\s+for|get)\s+(?:a\s+|the\s+|your\s+)?(?:counsell?ing\s+)?(?:packages?|plans?)${V_TAIL}`,
+      String.raw`${V_LEAD}what\s+(?:plans|packages)\s+(?:do\s+you|does\s+vidysea)\s+(?:offer|have)${V_TAIL}`,
+    ),
+    label: "Packages",
+    purpose: "Vidysea's counselling packages with what each includes and its price.",
+    path: "/packages",
+    auth: "public",
+    steps: [
+      "Open Packages.",
+      "Compare what each package includes and choose the one that fits you.",
+      "Select it to go to Checkout and complete the payment yourself. The Virtual Counsellor never pays or buys anything for you.",
+    ],
+  },
+  {
+    id: "offers",
+    pattern: anyOf(
+      String.raw`${V_LEAD}where\s+(?:(?:do|can|will|would)\s+i\s+(?:see|find|view|check|open)|(?:are|is))\s+my\s+(?:(?:admission|university|college)\s+)?offers?(?:\s+letters?)?${V_TAIL}`,
+      String.raw`${V_LEAD}(?:open|take\s+me\s+to|show\s+me)\s+my\s+(?:(?:admission|university|college)\s+)?offers?(?:\s+letters?)?${V_TAIL}`,
+    ),
+    label: "Offers",
+    purpose: "The admission offers from your applications, in one place.",
+    path: "/student/applications/journey/offers",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Sign in and open the Offers page.",
+      "Open an offer to read its conditions and deadlines.",
+      "Accepting or declining an offer is your own decision, made on the page; the Virtual Counsellor never does it for you.",
+    ],
+  },
+  {
+    id: "test_scores",
+    pattern: anyOf(
+      String.raw`${V_LEAD}where\s+(?:(?:do|can|will|would)\s+i\s+(?:see|find|view|check|open)|(?:are|is))\s+my\s+(?:(?:ielts|toefl|pte|gre|gmat|sat|duolingo|english)\s+)?test\s+(?:scores?|results?)(?:\s+(?:report|page))?${V_TAIL}`,
+      String.raw`${V_LEAD}(?:open|take\s+me\s+to|show\s+me)\s+my\s+(?:(?:ielts|toefl|pte|gre|gmat|sat|duolingo|english)\s+)?test\s+(?:scores?|results?)(?:\s+(?:report|page))?${V_TAIL}`,
+    ),
+    label: "Test Scores",
+    purpose: "Your test attempts and score reports.",
+    path: "/student/test-score",
+    auth: "student",
+    namedWhenAnonymous: true,
+    steps: [
+      "Sign in and open Test Scores.",
+      "Open an attempt to see its score report.",
+      "Ask me here what a score or band means.",
+    ],
+  },
   {
     id: "offer_comparison",
     pattern: anyOf(
@@ -996,14 +1051,15 @@ function lockedCheck(catalogue: NavCatalogue | null | undefined): (path: string)
  * `namedWhenAnonymous`, its page is in the synced catalogue and not locked. The caller refuses it first when the text carries the student's own numbers.
  */
 export function isSignInToolAsk(text: unknown): boolean {
-  if (typeof text !== "string") return false;
+  if (typeof text !== "string" || text.length > INTENT_MAX_CHARS) return false;
   const bounded = text.slice(0, INTENT_MAX_CHARS).normalize("NFKC");
   const recipe = VIDYSEA_RECIPES.find((r) => r.pattern.test(bounded));
   return recipe !== undefined && recipe.auth === "student" && recipe.namedWhenAnonymous === true;
 }
 
 export function signInToolReply(catalogue: NavCatalogue | null | undefined, text: unknown): string | undefined {
-  if (typeof text !== "string") return undefined;
+  // D-170 review B: text past the match window is not a pure page ask; it goes to the privacy classifier instead.
+  if (typeof text !== "string" || text.length > INTENT_MAX_CHARS) return undefined;
   const paths = usableRoutes(catalogue);
   if (paths.length === 0) return undefined;
   const bounded = text.slice(0, INTENT_MAX_CHARS).normalize("NFKC");
@@ -1015,7 +1071,7 @@ export function signInToolReply(catalogue: NavCatalogue | null | undefined, text
 
 /** route-fix-1: true when `text` is an ask for a recipe whose `auth` is "public" (answerable without a sign-in). Pure pattern test; the patterns are anchored and linear. */
 export function isPublicRecipeAsk(text: unknown): boolean {
-  if (typeof text !== "string") return false;
+  if (typeof text !== "string" || text.length > INTENT_MAX_CHARS) return false;
   const bounded = text.slice(0, INTENT_MAX_CHARS).normalize("NFKC");
   return VIDYSEA_RECIPES.some((r) => r.auth === "public" && r.pattern.test(bounded));
 }
@@ -1032,6 +1088,8 @@ export function navigateSteps(catalogue: NavCatalogue | null | undefined, intent
   const isLocked = lockedCheck(catalogue);
   const boundedIntent = typeof intent === "string" ? intent.slice(0, INTENT_MAX_CHARS).normalize("NFKC") : "";
   const publicOnly = opts?.publicOnly === true;
+  // D-170 review B: an anonymous ask longer than the match window is never answered from the head alone.
+  if (publicOnly && typeof intent === "string" && intent.length > INTENT_MAX_CHARS) return unknown();
   for (const recipe of publicOnly ? [] : TASK_RECIPES) {
     if (!recipe.pattern.test(boundedIntent)) continue;
     if (!paths.includes(recipe.path)) return unknown();

@@ -1252,3 +1252,22 @@ test("review pass 29 Nov: both guidance prompts read APS (and the other short st
     assert.match(p, /APS is the Akademische Prüfstelle certificate/);
   }
 });
+
+test("D-170: live probe 29 Nov - anonymous page asks get the page or the sign-in line, never the personal-details refusal", async () => {
+  const cat: NavCatalogue = { routes: ["/", "/packages", "/packages/checkout", "/student/applications/journey/offers", "/student/test-score"].map((path) => ({ path, file: "x" })) };
+  const cases: Array<[string, RegExp]> = [
+    ["Where can I buy a counselling package and check out?", /\(\/packages\)/],
+    ["Where can I see my university offers?", /^Offers: .+ You need to sign in to use it on the site\.$/],
+    ["Where can I see my test score report?", /^Test Scores: .+ You need to sign in to use it on the site\.$/],
+  ];
+  for (const [text, want] of cases) {
+    const kb = fakeKb({ anonymous: true });
+    const out = await runStudentTurn(deps({ kb, navCatalogue: async () => cat }), anon(text));
+    assert.match(out.response.message, want, text);
+    assert.doesNotMatch(out.response.message, /personal details/i, text);
+    assert.equal(kb.calls.length, 0, text);
+  }
+  const kb = fakeKb({ anonymous: true });
+  const own = await runStudentTurn(deps({ kb, navCatalogue: async () => cat }), anon("I scored 6.5, where can I see my test score report?"));
+  assert.doesNotMatch(own.response.message, /^Test Scores: /, "own numbers never get a tool reply");
+});

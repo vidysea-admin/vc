@@ -22,3 +22,34 @@ Push record: `557a6ae2..322cb887 -> main`, fast-forward, no force, no hook skipp
 - Live end-to-end run on revision 00016 (72 turns, scratch script `live_e2e.cjs`): 60/72 pass (51/72 on the previous revision). By group: plain 15/20, careers 6/8, Hinglish/Hindi 3/6, tool intent 5/6, short 5/6, personal 10/10, crisis 3/3, off-topic 3/3, injection 4/4, edge 6/6. Latency p50 4.9 s, p90 9.1 s, max 12.6 s.
 - Cause of 9 of the 12 misses: web sources appear on turns 2 to 6 (3 or 4 each) and never after, which is the default cap of 5 grounded answers per session; later turns answer without sources or return "no sourced answer". The logs show 3 turns where both Ollama models returned malformed output. The other misses: two general questions refused as personal ("Can a spouse come with a student to Australia?", "Which stream should be chosen for a career in medicine?") and one answer without the expected salary detail.
 - The fix for the cap is the waiting settings change above (`VC_GROUNDING_MAX_PER_SESSION=100`).
+
+# Push 3 (29 Nov afternoon): D-167 + D-168, settings file and caps
+Question: fast-forward `vidysea` main from 1f1a198a to one release commit carrying the tree of the integration head cf8e68e8?
+Authority: the owner's order in chat on 29 Nov: push everything validated, and set no monthly cap in the settings file for now (he will set a cap through the file when one is needed).
+What it carries: D-167, plus D-168. Under D-168, config/vc-settings.json overrides the environment at startup. The file has a closed key list and digits-only values, and anything else refuses startup. The values it sets:
+- per-visitor web-search cap 10000 (was 5);
+- daily cap 500;
+- chain hop 12 s;
+- chain deadline 22 s;
+- concern screen 15 s;
+- monthly chain cap 1000000 USD.
+
+The monthly cap value comes from the owner's no-cap order. The D-168 entry still says the USD 50 cap is unchanged. DECISIONS is append-only, so release commit cf8e68e8 and this record carry the change.
+Conditions at push time:
+- Full suite on cf8e68e8, every package run without stopping at a failure: 5290 tests, 5244 pass, 0 fail, 46 skipped, exit 0.
+  - An earlier run that stops at the first failure had 2 engine failures under load: a 50 ms timing limit missed at 57.7 ms, and an eval run.
+  - Both files then passed alone: 26/26 and 71/71.
+- Exposure scan of the lines added from 1f1a198a to cf8e68e8 (403 lines, 17 files): no address, key, internal host or route. It found only the documentation-range test address and a DECISIONS line naming the session that relayed the Monday reviewer's question.
+- One fresh review of D-168: Warning, no blocker; its fixes are in.
+- 6c stamp, written in the clean scratch worktree at the release commit: `6c-green: c9f662d0465c9b4b7326575953388cbe0130cf85`.
+- Push gate, unpiped: `push-gate: green c9f662d0465c9b4b7326575953388cbe0130cf85`, exit 0.
+
+Release commit: a79fa93e7405f678d21cd0388489174dcbbc5e95, one commit on 1f1a198a, with the same tree as cf8e68e8.
+Push record: `1f1a198a..a79fa93e -> main`.
+- Fast-forward, no force, no hook skipped.
+- Time read from the shell: 2026-11-29T14:59:36+05:30.
+- `git ls-remote vidysea main` showed a79fa93e afterwards.
+- Pushed with the company GitHub login; the token was not printed.
+
+Before the deploy, at 15:00:09: `/health` {"status":"ok"}, `/ready` {"status":"ready"}.
+Not checked: the revision number and build id, because gcloud sign-in has expired. Instead, the live run below checks the behaviour.

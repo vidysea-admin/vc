@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listSkills, loadSkill } from "../src/skills/loader.js";
-import { NAVIGATE_UNKNOWN_TEXT, NAVIGATE_MAX_STEPS, SECTION_KEYS, VIDYSEA_RECIPES, navigateSteps, signInToolReply, type NavCatalogue } from "../src/tools/navigate.js";
+import { NAVIGATE_UNKNOWN_TEXT, NAVIGATE_MAX_STEPS, SECTION_KEYS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, signInToolReply, type NavCatalogue } from "../src/tools/navigate.js";
 import { SKILLS_DIR } from "./student-fixtures.js";
 
 const CATALOGUE: NavCatalogue = {
@@ -642,4 +642,58 @@ test("tool-refresh (ReDoS): the new patterns stay linear on hostile input", () =
       assert.ok(ms < 100, `${row.id} ${JSON.stringify(head + unit)}x400 took ${ms.toFixed(1)} ms`);
     }
   }
+});
+
+// Owner direction 29 Nov 2026 (D-170): VC tells the student where the payment, offers and test-score pages are and gives the page; it never pays,
+// buys or takes a test for the student. Packages is public; Offers and Test Scores are signed-in pages.
+const PAGES_CATALOGUE: NavCatalogue = {
+  routes: ["/", "/packages", "/packages/checkout", "/student/applications/journey/offers", "/student/test-score"].map((path) => ({ path, file: "x" })),
+};
+test("D-170: packages and checkout asks open the public Packages page, and the steps say VC never pays", () => {
+  for (const q of ["Where can I buy a counselling package and check out?", "where is the checkout page", "how can I buy a package", "show me your packages", "what plans do you offer", "where can I pay for counselling"]) {
+    const out = navigateSteps(PAGES_CATALOGUE, q, { publicOnly: true });
+    assert.deepEqual(out.routes, ["/packages"], q);
+    assert.match(out.steps.join("\n"), /never pays/i, q);
+  }
+});
+test("D-170: offers and test-score asks name the signed-in page; anonymous gets the sign-in line, signed-in gets the page", () => {
+  const rows: Array<[string, string, RegExp]> = [
+    ["Where can I see my university offers?", "/student/applications/journey/offers", /^Offers: /],
+    ["where are my admission offers", "/student/applications/journey/offers", /^Offers: /],
+    ["open my offers", "/student/applications/journey/offers", /^Offers: /],
+    ["Where can I see my test score report?", "/student/test-score", /^Test Scores: /],
+    ["where can I check my test results", "/student/test-score", /^Test Scores: /],
+  ];
+  for (const [q, path, name] of rows) {
+    assert.match(signInToolReply(PAGES_CATALOGUE, q) ?? "", name, q);
+    assert.match(signInToolReply(PAGES_CATALOGUE, q)!, /You need to sign in to use it on the site\.$/, q);
+    assert.deepEqual(navigateSteps(PAGES_CATALOGUE, q).routes, [path], q);
+    assert.deepEqual(navigateSteps(PAGES_CATALOGUE, q, { publicOnly: true }).routes, [], q);
+  }
+});
+test("D-170: the new page asks do not catch general or comparison questions", () => {
+  for (const q of ["compare my two offers", "what is a conditional offer", "what is a good IELTS test score", "how do packages differ from free counselling at universities"]) {
+    const ids = VIDYSEA_RECIPES.filter((r) => ["packages", "offers", "test_scores"].includes(r.id) && r.pattern.test(q)).map((r) => r.id);
+    assert.deepEqual(ids, [], q);
+  }
+  assert.deepEqual(navigateSteps({ routes: [{ path: "/", file: "x" }] }, "where is the checkout page", { publicOnly: true }).routes, [], "page not synced");
+});
+test("D-170 review A: Packages needs a packages, pricing or checkout word; bare plans, 'check out' and 'get counselling' are not payment asks; offer comparison still wins", () => {
+  const pk = recipeById("packages")!;
+  for (const q of ["plans", "a plan", "can you check out", "where can I get counselling", "where can i see counselling", "what is my study plan"]) assert.equal(pk.pattern.test(q), false, q);
+  for (const q of ["where is the checkout page", "open checkout", "show me the pricing", "where can i see counselling plans", "where can I pay for counselling"]) assert.equal(pk.pattern.test(q), true, q);
+  for (const q of ["compare my offers", "compare my two offers"]) assert.equal(VIDYSEA_RECIPES.find((r) => r.pattern.test(q))?.id, "offer_comparison", q);
+  assert.equal(VIDYSEA_RECIPES.find((r) => r.pattern.test("where can i see my applications"))?.id, "applications");
+  assert.doesNotMatch(recipeById("test_scores")!.steps.join(" "), /explain the report/i, "VC has no tool that reads the test-score report");
+});
+test("D-170 review B: a page ask padded past 500 characters is not a page ask, so the privacy check still reads the rest", () => {
+  const pad = "?".repeat(600);
+  for (const q of ["open packages" + pad + " my phone is 98765 43210", "where are my offers" + pad + " my aadhaar is 1234 5678 9012"]) {
+    assert.equal(isPublicRecipeAsk(q), false, q.slice(0, 20));
+    assert.equal(isSignInToolAsk(q), false, q.slice(0, 20));
+    assert.equal(signInToolReply(PAGES_CATALOGUE, q), undefined, q.slice(0, 20));
+    assert.deepEqual(navigateSteps(PAGES_CATALOGUE, q, { publicOnly: true }).routes, [], q.slice(0, 20));
+  }
+  assert.equal(isPublicRecipeAsk("open packages"), true);
+  assert.doesNotMatch(recipeById("offers")!.steps[0]!, /Applications, then Offers/, "the site menu has no Applications > Offers path");
 });
