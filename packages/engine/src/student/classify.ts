@@ -259,12 +259,17 @@ const SUBJECTLESS_CAN = /(?<!\b(?:students?|people|graduates?|i|we|they|one|spou
 const OWN_SITUATION = /\b(?:low|lower|less|poor|weak|bad|average|below[\s-]average|very\s+low)\s+(?:marks|cgpa|gpa|ielts|toefl|pte|gre|gmat|sat|score|scores|percentage|percent|grades?|bands?|academics?|profile|neet|jee)\b|\bgaps?\s+of\s+(?:about\s+|around\s+|over\s+|more\s+than\s+|almost\s+|nearly\s+)?(?:a|one|two|three|four|five|six|seven|eight|nine|ten|several|many|few|\d+)\s+(?:years?|yrs?|months?)\b|\b(?:after|post|following|despite|with)\s+(?:a\s+|an\s+|the\s+|my\s+)?(?:[\w-]+\s+)?(?:visa\s+)?(?:(?:got|was|were|has\s+been|had\s+been|been|being|is|gets)\s+)?(?:rejections?|refusals?|denials?|rejected|refused)\b/i;
 /** Review C: the same facts in other word orders ("the IELTS score is low", "with a high score", "without money", "the family is in India", "spouse and two kids"). */
 const OWN_SITUATION_2 = /\b(?:marks|cgpa|gpa|sgpa|ielts|toefl|pte|gre|gmat|sat|score|scores|percentage|grades?|bands?|band\s+score|academics?|profile)\s+(?:is|are|was|were)\s+(?:very\s+|too\s+|quite\s+|really\s+)?(?:low|lower|less|poor|weak|bad|average|below\s+average|high|good|great)\b|\bwith\s+(?:an?\s+|good\s+|very\s+)?(?:high|good|great|excellent|decent)\s+(?:marks|cgpa|gpa|ielts|toefl|pte|gre|gmat|sat|score|scores|percentage|grades?|bands?)\b|\b(?:without|no)\s+(?:any\s+)?(?:money|funds|savings|income)\b|\b(?:family|parents|spouse|wife|husband|kids|children)\s+(?:is|are|lives?|stays?|living|staying)\b|\bspouse\s+and\s+(?:\w+\s+)?(?:kids|children|child)\b/i;
+// A closed list of single profession or field words: no second word and no open slot, so no place, gender, family or fact word fits.
+const CAREER_CHOICE = /^\s*(?:which|what)\s+(?:(?:stream|subject|subjects|course|degree)\s+)?should\s+be\s+(?:chosen|taken|selected|preferred|picked)\s+(?:for\s+(?:a\s+)?career\s+in\s+(?:medicine|engineering|law|business|management|nursing|aviation|design|journalism|architecture|pharmacy|psychology|science|commerce|arts|finance|accounting|teaching|research|data\s+science|computer\s+science)|to\s+become\s+(?:a|an)\s+(?:doctor|lawyer|pilot|engineer|architect|designer|teacher|scientist|accountant|nurse|psychologist|pharmacist|journalist|dentist))\s*\??$/i;
+const SPOUSE_COME = /^\s*can\s+(?:a\s+|the\s+)?(?:spouse|partner|dependants?|dependents?)\s+come\s+with\s+(?:a|an|the)\s+(?:international\s+)?student\s+to\s+(?:australia|canada|the\s+uk|uk|the\s+usa|usa|the\s+us|us|germany|ireland|new\s+zealand|france|the\s+netherlands|netherlands)\s*\??$/i;
 function ownFactsWithoutFrame(t: string): boolean {
   if ((OWN_SITUATION.test(t) || OWN_SITUATION_2.test(t))) return true;
   const opener = QUESTION_OPENER.test(t);
   if (!opener && /[,:;]/.test(t)) return true;
   if (!opener && SUBJECTLESS_CAN.test(t)) return true;
-  if (SHOULD_NO_SUBJECT.test(t)) return true;
+  // 29 Nov review pass: a which/what passive aimed at a career ("Which stream should be chosen for a career in medicine?") names no own
+  // fact; every other "should be X" stays personal ("Should take MBA or MS?", review 8 "Which course should be taken after 12th?").
+  if (SHOULD_NO_SUBJECT.test(t) && !CAREER_CHOICE.test(t)) return true;
   if (!FACT_WORDS.test(t.replace(/\b(?:health|medical)\s+(?:insurance|cover|check-?up|exam|examination|test|certificate)\b|\bcost\s+of\s+living\b/gi, " "))) return false;
   return !opener || /[,:;]/.test(t) || DESCRIBED_GROUP.test(t);
 }
@@ -376,7 +381,10 @@ export function classifyQuestion(text: string): QuestionClassification {
   if (/\bconvert/i.test(t) && /\p{Nd}/u.test(t)) reasons.push("score_conversion");
   // Review 6, 28 Nov 2026: a blacklist of own-fact words cannot be complete on any path, so EVERY question is generic only when each word
   // is in the topic vocabulary (topic-number shapes such as "F-1" or "10th" removed first). An unknown word fails closed.
-  if (!reasons.includes("own_circumstances") && !onlyTopicWords(withoutGenericI, TOPIC_VOCAB)) reasons.push("unknown_words");
+  // 29 Nov review pass: "come" is a topic word only in the one frame "Can a spouse come with a student to <country>?"; elsewhere ("Coming from
+  // Kanpur ...", "can one come ... with two kids") it stays unknown, so the question stays personal.
+  const vocabText = SPOUSE_COME.test(t) ? withoutGenericI.replace(/\bcome\b/i, "go") : withoutGenericI;
+  if (!reasons.includes("own_circumstances") && !onlyTopicWords(vocabText, TOPIC_VOCAB)) reasons.push("unknown_words");
   if (PERSONAL_EN.test(withoutGenericI) || hasPersonalUs(withoutGenericI)) reasons.push("first_person_en");
   if (DESCRIBED_PERSON.test(t)) reasons.push("described_person");
   if (ownFactsWithoutFrame(subject)) reasons.push("own_facts_no_frame");

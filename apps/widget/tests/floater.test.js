@@ -1651,6 +1651,7 @@ function varProblems(css, blocks) {
   const used = new Set();
   css.replace(/var\((--[a-z0-9-]+)/g, (m, n) => { used.add(n); return m; });
   used.delete("--c"); used.delete("--ct"); // set inline on the root from the partner colour
+  used.delete("--lift"); // review pass 29 Nov: set inline on the root from the page geometry (a cookie banner), 0px fallback in every use
   const rules = cssRules(css);
   const problems = [];
   for (const [name, find] of Object.entries(blocks)) {
@@ -3053,4 +3054,72 @@ test("dx voice: a token-mode window offers voice only through the add-on; with d
   assert.equal(q.h.attachVoice(V, {}), false);
   assert.equal(byClass(q.shadow, "mic"), null);
   q.h.destroy();
+});
+
+test("review pass 29 Nov: a cookie banner fixed at the page bottom lifts the launcher above it, and accepting the banner drops it back", async () => {
+  const doc = makeDoc();
+  const win = makeWin(1366, 800);
+  const banner = new FakeEl("div", doc);
+  doc.body.appendChild(banner);
+  let bannerShown = true;
+  banner.getBoundingClientRect = () => ({ top: 712, bottom: 800, left: 0, right: 1366, width: 1366, height: 88 });
+  doc.elementsFromPoint = () => (bannerShown ? [banner, doc.body, doc.documentElement] : [doc.body, doc.documentElement]);
+  win.getComputedStyle = (e) => (e === banner ? { position: "fixed", visibility: "visible", opacity: "1" } : { position: "static", visibility: "visible", opacity: "1" });
+  const h = W.mount(KEY_CFG(), doc, async () => okReply("Hello."), { win });
+  await new Promise((r) => setTimeout(r, 5));
+  const root = byClass(h.host.shadowRoot, "root");
+  assert.equal(root.style._p["--lift"], "96px", "88 px banner + 8 px gap");
+  bannerShown = false;
+  win.resizeTo(1366, 800);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(root.style._p["--lift"], "0px");
+});
+test("review pass 29 Nov: a tall fixed page layer (a full-screen overlay) or a header does not lift the launcher", async () => {
+  const doc = makeDoc();
+  const win = makeWin(1366, 800);
+  const overlay = new FakeEl("div", doc);
+  doc.body.appendChild(overlay);
+  overlay.getBoundingClientRect = () => ({ top: 0, bottom: 800, left: 0, right: 1366, width: 1366, height: 800 });
+  doc.elementsFromPoint = () => [overlay, doc.body];
+  win.getComputedStyle = (e) => (e === overlay ? { position: "fixed", visibility: "visible", opacity: "1" } : { position: "static", visibility: "visible", opacity: "1" });
+  const h = W.mount(KEY_CFG(), doc, async () => okReply("Hello."), { win });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(byClass(h.host.shadowRoot, "root").style._p["--lift"], "0px");
+});
+test("review pass 29 Nov: a floating cookie card 16 px above the bottom, and a banner inside a full-screen fixed layer, both lift the launcher; destroy removes the listeners", async () => {
+  const run = async (build) => {
+    const doc = makeDoc();
+    const win = makeWin(1366, 800);
+    let docHandlers = 0;
+    doc.addEventListener = () => { docHandlers += 1; };
+    doc.removeEventListener = () => { docHandlers -= 1; };
+    const { hit, styleOf } = build(doc);
+    doc.elementsFromPoint = () => [hit, doc.body];
+    win.getComputedStyle = (e) => styleOf(e) || { position: "static", visibility: "visible", opacity: "1" };
+    let winHandlers = 0;
+    const add = win.addEventListener, rem = win.removeEventListener;
+    win.addEventListener = (t, fn) => { winHandlers += 1; add(t, fn); };
+    win.removeEventListener = (t, fn) => { winHandlers -= 1; rem(t, fn); };
+    const h = W.mount(KEY_CFG(), doc, async () => okReply("Hello."), { win });
+    await new Promise((r) => setTimeout(r, 5));
+    const lift = byClass(h.host.shadowRoot, "root").style._p["--lift"];
+    h.destroy();
+    return { lift, docHandlers, winHandlers };
+  };
+  const card = await run((doc) => {
+    const c = new FakeEl("div", doc);
+    c.getBoundingClientRect = () => ({ top: 624, bottom: 784, left: 1000, right: 1350, width: 350, height: 160 });
+    return { hit: c, styleOf: (e) => (e === c ? { position: "fixed", visibility: "visible", opacity: "1" } : null) };
+  });
+  assert.equal(card.lift, "184px", "card top 624: 800 - 624 + 8");
+  assert.equal(card.docHandlers, 0, "document listeners removed on destroy");
+  assert.equal(card.winHandlers, 0, "window listeners removed on destroy");
+  const layered = await run((doc) => {
+    const layer = new FakeEl("div", doc), bar = new FakeEl("div", doc);
+    bar.parentElement = layer; layer.parentElement = doc.body;
+    layer.getBoundingClientRect = () => ({ top: 0, bottom: 800, left: 0, right: 1366, width: 1366, height: 800 });
+    bar.getBoundingClientRect = () => ({ top: 720, bottom: 800, left: 0, right: 1366, width: 1366, height: 80 });
+    return { hit: bar, styleOf: (e) => (e === layer ? { position: "fixed", visibility: "visible", opacity: "1" } : null) };
+  });
+  assert.equal(layered.lift, "88px");
 });

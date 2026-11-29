@@ -513,7 +513,7 @@
       ":host{all:initial}",
       "*{box-sizing:border-box}",
       // T-068 theme: Vidysea navy #0a1e44 is the default --c (data-vc-color overrides it), sky #3cb2fb, gold #eaaa43, Pathlynks gradient #5b6bff -> #8b5cf6. Font stacks only: nothing is fetched (W1).
-      ".root{position:fixed;right:16px;bottom:16px;z-index:2147483000;font:16px/1.45 Inter,Montserrat,Poppins,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink)}",
+      ".root{position:fixed;right:16px;bottom:calc(16px + var(--lift,0px));z-index:2147483000;font:16px/1.45 Inter,Montserrat,Poppins,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink)}",
       // T-073: every colour the theme changes is a variable on the root. The light block is the v1.2.0 look; dark applies under data-theme=dark. The partner colour (--c, --ct) is set inline by mount and is in neither.
       ".root{" + themeVars(THEME.light) + "}",
       ".root[data-theme=dark]{color-scheme:dark;" + themeVars(THEME.dark) + "}",
@@ -521,7 +521,7 @@
       "@media (prefers-color-scheme:dark){.root[data-theme=auto]{color-scheme:dark;" + themeVars(THEME.dark) + "}}",
       ".bubble{width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;background:var(--c);color:var(--ct);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(10,30,68,.35),0 0 0 3px rgba(60,178,251,.35);padding:0}",
       ".bubble svg{width:28px;height:28px;fill:currentColor}",
-      ".panel{position:fixed;right:12px;bottom:84px;max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:min(680px,calc(100vh - 100px));height:min(680px,calc(100dvh - 100px));background:var(--bg);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
+      ".panel{position:fixed;right:12px;bottom:calc(84px + var(--lift,0px));max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:max(240px,min(680px,calc(100vh - 100px - var(--lift,0px))));height:max(240px,min(680px,calc(100dvh - 100px - var(--lift,0px))));background:var(--bg);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
       ".panel[hidden]{display:none}",
       ".bubble[hidden],.close[hidden]{display:none}", // an author display rule beats the hidden attribute
       // T-073 page layout: the panel is the viewport; the footer, composer and crisis rules are the same rules as in the floater
@@ -633,7 +633,7 @@
       ".map .pr rect{stroke-dasharray:4 3}", // a proposed fact is dashed: the outline, not colour alone, tells it from a confirmed one
       ".map text{font-size:12px;fill:var(--ink)}",
       ".map .vt{fill:var(--muted)}",
-      "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:80px}.root{right:12px;bottom:12px}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
+      "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:calc(80px + var(--lift,0px))}.root{right:12px;bottom:calc(12px + var(--lift,0px))}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
       // a short viewport (a phone on its side, a small laptop window, the keyboard up): the fixed rows tighten so the footer with the helpline stays inside the panel; the two sheets scroll instead (F1)
       "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}.map,.mapnote{display:none}}"
     ].join("\n");
@@ -1523,10 +1523,51 @@
     listen(newChat, 'click', function () { newThread(); });
     if (chatsBtn) listen(chatsBtn, 'click', function () { setSheets(!chatsOpen, false); });
     if (memBtn) listen(memBtn, 'click', function () { setSheets(false, !memOpen); });
+    // 29 Nov review pass: the page's own bottom bar (a cookie banner) and the launcher must not cover each other. When a visible fixed or
+    // sticky page element sits under the launcher's corner and touches the viewport bottom, the launcher and panel rise above it; when it
+    // goes (the banner is accepted), they drop back. Only geometry is read; nothing on the page is changed.
+    var liftQueued = false, liftPx = -1;
+    var canLift = !page && typeof doc.elementsFromPoint === 'function' && typeof win.getComputedStyle === 'function' && typeof win.addEventListener === 'function';
+    function liftAboveBottomBars() {
+      liftQueued = false;
+      if (destroyed || !canLift) return;
+      var w = win.innerWidth, h = win.innerHeight, top = h;
+      // a bar or a floating card near the bottom edge (within 48 px), shorter than half the viewport, visible
+      function low(r, cs) { return r.bottom >= h - 48 && r.height > 0 && r.height < h * 0.5 && cs.visibility !== 'hidden' && Number(cs.opacity) !== 0; }
+      [[w - 40, h - 20], [w - 40, h - 52], [w - 84, h - 32]].forEach(function (pt) {
+        (doc.elementsFromPoint(pt[0], pt[1]) || []).forEach(function (n) {
+          var cand = null; // the nearest low element on the way up: a banner inside a full-screen fixed layer is that layer's child
+          for (var e = n; e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) {
+            if (e === host) return;
+            var cs = win.getComputedStyle(e), r = e.getBoundingClientRect();
+            if (!cand && low(r, cs)) cand = r;
+            if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
+            if (low(r, cs)) top = Math.min(top, r.top);
+            else if (cand) top = Math.min(top, cand.top);
+            return;
+          }
+        });
+      });
+    var lift = top < h ? Math.ceil(h - top) + 8 : 0;
+      if (lift !== liftPx) { liftPx = lift; wrap.style.setProperty('--lift', lift + 'px'); }
+    }
+    function queueLift() {
+      if (liftQueued || destroyed || !canLift) return;
+      liftQueued = true;
+      if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(liftAboveBottomBars);
+      else if (typeof setTimeout === 'function') setTimeout(liftAboveBottomBars, 0);
+      else liftAboveBottomBars();
+    }
+    if (canLift) {
+      // a banner that slides in or appears on scroll is measured again when it settles
+      listen(win, 'resize', queueLift); listen(win, 'scroll', queueLift);
+      if (typeof doc.addEventListener === 'function') { listen(doc, 'transitionend', queueLift); listen(doc, 'animationend', queueLift); }
+    }
     (doc.body || doc.documentElement).appendChild(host);
+    queueLift();
     if (typeof win.MutationObserver === 'function') {
-      observer = new win.MutationObserver(function () { if (!host.isConnected) destroy(); });
-      observer.observe(doc.documentElement, {childList:true,subtree:true});
+      observer = new win.MutationObserver(function () { if (!host.isConnected) destroy(); else queueLift(); });
+      observer.observe(doc.documentElement, {childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});
     }
     if (page) reveal(false);
     refreshControls();

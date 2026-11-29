@@ -1245,3 +1245,10 @@ test("owner direction 29 Nov: a score ask that also carries a sensitive detail s
     assert.equal(kb.calls.length, 0, text);
   }
 });
+test("review pass 29 Nov: both guidance prompts read APS (and the other short study-abroad terms) in the study-abroad sense", async () => {
+  const { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, STUDY_TERMS_LINE } = await import("../src/student/lang.js");
+  for (const p of [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT]) {
+    assert.ok(p.includes(STUDY_TERMS_LINE));
+    assert.match(p, /APS is the Akademische Prüfstelle certificate/);
+  }
+});
