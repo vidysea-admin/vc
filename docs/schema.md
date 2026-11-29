@@ -5,7 +5,7 @@ schemas in `packages/schemas`. Regenerate after any data-model change; `--check`
 All collections live in the single `virtual_counsellor` database (D-008/D-009). External read-only sources
 (Pathlynks / Vidysea Postgres) are documented in `docs/data-sources.md`.
 
-Collections: 31 · document interfaces bound: 22 · indexes: 39 · zod object schemas: 52
+Collections: 31 · document interfaces bound: 22 · indexes: 40 · zod object schemas: 52
 
 ## Collection index
 
@@ -16,7 +16,7 @@ Collections: 31 · document interfaces bound: 22 · indexes: 39 · zod object sc
 | `audit_log` | - | 2 | 1 |
 | `chat_gap_counts` | GapCountDoc | 1 | 2 |
 | `chat_threads` | ChatThreadDoc | 1 | 2 |
-| `chat_turns` | ChatTurnDoc | 2 | 3 |
+| `chat_turns` | ChatTurnDoc | 3 | 3 |
 | `consents` | ConsentDoc | 1 | 2 |
 | `courses` | StoredCourseDoc | 0 | 2 |
 | `crisis_flag_reviews` | SafetyAccessRow | 2 | 1 |
@@ -177,6 +177,7 @@ Indexes:
 
 - `chat_turns_studentId`: {"studentId":1}
 - `chat_turns_tenantId_studentId_threadId`: {"tenantId":1,"studentId":1,"threadId":1}
+- `chat_turns_tenantId_publication_pending`: {"tenantId":1,"publication":1} partial {"publication":"pending"}
 
 Touched by: `packages/db/src/chat-threads.ts`, `packages/db/src/erasure.ts`, `packages/db/src/profile-facts.ts`
 
@@ -465,6 +466,7 @@ Touched by: `packages/db/src/collections.ts`, `packages/db/src/erasure.ts`
 | Field | Type | Required |
 |---|---|---|
 | `_id` | string | yes |
+| `incarnation` | string |  |
 | `sessionId` | string | yes |
 | `studentId` | string | yes |
 | `consentId` | string |  |
@@ -619,6 +621,7 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `message` | string? |
 | `claims` | object[] |
 | `sources` | object[] |
+| `answerBasis` | "model_knowledge"? |
 
 ### ApplicationPacketSchema
 
@@ -1033,6 +1036,7 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `at` | string |
 | `claims` | object[]? |
 | `sources` | object[]? |
+| `answerBasis` | "model_knowledge"? |
 
 ### TranscriptTurnRecordSchema
 
@@ -1076,6 +1080,7 @@ Validated shapes at module and API boundaries. `?` = optional.
 | `profileFactsUsed` | object[] |
 | `rankingProfile` | string? |
 | `memoryConfirmation` | object? |
+| `answerBasis` | "model_knowledge"? |
 
 ### VoiceSessionResponseSchema
 

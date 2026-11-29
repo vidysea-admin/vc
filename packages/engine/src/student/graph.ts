@@ -1988,8 +1988,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       await count("no_answer");
     }
     const refusal = input.mode === "authenticated" ? NO_SOURCED_ANSWER_TEXT : ANONYMOUS_NO_ANSWER_TEXT;
-    const reply = (message: string, sources: Source[] = []): StudentTurnResult => ({
-      response: { ...emptyResponse(input, "no_sourced_answer", message), sources },
+    const reply = (message: string, sources: Source[] = [], modelKnowledge = false): StudentTurnResult => ({
+      response: { ...emptyResponse(input, "no_sourced_answer", message), sources, ...(modelKnowledge ? { answerBasis: "model_knowledge" as const } : {}) },
       selectedTool: "search_kb",
       claimSourceKinds: [],
       noSourceReply: true,
@@ -2016,7 +2016,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     const guidance = await expertGuidance(input, priorFlag, replyLang);
     if (guidance === "declined") return reply(fixedText(replyLang, "topicDecline"));
-    return guidance ? reply(guidance.message, guidance.sources) : reply(refusal);
+    return guidance ? reply(guidance.message, guidance.sources, guidance.modelKnowledge === true) : reply(refusal);
   }
 
   /** G1 + H1: the question as it may leave for the web: listed speakers, self-introduced names (any case), ages, schools and colleges, street addresses, PIN codes, dates of birth, phone and ID numbers, e-mail addresses and links replaced, bounded. This is a deterministic floor, not a guarantee that free text holds no personal detail; nothing else about the student goes with it. */
@@ -2083,7 +2083,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * (D-110), unchanged. A grounded decline is final. The model safety screen still runs on the student's text in `finish`, and a "possible" verdict
    * replaces this reply with the fixed crisis message.
    */
-  async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang): Promise<{ message: string; sources: Source[] } | "declined" | undefined> {
+  async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang): Promise<{ message: string; sources: Source[]; modelKnowledge?: true } | "declined" | undefined> {
     const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
     // T-057 r2: the fallbacks see what is left of the overall turn budget, so they stop before the deadline instead of after it.
     const remainingFn = turnProbeScope.getStore()?.remainingMs;
@@ -2111,7 +2111,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             : "\n\nConsidering your confirmed interests, which of these options would you like to explore further?"
           : "";
         const message = guardedGuidance(grounded.text, input, priorFlag, replyLang, reflection);
-        if (message !== undefined) return { message, sources: webSources(grounded.sources) };
+        if (message !== undefined) {
+          const sources = webSources(grounded.sources);
+          // Step 5 also covers a web answer that came back with no usable source: nothing is shown, so the note says so.
+          return sources.length > 0 ? { message, sources } : { message, sources, modelKnowledge: true };
+        }
       }
     }
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
@@ -2119,7 +2123,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (plain?.kind === "declined") return "declined";
     if (plain?.kind === "answer") {
       const message = guardedGuidance(plain.text, input, priorFlag, replyLang);
-      if (message !== undefined) return { message, sources: [] };
+      // Source trail step 5: the model's own knowledge, no relevant source found; the widget says so in the sources area.
+      if (message !== undefined) return { message, sources: [], modelKnowledge: true };
     }
     return undefined;
   }

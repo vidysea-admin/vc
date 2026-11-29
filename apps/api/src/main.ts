@@ -53,6 +53,79 @@ export class LauncherConfigError extends Error {
   }
 }
 
+/**
+ * D-168: the non-secret tunables that `config/vc-settings.json` may set. The file is committed and ships in the image, so a
+ * change is a reviewed push through CI/CD, not a console edit. A value in the file OVERRIDES the environment; a key the file
+ * leaves out keeps the environment value, then the code default. Secrets and addresses never belong here: the list is
+ * closed, and a key outside it refuses startup (Cloud Run keeps serving the previous revision).
+ */
+export const SETTINGS_FILE_KEYS = [
+  "VC_GROUNDING_MAX_PER_SESSION",
+  "VC_GROUNDING_MAX_PER_DAY",
+  "VC_TEXT_CHAIN_HOP_TIMEOUT_MS",
+  "VC_TEXT_CHAIN_DEADLINE_MS",
+  "VC_LLM_ATTEMPT_TIMEOUT_MS",
+  "VC_CONCERN_TIMEOUT_MS",
+  "VC_CHAIN_MONTHLY_CAP_USD",
+] as const;
+
+/** Where the launcher reads the settings file: `config/vc-settings.json` at the repository root (the image copies the repo). */
+export const SETTINGS_FILE_PATH = fileURLToPath(new URL("../../../config/vc-settings.json", import.meta.url));
+
+/** The file's text, or undefined when there is no file. Any other read failure (a directory, no permission) refuses startup. */
+export function readSettingsFile(path: string = SETTINGS_FILE_PATH): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw new LauncherConfigError(`config/vc-settings.json could not be read (${(err as NodeJS.ErrnoException).code ?? "error"})`);
+  }
+}
+
+/** Every listed setting is a positive whole number: digits only (no sign, exponent, hex, space, newline or `=`), checked before anything is written. */
+const SETTINGS_VALUE = /^[1-9][0-9]{0,8}$/;
+
+/**
+ * Validates the whole file first, then writes the listed values into `env` (the process environment in production), so every
+ * reader, including modules that read `process.env` directly, sees one value. Returns the keys set and the keys whose
+ * environment value was replaced: names only, never values. A bad file changes nothing.
+ */
+export function applySettingsFile(env: Env, raw: string | undefined): { applied: string[]; overrode: string[] } {
+  if (raw === undefined) return { applied: [], overrode: [] };
+  let doc: unknown;
+  try {
+    doc = JSON.parse(raw.replace(/^﻿/, "")); // a byte-order mark from a Windows editor is not an error
+  } catch {
+    throw new LauncherConfigError("config/vc-settings.json is not valid JSON");
+  }
+  if (typeof doc !== "object" || doc === null || Array.isArray(doc) || (doc as { version?: unknown }).version !== 1) {
+    throw new LauncherConfigError('config/vc-settings.json must be an object with "version": 1');
+  }
+  const settings = (doc as { settings?: unknown }).settings;
+  if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
+    throw new LauncherConfigError('config/vc-settings.json needs a "settings" object');
+  }
+  const allowed: ReadonlySet<string> = new Set(SETTINGS_FILE_KEYS);
+  const values: [string, string][] = [];
+  for (const key of Object.keys(settings)) {
+    if (!allowed.has(key)) throw new LauncherConfigError(`config/vc-settings.json: ${key} is not a setting this file may hold (allowed: ${SETTINGS_FILE_KEYS.join(", ")})`);
+    const v = (settings as Record<string, unknown>)[key];
+    const text = typeof v === "number" && Number.isSafeInteger(v) ? String(v) : typeof v === "string" ? v : undefined;
+    if (text === undefined || !SETTINGS_VALUE.test(text)) throw new LauncherConfigError(`config/vc-settings.json: ${key} must be a positive whole number`);
+    values.push([key, text]);
+  }
+  const overrode = values.filter(([k, v]) => env[k] !== undefined && env[k] !== v).map(([k]) => k);
+  for (const [k, v] of values) env[k] = v;
+  return { applied: values.map(([k]) => k), overrode };
+}
+
+/** What main() runs before launch(): applies the settings file to `env` and logs the key names (never values). Throws on a bad file, so startup fails. */
+export function applySettingsAtStartup(env: Env, path: string = SETTINGS_FILE_PATH, log: (line: string) => void = (l) => console.error(l)): { applied: string[]; overrode: string[] } {
+  const settings = applySettingsFile(env, readSettingsFile(path));
+  log(JSON.stringify({ level: "info", event: "vc_settings_file", applied: settings.applied, overrode: settings.overrode, ts: new Date().toISOString() }));
+  return settings;
+}
+
 /** The header nginx sets (`proxy_set_header X-Real-IP $remote_addr`). */
 export const CLIENT_KEY_HEADER = "x-real-ip";
 
@@ -413,6 +486,7 @@ export function describeStartupError(err: unknown): string {
 async function main(): Promise<void> {
   let api: Api;
   try {
+    applySettingsAtStartup(process.env);
     api = await launch(process.env);
   } catch (err) {
     console.error(`vc-api failed to start: ${describeStartupError(err)}`);

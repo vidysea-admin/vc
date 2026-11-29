@@ -527,6 +527,7 @@ export const STUDENT_API_DRAFT = {
           profileFactsUsed: { type: "array", items: ref("ProfileFact") },
           rankingProfile: str({ minLength: 1, maxLength: 64 }),
           memoryConfirmation: ref("MemoryPrompt"),
+          answerBasis: { enum: ["model_knowledge"], description: "Set only when the reply came from the model's own knowledge and no relevant source was found" },
         },
       },
       ThreadCreated: { type: "object", additionalProperties: false, required: ["threadId"], properties: { threadId: idStr } },
@@ -542,6 +543,7 @@ export const STUDENT_API_DRAFT = {
           at: dateTime,
           claims: { type: "array", items: ref("Claim") },
           sources: { type: "array", items: ref("Source") },
+          answerBasis: { enum: ["model_knowledge"], description: "Set only when the reply came from the model's own knowledge and no relevant source was found" },
         },
       },
       Thread: {
@@ -578,6 +580,7 @@ export const STUDENT_API_DRAFT = {
           message: str({ maxLength: 8000 }),
           claims: { type: "array", items: ref("Claim") },
           sources: { type: "array", items: ref("Source") },
+          answerBasis: { enum: ["model_knowledge"], description: "Set only when the reply came from the model's own knowledge and no relevant source was found" },
         },
       },
       AudioFormat: {

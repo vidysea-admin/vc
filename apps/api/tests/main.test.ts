@@ -19,7 +19,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { createFakeMongoClient } from "@vc/db/testing";
-import { CLIENT_KEY_HEADER, LauncherConfigError, adminOptionsFromEnv, buildLauncherConfig, buildLauncherParts, clientKeyFromForwardedFor, clientKeyFromRequest, describeStartupError, launch, loadSpeakers } from "../src/main.js";
+import { CLIENT_KEY_HEADER, LauncherConfigError, SETTINGS_FILE_KEYS, adminOptionsFromEnv, applySettingsAtStartup, applySettingsFile, readSettingsFile, buildLauncherConfig, buildLauncherParts, clientKeyFromForwardedFor, clientKeyFromRequest, describeStartupError, launch, loadSpeakers } from "../src/main.js";
 import { startApi, type Api, type StartApiAdminOptions } from "../src/index.js";
 import { WIDGET_ROUTES, DEFAULT_WIDGET_DIR, type WidgetLogLine } from "../src/server.js";
 import { ADMIN_EMAILS, ADMIN_PATH, JWT_SECRET_TEXT, MASTER_KEY, passwordHash } from "./admin-fixtures.js";
@@ -1159,5 +1159,102 @@ test("kb-direct A2 fix 5: the second client gets a client-level timeout equal to
       assert.equal(JSON.stringify(env), before, "the environment passed in was not changed");
       assert.equal(env.MONGO_CLIENT_TIMEOUT_MS, "SENTINELTIMEOUT");
     });
+  }
+});
+
+// D-168: config/vc-settings.json, committed and shipped with the image, overrides the environment for a closed list of
+// non-secret tunables; anything else keeps the environment value, then the code default.
+test("settings file: a listed value overrides the environment and is reported by name only", () => {
+  const env: Record<string, string | undefined> = { VC_GROUNDING_MAX_PER_SESSION: "5", OTHER: "x" };
+  const r = applySettingsFile(env, JSON.stringify({ version: 1, settings: { VC_GROUNDING_MAX_PER_SESSION: "10000", VC_CONCERN_TIMEOUT_MS: 15000 } }));
+  assert.equal(env.VC_GROUNDING_MAX_PER_SESSION, "10000");
+  assert.equal(env.VC_CONCERN_TIMEOUT_MS, "15000");
+  assert.equal(env.OTHER, "x");
+  assert.deepEqual(r, { applied: ["VC_GROUNDING_MAX_PER_SESSION", "VC_CONCERN_TIMEOUT_MS"], overrode: ["VC_GROUNDING_MAX_PER_SESSION"] });
+});
+
+test("settings file: no file and an empty settings object leave the environment as it was", () => {
+  const env: Record<string, string | undefined> = { VC_GROUNDING_MAX_PER_SESSION: "7" };
+  assert.deepEqual(applySettingsFile(env, undefined), { applied: [], overrode: [] });
+  assert.deepEqual(applySettingsFile(env, JSON.stringify({ version: 1, settings: {} })), { applied: [], overrode: [] });
+  assert.deepEqual(env, { VC_GROUNDING_MAX_PER_SESSION: "7" });
+});
+
+test("settings file: hostile and malformed files are refused before anything is changed, naming the key, never a value", () => {
+  const bad: [string, RegExp][] = [
+    ["{not json", /not valid JSON/],
+    [JSON.stringify([]), /"version": 1/],
+    [JSON.stringify({ version: 2, settings: {} }), /"version": 1/],
+    [JSON.stringify({ version: 1 }), /settings/],
+    [JSON.stringify({ version: 1, settings: [] }), /settings/],
+    [JSON.stringify({ version: 1, settings: { MONGODB_URL: "mongodb://h" } }), /MONGODB_URL is not a setting this file may hold/],
+    [JSON.stringify({ version: 1, settings: { GEMINI_API_KEY: "abc" } }), /GEMINI_API_KEY is not a setting/],
+    ['{"version":1,"settings":{"__proto__":{"VC_GROUNDING_MAX_PER_SESSION":"1"}}}', /__proto__ is not a setting/],
+    [JSON.stringify({ version: 1, settings: { VC_GROUNDING_MAX_PER_SESSION: "10000", VC_CONCERN_TIMEOUT_MS: "1\nX=2" } }), /VC_CONCERN_TIMEOUT_MS/],
+    [JSON.stringify({ version: 1, settings: { VC_CONCERN_TIMEOUT_MS: true } }), /VC_CONCERN_TIMEOUT_MS/],
+    [JSON.stringify({ version: 1, settings: { VC_CONCERN_TIMEOUT_MS: null } }), /VC_CONCERN_TIMEOUT_MS/],
+    [JSON.stringify({ version: 1, settings: { VC_CONCERN_TIMEOUT_MS: "" } }), /VC_CONCERN_TIMEOUT_MS/],
+    [JSON.stringify({ version: 1, settings: { VC_CONCERN_TIMEOUT_MS: 1.5 } }), /VC_CONCERN_TIMEOUT_MS/],
+    ...["abc", "1e3", "0x10", "-1", "0", "01", "1234567890", " 5"].map((v): [string, RegExp] => [JSON.stringify({ version: 1, settings: { VC_GROUNDING_MAX_PER_SESSION: v } }), /VC_GROUNDING_MAX_PER_SESSION must be a positive whole number/]),
+    [JSON.stringify({ version: 1, settings: { VC_GROUNDING_MAX_PER_SESSION: -1 } }), /VC_GROUNDING_MAX_PER_SESSION/],
+  ];
+  for (const [raw, msg] of bad) {
+    const env: Record<string, string | undefined> = { VC_GROUNDING_MAX_PER_SESSION: "5" };
+    assert.throws(() => applySettingsFile(env, raw), (e: Error) => e instanceof LauncherConfigError && msg.test(e.message) && !e.message.includes("mongodb://h") && !e.message.includes("abc"), raw);
+    assert.deepEqual(env, { VC_GROUNDING_MAX_PER_SESSION: "5" }, `unchanged after ${raw}`);
+  }
+});
+
+test("settings file: the list holds no secret-shaped name, and readSettingsFile treats only a missing file as absent", () => {
+  for (const k of SETTINGS_FILE_KEYS) assert.doesNotMatch(k, /KEY|SECRET|TOKEN|PASSWORD|PEPPER|URL|PEM|PRIVATE|MONGO/, k);
+  const dir = mkdtempSync(join(tmpdir(), "vc-settings-"));
+  try {
+    assert.equal(readSettingsFile(join(dir, "missing.json")), undefined);
+    writeFileSync(join(dir, "s.json"), '{"version":1,"settings":{}}');
+    assert.equal(readSettingsFile(join(dir, "s.json")), '{"version":1,"settings":{}}');
+    assert.throws(() => readSettingsFile(dir), LauncherConfigError); // a directory is not "absent"
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("settings file: the committed config/vc-settings.json applies cleanly and every value passes its own loader", async () => {
+  const raw = readSettingsFile(fileURLToPath(new URL("../../../config/vc-settings.json", import.meta.url)));
+  assert.ok(raw !== undefined, "config/vc-settings.json is committed");
+  const env: Record<string, string | undefined> = {};
+  const { applied } = applySettingsFile(env, raw);
+  assert.ok(applied.includes("VC_GROUNDING_MAX_PER_SESSION"));
+  const { loadGroundingBudget, loadTextChainConfig } = await import("@vc/providers");
+  const { loadConcernClassifierConfig } = await import("@vc/engine");
+  const budget = loadGroundingBudget(env);
+  assert.equal(budget.maxPerSession, 10000);
+  assert.equal(budget.maxPerDay, 500);
+  const chain = loadTextChainConfig({ ...env, VC_TEXT_CHAIN: "default", OLLAMA_API_KEY: "synthetic" });
+  assert.equal(chain?.hopTimeoutMs, 12000);
+  assert.equal(chain?.deadlineMs, 22000);
+  assert.ok(chain!.deadlineMs < 25_000, "the chain deadline stays under the signed-in turn deadline (chat.ts TURN_DEADLINE_MS 25 s)");
+  assert.equal(loadConcernClassifierConfig(env).timeoutMs, 15000);
+  const { parseChainMonthlyCap } = await import("../src/index.js");
+  assert.equal(parseChainMonthlyCap(env), 1_000_000, "owner 29 Nov: no practical monthly cap; a real cap is set here and pushed");
+});
+
+test("settings file: startup wiring applies the file over a conflicting environment value, tolerates a BOM, logs names only, and a bad file throws", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vc-settings-start-"));
+  try {
+    const good = join(dir, "good.json");
+    writeFileSync(good, "﻿" + JSON.stringify({ version: 1, settings: { VC_GROUNDING_MAX_PER_SESSION: 10000 } }));
+    const env: Record<string, string | undefined> = { VC_GROUNDING_MAX_PER_SESSION: "5" };
+    const lines: string[] = [];
+    assert.deepEqual(applySettingsAtStartup(env, good, (l) => lines.push(l)), { applied: ["VC_GROUNDING_MAX_PER_SESSION"], overrode: ["VC_GROUNDING_MAX_PER_SESSION"] });
+    assert.equal(env.VC_GROUNDING_MAX_PER_SESSION, "10000");
+    assert.equal(lines.length, 1);
+    assert.match(lines[0]!, /"event":"vc_settings_file"/);
+    assert.doesNotMatch(lines[0]!, /10000/);
+    const bad = join(dir, "bad.json");
+    writeFileSync(bad, JSON.stringify({ version: 1, settings: { GEMINI_API_KEY: "abc" } }));
+    assert.throws(() => applySettingsAtStartup({}, bad, () => undefined), LauncherConfigError);
+    assert.deepEqual(applySettingsAtStartup(env, join(dir, "none.json"), () => undefined), { applied: [], overrode: [] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

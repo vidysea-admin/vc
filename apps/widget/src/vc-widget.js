@@ -353,7 +353,9 @@
       message: typeof b.message === "string" ? b.message : "",
       claims: claims.slice(0, 20),
       sources: sources,
-      profile: profile
+      profile: profile,
+      // Source trail step 5: the only accepted marker; any other value is ignored, never shown
+      modelKnowledge: b.answerBasis === "model_knowledge"
     };
   }
 
@@ -979,6 +981,7 @@
       }
       var links = linksBlock(r.state === "no_sourced_answer" ? r.sources.filter(function (s) { return s.href; }) : r.sources);
       if (links) bubbleEl.appendChild(links);
+      else if (r.modelKnowledge && r.state !== "sign_in_required") { var basis = el(doc, "div", "src basis"); basis.appendChild(el(doc, "span", "lbl", "From my own knowledge: I did not find a relevant source.")); bubbleEl.appendChild(basis); }
       if (auth && r.profile && r.profile.length) { // signed-in only: an anonymous visitor has no profile, whatever a reply carries
         bubbleEl.appendChild(chipRow("used", "From your profile", r.profile.map(function (f) { return chip(f.key + ": " + f.value + (f.from ? " · " + f.from : "")); })));
       }
@@ -1193,7 +1196,7 @@
           t.status !== 'pending' && t.publicationState !== 'pending' && t.published !== false;
       }).sort(function (a,b) { return String(a.at).localeCompare(String(b.at)); }).forEach(function (t) {
         if (t.role === 'user') add('me',t.text.slice(0,8000));
-        else showReply(normalizeReply({state:'ok',message:t.text,claims:t.claims,sources:t.sources,profileFactsUsed:t.profileFactsUsed}));
+        else showReply(normalizeReply({state:'ok',message:t.text,claims:t.claims,sources:t.sources,profileFactsUsed:t.profileFactsUsed,answerBasis:t.answerBasis}));
       });
       await refreshProfile();
       if (destroyed || epoch !== threadEpoch) return false;

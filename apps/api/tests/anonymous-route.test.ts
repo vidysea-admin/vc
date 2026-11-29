@@ -849,3 +849,20 @@ test("H6 F3: a request with no client key falls back to ONE shared, still-capped
     w.cleanup();
   }
 });
+
+test("step-5 note: the anonymous route passes answerBasis model_knowledge through on a model-only answer, and leaves it off a sourced web answer", async () => {
+  const sourced = new MockGroundedAnswerer({ text: GROUNDED_REPLY.text, sources: [{ title: "daad.de", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA" }] });
+  const w = capWorld(new GroundingBudget({ maxPerSession: 1, maxPerDay: 100 }), sourced);
+  try {
+    const first = await ask(w, GERMANY_Q, { ip: "203.0.113.70" });
+    assert.equal(first.status, 200);
+    assert.equal(first.json.sources.length, 1);
+    assert.equal("answerBasis" in first.json, false);
+    const second = await ask(w, GERMANY_Q, { ip: "203.0.113.70" });
+    assert.ok(second.json.message.includes("Model-only guidance"), second.json.message);
+    assert.equal(second.json.answerBasis, "model_knowledge");
+    assert.deepEqual(second.json.sources, []);
+  } finally {
+    w.cleanup();
+  }
+});

@@ -177,6 +177,8 @@ export const TurnResponseSchema = z
     /** Set when options were ranked against the profile (e.g. "student-success"). */
     rankingProfile: z.string().min(1).max(64).optional(),
     memoryConfirmation: MemoryPromptSchema.optional(),
+    /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
+    answerBasis: z.literal("model_knowledge").optional(),
   })
   .strict();
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;
@@ -192,6 +194,8 @@ export const ThreadTurnSchema = z
     at: z.string().datetime(),
     claims: z.array(ClaimSchema).optional(),
     sources: z.array(SourceSchema).optional(),
+    /** Source trail step 5: replayed from the stored reply so a reopened chat keeps the no-source note. */
+    answerBasis: z.literal("model_knowledge").optional(),
   })
   .strict();
 
@@ -224,6 +228,8 @@ export const AnonymousTurnResponseSchema = z
     message: z.string().max(8000).optional(),
     claims: z.array(ClaimSchema),
     sources: z.array(SourceSchema),
+    /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
+    answerBasis: z.literal("model_knowledge").optional(),
   })
   .strict();
 

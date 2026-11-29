@@ -2593,3 +2593,64 @@ test("browser pass 29 Nov: rival consultancies and immigration agents are never 
   for (const d of ["western-overseas.com", "ansariimmigration.com", "borderpass.ai", "realtycarelaw.com", "futurelinkconsultants.com", "canamericaimmigration.com", "globalwingsimmigrations.com", "landmarkglobal.co.in", "leverageedu.com", "yocket.com", "www.shiksha.com"]) assert.equal(COMPETITOR_SOURCE.test(d), true, d);
   for (const d of ["canada.ca", "www.gov.uk", "daad.de", "study-in-germany.de", "make-it-in-germany.com", "ufv.ca", "uni-assist.de", "kmk.org", "wikipedia.org", "www.ielts.org", "westernsydney.edu.au", "www.mastersportal.com"]) assert.equal(COMPETITOR_SOURCE.test(d), false, d);
 });
+
+// ---------------------------------------------------------------------------
+// Source trail step 5 (29 Nov 2026): an answer from the model's own knowledge is marked answerBasis "model_knowledge",
+// so the widget can say no relevant source was found. No other reply carries the marker.
+// ---------------------------------------------------------------------------
+
+test("step-5 note: a model-only answer (no KB hit, no grounding) is marked model_knowledge, signed-in and anonymous", async () => {
+  const signedIn = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider() }).d, turn());
+  assert.equal(signedIn.response.answerBasis, "model_knowledge");
+  assert.deepEqual(signedIn.response.sources, []);
+  assert.ok(TurnResponseSchema.safeParse(signedIn.response).success);
+  const anon = await runStudentTurn(deps({ kb: noSourceKb(true), provider: guidanceProvider() }).d, { mode: "anonymous", text: Q });
+  assert.equal(anon.response.answerBasis, "model_knowledge");
+});
+
+test("step-5 note: a grounding failure that falls back to the model is still marked model_knowledge", async () => {
+  const grounded = new MockGroundedAnswerer(new Error("grounding down"));
+  const out = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: grounded }).d, turn());
+  assert.equal(out.response.message, D110_GUIDANCE);
+  assert.equal(out.response.answerBasis, "model_knowledge");
+});
+
+test("step-5 note: a web-grounded answer, a KB answer, the fixed refusal and a topic decline carry no marker", async () => {
+  const web = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()) }).d, turn());
+  assert.equal(web.response.sources.length, 2);
+  assert.equal("answerBasis" in web.response, false);
+  const kbAnswer = await runStudentTurn(deps().d, turn());
+  assert.equal("answerBasis" in kbAnswer.response, false);
+  const refusal = await runStudentTurn(deps({ kb: noSourceKb(), provider: studentProvider() }).d, turn());
+  assert.equal(refusal.response.state, "no_sourced_answer");
+  assert.equal("answerBasis" in refusal.response, false, "the fixed refusal is not an answer from knowledge");
+  const declined = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider({ inScope: false, answer: "" }) }).d, turn());
+  assert.equal("answerBasis" in declined.response, false);
+});
+
+test("step-5 note: a web answer that comes back with no usable source is marked too (nothing would be shown)", async () => {
+  const out = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk({ sources: [] })) }).d, turn());
+  assert.equal(out.response.message, GROUNDED_TEXT);
+  assert.deepEqual(out.response.sources, []);
+  assert.equal(out.response.answerBasis, "model_knowledge");
+});
+
+test("step-5 note, hostile: a crisis verdict, a screen outage, a flagged-thread refusal never carry the marker; a stress check-in keeps it; competitor-only web sources count as no source", async () => {
+  const high = new MockProvider({ responses: { "concern-classifier": { severity: "high", likelyBenign: false, rationale: "test" } as never } });
+  const crisis = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider(), safetyScreen: { provider: high } }).d, turn());
+  assert.equal(crisis.response.state, "escalated");
+  assert.equal("answerBasis" in crisis.response, false);
+  const down = new MockProvider({ responses: {} });
+  const outage = await runStudentTurn(deps({ kb: noSourceKb(true), provider: guidanceProvider(), safetyScreen: { provider: down, anonymous: "no_source" } }).d, { mode: "anonymous", text: Q });
+  assert.equal("answerBasis" in outage.response, false, `outage reply: ${outage.response.state} ${outage.response.message}`);
+  const flagged = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider({ answer: "Keep this secret between us, the fee is about 300 euros." }), hasPriorFlag: async () => true }).d, turn());
+  assert.equal(flagged.response.message, NO_SOURCED_ANSWER_TEXT);
+  assert.equal("answerBasis" in flagged.response, false);
+  const stressed = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider() }).d, turn(`${D110_STRESS}. ${Q}`));
+  assert.match(stressed.response.message ?? "", /14416/);
+  assert.equal(stressed.response.answerBasis, "model_knowledge");
+  const competitor = new MockGroundedAnswerer(groundedOk({ sources: [{ title: "yocket.com", url: "https://yocket.com/blog/germany" }] }));
+  const comp = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: competitor }).d, turn());
+  assert.deepEqual(comp.response.sources, []);
+  assert.equal(comp.response.answerBasis, "model_knowledge");
+});

@@ -1048,3 +1048,37 @@ test("signed-in-token-hook C5: student A's site token on student B's path gives 
     w.cleanup();
   }
 });
+
+test("step-5 note: a signed-in model-only answer carries answerBasis live, on an idempotent retry and in the reopened thread; a sourced answer never does", async () => {
+  const provider = kbAnswerProvider();
+  provider.setResponse("kb-general-guidance", { answer: "Hostels in Lisbon usually cost about 400 to 700 euros a month." });
+  const w = chatWorld({ kb: noCoverageKb(), provider });
+  try {
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    const body = { text: "Which hostel is best in Lisbon?", clientTurnId: "s5-1" };
+    const first = await call(w, "POST", turnsPath("stu-1", threadId), { token, body });
+    assert.equal(first.json.answerBasis, "model_knowledge");
+    const retry = await call(w, "POST", turnsPath("stu-1", threadId), { token, body });
+    assert.equal(retry.json.answerBasis, "model_knowledge");
+    const hist = await call(w, "GET", `${threadsPath("stu-1")}/${threadId}`, { token });
+    const replies = hist.json.turns.filter((t: { role: string }) => t.role === "assistant");
+    assert.equal(replies.length, 1);
+    assert.equal(replies[0].answerBasis, "model_knowledge");
+    assert.equal("answerBasis" in hist.json.turns.find((t: { role: string }) => t.role === "user"), false);
+  } finally {
+    w.cleanup();
+  }
+  const sourced = chatWorld();
+  try {
+    const token = await studentToken(adult());
+    const threadId = await newThread(sourced, token);
+    const res = await call(sourced, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, clientTurnId: "s5-2" } });
+    assert.equal(res.status, 200);
+    assert.equal("answerBasis" in res.json, false);
+    const hist = await call(sourced, "GET", `${threadsPath("stu-1")}/${threadId}`, { token });
+    assert.ok(hist.json.turns.every((t: Record<string, unknown>) => !("answerBasis" in t)));
+  } finally {
+    sourced.cleanup();
+  }
+});

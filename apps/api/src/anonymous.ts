@@ -530,7 +530,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         throw err;
       }
       const r = result.response;
-      const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources });
+      const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}) });
       if (!parsed.success) throw new TypeError("AnonymousResponseInvalid");
       if (partnerId !== undefined) {
         // K2: usage and log carry the partner id, never the text or the key.

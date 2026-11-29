@@ -33,6 +33,8 @@ Build from the exact commit Umesh sends you, not from a cached build or an older
 
 ## A3. Settings
 
+**Tunables live in the repo (D-168).** `config/vc-settings.json` ships in the image and sets the web-search caps (`VC_GROUNDING_MAX_PER_SESSION`, `VC_GROUNDING_MAX_PER_DAY`) and the model timeouts (`VC_TEXT_CHAIN_HOP_TIMEOUT_MS`, `VC_TEXT_CHAIN_DEADLINE_MS`, `VC_CONCERN_TIMEOUT_MS`; `VC_LLM_ATTEMPT_TIMEOUT_MS` is allowed but only acts under the litellm provider) and the monthly USD cap (`VC_CHAIN_MONTHLY_CAP_USD`). A value in that file overrides the same name in the service settings, so change it in the file and push; do not set these on the service. The file may hold only those names (anything else, and any secret, stops startup). The startup log line `vc_settings_file` names the keys it applied and the ones it overrode.
+
 **One rule: delete any setting you have no value for. Never leave one empty.**
 Most settings treat an empty value as not set (`apps/api/src/main.ts` lines 97-100, `apps/api/src/auth.ts` lines 125-128). Some do not: `VC_LLM_MODELS`, `VC_LLM_RETRY_BUDGET`, `VC_LLM_DEADLINE_MS` and `VC_LLM_ATTEMPT_TIMEOUT_MS` refuse to start when present but empty under `litellm` (`packages/providers/src/index.ts` lines 226-258). An empty value in a setting that must be set also refuses to start. Do not copy `deploy/cloudrun.env.template` as it is: it lists every name with an empty value. Copy only the lines you have values for.
 

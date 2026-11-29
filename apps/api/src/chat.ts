@@ -1247,7 +1247,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             channel: r.channel,
             text: r.text,
             at: r.at,
-            ...(stored?.success ? { claims: stored.data.claims, sources: stored.data.sources } : {}),
+            ...(stored?.success ? { claims: stored.data.claims, sources: stored.data.sources, ...(stored.data.answerBasis !== undefined ? { answerBasis: stored.data.answerBasis } : {}) } : {}),
           };
         });
         await assertStudentNotFenced(db,ctx.studentId);

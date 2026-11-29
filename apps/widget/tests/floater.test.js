@@ -3123,3 +3123,56 @@ test("review pass 29 Nov: a floating cookie card 16 px above the bottom, and a b
   });
   assert.equal(layered.lift, "88px");
 });
+
+test("step-5 note: an answer from the model's own knowledge says so where the sources go; other replies carry no note", async () => {
+  const NOTE = "From my own knowledge: I did not find a relevant source.";
+  const replies = [
+    { state: "no_sourced_answer", message: "German public universities usually charge no tuition.", claims: [], sources: [], answerBasis: "model_knowledge" },
+    { state: "no_sourced_answer", message: "I don't have a sourced answer for this yet.", claims: [], sources: [] },
+    { state: "no_sourced_answer", message: "Web answer.", claims: [], sources: [{ id: "web:1", kind: "web", title: "daad.de", url: "https://www.daad.de/" }] },
+    { state: "ok", message: "Odd marker on a sourced reply.", claims: [], sources: [{ id: "a", kind: "toc", title: "Course guide" }], answerBasis: "model_knowledge" },
+    { state: "no_sourced_answer", message: "Unknown marker.", claims: [], sources: [], answerBasis: "<img src=x>" },
+  ];
+  let i = 0;
+  const q = setup({}, { fetch: async () => resp(200, replies[i++]) });
+  q.h.open();
+  const notes = [];
+  for (let k = 0; k < replies.length; k += 1) {
+    await sendText(q, "question " + k);
+    const card = q.log.findAll(hasClass("note")).concat(q.log.findAll(hasClass("bot"))).filter((n) => n.textContent.indexOf(replies[k].message) === 0).pop();
+    assert.ok(card, "card " + k);
+    const basis = byClass(card, "basis");
+    notes.push(basis ? basis.textContent : null);
+  }
+  assert.deepEqual(notes, [NOTE, null, null, null, null], "only a model-knowledge reply with nothing to show gets the note, and only the fixed wording");
+});
+
+test("step-5 note, hostile: no note on a crisis or sign-in reply or for look-alike markers", async () => {
+  const NOTE = "From my own knowledge: I did not find a relevant source.";
+  const bad = [
+    { state: "escalated", message: "Crisis text.", claims: [], sources: [], answerBasis: "model_knowledge" },
+    { state: "sign_in_required", message: "Please sign in.", claims: [], sources: [], answerBasis: "model_knowledge" },
+    { state: "no_sourced_answer", message: "Upper.", claims: [], sources: [], answerBasis: "MODEL_KNOWLEDGE" },
+    { state: "no_sourced_answer", message: "Array.", claims: [], sources: [], answerBasis: ["model_knowledge"] },
+    JSON.parse('{"state":"no_sourced_answer","message":"Proto.","claims":[],"sources":[],"__proto__":{"answerBasis":"model_knowledge"}}'),
+  ];
+  let i = 0;
+  const q = setup({}, { fetch: async () => resp(200, bad[i++]) });
+  q.h.open();
+  for (let k = 0; k < bad.length; k += 1) await sendText(q, "question " + k);
+  assert.equal(q.log.findAll(hasClass("basis")).length, 0, "no look-alike marker or crisis/sign-in reply shows the note");
+  assert.ok(!q.log.textContent.includes(NOTE));
+});
+
+test("step-5 note: a reopened signed-in chat shows the note on the replayed model-knowledge answer only", async () => {
+  const f = authFetch((url) => url === AUTH_BASE + '/threads/owned-1' ? resp(200, { threadId: 'owned-1', turns: [
+    { turnId: 'a', role: 'user', text: 'Hostels?', at: '2026-10-27T10:01:00Z' },
+    { turnId: 'b', role: 'assistant', text: 'Hostels cost about 400 euros.', at: '2026-10-27T10:02:00Z', claims: [], sources: [], answerBasis: 'model_knowledge' },
+    { turnId: 'c', role: 'assistant', text: 'Sourced reply.', at: '2026-10-27T10:03:00Z', claims: [], sources: [{ id: 'w', kind: 'web', title: 'daad.de', url: 'https://www.daad.de/' }] },
+  ] }) : null);
+  const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready; q.h.open();
+  const notes = q.log.findAll(hasClass("basis"));
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].textContent, "From my own knowledge: I did not find a relevant source.");
+  q.h.destroy();
+});
