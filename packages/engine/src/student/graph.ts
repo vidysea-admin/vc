@@ -1035,10 +1035,16 @@ const judgeWords = (text: string): string[] =>
  * The placeholders are removed, then every remaining word must appear in the question, in order (word alignment). A new word, a reordering
  * or a placeholder outside the allowed five fails.
  */
+// judgeWords splits on apostrophes ("don't" -> "don", "t"), so the contraction stems are listed bare.
+const NEGATION_WORDS = new Set(("not no never nor cannot cant dont doesnt didnt wont isnt arent wasnt werent shouldnt wouldnt couldnt " +
+  "don doesn didn won isn aren wasn weren shouldn wouldn couldn nahi nahin nai na mat naa नहीं ना मत न").split(" "));
 export function maskedOnlyReplaces(question: string, masked: string): boolean {
   if (/\[(?!(?:NAME|SCHOOL|CITY|CONTACT|ID)\])[^\]\s]*\]/u.test(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, ""))) return false;
   const src = judgeWords(question);
   const out = judgeWords(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, " "));
+  // Release review 30 Nov: deleting words is allowed (masking), but never a negation ("Should I not take science?" -> "Should I take science?").
+  const negations = (ws: readonly string[]) => ws.filter((w) => NEGATION_WORDS.has(w)).length;
+  if (negations(out) < negations(src)) return false;
   let i = 0;
   for (const w of out) {
     while (i < src.length && src[i] !== w) i++;
@@ -1114,7 +1120,12 @@ export const GUEST_CONTEXT_Q_MAX = 500;
 export const GUEST_CONTEXT_A_MAX = 1000;
 export type GuestContextTurn = { q: string; a: string };
 /** Unit 3: a short or referring question ("and what about fees there?", "aur wahan?") that needs an earlier turn to name its topic. */
-const FOLLOW_UP_RE = /^\s*(?:and|also|aur|or|what\s+about|how\s+about|same\s+for)\b|\b(?:there|that\s+country|it|its|them|those|wahan|wahaan|waha|vahan|udhar|wahan\s+ki|uska|unka)\b/iu;
+// Release review 30 Nov: bare "it / its / them / those" and a leading "or" matched ordinary new questions ("Is IT a good career?") and
+// re-topicked them with a stale country; only start-of-question follow-ups and place words count now.
+const FOLLOW_UP_RE = /^\s*(?:and|also|aur|what\s+about|how\s+about|same\s+for)\b|\b(?:there|that\s+country|wahan|wahaan|waha|vahan|udhar|uska|unka)\b/iu;
+/** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country). */
+export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
+  (context?.length ?? 0) > 0 && FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0;
 const titleCase = (c: string): string => c.replace(/\b\p{L}/gu, (m) => m.toUpperCase());
 /**
  * 30 Nov unit 3: resolves a guest follow-up from already-cleared context (each q judged general and masked, each a masked). Only CLOSED
@@ -1132,7 +1143,18 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
   return current;
 }
 /** Unit 2: a sentence that mentions signing or logging in (English, Hinglish, Devanagari). Word-bounded so "design in" or "catalog in" never match. */
-const SIGN_IN_SENTENCE = /\bsign[\s-]*in\b|\blog[\s-]*in\b|साइन\s*इन/iu;
+// Release review 30 Nov: only INVITATIONS go (imperative "Sign in ...", "sign in to see / for advice", "once you sign in", "sign in karein",
+// "Register ...", "Create an account ..."); a factual sentence that mentions a portal login ("log in to the applicant portal") stays.
+const SIGN_IN_SENTENCE = new RegExp([
+  String.raw`^\W*(?:please\s+)?(?:sign|log)[\s-]*(?:in|up)\b`,
+  String.raw`^\W*(?:please\s+)?(?:register|create\s+(?:an?\s+)?(?:free\s+)?account)\b`,
+  String.raw`\b(?:sign|log)[\s-]*(?:in|up)\s+(?:to\s+(?:see|save|view|get|unlock|keep|access|continue|use|try|take|start|ask|personali[sz]e)|for\s+(?:personal|personali[sz]ed|more|full|your|advice|guidance))\b`,
+  String.raw`\b(?:once|after|when|if)\s+you\s+(?:sign|log)[\s-]*(?:in|up)\b|\bafter\s+(?:signing|logging)\s+in\b`,
+  String.raw`\b(?:sign|log)[\s-]*(?:in|up)\s+(?:karein|kijiye|karo|kare|karke|kar\s*ke)\b`,
+  // VC's own "no sign-in needed" lines ("General questions do not need sign-in.", "without signing in", "sign in ke bina").
+  String.raw`\b(?:need|needs|require|requires|required)\s+(?:a\s+)?(?:sign|log)[\s-]*(?:in|up)\b|\bwithout\s+(?:a\s+)?(?:sign|log)(?:ging)?[\s-]*(?:in|up)\b|\b(?:sign|log)[\s-]*in\s+ke\s+bina\b`,
+  String.raw`साइन\s*(?:इन|अप)`,
+].join("|"), "iu");
 /** Unit 2: removes every sentence that mentions signing in, line by line; blank runs collapse. The fixed crisis text never comes here. */
 export function withoutSignInSentences(message: string): string {
   return message
@@ -1894,7 +1916,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // The judge is the ONLY call after this point that sees the raw question, the same as the language detector and the safety screen
           // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
           // Unit 3 (a): each context q is judged ALONE (never with the current question), in parallel with it; only a "general" q survives.
-          const clearedContext = guestContext(input.context);
+          const clearedContext = needsGuestContext(input.text, input.context) ? guestContext(input.context) : Promise.resolve([]);
           const judged = deps.guestPrivacyJudge && guestJudgePrompt !== undefined
             ? await judgeGuestQuestion(deps.guestPrivacyJudge.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge.timeoutMs)
             : undefined;

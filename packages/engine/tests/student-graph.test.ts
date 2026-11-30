@@ -3694,7 +3694,7 @@ test("unit 2 invite-off: with invite:false no guest reply of any type carries a 
       const { out } = await inviteRun(text, partner, { invite: false }, noSource);
       states.add(out.response.state);
       const label = `${String(partner)} / ${text} / noSource=${noSource}`;
-      assert.doesNotMatch(out.response.message ?? "", SIGN_IN_WORDS, label);
+      assert.doesNotMatch(out.response.message ?? "", SIGN_IN_WORDS, `${label} :: ${out.response.message}`);
       assert.equal(out.response.signInSuggested, undefined, label);
       assert.ok(!out.response.sources.some((s) => /\/signin\b|\/login\b/.test(s.url ?? "")), label);
       if (out.response.state === "sign_in_required") assert.ok(Object.values(GUEST_NO_INVITE_TEXT).some((t) => (out.response.message ?? "").startsWith(t.split('"')[0]!)), `${label}: ${out.response.message}`);
@@ -3820,4 +3820,52 @@ test("unit 3: no partner ignores context (no judge call, no Germany), and a gues
   const { gaps, counter } = await judgedTurn("and what about fees there?", lazyJudge(), "pathlynks-preprod", { input: { context: [GERMANY_TURN] } });
   assert.deepEqual(gaps, []);
   assert.ok(counter.every((k) => ["answered", "no_answer", "sign_in_required"].includes(k)));
+});
+
+// 30 Nov release review (two blind reviewers): follow-up false positives, judge-call cost, "says" masked as a name, negation drops,
+// and the invite-off filter removing ordinary portal sentences.
+import { withoutSignInSentences } from "../src/student/graph.js";
+test("review: a new-topic question with context is NOT re-topicked (it / its / them / those / a leading 'or' are not follow-ups)", () => {
+  for (const q of ["Is it hard to become a doctor?", "What is IT engineering?", "Or should I choose commerce after 10th?", "how much does it pay?", "Is it worth doing an MBA?", "What is it like to study medicine?", "Are those courses hard?"]) {
+    assert.equal(resolveGuestFollowUp(q, [GERMANY_TURN]), q, q);
+  }
+  for (const q of ["and what about fees there?", "aur wahan fees kitni hai?", "what about scholarships?", "same for nursing?", "How about part-time jobs there?"]) {
+    assert.match(resolveGuestFollowUp(q, [GERMANY_TURN]), /germany/i, q);
+  }
+});
+test("review: the context judge runs only for a real follow-up (one judge call otherwise, both partners)", async () => {
+  const ctx = { input: { context: [GERMANY_TURN, GERMANY_TURN] } };
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+    for (const q of ["What does a doctor do?", "What are the fees in Canada?"]) {
+      const { calls } = await judgedTurn(q, lazyJudge(), partner, ctx);
+      assert.equal(calls.judge, 1, `${partner}: ${q}`);
+    }
+    const stored = await judgedTurn("Can you pull up the answers I gave last time?", fakeJudge((q: string) => ({ verdict: /pull up/.test(q) ? "stored_data" : "general", masked: q, reason: "x" })), partner, ctx);
+    assert.equal(stored.calls.judge, 1, `${partner}: a stored_data verdict judges no context`);
+  }
+});
+test("review: verbs after a name are never masked as part of it", () => {
+  const a = maskGuestIdentifiers("my friend rahul says I should take science");
+  assert.ok(!/rahul/i.test(a.masked), a.masked);
+  assert.match(a.masked, /\bsays\b/, a.masked);
+  for (const verb of ["says", "said", "told", "wants", "thinks"]) {
+    const m = maskGuestIdentifiers(`My sister Anjali ${verb} engineering is hard`);
+    assert.ok(!/Anjali/.test(m.masked), m.masked);
+    assert.match(m.masked, new RegExp(`\\b${verb}\\b`), m.masked);
+  }
+});
+test("review: the judge may not drop a negation", () => {
+  assert.equal(maskedOnlyReplaces("Should I not take science?", "Should I take science?"), false);
+  assert.equal(maskedOnlyReplaces("Is it not safe to study in UK", "Is it safe to study in UK"), false);
+  assert.equal(maskedOnlyReplaces("Don't apply without IELTS?", "apply without IELTS?"), false);
+  assert.equal(maskedOnlyReplaces("Abhi nahi padh sakta, kya karu?", "[NAME] padh sakta, kya karu?"), false);
+  assert.equal(maskedOnlyReplaces("Can Abhi not become a doctor?", "Can [NAME] not become a doctor?"), true);
+});
+test("review: invite-off removes invitations only, not ordinary sentences about university portals", () => {
+  const kept = "Most universities let you log in to the applicant portal to track your application. Deadlines vary.";
+  assert.equal(withoutSignInSentences(kept), kept);
+  assert.equal(withoutSignInSentences("Visit the login page to pay fees."), "Visit the login page to pay fees.");
+  for (const invite of ["Sign in for advice based on you.", "Sign in to see your saved results.", "Sign up for personalised advice.", "Register on the site to continue.", "Aapke hisaab se guidance ke liye sign in karein.", "आपके लिए सही सलाह के लिए साइन इन करें।", "Once you sign in, I can use your report.", "Create a free account to save this."]) {
+    assert.equal(withoutSignInSentences(`Germany has low fees. ${invite}`), "Germany has low fees.", invite);
+  }
 });

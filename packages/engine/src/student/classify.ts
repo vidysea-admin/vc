@@ -1108,6 +1108,10 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
 const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherlands italy spain sweden finland norway denmark poland russia china korea " +
   "zealand malaysia uae switzerland austria belgium hungary kazakhstan philippines ukraine uzbekistan kyrgyzstan bangladesh nepal mauritius " +
   "latvia lithuania cyprus malta portugal czech europe america england scotland wales india abroad").split(" "));
+/** Release review 30 Nov: verbs that follow a name ("rahul says", "Anjali told"); never a surname or a subject-slot person. */
+const GM_VERB_AFTER_NAME = new Set(("say says said tell tells told want wants wanted think thinks thought feel feels felt believe believes believed " +
+  "ask asks asked suggest suggests suggested like likes liked love loves loved hate hates prefer prefers preferred plan plans planned " +
+  "study studies studied got scored keeps kept").split(" "));
 /** Replace one whole word (any case) with a placeholder, never touching an existing placeholder. */
 function gmReplaceWord(text: string, word: string, tag: GuestMaskTag): string {
   const esc = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1146,13 +1150,13 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   }
   // A Latin surname after a masked name ("I am [NAME] sharma"); Devanagari is left whole (its vowel signs are marks, not letters).
   t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)/gu, (whole, w: string) => {
-    if (gmKnown(w) || PL_DESTINATIONS.has(w.toLowerCase())) return whole;
+    if (gmKnown(w) || PL_DESTINATIONS.has(w.toLowerCase()) || GM_VERB_AFTER_NAME.has(w.toLowerCase())) return whole;
     spans.push({ text: w, tag: "NAME" });
     return "[NAME]";
   });
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
-    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || GM_VERB_AFTER_NAME.has(word.toLowerCase()) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     const before = t;
     t = gmReplaceWord(t, word, "NAME");
     if (t !== before) spans.push({ text: word, tag: "NAME" });
