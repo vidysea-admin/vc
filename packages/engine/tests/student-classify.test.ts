@@ -10,6 +10,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyIntent, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
 
+test("accepts the public IELTS exam-scope question without allowing personal scores or details", () => {
+  assert.equal(classifyQuestion("What is IELTS and which language does it assess?").class, "generic");
+  assert.equal(classifyQuestion("What language does IELTS assess?").class, "generic");
+  assert.equal(classifyQuestion("Which IELTS score did I get?").class, "personal");
+  assert.equal(classifyQuestion("What language does IELTS assess? My email is learner@example.test.").class, "personal");
+  assert.equal(classifyQuestion("What is IELTS and which language does it assess? My score is 6.5.").class, "personal");
+});
+
 const PERSONAL: string[] = [
   "Can I get into TU Munich with 72% in 12th?",
   "My IELTS is 6.5, which country should I pick?",

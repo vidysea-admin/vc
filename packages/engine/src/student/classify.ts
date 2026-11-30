@@ -24,6 +24,7 @@ export interface QuestionClassification {
 }
 
 const MAX_GENERIC_LENGTH = 500;
+const IELTS_LANGUAGE_QUESTION = /^(?:what\s+is\s+ielts\s+and\s+which\s+language\s+does\s+it\s+assess|(?:what|which)\s+language\s+does\s+ielts\s+assess)[?.!\s]*$/i;
 
 // First-person / possessive markers. "main"/"mai" (Hinglish "I") is listed knowingly: English "main
 // campus" then reads as personal, which is the safe direction.
@@ -400,7 +401,13 @@ export function classifyQuestion(text: string): QuestionClassification {
   if (PHONE.test(asciiDigits(t))) reasons.push("phone_number");
   if (SELF_FIELDS.test(t)) reasons.push("self_description");
   if (EMAIL.test(t) || EMAIL_PROSE.test(t)) reasons.push("email_address");
-  if (reasons.length > 0) return { class: "personal", reasons };
+  if (reasons.length > 0) {
+    // "Assess" describes the exam in these complete public questions. Keep every other privacy reason fail-closed.
+    if (IELTS_LANGUAGE_QUESTION.test(subject) && reasons.every((reason) => reason === "unknown_words" || reason === "advice_request")) {
+      return { class: "generic", reasons: ["generic_question"] };
+    }
+    return { class: "personal", reasons };
+  }
   // Review 7: a short topic fragment ("ielts fees", "Part time jobs for students in Germany") is answered; every word already passed the
   // topic vocabulary and every personal rule above. A single bare word stays ambiguous.
   // A stripped request ("tell me about Germany") is already a question; a bare evaluation ("best country") is advice-shaped and stays ambiguous.

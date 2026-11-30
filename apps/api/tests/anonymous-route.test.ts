@@ -175,6 +175,21 @@ test("Vidysea guest answers the observed public questions only for its verified 
   }
 });
 
+test("a public IELTS scope question reaches anonymous knowledge retrieval", async () => {
+  const w = anonWorld();
+  try {
+    const result = await ask(w, "What is IELTS and which language does it assess?");
+    assert.equal(result.status, 200);
+    assert.notEqual(result.json.state, "sign_in_required");
+    assert.equal(w.kb.calls.length, 1);
+    const privateResult = await ask(w, "What is IELTS and which language does it assess? My score is 6.5.");
+    assert.equal(privateResult.json.state, "sign_in_required");
+    assert.equal(w.kb.calls.length, 1);
+  } finally {
+    w.cleanup();
+  }
+});
+
 test("Q9: public greetings answer without sign-in, knowledge retrieval or any model call", async () => {
   const w = anonWorld();
   try {
