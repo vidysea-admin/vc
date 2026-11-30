@@ -544,7 +544,7 @@
       "@media (prefers-color-scheme:dark){.root[data-theme=auto]{color-scheme:dark;" + themeVars(THEME.dark) + "}}",
       ".bubble{width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;background:var(--c);color:var(--ct);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(10,30,68,.35),0 0 0 3px rgba(60,178,251,.35);padding:0}",
       ".bubble svg{width:28px;height:28px;fill:currentColor}",
-      ".panel{position:fixed;right:12px;bottom:calc(84px + var(--lift,0px));max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:max(240px,min(680px,calc(100vh - 100px - var(--lift,0px))));height:max(240px,min(680px,calc(100dvh - 100px - var(--lift,0px))));background:var(--bg);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
+      ".panel{position:fixed;right:12px;bottom:calc(84px + var(--lift,0px));max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:max(240px,min(max(380px,min(560px,62vh)),calc(100vh - 100px - var(--lift,0px))));height:max(240px,min(max(380px,min(560px,62dvh)),calc(100dvh - 100px - var(--lift,0px))));background:var(--bg);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
       ".panel[hidden]{display:none}",
       ".bubble[hidden],.close[hidden]{display:none}", // an author display rule beats the hidden attribute
       // T-073 page layout: the panel is the viewport; the footer, composer and crisis rules are the same rules as in the floater
@@ -569,11 +569,11 @@
       ".hbtn svg{width:20px;height:20px;fill:currentColor;vertical-align:middle}",
       ".hbtn[aria-expanded=true]{background:var(--ct);color:var(--c)}",
       ".log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:12px}",
+      ".root:not([data-layout=page]) .log>:first-child{margin-top:auto}", // default height floor 380 = MIN_H so the first drag or resize never jumps; 30 Nov (Umesh): messages sit at the bottom above the input and scroll up, like a chat; once the log overflows the auto margin is 0
       ".m{max-width:88%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem}",
       ".me{align-self:flex-end;background:var(--c);color:var(--ct);border-bottom-right-radius:4px}",
       ".bot{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
-      ".welcome{position:relative;align-self:stretch;max-width:100%;padding-top:16px;border-radius:14px;overflow:hidden}",
-      ".welcome::before{content:\"\";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#3cb2fb,#5b6bff,#8b5cf6)}",
+      ".welcome{position:relative}", // 30 Nov (Umesh): the greeting is an ordinary first chat message (no full-width banner) so it does not read as a fixed header
       ".wt{display:block;margin-bottom:4px;font-size:1.05rem;color:var(--navy)}",
       ".note{align-self:flex-start;background:var(--note-bg);border:1px solid #eaaa43}",
       ".crisis{align-self:flex-start;background:var(--crisis-bg);border:2px solid var(--red)}",

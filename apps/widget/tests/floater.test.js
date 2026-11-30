@@ -1675,6 +1675,19 @@ const FROZEN_LIGHT = {
 };
 const sameTable = (a, b) => { const ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]); };
 
+test("30 Nov layout: the floater opens bottom-anchored at about 60% height (floored at MIN_H so the first drag never jumps) and its messages sit at the bottom like a chat", () => {
+  const css = styleText(setup({}));
+  const panel = cssRules(css).find((r) => r.sel === ".panel").body;
+  assert.match(panel, /bottom:calc\(84px \+ var\(--lift,0px\)\)/, "anchored to the bottom");
+  assert.match(panel, /height:max\(240px,min\(max\(380px,min\(560px,62vh\)\),calc\(100vh - 100px - var\(--lift,0px\)\)\)\)/, "about 60% of the screen, at most 560 px");
+  assert.match(panel, /height:max\(240px,min\(max\(380px,min\(560px,62dvh\)\)/, "the dvh form too");
+  assert.equal(W.MIN_H, 380, "the CSS floor above matches the resize floor");
+  assert.ok(css.includes(".root:not([data-layout=page]) .log>:first-child{margin-top:auto}"), "floater messages start at the bottom of the log");
+  const welcome = cssRules(css).find((r) => r.sel === ".welcome");
+  assert.ok(welcome && !/align-self:stretch/.test(welcome.body), "the greeting is an ordinary message, not a full-width banner");
+  assert.ok(!cssRules(css).some((r) => r.sel === ".welcome::before"), "no banner bar on the greeting");
+});
+
 test("T-073 theme tokens: no colour literal sits outside the variable blocks except the fixed brand colours", () => {
   const css = styleText(setup({}));
   assert.deepEqual(colourViolations(css), [], "the real stylesheet");
