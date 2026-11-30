@@ -37,6 +37,7 @@ import { fileURLToPath } from "node:url";
 import { AnonymousTurnResponseSchema, ANONYMOUS_COUNTER_KINDS, resolveLimits } from "@vc/schemas";
 import type { AnonymousCounterDoc } from "@vc/db";
 import {
+  PATHLYNKS_PUBLIC_PAGE_IDS,
   StudentInputInvalidError,
   TELE_MANAS_LINE,
   crisisGuard,
@@ -450,13 +451,13 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
   return async (req) => {
     let partnerId: string | undefined;
     try {
-      let pathname: string;
+      let target: URL;
       try {
-        pathname = new URL(req.url, "http://vc-api.invalid").pathname;
+        target = new URL(req.url, "http://vc-api.invalid");
       } catch {
         return fail(400, "invalid_request");
       }
-      if (pathname !== ANONYMOUS_PATH) return respond(404, { error: "not_found" });
+      if (target.pathname !== ANONYMOUS_PATH) return respond(404, { error: "not_found" });
       if (req.method.toUpperCase() !== "POST") return fail(405, "method_not_allowed", { allow: "POST" });
 
       // K2: the partner key, before the body is read. One 401 for every bad key (malformed, blank, repeated, unknown, revoked, wrong secret, or no registry).
@@ -524,7 +525,16 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             // never fail the response because the logger failed
           }
         }
-        result = await groundingClient.run(limiter.keyOf(bucketKey(rawKey || undefined)), () => runStudentTurn(graphDeps, { mode: "anonymous", text }));
+        const publicPartner = partnerId === "pathlynks-preprod" ? partnerId : undefined;
+        const hints = publicPartner ? target.searchParams.getAll("vcPage") : [];
+        const publicPage = hints.length === 1 ? PATHLYNKS_PUBLIC_PAGE_IDS.find((id) => id === hints[0]) : undefined;
+        result = await groundingClient.run(limiter.keyOf(bucketKey(rawKey || undefined)), () =>
+          runStudentTurn(graphDeps, {
+            mode: "anonymous",
+            text,
+            ...(publicPartner === undefined ? {} : { publicPartner }),
+            ...(publicPage === undefined ? {} : { publicPage }),
+          }));
       } catch (err) {
         if (err instanceof StudentInputInvalidError) return fail(400, "invalid_request");
         throw err;

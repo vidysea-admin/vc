@@ -16,6 +16,7 @@ import { API_ROUTES, createApiHandler, createApiServer } from "../src/server.js"
 import { STUDENT_API_DRAFT } from "../src/openapi.js";
 import { GATE_FILES, GoLiveRefusedError } from "../src/go-live-gate.js";
 import { startApi } from "../src/index.js";
+import { addPartner, createMongoPartnerStore, createPartnerRegistry } from "../src/partners.js";
 import {
   ANONYMOUS_FLAG_ENV,
   ANONYMOUS_PATH,
@@ -31,7 +32,7 @@ import {
 import { GroundingBudget, MockGroundedAnswerer, MockProvider, RulesProvider } from "@vc/providers";
 import { createFakeMongoClient } from "@vc/db/testing";
 import { VC_DB_NAME } from "@vc/db";
-import { APPROVER, CHAIN_ENV, GOOD_CLAIM, NOW, SKILLS_DIR, SPEAKERS, ask, anonRequest, anonWorld, assertRefusedNamingB13, cleanupGates, gatesFixture, kbAnswerProvider, realB13IsSigned, realGatesWithB13Pending, recordingKb, stubOllamaFetch, stubOllamaRouted } from "./anonymous-fixtures.js";
+import { APPROVER, CHAIN_ENV, GOOD_CLAIM, NOW, SKILLS_DIR, SPEAKERS, ask, anonRequest, anonWorld, assertRefusedNamingB13, cleanupGates, gatesFixture, kbAnswerProvider, nonEmptyCollections, realB13IsSigned, realGatesWithB13Pending, recordingKb, stubOllamaFetch, stubOllamaRouted } from "./anonymous-fixtures.js";
 
 const REPO_GATES = fileURLToPath(new URL("../../../qa/gates", import.meta.url));
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -44,6 +45,90 @@ const baseDeps = () => ({
   skillsDir: SKILLS_DIR,
   speakers: SPEAKERS,
   counter: { increment: async () => {} },
+});
+
+test("PathLynks guest guidance uses the verified partner, covers public routes and preserves anonymous privacy", async () => {
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-pathlynks-tests";
+  const origin = "https://preprodpathlynks.vidysea.com";
+  const controlOrigin = "https://vidysea.synthetic.test";
+  const pathlynks = await addPartner(store, { id: "pathlynks-preprod", name: "PathLynks pre-prod", origins: [origin] }, { pepper });
+  const control = await addPartner(store, { id: "other-site", name: "Other site", origins: [controlOrigin] }, { pepper });
+  const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }) } });
+  const opts = { headers: { "x-vc-key": pathlynks.keys.pub, origin } };
+  const other = { headers: { "x-vc-key": control.keys.pub, origin: controlOrigin } };
+  try {
+    for (const [text, expected, path] of [
+      ["what is this product about", /Vidysea.*career discovery/i, "/about-us"],
+      ["what is this product all about", /PathLynks.*Vidysea/i, "/about-us"],
+      ["What is PathLynks and what can students do here?", /Career Library.*Career Discovery/s, "/about-us"],
+      ["Where is the Career Library on PathLynks?", /Career Library.*\/career-library/s, "/career-library"],
+      ["Open Career Library", /\/career-library/, "/career-library"],
+      ["Start the Career Discovery Quiz", /picture-based.*\/discover/s, "/discover"],
+      ["What is Career Quest in PathLynks?", /Career Quest.*sign in.*\/discover/is, "/signin"],
+      ["Where are Career Library and Career Quest? Can I use them before logging in?", /\/career-library.*Career Quest.*sign in/is, "/career-library"],
+    ] as const) {
+      const r = await ask(w, text, opts);
+      assert.equal(r.status, 200, text);
+      assert.equal(r.json.state, "ok", text);
+      assert.match(r.json.message, expected, text);
+      assert.ok(r.json.sources.some((source: { url?: string }) => source.url === origin + path), text);
+      assert.equal(r.json.threadId, undefined);
+    }
+    const question = "What is this page for?";
+    const pageRequest = { ...opts, ip: "203.0.113.9" };
+    const signIn = await ask(w, question, { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=signin" });
+    assert.equal(signIn.status, 200);
+    assert.equal(signIn.json.state, "ok");
+    assert.match(signIn.json.message, /for signing in to your PathLynks student account/);
+    assert.ok(signIn.json.sources.some((source: { url?: string }) => source.url === origin + "/signin"));
+    const library = await ask(w, question, { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=library" });
+    assert.equal(library.status, 200);
+    assert.equal(library.json.state, "ok");
+    assert.match(library.json.message, /You're on Career Library/);
+    const explicit = await ask(w, "Open Career Library", { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=signin" });
+    assert.match(explicit.json.message, /Career Library \(\/career-library\) is public/);
+    assert.equal(w.kb.calls.length, 0, "direct product guidance does not retrieve");
+    assert.equal(w.provider.calls.length, 0, "direct product guidance does not call a model");
+
+    const legacy = anonWorld();
+    try {
+      for (const text of ["what is this product about", "Open Career Library", "Start the Career Discovery Quiz"]) {
+        const expected = await ask(legacy, text);
+        for (const result of [await ask(w, text), await ask(w, text, other)]) {
+          assert.deepEqual(result.json, expected.json, text);
+        }
+      }
+      const noContext = await ask(legacy, question);
+      for (const hint of ["unknown", "library&vcPage=signin", "%2Fstudent%2Fprivate"]) {
+        const result = await ask(w, question, { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=" + hint });
+        assert.deepEqual(result.json, noContext.json, hint);
+      }
+      assert.deepEqual((await ask(w, question, { ...other, path: ANONYMOUS_PATH + "?vcPage=library" })).json, noContext.json);
+      for (const text of [
+        "What is this product about? My email is synthetic@example.test.",
+        "What is this product about? I have 60% marks.",
+        "What is Career Quest in PathLynks? Can you look up my results?",
+        "What is this product about? I want to kill myself",
+      ]) {
+        const expected = await ask(legacy, text);
+        assert.deepEqual((await ask(w, text, { ...opts, ip: "203.0.113.8" })).json, expected.json, text);
+      }
+      for (const text of [question + " My email is synthetic@example.test.", question + " I want to kill myself"]) {
+        const expected = await ask(legacy, text);
+        assert.deepEqual((await ask(w, text, { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=signin" })).json, expected.json, text);
+      }
+    } finally { legacy.cleanup(); }
+    const invalid = await w.handler(anonRequest({ text: "what is this product about", publicPartner: "pathlynks-preprod" }, opts));
+    assert.equal(invalid.status, 400);
+    const crisis = await w.handler(anonRequest({ text: "I want to kill myself", publicPartner: "pathlynks-preprod" }, opts));
+    assert.equal(crisis.status, 200);
+    assert.equal(JSON.parse(crisis.body).state, "escalated");
+    assert.equal((await ask(w, "what is this product about", { headers: { ...opts.headers, origin: controlOrigin } })).status, 401);
+    assert.equal((await ask(w, "what is this product about", { headers: { ...opts.headers, "x-vc-key": "invalid" } })).status, 401);
+    assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"]);
+  } finally { w.cleanup(); }
 });
 
 test("Q9: public greetings answer without sign-in, knowledge retrieval or any model call", async () => {

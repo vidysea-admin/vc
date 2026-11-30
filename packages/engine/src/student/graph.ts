@@ -95,7 +95,7 @@ import {
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
 import { REASON_WORDS_RE, classifyIntent, classifyQuestion, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { NAVIGATE_LOCKED_TEXT, NAVIGATE_UNKNOWN_TEXT, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, signInToolReply, type NavCatalogue } from "../tools/navigate.js";
+import { NAVIGATE_LOCKED_TEXT, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -989,7 +989,13 @@ const StudentTurnInputSchema = z.discriminatedUnion("mode", [
       memory:InternalMemorySchema.optional(),
     })
     .strict(),
-  z.object({ mode: z.literal("anonymous"), text: TextSchema }).strict(),
+  z.object({
+    mode: z.literal("anonymous"),
+    text: TextSchema,
+    // Server-supplied only, after the anonymous page key and Origin checks.
+    publicPartner: z.literal("pathlynks-preprod").optional(),
+    publicPage: z.enum(PATHLYNKS_PUBLIC_PAGE_IDS).optional(),
+  }).strict(),
 ]);
 export type StudentTurnInput = z.infer<typeof StudentTurnInputSchema>;
 
@@ -1595,6 +1601,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // No student data is read or stored; a missing page or catalogue falls through to the existing sign-in / KB handling below.
         // Review 8: markup, emoji and invisible characters ("best universities in <b>Canada</b>", "compare two colleges 😀") are not part of the ask. The
         // cleaned copy is used ONLY to match a tool or an off-topic ask; the privacy classifier below still reads the original text.
+        const guidance = input.publicPartner === "pathlynks-preprod" ? pathlynksPublicGuidance(input.text, input.publicPage) : undefined;
+        if (guidance) {
+          await count("answered");
+          return {
+            ...langState,
+            result: {
+              response: { ...emptyResponse(input, "ok", guidance.message), sources: guidance.sources },
+              selectedTool: "navigate_steps",
+              claimSourceKinds: [],
+            },
+          };
+        }
         const asked = { ...input, text: textForMatching(input.text) };
         const publicNav = await publicNavigate(asked);
         if (publicNav) return { ...langState, result: publicNav };

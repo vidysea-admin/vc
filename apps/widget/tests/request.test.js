@@ -47,6 +47,34 @@ test("key mode: POST to <api>/v1/public/chat/turns with X-VC-Key and body exactl
   assert.equal(init.credentials, "omit", "key mode sends no cookies cross-origin");
 });
 
+test("PathLynks page-key mode sends only a public page identifier and replaces stale hints", async () => {
+  const cfg = {
+    ...keyCfg(),
+    key: "vck_pub_pathlynks-preprod_" + "a".repeat(43),
+    turnUrl: "https://vc.example.org/v1/public/chat/turns?keep=1&vcPage=signin&vcPage=home",
+  };
+  const f = fakeFetch(resp(200, okBody));
+  for (const [path, hint] of [
+    ["/career-library", "library"],
+    ["/pathlynks/discover", "discovery"],
+    ["/pathlynks", "home"],
+    ["", undefined],
+    ["/student/profile/private-id", undefined],
+    ["/signin?email=synthetic@example.test", undefined],
+    ["/pathlynks-other/signin", undefined],
+  ]) {
+    await W.send(cfg, "What is this page for?", f, undefined, path);
+    const { url, init } = f.calls.at(-1);
+    const target = new URL(url);
+    assert.deepEqual(target.searchParams.getAll("vcPage"), hint ? [hint] : []);
+    assert.equal(target.searchParams.get("keep"), "1");
+    assert.deepEqual(JSON.parse(init.body), { text: "What is this page for?" });
+    assert.doesNotMatch(url, /private-id|synthetic|pathlynks-other/);
+  }
+  const unrelated = W.buildRequest(keyCfg(), "What is this page for?", "/career-library");
+  assert.equal(new URL(unrelated.url).searchParams.has("vcPage"), false);
+});
+
 test("proxy mode: POST to the proxy URL with the same body and NO X-VC-Key", async () => {
   const f = fakeFetch(resp(200, okBody));
   await W.send(proxyCfg(), "hello", f);

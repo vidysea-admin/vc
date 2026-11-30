@@ -16,6 +16,7 @@
  */
 
 import type { NavCatalogue } from "../ingest/types.js";
+import type { Source } from "@vc/schemas";
 import { hasExplicitLink } from "../student/lang.js";
 // NavRoute / NavCatalogue live in ../ingest/types.ts (one definition; the package root exports them from there).
 export type { NavRoute, NavCatalogue } from "../ingest/types.js";
@@ -1067,6 +1068,66 @@ export function signInToolReply(catalogue: NavCatalogue | null | undefined, text
   if (!recipe || recipe.auth !== "student" || recipe.namedWhenAnonymous !== true) return undefined;
   if (!isSafeRoute(recipe.path) || !pathInCatalogue(paths, recipe.path) || lockedCheck(catalogue)(recipe.path)) return undefined;
   return `${recipe.label}: ${recipe.purpose} You need to sign in to use it on the site.`;
+}
+
+const PATHLYNKS_PREPROD = "https://preprodpathlynks.vidysea.com";
+const pathlynksAbout: Source = { id: "pathlynks-about", kind: "web", title: "About PathLynks", url: PATHLYNKS_PREPROD + "/about-us" };
+const pathlynksLibrary: Source = { id: "pathlynks-library", kind: "web", title: "Career Library", url: PATHLYNKS_PREPROD + "/career-library" };
+const pathlynksDiscovery: Source = { id: "pathlynks-discover", kind: "web", title: "Career Discovery", url: PATHLYNKS_PREPROD + "/discover" };
+const pathlynksSignIn: Source = { id: "pathlynks-signin", kind: "web", title: "PathLynks sign-in", url: PATHLYNKS_PREPROD + "/signin" };
+const pathlynksSignUp: Source = { id: "pathlynks-signup", kind: "web", title: "PathLynks sign-up", url: PATHLYNKS_PREPROD + "/signup" };
+
+const PATHLYNKS_SITE = String.raw`path\s*lynks`;
+const PATHLYNKS_SUFFIX = String.raw`(?:\s+(?:on|in|at)\s+${PATHLYNKS_SITE})?`;
+const PATHLYNKS_ASK = String.raw`(?:(?:what\s+is|where\s+(?:is|are|can\s+i\s+find)|how\s+(?:can|do)\s+i\s+(?:find|use|open|access|get\s+to)|can\s+i\s+(?:find|use|open|access)|tell\s+me\s+about|open|find|start|show\s+me)\s+)?(?:the\s+)?`;
+const PATHLYNKS_LIBRARY = String.raw`career\s+library`;
+const PATHLYNKS_DISCOVERY = String.raw`career\s+discovery(?:\s+quiz)?`;
+const PATHLYNKS_QUEST = String.raw`career[-\s]+quest`;
+
+const pathlynksOverview = new RegExp(
+  String.raw`${V_LEAD}(?:what\s+is\s+(?:this\s+(?:product|website|site|platform|app)(?:\s+(?:all\s+)?about)?|${PATHLYNKS_SITE}(?:\s+and\s+what\s+can\s+(?:i|students)\s+do\s+here)?)|tell\s+me\s+about\s+${PATHLYNKS_SITE}|what\s+can\s+(?:i|students)\s+do\s+here|(?:yeh?|${PATHLYNKS_SITE})\s+(?:product\s+)?kya\s+hai)${V_TAIL}`, "iu",
+);
+const pathlynksCurrentPage = new RegExp(
+  String.raw`${V_LEAD}(?:what\s+is\s+this\s+page(?:\s+(?:all\s+)?about|\s+for)?|what\s+can\s+(?:i|students)\s+do\s+(?:here|on\s+this\s+page)|yeh?\s+page\s+(?:kis\s+liye|kya)\s+hai)${V_TAIL}`, "iu",
+);
+const pathlynksTopic = (topic: string) => new RegExp(
+  String.raw`${V_LEAD}${PATHLYNKS_ASK}${topic}${PATHLYNKS_SUFFIX}(?:\s+without\s+(?:signing|logging)\s+in)?${V_TAIL}`, "iu",
+);
+const pathlynksLibraryAsk = pathlynksTopic(PATHLYNKS_LIBRARY);
+const pathlynksDiscoveryAsk = pathlynksTopic(PATHLYNKS_DISCOVERY);
+const pathlynksQuestAsk = pathlynksTopic(PATHLYNKS_QUEST);
+const pathlynksBoth = new RegExp(
+  String.raw`${V_LEAD}${PATHLYNKS_ASK}${PATHLYNKS_LIBRARY}\s+and\s+(?:the\s+)?${PATHLYNKS_QUEST}${PATHLYNKS_SUFFIX}(?:[?.]\s*(?:can|may)\s+i\s+use\s+them\s+(?:before\s+(?:signing|logging)\s+in|without\s+(?:signing|logging)\s+in))?${V_TAIL}`, "iu",
+);
+
+const libraryMessage = "Career Library (/career-library) is public. Pick a category and open a career to see what it involves.";
+const discoveryMessage = "Try the public, picture-based Career Discovery quiz (/discover) to explore possible career areas.";
+const questMessage = "Career Quest is the student journey for discovering your strengths, choosing a career, and building your profile. Sign in to use Career Quest.";
+const overviewMessage = "PathLynks is Vidysea's career discovery platform. Browse careers in Career Library (/career-library), try the public Career Discovery quiz (/discover), or sign in to use Career Quest.";
+export const PATHLYNKS_PUBLIC_PAGE_IDS = ["home", "about", "library", "discovery", "signin", "signup"] as const;
+type PathLynksPublicPageId = typeof PATHLYNKS_PUBLIC_PAGE_IDS[number];
+const pathlynksPageGuidance: Record<PathLynksPublicPageId, { message: string; sources: Source[] }> = {
+  home: { message: "You're on the PathLynks home page. " + overviewMessage, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] },
+  about: { message: "This is the About PathLynks page. " + overviewMessage, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] },
+  library: { message: "You're on Career Library. Pick a category and open a career to see what it involves. You can browse without signing in.", sources: [pathlynksLibrary] },
+  discovery: { message: "You're on the public Career Discovery quiz. Choose the pictures that feel most like you to explore possible career areas.", sources: [pathlynksDiscovery] },
+  signin: { message: "This page is for signing in to your PathLynks student account. You can use Career Quest after signing in, or browse Career Library as a guest.", sources: [pathlynksSignIn, pathlynksLibrary] },
+  signup: { message: "This page is for creating a PathLynks account. If you already have an account, use sign-in. You can browse Career Library as a guest.", sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] },
+};
+
+/** Verified public PathLynks pre-prod routes and descriptions. Never echo the question or match a partial request. */
+export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPageId): { message: string; sources: Source[] } | undefined {
+  if (text.length > INTENT_MAX_CHARS) return undefined;
+  if (page && pathlynksCurrentPage.test(text)) return pathlynksPageGuidance[page];
+  if (pathlynksOverview.test(text)) return {
+    message: overviewMessage,
+    sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery],
+  };
+  if (pathlynksBoth.test(text)) return { message: [libraryMessage, questMessage, discoveryMessage].join(" "), sources: [pathlynksLibrary, pathlynksSignIn, pathlynksDiscovery] };
+  if (pathlynksLibraryAsk.test(text)) return { message: libraryMessage, sources: [pathlynksLibrary] };
+  if (pathlynksDiscoveryAsk.test(text)) return { message: discoveryMessage, sources: [pathlynksDiscovery] };
+  if (pathlynksQuestAsk.test(text)) return { message: [questMessage, discoveryMessage].join(" "), sources: [pathlynksSignIn, pathlynksDiscovery] };
+  return undefined;
 }
 
 /** route-fix-1: true when `text` is an ask for a recipe whose `auth` is "public" (answerable without a sign-in). Pure pattern test; the patterns are anchored and linear. */

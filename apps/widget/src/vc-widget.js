@@ -285,11 +285,24 @@
 
   // ---- transport --------------------------------------------------------------------------------------------
 
-  function buildRequest(cfg, text) {
+  var PATHLYNKS_PUBLIC_PAGES = {
+    "/": "home", "/about-us": "about", "/career-library": "library",
+    "/discover": "discovery", "/signin": "signin", "/signup": "signup"
+  };
+
+  function buildRequest(cfg, text, pagePath) {
     var headers = { "content-type": "application/json" };
     if (cfg.mode === "key") headers["X-VC-Key"] = cfg.key;
+    var url = cfg.turnUrl;
+    if (cfg.mode === "key" && /^vck_pub_pathlynks-preprod_[A-Za-z0-9_-]{43}$/.test(cfg.key)) {
+      var target = new URL(url);
+      target.searchParams.delete("vcPage");
+      var path = pagePath === "/pathlynks" ? "/" : typeof pagePath === "string" ? pagePath.replace(/^\/pathlynks\//, "/") : undefined;
+      if (Object.prototype.hasOwnProperty.call(PATHLYNKS_PUBLIC_PAGES, path)) target.searchParams.set("vcPage", PATHLYNKS_PUBLIC_PAGES[path]);
+      url = target.href;
+    }
     return {
-      url: cfg.turnUrl,
+      url: url,
       init: {
         method: "POST",
         headers: headers,
@@ -360,9 +373,9 @@
   }
 
   // One chat turn. Never throws. kind: reply | unavailable | rate | error | network.
-  async function send(cfg, text, fetchImpl, signal) {
+  async function send(cfg, text, fetchImpl, signal, pagePath) {
     if (cfg && cfg.mode === "token") return { kind: "unavailable" }; // signed-in direct mode never uses the anonymous route
-    var req = buildRequest(cfg, text);
+    var req = buildRequest(cfg, text, pagePath);
     var f = fetchImpl || (root.fetch && root.fetch.bind(root));
     var ctl = typeof AbortController === "function" ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, 130000) : null;
@@ -1282,7 +1295,7 @@
       var r;
       var ctl = typeof AbortController === "function" ? new AbortController() : null;
       if (ctl) controllers.add(ctl);
-      try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal); } finally { if (ctl) controllers.delete(ctl); if (!destroyed) setBusy(false); }
+      try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname); } finally { if (ctl) controllers.delete(ctl); if (!destroyed) setBusy(false); }
       if (destroyed) return;
       if (r.kind === "reply") showReply(r);
       else if (r.kind === "unavailable") {

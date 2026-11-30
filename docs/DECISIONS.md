@@ -1758,3 +1758,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** navigate tests 41/41 and pathlynks-tools 72/72, including the three live-probe questions as a graph-level test. An ask that carries the visitor's own numbers still gets no tool reply. The engine package run and the review are pending at the time of writing. Not deployed.
 **Links:** D-164; D-169; T-057
 **Changes-authorized:** None.
+
+## D-171 | 2026-11-30 | type: fix | status: ACTIVE
+**What:** Supply verified PathLynks pre-prod public product and page context to anonymous VC. The existing page key establishes the partner. The optional browser hint contains only an approved public page identifier, and the request body stays {text}.
+**Why:** The owner observed an off-topic reply to an ordinary PathLynks product question. The anonymous API previously discarded the verified partner before routing, and the widget supplied no current-page context.
+**Result:** T-075 local candidate gives sourced platform, Career Library, Career Discovery and Career Quest guidance plus distinct answers for approved public pages. Personal, crisis and out-of-scope behavior is covered. 279 focused tests, API and engine typechecks, and four isolated Chrome cases passed. Independent final review receipt 74b07879ea03719707059b760a8ac06acb3afbac8c372983ba4059e59087035f passed both targeted regressions. Hosted candidate verification remains pending.
+**Links:** T-075; T-057; D-169; D-170
+**Changes-authorized:** None.
