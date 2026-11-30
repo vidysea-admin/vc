@@ -1204,7 +1204,8 @@ const isSignInSentence = (sentence: string): boolean => {
 /** Review G: a short teaser next to a removed invitation ("Want me to remember this?", "it's free!") goes with it. */
 // Codex review 2: "free" alone is not a teaser ("Scholarship applications are free." is a fact); only "it's free" style wording is.
 // Codex review 3: "Remember to upload your transcripts" is advice; only the bot offering to remember or save counts.
-const INVITE_TEASER = /\b(?:(?:me|i(?:['’]ll|\s+will|\s+can)?)\s+(?:to\s+)?remember|remember\s+(?:this|it)\b|save\s+(?:this|it)|(?:it['’]?s|its|totally|completely|bilkul)\s+free|free\s+(?:hai|h|hain)\b)/iu;
+// Codex review 5: only the bot's own offer ("want me to remember this?", "I can save it") counts; "Remember this requirement: ..." is advice.
+const INVITE_TEASER = /\b(?:(?:want|shall|should|can|may)\s+(?:me|i)\s+(?:to\s+)?(?:remember|save)|i(?:['’]ll|\s+will|\s+can)\s+(?:remember|save)|(?:it['’]?s|its|totally|completely|bilkul)\s+free|free\s+(?:hai|h|hain)\b)/iu;
 /**
  * Unit 2: removes every sentence that mentions signing in (outside-site facts excepted), line by line; blank runs collapse. Crisis never
  * comes here. Review G: a line with nothing to remove is returned exactly as it was (fee ranges, dashes and list lead-ins stay intact).
@@ -2020,7 +2021,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
           // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
-          if (pathlynksGuest && floor.spans.length > 0) return guestSignIn();
+          // Codex review 5: Vidysea too - a question with an identifier never reaches search unmasked when the judge's mask is unusable.
+          if (floor.spans.length > 0) return guestSignIn();
         }
         // Reviews G and H, 30 Nov: fail-closed. Not general = any word off the whitelist, a hard-blocked detail or a stored-data ask; a score-only
         // ask passes the same gate for this partner. Review I: the gate runs on EVERY PathLynks guest turn that would reach the knowledge base,

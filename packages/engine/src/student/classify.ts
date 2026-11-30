@@ -1165,7 +1165,8 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
     // Codex review: a capitalised verb-name after a name ("Ahmed Said become", "Priya Love") is a surname even though it is a dictionary word.
     const verbSurname = verbWord && !verb && /^\p{Lu}/u.test(w);
     // Codex review 2: a negation is never a surname ("Can [NAME] never become").
-    if (GM_NEGATION.has(w.toLowerCase()) || /n['’ʼ`´‘]t$/iu.test(w)) return whole;
+    const bare = w.replace(/[.'’-]+$/u, ""); // Codex review 5: "can’t." keeps its negation with the full stop attached
+    if (GM_NEGATION.has(bare.toLowerCase()) || /n['’ʼ`´‘]t$/iu.test(bare)) return whole;
     if (!verbSurname && (gmKnown(w) || PL_DESTINATIONS.has(w.toLowerCase()) || verb)) return whole;
     spans.push({ text: w, tag: "NAME" });
     return "[NAME]";
@@ -1213,8 +1214,9 @@ export function finalGuestMask(judgeMasked: string, rawSpans: readonly GuestMask
         const tok = toks[k]!;
         if (tok[0].toLowerCase() !== target) continue;
         const triple = [toks[k - 1]?.[0], tok[0], toks[k + 1]?.[0]].filter((x): x is string => x !== undefined).map((x) => x.toLowerCase()).join(" ");
-        const at = ` ${triple} `;
-        const found = k === 0 && k === toks.length - 1 ? floorSeq === at : k === 0 ? floorSeq.startsWith(at) : k === toks.length - 1 ? floorSeq.endsWith(at) : floorSeq.includes(at);
+        // Codex review 5: a placeholder the judge added next to it ("[NAME] love biology" for "Max love biology") matches any floor word.
+        const body = triple.split(" ").map((x) => (/^\[(?:name|school|city|contact|id)\]$/u.test(x) ? String.raw`\S+` : x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join(" ");
+        const found = new RegExp((k === 0 ? "^ " : " ") + body + (k === toks.length - 1 ? " $" : " "), "u").test(floorSeq);
         if (!found) t =t.slice(0, tok.index) + `[${s.tag}]` + t.slice(tok.index! + tok[0].length);
       }
     }

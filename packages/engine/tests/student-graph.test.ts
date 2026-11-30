@@ -3259,8 +3259,15 @@ test("30 Nov review I: the gate runs on a generic-class PathLynks turn too (a na
     assert.equal(out.response.state, "sign_in_required", text);
     assert.deepEqual(calls, { library: 0, kb: 0, web: 0, model: 0 }, text);
   }
-  // Vidysea and no partner are not gated by the PathLynks rule: the same generic ask still goes to the KB.
-  for (const publicPartner of ["vidysea-dev", undefined] as const) {
+  // No partner is not gated by the PathLynks rule: the same generic ask still goes to the KB. Codex review 5 (1 Dec): Vidysea without a
+  // usable judge mask now fails closed when the floor finds an identifier ("Sydney" in the subject slot), so nothing unmasked reaches the KB.
+  {
+    const { d, kb } = deps({ kb: noSourceKb(true), provider: guidanceProvider() });
+    const out = await runStudentTurn(d, { mode: "anonymous", text: "Can Sydney become a doctor?", publicPartner: "vidysea-dev" });
+    assert.equal(out.response.state, "sign_in_required");
+    assert.equal(kb.calls.length, 0);
+  }
+  for (const publicPartner of [undefined] as const) {
     const { d, kb } = deps({ kb: noSourceKb(true), provider: guidanceProvider() });
     const out = await runStudentTurn(d, { mode: "anonymous", text: "Can Sydney become a doctor?", ...(publicPartner ? { publicPartner } : {}) });
     assert.notEqual(out.response.state, "sign_in_required", String(publicPartner));
@@ -4025,4 +4032,13 @@ test("codex review 4, 1 Dec: lowercase slot surnames, positional re-apply, modif
   assert.equal(maskedOnlyReplaces("I only want to study arts.", "I want to study arts."), false);
   assert.equal(maskedOnlyReplaces("Hi, please tell me about MBBS", "tell me about MBBS"), true);
   assert.equal(withoutSignInSentences("Remember that IELTS scores expire after two years. Sign in for guidance."), "Remember that IELTS scores expire after two years.");
+});
+
+test("codex review 5, 1 Dec: negation with a full stop, placeholder-aware re-apply, teaser only as a bot offer", () => {
+  assert.match(maskGuestIdentifiers("I can take physics, but Riya can\u2019t. Can we both study medicine?").masked, /can\u2019t\./u);
+  const r = maskGuestIdentifiers("Can Love become a doctor? Sam and Max love biology.");
+  assert.match(finalGuestMask("Can Love become a doctor? [NAME] and [NAME] love biology.", r.spans, r.masked), /\[NAME\] love biology\.$/u);
+  assert.equal(withoutSignInSentences("Choose two subjects. Remember this requirement: chemistry is mandatory. Sign in for guidance."),
+    "Choose two subjects. Remember this requirement: chemistry is mandatory.");
+  assert.equal(withoutSignInSentences("Fees vary. Want me to remember this? Sign in."), "Fees vary.");
 });
