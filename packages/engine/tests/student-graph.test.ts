@@ -3998,3 +3998,16 @@ test("codex review 2, 1 Dec: re-cased names, three-part names, negations kept, s
     assert.equal(withoutSignInSentences(`Fees vary. ${line}`), "Fees vary.", line);
   for (const kept of ["NEET के लिए रजिस्टर करें।", "Use the UCAS login page to track offers."]) assert.equal(withoutSignInSentences(kept), kept, kept);
 });
+
+test("codex review 3, 1 Dec: aligned name re-apply, apostrophe before NFKC, clause drops rejected, filter keeps advice and portal facts", () => {
+  const raw = maskGuestIdentifiers("Can Love become a doctor? I love biology.");
+  assert.equal(finalGuestMask("Can love become a doctor? I [NAME] biology.", raw.spans, raw.masked), "Can [NAME] become a doctor? I [NAME] biology.");
+  assert.equal(finalGuestMask("Can love become a doctor? I love biology.", raw.spans, raw.masked), "Can [NAME] become a doctor? I love biology.");
+  assert.equal(maskedOnlyReplaces("I don\u00B4t want to study medicine.", "I want to study medicine."), false);
+  assert.equal(maskedOnlyReplaces("I don't want science, but I do want arts.", "I don't want arts."), false);
+  assert.equal(maskedOnlyReplaces("My name is Rahul Kumar Sharma and I want MBBS", "My name is [NAME] and I want MBBS"), true);
+  assert.equal(maskGuestIdentifiers("My teacher Dr. Riya Sharma teaches biology.").masked.includes("teaches biology"), true);
+  assert.equal(withoutSignInSentences("Log in to the NTA portal to check your marks."), "Log in to the NTA portal to check your marks.");
+  assert.equal(withoutSignInSentences("Sign in to see your options. Remember to upload your transcripts by Friday."), "Remember to upload your transcripts by Friday.");
+  assert.equal(withoutSignInSentences("Fees vary. Want me to remember this? Sign in."), "Fees vary.");
+});

@@ -1153,8 +1153,10 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   // A Latin surname after a masked name ("I am [NAME] sharma"); Devanagari is left whole (its vowel signs are marks, not letters).
   const GM_NEGATION = new Set(["not", "no", "never", "nor", "none", "nobody", "nothing", "neither", "cannot", "without", "nahi", "nahin", "nhi", "mat", "na", "bina"]);
   // Codex review 2: repeats until stable, so a three-part name ("Ahmed Ali Said") is masked whole.
-  const surnamePass = (): void => { for (let i = 0, before = ""; i < 4 && before !== t; i++) { before = t; surnameOnce(); } };
-  const surnameOnce = (): void => { t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)(?=(\s+\S+)?)/gu, (whole, w: string, next: string | undefined) => {
+  // Review 3: after the first pass only a capitalised word extends a name ("Ahmed Ali Said"), never "teaches".
+  const surnamePass = (capsFirst = false): void => { for (let i = 0, before = ""; i < 4 && before !== t; i++) { before = t; surnameOnce(capsFirst || i > 0); } };
+  const surnameOnce = (capsOnly: boolean): void => { t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)(?=(\s+\S+)?)/gu, (whole, w: string, next: string | undefined) => {
+    if (capsOnly && !/^\p{Lu}/u.test(w)) return whole;
     // Review F: "Ahmed Said", "Priya Love" are surnames; a verb is kept only lowercase ("rahul says") or before a clause ("Rahul Says I ...").
     const verbWord = GM_VERB_AFTER_NAME.has(w.toLowerCase());
     const verb = verbWord && (/^\p{Ll}/u.test(w) || GM_CLAUSE_NEXT.test((next ?? "").trim()));
@@ -1179,8 +1181,8 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
     t = gmReplaceWord(t, base ? cap : word, "NAME", base);
     if (t !== before) spans.push({ text: base ? cap : word, tag: "NAME" });
   }
-  // Codex review: a name found in a subject slot ("Can Ahmed Said become") gets its surname pass too.
-  surnamePass();
+  // Codex review: a name found in a subject slot ("Can Ahmed Said become") gets its surname pass too (capitalised words only).
+  surnamePass(true);
   return { masked: t.replace(/(\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\])(?:\s*\1)+/gu, "$1").replace(/[ \t]{2,}/g, " ").trim(), spans };
 }
 
@@ -1197,9 +1199,15 @@ export function finalGuestMask(judgeMasked: string, rawSpans: readonly GuestMask
     // Codex review: a name that is also a word ("Love", "Said") is re-applied in its own case only, so "I love biology" stays.
     const wordName = GM_VERB_AFTER_NAME.has(s.text.toLowerCase()) || gmKnown(s.text);
     t = gmReplaceWord(t, s.text, s.tag, wordName);
-    // Codex review 2: if the judge re-cased the name ("Can love become"), the word now occurs more often than in the floor's own mask;
-    // then every occurrence goes (over-masking an ordinary "love" is the safe side).
-    if (wordName && floorMasked !== undefined && countWord(t, s.text) > countWord(floorMasked, s.text)) t = gmReplaceWord(t, s.text, s.tag);
+    // Codex review 2/3: if the judge re-cased the name ("Can love become"), an occurrence is kept only where the floor's own mask has the
+    // same word followed by the same next word ("love biology"); any other occurrence is masked (over-masking is the safe side).
+    if (wordName && floorMasked !== undefined && countWord(t, s.text) > 0) {
+      const floorLower = floorMasked.toLowerCase().replace(/\s+/gu, " ");
+      const esc = s.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      t = t.replace(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}\[])` + esc + String.raw`(?![\p{L}\p{M}\p{N}\]])(\s+[^\s]+)?`, "giu"), (whole: string, next: string | undefined) =>
+        floorLower.includes(whole.toLowerCase().replace(/\s+/gu, " ")) && (next !== undefined || floorLower.trimEnd().endsWith(whole.toLowerCase()))
+          ? whole : `[${s.tag}]${next ?? ""}`);
+    }
   }
   return t;
 }

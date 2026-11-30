@@ -1042,21 +1042,29 @@ const NEGATION_WORDS = new Set(("not no never nor cannot cant dont doesnt didnt 
   "nahi nahin nhi nhin nahee nai na mat naa नहीं नही नहि ना मत न बिना").split(" "));
 // Codex review: U+2018 counts as an apostrophe and candrabindu as anusvara, so "ain‘t" and the nasalised nahin still count.
 /** Review E/F: "can't", "ain't", "shan't" split into a stem and "t"; every n't counts as a "not" on both sides before comparing. */
-const negationWords = (text: string): string[] => judgeWords(text.normalize("NFKC").replace(/[ʼ`´\u2018]/gu, "'").replace(/\u0901/gu, "\u0902").replace(/n['’]t\b/giu, " not"));
+// Codex review 3: apostrophe variants are mapped BEFORE NFKC (NFKC turns ´ into a space plus a combining accent), and again after it.
+const negationWords = (text: string): string[] => judgeWords(text.replace(/[ʼ`´‘]/gu, "'").normalize("NFKC").replace(/[ʼ`´\u2018]/gu, "'").replace(/\u0901/gu, "\u0902").replace(/n['’]t\b/giu, " not"));
 export function maskedOnlyReplaces(question: string, masked: string): boolean {
   if (/\[(?!(?:NAME|SCHOOL|CITY|CONTACT|ID)\])[^\]\s]*\]/u.test(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, ""))) return false;
   const src = judgeWords(question);
-  const out = judgeWords(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, " "));
   // Release review 30 Nov: deleting words is allowed (masking), but never a negation ("Should I not take science?" -> "Should I take science?").
   const negations = (ws: readonly string[]) => ws.filter((w) => NEGATION_WORDS.has(w)).length;
   if (negations(negationWords(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, " "))) < negations(negationWords(question))) return false;
+  // Codex review 3: words may be deleted only where a placeholder stands (a masked span, at most 8 words), or one stray word; a judge that
+  // drops a clause ("I don't want science, but I do want arts." -> "I don't want arts.") fails.
+  const tokens = masked.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).toLowerCase()
+    .match(/\[(?:name|school|city|contact|id)\]|[\p{L}\p{M}\p{N}]+/gu) ?? [];
   let i = 0;
-  for (const w of out) {
+  let placeholder = false;
+  for (const w of tokens) {
+    if (w.startsWith("[")) { placeholder = true; continue; }
+    const from = i;
     while (i < src.length && src[i] !== w) i++;
-    if (i === src.length) return false;
+    if (i === src.length || i - from > (placeholder ? 8 : 1)) return false;
+    placeholder = false;
     i++;
   }
-  return true;
+  return src.length - i <= (placeholder ? 8 : 1);
 }
 export async function judgeGuestQuestion(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS): Promise<GuestJudgeVerdict | undefined> {
   const controller = new AbortController();
@@ -1182,7 +1190,7 @@ const OUTSIDE_FACT = new RegExp([
   String.raw`\blogin\s+page\s+to\s+(?:pay|check|track|upload|download|submit|print|view|apply)\b`,
   String.raw`\b${BODY}\s*(?:के\s+लिए|पर|में)\s*(?:रजिस्टर|रजिस्ट्रेशन|पंजीकरण|लॉग[\s-]*इन|लॉगिन|साइन[\s-]*इन)`,
 ].join("|"), "iu");
-const PERSONAL_PROMISE = /\b(?:advice|guidance|personal(?:ly|i[sz]ed)?|tailored|fits?\s+you|your\s+(?:own\s+)?(?:case|goals?|profile|marks|plan|progress|report|matches|shortlist)|shortlist|match(?:ed|es)?|remember|save\s+(?:this|it)|for\s+free|our|we|us|me|vc|counsell?or|pathlynks|vidysea|here|this\s+(?:site|app|chat|platform))\b/iu;
+const PERSONAL_PROMISE = /\b(?:advice|guidance|personal(?:ly|i[sz]ed)?|tailored|fits?\s+you|your\s+(?:own\s+)?(?:case|goals?|profile|plan|matches|shortlist)|shortlist|match(?:ed|es)?|remember|save\s+(?:this|it)|for\s+free|our|we|us|me|vc|counsell?or|pathlynks|vidysea|here|this\s+(?:site|app|chat|platform))\b/iu;
 const forMatching = (sentence: string): string => sentence.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\p{Pd}/gu, "-").replace(/[*_`]/gu, "");
 const OUTSIDE_FACT_ALL = new RegExp(OUTSIDE_FACT.source, "giu");
 const isSignInSentence = (sentence: string): boolean => {
@@ -1193,7 +1201,8 @@ const isSignInSentence = (sentence: string): boolean => {
 };
 /** Review G: a short teaser next to a removed invitation ("Want me to remember this?", "it's free!") goes with it. */
 // Codex review 2: "free" alone is not a teaser ("Scholarship applications are free." is a fact); only "it's free" style wording is.
-const INVITE_TEASER = /\b(?:remember|save\s+(?:this|it)|(?:it['’]?s|its|totally|completely|bilkul)\s+free|free\s+(?:hai|h|hain)\b)/iu;
+// Codex review 3: "Remember to upload your transcripts" is advice; only the bot offering to remember or save counts.
+const INVITE_TEASER = /\b(?:(?:me|i(?:['’]ll|\s+will|\s+can)?)\s+(?:to\s+)?remember|remember\s+(?:this|it|that)\b|save\s+(?:this|it)|(?:it['’]?s|its|totally|completely|bilkul)\s+free|free\s+(?:hai|h|hain)\b)/iu;
 /**
  * Unit 2: removes every sentence that mentions signing in (outside-site facts excepted), line by line; blank runs collapse. Crisis never
  * comes here. Review G: a line with nothing to remove is returned exactly as it was (fee ranges, dashes and list lead-ins stay intact).
