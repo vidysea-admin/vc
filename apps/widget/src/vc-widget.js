@@ -117,6 +117,11 @@
     // a bad value never stops the chat: no button, one warning that does not repeat the value.
     var signInUrl = str("vcSigninUrl");
     if (signInUrl && !signInPathOk(signInUrl)) { warnings.push("data-vc-signin-url must be a path on this site starting with a single /, without a fragment; no Sign in button is shown"); signInUrl = ""; }
+    // 30 Nov unit 2: data-vc-signin-invite="false" (or vcSigninInvite: false in a JS config) turns every guest sign-in invitation off: the request
+    // carries invite:false and no Sign in button is ever shown. Absent, empty or "true" keeps the default; anything else is the default plus one warning.
+    var inviteRaw = d.vcSigninInvite;
+    var inviteOff = inviteRaw === false || (typeof inviteRaw === "string" && inviteRaw.trim().toLowerCase() === "false");
+    if (!inviteOff && inviteRaw !== undefined && inviteRaw !== true && !(typeof inviteRaw === "string" && /^(?:|true)$/i.test(inviteRaw.trim()))) warnings.push("data-vc-signin-invite must be true or false; using true");
     var theme = choice("vcTheme", "data-vc-theme", ["light", "dark", "auto"], "light");
     var layout = choice("vcLayout", "data-vc-layout", ["float", "page"], "float");
     var mode, turnUrl = "", apiBase = "";
@@ -161,6 +166,7 @@
     }
     var out = { ok: errors.length === 0, errors: errors, mode: mode, key: key, turnUrl: turnUrl, title: title, color: color, voice: voice, voiceProxy: voiceProxy, site: site, theme: theme, layout: layout, warnings: warnings };
     if (signInUrl) out.signInUrl = signInUrl; // present only when set, so configs without it keep their fields exactly
+    if (inviteOff) out.signinInvite = false; // present only when turned off, likewise
     if (mode === "token") { out.tokenUrl = tokenUrl; out.apiBase = apiBase; } // only token mode carries these, so the other modes keep their fields exactly
     return out;
   }
@@ -315,7 +321,7 @@
       init: {
         method: "POST",
         headers: headers,
-        body: JSON.stringify({ text: text }),
+        body: JSON.stringify(cfg.signinInvite === false ? { text: text, invite: false } : { text: text }),
         credentials: cfg.mode === "proxy" ? "same-origin" : "omit"
       }
     };
@@ -990,7 +996,7 @@
       return box;
     }
     function addSignIn(bubbleEl) {
-      if (!auth && signInPathOk(cfg.signInUrl)) { // guests only; the link opens the host's own sign-in page in this tab
+      if (!auth && cfg.signinInvite !== false && signInPathOk(cfg.signInUrl)) { // guests only, never with the invitation off; the link opens the host's own sign-in page in this tab
         var signIn = el(doc, "a", "signin", "Sign in");
         signIn.href = cfg.signInUrl;
         var row = el(doc, "div", "signinrow"); // a block of its own: the button starts a new line below the text in every bubble type, never inline at the end of it

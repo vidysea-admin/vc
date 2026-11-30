@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   AnonymousCounterSchema,
+  AnonymousTurnRequestSchema,
   AnonymousTurnResponseSchema,
   AudioFormatSchema,
   ClaimSchema,
@@ -240,4 +241,12 @@ test("S12: canonical preferences share aliases and authoritative account fields 
  for(const key of ["target_country","targetCountry","preferred country","country"])assert.equal(canonicalPreferenceKey(key),"target_country");
  for(const key of ["name","studentName","first_name","grade","schoolGrade","accountId","email","date_of_birth"])assert.equal(canonicalPreferenceKey(key),null);
  assert.equal(canonicalPreferenceKey("budget"),"budget");
+});
+
+test("unit 2: the anonymous request takes an optional invite boolean, default true; anything else is refused", () => {
+  assert.equal(AnonymousTurnRequestSchema.parse({ text: "hi" }).invite, true);
+  assert.equal(AnonymousTurnRequestSchema.parse({ text: "hi", invite: false }).invite, false);
+  assert.equal(AnonymousTurnRequestSchema.parse({ text: "hi", invite: true }).invite, true);
+  for (const invite of ["false", 0, null, "no", {}]) assert.equal(AnonymousTurnRequestSchema.safeParse({ text: "hi", invite }).success, false, JSON.stringify(invite));
+  assert.equal(AnonymousTurnRequestSchema.safeParse({ text: "hi", tenantId: "t" }).success, false, "still strict");
 });

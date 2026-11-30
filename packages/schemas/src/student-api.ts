@@ -222,7 +222,12 @@ export const ThreadSchema = z
 export const ANONYMOUS_STATES = ["ok", "no_sourced_answer", "sign_in_required", "escalated"] as const;
 export const ANONYMOUS_COUNTER_KINDS = ["answered", "no_answer", "sign_in_required", "crisis"] as const;
 
-export const AnonymousTurnRequestSchema = z.object({ text: z.string().min(1).max(MAX_TURN_TEXT_LENGTH) }).strict();
+/**
+ * The anonymous turn's optional fields, everything except `text` (the route reads `text` itself so an over-long crisis message is still scanned).
+ * 30 Nov unit 2: `invite` false = the host turned every sign-in invitation off (widget data-vc-signin-invite="false"); default true.
+ */
+export const AnonymousTurnOptionsSchema = z.object({ invite: z.boolean().default(true) }).strict();
+export const AnonymousTurnRequestSchema = AnonymousTurnOptionsSchema.extend({ text: z.string().min(1).max(MAX_TURN_TEXT_LENGTH) }).strict();
 
 export const AnonymousTurnResponseSchema = z
   .object({

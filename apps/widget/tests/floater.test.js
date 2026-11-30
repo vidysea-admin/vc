@@ -3561,3 +3561,20 @@ test("30 Nov limit: the counter is announced politely and only when a threshold 
   typeIn(q, 100); assert.equal(live.textContent, "");
   q.h.destroy();
 });
+
+// 30 Nov unit 2: with the invitation off the widget never renders a Sign in button, even if a reply asks for one.
+test("signin invite off: no Sign in button on a sign-in reply or a signInSuggested answer, even with a valid sign-in path", async () => {
+  const replies = [
+    { state: "sign_in_required", message: "I can't use personal details here.", claims: [], sources: [] },
+    { state: "ok", message: "Answer.", claims: [], sources: [], signInSuggested: true },
+    { state: "no_sourced_answer", message: "No source.", claims: [], sources: [] },
+  ];
+  let i = 0;
+  const bodies = [];
+  const q = setup({ signInUrl: "/signin", signinInvite: false }, { fetch: async (url, init) => { bodies.push(JSON.parse(init.body)); return resp(200, replies[i++]); } });
+  q.h.open();
+  for (let k = 0; k < replies.length; k += 1) await sendText(q, "question " + k);
+  assert.equal(q.log.findAll(hasClass("signin")).length, 0);
+  assert.ok(bodies.length === 3 && bodies.every((b) => b.invite === false), JSON.stringify(bodies));
+  q.h.destroy();
+});

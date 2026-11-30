@@ -58,6 +58,8 @@ import {
   ANONYMOUS_SIGN_IN_TEXT,
   PATHLYNKS_REPHRASE_TEXT,
   PATHLYNKS_REPHRASE_TEXT_HI,
+  PATHLYNKS_EXAMPLE_HI,
+  PATHLYNKS_EXAMPLE_HI_LATN,
   PATHLYNKS_REPHRASE_TEXT_HI_LATN,
   PATHLYNKS_SIGN_IN_TEXT,
   PATHLYNKS_SIGN_IN_TEXT_HI,
@@ -1091,6 +1093,41 @@ export function signInCopy(partner: string | undefined, gaveDetail: boolean, rep
   }
   return gaveDetail ? ANONYMOUS_SIGN_IN_TEXT : ANONYMOUS_REPHRASE_TEXT;
 }
+/**
+ * 30 Nov unit 2 (invite-off): the sign_in_required reply when the host turned sign-in invitations off. It never mentions signing in; it asks for
+ * the same thing in a general way. English, Roman Hinglish and Devanagari; PathLynks swaps in its career example.
+ */
+export const GUEST_NO_INVITE_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
+  en: `I can't use personal details here; ask it in a general way, like "What IELTS score do UK universities ask for?".`,
+  "hi-Latn": `Main yahan personal details use nahi kar sakta; general tareeke se poochhiye, jaise "UK universities ke liye kitna IELTS score chahiye?".`,
+  hi: `मैं यहाँ निजी जानकारी इस्तेमाल नहीं कर सकता; सामान्य रूप से पूछिए, जैसे "UK विश्वविद्यालयों के लिए कितना IELTS स्कोर चाहिए?"।`,
+});
+export function guestNoInviteText(partner: string | undefined, replyLang: ReplyLang = "en"): string {
+  const base = GUEST_NO_INVITE_TEXT[replyLang] ?? GUEST_NO_INVITE_TEXT.en;
+  if (partner !== "pathlynks-preprod") return base;
+  const example = replyLang === "hi-Latn" ? PATHLYNKS_EXAMPLE_HI_LATN : replyLang === "hi" ? PATHLYNKS_EXAMPLE_HI : "Which careers suit someone who likes biology?";
+  return base.replace(/"[^"]*"/u, `"${example}"`);
+}
+/** Unit 2: a sentence that mentions signing or logging in (English, Hinglish, Devanagari). Word-bounded so "design in" or "catalog in" never match. */
+const SIGN_IN_SENTENCE = /\bsign[\s-]*in\b|\blog[\s-]*in\b|साइन\s*इन/iu;
+/** Unit 2: removes every sentence that mentions signing in, line by line; blank runs collapse. The fixed crisis text never comes here. */
+export function withoutSignInSentences(message: string): string {
+  return message
+    .split("\n")
+    .map((line) => line.split(/(?<=[.!?।])\s+/u).filter((sentence) => !SIGN_IN_SENTENCE.test(sentence)).join(" "))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+/** Unit 2: the reply with every sign-in invitation removed (invite:false). Crisis replies are untouched. */
+function withoutInvites(response: TurnResponse, partner: string | undefined, replyLang: ReplyLang): TurnResponse {
+  if (response.state === "escalated") return response;
+  const { signInSuggested: _dropped, ...rest } = response;
+  const sources = rest.sources.filter((s) => !/\/(?:signin|login)(?:[/?#]|$)/iu.test(s.url ?? ""));
+  if (response.state === "sign_in_required") return { ...rest, sources, message: guestNoInviteText(partner, replyLang) };
+  const message = typeof rest.message === "string" ? withoutSignInSentences(rest.message) : rest.message;
+  return { ...rest, sources, ...(message === undefined ? {} : { message: message === "" ? guestNoInviteText(partner, replyLang) : message }) };
+}
 /** Review J: cut a reply to at most `room` characters at a sentence end, else a word boundary; never mid-word. */
 export function trimAtBoundary(message: string, room: number): string {
   if (message.length <= room) return message;
@@ -1141,6 +1178,8 @@ const StudentTurnInputSchema = z.discriminatedUnion("mode", [
     // Server-supplied only, after the anonymous page key and Origin checks.
     publicPartner: z.enum(["pathlynks-preprod", "vidysea-dev"]).optional(),
     publicPage: z.enum(PATHLYNKS_PUBLIC_PAGE_IDS).optional(),
+    /** 30 Nov unit 2: false = the host turned every sign-in invitation off (data-vc-signin-invite="false"). Absent or true = today's replies. */
+    invite: z.boolean().optional(),
   }).strict(),
 ]);
 export type StudentTurnInput = z.infer<typeof StudentTurnInputSchema>;
@@ -1906,14 +1945,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (s.guestMasked && typeof result.response.message === "string") {
         result = { ...result, response: { ...result.response, message: scrubGuestPlaceholders(result.response.message) } };
       }
-      if (s.guestInvite && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {
+      const inviteOff = s.input.mode === "anonymous" && s.input.invite === false;
+      if (s.guestInvite && !inviteOff && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {
         const [free, signIn] = guestInviteLines(s.replyLang ?? "en");
         const invite = `\n\n${free}\n${signIn}`;
         const message = (result.response.message ?? "").trimEnd();
         const room = STUDENT_MESSAGE_MAX - 400 - invite.length;
         result = { ...result, response: { ...result.response, message: trimAtBoundary(message, room) + invite, signInSuggested: true } };
       }
-      const outside = s.detectedLang !== undefined && isOutsideAllowList({ lang: s.detectedLang }, replyLangs);
+      // Unit 2: the host turned sign-in invitations off. Every guest reply loses them (sign_in_required gets the general line); crisis is untouched.
+      if (inviteOff) result = { ...result, response: withoutInvites(result.response, s.input.mode === "anonymous" ? s.input.publicPartner : undefined, s.replyLang ?? "en") };
+      const outside =s.detectedLang !== undefined && isOutsideAllowList({ lang: s.detectedLang }, replyLangs);
       const done = finish(s.input, result, outside);
       return { result: { ...done, ...(s.detectedLang ? { detectedLang: s.detectedLang } : {}), ...(s.replyLang ? { replyLang: s.replyLang } : {}) } };
     })

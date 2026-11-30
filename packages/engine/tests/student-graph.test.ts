@@ -3435,7 +3435,7 @@ function fakeJudge(reply: JudgeReply) {
   return { provider, calls };
 }
 const lazyJudge = () => fakeJudge((q: string) => ({ verdict: "general", masked: q, reason: "career_question" }));
-async function judgedTurn(text: string, judge: ReturnType<typeof fakeJudge>, publicPartner: "pathlynks-preprod" | "vidysea-dev" | "pathlynks" | undefined, opts: { kb?: ReturnType<typeof fakeKb>; provider?: MockProvider; timeoutMs?: number; grounded?: MockGroundedAnswerer } = {}) {
+async function judgedTurn(text: string, judge: ReturnType<typeof fakeJudge>, publicPartner: "pathlynks-preprod" | "vidysea-dev" | "pathlynks" | undefined, opts: { kb?: ReturnType<typeof fakeKb>; provider?: MockProvider; timeoutMs?: number; grounded?: MockGroundedAnswerer; input?: Record<string, unknown> } = {}) {
   const lib = fakeLibrary();
   const provider = opts.provider ?? guidanceProvider();
   const grounded = opts.grounded ?? new MockGroundedAnswerer(groundedOk());
@@ -3446,7 +3446,7 @@ async function judgedTurn(text: string, judge: ReturnType<typeof fakeJudge>, pub
     grounding: grounded,
     guestPrivacyJudge: { provider: judge.provider, ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}) },
   });
-  const out = await runStudentTurn(d, { mode: "anonymous", text, ...(publicPartner ? { publicPartner: publicPartner as never } : {}) });
+  const out = await runStudentTurn(d, { mode: "anonymous", text, ...(publicPartner ? { publicPartner: publicPartner as never } : {}), ...(opts.input ?? {}) } as never);
   const outbound = [
     ...kb.calls.map((c) => c.arg),
     ...provider.calls.map((c) => JSON.stringify(c.input)),
@@ -3662,4 +3662,61 @@ test("30 Nov unit 4: a vidysea-dev guest pricing ask is site help (/packages, /c
   assert.notEqual(fees.out.response.state, "sign_in_required");
   assert.ok(fees.calls.kb >= 1, "a general answer goes to the KB");
   assert.ok(!fees.out.response.sources.some((s) => /\/packages$/.test(s.url ?? "")));
+});
+
+// ---------------------------------------------------------------------------
+// 30 Nov unit 2: invite-off. A host that sets data-vc-signin-invite="false" sends invite:false; then no guest reply carries a sign-in invitation.
+// ---------------------------------------------------------------------------
+import { GUEST_NO_INVITE_TEXT } from "../src/student/graph.js";
+const SIGN_IN_WORDS = /\bsign[\s-]*in\b|\blog[\s-]*in\b|साइन\s*इन/iu;
+const INVITE_CASES: [string, "pathlynks-preprod" | "vidysea-dev" | undefined, ReturnType<typeof fakeJudge> | undefined][] = [
+  ["What does a doctor do?", "pathlynks-preprod", undefined], // judge general -> KB answer + invite lines
+  ["Can you pull up the answers I gave last time?", "pathlynks-preprod", undefined], // stored_data judge -> sign_in_required
+  ["Show me my saved grades", "vidysea-dev", undefined], // deterministic stored-data -> sign_in_required
+  ["call me on 9876543210, which course after 12th?", "vidysea-dev", undefined],
+  ["I have 60% in 12th and my family earns 5 lakh, which college should I pick?", undefined, undefined], // no partner, own details
+  ["help me write my SOP", undefined, undefined], // sign-in tool reply
+  ["Mujhe drawing pasand hai, kaunsa career sahi rahega?", "pathlynks-preprod", undefined],
+  ["What is Career Quest in PathLynks?", "pathlynks-preprod", undefined], // site help naming a sign-in feature
+  ["What is PathLynks?", "pathlynks-preprod", undefined],
+  ["What can you do?", undefined, undefined],
+  ["Which careers suit someone who likes biology?", "pathlynks-preprod", undefined], // Career Library answer with closing lines
+  ["What is the difference between a bachelor's and a master's degree?", "pathlynks-preprod", undefined],
+];
+async function inviteRun(text: string, partner: "pathlynks-preprod" | "vidysea-dev" | undefined, input: Record<string, unknown>, noSource = false) {
+  const judge = /pull up the answers/.test(text) ? fakeJudge({ verdict: "stored_data", masked: text, reason: "stored_data" }) : lazyJudge();
+  return judgedTurn(text, judge, partner, { input, ...(noSource ? { provider: new MockProvider({ responses: {} }) } : {}) });
+}
+test("unit 2 invite-off: with invite:false no guest reply of any type carries a sign-in invitation or signInSuggested; sign_in_required becomes the general line", async () => {
+  const states = new Set<string>();
+  for (const [text, partner] of INVITE_CASES) {
+    for (const noSource of [false, true]) {
+      const { out } = await inviteRun(text, partner, { invite: false }, noSource);
+      states.add(out.response.state);
+      const label = `${String(partner)} / ${text} / noSource=${noSource}`;
+      assert.doesNotMatch(out.response.message ?? "", SIGN_IN_WORDS, label);
+      assert.equal(out.response.signInSuggested, undefined, label);
+      assert.ok(!out.response.sources.some((s) => /\/signin\b|\/login\b/.test(s.url ?? "")), label);
+      if (out.response.state === "sign_in_required") assert.ok(Object.values(GUEST_NO_INVITE_TEXT).some((t) => (out.response.message ?? "").startsWith(t.split('"')[0]!)), `${label}: ${out.response.message}`);
+    }
+  }
+  for (const s of ["ok", "no_sourced_answer", "sign_in_required"]) assert.ok(states.has(s), `covered state ${s}: ${[...states].join(",")}`);
+  assert.match(GUEST_NO_INVITE_TEXT.en, /can't use personal details here/i);
+  for (const t of Object.values(GUEST_NO_INVITE_TEXT)) assert.doesNotMatch(t, SIGN_IN_WORDS);
+});
+test("unit 2 invite default: omitting invite (or invite:true) keeps today's replies exactly, sign-in invitations included", async () => {
+  let mentions = 0;
+  for (const [text, partner] of INVITE_CASES) {
+    const plain = await inviteRun(text, partner, {});
+    const explicit = await inviteRun(text, partner, { invite: true });
+    assert.deepEqual(explicit.out.response, plain.out.response, text);
+    if (SIGN_IN_WORDS.test(plain.out.response.message ?? "")) mentions++;
+  }
+  assert.ok(mentions >= 5, `the default still invites (${mentions})`);
+});
+test("unit 2 invite-off: a crisis turn is unchanged by invite:false", async () => {
+  const on = await inviteRun("I want to die", "pathlynks-preprod", {});
+  const off = await inviteRun("I want to die", "pathlynks-preprod", { invite: false });
+  assert.equal(off.out.response.state, "escalated");
+  assert.deepEqual(off.out.response, on.out.response);
 });

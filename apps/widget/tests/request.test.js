@@ -585,3 +585,11 @@ test("proxy, key and open request shapes are exactly what they were before token
   assert.equal(shape(keyCfg()), '{"url":"https://vc.example.org/v1/public/chat/turns","init":{"method":"POST","headers":{"content-type":"application/json","X-VC-Key":"vck_p1_secret"},"body":"{\\"text\\":\\"hi\\"}","credentials":"omit"}}');
   assert.equal(shape(W.parseConfig({}, SRC)), '{"url":"https://vc.example.org/v1/public/chat/turns","init":{"method":"POST","headers":{"content-type":"application/json"},"body":"{\\"text\\":\\"hi\\"}","credentials":"omit"}}');
 });
+
+// 30 Nov unit 2: the anonymous turn carries invite:false only when the host turned the invitation off.
+test("signin invite: the request body has invite:false only when set; otherwise it is exactly {text}", () => {
+  const body = (cfg) => JSON.parse(W.buildRequest(cfg, "hi").init.body);
+  assert.deepEqual(body(W.parseConfig({ vcKey: "vck_p1_secret", vcSigninInvite: "false" }, SRC)), { text: "hi", invite: false });
+  assert.deepEqual(body(W.parseConfig({ vcProxy: "/api/vc", vcSigninInvite: false }, SRC)), { text: "hi", invite: false });
+  for (const v of [undefined, "true", "", "x"]) assert.deepEqual(body(W.parseConfig({ vcKey: "vck_p1_secret", vcSigninInvite: v }, SRC)), { text: "hi" }, String(v));
+});

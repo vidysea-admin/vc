@@ -292,3 +292,17 @@ test("signin url, hostile: another site, a script address, slashes, controls or 
     assert.ok(!c.warnings[0].includes("evil") && !c.warnings[0].includes("alert"), "the warning never repeats the value");
   }
 });
+
+// 30 Nov unit 2: data-vc-signin-invite="false" (or vcSigninInvite:false in a JS config) turns every guest sign-in invitation off.
+test("signin invite: only \"false\" (attribute) or false (JS config) turns it off; absent keeps the config fields exactly", () => {
+  for (const v of ["false", "FALSE", " false ", false]) {
+    const c = W.parseConfig({ vcKey: "vck_pub_acme_x", vcSigninInvite: v }, SRC);
+    assert.equal(c.signinInvite, false, JSON.stringify(v));
+    assert.equal(c.warnings.length, 0, JSON.stringify(v));
+  }
+  for (const v of [undefined, "", "true", true]) assert.equal("signinInvite" in W.parseConfig({ vcKey: "vck_pub_acme_x", vcSigninInvite: v }, SRC), false, JSON.stringify(v));
+  const odd = W.parseConfig({ vcKey: "vck_pub_acme_x", vcSigninInvite: "nah<script>" }, SRC);
+  assert.equal("signinInvite" in odd, false, "an unknown value keeps the default");
+  assert.equal(odd.warnings.length, 1);
+  assert.ok(!odd.warnings[0].includes("nah"), "the warning never repeats the value");
+});

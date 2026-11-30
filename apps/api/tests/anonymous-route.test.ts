@@ -1255,3 +1255,32 @@ test("partner id pathlynks: a turn behaves exactly as no partner, with no pre-pr
     assert.deepEqual(calls, [], "no pre-prod Career Library call for the production partner id");
   } finally { w.cleanup(); }
 });
+
+// 30 Nov unit 2: invite-off. The body may carry invite (boolean only); invite:false removes every sign-in invitation from the reply.
+test("unit 2 invite-off: {text, invite:false} is accepted and the reply carries no sign-in invitation; a non-boolean invite is 400; the default is unchanged", async () => {
+  const w = anonWorld();
+  try {
+    const text = "I have 60% in 12th and my family earns 5 lakh, which college should I pick?";
+    const plain = await ask(w, text, { ip: "198.51.100.1" });
+    assert.equal(plain.status, 200);
+    assert.equal(plain.json.state, "sign_in_required");
+    assert.match(plain.json.message, /sign in/i, "the default still invites");
+    const explicit = await w.handler(anonRequest({ text, invite: true }, { ip: "198.51.100.2" }));
+    assert.deepEqual(JSON.parse(explicit.body), plain.json, "invite:true is the default");
+    const off = await w.handler(anonRequest({ text, invite: false }, { ip: "198.51.100.3" }));
+    assert.equal(off.status, 200);
+    const offJson = JSON.parse(off.body);
+    assert.equal(offJson.state, "sign_in_required");
+    assert.doesNotMatch(offJson.message, /sign[\s-]*in|log[\s-]*in/i);
+    assert.match(offJson.message, /can't use personal details here/i);
+    for (const invite of ["false", 0, null, "no"]) {
+      const bad = await w.handler(anonRequest({ text, invite }, { ip: "198.51.100.4" }));
+      assert.equal(bad.status, 400, JSON.stringify(invite));
+    }
+    // The crisis exemption still comes first: a crisis text with a malformed option is still answered with the crisis card.
+    const crisis = await w.handler(anonRequest({ text: "I want to kill myself", invite: "nope" }, { ip: "198.51.100.5" }));
+    assert.equal(crisis.status, 200);
+    assert.equal(JSON.parse(crisis.body).state, "escalated");
+    assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"]);
+  } finally { w.cleanup(); }
+});

@@ -563,7 +563,10 @@ export const STUDENT_API_DRAFT = {
         type: "object",
         additionalProperties: false,
         required: ["text"],
-        properties: { text: str({ minLength: 1, maxLength: MAX_TURN_TEXT_LENGTH }) },
+        properties: {
+          text: str({ minLength: 1, maxLength: MAX_TURN_TEXT_LENGTH }),
+          invite: { type: "boolean", default: true, description: "false: the reply carries no sign-in invitation (a sign_in_required reply asks for the question in a general way instead)" },
+        },
       },
       AnonymousError: {
         type: "object",

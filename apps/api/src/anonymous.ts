@@ -34,7 +34,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import { fileURLToPath } from "node:url";
-import { AnonymousTurnResponseSchema, ANONYMOUS_COUNTER_KINDS, resolveLimits } from "@vc/schemas";
+import { AnonymousTurnOptionsSchema, AnonymousTurnResponseSchema, ANONYMOUS_COUNTER_KINDS, resolveLimits } from "@vc/schemas";
 import type { AnonymousCounterDoc } from "@vc/db";
 import {
   PATHLYNKS_PUBLIC_PAGE_IDS,
@@ -503,16 +503,18 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       } catch {
         return fail(400, "invalid_request");
       }
-      // The body is exactly {"text": <string>}. Length is the graph's call (an over-long crisis message must still be
-      // scanned before it is refused, U6h L5), so it is not checked here. Any other field, including a tenant or student id, is refused.
+      // The body is {"text": <string>} plus the schema's optional fields (AnonymousTurnOptionsSchema: invite). Length is the graph's call (an over-long
+      // crisis message must still be scanned before it is refused, U6h L5), so it is not checked here. Any other field, including a tenant or student id, is refused.
       if (typeof json !== "object" || json === null || Array.isArray(json)) return fail(400, "invalid_request");
-      const keys = Object.keys(json);
-      const text = (json as { text?: unknown }).text;
+      const { text, ...rest } = json as { text?: unknown } & Record<string, unknown>;
       if (typeof text !== "string") return fail(400, "invalid_request");
       // ISS-350 (D-104): the crisis exemption comes before the shape check. A body with extra keys whose text is a crisis or concern phrase is still
       // answered (from `text` alone; the extra keys are never read or kept). One scan serves this check and the limiter exemption below.
       const level = crisisGuard(text).level;
-      if ((keys.length !== 1 || keys[0] !== "text") && level === "none") return fail(400, "invalid_request");
+      const options = AnonymousTurnOptionsSchema.safeParse(rest);
+      if (!options.success && level === "none") return fail(400, "invalid_request");
+      // 30 Nov unit 2: invite:false = no sign-in invitation in the reply. A crisis text with malformed options is answered with the defaults.
+      const invite = options.success ? options.data.invite : true;
 
       // AI review A: a crisis message is never rate limited. The scan runs on the FULL text before the limiter is consulted; the graph
       // then answers it with the fixed message (no model, no KB, one text-free counter write), so it costs nothing worth limiting.
@@ -546,6 +548,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             text,
             ...(publicPartner === undefined ? {} : { publicPartner }),
             ...(publicPage === undefined ? {} : { publicPage }),
+            ...(invite === false ? { invite: false } : {}),
           }));
       } catch (err) {
         if (err instanceof StudentInputInvalidError) return fail(400, "invalid_request");
