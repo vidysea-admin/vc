@@ -3413,7 +3413,7 @@ test("30 Nov review L: script mirroring (rule 2) is intended for every partner: 
 // Second owner decision, 30 Nov 2026 (Umesh: "AI judge, mask and answer"): the guest-privacy judge for PathLynks and Vidysea guests.
 // The old zero-call block tests above keep their meaning: they run WITHOUT a judge, which is the fail-closed fallback path.
 // ---------------------------------------------------------------------------
-import { GUEST_PRIVACY_JUDGE_SKILL, delimitGuestQuestion, judgeGuestQuestion, maskedOnlyReplaces } from "../src/student/graph.js";
+import { GUEST_JUDGE_TIMEOUT_MS, GUEST_PRIVACY_JUDGE_SKILL, delimitGuestQuestion, judgeGuestQuestion, maskedOnlyReplaces } from "../src/student/graph.js";
 import { maskGuestIdentifiers } from "../src/student/classify.js";
 
 type JudgeReply = unknown | ((question: string, signal?: AbortSignal) => unknown);
@@ -3635,4 +3635,10 @@ test("judge injection guard: masked text may only replace spans with the five pl
 test("judge masking: a Devanagari self-introduction keeps the verb whole (eval 30 Nov: \"मैं [NAME]ूँ\" lost the letter before its vowel sign)", () => {
   assert.equal(maskGuestIdentifiers("मैं रिया हूँ, मुझे बायोलॉजी पसंद है, कौन सा करियर सही है?").masked, "मैं [NAME] हूँ, मुझे बायोलॉजी पसंद है, कौन सा करियर सही है?");
   assert.equal(maskGuestIdentifiers("I am riya sharma, I like maths, which career suits me?").masked, "I am [NAME], I like maths, which career suits me?");
+});
+test("judge timeout (30 Nov, measured p50 1.3 s / p95 2.8 s): the default is the named 3 s constant, so a 2.2 s judge reply is used, not dropped", async () => {
+  assert.equal(GUEST_JUDGE_TIMEOUT_MS, 3_000);
+  const slow = fakeJudge(() => new Promise((resolve) => setTimeout(() => resolve({ verdict: "general", masked: "What does a doctor do?", reason: "career_question" }), 2_200)));
+  const verdict = await judgeGuestQuestion(slow.provider, "p", "What does a doctor do?");
+  assert.equal(verdict?.verdict, "general");
 });

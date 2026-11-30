@@ -1006,7 +1006,8 @@ export function guestWebQuestion(text: string, speakers: SpeakersFile): string {
     .slice(0, WEB_QUESTION_MAX_CHARS);
 }
 export const GUEST_PRIVACY_JUDGE_SKILL = "guest-privacy-judge";
-export const GUEST_JUDGE_TIMEOUT_MS = 2_000;
+/** Guest-privacy judge deadline. 30 Nov live measurement: p50 1.3 s, p95 2.8 s, so 2 s dropped about 1 in 10 judge replies to the fail-closed fallback. */
+export const GUEST_JUDGE_TIMEOUT_MS = 3_000;
 const GuestJudgeOutputSchema = z.object({
   verdict: z.enum(["general", "site_help", "stored_data"]),
   masked: z.string().max(8000),
