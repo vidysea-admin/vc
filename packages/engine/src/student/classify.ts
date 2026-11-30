@@ -1151,13 +1151,17 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
     });
   }
   // A Latin surname after a masked name ("I am [NAME] sharma"); Devanagari is left whole (its vowel signs are marks, not letters).
-  t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)(?=(\s+\S+)?)/gu, (whole, w: string, next: string | undefined) => {
+  const surnamePass = (): void => { t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)(?=(\s+\S+)?)/gu, (whole, w: string, next: string | undefined) => {
     // Review F: "Ahmed Said", "Priya Love" are surnames; a verb is kept only lowercase ("rahul says") or before a clause ("Rahul Says I ...").
-    const verb = GM_VERB_AFTER_NAME.has(w.toLowerCase()) && (/^\p{Ll}/u.test(w) || GM_CLAUSE_NEXT.test((next ?? "").trim()));
-    if (gmKnown(w) || PL_DESTINATIONS.has(w.toLowerCase()) || verb) return whole;
+    const verbWord = GM_VERB_AFTER_NAME.has(w.toLowerCase());
+    const verb = verbWord && (/^\p{Ll}/u.test(w) || GM_CLAUSE_NEXT.test((next ?? "").trim()));
+    // Codex review: a capitalised verb-name after a name ("Ahmed Said become", "Priya Love") is a surname even though it is a dictionary word.
+    const verbSurname = verbWord && !verb && /^\p{Lu}/u.test(w);
+    if (!verbSurname && (gmKnown(w) || PL_DESTINATIONS.has(w.toLowerCase()) || verb)) return whole;
     spans.push({ text: w, tag: "NAME" });
     return "[NAME]";
-  });
+  }); };
+  surnamePass();
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
     if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
@@ -1168,8 +1172,10 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
     if (base && !new RegExp(String.raw`(?<!(?:^|[.!?।])\s*)(?<![\p{L}\p{M}\p{N}])` + cap + String.raw`(?![\p{L}\p{M}\p{N}])`, "u").test(t)) continue;
     const before = t;
     t = gmReplaceWord(t, base ? cap : word, "NAME", base);
-    if (t !== before) spans.push({ text: word, tag: "NAME" });
+    if (t !== before) spans.push({ text: base ? cap : word, tag: "NAME" });
   }
+  // Codex review: a name found in a subject slot ("Can Ahmed Said become") gets its surname pass too.
+  surnamePass();
   return { masked: t.replace(/(\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\])(?:\s*\1)+/gu, "$1").replace(/[ \t]{2,}/g, " ").trim(), spans };
 }
 
@@ -1180,7 +1186,9 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
 export function finalGuestMask(judgeMasked: string, rawSpans: readonly GuestMaskSpan[]): string {
   let t = maskGuestIdentifiers(judgeMasked).masked;
   for (const s of rawSpans) {
-    if (s.text.length >= 2 && !GM_TAG_WORD.test(s.text)) t = gmReplaceWord(t, s.text, s.tag);
+    // Codex review: a name that is also a word ("Love", "Said") is re-applied in its own case only, so "I love biology" stays.
+    const wordName = GM_VERB_AFTER_NAME.has(s.text.toLowerCase()) || gmKnown(s.text);
+    if (s.text.length >= 2 && !GM_TAG_WORD.test(s.text)) t = gmReplaceWord(t, s.text, s.tag, wordName);
   }
   return t;
 }

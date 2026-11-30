@@ -3965,3 +3965,20 @@ test("review G: exception only when the body is what you sign in to; ordinary an
   assert.equal(maskGuestIdentifiers("Can Said become a doctor?").masked, "Can [NAME] become a doctor?");
   assert.match(maskGuestIdentifiers("My friend Rahul says I should take PCB").masked, /\bsays\b/u);
 });
+
+import { finalGuestMask } from "../src/student/classify.js";
+test("codex review 1 Dec: verb-word surnames, case-kept re-apply, apostrophe/Hindi negation, how-many, named portals, byte-identical", () => {
+  assert.equal(maskGuestIdentifiers("Can Ahmed Said become a doctor?").masked, "Can [NAME] become a doctor?");
+  assert.equal(maskGuestIdentifiers("Can Priya Love become a doctor?").masked, "Can [NAME] become a doctor?");
+  const raw = maskGuestIdentifiers("Can Love become a doctor? I love biology.");
+  assert.equal(finalGuestMask("Can [NAME] become a doctor? I love biology.", raw.spans), "Can [NAME] become a doctor? I love biology.");
+  assert.equal(maskedOnlyReplaces("I ain\u2018t taking PCB", "I taking PCB"), false);
+  assert.equal(maskedOnlyReplaces("मुझे साइंस नहीँ चाहिए", "मुझे साइंस चाहिए"), false);
+  const ctx = [{ q: "fees in Canada?", a: "Canada fees vary." }];
+  assert.equal(needsGuestContext("How many engineering branches are there?", ctx), false);
+  assert.equal(needsGuestContext("Which universities are there?", ctx), true);
+  for (const kept of ["Sign in to the University of Toronto applicant portal to upload documents.", "  Fees vary.  ", "Fees vary.\n\n\n\nVisa next."])
+    assert.equal(withoutSignInSentences(kept), kept, JSON.stringify(kept));
+  for (const line of ["NEET registration opens in May, so sign in to continue.", "Sign **in** to continue.", "Sign _up_ to save."])
+    assert.equal(withoutSignInSentences(`Fees vary. ${line}`), "Fees vary.", line);
+});
