@@ -3485,8 +3485,8 @@ test("30 Nov limit: text over 4000 that reaches Send never calls the server, say
   p.h.destroy();
 });
 for (const [name, mk, shown] of [
-  ["400", () => resp(400, { error: "invalid_request" }), /Something went wrong \(400\)/],
-  ["500", () => resp(500, { error: "boom" }, {}), /Something went wrong \(500\)/],
+  ["400", () => resp(400, { error: "invalid_request" }), /Something went wrong\. Please try again\./],
+  ["500", () => resp(500, { error: "boom" }, {}), /Something went wrong\. Please try again\./],
   ["network error", () => { throw new TypeError("Failed to fetch"); }, /Could not reach the service/],
 ]) {
   test("30 Nov limit: a guest send that fails with " + name + " puts the typed text back in the box", async () => {
@@ -3507,11 +3507,13 @@ for (const [name, mk, shown] of [
     q.h.destroy();
   });
 }
-test("30 Nov limit: the Tele-MANAS line stays on a server error", async () => {
-  const f = recorder(async () => resp(500, { error: "boom", helpline: "Tele-MANAS 14416" }));
+test("30 Nov owner: a server error is one short line; the helpline is in the footer, not repeated in the error", async () => {
+  const f = recorder(async () => resp(500, { error: "boom", helpline: "Tele-MANAS 14416 (24x7)" }));
   const q = setup({}, { fetch: f });
   q.input.value = "hello there"; enterKey(q); await settle();
-  assert.match(q.log.textContent, /Something went wrong \(500\)/);
+  assert.match(q.log.textContent, /Something went wrong\. Please try again\./);
+  assert.doesNotMatch(q.log.textContent, /Tele-MANAS|\(500\)/); // no helpline repeat, no status code in the error
+  assert.match(q.panel.textContent, /Tele-MANAS 14416/); // the footer still carries the helpline
   q.h.destroy();
 });
 test("30 Nov limit: a new draft typed while the request was failing is not overwritten (guest and signed in)", async () => {

@@ -1397,7 +1397,8 @@
         add("err", "You are sending messages too fast. Please wait " + r.wait + " seconds and try again.");
         startWait(r.wait, text);
       } else if (r.kind === "network") { restoreDraft(text); add("err", "Could not reach the service. Check your connection and try again."); }
-      else { restoreDraft(text); add("err", (r.status === 413 ? "That message is too long. Please shorten it." : "Something went wrong (" + r.status + "). Please try again.") + (r.helpline ? "\n" + r.helpline : "")); }
+      // 30 Nov (owner): errors stay short; the footer shows the Tele-MANAS line under every chat, so the error does not repeat it.
+      else { restoreDraft(text); add("err", r.status === 413 ? "That message is too long. Please shorten it." : "Something went wrong. Please try again."); }
       if (!dead && !waitTimer) input.focus();
     }
 
