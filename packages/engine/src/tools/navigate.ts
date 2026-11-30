@@ -1447,6 +1447,80 @@ const vidyseaPublicTools = vidyseaGuestPages.map(([title, path, topic, descripti
   ),
 }));
 
+/**
+ * 30 Nov unit 4 (coordinator): Vidysea pricing, plans, packages, service cost, credits and contact asks. Only these verified relative paths on the
+ * vidysea-dev base: /packages (Packages & Pricing, open to guests), /contact, /services/counselling-for-study-abroad and /student/packages (a
+ * signed-in student's own package). Credits have no page: they show in the student dashboard. No price or number is ever stated. A university
+ * tuition or study-cost question never matches: every pattern names Vidysea, "you/your" services, or is a bare pricing word on its own.
+ */
+const vidyseaPackages: Source = { id: "vidysea-packages", kind: "web", title: "Packages & Pricing", url: VIDYSEA_PREPROD + "/packages" };
+const vidyseaContact: Source = { id: "vidysea-contact", kind: "web", title: "Contact Vidysea", url: VIDYSEA_PREPROD + "/contact" };
+const vidyseaCounselling: Source = { id: "vidysea-counselling", kind: "web", title: "Counselling for study abroad", url: VIDYSEA_PREPROD + "/services/counselling-for-study-abroad" };
+const vidyseaMyPackage: Source = { id: "vidysea-my-package", kind: "web", title: "My package", url: VIDYSEA_PREPROD + "/student/packages" };
+const PRICING_MESSAGE = [
+  `Vidysea's packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages); you can open it without an account.`,
+  `Study-abroad counselling is described at ${VIDYSEA_PREPROD}/services/counselling-for-study-abroad.`,
+  `To ask the team which package fits, use the contact page (${VIDYSEA_PREPROD}/contact).`,
+  `Signed-in students see their own package at ${VIDYSEA_PREPROD}/student/packages.`,
+].join("\n");
+const CONTACT_MESSAGE = [
+  `You can reach the Vidysea team through the contact page (${VIDYSEA_PREPROD}/contact).`,
+  `Packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages).`,
+].join("\n");
+const CREDITS_MESSAGE = [
+  "Vidysea credits have no separate page: they show in the student dashboard.",
+  `Packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages); for questions, use the contact page (${VIDYSEA_PREPROD}/contact).`,
+].join("\n");
+const PRICING_SOURCES = [vidyseaPackages, vidyseaContact, vidyseaCounselling, vidyseaMyPackage];
+const V_NAME = String.raw`(?:vidysea(?:'s|\s+ka|\s+ki|\s+ke)?|this\s+(?:site|website|platform)(?:'s)?)`;
+const P_WORD = String.raw`(?:pricing|prices?|price\s+list|plans?|packages?|subscriptions?|fees?|charges?|costs?)`;
+const vidyseaPricingAsk = new RegExp(
+  V_LEAD +
+    "(?:" +
+    [
+      // bare: "pricing", "plans and pricing", "packages & pricing"
+      String.raw`(?:pricing|prices|price\s+list|plans|packages|(?:plans?|packages?)\s+(?:and|&)\s+(?:pricing|prices))`,
+      // "Vidysea pricing", "Vidysea's plans"
+      String.raw`${V_NAME}\s+${P_WORD}`,
+      // "how much does Vidysea / your counselling cost", "how much is Vidysea", "how much does Vidysea charge"
+      String.raw`how\s+much\s+(?:does|do|is|will)\s+(?:${V_NAME}|you|your\s+(?:counsell?ing|services?|plans?|packages?)|(?:a\s+|the\s+)?vidysea\s+(?:counsell?ing|services?|plans?|packages?))(?:\s+(?:cost|charge|be))?`,
+      // "what does Vidysea charge", "what do you charge"
+      String.raw`what\s+(?:does|do)\s+(?:${V_NAME}|you)\s+charge`,
+      // "what are Vidysea's / your packages|plans|prices|fees"
+      String.raw`what\s+(?:are|is)\s+(?:the\s+)?(?:${V_NAME}|your)\s+${P_WORD}`,
+      String.raw`what\s+(?:are|is)\s+the\s+${P_WORD}\s+(?:on|at|of|for)\s+${V_NAME}`,
+      // "what plans does Vidysea offer", "which packages do you have"
+      String.raw`(?:what|which)\s+(?:plans|packages|services)\s+(?:does|do)\s+(?:${V_NAME}|you)\s+(?:offer|have|sell)`,
+      String.raw`is\s+${V_NAME}\s+free(?:\s+to\s+use)?`,
+      // Hinglish: "Vidysea ke plans kya hain", "vidysea ka price kitna hai", "vidysea kitne ka hai"
+      String.raw`${V_NAME}\s+${P_WORD}\s+(?:kya|kitna|kitni|kitne)(?:\s+(?:hai|hain|he))?`,
+      String.raw`vidysea\s+(?:kitne|kitna)\s+(?:ka|ki|ke|charge\s+karta)\s+(?:hai|he)`,
+    ].join("|") +
+    ")" +
+    V_TAIL,
+  "iu",
+);
+const vidyseaContactAsk = new RegExp(
+  V_LEAD +
+    String.raw`(?:how\s+(?:do|can)\s+i\s+(?:contact|reach)\s+(?:${V_NAME}|you|the\s+(?:vidysea\s+)?team)|contact\s+(?:${V_NAME}|us)|(?:${V_NAME}\s+)?contact(?:\s+(?:details|page|number))?|${V_NAME}\s+(?:se\s+)?(?:kaise\s+)?contact\s+(?:karein|kare|karu|karun|karen))` +
+    V_TAIL,
+  "iu",
+);
+const vidyseaCreditsAsk = new RegExp(
+  V_LEAD +
+    String.raw`(?:(?:what\s+are|how\s+do)\s+(?:${V_NAME}\s+)?credits(?:\s+work)?|where\s+(?:can|do)\s+i\s+(?:see|check|find)\s+(?:my\s+)?credits|(?:${V_NAME}\s+)?credits(?:\s+kya\s+(?:hai|hain|he))?)` +
+    V_TAIL,
+  "iu",
+);
+/** Unit 4: the fixed pricing / contact / credits answer, or undefined. The whole question must match (an own detail or a second ask falls through). */
+export function vidyseaPricingGuidance(text: string): { message: string; sources: Source[] } | undefined {
+  if (text.length > INTENT_MAX_CHARS) return undefined;
+  if (vidyseaCreditsAsk.test(text)) return { message: CREDITS_MESSAGE, sources: [vidyseaPackages, vidyseaContact] };
+  if (vidyseaContactAsk.test(text)) return { message: CONTACT_MESSAGE, sources: [vidyseaContact, vidyseaPackages] };
+  if (vidyseaPricingAsk.test(text)) return { message: PRICING_MESSAGE, sources: PRICING_SOURCES };
+  return undefined;
+}
+
 /** Public Vidysea destinations verified on dev-new. Match the whole question and never echo visitor data. */
 export function vidyseaPublicGuidance(text: string): { message: string; sources: Source[] } | undefined {
   if (text.length > INTENT_MAX_CHARS) return undefined;
@@ -1459,6 +1533,8 @@ export function vidyseaPublicGuidance(text: string): { message: string; sources:
       sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
     };
   }
+  const pricing = vidyseaPricingGuidance(text);
+  if (pricing) return pricing;
   const tool = vidyseaPublicTools.find(({ ask }) => ask.test(text));
   return tool === undefined ? undefined : { message: tool.message, sources: [tool.source] };
 }
@@ -1490,7 +1566,14 @@ export function vidyseaSiteHelp(text: string): { message: string; sources: Sourc
   const named = vidyseaGuestPages
     .map((p, i) => ({ p, tool: vidyseaPublicTools[i]! }))
     .filter(({ p }) => new RegExp(p[2], "iu").test(t) || (p[1] === "/search" && /universit(?:y|ies)\s+(?:finder|search)|find\s+universit/iu.test(t)));
-  if (named.length > 0) return { message: named.map(({ tool }) => tool.message).join(" "), sources: named.map(({ tool }) => tool.source) };
+  // Unit 4: pricing, plans, packages, cost, credits or contact named in free phrasing -> the fixed pricing or contact answer, then any named guest page.
+  const pricing = /pric|\bplans?\b|\bpackages?\b|subscription|\bcosts?\b|\bcharges?\b|\bfees?\b|\bcredits?\b|kitna|kitne/iu.test(t)
+    ? { message: PRICING_MESSAGE, sources: PRICING_SOURCES }
+    : /contact|reach\s+(?:you|the\s+team)/iu.test(t) ? { message: CONTACT_MESSAGE, sources: [vidyseaContact, vidyseaPackages] } : undefined;
+  if (named.length > 0 || pricing) {
+    const parts = [...(pricing ? [pricing] : []), ...named.map(({ tool }) => ({ message: tool.message, sources: [tool.source] }))];
+    return { message: parts.map((p) => p.message).join("\n"), sources: parts.flatMap((p) => p.sources) };
+  }
   return {
     message: "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or College Compare to compare colleges side by side.",
     sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],

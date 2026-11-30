@@ -3642,3 +3642,24 @@ test("judge timeout (30 Nov, measured p50 1.3 s / p95 2.8 s): the default is the
   const verdict = await judgeGuestQuestion(slow.provider, "p", "What does a doctor do?");
   assert.equal(verdict?.verdict, "general");
 });
+test("30 Nov unit 4: a vidysea-dev guest pricing ask is site help (/packages, /contact) with no KB, model or web call; PathLynks never gets the links; Germany fees stays general", async () => {
+  for (const text of ["How much does Vidysea cost?", "Vidysea ke plans kya hain?", "pricing"]) {
+    const { out, calls } = await judgedTurn(text, lazyJudge(), "vidysea-dev");
+    assert.equal(out.response.state, "ok", text);
+    const u = out.response.sources.map((s) => s.url ?? "");
+    assert.ok(u.some((x) => x.endsWith("/packages")) && u.some((x) => x.endsWith("/contact")), `${text}: ${u.join(" ")}`);
+    assert.equal(calls.kb + calls.model + calls.web, 0, text);
+  }
+  for (const text of ["How much does Vidysea cost?", "pricing"]) {
+    const site = fakeJudge((q: string) => ({ verdict: "site_help", masked: q, reason: "site_link" }));
+    for (const judge of [lazyJudge(), site]) {
+      const { out } = await judgedTurn(text, judge, "pathlynks-preprod");
+      assert.ok(!out.response.sources.some((s) => /\/packages|\/contact|dev-new\.vidysea\.com/.test(s.url ?? "")), `${text}: ${JSON.stringify(out.response.sources)}`);
+      assert.doesNotMatch(out.response.message ?? "", /\/packages|\/contact/, text);
+    }
+  }
+  const fees = await judgedTurn("Germany fees", lazyJudge(), "vidysea-dev");
+  assert.notEqual(fees.out.response.state, "sign_in_required");
+  assert.ok(fees.calls.kb >= 1, "a general answer goes to the KB");
+  assert.ok(!fees.out.response.sources.some((s) => /\/packages$/.test(s.url ?? "")));
+});

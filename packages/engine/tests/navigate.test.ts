@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listSkills, loadSkill } from "../src/skills/loader.js";
-import { NAVIGATE_UNKNOWN_TEXT, NAVIGATE_MAX_STEPS, SECTION_KEYS, INTEREST_CATEGORY_IDS, careerCategoryAnswer, careerLibraryAnswer, createCareerLibraryClient, parseCareerCategoryRows, parseCareerLibraryRows, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../src/tools/navigate.js";
+import { NAVIGATE_UNKNOWN_TEXT, NAVIGATE_MAX_STEPS, SECTION_KEYS, INTEREST_CATEGORY_IDS, careerCategoryAnswer, careerLibraryAnswer, createCareerLibraryClient, parseCareerCategoryRows, parseCareerLibraryRows, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../src/tools/navigate.js";
 import { SKILLS_DIR } from "./student-fixtures.js";
 
 const CATALOGUE: NavCatalogue = {
@@ -943,4 +943,46 @@ test("30 Nov review B: a cut never splits an emoji, and concurrent cold category
   await Promise.allSettled([f.categories(), f.categories()]);
   await assert.rejects(f.categories());
   assert.equal(failing, 2, "a failed shared fetch is not kept: the next call tries again");
+});
+
+test("30 Nov unit 4: Vidysea pricing, plans, packages, cost, credits and contact asks get the fixed Packages & Pricing / Contact answer (verified paths only, no prices)", () => {
+  const allowed = new Set([VS + "/packages", VS + "/contact", VS + "/services/counselling-for-study-abroad", VS + "/student/packages"]);
+  const pricing = [
+    "How much does Vidysea cost?", "Vidysea ke plans kya hain?", "pricing", "Pricing?", "Vidysea pricing", "What are Vidysea's packages?", "What plans does Vidysea offer?",
+    "How much does Vidysea charge?", "Is Vidysea free?", "What are your packages?", "How much does your counselling cost?", "vidysea ka price kitna hai", "plans and pricing",
+    "hi, what are the vidysea plans please",
+  ];
+  for (const q of pricing) {
+    const g = vidyseaPublicGuidance(q);
+    assert.ok(g, q);
+    assert.ok(urls(g).includes(VS + "/packages") && urls(g).includes(VS + "/contact"), `${q}: ${urls(g).join(" ")}`);
+    assert.match(g.message, /\/packages\b/, q);
+    assert.match(g.message, /\/contact\b/, q);
+  }
+  const contact = vidyseaPublicGuidance("How do I contact Vidysea?");
+  assert.ok(contact && urls(contact).includes(VS + "/contact"));
+  const credits = vidyseaPublicGuidance("Where can I see my credits?");
+  assert.ok(credits);
+  assert.match(credits.message, /dashboard/i);
+  for (const q of [...pricing, "How do I contact Vidysea?", "Where can I see my credits?", "What are Vidysea credits?"]) {
+    const g = vidyseaPublicGuidance(q) ?? vidyseaSiteHelp(q);
+    for (const u of urls(g)) assert.ok(u && (allowed.has(u) || !/packages|contact|services|credits/.test(u)), `${q}: invented link ${u}`);
+    assert.doesNotMatch(g.message.replace(/https?:\/\/\S+/g, ""), /\d|₹|\$|€|rs\.?\s/i, `${q}: no prices or numbers`);
+  }
+  // Judge site_help with free phrasing: pricing named -> the pricing pages; the existing pages still join.
+  const free = vidyseaSiteHelp("Where can I see Vidysea pricing and the career library on this website?");
+  assert.ok(urls(free).includes(VS + "/packages") && urls(free).includes(VS + "/career-library"), urls(free).join(" "));
+  // University tuition fees and study costs are general questions, never Vidysea pricing.
+  for (const q of ["Germany fees", "What are the fees in Germany?", "How much does it cost to study in Germany?", "What is the tuition fee at TU Munich?", "What is the annual tuition fee for a BTech at IIT Bombay?", "Canada mein padhai ka kharcha kitna hai?", "What does a masters in the UK cost?"]) {
+    assert.equal(vidyseaPublicGuidance(q), undefined, q);
+  }
+  // An own detail after a pricing stem is not site help.
+  for (const q of ["How much does Vidysea cost? I have 60% marks", "pricing for my sister who failed 12th", "What are Vidysea's packages? My email is learner@example.test"]) assert.equal(vidyseaPublicGuidance(q), undefined, q);
+  // The PathLynks key never gets the Vidysea pricing links.
+  for (const q of pricing) {
+    for (const page of [undefined, "home"] as const) {
+      const g = pathlynksPublicGuidance(q, page) ?? pathlynksSiteHelp(q, page);
+      assert.ok(!urls(g).some((u) => /\/packages|\/contact|dev-new\.vidysea\.com/.test(u ?? "")), `${q}: ${urls(g).join(" ")}`);
+    }
+  }
 });
