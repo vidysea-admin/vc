@@ -793,8 +793,8 @@ test("30 Nov vidyax live run: a direct-link ask and the sign-up + assessments co
   assert.deepEqual(ids("Give me the direct link to the Career Library."), ["pathlynks-library"]);
   assert.deepEqual(ids("give me the link to career library"), ["pathlynks-library"]);
   assert.deepEqual(ids("Share me the exact link for the career quiz"), ["pathlynks-discover"]);
-  assert.deepEqual(ids("How do I sign up on this website and what assessments will I get?"), ["pathlynks-signup", "pathlynks-signin", "pathlynks-discover"]);
-  assert.deepEqual(ids("How do I sign up on PathLynks and what tests are there?"), ["pathlynks-signup", "pathlynks-signin", "pathlynks-discover"]);
+  assert.deepEqual(ids("How do I sign up on this website and what assessments will I get?"), ["pathlynks-signup", "pathlynks-signin", "pathlynks-discover", "pathlynks-library"]);
+  assert.deepEqual(ids("How do I sign up on PathLynks and what tests are there?"), ["pathlynks-signup", "pathlynks-signin", "pathlynks-discover", "pathlynks-library"]);
   for (const q of [
     "Give me the direct link to the Career Library. My phone is 9876543210",
     "Give me the direct link to my saved careers",
@@ -803,4 +803,12 @@ test("30 Nov vidyax live run: a direct-link ask and the sign-up + assessments co
     "How do I sign up on this website and what assessments will Rahul get?",
   ]) assert.equal(pathlynksPublicGuidance(q), undefined, q);
   assert.equal(vidyseaPublicGuidance("How do I sign up on this website and what assessments will I get?"), undefined, "PathLynks wording is not answered with Vidysea links");
+});
+
+test("30 Nov review lows: hyphenated sign-up, 'on this website', career assessments; link asks never answer another site or an own item", () => {
+  const ids = (q: string) => pathlynksPublicGuidance(q)?.sources.map((s) => s.id);
+  assert.deepEqual(ids("how do i sign-up on this website and what career assessments will i get"), ["pathlynks-signup", "pathlynks-signin", "pathlynks-discover", "pathlynks-library"]);
+  assert.deepEqual(ids("How do I sign up on this website?"), ["pathlynks-signup", "pathlynks-signin", "pathlynks-library"]);
+  for (const q of ["Give me the direct link to the Career Library.", "Share me the exact link for the career quiz"]) assert.equal(vidyseaPublicGuidance(q), undefined, q);
+  for (const q of ["give me the link to my career library", "Give me the link to my quiz results", "Give me the direct link to the Career Library sir my son is 15", "How do I sign up on this website? I am 15"]) assert.equal(pathlynksPublicGuidance(q), undefined, q);
 });

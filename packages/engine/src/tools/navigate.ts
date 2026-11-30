@@ -1118,11 +1118,11 @@ const pathlynksCareersAsk = new RegExp(
 );
 const PATHLYNKS_ACCOUNT_HOW = String.raw`(?:how\s+(?:do|can)\s+i|how\s+to|where\s+(?:do|can)\s+i)\s+`;
 const pathlynksSignUpAsk = new RegExp(
-  String.raw`${V_LEAD}(?:${PATHLYNKS_ACCOUNT_HOW}(?:sign\s*up|register|create\s+(?:an?\s+|my\s+)?account|make\s+(?:an?\s+)?account)(?:\s+(?:on|for|with)\s+${PATHLYNKS_SITE})?|account\s+kaise\s+(?:banaye|banayen|banaen|banau|banaun|banate\s+hain)|(?:sign\s*up|register)\s+kaise\s+(?:kare|karen|karein|karu|karun|karte\s+hain))${V_TAIL}`, "iu",
+  String.raw`${V_LEAD}(?:${PATHLYNKS_ACCOUNT_HOW}(?:sign[\s-]*up|register|create\s+(?:an?\s+|my\s+)?account|make\s+(?:an?\s+)?account)(?:\s+(?:on|for|with)\s+(?:${PATHLYNKS_SITE}|${SITE_THING}))?|account\s+kaise\s+(?:banaye|banayen|banaen|banau|banaun|banate\s+hain)|(?:sign\s*up|register)\s+kaise\s+(?:kare|karen|karein|karu|karun|karte\s+hain))${V_TAIL}`, "iu",
 );
 // 30 Nov live run (vidyax #8): the natural compound "how do I sign up on this website and what assessments will I get?". Whole-question match only.
 const pathlynksSignUpAndAssessments = new RegExp(
-  String.raw`${V_LEAD}${PATHLYNKS_ACCOUNT_HOW}(?:sign\s*up|register|create\s+(?:an?\s+)?account)(?:\s+(?:on|for|with)\s+(?:${PATHLYNKS_SITE}|${SITE_THING}))?\s+and\s+what\s+(?:assessments?|tests?|quiz(?:zes)?)\s+(?:will\s+i\s+get|are\s+there|do\s+you\s+have|does\s+it\s+have|are\s+available|can\s+i\s+take)${V_TAIL}`, "iu",
+  String.raw`${V_LEAD}${PATHLYNKS_ACCOUNT_HOW}(?:sign[\s-]*up|register|create\s+(?:an?\s+)?account)(?:\s+(?:on|for|with)\s+(?:${PATHLYNKS_SITE}|${SITE_THING}))?\s+and\s+what\s+(?:career\s+)?(?:assessments?|tests?|quiz(?:zes)?)\s+(?:will\s+i\s+get|are\s+there|do\s+you\s+have|does\s+it\s+have|are\s+available|can\s+i\s+take)${V_TAIL}`, "iu",
 );
 const pathlynksSignInAsk = new RegExp(
   String.raw`${V_LEAD}(?:${PATHLYNKS_ACCOUNT_HOW}(?:sign\s*in|log\s*in)(?:\s+(?:to|on|into)\s+${PATHLYNKS_SITE})?|(?:login|log\s+in|sign\s*in)\s+kaise\s+(?:kare|karen|karein|karu|karun|karte\s+hain))${V_TAIL}`, "iu",
@@ -1163,7 +1163,7 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
     return { message: overviewMessage + " " + here.message, sources };
   }
   if (page && pathlynksCurrentPage.test(text)) return pathlynksPageGuidance[page];
-  if (pathlynksSignUpAndAssessments.test(text)) return { message: [signUpMessage, discoveryMessage, questMessage].join(" "), sources: [pathlynksSignUp, pathlynksSignIn, pathlynksDiscovery] };
+  if (pathlynksSignUpAndAssessments.test(text)) return { message: [signUpMessage, discoveryMessage, questMessage].join(" "), sources: [pathlynksSignUp, pathlynksSignIn, pathlynksDiscovery, pathlynksLibrary] };
   if (pathlynksSignUpAsk.test(text)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
   if (pathlynksSignInAsk.test(text)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
   if (pathlynksCareersAsk.test(text)) return { message: libraryMessage, sources: [pathlynksLibrary] };
