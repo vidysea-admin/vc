@@ -1565,3 +1565,78 @@ test("30 Nov reviews G and H: isPathlynksGeneralAsk answers every approved gener
   for (const q of ["", " ", "x ".repeat(400)]) assert.equal(isPathlynksGeneralAsk(q), false, "empty or over-long fails closed");
   assert.deepEqual(pathlynksUnknownWords("i am riya, class 10, which stream should I take?"), ["riya"]);
 });
+
+// Reviews I and J on 6cff430a (30 Nov): the narrow whitelist, destination frames, Hinglish residence, family/health/money/identity words,
+// name words, the reused Hinglish markers and the Devanagari whitelist. Every input is verbatim from the review.
+const PL_REVIEW_I_BLOCK = [
+  "I am a student of Delhi Public School, which career suits me?",
+  "i am in st stephens college, which career suits me?",
+  "i am 12th student at kings college, which college?",
+  "I have 85% in 12th at army public school, which college?",
+  "I like maths, which career suits me? Sydney",
+  "Thanks, Sydney. Which career suits me?",
+  "which college for me, Sydney",
+  "I like maths, which career suits me? Mit",
+  "I like maths, which career suits me? Ashoka",
+  "I like design, which career suits me? from Manipal",
+  "I have 85% in 12th. Delhi. Which college?",
+  "main delhi me hoon, kaunsa career sahi rahega?",
+  "mai mumbai mein hu, kaunsa career sahi rahega?",
+  "I have two kids, which career suits me?",
+  "my kids like maths, which career suits me?",
+  "my health is bad, which career suits me?",
+  "I have 85% in 12th but no money, which college?",
+  "I have 85% in 12th, I have a loan, which college?",
+  "I have 85% in 12th, st category, which college?",
+  "i have 85% in 12th, i am a minor, which college?",
+  "What should Georgia study to become a doctor?",
+  "Can Sydney become a doctor?",
+  "What should Stephen study to become a doctor?",
+];
+const PL_REVIEW_J_BLOCK = [
+  "मैं रिया हूँ",
+  "I hope to be a doctor, I am Grace",
+  "Grace likes maths, which career suits her?",
+  "Mark likes maths, which career?",
+  "Sunny wants to be a doctor, what should he study?",
+  "I like maths, which career suits me? Pooja",
+  "May likes art, which career suits me?",
+  "Will likes coding, what should he study?",
+];
+const PL_REVIEW_IJ_ANSWER = [
+  "What does a doctor do?",
+  "Which careers are good for someone who likes biology?",
+  "Can you tell me my options after 12th commerce?",
+  "Is Mumbai good for a design course for me?",
+  "I'm in 12th science and like Python, what next?",
+  "I have 85% in 12th, can I get into Delhi University?",
+  "main 11th mein hoon, PCB liya hai, aage kya karun?",
+  "I scored 72% in 10th, is PCM a good idea for me?",
+  "I'm confused between CA and engineering, help me decide",
+  "I love animals, can I become a vet?",
+  "I am weak in maths, which careers can I choose?",
+  "Should I drop a year for JEE?",
+  "I like cricket and sports, any careers for me?",
+  "mera 12th mein 65% aaya hai, kaunsa course karun?",
+  "main doctor banna chahta hoon, NEET ki taiyari kaise karun?",
+  "main arts le raha hoon, aage kya scope hai?",
+  "mujhe coding seekhni hai, kahan se shuru karun?",
+  "मुझे ड्राइंग पसंद है, कौन सा करियर सही रहेगा?",
+  "डेटा साइंटिस्ट बनने के लिए क्या पढ़ना पड़ेगा?",
+  "डॉक्टर क्या करता है?",
+  "मुझे गणित पसंद है, कौन सा करियर सही रहेगा?",
+  "Will I get a visa?",
+  "Biology pasand karne walon ke liye kaunse career sahi hain?",
+  "बायोलॉजी पसंद करने वालों के लिए कौन से करियर सही हैं?",
+];
+test("30 Nov reviews I and J: isPathlynksGeneralAsk blocks every reviewer case and answers every must-answer, verbatim", () => {
+  for (const q of [...PL_REVIEW_I_BLOCK, ...PL_REVIEW_J_BLOCK]) assert.equal(isPathlynksGeneralAsk(q), false, q);
+  for (const q of PL_REVIEW_IJ_ANSWER) assert.equal(isPathlynksGeneralAsk(q), true, `${q}: ${pathlynksUnknownWords(q).join(",")}`);
+  // Destinations only inside a destination frame; a name word stays unknown even though it is an ordinary word.
+  assert.deepEqual(pathlynksUnknownWords("which college for me, Sydney"), ["sydney"]);
+  assert.deepEqual(pathlynksUnknownWords("I have 85% in 12th. Delhi. Which college?"), ["delhi"]);
+  assert.deepEqual(pathlynksUnknownWords("I hope to study design"), ["hope"]);
+  assert.deepEqual(pathlynksUnknownWords("मैं रिया हूँ"), ["रिया"]);
+  assert.deepEqual(pathlynksUnknownWords("Will I get a visa?"), [], "planned exception: a sentence-opening auxiliary before i/we/you/...");
+  assert.deepEqual(pathlynksUnknownWords("what will I study"), [], "planned exception: lower-case will");
+});

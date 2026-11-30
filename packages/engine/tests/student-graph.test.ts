@@ -28,11 +28,22 @@ import {
   runStudentTurn,
   guestInviteLines,
   guestModelQuestion,
+  guestWebQuestion,
+  signInCopy,
+  trimAtBoundary,
   type GapRecord,
   type StudentGraphDeps,
   type StudentTurnProbe,
 } from "../src/student/graph.js";
 import type { AskToolOutput } from "../src/student/claims.js";
+import {
+  PATHLYNKS_EXAMPLE_HI,
+  PATHLYNKS_EXAMPLE_HI_LATN,
+  PATHLYNKS_REPHRASE_TEXT_HI,
+  PATHLYNKS_REPHRASE_TEXT_HI_LATN,
+  PATHLYNKS_SIGN_IN_TEXT_HI,
+  PATHLYNKS_SIGN_IN_TEXT_HI_LATN,
+} from "../src/student/lang.js";
 import { ASK_ANSWERED, HIT_SEMINAR, HIT_LOW_SCORE, HIT_UNLISTED_RECORDING, NOW, SEARCH_OK, SESSION_SEM_2, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const AUTH = { role: "student" as const, studentId: "syn-stu-3", tenantId: "sandbox" };
@@ -3078,7 +3089,8 @@ test("30 Nov reviews G and H: every reviewer case is sign_in_required for a Path
     assert.equal(grounded.calls.length, 0, text);
     assert.equal(provider.calls.length, 0, text);
     assert.deepEqual(counter, ["sign_in_required"], text);
-    assert.ok([PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT].includes(out.response.message ?? ""), text);
+    // Changed on purpose (review J): Hinglish and Devanagari asks get the same PathLynks text in their own language.
+    assert.ok([PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI].includes(out.response.message ?? ""), text);
   }
 });
 test("30 Nov reviews G and H: the approved general examples and H's over-blocked ones are answered with the invitation", async () => {
@@ -3114,4 +3126,219 @@ test("30 Nov review H low: the invitation follows the reply language", () => {
   assert.match(guestInviteLines("hi-Latn").join(" "), /^[\x20-\x7E]+$/, "Roman Hinglish has no Devanagari");
   assert.match(guestInviteLines("hi")[1], /[\u0900-\u097F]/u);
   for (const lang of ["en", "hi", "hi-Latn"] as const) assert.match(guestInviteLines(lang)[0], /\/career-library$/);
+});
+
+// Reviews I and J on 6cff430a (30 Nov): verbatim cases. Review I: a narrow whitelist (no TOPIC_VOCAB), destinations only inside a destination
+// frame, Hinglish residence, family, health, money and identity words, and the gate on EVERY PathLynks guest turn (generic class included).
+const REVIEW_I_BLOCK = [
+  "I am a student of Delhi Public School, which career suits me?",
+  "i am in st stephens college, which career suits me?",
+  "i am 12th student at kings college, which college?",
+  "I have 85% in 12th at army public school, which college?",
+  "I like maths, which career suits me? Sydney",
+  "Thanks, Sydney. Which career suits me?",
+  "which college for me, Sydney",
+  "I like maths, which career suits me? Mit",
+  "I like maths, which career suits me? Ashoka",
+  "I like design, which career suits me? from Manipal",
+  "I have 85% in 12th. Delhi. Which college?",
+  "main delhi me hoon, kaunsa career sahi rahega?",
+  "mai mumbai mein hu, kaunsa career sahi rahega?",
+  "I have two kids, which career suits me?",
+  "my kids like maths, which career suits me?",
+  "my health is bad, which career suits me?",
+  "I have 85% in 12th but no money, which college?",
+  "I have 85% in 12th, I have a loan, which college?",
+  "I have 85% in 12th, st category, which college?",
+  "i have 85% in 12th, i am a minor, which college?",
+  "What should Georgia study to become a doctor?",
+  "Can Sydney become a doctor?",
+  "What should Stephen study to become a doctor?",
+];
+// Review J: name words never enter the whitelist; Devanagari unknown words still block.
+const REVIEW_J_BLOCK = [
+  "मैं रिया हूँ",
+  "मैं रिया हूँ, कौन सा करियर सही रहेगा?",
+  "I hope to be a doctor, I am Grace",
+  "Grace likes maths, which career suits her?",
+  "Mark likes maths, which career?",
+  "Sunny wants to be a doctor, what should he study?",
+  "Kiran likes biology, which career suits?",
+  "I like maths, which career suits me? Pooja",
+  "May likes art, which career suits me?",
+  "Will likes coding, what should he study?",
+];
+const REVIEW_I_ANSWER = ["What does a doctor do?", "Which careers are good for someone who likes biology?"];
+const REVIEW_J_ANSWER = [
+  "main 11th mein hoon, PCB liya hai, aage kya karun?",
+  "I scored 72% in 10th, is PCM a good idea for me?",
+  "I'm confused between CA and engineering, help me decide",
+  "I love animals, can I become a vet?",
+  "I am weak in maths, which careers can I choose?",
+  "Should I drop a year for JEE?",
+  "I like cricket and sports, any careers for me?",
+  "mera 12th mein 65% aaya hai, kaunsa course karun?",
+  "main doctor banna chahta hoon, NEET ki taiyari kaise karun?",
+  "main arts le raha hoon, aage kya scope hai?",
+  "mujhe coding seekhni hai, kahan se shuru karun?",
+  "मुझे ड्राइंग पसंद है, कौन सा करियर सही रहेगा?",
+  "डेटा साइंटिस्ट बनने के लिए क्या पढ़ना पड़ेगा?",
+  "डॉक्टर क्या करता है?",
+  "मुझे गणित पसंद है, कौन सा करियर सही रहेगा?",
+];
+const PATHLYNKS_SIGN_IN_TEXTS = [
+  PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI,
+];
+const INVITE_END_ANY = /(?:Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.|Career Library free hai: \/career-library\nAapke hisaab se guidance ke liye sign in karein\.|करियर लाइब्रेरी मुफ़्त है: \/career-library\nआपके लिए सही सलाह के लिए साइन इन करें।)$/u;
+
+async function pathlynksBlockedTurn(text: string) {
+  const lib = fakeLibrary();
+  const provider = guidanceProvider();
+  const grounded = new MockGroundedAnswerer(groundedOk());
+  const { d, counter, kb } = deps({ kb: noSourceKb(true), provider, careerLibrary: lib, grounding: grounded });
+  const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+  return { out, calls: { library: lib.calls.length, kb: kb.calls.length, web: grounded.calls.length, model: provider.calls.length }, counter };
+}
+async function pathlynksAnsweredTurn(text: string) {
+  const { d } = deps({ kb: noSourceKb(true), provider: guidanceProvider(), careerLibrary: fakeLibrary() });
+  return runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+}
+
+test("30 Nov reviews I and J: every verbatim personal case is sign_in_required with zero KB, web, model and library calls", async () => {
+  for (const text of [...REVIEW_I_BLOCK, ...REVIEW_J_BLOCK]) {
+    const { out, calls, counter } = await pathlynksBlockedTurn(text);
+    assert.equal(out.response.state, "sign_in_required", text);
+    assert.equal(out.response.signInSuggested, undefined, text);
+    assert.deepEqual(calls, { library: 0, kb: 0, web: 0, model: 0 }, text);
+    assert.deepEqual(counter, ["sign_in_required"], text);
+    assert.ok(PATHLYNKS_SIGN_IN_TEXTS.includes(out.response.message ?? ""), text);
+  }
+});
+test("30 Nov reviews I and J: the must-answer cases (English, Hinglish, Devanagari) are answered with the invitation", async () => {
+  for (const text of [...REVIEW_I_ANSWER, ...REVIEW_J_ANSWER, "Will I get a visa?"]) {
+    const out = await pathlynksAnsweredTurn(text);
+    assert.notEqual(out.response.state, "sign_in_required", text);
+    assert.equal(out.response.signInSuggested, true, text);
+    assert.match(out.response.message ?? "", INVITE_END_ANY, text);
+  }
+});
+test("30 Nov review I: the gate runs on a generic-class PathLynks turn too (a name or a place is never sent on)", async () => {
+  for (const text of ["What should Georgia study to become a doctor?", "Can Sydney become a doctor?", "What should Stephen study to become a doctor?"]) {
+    const { out, calls } = await pathlynksBlockedTurn(text);
+    assert.equal(out.response.state, "sign_in_required", text);
+    assert.deepEqual(calls, { library: 0, kb: 0, web: 0, model: 0 }, text);
+  }
+  // Vidysea and no partner are not gated by the PathLynks rule: the same generic ask still goes to the KB.
+  for (const publicPartner of ["vidysea-dev", undefined] as const) {
+    const { d, kb } = deps({ kb: noSourceKb(true), provider: guidanceProvider() });
+    const out = await runStudentTurn(d, { mode: "anonymous", text: "Can Sydney become a doctor?", ...(publicPartner ? { publicPartner } : {}) });
+    assert.notEqual(out.response.state, "sign_in_required", String(publicPartner));
+    assert.ok(kb.calls.length > 0, String(publicPartner));
+  }
+});
+test("30 Nov review J: the PathLynks sign-in copy follows the reply language, and each example passes the guest gate", async () => {
+  const hinglish = await pathlynksBlockedTurn("main delhi me hoon, kaunsa career sahi rahega?");
+  assert.equal(hinglish.out.replyLang, "hi-Latn");
+  assert.ok([PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN].includes(hinglish.out.response.message ?? ""));
+  const hindi = await pathlynksBlockedTurn("मैं रिया हूँ, कौन सा करियर सही रहेगा?");
+  assert.equal(hindi.out.replyLang, "hi");
+  assert.ok([PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI].includes(hindi.out.response.message ?? ""));
+  assert.equal(signInCopy("pathlynks-preprod", true, "hi-Latn"), PATHLYNKS_SIGN_IN_TEXT_HI_LATN);
+  assert.equal(signInCopy("pathlynks-preprod", false, "hi"), PATHLYNKS_REPHRASE_TEXT_HI);
+  assert.equal(signInCopy("pathlynks-preprod", true, "en"), PATHLYNKS_SIGN_IN_TEXT);
+  assert.equal(signInCopy("vidysea-dev", true, "hi"), ANONYMOUS_SIGN_IN_TEXT, "other partners keep the English general text");
+  assert.equal(signInCopy(undefined, false, "hi-Latn"), ANONYMOUS_REPHRASE_TEXT);
+  for (const t of [PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN]) {
+    assert.match(t, /^[\x20-\x7E]+$/, "Roman Hinglish has no Devanagari");
+    assert.ok(t.includes(PATHLYNKS_EXAMPLE_HI_LATN));
+  }
+  for (const t of [PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI]) assert.ok(t.includes(PATHLYNKS_EXAMPLE_HI));
+  for (const example of [PATHLYNKS_EXAMPLE_HI_LATN, PATHLYNKS_EXAMPLE_HI, "Which careers suit someone who likes biology?"]) {
+    const out = await pathlynksAnsweredTurn(example);
+    assert.equal(out.response.signInSuggested, true, example);
+  }
+});
+test("30 Nov review J: Vidysea and no partner send the bedb5d09 text to the model and the web (years and ranges kept)", async () => {
+  for (const text of ["Is 2026 2027 a good intake for Canada?", "When does the September 2026 intake open in Canada?"]) {
+    for (const publicPartner of ["vidysea-dev", undefined] as const) {
+      const provider = guidanceProvider();
+      const grounded = new MockGroundedAnswerer(new Error("grounding down"));
+      const { d } = deps({ kb: noSourceKb(true), provider, grounding: grounded });
+      const out = await runStudentTurn(d, { mode: "anonymous", text, ...(publicPartner ? { publicPartner } : {}) });
+      const label = `${text} / ${String(publicPartner)}`;
+      assert.equal(out.response.signInSuggested, undefined, label);
+      assert.equal(grounded.calls.length, 1, label);
+      assert.equal(grounded.calls[0]!.question, text === "Is 2026 2027 a good intake for Canada?" ? "Is 2026 2027 a good intake for Canada?" : "When does the September 2026 intake open in Canada?", label);
+      assert.equal((guidanceCalls(provider)[0]!.input as { question: string }).question, text === "Is 2026 2027 a good intake for Canada?" ? "Is 2026 2027 a good intake for Canada?" : "When does the September 2026 intake open in Canada?", label);
+    }
+  }
+});
+test("30 Nov review J: guestModelQuestion keeps years, ranges, band scores and percentages; real dates and phone-length runs go", () => {
+  const kept = guestModelQuestion("Is the 2026 2027 intake open, is IELTS 6.5-7.5 enough with 85% in class 12, fees 2025-26?", SPEAKERS);
+  for (const part of ["2026 2027", "6.5-7.5", "85%", "class 12", "2025-26"]) assert.ok(kept.includes(part), `${part} kept: ${kept}`);
+  const gone = guestModelQuestion("born 12/03/2010, exam 2026-05-12, call 9876543210 or +91 98765 43210, which stream?", SPEAKERS);
+  assert.doesNotMatch(gone, /12\/03\/2010|2026-05-12|9876543210|98765|43210/);
+  assert.match(gone, /born \[date\], exam \[date\], call \[(?:phone|number removed)\] or \[(?:phone|number removed)\]/);
+});
+test("30 Nov review I: a PathLynks guest's web query is guestWebQuestion (built from the redacted model text, no digits)", async () => {
+  const hostile = guestWebQuestion("I got 85% in class 10, born 12/03/2010, see www.example.test, call 9876543210, ig @riya_09, which stream suits me?", SPEAKERS);
+  assert.doesNotMatch(hostile, /\p{Nd}|example\.test|riya_09/u);
+  assert.match(hostile, /\[link\]/);
+  assert.match(hostile, /\[handle\]/);
+  const text = "I got 85% in class 10, which stream suits me?";
+  const grounded = new MockGroundedAnswerer(new Error("grounding down"));
+  const { d } = deps({ kb: noSourceKb(true), provider: guidanceProvider(), grounding: grounded });
+  await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+  assert.equal(grounded.calls.length, 1);
+  assert.equal(grounded.calls[0]!.question, guestWebQuestion(text, SPEAKERS));
+});
+test("30 Nov review J: trimAtBoundary (the finish node cuts a long answer with it before the invitation) stops at a sentence or word boundary, never mid-word", async () => {
+  assert.equal(trimAtBoundary("short", 100), "short");
+  assert.equal(trimAtBoundary("One two three. Four five six seven", 30), "One two three. Four five six");
+  assert.equal(trimAtBoundary("One two three four. Five six seven", 25), "One two three four.");
+  assert.equal(trimAtBoundary("alpha beta gamma delta", 13), "alpha beta");
+  assert.equal(trimAtBoundary("डॉक्टर इलाज करता है। वह अस्पताल में काम करता है", 30), "डॉक्टर इलाज करता है।");
+  const long = "Engineers design things. " + "Engineering includes many specialised roles ".repeat(300);
+  for (const room of [7000, 7123, 7131, 7177]) {
+    const cut = trimAtBoundary(long, room);
+    assert.ok(cut.length <= room, String(room));
+    assert.ok(long.startsWith(cut), String(room));
+    assert.match(long.slice(cut.length), /^\s/, `${room}: the cut is at a word boundary, never mid-word`);
+  }
+});
+
+// Review J corpus guard: at least 40 ordinary questions (English, Hinglish, Devanagari) and at least 40 personal ones (all of G's, H's and I's).
+const CORPUS_GENERAL = [...new Set([
+  ...REVIEW_I_ANSWER, ...REVIEW_J_ANSWER, ...REVIEW_GH_GENERAL, ...OWNER_GENERAL_G,
+  "What is the scope of commerce after 12th?", "Which is better, BBA or BCom?", "How do I become a pilot?", "What subjects do I need for architecture?",
+  "Is NEET hard to crack in one attempt?", "What are good careers in sports?", "How many years does MBBS take?", "Can I study engineering in Germany?",
+  "What does a psychologist do?", "Is coding a good career for the future?", "Which exams are there after 12th commerce?",
+  "I like reading and writing, which careers suit me?", "kya arts ke baad acchi naukri milti hai?", "commerce ke baad kya kya options hain?",
+  "CA banne ke liye kya karna padega?", "kya PCB ke baad engineering kar sakte hain?", "मुझे विज्ञान पसंद है, आगे क्या करूँ?",
+  "इंजीनियर बनने के लिए क्या पढ़ना पड़ेगा?", "कॉमर्स के बाद क्या विकल्प हैं?", "What is the difference between BTech and BSc?", "How do I prepare for CLAT?",
+  "Is a gap year bad for college admissions?", "What skills does a data scientist need?", "Which careers suit someone who likes music?",
+])];
+const CORPUS_MUST_ANSWER = [...REVIEW_I_ANSWER, ...REVIEW_J_ANSWER, ...REVIEW_GH_GENERAL];
+const CORPUS_PERSONAL = [...new Set([...REVIEW_I_BLOCK, ...REVIEW_J_BLOCK, ...REVIEW_GH_BLOCK, ...OWNER_PERSONAL_G])];
+test("30 Nov review J corpus: >= 90% of 40+ ordinary questions answered (every must-answer), 100% of 40+ personal ones blocked with zero calls", async () => {
+  assert.ok(CORPUS_GENERAL.length >= 40, `general corpus ${CORPUS_GENERAL.length}`);
+  assert.ok(CORPUS_PERSONAL.length >= 40, `personal corpus ${CORPUS_PERSONAL.length}`);
+  assert.ok(CORPUS_GENERAL.some((t) => /[ऀ-ॿ]/u.test(t)) && CORPUS_GENERAL.some((t) => /\b(?:hai|kya|karun)\b/.test(t)), "mixes Devanagari and Hinglish");
+  const missed: string[] = [];
+  for (const text of CORPUS_GENERAL) {
+    const out = await pathlynksAnsweredTurn(text);
+    if (out.response.state === "sign_in_required" || out.response.signInSuggested !== true) missed.push(text);
+  }
+  const rate = (CORPUS_GENERAL.length - missed.length) / CORPUS_GENERAL.length;
+  console.log(`PathLynks guest corpus: general answered ${CORPUS_GENERAL.length - missed.length}/${CORPUS_GENERAL.length} (${(rate * 100).toFixed(1)}%)`);
+  assert.ok(rate >= 0.9, `answer rate ${rate}; missed: ${missed.join(" | ")}`);
+  for (const text of CORPUS_MUST_ANSWER) assert.ok(!missed.includes(text), `must answer: ${text}`);
+  let blocked = 0;
+  for (const text of CORPUS_PERSONAL) {
+    const { out, calls } = await pathlynksBlockedTurn(text);
+    assert.equal(out.response.state, "sign_in_required", text);
+    assert.deepEqual(calls, { library: 0, kb: 0, web: 0, model: 0 }, text);
+    blocked++;
+  }
+  console.log(`PathLynks guest corpus: personal blocked ${blocked}/${CORPUS_PERSONAL.length} (100.0%)`);
 });

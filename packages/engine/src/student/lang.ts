@@ -57,6 +57,17 @@ export const PATHLYNKS_SIGN_IN_TEXT =
   "I can't look up your saved results or use details like your name, contact, family or health without sign-in. Ask it in general, like \"Which careers suit someone who likes biology?\", or sign in for advice on your own case.";
 export const PATHLYNKS_REPHRASE_TEXT =
   "I can answer general questions about careers without sign-in. Try asking it in general, like \"Which careers suit someone who likes biology?\", or sign in for advice on your own case.";
+/** Review J, 30 Nov: the two PathLynks texts in Roman Hinglish and Devanagari Hindi; each example passes the PathLynks guest gate itself. */
+export const PATHLYNKS_EXAMPLE_HI_LATN = "Biology pasand karne walon ke liye kaunse career sahi hain?";
+export const PATHLYNKS_EXAMPLE_HI = "बायोलॉजी पसंद करने वालों के लिए कौन से करियर सही हैं?";
+export const PATHLYNKS_SIGN_IN_TEXT_HI_LATN =
+  `Sign in ke bina main aapke saved results nahi dekh sakta, na hi naam, contact, family ya health jaisi details use kar sakta. General sawal poochhiye, jaise "${PATHLYNKS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
+export const PATHLYNKS_REPHRASE_TEXT_HI_LATN =
+  `Sign in ke bina main careers ke general sawalon ka jawab de sakta hoon. General tareeke se poochhiye, jaise "${PATHLYNKS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
+export const PATHLYNKS_SIGN_IN_TEXT_HI =
+  `साइन इन के बिना मैं आपके सेव किए गए नतीजे नहीं देख सकता, न ही नाम, संपर्क, परिवार या स्वास्थ्य जैसी जानकारी इस्तेमाल कर सकता हूँ। सामान्य रूप से पूछिए, जैसे "${PATHLYNKS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
+export const PATHLYNKS_REPHRASE_TEXT_HI =
+  `साइन इन के बिना मैं करियर के सामान्य सवालों के जवाब दे सकता हूँ। सामान्य रूप से पूछिए, जैसे "${PATHLYNKS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
 export const ANONYMOUS_NO_ANSWER_TEXT = NO_SOURCED_ANSWER_TEXT;
 /**
  * D-110: the disclaimer that opens a no-source expert answer (vetted wording, from Umesh's sign-off; shortened to one chat line on the owner's
@@ -183,7 +194,7 @@ export function detectScript(text: string): Script {
 }
 
 /** Offline Hinglish function words, used ONLY by the fallback; two distinct ones make a Latin turn Hinglish. */
-const HINGLISH_MARKERS = new Set([
+export const HINGLISH_MARKERS: ReadonlySet<string> = new Set([
   "mujhe", "mujhko", "mera", "meri", "mere", "maine", "hamara", "hamari", "apna", "apni", "apne", "kya", "kaise", "kitna", "kitni",
   "kitne", "kab", "kahan", "kaun", "kyun", "kyon", "nahi", "nahin", "hai", "hain", "hoon", "hun", "tha", "thi", "batao", "bataiye",
   "chahiye", "chahta", "chahti", "karta", "karti", "karna", "karo", "baare", "mein", "bahut", "bohot", "aur", "jeene", "mann", "khatam",
@@ -191,6 +202,8 @@ const HINGLISH_MARKERS = new Set([
   // 30 Nov script mirroring: "Data scientist banne ke liye kya padhna padega?" had one marker and came out English.
   "ke", "liye", "banne", "banna", "banu", "padhna", "padhu", "padega", "padegi", "pasand", "kaunsa", "kaunsi", "kaunse", "konsa", "konsi",
   "sahi", "rahega", "rahegi", "baad", "alawa", "hoga", "hogi", "karu", "karun", "karke",
+  // 30 Nov review J: the PathLynks guest whitelist reuses this list; these were the unknown words of ordinary Hinglish asks.
+  "liya", "aage", "taiyari", "shuru",
 ]);
 
 function hinglishMarkerCount(text: string): number {

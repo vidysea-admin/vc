@@ -57,7 +57,11 @@ import {
   ANONYMOUS_REPHRASE_TEXT,
   ANONYMOUS_SIGN_IN_TEXT,
   PATHLYNKS_REPHRASE_TEXT,
+  PATHLYNKS_REPHRASE_TEXT_HI,
+  PATHLYNKS_REPHRASE_TEXT_HI_LATN,
   PATHLYNKS_SIGN_IN_TEXT,
+  PATHLYNKS_SIGN_IN_TEXT_HI,
+  PATHLYNKS_SIGN_IN_TEXT_HI_LATN,
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
@@ -967,8 +971,9 @@ export function plainReplyText(text: string): string {
     .replace(/\*\*/g, "");
 }
 /**
- * The redaction floor for a model call (owner rule 1, 30 Nov; reviews G and H): listed speakers, links, e-mail addresses, handles, date-like
- * tokens, phone-like digit runs and the redactStudentDetails set are removed; stated marks and class stay.
+ * The redaction floor for a PathLynks guest's model call (owner rule 1, 30 Nov; reviews G and H): listed speakers, links, e-mail addresses,
+ * handles, real dd/mm/yyyy (or yyyy-mm-dd) dates, phone-length digit runs (10 or more digits) and the redactStudentDetails set are removed.
+ * Review J: years ("2026 2027"), band scores ("IELTS 6.5-7.5"), percentages, stated marks and class stay.
  */
 export function guestModelQuestion(text: string, speakers: SpeakersFile): string {
   return redactStudentDetails(
@@ -976,9 +981,20 @@ export function guestModelQuestion(text: string, speakers: SpeakersFile): string
       .replace(/(?:https?|ftps?):\/\/\S+|www\.\S+/giu, "[link]")
       .replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+\.\p{L}{2,}/gu, "[email]")
       .replace(/(?:^|\s)@[\p{L}\p{N}._]+|[\p{L}\p{N}._]+#\d+/gu, " [handle]")
-      .replace(/\b\d{1,4}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{1,4}\b/gu, "[date]")
-      .replace(/\+?\d(?:[\s.-]?\d){7,}/gu, "[phone]"),
+      .replace(/\b(?:(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01]))[/.-](?:\d{4}|\d{2})\b|\b\d{4}[/.-](?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])\b/gu, "[date]")
+      .replace(/\+?\d(?:[\s.-]?\d){9,}/gu, "[phone]"),
   );
+}
+/**
+ * Review I, 30 Nov: a PathLynks guest's web query is built from the redacted model text (guestModelQuestion); stated marks and class may reach
+ * the answering model, never the web query, so every digit run is dropped too. Bounded.
+ */
+export function guestWebQuestion(text: string, speakers: SpeakersFile): string {
+  return guestModelQuestion(text, speakers)
+    .replace(/\p{Nd}+(?:[.,]\p{Nd}+)*\s*(?:%|percent\b|st\b|nd\b|rd\b|th\b)?/giu, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim()
+    .slice(0, WEB_QUESTION_MAX_CHARS);
 }
 /** The closing invitation in the reply language (review H low): English, Roman Hinglish or Devanagari Hindi. */
 export function guestInviteLines(replyLang: ReplyLang): readonly [string, string] {
@@ -986,10 +1002,26 @@ export function guestInviteLines(replyLang: ReplyLang): readonly [string, string
   if (replyLang === "hi") return ["करियर लाइब्रेरी मुफ़्त है: /career-library", "आपके लिए सही सलाह के लिए साइन इन करें।"];
   return [CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE];
 }
-/** 30 Nov: the anonymous sign-in copy per partner. PathLynks gets a career example; every other partner (Vidysea included) the general one. */
-function signInCopy(partner: string | undefined, gaveDetail: boolean): string {
-  if (partner === "pathlynks-preprod") return gaveDetail ? PATHLYNKS_SIGN_IN_TEXT : PATHLYNKS_REPHRASE_TEXT;
+/**
+ * 30 Nov: the anonymous sign-in copy per partner. PathLynks gets a career example, in the reply language (review J: Roman Hinglish and
+ * Devanagari each carry an example in that script); every other partner (Vidysea included) keeps the general English one.
+ */
+export function signInCopy(partner: string | undefined, gaveDetail: boolean, replyLang: ReplyLang = "en"): string {
+  if (partner === "pathlynks-preprod") {
+    if (replyLang === "hi-Latn") return gaveDetail ? PATHLYNKS_SIGN_IN_TEXT_HI_LATN : PATHLYNKS_REPHRASE_TEXT_HI_LATN;
+    if (replyLang === "hi") return gaveDetail ? PATHLYNKS_SIGN_IN_TEXT_HI : PATHLYNKS_REPHRASE_TEXT_HI;
+    return gaveDetail ? PATHLYNKS_SIGN_IN_TEXT : PATHLYNKS_REPHRASE_TEXT;
+  }
   return gaveDetail ? ANONYMOUS_SIGN_IN_TEXT : ANONYMOUS_REPHRASE_TEXT;
+}
+/** Review J: cut a reply to at most `room` characters at a sentence end, else a word boundary; never mid-word. */
+export function trimAtBoundary(message: string, room: number): string {
+  if (message.length <= room) return message;
+  const head = message.slice(0, Math.max(0, room));
+  const sentence = Math.max(head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf("! "), head.lastIndexOf("\n"), head.lastIndexOf("\u0964"));
+  if (sentence >= room / 2) return head.slice(0, sentence + 1).trimEnd();
+  const space = head.search(/\s\S*$/u);
+  return (space > 0 ? head.slice(0, space) : head).trimEnd();
 }
 const PERSONAL_DETAIL_REASONS: ReadonlySet<string> = new Set(["own_numbers_hindi", "own_circumstances", "described_person", "self_description", "phone_number", "email_address", "score_conversion", "private_account_data"]);
 export function textForMatching(text: string): string {
@@ -1679,13 +1711,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // wording, stated marks, class and interests are answered (help first), then the guest is told about the library and invited to sign in.
         const pathlynksGuest = input.publicPartner === "pathlynks-preprod";
         // Reviews G and H, 30 Nov: fail-closed. Not general = any word off the whitelist, a hard-blocked detail or a stored-data ask; a score-only
-        // ask passes the same gate for this partner.
-        if (pathlynksGuest && asClassified.class !== "generic") {
+        // ask passes the same gate for this partner. Review I: the gate runs on EVERY PathLynks guest turn that would reach the knowledge base,
+        // the web, a model or the Career Library, whatever classifyQuestion says ("Can Sydney become a doctor?" is generic to it).
+        if (pathlynksGuest) {
           if (!isPathlynksGeneralAsk(input.text)) {
             await count("sign_in_required");
             const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
-            return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail)), claimSourceKinds: [] } };
+            return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail, langState.replyLang)), claimSourceKinds: [] } };
           }
+          if (asClassified.class === "generic") return { ...langState, tool: "search_kb" as const, guestInvite: true };
           const library = deps.careerLibrary ? await careerLibraryReply(input.text) : undefined;
           if (library) {
             await count("answered");
@@ -1712,9 +1746,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // Review 8 / review D: the "personal details" text only when the visitor actually gave one (a digit, own facts, a described person, contact
           // details); a first-person or prediction ask, a number word ("compare two universities") or an unread word gets the neutral rephrase text.
           const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
-          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail)), claimSourceKinds: [] } };
+          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail, langState.replyLang)), claimSourceKinds: [] } };
         }
-        return { ...langState, tool: "search_kb" as const, ...(pathlynksGuest ? { guestInvite: true } : {}) };
+        return { ...langState, tool: "search_kb" as const };
       }
       return { ...langState, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
     })
@@ -1757,7 +1791,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const invite = `\n\n${free}\n${signIn}`;
         const message = (result.response.message ?? "").trimEnd();
         const room = STUDENT_MESSAGE_MAX - 400 - invite.length;
-        result = { ...result, response: { ...result.response, message: (message.length > room ? message.slice(0, room) : message) + invite, signInSuggested: true } };
+        result = { ...result, response: { ...result.response, message: trimAtBoundary(message, room) + invite, signInSuggested: true } };
       }
       const outside = s.detectedLang !== undefined && isOutsideAllowList({ lang: s.detectedLang }, replyLangs);
       const done = finish(s.input, result, outside);
@@ -2145,12 +2179,22 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
 
   /** G1 + H1: the question as it may leave for the web: listed speakers, self-introduced names (any case), ages, schools and colleges, street addresses, PIN codes, dates of birth, phone and ID numbers, e-mail addresses and links replaced, bounded. This is a deterministic floor, not a guarantee that free text holds no personal detail; nothing else about the student goes with it. */
-  function webQuestion(text: string, stripNumbers = false): string {
-    const q = modelQuestion(text);
-    // Owner rule 1, 30 Nov: a PathLynks guest's stated marks and class may reach the answering model, never the web query.
-    return (stripNumbers ? q.replace(/\p{Nd}+(?:[.,]\p{Nd}+)*\s*(?:%|percent\b|st\b|nd\b|rd\b|th\b)?/giu, "").replace(/[ \t]{2,}/g, " ").trim() : q).slice(0, WEB_QUESTION_MAX_CHARS);
+  function webQuestion(text: string, pathlynksGuest = false): string {
+    if (!pathlynksGuest) {
+      // Review J: Vidysea and no-partner turns keep the bedb5d09 web query exactly.
+      return redactStudentDetails(
+        redactPersonalIdentifiers(text, deps.speakers, [])
+          .replace(/(?:https?|ftps?):\/\/\S+|www\.\S+/giu, "[link]")
+          .replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+\.\p{L}{2,}/gu, "[email]"),
+      ).slice(0, WEB_QUESTION_MAX_CHARS);
+    }
+    return guestWebQuestion(text, deps.speakers);
   }
-  /** The redaction floor for a model call: like the web query, but stated numbers (marks, class) stay (owner rule 1, 30 Nov). */
+  /** A PathLynks guest turn (the only turns whose model and web text go through guestModelQuestion; review J). */
+  function pathlynksGuestTurn(input: StudentTurnInput): boolean {
+    return input.mode === "anonymous" && input.publicPartner === "pathlynks-preprod";
+  }
+  /** The redaction floor for a PathLynks guest's model call: like its web query, but stated numbers (marks, class) stay (owner rule 1, 30 Nov). */
   function modelQuestion(text: string): string {
     return guestModelQuestion(text, deps.speakers);
   }
@@ -2224,7 +2268,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
     const groundedBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
     if (deps.grounding && groundedBudgetMs >= GROUNDED_MIN_CALL_MS) {
-      const grounded = await groundedGuidance(deps.grounding, { question: webQuestion(input.text, input.mode === "anonymous" && input.publicPartner === "pathlynks-preprod"), replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs));
+      const grounded = await groundedGuidance(deps.grounding, { question: webQuestion(input.text, pathlynksGuestTurn(input)), replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs));
       if (grounded?.kind === "declined") return "declined";
       if (grounded?.kind === "answer") {
         // Preserve the factual answer bound to these sources. Private context is not factual evidence,
@@ -2246,7 +2290,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
     }
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
-    const plain = await generalGuidance(deps.provider, { question: input.mode === "anonymous" ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS));
+    const plain = await generalGuidance(deps.provider, { question: pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS));
     if (plain?.kind === "declined") return "declined";
     if (plain?.kind === "answer") {
       const message = guardedGuidance(plain.text, input, priorFlag, replyLang);
@@ -2336,7 +2380,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
     // Only closed public country vocabulary can cross the follow-up resolver seam; no historical utterance or private fact is sent.
     // Review G, 30 Nov: a PathLynks guest's text is redacted (marks and class kept) before the KB search, the English rewrite and kb-answer.
-    const guestText = input.mode === "anonymous" && input.publicPartner === "pathlynks-preprod" ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text;
+    const guestText = pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text;
     let publicQuestion=guestText;
     if(input.mode==="authenticated"&&input.memory?.messages.length){
       const countries=[...new Set(input.memory.messages.flatMap(m=>countriesIn(m.text)))];

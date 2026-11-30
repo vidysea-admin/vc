@@ -1183,3 +1183,35 @@ test("PathLynks first-person career asks are answered from the library; Vidysea 
     assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"]);
   } finally { w.cleanup(); }
 });
+
+// Review I, 30 Nov: the production partner id "pathlynks" and the pre-prod id "pathlynks-preprod" both get the PathLynks guest gate.
+for (const partnerId of ["pathlynks", "pathlynks-preprod"]) {
+  test(`partner id ${partnerId}: the PathLynks guest gate blocks a named or placed ask with no KB, model or library call; a general ask gets the invitation`, async () => {
+    const fake = createFakeMongoClient();
+    const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+    const pepper = "synthetic-fixture-pepper-for-partner-id-tests";
+    const origin = "https://pathlynks.synthetic.test";
+    const partner = await addPartner(store, { id: partnerId, name: "PathLynks", origins: [origin] }, { pepper });
+    const calls: string[] = [];
+    const careerLibrary = {
+      search: async (t: string) => { calls.push("search:" + t); return { data: [] }; },
+      categories: async () => { calls.push("categories"); return { status: "SUCCESS", data: [] }; },
+    };
+    const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), careerLibrary } });
+    const opts = { headers: { "x-vc-key": partner.keys.pub, origin } };
+    try {
+      for (const text of ["Can Sydney become a doctor?", "What should Georgia study to become a doctor?", "I have two kids, which career suits me?", "main delhi me hoon, kaunsa career sahi rahega?"]) {
+        const blocked = await ask(w, text, { ...opts, ip: "203.0.113.90" });
+        assert.equal(blocked.json.state, "sign_in_required", text);
+        assert.equal("signInSuggested" in blocked.json, false, text);
+      }
+      assert.equal(w.kb.calls.length, 0, "no KB call for a blocked ask");
+      assert.equal(w.provider.calls.length, 0, "no model call for a blocked ask");
+      assert.deepEqual(calls, [], "no library call for a blocked ask");
+      const general = await ask(w, "What does a doctor do?", { ...opts, ip: "203.0.113.91" });
+      assert.notEqual(general.json.state, "sign_in_required");
+      assert.equal(general.json.signInSuggested, true);
+      assert.match(general.json.message, /Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.$/);
+    } finally { w.cleanup(); }
+  });
+}
