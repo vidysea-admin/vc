@@ -12,6 +12,9 @@ import {
   DEFAULT_SEARCH_SCORE_THRESHOLD,
   NO_SOURCED_ANSWER_TEXT,
   ANONYMOUS_SIGN_IN_TEXT,
+  ANONYMOUS_REPHRASE_TEXT,
+  PATHLYNKS_SIGN_IN_TEXT,
+  PATHLYNKS_REPHRASE_TEXT,
   ANONYMOUS_NO_ANSWER_TEXT,
   PROVIDER_APOLOGY_TEXT,
   ANONYMOUS_CRISIS_MESSAGE,
@@ -2725,7 +2728,10 @@ test("30 Nov career library: own details stay sign_in_required with no library f
     assert.deepEqual((await plain({ careerLibrary: lib }, partner)).response, today.response, String(partner));
     assert.deepEqual(lib.calls, [], String(partner));
   }
-  assert.deepEqual((await plain({}, "pathlynks-preprod")).response, today.response, "no client configured: as today");
+  // 30 Nov: PathLynks gets the same reply with its own career example in the sign-in copy.
+  assert.ok([ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT].includes(today.response.message ?? ""));
+  const todayPathlynks = { ...today.response, message: today.response.message === ANONYMOUS_SIGN_IN_TEXT ? PATHLYNKS_SIGN_IN_TEXT : PATHLYNKS_REPHRASE_TEXT };
+  assert.deepEqual((await plain({}, "pathlynks-preprod")).response, todayPathlynks, "no client configured: as today");
   for (const reply of [
     async () => { throw new Error("down"); },
     async () => "<html>garbage</html>",
@@ -2737,7 +2743,7 @@ test("30 Nov career library: own details stay sign_in_required with no library f
   ]) {
     const started = Date.now();
     const out = await plain({ careerLibrary: fakeLibrary(reply), careerLibraryTimeoutMs: 50 }, "pathlynks-preprod");
-    assert.deepEqual(out.response, today.response);
+    assert.deepEqual(out.response, todayPathlynks);
     assert.ok(Date.now() - started < 2_000, "a hung client is cut off");
   }
   // the crisis guard still wins
@@ -2756,4 +2762,80 @@ test("30 Nov review B: a Career Library failure is reported by kind (no visitor 
   assert.equal(out.response.state, "sign_in_required");
   assert.deepEqual(kinds, ["career_library"]);
   assert.ok(!String((errs[0] as Error).message).includes("scientist"), "the reported error carries no visitor words");
+});
+
+// 30 Nov live browser run: the two first-person phrasings students actually used, verbatim.
+test("30 Nov first-person: A and B from the live run are answered from the library with the sign-in suggestion", async () => {
+  for (const [text, call] of [
+    ["I like maths and drawing. What careers could suit me?", "categories"],
+    ["What does a data scientist do and what should I study to become one?", "search:data scientist"],
+  ] as const) {
+    const lib = fakeLibrary();
+    const { d, counter } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: lib });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.equal(out.response.state, "ok", text);
+    assert.equal(out.response.signInSuggested, true, text);
+    assert.deepEqual(lib.calls, [call], text);
+    assert.deepEqual(counter, ["answered"], text);
+    assert.equal((d.provider as MockProvider).calls.length, 0);
+  }
+});
+test("30 Nov first-person: hostile variants stay sign_in_required with no library call; Vidysea is unchanged", async () => {
+  for (const text of [
+    "I like maths but my marks are low. What careers could suit me?",
+    "I like maths, my father wants me to be a doctor. What careers could suit me?",
+    "I am 15 and like maths. What careers could suit me?",
+    "I like maths and my email is learner@example.test. What careers could suit me?",
+    "I like maths and Kanpur. What careers could suit me?",
+    "I like maths and Rahul. What careers could suit me?",
+    "I like maths and cancer. What careers could suit me?",
+    "I like maths. What careers could suit me and my brother?",
+    "I like maths. What careers could suit me? I have 60%",
+    "My son likes maths. What careers could suit him?",
+    "I like maths and drawing. What careers could suit me? call 9876543210",
+    "I like maths. What careers could suit me if I am poor?",
+    "I like maths, I live in Delhi. What careers could suit me?",
+    "I like maths. My mother is ill. What careers could suit me?",
+    "What does a data scientist do and what should I study to become one? I have low marks",
+    "What does a data scientist do and what should my son study to become one?",
+    "What should I study to become a doctor from Kanpur?",
+    "Main maths pasand karta hu, kaunsa career suit karega?",
+  ]) {
+    const lib = fakeLibrary();
+    const { d, counter } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: lib });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.equal(out.response.state, "sign_in_required", text);
+    assert.equal(out.response.signInSuggested, undefined, text);
+    assert.deepEqual(lib.calls, [], text);
+    assert.deepEqual(counter, ["sign_in_required"], text);
+  }
+  for (const text of ["I like maths and drawing. What careers could suit me?", "What does a data scientist do and what should I study to become one?"]) {
+    const lib = fakeLibrary();
+    const run = async (publicPartner?: "vidysea-dev") => {
+      const { d } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: lib });
+      return runStudentTurn(d, { mode: "anonymous", text, ...(publicPartner ? { publicPartner } : {}) });
+    };
+    const vidysea = await run("vidysea-dev");
+    assert.deepEqual(vidysea.response, (await run()).response, text);
+    assert.notEqual(vidysea.response.state, "ok", text);
+    assert.deepEqual(lib.calls, [], text);
+  }
+});
+test("30 Nov sign-in copy: PathLynks guests get a career example; Vidysea and no partner keep the general text", async () => {
+  const reply = async (text: string, publicPartner?: "vidysea-dev" | "pathlynks-preprod") => {
+    const { d } = deps({ kb: fakeKb({ anonymous: true }) });
+    return (await runStudentTurn(d, { mode: "anonymous", text, ...(publicPartner ? { publicPartner } : {}) })).response;
+  };
+  const detail = "My father lost his job, can I get into TU Munich?";
+  const rephrase = "Will I get a visa?";
+  assert.equal((await reply(detail, "pathlynks-preprod")).message, PATHLYNKS_SIGN_IN_TEXT);
+  assert.equal((await reply(rephrase, "pathlynks-preprod")).message, PATHLYNKS_REPHRASE_TEXT);
+  for (const partner of ["vidysea-dev", undefined] as const) {
+    assert.equal((await reply(detail, partner)).message, ANONYMOUS_SIGN_IN_TEXT, String(partner));
+    assert.equal((await reply(rephrase, partner)).message, ANONYMOUS_REPHRASE_TEXT, String(partner));
+  }
+  for (const text of [PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT]) {
+    assert.match(text, /Which careers suit someone who likes biology\?/);
+    assert.doesNotMatch(text, /IELTS|UK/);
+  }
 });

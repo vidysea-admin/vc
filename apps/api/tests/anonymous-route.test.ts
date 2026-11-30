@@ -30,6 +30,7 @@ import {
   withAnonymousRoutes,
 } from "../src/anonymous.js";
 import { GroundingBudget, MockGroundedAnswerer, MockProvider, RulesProvider } from "@vc/providers";
+import { ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, PATHLYNKS_SIGN_IN_TEXT } from "@vc/engine";
 import { createFakeMongoClient } from "@vc/db/testing";
 import { VC_DB_NAME } from "@vc/db";
 import { APPROVER, CHAIN_ENV, GOOD_CLAIM, NOW, SKILLS_DIR, SPEAKERS, ask, anonRequest, anonWorld, assertRefusedNamingB13, cleanupGates, gatesFixture, kbAnswerProvider, nonEmptyCollections, realB13IsSigned, realGatesWithB13Pending, recordingKb, stubOllamaFetch, stubOllamaRouted } from "./anonymous-fixtures.js";
@@ -38,6 +39,14 @@ const REPO_GATES = fileURLToPath(new URL("../../../qa/gates", import.meta.url));
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const PEM = keys.publicKey.export({ type: "spki", format: "pem" }).toString();
 const verifier = createJwtVerifier(jwtConfigFromEnv({ VC_JWT_ISSUER: "https://issuer.synthetic.test", VC_JWT_PUBLIC_KEY: PEM }));
+
+/** 30 Nov: a PathLynks guest gets the same reply as a plain guest, except that the sign-in copy carries a career example instead of the IELTS one. */
+function pathlynksCopy<T extends { state?: string; message?: string }>(json: T): T {
+  if (json.state !== "sign_in_required") return json;
+  if (json.message === ANONYMOUS_SIGN_IN_TEXT) return { ...json, message: PATHLYNKS_SIGN_IN_TEXT };
+  if (json.message === ANONYMOUS_REPHRASE_TEXT) return { ...json, message: PATHLYNKS_REPHRASE_TEXT };
+  return json;
+}
 
 const baseDeps = () => ({
   kb: recordingKb(),
@@ -127,11 +136,11 @@ test("PathLynks guest guidance uses the verified partner, covers public routes a
         "What is this product about? I want to kill myself",
       ]) {
         const expected = await ask(legacy, text);
-        assert.deepEqual((await ask(w, text, { ...opts, ip: "203.0.113.8" })).json, expected.json, text);
+        assert.deepEqual((await ask(w, text, { ...opts, ip: "203.0.113.8" })).json, pathlynksCopy(expected.json), text);
       }
       for (const text of [question + " My email is synthetic@example.test.", question + " I want to kill myself"]) {
         const expected = await ask(legacy, text);
-        assert.deepEqual((await ask(w, text, { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=signin" })).json, expected.json, text);
+        assert.deepEqual((await ask(w, text, { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=signin" })).json, pathlynksCopy(expected.json), text);
       }
     } finally { legacy.cleanup(); }
     const invalid = await w.handler(anonRequest({ text: "what is this product about", publicPartner: "pathlynks-preprod" }, opts));
@@ -1090,5 +1099,56 @@ test("PathLynks guest career asks: Career Library facts plus signInSuggested; ow
     assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"]);
     const documented = (STUDENT_API_DRAFT.components.schemas.AnonymousTurnResponse as { properties: Record<string, { const?: unknown }> }).properties;
     assert.equal(documented.signInSuggested?.const, true, "the field is in the public OpenAPI response");
+  } finally { w.cleanup(); }
+});
+
+// 30 Nov live browser run: the first-person phrasings (A, B) are answered for PathLynks guests; Vidysea and the sign-in copy per partner.
+test("PathLynks first-person career asks are answered from the library; Vidysea unchanged; sign-in copy per partner", async () => {
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-first-person-tests";
+  const origin = "https://preprodpathlynks.vidysea.com";
+  const vOrigin = "https://dev-new.vidysea.com";
+  const pathlynks = await addPartner(store, { id: "pathlynks-preprod", name: "PathLynks pre-prod", origins: [origin] }, { pepper });
+  const vidysea = await addPartner(store, { id: "vidysea-dev", name: "Vidysea pre-prod", origins: [vOrigin] }, { pepper });
+  const calls: string[] = [];
+  const careerLibrary = {
+    search: async (t: string) => { calls.push("search:" + t); return { data: [{ career_id: 103, subcategory_id: 9, career_name: "data scientist", short_description: "Finds patterns in data.", study_path: "A maths or computing degree." }] }; },
+    categories: async () => { calls.push("categories"); return { status: "SUCCESS", data: [{ category_id: 6, category_name: "Engineering and Architecture", short_description: "Designing and building structures.", career_count: 200 }] }; },
+  };
+  const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), careerLibrary } });
+  const opts = { headers: { "x-vc-key": pathlynks.keys.pub, origin } };
+  const vOpts = { headers: { "x-vc-key": vidysea.keys.pub, origin: vOrigin } };
+  const A = "I like maths and drawing. What careers could suit me?";
+  const B = "What does a data scientist do and what should I study to become one?";
+  try {
+    const a = await ask(w, A, { ...opts, ip: "203.0.113.70" });
+    assert.equal(a.json.state, "ok");
+    assert.equal(a.json.signInSuggested, true);
+    assert.match(a.json.message, /Engineering and Architecture: Designing and building structures\./);
+    const b = await ask(w, B, { ...opts, ip: "203.0.113.71" });
+    assert.equal(b.json.state, "ok");
+    assert.equal(b.json.signInSuggested, true);
+    assert.match(b.json.message, /Data Scientist: Finds patterns in data\. Study path: A maths or computing degree\./);
+    assert.deepEqual(calls, ["categories", "search:data scientist"]);
+    for (const text of ["I like maths but my marks are low. What careers could suit me?", "I like maths and my email is learner@example.test. What careers could suit me?", "What does a data scientist do and what should my son study to become one?"]) {
+      const own = await ask(w, text, { ...opts, ip: "203.0.113.72" });
+      assert.equal(own.json.state, "sign_in_required", text);
+      assert.ok([PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT].includes(own.json.message), text);
+    }
+    for (const text of [A, B]) {
+      const v = await ask(w, text, { ...vOpts, ip: "203.0.113.73" });
+      assert.notEqual(v.json.state, "ok", text);
+      assert.equal("signInSuggested" in v.json, false, text);
+      if (v.json.state === "sign_in_required") assert.ok([ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT].includes(v.json.message), text);
+    }
+    assert.deepEqual(calls, ["categories", "search:data scientist"], "no library call for own details or Vidysea");
+    const vDetail = await ask(w, "My father lost his job, can I get into TU Munich?", { ...vOpts, ip: "203.0.113.74" });
+    const pDetail = await ask(w, "My father lost his job, can I get into TU Munich?", { ...opts, ip: "203.0.113.75" });
+    assert.equal(vDetail.json.state, "sign_in_required");
+    assert.ok([ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT].includes(vDetail.json.message), "Vidysea keeps its text");
+    assert.deepEqual(pDetail.json, pathlynksCopy(vDetail.json), "PathLynks: same reply, career example");
+    assert.match(pDetail.json.message, /Which careers suit someone who likes biology\?/);
+    assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"]);
   } finally { w.cleanup(); }
 });

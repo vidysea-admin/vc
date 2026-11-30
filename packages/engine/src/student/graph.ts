@@ -56,6 +56,8 @@ import {
   ANONYMOUS_NO_ANSWER_TEXT,
   ANONYMOUS_REPHRASE_TEXT,
   ANONYMOUS_SIGN_IN_TEXT,
+  PATHLYNKS_REPHRASE_TEXT,
+  PATHLYNKS_SIGN_IN_TEXT,
   CRISIS_MESSAGES,
   DEFAULT_REPLY_LANGS,
   GENERAL_GUIDANCE_PROMPT,
@@ -122,6 +124,8 @@ export {
   TELE_MANAS_LINE,
   ANONYMOUS_SIGN_IN_TEXT,
   ANONYMOUS_REPHRASE_TEXT,
+  PATHLYNKS_SIGN_IN_TEXT,
+  PATHLYNKS_REPHRASE_TEXT,
   ANONYMOUS_NO_ANSWER_TEXT,
   STUDENT_CRISIS_MESSAGE,
   ANONYMOUS_CRISIS_MESSAGE,
@@ -962,6 +966,11 @@ export function plainReplyText(text: string): string {
     .replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,;:!?]|$)/gm, "$1$2")
     .replace(/\*\*/g, "");
 }
+/** 30 Nov: the anonymous sign-in copy per partner. PathLynks gets a career example; every other partner (Vidysea included) the general one. */
+function signInCopy(partner: string | undefined, gaveDetail: boolean): string {
+  if (partner === "pathlynks-preprod") return gaveDetail ? PATHLYNKS_SIGN_IN_TEXT : PATHLYNKS_REPHRASE_TEXT;
+  return gaveDetail ? ANONYMOUS_SIGN_IN_TEXT : ANONYMOUS_REPHRASE_TEXT;
+}
 const PERSONAL_DETAIL_REASONS: ReadonlySet<string> = new Set(["own_numbers_hindi", "own_circumstances", "described_person", "self_description", "phone_number", "email_address", "score_conversion", "private_account_data"]);
 export function textForMatching(text: string): string {
   return (text ?? "").normalize("NFKC").replace(/<\/?[a-z][^<>]{0,200}>/gi, " ").replace(/[\p{Cf}\p{Extended_Pictographic}\uFE0F]/gu, " ").replace(/\s+/g, " ").trim();
@@ -1659,7 +1668,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // Review 8 / review D: the "personal details" text only when the visitor actually gave one (a digit, own facts, a described person, contact
           // details); a first-person or prediction ask, a number word ("compare two universities") or an unread word gets the neutral rephrase text.
           const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
-          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", gaveDetail ? ANONYMOUS_SIGN_IN_TEXT : ANONYMOUS_REPHRASE_TEXT), claimSourceKinds: [] } };
+          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail)), claimSourceKinds: [] } };
         }
         return { ...langState, tool: "search_kb" as const };
       }

@@ -49,6 +49,14 @@ export const ANONYMOUS_SIGN_IN_TEXT =
  */
 export const ANONYMOUS_REPHRASE_TEXT =
   "I can answer general questions about studying, admissions, visas, scholarships and careers without sign-in. Try asking it in general, like \"What IELTS score do UK universities ask for?\", or sign in for advice on your own case.";
+/**
+ * 30 Nov live run: PathLynks is a careers site, so its guests get a career example instead of the IELTS/UK one. The example is itself a question the
+ * guest Career Library path answers. Every other partner (Vidysea included) keeps the two texts above.
+ */
+export const PATHLYNKS_SIGN_IN_TEXT =
+  "I can't use personal details like marks, money or family without sign-in. Ask it in general, like \"Which careers suit someone who likes biology?\", or sign in for advice on your own case.";
+export const PATHLYNKS_REPHRASE_TEXT =
+  "I can answer general questions about careers without sign-in. Try asking it in general, like \"Which careers suit someone who likes biology?\", or sign in for advice on your own case.";
 export const ANONYMOUS_NO_ANSWER_TEXT = NO_SOURCED_ANSWER_TEXT;
 /**
  * D-110: the disclaimer that opens a no-source expert answer (vetted wording, from Umesh's sign-off; shortened to one chat line on the owner's

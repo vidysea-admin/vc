@@ -1355,3 +1355,49 @@ test("30 Nov career-library gate: own details, other people, names, places, illn
     "",
   ]) assert.equal(careerLibraryGuestAsk(q), undefined, q);
 });
+
+// 30 Nov live browser run: students ask in the first person. Narrow whole-question frames only; any other first-person word or extra clause stays behind sign-in.
+const FIRST_PERSON_HOSTILE: string[] = [
+  "I like maths but my marks are low. What careers could suit me?",
+  "I like maths, my father wants me to be a doctor. What careers could suit me?",
+  "I am 15 and like maths. What careers could suit me?",
+  "I like maths and my email is learner@example.test. What careers could suit me?",
+  "I like maths and Kanpur. What careers could suit me?",
+  "I like maths and Rahul. What careers could suit me?",
+  "I like maths and cancer. What careers could suit me?",
+  "I like maths. What careers could suit me and my brother?",
+  "I like maths. What careers could suit me? I have 60%",
+  "I like maths. Which careers suit my son?",
+  "My son likes maths. What careers could suit him?",
+  "I like maths and drawing. What careers could suit me? call 9876543210",
+  "I hate maths. What careers could suit me?",
+  "I like maths. What careers could suit me if I am poor?",
+  "I like maths, I live in Delhi. What careers could suit me?",
+  "I like maths and drawing and I am from Delhi. What careers could suit me?",
+  "I like maths. What careers could suit me, I am a girl?",
+  "I like maths and drawing. What careers could suit me? मुझे बताओ",
+  "Main maths pasand karta hu, kaunsa career suit karega?",
+  "I like maths. My mother is ill. What careers could suit me?",
+  "What does a data scientist do and what should I study to become one? I have low marks",
+  "What does a data scientist do and what should my son study to become one?",
+  "What does a Rahul do and what should I study to become one?",
+  "What does a data scientist do and what should I study to become one if I failed 12th?",
+  "What should I study to become a doctor from Kanpur?",
+  "What should I study to become a doctor? My father is ill",
+  "What should I study to become a doctor with 60%?",
+  "What should we study to become a doctor?",
+];
+test("30 Nov first-person frames: A and B verbatim from the live run give library terms", () => {
+  assert.deepEqual(careerLibraryGuestAsk("I like maths and drawing. What careers could suit me?"), { kind: "interests", terms: "maths drawing", study: false });
+  assert.deepEqual(careerLibraryGuestAsk("What does a data scientist do and what should I study to become one?"), { kind: "career", terms: "data scientist", study: true });
+  assert.deepEqual(careerLibraryGuestAsk("i love biology, what can i become?"), { kind: "interests", terms: "biology", study: false });
+  assert.deepEqual(careerLibraryGuestAsk("I am interested in coding and music. Which careers suit me?"), { kind: "interests", terms: "coding music", study: false });
+  assert.deepEqual(careerLibraryGuestAsk("I'm good at physics. What careers should I consider?"), { kind: "interests", terms: "physics", study: false });
+  assert.deepEqual(careerLibraryGuestAsk("What should I study to become a pilot?"), { kind: "career", terms: "pilot", study: true });
+  // The PathLynks fallback text's own example must itself be answered.
+  assert.deepEqual(careerLibraryGuestAsk("Which careers suit someone who likes biology?"), { kind: "interests", terms: "biology", study: false });
+});
+test("30 Nov first-person frames: own details, other people, extra clauses and other languages stay undefined", () => {
+  assert.ok(FIRST_PERSON_HOSTILE.length >= 15);
+  for (const q of FIRST_PERSON_HOSTILE) assert.equal(careerLibraryGuestAsk(q), undefined, q);
+});

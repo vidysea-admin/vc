@@ -471,7 +471,39 @@ const careerWordOk = (w: string) => !LIB_NOT_CAREER.has(w) && !FAMILY_WORDS.has(
  */
 export function careerLibraryGuestAsk(text: string): CareerLibraryGuestAsk | undefined {
   const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
-  if (t.length === 0 || t.length > 200 || LIB_OWN_DETAIL.test(t)) return undefined;
+  if (t.length === 0 || t.length > 200) return undefined;
+  // 30 Nov live run: a few whole-question first-person frames. Only the fixed frame words are dropped; the slot (interest list or career name)
+  // goes through the own-detail screen, and the question is rewritten to the third-person frame, which then passes every check below.
+  const firstPerson = firstPersonLibraryAsk(t);
+  if (firstPerson !== undefined) return firstPerson === null ? undefined : careerLibraryThirdPerson(firstPerson);
+  return careerLibraryThirdPerson(t);
+}
+
+const LIB_I_LIKE = String.raw`(?:i\s+(?:like|love|enjoy|am\s+good\s+at|am\s+interested\s+in)|i'm\s+(?:good\s+at|interested\s+in))`;
+// Exactly the coordinator's fixed set. "which career suits me" (singular) is NOT in it: the original owner brief keeps
+// "I like maths and drawing, which career suits me?" behind sign-in, and that test stands.
+const LIB_SUIT_ME = String.raw`(?:what\s+careers\s+(?:could|would|might|will)\s+suit\s+me|which\s+careers\s+suit\s+me|what\s+careers?\s+should\s+i\s+(?:choose|pick|consider)|what\s+can\s+i\s+become)`;
+const LIB_FP_INTERESTS = new RegExp(String.raw`^${LIB_I_LIKE}\s+${LIB_INTEREST_LIST}\s*[.,!?]?\s*${LIB_SUIT_ME}\s*[?.!]*$`, "i");
+const LIB_I_STUDY = String.raw`what\s+(?:should|do|must)\s+i\s+(?:need\s+to\s+)?study`;
+// "... what should I study for it?" is NOT accepted: the 30 Nov owner-brief test keeps that wording behind sign-in, and that test stands.
+const LIB_FP_DOES = new RegExp(String.raw`^what\s+does\s+(?:a|an)\s+${LIB_CAREER}\s+do\s*[,.?]?\s*(?:and\s+)?${LIB_I_STUDY}\s+to\s+become\s+one\s*[?.!]*$`, "i");
+const LIB_FP_BECOME = new RegExp(String.raw`^${LIB_I_STUDY}\s+to\s+become\s+(?:a|an)\s+${LIB_CAREER}\s*[?.!]*$`, "i");
+/**
+ * A first-person frame rewritten to the third-person one (its slot unchanged), null when a frame matched but its slot holds an own detail, or
+ * undefined when no first-person frame matched (then the normal screen applies to the whole text, so any other "I" stays behind sign-in).
+ */
+function firstPersonLibraryAsk(t: string): string | null | undefined {
+  const interests = LIB_FP_INTERESTS.exec(t);
+  if (interests) return LIB_OWN_DETAIL.test(interests[1]!) ? null : `Which careers suit a student who likes ${interests[1]}?`;
+  const does = LIB_FP_DOES.exec(t);
+  if (does) return LIB_OWN_DETAIL.test(does[1]!) ? null : `What does a ${does[1]} do and what should one study for it?`;
+  const become = LIB_FP_BECOME.exec(t);
+  if (become) return LIB_OWN_DETAIL.test(become[1]!) ? null : `What should one study to become a ${become[1]}?`;
+  return undefined;
+}
+
+function careerLibraryThirdPerson(t: string): CareerLibraryGuestAsk | undefined {
+  if (LIB_OWN_DETAIL.test(t)) return undefined;
   const verdict = classifyQuestion(t);
   const soft = (kind: CareerLibraryGuestAsk["kind"]) => verdict.class === "personal" && verdict.reasons.length > 0 && verdict.reasons.every((r) => CAREER_LIBRARY_SOFT[kind].has(r));
   const interests = LIB_INTERESTS.exec(t);
