@@ -3449,3 +3449,113 @@ test("signin button on an answer: never in signed-in mode", async () => {
   assert.match(q.log.textContent, /Answer\./);
   assert.equal(q.log.findAll(hasClass("signin")).length, 0);
 });
+
+// 30 Nov composer limit: the API rejects a turn over 4000 characters (MAX_TURN_TEXT_LENGTH), and a failed send used to wipe the guest's text.
+const enterKey = (q) => q.input.fire("keydown", { key: "Enter", shiftKey: false, isComposing: false });
+const settle = (ms) => new Promise((r) => setTimeout(r, ms || 30));
+const turnCalls = (f) => f.calls.filter((c) => /\/turns$/.test(c.url));
+const countBox = (q) => byClass(q.shadow, "count");
+function recorder(handler) { const calls = []; const f = async (url, init) => { calls.push({ url, init }); return handler(url, init); }; f.calls = calls; return f; }
+const typeIn = (q, n) => { q.input.value = "a".repeat(n); q.input.fire("input"); };
+
+test("30 Nov limit: the composer carries maxlength=4000", () => {
+  const q = setup();
+  assert.equal(q.input.attrs.maxlength, "4000");
+  q.h.destroy();
+});
+test("30 Nov limit: text over 4000 that reaches Send never calls the server, says so, and stays in the box (guest and signed in)", async () => {
+  const f = recorder(async () => okReply("Hello."));
+  const q = setup({}, { fetch: f });
+  q.input.value = "a".repeat(4001);
+  enterKey(q); await settle();
+  assert.equal(f.calls.length, 0, "no request");
+  assert.match(q.log.textContent, /Your message is too long\. Please shorten it to 4,000 characters\./);
+  assert.doesNotMatch(q.log.textContent, /Tele-MANAS/);
+  assert.equal(q.input.value.length, 4001, "text kept");
+  q.input.value = "a".repeat(4000); enterKey(q); await settle();
+  assert.equal(f.calls.length, 1, "exactly 4000 is accepted");
+  q.h.destroy();
+  const af = authFetch();
+  const p = setup(AUTH_CFG(), { fetch: af }); await p.h.ready; p.h.open();
+  const before = af.calls.length;
+  p.input.value = "b".repeat(4001); enterKey(p); await settle();
+  assert.equal(af.calls.length, before, "signed in: no request, not even a new chat");
+  assert.match(p.log.textContent, /Your message is too long\. Please shorten it to 4,000 characters\./);
+  assert.equal(p.input.value.length, 4001);
+  p.h.destroy();
+});
+for (const [name, mk, shown] of [
+  ["400", () => resp(400, { error: "invalid_request" }), /Something went wrong \(400\)/],
+  ["500", () => resp(500, { error: "boom" }, {}), /Something went wrong \(500\)/],
+  ["network error", () => { throw new TypeError("Failed to fetch"); }, /Could not reach the service/],
+]) {
+  test("30 Nov limit: a guest send that fails with " + name + " puts the typed text back in the box", async () => {
+    const f = recorder(async () => mk());
+    const q = setup({}, { fetch: f });
+    q.input.value = "My question about careers"; enterKey(q); await settle();
+    assert.equal(f.calls.length, 1);
+    assert.match(q.log.textContent, shown);
+    assert.equal(q.input.value, "My question about careers");
+    q.h.destroy();
+  });
+  test("30 Nov limit: a signed-in send that fails with " + name + " puts the typed text back in the box", async () => {
+    const f = authFetch((url, init) => /\/turns$/.test(url) ? mk() : null);
+    const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready; q.h.open();
+    q.input.value = "My question about careers"; enterKey(q); await settle();
+    assert.equal(turnCalls(f).length, 1);
+    assert.equal(q.input.value, "My question about careers");
+    q.h.destroy();
+  });
+}
+test("30 Nov limit: the Tele-MANAS line stays on a server error", async () => {
+  const f = recorder(async () => resp(500, { error: "boom", helpline: "Tele-MANAS 14416" }));
+  const q = setup({}, { fetch: f });
+  q.input.value = "hello there"; enterKey(q); await settle();
+  assert.match(q.log.textContent, /Something went wrong \(500\)/);
+  q.h.destroy();
+});
+test("30 Nov limit: a new draft typed while the request was failing is not overwritten (guest and signed in)", async () => {
+  let release; const gate = new Promise((r) => { release = r; });
+  const f = recorder(async () => { await gate; return resp(500, { error: "boom" }); });
+  const q = setup({}, { fetch: f });
+  q.input.value = "First message"; enterKey(q); await settle(10);
+  q.input.value = "Second draft"; release(); await settle();
+  assert.equal(q.input.value, "Second draft");
+  q.h.destroy();
+  let rel2; const gate2 = new Promise((r) => { rel2 = r; });
+  const af = authFetch(async (url) => { if (/\/turns$/.test(url)) { await gate2; return resp(400, { error: "invalid_request" }); } return null; });
+  const p = setup(AUTH_CFG(), { fetch: af }); await p.h.ready; p.h.open();
+  p.input.value = "First message"; enterKey(p); await settle(10);
+  p.input.value = "Second draft"; rel2(); await settle();
+  assert.equal(p.input.value, "Second draft");
+  p.h.destroy();
+});
+test("30 Nov limit: the counter appears from 3800 characters and not before, and goes away when the text is shortened", () => {
+  const q = setup();
+  const c = countBox(q);
+  assert.ok(c, "counter element exists");
+  typeIn(q, 3799);
+  assert.equal(c.hidden, true); assert.equal(c.textContent, "");
+  typeIn(q, 3800);
+  assert.equal(c.hidden, false); assert.equal(c.textContent, "3,800 / 4,000");
+  typeIn(q, 3950); assert.equal(c.textContent, "3,950 / 4,000");
+  typeIn(q, 4000); assert.equal(c.textContent, "4,000 / 4,000");
+  typeIn(q, 10); assert.equal(c.hidden, true); assert.equal(c.textContent, "");
+  q.h.destroy();
+});
+test("30 Nov limit: the counter is announced politely and only when a threshold is crossed, not on every keystroke", () => {
+  const q = setup();
+  const c = countBox(q);
+  const live = q.shadow.find((n) => n.attrs && n.attrs.class === undefined && n.className.indexOf("countlive") >= 0);
+  assert.ok(live, "a separate live region exists");
+  assert.equal(live.attrs["aria-live"], "polite");
+  assert.equal(c.attrs["aria-hidden"], "true", "the visible number is not read on every key");
+  typeIn(q, 3700); assert.equal(live.textContent, "");
+  typeIn(q, 3800); const first = live.textContent; assert.match(first, /200 characters left/);
+  typeIn(q, 3801); assert.equal(live.textContent, first, "same band: no new announcement");
+  typeIn(q, 3850); assert.equal(live.textContent, first);
+  typeIn(q, 3900); assert.match(live.textContent, /100 characters left/);
+  typeIn(q, 4000); assert.match(live.textContent, /limit/i);
+  typeIn(q, 100); assert.equal(live.textContent, "");
+  q.h.destroy();
+});

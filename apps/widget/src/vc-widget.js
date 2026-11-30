@@ -610,6 +610,10 @@
       "@keyframes b{0%,60%,100%{opacity:.3}30%{opacity:1}}",
       "@media (prefers-reduced-motion:reduce){.typing i{animation:none;opacity:.7}}",
       ".status{min-height:1.2em;margin:0;padding:0 16px;font-size:.8rem;color:var(--muted-2)}",
+      ".count{flex:none;margin:0;padding:0 18px;text-align:right;font-size:.75rem;color:var(--muted-2)}",
+      ".count[hidden]{display:none}",
+      ".countlive{position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
+      ".panel[data-mode=voice] .count{display:none}",
       ".log:has(.typing:not([hidden]))+.status{clip-path:inset(50%)}", // while the typing card says what is awaited, the status line is still read out, just not drawn a second time
       // the composer is one pill: the text box has no border of its own, so the pill shows the keyboard focus
       "form{flex:none;display:flex;gap:6px;align-items:flex-end;margin:4px 10px 8px;padding:4px 4px 4px 14px;background:var(--card);border:1px solid var(--line-2);border-radius:26px}",
@@ -858,11 +862,16 @@
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
 
+    // 30 Nov: the visible "3,950 / 4,000" is aria-hidden and follows every keystroke; the screen-reader text is a second polite region that
+    // changes only when the count crosses a threshold (200 left, 100 left, the limit), so typing is not read out letter by letter.
+    var count = el(doc, "p", "count"); count.hidden = true; count.setAttribute("aria-hidden", "true");
+    var countLive = el(doc, "p", "countlive"); countLive.setAttribute("role", "status"); countLive.setAttribute("aria-live", "polite");
     var form = el(doc, "form");
     form.setAttribute("autocomplete", "off");
     var input = el(doc, "textarea");
     input.rows = 1;
     input.maxLength = MAX_TEXT;
+    input.setAttribute("maxlength", String(MAX_TEXT)); // the attribute itself, so the limit is visible to any host page or test, not only the property
     input.setAttribute("aria-label", "Your message");
     input.placeholder = "Type your question";
     var sendBtn = el(doc, "button", "send", "Send");
@@ -903,6 +912,8 @@
     }
     panel.appendChild(log);
     panel.appendChild(status);
+    panel.appendChild(count);
+    panel.appendChild(countLive);
     panel.appendChild(form);
     panel.appendChild(foot);
     var grip = null, gripTL = null;
@@ -1029,9 +1040,23 @@
       }
       log.scrollTop = log.scrollHeight;
     }
+    var COUNT_FROM = 3800, countBand = 0;
+    function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+    function updateCount() {
+      var n = input.value.length;
+      if (n < COUNT_FROM) { count.hidden = true; count.textContent = ""; countLive.textContent = ""; countBand = 0; return; }
+      count.hidden = false; count.textContent = fmt(n) + " / " + fmt(MAX_TEXT);
+      var band = n >= MAX_TEXT ? 3 : n >= MAX_TEXT - 100 ? 2 : 1;
+      if (band === countBand) return;
+      countBand = band;
+      countLive.textContent = band === 3 ? "Character limit reached: " + fmt(MAX_TEXT) + "." : (band === 2 ? "100" : "200") + " characters left.";
+    }
+    var TOO_LONG_TEXT = "Your message is too long. Please shorten it to " + fmt(MAX_TEXT) + " characters.";
+    // A failed send gives the visitor's words back, unless they have already started typing something else.
+    function restoreDraft(text) { if (!input.value.trim()) { input.value = text; updateCount(); } }
     function startWait(seconds, text) {
       var left = seconds;
-      input.value = text; // give the visitor's message back so it can be re-sent
+      if (!input.value.trim()) input.value = text; // give the visitor's message back so it can be re-sent (a draft typed meanwhile stays)
       function tick() {
         if (left <= 0) {
           clearInterval(waitTimer);
@@ -1281,6 +1306,7 @@
     async function submitAuthenticated() {
       var text = input.value.trim();
       if (!text || busy || dead || destroyed) return;
+      if (text.length > MAX_TEXT) { add('err', TOO_LONG_TEXT); return; } // never sent, never cleared: the server would answer 400
       // 30 Nov: with no open chat (the list failed to load, or the student needs a guardian's consent to see past chats) the first Send starts one;
       // before, this returned silently and Send looked dead. newThread keeps the draft on failure and says "Could not start a chat".
       if (!selectedThread) {
@@ -1307,14 +1333,14 @@
       }
       var turn = pendingTurn;
       if (turn.freshOnRetry) { turn.id = (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2)); delete turn.freshOnRetry; }
-      if (input.value.trim() === text) input.value = ''; // not a draft typed while the chat was being created
+      if (input.value.trim() === text) { input.value = ''; updateCount(); } // not a draft typed while the chat was being created
       setBusy(true, LOOKING_TEXT);
       var r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',{text:text,clientTurnId:turn.id});
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
         showReply(normalizeReply(r.body)); pendingTurn = null;
       } else {
-        if (!input.value) input.value = text;
+        restoreDraft(text);
         if (r.status === 409 && r.body && r.body.error === 'turn_in_progress') {
           // The server is still running this same turn (e.g. the host proxy cut the wait early). Keep the SAME id: once it finishes, Retry is
           // replayed idempotently by the API. A fresh id here would start a second concurrent turn.
@@ -1350,8 +1376,9 @@
       if (auth) return submitAuthenticated();
       var text = input.value.trim();
       if (!text || busy || dead || waitTimer) return;
+      if (text.length > MAX_TEXT) { add("err", TOO_LONG_TEXT); return; } // the API rejects over 4000 with a 400; keep the text in the box
       add("me", text);
-      input.value = "";
+      input.value = ""; updateCount();
       setBusy(true, LOOKING_TEXT);
       status.textContent = "Waiting for a reply...";
       var r;
@@ -1361,6 +1388,7 @@
       if (destroyed) return;
       if (r.kind === "reply") showReply(r);
       else if (r.kind === "unavailable") {
+        restoreDraft(text);
         dead = true;
         add("err", UNAVAILABLE_TEXT);
         status.textContent = "Chat unavailable.";
@@ -1368,8 +1396,8 @@
       } else if (r.kind === "rate") {
         add("err", "You are sending messages too fast. Please wait " + r.wait + " seconds and try again.");
         startWait(r.wait, text);
-      } else if (r.kind === "network") add("err", "Could not reach the service. Check your connection and try again.");
-      else add("err", (r.status === 413 ? "That message is too long. Please shorten it." : "Something went wrong (" + r.status + "). Please try again.") + (r.helpline ? "\n" + r.helpline : ""));
+      } else if (r.kind === "network") { restoreDraft(text); add("err", "Could not reach the service. Check your connection and try again."); }
+      else { restoreDraft(text); add("err", (r.status === 413 ? "That message is too long. Please shorten it." : "Something went wrong (" + r.status + "). Please try again.") + (r.helpline ? "\n" + r.helpline : "")); }
       if (!dead && !waitTimer) input.focus();
     }
 
@@ -1590,6 +1618,7 @@
     listen(bubble, "click", function () { if (panel.hidden) open(); else shut(); });
     listen(close, "click", shut);
     listen(form, "submit", function (ev) { ev.preventDefault(); submit(); });
+    listen(input, "input", updateCount);
     listen(input, "keydown", function (ev) {
       if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); }
     });
