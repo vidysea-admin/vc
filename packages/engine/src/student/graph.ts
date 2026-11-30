@@ -1040,7 +1040,7 @@ const NEGATION_WORDS = new Set(("not no never nor cannot cant dont doesnt didnt 
   "don doesn didn won isn aren wasn weren shouldn wouldn couldn haven hasn hadn mustn needn neither without nobody none nothing nowhere bina " +
   "nahi nahin nhi nhin nahee nai na mat naa नहीं नही नहि ना मत न बिना").split(" "));
 /** Review E/F: "can't", "ain't", "shan't" split into a stem and "t"; every n't counts as a "not" on both sides before comparing. */
-const negationWords = (text: string): string[] => judgeWords(text.replace(/n['’]t\b/giu, " not"));
+const negationWords = (text: string): string[] => judgeWords(text.replace(/[ʼ`´]/gu, "'").replace(/n['’]t\b/giu, " not"));
 export function maskedOnlyReplaces(question: string, masked: string): boolean {
   if (/\[(?!(?:NAME|SCHOOL|CITY|CONTACT|ID)\])[^\]\s]*\]/u.test(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, ""))) return false;
   const src = judgeWords(question);
@@ -1131,7 +1131,7 @@ export type GuestContextTurn = { q: string; a: string };
 /** Unit 3: a short or referring question ("and what about fees there?", "aur wahan?") that needs an earlier turn to name its topic. */
 // Release review 30 Nov: bare "it / its / them / those" and a leading "or" matched ordinary new questions ("Is IT a good career?") and
 // re-topicked them with a stale country; only start-of-question follow-ups and place words count now.
-const FOLLOW_UP_RE = /^\s*(?:and|also|aur|what\s+about|how\s+about|same\s+for)\b|(?<!\b(?:hi|hello|hey|is|are|was|were|be|any|an?|will|can|could|should|would|might|may|must|isn['\u2019]t|aren['\u2019]t|wasn['\u2019]t|weren['\u2019]t|won['\u2019]t|can['\u2019]t)\s+)(?<!^\s*)\bthere\b(?!['\u2019]s\b|\s+(?:is|are|was|were|any|be|will|may|might)\b)|\b(?:is|are)\s+there\s*[?.!]*\s*$|\b(?:that\s+country|wahan|wahaan|waha|vahan|udhar|uska|unka)\b/iu;
+const FOLLOW_UP_RE = /^\s*(?:and|also|aur|what\s+about|how\s+about|same\s+for)\b|(?<!\b(?:hi|hello|hey|is|are|was|were|be|any|an?|will|can|could|should|would|might|may|must|isn['\u2019]t|aren['\u2019]t|wasn['\u2019]t|weren['\u2019]t|won['\u2019]t|can['\u2019]t)\s+)(?<!^\s*)\bthere\b(?!['\u2019]s\b|\s+(?:is|are|was|were|any|be|will|may|might)\b)|\b(?:is|are)\s+there\s*[?.!]*\s*$|\b(?:that\s+country|wahan|wahaan|waha|vahan|udhar|uska|unka)\b|वहाँ|वहां|उधर|उस\s+देश/iu;
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
   (context?.length ?? 0) > 0 && FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0;
@@ -1156,27 +1156,50 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
 // (fail closed: a narrow "invitation" pattern let "..., sign in." through), EXCEPT a factual sentence about an outside site (a university
 // portal, UCAS, an exam board's website) that promises no personal advice.
 const SIGN_IN_MENTION = new RegExp([
-  String.raw`\b(?:sign(?:ing|s|ed)?|log(?:ging|s|ged)?)[\s-]*(?:in(?:to)?|up|on)\b`,
+  String.raw`\b(?:sign(?:ing|s|ed)?|log(?:ging|s|ged)?)[\s-]*(?:back\s+)?(?:in(?:to)?|up|on)\b`,
   String.raw`\bregist(?:er|ers|ering|ered|ration)\b`,
-  String.raw`\b(?:creat(?:e|ing)|make|open|have|has|set\s+up)\s+(?:an?\s+|your\s+)?(?:[\p{L}-]+\s+){0,2}(?:account|profile)\b`,
-  String.raw`\bjoin\s+(?:us|now|free|for\s+free|vc|pathlynks|vidysea)\b`,
+  // Review G: only account wording that is an invitation ("create a PathLynks account", "have an account", "a free account"), never
+  // "a student bank account" or "a strong academic profile".
+  String.raw`\b(?:creat(?:e|ing)|get|set\s+up)\s+(?:an?\s+|your\s+)?(?:free\s+)?(?:(?:vc|pathlynks|vidysea)\s+)?(?:account|profile)\b`,
+  String.raw`\b(?:have|open)\s+an?\s+account\b|\bfree\s+account\b|\bbecome\s+a\s+member\b|\bmembership\b`,
+  String.raw`\bjoin\s+(?:us|now|today|free|for\s+free|vc|pathlynks|vidysea|the\s+(?:vc|pathlynks|vidysea)\b)|\bjoin\s+(?:karo|kariye|kijiye|karein)\b|\b(?:vc|pathlynks|vidysea)\s+join\b`,
   String.raw`\b(?:account|khata|profile)\s+(?:bana|khol)`,
-  String.raw`साइन[\s-]*(?:इन|अप)|लॉग[\s-]*इन|लॉगिन|रजिस्टर|रजिस्ट्रेशन|पंजीकरण|(?:अकाउंट|खाता)\s*(?:बना|खोल)`,
+  String.raw`साइन[\s-]*(?:इन|अप)|लॉग[\s-]*इन|लॉगिन|रजिस्टर|रजिस्ट्रेशन|पंजीकरण|(?:अकाउंट|खाता|प्रोफ़ाइल|प्रोफाइल)\s*(?:बना|खोल)|जुड़ें|जुड़िए|जॉइन`,
 ].join("|"), "iu");
-// Review E/F: the exception needs a NAMED outside body, not a bare "university", "website" or "exam".
-const OUTSIDE_BODY = /\b(?:ucas|common\s*app|embassy|consulate|vfs|british\s+council|ielts|toefl|pte|gre|gmat|sat|duolingo|jee|neet|cuet|nta|frro|fro|daad|uni-assist|blocked\s+account|visa|(?:applicant|application|admissions?|university(?:['\u2019]s)?|college(?:['\u2019]s)?)\s+portal|login\s+page)\b/iu;
-const PERSONAL_PROMISE = /\b(?:advice|guidance|personal(?:ly|i[sz]ed)?|tailored|fits?\s+you|your\s+(?:own\s+)?(?:case|goals?|profile|marks|plan|progress|report|matches|shortlist)|shortlist|remember|save\s+(?:this|it)|for\s+free|our|we|us|me|vc|counsell?or|pathlynks|vidysea|here|this\s+(?:site|app|chat|platform))\b/iu;
+// Review G: the exception holds only when a NAMED outside body is what you sign in to / register for / with, or the sentence is a plain
+// registration fact ("NEET registration opens", "registered with the UGC", "registration fee"); a body named elsewhere does not count.
+const BODY = String.raw`(?:ucas(?:\s+hub)?|common\s*app|embassy|consulate|vfs|british\s+council|ielts|toefl|pte|gre|gmat|sat|duolingo|jee(?:\s+main|\s+advanced)?|neet(?:-ug|-pg)?|cuet|nta|frro|fro|daad|uni-assist|ugc|aicte|nmc|josaa|mcc|gate|goaps|clat|cbse|(?:applicant|application|admissions?|university(?:['’]s)?|college(?:['’]s)?)\s+portal)`;
+const FILL = String.raw`(?:(?:the|an?|official|online|its|their)\s+)*`;
+const OUTSIDE_FACT = new RegExp([
+  String.raw`\b(?:sign|log)(?:ging)?[\s-]*(?:in(?:to)?|on|up)\s+(?:(?:to|at|on|with|for|into)\s+)?${FILL}${BODY}\b`,
+  String.raw`\bregist(?:er|ering)\s+(?:for|with|on|at)\s+${FILL}${BODY}\b`,
+  String.raw`\b${BODY}\s+(?:[\p{L}-]+\s+)?registration\b|\bregistration\s+(?:for|with)\s+${FILL}${BODY}\b|\bregistered\s+with\s+${FILL}${BODY}\b|\bregistration\s+fees?\b`,
+  String.raw`\blogin\s+page\b`,
+].join("|"), "iu");
+const PERSONAL_PROMISE = /\b(?:advice|guidance|personal(?:ly|i[sz]ed)?|tailored|fits?\s+you|your\s+(?:own\s+)?(?:case|goals?|profile|marks|plan|progress|report|matches|shortlist)|shortlist|match(?:ed|es)?|remember|save\s+(?:this|it)|for\s+free|our|we|us|me|vc|counsell?or|pathlynks|vidysea|here|this\s+(?:site|app|chat|platform))\b/iu;
+const forMatching = (sentence: string): string => sentence.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\p{Pd}/gu, "-");
 const isSignInSentence = (sentence: string): boolean => {
-  const t = sentence.normalize("NFKC").replace(/\p{Pd}/gu, "-");
-  return SIGN_IN_MENTION.test(t) && !(OUTSIDE_BODY.test(t) && !PERSONAL_PROMISE.test(t));
+  const t = forMatching(sentence);
+  return SIGN_IN_MENTION.test(t) && !(OUTSIDE_FACT.test(t) && !PERSONAL_PROMISE.test(t));
 };
-/** Unit 2: removes every sentence that mentions signing in (outside-site facts excepted), line by line; blank runs collapse. Crisis never comes here. */
+/** Review G: a short teaser next to a removed invitation ("Want me to remember this?", "it's free!") goes with it. */
+const INVITE_TEASER = /\b(?:remember|save\s+(?:this|it)|free)\b/iu;
+/**
+ * Unit 2: removes every sentence that mentions signing in (outside-site facts excepted), line by line; blank runs collapse. Crisis never
+ * comes here. Review G: a line with nothing to remove is returned exactly as it was (fee ranges, dashes and list lead-ins stay intact).
+ */
 export function withoutSignInSentences(message: string): string {
   return message
-    // Review F: a soft-wrapped sentence ("Please sign\nin for more.") renders as one line; join it before testing.
-    .replace(/([^\n.!?।:;])\n(?=\p{Ll})/gu, "$1 ")
     .split("\n")
-    .map((line) => line.split(/(?<=[.!?।;])\s+|\s+[–—]\s+/u).filter((sentence) => !isSignInSentence(sentence)).join(" ").replace(/[;,:–—]\s*$/u, "."))
+    .map((line) => {
+      const texts = line.split(/(?<=[.!?।;])\s+|\s+[–—-]\s+/u);
+      const drop = texts.map(isSignInSentence);
+      if (!drop.some(Boolean)) return line;
+      texts.forEach((p, i) => {
+        if (!drop[i] && p.length <= 80 && INVITE_TEASER.test(p) && (drop[i - 1] === true || drop[i + 1] === true)) drop[i] = true;
+      });
+      return texts.filter((_, i) => !drop[i]).join(" ").replace(/\s*[;,:–—-]\s*$/u, ".").replace(/^\.$/u, "");
+    })
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -1185,7 +1208,7 @@ export function withoutSignInSentences(message: string): string {
 function withoutInvites(response: TurnResponse, partner: string | undefined, replyLang: ReplyLang): TurnResponse {
   if (response.state === "escalated") return response;
   const { signInSuggested: _dropped, ...rest } = response;
-  const sources = rest.sources.filter((s) => !/\/(?:sign-?in|log-?in|sign-?up|register)(?:[/?#]|$)/iu.test(s.url ?? ""));
+  const sources = rest.sources.filter((s) => !/\/(?:[\w/-]*[/_-])?(?:sign[-_]?in|log[-_]?in|sign[-_]?up|register|registration)(?:\.html?)?(?:[/?#]|$)/iu.test(s.url ?? ""));
   if (response.state === "sign_in_required") return { ...rest, sources, message: guestNoInviteText(partner, replyLang) };
   const message = typeof rest.message === "string" ? withoutSignInSentences(rest.message) : rest.message;
   // Review F: an answer emptied by the filter was general, so the fallback is the neutral general prompt, not the personal-details note.

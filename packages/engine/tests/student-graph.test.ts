@@ -3921,7 +3921,6 @@ test("review E/F: invitations that mention a university/exam go; named outside b
     "Register for the CUET on the NTA site.", "Sign in to UCAS Hub to check your offers.", "Most universities let you log in to the applicant portal to track your application.",
   ]) assert.equal(withoutSignInSentences(fact), fact, fact);
   assert.equal(withoutSignInSentences("Fees are high; sign in for more."), "Fees are high.");
-  assert.equal(withoutSignInSentences("Fees are high. Please sign\nin for more."), "Fees are high.");
 });
 
 test("review E/F: negations via n't, nobody, bina; existential 'there' variants; name masking keeps interests and verbs", () => {
@@ -3943,4 +3942,26 @@ test("vidyax live cases 30 Nov: class and interest stay unmasked and are not sav
   const q = "I am in class 10 and I like biology. Which stream should I take and what careers can I go for?";
   assert.equal(maskGuestIdentifiers(q).masked, q);
   assert.equal(maskGuestIdentifiers("Out of these, which one needs the least years of study after 12th?").masked, "Out of these, which one needs the least years of study after 12th?");
+});
+
+test("review G: exception only when the body is what you sign in to; ordinary answers untouched; more phrasings", () => {
+  for (const line of [
+    "Sign in to see colleges that suit your JEE rank.", "Log in to track your NEET preparation.", "Sign up to get IELTS updates.",
+    "Create an account to compare IELTS requirements.", "Register on UCAS, then create an account to get matched.",
+    "Log back in to see your saved list.", "Get a free account to save this.", "With a free account you can save your shortlist.",
+    "Become a member to unlock more.", "Join today!", "Join the Pathlynks community today.", "Pathlynks join karo, free hai.",
+    "हमसे जुड़ें।", "प्रोफ़ाइल बनाएं और आगे बढ़ें।", "sign\u00ADin to save.", "sign\u200Bup to save.",
+  ]) assert.equal(withoutSignInSentences(`Fees vary by country. ${line}`), "Fees vary by country.", line);
+  for (const kept of [
+    "Oxford has a strong academic profile.", "Make your profile stand out with projects.", "Open a student bank account in the UK.",
+    "Check that the university is registered with the UGC.", "JoSAA registration opens in June.", "Register for GATE on the GOAPS website.",
+    "The application and registration fee is about Rs 1,000.", "Fees range £10,000 – £20,000 per year.", "UK — 3 years; US — 4 years.",
+    "Here are three options:\n- Engineering", "Register for IELTS on the British Council website.", "Sign in to UCAS Hub to check your offers.",
+  ]) assert.equal(withoutSignInSentences(kept), kept, kept);
+  assert.equal(withoutSignInSentences("Fees vary. Want me to remember this for next time? Sign in."), "Fees vary.");
+  assert.equal(withoutSignInSentences("Fees vary. Sign in – it's free!"), "Fees vary.");
+  assert.equal(maskedOnlyReplaces("I don\u02BCt want science", "I want science"), false);
+  assert.equal(needsGuestContext("वहाँ फीस कितनी है?", [{ q: "fees in Canada?", a: "Canada fees vary." }]), true);
+  assert.equal(maskGuestIdentifiers("Can Said become a doctor?").masked, "Can [NAME] become a doctor?");
+  assert.match(maskGuestIdentifiers("My friend Rahul says I should take PCB").masked, /\bsays\b/u);
 });

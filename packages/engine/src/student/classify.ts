@@ -1112,9 +1112,7 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
 const GM_VERB_AFTER_NAME = new Set(("say says said tell tells told want wants wanted think thinks thought feel feels felt believe believes believed " +
   "ask asks asked suggest suggests suggested like likes liked love loves loved hate hates prefer prefers preferred plan plans planned " +
   "study studies studied got scored keeps kept").split(" "));
-/** Review C: in the subject-slot pass only the inflected forms are skipped; a base form can be a given name ("Can Love become a doctor?"). */
-const GM_VERB_BASE = new Set("say tell want think feel believe ask suggest like love hate prefer plan study".split(" "));
-const gmInflectedVerb = (w: string): boolean => GM_VERB_AFTER_NAME.has(w.toLowerCase()) && !GM_VERB_BASE.has(w.toLowerCase());
+/** Review G: in the subject-slot pass a verb (base or inflected) is a name only in a capitalised, non-sentence-initial form ("Can Love/Said become"). */
 const GM_CLAUSE_NEXT = /^(?:i|me|my|that|to|he|she|we|you|they|it|is|a|an|the|\[[A-Z]+\])$/iu;
 /** Replace one whole word (any case) with a placeholder, never touching an existing placeholder. */
 function gmReplaceWord(text: string, word: string, tag: GuestMaskTag, caseSensitive = false): string {
@@ -1162,9 +1160,9 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   });
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
-    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || gmInflectedVerb(word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
-    const base = GM_VERB_BASE.has(word.toLowerCase());
+    const base = GM_VERB_AFTER_NAME.has(word.toLowerCase()); // review G: inflected verbs too ("Can Said become")
     // The slot list may come back lower-cased; look for the capitalised form in the text, not at a sentence start.
     const cap = word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
     if (base && !new RegExp(String.raw`(?<!(?:^|[.!?।])\s*)(?<![\p{L}\p{M}\p{N}])` + cap + String.raw`(?![\p{L}\p{M}\p{N}])`, "u").test(t)) continue;
