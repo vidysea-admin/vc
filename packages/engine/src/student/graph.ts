@@ -1037,7 +1037,8 @@ const judgeWords = (text: string): string[] =>
  */
 // judgeWords splits on apostrophes ("don't" -> "don", "t"), so the contraction stems are listed bare.
 const NEGATION_WORDS = new Set(("not no never nor cannot cant dont doesnt didnt wont isnt arent wasnt werent shouldnt wouldnt couldnt " +
-  "don doesn didn won isn aren wasn weren shouldn wouldn couldn nahi nahin nai na mat naa नहीं ना मत न").split(" "));
+  "don doesn didn won isn aren wasn weren shouldn wouldn couldn haven hasn hadn mustn needn neither without " +
+  "nahi nahin nhi nhin nahee nai na mat naa नहीं नही नहि ना मत न").split(" "));
 export function maskedOnlyReplaces(question: string, masked: string): boolean {
   if (/\[(?!(?:NAME|SCHOOL|CITY|CONTACT|ID)\])[^\]\s]*\]/u.test(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, ""))) return false;
   const src = judgeWords(question);
@@ -1122,7 +1123,7 @@ export type GuestContextTurn = { q: string; a: string };
 /** Unit 3: a short or referring question ("and what about fees there?", "aur wahan?") that needs an earlier turn to name its topic. */
 // Release review 30 Nov: bare "it / its / them / those" and a leading "or" matched ordinary new questions ("Is IT a good career?") and
 // re-topicked them with a stale country; only start-of-question follow-ups and place words count now.
-const FOLLOW_UP_RE = /^\s*(?:and|also|aur|what\s+about|how\s+about|same\s+for)\b|\b(?:there|that\s+country|wahan|wahaan|waha|vahan|udhar|uska|unka)\b/iu;
+const FOLLOW_UP_RE = /^\s*(?:and|also|aur|what\s+about|how\s+about|same\s+for)\b|(?<!\b(?:is|are|was|were|be|any|an?)\s+)\bthere\b(?!\s+(?:is|are|was|were|any)\b)|\b(?:that\s+country|wahan|wahaan|waha|vahan|udhar|uska|unka)\b/iu;
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
   (context?.length ?? 0) > 0 && FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0;
@@ -1143,23 +1144,19 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
   return current;
 }
 /** Unit 2: a sentence that mentions signing or logging in (English, Hinglish, Devanagari). Word-bounded so "design in" or "catalog in" never match. */
-// Release review 30 Nov: only INVITATIONS go (imperative "Sign in ...", "sign in to see / for advice", "once you sign in", "sign in karein",
-// "Register ...", "Create an account ..."); a factual sentence that mentions a portal login ("log in to the applicant portal") stays.
-const SIGN_IN_SENTENCE = new RegExp([
-  String.raw`^\W*(?:please\s+)?(?:sign|log)[\s-]*(?:in|up)\b`,
-  String.raw`^\W*(?:please\s+)?(?:register|create\s+(?:an?\s+)?(?:free\s+)?account)\b`,
-  String.raw`\b(?:sign|log)[\s-]*(?:in|up)\s+(?:to\s+(?:see|save|view|get|unlock|keep|access|continue|use|try|take|start|ask|personali[sz]e)|for\s+(?:personal|personali[sz]ed|more|full|your|advice|guidance))\b`,
-  String.raw`\b(?:once|after|when|if)\s+you\s+(?:sign|log)[\s-]*(?:in|up)\b|\bafter\s+(?:signing|logging)\s+in\b`,
-  String.raw`\b(?:sign|log)[\s-]*(?:in|up)\s+(?:karein|kijiye|karo|kare|karke|kar\s*ke)\b`,
-  // VC's own "no sign-in needed" lines ("General questions do not need sign-in.", "without signing in", "sign in ke bina").
-  String.raw`\b(?:need|needs|require|requires|required)\s+(?:a\s+)?(?:sign|log)[\s-]*(?:in|up)\b|\bwithout\s+(?:a\s+)?(?:sign|log)(?:ging)?[\s-]*(?:in|up)\b|\b(?:sign|log)[\s-]*in\s+ke\s+bina\b`,
-  String.raw`साइन\s*(?:इन|अप)`,
-].join("|"), "iu");
-/** Unit 2: removes every sentence that mentions signing in, line by line; blank runs collapse. The fixed crisis text never comes here. */
+// Release reviews 30 Nov (B, then D): every sentence that mentions signing in / up, logging in, registering or creating an account goes
+// (fail closed: a narrow "invitation" pattern let "..., sign in." through), EXCEPT a factual sentence about an outside site (a university
+// portal, UCAS, an exam board's website) that promises no personal advice.
+const SIGN_IN_MENTION = /\b(?:sign(?:ing|s|ed)?|log(?:ging|s|ged)?)[\s-]*(?:in|up|on)\b|\bregist(?:er|ering|ration)\b|\b(?:creat(?:e|ing)|make|open|have|has)\s+(?:an?\s+|your\s+)?(?:[\p{L}-]+\s+){0,2}account\b|साइन\s*(?:इन|अप)|लॉग\s*इन/iu;
+const OUTSIDE_SITE = /\b(?:portal|applicant|application|universit(?:y|ies)|college|ucas|common\s*app|embassy|vfs|consulate|website|british\s+council|idp|ets|pearson|exam|ielts|toefl|pte|gre|gmat|sat|bank|payment)\b|\blogin\s+page\b/iu;
+const PERSONAL_PROMISE = /\b(?:advice|guidance|personal(?:ly|i[sz]ed)?|tailored|fits?\s+you|your\s+(?:own\s+)?(?:case|goals?|profile)|remember|save\s+(?:this|it)|for\s+free|vc|counsell?or|pathlynks|vidysea|this\s+(?:site|app|chat|platform))\b/iu;
+const isSignInSentence = (sentence: string): boolean =>
+  SIGN_IN_MENTION.test(sentence) && !(OUTSIDE_SITE.test(sentence) && !PERSONAL_PROMISE.test(sentence));
+/** Unit 2: removes every sentence that mentions signing in (outside-site facts excepted), line by line; blank runs collapse. Crisis never comes here. */
 export function withoutSignInSentences(message: string): string {
   return message
     .split("\n")
-    .map((line) => line.split(/(?<=[.!?।])\s+/u).filter((sentence) => !SIGN_IN_SENTENCE.test(sentence)).join(" "))
+    .map((line) => line.split(/(?<=[.!?।])\s+/u).filter((sentence) => !isSignInSentence(sentence)).join(" "))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

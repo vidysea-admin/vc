@@ -3869,3 +3869,39 @@ test("review: invite-off removes invitations only, not ordinary sentences about 
     assert.equal(withoutSignInSentences(`Germany has low fees. ${invite}`), "Germany has low fees.", invite);
   }
 });
+// Release review D (90cec12d regression): the narrowed filter let invitations through, including the fixed Career Library closing line.
+import { CAREER_LIBRARY_SIGN_IN_LINE } from "../src/tools/navigate.js";
+test("review D: invite-off removes every invitation phrasing, the Career Library closing line included", () => {
+  for (const invite of [CAREER_LIBRARY_SIGN_IN_LINE, "To get personalised advice, sign in.", "If you'd like tailored advice, please sign in.", "For personalised advice, log in.", "Signing in lets me remember your goals.", "You can create an account to save this.", "General questions do not need sign-in.", "Register now for free."]) {
+    assert.equal(withoutSignInSentences(`Doctors treat patients. ${invite}`), "Doctors treat patients.", invite);
+  }
+  for (const fact of ["Most universities let you log in to the applicant portal to track your application.", "Visit the login page to pay fees.", "Register for IELTS on the British Council website.", "Sign in to UCAS Hub to check your offers."]) {
+    assert.equal(withoutSignInSentences(fact), fact, fact);
+  }
+});
+test("review D: a PathLynks Career Library answer with invite:false carries no sign-in line", async () => {
+  const { out, calls } = await judgedTurn(Q5, lazyJudge(), "pathlynks-preprod", { input: { invite: false } });
+  assert.ok(calls.library > 0, "the library path ran");
+  assert.equal(out.response.state, "ok");
+  assert.doesNotMatch(out.response.message ?? "", SIGN_IN_WORDS, out.response.message);
+  assert.equal(out.response.signInSuggested, undefined);
+});
+
+import { needsGuestContext } from "../src/student/graph.js";
+test("review C: every sign-in phrasing goes, outside-site facts stay, Hinglish/Hindi negations and existential 'there' handled", () => {
+  for (const line of [
+    "You can browse without signing in.",
+    "Create a PathLynks account on the sign-up page (/signup).",
+    "If you already have an account, sign in (/signin).",
+    "If you already have an account, use sign-in.",
+  ]) assert.equal(withoutSignInSentences(`Careers are listed by field. ${line}`), "Careers are listed by field.", line);
+  assert.equal(withoutSignInSentences("Log in to the IELTS website to see your results."), "Log in to the IELTS website to see your results.");
+  for (const [q, m] of [["Mujhe maths nhi aata", "Mujhe maths aata"], ["मुझे गणित नही आता", "मुझे गणित आता"], ["I haven't studied maths, can I do BCA?", "I studied maths, can I do BCA?"], ["Without maths can I do BCA?", "maths can I do BCA?"]] as const)
+    assert.equal(maskedOnlyReplaces(q, m), false, q);
+  const ctx = [{ role: "user", text: "fees in Germany?" }] as never;
+  for (const q of ["Is there any scholarship for girls?", "Are there jobs in AI?", "What jobs are there after BCA?", "Is there an age limit for NEET?"])
+    assert.equal(needsGuestContext(q, ctx), false, q);
+  for (const q of ["What about the fees there?", "jobs out there for nurses?", "wahan PR milta hai?"]) assert.equal(needsGuestContext(q, ctx), true, q);
+  assert.match(maskGuestIdentifiers("Can Love become a doctor?").masked, /\[NAME\]/u);
+  assert.match(maskGuestIdentifiers("My friend Rahul says I should take PCM").masked, /\bsays\b/u);
+});

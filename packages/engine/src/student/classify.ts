@@ -1112,6 +1112,9 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
 const GM_VERB_AFTER_NAME = new Set(("say says said tell tells told want wants wanted think thinks thought feel feels felt believe believes believed " +
   "ask asks asked suggest suggests suggested like likes liked love loves loved hate hates prefer prefers preferred plan plans planned " +
   "study studies studied got scored keeps kept").split(" "));
+/** Review C: in the subject-slot pass only the inflected forms are skipped; a base form can be a given name ("Can Love become a doctor?"). */
+const GM_VERB_BASE = new Set("say tell want think feel believe ask suggest like love hate prefer plan study".split(" "));
+const gmInflectedVerb = (w: string): boolean => GM_VERB_AFTER_NAME.has(w.toLowerCase()) && !GM_VERB_BASE.has(w.toLowerCase());
 /** Replace one whole word (any case) with a placeholder, never touching an existing placeholder. */
 function gmReplaceWord(text: string, word: string, tag: GuestMaskTag): string {
   const esc = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1156,7 +1159,7 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   });
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
-    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || GM_VERB_AFTER_NAME.has(word.toLowerCase()) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || gmInflectedVerb(word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     const before = t;
     t = gmReplaceWord(t, word, "NAME");
     if (t !== before) spans.push({ text: word, tag: "NAME" });
