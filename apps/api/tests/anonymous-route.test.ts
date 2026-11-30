@@ -1184,8 +1184,8 @@ test("PathLynks first-person career asks are answered from the library; Vidysea 
   } finally { w.cleanup(); }
 });
 
-// Review I, 30 Nov: the production partner id "pathlynks" and the pre-prod id "pathlynks-preprod" both get the PathLynks guest gate.
-for (const partnerId of ["pathlynks", "pathlynks-preprod"]) {
+// Review I, 30 Nov: the pre-prod id "pathlynks-preprod" gets the PathLynks guest gate.
+for (const partnerId of ["pathlynks-preprod"]) {
   test(`partner id ${partnerId}: the PathLynks guest gate blocks a named or placed ask with no KB, model or library call; a general ask gets the invitation`, async () => {
     const fake = createFakeMongoClient();
     const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
@@ -1215,3 +1215,43 @@ for (const partnerId of ["pathlynks", "pathlynks-preprod"]) {
     } finally { w.cleanup(); }
   });
 }
+
+// 30 Nov (coordinator): the production partner id "pathlynks" is NOT mapped to the pre-prod rules, so production visitors never get pre-prod
+// page links or the pre-prod Career Library. It behaves exactly like a turn with no partner (the strict classifier). A production PathLynks
+// link set is a follow-up.
+test("partner id pathlynks: a turn behaves exactly as no partner, with no pre-prod links in its sources", async () => {
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-prod-partner-tests";
+  const origin = "https://pathlynks.synthetic.test";
+  const partner = await addPartner(store, { id: "pathlynks", name: "PathLynks", origins: [origin] }, { pepper });
+  const calls: string[] = [];
+  const careerLibrary = {
+    search: async (t: string) => { calls.push("search:" + t); return { data: [{ career_id: 1, subcategory_id: 1, career_name: "doctor", short_description: "Treats patients.", study_path: "MBBS." }] }; },
+    categories: async () => { calls.push("categories"); return { status: "SUCCESS", data: [] }; },
+  };
+  const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), careerLibrary } });
+  const opts = { headers: { "x-vc-key": partner.keys.pub, origin } };
+  try {
+    for (const [i, text] of [
+      "What is this product about",
+      "Open Career Library",
+      "Where is the Career Library on PathLynks?",
+      "What does a doctor do?",
+      "I like maths and drawing. What careers could suit me?",
+      "Can Sydney become a doctor?",
+      "main delhi me hoon, kaunsa career sahi rahega?",
+      "Show me my saved grades",
+    ].entries()) {
+      const prod = await ask(w, text, { ...opts, ip: "203.0.113." + (100 + i) });
+      const none = await ask(w, text, { ip: "203.0.113." + (150 + i) });
+      assert.equal(prod.status, 200, text);
+      assert.deepEqual(prod.json, none.json, text);
+      assert.equal("signInSuggested" in prod.json, false, text);
+      const urls = ((prod.json.sources ?? []) as { url?: string }[]).map((source) => source.url ?? "");
+      assert.ok(urls.every((url) => !/preprod/i.test(url)), `${text}: ${urls.join(" ")}`);
+      assert.doesNotMatch(prod.json.message ?? "", /preprod/i, text);
+    }
+    assert.deepEqual(calls, [], "no pre-prod Career Library call for the production partner id");
+  } finally { w.cleanup(); }
+});

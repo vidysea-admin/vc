@@ -531,9 +531,10 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             // never fail the response because the logger failed
           }
         }
-        // Review I, 30 Nov: the production partner id "pathlynks" gets the same PathLynks guest rules (gate, redaction, invite) as
-        // "pathlynks-preprod". Known risk: the PathLynks page links and the Career Library search are the preprod ones until a prod set exists.
-        const publicPartner = partnerId === "pathlynks" || partnerId === "pathlynks-preprod" ? "pathlynks-preprod" : partnerId === "vidysea-dev" ? partnerId : undefined;
+        // 30 Nov (coordinator, after review I): the production partner id "pathlynks" stays unmapped (no publicPartner = the strict
+        // no-partner classifier), so production visitors never get preprod page links or the preprod Career Library. Follow-up: a
+        // production PathLynks link set, then map "pathlynks" to it with the same guest gate.
+        const publicPartner = partnerId === "pathlynks-preprod" || partnerId === "vidysea-dev" ? partnerId : undefined;
         const hints = publicPartner === "pathlynks-preprod" ? target.searchParams.getAll("vcPage") : [];
         const publicPage = hints.length === 1 ? PATHLYNKS_PUBLIC_PAGE_IDS.find((id) => id === hints[0]) : undefined;
         result = await groundingClient.run(limiter.keyOf(bucketKey(rawKey || undefined)), () =>
