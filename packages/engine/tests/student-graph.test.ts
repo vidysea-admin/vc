@@ -3982,3 +3982,19 @@ test("codex review 1 Dec: verb-word surnames, case-kept re-apply, apostrophe/Hin
   for (const line of ["NEET registration opens in May, so sign in to continue.", "Sign **in** to continue.", "Sign _up_ to save."])
     assert.equal(withoutSignInSentences(`Fees vary. ${line}`), "Fees vary.", line);
 });
+
+test("codex review 2, 1 Dec: re-cased names, three-part names, negations kept, separators kept, more invite phrasings", () => {
+  const raw = maskGuestIdentifiers("Can Love become a doctor? I love biology.");
+  assert.doesNotMatch(finalGuestMask("Can love become a doctor? I love biology.", raw.spans, raw.masked), /\blove become/iu);
+  assert.equal(maskGuestIdentifiers("Can Ahmed Ali Said become a doctor?").masked, "Can [NAME] become a doctor?");
+  assert.equal(maskGuestIdentifiers("Can [NAME] never become a doctor?").masked, "Can [NAME] never become a doctor?");
+  assert.equal(maskedOnlyReplaces("I don\u2019t want science", "I don want science"), false);
+  assert.equal(maskedOnlyReplaces("I shan\uFF07t choose science", "I choose science"), false);
+  assert.equal(maskedOnlyReplaces("I won a prize, can I get a scholarship?", "I won a prize, can I get a scholarship?"), true);
+  assert.equal(withoutSignInSentences("Applications cost £20 – £50 – sign in to continue."), "Applications cost £20 – £50.");
+  assert.equal(withoutSignInSentences("Sign in. Scholarship applications are free."), "Scholarship applications are free.");
+  assert.equal(withoutSignInSentences("  Intro line.\nFees vary. Sign in to save.\n  - item"), "  Intro line.\nFees vary.\n  - item");
+  for (const line of ["Go to the login page to continue.", "Create your student account to get started.", "Join kar lijiye."])
+    assert.equal(withoutSignInSentences(`Fees vary. ${line}`), "Fees vary.", line);
+  for (const kept of ["NEET के लिए रजिस्टर करें।", "Use the UCAS login page to track offers."]) assert.equal(withoutSignInSentences(kept), kept, kept);
+});

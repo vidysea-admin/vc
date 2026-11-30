@@ -1151,12 +1151,17 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
     });
   }
   // A Latin surname after a masked name ("I am [NAME] sharma"); Devanagari is left whole (its vowel signs are marks, not letters).
-  const surnamePass = (): void => { t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)(?=(\s+\S+)?)/gu, (whole, w: string, next: string | undefined) => {
+  const GM_NEGATION = new Set(["not", "no", "never", "nor", "none", "nobody", "nothing", "neither", "cannot", "without", "nahi", "nahin", "nhi", "mat", "na", "bina"]);
+  // Codex review 2: repeats until stable, so a three-part name ("Ahmed Ali Said") is masked whole.
+  const surnamePass = (): void => { for (let i = 0, before = ""; i < 4 && before !== t; i++) { before = t; surnameOnce(); } };
+  const surnameOnce = (): void => { t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)(?=(\s+\S+)?)/gu, (whole, w: string, next: string | undefined) => {
     // Review F: "Ahmed Said", "Priya Love" are surnames; a verb is kept only lowercase ("rahul says") or before a clause ("Rahul Says I ...").
     const verbWord = GM_VERB_AFTER_NAME.has(w.toLowerCase());
     const verb = verbWord && (/^\p{Ll}/u.test(w) || GM_CLAUSE_NEXT.test((next ?? "").trim()));
     // Codex review: a capitalised verb-name after a name ("Ahmed Said become", "Priya Love") is a surname even though it is a dictionary word.
     const verbSurname = verbWord && !verb && /^\p{Lu}/u.test(w);
+    // Codex review 2: a negation is never a surname ("Can [NAME] never become").
+    if (GM_NEGATION.has(w.toLowerCase()) || /n['’]t$/iu.test(w)) return whole;
     if (!verbSurname && (gmKnown(w) || PL_DESTINATIONS.has(w.toLowerCase()) || verb)) return whole;
     spans.push({ text: w, tag: "NAME" });
     return "[NAME]";
@@ -1183,12 +1188,18 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
  * The text that leaves for the KB, the web and every model on a masked guest turn: the judge's masked question, masked AGAIN by the
  * deterministic floor, and with every span the floor found in the raw question replaced wherever the judge left it.
  */
-export function finalGuestMask(judgeMasked: string, rawSpans: readonly GuestMaskSpan[]): string {
+export function finalGuestMask(judgeMasked: string, rawSpans: readonly GuestMaskSpan[], floorMasked?: string): string {
   let t = maskGuestIdentifiers(judgeMasked).masked;
+  const countWord = (text: string, w: string): number =>
+    (text.match(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}\[])` + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + String.raw`(?![\p{L}\p{M}\p{N}\]])`, "giu")) ?? []).length;
   for (const s of rawSpans) {
+    if (s.text.length < 2 || GM_TAG_WORD.test(s.text)) continue;
     // Codex review: a name that is also a word ("Love", "Said") is re-applied in its own case only, so "I love biology" stays.
     const wordName = GM_VERB_AFTER_NAME.has(s.text.toLowerCase()) || gmKnown(s.text);
-    if (s.text.length >= 2 && !GM_TAG_WORD.test(s.text)) t = gmReplaceWord(t, s.text, s.tag, wordName);
+    t = gmReplaceWord(t, s.text, s.tag, wordName);
+    // Codex review 2: if the judge re-cased the name ("Can love become"), the word now occurs more often than in the floor's own mask;
+    // then every occurrence goes (over-masking an ordinary "love" is the safe side).
+    if (wordName && floorMasked !== undefined && countWord(t, s.text) > countWord(floorMasked, s.text)) t = gmReplaceWord(t, s.text, s.tag);
   }
   return t;
 }
