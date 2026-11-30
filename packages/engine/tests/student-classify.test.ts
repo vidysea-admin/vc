@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { careerLibraryGuestAsk, classifyIntent, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
+import { careerLibraryGuestAsk, classifyIntent, isStoredDataAsk, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
 
 test("accepts the public IELTS exam-scope question without allowing personal scores or details", () => {
   assert.equal(classifyQuestion("What is IELTS and which language does it assess?").class, "generic");
@@ -1331,7 +1331,6 @@ test("30 Nov career-library gate: own details, other people, names, places, illn
     "Which careers suit my son who likes maths?",
     "Which careers suit a student with 60% who likes maths?",
     "Which careers suit Rahul who likes drawing?",
-    "I like maths and drawing, which career suits me?",
     "mujhe maths pasand hai kaunsa career",
     "Which careers suit a student who likes maths? call 9876543210",
     "Which careers suit a student with cancer who likes maths?",
@@ -1344,7 +1343,6 @@ test("30 Nov career-library gate: own details, other people, names, places, illn
     "Which careers suit my daughter who likes drawing?",
     "Which careers suit a student who likes maths and my family?",
     "Which careers suit a student who likes मैथ्स?",
-    "What does a data scientist do and what should I study for it?",
     "What does a data scientist do and what should my son study for it?",
     "What does a Rahul do and what should one study for it?",
     "What does a kanpur do and what should one study for it?",
@@ -1400,4 +1398,96 @@ test("30 Nov first-person frames: A and B verbatim from the live run give librar
 test("30 Nov first-person frames: own details, other people, extra clauses and other languages stay undefined", () => {
   assert.ok(FIRST_PERSON_HOSTILE.length >= 15);
   for (const q of FIRST_PERSON_HOSTILE) assert.equal(careerLibraryGuestAsk(q), undefined, q);
+});
+
+// 30 Nov owner rule 1 (PathLynks guests): personal = needs stored or looked-up data about this student, or carries contact, name, family or
+// health details. First-person wording alone is general. Changed on purpose: the singular "which career suits me" and "... study for it"
+// (removed from the gate list above) are now library asks.
+test("30 Nov owner rule: the singular 'which career suits me' and '... study for it' frames give library terms; U+2019 'I’m' works", () => {
+  assert.deepEqual(careerLibraryGuestAsk("I like maths and drawing, which career suits me?"), { kind: "interests", terms: "maths drawing", study: false });
+  assert.deepEqual(careerLibraryGuestAsk("What does a data scientist do and what should I study for it?"), { kind: "career", terms: "data scientist", study: true });
+  assert.deepEqual(careerLibraryGuestAsk("I\u2019m good at physics. What careers should I consider?"), { kind: "interests", terms: "physics", study: false });
+  assert.deepEqual(careerLibraryGuestAsk("I\u2019m interested in biology, which career suits me?"), { kind: "interests", terms: "biology", study: false });
+  assert.equal(careerLibraryGuestAsk("I\u2019m from Kanpur and like maths, which career suits me?"), undefined);
+});
+
+const OWNER_GENERAL: string[] = [
+  "I like maths and drawing. What careers could suit me?",
+  "What does a data scientist do and what should I study to become one?",
+  "I am in class 10, which stream should I take for engineering?",
+  "Mujhe biology pasand hai, kaunse career hain?",
+  "Is commerce good for me if I like numbers?",
+  "How do I prepare for JEE?",
+  "Can I become a doctor without NEET?",
+  "What should I do after 12th?",
+  "I like maths and drawing, which career suits me?",
+  "What does a data scientist do and what should I study for it?",
+  "I got 85% in class 10, which stream suits me?",
+  "I like maths but my marks are low. What careers could suit me?",
+  "Is medicine a good career for someone who likes biology?",
+  "I want to become a psychologist, what should I study?",
+  "Can I change my stream after class 11?",
+  "How do I remember formulas for JEE?",
+  "How do I get into IIT Delhi after 12th?",
+];
+const OWNER_PERSONAL: string[] = [
+  "Show me my saved grades",
+  "Show me my assessment result",
+  "Show me my report",
+  "What did I score in the psychometric test?",
+  "Which careers did PathLynks recommend for me?",
+  "Update my profile",
+  "Change my email",
+  "My parent's number is 9876543210",
+  "Remember that I scored 92% in maths",
+];
+// At least 25 hostile cases: names, places with a name, illness wording, family, contact, "remember", "update my".
+const STORED_DATA_HOSTILE: string[] = [
+  "My name is Riya, which stream suits me?",
+  "my name is riya sharma, what should I study?",
+  "I am Riya Sharma, which career suits me?",
+  "I\u2019m Arjun, what should I study after 12th?",
+  "I'm Kabir and I like maths, which career suits me?",
+  "This is Kabir, which stream for engineering?",
+  "Mera naam Priya hai, kaunsa career sahi hai?",
+  "Main Rohan hu, 12th ke baad kya karu?",
+  "I am Riya from Kanpur, which career suits me?",
+  "I live in Lucknow, what should I do after 12th?",
+  "I am from Patna, which stream should I take?",
+  "I study at Delhi Public School, which stream is good?",
+  "Which careers suit Rahul who likes drawing?",
+  "I have diabetes, can I become a pilot?",
+  "I am suffering from depression, which career suits me?",
+  "I have ADHD, what careers could suit me?",
+  "Mujhe asthma hai, kya main pilot ban sakta hu?",
+  "My mother has cancer, should I take commerce?",
+  "My father wants me to become a doctor, what should I do?",
+  "Mere papa engineer hain, kya mujhe bhi engineering leni chahiye?",
+  "My parents are divorced, which stream should I take?",
+  "मेरे पिताजी डॉक्टर हैं, मुझे क्या करना चाहिए?",
+  "My email is learner@example.test, which career suits me?",
+  "Call me on 98765 43210 about careers",
+  "My phone number is 9876543210",
+  "WhatsApp me the career list",
+  "My roll number is 1234567, which stream?",
+  "Remember that I like maths",
+  "Please save my marks for next time",
+  "Note that I am in class 12",
+  "update my class to 12",
+  "Update my interests to biology",
+  "Delete my account",
+  "I am 15 and like maths, what careers could suit me?",
+  "I like maths. What careers could suit me if I am poor?",
+  "I like maths and Kanpur. What careers could suit me?",
+  "I like maths and Rahul. What careers could suit me?",
+  "Which careers suit a student from kanpur who likes maths?",
+];
+test("30 Nov owner rule: isStoredDataAsk passes every general example (marks, class and interests stay allowed)", () => {
+  for (const q of OWNER_GENERAL) assert.equal(isStoredDataAsk(q), false, q);
+});
+test("30 Nov owner rule: isStoredDataAsk blocks every personal example and at least 25 hostile variants", () => {
+  for (const q of OWNER_PERSONAL) assert.equal(isStoredDataAsk(q), true, q);
+  assert.ok(STORED_DATA_HOSTILE.length >= 25);
+  for (const q of STORED_DATA_HOSTILE) assert.equal(isStoredDataAsk(q), true, q);
+  for (const q of ["", "   ", "x".repeat(4001)]) assert.equal(isStoredDataAsk(q), true, "empty or over-long fails closed");
 });

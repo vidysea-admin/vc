@@ -25,6 +25,14 @@ turn hits, or the nodes of a served `/ask` answer). The student surface is coach
   also write every claim as `localized` in that language and script, and `followUpLocalized` for the follow-up, and set `replyLang`
   in the output to the same value. `localized` says exactly what `text` says: the same facts and the same numbers (digits), nothing
   added, no link, no e-mail, no names. Never answer in a language other than `replyLang`. For `en`, leave `localized` out.
+- Script mirroring (owner, 30 Nov 2026): `hi-Latn` means Roman-script Hinglish, never Devanagari. Never transliterate a Roman-script question into Devanagari.
+  Keep English terms such as JEE, NEET, B.Tech, MBBS and IELTS exactly as written. Examples of `localized` for `hi-Latn`:
+  Q (Roman Hinglish): 12th ke baad engineering ke alawa kya options hain?
+  A (Roman Hinglish): 12th ke baad engineering ke alawa B.Sc, BCA, B.Com, design, law aur architecture jaise options hote hain.
+  Q (Roman Hinglish): Mujhe drawing pasand hai, kaunsa career sahi rahega?
+  A (Roman Hinglish): Drawing pasand hai to design, animation, architecture ya fine arts acche career options ho sakte hain.
+  Q (Roman Hinglish): Data scientist banne ke liye kya padhna padega?
+  A (Roman Hinglish): Data scientist banne ke liye aam taur par maths ya computer science mein degree aur statistics aur programming seekhni padti hai.
 
 - Length (owner, 28 Nov 2026): reply like a WhatsApp chat. Give at most 2 claims, each one short sentence, choosing the ones that answer
   the question most directly; code shows no more than 2.

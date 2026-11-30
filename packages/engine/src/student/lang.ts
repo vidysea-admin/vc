@@ -54,7 +54,7 @@ export const ANONYMOUS_REPHRASE_TEXT =
  * guest Career Library path answers. Every other partner (Vidysea included) keeps the two texts above.
  */
 export const PATHLYNKS_SIGN_IN_TEXT =
-  "I can't use personal details like marks, money or family without sign-in. Ask it in general, like \"Which careers suit someone who likes biology?\", or sign in for advice on your own case.";
+  "I can't look up your saved results or use details like your name, contact, family or health without sign-in. Ask it in general, like \"Which careers suit someone who likes biology?\", or sign in for advice on your own case.";
 export const PATHLYNKS_REPHRASE_TEXT =
   "I can answer general questions about careers without sign-in. Try asking it in general, like \"Which careers suit someone who likes biology?\", or sign in for advice on your own case.";
 export const ANONYMOUS_NO_ANSWER_TEXT = NO_SOURCED_ANSWER_TEXT;
@@ -188,6 +188,9 @@ const HINGLISH_MARKERS = new Set([
   "kitne", "kab", "kahan", "kaun", "kyun", "kyon", "nahi", "nahin", "hai", "hain", "hoon", "hun", "tha", "thi", "batao", "bataiye",
   "chahiye", "chahta", "chahti", "karta", "karti", "karna", "karo", "baare", "mein", "bahut", "bohot", "aur", "jeene", "mann", "khatam",
   "padhai", "kuch", "lagta", "lagti", "raha", "rahi", "rahe", "sakta", "sakti", "mil", "milega", "milegi",
+  // 30 Nov script mirroring: "Data scientist banne ke liye kya padhna padega?" had one marker and came out English.
+  "ke", "liye", "banne", "banna", "banu", "padhna", "padhu", "padega", "padegi", "pasand", "kaunsa", "kaunsi", "kaunse", "konsa", "konsi",
+  "sahi", "rahega", "rahegi", "baad", "alawa", "hoga", "hogi", "karu", "karun", "karke",
 ]);
 
 function hinglishMarkerCount(text: string): number {
@@ -517,6 +520,8 @@ export function createModelLanguageDetector(provider: LlmProvider, options: Mode
       if (typeof settled.out?.lang !== "string") return fallback(text, "invalid");
       let lang = normaliseLang(settled.out.lang);
       if (lang === "hi" && script === "latin") lang = "hi-Latn";
+      // 30 Nov script mirroring: a model that calls a clearly Hinglish Latin question (3+ distinct markers) English is overruled.
+      if (lang === "en" && script === "latin" && hinglishMarkerCount(text) >= 3) lang = "hi-Latn";
       if (lang === "" || inconsistentWithScript(lang, script)) return fallback(text, "inconsistent");
       return { lang, script, confidence: settled.out.confidence ?? 0.5, source: "model" };
     } finally {
@@ -629,6 +634,21 @@ export function chatLength(text: string): string {
   }
   return t;
 }
+/**
+ * 30 Nov owner rule 2 (all partners): the reply mirrors the script of the question. Fixed text, shared by the general and grounded prompts
+ * (the kb-answer skill carries the same lines).
+ */
+export const SCRIPT_MIRROR_LINES = [
+  "Mirror the script of the question: a question in Roman-script Hinglish gets a Roman-script Hinglish reply, a Devanagari question gets Devanagari, an English question gets English. Never transliterate a Roman-script question into Devanagari.",
+  "Keep English terms such as JEE, NEET, B.Tech, MBBS and IELTS exactly as written.",
+  "Examples:",
+  "Q (Roman Hinglish): 12th ke baad engineering ke alawa kya options hain?",
+  "A (Roman Hinglish): 12th ke baad engineering ke alawa B.Sc, BCA, B.Com, design, law aur architecture jaise options hote hain.",
+  "Q (Roman Hinglish): Mujhe drawing pasand hai, kaunsa career sahi rahega?",
+  "A (Roman Hinglish): Drawing pasand hai to design, animation, architecture ya fine arts acche career options ho sakte hain.",
+  "Q (Roman Hinglish): Data scientist banne ke liye kya padhna padega?",
+  "A (Roman Hinglish): Data scientist banne ke liye aam taur par maths ya computer science mein degree aur statistics aur programming seekhni padti hai.",
+].join("\n");
 export const GENERAL_GUIDANCE_PROMPT = [
   "You are an experienced study-abroad counsellor answering a student's general question. No verified source was found for it, so answer from your own expert knowledge, the way a good counsellor would, and do not say the figures come from Vidysea.",
   `${TOPIC_SCOPE_LINE}: reply {"answer": "", "inScope": false}.`,
@@ -637,6 +657,7 @@ export const GENERAL_GUIDANCE_PROMPT = [
   CHAT_LENGTH_LINE,
   "Plain sentences only: no headings, lists or tables.",
   "Write in the language named by replyLang: en = English, hi = Hindi in Devanagari, hi-Latn = Hindi in Latin letters (Hinglish).",
+  SCRIPT_MIRROR_LINES,
   "Never include a link, a web address, an e-mail address or a phone number, and never name a person.",
   SERVICE_NAMING_LINE,
   STUDY_TERMS_LINE,
@@ -653,6 +674,7 @@ export const GROUNDED_GUIDANCE_PROMPT = [
   CHAT_LENGTH_LINE,
   "Give a direct, useful answer. Typical figures, ranges, timelines and steps are welcome; say \"about\", \"usually\" or \"typically\" for anything that varies by university, course or year.",
   "Never include a link, a web address, a website or domain name, an e-mail address or a phone number, and never name a person. The sources are shown to the student separately.",
+  SCRIPT_MIRROR_LINES,
   SERVICE_NAMING_LINE,
   STUDY_TERMS_LINE,
   "Speak in general terms. Do not assess the student's own marks, chances or profile, do not promise an admission, a visa or a scholarship, and never write an essay, SOP or application text.",

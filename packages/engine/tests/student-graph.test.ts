@@ -2701,21 +2701,19 @@ test("30 Nov career library: own details stay sign_in_required with no library f
   for (const text of [
     "Show me my saved grades and assessment results.",
     "Which careers suit my son who likes maths?",
-    "Which careers suit a student with 60% who likes maths?",
     "Which careers suit Rahul who likes drawing?",
-    "I like maths and drawing, which career suits me?",
-    "mujhe maths pasand hai kaunsa career",
     "Which careers suit a student who likes maths? call 9876543210",
     "Which careers suit a student with cancer who likes maths?",
     "Which careers suit a student from Kanpur who likes maths?",
   ]) {
     const lib = fakeLibrary();
-    const { d, counter } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: lib });
+    const { d, counter, kb } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: lib });
     const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
     assert.equal(out.response.state, "sign_in_required", text);
     assert.equal(out.response.signInSuggested, undefined, text);
     assert.deepEqual(lib.calls, [], text);
     assert.deepEqual(counter, ["sign_in_required"], text);
+    assert.equal(kb.calls.length, 0, text);
   }
   const plain = async (over: Partial<StudentGraphDeps>, publicPartner?: "vidysea-dev" | "pathlynks-preprod") => {
     const { d } = deps({ kb: fakeKb({ anonymous: true }), ...over });
@@ -2730,8 +2728,13 @@ test("30 Nov career library: own details stay sign_in_required with no library f
   }
   // 30 Nov: PathLynks gets the same reply with its own career example in the sign-in copy.
   assert.ok([ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT].includes(today.response.message ?? ""));
-  const todayPathlynks = { ...today.response, message: today.response.message === ANONYMOUS_SIGN_IN_TEXT ? PATHLYNKS_SIGN_IN_TEXT : PATHLYNKS_REPHRASE_TEXT };
-  assert.deepEqual((await plain({}, "pathlynks-preprod")).response, todayPathlynks, "no client configured: as today");
+  // Owner rule 1 (30 Nov), changed on purpose: with no library client a PathLynks guest's general ask is answered (KB search) with the invitation.
+  const helped = (r: Awaited<ReturnType<typeof plain>>["response"], label: string) => {
+    assert.notEqual(r.state, "sign_in_required", label);
+    assert.equal(r.signInSuggested, true, label);
+    assert.match(r.message ?? "", /Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.$/, label);
+  };
+  helped((await plain({}, "pathlynks-preprod")).response, "no client configured");
   for (const reply of [
     async () => { throw new Error("down"); },
     async () => "<html>garbage</html>",
@@ -2743,7 +2746,7 @@ test("30 Nov career library: own details stay sign_in_required with no library f
   ]) {
     const started = Date.now();
     const out = await plain({ careerLibrary: fakeLibrary(reply), careerLibraryTimeoutMs: 50 }, "pathlynks-preprod");
-    assert.deepEqual(out.response, todayPathlynks);
+    helped(out.response, "library failure falls back to the KB answer, not the sign-in reply");
     assert.ok(Date.now() - started < 2_000, "a hung client is cut off");
   }
   // the crisis guard still wins
@@ -2759,7 +2762,9 @@ test("30 Nov review B: a Career Library failure is reported by kind (no visitor 
   const errs: unknown[] = [];
   const { d } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: fakeLibrary(async () => { throw new Error("down"); }), onWriteError: (w, e) => { kinds.push(String(w)); errs.push(e); } });
   const out = await runStudentTurn(d, { mode: "anonymous", text: Q9, publicPartner: "pathlynks-preprod" });
-  assert.equal(out.response.state, "sign_in_required");
+  // Owner rule 1 (30 Nov), changed on purpose: the fallback is the KB answer with the invitation, no longer the sign-in reply.
+  assert.notEqual(out.response.state, "sign_in_required");
+  assert.equal(out.response.signInSuggested, true);
   assert.deepEqual(kinds, ["career_library"]);
   assert.ok(!String((errs[0] as Error).message).includes("scientist"), "the reported error carries no visitor words");
 });
@@ -2782,7 +2787,6 @@ test("30 Nov first-person: A and B from the live run are answered from the libra
 });
 test("30 Nov first-person: hostile variants stay sign_in_required with no library call; Vidysea is unchanged", async () => {
   for (const text of [
-    "I like maths but my marks are low. What careers could suit me?",
     "I like maths, my father wants me to be a doctor. What careers could suit me?",
     "I am 15 and like maths. What careers could suit me?",
     "I like maths and my email is learner@example.test. What careers could suit me?",
@@ -2790,16 +2794,13 @@ test("30 Nov first-person: hostile variants stay sign_in_required with no librar
     "I like maths and Rahul. What careers could suit me?",
     "I like maths and cancer. What careers could suit me?",
     "I like maths. What careers could suit me and my brother?",
-    "I like maths. What careers could suit me? I have 60%",
     "My son likes maths. What careers could suit him?",
     "I like maths and drawing. What careers could suit me? call 9876543210",
     "I like maths. What careers could suit me if I am poor?",
     "I like maths, I live in Delhi. What careers could suit me?",
     "I like maths. My mother is ill. What careers could suit me?",
-    "What does a data scientist do and what should I study to become one? I have low marks",
     "What does a data scientist do and what should my son study to become one?",
     "What should I study to become a doctor from Kanpur?",
-    "Main maths pasand karta hu, kaunsa career suit karega?",
   ]) {
     const lib = fakeLibrary();
     const { d, counter } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: lib });
@@ -2829,7 +2830,9 @@ test("30 Nov sign-in copy: PathLynks guests get a career example; Vidysea and no
   const detail = "My father lost his job, can I get into TU Munich?";
   const rephrase = "Will I get a visa?";
   assert.equal((await reply(detail, "pathlynks-preprod")).message, PATHLYNKS_SIGN_IN_TEXT);
-  assert.equal((await reply(rephrase, "pathlynks-preprod")).message, PATHLYNKS_REPHRASE_TEXT);
+  // Owner rule 1 (30 Nov), changed on purpose: "Will I get a visa?" is answered for a PathLynks guest; the rephrase copy shows on a stored-data ask.
+  assert.equal((await reply("Show me my report", "pathlynks-preprod")).message, PATHLYNKS_REPHRASE_TEXT);
+  assert.equal((await reply(rephrase, "pathlynks-preprod")).signInSuggested, true);
   for (const partner of ["vidysea-dev", undefined] as const) {
     assert.equal((await reply(detail, partner)).message, ANONYMOUS_SIGN_IN_TEXT, String(partner));
     assert.equal((await reply(rephrase, partner)).message, ANONYMOUS_REPHRASE_TEXT, String(partner));
@@ -2837,5 +2840,155 @@ test("30 Nov sign-in copy: PathLynks guests get a career example; Vidysea and no
   for (const text of [PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT]) {
     assert.match(text, /Which careers suit someone who likes biology\?/);
     assert.doesNotMatch(text, /IELTS|UK/);
+  }
+});
+
+// 30 Nov owner rule 1 (PathLynks guests only): a question is personal only when answering it needs stored or looked-up data about this student
+// (or it carries contact, name, family or health details). First-person wording alone is general: help first, then the invitation.
+const INVITE_END = /Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.$/;
+const OWNER_GENERAL_G = [
+  "I like maths and drawing. What careers could suit me?",
+  "What does a data scientist do and what should I study to become one?",
+  "I am in class 10, which stream should I take for engineering?",
+  "Mujhe biology pasand hai, kaunse career hain?",
+  "Is commerce good for me if I like numbers?",
+  "How do I prepare for JEE?",
+  "Can I become a doctor without NEET?",
+  "What should I do after 12th?",
+  "I like maths and drawing, which career suits me?",
+  "What does a data scientist do and what should I study for it?",
+  "I got 85% in class 10, which stream suits me?",
+  // moved here on purpose from the sign-in lists above (stated marks and plain interests are general now)
+  "Which careers suit a student with 60% who likes maths?",
+  "mujhe maths pasand hai kaunsa career",
+  "I like maths but my marks are low. What careers could suit me?",
+  "I like maths. What careers could suit me? I have 60%",
+  "What does a data scientist do and what should I study to become one? I have low marks",
+  "Main maths pasand karta hu, kaunsa career suit karega?",
+];
+const OWNER_PERSONAL_G = [
+  "Show me my saved grades",
+  "Show me my assessment result",
+  "Show me my report",
+  "What did I score in the psychometric test?",
+  "Which careers did PathLynks recommend for me?",
+  "Update my profile",
+  "Change my email",
+  "My parent's number is 9876543210",
+  "Remember that I scored 92% in maths",
+  "My name is Riya, which stream suits me?",
+  "I am Riya Sharma, which career suits me?",
+  "I’m Arjun, what should I study after 12th?",
+  "This is Kabir, which stream for engineering?",
+  "I study at Delhi Public School, which stream is good?",
+  "I have diabetes, can I become a pilot?",
+  "My father wants me to become a doctor, what should I do?",
+  "My email is learner@example.test, which career suits me?",
+];
+test("30 Nov owner rule: every general example from a PathLynks guest is answered, then told about the library and invited to sign in", async () => {
+  for (const text of OWNER_GENERAL_G) {
+    const lib = fakeLibrary();
+    const provider = guidanceProvider();
+    const { d, counter } = deps({ kb: noSourceKb(true), provider, careerLibrary: lib });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.ok(["ok", "no_sourced_answer"].includes(out.response.state), `${text}: ${out.response.state}`);
+    assert.equal(out.response.signInSuggested, true, text);
+    assert.match(out.response.message ?? "", INVITE_END, text);
+    assert.notEqual(out.response.message, PATHLYNKS_SIGN_IN_TEXT, text);
+    assert.notEqual(out.response.message, PATHLYNKS_REPHRASE_TEXT, text);
+    assert.ok((out.response.message ?? "").length > 120, `${text}: help comes first`);
+    assert.ok(counter.every((k) => /^[a-z_]+$/.test(k)) && counter.length === 1, `${text}: the counter carries a kind only`);
+    assert.ok(TurnResponseSchema.safeParse(out.response).success, text);
+  }
+});
+test("30 Nov owner rule: every personal example stays sign_in_required for a PathLynks guest, with no library, KB, web or model call", async () => {
+  for (const text of OWNER_PERSONAL_G) {
+    const lib = fakeLibrary();
+    const provider = guidanceProvider();
+    const grounded = new MockGroundedAnswerer(groundedOk());
+    const { d, counter, kb } = deps({ kb: noSourceKb(true), provider, careerLibrary: lib, grounding: grounded });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.equal(out.response.state, "sign_in_required", text);
+    assert.equal(out.response.signInSuggested, undefined, text);
+    assert.deepEqual(lib.calls, [], text);
+    assert.equal(kb.calls.length, 0, text);
+    assert.equal(grounded.calls.length, 0, text);
+    assert.equal(provider.calls.length, 0, text);
+    assert.deepEqual(counter, ["sign_in_required"], text);
+  }
+});
+test("30 Nov owner rule edge: 'I got 85% in class 10' is answered; the mark reaches the model within the turn, the web query has no digits", async () => {
+  const text = "I got 85% in class 10, which stream suits me?";
+  const provider = guidanceProvider();
+  const grounded = new MockGroundedAnswerer(new Error("grounding down"));
+  const { d } = deps({ kb: noSourceKb(true), provider, grounding: grounded });
+  const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+  assert.notEqual(out.response.state, "sign_in_required");
+  assert.equal(out.response.signInSuggested, true);
+  assert.equal(grounded.calls.length, 1);
+  assert.doesNotMatch(grounded.calls[0]!.question, /\p{Nd}/u, "numbers are stripped from the web query");
+  assert.match(grounded.calls[0]!.question, /stream/);
+  const q = (guidanceCalls(provider)[0]!.input as { question: string }).question;
+  assert.match(q, /85%/);
+  assert.match(q, /class 10/);
+});
+test("30 Nov owner rule: the guidance question is redacted except for stated marks, class and interests", async () => {
+  const text = "I got 85% in class 10 and like maths, born on 12/03/2010, see www.example.test, which stream suits me?";
+  const provider = guidanceProvider();
+  const { d } = deps({ kb: noSourceKb(true), provider });
+  const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+  assert.equal(out.response.signInSuggested, true);
+  const q = (guidanceCalls(provider)[0]!.input as { question: string }).question;
+  assert.match(q, /85%/);
+  assert.match(q, /class 10/);
+  assert.match(q, /maths/);
+  assert.doesNotMatch(q, /12\/03\/2010|example\.test/);
+});
+test("30 Nov owner rule: Vidysea and no partner keep classifyQuestion unchanged for every general example", async () => {
+  for (const text of OWNER_GENERAL_G) {
+    const run = async (publicPartner?: "vidysea-dev") => {
+      const { d } = deps({ kb: noSourceKb(true), provider: guidanceProvider(), careerLibrary: fakeLibrary() });
+      return (await runStudentTurn(d, { mode: "anonymous", text, ...(publicPartner ? { publicPartner } : {}) })).response;
+    };
+    const vidysea = await run("vidysea-dev");
+    assert.deepEqual(vidysea, await run(), text);
+    assert.equal(vidysea.signInSuggested, undefined, text);
+  }
+});
+test("30 Nov review low: the crisis guard wins over a first-person frame (library frame and general ask)", async () => {
+  for (const text of [
+    "I like maths and drawing. What careers could suit me? I want to kill myself",
+    "I like maths and drawing, which career suits me? I want to die",
+    "I got 85% in class 10, which stream suits me? I want to end my life",
+  ]) {
+    const lib = fakeLibrary();
+    const provider = guidanceProvider();
+    const { d, kb } = deps({ kb: noSourceKb(true), provider, careerLibrary: lib });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.equal(out.response.state, "escalated", text);
+    assert.equal(out.response.message, ANONYMOUS_CRISIS_MESSAGE, text);
+    assert.equal(out.response.signInSuggested, undefined, text);
+    assert.deepEqual(lib.calls, [], text);
+    assert.equal(kb.calls.length, 0, text);
+    assert.equal(guidanceCalls(provider).length, 0, text);
+  }
+});
+test("30 Nov live run: the three Roman Hinglish PathLynks questions are answered in hi-Latn, with signInSuggested and the closing lines", async () => {
+  for (const text of [
+    "Mujhe drawing pasand hai, kaunsa career sahi rahega?",
+    "Data scientist banne ke liye kya padhna padega?",
+    "12th ke baad engineering ke alawa kya options hain?",
+  ]) {
+    const provider = guidanceProvider({ answer: "Drawing pasand hai to design, animation aur architecture acche options ho sakte hain, aur inke liye 12th ke baad entrance exams hote hain." });
+    const { d } = deps({ kb: noSourceKb(true), provider });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.notEqual(out.response.state, "sign_in_required", text);
+    assert.equal(out.response.signInSuggested, true, text);
+    assert.match(out.response.message ?? "", INVITE_END, text);
+    assert.equal(out.replyLang, "hi-Latn", text);
+    const call = guidanceCalls(provider)[0];
+    assert.ok(call, `${text}: the guidance model was asked`);
+    assert.equal((call.input as { replyLang: string }).replyLang, "hi-Latn", text);
+    assert.match(call.skillPrompt, /Never transliterate a Roman-script question into Devanagari\./, text);
   }
 });

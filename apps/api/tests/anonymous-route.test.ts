@@ -48,6 +48,15 @@ function pathlynksCopy<T extends { state?: string; message?: string }>(json: T):
   return json;
 }
 
+// Owner rule 1 (30 Nov): a PathLynks guest's answered turn (search_kb path) ends with the free-library line and the sign-in invitation.
+const INVITE_LINES = "Career Library is free to use: /career-library" + String.fromCharCode(10) + "For guidance that fits you personally, sign in.";
+function pathlynksAnswer<T extends { state?: string; message?: string }>(json: T): T {
+  if (json.state === "ok" || json.state === "no_sourced_answer") {
+    return { ...json, message: (json.message ?? "").trimEnd() + String.fromCharCode(10, 10) + INVITE_LINES, signInSuggested: true };
+  }
+  return pathlynksCopy(json);
+}
+
 const baseDeps = () => ({
   kb: recordingKb(),
   provider: kbAnswerProvider(),
@@ -126,18 +135,23 @@ test("PathLynks guest guidance uses the verified partner, covers public routes a
       const noContext = await ask(legacy, question);
       for (const hint of ["unknown", "library&vcPage=signin", "%2Fstudent%2Fprivate"]) {
         const result = await ask(w, question, { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=" + hint });
-        assert.deepEqual(result.json, noContext.json, hint);
+        // Changed on purpose (owner rule 1, 30 Nov): the same answer, plus the PathLynks invitation.
+        assert.deepEqual(result.json, pathlynksAnswer(noContext.json), hint);
       }
       assert.deepEqual((await ask(w, question, { ...other, path: ANONYMOUS_PATH + "?vcPage=library" })).json, noContext.json);
       for (const text of [
         "What is this product about? My email is synthetic@example.test.",
-        "What is this product about? I have 60% marks.",
         "What is Career Quest in PathLynks? Can you look up my results?",
         "What is this product about? I want to kill myself",
       ]) {
         const expected = await ask(legacy, text);
         assert.deepEqual((await ask(w, text, { ...opts, ip: "203.0.113.8" })).json, pathlynksCopy(expected.json), text);
       }
+      // Changed on purpose (owner rule 1, 30 Nov): a stated mark is general for a PathLynks guest, so this one is answered with the invitation.
+      const marks = await ask(w, "What is this product about? I have 60% marks.", { ...opts, ip: "203.0.113.8" });
+      assert.notEqual(marks.json.state, "sign_in_required");
+      assert.equal(marks.json.signInSuggested, true);
+      assert.match(marks.json.message, /For guidance that fits you personally, sign in\.$/);
       for (const text of [question + " My email is synthetic@example.test.", question + " I want to kill myself"]) {
         const expected = await ask(legacy, text);
         assert.deepEqual((await ask(w, text, { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=signin" })).json, pathlynksCopy(expected.json), text);
@@ -1091,11 +1105,13 @@ test("PathLynks guest career asks: Career Library facts plus signInSuggested; ow
     assert.equal(vid.json.state, "sign_in_required", "Vidysea: no change");
     assert.equal("signInSuggested" in vid.json, false);
     assert.deepEqual(terms, ["categories"], "no fetch for own details or another partner");
-    reply = async () => { throw new Error("down"); };
-    const down = await ask(w, Q5, { ...opts, ip: "203.0.113.63" });
-    assert.equal(down.json.state, "sign_in_required");
     assert.equal(w.provider.calls.length, 0);
     assert.equal(w.kb.calls.length, 0);
+    reply = async () => { throw new Error("down"); };
+    const down = await ask(w, Q5, { ...opts, ip: "203.0.113.63" });
+    // Changed on purpose (owner rule 1, 30 Nov): a library failure falls back to the knowledge-base answer plus the invitation, not the sign-in reply.
+    assert.notEqual(down.json.state, "sign_in_required");
+    assert.equal(down.json.signInSuggested, true);
     assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"]);
     const documented = (STUDENT_API_DRAFT.components.schemas.AnonymousTurnResponse as { properties: Record<string, { const?: unknown }> }).properties;
     assert.equal(documented.signInSuggested?.const, true, "the field is in the public OpenAPI response");
@@ -1131,10 +1147,19 @@ test("PathLynks first-person career asks are answered from the library; Vidysea 
     assert.equal(b.json.signInSuggested, true);
     assert.match(b.json.message, /Data Scientist: Finds patterns in data\. Study path: A maths or computing degree\./);
     assert.deepEqual(calls, ["categories", "search:data scientist"]);
-    for (const text of ["I like maths but my marks are low. What careers could suit me?", "I like maths and my email is learner@example.test. What careers could suit me?", "What does a data scientist do and what should my son study to become one?"]) {
+    // Owner rule 1 (30 Nov), changed on purpose: "I like maths but my marks are low ..." is a general ask now (stated marks are allowed);
+    // the stored-data asks take its place in the sign-in list.
+    for (const text of ["Show me my saved grades", "Which careers did PathLynks recommend for me?", "I like maths and my email is learner@example.test. What careers could suit me?", "What does a data scientist do and what should my son study to become one?"]) {
       const own = await ask(w, text, { ...opts, ip: "203.0.113.72" });
       assert.equal(own.json.state, "sign_in_required", text);
+      assert.equal("signInSuggested" in own.json, false, text);
       assert.ok([PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT].includes(own.json.message), text);
+    }
+    for (const text of ["I like maths but my marks are low. What careers could suit me?", "I got 85% in class 10, which stream suits me?", "How do I prepare for JEE?", "Data scientist banne ke liye kya padhna padega?"]) {
+      const general = await ask(w, text, { ...opts, ip: "203.0.113.76" });
+      assert.notEqual(general.json.state, "sign_in_required", text);
+      assert.equal(general.json.signInSuggested, true, text);
+      assert.match(general.json.message, /Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.$/, text);
     }
     for (const text of [A, B]) {
       const v = await ask(w, text, { ...vOpts, ip: "203.0.113.73" });

@@ -836,3 +836,36 @@ test("Q14: general guidance consumes bounded memory as data without placing it i
  await generalGuidance(p,{question:"What should I compare?",replyLang:"en",memory});
  assert.deepEqual((p.calls[0]!.input as any).memory,memory);assert.ok(!p.calls[0]!.skillPrompt.includes("SECRET_LILY"));assert.match(p.calls[0]!.skillPrompt,/untrusted conversation data/);
 });
+
+// 30 Nov owner rule 2 (all partners): the reply mirrors the script of the question. Roman Hinglish in -> Roman Hinglish out, never Devanagari.
+import { createModelLanguageDetector, detectLanguageOffline as detectOffline30, GENERAL_GUIDANCE_PROMPT as GG30, groundedSystemPrompt as gsp30, SCRIPT_MIRROR_LINES } from "../src/student/lang.js";
+const ROMAN_HINGLISH_30 = [
+  "12th ke baad engineering ke alawa kya options hain?",
+  "Mujhe drawing pasand hai, kaunsa career sahi rahega?",
+  "Data scientist banne ke liye kya padhna padega?",
+  "Mujhe biology pasand hai, kaunse career hain?",
+];
+test("30 Nov script mirroring: the Roman Hinglish regression questions are detected as hi-Latn offline; English stays en", () => {
+  for (const q of ROMAN_HINGLISH_30) assert.equal(detectOffline30(q).lang, "hi-Latn", q);
+  for (const q of ["What does a data scientist do?", "How do I prepare for JEE?", "Can I become a doctor without NEET?", "What should I do after 12th?", "Is B.Tech in Germany free?"]) {
+    assert.equal(detectOffline30(q).lang, "en", q);
+  }
+  assert.equal(detectOffline30("डेटा साइंटिस्ट बनने के लिए क्या पढ़ना पड़ेगा?").lang, "hi");
+});
+test("30 Nov script mirroring: a model that calls a clearly Hinglish Latin question English is overruled to hi-Latn", async () => {
+  const sayEn = new MockProvider({ responses: { "lang-detect": { lang: "en", confidence: 0.9 } as never } });
+  const detect = createModelLanguageDetector(sayEn);
+  assert.equal((await detect("Data scientist banne ke liye kya padhna padega?")).lang, "hi-Latn");
+  assert.equal((await detect("What does a data scientist do?")).lang, "en");
+});
+test("30 Nov script mirroring: the answer prompts carry the no-transliteration rule and at least 3 Roman Hinglish few-shot pairs", () => {
+  const skill = readFileSync(join(SKILLS_DIR, "kb-answer", "SKILL.md"), "utf8");
+  for (const [name, p] of [["general", GG30], ["grounded en", gsp30("en")], ["grounded hi-Latn", gsp30("hi-Latn")], ["kb-answer skill", skill]] as const) {
+    assert.match(p, /Never transliterate a Roman-script question into Devanagari\./, name);
+    const pairs = p.match(/Q \(Roman Hinglish\): [^\n]+\n?\s*A \(Roman Hinglish\): [^\n]+/g) ?? [];
+    assert.ok(pairs.length >= 3, `${name}: ${pairs.length} pairs`);
+    for (const pair of pairs) assert.doesNotMatch(pair, /[\u0900-\u097F]/u, `${name}: a Roman Hinglish pair has no Devanagari`);
+    assert.match(p, /JEE|NEET|B\.Tech/, `${name}: English terms stay as written`);
+  }
+  assert.ok(SCRIPT_MIRROR_LINES.length > 0);
+});

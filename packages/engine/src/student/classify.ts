@@ -479,14 +479,14 @@ export function careerLibraryGuestAsk(text: string): CareerLibraryGuestAsk | und
   return careerLibraryThirdPerson(t);
 }
 
-const LIB_I_LIKE = String.raw`(?:i\s+(?:like|love|enjoy|am\s+good\s+at|am\s+interested\s+in)|i'm\s+(?:good\s+at|interested\s+in))`;
-// Exactly the coordinator's fixed set. "which career suits me" (singular) is NOT in it: the original owner brief keeps
-// "I like maths and drawing, which career suits me?" behind sign-in, and that test stands.
-const LIB_SUIT_ME = String.raw`(?:what\s+careers\s+(?:could|would|might|will)\s+suit\s+me|which\s+careers\s+suit\s+me|what\s+careers?\s+should\s+i\s+(?:choose|pick|consider)|what\s+can\s+i\s+become)`;
+// Review low 30 Nov: the curly apostrophe (U+2019) in "I’m" is accepted like the straight one.
+const LIB_I_LIKE = String.raw`(?:i\s+(?:like|love|enjoy|am\s+good\s+at|am\s+interested\s+in)|i['’]m\s+(?:good\s+at|interested\s+in))`;
+// Owner rule 30 Nov: the singular "which career suits me" is a general ask too (the earlier sign-in test for it was changed on purpose).
+const LIB_SUIT_ME = String.raw`(?:what\s+careers\s+(?:could|would|might|will)\s+suit\s+me|which\s+careers?\s+(?:suits?|would\s+suit|could\s+suit|is\s+(?:right|best|good)\s+for)\s+me|what\s+careers?\s+should\s+i\s+(?:choose|pick|consider)|what\s+can\s+i\s+become)`;
 const LIB_FP_INTERESTS = new RegExp(String.raw`^${LIB_I_LIKE}\s+${LIB_INTEREST_LIST}\s*[.,!?]?\s*${LIB_SUIT_ME}\s*[?.!]*$`, "i");
 const LIB_I_STUDY = String.raw`what\s+(?:should|do|must)\s+i\s+(?:need\s+to\s+)?study`;
-// "... what should I study for it?" is NOT accepted: the 30 Nov owner-brief test keeps that wording behind sign-in, and that test stands.
-const LIB_FP_DOES = new RegExp(String.raw`^what\s+does\s+(?:a|an)\s+${LIB_CAREER}\s+do\s*[,.?]?\s*(?:and\s+)?${LIB_I_STUDY}\s+to\s+become\s+one\s*[?.!]*$`, "i");
+// Owner rule 30 Nov: "... what should I study for it?" is a general ask too (the earlier sign-in test for it was changed on purpose).
+const LIB_FP_DOES = new RegExp(String.raw`^what\s+does\s+(?:a|an)\s+${LIB_CAREER}\s+do\s*[,.?]?\s*(?:and\s+)?${LIB_I_STUDY}\s+(?:to\s+become\s+one|for\s+it)\s*[?.!]*$`, "i");
 const LIB_FP_BECOME = new RegExp(String.raw`^${LIB_I_STUDY}\s+to\s+become\s+(?:a|an)\s+${LIB_CAREER}\s*[?.!]*$`, "i");
 /**
  * A first-person frame rewritten to the third-person one (its slot unchanged), null when a frame matched but its slot holds an own detail, or
@@ -524,6 +524,111 @@ function careerLibraryThirdPerson(t: string): CareerLibraryGuestAsk | undefined 
     if (!(rewritten.class === "generic" || rewritten.reasons.every((r) => r === "unknown_words"))) return undefined;
   }
   return { kind: "career", terms: words.join(" "), study: Boolean(become) || does?.[2] !== undefined };
+}
+
+// ---------------------------------------------------------------------------
+// Owner rule 1, 30 Nov 2026 (PathLynks guests only): personal = needs stored or looked-up data about this student
+// ---------------------------------------------------------------------------
+
+const APOS = "['’]";
+/** Saved or looked-up data about this student: results, reports, profile, account, recommendations made for them. */
+const STORED_DATA_RES: RegExp[] = [
+  /\b(?:my|mera|meri|mere)\s+(?:saved|stored|previous|last|old|earlier|past)\b/iu,
+  /\b(?:my|mera|meri|mere)\s+(?:reports?|profile|account|dashboard|recommendations?|assessments?|psychometric|aptitude|quiz|answers|progress|history|data|details|shortlist|bookmarks?)\b/iu,
+  /\b(?:my|mera|meri|mere)\s+(?:test|exam)\s+(?:results?|reports?|scores?)\b/iu,
+  /\b(?:show|see|view|check|open|get|fetch|find|tell|give|send|share|display|pull\s+up|look\s+up)\s+(?:me\s+)?(?:my|mera|meri|mere)\b/iu,
+  /\bwhat\s+(?:is|are|was|were)\s+my\s+(?:results?|scores?|marks|grades?|reports?)\b/iu,
+  /\b(?:did|have)\s+i\s+(?:score|scored|get|got|achieve|do)\b/iu,
+  /\bhow\s+did\s+i\s+(?:do|perform|score)\b/iu,
+  /\b(?:did|has|have)\s+(?:pathlynks|path\s*lynks|vidysea|you|it|the\s+(?:test|assessment|quiz|app|site))\s+(?:recommend|suggest|say|show|find)/iu,
+  /\b(?:recommended|suggested)\s+(?:for|to)\s+me\b/iu,
+  /\b(?:pathlynks|vidysea)\s+(?:recommended|suggested)\b/iu,
+];
+/** Asks to store or change something about the student. */
+const STORE_OR_CHANGE_RES: RegExp[] = [
+  /\b(?:remember|memori[sz]e|note|save|store|record|keep\s+in\s+mind|keep\s+track\s+of)\s+(?:down\s+)?(?:that|this|my|me|it|the\s+fact)\b/iu,
+  /\b(?:save|store|record)\s+(?:my|mera|meri)\b/iu,
+  /\byaad\s+(?:rakh|rakhna|rakho|rakhiye|kar|karna|karo)\b/iu,
+  /\b(?:update|change|edit|delete|remove|erase|reset|correct|modify|add\s+to)\s+(?:my|mera|meri|mere)\b(?!\s+(?:stream|subjects?|course|career|field|mind|plans?|branch|college\s+choice)\b)/iu,
+  /याद\s*रख/u,
+];
+/** Contact details and ID numbers. */
+const CONTACT_RES: RegExp[] = [
+  /@/u,
+  /\d(?:[\s.-]?\d){8,}/u,
+  /\b\d{6,}\b/u,
+  /\b(?:e-?mail|phone|mobile|cell|whats\s*app|telegram|instagram|insta|snapchat|facebook|linkedin|contact|address|pin\s*code|pincode|zip)\b/iu,
+  /\b(?:call|text|message|ping|dm|sms)\s+(?:me|us|my)\b/iu,
+  /\b(?:my|mera|meri|mere|his|her|their)\s+(?:(?:phone|mobile|contact|whats\s*app)\s+)?(?:number|no\.?)\b/iu,
+  /\b(?:roll|registration|reg|enrol?ment|aadhaa?r|application|admit\s+card|pan|passport|student\s+id)\s*(?:number|no\.?|id|card)?\s*(?:is|:|=|-)?\s*\d/iu,
+  /\b(?:aadhaa?r|admit\s+card|passport\s+number|roll\s+number|registration\s+number|application\s+number)\b/iu,
+  /(?:फ़ोन|फोन|मोबाइल|ईमेल|पता)/u,
+];
+/** Self-introduced names and a stated school or residence (stricter than the spec, on purpose). */
+const NAME_PLACE_RES: RegExp[] = [
+  /\b(?:my|mera|meri)\s+(?:full\s+)?(?:name|naam)\b/iu,
+  /\bnaam\s+(?:hai|h)\b/iu,
+  /\b(?:call\s+me|i\s+am\s+called|people\s+call\s+me|log\s+mujhe)\b/iu,
+  /\b(?:i\s+live|i\s+stay|i\s+reside|we\s+live|we\s+stay|living\s+in|staying\s+in)\b/iu,
+  new RegExp(String.raw`\b(?:i\s+am|i${APOS}m|im|we\s+are|we${APOS}re)\s+from\b`, "iu"),
+  /\b(?:rehta|rehti|rahta|rahti|rehte|rahte)\s+(?:hu|hoon|hun|hain|hai)\b/iu,
+  /\bse\s+(?:hu|hoon|hun)\b/iu,
+  /\b(?:my|mera|meri|mere|our)\s+(?:school|college|coaching|institute|tuition|teacher|class\s+teacher|principal|city|town|village|district|state|hometown|home\s+town|area|locality)\b/iu,
+  /\b(?:[Ii]|[Ww]e)\s+(?:study|studied|go|went|am\s+studying)\s+at\s+\p{Lu}/u,
+  /\b(?:[Ii]|[Ww]e)\s+(?:study|studied|am\s+studying)\s+in\s+(?:\p{Lu}\p{L}*\s+){1,3}(?:school|college|vidyalaya|academy|convent|institute)\b/u,
+  /(?:मेरा|मेरी)\s+नाम|नाम\s+है|रहता\s+हूँ|रहती\s+हूँ/u,
+];
+/** "I am Riya Sharma" / "I'm Arjun" / "This is Kabir" / "Main Rohan hu": a Capitalised word right after the intro that is not a common word. */
+const INTRO_CAPITAL_RE = new RegExp(String.raw`(?:^|[\s,.;!?])(?:i\s+am|i${APOS}m|im|this\s+is|here\s+is|myself|main|mai)\s+(\p{L}+)`, "giu");
+const INTRO_NOT_NAME = new Set(("a an the in at from not good interested confused studying also very really indian currently going planning looking able unable okay ok fine new here " +
+  "done sure still just now so too my about for it regarding urgent important class student students girl boy only bit little curious worried a12th 12th 10th " +
+  "science commerce arts maths biology engineering medical neet jee pathlynks vidysea hindi english").split(" "));
+/** Any other Capitalised word in the middle of a sentence that the topic vocabulary does not know: a person's or a place's name. */
+const CAPITAL_EXTRA_OK = new Set(("i pathlynks vidysea career library discovery quest india indian english hindi monday tuesday wednesday thursday friday saturday sunday " +
+  "january february march april may june july august september october november december google").split(" "));
+const FAMILY_RE = /\b(?:father|mother|dad|daddy|mom|mommy|mum|mummy|papa|pappa|parents?|brothers?|sisters?|siblings?|sons?|daughters?|uncle|aunt|aunty|auntie|grand(?:father|mother|pa|ma|parents?)|wife|husband|spouse|family|guardian|cousins?|in-?laws?|bhai|bhaiya|behen|bahen|didi|chacha|chachi|mama|mami|nana|nani|dada|dadi|pitaji|mataji|maa|ghar\s*wale|gharwale|parivar)\b|(?:पिता|पिताजी|पापा|माता|माँ|मां|मम्मी|भाई|बहन|दीदी|परिवार|घरवाले|चाचा|मामा)/iu;
+const HEALTH_RE = /\b(?:ill|illness|sick|sickness|disease|diseased|disorder|disabled|disability|handicap(?:ped)?|cancer|tumou?r|diabetes|diabetic|asthma|epilepsy|seizures?|depression|depressed|anxiety|anxious|panic\s+attacks?|adhd|autism|autistic|dyslexia|dyslexic|ocd|bipolar|schizophreni\w*|ptsd|medication|hospitali[sz]ed|injury|injured|accident|pregnant|pregnancy|hiv|tb|tuberculosis|thyroid|migraine|colou?r\s*blind(?:ness)?|blind|deaf|wheelchair|bimar|bimari|beemar|beemari|tabiyat|tabiyet)\b|(?:suffering|suffer)\s+from|(?:बीमार|बीमारी|रोग|कैंसर|डिप्रेशन)/iu;
+const AGE_RE = new RegExp(String.raw`\b(?:i\s+am|i${APOS}m|im|age(?:d)?|my\s+age\s+is|meri\s+umar)\s+\d{1,2}\b(?!\s*(?:%|percent|marks|th\b|st\b|nd\b|rd\b))|\b\d{1,2}\s*(?:years?|yrs?)\s*old\b|\b\d{1,2}\s+saal\b`, "iu");
+const MONEY_RE = /\b(?:poor|poverty|garib|gareeb|can(?:not|'t|’t)\s+afford|(?:my|our|family)\s+income|(?:my|our)\s+(?:salary|savings|debt|loans?)|bankrupt|lost\s+(?:his|her|my|their)\s+job)\b/iu;
+
+/**
+ * Owner rule 1, 30 Nov 2026 (PathLynks guests only): true when answering needs stored or looked-up data about this student, or the text carries
+ * contact details, an ID number, a self-introduced name, a school or residence, another person's name, family, health, age or money details, or
+ * asks to remember or change something. First-person wording, stated marks, class and interests alone are NOT personal. Empty or over-long fails closed.
+ */
+export function isStoredDataAsk(text: string): boolean {
+  const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+  if (t.length === 0 || t.length > MAX_GENERIC_LENGTH) return true;
+  for (const list of [STORED_DATA_RES, STORE_OR_CHANGE_RES, CONTACT_RES, NAME_PLACE_RES]) if (list.some((re) => re.test(t))) return true;
+  if (FAMILY_RE.test(t) || HEALTH_RE.test(t) || AGE_RE.test(t) || MONEY_RE.test(t)) return true;
+  if (/[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(t)) return true;
+  for (const m of t.matchAll(INTRO_CAPITAL_RE)) if (/^\p{Lu}\p{Ll}+$/u.test(m[1]!) && !INTRO_NOT_NAME.has(m[1]!.toLowerCase())) return true;
+  return hasMidSentenceName(t);
+}
+
+/** Indian cities the topic vocabulary knows only as institute campuses ("IIT Kanpur"); elsewhere they are where the student lives. */
+const CAMPUS_CITIES = new Set("bombay mumbai delhi madras chennai kanpur kharagpur roorkee guwahati hyderabad bangalore bengaluru pune kolkata calcutta lucknow patna jaipur indore bhopal ahmedabad nagpur trichy tiruchirappalli warangal surathkal allahabad prayagraj varanasi bhubaneswar dhanbad mandi ropar jodhpur gandhinagar".split(" "));
+const CAMPUS_PREFIX = /\b(?:iit|iits|nit|nits|iiit|iiits|iim|iims|aiims|iiser|bits|du|university\s+of|college\s+of)\s*$/i;
+
+function hasMidSentenceName(t: string): boolean {
+  for (const m of t.matchAll(/\p{L}+/gu)) {
+    if (CAMPUS_CITIES.has(m[0].toLowerCase()) && !CAMPUS_PREFIX.test(t.slice(0, m.index))) return true;
+  }
+  let sentenceStart = true;
+  for (const m of t.matchAll(/[\p{L}\p{M}][\p{L}\p{M}.'’-]*|[.!?]+/gu)) {
+    const w = m[0].replace(/[.'’-]+$/u, "");
+    if (/^[.!?]+$/.test(m[0])) {
+      sentenceStart = true;
+      continue;
+    }
+    const first = sentenceStart;
+    sentenceStart = /[.]$/.test(m[0]); // "Rahul." ends a sentence: the next word is a sentence start
+    if (first || !/^\p{Lu}\p{Ll}+$/u.test(w)) continue; // sentence start, all lower case, all caps (JEE, NEET) or mixed (PathLynks, B.Tech)
+    const lower = w.toLowerCase();
+    if (TOPIC_VOCAB.has(lower) || CAPITAL_EXTRA_OK.has(lower)) continue;
+    return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------

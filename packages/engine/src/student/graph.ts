@@ -96,8 +96,8 @@ import {
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
-import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../tools/navigate.js";
+import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, isStoredDataAsk, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -1359,6 +1359,8 @@ export const StudentTurnState = Annotation.Root({
   replyLang: last<ReplyLang | undefined>(),
   /** LK5: the safety screen, started by the route node and awaited by finish (it never rejects). */
   screen: last<Promise<SafetyScreenVerdict> | undefined>(),
+  /** Owner rule 1, 30 Nov: a PathLynks guest's answered turn ends with the free-library line and the sign-in invitation (signInSuggested). */
+  guestInvite: last<boolean | undefined>(),
 });
 type State = typeof StudentTurnState.State;
 
@@ -1652,6 +1654,26 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return { ...langState, result: { response: emptyResponse(input, "no_sourced_answer", fixedText(langState.replyLang, "topicDecline")), claimSourceKinds: [] } };
         }
         const asClassified = classifyQuestion(input.text);
+        // Owner rule 1, 30 Nov (PathLynks guests only; every other partner keeps classifyQuestion unchanged): personal = needs stored or
+        // looked-up data about this student, or carries contact, name, school, residence, family, health, age or money details. First-person
+        // wording, stated marks, class and interests are answered (help first), then the guest is told about the library and invited to sign in.
+        const pathlynksGuest = input.publicPartner === "pathlynks-preprod";
+        if (pathlynksGuest && asClassified.class !== "generic" && !isScoreOnlyAsk(input.text)) {
+          if (isStoredDataAsk(input.text)) {
+            await count("sign_in_required");
+            const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
+            return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail)), claimSourceKinds: [] } };
+          }
+          const library = deps.careerLibrary ? await careerLibraryReply(input.text) : undefined;
+          if (library) {
+            await count("answered");
+            return {
+              ...langState,
+              result: { response: { ...emptyResponse(input, "ok", library.message), sources: library.sources, signInSuggested: true }, selectedTool: "navigate_steps", claimSourceKinds: [] },
+            };
+          }
+          return { ...langState, tool: "search_kb" as const, guestInvite: true };
+        }
         // Owner direction 29 Nov: a score ask ("I have 60% in 12th, which college?") is answered in general; nothing is stored on this path.
         if (asClassified.class !== "generic" && !isScoreOnlyAsk(input.text)) {
           // Owner decision 30 Nov ("help, then tell"): a PathLynks guest's general career ask is answered from the Career Library rows only (no model,
@@ -1670,7 +1692,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
           return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail)), claimSourceKinds: [] } };
         }
-        return { ...langState, tool: "search_kb" as const };
+        return { ...langState, tool: "search_kb" as const, ...(pathlynksGuest ? { guestInvite: true } : {}) };
       }
       return { ...langState, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
     })
@@ -1705,6 +1727,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (!(noSourceReply && verdict.basis === "unavailable")) {
           result = await screenCrisis(turnProbeScope.getStore(), s.input, s.detectedLang ?? detectLanguageOffline(s.input.text).lang, verdict.basis === "classified");
         }
+      }
+      // Owner rule 1, 30 Nov: help first, then tell. Added before finish() so a stress check-in or helpline line still comes last; never on a
+      // crisis, sign-in or error reply.
+      if (s.guestInvite && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {
+        const invite = `\n\n${CAREER_LIBRARY_FREE_LINE}\n${CAREER_LIBRARY_SIGN_IN_LINE}`;
+        const message = (result.response.message ?? "").trimEnd();
+        const room = STUDENT_MESSAGE_MAX - 400 - invite.length;
+        result = { ...result, response: { ...result.response, message: (message.length > room ? message.slice(0, room) : message) + invite, signInSuggested: true } };
       }
       const outside = s.detectedLang !== undefined && isOutsideAllowList({ lang: s.detectedLang }, replyLangs);
       const done = finish(s.input, result, outside);
@@ -2092,12 +2122,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
 
   /** G1 + H1: the question as it may leave for the web: listed speakers, self-introduced names (any case), ages, schools and colleges, street addresses, PIN codes, dates of birth, phone and ID numbers, e-mail addresses and links replaced, bounded. This is a deterministic floor, not a guarantee that free text holds no personal detail; nothing else about the student goes with it. */
-  function webQuestion(text: string): string {
+  function webQuestion(text: string, stripNumbers = false): string {
+    const q = modelQuestion(text);
+    // Owner rule 1, 30 Nov: a PathLynks guest's stated marks and class may reach the answering model, never the web query.
+    return (stripNumbers ? q.replace(/\p{Nd}+(?:[.,]\p{Nd}+)*\s*(?:%|percent\b|st\b|nd\b|rd\b|th\b)?/giu, "").replace(/[ \t]{2,}/g, " ").trim() : q).slice(0, WEB_QUESTION_MAX_CHARS);
+  }
+  /** The redaction floor for a model call: like the web query, but stated numbers (marks, class) stay (owner rule 1, 30 Nov). */
+  function modelQuestion(text: string): string {
     return redactStudentDetails(
       redactPersonalIdentifiers(text, deps.speakers, [])
         .replace(/(?:https?|ftps?):\/\/\S+|www\.\S+/giu, "[link]")
         .replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+\.\p{L}{2,}/gu, "[email]"),
-    ).slice(0, WEB_QUESTION_MAX_CHARS);
+    );
   }
 
   /** G1: grounding links re-checked on this side of the seam (https only, no credentials, unique, at most 5), as `web` sources. */
@@ -2169,7 +2205,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
     const groundedBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
     if (deps.grounding && groundedBudgetMs >= GROUNDED_MIN_CALL_MS) {
-      const grounded = await groundedGuidance(deps.grounding, { question: webQuestion(input.text), replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs));
+      const grounded = await groundedGuidance(deps.grounding, { question: webQuestion(input.text, input.mode === "anonymous" && input.publicPartner === "pathlynks-preprod"), replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs));
       if (grounded?.kind === "declined") return "declined";
       if (grounded?.kind === "answer") {
         // Preserve the factual answer bound to these sources. Private context is not factual evidence,
@@ -2191,7 +2227,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
     }
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
-    const plain = await generalGuidance(deps.provider, { question: input.text, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS));
+    const plain = await generalGuidance(deps.provider, { question: input.mode === "anonymous" ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS));
     if (plain?.kind === "declined") return "declined";
     if (plain?.kind === "answer") {
       const message = guardedGuidance(plain.text, input, priorFlag, replyLang);
