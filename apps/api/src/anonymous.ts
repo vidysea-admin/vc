@@ -525,8 +525,8 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             // never fail the response because the logger failed
           }
         }
-        const publicPartner = partnerId === "pathlynks-preprod" ? partnerId : undefined;
-        const hints = publicPartner ? target.searchParams.getAll("vcPage") : [];
+        const publicPartner = partnerId === "pathlynks-preprod" || partnerId === "vidysea-dev" ? partnerId : undefined;
+        const hints = publicPartner === "pathlynks-preprod" ? target.searchParams.getAll("vcPage") : [];
         const publicPage = hints.length === 1 ? PATHLYNKS_PUBLIC_PAGE_IDS.find((id) => id === hints[0]) : undefined;
         result = await groundingClient.run(limiter.keyOf(bucketKey(rawKey || undefined)), () =>
           runStudentTurn(graphDeps, {

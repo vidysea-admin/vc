@@ -95,7 +95,7 @@ import {
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
 import { REASON_WORDS_RE, classifyIntent, classifyQuestion, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { NAVIGATE_LOCKED_TEXT, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, type NavCatalogue } from "../tools/navigate.js";
+import { NAVIGATE_LOCKED_TEXT, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -993,7 +993,7 @@ const StudentTurnInputSchema = z.discriminatedUnion("mode", [
     mode: z.literal("anonymous"),
     text: TextSchema,
     // Server-supplied only, after the anonymous page key and Origin checks.
-    publicPartner: z.literal("pathlynks-preprod").optional(),
+    publicPartner: z.enum(["pathlynks-preprod", "vidysea-dev"]).optional(),
     publicPage: z.enum(PATHLYNKS_PUBLIC_PAGE_IDS).optional(),
   }).strict(),
 ]);
@@ -1601,7 +1601,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // No student data is read or stored; a missing page or catalogue falls through to the existing sign-in / KB handling below.
         // Review 8: markup, emoji and invisible characters ("best universities in <b>Canada</b>", "compare two colleges 😀") are not part of the ask. The
         // cleaned copy is used ONLY to match a tool or an off-topic ask; the privacy classifier below still reads the original text.
-        const guidance = input.publicPartner === "pathlynks-preprod" ? pathlynksPublicGuidance(input.text, input.publicPage) : undefined;
+        const guidance = input.publicPartner === "pathlynks-preprod"
+          ? pathlynksPublicGuidance(input.text, input.publicPage)
+          : input.publicPartner === "vidysea-dev" ? vidyseaPublicGuidance(input.text) : undefined;
         if (guidance) {
           await count("answered");
           return {

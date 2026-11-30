@@ -1130,6 +1130,50 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
   return undefined;
 }
 
+const VIDYSEA_PREPROD = "https://dev-new.vidysea.com";
+const vidyseaAbout: Source = { id: "vidysea-about", kind: "web", title: "About Vidysea", url: VIDYSEA_PREPROD + "/about" };
+const vidyseaOverview = new RegExp(
+  V_LEAD + String.raw`(?:what\s+is\s+(?:this\s+(?:product|platform)(?:\s+(?:all\s+)?about)?|vidysea(?:\s+and\s+what\s+can\s+i\s+do\s+on\s+the\s+site\s+as\s+a\s+student)?)|what\s+does\s+vidysea\s+do)` + V_TAIL,
+  "iu",
+);
+const vidyseaHindiOverview = /^\s*(?:यह\s+)?vidysea\s+प्लेट[फ़फ]ॉर्म\s+क्या\s+करता\s+है(?:\s+और\s+छात्र\s+इससे\s+क्या\s+कर\s+सकते\s+हैं)?[\s?।]*$/iu;
+const vidyseaGuestPages = [
+  ["University Finder", "/search", String.raw`university\s+finder`, "Search universities and programmes and filter the results."],
+  ["College Compare", "/college-compare", String.raw`college\s+compare`, "Compare colleges side by side."],
+  ["Course Compare", "/course-compare", String.raw`course\s+compare`, "Compare study programmes side by side."],
+  ["Career Library", "/career-library", String.raw`career\s+library`, "Browse careers by category and learn what each involves."],
+  ["Career Discovery Quiz", "/discover", String.raw`career\s+discovery\s+quiz`, "Explore career areas with the discovery quiz."],
+  ["Know Your Chances", "/ai-university-finder-study-abroad", String.raw`know\s+your\s+chances`, "Explore the university finder and its admissions guidance."],
+] as const;
+const vidyseaPublicTools = vidyseaGuestPages.map(([title, path, topic, description]) => ({
+  source: { id: "vidysea-public-" + path.slice(1), kind: "web" as const, title, url: VIDYSEA_PREPROD + path },
+  message: title + " (" + VIDYSEA_PREPROD + path + "). " + description,
+  ask: new RegExp(
+    V_LEAD +
+      String.raw`(?:where\s+(?:is|can\s+i\s+(?:use|find|open))|how\s+(?:can|do)\s+i\s+(?:open|find|use)|(?:open|find|show\s+me))\s+(?:(?:the|your|vidysea)\s+)?` +
+      topic +
+      String.raw`(?:\s+on\s+vidysea)?(?:[?.]\s*(?:give|share|show)(?:\s+me)?\s+the\s+(?:exact\s+)?page(?:\s+link)?)?` +
+      V_TAIL,
+    "iu",
+  ),
+}));
+
+/** Public Vidysea destinations verified on dev-new. Match the whole question and never echo visitor data. */
+export function vidyseaPublicGuidance(text: string): { message: string; sources: Source[] } | undefined {
+  if (text.length > INTENT_MAX_CHARS) return undefined;
+  const hindiOverview = vidyseaHindiOverview.test(text);
+  if (hindiOverview || vidyseaOverview.test(text)) {
+    return {
+      message: hindiOverview
+        ? "Vidysea छात्रों को पढ़ाई के विकल्प खोजने में मदद करता है। University Finder में विश्वविद्यालय और कोर्स खोजें, या College Compare में कॉलेजों की तुलना करें।"
+        : "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or College Compare to compare colleges side by side.",
+      sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
+    };
+  }
+  const tool = vidyseaPublicTools.find(({ ask }) => ask.test(text));
+  return tool === undefined ? undefined : { message: tool.message, sources: [tool.source] };
+}
+
 /** route-fix-1: true when `text` is an ask for a recipe whose `auth` is "public" (answerable without a sign-in). Pure pattern test; the patterns are anchored and linear. */
 export function isPublicRecipeAsk(text: unknown): boolean {
   if (typeof text !== "string" || text.length > INTENT_MAX_CHARS) return false;

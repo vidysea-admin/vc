@@ -131,6 +131,50 @@ test("PathLynks guest guidance uses the verified partner, covers public routes a
   } finally { w.cleanup(); }
 });
 
+test("Vidysea guest answers the observed public questions only for its verified partner", async () => {
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-vidysea-tests";
+  const origin = "https://dev-new.vidysea.com";
+  const otherOrigin = "https://other.synthetic.test";
+  const vidysea = await addPartner(store, { id: "vidysea-dev", name: "Vidysea pre-prod", origins: [origin] }, { pepper });
+  const other = await addPartner(store, { id: "other-site", name: "Other site", origins: [otherOrigin] }, { pepper });
+  const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }) } });
+  const opts = { headers: { "x-vc-key": vidysea.keys.pub, origin } };
+  try {
+    for (const [question, path] of [
+      ["What is Vidysea and what can I do on the site as a student?", "/about"],
+      ["What is this product all about?", "/about"],
+      ["यह Vidysea प्लेटफॉर्म क्या करता है और छात्र इससे क्या कर सकते हैं?", "/about"],
+      ["Where is the University Finder on Vidysea? Give the exact page link.", "/search"],
+      ["How do I open College Compare on Vidysea? Give the page link.", "/college-compare"],
+      ["Where can I use Vidysea Course Compare? Give the page link.", "/course-compare"],
+      ["Where is the Career Library? Give the page link.", "/career-library"],
+      ["Where is your career discovery quiz? Share the exact page.", "/discover"],
+      ["Where is Know Your Chances on Vidysea? Share the page link.", "/ai-university-finder-study-abroad"],
+    ] as const) {
+      const result = await ask(w, question, opts);
+      assert.equal(result.status, 200, question);
+      assert.equal(result.json.state, "ok", question);
+      assert.ok(result.json.sources.some((source: { url?: string }) => source.url === origin + path), question);
+      assert.equal(result.json.threadId, undefined, question);
+    }
+    const privateAsk = await ask(w, "Where is Career Library? Give the page link. My email is learner@example.test.", opts);
+    assert.equal(privateAsk.json.state, "sign_in_required");
+    assert.deepEqual(privateAsk.json.sources, []);
+    assert.doesNotMatch(privateAsk.json.message, /learner@example.test/);
+    assert.equal((await ask(w, "What is this product all about?", { headers: { ...opts.headers, origin: otherOrigin } })).status, 401);
+    const otherAsk = await ask(w, "What is this product all about?", {
+      headers: { "x-vc-key": other.keys.pub, origin: otherOrigin },
+      ip: "203.0.113.23",
+    });
+    assert.ok(!otherAsk.json.sources.some((source: { url?: string }) => source.url?.startsWith(origin)));
+    assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"]);
+  } finally {
+    w.cleanup();
+  }
+});
+
 test("Q9: public greetings answer without sign-in, knowledge retrieval or any model call", async () => {
   const w = anonWorld();
   try {
