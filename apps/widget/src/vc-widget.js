@@ -2,7 +2,7 @@
  * One script tag, no dependencies, no build step. Renders a floating bubble inside a shadow DOM.
  *   <script src=".../widget/vc-widget.v1.js" data-vc-key="vck_..." defer></script>   key mode
  *   <script src=".../widget/vc-widget.v1.js" data-vc-proxy="/api/vc" defer></script> proxy mode
- * Options: data-vc-key, data-vc-api, data-vc-proxy, data-vc-title, data-vc-color, data-vc-voice ("on" adds a mic button and a Chat|Voice toggle), data-vc-voice-proxy (same-origin mint path), data-vc-site (site id for the pop-out window).
+ * Options: data-vc-key, data-vc-api, data-vc-proxy, data-vc-title, data-vc-color, data-vc-voice ("on" adds a mic button and a Chat|Voice toggle), data-vc-voice-proxy (same-origin mint path), data-vc-site (site id for the pop-out window), data-vc-signin-url (host sign-in path for the guest Sign in button).
  * Theme and layout: data-vc-theme ("light" default, "dark", or "auto" to follow the system setting through one CSS media query) and data-vc-layout ("float" default, or "page" to fill the page: open from the start, no bubble, no Close, no drag or resize). Anything else falls back to the default with one console warning.
  * The panel floats: drag it by the header, resize it from the bottom-right corner, or pop it out into its own window.
  * Look: Vidysea navy by default (data-vc-color overrides the header, bubble and buttons); font stacks only, so nothing is fetched.
@@ -112,6 +112,10 @@
       warnings.push(attr + " must be " + allowed.slice(0, -1).join(", ") + " or " + allowed[allowed.length - 1] + "; using " + dflt);
       return dflt;
     }
+    // 30 Nov: data-vc-signin-url, the host's own sign-in page for a guest who gets a sign-in reply. Same site only (a root-relative path);
+    // a bad value never stops the chat: no button, one warning that does not repeat the value.
+    var signInUrl = str("vcSigninUrl");
+    if (signInUrl && !signInPathOk(signInUrl)) { warnings.push("data-vc-signin-url must be a path on this site starting with a single /, without a fragment; no Sign in button is shown"); signInUrl = ""; }
     var theme = choice("vcTheme", "data-vc-theme", ["light", "dark", "auto"], "light");
     var layout = choice("vcLayout", "data-vc-layout", ["float", "page"], "float");
     var mode, turnUrl = "", apiBase = "";
@@ -155,9 +159,13 @@
       if (km) site = km[1];
     }
     var out = { ok: errors.length === 0, errors: errors, mode: mode, key: key, turnUrl: turnUrl, title: title, color: color, voice: voice, voiceProxy: voiceProxy, site: site, theme: theme, layout: layout, warnings: warnings };
+    if (signInUrl) out.signInUrl = signInUrl; // present only when set, so configs without it keep their fields exactly
     if (mode === "token") { out.tokenUrl = tokenUrl; out.apiBase = apiBase; } // only token mode carries these, so the other modes keep their fields exactly
     return out;
   }
+
+  // A path on the host site: one leading /, no backslash, space, control character or fragment; a query is allowed (/signin?redirect=...).
+  function signInPathOk(p) { return typeof p === "string" && p.length <= 2048 && p.indexOf(String.fromCharCode(92)) < 0 && /^\/(?!\/)[^#\s]*$/.test(p) && !/[\u0000-\u001f\u007f]/.test(p); }
 
   // Signed-in mode carries a bearer token and the site's cookies, so it wants https; plain http is for a page and VC on this same machine only.
   function secureHttp(p) {
@@ -607,6 +615,7 @@
       "textarea::placeholder{color:var(--ph);opacity:1}",
       ".send{flex:none;min-width:64px;min-height:44px;padding:0 16px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ct);background:var(--c);border:0;border-radius:999px;cursor:pointer}",
       ".send:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}",
+      ".signin{display:inline-block;margin-top:8px;padding:6px 16px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none}",
       ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
       ".mic[hidden]{display:none}",
       ".mic[aria-pressed=true]{background:#b3261e;border-color:#b3261e;color:#fff}",
@@ -973,7 +982,14 @@
       }
       var bubbleEl;
       if (r.state === "no_sourced_answer") bubbleEl = add("note", m || "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing.");
-      else if (r.state === "sign_in_required") bubbleEl = add("note", m || "Please sign in to continue with this question.");
+      else if (r.state === "sign_in_required") {
+        bubbleEl = add("note", m || "Please sign in to continue with this question.");
+        if (!auth && signInPathOk(cfg.signInUrl)) { // guests only; the link opens the host's own sign-in page in this tab
+          var signIn = el(doc, "a", "signin", "Sign in");
+          signIn.href = cfg.signInUrl;
+          bubbleEl.appendChild(signIn);
+        }
+      }
       else bubbleEl = add("bot", m || "(no reply)");
       if (r.state === "ok" && r.claims.length) {
         var ul = el(doc, "ul", "claims");

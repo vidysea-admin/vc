@@ -270,3 +270,25 @@ test("proxy, key and open configs keep exactly the fields they had before token 
   const fields = ["ok", "errors", "mode", "key", "turnUrl", "title", "color", "voice", "voiceProxy", "site", "theme", "layout", "warnings"];
   for (const d of [{ vcProxy: "/api/vc" }, { vcKey: "vck_p1_abc" }, {}]) assert.deepEqual(Object.keys(W.parseConfig(d, SRC)), fields);
 });
+
+// 30 Nov: data-vc-signin-url gives a guest a Sign in button on a sign-in reply. Same site only: a root-relative path, query allowed, no fragment.
+test("signin url: a path on the host site is kept; absent means no field at all", () => {
+  for (const p of ["/signin", "/signin?redirect=%2Fdashboard", "/student/login"]) {
+    const c = W.parseConfig({ vcKey: "vck_pub_acme_x", vcSigninUrl: "  " + p + " " }, SRC);
+    assert.equal(c.ok, true, p);
+    assert.equal(c.signInUrl, p, p);
+    assert.deepEqual(c.warnings, [], p);
+  }
+  assert.equal("signInUrl" in W.parseConfig({ vcKey: "vck_pub_acme_x" }, SRC), false);
+  assert.equal("signInUrl" in W.parseConfig({ vcKey: "vck_pub_acme_x", vcSigninUrl: "" }, SRC), false);
+});
+
+test("signin url, hostile: another site, a script address, slashes, controls or a fragment give no button and one warning that never repeats the value", () => {
+  for (const p of ["//evil.test/signin", "/\\evil.test/signin", "https://evil.test/signin", "http://localhost/signin", "javascript:alert(1)", "signin", "/sign in", "/signin#x", "/signin\n/x", "/" + "a".repeat(2049), "data:text/html,x"]) {
+    const c = W.parseConfig({ vcKey: "vck_pub_acme_x", vcSigninUrl: p }, SRC);
+    assert.equal(c.ok, true, "a bad sign-in address never stops the chat: " + JSON.stringify(p));
+    assert.equal("signInUrl" in c, false, JSON.stringify(p));
+    assert.equal(c.warnings.length, 1, JSON.stringify(p));
+    assert.ok(!c.warnings[0].includes("evil") && !c.warnings[0].includes("alert"), "the warning never repeats the value");
+  }
+});

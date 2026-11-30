@@ -3176,3 +3176,39 @@ test("step-5 note: a reopened signed-in chat shows the note on the replayed mode
   assert.equal(notes[0].textContent, "From my own knowledge: I did not find a relevant source.");
   q.h.destroy();
 });
+
+// 30 Nov: a guest who gets a sign-in reply sees a Sign in link to the host's own sign-in page, only when the host set one.
+test("signin button: a sign-in reply shows a same-tab Sign in link to the host path; other replies and no setting show none", async () => {
+  const replies = [
+    { state: "sign_in_required", message: "Please sign in to use your own details.", claims: [], sources: [] },
+    { state: "ok", message: "Answer.", claims: [], sources: [] },
+    { state: "no_sourced_answer", message: "No source.", claims: [], sources: [] },
+    { state: "escalated", message: "Crisis.", claims: [], sources: [] },
+  ];
+  let i = 0;
+  const q = setup({ signInUrl: "/signin?redirect=%2Fdashboard" }, { fetch: async () => resp(200, replies[i++]) });
+  q.h.open();
+  for (let k = 0; k < replies.length; k += 1) await sendText(q, "question " + k);
+  const links = q.log.findAll(hasClass("signin"));
+  assert.equal(links.length, 1, "only the sign-in reply carries the link");
+  assert.equal(links[0].tagName, "A");
+  assert.equal(links[0].href, "/signin?redirect=%2Fdashboard");
+  assert.equal(links[0].textContent, "Sign in");
+  assert.ok(!links[0].target, "same tab: the visitor signs in on the host page");
+  const note = q.log.findAll(hasClass("note")).find((n) => n.textContent.indexOf("Please sign in") === 0);
+  assert.ok(note && note.findAll(hasClass("signin")).length === 1, "the link sits in the sign-in reply");
+
+  const plain = setup({}, { fetch: async () => resp(200, replies[0]) });
+  plain.h.open();
+  await sendText(plain, "question");
+  assert.equal(plain.log.findAll(hasClass("signin")).length, 0, "no setting, no link");
+});
+
+test("signin button, hostile: a mount config with another site's or a script address shows no link", async () => {
+  for (const bad of ["//evil.test/x", "https://evil.test/x", "javascript:alert(1)", "/\\evil.test", "/x#y", 42, null]) {
+    const q = setup({ signInUrl: bad }, { fetch: async () => resp(200, { state: "sign_in_required", message: "Please sign in.", claims: [], sources: [] }) });
+    q.h.open();
+    await sendText(q, "question");
+    assert.equal(q.log.findAll(hasClass("signin")).length, 0, String(bad));
+  }
+});

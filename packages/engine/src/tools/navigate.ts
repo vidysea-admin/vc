@@ -1079,16 +1079,49 @@ const pathlynksSignUp: Source = { id: "pathlynks-signup", kind: "web", title: "P
 
 const PATHLYNKS_SITE = String.raw`path\s*lynks`;
 const PATHLYNKS_SUFFIX = String.raw`(?:\s+(?:on|in|at)\s+${PATHLYNKS_SITE})?`;
-const PATHLYNKS_ASK = String.raw`(?:(?:what\s+is|where\s+(?:is|are|can\s+i\s+find)|how\s+(?:can|do)\s+i\s+(?:find|use|open|access|get\s+to)|can\s+i\s+(?:find|use|open|access)|tell\s+me\s+about|open|find|start|show\s+me)\s+)?(?:the\s+)?`;
+const PATHLYNKS_ASK = String.raw`(?:(?:what\s+is|where\s+(?:is|are|can\s+i\s+find)|how\s+(?:can|do)\s+i\s+(?:find|use|open|access|get\s+to|start|take)|can\s+i\s+(?:find|use|open|access|start|take)|tell\s+me\s+about|open|find|start|take|show\s+me)\s+)?(?:the\s+)?`;
 const PATHLYNKS_LIBRARY = String.raw`career\s+library`;
-const PATHLYNKS_DISCOVERY = String.raw`career\s+discovery(?:\s+quiz)?`;
+const PATHLYNKS_DISCOVERY = String.raw`(?:career\s+discovery(?:\s+quiz)?|(?:career\s+)?quiz)`;
 const PATHLYNKS_QUEST = String.raw`career[-\s]+quest`;
 
-const pathlynksOverview = new RegExp(
-  String.raw`${V_LEAD}(?:what\s+is\s+(?:this\s+(?:product|website|site|platform|app)(?:\s+(?:all\s+)?about)?|${PATHLYNKS_SITE}(?:\s+and\s+what\s+can\s+(?:i|students)\s+do\s+here)?)|tell\s+me\s+about\s+${PATHLYNKS_SITE}|what\s+can\s+(?:i|students)\s+do\s+here|(?:yeh?|${PATHLYNKS_SITE})\s+(?:product\s+)?kya\s+hai)${V_TAIL}`, "iu",
-);
+// 30 Nov live pass: product and "what can I do here" questions in everyday wording (English and Hinglish). Each pattern matches the WHOLE
+// question, so anything extra (an own detail, a second ask) is not a match and still goes to the privacy classifier. `site` is the site's own name.
+const SITE_THING = String.raw`this\s+(?:product|website|site|platform|app)`;
+const SITE_WHO = String.raw`(?:i|we|students|a\s+student)`;
+// Review A/B 30 Nov: each site names only the goals it serves (PathLynks: careers; Vidysea: study options and careers).
+const siteHelpGoal = (things: string) => String.raw`(?:choose|find|pick|select|explore|compare)\s+(?:an?\s+|the\s+right\s+)?(?:${things})`;
+const PATHLYNKS_GOALS = String.raw`careers?`;
+const VIDYSEA_GOALS = String.raw`university|universities|college|colleges|course|courses|programmes?|programs?|careers?`;
+const siteWhere = (site: string) => String.raw`(?:here|on\s+(?:this\s+(?:page|site|website|platform|app)|the\s+site|${site}))(?:\s+as\s+a\s+student)?`;
+const siteOverviewAsk = (site: string, goals: string) => String.raw`(?:` + [
+  String.raw`what(?:\s+is|['’]s)\s+(?:${SITE_THING}|${site})(?:\s+(?:all\s+)?about|\s+for)?`,
+  String.raw`what(?:\s+is|['’]s)\s+${site}\s+and\s+what\s+can\s+${SITE_WHO}\s+do\s+${siteWhere(site)}`,
+  String.raw`what\s+does\s+(?:${SITE_THING}|${site})\s+do`,
+  String.raw`how\s+does\s+(?:${SITE_THING}|${site})\s+work`,
+  String.raw`what\s+does\s+(?:${SITE_THING}|${site})\s+help\s+(?:students|me|us)\s+with`,
+  String.raw`how\s+(?:can|does|will)\s+(?:${SITE_THING}|${site})\s+help\s+(?:me|us|students)(?:\s+(?:to\s+)?${siteHelpGoal(goals)})?`,
+  String.raw`what\s+can\s+${SITE_WHO}\s+do\s+${siteWhere(site)}`,
+  String.raw`tell\s+me\s+about\s+(?:${SITE_THING}|${site})`,
+  String.raw`(?:yeh?|${site})\s+(?:(?:product|platform|website|site|app)\s+)?kya\s+(?:hai|kar(?:ta|ti)\s+hai)`,
+  String.raw`yeh?\s+(?:product|platform|website|site|app)\s+kis\s+liye\s+hai`,
+  String.raw`yaha(?:a|n|an)?\s+(?:(?:main|mai|mein|hum)\s+)?kya\s+kar\s+(?:sakta|sakti|sakte)\s+(?:hoon|hu|hun|hain|hai)`,
+].join("|") + ")";
+const pathlynksOverview = new RegExp(V_LEAD + siteOverviewAsk(PATHLYNKS_SITE, PATHLYNKS_GOALS) + V_TAIL, "iu");
 const pathlynksCurrentPage = new RegExp(
-  String.raw`${V_LEAD}(?:what\s+is\s+this\s+page(?:\s+(?:all\s+)?about|\s+for)?|what\s+can\s+(?:i|students)\s+do\s+(?:here|on\s+this\s+page)|yeh?\s+page\s+(?:kis\s+liye|kya)\s+hai)${V_TAIL}`, "iu",
+  String.raw`${V_LEAD}(?:what\s+is\s+this\s+page(?:\s+(?:all\s+)?about|\s+for)?|what\s+can\s+${SITE_WHO}\s+do\s+(?:here|on\s+this\s+page)|yeh?\s+page\s+(?:kis\s+liye|kya)\s+hai)${V_TAIL}`, "iu",
+);
+const pathlynksProductAndPage = new RegExp(
+  String.raw`${V_LEAD}what(?:\s+is|['’]s)\s+${PATHLYNKS_SITE}\s+and\s+what\s+can\s+${SITE_WHO}\s+do\s+(?:here|on\s+this\s+page)${V_TAIL}`, "iu",
+);
+const pathlynksCareersAsk = new RegExp(
+  String.raw`${V_LEAD}(?:(?:which|what)\s+careers\s+can\s+${SITE_WHO}\s+(?:explore|browse|see|find)\s+${siteWhere(PATHLYNKS_SITE)}|where\s+(?:can|do)\s+(?:i|we)\s+(?:browse|explore|see|find)\s+careers|show\s+me\s+(?:the\s+)?careers)${V_TAIL}`, "iu",
+);
+const PATHLYNKS_ACCOUNT_HOW = String.raw`(?:how\s+(?:do|can)\s+i|how\s+to|where\s+(?:do|can)\s+i)\s+`;
+const pathlynksSignUpAsk = new RegExp(
+  String.raw`${V_LEAD}(?:${PATHLYNKS_ACCOUNT_HOW}(?:sign\s*up|register|create\s+(?:an?\s+|my\s+)?account|make\s+(?:an?\s+)?account)(?:\s+(?:on|for|with)\s+${PATHLYNKS_SITE})?|account\s+kaise\s+(?:banaye|banayen|banaen|banau|banaun|banate\s+hain)|(?:sign\s*up|register)\s+kaise\s+(?:kare|karen|karein|karu|karun|karte\s+hain))${V_TAIL}`, "iu",
+);
+const pathlynksSignInAsk = new RegExp(
+  String.raw`${V_LEAD}(?:${PATHLYNKS_ACCOUNT_HOW}(?:sign\s*in|log\s*in)(?:\s+(?:to|on|into)\s+${PATHLYNKS_SITE})?|(?:login|log\s+in|sign\s*in)\s+kaise\s+(?:kare|karen|karein|karu|karun|karte\s+hain))${V_TAIL}`, "iu",
 );
 const pathlynksTopic = (topic: string) => new RegExp(
   String.raw`${V_LEAD}${PATHLYNKS_ASK}${topic}${PATHLYNKS_SUFFIX}(?:\s+without\s+(?:signing|logging)\s+in)?${V_TAIL}`, "iu",
@@ -1103,6 +1136,8 @@ const pathlynksBoth = new RegExp(
 const libraryMessage = "Career Library (/career-library) is public. Pick a category and open a career to see what it involves.";
 const discoveryMessage = "Try the public, picture-based Career Discovery quiz (/discover) to explore possible career areas.";
 const questMessage = "Career Quest is the student journey for discovering your strengths, choosing a career, and building your profile. Sign in to use Career Quest.";
+const signUpMessage = "Create a PathLynks account on the sign-up page (/signup). If you already have an account, sign in (/signin). You can browse Career Library as a guest.";
+const signInMessage = "Sign in to your PathLynks student account on the sign-in page (/signin). New to PathLynks? Create an account (/signup).";
 const overviewMessage = "PathLynks is Vidysea's career discovery platform. Browse careers in Career Library (/career-library), try the public Career Discovery quiz (/discover), or sign in to use Career Quest.";
 export const PATHLYNKS_PUBLIC_PAGE_IDS = ["home", "about", "library", "discovery", "signin", "signup"] as const;
 type PathLynksPublicPageId = typeof PATHLYNKS_PUBLIC_PAGE_IDS[number];
@@ -1118,7 +1153,15 @@ const pathlynksPageGuidance: Record<PathLynksPublicPageId, { message: string; so
 /** Verified public PathLynks pre-prod routes and descriptions. Never echo the question or match a partial request. */
 export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPageId): { message: string; sources: Source[] } | undefined {
   if (text.length > INTENT_MAX_CHARS) return undefined;
+  if (page && pathlynksProductAndPage.test(text)) {
+    const here = pathlynksPageGuidance[page];
+    const sources = [pathlynksAbout, ...here.sources, pathlynksLibrary, pathlynksDiscovery].filter((src, i, all) => all.findIndex((o) => o.id === src.id) === i);
+    return { message: overviewMessage + " " + here.message, sources };
+  }
   if (page && pathlynksCurrentPage.test(text)) return pathlynksPageGuidance[page];
+  if (pathlynksSignUpAsk.test(text)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
+  if (pathlynksSignInAsk.test(text)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
+  if (pathlynksCareersAsk.test(text)) return { message: libraryMessage, sources: [pathlynksLibrary] };
   if (pathlynksOverview.test(text)) return {
     message: overviewMessage,
     sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery],
@@ -1132,10 +1175,7 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
 
 const VIDYSEA_PREPROD = "https://dev-new.vidysea.com";
 const vidyseaAbout: Source = { id: "vidysea-about", kind: "web", title: "About Vidysea", url: VIDYSEA_PREPROD + "/about" };
-const vidyseaOverview = new RegExp(
-  V_LEAD + String.raw`(?:what\s+is\s+(?:this\s+(?:product|platform)(?:\s+(?:all\s+)?about)?|vidysea(?:\s+and\s+what\s+can\s+i\s+do\s+on\s+the\s+site\s+as\s+a\s+student)?)|what\s+does\s+vidysea\s+do)` + V_TAIL,
-  "iu",
-);
+const vidyseaOverview = new RegExp(V_LEAD + siteOverviewAsk("vidysea", VIDYSEA_GOALS) + V_TAIL, "iu");
 const vidyseaHindiOverview = /^\s*(?:यह\s+)?vidysea\s+प्लेट[फ़फ]ॉर्म\s+क्या\s+करता\s+है(?:\s+और\s+छात्र\s+इससे\s+क्या\s+कर\s+सकते\s+हैं)?[\s?।]*$/iu;
 const vidyseaGuestPages = [
   ["University Finder", "/search", String.raw`university\s+finder`, "Search universities and programmes and filter the results."],

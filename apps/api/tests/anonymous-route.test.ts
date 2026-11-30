@@ -68,8 +68,14 @@ test("PathLynks guest guidance uses the verified partner, covers public routes a
       ["Start the Career Discovery Quiz", /picture-based.*\/discover/s, "/discover"],
       ["What is Career Quest in PathLynks?", /Career Quest.*sign in.*\/discover/is, "/signin"],
       ["Where are Career Library and Career Quest? Can I use them before logging in?", /\/career-library.*Career Quest.*sign in/is, "/career-library"],
+      // 30 Nov live pass: these were refused as personal on the live service.
+      ["What is PathLynks and what can I do on this page?", /career discovery platform/, "/about-us"],
+      ["Which careers can I explore here?", /\/career-library/, "/career-library"],
+      ["How do I start the career quiz?", /\/discover/, "/discover"],
+      ["How do I sign up?", /\/signup/, "/signup"],
+      ["yeh platform kya karta hai", /career discovery platform/, "/about-us"],
     ] as const) {
-      const r = await ask(w, text, opts);
+      const r = await ask(w, text, { ...opts, ip: "203.0.113." + (40 + text.length) });
       assert.equal(r.status, 200, text);
       assert.equal(r.json.state, "ok", text);
       assert.match(r.json.message, expected, text);
@@ -87,10 +93,18 @@ test("PathLynks guest guidance uses the verified partner, covers public routes a
     assert.equal(library.status, 200);
     assert.equal(library.json.state, "ok");
     assert.match(library.json.message, /You're on Career Library/);
+    const productAndPage = await ask(w, "What is PathLynks and what can I do on this page?", { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=signin" });
+    assert.equal(productAndPage.json.state, "ok");
+    assert.match(productAndPage.json.message, /career discovery platform.*This page is for signing in/s);
+    assert.ok(productAndPage.json.sources.some((source: { url?: string }) => source.url === origin + "/signin"));
     const explicit = await ask(w, "Open Career Library", { ...pageRequest, path: ANONYMOUS_PATH + "?vcPage=signin" });
     assert.match(explicit.json.message, /Career Library \(\/career-library\) is public/);
     assert.equal(w.kb.calls.length, 0, "direct product guidance does not retrieve");
     assert.equal(w.provider.calls.length, 0, "direct product guidance does not call a model");
+    for (const text of ["What does Vidysea help students with?", "What is Vidysea?"]) {
+      const crossSite = await ask(w, text, { ...pageRequest, ip: "203.0.113.31" });
+      assert.ok(!crossSite.json.sources.some((source: { url?: string }) => source.url?.startsWith("https://dev-new.vidysea.com")), text);
+    }
 
     const legacy = anonWorld();
     try {
@@ -159,6 +173,26 @@ test("Vidysea guest answers the observed public questions only for its verified 
       assert.ok(result.json.sources.some((source: { url?: string }) => source.url === origin + path), question);
       assert.equal(result.json.threadId, undefined, question);
     }
+    // 30 Nov live pass: refused as personal on the live service before this fix.
+    for (const question of ["What does Vidysea help students with?", "What can I do here?", "How does Vidysea help me choose a university?", "vidysea kya karta hai"]) {
+      const result = await ask(w, question, { ...opts, ip: "203.0.113.24" });
+      assert.equal(result.json.state, "ok", question);
+      assert.ok(result.json.sources.some((source: { url?: string }) => source.url === origin + "/about"), question);
+    }
+    for (const question of ["What is PathLynks?", "How do I sign up?", "Which careers can I explore here?"]) {
+      const result = await ask(w, question, { ...opts, ip: "203.0.113.25" });
+      assert.ok(!result.json.sources.some((source: { url?: string }) => source.url?.startsWith("https://preprodpathlynks.vidysea.com")), question);
+    }
+    const pageQuestion = "What is this page for?";
+    const noHint = await ask(w, pageQuestion, { ...opts, ip: "203.0.113.26" });
+    const withHint = await ask(w, pageQuestion, { ...opts, ip: "203.0.113.27", path: ANONYMOUS_PATH + "?vcPage=signin" });
+    assert.deepEqual(withHint.json, noHint.json, "the page hint is read for PathLynks only");
+    for (const question of ["I want to kill myself", "What does Vidysea help students with? I want to die"]) {
+      const crisis = await ask(w, question, { ...opts, ip: "203.0.113.28" });
+      assert.equal(crisis.json.state, "escalated", question);
+    }
+    const ownDetail = await ask(w, "What does Vidysea help students with? I have 60% marks.", { ...opts, ip: "203.0.113.29" });
+    assert.ok(!ownDetail.json.sources.some((source: { url?: string }) => source.url === origin + "/about"), "an own detail is never a site-help answer");
     const privateAsk = await ask(w, "Where is Career Library? Give the page link. My email is learner@example.test.", opts);
     assert.equal(privateAsk.json.state, "sign_in_required");
     assert.deepEqual(privateAsk.json.sources, []);
