@@ -14,7 +14,7 @@
  * Tested for English and Hindi/Hinglish only (spec scope item 13).
  */
 
-import { QUEST_TASK_PATTERNS, VIDYSEA_RECIPES } from "../tools/navigate.js";
+import { INTEREST_CATEGORY_IDS, QUEST_TASK_PATTERNS, VIDYSEA_RECIPES } from "../tools/navigate.js";
 
 export type QuestionClass = "personal" | "generic";
 
@@ -423,14 +423,10 @@ export function classifyQuestion(text: string): QuestionClassification {
 // ---------------------------------------------------------------------------
 /**
  * Subjects and interests a student may name in "Which careers suit a student who likes <X>?". A closed list: an unknown word (a name, a town,
- * an illness) is never one of these, so it keeps the question behind sign-in. Each is a school subject or a hobby, never a fact about a person.
+ * an illness) is never one of these, so it keeps the question behind sign-in. Each is a school subject or a hobby, never a fact about a person. The list is
+ * the keys of the fixed interest-to-category map (`INTEREST_CATEGORY_IDS`), so every accepted word has categories to show.
  */
-export const CAREER_INTEREST_WORDS: ReadonlySet<string> = new Set((
-  "maths math mathematics drawing sketching art arts painting craft crafts biology chemistry physics science sciences coding programming computers " +
-  "technology electronics robotics music singing sports games writing reading books poetry stories design designing animals nature plants environment " +
-  "history geography economics commerce accounts business civics politics psychology languages english dance dancing cooking baking photography " +
-  "acting drama theatre films fashion travel teaching puzzles numbers statistics law medicine engineering"
-).split(" "));
+export const CAREER_INTEREST_WORDS: ReadonlySet<string> = new Set(Object.keys(INTEREST_CATEGORY_IDS));
 /**
  * Reasons that, on their own, only say a general ask is phrased like advice. Why each is allowed (and only inside the fixed frames below):
  *  - advice_request: "suit"/"suits" in "Which careers suit ...", the question itself, not a fact.

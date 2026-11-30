@@ -2658,16 +2658,27 @@ test("step-5 note, hostile: a crisis verdict, a screen outage, a flagged-thread 
 // 30 Nov owner decision ("help, then tell"): a PathLynks guest's general career ask gets Career Library facts, the free-library line and a sign-in invitation.
 const LIB_BODY = { data: [
   { career_id: 101, subcategory_id: 7, career_name: "Architect", short_description: "Designs buildings and spaces.", study_path: "B.Arch after 12th" },
-  { career_id: 103, subcategory_id: 9, career_name: "Data Scientist", short_description: "Finds patterns in data to answer questions.", study_path: "Maths or computer science degree" },
+  { career_id: 103, subcategory_id: 9, career_name: "data scientist", short_description: "Finds patterns in data to answer questions.", study_path: "Maths or computer science degree" },
 ] };
-function fakeLibrary(reply: () => Promise<unknown> = async () => LIB_BODY) {
+const CAT_BODY = { status: "SUCCESS", data: [
+  { category_id: 4, category_name: "Arts, Design, Entertainment and Media", short_description: "Creative careers in art, design and media.", career_count: 120 },
+  { category_id: 6, category_name: "Engineering and Architecture", short_description: "Designing and building structures and systems.", career_count: 200 },
+], totalCount: 2, clusterDetails: {} };
+function fakeLibrary(reply?: () => Promise<unknown>, categoriesReply?: () => Promise<unknown>) {
   const calls: string[] = [];
-  return { calls, search: async (terms: string) => { calls.push(terms); return reply(); } };
+  return {
+    calls,
+    search: async (terms: string) => { calls.push("search:" + terms); return (reply ?? (async () => LIB_BODY))(); },
+    categories: async () => { calls.push("categories"); return (categoriesReply ?? reply ?? (async () => CAT_BODY))(); },
+  };
 }
 const Q5 = "Which careers suit a student who likes maths and drawing?";
 const Q9 = "What does a data scientist do and what should one study for it?";
 test("30 Nov career library: #5 and #9 from a PathLynks guest are answered from the library rows only, with the sign-in suggestion", async () => {
-  for (const [text, terms, fact] of [[Q5, "maths drawing", /Architect: Designs buildings/], [Q9, "data scientist", /Data Scientist: Finds patterns.*Study path: Maths or computer science degree/]] as const) {
+  for (const [text, call, fact] of [
+    [Q5, "categories", /Career areas from the PathLynks Career Library:\n• Engineering and Architecture: Designing and building[^\n]*\n• Arts, Design, Entertainment and Media: [^\n]*\nTo explore what fits you, try the free Career Discovery quiz: \/discover/],
+    [Q9, "search:data scientist", /Data Scientist: Finds patterns.*Study path: Maths or computer science degree/],
+  ] as const) {
     const lib = fakeLibrary();
     const { d, counter, kb } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: lib });
     const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
@@ -2675,8 +2686,8 @@ test("30 Nov career library: #5 and #9 from a PathLynks guest are answered from 
     assert.equal(out.response.signInSuggested, true, text);
     assert.match(out.response.message!, fact, text);
     assert.match(out.response.message!, /Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.$/, text);
-    assert.deepEqual(lib.calls, [terms], "only the cleaned terms are sent");
-    assert.ok(out.response.sources.length >= 2 && out.response.sources.every((s) => s.url?.startsWith("https://preprodpathlynks.vidysea.com/career-library")), text);
+    assert.deepEqual(lib.calls, [call], "interests read the category list (no terms); a career sends only the career words");
+    assert.ok(out.response.sources.length >= 2 && out.response.sources.every((s) => /^https:\/\/preprodpathlynks\.vidysea\.com\/(?:career-library|discover)/.test(s.url ?? "")), text);
     assert.equal(kb.calls.length, 0);
     assert.equal((d.provider as MockProvider).calls.length, 0, "no model call on this path");
     assert.deepEqual(counter, ["answered"]);
@@ -2721,6 +2732,8 @@ test("30 Nov career library: own details stay sign_in_required with no library f
     async () => ({ data: [{ career_id: "x;y", career_name: "<script>" }] }),
     async () => ({ data: [] }),
     () => new Promise<unknown>(() => {}),
+    async () => ({ status: "SUCCESS", data: [], totalCount: 0 }),
+    async () => ({ data: [{ category_id: 20, category_name: "Sports, Athletics and Recreation", short_description: "Careers in sport." }] }),
   ]) {
     const started = Date.now();
     const out = await plain({ careerLibrary: fakeLibrary(reply), careerLibraryTimeoutMs: 50 }, "pathlynks-preprod");

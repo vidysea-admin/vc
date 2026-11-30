@@ -267,7 +267,7 @@ export interface AnonymousApiDeps {
   };
   /**
    * 30 Nov "help, then tell": the public PathLynks Career Library search (VC_PATHLYNKS_LIBRARY_URL). Used only for a `pathlynks-preprod` partner turn whose
-   * question passes the engine's career-library gate; it receives the cleaned topic terms only. Absent = those turns stay sign_in_required.
+   * question passes the engine's career-library gate; it receives the cleaned career words only (an interests ask reads the category list, with no terms). Absent = those turns stay sign_in_required.
    */
   careerLibrary?: StudentGraphDeps["careerLibrary"];
   /** p1-nosource-grounded G1: Gemini with Google Search grounding for a no-source question (VC_GROUNDING=gemini). It receives the redacted question only. Absent = off. */
@@ -407,7 +407,7 @@ export function buildAnonymousGraphDeps(deps: AnonymousApiDeps, onForbidden?: (p
         })()
       : {}),
     ...(deps.grounding ? { grounding: deps.groundingBudget ? deps.groundingBudget.bind(deps.grounding, () => groundingClient.getStore() ?? "unknown") : deps.grounding } : {}),
-    ...(deps.careerLibrary ? { careerLibrary: { search: (terms: string) => deps.careerLibrary!.search(terms) } } : {}),
+    ...(deps.careerLibrary ? { careerLibrary: { search: (terms: string) => deps.careerLibrary!.search(terms), categories: () => deps.careerLibrary!.categories() } } : {}),
     recordGap: forbidden("recordGap"),
     logFlag: forbidden("logFlag"),
     escalate: forbidden("escalate"),

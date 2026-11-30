@@ -1186,13 +1186,66 @@ export const PATHLYNKS_LIBRARY_API_DEFAULT = PATHLYNKS_PREPROD + "/api/career-ma
 export const CAREER_LIBRARY_TIMEOUT_MS = 3_000;
 const CAREER_LIBRARY_MAX_BYTES = 256 * 1024;
 const CAREER_LIBRARY_SEARCH_LIMIT = 6;
+/** The category list changes rarely: one fetch serves an hour. */
+export const CAREER_CATEGORIES_CACHE_MS = 60 * 60 * 1000;
 export const CAREER_LIBRARY_MAX_CAREERS = 3;
 export const CAREER_LIBRARY_FREE_LINE = "Career Library is free to use: /career-library";
 export const CAREER_LIBRARY_SIGN_IN_LINE = "For guidance that fits you personally, sign in.";
+export const CAREER_DISCOVERY_LINE = "To explore what fits you, try the free Career Discovery quiz: /discover";
 
-/** Reads the Career Library search. Gets ONLY the cleaned topic terms, never the visitor's question. Throws on any failure (the caller fails closed). */
+/**
+ * Category ids of the PathLynks Career Library (verified live 30 Nov 2026): 1 Future, Experimental and Interdisciplinary; 2 Community and Social Services;
+ * 3 Business, Consulting and Administration; 4 Arts, Design, Entertainment and Media; 5 Construction, Installation and Skilled Trades; 6 Engineering and
+ * Architecture; 7 Finance, Insurance and Real Estate; 8 Education and Training; 9 Agriculture, Energy and Natural Resources; 10 Government, Policy and
+ * International Relations; 11 Military, Intelligence and Security; 12 Hospitality, Tourism and Events; 13 Manufacturing and Production; 14 Personal Care
+ * and Services; 15 Religious and Spiritual Services; 16 Healthcare and Medical Services; 17 Sales, Marketing and Public Relations; 18 Legal Services;
+ * 19 Science and Research; 20 Sports, Athletics and Recreation; 21 Transportation, Distribution and Logistics; 22 Technology, Computing and IT.
+ *
+ * VC's fixed map from an interest word to the categories it points at, most fitting first. The map ONLY picks categories; every name and description
+ * shown comes from the Career Library API. Its keys are the closed interest list the guest gate accepts (`CAREER_INTEREST_WORDS`).
+ */
+export const INTEREST_CATEGORY_IDS: Readonly<Record<string, readonly number[]>> = (() => {
+  const map: Record<string, readonly number[]> = {};
+  const set = (words: string, ids: number[]) => { for (const w of words.split(" ")) map[w] = ids; };
+  set("maths math mathematics", [6, 19, 22, 7]);
+  set("numbers statistics", [7, 19, 22]);
+  set("puzzles", [22, 19, 6]);
+  set("drawing sketching art arts painting craft crafts design designing", [4, 6]);
+  set("photography acting drama theatre films music singing", [4]);
+  set("fashion", [4, 14]);
+  set("dance dancing", [4, 20]);
+  set("biology", [16, 19, 9]);
+  set("chemistry", [19, 16, 13]);
+  set("physics", [19, 6, 22]);
+  set("science sciences", [19, 16, 6]);
+  set("medicine", [16]);
+  set("coding programming computers", [22]);
+  set("technology", [22, 6]);
+  set("electronics robotics", [6, 22, 13]);
+  set("engineering", [6]);
+  set("sports", [20]);
+  set("games", [20, 22]);
+  set("writing reading books poetry stories", [4, 8]);
+  set("teaching", [8]);
+  set("languages english", [8, 4, 12]);
+  set("animals", [9, 16, 19]);
+  set("nature plants environment", [9, 19]);
+  set("history", [8, 10, 19]);
+  set("geography", [9, 10, 19]);
+  set("economics", [7, 3, 10]);
+  set("commerce accounts business", [3, 7]);
+  set("civics politics", [10, 18]);
+  set("law", [18, 10]);
+  set("psychology", [2, 16, 19]);
+  set("cooking baking", [12, 14]);
+  set("travel", [12, 21]);
+  return Object.freeze(map);
+})();
+
+/** Reads the public Career Library. Never gets the visitor's question; `search` gets only cleaned topic terms, `categories` nothing. Throws on any failure (the caller fails closed). */
 export interface CareerLibraryClient {
   search(terms: string): Promise<unknown>;
+  categories(): Promise<unknown>;
 }
 export interface CareerLibraryRow {
   careerId: string;
@@ -1201,35 +1254,50 @@ export interface CareerLibraryRow {
   summary: string;
   studyPath?: string;
 }
+export interface CareerCategoryRow {
+  categoryId: number;
+  name: string;
+  summary: string;
+}
 
-export function createCareerLibraryClient(opts: { baseUrl?: string; fetch?: typeof fetch; timeoutMs?: number } = {}): CareerLibraryClient {
+export function createCareerLibraryClient(opts: { baseUrl?: string; fetch?: typeof fetch; timeoutMs?: number; nowMs?: () => number } = {}): CareerLibraryClient {
   const base = new URL(opts.baseUrl ?? PATHLYNKS_LIBRARY_API_DEFAULT);
   if (base.protocol !== "https:") throw new Error("the Career Library address must be https");
   if (!base.pathname.endsWith("/")) base.pathname += "/";
   const doFetch = opts.fetch ?? fetch;
   const timeoutMs = opts.timeoutMs ?? CAREER_LIBRARY_TIMEOUT_MS;
+  const nowMs = opts.nowMs ?? Date.now;
+  let cached: { at: number; body: unknown } | undefined;
+  async function getJson(path: string, query: Record<string, string>): Promise<unknown> {
+    const url = new URL(path, base);
+    url.search = new URLSearchParams(query).toString();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await doFetch(url.toString(), { method: "GET", headers: { accept: "application/json" }, signal: ctrl.signal, redirect: "error" });
+      if (!res.ok) throw new Error("career library status " + res.status);
+      const declared = Number(res.headers.get("content-length") ?? "0");
+      if (declared > CAREER_LIBRARY_MAX_BYTES) throw new Error("career library response too large");
+      const body = await res.text();
+      if (body.length > CAREER_LIBRARY_MAX_BYTES) throw new Error("career library response too large");
+      return JSON.parse(body) as unknown;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   return {
-    async search(terms: string): Promise<unknown> {
-      const url = new URL("get-subcategory-wise-career", base);
-      url.search = new URLSearchParams({ subcategoryId: "0", search: terms, limit: String(CAREER_LIBRARY_SEARCH_LIMIT), offset: "0" }).toString();
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-      try {
-        const res = await doFetch(url.toString(), { method: "GET", headers: { accept: "application/json" }, signal: ctrl.signal, redirect: "error" });
-        if (!res.ok) throw new Error("career library status " + res.status);
-        const declared = Number(res.headers.get("content-length") ?? "0");
-        if (declared > CAREER_LIBRARY_MAX_BYTES) throw new Error("career library response too large");
-        const body = await res.text();
-        if (body.length > CAREER_LIBRARY_MAX_BYTES) throw new Error("career library response too large");
-        return JSON.parse(body) as unknown;
-      } finally {
-        clearTimeout(timer);
-      }
+    search: (terms: string) => getJson("get-subcategory-wise-career", { subcategoryId: "0", search: terms, limit: String(CAREER_LIBRARY_SEARCH_LIMIT), offset: "0" }),
+    async categories(): Promise<unknown> {
+      if (cached && nowMs() - cached.at < CAREER_CATEGORIES_CACHE_MS) return cached.body;
+      const body = await getJson("get-career-recommendation", { filters: "{}", limit: "30", offset: "0" });
+      // Only a list that parses to at least one category is kept, so a bad reply is retried next time instead of being served for an hour.
+      if (parseCareerCategoryRows(body).length > 0) cached = { at: nowMs(), body };
+      return body;
     },
   };
 }
 
-/** Library text is shown as plain text: tags, entities, controls and links are removed, whitespace collapsed, length capped. */
+/** Library text is shown as plain text: tags, entities, controls and links are removed, whitespace collapsed, length capped on a word boundary. */
 function cleanLibraryText(v: unknown, max: number): string | undefined {
   if (typeof v !== "string") return undefined;
   const s = v
@@ -1239,14 +1307,17 @@ function cleanLibraryText(v: unknown, max: number): string | undefined {
     .replace(/[\p{Cc}\p{Cf}]/gu, " ")
     .replace(/\b(?:https?:\/\/|www\.)\S+/gi, " ")
     .replace(/\s+/g, " ")
+    .replace(/ ([,.;:!?])/g, "$1")
     .trim();
   if (s === "") return undefined;
-  return s.length > max ? s.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : s;
+  return s.length > max ? s.slice(0, max).replace(/\s+\S*$/, "").replace(/[\s,;:.-]+$/, "") + "…" : s;
 }
 const libraryId = (v: unknown): string | undefined => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? String(v) : typeof v === "string" && /^\d{1,9}$/.test(v) ? v : undefined);
+/** Display case for a library name ("data scientist" -> "Data Scientist"); letters already capitalised are kept. */
+const displayName = (name: string) => name.replace(/(^|[\s(/-])(\p{Ll})/gu, (_m, pre: string, c: string) => pre + c.toUpperCase());
 
-/** Finds the row list in the search reply (a bare list, or `data` / `rows` / `result` / `careers`, one level of nesting), and keeps only well-formed rows. */
-export function parseCareerLibraryRows(body: unknown): CareerLibraryRow[] {
+/** Finds the row list in a reply (a bare list, or `data` / `rows` / `result` / `results` / `careers`, one level of nesting). */
+function rowList(body: unknown): unknown[] {
   const listOf = (v: unknown, depth: number): unknown[] | undefined => {
     if (Array.isArray(v)) return v;
     if (depth === 0 || typeof v !== "object" || v === null) return undefined;
@@ -1256,38 +1327,86 @@ export function parseCareerLibraryRows(body: unknown): CareerLibraryRow[] {
     }
     return undefined;
   };
-  const list = listOf(body, 2) ?? [];
+  return (listOf(body, 2) ?? []).slice(0, 50);
+}
+
+/** Keeps only well-formed career rows of a search reply. */
+export function parseCareerLibraryRows(body: unknown): CareerLibraryRow[] {
   const rows: CareerLibraryRow[] = [];
-  for (const raw of list.slice(0, 50)) {
+  for (const raw of rowList(body)) {
     if (typeof raw !== "object" || raw === null) continue;
     const r = raw as Record<string, unknown>;
     const careerId = libraryId(r.career_id), subcategoryId = libraryId(r.subcategory_id);
     const name = cleanLibraryText(r.career_name, 120), summary = cleanLibraryText(r.short_description, 300);
     if (!careerId || !subcategoryId || !name || !summary) continue;
-    const studyPath = cleanLibraryText(r.study_path, 300);
+    const studyPath = cleanLibraryText(r.study_path, 240);
     rows.push({ careerId, subcategoryId, name, summary, ...(studyPath ? { studyPath } : {}) });
   }
   return rows;
 }
 
-const libStem = (w: string) => w.toLowerCase().replace(/s$/, "");
+/** Keeps only well-formed category rows of the get-career-recommendation reply. */
+export function parseCareerCategoryRows(body: unknown): CareerCategoryRow[] {
+  const rows: CareerCategoryRow[] = [];
+  for (const raw of rowList(body)) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const r = raw as Record<string, unknown>;
+    const id = libraryId(r.category_id);
+    const name = cleanLibraryText(r.category_name, 120), summary = cleanLibraryText(r.short_description, 300);
+    if (!id || !name || !summary || rows.some((o) => o.categoryId === Number(id))) continue;
+    rows.push({ categoryId: Number(id), name, summary });
+  }
+  return rows;
+}
+
+const closingLines = [CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE];
+
 /**
- * The guest answer, built ONLY from the library rows (no model, no web): at most three careers, each with its own Career Library link, then the
- * fixed free-library and sign-in lines. A career ask keeps only rows whose name holds every word of the career; none = undefined (sign-in as today).
+ * The guest answer to an interests ask: the fixed map picks categories (ranked by how many of the asked interests point at them, then by how early
+ * they sit in those interests' lists), the API supplies every name and description. A mapped id the API did not return is dropped; none left = undefined.
  */
-export function careerLibraryAnswer(ask: { kind: "interests" | "career"; terms: string; study: boolean }, rows: readonly CareerLibraryRow[]): { message: string; sources: Source[] } | undefined {
-  const want = ask.terms.split(/\s+/).filter(Boolean).map(libStem);
-  const picked = (ask.kind === "career"
-    ? rows.filter((r) => { const name = r.name.toLowerCase().split(/[^a-z]+/).filter(Boolean).map(libStem); return want.every((w) => name.includes(w)); })
-    : rows
-  ).filter((r, i, all) => all.findIndex((o) => o.careerId === r.careerId) === i).slice(0, CAREER_LIBRARY_MAX_CAREERS);
+export function careerCategoryAnswer(interests: readonly string[], categories: readonly CareerCategoryRow[]): { message: string; sources: Source[] } | undefined {
+  const score = new Map<number, { hits: number; best: number }>();
+  for (const word of new Set(interests)) {
+    (INTEREST_CATEGORY_IDS[word] ?? []).forEach((id, pos) => {
+      const s = score.get(id) ?? { hits: 0, best: Number.POSITIVE_INFINITY };
+      score.set(id, { hits: s.hits + 1, best: Math.min(s.best, pos) });
+    });
+  }
+  const byId = new Map(categories.map((c) => [c.categoryId, c] as const));
+  const picked = [...score.entries()]
+    .filter(([id]) => byId.has(id))
+    .sort(([a, x], [b, y]) => y.hits - x.hits || x.best - y.best || a - b)
+    .slice(0, CAREER_LIBRARY_MAX_CAREERS)
+    .map(([id]) => byId.get(id)!);
   if (picked.length === 0) return undefined;
-  const lines = picked.map((r) => `• ${r.name}: ${r.summary}${ask.study && r.studyPath ? ` Study path: ${r.studyPath}` : ""}`);
-  const message = ["From the PathLynks Career Library:", ...lines, CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE].join("\n");
+  const message = ["Career areas from the PathLynks Career Library:", ...picked.map((c) => `• ${c.name}: ${c.summary}`), CAREER_DISCOVERY_LINE, ...closingLines].join("\n");
+  const sources: Source[] = picked.map((c) => ({ id: `pathlynks-category-${c.categoryId}`, kind: "web", title: c.name, url: `${PATHLYNKS_PREPROD}/career-library?category_id=${c.categoryId}` }));
+  return { message, sources: [...sources, pathlynksDiscovery, pathlynksLibrary] };
+}
+
+const libWords = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter(Boolean).map((w) => w.replace(/s$/, ""));
+/**
+ * The guest answer to a career ask, built ONLY from the search rows (no model, no web): rows whose name equals the career words first, then rows whose
+ * name holds them all; at most three, each with its own Career Library link, then the fixed free-library and sign-in lines. None = undefined.
+ */
+export function careerLibraryAnswer(ask: { terms: string; study: boolean }, rows: readonly CareerLibraryRow[]): { message: string; sources: Source[] } | undefined {
+  const want = libWords(ask.terms);
+  const exact = want.join(" ");
+  const picked = rows
+    .filter((r, i, all) => all.findIndex((o) => o.careerId === r.careerId) === i)
+    .map((r, i) => ({ r, i, name: libWords(r.name) }))
+    .filter((x) => want.length > 0 && want.every((w) => x.name.includes(w)))
+    .sort((a, b) => Number(b.name.join(" ") === exact) - Number(a.name.join(" ") === exact) || a.i - b.i)
+    .slice(0, CAREER_LIBRARY_MAX_CAREERS)
+    .map((x) => x.r);
+  if (picked.length === 0) return undefined;
+  const lines = picked.map((r) => `• ${displayName(r.name)}: ${r.summary}${ask.study && r.studyPath ? ` Study path: ${r.studyPath}` : ""}`);
+  const message = ["From the PathLynks Career Library:", ...lines, ...closingLines].join("\n");
   const sources: Source[] = picked.map((r) => ({
     id: `pathlynks-career-${r.careerId}`,
     kind: "web",
-    title: r.name,
+    title: displayName(r.name),
     // category_id is not in the search rows; career_id alone opens the career (not verified for every career).
     url: `${PATHLYNKS_PREPROD}/career-library?subcategory_id=${r.subcategoryId}&career_id=${r.careerId}`,
   }));

@@ -95,7 +95,7 @@ import {
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerLibraryAnswer, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -937,7 +937,7 @@ export interface StudentGraphDeps {
    */
   navCatalogue?: () => NavCatalogue | undefined | Promise<NavCatalogue | undefined>;
   /**
-   * Owner decision 30 Nov 2026 ("help, then tell"): the public PathLynks Career Library search (production: `createCareerLibraryClient`). Used ONLY
+   * Owner decision 30 Nov 2026 ("help, then tell"): the public PathLynks Career Library reads, categories and search (production: `createCareerLibraryClient`). Used ONLY
    * for an anonymous `pathlynks-preprod` turn that passes `careerLibraryGuestAsk`, and given only its cleaned terms. Absent, failing, slow or
    * empty = today's sign-in reply.
    */
@@ -1966,13 +1966,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   async function careerLibraryReply(text: string): Promise<{ message: string; sources: Source[] } | undefined> {
     const ask = careerLibraryGuestAsk(text);
     if (!ask || !deps.careerLibrary) return undefined;
+    const library = deps.careerLibrary;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      // An interests ask reads the category list (no search terms leave VC); a career ask searches for the career words only.
       const body = await Promise.race([
-        Promise.resolve().then(() => deps.careerLibrary!.search(ask.terms)),
+        Promise.resolve().then(() => (ask.kind === "interests" ? library.categories() : library.search(ask.terms))),
         new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), deps.careerLibraryTimeoutMs ?? CAREER_LIBRARY_TIMEOUT_MS); }),
       ]);
-      return body === undefined ? undefined : careerLibraryAnswer(ask, parseCareerLibraryRows(body));
+      if (body === undefined) return undefined;
+      return ask.kind === "interests"
+        ? careerCategoryAnswer(ask.terms.split(" "), parseCareerCategoryRows(body))
+        : careerLibraryAnswer(ask, parseCareerLibraryRows(body));
     } catch {
       return undefined;
     } finally {

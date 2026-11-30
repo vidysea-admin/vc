@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listSkills, loadSkill } from "../src/skills/loader.js";
-import { NAVIGATE_UNKNOWN_TEXT, NAVIGATE_MAX_STEPS, SECTION_KEYS, careerLibraryAnswer, createCareerLibraryClient, parseCareerLibraryRows, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../src/tools/navigate.js";
+import { NAVIGATE_UNKNOWN_TEXT, NAVIGATE_MAX_STEPS, SECTION_KEYS, INTEREST_CATEGORY_IDS, careerCategoryAnswer, careerLibraryAnswer, createCareerLibraryClient, parseCareerCategoryRows, parseCareerLibraryRows, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../src/tools/navigate.js";
 import { SKILLS_DIR } from "./student-fixtures.js";
 
 const CATALOGUE: NavCatalogue = {
@@ -813,15 +813,29 @@ test("30 Nov review lows: hyphenated sign-up, 'on this website', career assessme
   for (const q of ["give me the link to my career library", "Give me the link to my quiz results", "Give me the direct link to the Career Library sir my son is 15", "How do I sign up on this website? I am 15"]) assert.equal(pathlynksPublicGuidance(q), undefined, q);
 });
 
-// 30 Nov owner decision ("help, then tell"): the PathLynks Career Library client and the answer built only from its rows.
+// 30 Nov owner decision ("help, then tell"): the PathLynks Career Library client and the answers built only from its rows.
 const LIB_ROWS = {
   status: "SUCCESS",
   data: [
     { career_id: 101, subcategory_id: 7, career_name: "Architect", short_description: "Designs <b>buildings</b> and spaces.", study_path: " B.Arch after 12th", hard_skills: "Drawing|Maths" },
-    { career_id: 102, subcategory_id: 7, career_name: "Animator", short_description: "Creates moving pictures for films and games.", study_path: "Degree in animation" },
-    { career_id: 103, subcategory_id: 9, career_name: "Data Scientist", short_description: "Finds patterns in data to answer questions.", study_path: "Maths or computer science degree" },
+    { career_id: 105, subcategory_id: 9, career_name: "data scientist assistant", short_description: "Helps a data team.", study_path: "Any degree" },
+    { career_id: 103, subcategory_id: 9, career_name: "data scientist", short_description: "Finds patterns in data to answer questions.", study_path: "Maths or computer science degree. " + "Then a long list of further courses and projects ".repeat(8) },
     { career_id: 104, subcategory_id: 9, career_name: "Statistician", short_description: "Works with numbers and surveys." },
   ],
+  totalCount: 4,
+};
+// The live envelope (verified 30 Nov): {status, data, totalCount, clusterDetails}.
+const CAT_ROWS = {
+  status: "SUCCESS",
+  data: [
+    { category_id: 4, category_name: "Arts, Design, Entertainment and Media", short_description: "Creative careers in art, design and media.", career_count: 120 },
+    { category_id: 6, category_name: "Engineering and Architecture", short_description: "Designing and building <i>machines</i>, structures and systems.", career_count: 200 },
+    { category_id: 7, category_name: "Finance, Insurance and Real Estate", short_description: "Careers with money, risk and property.", career_count: 80 },
+    { category_id: 19, category_name: "Science and Research", short_description: "Finding out how the world works.", career_count: 90 },
+    { category_id: 20, category_name: "Sports, Athletics and Recreation", short_description: "Careers in sport and fitness.", career_count: 40 },
+  ],
+  totalCount: 5,
+  clusterDetails: {},
 };
 test("career library: rows are parsed defensively; garbage, HTML and bad ids give none", () => {
   const rows = parseCareerLibraryRows(LIB_ROWS);
@@ -829,39 +843,74 @@ test("career library: rows are parsed defensively; garbage, HTML and bad ids giv
   assert.deepEqual(rows[0], { careerId: "101", subcategoryId: "7", name: "Architect", summary: "Designs buildings and spaces.", studyPath: "B.Arch after 12th" });
   for (const bad of [null, "<html>x</html>", 42, {}, { data: "x" }, [{ career_id: "1;drop", subcategory_id: 1, career_name: "X", short_description: "y" }], [{ career_id: 1, subcategory_id: 1, career_name: "", short_description: "y" }], [{ career_id: 1, subcategory_id: 1, career_name: "X" }]]) {
     assert.deepEqual(parseCareerLibraryRows(bad), [], JSON.stringify(bad));
+    assert.deepEqual(parseCareerCategoryRows(bad), [], JSON.stringify(bad));
   }
   assert.equal(parseCareerLibraryRows({ rows: LIB_ROWS.data }).length, 4, "a rows envelope is read too");
   assert.equal(parseCareerLibraryRows(LIB_ROWS.data).length, 4, "a bare list is read too");
+  const cats = parseCareerCategoryRows(CAT_ROWS);
+  assert.deepEqual(cats.map((c) => c.categoryId), [4, 6, 7, 19, 20]);
+  assert.equal(cats[1]!.summary, "Designing and building machines, structures and systems.");
 });
-test("career library answer: at most three careers, each with its own library link, then the free library line and the sign-in line", () => {
-  const a = careerLibraryAnswer({ kind: "interests", terms: "maths drawing", study: false }, parseCareerLibraryRows(LIB_ROWS))!;
-  assert.match(a.message, /Architect: Designs buildings and spaces\./);
-  assert.match(a.message, /Animator: Creates moving pictures/);
-  assert.doesNotMatch(a.message, /Statistician/, "at most three");
-  assert.doesNotMatch(a.message, /<b>/);
-  assert.match(a.message, /Career Library is free to use: \/career-library/);
-  assert.match(a.message, /For guidance that fits you personally, sign in\.$/);
+test("career library: every interest word the gate accepts maps to known category ids", () => {
+  for (const [word, ids] of Object.entries(INTEREST_CATEGORY_IDS)) {
+    assert.ok(ids.length > 0 && ids.every((id) => Number.isInteger(id) && id >= 1 && id <= 22), word);
+  }
+  assert.deepEqual(INTEREST_CATEGORY_IDS.maths, [6, 19, 22, 7]);
+  assert.deepEqual(INTEREST_CATEGORY_IDS.drawing, [4, 6]);
+});
+test("career categories answer: interests shared by more of the asked words rank first; names and descriptions come from the API; at most three", () => {
+  const cats = parseCareerCategoryRows(CAT_ROWS);
+  const a = careerCategoryAnswer(["maths", "drawing"], cats)!;
+  // maths -> 6, 19, 22, 7; drawing -> 4, 6. 6 is hit twice; then 4 (first for drawing); then 19; 22 is not in the API list and is dropped.
   assert.deepEqual(a.sources.map((s) => s.url), [
-    "https://preprodpathlynks.vidysea.com/career-library?subcategory_id=7&career_id=101",
-    "https://preprodpathlynks.vidysea.com/career-library?subcategory_id=7&career_id=102",
-    "https://preprodpathlynks.vidysea.com/career-library?subcategory_id=9&career_id=103",
+    "https://preprodpathlynks.vidysea.com/career-library?category_id=6",
+    "https://preprodpathlynks.vidysea.com/career-library?category_id=4",
+    "https://preprodpathlynks.vidysea.com/career-library?category_id=19",
+    "https://preprodpathlynks.vidysea.com/discover",
     "https://preprodpathlynks.vidysea.com/career-library",
   ]);
-  const one = careerLibraryAnswer({ kind: "career", terms: "data scientist", study: true }, parseCareerLibraryRows(LIB_ROWS))!;
-  assert.match(one.message, /Data Scientist: Finds patterns in data/);
-  assert.match(one.message, /Study path: Maths or computer science degree/);
-  assert.doesNotMatch(one.message, /Architect|Statistician/, "a career ask keeps only the rows named like the career");
-  assert.equal(careerLibraryAnswer({ kind: "career", terms: "pilot", study: true }, parseCareerLibraryRows(LIB_ROWS)), undefined, "no matching row: no answer");
-  assert.equal(careerLibraryAnswer({ kind: "interests", terms: "maths", study: false }, []), undefined);
+  assert.match(a.message, /^Career areas from the PathLynks Career Library:\n• Engineering and Architecture: Designing and building machines, structures and systems\.\n• Arts, Design, Entertainment and Media: /);
+  assert.doesNotMatch(a.message, /Finance|<i>/, "at most three, plain text");
+  assert.match(a.message, /try the free Career Discovery quiz: \/discover\nCareer Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.$/);
+  const coding = careerCategoryAnswer(["coding"], cats);
+  assert.equal(coding, undefined, "coding maps only to 22, which the API did not return: no answer");
+  assert.equal(careerCategoryAnswer(["maths"], []), undefined, "an empty category list: no answer");
+  assert.deepEqual(careerCategoryAnswer(["sports"], cats)!.sources[0]!.url, "https://preprodpathlynks.vidysea.com/career-library?category_id=20");
 });
-test("career library client: sends only the terms, bounded by timeout and size; any failure is a throw the caller turns into sign-in", async () => {
+test("career answer: an exact name match ranks first, names are shown capitalised, the study path is cut on a word", () => {
+  const one = careerLibraryAnswer({ terms: "data scientist", study: true }, parseCareerLibraryRows(LIB_ROWS))!;
+  assert.match(one.message, /^From the PathLynks Career Library:\n• Data Scientist: Finds patterns in data/);
+  assert.match(one.message, /\n• Data Scientist Assistant: Helps a data team\./, "names containing the words follow");
+  assert.doesNotMatch(one.message, /Architect|Statistician/);
+  const study = /Study path: ([^\n]*)/.exec(one.message)![1]!;
+  assert.ok(study.length <= 241 && study.endsWith("…") && !/\s…$/.test(study), study);
+  assert.match(study, /\b[a-z]+…$/, "ends on a whole word");
+  assert.ok(("Maths or computer science degree. " + "Then a long list of further courses and projects ".repeat(8)).startsWith(study.slice(0, -1)), "a cut, never a rewrite");
+  assert.deepEqual(one.sources.map((s) => s.title), ["Data Scientist", "Data Scientist Assistant", "Career Library"]);
+  assert.equal(one.sources[0]!.url, "https://preprodpathlynks.vidysea.com/career-library?subcategory_id=9&career_id=103");
+  assert.match(one.message, /Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.$/);
+  assert.equal(careerLibraryAnswer({ terms: "pilot", study: true }, parseCareerLibraryRows(LIB_ROWS)), undefined, "no matching row: no answer");
+});
+test("career library client: search sends only the terms, categories send none and are cached for an hour; any failure throws", async () => {
   const urls: string[] = [];
-  const ok = createCareerLibraryClient({ fetch: async (url) => { urls.push(String(url)); return new Response(JSON.stringify(LIB_ROWS), { status: 200 }); } });
-  assert.equal(parseCareerLibraryRows(await ok.search("maths drawing")).length, 4);
-  assert.equal(urls[0], "https://preprodpathlynks.vidysea.com/api/career-management/get-subcategory-wise-career?subcategoryId=0&search=maths+drawing&limit=6&offset=0");
+  let now = 0;
+  const ok = createCareerLibraryClient({ nowMs: () => now, fetch: async (url) => { urls.push(String(url)); return new Response(JSON.stringify(String(url).includes("recommendation") ? CAT_ROWS : LIB_ROWS), { status: 200 }); } });
+  assert.equal(parseCareerLibraryRows(await ok.search("data scientist")).length, 4);
+  assert.equal(urls[0], "https://preprodpathlynks.vidysea.com/api/career-management/get-subcategory-wise-career?subcategoryId=0&search=data+scientist&limit=6&offset=0");
+  assert.equal(parseCareerCategoryRows(await ok.categories()).length, 5);
+  assert.equal(urls[1], "https://preprodpathlynks.vidysea.com/api/career-management/get-career-recommendation?filters=%7B%7D&limit=30&offset=0");
+  now = 59 * 60 * 1000;
+  await ok.categories();
+  assert.equal(urls.length, 2, "served from the cache within the hour");
+  now = 61 * 60 * 1000;
+  await ok.categories();
+  assert.equal(urls.length, 3, "fetched again after an hour");
   const custom = createCareerLibraryClient({ baseUrl: "https://lib.synthetic.test/api/career-management", fetch: async (url) => { urls.push(String(url)); return new Response("[]"); } });
   await custom.search("pilot");
-  assert.match(urls[1]!, /^https:\/\/lib\.synthetic\.test\/api\/career-management\/get-subcategory-wise-career\?/);
+  assert.match(urls[3]!, /^https:\/\/lib\.synthetic\.test\/api\/career-management\/get-subcategory-wise-career\?/);
+  await custom.categories();
+  await custom.categories();
+  assert.equal(urls.length, 6, "an empty category list is not cached");
   for (const f of [
     async () => new Response("nope", { status: 500 }),
     async () => new Response("<html>not json</html>", { status: 200 }),
@@ -871,6 +920,7 @@ test("career library client: sends only the terms, bounded by timeout and size; 
   ]) {
     const c = createCareerLibraryClient({ fetch: f as typeof fetch, timeoutMs: 50 });
     await assert.rejects(c.search("maths"));
+    await assert.rejects(c.categories());
   }
   assert.throws(() => createCareerLibraryClient({ baseUrl: "http://plain.synthetic.test/" }), /https/);
 });

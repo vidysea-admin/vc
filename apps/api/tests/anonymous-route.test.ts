@@ -1056,8 +1056,11 @@ test("PathLynks guest career asks: Career Library facts plus signInSuggested; ow
   const pathlynks = await addPartner(store, { id: "pathlynks-preprod", name: "PathLynks pre-prod", origins: [origin] }, { pepper });
   const vidysea = await addPartner(store, { id: "vidysea-dev", name: "Vidysea pre-prod", origins: [vOrigin] }, { pepper });
   const terms: string[] = [];
-  let reply: () => Promise<unknown> = async () => ({ data: [{ career_id: 101, subcategory_id: 7, career_name: "Architect", short_description: "Designs buildings and spaces.", study_path: "B.Arch" }] });
-  const careerLibrary = { search: async (t: string) => { terms.push(t); return reply(); } };
+  let reply: () => Promise<unknown> = async () => ({ status: "SUCCESS", data: [{ category_id: 6, category_name: "Engineering and Architecture", short_description: "Designing and building structures.", career_count: 200 }], totalCount: 1, clusterDetails: {} });
+  const careerLibrary = {
+    search: async (t: string) => { terms.push("search:" + t); return reply(); },
+    categories: async () => { terms.push("categories"); return reply(); },
+  };
   const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), careerLibrary } });
   const opts = { headers: { "x-vc-key": pathlynks.keys.pub, origin } };
   const vOpts = { headers: { "x-vc-key": vidysea.keys.pub, origin: vOrigin } };
@@ -1067,9 +1070,9 @@ test("PathLynks guest career asks: Career Library facts plus signInSuggested; ow
     assert.equal(r.status, 200);
     assert.equal(r.json.state, "ok");
     assert.equal(r.json.signInSuggested, true);
-    assert.match(r.json.message, /Architect: Designs buildings and spaces\.[\s\S]*Career Library is free to use: \/career-library[\s\S]*sign in\.$/);
-    assert.deepEqual(r.json.sources.map((s: { url?: string }) => s.url), [origin + "/career-library?subcategory_id=7&career_id=101", origin + "/career-library"]);
-    assert.deepEqual(terms, ["maths drawing"]);
+    assert.match(r.json.message, /Engineering and Architecture: Designing and building structures\.[\s\S]*\/discover[\s\S]*Career Library is free to use: \/career-library[\s\S]*sign in\.$/);
+    assert.deepEqual(r.json.sources.map((s: { url?: string }) => s.url), [origin + "/career-library?category_id=6", origin + "/discover", origin + "/career-library"]);
+    assert.deepEqual(terms, ["categories"], "the interests path sends no terms");
     for (const text of ["Show me my saved grades and assessment results.", "Which careers suit my son who likes maths?", "Which careers suit Rahul who likes drawing?"]) {
       const own = await ask(w, text, { ...opts, ip: "203.0.113.61" });
       assert.equal(own.json.state, "sign_in_required", text);
@@ -1078,7 +1081,7 @@ test("PathLynks guest career asks: Career Library facts plus signInSuggested; ow
     const vid = await ask(w, Q5, { ...vOpts, ip: "203.0.113.62" });
     assert.equal(vid.json.state, "sign_in_required", "Vidysea: no change");
     assert.equal("signInSuggested" in vid.json, false);
-    assert.deepEqual(terms, ["maths drawing"], "no fetch for own details or another partner");
+    assert.deepEqual(terms, ["categories"], "no fetch for own details or another partner");
     reply = async () => { throw new Error("down"); };
     const down = await ask(w, Q5, { ...opts, ip: "203.0.113.63" });
     assert.equal(down.json.state, "sign_in_required");
