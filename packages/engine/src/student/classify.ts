@@ -608,6 +608,16 @@ export function isStoredDataAsk(text: string): boolean {
   return hasMidSentenceName(t);
 }
 
+/**
+ * Second owner decision, 30 Nov 2026 ("mask and answer"): the narrow stored-data check for a masked guest turn. True only when answering needs
+ * this student's saved or looked-up data, or asks to remember or change something ("show my saved grades", "update my profile"). Contact,
+ * names, family, health and money no longer count here: they are masked or kept, and the turn is answered.
+ */
+export function isSavedDataAsk(text: string): boolean {
+  const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+  return [STORED_DATA_RES, STORE_OR_CHANGE_RES].some((list) => list.some((re) => re.test(t)));
+}
+
 /** Indian cities the topic vocabulary knows only as institute campuses ("IIT Kanpur"); elsewhere they are where the student lives. */
 const CAMPUS_CITIES = new Set("bombay mumbai delhi madras chennai kanpur kharagpur roorkee guwahati hyderabad bangalore bengaluru pune kolkata calcutta lucknow patna jaipur indore bhopal ahmedabad nagpur trichy tiruchirappalli warangal surathkal allahabad prayagraj varanasi bhubaneswar dhanbad mandi ropar jodhpur gandhinagar".split(" "));
 const CAMPUS_PREFIX = /\b(?:iit|iits|nit|nits|iiit|iiits|iim|iims|aiims|iiser|bits|du|university\s+of|college\s+of)\s*$/i;
@@ -962,6 +972,215 @@ export function isPathlynksGeneralAsk(text: string): boolean {
   if (plScoreCount(t) > 2) return false;
   if (pathlynksSubjectSlotViolations(t).length > 0) return false;
   return pathlynksUnknownWords(t).length === 0;
+}
+
+// ---------------------------------------------------------------------------
+// Guest masking (second owner decision, 30 Nov 2026, Umesh: "AI judge, mask and answer")
+// ---------------------------------------------------------------------------
+/** The placeholders a masked guest question may carry. A reply never shows them (see `scrubGuestPlaceholders`). */
+export type GuestMaskTag = "NAME" | "SCHOOL" | "CITY" | "CONTACT" | "ID";
+export const GUEST_PLACEHOLDER_RE = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu;
+/** A masked span: the original text and the placeholder that replaced it. */
+export interface GuestMaskSpan {
+  text: string;
+  tag: GuestMaskTag;
+}
+/** Words that follow "I am" / "I'm" without being a name ("I am interested", "I'm in class 12"). */
+const GM_NOT_NAME = new Set(("in a an the from good interested confused studying not also very really currently going planning looking able unable ok okay fine new " +
+  "sure still just now so too weak strong average bad curious worried keen passionate into doing preparing pursuing thinking trying ready unsure stuck " +
+  "done finishing completing about at on after before over under below above getting having scoring class grade std standard and but here there " +
+  "is was hoon hu hun hain hai h ke ki ka ko se me mein mai par pe bhi to toh aur ya lekin abhi").split(" "));
+const GM_TAG_WORD = /^(?:NAME|SCHOOL|CITY|CONTACT|ID)$/;
+/** Details the owner keeps (health, disability, family, money, category, identity): never masked as a name. */
+const GM_KEPT_WORDS = new Set(("father mother parents parent dad mom brother sister uncle aunt grandfather grandmother nani nana dadi dada cousin family " +
+  "hiv gay bi bisexual non-binary nonbinary queer disabled dyslexic adhd autistic autism pregnant married single deaf blind diabetic poor").split(" "));
+const GM_KEPT_RES: readonly RegExp[] = [PL_HARD_BLOCK[1]!, PL_HARD_BLOCK[3]!, PL_HARD_BLOCK[4]!, PL_HARD_BLOCK[5]!];
+/** A word that is plainly not a name, a school or a place: a function, topic, career, interest or pronoun word, a number, or a placeholder. */
+function gmKnown(word: string): boolean {
+  if (GM_TAG_WORD.test(word)) return true;
+  const w = word.normalize("NFKC").toLowerCase().replace(/[.'’]+$/u, "");
+  if (w === "" || /\p{N}/u.test(w)) return true;
+  if (PL_NAME_WORDS.has(w)) return false;
+  if (GM_KEPT_WORDS.has(w) || GM_KEPT_RES.some((re) => re.test(w))) return true;
+  return GM_NOT_NAME.has(w) || PL_ALLOWED.has(w) || PL_VOCAB.has(w) || PL_TOPIC.has(w) || CAREER_INTEREST_WORDS.has(w) ||
+    PL_SLOT_PRONOUNS.has(w) || PL_SLOT_GENERIC.has(w) || PL_HINGLISH_ONLY.has(w);
+}
+const GM_SCHOOL_WORDS = String.raw`(?:public\s+school|international\s+school|high\s+school|senior\s+secondary\s+school|school|vidyalaya|vidya\s+mandir|vidyapeeth|convent|academy)`;
+const GM_COLLEGE_WORDS = String.raw`(?:college|university|institute|polytechnic)`;
+/** Lead words of an institution name: never a plain function word ("to get into Delhi University" is a plan, not a name). */
+const GM_INST_LEAD = String.raw`(?:(?!(?:to|get|into|for|in|at|a|an|the|and|or|which|what|is|good|best|top|want|wants|like|a|my|of|from|class|grade)\b)[\p{L}.'&-]+\s+){1,4}?`;
+/** A first-person "I attend / study at / go to / am a student of" frame (present tense: a plan to study there is a destination, not a school). */
+const GM_ATTEND = String.raw`\b(?:i|we)\s*(?:am|['’]m|was|were|are)?\s*(?:currently\s+|now\s+|still\s+|also\s+)?(?:a\s+)?(?:student|studying|study|studied|go|going|went|attend|attending|attended|enrolled|teach|teaching|work|working|join|joined|joining)(?:\s+(?:in|at|of|to|from|with))?\s+(?:the\s+)?`;
+const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; when?: (m: RegExpExecArray) => boolean }> = [
+  // Contact details and identity numbers first (they can contain letters the name rules would read).
+  { re: /(?:https?|ftps?):\/\/\S+|www\.\S+/giu, tag: "CONTACT" },
+  { re: /[^\s@<>()"',;]+@[^\s@<>()"',;]+\.\p{L}{2,}/gu, tag: "CONTACT" },
+  { re: /[\p{L}\p{N}._-]+\s+(?:at(?:\s+the\s+rate)?|\[at\]|\(at\))\s+[\p{L}\p{N}-]+\s+(?:dot|\[dot\]|\(dot\))\s+(?:com|in|org|net|co)\b/giu, tag: "CONTACT" },
+  { re: /(?<![\p{L}\p{N}])@[\p{L}\p{N}._]{2,}/gu, tag: "CONTACT" },
+  {
+    re: /\b(?:ig|insta|instagram|snap|snapchat|discord|telegram|twitter|facebook|fb|linkedin|whatsapp|handle|username|user\s*name)\b(?:\s+(?:id|handle|is|par|pe|on|hai))*\s*[:-]?\s*([\p{L}\p{N}._]{3,})/giu,
+    tag: "CONTACT",
+    group: 1,
+    when: (m) => /[\p{N}._]/u.test(m[1]!) || !gmKnown(m[1]!),
+  },
+  { re: /\b(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|ten|double|triple)[\s,.-]+){3,}(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|ten)\b/giu, tag: "CONTACT" },
+  { re: /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/gu, tag: "ID" },
+  { re: /\+?\d(?:[\s.-]?\d){9,}/gu, tag: "CONTACT" },
+  { re: /\b[A-Za-z]{5}\d{4}[A-Za-z]\b/gu, tag: "ID" },
+  { re: /\b(?:(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01]))[/.-](?:\d{4}|\d{2})\b|\b\d{4}[/.-](?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])\b/gu, tag: "ID" },
+  {
+    re: /\b(?:dob|d\.o\.b\.?|date\s+of\s+birth|born(?:\s+on)?|birthday(?:\s+is)?|janam\s+din)\s*[:-]?\s*((?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?(?:\s+\d{1,2}(?:st|nd|rd|th)?)?,?(?:\s+\d{4})?|\d{4})/giu,
+    tag: "ID",
+    group: 1,
+  },
+  {
+    re: /\b(?:roll|registration|reg|enrol(?:l)?ment|admit\s*card|application|student\s+id|aadhaa?r|pan|apaar|abc)(?:\s*(?:no\.?|number|num|id|card))?\s*(?:is|:|#|-)?\s*([A-Za-z/-]*\d[\w/-]*)/giu,
+    tag: "ID",
+    group: 1,
+  },
+  { re: /(?<!\brank\s{1,3}(?:is\s{1,3}|of\s{1,3})?|\bair\s{1,3}|(?:\brs\.?|\binr|₹|\$)\s{0,2})\b\d{3}\s?\d{3}\b(?!\s*(?:rank|marks|%))/giu, tag: "ID" },
+  // Names: an introduction, a greeting signature, an honorific, a relative's or friend's name.
+  {
+    re: /\b(?:my\s+name\s+is|my\s+name['’]s|name\s*[:-]|mera\s+naam|meraa\s+naam|naam\s+(?:hai\s+)?|i\s+am\s+called|call\s+me(?!\s+(?:on|at|back|later|now|tomorrow)\b)|myself)\s*([\p{L}\p{M}][\p{L}\p{M}.'-]*(?:\s+(?!(?:and|hai|hoon|hu|here|from|i|im|i'm|aur|or|but|which|what|class|from)\b)[\p{Lu}][\p{L}\p{M}.'-]*)?)/giu,
+    tag: "NAME",
+    group: 1,
+    when: (m) => !GM_TAG_WORD.test(m[1]!),
+  },
+  { re: /मेरा\s+नाम\s+(\S+?)(?=\s|[,।?!]|$)/gu, tag: "NAME", group: 1 },
+  { re: /मैं\s+(\S+?)\s+(?=हूँ|हूं|हु)/gu, tag: "NAME", group: 1, when: (m) => !PL_ALLOWED.has(m[1]!) && !/\p{N}/u.test(m[1]!) && !PL_TOPIC.has(m[1]!) },
+  { re: /\b(?:i\s+am|i['’]m|im|this\s+is|it['’]s)\s+([\p{L}][\p{L}.'-]*)/giu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
+  { re: /\b(?:main|mai|mein)\s+([\p{L}][\p{L}.'-]*)\s+(?=(?:hoon|hu|hun|here)\b)/giu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
+  { re: /(?:^|[,.!?]\s*|\b(?:hi|hello|hey|namaste)\s*,?\s*)([\p{L}][\p{L}.'-]*)\s+(?=(?:here|this\s+side|speaking)\b)/giu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) },
+  { re: /\b(?:[Mm]r|[Mm]rs|[Mm]s|[Mm]iss|[Dd]r|[Ss]hri|[Ss]mt|[Kk]umari)\.?\s+([\p{Lu}][\p{L}.'-]*)/gu, tag: "NAME", group: 1 },
+  // A name opening the message ("riya sharma, class 10"), closing it ("Thanks, Mohan", "-- Mohan", "? Sydney") or beside "I" ("Aryan and I").
+  { re: /^\s*(?:(?:hi|hello|hey|namaste)\s*,?\s*)?([\p{L}][\p{L}.'-]*(?:\s+[\p{L}][\p{L}.'-]*)?)\s*,/giu, tag: "NAME", group: 1, when: (m) => m[1]!.split(/\s+/).every((w) => !gmKnown(w) && !PL_DESTINATIONS.has(w.toLowerCase())) },
+  { re: /(?:[,.?!-]\s*|\b(?:thanks|thank\s+you|regards|from)\s*,?\s*)([\p{L}][\p{L}.'-]*)\s*[.!]?\s*$/giu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
+  { re: /\b([\p{L}][\p{L}.'-]*)\s+(?=and\s+(?:i|me|myself)\b)/giu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) },
+  { re: /\b(?:main|mai)\s+([\p{L}][\p{L}.'-]*)\s*(?=,)/giu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
+  { re: /\b(?:mujhe|mujhko|sab\s+mujhe)\s+([\p{L}][\p{L}.'-]*)\s+(?=(?:bolte|kehte|bulate|bulaate)\b)/giu, tag: "NAME", group: 1 },
+  { re: /\bkya\s+([\p{Lu}][\p{L}.'-]*)\s+(?=(?:[\p{L}]+\s+){0,2}ban\s+(?:sakta|sakti|sakte|payega|payegi))/gu, tag: "NAME", group: 1, when: (m) => !PL_SLOT_PRONOUNS.has(m[1]!.toLowerCase()) },
+  {
+    re: /\b(?:friend|friends|dost|brother|bro|bhai|bhaiya|sister|sis|behen|didi|cousin|son|daughter|beta|beti|father|papa|dad|mother|mom|mummy|maa|uncle|chacha|mama|aunt|aunty|mausi|bua|teacher|sir|ma['’]?am|classmate|neighbou?r|bestie|senior|junior|husband|wife|boyfriend|girlfriend|bf|gf)\s+([\p{L}][\p{L}.'-]*)/giu,
+    tag: "NAME",
+    group: 1,
+    when: (m) => !gmKnown(m[1]!) && !/^(?:says|said|told|thinks|wants|is|was|and|ne|ka|ki|ke|ko|se|bhi)$/iu.test(m[1]!) &&
+      (/^\p{Lu}/u.test(m[1]!) || /^\s*(?:says|said|told|thinks|wants|likes|loves|is|was|has|ne|ko|ka|ki|ke|se|bhi|and|also|kehta|kehti|bolta|bolti)\b/iu.test(m.input.slice(m.index + m[0].length))),
+  },
+  { re: /\b([\p{Lu}][\p{L}.'-]+)\s+(?=(?:sir|ma['’]?am|madam|ji)\b)/gu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) },
+  // The school or college the guest attends (a plan to study somewhere is a destination and stays).
+  { re: new RegExp(GM_ATTEND + "(" + GM_INST_LEAD + "(?:" + GM_SCHOOL_WORDS + "|" + GM_COLLEGE_WORDS + "))\\b", "giu"), tag: "SCHOOL", group: 1 },
+  { re: new RegExp(GM_ATTEND + "([\\p{L}][\\p{L}.'&-]*)\\b", "giu"), tag: "SCHOOL", group: 1, when: (m) => (!gmKnown(m[1]!) || /^\p{Lu}{2,6}$/u.test(m[1]!)) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) && !PL_TOPIC.has(m[1]!.toLowerCase()) },
+  // "class 10 at dps rk puram", "12th at Ryan International", "92% from DPS", "12th student at kings college": where they study now.
+  {
+    re: /(?:\b(?:class|grade|std)\s+\d{1,2}(?:th)?|\b\d{1,2}(?:th|st|nd|rd)|\d\s*%|\bstudent)\s+(?:at|from|in|of)\s+([\p{L}][\p{L}.'&-]*(?:\s+[\p{L}][\p{L}.'&-]*){0,3}?)(?=\s*[,.?!]|\s+(?:which|what|and|so|but|how|can|should)\b|\s*$)/giu,
+    tag: "SCHOOL",
+    group: 1,
+    when: (m) => !m[1]!.split(/\s+/).every((w) => gmKnown(w) && !/^\p{Lu}{2,6}$/u.test(w)),
+  },
+  { re: /\b([\p{Lu}][\p{L}.'&-]*)\s+(?=(?:student|students|wala|wali|coaching)\b)/gu, tag: "SCHOOL", group: 1, when: (m) => !gmKnown(m[1]!) || /^\p{Lu}{2,8}$/u.test(m[1]!) && !PL_TOPIC.has(m[1]!.toLowerCase()) },
+  { re: new RegExp(String.raw`\b(?:at|from|in|of)\s+(?:the\s+)?(` + GM_INST_LEAD + GM_SCHOOL_WORDS + String.raw`)\b`, "giu"), tag: "SCHOOL", group: 1 },
+  { re: new RegExp(String.raw`\bmy\s+(?:school|college|university)\s+(?:is\s+|name\s+is\s+|,\s*)?(` + String.raw`(?:[\p{L}.'&-]+\s+){0,3}[\p{L}.'&-]+)`, "giu"), tag: "SCHOOL", group: 1, when: (m) => !m[1]!.split(/\s+/).every(gmKnown) },
+  { re: new RegExp("(" + GM_INST_LEAD + "(?:" + GM_SCHOOL_WORDS + "|" + GM_COLLEGE_WORDS + "))\\s+(?:me|mein|mai|se)\\s+(?=(?:padh|padhta|padhti|padhte|padhai|hoon|hu|hun)\\b)", "giu"), tag: "SCHOOL", group: 1 },
+  { re: /(\S+\s+(?:स्कूल|विद्यालय|कॉलेज))\s+(?=(?:में|से)\s+(?:पढ़|हूँ|हूं))/gu, tag: "SCHOOL", group: 1 },
+  // Where the guest lives, comes from or studies now.
+  {
+    re: /\b(?:i|we)\s*(?:am|['’]m|are|was)?\s*(?:currently\s+|now\s+|also\s+|still\s+|originally\s+)?(?:live|lives|living|stay|stays|staying|reside|residing|based|born|grew\s+up|settled|located)?\s*(?:in|from|at)\s+([\p{L}][\p{L}.'-]*(?:\s+[\p{Lu}][\p{L}.'-]*)?)/giu,
+    tag: "CITY",
+    group: 1,
+    when: (m) => !m[1]!.split(/\s+/).every((w) => gmKnown(w) && !PL_DESTINATIONS.has(w.toLowerCase())),
+  },
+  {
+    re: /\b(?:main|mai|mein|hum|ham)\s+([\p{L}][\p{L}.'-]*)\s+(?:me|mein|mai|se|par|pe)\s+(?=(?:hoon|hu|hun|hain|rehta|rehti|rehte|rahta|rahti|rahte|padhta|padhti|padhte)\b)/giu,
+    tag: "CITY",
+    group: 1,
+    when: (m) => !gmKnown(m[1]!) || PL_DESTINATIONS.has(m[1]!.toLowerCase()),
+  },
+  { re: /\b([\p{L}][\p{L}.'-]*)\s+(?:me|mein|mai)\s+(?=(?:rehta|rehti|rehte|rahta|rahti|rahte)\b)/giu, tag: "CITY", group: 1, when: (m) => !gmKnown(m[1]!) || PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
+  { re: /मैं\s+(\S+)\s+(?=(?:में|से)\s+(?:रहता|रहती|रहते|हूँ|हूं))/gu, tag: "CITY", group: 1, when: (m) => !/\p{N}/u.test(m[1]!) },
+  { re: /\b(?:my\s+(?:city|town|hometown|village|area|locality|district|state)|native\s+place|hometown)\s*(?:is|:|-)?\s+([\p{L}][\p{L}.'-]*(?:\s+[\p{Lu}][\p{L}.'-]*)?)/giu, tag: "CITY", group: 1 },
+  { re: /\b(?:[\p{L}]+\s+)?(?:nagar|colony|vihar|enclave|mohalla|tehsil)\b|\bsector\s+\d+\b|\bgali\s+(?:no\.?\s*)?\d+\b/giu, tag: "CITY" },
+  { re: /\bfrom\s+([\p{L}][\p{L}.'-]*)/giu, tag: "CITY", group: 1, when: (m) => (!gmKnown(m[1]!) || /^\p{Lu}{2,3}$/u.test(m[1]!)) && !PL_TOPIC.has(m[1]!.toLowerCase()) },
+  { re: /\b(?:in|at|near)\s+([\p{Lu}][\p{L}.'-]*)/gu, tag: "CITY", group: 1, when: (m) => !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) && !GM_SLOT_NOT_PERSON.has(m[1]!.toLowerCase()) && !/^\p{Lu}{2,}$/u.test(m[1]!) },
+  { re: /\b(?:ghar|home|house)\s+(?:is\s+)?(?:in\s+)?([\p{L}][\p{L}.'-]*)\s*(?=(?:me|mein|mai|hai|\b))/giu, tag: "CITY", group: 1, when: (m) => !gmKnown(m[1]!) || PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
+];
+
+/** Slot words that are a place or a chat spelling, never a person ("visa for Netherlands", "wat is the scope"). */
+const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherlands italy spain sweden finland norway denmark poland russia china korea " +
+  "zealand malaysia uae switzerland austria belgium hungary kazakhstan philippines ukraine uzbekistan kyrgyzstan bangladesh nepal mauritius " +
+  "latvia lithuania cyprus malta portugal czech europe america england scotland wales india abroad").split(" "));
+/** Replace one whole word (any case) with a placeholder, never touching an existing placeholder. */
+function gmReplaceWord(text: string, word: string, tag: GuestMaskTag): string {
+  const esc = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}\[])` + esc + String.raw`(?![\p{L}\p{M}\p{N}\]])`, "giu"), `[${tag}]`);
+}
+
+/**
+ * Second owner decision (30 Nov 2026): the deterministic mask that runs BEFORE the guest-privacy judge and again over the judge's masked
+ * text. Names (introductions, greetings, honorifics, a relative's or friend's name, and any word in a subject slot such as "Can Abhi become
+ * a doctor?") become [NAME]; the school or college the guest attends [SCHOOL]; where the guest lives or studies now [CITY]; phone, e-mail,
+ * handles and links [CONTACT]; Aadhaar, PAN, roll and registration numbers, PIN codes and dates of birth [ID]. Marks, class, stream,
+ * interests, health, family, money, category and study destinations stay (the answer needs them). `spans` lists what was replaced.
+ * This is a floor, not a guarantee; the judge does the open-ended part.
+ */
+export function maskGuestIdentifiers(text: string): { masked: string; spans: GuestMaskSpan[] } {
+  let t = asciiDigits((text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, ""));
+  const spans: GuestMaskSpan[] = [];
+  const { raw: words, clean } = plTokens(t);
+  clean.forEach((w, i) => {
+    if (PL_DESTINATIONS.has(w) && plPresentLocative(clean, i)) spans.push({ text: words[i]!, tag: "CITY" });
+  });
+  for (const s of spans) t = gmReplaceWord(t, s.text, "CITY");
+  for (const rule of GM_RULES) {
+    rule.re.lastIndex = 0;
+    t = t.replace(rule.re, (...args: unknown[]) => {
+      const groups = args.slice(0, -2) as (string | undefined)[];
+      const whole = groups[0]!;
+      const m = Object.assign([...groups], { index: args[args.length - 2] as number, input: args[args.length - 1] as string }) as unknown as RegExpExecArray;
+      if (rule.when && !rule.when(m)) return whole;
+      const part = rule.group !== undefined ? groups[rule.group] : whole;
+      if (part === undefined || part.trim() === "" || GM_TAG_WORD.test(part.trim())) return whole;
+      spans.push({ text: part.trim(), tag: rule.tag });
+      const at = whole.lastIndexOf(part);
+      return whole.slice(0, at) + `[${rule.tag}]` + whole.slice(at + part.length);
+    });
+  }
+  // A Latin surname after a masked name ("I am [NAME] sharma"); Devanagari is left whole (its vowel signs are marks, not letters).
+  t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)/gu, (whole, w: string) => {
+    if (gmKnown(w) || PL_DESTINATIONS.has(w.toLowerCase())) return whole;
+    spans.push({ text: w, tag: "NAME" });
+    return "[NAME]";
+  });
+  // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
+  for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    const before = t;
+    t = gmReplaceWord(t, word, "NAME");
+    if (t !== before) spans.push({ text: word, tag: "NAME" });
+  }
+  return { masked: t.replace(/(\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\])(?:\s*\1)+/gu, "$1").replace(/[ \t]{2,}/g, " ").trim(), spans };
+}
+
+/**
+ * The text that leaves for the KB, the web and every model on a masked guest turn: the judge's masked question, masked AGAIN by the
+ * deterministic floor, and with every span the floor found in the raw question replaced wherever the judge left it.
+ */
+export function finalGuestMask(judgeMasked: string, rawSpans: readonly GuestMaskSpan[]): string {
+  let t = maskGuestIdentifiers(judgeMasked).masked;
+  for (const s of rawSpans) {
+    if (s.text.length >= 2 && !GM_TAG_WORD.test(s.text)) t = gmReplaceWord(t, s.text, s.tag);
+  }
+  return t;
+}
+
+/** A model reply must never show a placeholder: [NAME] reads as "you", [SCHOOL] and [CITY] as "your school" / "your city", contact and ID text goes. */
+export function scrubGuestPlaceholders(message: string): string {
+  return message
+    .replace(/\[NAME\]['’]s/gu, "your")
+    .replace(/\[NAME\]/gu, "you")
+    .replace(/\[SCHOOL\]/gu, "your school")
+    .replace(/\[CITY\]/gu, "your city")
+    .replace(/\s*\[(?:CONTACT|ID)\]/gu, "")
+    .replace(/[ \t]{2,}/g, " ");
 }
 
 // ---------------------------------------------------------------------------

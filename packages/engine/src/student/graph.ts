@@ -100,8 +100,8 @@ import {
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
-import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, isPathlynksGeneralAsk, pathlynksTopicQuery, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../tools/navigate.js";
+import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksTopicQuery, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -952,6 +952,14 @@ export interface StudentGraphDeps {
   careerLibrary?: CareerLibraryClient;
   /** Hard stop for one Career Library search (default 3 s). */
   careerLibraryTimeoutMs?: number;
+  /**
+   * Second owner decision, 30 Nov 2026 (Umesh: "AI judge, mask and answer"): the `guest-privacy-judge` call for an anonymous `pathlynks-preprod`
+   * or `vidysea-dev` turn, after the crisis guard and the deterministic detectors, before any KB, web, model or Career Library call. It returns
+   * stored_data (sign-in), site_help (fixed page answer) or general plus a masked question; only the masked text goes on. Absent, a timeout
+   * (default `GUEST_JUDGE_TIMEOUT_MS`), an error or unparsable output = the fail-closed fallback (whitelist for PathLynks, today's classifier
+   * for Vidysea, and sign-in whenever the deterministic floor found an identifier). No-partner and other partners never call it.
+   */
+  guestPrivacyJudge?: { provider: LlmProvider; timeoutMs?: number };
 }
 
 /** Review 8: the text a tool or off-topic ask is matched on: markup tags, emoji and invisible characters become spaces. Never used for the privacy check. */
@@ -996,6 +1004,73 @@ export function guestWebQuestion(text: string, speakers: SpeakersFile): string {
     .replace(/[ \t]{2,}/g, " ")
     .trim()
     .slice(0, WEB_QUESTION_MAX_CHARS);
+}
+export const GUEST_PRIVACY_JUDGE_SKILL = "guest-privacy-judge";
+export const GUEST_JUDGE_TIMEOUT_MS = 2_000;
+const GuestJudgeOutputSchema = z.object({
+  verdict: z.enum(["general", "site_help", "stored_data"]),
+  masked: z.string().max(8000),
+  reason: z.string().max(80),
+});
+export type GuestJudgeVerdict = z.infer<typeof GuestJudgeOutputSchema>;
+/**
+ * Second owner decision, 30 Nov 2026: one `guest-privacy-judge` call. It gets the raw question only (never memory, never other turns). Never
+ * throws and never waits longer than `timeoutMs`: an error, a timeout, output that fails the schema or an empty masked text is undefined (the
+ * caller then takes the fail-closed fallback).
+ */
+const GUEST_QUESTION_OPEN = "<<<GUEST_QUESTION";
+const GUEST_QUESTION_CLOSE = "GUEST_QUESTION>>>";
+/** Injection guard (d): the question goes to the judge between fixed delimiters; any delimiter-like run inside it is removed first. */
+export function delimitGuestQuestion(question: string): string {
+  const inner = question.replace(/<{2,}|>{2,}|GUEST_QUESTION/giu, " ");
+  return `${GUEST_QUESTION_OPEN}\n${inner}\n${GUEST_QUESTION_CLOSE}`;
+}
+const judgeWords = (text: string): string[] =>
+  (text.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
+/**
+ * Injection guard (a), owner 30 Nov 2026: true when `masked` is `question` with spans replaced by the allowed placeholders and nothing added.
+ * The placeholders are removed, then every remaining word must appear in the question, in order (word alignment). A new word, a reordering
+ * or a placeholder outside the allowed five fails.
+ */
+export function maskedOnlyReplaces(question: string, masked: string): boolean {
+  if (/\[(?!(?:NAME|SCHOOL|CITY|CONTACT|ID)\])[^\]\s]*\]/u.test(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, ""))) return false;
+  const src = judgeWords(question);
+  const out = judgeWords(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, " "));
+  let i = 0;
+  for (const w of out) {
+    while (i < src.length && src[i] !== w) i++;
+    if (i === src.length) return false;
+    i++;
+  }
+  return true;
+}
+export async function judgeGuestQuestion(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS): Promise<GuestJudgeVerdict | undefined> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve("timeout");
+    }, timeoutMs);
+  });
+  try {
+    const call = Promise.resolve()
+      .then(() => provider.generate({ skillName: GUEST_PRIVACY_JUDGE_SKILL, skillPrompt, outputSchema: GuestJudgeOutputSchema, input: { question: delimitGuestQuestion(question) }, signal: controller.signal }))
+      .then((out) => ({ out: out as unknown }), () => ({ out: undefined as unknown }));
+    const settled = await Promise.race([call, timedOut]);
+    if (settled === "timeout") return undefined;
+    const parsed = GuestJudgeOutputSchema.safeParse(settled.out);
+    if (!parsed.success) return undefined;
+    const masked = parsed.data.masked.trim();
+    if (masked === "" && parsed.data.verdict === "general") return undefined;
+    // Injection guard (a): the masked text may differ from the question ONLY by placeholders. Anything else is rejected (fallback).
+    if (parsed.data.verdict === "general" && !maskedOnlyReplaces(question, masked)) return undefined;
+    return { ...parsed.data, masked };
+  } catch {
+    return undefined;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 /** The closing invitation in the reply language (review H low): English, Roman Hinglish or Devanagari Hindi. */
 export function guestInviteLines(replyLang: ReplyLang): readonly [string, string] {
@@ -1414,6 +1489,8 @@ export const StudentTurnState = Annotation.Root({
   screen: last<Promise<SafetyScreenVerdict> | undefined>(),
   /** Owner rule 1, 30 Nov: a PathLynks guest's answered turn ends with the free-library line and the sign-in invitation (signInSuggested). */
   guestInvite: last<boolean | undefined>(),
+  /** Second owner decision, 30 Nov: the turn's input text is the judge's masked question; finish scrubs any placeholder from the reply. */
+  guestMasked: last<boolean | undefined>(),
 });
 type State = typeof StudentTurnState.State;
 
@@ -1455,6 +1532,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   assertManifestMatches(manifestPrompt);
   const kbAnswerPrompt = loadSkill(deps.skillsDir, KB_ANSWER_SKILL);
   const exploreSkillPrompt = loadSkill(deps.skillsDir, EXPLORE_SKILL);
+  const guestJudgePrompt = deps.guestPrivacyJudge ? loadSkill(deps.skillsDir, GUEST_PRIVACY_JUDGE_SKILL) : undefined;
 
   const onWriteError =
     deps.onWriteError ?? ((write: StudentWriteKind, error: unknown) => console.warn(`[student-graph] ${write} write failed (${error instanceof Error ? error.name : typeof error})`));
@@ -1711,15 +1789,52 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // looked-up data about this student, or carries contact, name, school, residence, family, health, age or money details. First-person
         // wording, stated marks, class and interests are answered (help first), then the guest is told about the library and invited to sign in.
         const pathlynksGuest = input.publicPartner === "pathlynks-preprod";
+        const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
+        const guestSignIn = async () => {
+          await count("sign_in_required");
+          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail, langState.replyLang)), claimSourceKinds: [] } };
+        };
+        // Second owner decision, 30 Nov 2026 (Umesh: "AI judge, mask and answer"), PathLynks and Vidysea guests only (no partner and partner
+        // "pathlynks" never get here). Order: crisis guard (done) -> deterministic detectors -> judge -> fail-closed fallback.
+        if (pathlynksGuest || input.publicPartner === "vidysea-dev") {
+          const floor = maskGuestIdentifiers(input.text);
+          if (isSavedDataAsk(input.text)) return guestSignIn();
+          // The judge is the ONLY call after this point that sees the raw question, the same as the language detector and the safety screen
+          // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
+          const judged = deps.guestPrivacyJudge && guestJudgePrompt !== undefined
+            ? await judgeGuestQuestion(deps.guestPrivacyJudge.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge.timeoutMs)
+            : undefined;
+          if (judged?.verdict === "stored_data") return guestSignIn();
+          if (judged?.verdict === "site_help") {
+            const help = pathlynksGuest ? pathlynksSiteHelp(input.text, input.publicPage) : vidyseaSiteHelp(input.text);
+            await count("answered");
+            return { ...langState, result: { response: { ...emptyResponse(input, "ok", help.message), sources: help.sources }, selectedTool: "navigate_steps", claimSourceKinds: [] } };
+          }
+          if (judged) {
+            const masked = finalGuestMask(judged.masked, floor.spans).slice(0, MAX_STUDENT_TEXT);
+            const maskedInput = { ...input, text: masked };
+            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true };
+            if (classifyQuestion(masked).class !== "generic") {
+              const library = deps.careerLibrary ? await careerLibraryReply(masked) : undefined;
+              if (library) {
+                await count("answered");
+                return {
+                  ...langState,
+                  result: { response: { ...emptyResponse(input, "ok", library.message), sources: library.sources, signInSuggested: true }, selectedTool: "navigate_steps", claimSourceKinds: [] },
+                };
+              }
+            }
+            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: true, guestMasked: true };
+          }
+          // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
+          // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
+          if (pathlynksGuest && floor.spans.length > 0) return guestSignIn();
+        }
         // Reviews G and H, 30 Nov: fail-closed. Not general = any word off the whitelist, a hard-blocked detail or a stored-data ask; a score-only
         // ask passes the same gate for this partner. Review I: the gate runs on EVERY PathLynks guest turn that would reach the knowledge base,
         // the web, a model or the Career Library, whatever classifyQuestion says ("Can Sydney become a doctor?" is generic to it).
         if (pathlynksGuest) {
-          if (!isPathlynksGeneralAsk(input.text)) {
-            await count("sign_in_required");
-            const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
-            return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail, langState.replyLang)), claimSourceKinds: [] } };
-          }
+          if (!isPathlynksGeneralAsk(input.text)) return guestSignIn();
           if (asClassified.class === "generic") return { ...langState, tool: "search_kb" as const, guestInvite: true };
           const library = deps.careerLibrary ? await careerLibraryReply(input.text) : undefined;
           if (library) {
@@ -1787,6 +1902,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       // Owner rule 1, 30 Nov: help first, then tell. Added before finish() so a stress check-in or helpline line still comes last; never on a
       // crisis, sign-in or error reply.
+      if (s.guestMasked && typeof result.response.message === "string") {
+        result = { ...result, response: { ...result.response, message: scrubGuestPlaceholders(result.response.message) } };
+      }
       if (s.guestInvite && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {
         const [free, signIn] = guestInviteLines(s.replyLang ?? "en");
         const invite = `\n\n${free}\n${signIn}`;

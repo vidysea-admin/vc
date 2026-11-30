@@ -1463,6 +1463,40 @@ export function vidyseaPublicGuidance(text: string): { message: string; sources:
   return tool === undefined ? undefined : { message: tool.message, sources: [tool.source] };
 }
 
+/**
+ * Second owner decision, 30 Nov 2026: the guest-privacy judge said `site_help` but the phrasing matched no exact pattern ("What is PathLynks and
+ * how can it help me choose a career?", "Can you give me the direct link to the Career Library?"). The fixed answer is picked from the pages the
+ * question names; with none named it is the product overview. Fixed text and verified links only; the question is never echoed.
+ */
+export function pathlynksSiteHelp(text: string, page?: PathLynksPublicPageId): { message: string; sources: Source[] } {
+  const exact = pathlynksPublicGuidance(text, page);
+  if (exact) return exact;
+  const t = (text ?? "").slice(0, 600).normalize("NFKC");
+  if (/sign[\s-]*up|register|create\s+(?:an?\s+)?account|account\s+kaise/iu.test(t)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
+  if (/sign[\s-]*in|log[\s-]*in/iu.test(t)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
+  const parts: { message: string; sources: Source[] }[] = [];
+  if (/career\s+library|library/iu.test(t)) parts.push({ message: libraryMessage, sources: [pathlynksLibrary] });
+  if (/discover|quiz/iu.test(t)) parts.push({ message: discoveryMessage, sources: [pathlynksDiscovery] });
+  if (/quest/iu.test(t)) parts.push({ message: questMessage, sources: [pathlynksSignIn] });
+  if (parts.length === 0) return { message: page ? overviewMessage + " " + pathlynksPageGuidance[page].message : overviewMessage, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] };
+  return { message: parts.map((p) => p.message).join(" "), sources: parts.flatMap((p) => p.sources) };
+}
+
+/** The Vidysea counterpart of `pathlynksSiteHelp`: the exact pattern first, else the guest pages the question names, else the overview. */
+export function vidyseaSiteHelp(text: string): { message: string; sources: Source[] } {
+  const exact = vidyseaPublicGuidance(text);
+  if (exact) return exact;
+  const t = (text ?? "").slice(0, 600).normalize("NFKC");
+  const named = vidyseaGuestPages
+    .map((p, i) => ({ p, tool: vidyseaPublicTools[i]! }))
+    .filter(({ p }) => new RegExp(p[2], "iu").test(t) || (p[1] === "/search" && /universit(?:y|ies)\s+(?:finder|search)|find\s+universit/iu.test(t)));
+  if (named.length > 0) return { message: named.map(({ tool }) => tool.message).join(" "), sources: named.map(({ tool }) => tool.source) };
+  return {
+    message: "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or College Compare to compare colleges side by side.",
+    sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
+  };
+}
+
 /** route-fix-1: true when `text` is an ask for a recipe whose `auth` is "public" (answerable without a sign-in). Pure pattern test; the patterns are anchored and linear. */
 export function isPublicRecipeAsk(text: unknown): boolean {
   if (typeof text !== "string" || text.length > INTENT_MAX_CHARS) return false;

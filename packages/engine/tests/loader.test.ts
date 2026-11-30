@@ -32,9 +32,11 @@ const EXPECTED_SKILL_NAMES = [
   "vc-navigation",
   // T-070 (B24.10): the sounding-board wording for the signed-in explore branch.
   "student-explore",
+  // Second owner decision, 30 Nov 2026: the anonymous guest privacy judge (mask and answer).
+  "guest-privacy-judge",
 ].sort();
 
-test("listSkills finds all 14 real skills", () => {
+test("listSkills finds all 15 real skills", () => {
   const skills = listSkills(REAL_SKILLS_DIR);
   const names = skills.map((s) => s.name).sort();
   assert.deepEqual(names, EXPECTED_SKILL_NAMES);

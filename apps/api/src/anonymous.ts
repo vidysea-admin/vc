@@ -270,6 +270,8 @@ export interface AnonymousApiDeps {
    * question passes the engine's career-library gate; it receives the cleaned career words only (an interests ask reads the category list, with no terms). Absent = those turns stay sign_in_required.
    */
   careerLibrary?: StudentGraphDeps["careerLibrary"];
+  /** Second owner decision, 30 Nov 2026: the guest-privacy judge for pathlynks-preprod and vidysea-dev guests (see StudentGraphDeps.guestPrivacyJudge). */
+  guestPrivacyJudge?: StudentGraphDeps["guestPrivacyJudge"];
   /** p1-nosource-grounded G1: Gemini with Google Search grounding for a no-source question (VC_GROUNDING=gemini). It receives the redacted question only. Absent = off. */
   grounding?: GroundedAnswerer;
   /** H6: per-client and per-day cap on grounded calls (and the spend guard). Over a cap the turn falls back to the model-only guidance. Absent = uncapped. */
@@ -408,6 +410,7 @@ export function buildAnonymousGraphDeps(deps: AnonymousApiDeps, onForbidden?: (p
       : {}),
     ...(deps.grounding ? { grounding: deps.groundingBudget ? deps.groundingBudget.bind(deps.grounding, () => groundingClient.getStore() ?? "unknown") : deps.grounding } : {}),
     ...(deps.careerLibrary ? { careerLibrary: { search: (terms: string) => deps.careerLibrary!.search(terms), categories: () => deps.careerLibrary!.categories() } } : {}),
+    ...(deps.guestPrivacyJudge ? { guestPrivacyJudge: deps.guestPrivacyJudge } : {}),
     recordGap: forbidden("recordGap"),
     logFlag: forbidden("logFlag"),
     escalate: forbidden("escalate"),

@@ -324,7 +324,7 @@ export function resolveRoleModel(env: ProviderEnv, role: ModelRole): string {
 export const ROLE_SKILLS: Readonly<Record<ModelRole, readonly string[]>> = {
   summary: ["session-summary"],
   answer: ["kb-answer", "kb-general-guidance", "vc-capabilities", "student-explore"],
-  router: ["lang-detect", "kb-query-rewrite", "student-public-followup"],
+  router: ["lang-detect", "kb-query-rewrite", "student-public-followup", "guest-privacy-judge"],
 };
 
 /** S13 fix-b: a provider that sends each role's skills to that role's own provider and everything else to the base. */

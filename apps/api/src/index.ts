@@ -859,6 +859,9 @@ export async function startApi(
         ...(a.limiter ? { limiter: a.limiter } : {}),
         ...(a.clientKey ? { clientKey: a.clientKey } : {}),
         ...(a.careerLibrary ? { careerLibrary: a.careerLibrary } : {}),
+        // Second owner decision, 30 Nov 2026: the guest-privacy judge runs on the router role model (ROLE_SKILLS.router); the rules provider cannot judge,
+        // so there every PathLynks / Vidysea guest turn takes the fail-closed fallback.
+        ...(httpSetup.studentProvider.kind !== "rules" ? { guestPrivacyJudge: { provider: httpSetup.studentProvider } } : {}),
         ...(a.config ? { config: a.config } : {}),
         ...(a.now ? { now: a.now } : {}),
         ...(a.nowMs ? { nowMs: a.nowMs } : {}),
