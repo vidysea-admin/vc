@@ -1159,7 +1159,13 @@ test("PathLynks first-person career asks are answered from the library; Vidysea 
       const general = await ask(w, text, { ...opts, ip: "203.0.113.76" });
       assert.notEqual(general.json.state, "sign_in_required", text);
       assert.equal(general.json.signInSuggested, true, text);
-      assert.match(general.json.message, /Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.$/, text);
+      // Review H low: the invitation is in the reply language (Roman Hinglish for the Hinglish question).
+      assert.match(general.json.message, /(?:Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.|Career Library free hai: \/career-library\nAapke hisaab se guidance ke liye sign in karein\.)$/, text);
+    }
+    for (const text of ["i'm priya and i like art, which career suits me?", "my friend rahul says I should take science, is that good for me?", "mujhe sugar hai, can I become a pilot?"]) {
+      const blocked = await ask(w, text, { ...opts, ip: "203.0.113.77" });
+      assert.equal(blocked.json.state, "sign_in_required", text);
+      assert.equal("signInSuggested" in blocked.json, false, text);
     }
     for (const text of [A, B]) {
       const v = await ask(w, text, { ...vOpts, ip: "203.0.113.73" });

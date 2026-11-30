@@ -96,7 +96,7 @@ import {
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
-import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, isStoredDataAsk, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, isPathlynksGeneralAsk, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
@@ -966,6 +966,26 @@ export function plainReplyText(text: string): string {
     .replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,;:!?]|$)/gm, "$1$2")
     .replace(/\*\*/g, "");
 }
+/**
+ * The redaction floor for a model call (owner rule 1, 30 Nov; reviews G and H): listed speakers, links, e-mail addresses, handles, date-like
+ * tokens, phone-like digit runs and the redactStudentDetails set are removed; stated marks and class stay.
+ */
+export function guestModelQuestion(text: string, speakers: SpeakersFile): string {
+  return redactStudentDetails(
+    redactPersonalIdentifiers(text, speakers, [])
+      .replace(/(?:https?|ftps?):\/\/\S+|www\.\S+/giu, "[link]")
+      .replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+\.\p{L}{2,}/gu, "[email]")
+      .replace(/(?:^|\s)@[\p{L}\p{N}._]+|[\p{L}\p{N}._]+#\d+/gu, " [handle]")
+      .replace(/\b\d{1,4}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{1,4}\b/gu, "[date]")
+      .replace(/\+?\d(?:[\s.-]?\d){7,}/gu, "[phone]"),
+  );
+}
+/** The closing invitation in the reply language (review H low): English, Roman Hinglish or Devanagari Hindi. */
+export function guestInviteLines(replyLang: ReplyLang): readonly [string, string] {
+  if (replyLang === "hi-Latn") return ["Career Library free hai: /career-library", "Aapke hisaab se guidance ke liye sign in karein."];
+  if (replyLang === "hi") return ["करियर लाइब्रेरी मुफ़्त है: /career-library", "आपके लिए सही सलाह के लिए साइन इन करें।"];
+  return [CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE];
+}
 /** 30 Nov: the anonymous sign-in copy per partner. PathLynks gets a career example; every other partner (Vidysea included) the general one. */
 function signInCopy(partner: string | undefined, gaveDetail: boolean): string {
   if (partner === "pathlynks-preprod") return gaveDetail ? PATHLYNKS_SIGN_IN_TEXT : PATHLYNKS_REPHRASE_TEXT;
@@ -1658,8 +1678,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // looked-up data about this student, or carries contact, name, school, residence, family, health, age or money details. First-person
         // wording, stated marks, class and interests are answered (help first), then the guest is told about the library and invited to sign in.
         const pathlynksGuest = input.publicPartner === "pathlynks-preprod";
-        if (pathlynksGuest && asClassified.class !== "generic" && !isScoreOnlyAsk(input.text)) {
-          if (isStoredDataAsk(input.text)) {
+        // Reviews G and H, 30 Nov: fail-closed. Not general = any word off the whitelist, a hard-blocked detail or a stored-data ask; a score-only
+        // ask passes the same gate for this partner.
+        if (pathlynksGuest && asClassified.class !== "generic") {
+          if (!isPathlynksGeneralAsk(input.text)) {
             await count("sign_in_required");
             const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
             return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail)), claimSourceKinds: [] } };
@@ -1731,7 +1753,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // Owner rule 1, 30 Nov: help first, then tell. Added before finish() so a stress check-in or helpline line still comes last; never on a
       // crisis, sign-in or error reply.
       if (s.guestInvite && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {
-        const invite = `\n\n${CAREER_LIBRARY_FREE_LINE}\n${CAREER_LIBRARY_SIGN_IN_LINE}`;
+        const [free, signIn] = guestInviteLines(s.replyLang ?? "en");
+        const invite = `\n\n${free}\n${signIn}`;
         const message = (result.response.message ?? "").trimEnd();
         const room = STUDENT_MESSAGE_MAX - 400 - invite.length;
         result = { ...result, response: { ...result.response, message: (message.length > room ? message.slice(0, room) : message) + invite, signInSuggested: true } };
@@ -2129,11 +2152,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
   /** The redaction floor for a model call: like the web query, but stated numbers (marks, class) stay (owner rule 1, 30 Nov). */
   function modelQuestion(text: string): string {
-    return redactStudentDetails(
-      redactPersonalIdentifiers(text, deps.speakers, [])
-        .replace(/(?:https?|ftps?):\/\/\S+|www\.\S+/giu, "[link]")
-        .replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+\.\p{L}{2,}/gu, "[email]"),
-    );
+    return guestModelQuestion(text, deps.speakers);
   }
 
   /** G1: grounding links re-checked on this side of the seam (https only, no credentials, unique, at most 5), as `web` sources. */
@@ -2316,7 +2335,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const getSession = authenticated ? deps.kb.getSession?.bind(deps.kb) : undefined;
 
     // Only closed public country vocabulary can cross the follow-up resolver seam; no historical utterance or private fact is sent.
-    let publicQuestion=input.text;
+    // Review G, 30 Nov: a PathLynks guest's text is redacted (marks and class kept) before the KB search, the English rewrite and kb-answer.
+    const guestText = input.mode === "anonymous" && input.publicPartner === "pathlynks-preprod" ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text;
+    let publicQuestion=guestText;
     if(input.mode==="authenticated"&&input.memory?.messages.length){
       const countries=[...new Set(input.memory.messages.flatMap(m=>countriesIn(m.text)))];
       if(countries.length>0){
@@ -2377,7 +2398,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         skillPrompt: kbAnswerPrompt+"\n"+MEMORY_DATA_RULE,
         // the tolerant LK5 fields (.catch) widen the schema INPUT type to unknown; the OUTPUT type is what the provider hands back
         outputSchema: KbAnswerOutputSchema as z.ZodType<z.output<typeof KbAnswerOutputSchema>>,
-        input: { ...memoryData(input),question: input.text, evidence, priorFlag: authenticated ? priorFlag : false, replyLang: lang.reply,
+        input: { ...memoryData(input),question: guestText, evidence, priorFlag: authenticated ? priorFlag : false, replyLang: lang.reply,
           ...(input.mode === "authenticated" && input.quest ? { quest: input.quest } : {}) },
       });
     } catch {

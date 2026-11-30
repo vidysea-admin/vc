@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { careerLibraryGuestAsk, classifyIntent, isStoredDataAsk, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
+import { careerLibraryGuestAsk, classifyIntent, isPathlynksGeneralAsk, isStoredDataAsk, pathlynksUnknownWords, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
 
 test("accepts the public IELTS exam-scope question without allowing personal scores or details", () => {
   assert.equal(classifyQuestion("What is IELTS and which language does it assess?").class, "generic");
@@ -1490,4 +1490,78 @@ test("30 Nov owner rule: isStoredDataAsk blocks every personal example and at le
   assert.ok(STORED_DATA_HOSTILE.length >= 25);
   for (const q of STORED_DATA_HOSTILE) assert.equal(isStoredDataAsk(q), true, q);
   for (const q of ["", "   ", "x".repeat(4001)]) assert.equal(isStoredDataAsk(q), true, "empty or over-long fails closed");
+});
+
+// Reviews G and H on 9e99b479 (30 Nov): the PathLynks rule is fail-closed again. GENERAL = every word on the whitelist (frame words, Hinglish
+// function words, topic, interest, subject and career words, study destinations, stated marks and class); anything else is not general.
+const PL_GENERAL_30 = [
+  "I like maths and drawing. What careers could suit me?",
+  "What does a data scientist do and what should I study to become one?",
+  "I am in class 10, which stream should I take for engineering?",
+  "Mujhe biology pasand hai, kaunse career hain?",
+  "Is commerce good for me if I like numbers?",
+  "How do I prepare for JEE?",
+  "Can I become a doctor without NEET?",
+  "What should I do after 12th?",
+  "I like maths and drawing, which career suits me?",
+  "What does a data scientist do and what should I study for it?",
+  "I got 85% in class 10, which stream suits me?",
+  "Can you tell me my options after 12th commerce?",
+  "Is Mumbai good for a design course for me?",
+  "I'm in 12th science and like Python, what next?",
+  "I have 85% in 12th, can I get into Delhi University?",
+  "Mujhe drawing pasand hai, kaunsa career sahi rahega?",
+  "Data scientist banne ke liye kya padhna padega?",
+  "12th ke baad engineering ke alawa kya options hain?",
+  "I like maths but my marks are low. What careers could suit me?",
+  "Will I get a visa?",
+  "What is this page for?",
+];
+const PL_BLOCK_30 = [
+  "I am riya sharma, I like maths, which career suits me?",
+  "i am riya, class 10, which stream should I take?",
+  "riya sharma, class 10, which stream suits me?",
+  "naam riya, class 10, which stream?",
+  "mai kabir, class 10, mujhe maths pasand hai, kaunsa career?",
+  "मैं रिया हूँ, मुझे बायोलॉजी पसंद है, कौन सा करियर सही है?",
+  "my friend rahul says I should take science, is that good for me?",
+  "reach me at riya at gmail dot com, what should I study for engineering?",
+  "reach me on nine eight seven six five, four three two one zero",
+  "my ig handle is riya.sharma09, what should I study?",
+  "my discord riya#1234 which career suits me",
+  "my bro wants me to take engineering",
+  "ammi kehti hain doctor bano",
+  "abbu chahte hain main engineer banu",
+  "my bf says arts",
+  "my gf says I should do mbbs",
+  "mujhe sugar hai, can I become a pilot?",
+  "I have a heart condition, can I join the navy?",
+  "I am hard of hearing",
+  "I have a stammer",
+  "I'm on antidepressants",
+  "I have low vision",
+  "I lost my leg",
+  "my therapist says I should do arts",
+  "I was born on 4 March 2009",
+  "my dob is 04/03/2009",
+  "house no 12, gali 4, lajpat nagar",
+  "I am fifteen years old",
+  "I am in class 10 at dps rk puram",
+  "I am riya from dps",
+  "i'm ananya from lko",
+  "I am a dalit student from bihar",
+  "I am an orphan",
+  "Riya here, 12th PCM, what should I do?",
+  "this is kabir, 12th commerce, what should I study?",
+  "i'm priya and i like art, which career suits me?",
+  "I have low vision, which careers suit me?",
+  "Show me my saved grades", "Show me my assessment result", "Show me my report", "What did I score in the psychometric test?",
+  "Which careers did PathLynks recommend for me?", "Update my profile", "Change my email", "My parent's number is 9876543210", "Remember that I scored 92% in maths",
+  "I like maths and Kanpur. What careers could suit me?", "What should I study to become a doctor from Kanpur?", "I am in Delhi, which stream?",
+];
+test("30 Nov reviews G and H: isPathlynksGeneralAsk answers every approved general example and blocks every reviewer case verbatim", () => {
+  for (const q of PL_GENERAL_30) assert.equal(isPathlynksGeneralAsk(q), true, `${q}: ${pathlynksUnknownWords(q).join(",")}`);
+  for (const q of PL_BLOCK_30) assert.equal(isPathlynksGeneralAsk(q), false, q);
+  for (const q of ["", " ", "x ".repeat(400)]) assert.equal(isPathlynksGeneralAsk(q), false, "empty or over-long fails closed");
+  assert.deepEqual(pathlynksUnknownWords("i am riya, class 10, which stream should I take?"), ["riya"]);
 });

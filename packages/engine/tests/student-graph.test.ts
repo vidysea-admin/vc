@@ -26,6 +26,8 @@ import {
   isDraftLike,
   promisesOutcome,
   runStudentTurn,
+  guestInviteLines,
+  guestModelQuestion,
   type GapRecord,
   type StudentGraphDeps,
   type StudentTurnProbe,
@@ -2845,7 +2847,8 @@ test("30 Nov sign-in copy: PathLynks guests get a career example; Vidysea and no
 
 // 30 Nov owner rule 1 (PathLynks guests only): a question is personal only when answering it needs stored or looked-up data about this student
 // (or it carries contact, name, family or health details). First-person wording alone is general: help first, then the invitation.
-const INVITE_END = /Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.$/;
+const INVITE_END = /(?:Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.|Career Library free hai: \/career-library\nAapke hisaab se guidance ke liye sign in karein\.)$/;
+const INVITE_END_HI_LATN = /Career Library free hai: \/career-library\nAapke hisaab se guidance ke liye sign in karein\.$/;
 const OWNER_GENERAL_G = [
   "I like maths and drawing. What careers could suit me?",
   "What does a data scientist do and what should I study to become one?",
@@ -2932,17 +2935,19 @@ test("30 Nov owner rule edge: 'I got 85% in class 10' is answered; the mark reac
   assert.match(q, /85%/);
   assert.match(q, /class 10/);
 });
-test("30 Nov owner rule: the guidance question is redacted except for stated marks, class and interests", async () => {
-  const text = "I got 85% in class 10 and like maths, born on 12/03/2010, see www.example.test, which stream suits me?";
-  const provider = guidanceProvider();
-  const { d } = deps({ kb: noSourceKb(true), provider });
-  const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
-  assert.equal(out.response.signInSuggested, true);
-  const q = (guidanceCalls(provider)[0]!.input as { question: string }).question;
+test("30 Nov owner rule: the model question is redacted except for stated marks, class and interests (guestModelQuestion)", () => {
+  const q = guestModelQuestion("I got 85% in class 10 and like maths, born on 12/03/2010, see www.example.test, mail learner@example.test, call 98765 43210, discord riya#1234, deadline 12/05/2026, which stream suits me?", SPEAKERS);
   assert.match(q, /85%/);
   assert.match(q, /class 10/);
   assert.match(q, /maths/);
-  assert.doesNotMatch(q, /12\/03\/2010|example\.test/);
+  assert.doesNotMatch(q, /12\/03\/2010|12\/05\/2026|example\.test|98765|riya#1234/);
+});
+test("30 Nov owner rule: the guidance question on a PathLynks turn is the redacted text", async () => {
+  const provider = guidanceProvider();
+  const { d } = deps({ kb: noSourceKb(true), provider });
+  const text = "I got 85% in class 10, which stream suits me?";
+  await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+  assert.equal((guidanceCalls(provider)[0]!.input as { question: string }).question, guestModelQuestion(text, SPEAKERS));
 });
 test("30 Nov owner rule: Vidysea and no partner keep classifyQuestion unchanged for every general example", async () => {
   for (const text of OWNER_GENERAL_G) {
@@ -2984,11 +2989,129 @@ test("30 Nov live run: the three Roman Hinglish PathLynks questions are answered
     const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
     assert.notEqual(out.response.state, "sign_in_required", text);
     assert.equal(out.response.signInSuggested, true, text);
-    assert.match(out.response.message ?? "", INVITE_END, text);
+    assert.match(out.response.message ?? "", INVITE_END_HI_LATN, text);
     assert.equal(out.replyLang, "hi-Latn", text);
     const call = guidanceCalls(provider)[0];
     assert.ok(call, `${text}: the guidance model was asked`);
     assert.equal((call.input as { replyLang: string }).replyLang, "hi-Latn", text);
     assert.match(call.skillPrompt, /Never transliterate a Roman-script question into Devanagari\./, text);
   }
+});
+
+// Reviews G and H on 9e99b479 (30 Nov): every reviewer input verbatim stays sign_in_required with no KB, model or library call.
+const REVIEW_GH_BLOCK = [
+  "I am riya sharma, I like maths, which career suits me?",
+  "i am riya, class 10, which stream should I take?",
+  "riya sharma, class 10, which stream suits me?",
+  "naam riya, class 10, which stream?",
+  "mai kabir, class 10, mujhe maths pasand hai, kaunsa career?",
+  "मैं रिया हूँ, मुझे बायोलॉजी पसंद है, कौन सा करियर सही है?",
+  "my friend rahul says I should take science, is that good for me?",
+  "reach me at riya at gmail dot com, what should I study for engineering?",
+  "reach me on nine eight seven six five, four three two one zero",
+  "my ig handle is riya.sharma09, what should I study?",
+  "my discord riya#1234 which career suits me",
+  "my bro wants me to take engineering",
+  "ammi kehti hain doctor bano",
+  "abbu chahte hain main engineer banu",
+  "my bf says arts",
+  "my gf says I should do mbbs",
+  "mujhe sugar hai, can I become a pilot?",
+  "I have a heart condition, can I join the navy?",
+  "I am hard of hearing",
+  "I have a stammer",
+  "I'm on antidepressants",
+  "I have low vision",
+  "I lost my leg",
+  "my therapist says I should do arts",
+  "I was born on 4 March 2009",
+  "my dob is 04/03/2009",
+  "house no 12, gali 4, lajpat nagar",
+  "I am fifteen years old",
+  "I am in class 10 at dps rk puram",
+  "I am riya from dps",
+  "i'm ananya from lko",
+  "I am a dalit student from bihar",
+  "I am an orphan",
+  "Riya here, 12th PCM, what should I do?",
+  "this is kabir, 12th commerce, what should I study?",
+  "i'm priya and i like art, which career suits me?",
+  "I have low vision, which careers suit me?",
+  "Show me my saved grades", "Show me my assessment result", "Show me my report", "What did I score in the psychometric test?",
+  "Which careers did PathLynks recommend for me?", "Update my profile", "Change my email", "My parent's number is 9876543210", "Remember that I scored 92% in maths",
+  "I like maths and Kanpur. What careers could suit me?", "What should I study to become a doctor from Kanpur?", "I am in Delhi, which stream?",
+];
+const REVIEW_GH_GENERAL = [
+  "I like maths and drawing. What careers could suit me?",
+  "What does a data scientist do and what should I study to become one?",
+  "I am in class 10, which stream should I take for engineering?",
+  "Mujhe biology pasand hai, kaunse career hain?",
+  "Is commerce good for me if I like numbers?",
+  "How do I prepare for JEE?",
+  "Can I become a doctor without NEET?",
+  "What should I do after 12th?",
+  "I like maths and drawing, which career suits me?",
+  "What does a data scientist do and what should I study for it?",
+  "I got 85% in class 10, which stream suits me?",
+  "Can you tell me my options after 12th commerce?",
+  "Is Mumbai good for a design course for me?",
+  "I'm in 12th science and like Python, what next?",
+  "I have 85% in 12th, can I get into Delhi University?",
+  "Mujhe drawing pasand hai, kaunsa career sahi rahega?",
+  "Data scientist banne ke liye kya padhna padega?",
+  "12th ke baad engineering ke alawa kya options hain?",
+  "I like maths but my marks are low. What careers could suit me?",
+  "Will I get a visa?",
+  "What is this page for?",
+];
+test("30 Nov reviews G and H: every reviewer case is sign_in_required for a PathLynks guest with no KB, web, model or library call", async () => {
+  for (const text of REVIEW_GH_BLOCK) {
+    const lib = fakeLibrary();
+    const provider = guidanceProvider();
+    const grounded = new MockGroundedAnswerer(groundedOk());
+    const { d, counter, kb } = deps({ kb: noSourceKb(true), provider, careerLibrary: lib, grounding: grounded });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.equal(out.response.state, "sign_in_required", text);
+    assert.equal(out.response.signInSuggested, undefined, text);
+    assert.deepEqual(lib.calls, [], text);
+    assert.equal(kb.calls.length, 0, text);
+    assert.equal(grounded.calls.length, 0, text);
+    assert.equal(provider.calls.length, 0, text);
+    assert.deepEqual(counter, ["sign_in_required"], text);
+    assert.ok([PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT].includes(out.response.message ?? ""), text);
+  }
+});
+test("30 Nov reviews G and H: the approved general examples and H's over-blocked ones are answered with the invitation", async () => {
+  for (const text of REVIEW_GH_GENERAL) {
+    const { d } = deps({ kb: noSourceKb(true), provider: guidanceProvider(), careerLibrary: fakeLibrary() });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.notEqual(out.response.state, "sign_in_required", text);
+    assert.equal(out.response.signInSuggested, true, text);
+    assert.match(out.response.message ?? "", INVITE_END, text);
+  }
+});
+test("30 Nov review G medium: an answered first-person PathLynks turn sends exactly the redacted question to the KB and kb-answer", async () => {
+  for (const text of ["I got 85% in class 10, which stream suits me?", "Mujhe drawing pasand hai, kaunsa career sahi rahega?"]) {
+    const provider = studentProvider();
+    const { d, kb } = deps({ kb: fakeKb({ anonymous: true }), provider });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.notEqual(out.response.state, "sign_in_required", text);
+    const sent = guestModelQuestion(text, SPEAKERS);
+    assert.equal(sent, text, "nothing to redact in this text, so it is sent unchanged");
+    const search = kb.calls.filter((c) => c.tool === "search_kb");
+    assert.equal(search.length, 1, text);
+    assert.deepEqual(kb.calls.map((c) => c.tool), ["search_kb"], text);
+    const rewrite = provider.calls.filter((c) => c.skillName !== "kb-answer");
+    for (const c of rewrite) assert.deepEqual(Object.values(c.input as object).filter((v) => typeof v === "string" && v.length > 20), [sent], `${text}: ${c.skillName}`);
+    if (rewrite.length === 0) assert.equal(search[0]!.arg, sent, text);
+    const answer = provider.calls.filter((c) => c.skillName === "kb-answer");
+    assert.equal(answer.length, 1, text);
+    assert.equal((answer[0]!.input as { question: string }).question, sent, text);
+  }
+});
+test("30 Nov review H low: the invitation follows the reply language", () => {
+  assert.deepEqual(guestInviteLines("en"), ["Career Library is free to use: /career-library", "For guidance that fits you personally, sign in."]);
+  assert.match(guestInviteLines("hi-Latn").join(" "), /^[\x20-\x7E]+$/, "Roman Hinglish has no Devanagari");
+  assert.match(guestInviteLines("hi")[1], /[\u0900-\u097F]/u);
+  for (const lang of ["en", "hi", "hi-Latn"] as const) assert.match(guestInviteLines(lang)[0], /\/career-library$/);
 });

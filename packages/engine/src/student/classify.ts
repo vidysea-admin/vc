@@ -536,7 +536,8 @@ const STORED_DATA_RES: RegExp[] = [
   /\b(?:my|mera|meri|mere)\s+(?:saved|stored|previous|last|old|earlier|past)\b/iu,
   /\b(?:my|mera|meri|mere)\s+(?:reports?|profile|account|dashboard|recommendations?|assessments?|psychometric|aptitude|quiz|answers|progress|history|data|details|shortlist|bookmarks?)\b/iu,
   /\b(?:my|mera|meri|mere)\s+(?:test|exam)\s+(?:results?|reports?|scores?)\b/iu,
-  /\b(?:show|see|view|check|open|get|fetch|find|tell|give|send|share|display|pull\s+up|look\s+up)\s+(?:me\s+)?(?:my|mera|meri|mere)\b/iu,
+  /\b(?:show|see|view|check|open|get|fetch|find|tell|give|send|share|display|pull\s+up|look\s+up)\s+(?:me\s+)?(?:my|mera|meri|mere)\s+(?:saved\s+|stored\s+|previous\s+|last\s+|old\s+)?(?:results?|scores?|marks|grades?|reports?|profile|account|data|details|answers|progress|history|recommendations?|assessments?|test|tests|quiz|percentile|rank)\b/iu,
+  /\blook\s+up\s+(?:my|mera|meri|mere)\b/iu,
   /\bwhat\s+(?:is|are|was|were)\s+my\s+(?:results?|scores?|marks|grades?|reports?)\b/iu,
   /\b(?:did|have)\s+i\s+(?:score|scored|get|got|achieve|do)\b/iu,
   /\bhow\s+did\s+i\s+(?:do|perform|score)\b/iu,
@@ -612,7 +613,7 @@ const CAMPUS_PREFIX = /\b(?:iit|iits|nit|nits|iiit|iiits|iim|iims|aiims|iiser|bi
 
 function hasMidSentenceName(t: string): boolean {
   for (const m of t.matchAll(/\p{L}+/gu)) {
-    if (CAMPUS_CITIES.has(m[0].toLowerCase()) && !CAMPUS_PREFIX.test(t.slice(0, m.index))) return true;
+    if (CAMPUS_CITIES.has(m[0].toLowerCase()) && !CAMPUS_PREFIX.test(t.slice(0, m.index)) && /(?:\bfrom|\band|\bnear|,)\s*$/i.test(t.slice(0, m.index))) return true;
   }
   let sentenceStart = true;
   for (const m of t.matchAll(/[\p{L}\p{M}][\p{L}\p{M}.'’-]*|[.!?]+/gu)) {
@@ -625,10 +626,97 @@ function hasMidSentenceName(t: string): boolean {
     sentenceStart = /[.]$/.test(m[0]); // "Rahul." ends a sentence: the next word is a sentence start
     if (first || !/^\p{Lu}\p{Ll}+$/u.test(w)) continue; // sentence start, all lower case, all caps (JEE, NEET) or mixed (PathLynks, B.Tech)
     const lower = w.toLowerCase();
-    if (TOPIC_VOCAB.has(lower) || CAPITAL_EXTRA_OK.has(lower)) continue;
+    if (TOPIC_VOCAB.has(lower) || CAPITAL_EXTRA_OK.has(lower) || CAMPUS_CITIES.has(lower) || PL_ALLOWED.has(lower)) continue;
     return true;
   }
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// Owner rule 1, 30 Nov 2026, redesign after blind reviews G and H: a PathLynks guest's ask is GENERAL only through a fail-closed whitelist
+// ---------------------------------------------------------------------------
+
+/** First-person frame words: allowed (owner rule), they carry no fact by themselves. */
+const PL_FRAME_WORDS = "i i'm i’m im me my mine myself we us our mujhe mujhko main mai mera meri mere maine hum humein hamein hamara hamari apna apni apne";
+/** Hinglish function words that carry no personal fact. */
+const PL_HINGLISH_WORDS = "hai hain h tha thi kya kaunsa kaunsi kaunse konsa konsi kaun ke ki ka ko se liye baad alawa pasand sahi rahega rahegi rahenge banne banna banu " +
+  "bane padhna padhu padhe padhni padega padegi karna karu karun karke kare kar chahiye aur ya nahi nahin par pe bhi kaise kaisa kaisi kitna kitni kitne hoga hogi " +
+  "karta karti karte karega karegi karenge hu hoon hun sakta sakti sakte lena leni lu lun le acha accha achha achchha best konse kab kahan kyun kyon batao bataiye bata koi kuch abhi ab";
+/** Plain English words a general question uses that the topic vocabulary may not list (no names, places, relatives or conditions). */
+const PL_SAFE_WORDS = "but and or if so because like likes love enjoy enjoys interested interest interests good great better best suit suits suited suitable fit fits right options option choices " +
+  "choice choose pick consider become becoming one someone what next after before then also please tell give show know help want wants wish should could would can " +
+  "stream streams subject subjects field fields career careers path paths job jobs future scope good bad hard easy prepare preparation crack clear exam exams " +
+  "take taking get getting into join study studying studies learn learning course courses degree degrees college colleges university universities " +
+  "it its that this these those there here which who whom how why when where do does did done am is are was were be been being have has had " +
+  "low high average marks mark score scores scored percent percentage got get cgpa gpa grade grades class std standard year years " +
+  "pcm pcb pcmb science commerce arts humanities maths math physics chemistry biology english hindi economics accounts history geography " +
+  "python java javascript coding programming computer computers ai robotics electronics data scientist science doctor engineer pilot psychologist lawyer " +
+  "architect designer nurse teacher accountant journalist artist animator developer programmer analyst pharmacist dentist veterinarian chef writer musician " +
+  "photographer economist banker manager entrepreneur biologist chemist physicist researcher professor scientist ca cs cma ias ips upsc neet jee cuet clat nda " +
+  "mbbs bds btech b.tech be bsc b.sc bcom b.com ba bba bca mba mca ms msc ma llb barch b.arch bdes b.des design animation";
+const PL_ALLOWED = new Set(`${PL_FRAME_WORDS} ${PL_HINGLISH_WORDS} ${PL_SAFE_WORDS}`.split(/\s+/));
+/** Stated marks, class and score phrases (owner-approved): removed before the word check. Any other digit is not general. */
+const PL_MARKS_CLASS: RegExp[] = [
+  /\b\d{1,3}(?:\.\d{1,2})?\s*(?:%|percent(?:age)?\b|marks\b|percentile\b)/giu,
+  /\b(?:class|grade|std|standard)\s+(?:[1-9]|1[0-2])(?:th)?\b/giu,
+  /\b(?:[1-9]|1[0-2])(?:th|st|nd|rd)\b/giu,
+  /\b\d(?:\.\d{1,2})?\s*(?:cgpa|gpa|sgpa)\b|\b(?:cgpa|gpa|sgpa)\s+(?:of\s+)?\d(?:\.\d{1,2})?\b/giu,
+  /\b(?:scored?|got|have|has)\s+\d{1,3}(?:\.\d{1,2})?\b(?!\s*[/.-]\d)/giu,
+  /\b\d{1,3}\s*(?:out\s+of|\/)\s*\d{2,3}\b/giu,
+];
+/**
+ * Extra hard blocks so a topic word cannot carry an own detail: slang relatives and partners, conditions, identity groups, address parts,
+ * handles and spelled-out contact details.
+ */
+const PL_HARD_BLOCK: RegExp[] = [
+  /\b(?:bro|bros|sis|sissy|bf|gf|boyfriend|girlfriend|friend|friends|dost|yaar|bestie|ammi|abbu|amma|appa|ammu|abba|mummy|papa|bhaiya|bhabhi|chachu|mausi|bua|nanu|ex|crush|partner|fiance|fiancee|neighbour|neighbor|teacher\s+says|sir\s+says|ma'?am\s+says)\b/iu,
+  /\b(?:therapist|psychiatrist|counsell?ing\s+sessions?|antidepressants?|meds|medicines?\s+for|pills|stammer|stutter|stuttering|hearing|vision|eyesight|deaf|mute|dumb|blind|diabetic|diabetes|sugar|bp|blood\s+pressure|heart|kidney|liver|lungs?|condition|disorder|syndrome|leg|legs|arm|arms|hand|hands|limb|amputee|wheelchair|crutches|spectacles|glasses|weight|obese|underweight|height|short|tall|periods|pcos|pcod|allergy|allergic|seizure|mental|suicidal|self\s+harm|lost\s+my)\b/iu,
+  /\b(?:dalit|caste|obc|ews|general\s+category|brahmin|muslim|hindu|christian|sikh|jain|buddhist|religion|orphan|orphanage|adopted|single\s+parent|widow|widowed|divorced|transgender|trans|gay|lesbian|minority|tribal|adivasi|refugee|migrant)\b/iu,
+  /\b(?:dob|born|birthday|birth|house|flat|apartment|gali|lane|street|road|sector|block|nagar|colony|vihar|enclave|mohalla|village|gaon|tehsil|district|pin|postal|landmark|near)\b/iu,
+  /\b(?:ig|insta|instagram|snap|snapchat|discord|telegram|twitter|x\.com|facebook|fb|linkedin|youtube|handle|username|user\s*name|id|gmail|yahoo|outlook|hotmail|reach\s+me|contact\s+me|dm|ping)\b|#|\bat\s+(?:the\s+rate|gmail|yahoo)|\bdot\s+(?:com|in|org|net)\b/iu,
+  /\b(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|ten|double|triple)[\s,.-]+){3,}(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|ten)\b/iu,
+  /\b(?:here|speaking|this\s+side)\b\s*[,.!]|^\s*\p{L}+\s+here\b/iu,
+  /\b(?:i\s+am|i['’]m|im|this\s+is|naam|name|called|myself)\s+(?!(?:in|a|an|the|from|good|interested|confused|studying|not|also|very|really|currently|going|planning|looking|able|unable|ok|okay|fine|new|sure|still|just|now|so|too|in\s+class|weak|strong|average|bad|curious|worried|keen|passionate|into|doing|preparing|pursuing|thinking|trying|ready|unsure|stuck|done|finishing|completing|about|at|on|after|before|over|under|below|above|getting|having|scoring|class|grade|std|standard|\d)\b)\p{L}+/iu,
+];
+/** Study destinations the topic vocabulary knows (cities with institutes): allowed only where they name a place to study, never "from"/"live in". */
+const PL_STUDY_CITIES = new Set("bombay mumbai delhi madras chennai kanpur kharagpur roorkee guwahati hyderabad bangalore bengaluru pune kolkata calcutta lucknow patna jaipur indore bhopal ahmedabad nagpur trichy warangal surathkal allahabad prayagraj varanasi bhubaneswar dhanbad mandi ropar jodhpur gandhinagar".split(" "));
+const PL_CITY_BEFORE = new Set("in to into is iit iits nit nits iiit iiits iim iims aiims iiser bits for of".split(" "));
+const PL_CITY_AFTER = new Set("university universities college colleges campus institute me mein ke ki good".split(" "));
+
+/** Unknown words of a PathLynks guest ask (empty = every word is on the whitelist). Exported for tests. */
+export function pathlynksUnknownWords(text: string): string[] {
+  let t = asciiDigits((text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "")).replace(/’/g, "'");
+  for (const re of PL_MARKS_CLASS) t = t.replace(re, " ");
+  t = t.replace(TOPIC_NUMBERS, " ");
+  const words = t.toLowerCase().replace(/'s\b/g, "").match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'.+#-]*/gu) ?? [];
+  const clean = words.map((w) => w.replace(/[.'+-]+$/u, ""));
+  const unknown: string[] = [];
+  clean.forEach((word, i) => {
+    if (PL_STUDY_CITIES.has(word)) {
+      const before = clean[i - 1] ?? "", after = clean[i + 1] ?? "";
+      if (before !== "from" && (PL_CITY_BEFORE.has(before) || PL_CITY_AFTER.has(after)) && !/\b(?:i\s+am|i'm|im|we\s+are)\s+in\s*$/i.test(clean.slice(0, i).join(" "))) return;
+      unknown.push(word);
+      return;
+    }
+    if (/\p{N}/u.test(word) && !/^20\d\d$/.test(word)) return void unknown.push(word);
+    if (PL_ALLOWED.has(word) || TOPIC_VOCAB.has(word) || CAREER_INTEREST_WORDS.has(word)) return;
+    unknown.push(word);
+  });
+  return unknown;
+}
+
+/**
+ * Owner rule 1 (PathLynks guests only), fail-closed: general only when the text has no stored-data ask, no hard-blocked detail, only Latin
+ * letters, and every word is a frame word, a Hinglish function word, a topic, interest, subject or career word, a study destination, or a
+ * stated mark or class. Anything else (a name in any case, a place of origin, a relative, a condition, a handle) is not general.
+ */
+export function isPathlynksGeneralAsk(text: string): boolean {
+  const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+  if (t.length === 0 || t.length > 300) return false;
+  if (/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(t)) return false;
+  if (isStoredDataAsk(t)) return false;
+  if (PL_HARD_BLOCK.some((re) => re.test(t))) return false;
+  return pathlynksUnknownWords(t).length === 0;
 }
 
 // ---------------------------------------------------------------------------
