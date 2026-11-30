@@ -834,6 +834,88 @@ test('S12 sessions: empty account creates a server thread; listed-thread failure
   await sendText(q,'New account question');assert.ok(f.calls.some(c=>c.url.endsWith('/threads/owned-new/turns')));
   const before=f.calls.length;assert.equal(await q.h.selectThread('someone-else'),false);assert.equal(f.calls.length,before);q.h.destroy();
 });
+// 30 Nov: a signed-in student whose host sends no age (so VC treats them as a minor without guardian consent) gets 403 consent_required on the
+// thread list, the profile and the decision routes; thread create, open and turns still work. The widget says so calmly and still chats.
+const CONSENT_NOTE=/Your past chats and saved memory need a parent or guardian's consent on this site\. You can still ask questions in a new chat\./;
+const consentFetch=(extra)=>authFetch(async(url,init,calls)=>{
+  if(url===AUTH_BASE+'/threads'&&init.method==='GET')return resp(403,{error:'consent_required'});
+  if(url===AUTH_BASE+'/profile')return resp(403,{error:'consent_required'});
+  if(/\/decision$/.test(url))return resp(403,{error:'consent_required'});
+  if(url===AUTH_BASE+'/threads'&&init.method==='POST')return resp(201,{threadId:'minor-1'});
+  return extra?extra(url,init,calls):null;
+});
+const countOf=(s,re)=>(s.match(new RegExp(re.source,'g'))||[]).length;
+test('30 Nov consent: a list 403 consent_required shows the consent note, not the generic error, and a Send starts a chat and posts the turn',async()=>{
+  const f=consentFetch();
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;q.h.open();
+  assert.match(q.shadow.textContent,CONSENT_NOTE);
+  assert.doesNotMatch(q.shadow.textContent,/Could not load your chats|refresh/i);
+  assert.equal(countOf(q.shadow.textContent,CONSENT_NOTE),1,'the note is shown once');
+  assert.equal(byClass(q.shadow,'sessions').hidden,true,'the Past chats sheet is not forced open');
+  await sendText(q,'Which course suits me?');
+  const post=f.calls.find(c=>c.url===AUTH_BASE+'/threads'&&c.init.method==='POST');assert.ok(post,'Send created a thread');
+  const turn=f.calls.find(c=>c.url===AUTH_BASE+'/threads/minor-1/turns');assert.ok(turn,'Send posted the turn on the new thread');
+  assert.equal(JSON.parse(turn.init.body).text,'Which course suits me?');
+  assert.match(q.log.textContent,/Which course suits me\?[\s\S]*Fresh answer/);
+  assert.equal(countOf(q.shadow.textContent,CONSENT_NOTE),1,'still shown once after the turn');
+  assert.doesNotMatch(q.shadow.textContent,/Memory unavailable/);
+  q.h.destroy();
+});
+test('30 Nov consent: a profile 403 consent_required shows the consent note once, not Memory unavailable, and no memory card pretends to load',async()=>{
+  const f=authFetch((url)=>url===AUTH_BASE+'/profile'?resp(403,{error:'consent_required'}):null);
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;q.h.open();
+  assert.match(q.shadow.textContent,CONSENT_NOTE);
+  assert.doesNotMatch(q.shadow.textContent,/Memory unavailable|Not loaded yet|Nothing saved yet/);
+  assert.equal(countOf(q.shadow.textContent,CONSENT_NOTE),1);
+  assert.equal(byClass(byClass(q.shadow,'memory'),'ask'),null,'no Should I remember card');
+  assert.match(q.log.textContent,/Earlier[\s\S]*Later/,'the listed chat still opens');
+  q.h.destroy();
+});
+test('30 Nov consent: a decision 403 consent_required shows the consent note, not a memory error',async()=>{
+  let blocked=false;
+  const f=authFetch((url)=>{
+    if(/\/decision$/.test(url))return resp(403,{error:'consent_required'});
+    if(url===AUTH_BASE+'/profile'&&blocked)return resp(403,{error:'consent_required'});
+    return null;
+  });
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;q.h.open();
+  blocked=true;byLabel(q.shadow,'Confirm change to preferred_country').fire('click');await new Promise(r=>setTimeout(r,20));
+  assert.match(q.shadow.textContent,CONSENT_NOTE);
+  assert.doesNotMatch(q.shadow.textContent,/Memory could not be updated|Memory unavailable|refresh/i);
+  assert.equal(countOf(q.shadow.textContent,CONSENT_NOTE),1);
+  q.h.destroy();
+});
+test('30 Nov consent: Send is not silent when the list failed for another reason (500): the first Send starts a chat; the generic message stays',async()=>{
+  const f=authFetch((url,init)=>url===AUTH_BASE+'/threads'&&init.method==='GET'?resp(500,{}):url===AUTH_BASE+'/threads'&&init.method==='POST'?resp(201,{threadId:'fresh-1'}):null);
+  const q=setup(AUTH_CFG(),{fetch:f});assert.equal(await q.h.ready,false);q.h.open();
+  assert.match(q.shadow.textContent,/Could not load your chats\. Please refresh or start a new chat\./);
+  assert.doesNotMatch(q.shadow.textContent,/parent or guardian/);
+  await sendText(q,'Hello there');
+  const turn=f.calls.find(c=>c.url===AUTH_BASE+'/threads/fresh-1/turns');assert.ok(turn,'Send posted the turn');
+  assert.equal(JSON.parse(turn.init.body).text,'Hello there');
+  q.h.destroy();
+});
+test('30 Nov consent: a 500 on the profile keeps Memory unavailable; a failed chat start on Send keeps the draft',async()=>{
+  const f=authFetch((url,init)=>url===AUTH_BASE+'/profile'?resp(500,{}):url===AUTH_BASE+'/threads'&&init.method==='GET'?resp(500,{}):url===AUTH_BASE+'/threads'&&init.method==='POST'?resp(503,{}):null);
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+  await sendText(q,'Keep this draft');
+  assert.equal(q.input.value,'Keep this draft');assert.equal(f.calls.filter(c=>/\/turns$/.test(c.url)).length,0);
+  assert.match(q.shadow.textContent,/Could not start a chat/);
+  q.h.destroy();
+  const g=authFetch((url)=>url===AUTH_BASE+'/profile'?resp(500,{}):null);
+  const p=setup(AUTH_CFG(),{fetch:g});await p.h.ready;
+  assert.match(p.shadow.textContent,/Memory unavailable\. Please refresh before making a decision\./);
+  assert.doesNotMatch(p.shadow.textContent,/parent or guardian/);p.h.destroy();
+});
+test('30 Nov consent: the guest (no host auth) never calls the thread or profile routes and never shows the consent note',async()=>{
+  const calls=[];
+  const q=setup({},{fetch:async(url,init)=>{calls.push(url);return okReply('Hello guest');}});
+  q.h.open();await sendText(q,'Hi');
+  assert.match(q.log.textContent,/Hello guest/);
+  assert.ok(calls.every(u=>!/\/threads|\/profile/.test(u)));
+  assert.doesNotMatch(q.shadow.textContent,/parent or guardian/);
+  q.h.destroy();
+});
 test('S12 lifecycle: external detach triggers destroy and removes owned window listeners',async()=>{
   const doc=makeDoc(),win=makeWin(1280,800);let observe,disconnected=false;
   win.removeEventListener=(type,fn)=>{win.handlers[type]=(win.handlers[type]||[]).filter(x=>x!==fn);};
