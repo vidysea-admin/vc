@@ -1037,15 +1037,17 @@ const judgeWords = (text: string): string[] =>
  */
 // judgeWords splits on apostrophes ("don't" -> "don", "t"), so the contraction stems are listed bare.
 const NEGATION_WORDS = new Set(("not no never nor cannot cant dont doesnt didnt wont isnt arent wasnt werent shouldnt wouldnt couldnt " +
-  "don doesn didn won isn aren wasn weren shouldn wouldn couldn haven hasn hadn mustn needn neither without " +
-  "nahi nahin nhi nhin nahee nai na mat naa नहीं नही नहि ना मत न").split(" "));
+  "don doesn didn won isn aren wasn weren shouldn wouldn couldn haven hasn hadn mustn needn neither without nobody none nothing nowhere bina " +
+  "nahi nahin nhi nhin nahee nai na mat naa नहीं नही नहि ना मत न बिना").split(" "));
+/** Review E/F: "can't", "ain't", "shan't" split into a stem and "t"; every n't counts as a "not" on both sides before comparing. */
+const negationWords = (text: string): string[] => judgeWords(text.replace(/n['’]t\b/giu, " not"));
 export function maskedOnlyReplaces(question: string, masked: string): boolean {
   if (/\[(?!(?:NAME|SCHOOL|CITY|CONTACT|ID)\])[^\]\s]*\]/u.test(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, ""))) return false;
   const src = judgeWords(question);
   const out = judgeWords(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, " "));
   // Release review 30 Nov: deleting words is allowed (masking), but never a negation ("Should I not take science?" -> "Should I take science?").
   const negations = (ws: readonly string[]) => ws.filter((w) => NEGATION_WORDS.has(w)).length;
-  if (negations(out) < negations(src)) return false;
+  if (negations(negationWords(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, " "))) < negations(negationWords(question))) return false;
   let i = 0;
   for (const w of out) {
     while (i < src.length && src[i] !== w) i++;
@@ -1109,6 +1111,12 @@ export const GUEST_NO_INVITE_TEXT: Readonly<Record<ReplyLang, string>> = Object.
   "hi-Latn": `Main yahan personal details use nahi kar sakta; general tareeke se poochhiye, jaise "UK universities ke liye kitna IELTS score chahiye?".`,
   hi: `मैं यहाँ निजी जानकारी इस्तेमाल नहीं कर सकता; सामान्य रूप से पूछिए, जैसे "UK विश्वविद्यालयों के लिए कितना IELTS स्कोर चाहिए?"।`,
 });
+/** Review F: the invite-off fallback when filtering left nothing of a general answer. */
+export const GUEST_GENERAL_PROMPT_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
+  en: "Ask me a general question about courses, careers, exams or studying abroad.",
+  "hi-Latn": "Courses, careers, exams ya abroad padhai ke baare mein koi general sawaal poochhiye.",
+  hi: "कोर्स, करियर, परीक्षा या विदेश में पढ़ाई के बारे में कोई सामान्य सवाल पूछिए।",
+});
 export function guestNoInviteText(partner: string | undefined, replyLang: ReplyLang = "en"): string {
   const base = GUEST_NO_INVITE_TEXT[replyLang] ?? GUEST_NO_INVITE_TEXT.en;
   if (partner !== "pathlynks-preprod") return base;
@@ -1123,7 +1131,7 @@ export type GuestContextTurn = { q: string; a: string };
 /** Unit 3: a short or referring question ("and what about fees there?", "aur wahan?") that needs an earlier turn to name its topic. */
 // Release review 30 Nov: bare "it / its / them / those" and a leading "or" matched ordinary new questions ("Is IT a good career?") and
 // re-topicked them with a stale country; only start-of-question follow-ups and place words count now.
-const FOLLOW_UP_RE = /^\s*(?:and|also|aur|what\s+about|how\s+about|same\s+for)\b|(?<!\b(?:is|are|was|were|be|any|an?)\s+)\bthere\b(?!\s+(?:is|are|was|were|any)\b)|\b(?:that\s+country|wahan|wahaan|waha|vahan|udhar|uska|unka)\b/iu;
+const FOLLOW_UP_RE = /^\s*(?:and|also|aur|what\s+about|how\s+about|same\s+for)\b|(?<!\b(?:hi|hello|hey|is|are|was|were|be|any|an?|will|can|could|should|would|might|may|must|isn['\u2019]t|aren['\u2019]t|wasn['\u2019]t|weren['\u2019]t|won['\u2019]t|can['\u2019]t)\s+)(?<!^\s*)\bthere\b(?!['\u2019]s\b|\s+(?:is|are|was|were|any|be|will|may|might)\b)|\b(?:is|are)\s+there\s*[?.!]*\s*$|\b(?:that\s+country|wahan|wahaan|waha|vahan|udhar|uska|unka)\b/iu;
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
   (context?.length ?? 0) > 0 && FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0;
@@ -1147,16 +1155,28 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
 // Release reviews 30 Nov (B, then D): every sentence that mentions signing in / up, logging in, registering or creating an account goes
 // (fail closed: a narrow "invitation" pattern let "..., sign in." through), EXCEPT a factual sentence about an outside site (a university
 // portal, UCAS, an exam board's website) that promises no personal advice.
-const SIGN_IN_MENTION = /\b(?:sign(?:ing|s|ed)?|log(?:ging|s|ged)?)[\s-]*(?:in|up|on)\b|\bregist(?:er|ering|ration)\b|\b(?:creat(?:e|ing)|make|open|have|has)\s+(?:an?\s+|your\s+)?(?:[\p{L}-]+\s+){0,2}account\b|साइन\s*(?:इन|अप)|लॉग\s*इन/iu;
-const OUTSIDE_SITE = /\b(?:portal|applicant|application|universit(?:y|ies)|college|ucas|common\s*app|embassy|vfs|consulate|website|british\s+council|idp|ets|pearson|exam|ielts|toefl|pte|gre|gmat|sat|bank|payment)\b|\blogin\s+page\b/iu;
-const PERSONAL_PROMISE = /\b(?:advice|guidance|personal(?:ly|i[sz]ed)?|tailored|fits?\s+you|your\s+(?:own\s+)?(?:case|goals?|profile)|remember|save\s+(?:this|it)|for\s+free|vc|counsell?or|pathlynks|vidysea|this\s+(?:site|app|chat|platform))\b/iu;
-const isSignInSentence = (sentence: string): boolean =>
-  SIGN_IN_MENTION.test(sentence) && !(OUTSIDE_SITE.test(sentence) && !PERSONAL_PROMISE.test(sentence));
+const SIGN_IN_MENTION = new RegExp([
+  String.raw`\b(?:sign(?:ing|s|ed)?|log(?:ging|s|ged)?)[\s-]*(?:in(?:to)?|up|on)\b`,
+  String.raw`\bregist(?:er|ers|ering|ered|ration)\b`,
+  String.raw`\b(?:creat(?:e|ing)|make|open|have|has|set\s+up)\s+(?:an?\s+|your\s+)?(?:[\p{L}-]+\s+){0,2}(?:account|profile)\b`,
+  String.raw`\bjoin\s+(?:us|now|free|for\s+free|vc|pathlynks|vidysea)\b`,
+  String.raw`\b(?:account|khata|profile)\s+(?:bana|khol)`,
+  String.raw`साइन[\s-]*(?:इन|अप)|लॉग[\s-]*इन|लॉगिन|रजिस्टर|रजिस्ट्रेशन|पंजीकरण|(?:अकाउंट|खाता)\s*(?:बना|खोल)`,
+].join("|"), "iu");
+// Review E/F: the exception needs a NAMED outside body, not a bare "university", "website" or "exam".
+const OUTSIDE_BODY = /\b(?:ucas|common\s*app|embassy|consulate|vfs|british\s+council|ielts|toefl|pte|gre|gmat|sat|duolingo|jee|neet|cuet|nta|frro|fro|daad|uni-assist|blocked\s+account|visa|(?:applicant|application|admissions?|university(?:['\u2019]s)?|college(?:['\u2019]s)?)\s+portal|login\s+page)\b/iu;
+const PERSONAL_PROMISE = /\b(?:advice|guidance|personal(?:ly|i[sz]ed)?|tailored|fits?\s+you|your\s+(?:own\s+)?(?:case|goals?|profile|marks|plan|progress|report|matches|shortlist)|shortlist|remember|save\s+(?:this|it)|for\s+free|our|we|us|me|vc|counsell?or|pathlynks|vidysea|here|this\s+(?:site|app|chat|platform))\b/iu;
+const isSignInSentence = (sentence: string): boolean => {
+  const t = sentence.normalize("NFKC").replace(/\p{Pd}/gu, "-");
+  return SIGN_IN_MENTION.test(t) && !(OUTSIDE_BODY.test(t) && !PERSONAL_PROMISE.test(t));
+};
 /** Unit 2: removes every sentence that mentions signing in (outside-site facts excepted), line by line; blank runs collapse. Crisis never comes here. */
 export function withoutSignInSentences(message: string): string {
   return message
+    // Review F: a soft-wrapped sentence ("Please sign\nin for more.") renders as one line; join it before testing.
+    .replace(/([^\n.!?।:;])\n(?=\p{Ll})/gu, "$1 ")
     .split("\n")
-    .map((line) => line.split(/(?<=[.!?।])\s+/u).filter((sentence) => !isSignInSentence(sentence)).join(" "))
+    .map((line) => line.split(/(?<=[.!?।;])\s+|\s+[–—]\s+/u).filter((sentence) => !isSignInSentence(sentence)).join(" ").replace(/[;,:–—]\s*$/u, "."))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -1165,10 +1185,11 @@ export function withoutSignInSentences(message: string): string {
 function withoutInvites(response: TurnResponse, partner: string | undefined, replyLang: ReplyLang): TurnResponse {
   if (response.state === "escalated") return response;
   const { signInSuggested: _dropped, ...rest } = response;
-  const sources = rest.sources.filter((s) => !/\/(?:signin|login)(?:[/?#]|$)/iu.test(s.url ?? ""));
+  const sources = rest.sources.filter((s) => !/\/(?:sign-?in|log-?in|sign-?up|register)(?:[/?#]|$)/iu.test(s.url ?? ""));
   if (response.state === "sign_in_required") return { ...rest, sources, message: guestNoInviteText(partner, replyLang) };
   const message = typeof rest.message === "string" ? withoutSignInSentences(rest.message) : rest.message;
-  return { ...rest, sources, ...(message === undefined ? {} : { message: message === "" ? guestNoInviteText(partner, replyLang) : message }) };
+  // Review F: an answer emptied by the filter was general, so the fallback is the neutral general prompt, not the personal-details note.
+  return { ...rest, sources, ...(message === undefined ? {} : { message: message === "" ? (GUEST_GENERAL_PROMPT_TEXT[replyLang] ?? GUEST_GENERAL_PROMPT_TEXT.en) : message }) };
 }
 /** Review J: cut a reply to at most `room` characters at a sentence end, else a word boundary; never mid-word. */
 export function trimAtBoundary(message: string, room: number): string {

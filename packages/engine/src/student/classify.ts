@@ -1115,10 +1115,11 @@ const GM_VERB_AFTER_NAME = new Set(("say says said tell tells told want wants wa
 /** Review C: in the subject-slot pass only the inflected forms are skipped; a base form can be a given name ("Can Love become a doctor?"). */
 const GM_VERB_BASE = new Set("say tell want think feel believe ask suggest like love hate prefer plan study".split(" "));
 const gmInflectedVerb = (w: string): boolean => GM_VERB_AFTER_NAME.has(w.toLowerCase()) && !GM_VERB_BASE.has(w.toLowerCase());
+const GM_CLAUSE_NEXT = /^(?:i|me|my|that|to|he|she|we|you|they|it|is|a|an|the|\[[A-Z]+\])$/iu;
 /** Replace one whole word (any case) with a placeholder, never touching an existing placeholder. */
-function gmReplaceWord(text: string, word: string, tag: GuestMaskTag): string {
+function gmReplaceWord(text: string, word: string, tag: GuestMaskTag, caseSensitive = false): string {
   const esc = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}\[])` + esc + String.raw`(?![\p{L}\p{M}\p{N}\]])`, "giu"), `[${tag}]`);
+  return text.replace(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}\[])` + esc + String.raw`(?![\p{L}\p{M}\p{N}\]])`, caseSensitive ? "gu" : "giu"), `[${tag}]`);
 }
 
 /**
@@ -1152,16 +1153,23 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
     });
   }
   // A Latin surname after a masked name ("I am [NAME] sharma"); Devanagari is left whole (its vowel signs are marks, not letters).
-  t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)/gu, (whole, w: string) => {
-    if (gmKnown(w) || PL_DESTINATIONS.has(w.toLowerCase()) || GM_VERB_AFTER_NAME.has(w.toLowerCase())) return whole;
+  t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)(?=(\s+\S+)?)/gu, (whole, w: string, next: string | undefined) => {
+    // Review F: "Ahmed Said", "Priya Love" are surnames; a verb is kept only lowercase ("rahul says") or before a clause ("Rahul Says I ...").
+    const verb = GM_VERB_AFTER_NAME.has(w.toLowerCase()) && (/^\p{Ll}/u.test(w) || GM_CLAUSE_NEXT.test((next ?? "").trim()));
+    if (gmKnown(w) || PL_DESTINATIONS.has(w.toLowerCase()) || verb) return whole;
     spans.push({ text: w, tag: "NAME" });
     return "[NAME]";
   });
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
     if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || gmInflectedVerb(word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
+    const base = GM_VERB_BASE.has(word.toLowerCase());
+    // The slot list may come back lower-cased; look for the capitalised form in the text, not at a sentence start.
+    const cap = word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    if (base && !new RegExp(String.raw`(?<!(?:^|[.!?।])\s*)(?<![\p{L}\p{M}\p{N}])` + cap + String.raw`(?![\p{L}\p{M}\p{N}])`, "u").test(t)) continue;
     const before = t;
-    t = gmReplaceWord(t, word, "NAME");
+    t = gmReplaceWord(t, base ? cap : word, "NAME", base);
     if (t !== before) spans.push({ text: word, tag: "NAME" });
   }
   return { masked: t.replace(/(\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\])(?:\s*\1)+/gu, "$1").replace(/[ \t]{2,}/g, " ").trim(), spans };

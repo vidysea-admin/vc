@@ -3905,3 +3905,42 @@ test("review C: every sign-in phrasing goes, outside-site facts stay, Hinglish/H
   assert.match(maskGuestIdentifiers("Can Love become a doctor?").masked, /\[NAME\]/u);
   assert.match(maskGuestIdentifiers("My friend Rahul says I should take PCM").masked, /\bsays\b/u);
 });
+
+test("review E/F: invitations that mention a university/exam go; named outside bodies stay; more phrasings caught", () => {
+  for (const line of [
+    "Sign in to see universities that match your marks.", "Sign up on our website to save your shortlist.", "Sign in to explore exam options.",
+    "Sign in to compare universities side by side.", "Create an account to track your college applications.", "Sign up here to get help with your application.",
+    "University shortlist ke liye sign in karein.", "Log into your account to see more.", "Sign into VC to keep going.",
+    "Account banaiye aur apni shortlist dekhiye.", "Khata kholiye aur shortlist save kijiye.", "पूरी योजना के लिए लॉगिन करें।",
+    "अपना अकाउंट बनाएं और रजिस्टर करें।", "पूरी योजना के लिए साइन-इन करें।", "Sign\u2010in for a full plan.", "Please sign\u2011in for more.",
+    "Join free to keep your chats.", "Create your free profile to continue.",
+  ]) assert.equal(withoutSignInSentences(`Fees vary by country. ${line}`), "Fees vary by country.", line);
+  for (const fact of [
+    "Registration for JEE Main opens in November.", "NEET registration usually starts in February.",
+    "For a German student visa you must open a blocked account first.", "Indian students must register with the FRRO within 14 days.",
+    "Register for the CUET on the NTA site.", "Sign in to UCAS Hub to check your offers.", "Most universities let you log in to the applicant portal to track your application.",
+  ]) assert.equal(withoutSignInSentences(fact), fact, fact);
+  assert.equal(withoutSignInSentences("Fees are high; sign in for more."), "Fees are high.");
+  assert.equal(withoutSignInSentences("Fees are high. Please sign\nin for more."), "Fees are high.");
+});
+
+test("review E/F: negations via n't, nobody, bina; existential 'there' variants; name masking keeps interests and verbs", () => {
+  for (const [q, m] of [["I can't afford Canada, which country?", "I can afford Canada, which country?"], ["I can\u2019t afford the UK", "I can afford the UK"],
+    ["Rahul ain't good at maths", "[NAME] good at maths"], ["I shan't take PCB", "I take PCB"], ["Nobody in my family studied abroad", "in my family studied abroad"],
+    ["Is MBBS possible bina NEET?", "Is MBBS possible NEET?"], ["क्या बिना NEET MBBS हो सकता है?", "क्या NEET MBBS हो सकता है?"]] as const)
+    assert.equal(maskedOnlyReplaces(q, m), false, q);
+  const ctx = [{ q: "fees in Canada?", a: "Canada fees vary." }];
+  for (const q of ["Will there be jobs in AI?", "Can there be a gap year?", "Hi there, what is a good career?", "Hello there! Is MBBS good?",
+    "There's a scholarship for girls?", "Isn't there a scholarship for girls?", "Aren't there jobs in AI?"])
+    assert.equal(needsGuestContext(q, ctx), false, q);
+  assert.equal(needsGuestContext("Which universities are there?", ctx), true);
+  assert.equal(maskGuestIdentifiers("Can Love become a doctor? I love biology.").masked, "Can [NAME] become a doctor? I love biology.");
+  assert.equal(maskGuestIdentifiers("Is Germany good for study?").masked, "Is Germany good for study?");
+  assert.match(maskGuestIdentifiers("I am Ahmed Said and want MBBS").masked, /\[NAME\] \[NAME\]|\[NAME\] and/u);
+});
+
+test("vidyax live cases 30 Nov: class and interest stay unmasked and are not saved-data asks", () => {
+  const q = "I am in class 10 and I like biology. Which stream should I take and what careers can I go for?";
+  assert.equal(maskGuestIdentifiers(q).masked, q);
+  assert.equal(maskGuestIdentifiers("Out of these, which one needs the least years of study after 12th?").masked, "Out of these, which one needs the least years of study after 12th?");
+});
