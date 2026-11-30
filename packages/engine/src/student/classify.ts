@@ -736,35 +736,169 @@ const PL_STUDY_WORDS = "a an the to for in on at of and or is are was be it its 
   "abroad india indian government private top good better best popular easy easier hard harder difficult tough useful worth important possible " +
   "student students someone one people person page website site platform library quiz discovery quest career careers start begin";
 const PL_VOCAB = new Set(PL_STUDY_WORDS.split(/\s+/));
-/** A small explicit destination list: allowed ONLY inside a destination frame ("study in X", "can I get into X", "is X good for", "X University"). */
+/** A small explicit destination list: allowed ONLY in a future or evaluative destination frame (see plDestinationOk). */
 const PL_DESTINATIONS = new Set("mumbai delhi bangalore bengaluru pune chennai hyderabad kolkata germany canada uk usa us australia ireland france japan singapore dubai".split(" "));
-const PL_DEST_BEFORE = new Set(["in", "into", "to"]);
 const PL_DEST_AFTER = new Set(["university", "universities"]);
+/** Review K (B): nouns that make "in X" a study-destination ask ("colleges in Pune", "study in Germany", "jobs in Canada"). */
+const PL_DEST_FRAME_NOUNS = new Set("college colleges university universities course courses admission admissions job jobs scope options option study studying abroad career careers work institutes institute programme programmes program programs".split(" "));
+/** Review K (B): a future, modal or evaluative word that turns a first-person "in X" into a plan ("I want to study in Canada"). */
+const PL_FUTURE_WORDS = new Set("can could should would will want wants wanna plan planning plans hope hoping wish wishing may might shall aim dream chahta chahti chahte sakta sakti sakte".split(" "));
+const PL_FIRST_PERSON_SUBJECTS = new Set(["i", "i'm", "im", "we", "we're", "main", "mai", "hum", "ham"]);
+const PL_PUNCT = /^[,.;:!?()।]$/;
+
+/**
+ * Review K (B): a present-tense first-person locative ("I am studying in Mumbai", "we study in Pune", "I go to Delhi University", "I am at
+ * Delhi University"): a first-person subject up to six words before X, in the same clause, with no future or modal word from two words
+ * before the subject up to X.
+ */
+function plPresentLocative(clean: readonly string[], i: number): boolean {
+  for (let j = i - 1; j >= Math.max(0, i - 7); j--) {
+    if (PL_PUNCT.test(clean[j]!)) return false;
+    if (!PL_FIRST_PERSON_SUBJECTS.has(clean[j]!)) continue;
+    for (let k = Math.max(0, j - 2); k < i; k++) if (PL_FUTURE_WORDS.has(clean[k]!)) return false;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Review K (B): a destination passes only in a future or evaluative frame: "is X good", "can I get into X", "colleges/universities in X",
+ * "want/plan/hope/wish/should/can ... study in X", "admission in X", "X me admission", "X University" outside a present locative.
+ */
+function plDestinationOk(clean: readonly string[], i: number): boolean {
+  if (plPresentLocative(clean, i)) return false;
+  const before = clean[i - 1] ?? "", after = clean[i + 1] ?? "";
+  if (after === "me" || after === "mein" || after === "mai") return /^admissions?$/.test(clean[i + 2] ?? "");
+  if (before === "is" || before === "into") return true;
+  if (PL_DEST_AFTER.has(after)) return true;
+  if (before !== "in" && before !== "to") return false;
+  for (let k = i - 2; k >= Math.max(0, i - 6); k--) {
+    if (PL_PUNCT.test(clean[k]!)) break;
+    if (PL_DEST_FRAME_NOUNS.has(clean[k]!) || PL_FUTURE_WORDS.has(clean[k]!)) return true;
+  }
+  return false;
+}
+
+/** Review K (A): the only words a subject slot may hold: first-person and second-person pronouns and generic person nouns. */
+const PL_SLOT_PRONOUNS = new Set("i me my we us our you your myself it this that they mujhe mujhko main mai mera meri mere hum humein hamein hamara hamari apna apni apne aap aapke मैं मुझे मेरा मेरी मेरे हम हमें आप".normalize("NFKC").split(" "));
+const PL_SLOT_GENERIC = new Set("someone somebody anyone anybody everyone everybody one student students person people candidate candidates beginner beginners fresher freshers girl girls boy boys learner learners graduate graduates aspirant aspirants teen teenagers koi log कोई लोग".normalize("NFKC").split(" "));
+const PL_SLOT_DETERMINERS = new Set("a an the any every all such those these each some most many".split(" "));
+const PL_SLOT_QUESTION = new Set("what which who whom whose how where when why there here".split(" "));
+const PL_SLOT_HINGLISH_VERBS = new Set("banne banna karne karna padhne padhna seekhne walon wale wali karega karegi karenge karta karti karte kare rahega rahegi iss is us un kis padhai taiyari tayari naukri बनने करने पढ़ने वालों वाले".normalize("NFKC").split(" "));
+const PL_SLOT_AUX = new Set("can could should will would does did do is are may must shall".split(" "));
+const PL_SLOT_VERBS = new Set("become choose study do get take be go join pursue opt pick learn apply prepare crack clear start make earn work need have score".split(" "));
+const PL_SLOT_SUIT = new Set(["suit", "suits", "suited", "fit", "fits"]);
+const PL_SLOT_LIKES = new Set(["likes", "wants", "loves", "enjoys", "needs", "has", "is", "prefers"]);
+const PL_HINGLISH_ONLY: ReadonlySet<string> = new Set(`${PL_HINGLISH_WORDS} ${[...HINGLISH_MARKERS].join(" ")}`.split(/\s+/));
+
+/**
+ * Review I and J topic words (careers, subjects, streams, exams, programmes, interests, study nouns). They are the only words a PathLynks
+ * guest's KB search and web query are rebuilt from (review K, C), and words a subject slot may hold before a Hinglish postposition.
+ */
+const PL_TOPIC_TEXT =
+  "pcm pcb pcmb science sciences commerce arts humanities maths math mathematics physics chemistry biology english hindi economics accounts accountancy " +
+  "history geography political psychology sociology statistics python java javascript coding programming computer computers ai robotics electronics data " +
+  "scientist doctor doctors engineer engineers pilot pilots psychologist lawyer lawyers architect designer designers nurse nurses teacher teachers accountant " +
+  "journalist artist animator developer programmer analyst pharmacist dentist veterinarian vet vets chef writer musician photographer economist banker " +
+  "manager entrepreneur biologist chemist physicist researcher professor scientists ca cs cma ias ips upsc ssc neet jee cuet clat nda cat gate gre gmat ielts " +
+  "toefl sat mbbs bds btech b.tech bsc b.sc bcom b.com ba bba bca mba mca ms msc ma llb barch b.arch bdes b.des design animation software hardware " +
+  "artificial intelligence machine learning electrical mechanical civil chemical aerospace engineering law architecture nursing teaching journalism pharmacy " +
+  "veterinary cooking music photography banking management business research medical medicine hotel hospitality fashion media mass communication " +
+  "marketing finance sports sport cricket football hockey badminton tennis chess athletics swimming games gaming fitness coaching dance dancing singing " +
+  "acting drama film films writing reading drawing painting sketching craft animals nature plants environment agriculture forestry defence army navy airforce " +
+  "police career careers course courses degree degrees college colleges university universities stream streams subject subjects field fields job jobs scope " +
+  "salary skills exam exams admission admissions entrance eligibility syllabus cutoff fees fee visa abroad scholarship scholarships diploma bachelor " +
+  "bachelors master masters phd graduation undergraduate postgraduate option options " +
+  "डॉक्टर इंजीनियर इंजीनियरिंग करियर कोर्स डेटा साइंटिस्ट ड्राइंग गणित विज्ञान जीव बायोलॉजी केमिस्ट्री फिजिक्स कॉमर्स आर्ट्स कला संगीत खेल पायलट वकील शिक्षक " +
+  "नर्स डिज़ाइन डिजाइन कंप्यूटर कोडिंग प्रोग्रामिंग नीट जेईई परीक्षा कॉलेज स्ट्रीम विषय नौकरी क्षेत्र";
+const PL_TOPIC: ReadonlySet<string> = new Set([...PL_TOPIC_TEXT.normalize("NFKC").split(/\s+/), ...CAREER_INTEREST_WORDS].filter((w) => w !== "" && !PL_NAME_WORDS.has(w)));
+
+const isAcronym = (raw: string) => /^[A-Z][A-Z.]+$/.test(raw);
+const slotPersonOk = (w: string) => PL_SLOT_PRONOUNS.has(w) || PL_SLOT_GENERIC.has(w) || PL_SLOT_DETERMINERS.has(w);
+const slotLooseOk = (w: string) => w === "plmark" || PL_PUNCT.test(w) || slotPersonOk(w) || PL_TOPIC.has(w) || PL_SLOT_QUESTION.has(w);
+
+/**
+ * Review K (A): subject frames. In "can/should/will/does X become/choose/study/...", "suits/fit X", "for X?" / "for X who", "X ko / X ke
+ * liye / X ka / X ki" and "X likes/wants/is", the slot X may only be a pronoun or a generic person noun (or, where the frame is about a
+ * thing, a topic word or a question word). Anything else in the slot blocks, whatever list the word is on ("Can Abhi become a doctor?").
+ * Returns the offending slot words (empty = no violation). One function, one test table.
+ */
+export function pathlynksSubjectSlotViolations(text: string): string[] {
+  const { raw, clean } = plTokens(text);
+  const bad: string[] = [];
+  const next = (i: number) => clean[i + 1] ?? "";
+  clean.forEach((w, i) => {
+    // 1. can/should/will/does X become/choose/study/... (X within three words of the auxiliary)
+    if (PL_SLOT_AUX.has(w)) {
+      for (let k = i + 2; k <= Math.min(clean.length - 1, i + 4); k++) {
+        if (PL_PUNCT.test(clean[k]!)) break;
+        if (!PL_SLOT_VERBS.has(clean[k]!)) continue;
+        const x = clean[i + 1]!, xr = raw[i + 1]!;
+        const ok = slotPersonOk(x) || isAcronym(xr) || x === "plmark" || PL_SLOT_VERBS.has(x) || x === "not" ||
+          (PL_TOPIC.has(x) && ((/s$/.test(x) && xr === x) || w === "is" || w === "are"));
+        if (!ok) bad.push(x);
+        break;
+      }
+    }
+    // 2. suits/fit X
+    if (PL_SLOT_SUIT.has(w)) {
+      const x = next(i);
+      if (x !== "" && !(slotLooseOk(x) || PL_SLOT_HINGLISH_VERBS.has(x) || /^(?:for|in|into|with|to|best|well|better)$/.test(x))) bad.push(x);
+    }
+    // 3. "for X?" (end of clause) and "for X who/jo/ko/ke/ka/ki"
+    if (w === "for" || w === "liye") {
+      const x = next(i), after = clean[i + 2] ?? "";
+      if (x !== "" && !PL_PUNCT.test(x) && (after === "" || PL_PUNCT.test(after) || /^(?:who|jo|ko|ke|ka|ki)$/.test(after))) {
+        if (!(slotLooseOk(x) || PL_VOCAB.has(x) || /^(?:now|later|today|future)$/.test(x))) bad.push(x);
+      }
+    }
+    // 4. X ko / X ke liye / X ka / X ki (and the Devanagari को, के लिए, का, की)
+    if (i > 0 && (/^(?:ko|ka|ki|को|का|की)$/.test(w) || ((w === "ke" || w === "के") && /^(?:liye|लिए)$/.test(next(i))))) {
+      const x = clean[i - 1]!;
+      if (!(slotLooseOk(x) || PL_SLOT_HINGLISH_VERBS.has(x))) bad.push(x);
+    }
+    // 5. X likes/wants/is ... (X may be an English word that is not Hinglish-only: "Abhi is", "Mili wants" block)
+    if (i > 0 && PL_SLOT_LIKES.has(w)) {
+      const x = clean[i - 1]!;
+      if (PL_PUNCT.test(x)) return;
+      const english = (PL_ALLOWED.has(x) || PL_VOCAB.has(x)) && !PL_HINGLISH_ONLY.has(x);
+      if (!(slotLooseOk(x) || english)) bad.push(x);
+    }
+  });
+  return bad;
+}
+
+/** The PathLynks guest tokeniser: stated marks become "plmark" (their text kept in `marks`), punctuation stays a token. */
+function plTokens(text: string): { raw: string[]; clean: string[]; marks: string[] } {
+  let t = asciiDigits((text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "")).replace(/’/g, "'");
+  const marks: string[] = [];
+  const keep = (m: string) => {
+    marks.push(m.trim());
+    return " plmark ";
+  };
+  // Stated marks, class and scores become a marker token, so they never sit invisibly before a destination ("12th. Delhi.").
+  for (const re of PL_MARKS_CLASS) t = t.replace(re, keep);
+  t = t.replace(TOPIC_NUMBERS, keep);
+  const raw = (t.replace(/'s\b/gi, "").match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'.+#-]*|[,.;:!?()।]/gu) ?? []).map((w) =>
+    PL_PUNCT.test(w) ? w : w.replace(/[.'+-]+$/u, ""),
+  );
+  return { raw, clean: raw.map((w) => w.toLowerCase()), marks };
+}
 
 /** Unknown words of a PathLynks guest ask (empty = every word is on the whitelist). Exported for tests. */
 export function pathlynksUnknownWords(text: string): string[] {
-  let t = asciiDigits((text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "")).replace(/\u2019/g, "'");
-  // Stated marks, class and scores become a marker token, so they never sit invisibly before a destination ("12th. Delhi.").
-  for (const re of PL_MARKS_CLASS) t = t.replace(re, " plmark ");
-  t = t.replace(TOPIC_NUMBERS, " plmark ");
-  const raw = (t.replace(/'s\b/gi, "").match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'.+#-]*|[,.;:!?()\u0964]/gu) ?? []).map((w) =>
-    /^[,.;:!?()\u0964]$/.test(w) ? w : w.replace(/[.'+-]+$/u, ""),
-  );
-  const clean = raw.map((w) => w.toLowerCase());
+  const { raw, clean } = plTokens(text);
   const unknown: string[] = [];
   clean.forEach((word, i) => {
-    if (/^[,.;:!?()\u0964]$/.test(word) || word === "plmark") return;
+    if (PL_PUNCT.test(word) || word === "plmark") return;
     if (PL_NAME_WORDS.has(word)) {
-      const sentenceStart = i === 0 || /^[.!?\u0964]$/.test(clean[i - 1]!);
+      const sentenceStart = i === 0 || /^[.!?।]$/.test(clean[i - 1]!);
       const auxOk = PL_AUX_NAME_WORDS.has(word) && (raw[i] === word || (sentenceStart && PL_AUX_NEXT.has(clean[i + 1] ?? "")));
       if (!auxOk) unknown.push(word);
       return;
     }
     if (PL_DESTINATIONS.has(word)) {
-      const before = clean[i - 1] ?? "", after = clean[i + 1] ?? "", before2 = clean[i - 2] ?? "";
-      const firstPersonIn = before === "in" && /^(?:am|i'm|im|are|we're|hu|hoon)$/.test(before2);
-      const frame = (PL_DEST_BEFORE.has(before) && !firstPersonIn) || PL_DEST_AFTER.has(after) || (before === "is" && /^(?:good|better|best|a|the)$/.test(after));
-      if (!frame) unknown.push(word);
+      if (!plDestinationOk(clean, i)) unknown.push(word);
       return;
     }
     if (/\p{N}/u.test(word)) return void unknown.push(word);
@@ -774,10 +908,49 @@ export function pathlynksUnknownWords(text: string): string[] {
   return unknown;
 }
 
+/** Review K (D): at most two stated percentages or marks in a general ask ("98% 76% 54% 32% 10%" is a mark sheet, not a question). */
+const PL_SCORE_RES: readonly RegExp[] = [PL_MARKS_CLASS[0]!, PL_MARKS_CLASS[4]!, PL_MARKS_CLASS[5]!, PL_MARKS_CLASS[6]!];
+function plScoreCount(text: string): number {
+  let t = asciiDigits(text);
+  let n = 0;
+  for (const re of PL_SCORE_RES) {
+    t = t.replace(re, () => {
+      n++;
+      return " ";
+    });
+  }
+  return n;
+}
+
+/**
+ * Review K (C), defence in depth: a PathLynks guest's KB search and web query are rebuilt ONLY from topic tokens (careers, subjects, streams,
+ * exams, programmes, interests, destinations in an allowed frame) plus, when `marks` is set, at most two stated marks or a class. No function
+ * word, common word or Hinglish filler survives, so a name the gate missed cannot reach the KB or the web. Empty → "career options".
+ */
+export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}): string {
+  const { clean, marks } = plTokens(text);
+  const out: string[] = [];
+  let markIndex = 0, marksKept = 0;
+  clean.forEach((w, i) => {
+    if (w === "plmark") {
+      const m = marks[markIndex++];
+      if (opts.marks && m && marksKept < 2) {
+        out.push(m.toLowerCase());
+        marksKept++;
+      }
+      return;
+    }
+    if (PL_DESTINATIONS.has(w) ? plDestinationOk(clean, i) : PL_TOPIC.has(w)) out.push(w);
+  });
+  const query = [...new Set(out)].join(" ").trim();
+  return query === "" ? "career options" : query;
+}
+
 /**
  * Owner rule 1 (PathLynks guests only), fail-closed: general only when the text has no stored-data ask, no hard-blocked detail, only Latin
- * letters, and every word is a frame word, a Hinglish function word, a topic, interest, subject or career word, a study destination, or a
- * stated mark or class. Anything else (a name in any case, a place of origin, a relative, a condition, a handle) is not general.
+ * or Devanagari letters, at most two stated scores, no subject slot holding anything but a pronoun or a generic person (review K), and every
+ * word is a frame word, a Hinglish function word, a topic, interest, subject or career word, a destination in an allowed frame, or a stated
+ * mark or class. Anything else (a name in any case, a place of residence, a relative, a condition, a handle) is not general.
  */
 export function isPathlynksGeneralAsk(text: string): boolean {
   const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
@@ -786,6 +959,8 @@ export function isPathlynksGeneralAsk(text: string): boolean {
   if (/[^\p{Script=Latin}\p{Script=Devanagari}\p{Script=Common}\p{Script=Inherited}]/u.test(t)) return false;
   if (isStoredDataAsk(t)) return false;
   if (PL_HARD_BLOCK.some((re) => re.test(t))) return false;
+  if (plScoreCount(t) > 2) return false;
+  if (pathlynksSubjectSlotViolations(t).length > 0) return false;
   return pathlynksUnknownWords(t).length === 0;
 }
 

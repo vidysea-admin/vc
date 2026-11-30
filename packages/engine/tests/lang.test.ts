@@ -869,3 +869,27 @@ test("30 Nov script mirroring: the answer prompts carry the no-transliteration r
   }
   assert.ok(SCRIPT_MIRROR_LINES.length > 0);
 });
+
+// Review L, 30 Nov: short Roman Hinglish with one strong marker is hi-Latn offline; plain English (including "H-1B") stays en.
+test("30 Nov review L: short Roman Hinglish asks are hi-Latn offline; ten plain English questions stay en", () => {
+  for (const text of [
+    "commerce me kya scope h",
+    "data science ka future kaisa hai",
+    "psychology me career kaisa hai 🤔",
+    "doctor kaise bane",
+    "engineering kaisa hai",
+    "graphic designer kaise bane",
+  ]) assert.equal(detectOffline30(text).lang, "hi-Latn", text);
+  for (const text of [
+    "What is the H-1B visa?",
+    "How do I become a doctor?",
+    "Which careers suit someone who likes biology?",
+    "Is commerce a good stream?",
+    "What does a data scientist do?",
+    "Can I study engineering in Germany?",
+    "What are the fees for MBBS in India?",
+    "How hard is NEET?",
+    "Tell me about careers in design",
+    "What should I do after 12th?",
+  ]) assert.equal(detectOffline30(text).lang, "en", text);
+});

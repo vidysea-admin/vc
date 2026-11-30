@@ -219,7 +219,18 @@ export function detectLanguageOffline(text: string): DetectedLanguage {
   if (script !== "latin") return { lang: SCRIPT_DEFAULT_LANG[script], script, confidence: 0.8, source: "script" };
   const markers = hinglishMarkerCount(text);
   if (markers >= 2) return { lang: "hi-Latn", script, confidence: Math.min(0.9, 0.5 + 0.1 * markers), source: "script" };
+  // Review L, 30 Nov: a short Roman Hinglish ask ("doctor kaise bane", "engineering kaisa hai", "commerce me kya scope h") carries one
+  // strong marker; one is enough. "h" counts only as a whole word (never the "h" of "H-1B").
+  if (hasStrongHinglishMarker(text)) return { lang: "hi-Latn", script, confidence: 0.55, source: "script" };
   return { lang: "en", script, confidence: 0.6, source: "script" };
+}
+
+/** Review L: markers strong enough on their own in a Latin-script turn (rarely, if ever, an English word). */
+const HINGLISH_STRONG_MARKERS: ReadonlySet<string> = new Set(["kaise", "kaisa", "kya", "hai", "bane", "banu", "karu"]);
+function hasStrongHinglishMarker(text: string): boolean {
+  const lower = text.toLowerCase();
+  if (/(?:^|\s)h(?=\s*(?:$|[?.!,]))/u.test(lower)) return true;
+  return (lower.match(/[a-z']+/g) ?? []).some((w) => HINGLISH_STRONG_MARKERS.has(w));
 }
 
 /** `hinglish`, `hi-latn`, `en-IN`, `HI_in` -> the canonical tag this module uses. */

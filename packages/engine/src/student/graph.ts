@@ -100,7 +100,7 @@ import {
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
-import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, isPathlynksGeneralAsk, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, isPathlynksGeneralAsk, pathlynksTopicQuery, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
@@ -986,12 +986,13 @@ export function guestModelQuestion(text: string, speakers: SpeakersFile): string
   );
 }
 /**
- * Review I, 30 Nov: a PathLynks guest's web query is built from the redacted model text (guestModelQuestion); stated marks and class may reach
- * the answering model, never the web query, so every digit run is dropped too. Bounded.
+ * Review I, 30 Nov: a PathLynks guest's web query starts from the redacted model text (guestModelQuestion). Review K (C), defence in depth:
+ * it is then rebuilt from topic tokens only (careers, subjects, streams, exams, programmes, destinations in an allowed frame), with no stated
+ * marks and no digit, so a name the gate missed cannot reach the web. Bounded.
  */
 export function guestWebQuestion(text: string, speakers: SpeakersFile): string {
-  return guestModelQuestion(text, speakers)
-    .replace(/\p{Nd}+(?:[.,]\p{Nd}+)*\s*(?:%|percent\b|st\b|nd\b|rd\b|th\b)?/giu, "")
+  return pathlynksTopicQuery(guestModelQuestion(text, speakers))
+    .replace(/\p{Nd}+/gu, "")
     .replace(/[ \t]{2,}/g, " ")
     .trim()
     .slice(0, WEB_QUESTION_MAX_CHARS);
@@ -2381,7 +2382,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Only closed public country vocabulary can cross the follow-up resolver seam; no historical utterance or private fact is sent.
     // Review G, 30 Nov: a PathLynks guest's text is redacted (marks and class kept) before the KB search, the English rewrite and kb-answer.
     const guestText = pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text;
-    let publicQuestion=guestText;
+    // Review K (C), defence in depth: a PathLynks guest's KB search is rebuilt from topic tokens only (plus at most two stated marks or a
+    // class), so a name the gate missed never reaches the KB. kb-answer still gets guestText (the redacted question).
+    let publicQuestion=pathlynksGuestTurn(input) ? pathlynksTopicQuery(guestText, { marks: true }) : guestText;
     if(input.mode==="authenticated"&&input.memory?.messages.length){
       const countries=[...new Set(input.memory.messages.flatMap(m=>countriesIn(m.text)))];
       if(countries.length>0){

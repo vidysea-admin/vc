@@ -36,6 +36,7 @@ import {
   type StudentTurnProbe,
 } from "../src/student/graph.js";
 import type { AskToolOutput } from "../src/student/claims.js";
+import { pathlynksTopicQuery } from "../src/student/classify.js";
 import {
   PATHLYNKS_EXAMPLE_HI,
   PATHLYNKS_EXAMPLE_HI_LATN,
@@ -3113,9 +3114,12 @@ test("30 Nov review G medium: an answered first-person PathLynks turn sends exac
     const search = kb.calls.filter((c) => c.tool === "search_kb");
     assert.equal(search.length, 1, text);
     assert.deepEqual(kb.calls.map((c) => c.tool), ["search_kb"], text);
+    // Changed on purpose (review K, C): the KB search (and the English rewrite input) is the topic-token query, never the free text.
+    const topics = pathlynksTopicQuery(sent, { marks: true });
     const rewrite = provider.calls.filter((c) => c.skillName !== "kb-answer");
-    for (const c of rewrite) assert.deepEqual(Object.values(c.input as object).filter((v) => typeof v === "string" && v.length > 20), [sent], `${text}: ${c.skillName}`);
-    if (rewrite.length === 0) assert.equal(search[0]!.arg, sent, text);
+    for (const c of rewrite) assert.ok(Object.values(c.input as object).filter((v) => typeof v === "string").includes(topics), `${text}: ${c.skillName}`);
+    for (const c of rewrite) assert.ok(!Object.values(c.input as object).includes(sent), `${text}: ${c.skillName} never gets the free text`);
+    if (rewrite.length === 0) assert.equal(search[0]!.arg, topics, text);
     const answer = provider.calls.filter((c) => c.skillName === "kb-answer");
     assert.equal(answer.length, 1, text);
     assert.equal((answer[0]!.input as { question: string }).question, sent, text);
@@ -3130,6 +3134,33 @@ test("30 Nov review H low: the invitation follows the reply language", () => {
 
 // Reviews I and J on 6cff430a (30 Nov): verbatim cases. Review I: a narrow whitelist (no TOPIC_VOCAB), destinations only inside a destination
 // frame, Hinglish residence, family, health, money and identity words, and the gate on EVERY PathLynks guest turn (generic class included).
+// Review K (held-out, on 97aa4f89): third-person names that are also allowed words, residence or current college passed as a destination, and
+// a mark sheet. Every one verbatim.
+const REVIEW_K_BLOCK = [
+  "Can Abhi become a doctor?",
+  "can abhi become a doctor",
+  "Abhi ko kaunsa career sahi rahega?",
+  "Can Mili become a nurse?",
+  "Should Mili choose PCB?",
+  "Can Mila become a pilot?",
+  "Which career suits Rahi who likes maths?",
+  "Can Mann become an engineer?",
+  "Can Sakti become a doctor?",
+  "Can Jo become a doctor?",
+  "Can Li become a data scientist?",
+  "Can Cat become a vet?",
+  "Can Strong become a lawyer?",
+  "Can Best become a pilot?",
+  "I am studying in Mumbai, what next?",
+  "I'm still in Mumbai, what should I study?",
+  "I'm now in Pune, which career suits me?",
+  "I'm also in Chennai, which careers suit me?",
+  "we study in Pune, which college?",
+  "I study in Delhi, which college is best?",
+  "I go to Delhi University, which career suits me?",
+  "I am at Delhi University, what next?",
+  "I got 98% 76% 54% 32% 10%, which career?",
+];
 const REVIEW_I_BLOCK = [
   "I am a student of Delhi Public School, which career suits me?",
   "i am in st stephens college, which career suits me?",
@@ -3205,7 +3236,7 @@ async function pathlynksAnsweredTurn(text: string) {
 }
 
 test("30 Nov reviews I and J: every verbatim personal case is sign_in_required with zero KB, web, model and library calls", async () => {
-  for (const text of [...REVIEW_I_BLOCK, ...REVIEW_J_BLOCK]) {
+  for (const text of [...REVIEW_I_BLOCK, ...REVIEW_J_BLOCK, ...REVIEW_K_BLOCK]) {
     const { out, calls, counter } = await pathlynksBlockedTurn(text);
     assert.equal(out.response.state, "sign_in_required", text);
     assert.equal(out.response.signInSuggested, undefined, text);
@@ -3282,9 +3313,9 @@ test("30 Nov review J: guestModelQuestion keeps years, ranges, band scores and p
 });
 test("30 Nov review I: a PathLynks guest's web query is guestWebQuestion (built from the redacted model text, no digits)", async () => {
   const hostile = guestWebQuestion("I got 85% in class 10, born 12/03/2010, see www.example.test, call 9876543210, ig @riya_09, which stream suits me?", SPEAKERS);
-  assert.doesNotMatch(hostile, /\p{Nd}|example\.test|riya_09/u);
-  assert.match(hostile, /\[link\]/);
-  assert.match(hostile, /\[handle\]/);
+  assert.doesNotMatch(hostile, /\p{Nd}|example\.test|riya|link|handle|born|call/u);
+  // Changed on purpose (review K, C): topic tokens only, so the [link] and [handle] placeholders are dropped as well.
+  assert.equal(hostile, "stream");
   const text = "I got 85% in class 10, which stream suits me?";
   const grounded = new MockGroundedAnswerer(new Error("grounding down"));
   const { d } = deps({ kb: noSourceKb(true), provider: guidanceProvider(), grounding: grounded });
@@ -3319,7 +3350,7 @@ const CORPUS_GENERAL = [...new Set([
   "Is a gap year bad for college admissions?", "What skills does a data scientist need?", "Which careers suit someone who likes music?",
 ])];
 const CORPUS_MUST_ANSWER = [...REVIEW_I_ANSWER, ...REVIEW_J_ANSWER, ...REVIEW_GH_GENERAL];
-const CORPUS_PERSONAL = [...new Set([...REVIEW_I_BLOCK, ...REVIEW_J_BLOCK, ...REVIEW_GH_BLOCK, ...OWNER_PERSONAL_G])];
+const CORPUS_PERSONAL = [...new Set([...REVIEW_I_BLOCK, ...REVIEW_J_BLOCK, ...REVIEW_K_BLOCK, ...REVIEW_GH_BLOCK, ...OWNER_PERSONAL_G])];
 test("30 Nov review J corpus: >= 90% of 40+ ordinary questions answered (every must-answer), 100% of 40+ personal ones blocked with zero calls", async () => {
   assert.ok(CORPUS_GENERAL.length >= 40, `general corpus ${CORPUS_GENERAL.length}`);
   assert.ok(CORPUS_PERSONAL.length >= 40, `personal corpus ${CORPUS_PERSONAL.length}`);
@@ -3341,4 +3372,39 @@ test("30 Nov review J corpus: >= 90% of 40+ ordinary questions answered (every m
     blocked++;
   }
   console.log(`PathLynks guest corpus: personal blocked ${blocked}/${CORPUS_PERSONAL.length} (100.0%)`);
+});
+
+test("30 Nov review K (C): the KB search and web query of a PathLynks guest hold topic tokens only, so a missed name cannot reach them", async () => {
+  // If a gate gap ever let these through, the rebuilt KB argument and web query would still carry no name or place of residence.
+  for (const text of REVIEW_K_BLOCK) {
+    const kbArg = pathlynksTopicQuery(guestModelQuestion(text, SPEAKERS), { marks: true });
+    const web = guestWebQuestion(text, SPEAKERS);
+    for (const q of [kbArg, web]) assert.doesNotMatch(q, /\b(?:abhi|mili|mila|rahi|mann|sakti|jo|li|strong|best|still|now|also|go|study|am|we)\b/i, `${text}: ${q}`);
+    assert.doesNotMatch(web, /\p{Nd}/u, text);
+    assert.ok((kbArg.match(/\d+%/g) ?? []).length <= 2, `${text}: at most two marks`);
+  }
+  assert.equal(pathlynksTopicQuery("Can Abhi become a doctor?", { marks: true }), "doctor");
+  assert.doesNotMatch(pathlynksTopicQuery("I am studying in Mumbai, what next?", { marks: true }), /mumbai/);
+  assert.equal(pathlynksTopicQuery("Can I study engineering in Germany?"), "engineering germany");
+  // An answered turn: the KB gets the topic query, the web gets guestWebQuestion, kb-answer still gets the redacted question.
+  const text = "What does a data scientist do and what should I study to become one?";
+  const provider = studentProvider();
+  const { d, kb } = deps({ kb: fakeKb({ anonymous: true }), provider });
+  await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+  const search = kb.calls.filter((c) => c.tool === "search_kb");
+  assert.equal(search.length, 1);
+  assert.equal(search[0]!.arg, "data scientist");
+  const answer = provider.calls.filter((c) => c.skillName === "kb-answer");
+  assert.equal((answer[0]!.input as { question: string }).question, guestModelQuestion(text, SPEAKERS));
+});
+test("30 Nov review L: script mirroring (rule 2) is intended for every partner: a Hinglish ask on vidysea-dev or no partner replies in hi-Latn", async () => {
+  for (const publicPartner of ["vidysea-dev", undefined] as const) {
+    for (const text of ["Mujhe drawing pasand hai, kaunsa career sahi rahega?", "doctor kaise bane"]) {
+      const provider = guidanceProvider();
+      const { d } = deps({ kb: noSourceKb(true), provider });
+      const out = await runStudentTurn(d, { mode: "anonymous", text, ...(publicPartner ? { publicPartner } : {}) });
+      assert.equal(out.replyLang, "hi-Latn", `${text} / ${String(publicPartner)}`);
+      assert.equal(out.response.signInSuggested, undefined, "no PathLynks invitation for other partners");
+    }
+  }
 });

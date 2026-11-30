@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { careerLibraryGuestAsk, classifyIntent, isPathlynksGeneralAsk, isStoredDataAsk, pathlynksUnknownWords, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
+import { careerLibraryGuestAsk, classifyIntent, isPathlynksGeneralAsk, isStoredDataAsk, pathlynksSubjectSlotViolations, pathlynksUnknownWords, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
 
 test("accepts the public IELTS exam-scope question without allowing personal scores or details", () => {
   assert.equal(classifyQuestion("What is IELTS and which language does it assess?").class, "generic");
@@ -1639,4 +1639,48 @@ test("30 Nov reviews I and J: isPathlynksGeneralAsk blocks every reviewer case a
   assert.deepEqual(pathlynksUnknownWords("मैं रिया हूँ"), ["रिया"]);
   assert.deepEqual(pathlynksUnknownWords("Will I get a visa?"), [], "planned exception: a sentence-opening auxiliary before i/we/you/...");
   assert.deepEqual(pathlynksUnknownWords("what will I study"), [], "planned exception: lower-case will");
+});
+
+// Review K (A): the subject-slot rule, one table. [text, offending slot words].
+const PL_SUBJECT_SLOT_TABLE: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ["Can Abhi become a doctor?", ["abhi"]],
+  ["can abhi become a doctor", ["abhi"]],
+  ["Abhi ko kaunsa career sahi rahega?", ["abhi"]],
+  ["Can Mili become a nurse?", ["mili"]],
+  ["Should Mili choose PCB?", ["mili"]],
+  ["Can Mila become a pilot?", ["mila"]],
+  ["Which career suits Rahi who likes maths?", ["rahi"]],
+  ["Can Mann become an engineer?", ["mann"]],
+  ["Can Sakti become a doctor?", ["sakti"]],
+  ["Can Jo become a doctor?", ["jo"]],
+  ["Can Li become a data scientist?", ["li"]],
+  ["Can Cat become a vet?", ["cat"]],
+  ["Can Strong become a lawyer?", ["strong"]],
+  ["Can Best become a pilot?", ["best"]],
+  ["Can I become a doctor without NEET?", []],
+  ["What does a doctor do?", []],
+  ["How many years does MBBS take?", []],
+  ["Is NEET hard to crack in one attempt?", []],
+  ["Which careers suit someone who likes music?", []],
+  ["Main maths pasand karta hu, kaunsa career suit karega?", []],
+  ["Data scientist banne ke liye kya padhna padega?", []],
+  ["main doctor banna chahta hoon, NEET ki taiyari kaise karun?", []],
+  ["Should I drop a year for JEE?", []],
+  ["I like cricket and sports, any careers for me?", []],
+  ["बायोलॉजी पसंद करने वालों के लिए कौन से करियर सही हैं?", []],
+];
+test("30 Nov review K (A): a subject slot holds only a pronoun or a generic person, whatever list the word is on", () => {
+  for (const [text, bad] of PL_SUBJECT_SLOT_TABLE) assert.deepEqual(pathlynksSubjectSlotViolations(text), bad, text);
+});
+// Review K (B) and (D): residence or current college is not a destination; a mark sheet is not a general ask.
+test("30 Nov review K (B, D): present-tense locatives and more than two marks block; future and evaluative destination frames pass", () => {
+  for (const q of [
+    "I am studying in Mumbai, what next?", "I'm still in Mumbai, what should I study?", "I'm now in Pune, which career suits me?",
+    "I'm also in Chennai, which careers suit me?", "we study in Pune, which college?", "I study in Delhi, which college is best?",
+    "I go to Delhi University, which career suits me?", "I am at Delhi University, what next?", "I got 98% 76% 54% 32% 10%, which career?",
+  ]) assert.equal(isPathlynksGeneralAsk(q), false, q);
+  for (const q of [
+    "Is Mumbai good for a design course for me?", "I have 85% in 12th, can I get into Delhi University?", "Can I study engineering in Germany?",
+    "I want to study in Canada, which course?", "Which colleges in Pune are good for design?", "I got 85% and 90% in 10th and 12th, which stream?",
+  ]) assert.equal(isPathlynksGeneralAsk(q), true, `${q}: ${pathlynksUnknownWords(q).join(",")} ${pathlynksSubjectSlotViolations(q).join(",")}`);
 });
