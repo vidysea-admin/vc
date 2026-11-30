@@ -19,7 +19,7 @@
   var FOOTER_HELP = "In distress? " + HELP;
   var FOOTER = FOOTER_TOP + "\n" + FOOTER_HELP; // the two footer lines; both are always on screen (D-110)
   var UNAVAILABLE_TEXT = "Chat unavailable right now. Please try again later.";
-  var CONSENT_TEXT = "Your past chats and saved memory need a parent or guardian's consent on this site. You can still ask questions in a new chat."; // 403 consent_required on the list, profile or a decision
+  var CONSENT_TEXT = "Your past chats and saved memory need a parent or guardian's consent on this site. Until your parent or guardian gives consent here, I can't answer your questions."; // 403 consent_required on the list, profile or a decision
   var GREETING_TITLE = "Hi, I am the Virtual Counsellor.";
   var GREETING_BODY = "Ask me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor.";
   var GREETING = GREETING_TITLE + "\n" + GREETING_BODY;
@@ -618,7 +618,8 @@
       "textarea::placeholder{color:var(--ph);opacity:1}",
       ".send{flex:none;min-width:64px;min-height:44px;padding:0 16px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ct);background:var(--c);border:0;border-radius:999px;cursor:pointer}",
       ".send:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}",
-      ".signin{display:inline-block;margin-top:8px;padding:6px 16px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none}",
+      ".signinrow{display:block;margin-top:8px}",
+      ".signin{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none}",
       ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
       ".mic[hidden]{display:none}",
       ".mic[aria-pressed=true]{background:#b3261e;border-color:#b3261e;color:#fff}",
@@ -746,7 +747,7 @@
       }
     }
     var destroyed = false, listeners = [], memoryListeners = [], controllers = new Set(), observer = null;
-    var consentNeeded = false, selectedThread = "", ownedThreads = [], pendingTurn = null, pendingChoice = null, profileEpoch = 0, threadEpoch = 0;
+    var consentNeeded = false, listConsent = false, selectedThread = "", ownedThreads = [], pendingTurn = null, pendingChoice = null, profileEpoch = 0, threadEpoch = 0;
     function listen(node, type, fn, list) {
       node.addEventListener(type, fn);
       (list || listeners).push(function () { node.removeEventListener(type, fn); });
@@ -981,7 +982,9 @@
       if (!auth && signInPathOk(cfg.signInUrl)) { // guests only; the link opens the host's own sign-in page in this tab
         var signIn = el(doc, "a", "signin", "Sign in");
         signIn.href = cfg.signInUrl;
-        bubbleEl.appendChild(signIn);
+        var row = el(doc, "div", "signinrow"); // a block of its own: the button starts a new line below the text in every bubble type, never inline at the end of it
+        row.appendChild(signIn);
+        bubbleEl.appendChild(row);
       }
     }
     function showReply(r) {
@@ -1097,9 +1100,8 @@
     }
     async function refreshThreads() {
       var r = await resource('/threads');
-      if (!destroyed && r.consent) consentNeeded = true;
+      if (!destroyed) listConsent = !!r.consent; // each list answer sets it, so a later non-consent failure clears it
       if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return false;
-      consentNeeded = false;
       ownedThreads = r.body.threads.slice(0,50).filter(function (t) { return t && validId(t.threadId); });
       drawThreads(); return true;
     }
@@ -1126,10 +1128,12 @@
     }
     // 30 Nov: the one calm note for a student who needs a guardian's consent. It sits in the memory box (always on screen when signed in), once, in place of the asks and the facts list.
     function showConsentNote() {
-      consentNeeded = true; pendingChoice = null;
+      pendingChoice = null;
       memoryListeners.splice(0).forEach(function (off) { off(); });
       memory.textContent = '';
-      var asks = el(doc,'div','asks'); asks.appendChild(el(doc,'p','warn consent',CONSENT_TEXT));
+      var asks = el(doc,'div','asks'), note = el(doc,'p','warn consent',CONSENT_TEXT);
+      note.setAttribute('role','status'); // announced to a screen reader when it appears
+      asks.appendChild(note);
       memory.appendChild(asks); memory.appendChild(factsSheet());
     }
     async function refreshProfile() {
@@ -1145,8 +1149,8 @@
       }
       if (destroyed || epoch !== profileEpoch || thread !== selectedThread) return false;
       pendingChoice = null;
+      consentNeeded = !!r.consent; // per resource: only the profile answer decides whether the memory poll runs
       if (r.consent) { showConsentNote(); return false; }
-      consentNeeded = false;
       memoryListeners.splice(0).forEach(function (off) { off(); });
       // T-068: two parts. asks holds the "Should I remember this?" cards and is always on screen; facts is the "What I remember" list, a sheet the header button opens.
       memory.textContent = '';
@@ -1265,12 +1269,14 @@
       setBusy(true);
       var r = await resource('/threads','POST',{});
       if (destroyed) return false;
-      setBusy(false);
-      if (!r.ok || !r.body || !validId(r.body.threadId)) { if (!input.value) input.value = priorDraft; status.textContent = 'Could not start a chat. Please retry.'; setSheets(true, false); return false; }
+      if (!r.ok || !r.body || !validId(r.body.threadId)) { setBusy(false); if (!input.value) input.value = priorDraft; status.textContent = 'Could not start a chat. Please retry.'; setSheets(true, false); return false; }
       var meta = {threadId:r.body.threadId};
       if (!ownedThreads.some(function (t) {return t.threadId===meta.threadId;})) ownedThreads.unshift(meta);
       selectedThread = meta.threadId; ++threadEpoch; pendingTurn = null; pendingChoice = null; clearHistory(); drawThreads();
-      await refreshProfile(); return !destroyed;
+      await refreshProfile();
+      if (destroyed) return false;
+      setBusy(false); // after the profile read, so a Send pressed meanwhile cannot start a second turn ahead of the one that is waiting for this chat
+      return true;
     }
     async function submitAuthenticated() {
       var text = input.value.trim();
@@ -1278,11 +1284,15 @@
       // 30 Nov: with no open chat (the list failed to load, or the student needs a guardian's consent to see past chats) the first Send starts one;
       // before, this returned silently and Send looked dead. newThread keeps the draft on failure and says "Could not start a chat".
       if (!selectedThread) {
+        // `text` stays the message that was sent; anything typed while the chat was being created is a new draft and stays in the box
         await newThread();
-        if (destroyed || !selectedThread) return;
-        if (!input.value) input.value = text;
-        text = input.value.trim();
-        if (!text || busy || dead) return;
+        if (destroyed) return;
+        if (!selectedThread) { // newThread restored the box only when it was empty; a draft typed meanwhile must not hide the sent message
+          var meanwhile = input.value.trim();
+          if (meanwhile && meanwhile !== text) input.value = text + '\n' + input.value;
+          return;
+        }
+        if (dead) return;
       }
       if (pendingChoice && /^(yes|no|maybe|perhaps|not sure)[.!?]?$/i.test(text)) {
         if (!/^(yes|no)[.!?]?$/i.test(text)) { add('note','Please reply yes or no to the exact change shown, or use its buttons.'); return; }
@@ -1297,7 +1307,8 @@
       }
       var turn = pendingTurn;
       if (turn.freshOnRetry) { turn.id = (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2)); delete turn.freshOnRetry; }
-      input.value = ''; setBusy(true, LOOKING_TEXT);
+      if (input.value.trim() === text) input.value = ''; // not a draft typed while the chat was being created
+      setBusy(true, LOOKING_TEXT);
       var r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',{text:text,clientTurnId:turn.id});
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
@@ -1644,7 +1655,7 @@
       var loaded = await refreshThreads();
       if (destroyed) return false;
       setBusy(false);
-      if (!loaded && consentNeeded) { showConsentNote(); return false; } // no thread yet: the first Send starts one
+      if (!loaded && listConsent) { showConsentNote(); return false; } // no thread yet: the first Send starts one
       if (!loaded) { status.textContent = 'Could not load your chats. Please refresh or start a new chat.'; setSheets(true, false); return false; }
       return ownedThreads.length ? selectThread(ownedThreads[0].threadId) : newThread();
     })();

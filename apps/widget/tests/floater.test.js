@@ -836,9 +836,14 @@ test('S12 sessions: empty account creates a server thread; listed-thread failure
 });
 // 30 Nov: a signed-in student whose host sends no age (so VC treats them as a minor without guardian consent) gets 403 consent_required on the
 // thread list, the profile and the decision routes; thread create, open and turns still work. The widget says so calmly and still chats.
-const CONSENT_NOTE=/Your past chats and saved memory need a parent or guardian's consent on this site\. You can still ask questions in a new chat\./;
+const CONSENT_NOTE=/Your past chats and saved memory need a parent or guardian's consent on this site\. Until your parent or guardian gives consent here, I can't answer your questions\./;
+// what VC really answers a turn from a minor without consent: the fixed GUARDIAN_CONSENT_REPLY (apps/api/src/chat.ts), state ok, no claims, no sources
+const GUARDIAN_REPLY="To chat with me, a parent or guardian needs to give consent first. Please ask them to allow it in your account, then come back. Tele-MANAS: 14416";
+const guardianReply=()=>resp(200,{turnId:'t-1',state:'ok',message:GUARDIAN_REPLY,claims:[],sources:[],profileFactsUsed:[]});
 const consentFetch=(extra)=>authFetch(async(url,init,calls)=>{
   if(url===AUTH_BASE+'/threads'&&init.method==='GET')return resp(403,{error:'consent_required'});
+  if(/\/turns$/.test(url))return guardianReply();
+  if(url===AUTH_BASE+'/threads/minor-1')return resp(200,{threadId:'minor-1',turns:[]});
   if(url===AUTH_BASE+'/profile')return resp(403,{error:'consent_required'});
   if(/\/decision$/.test(url))return resp(403,{error:'consent_required'});
   if(url===AUTH_BASE+'/threads'&&init.method==='POST')return resp(201,{threadId:'minor-1'});
@@ -856,7 +861,9 @@ test('30 Nov consent: a list 403 consent_required shows the consent note, not th
   const post=f.calls.find(c=>c.url===AUTH_BASE+'/threads'&&c.init.method==='POST');assert.ok(post,'Send created a thread');
   const turn=f.calls.find(c=>c.url===AUTH_BASE+'/threads/minor-1/turns');assert.ok(turn,'Send posted the turn on the new thread');
   assert.equal(JSON.parse(turn.init.body).text,'Which course suits me?');
-  assert.match(q.log.textContent,/Which course suits me\?[\s\S]*Fresh answer/);
+  assert.match(q.log.textContent,/Which course suits me\?[\s\S]*a parent or guardian needs to give consent first/,'the real guardian-consent reply is shown, as VC sends it');
+  assert.doesNotMatch(q.shadow.textContent,/You can still ask questions/,'the note must not promise answers VC will not give');
+  assert.equal(byClass(q.shadow,'consent').getAttribute('role'),'status','announced to screen readers');
   assert.equal(countOf(q.shadow.textContent,CONSENT_NOTE),1,'still shown once after the turn');
   assert.doesNotMatch(q.shadow.textContent,/Memory unavailable/);
   q.h.destroy();
@@ -906,6 +913,84 @@ test('30 Nov consent: a 500 on the profile keeps Memory unavailable; a failed ch
   const p=setup(AUTH_CFG(),{fetch:g});await p.h.ready;
   assert.match(p.shadow.textContent,/Memory unavailable\. Please refresh before making a decision\./);
   assert.doesNotMatch(p.shadow.textContent,/parent or guardian/);p.h.destroy();
+});
+test('30 Nov consent: a 403 with another error (forbidden) on the list or the profile keeps the generic text, never the consent note',async()=>{
+  const a=authFetch((url,init)=>url===AUTH_BASE+'/threads'&&init.method==='GET'?resp(403,{error:'forbidden'}):null);
+  const q=setup(AUTH_CFG(),{fetch:a});assert.equal(await q.h.ready,false);
+  assert.match(q.shadow.textContent,/Could not load your chats\. Please refresh or start a new chat\./);
+  assert.doesNotMatch(q.shadow.textContent,/parent or guardian/);q.h.destroy();
+  const b=authFetch((url)=>url===AUTH_BASE+'/profile'?resp(403,{error:'forbidden'}):null);
+  const p=setup(AUTH_CFG(),{fetch:b});await p.h.ready;
+  assert.match(p.shadow.textContent,/Memory unavailable\. Please refresh before making a decision\./);
+  assert.doesNotMatch(p.shadow.textContent,/parent or guardian/);p.h.destroy();
+});
+test('30 Nov consent: while the new chat is being created, the typed message is kept and posted, and a draft typed meanwhile stays in the box',async()=>{
+  let release;const gate=new Promise(r=>{release=r;});
+  const f=consentFetch(async(url,init)=>null);
+  const slow=async(url,init)=>{if(url===AUTH_BASE+'/threads'&&init.method==='POST')await gate;return f(url,init);};
+  slow.calls=f.calls;
+  const q=setup(AUTH_CFG(),{fetch:slow});await q.h.ready;
+  q.input.value='Message A';q.input.fire('keydown',{key:'Enter',shiftKey:false,isComposing:false});
+  await new Promise(r=>setTimeout(r,10));
+  q.input.value='Draft B';
+  release();await new Promise(r=>setTimeout(r,40));
+  const turns=f.calls.filter(c=>/\/turns$/.test(c.url));
+  assert.equal(turns.length,1,'exactly one turn was posted');
+  assert.equal(JSON.parse(turns[0].init.body).text,'Message A','A is posted, not the draft');
+  assert.equal(q.input.value,'Draft B','B stays as a draft');
+  assert.equal(q.h.history().filter(m=>m.kind==='me').map(m=>m.text).join('|'),'Message A');
+  q.h.destroy();
+});
+test('30 Nov consent: Send during the chat start is ignored, so neither message is lost or doubled',async()=>{
+  let release;const gate=new Promise(r=>{release=r;});
+  const f=consentFetch();
+  const slow=async(url,init)=>{if(url===AUTH_BASE+'/threads'&&init.method==='POST')await gate;return f(url,init);};
+  slow.calls=f.calls;
+  const q=setup(AUTH_CFG(),{fetch:slow});await q.h.ready;
+  q.input.value='Message A';q.input.fire('keydown',{key:'Enter',shiftKey:false,isComposing:false});
+  await new Promise(r=>setTimeout(r,10));
+  q.input.value='Message B';q.input.fire('keydown',{key:'Enter',shiftKey:false,isComposing:false});
+  await new Promise(r=>setTimeout(r,10));
+  release();await new Promise(r=>setTimeout(r,60));
+  const turns=f.calls.filter(c=>/\/turns$/.test(c.url));
+  assert.equal(turns.length,1);assert.equal(JSON.parse(turns[0].init.body).text,'Message A');
+  assert.equal(q.input.value,'Message B','the second press did nothing, its text is still in the box');
+  q.h.destroy();
+});
+test('30 Nov consent: the memory poll is skipped while the profile answers consent_required and resumes after a profile 200',async()=>{
+  let consent=true;
+  const f=authFetch((url,init)=>{
+    if(url===AUTH_BASE+'/profile')return consent?resp(403,{error:'consent_required'}):resp(200,{memory:{items:[]}});
+    if(url===AUTH_BASE+'/threads'&&init.method==='GET')return resp(200,{threads:[]});
+    if(url===AUTH_BASE+'/threads'&&init.method==='POST')return resp(201,{threadId:'minor-1'});
+    if(/\/turns$/.test(url))return guardianReply();
+    return null;
+  });
+  const profiles=()=>f.calls.filter(c=>c.url===AUTH_BASE+'/profile').length;
+  const q=setup(AUTH_CFG(),{fetch:f,profilePollMs:[40]});await q.h.ready;
+  await sendText(q,'First question');await new Promise(r=>setTimeout(r,20));
+  const afterFirst=profiles();
+  await new Promise(r=>setTimeout(r,80));
+  assert.equal(profiles(),afterFirst,'no polling while consent is missing');
+  consent=false;
+  await sendText(q,'Second question');await new Promise(r=>setTimeout(r,20));
+  const afterSecond=profiles();
+  await new Promise(r=>setTimeout(r,100));
+  assert.ok(profiles()>afterSecond,'polling is back once the profile answers 200');
+  q.h.destroy();
+});
+test('30 Nov consent: a later list failure that is not consent_required does not keep the consent note path',async()=>{
+  let mode='consent';
+  const f=authFetch((url,init)=>{
+    if(url===AUTH_BASE+'/threads'&&init.method==='GET')return mode==='consent'?resp(403,{error:'consent_required'}):resp(500,{});
+    if(url===AUTH_BASE+'/profile')return resp(200,{memory:{items:[]}});
+    return null;
+  });
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+  mode='down';assert.equal(await q.h.refreshThreads(),false);
+  assert.equal(await q.h.refreshProfile(),true);
+  assert.doesNotMatch(q.shadow.textContent,/parent or guardian/,'a profile 200 replaces the consent note');
+  q.h.destroy();
 });
 test('30 Nov consent: the guest (no host auth) never calls the thread or profile routes and never shows the consent note',async()=>{
   const calls=[];
@@ -3333,6 +3418,28 @@ test("signin button on an answer: shown only for signInSuggested exactly true on
     await sendText(h, "question");
     assert.equal(h.log.findAll(hasClass("signin")).length, 0, bad);
   }
+});
+// 30 Nov, seen live: the button sat on its own line under a sign-in reply but inline at the end of the text under an answer. One structure for every bubble.
+test("signin button: always its own block row after the text, the same structure in a sign-in reply and in an answer", async () => {
+  const replies = [
+    { state: "sign_in_required", message: "Please sign in to use your own details.", claims: [], sources: [] },
+    { state: "ok", message: "Here are some careers.", claims: [], sources: [], signInSuggested: true },
+  ];
+  let i = 0;
+  const q = setup({ signInUrl: "/signin" }, { fetch: async () => resp(200, replies[i++]) });
+  q.h.open();
+  for (let k = 0; k < replies.length; k += 1) await sendText(q, "question " + k);
+  const shapes = q.log.findAll(hasClass("signin")).map((a) => {
+    const row = a.parentNode, bubble = row.parentNode;
+    assert.ok(hasClass("signinrow")(row), "the link sits in a signinrow block");
+    assert.equal(row.children.length, 1);
+    assert.equal(bubble.children[bubble.children.length - 1], row, "the row is the last child, after the text");
+    return row.tagName + ":" + a.tagName;
+  });
+  assert.deepEqual(shapes, ["DIV:A", "DIV:A"]);
+  const css = styleText(q);
+  assert.match(css, /\.signinrow\{display:block;/, "the row is a block, so the button starts a new line");
+  assert.doesNotMatch(css, /\.signin\{[^}]*margin-top/, "the spacing belongs to the row");
 });
 test("signin button on an answer: never in signed-in mode", async () => {
   const f = authFetch((url, init) => init && init.method === "POST" && /\/turns$/.test(url) ? resp(200, { state: "ok", message: "Answer.", claims: [], sources: [], signInSuggested: true }) : null);
