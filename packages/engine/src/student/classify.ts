@@ -1155,15 +1155,17 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   // Codex review 2: repeats until stable, so a three-part name ("Ahmed Ali Said") is masked whole.
   // Review 3: after the first pass only a capitalised word extends a name ("Ahmed Ali Said"), never "teaches".
   const surnamePass = (capsFirst = false): void => { for (let i = 0, before = ""; i < 4 && before !== t; i++) { before = t; surnameOnce(capsFirst || i > 0); } };
-  const surnameOnce = (capsOnly: boolean): void => { t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'-]*)(?=(\s+\S+)?)/gu, (whole, w: string, next: string | undefined) => {
+  const surnameOnce = (capsOnly: boolean): void => { t = t.replace(/\[NAME\]\s+(\p{Script=Latin}[\p{L}\p{M}.'ʼ’-]*)(?=(\s+\S+)?)/gu, (whole, w: string, next: string | undefined) => {
     if (capsOnly && !/^\p{Lu}/u.test(w)) return whole;
+    // Codex review 4: a lowercase inflected word after a name is its verb ("Riya Sharma teaches"), not a surname ("Ahmed khan" still is).
+    if (/^\p{Ll}/u.test(w) && next !== undefined && (/(?:es|ed|ing)$/u.test(w) || (w.length >= 5 && /s$/u.test(w)))) return whole;
     // Review F: "Ahmed Said", "Priya Love" are surnames; a verb is kept only lowercase ("rahul says") or before a clause ("Rahul Says I ...").
     const verbWord = GM_VERB_AFTER_NAME.has(w.toLowerCase());
     const verb = verbWord && (/^\p{Ll}/u.test(w) || GM_CLAUSE_NEXT.test((next ?? "").trim()));
     // Codex review: a capitalised verb-name after a name ("Ahmed Said become", "Priya Love") is a surname even though it is a dictionary word.
     const verbSurname = verbWord && !verb && /^\p{Lu}/u.test(w);
     // Codex review 2: a negation is never a surname ("Can [NAME] never become").
-    if (GM_NEGATION.has(w.toLowerCase()) || /n['’]t$/iu.test(w)) return whole;
+    if (GM_NEGATION.has(w.toLowerCase()) || /n['’ʼ`´‘]t$/iu.test(w)) return whole;
     if (!verbSurname && (gmKnown(w) || PL_DESTINATIONS.has(w.toLowerCase()) || verb)) return whole;
     spans.push({ text: w, tag: "NAME" });
     return "[NAME]";
@@ -1181,8 +1183,8 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
     t = gmReplaceWord(t, base ? cap : word, "NAME", base);
     if (t !== before) spans.push({ text: base ? cap : word, tag: "NAME" });
   }
-  // Codex review: a name found in a subject slot ("Can Ahmed Said become") gets its surname pass too (capitalised words only).
-  surnamePass(true);
+  // Codex review: a name found in a subject slot ("Can Ahmed Said become", "Can Ahmed khan become") gets its surname pass too.
+  surnamePass();
   return { masked: t.replace(/(\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\])(?:\s*\1)+/gu, "$1").replace(/[ \t]{2,}/g, " ").trim(), spans };
 }
 
@@ -1199,14 +1201,22 @@ export function finalGuestMask(judgeMasked: string, rawSpans: readonly GuestMask
     // Codex review: a name that is also a word ("Love", "Said") is re-applied in its own case only, so "I love biology" stays.
     const wordName = GM_VERB_AFTER_NAME.has(s.text.toLowerCase()) || gmKnown(s.text);
     t = gmReplaceWord(t, s.text, s.tag, wordName);
-    // Codex review 2/3: if the judge re-cased the name ("Can love become"), an occurrence is kept only where the floor's own mask has the
-    // same word followed by the same next word ("love biology"); any other occurrence is masked (over-masking is the safe side).
+    // Codex review 2/3/4: if the judge re-cased the name ("Can love become"), an occurrence is kept only where the floor's own mask has the
+    // same word with the same previous AND next word (words only, punctuation ignored: "I love biology"); any other occurrence is masked
+    // (over-masking is the safe side).
     if (wordName && floorMasked !== undefined && countWord(t, s.text) > 0) {
-      const floorLower = floorMasked.toLowerCase().replace(/\s+/gu, " ");
-      const esc = s.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      t = t.replace(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}\[])` + esc + String.raw`(?![\p{L}\p{M}\p{N}\]])(\s+[^\s]+)?`, "giu"), (whole: string, next: string | undefined) =>
-        floorLower.includes(whole.toLowerCase().replace(/\s+/gu, " ")) && (next !== undefined || floorLower.trimEnd().endsWith(whole.toLowerCase()))
-          ? whole : `[${s.tag}]${next ?? ""}`);
+      const TOKEN = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]|[\p{L}\p{M}\p{N}'’ʼ]+/gu;
+      const floorSeq = ` ${[...floorMasked.matchAll(TOKEN)].map((m) => m[0].toLowerCase()).join(" ")} `;
+      const toks = [...t.matchAll(TOKEN)];
+      const target = s.text.toLowerCase();
+      for (let k = toks.length - 1; k >= 0; k--) {
+        const tok = toks[k]!;
+        if (tok[0].toLowerCase() !== target) continue;
+        const triple = [toks[k - 1]?.[0], tok[0], toks[k + 1]?.[0]].filter((x): x is string => x !== undefined).map((x) => x.toLowerCase()).join(" ");
+        const at = ` ${triple} `;
+        const found = k === 0 && k === toks.length - 1 ? floorSeq === at : k === 0 ? floorSeq.startsWith(at) : k === toks.length - 1 ? floorSeq.endsWith(at) : floorSeq.includes(at);
+        if (!found) t =t.slice(0, tok.index) + `[${s.tag}]` + t.slice(tok.index! + tok[0].length);
+      }
     }
   }
   return t;

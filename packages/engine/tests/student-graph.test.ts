@@ -4011,3 +4011,18 @@ test("codex review 3, 1 Dec: aligned name re-apply, apostrophe before NFKC, clau
   assert.equal(withoutSignInSentences("Sign in to see your options. Remember to upload your transcripts by Friday."), "Remember to upload your transcripts by Friday.");
   assert.equal(withoutSignInSentences("Fees vary. Want me to remember this? Sign in."), "Fees vary.");
 });
+
+test("codex review 4, 1 Dec: lowercase slot surnames, positional re-apply, modifier-letter apostrophe, limiter words kept", () => {
+  assert.equal(maskGuestIdentifiers("Can Ahmed khan become a doctor?").masked, "Can [NAME] become a doctor?");
+  assert.equal(maskGuestIdentifiers("My teacher Dr. Riya Sharma teaches biology.").masked.includes("teaches biology"), true);
+  const r1 = maskGuestIdentifiers("Can Love study medicine? I love study groups.");
+  assert.equal(finalGuestMask("Can love study medicine? I love study groups.", r1.spans, r1.masked), "Can [NAME] study medicine? I love study groups.");
+  const r2 = maskGuestIdentifiers("Can Love become a doctor? I love biology");
+  assert.equal(finalGuestMask("Can [NAME] become a doctor? I love biology.", r2.spans, r2.masked), "Can [NAME] become a doctor? I love biology.");
+  assert.equal(maskGuestIdentifiers("My friend Rahul does\u02BCnt want engineering.").masked.includes("want engineering"), true);
+  assert.match(maskGuestIdentifiers("My friend Rahul doesn\u02BCt want engineering.").masked, /doesn\u02BCt want/u);
+  assert.equal(maskedOnlyReplaces("I don\u200B\u2019t want physics.", "I don want physics."), false);
+  assert.equal(maskedOnlyReplaces("I only want to study arts.", "I want to study arts."), false);
+  assert.equal(maskedOnlyReplaces("Hi, please tell me about MBBS", "tell me about MBBS"), true);
+  assert.equal(withoutSignInSentences("Remember that IELTS scores expire after two years. Sign in for guidance."), "Remember that IELTS scores expire after two years.");
+});

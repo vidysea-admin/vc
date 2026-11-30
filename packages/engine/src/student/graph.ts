@@ -1043,15 +1043,16 @@ const NEGATION_WORDS = new Set(("not no never nor cannot cant dont doesnt didnt 
 // Codex review: U+2018 counts as an apostrophe and candrabindu as anusvara, so "ain‘t" and the nasalised nahin still count.
 /** Review E/F: "can't", "ain't", "shan't" split into a stem and "t"; every n't counts as a "not" on both sides before comparing. */
 // Codex review 3: apostrophe variants are mapped BEFORE NFKC (NFKC turns ´ into a space plus a combining accent), and again after it.
-const negationWords = (text: string): string[] => judgeWords(text.replace(/[ʼ`´‘]/gu, "'").normalize("NFKC").replace(/[ʼ`´\u2018]/gu, "'").replace(/\u0901/gu, "\u0902").replace(/n['’]t\b/giu, " not"));
+const negationWords = (text: string): string[] => judgeWords(text.replace(/\p{Cf}/gu, "").replace(/[ʼ`´‘]/gu, "'").normalize("NFKC").replace(/[ʼ`´\u2018]/gu, "'").replace(/\u0901/gu, "\u0902").replace(/n['’]t\b/giu, " not"));
 export function maskedOnlyReplaces(question: string, masked: string): boolean {
   if (/\[(?!(?:NAME|SCHOOL|CITY|CONTACT|ID)\])[^\]\s]*\]/u.test(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, ""))) return false;
   const src = judgeWords(question);
   // Release review 30 Nov: deleting words is allowed (masking), but never a negation ("Should I not take science?" -> "Should I take science?").
   const negations = (ws: readonly string[]) => ws.filter((w) => NEGATION_WORDS.has(w)).length;
   if (negations(negationWords(masked.replace(/\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu, " "))) < negations(negationWords(question))) return false;
-  // Codex review 3: words may be deleted only where a placeholder stands (a masked span, at most 8 words), or one stray word; a judge that
-  // drops a clause ("I don't want science, but I do want arts." -> "I don't want arts.") fails.
+  // Codex review 3/4: words may be deleted only where a placeholder stands (a masked span, at most 8 words), or a greeting/filler word; a
+  // judge that drops a clause ("I don't want science, but I do want arts." -> "I don't want arts.") or a limiter ("only") fails.
+  const FILLER = new Set(["hi", "hello", "hey", "please", "pls", "plz", "kindly", "dear", "sir", "maam", "madam", "um", "uh", "ok", "okay", "ji"]);
   const tokens = masked.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).toLowerCase()
     .match(/\[(?:name|school|city|contact|id)\]|[\p{L}\p{M}\p{N}]+/gu) ?? [];
   let i = 0;
@@ -1060,11 +1061,12 @@ export function maskedOnlyReplaces(question: string, masked: string): boolean {
     if (w.startsWith("[")) { placeholder = true; continue; }
     const from = i;
     while (i < src.length && src[i] !== w) i++;
-    if (i === src.length || i - from > (placeholder ? 8 : 1)) return false;
+    if (i === src.length) return false;
+    if (placeholder ? i - from > 8 : src.slice(from, i).some((x) => !FILLER.has(x))) return false;
     placeholder = false;
     i++;
   }
-  return src.length - i <= (placeholder ? 8 : 1);
+  return placeholder ? src.length - i <= 8 : src.slice(i).every((x) => FILLER.has(x));
 }
 export async function judgeGuestQuestion(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS): Promise<GuestJudgeVerdict | undefined> {
   const controller = new AbortController();
@@ -1202,7 +1204,7 @@ const isSignInSentence = (sentence: string): boolean => {
 /** Review G: a short teaser next to a removed invitation ("Want me to remember this?", "it's free!") goes with it. */
 // Codex review 2: "free" alone is not a teaser ("Scholarship applications are free." is a fact); only "it's free" style wording is.
 // Codex review 3: "Remember to upload your transcripts" is advice; only the bot offering to remember or save counts.
-const INVITE_TEASER = /\b(?:(?:me|i(?:['’]ll|\s+will|\s+can)?)\s+(?:to\s+)?remember|remember\s+(?:this|it|that)\b|save\s+(?:this|it)|(?:it['’]?s|its|totally|completely|bilkul)\s+free|free\s+(?:hai|h|hain)\b)/iu;
+const INVITE_TEASER = /\b(?:(?:me|i(?:['’]ll|\s+will|\s+can)?)\s+(?:to\s+)?remember|remember\s+(?:this|it)\b|save\s+(?:this|it)|(?:it['’]?s|its|totally|completely|bilkul)\s+free|free\s+(?:hai|h|hain)\b)/iu;
 /**
  * Unit 2: removes every sentence that mentions signing in (outside-site facts excepted), line by line; blank runs collapse. Crisis never
  * comes here. Review G: a line with nothing to remove is returned exactly as it was (fee ranges, dashes and list lead-ins stay intact).
