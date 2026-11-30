@@ -966,7 +966,7 @@ const PERSONAL_DETAIL_REASONS: ReadonlySet<string> = new Set(["own_numbers_hindi
 export function textForMatching(text: string): string {
   return (text ?? "").normalize("NFKC").replace(/<\/?[a-z][^<>]{0,200}>/gi, " ").replace(/[\p{Cf}\p{Extended_Pictographic}\uFE0F]/gu, " ").replace(/\s+/g, " ").trim();
 }
-export type StudentWriteKind = "flag_log" | "flag_read" | "escalate" | "gap" | "safety_screen" | "pathlynks" | "nav_catalogue" | `counter:${AnonymousCounterKind}`;
+export type StudentWriteKind = "flag_log" | "flag_read" | "escalate" | "gap" | "safety_screen" | "pathlynks" | "nav_catalogue" | "career_library" | `counter:${AnonymousCounterKind}`;
 
 const StudentAuthSchema = z
   .object({
@@ -1978,7 +1978,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       return ask.kind === "interests"
         ? careerCategoryAnswer(ask.terms.split(" "), parseCareerCategoryRows(body))
         : careerLibraryAnswer(ask, parseCareerLibraryRows(body));
-    } catch {
+    } catch (err) {
+      // Reported by error name only (the default reporter never prints the message), so a library outage is visible without any visitor text.
+      report("career_library", err);
       return undefined;
     } finally {
       if (timer) clearTimeout(timer);

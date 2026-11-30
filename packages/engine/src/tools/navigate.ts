@@ -1268,6 +1268,7 @@ export function createCareerLibraryClient(opts: { baseUrl?: string; fetch?: type
   const timeoutMs = opts.timeoutMs ?? CAREER_LIBRARY_TIMEOUT_MS;
   const nowMs = opts.nowMs ?? Date.now;
   let cached: { at: number; body: unknown } | undefined;
+  let inFlight: Promise<unknown> | undefined;
   async function getJson(path: string, query: Record<string, string>): Promise<unknown> {
     const url = new URL(path, base);
     url.search = new URLSearchParams(query).toString();
@@ -1289,10 +1290,15 @@ export function createCareerLibraryClient(opts: { baseUrl?: string; fetch?: type
     search: (terms: string) => getJson("get-subcategory-wise-career", { subcategoryId: "0", search: terms, limit: String(CAREER_LIBRARY_SEARCH_LIMIT), offset: "0" }),
     async categories(): Promise<unknown> {
       if (cached && nowMs() - cached.at < CAREER_CATEGORIES_CACHE_MS) return cached.body;
-      const body = await getJson("get-career-recommendation", { filters: "{}", limit: "30", offset: "0" });
-      // Only a list that parses to at least one category is kept, so a bad reply is retried next time instead of being served for an hour.
-      if (parseCareerCategoryRows(body).length > 0) cached = { at: nowMs(), body };
-      return body;
+      // Callers that arrive while a fetch is in flight share it, so a burst after expiry makes one upstream call.
+      inFlight ??= getJson("get-career-recommendation", { filters: "{}", limit: "30", offset: "0" })
+        .then((body) => {
+          // Only a list that parses to at least one category is kept, so a bad reply is retried next time instead of being served for an hour.
+          if (parseCareerCategoryRows(body).length > 0) cached = { at: nowMs(), body };
+          return body;
+        })
+        .finally(() => { inFlight = undefined; });
+      return inFlight;
     },
   };
 }
@@ -1310,7 +1316,10 @@ function cleanLibraryText(v: unknown, max: number): string | undefined {
     .replace(/ ([,.;:!?])/g, "$1")
     .trim();
   if (s === "") return undefined;
-  return s.length > max ? s.slice(0, max).replace(/\s+\S*$/, "").replace(/[\s,;:.-]+$/, "") + "…" : s;
+  if (s.length <= max) return s;
+  // A cut must not split a surrogate pair (an emoji would turn into a broken character).
+  const cut = s.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+  return cut.replace(/\s+\S*$/, "").replace(/[\s,;:.-]+$/, "") + "…";
 }
 const libraryId = (v: unknown): string | undefined => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? String(v) : typeof v === "string" && /^\d{1,9}$/.test(v) ? v : undefined);
 /** Display case for a library name ("data scientist" -> "Data Scientist"); letters already capitalised are kept. */

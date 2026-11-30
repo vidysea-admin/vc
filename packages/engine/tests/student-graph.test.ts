@@ -2747,3 +2747,13 @@ test("30 Nov career library: own details stay sign_in_required with no library f
   assert.equal(crisis.response.state, "escalated");
   assert.deepEqual(lib.calls, []);
 });
+
+test("30 Nov review B: a Career Library failure is reported by kind (no visitor text) and the guest still gets today's sign-in reply", async () => {
+  const kinds: string[] = [];
+  const errs: unknown[] = [];
+  const { d } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: fakeLibrary(async () => { throw new Error("down"); }), onWriteError: (w, e) => { kinds.push(String(w)); errs.push(e); } });
+  const out = await runStudentTurn(d, { mode: "anonymous", text: Q9, publicPartner: "pathlynks-preprod" });
+  assert.equal(out.response.state, "sign_in_required");
+  assert.deepEqual(kinds, ["career_library"]);
+  assert.ok(!String((errs[0] as Error).message).includes("scientist"), "the reported error carries no visitor words");
+});

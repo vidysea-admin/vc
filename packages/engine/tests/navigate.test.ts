@@ -924,3 +924,23 @@ test("career library client: search sends only the terms, categories send none a
   }
   assert.throws(() => createCareerLibraryClient({ baseUrl: "http://plain.synthetic.test/" }), /https/);
 });
+
+test("30 Nov review B: a cut never splits an emoji, and concurrent cold category calls share one fetch", async () => {
+  const long = "x".repeat(299) + "\u{1F600}";
+  const [row] = parseCareerLibraryRows([{ career_id: 1, subcategory_id: 2, career_name: "x", short_description: long, study_path: "y".repeat(239) + "\u{1F600}z" }]);
+  for (const s of [row!.summary, row!.studyPath ?? ""]) {
+    assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(s), "no lone high surrogate: " + JSON.stringify(s.slice(-3)));
+  }
+  let fetches = 0;
+  const cat = { data: [{ category_id: 6, category_name: "Engineering and Architecture", short_description: "Builds things." }] };
+  const c = createCareerLibraryClient({ fetch: async () => { fetches++; await new Promise((r) => setTimeout(r, 20)); return new Response(JSON.stringify(cat), { status: 200 }); } });
+  await Promise.all([c.categories(), c.categories(), c.categories()]);
+  assert.equal(fetches, 1, "one upstream call for a burst");
+  await c.categories();
+  assert.equal(fetches, 1, "then served from the cache");
+  let failing = 0;
+  const f = createCareerLibraryClient({ fetch: async () => { failing++; throw new Error("down"); } });
+  await Promise.allSettled([f.categories(), f.categories()]);
+  await assert.rejects(f.categories());
+  assert.equal(failing, 2, "a failed shared fetch is not kept: the next call tries again");
+});
