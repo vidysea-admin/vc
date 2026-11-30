@@ -250,3 +250,12 @@ test("unit 2: the anonymous request takes an optional invite boolean, default tr
   for (const invite of ["false", 0, null, "no", {}]) assert.equal(AnonymousTurnRequestSchema.safeParse({ text: "hi", invite }).success, false, JSON.stringify(invite));
   assert.equal(AnonymousTurnRequestSchema.safeParse({ text: "hi", tenantId: "t" }).success, false, "still strict");
 });
+
+test("unit 3: the anonymous request takes optional context, at most 2 {q, a} turns, q 1..500 and a up to 1000 characters; anything larger is refused", () => {
+  const turn = { q: "Which universities in Germany are good?", a: "TU Munich." };
+  assert.deepEqual(AnonymousTurnRequestSchema.parse({ text: "and fees there?", context: [turn] }).context, [turn]);
+  assert.equal(AnonymousTurnRequestSchema.safeParse({ text: "hi", context: [{ q: "x".repeat(500), a: "y".repeat(1000) }, turn] }).success, true);
+  for (const context of [[turn, turn, turn], [{ q: "x".repeat(501), a: "" }], [{ q: "ok", a: "y".repeat(1001) }], [{ q: "", a: "" }], [{ ...turn, extra: 1 }], [{ q: "ok" }], "x", null]) {
+    assert.equal(AnonymousTurnRequestSchema.safeParse({ text: "hi", context }).success, false, JSON.stringify(context).slice(0, 60));
+  }
+});

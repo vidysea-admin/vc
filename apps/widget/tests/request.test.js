@@ -593,3 +593,15 @@ test("signin invite: the request body has invite:false only when set; otherwise 
   assert.deepEqual(body(W.parseConfig({ vcProxy: "/api/vc", vcSigninInvite: false }, SRC)), { text: "hi", invite: false });
   for (const v of [undefined, "true", "", "x"]) assert.deepEqual(body(W.parseConfig({ vcKey: "vck_p1_secret", vcSigninInvite: v }, SRC)), { text: "hi" }, String(v));
 });
+
+test("guest context: buildRequest sends context only when given, at most 2 turns, cut to 500 / 1000 characters", () => {
+  const body = (ctx) => JSON.parse(W.buildRequest(keyCfg(), "and fees there?", undefined, ctx).init.body);
+  assert.deepEqual(body(undefined), { text: "and fees there?" });
+  assert.deepEqual(body([]), { text: "and fees there?" });
+  const t = (n) => ({ q: "q" + n, a: "a" + n });
+  assert.deepEqual(body([t(1), t(2), t(3)]).context, [t(2), t(3)]);
+  const big = body([{ q: "x".repeat(900), a: "y".repeat(2000) }]).context[0];
+  assert.equal(big.q.length, 500);
+  assert.equal(big.a.length, 1000);
+  assert.deepEqual(body([{ q: "", a: "x" }, { q: 3, a: "x" }, null]), { text: "and fees there?" });
+});

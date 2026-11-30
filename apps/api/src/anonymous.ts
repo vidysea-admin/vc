@@ -549,6 +549,8 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             ...(publicPartner === undefined ? {} : { publicPartner }),
             ...(publicPage === undefined ? {} : { publicPage }),
             ...(invite === false ? { invite: false } : {}),
+            // Unit 3 (e): context reaches the graph only for the two guest partners; no partner and "pathlynks" ignore it. Never logged here.
+            ...(publicPartner !== undefined && options.success && options.data.context?.length ? { context: options.data.context } : {}),
           }));
       } catch (err) {
         if (err instanceof StudentInputInvalidError) return fail(400, "invalid_request");

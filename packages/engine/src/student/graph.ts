@@ -1108,6 +1108,29 @@ export function guestNoInviteText(partner: string | undefined, replyLang: ReplyL
   const example = replyLang === "hi-Latn" ? PATHLYNKS_EXAMPLE_HI_LATN : replyLang === "hi" ? PATHLYNKS_EXAMPLE_HI : "Which careers suit someone who likes biology?";
   return base.replace(/"[^"]*"/u, `"${example}"`);
 }
+/** 30 Nov unit 3: guest follow-up context bounds (the request schema in @vc/schemas carries the same numbers). */
+export const GUEST_CONTEXT_MAX_TURNS = 2;
+export const GUEST_CONTEXT_Q_MAX = 500;
+export const GUEST_CONTEXT_A_MAX = 1000;
+export type GuestContextTurn = { q: string; a: string };
+/** Unit 3: a short or referring question ("and what about fees there?", "aur wahan?") that needs an earlier turn to name its topic. */
+const FOLLOW_UP_RE = /^\s*(?:and|also|aur|or|what\s+about|how\s+about|same\s+for)\b|\b(?:there|that\s+country|it|its|them|those|wahan|wahaan|waha|vahan|udhar|wahan\s+ki|uska|unka)\b/iu;
+const titleCase = (c: string): string => c.replace(/\b\p{L}/gu, (m) => m.toUpperCase());
+/**
+ * 30 Nov unit 3: resolves a guest follow-up from already-cleared context (each q judged general and masked, each a masked). Only CLOSED
+ * vocabulary crosses: the country names `countriesIn` knows, from the latest turn's q (else its a). The current question keeps its own words and
+ * is returned unchanged when it already names a country, is not a follow-up, or the context names none. No other context word ever leaves.
+ */
+export function resolveGuestFollowUp(current: string, context: readonly GuestContextTurn[]): string {
+  if (context.length === 0 || countriesIn(current).length > 0 || !FOLLOW_UP_RE.test(current)) return current;
+  for (let i = context.length - 1; i >= 0; i--) {
+    const turn = context[i]!;
+    const countries = countriesIn(turn.q).length > 0 ? countriesIn(turn.q) : countriesIn(turn.a);
+    // One country, in a destination frame ("for studying in X") so the PathLynks topic-only KB query keeps it too.
+    if (countries.length > 0) return `${current.trimEnd()} (for studying in ${titleCase(countries[0]!)})`;
+  }
+  return current;
+}
 /** Unit 2: a sentence that mentions signing or logging in (English, Hinglish, Devanagari). Word-bounded so "design in" or "catalog in" never match. */
 const SIGN_IN_SENTENCE = /\bsign[\s-]*in\b|\blog[\s-]*in\b|साइन\s*इन/iu;
 /** Unit 2: removes every sentence that mentions signing in, line by line; blank runs collapse. The fixed crisis text never comes here. */
@@ -1180,6 +1203,11 @@ const StudentTurnInputSchema = z.discriminatedUnion("mode", [
     publicPage: z.enum(PATHLYNKS_PUBLIC_PAGE_IDS).optional(),
     /** 30 Nov unit 2: false = the host turned every sign-in invitation off (data-vc-signin-invite="false"). Absent or true = today's replies. */
     invite: z.boolean().optional(),
+    /**
+     * 30 Nov unit 3: the last guest turns (widget memory only), used ONLY to resolve the current question's topic for a pathlynks-preprod or
+     * vidysea-dev guest. Every q passes the crisis guard, the stored-data detector, the mask and the judge; every a is masked. Never stored or logged.
+     */
+    context: z.array(z.object({ q: z.string().min(1).max(GUEST_CONTEXT_Q_MAX), a: z.string().max(GUEST_CONTEXT_A_MAX) }).strict()).max(GUEST_CONTEXT_MAX_TURNS).optional(),
   }).strict(),
 ]);
 export type StudentTurnInput = z.infer<typeof StudentTurnInputSchema>;
@@ -1573,6 +1601,25 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   const kbAnswerPrompt = loadSkill(deps.skillsDir, KB_ANSWER_SKILL);
   const exploreSkillPrompt = loadSkill(deps.skillsDir, EXPLORE_SKILL);
   const guestJudgePrompt = deps.guestPrivacyJudge ? loadSkill(deps.skillsDir, GUEST_PRIVACY_JUDGE_SKILL) : undefined;
+  /**
+   * Unit 3 (a, b): the context turns that may resolve a guest follow-up. Each q passes the same gate as a question (the crisis guard already ran
+   * on it in the crisis node): a saved-data ask is dropped, then the judge, alone; only a "general" verdict survives, as its masked text with the
+   * floor spans masked again. Each a is masked. No judge, a timeout, an error or any other verdict = the turn is dropped. Never throws.
+   */
+  const guestContext = async (turns: readonly GuestContextTurn[] | undefined): Promise<GuestContextTurn[]> => {
+    if (!turns || turns.length === 0 || !deps.guestPrivacyJudge || guestJudgePrompt === undefined) return [];
+    const judge = deps.guestPrivacyJudge;
+    const kept = await Promise.all(
+      turns.slice(-GUEST_CONTEXT_MAX_TURNS).map(async (turn): Promise<GuestContextTurn | undefined> => {
+        if (crisisGuard(turn.q).level !== "none" || isSavedDataAsk(turn.q)) return undefined;
+        const floor = maskGuestIdentifiers(turn.q);
+        const verdict = await judgeGuestQuestion(judge.provider, guestJudgePrompt, turn.q, judge.timeoutMs);
+        if (verdict?.verdict !== "general") return undefined;
+        return { q: finalGuestMask(verdict.masked, floor.spans), a: maskGuestIdentifiers(turn.a).masked };
+      }),
+    );
+    return kept.filter((turn): turn is GuestContextTurn => turn !== undefined);
+  };
 
   const onWriteError =
     deps.onWriteError ?? ((write: StudentWriteKind, error: unknown) => console.warn(`[student-graph] ${write} write failed (${error instanceof Error ? error.name : typeof error})`));
@@ -1731,7 +1778,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.crisis, async (s: State) => {
       const input = s.input;
-      const guard = { level: s.salvagedLevel ?? crisisGuard(input.text).level };
+      const own = s.salvagedLevel ?? crisisGuard(input.text).level;
+      // Unit 3 (d): the crisis guard also runs on every context q of a pathlynks-preprod / vidysea-dev guest; any hit is the crisis card.
+      const fromContext = own === "none" && input.mode === "anonymous" && input.publicPartner !== undefined
+        ? (input.context ?? []).map((turn) => crisisGuard(turn.q).level).find((level) => level !== "none")
+        : undefined;
+      const guard: { level: CrisisLevel } = { level: own !== "none" ? own : fromContext ?? "none" };
       if (guard.level === "none") return {};
       // LK4: a crisis turn makes no model call. Its language is the offline script result, which picks the vetted message.
       const lang = detectLanguageOffline(input.text);
@@ -1841,6 +1893,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (isSavedDataAsk(input.text)) return guestSignIn();
           // The judge is the ONLY call after this point that sees the raw question, the same as the language detector and the safety screen
           // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
+          // Unit 3 (a): each context q is judged ALONE (never with the current question), in parallel with it; only a "general" q survives.
+          const clearedContext = guestContext(input.context);
           const judged = deps.guestPrivacyJudge && guestJudgePrompt !== undefined
             ? await judgeGuestQuestion(deps.guestPrivacyJudge.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge.timeoutMs)
             : undefined;
@@ -1851,8 +1905,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             return { ...langState, result: { response: { ...emptyResponse(input, "ok", help.message), sources: help.sources }, selectedTool: "navigate_steps", claimSourceKinds: [] } };
           }
           if (judged) {
-            const masked = finalGuestMask(judged.masked, floor.spans).slice(0, MAX_STUDENT_TEXT);
-            const maskedInput = { ...input, text: masked };
+            // Unit 3 (c): context only resolves the topic of the masked question; the context itself goes no further (it is dropped from the input).
+            const masked = resolveGuestFollowUp(finalGuestMask(judged.masked, floor.spans), await clearedContext).slice(0, MAX_STUDENT_TEXT);
+            const { context: _context, ...withoutContext } = input;
+            const maskedInput = { ...withoutContext, text: masked };
             if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true };
             if (classifyQuestion(masked).class !== "generic") {
               const library = deps.careerLibrary ? await careerLibraryReply(masked) : undefined;

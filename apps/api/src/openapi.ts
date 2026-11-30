@@ -566,6 +566,12 @@ export const STUDENT_API_DRAFT = {
         properties: {
           text: str({ minLength: 1, maxLength: MAX_TURN_TEXT_LENGTH }),
           invite: { type: "boolean", default: true, description: "false: the reply carries no sign-in invitation (a sign_in_required reply asks for the question in a general way instead)" },
+          context: {
+            type: "array",
+            maxItems: 2,
+            description: "The last guest turns (widget memory only), used only to resolve a follow-up's topic for a PathLynks or Vidysea guest; each q is gated like a question, each a is masked; never stored or logged. Ignored for other keys.",
+            items: { type: "object", additionalProperties: false, required: ["q", "a"], properties: { q: str({ minLength: 1, maxLength: 500 }), a: str({ maxLength: 1000 }) } },
+          },
         },
       },
       AnonymousError: {

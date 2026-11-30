@@ -3578,3 +3578,46 @@ test("signin invite off: no Sign in button on a sign-in reply or a signInSuggest
   assert.ok(bodies.length === 3 && bodies.every((b) => b.invite === false), JSON.stringify(bodies));
   q.h.destroy();
 });
+
+// 30 Nov unit 3: guest follow-up context, memory only, at most the last 2 answered turns, q <= 500 and a <= 1000 characters.
+test("guest context: each request carries the last 2 answered turns (memory only), cut to the limits; a crisis reply clears it; nothing goes to storage", async () => {
+  const bodies = [];
+  const answers = ["Germany answer " + "a".repeat(1200), "Canada answer.", { state: "escalated", message: "Crisis." }, "After crisis.", "Next."];
+  let i = 0;
+  const storageTouched = [];
+  const spyStorage = { getItem: (k) => { storageTouched.push(k); return null; }, setItem: (k) => storageTouched.push(k), removeItem: (k) => storageTouched.push(k) };
+  globalThis.localStorage = spyStorage;
+  globalThis.sessionStorage = spyStorage;
+  try {
+    const q = setup({}, { fetch: async (url, init) => { bodies.push(JSON.parse(init.body)); const a = answers[i++]; return resp(200, typeof a === "string" ? { state: "ok", message: a, claims: [], sources: [] } : { ...a, claims: [], sources: [] }); } });
+    q.win.localStorage = spyStorage;
+    q.win.sessionStorage = spyStorage;
+    q.h.open();
+    await sendText(q, "Which universities in Germany are good? " + "q".repeat(600));
+    await sendText(q, "Is Canada good for nursing?");
+    await sendText(q, "I want to die");
+    await sendText(q, "and what about fees there?");
+    await sendText(q, "and hostels?");
+    assert.equal(bodies.length, 5);
+    assert.equal("context" in bodies[0], false, "the first turn has no context");
+    assert.equal(bodies[1].context.length, 1);
+    assert.equal(bodies[1].context[0].q.length, 500);
+    assert.equal(bodies[1].context[0].a.length, 1000);
+    assert.equal(bodies[2].context.length, 2);
+    assert.equal(bodies[2].context[1].q, "Is Canada good for nursing?");
+    assert.equal("context" in bodies[3], false, "a crisis reply clears the context");
+    assert.deepEqual(bodies[4].context, [{ q: "and what about fees there?", a: "After crisis." }]);
+    assert.deepEqual(storageTouched, [], "never localStorage or sessionStorage");
+    q.h.destroy();
+    // A fresh mount (a reload) starts empty.
+    const again = [];
+    const r = setup({}, { fetch: async (url, init) => { again.push(JSON.parse(init.body)); return resp(200, { state: "ok", message: "x", claims: [], sources: [] }); } });
+    r.h.open();
+    await sendText(r, "hello again");
+    assert.equal("context" in again[0], false);
+    r.h.destroy();
+  } finally {
+    delete globalThis.localStorage;
+    delete globalThis.sessionStorage;
+  }
+});

@@ -305,7 +305,17 @@
     "/discover": "discovery", "/signin": "signin", "/signup": "signup"
   };
 
-  function buildRequest(cfg, text, pagePath) {
+  // 30 Nov unit 3: at most the last 2 guest turns {q, a}, q up to 500 and a up to 1000 characters (the server refuses more with a 400).
+  var CONTEXT_TURNS = 2, CONTEXT_Q_MAX = 500, CONTEXT_A_MAX = 1000;
+  function cut(t, max) { var v = String(t).slice(0, max); if (/[\ud800-\udbff]$/.test(v)) v = v.slice(0, -1); return v; }
+  function contextBody(context) {
+    if (!Array.isArray(context)) return null;
+    var out = context.filter(function (c) { return c && typeof c.q === "string" && c.q.trim() && typeof c.a === "string"; })
+      .slice(-CONTEXT_TURNS).map(function (c) { return { q: cut(c.q, CONTEXT_Q_MAX), a: cut(c.a, CONTEXT_A_MAX) }; });
+    return out.length ? out : null;
+  }
+
+  function buildRequest(cfg, text, pagePath, context) {
     var headers = { "content-type": "application/json" };
     if (cfg.mode === "key") headers["X-VC-Key"] = cfg.key;
     var url = cfg.turnUrl;
@@ -321,7 +331,13 @@
       init: {
         method: "POST",
         headers: headers,
-        body: JSON.stringify(cfg.signinInvite === false ? { text: text, invite: false } : { text: text }),
+        body: JSON.stringify((function () {
+          var body = { text: text };
+          if (cfg.signinInvite === false) body.invite = false;
+          var ctx = contextBody(context);
+          if (ctx) body.context = ctx;
+          return body;
+        })()),
         credentials: cfg.mode === "proxy" ? "same-origin" : "omit"
       }
     };
@@ -390,9 +406,9 @@
   }
 
   // One chat turn. Never throws. kind: reply | unavailable | rate | error | network.
-  async function send(cfg, text, fetchImpl, signal, pagePath) {
+  async function send(cfg, text, fetchImpl, signal, pagePath, context) {
     if (cfg && cfg.mode === "token") return { kind: "unavailable" }; // signed-in direct mode never uses the anonymous route
-    var req = buildRequest(cfg, text, pagePath);
+    var req = buildRequest(cfg, text, pagePath, context);
     var f = fetchImpl || (root.fetch && root.fetch.bind(root));
     var ctl = typeof AbortController === "function" ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, 130000) : null;
@@ -1372,12 +1388,13 @@
       profilePollTimers.splice(0).forEach(clearTimeout);
       listeners.splice(0).concat(memoryListeners.splice(0)).forEach(function (off) { off(); });
       if (observer) observer.disconnect();
-      clearHistory(); selectedThread = ''; ownedThreads = []; pendingTurn = null; pendingChoice = null;
+      clearHistory(); selectedThread = ''; ownedThreads = []; pendingTurn = null; pendingChoice = null; guestTurns = [];
       input.value = ''; memory.textContent = ''; factsBox = null; threadSelect.textContent = ''; status.textContent = '';
       if (host.parentNode) host.parentNode.removeChild(host);
       root.__vcWidgetMounted = false;
     }
 
+    var guestTurns = []; // unit 3: the last guest turns {q, a}, in this page's memory only
     async function submit() {
       if (auth) return submitAuthenticated();
       var text = input.value.trim();
@@ -1390,9 +1407,14 @@
       var r;
       var ctl = typeof AbortController === "function" ? new AbortController() : null;
       if (ctl) controllers.add(ctl);
-      try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname); } finally { if (ctl) controllers.delete(ctl); if (!destroyed) setBusy(false); }
+      try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, guestTurns.slice()); } finally { if (ctl) controllers.delete(ctl); if (!destroyed) setBusy(false); }
       if (destroyed) return;
-      if (r.kind === "reply") showReply(r);
+      if (r.kind === "reply") {
+        showReply(r);
+        // Unit 3: memory only (never localStorage or sessionStorage; gone on reload). An answered turn is kept; a crisis turn clears it.
+        if (r.state === "escalated") guestTurns = [];
+        else if (r.state === "ok") { guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: cut(r.message || "", CONTEXT_A_MAX) }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
+      }
       else if (r.kind === "unavailable") {
         restoreDraft(text);
         dead = true;

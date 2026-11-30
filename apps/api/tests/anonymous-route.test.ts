@@ -1284,3 +1284,78 @@ test("unit 2 invite-off: {text, invite:false} is accepted and the reply carries 
     assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"]);
   } finally { w.cleanup(); }
 });
+
+// 30 Nov unit 3: guest follow-up context. Optional {q, a}[] (at most 2, q <= 500, a <= 1000); larger is 400. Used only for the PathLynks and Vidysea guests.
+function lazyGuestJudge() {
+  const calls: string[] = [];
+  const provider = {
+    kind: "mock" as const,
+    model: "judge-fake",
+    generate: async (req: { input: unknown }) => {
+      const delimited = (req.input as { question: string }).question;
+      const question = delimited.replace(/^<<<GUEST_QUESTION\n/, "").replace(/\nGUEST_QUESTION>>>$/, "");
+      calls.push(question);
+      return { verdict: "general", masked: question, reason: "career_question" } as never;
+    },
+  };
+  return { provider, calls };
+}
+async function vidyseaGuestWorld() {
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-context-tests";
+  const origin = "https://dev-new.vidysea.com";
+  const partner = await addPartner(store, { id: "vidysea-dev", name: "Vidysea dev", origins: [origin] }, { pepper });
+  const judge = lazyGuestJudge();
+  const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), guestPrivacyJudge: { provider: judge.provider as never } } });
+  return { w, judge, headers: { "x-vc-key": partner.keys.pub, origin } };
+}
+const GERMANY = { q: "Which universities in Germany are good for engineering?", a: "TU Munich and RWTH Aachen are well known." };
+
+test("unit 3 context: a valid context is accepted; oversize or malformed context is 400 (crisis text still answered)", async () => {
+  const w = anonWorld();
+  try {
+    const text = "What are the tuition fees for public universities in Germany?";
+    assert.equal((await w.handler(anonRequest({ text, context: [GERMANY] }, { ip: "198.51.100.21" }))).status, 200);
+    assert.equal((await w.handler(anonRequest({ text, context: [] }, { ip: "198.51.100.21" }))).status, 200);
+    const bad: unknown[] = [
+      [GERMANY, GERMANY, GERMANY],
+      [{ q: "x".repeat(501), a: "" }],
+      [{ q: "ok", a: "y".repeat(1001) }],
+      [{ q: "", a: "" }],
+      [{ q: "ok", a: "ok", extra: "z" }],
+      [{ q: "ok" }],
+      [{ q: 1, a: "ok" }],
+      "Germany",
+      { q: "ok", a: "ok" },
+    ];
+    for (const context of bad) {
+      const res = await w.handler(anonRequest({ text, context }, { ip: "198.51.100.22" }));
+      assert.equal(res.status, 400, JSON.stringify(context).slice(0, 80));
+      assert.ok(!res.body.includes("xxxx") && !res.body.includes("Germany"), "no input is echoed");
+    }
+    // The edges are allowed.
+    assert.equal((await w.handler(anonRequest({ text, context: [{ q: "x".repeat(500), a: "y".repeat(1000) }, GERMANY] }, { ip: "198.51.100.23" }))).status, 200);
+    const crisis = await w.handler(anonRequest({ text: "I want to kill myself", context: [GERMANY, GERMANY, GERMANY] }, { ip: "198.51.100.24" }));
+    assert.equal(crisis.status, 200);
+    assert.equal(JSON.parse(crisis.body).state, "escalated");
+  } finally { w.cleanup(); }
+});
+
+test("unit 3 context: a Vidysea guest follow-up is resolved with the context topic; no partner ignores context entirely", async () => {
+  const { w, judge, headers } = await vidyseaGuestWorld();
+  try {
+    const res = await w.handler(anonRequest({ text: "and what about fees there?", context: [GERMANY] }, { headers, ip: "198.51.100.31" }));
+    assert.equal(res.status, 200);
+    assert.ok(w.kb.calls.some((c: { q?: string } | string) => /germany/i.test(typeof c === "string" ? c : JSON.stringify(c)) && /fees/i.test(typeof c === "string" ? c : JSON.stringify(c))), JSON.stringify(w.kb.calls));
+    assert.ok(judge.calls.includes(GERMANY.q) && judge.calls.includes("and what about fees there?"), "each q judged on its own");
+  } finally { w.cleanup(); }
+  const plain = anonWorld();
+  try {
+    const before = plain.kb.calls.length;
+    const a = await plain.handler(anonRequest({ text: "and what about fees there?", context: [GERMANY, { q: "I want to kill myself", a: "" }] }, { ip: "198.51.100.32" }));
+    assert.equal(a.status, 200);
+    assert.notEqual(JSON.parse(a.body).state, "escalated", "no partner: context is ignored");
+    assert.ok(!JSON.stringify(plain.kb.calls.slice(before)).toLowerCase().includes("germany"));
+  } finally { plain.cleanup(); }
+});

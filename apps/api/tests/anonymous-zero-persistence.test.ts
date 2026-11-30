@@ -8,7 +8,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import { ANONYMOUS_COUNTER_KINDS, DEFAULT_LIMITS } from "@vc/schemas";
-import { ANONYMOUS_COUNTER_FIELDS, COLLECTION_NAMES } from "@vc/db";
+import { ANONYMOUS_COUNTER_FIELDS, COLLECTION_NAMES, VC_DB_NAME } from "@vc/db";
+import { createFakeMongoClient } from "@vc/db/testing";
+import { addPartner, createMongoPartnerStore, createPartnerRegistry } from "../src/partners.js";
 import { ANONYMOUS_CRISIS_MESSAGE, ANONYMOUS_NO_ANSWER_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, CRISIS_MESSAGES, TELE_MANAS_LINE, crisisGuard } from "@vc/engine";
 import {
   AnonymousForbiddenWriteError,
@@ -949,5 +951,50 @@ test("G5 (API): scope no_source -> a 'possible' screen verdict on a no-source an
     assert.equal(clear.calls.filter((c) => c.skillName === "concern-classifier").length, 0, "a sourced answer is not screened under no_source scope");
   } finally {
     sourced.cleanup();
+  }
+});
+
+// 30 Nov unit 3: guest follow-up context changes nothing about zero persistence. Context text (and its identifiers) is never stored, logged or printed.
+test("unit 3 A15a: Vidysea guest turns WITH context write nothing but counter increments; no context text in the db, the log or the console", async () => {
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-context-zero";
+  const origin = "https://dev-new.vidysea.com";
+  const partner = await addPartner(store, { id: "vidysea-dev", name: "Vidysea dev", origins: [origin] }, { pepper });
+  const judge = {
+    kind: "mock" as const,
+    model: "judge-fake",
+    generate: async (req: { input: unknown }) => {
+      const q = (req.input as { question: string }).question.replace(/^<<<GUEST_QUESTION\n/, "").replace(/\nGUEST_QUESTION>>>$/, "");
+      return { verdict: "general", masked: q, reason: "x" } as never;
+    },
+  };
+  const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), guestPrivacyJudge: { provider: judge as never } } });
+  const headers = { "x-vc-key": partner.keys.pub, origin };
+  const context = [
+    { q: "I am Zainab Qureshi, call 9876543210, which universities in Germany are good?", a: "Zainab, mail zainab@example.test about Germany." },
+    { q: "Is Canada good for nursing?", a: "Canada has many nursing programmes." },
+  ];
+  try {
+    const { result, output } = await captureOutput(async () => {
+      const states: string[] = [];
+      for (const [i, text] of ["and what about fees there?", "What does a nurse do?", "Show me my saved grades", "I want to die"].entries()) {
+        const res = await w.handler(anonRequest({ text, context }, { headers, ip: `198.51.100.${60 + i}` }));
+        assert.equal(res.status, 200, text);
+        states.push(JSON.parse(res.body).state);
+      }
+      return states;
+    });
+    assert.equal(result[2], "sign_in_required");
+    assert.equal(result[3], "escalated");
+    assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), [COLLECTION_NAMES.anonymous_counters]);
+    const docs = w.fakeDb.collection<any>(COLLECTION_NAMES.anonymous_counters).all();
+    for (const d of docs) assert.deepEqual(Object.keys(d).sort(), [...ANONYMOUS_COUNTER_FIELDS].sort());
+    const haystack = JSON.stringify(docs) + output + JSON.stringify(w.logs);
+    for (const needle of ["Zainab", "Qureshi", "98765", "example.test", "Germany", "Canada", "nursing", "198.51.100"]) assert.equal(haystack.includes(needle), false, `leaked: ${needle}`);
+    const outbound = JSON.stringify(w.kb.calls) + JSON.stringify(w.provider.calls.map((c) => c.input));
+    for (const needle of ["Zainab", "Qureshi", "9876543210", "zainab@example.test"]) assert.equal(outbound.includes(needle), false, `outbound leaked: ${needle}`);
+  } finally {
+    w.cleanup();
   }
 });
