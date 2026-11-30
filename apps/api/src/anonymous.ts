@@ -265,6 +265,11 @@ export interface AnonymousApiDeps {
      */
     scope?: "all" | "no_source";
   };
+  /**
+   * 30 Nov "help, then tell": the public PathLynks Career Library search (VC_PATHLYNKS_LIBRARY_URL). Used only for a `pathlynks-preprod` partner turn whose
+   * question passes the engine's career-library gate; it receives the cleaned topic terms only. Absent = those turns stay sign_in_required.
+   */
+  careerLibrary?: StudentGraphDeps["careerLibrary"];
   /** p1-nosource-grounded G1: Gemini with Google Search grounding for a no-source question (VC_GROUNDING=gemini). It receives the redacted question only. Absent = off. */
   grounding?: GroundedAnswerer;
   /** H6: per-client and per-day cap on grounded calls (and the spend guard). Over a cap the turn falls back to the model-only guidance. Absent = uncapped. */
@@ -402,6 +407,7 @@ export function buildAnonymousGraphDeps(deps: AnonymousApiDeps, onForbidden?: (p
         })()
       : {}),
     ...(deps.grounding ? { grounding: deps.groundingBudget ? deps.groundingBudget.bind(deps.grounding, () => groundingClient.getStore() ?? "unknown") : deps.grounding } : {}),
+    ...(deps.careerLibrary ? { careerLibrary: { search: (terms: string) => deps.careerLibrary!.search(terms) } } : {}),
     recordGap: forbidden("recordGap"),
     logFlag: forbidden("logFlag"),
     escalate: forbidden("escalate"),
@@ -540,7 +546,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         throw err;
       }
       const r = result.response;
-      const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}) });
+      const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}), ...(r.signInSuggested === true ? { signInSuggested: true as const } : {}) });
       if (!parsed.success) throw new TypeError("AnonymousResponseInvalid");
       if (partnerId !== undefined) {
         // K2: usage and log carry the partner id, never the text or the key.

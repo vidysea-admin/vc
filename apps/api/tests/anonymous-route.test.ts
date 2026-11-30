@@ -1044,3 +1044,48 @@ test("step-5 note: the anonymous route passes answerBasis model_knowledge throug
     w.cleanup();
   }
 });
+
+// 30 Nov owner decision ("help, then tell"): a PathLynks guest's general career ask is answered from the Career Library with signInSuggested; own details,
+// other partners and a failing library keep the sign-in reply; nothing but the counter is stored.
+test("PathLynks guest career asks: Career Library facts plus signInSuggested; own details and other partners unchanged; nothing stored", async () => {
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-library-tests";
+  const origin = "https://preprodpathlynks.vidysea.com";
+  const vOrigin = "https://dev-new.vidysea.com";
+  const pathlynks = await addPartner(store, { id: "pathlynks-preprod", name: "PathLynks pre-prod", origins: [origin] }, { pepper });
+  const vidysea = await addPartner(store, { id: "vidysea-dev", name: "Vidysea pre-prod", origins: [vOrigin] }, { pepper });
+  const terms: string[] = [];
+  let reply: () => Promise<unknown> = async () => ({ data: [{ career_id: 101, subcategory_id: 7, career_name: "Architect", short_description: "Designs buildings and spaces.", study_path: "B.Arch" }] });
+  const careerLibrary = { search: async (t: string) => { terms.push(t); return reply(); } };
+  const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), careerLibrary } });
+  const opts = { headers: { "x-vc-key": pathlynks.keys.pub, origin } };
+  const vOpts = { headers: { "x-vc-key": vidysea.keys.pub, origin: vOrigin } };
+  const Q5 = "Which careers suit a student who likes maths and drawing?";
+  try {
+    const r = await ask(w, Q5, { ...opts, ip: "203.0.113.60" });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.state, "ok");
+    assert.equal(r.json.signInSuggested, true);
+    assert.match(r.json.message, /Architect: Designs buildings and spaces\.[\s\S]*Career Library is free to use: \/career-library[\s\S]*sign in\.$/);
+    assert.deepEqual(r.json.sources.map((s: { url?: string }) => s.url), [origin + "/career-library?subcategory_id=7&career_id=101", origin + "/career-library"]);
+    assert.deepEqual(terms, ["maths drawing"]);
+    for (const text of ["Show me my saved grades and assessment results.", "Which careers suit my son who likes maths?", "Which careers suit Rahul who likes drawing?"]) {
+      const own = await ask(w, text, { ...opts, ip: "203.0.113.61" });
+      assert.equal(own.json.state, "sign_in_required", text);
+      assert.equal("signInSuggested" in own.json, false, text);
+    }
+    const vid = await ask(w, Q5, { ...vOpts, ip: "203.0.113.62" });
+    assert.equal(vid.json.state, "sign_in_required", "Vidysea: no change");
+    assert.equal("signInSuggested" in vid.json, false);
+    assert.deepEqual(terms, ["maths drawing"], "no fetch for own details or another partner");
+    reply = async () => { throw new Error("down"); };
+    const down = await ask(w, Q5, { ...opts, ip: "203.0.113.63" });
+    assert.equal(down.json.state, "sign_in_required");
+    assert.equal(w.provider.calls.length, 0);
+    assert.equal(w.kb.calls.length, 0);
+    assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"]);
+    const documented = (STUDENT_API_DRAFT.components.schemas.AnonymousTurnResponse as { properties: Record<string, { const?: unknown }> }).properties;
+    assert.equal(documented.signInSuggested?.const, true, "the field is in the public OpenAPI response");
+  } finally { w.cleanup(); }
+});

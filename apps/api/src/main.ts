@@ -24,7 +24,7 @@ import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SpeakersFileSchema, type SpeakersFile } from "@vc/engine";
+import { SpeakersFileSchema, createCareerLibraryClient, type SpeakersFile } from "@vc/engine";
 import { GeminiLiveProvider, type GeminiLiveConnector } from "@vc/providers";
 import { KB_DB_NAME, connectFromEnv, openKbReadOnlyDb, type MongoClientFactory } from "@vc/db";
 import {
@@ -383,12 +383,20 @@ export function buildLauncherParts(env: Env, deps: LauncherDeps): { http: HttpOp
   };
 
   if (anonymous) {
+    // 30 Nov "help, then tell": the public PathLynks Career Library search; unset = the pre-prod default. A bad value fails startup by name, never echoed.
+    let careerLibrary: ReturnType<typeof createCareerLibraryClient>;
+    try {
+      const libraryUrl = present(env, "VC_PATHLYNKS_LIBRARY_URL");
+      careerLibrary = createCareerLibraryClient(libraryUrl === undefined ? {} : { baseUrl: libraryUrl });
+    } catch {
+      throw new LauncherConfigError("VC_PATHLYNKS_LIBRARY_URL must be an https address");
+    }
     if (kbSource === "direct") {
-      http.anonymous = { kb: createStudentKbPort({ client: directClient("VC_ANONYMOUS_ENABLED") }), speakers, clientKey: binding.clientKey };
+      http.anonymous = { kb: createStudentKbPort({ client: directClient("VC_ANONYMOUS_ENABLED") }), speakers, clientKey: binding.clientKey, careerLibrary };
     } else {
       requireVars(env, "VC_ANONYMOUS_ENABLED", ["VC_KB_BASE_URL", "VC_KB_ANON_API_KEY"]);
       const client = createAnonymousKbClient({ baseUrl: present(env, "VC_KB_BASE_URL")!, apiKey: present(env, "VC_KB_ANON_API_KEY")!, ...kbTimeout });
-      http.anonymous = { kb: createStudentKbPort({ client }), speakers, clientKey: binding.clientKey };
+      http.anonymous = { kb: createStudentKbPort({ client }), speakers, clientKey: binding.clientKey, careerLibrary };
     }
   }
 

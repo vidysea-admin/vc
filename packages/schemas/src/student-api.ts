@@ -179,6 +179,8 @@ export const TurnResponseSchema = z
     memoryConfirmation: MemoryPromptSchema.optional(),
     /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
     answerBasis: z.literal("model_knowledge").optional(),
+    /** 30 Nov "help, then tell": set (only ever true) on a PathLynks guest answer that also invites sign-in; the widget then shows its Sign in button. */
+    signInSuggested: z.literal(true).optional(),
   })
   .strict();
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;
@@ -230,6 +232,8 @@ export const AnonymousTurnResponseSchema = z
     sources: z.array(SourceSchema),
     /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
     answerBasis: z.literal("model_knowledge").optional(),
+    /** 30 Nov "help, then tell": only ever true, on a PathLynks guest Career Library answer that also invites sign-in. */
+    signInSuggested: z.literal(true).optional(),
   })
   .strict();
 

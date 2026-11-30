@@ -376,7 +376,9 @@
       sources: sources,
       profile: profile,
       // Source trail step 5: the only accepted marker; any other value is ignored, never shown
-      modelKnowledge: b.answerBasis === "model_knowledge"
+      modelKnowledge: b.answerBasis === "model_knowledge",
+      // 30 Nov "help, then tell": exactly true only; any other value (a string, a number, a missing field) is no suggestion
+      signInSuggested: b.signInSuggested === true
     };
   }
 
@@ -974,6 +976,13 @@
       box.appendChild(row);
       return box;
     }
+    function addSignIn(bubbleEl) {
+      if (!auth && signInPathOk(cfg.signInUrl)) { // guests only; the link opens the host's own sign-in page in this tab
+        var signIn = el(doc, "a", "signin", "Sign in");
+        signIn.href = cfg.signInUrl;
+        bubbleEl.appendChild(signIn);
+      }
+    }
     function showReply(r) {
       var m = r.message;
       if (r.state === "escalated") {
@@ -984,13 +993,13 @@
       if (r.state === "no_sourced_answer") bubbleEl = add("note", m || "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing.");
       else if (r.state === "sign_in_required") {
         bubbleEl = add("note", m || "Please sign in to continue with this question.");
-        if (!auth && signInPathOk(cfg.signInUrl)) { // guests only; the link opens the host's own sign-in page in this tab
-          var signIn = el(doc, "a", "signin", "Sign in");
-          signIn.href = cfg.signInUrl;
-          bubbleEl.appendChild(signIn);
-        }
+        addSignIn(bubbleEl);
       }
-      else bubbleEl = add("bot", m || "(no reply)");
+      else {
+        bubbleEl = add("bot", m || "(no reply)");
+        // 30 Nov "help, then tell": a guest answer that also invites sign-in gets the same button, under the same guards
+        if (r.state === "ok" && r.signInSuggested === true) addSignIn(bubbleEl);
+      }
       if (r.state === "ok" && r.claims.length) {
         var ul = el(doc, "ul", "claims");
         ul.setAttribute("role", "list"); // list-style:none drops the list role in some browsers

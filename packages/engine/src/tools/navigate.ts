@@ -1178,6 +1178,122 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
   return undefined;
 }
 
+// ---------------------------------------------------------------------------
+// PathLynks Career Library for guests (owner decision 30 Nov 2026, Umesh: "help, then tell")
+// ---------------------------------------------------------------------------
+/** The public Career Library API base (pre-prod; config `VC_PATHLYNKS_LIBRARY_URL` overrides it). All GETs, no auth. */
+export const PATHLYNKS_LIBRARY_API_DEFAULT = PATHLYNKS_PREPROD + "/api/career-management/";
+export const CAREER_LIBRARY_TIMEOUT_MS = 3_000;
+const CAREER_LIBRARY_MAX_BYTES = 256 * 1024;
+const CAREER_LIBRARY_SEARCH_LIMIT = 6;
+export const CAREER_LIBRARY_MAX_CAREERS = 3;
+export const CAREER_LIBRARY_FREE_LINE = "Career Library is free to use: /career-library";
+export const CAREER_LIBRARY_SIGN_IN_LINE = "For guidance that fits you personally, sign in.";
+
+/** Reads the Career Library search. Gets ONLY the cleaned topic terms, never the visitor's question. Throws on any failure (the caller fails closed). */
+export interface CareerLibraryClient {
+  search(terms: string): Promise<unknown>;
+}
+export interface CareerLibraryRow {
+  careerId: string;
+  subcategoryId: string;
+  name: string;
+  summary: string;
+  studyPath?: string;
+}
+
+export function createCareerLibraryClient(opts: { baseUrl?: string; fetch?: typeof fetch; timeoutMs?: number } = {}): CareerLibraryClient {
+  const base = new URL(opts.baseUrl ?? PATHLYNKS_LIBRARY_API_DEFAULT);
+  if (base.protocol !== "https:") throw new Error("the Career Library address must be https");
+  if (!base.pathname.endsWith("/")) base.pathname += "/";
+  const doFetch = opts.fetch ?? fetch;
+  const timeoutMs = opts.timeoutMs ?? CAREER_LIBRARY_TIMEOUT_MS;
+  return {
+    async search(terms: string): Promise<unknown> {
+      const url = new URL("get-subcategory-wise-career", base);
+      url.search = new URLSearchParams({ subcategoryId: "0", search: terms, limit: String(CAREER_LIBRARY_SEARCH_LIMIT), offset: "0" }).toString();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await doFetch(url.toString(), { method: "GET", headers: { accept: "application/json" }, signal: ctrl.signal, redirect: "error" });
+        if (!res.ok) throw new Error("career library status " + res.status);
+        const declared = Number(res.headers.get("content-length") ?? "0");
+        if (declared > CAREER_LIBRARY_MAX_BYTES) throw new Error("career library response too large");
+        const body = await res.text();
+        if (body.length > CAREER_LIBRARY_MAX_BYTES) throw new Error("career library response too large");
+        return JSON.parse(body) as unknown;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}
+
+/** Library text is shown as plain text: tags, entities, controls and links are removed, whitespace collapsed, length capped. */
+function cleanLibraryText(v: unknown, max: number): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const s = v
+    .replace(/<[^>]{0,500}>/g, " ")
+    .replace(/&[#a-z0-9]{1,10};/gi, " ")
+    .replace(/[<>]/g, " ")
+    .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (s === "") return undefined;
+  return s.length > max ? s.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : s;
+}
+const libraryId = (v: unknown): string | undefined => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? String(v) : typeof v === "string" && /^\d{1,9}$/.test(v) ? v : undefined);
+
+/** Finds the row list in the search reply (a bare list, or `data` / `rows` / `result` / `careers`, one level of nesting), and keeps only well-formed rows. */
+export function parseCareerLibraryRows(body: unknown): CareerLibraryRow[] {
+  const listOf = (v: unknown, depth: number): unknown[] | undefined => {
+    if (Array.isArray(v)) return v;
+    if (depth === 0 || typeof v !== "object" || v === null) return undefined;
+    for (const k of ["data", "rows", "result", "results", "careers"]) {
+      const found = listOf((v as Record<string, unknown>)[k], depth - 1);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const list = listOf(body, 2) ?? [];
+  const rows: CareerLibraryRow[] = [];
+  for (const raw of list.slice(0, 50)) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const r = raw as Record<string, unknown>;
+    const careerId = libraryId(r.career_id), subcategoryId = libraryId(r.subcategory_id);
+    const name = cleanLibraryText(r.career_name, 120), summary = cleanLibraryText(r.short_description, 300);
+    if (!careerId || !subcategoryId || !name || !summary) continue;
+    const studyPath = cleanLibraryText(r.study_path, 300);
+    rows.push({ careerId, subcategoryId, name, summary, ...(studyPath ? { studyPath } : {}) });
+  }
+  return rows;
+}
+
+const libStem = (w: string) => w.toLowerCase().replace(/s$/, "");
+/**
+ * The guest answer, built ONLY from the library rows (no model, no web): at most three careers, each with its own Career Library link, then the
+ * fixed free-library and sign-in lines. A career ask keeps only rows whose name holds every word of the career; none = undefined (sign-in as today).
+ */
+export function careerLibraryAnswer(ask: { kind: "interests" | "career"; terms: string; study: boolean }, rows: readonly CareerLibraryRow[]): { message: string; sources: Source[] } | undefined {
+  const want = ask.terms.split(/\s+/).filter(Boolean).map(libStem);
+  const picked = (ask.kind === "career"
+    ? rows.filter((r) => { const name = r.name.toLowerCase().split(/[^a-z]+/).filter(Boolean).map(libStem); return want.every((w) => name.includes(w)); })
+    : rows
+  ).filter((r, i, all) => all.findIndex((o) => o.careerId === r.careerId) === i).slice(0, CAREER_LIBRARY_MAX_CAREERS);
+  if (picked.length === 0) return undefined;
+  const lines = picked.map((r) => `• ${r.name}: ${r.summary}${ask.study && r.studyPath ? ` Study path: ${r.studyPath}` : ""}`);
+  const message = ["From the PathLynks Career Library:", ...lines, CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE].join("\n");
+  const sources: Source[] = picked.map((r) => ({
+    id: `pathlynks-career-${r.careerId}`,
+    kind: "web",
+    title: r.name,
+    // category_id is not in the search rows; career_id alone opens the career (not verified for every career).
+    url: `${PATHLYNKS_PREPROD}/career-library?subcategory_id=${r.subcategoryId}&career_id=${r.careerId}`,
+  }));
+  return { message, sources: [...sources, pathlynksLibrary] };
+}
+
 const VIDYSEA_PREPROD = "https://dev-new.vidysea.com";
 const vidyseaAbout: Source = { id: "vidysea-about", kind: "web", title: "About Vidysea", url: VIDYSEA_PREPROD + "/about" };
 const vidyseaOverview = new RegExp(V_LEAD + siteOverviewAsk("vidysea", VIDYSEA_GOALS) + V_TAIL, "iu");

@@ -499,6 +499,8 @@ export interface StartApiAnonymousOptions {
   now?: AnonymousApiDeps["now"];
   nowMs?: AnonymousApiDeps["nowMs"];
   log?: AnonymousApiDeps["log"];
+  /** 30 Nov "help, then tell": the PathLynks Career Library search (the launcher builds it from VC_PATHLYNKS_LIBRARY_URL). Absent = off. */
+  careerLibrary?: AnonymousApiDeps["careerLibrary"];
 }
 
 /** P1 LK7: the overridable parts of the authenticated safety screen. */
@@ -856,6 +858,7 @@ export async function startApi(
           },
         ...(a.limiter ? { limiter: a.limiter } : {}),
         ...(a.clientKey ? { clientKey: a.clientKey } : {}),
+        ...(a.careerLibrary ? { careerLibrary: a.careerLibrary } : {}),
         ...(a.config ? { config: a.config } : {}),
         ...(a.now ? { now: a.now } : {}),
         ...(a.nowMs ? { nowMs: a.nowMs } : {}),

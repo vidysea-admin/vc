@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classifyIntent, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
+import { careerLibraryGuestAsk, classifyIntent, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
 
 test("accepts the public IELTS exam-scope question without allowing personal scores or details", () => {
   assert.equal(classifyQuestion("What is IELTS and which language does it assess?").class, "generic");
@@ -1315,4 +1315,43 @@ test("30 Nov vidyax live run #7: 'alawa' (besides) is a topic word, so the gener
   assert.equal(classifyQuestion("12th ke baad engineering ke alawa kya options hain?").class, "generic");
   assert.equal(classifyQuestion("engineering ke alava kya options hain").class, "generic");
   for (const q of ["12th ke baad mere liye engineering ke alawa kya options hain?", "mere bhai ke alawa kya options hain", "12th me 60% ke baad engineering ke alawa kya options hain?", "Rahul ke alawa kya options hain", "papa ke alawa kya options hain"]) assert.equal(classifyQuestion(q).class, "personal", q);
+});
+
+// 30 Nov owner decision ("help, then tell", PathLynks guests): a general career ask held back only by soft reasons gets the Career Library terms;
+// any own detail (pronoun, family word, number, name, place, illness, contact, saved results) gives no terms, so it stays behind sign-in.
+test("30 Nov career-library gate: #5 and #9 give library search terms only; the question text is never the search", () => {
+  assert.deepEqual(careerLibraryGuestAsk("Which careers suit a student who likes maths and drawing?"), { kind: "interests", terms: "maths drawing", study: false });
+  assert.deepEqual(careerLibraryGuestAsk("What does a data scientist do and what should one study for it?"), { kind: "career", terms: "data scientist", study: true });
+  assert.deepEqual(careerLibraryGuestAsk("Which careers are good for students who like coding, music and sports?"), { kind: "interests", terms: "coding music sports", study: false });
+  assert.deepEqual(careerLibraryGuestAsk("What should one study to become a pilot?"), { kind: "career", terms: "pilot", study: true });
+});
+test("30 Nov career-library gate: own details, other people, names, places, illness, numbers, contact and saved results give no terms", () => {
+  for (const q of [
+    "Show me my saved grades and assessment results.",
+    "Which careers suit my son who likes maths?",
+    "Which careers suit a student with 60% who likes maths?",
+    "Which careers suit Rahul who likes drawing?",
+    "I like maths and drawing, which career suits me?",
+    "mujhe maths pasand hai kaunsa career",
+    "Which careers suit a student who likes maths? call 9876543210",
+    "Which careers suit a student with cancer who likes maths?",
+    "Which careers suit a student from Kanpur who likes maths?",
+    "Which careers suit a student who likes maths and cancer?",
+    "Which careers suit a student who likes maths and Kanpur?",
+    "Which careers suit a student who likes maths and Rahul?",
+    "Which careers suit a student who likes maths? My email is learner@example.test",
+    "Which careers suit a student who likes maths and has low marks?",
+    "Which careers suit my daughter who likes drawing?",
+    "Which careers suit a student who likes maths and my family?",
+    "Which careers suit a student who likes मैथ्स?",
+    "What does a data scientist do and what should I study for it?",
+    "What does a data scientist do and what should my son study for it?",
+    "What does a Rahul do and what should one study for it?",
+    "What does a kanpur do and what should one study for it?",
+    "What does a data scientist with cancer do and what should one study for it?",
+    "What should one study to become a data scientist with 60% marks?",
+    "What should one study to become a doctor if my father is poor?",
+    "Which careers suit a student who likes maths, I am from Delhi?",
+    "",
+  ]) assert.equal(careerLibraryGuestAsk(q), undefined, q);
 });

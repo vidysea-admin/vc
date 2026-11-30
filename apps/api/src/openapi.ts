@@ -528,6 +528,7 @@ export const STUDENT_API_DRAFT = {
           rankingProfile: str({ minLength: 1, maxLength: 64 }),
           memoryConfirmation: ref("MemoryPrompt"),
           answerBasis: { enum: ["model_knowledge"], description: "Set only when the reply came from the model's own knowledge and no relevant source was found" },
+          signInSuggested: { const: true, description: "Only ever true, never set on a signed-in reply: a guest answer that also invites the visitor to sign in for personal guidance" },
         },
       },
       ThreadCreated: { type: "object", additionalProperties: false, required: ["threadId"], properties: { threadId: idStr } },
@@ -581,6 +582,10 @@ export const STUDENT_API_DRAFT = {
           claims: { type: "array", items: ref("Claim") },
           sources: { type: "array", items: ref("Source") },
           answerBasis: { enum: ["model_knowledge"], description: "Set only when the reply came from the model's own knowledge and no relevant source was found" },
+          signInSuggested: {
+            const: true,
+            description: "Only ever true. Set on a PathLynks guest answer (state ok) built from the public Career Library that also invites the visitor to sign in for guidance personal to them; the widget then shows its Sign in button (data-vc-signin-url). Absent on every other reply.",
+          },
         },
       },
       AudioFormat: {

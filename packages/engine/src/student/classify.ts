@@ -419,6 +419,86 @@ export function classifyQuestion(text: string): QuestionClassification {
 }
 
 // ---------------------------------------------------------------------------
+// Career Library guest asks (owner decision 30 Nov 2026, Umesh: "help, then tell" for PathLynks guests)
+// ---------------------------------------------------------------------------
+/**
+ * Subjects and interests a student may name in "Which careers suit a student who likes <X>?". A closed list: an unknown word (a name, a town,
+ * an illness) is never one of these, so it keeps the question behind sign-in. Each is a school subject or a hobby, never a fact about a person.
+ */
+export const CAREER_INTEREST_WORDS: ReadonlySet<string> = new Set((
+  "maths math mathematics drawing sketching art arts painting craft crafts biology chemistry physics science sciences coding programming computers " +
+  "technology electronics robotics music singing sports games writing reading books poetry stories design designing animals nature plants environment " +
+  "history geography economics commerce accounts business civics politics psychology languages english dance dancing cooking baking photography " +
+  "acting drama theatre films fashion travel teaching puzzles numbers statistics law medicine engineering"
+).split(" "));
+/**
+ * Reasons that, on their own, only say a general ask is phrased like advice. Why each is allowed (and only inside the fixed frames below):
+ *  - advice_request: "suit"/"suits" in "Which careers suit ...", the question itself, not a fact.
+ *  - described_person: "a student who likes"; the frame allows only interest words after "who likes", so no fact (with/from/having) can follow.
+ *  - unknown_words: allowed only when every word outside the fixed frame words is an interest word or a topic-vocabulary career word.
+ *  - own_facts_no_frame: allowed only for the career frame and only when its trigger is "should one" (rewritten to "should students", the
+ *    question must classify generic, so a low score, a refusal or a fact word still blocks).
+ * Every other reason (own numbers, first person, family, contact, private account data, own circumstances, prediction, script, length) blocks.
+ */
+const CAREER_LIBRARY_SOFT: Record<CareerLibraryGuestAsk["kind"], ReadonlySet<string>> = {
+  interests: new Set(["advice_request", "described_person", "unknown_words"]),
+  career: new Set(["own_facts_no_frame", "unknown_words"]),
+};
+export interface CareerLibraryGuestAsk {
+  /** "interests": which careers fit a set of interests; "career": what one career involves (and, with `study`, what to study for it). */
+  kind: "interests" | "career";
+  /** The ONLY text sent to the Career Library search: interest words or the career name, from the closed lists, lower case. */
+  terms: string;
+  study: boolean;
+}
+const LIB_INTEREST_LIST = String.raw`([a-z]+(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+)[a-z]+){0,3})`;
+const LIB_INTERESTS = new RegExp(
+  String.raw`^(?:which|what)\s+(?:careers?|career\s+options|jobs|professions|fields)\s+(?:suit|suits|fit|would\s+suit|are\s+(?:good|best|right|suitable)\s+for)\s+` +
+  String.raw`(?:a\s+student|students|someone|a\s+person|people|anyone)\s+(?:who|that)\s+(?:likes?|loves?|enjoys?|(?:is|are)\s+good\s+at|(?:is|are)\s+interested\s+in)\s+` +
+  LIB_INTEREST_LIST + String.raw`\s*[?.!]*$`, "i",
+);
+const LIB_CAREER = String.raw`([a-z]+(?:\s+[a-z]+){0,2}?)`;
+const LIB_WHO = String.raw`(?:one|someone|a\s+student|students)`;
+const LIB_STUDY = String.raw`what\s+(?:should|must|does|do)\s+${LIB_WHO}\s+(?:need\s+to\s+|have\s+to\s+)?study`;
+const LIB_DOES = new RegExp(String.raw`^what\s+does\s+(?:a|an)\s+${LIB_CAREER}\s+do(?:\s*,?\s+(?:and\s+)?(${LIB_STUDY}(?:\s+(?:for\s+it|for\s+that|for\s+this|to\s+become\s+one))?))?\s*[?.!]*$`, "i");
+const LIB_BECOME = new RegExp(String.raw`^${LIB_STUDY}\s+to\s+become\s+(?:a|an)\s+${LIB_CAREER}\s*[?.!]*$`, "i");
+/** Independent own-detail screen, applied before any frame: digits, contact marks, any non-ASCII letter (Devanagari included), first-person, family, money or health words. */
+const LIB_OWN_DETAIL = /[\p{Nd}@]|[^\x20-\x7E]|\b(?:i|i'm|im|me|my|mine|myself|we|us|our|ours|mera|meri|mere|mujhe|mujh|main|mai|mein|hum|hamara|hamari|hamare|humara|apna|apni|apne|son|sons|daughter|daughters|brother|brothers|sister|sisters|mother|father|mom|mum|dad|mummy|papa|parent|parents|family|wife|husband|spouse|child|children|kid|kids|beta|beti|bhai|behen|didi|money|fees?|salary|income|lakh|rupees?|loan|budget|afford|poor|rich|cancer|disease|illness|ill|sick|disabled|disability|health|diabetes|depression|anxiety|adhd|autism|dyslexia|marks?|scores?|grades?|percent|percentage|cgpa|gpa|rank|results?|saved|report|assessments?|email|phone|call|whatsapp|contact|address|named?|called|from|with|having|whose|without|lives?|living)\b/iu;
+/** Words never accepted as a career name even when the topic vocabulary has them: places, function words and fact words. */
+const LIB_NOT_CAREER = new Set("a an the and or of in on at to for by with from without who whose having is are be it its this that these those bombay delhi madras kanpur kharagpur roorkee guwahati india abroad female women girls blind".split(" "));
+const careerWordOk = (w: string) => !LIB_NOT_CAREER.has(w) && !FAMILY_WORDS.has(w) && !FACT_WORDS.test(w) && (TOPIC_VOCAB.has(w) || CAREER_INTEREST_WORDS.has(w));
+
+/**
+ * Fail-closed gate for the PathLynks guest Career Library answer. Returns the search terms only when ALL hold: the whole question matches one
+ * fixed frame; the own-detail screen finds nothing; the classifier's reasons are all soft for that frame; and every slot word is on a closed
+ * list (interest words, or topic-vocabulary career words). Anything else is undefined: the caller keeps today's sign-in reply.
+ */
+export function careerLibraryGuestAsk(text: string): CareerLibraryGuestAsk | undefined {
+  const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+  if (t.length === 0 || t.length > 200 || LIB_OWN_DETAIL.test(t)) return undefined;
+  const verdict = classifyQuestion(t);
+  const soft = (kind: CareerLibraryGuestAsk["kind"]) => verdict.class === "personal" && verdict.reasons.length > 0 && verdict.reasons.every((r) => CAREER_LIBRARY_SOFT[kind].has(r));
+  const interests = LIB_INTERESTS.exec(t);
+  if (interests) {
+    const words = interests[1]!.toLowerCase().split(/[\s,]+/).filter((w) => w !== "" && w !== "and" && w !== "or");
+    if (words.length === 0 || !words.every((w) => CAREER_INTEREST_WORDS.has(w)) || !soft("interests")) return undefined;
+    return { kind: "interests", terms: [...new Set(words)].join(" "), study: false };
+  }
+  const does = LIB_DOES.exec(t);
+  const become = does ? undefined : LIB_BECOME.exec(t);
+  const career = does?.[1] ?? become?.[1];
+  if (!career) return undefined;
+  const words = career.toLowerCase().split(/\s+/);
+  if (!words.every(careerWordOk) || !soft("career")) return undefined;
+  // own_facts_no_frame must come only from the "should one" wording: the same question with "should students" has to be generic (or only unknown_words).
+  if (verdict.reasons.includes("own_facts_no_frame")) {
+    const rewritten = classifyQuestion(t.replace(/\b(should|must|does|do)\s+(?:one|someone)\b/i, "$1 students"));
+    if (!(rewritten.class === "generic" || rewritten.reasons.every((r) => r === "unknown_words"))) return undefined;
+  }
+  return { kind: "career", terms: words.join(" "), study: Boolean(become) || does?.[2] !== undefined };
+}
+
+// ---------------------------------------------------------------------------
 // Drafting requests (A21(a))
 // ---------------------------------------------------------------------------
 const DOC_EN = /\b(sop|sops|statement of purpose|personal statement|essays?|motivation letter|cover letter|lor|letter of recommendation|recommendation letter|supplementals?|why[- ]this[- ]university)\b/i;

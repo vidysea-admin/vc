@@ -94,8 +94,8 @@ import {
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
-import { REASON_WORDS_RE, classifyIntent, classifyQuestion, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { NAVIGATE_LOCKED_TEXT, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../tools/navigate.js";
+import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerLibraryAnswer, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, signInToolReply, vidyseaPublicGuidance, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -936,6 +936,14 @@ export interface StudentGraphDeps {
    * Nothing is fetched from the host site or GitHub at chat time. Absent, failing or empty = "I don't know that page yet".
    */
   navCatalogue?: () => NavCatalogue | undefined | Promise<NavCatalogue | undefined>;
+  /**
+   * Owner decision 30 Nov 2026 ("help, then tell"): the public PathLynks Career Library search (production: `createCareerLibraryClient`). Used ONLY
+   * for an anonymous `pathlynks-preprod` turn that passes `careerLibraryGuestAsk`, and given only its cleaned terms. Absent, failing, slow or
+   * empty = today's sign-in reply.
+   */
+  careerLibrary?: CareerLibraryClient;
+  /** Hard stop for one Career Library search (default 3 s). */
+  careerLibraryTimeoutMs?: number;
 }
 
 /** Review 8: the text a tool or off-topic ask is matched on: markup tags, emoji and invisible characters become spaces. Never used for the privacy check. */
@@ -1637,6 +1645,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const asClassified = classifyQuestion(input.text);
         // Owner direction 29 Nov: a score ask ("I have 60% in 12th, which college?") is answered in general; nothing is stored on this path.
         if (asClassified.class !== "generic" && !isScoreOnlyAsk(input.text)) {
+          // Owner decision 30 Nov ("help, then tell"): a PathLynks guest's general career ask is answered from the Career Library rows only (no model,
+          // no web), then told the library is free and invited to sign in. Any own detail, a failed or empty search keeps the sign-in reply below.
+          const library = input.publicPartner === "pathlynks-preprod" && deps.careerLibrary ? await careerLibraryReply(input.text) : undefined;
+          if (library) {
+            await count("answered");
+            return {
+              ...langState,
+              result: { response: { ...emptyResponse(input, "ok", library.message), sources: library.sources, signInSuggested: true }, selectedTool: "navigate_steps", claimSourceKinds: [] },
+            };
+          }
           await count("sign_in_required");
           // Review 8 / review D: the "personal details" text only when the visitor actually gave one (a digit, own facts, a described person, contact
           // details); a first-person or prediction ask, a number word ("compare two universities") or an unread word gets the neutral rephrase text.
@@ -1944,6 +1962,24 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
 
   /** The stored navigation catalogue; a missing or failing source is `undefined` (reported text-free), never an error for the turn. */
+  /** 30 Nov "help, then tell": the Career Library answer for a gated guest ask, or undefined (no ask, no client, error, timeout, garbage, no rows). */
+  async function careerLibraryReply(text: string): Promise<{ message: string; sources: Source[] } | undefined> {
+    const ask = careerLibraryGuestAsk(text);
+    if (!ask || !deps.careerLibrary) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const body = await Promise.race([
+        Promise.resolve().then(() => deps.careerLibrary!.search(ask.terms)),
+        new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), deps.careerLibraryTimeoutMs ?? CAREER_LIBRARY_TIMEOUT_MS); }),
+      ]);
+      return body === undefined ? undefined : careerLibraryAnswer(ask, parseCareerLibraryRows(body));
+    } catch {
+      return undefined;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function readNavCatalogue(): Promise<NavCatalogue | undefined> {
     try {
       return deps.navCatalogue ? await deps.navCatalogue() : undefined;

@@ -3225,3 +3225,38 @@ test("signin button, hostile: a mount config with another site's or a script add
     assert.equal(q.log.findAll(hasClass("signin")).length, 0, String(bad));
   }
 });
+
+// 30 Nov "help, then tell": a guest answer that carries signInSuggested: true also shows the Sign in button (same guards as the sign-in reply).
+test("signin button on an answer: shown only for signInSuggested exactly true on a guest reply with a valid sign-in path", async () => {
+  const answer = (extra) => ({ state: "ok", message: "From the PathLynks Career Library:\n• Architect: Designs buildings.", claims: [], sources: [], ...extra });
+  const replies = [answer({ signInSuggested: true }), answer({}), answer({ signInSuggested: false }), answer({ signInSuggested: "true" }), answer({ signInSuggested: 1 })];
+  let i = 0;
+  const q = setup({ signInUrl: "/signin" }, { fetch: async () => resp(200, replies[i++]) });
+  q.h.open();
+  for (let k = 0; k < replies.length; k += 1) await sendText(q, "question " + k);
+  const links = q.log.findAll(hasClass("signin"));
+  assert.equal(links.length, 1, "only the exactly-true reply carries the button");
+  assert.equal(links[0].href, "/signin");
+  assert.equal(links[0].textContent, "Sign in");
+  const bot = q.log.findAll(hasClass("bot")).find((n) => n.findAll(hasClass("signin")).length === 1);
+  assert.ok(bot, "the button sits in the answer bubble");
+
+  const noUrl = setup({}, { fetch: async () => resp(200, answer({ signInSuggested: true })) });
+  noUrl.h.open();
+  await sendText(noUrl, "question");
+  assert.equal(noUrl.log.findAll(hasClass("signin")).length, 0, "no sign-in path, no button");
+  for (const bad of ["https://evil.test/x", "javascript:alert(1)"]) {
+    const h = setup({ signInUrl: bad }, { fetch: async () => resp(200, answer({ signInSuggested: true })) });
+    h.h.open();
+    await sendText(h, "question");
+    assert.equal(h.log.findAll(hasClass("signin")).length, 0, bad);
+  }
+});
+test("signin button on an answer: never in signed-in mode", async () => {
+  const f = authFetch((url, init) => init && init.method === "POST" && /\/turns$/.test(url) ? resp(200, { state: "ok", message: "Answer.", claims: [], sources: [], signInSuggested: true }) : null);
+  const q = setup(AUTH_CFG({ signInUrl: "/signin" }), { fetch: f });
+  await q.h.ready; q.h.open();
+  await sendText(q, "Which careers suit a student who likes maths?");
+  assert.match(q.log.textContent, /Answer\./);
+  assert.equal(q.log.findAll(hasClass("signin")).length, 0);
+});

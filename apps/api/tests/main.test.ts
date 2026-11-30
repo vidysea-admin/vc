@@ -1258,3 +1258,12 @@ test("settings file: startup wiring applies the file over a conflicting environm
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("30 Nov: the anonymous route gets the Career Library client; VC_PATHLYNKS_LIBRARY_URL overrides the pre-prod default and must be https", () => {
+  const cfg = buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...KB });
+  assert.equal(typeof cfg.anonymous?.careerLibrary?.search, "function");
+  assert.equal(typeof buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...KB, VC_PATHLYNKS_LIBRARY_URL: "https://lib.synthetic.test/api/career-management/" }).anonymous?.careerLibrary?.search, "function");
+  for (const bad of ["http://lib.synthetic.test/", "not a url", "javascript:alert(1)"]) {
+    assert.throws(() => buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...KB, VC_PATHLYNKS_LIBRARY_URL: bad }), (e: unknown) => e instanceof LauncherConfigError && /VC_PATHLYNKS_LIBRARY_URL/.test((e as Error).message) && !(e as Error).message.includes(bad), bad);
+  }
+});

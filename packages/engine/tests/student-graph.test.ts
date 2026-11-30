@@ -2654,3 +2654,83 @@ test("step-5 note, hostile: a crisis verdict, a screen outage, a flagged-thread 
   assert.deepEqual(comp.response.sources, []);
   assert.equal(comp.response.answerBasis, "model_knowledge");
 });
+
+// 30 Nov owner decision ("help, then tell"): a PathLynks guest's general career ask gets Career Library facts, the free-library line and a sign-in invitation.
+const LIB_BODY = { data: [
+  { career_id: 101, subcategory_id: 7, career_name: "Architect", short_description: "Designs buildings and spaces.", study_path: "B.Arch after 12th" },
+  { career_id: 103, subcategory_id: 9, career_name: "Data Scientist", short_description: "Finds patterns in data to answer questions.", study_path: "Maths or computer science degree" },
+] };
+function fakeLibrary(reply: () => Promise<unknown> = async () => LIB_BODY) {
+  const calls: string[] = [];
+  return { calls, search: async (terms: string) => { calls.push(terms); return reply(); } };
+}
+const Q5 = "Which careers suit a student who likes maths and drawing?";
+const Q9 = "What does a data scientist do and what should one study for it?";
+test("30 Nov career library: #5 and #9 from a PathLynks guest are answered from the library rows only, with the sign-in suggestion", async () => {
+  for (const [text, terms, fact] of [[Q5, "maths drawing", /Architect: Designs buildings/], [Q9, "data scientist", /Data Scientist: Finds patterns.*Study path: Maths or computer science degree/]] as const) {
+    const lib = fakeLibrary();
+    const { d, counter, kb } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: lib });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.equal(out.response.state, "ok", text);
+    assert.equal(out.response.signInSuggested, true, text);
+    assert.match(out.response.message!, fact, text);
+    assert.match(out.response.message!, /Career Library is free to use: \/career-library\nFor guidance that fits you personally, sign in\.$/, text);
+    assert.deepEqual(lib.calls, [terms], "only the cleaned terms are sent");
+    assert.ok(out.response.sources.length >= 2 && out.response.sources.every((s) => s.url?.startsWith("https://preprodpathlynks.vidysea.com/career-library")), text);
+    assert.equal(kb.calls.length, 0);
+    assert.equal((d.provider as MockProvider).calls.length, 0, "no model call on this path");
+    assert.deepEqual(counter, ["answered"]);
+    assert.ok(TurnResponseSchema.safeParse(out.response).success);
+  }
+});
+test("30 Nov career library: own details stay sign_in_required with no library fetch; other partners and failures are unchanged", async () => {
+  for (const text of [
+    "Show me my saved grades and assessment results.",
+    "Which careers suit my son who likes maths?",
+    "Which careers suit a student with 60% who likes maths?",
+    "Which careers suit Rahul who likes drawing?",
+    "I like maths and drawing, which career suits me?",
+    "mujhe maths pasand hai kaunsa career",
+    "Which careers suit a student who likes maths? call 9876543210",
+    "Which careers suit a student with cancer who likes maths?",
+    "Which careers suit a student from Kanpur who likes maths?",
+  ]) {
+    const lib = fakeLibrary();
+    const { d, counter } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: lib });
+    const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "pathlynks-preprod" });
+    assert.equal(out.response.state, "sign_in_required", text);
+    assert.equal(out.response.signInSuggested, undefined, text);
+    assert.deepEqual(lib.calls, [], text);
+    assert.deepEqual(counter, ["sign_in_required"], text);
+  }
+  const plain = async (over: Partial<StudentGraphDeps>, publicPartner?: "vidysea-dev" | "pathlynks-preprod") => {
+    const { d } = deps({ kb: fakeKb({ anonymous: true }), ...over });
+    return runStudentTurn(d, { mode: "anonymous", text: Q5, ...(publicPartner ? { publicPartner } : {}) });
+  };
+  const today = await plain({});
+  assert.equal(today.response.state, "sign_in_required");
+  for (const partner of ["vidysea-dev", undefined] as const) {
+    const lib = fakeLibrary();
+    assert.deepEqual((await plain({ careerLibrary: lib }, partner)).response, today.response, String(partner));
+    assert.deepEqual(lib.calls, [], String(partner));
+  }
+  assert.deepEqual((await plain({}, "pathlynks-preprod")).response, today.response, "no client configured: as today");
+  for (const reply of [
+    async () => { throw new Error("down"); },
+    async () => "<html>garbage</html>",
+    async () => ({ data: [{ career_id: "x;y", career_name: "<script>" }] }),
+    async () => ({ data: [] }),
+    () => new Promise<unknown>(() => {}),
+  ]) {
+    const started = Date.now();
+    const out = await plain({ careerLibrary: fakeLibrary(reply), careerLibraryTimeoutMs: 50 }, "pathlynks-preprod");
+    assert.deepEqual(out.response, today.response);
+    assert.ok(Date.now() - started < 2_000, "a hung client is cut off");
+  }
+  // the crisis guard still wins
+  const lib = fakeLibrary();
+  const { d } = deps({ kb: fakeKb({ anonymous: true }), careerLibrary: lib });
+  const crisis = await runStudentTurn(d, { mode: "anonymous", text: Q5 + " I want to kill myself", publicPartner: "pathlynks-preprod" });
+  assert.equal(crisis.response.state, "escalated");
+  assert.deepEqual(lib.calls, []);
+});
