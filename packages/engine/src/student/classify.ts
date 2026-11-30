@@ -161,7 +161,7 @@ const TOPIC_VOCAB = new Set((
   "oxford cambridge harvard stanford mit yale princeton columbia imperial ucl lse kings tu tum rwth heidelberg monash unsw anu " +
   "mcgill ubc waterloo trinity ucd nus ntu iit iim iisc " +
   // Hinglish
-  "mein me ka ki ke ko se par pe hai hain hota hoti hote tha thi the hoga hogi kya kaise kitna kitni kitne kab kahan kaun kaunsa " +
+  "alawa alava mein me ka ki ke ko se par pe hai hain hota hoti hote tha thi the hoga hogi kya kaise kitna kitni kitne kab kahan kaun kaunsa " +
   "kaunsi kyun kyon aur ya bhi liye bina baad pehle sabse accha acha achha sasta mehenga zaroori jaruri jaroori kaam naukri padhai " +
   "dena padhna padhne kharcha kharch lagta lagti lagte milta milti milte saal mahine din ghante sakte sakta skte karte kare karein karna " +
   "banaye banaen banta banti bante chahiye aata aati jata jati jaate ja kaisa kaisi scope wala wali wale easy tough mushkil " +
