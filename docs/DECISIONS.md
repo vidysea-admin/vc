@@ -1785,3 +1785,51 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Registry write done 1 Dec in the virtual_counsellor database only; reversible with consent-host off. Still open: DevOps puts VC_PROFILE_SIGNING_KEY and VC_PATHLYNKS_PREPROD_PROFILE_URL into the hosted VC settings; DevOps creates read-only DB logins for both sites; vidysea-dev profile reader to be built once the endpoint URL is live.
 
 **Links:** PL-20, D-172
+
+## D-174 | 2026-12-01 | type: decision | status: ACTIVE
+
+**What:** VC may take actions for a signed-in student, through the site's own APIs, acting as that student.
+- Writes go only through the site's own APIs, using a short-lived act-as-this-student pass. VC never writes to a platform DB directly, and its DB logins stay read-only (D-123 unchanged).
+- A "Take actions for me" toggle sits next to the chat box. The student controls it. It is ON at first and is remembered per student.
+- With the toggle on, routine steps run without a confirm step. Each shows a "Done - Undo" line.
+- Final submissions, payments and irreversible steps always ask for confirmation, whatever the toggle says.
+- Actions come from a fixed list of action tools only, and every action (and every refusal) is logged.
+- The first action, built end to end, is the Vidysea journey map.
+- Amends the act-on-behalf limit in D-129/D-130 ("navigation and read-only search only") for student-initiated actions on that fixed list. The rest of D-129/D-130 stands.
+
+**Why:** Umesh, 30 Nov and 1 Dec. VC is the one front door to the whole platform: it takes actions through tools, sets up data and suggests the next tool. Repeated confirmations would irritate students, so the toggle gives control without them. Umesh answered "On at first" for the default.
+
+**Result:** Pending. Next: tell the Vidysea and PathLynks sessions what VC needs (the act-as-student pass at sign-in, the allowed functions). Then build the journey-map action, the toggle UI and the final-step confirm card (maker LITE, two blind reviews).
+
+**Links:** D-123; D-128; D-129; D-130
+**Changes-authorized:** none (spec and plan first)
+
+## D-175 | 2026-12-01 | type: decision | status: ACTIVE
+
+**What:** The PathLynks schema guard blocks on every connection, prod included ("same rule everywhere"). Pre-prod and dev also block. This replaces the earlier chat answer of alert-only in prod, which was never built or logged.
+- R1-R6 access control is a hard code check that runs before the model. VC reads students only until a counsellor or admin contract is agreed.
+- Nothing changes on the PathLynks side beyond a read-only DB login and one security-group rule. That means no RLS, no ALTER DEFAULT PRIVILEGES, and no change to their tables, policies, views or functions.
+
+**Why:** Umesh, 1 Dec (AskUserQuestion, "Same rule everywhere"). Alerting in prod while blocking in dev and pre-prod made no sense. vidyax added that the guard runs on every PathLynks connection.
+
+**Result:** Pending. The R1-R6 build (guard, gateway, audit events including refusals, output check, role, injection tests) starts now. Pre-prod DB reads go live only after it passes.
+
+**Links:** D-123; D-174; D-176
+**Changes-authorized:** none
+
+## D-176 | 2026-12-01 | type: decision | status: ACTIVE
+
+**What:** VC never reads sensitive data from a platform DB. That covers any table or column for password, OTP, token, reset, hash, payment, webhook or credential.
+- No setting, toggle, env flag, sources.json entry or admin option can enable such a read.
+- A test asserts that no gateway table or column matches the sensitive pattern.
+- The gateway checks stored source `tables` against a constant in code. The credential binding (packages/schemas/src/sources.ts:142) does not compare `tables` today.
+- Today's columns are fixed in SQL (mcp/pathlynks/src/port.ts:140-197, 573-643).
+- Table names map only to fixed roles (apps/api/src/admin-routes.ts:1122-1133).
+- The admin UI cannot edit a source's config (it can only create one, and the 409 guard is at :597-615).
+
+**Why:** Umesh's rule, relayed by vidyax, 1 Dec: "VC must never read sensitive data", with no configuration path that allows it.
+
+**Result:** Pending. Built as part of the R1 gateway.
+
+**Links:** D-175
+**Changes-authorized:** none
