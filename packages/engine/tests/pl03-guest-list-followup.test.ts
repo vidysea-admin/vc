@@ -405,7 +405,7 @@ test("vidysea-53 (00042): countries list, two named countries, 'of them' made ex
   const countries = [{ q: "Which countries are good for a Masters in computer science?", a: "The USA is often a top choice. Other countries like Germany, the UK, Canada and Australia also offer excellent programs." }];
   assert.equal(resolveGuestFollowUp("Which of those is cheapest?", countries), "Which of those is cheapest? (among the countries USA, Germany, UK, Canada, Australia for masters computer science)");
   const pair = [{ q: "Should I do an MBA in the UK or Ireland?", a: "Both offer recognised MBA programs; a Master of Finance is another route." }];
-  assert.equal(resolveGuestFollowUp("which one is cheaper?", pair), "which one is cheaper? (comparing Ireland and UK for mba)");
+  assert.equal(resolveGuestFollowUp("which one is cheaper?", pair), "which one is cheaper? (comparing UK and Ireland for mba)");
   // A list of universities in two countries is still a list, not the pair.
   assert.doesNotMatch(resolveGuestFollowUp("Which of those is the cheapest?", [{ q: "Top law universities in the UK and Canada?", a: "Oxford and Toronto are strong for law." }]), /comparing/);
   const mba = [{ q: "Top universities for an MBA in the USA?", a: "Harvard Business School, Stanford Graduate School of Business and Wharton rank highly for an MBA." }];
