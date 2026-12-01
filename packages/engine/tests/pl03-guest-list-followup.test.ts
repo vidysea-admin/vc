@@ -185,3 +185,17 @@ test("FU-6 review r4: long exclusion lists, an excluded visa, hostile context an
   assert.equal(needsGuestContext("And for Australia 98%", many), false);
   assert.match(resolveGuestFollowUp("And for the UK?", many), /for studying in UK\)$/);
 });
+
+test("FU-6 review r5: articles inside exclusions, distant cues, Hinglish cues and the visa within the cap", () => {
+  const ask = "And for Australia?";
+  for (const q of ["What is the visa process other than the tuition and fees?", "visa process, ignore the tuition and fees", "visa rules, not the tuition and fees"]) {
+    assert.equal(resolveGuestFollowUp(ask, [{ q, a: "ok" }]), `${ask} (about visa for studying in Australia)`, q);
+  }
+  assert.doesNotMatch(resolveGuestFollowUp(ask, [{ q: "What is the PGWP, not about the visa?", a: "ok" }]), /visa/);
+  for (const q of ["visa rules, fees ki zarurat nahi", "visa rules, tuition mat batao", "visa rules, tuition chhodo", "visa rules IELTS ke bina"]) {
+    assert.equal(resolveGuestFollowUp(ask, [{ q, a: "ok" }]), `${ask} (about visa for studying in Australia)`, q);
+  }
+  const full = [{ q: "post-study work permit tuition fees scholarship ielts toefl gre gmat intake in Canada", a: "ok" }];
+  const carried = /\(about (.*) for studying/.exec(resolveGuestFollowUp(ask, full))![1]!.split(" ");
+  assert.ok(carried.length <= 8 && carried.includes("visa"), carried.join(" "));
+});

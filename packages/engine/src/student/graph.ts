@@ -1167,15 +1167,17 @@ const FOLLOW_UP_TOPIC_MAX = 8;
 /** Review r3: exclusion and negation cues; a topic word within two words of one ("visa ko chhodkar", "not fees", "fees nahi") is never carried. */
 // Review r4: an English cue excludes the list AFTER it, a Hinglish postposition the list BEFORE it ("other than tuition, living cost and loans",
 // "ielts, pte aur toefl ke alawa"). The scan crosses topic words and list joins only; it may also drop a later clause's topic (fail safe).
-const FOLLOW_UP_EXCLUDE_BEFORE = new Set(["except", "excepting", "besides", "excluding", "without", "than", "instead", "apart", "not", "no", "nor", "skip", "ignore", "minus", "dont"]);
-const FOLLOW_UP_EXCLUDE_AFTER = new Set(["nahi", "nahin", "alawa", "alava", "siwa", "siway", "chhodkar", "chodkar", "chhod"]);
+const FOLLOW_UP_EXCLUDE_BEFORE = new Set(["except", "excepting", "besides", "excluding", "without", "than", "instead", "apart", "not", "no", "nor", "skip", "ignore", "minus", "dont", "bina"]);
+const FOLLOW_UP_EXCLUDE_AFTER = new Set(["nahi", "nahin", "alawa", "alava", "siwa", "siway", "chhodkar", "chodkar", "chhod", "chhodo", "chhodiye", "chodo", "mat", "bina"]);
+/** Review r5: articles and fillers the exclusion scan may cross ("other than the tuition and fees"); they are never carried themselves. */
+const FOLLOW_UP_SCAN_FILLER = new Set(["the", "a", "an", "any", "my", "of", "about", "for", "to"]);
 const FOLLOW_UP_JOIN = new Set(["and", "or", "aur", "ya", ",", "&", "ke", "ko", "ki", "ka", "se"]);
 function followUpTopicWords(rawText: string): string[] {
   // Review r4: normalised like plTokens, so a zero-width character cannot split a cue ("ex​cept").
   const text = rawText.normalize("NFKC").replace(/\p{Cf}/gu, "");
   const subjects = new Set(pathlynksSubjectWords(text));
   const words = (text.toLowerCase().match(/[\p{L}][\p{L}.'’-]*|,/gu) ?? []).map((w) => w.replace(/['’]/gu, "").replace(/[.-]+$/u, ""));
-  const listy = (w: string | undefined) => w !== undefined && (FOLLOW_UP_TOPIC.has(w) || subjects.has(w) || FOLLOW_UP_JOIN.has(w));
+  const listy = (w: string | undefined) => w !== undefined && (FOLLOW_UP_TOPIC.has(w) || subjects.has(w) || FOLLOW_UP_JOIN.has(w) || FOLLOW_UP_SCAN_FILLER.has(w));
   const scanned = new Set<number>();
   words.forEach((w, i) => {
     if (FOLLOW_UP_EXCLUDE_BEFORE.has(w)) for (let k = i + 1; listy(words[k]); k++) scanned.add(k);
@@ -1185,13 +1187,16 @@ function followUpTopicWords(rawText: string): string[] {
   // Review r3: also every word the PathLynks exclusion reader drops ("ielts aur toefl ko chhodkar").
   const excluded = new Set(pathlynksTopicWords(text, { withExcluded: true }).filter((w) => !pathlynksTopicWords(text).includes(w)));
   // Review r4: directional, so "Visa rules except tuition" keeps the visa ("not fees", "fees nahi", "visa ko chhodkar" still exclude).
-  const near = (i: number) => [i - 2, i - 1].some((j) => FOLLOW_UP_EXCLUDE_BEFORE.has(words[j] ?? "")) || [i + 1, i + 2].some((j) => FOLLOW_UP_EXCLUDE_AFTER.has(words[j] ?? ""));
+  // Review r5: four words back ("not about the visa"), three forward ("fees ki zarurat nahi"); a wider window only drops more (fail safe).
+  const near = (i: number) => [i - 4, i - 3, i - 2, i - 1].some((j) => FOLLOW_UP_EXCLUDE_BEFORE.has(words[j] ?? "")) || [i + 1, i + 2, i + 3].some((j) => FOLLOW_UP_EXCLUDE_AFTER.has(words[j] ?? ""));
   const dropped = (w: string, i: number) => excluded.has(w) || near(i) || scanned.has(i);
   const kept = words.filter((w, i) => (FOLLOW_UP_TOPIC.has(w) || subjects.has(w)) && !dropped(w, i));
   // A permit or residence ask is a visa topic, which the PathLynks topic-only query keeps; review r4: never when the text excludes the visa.
   const visaExcluded = words.some((w, i) => /^visas?$/.test(w) && dropped(w, i));
-  if (!visaExcluded && kept.some((w) => /^(?:permit|permits|pgwp|psw|post-study|pr|residency)$/.test(w))) kept.push("visa");
-  return [...new Set(kept)].slice(0, FOLLOW_UP_TOPIC_MAX);
+  const out = [...new Set(kept)].slice(0, FOLLOW_UP_TOPIC_MAX);
+  // Review r5: the visa word goes in within the cap, never cut off by it.
+  if (!visaExcluded && !out.includes("visa") && out.some((w) => /^(?:permit|permits|pgwp|psw|post-study|pr|residency)$/.test(w))) return [...out.slice(0, FOLLOW_UP_TOPIC_MAX - 1), "visa"];
+  return out;
 }
 /** Review A (FU-6): the only words a bare country follow-up may hold besides the country ("And for Australia?", "aur Germany me?"). */
 const FOLLOW_UP_FRAME = new Set("and also aur what how about same for in to the me mein mai mei ka ki ke there then too bhi kya liye kaisa kaisi hai".split(" "));

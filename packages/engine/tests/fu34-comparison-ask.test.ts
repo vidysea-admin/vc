@@ -4,20 +4,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pathlynksComparisonQuestion } from "../src/student/classify.js";
-import { GROUNDED_GUIDANCE_PROMPT } from "../src/student/lang.js";
+import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT } from "../src/student/lang.js";
+import { guestWebQuestion } from "../src/student/graph.js";
+import { pathlynksTopicQuery } from "../src/student/classify.js";
 
 test("FU-3/FU-4: an ask term with two or more subjects becomes a comparison question", () => {
   assert.equal(pathlynksComparisonQuestion("course engineering management bba mba law ba llb design shortest duration"),
-    "Compare engineering, management, bba, mba, law, ba llb, design: which takes the shortest time to complete?");
+    "Compare engineering, management, bba, mba, law, ba, llb, design: which takes the shortest time to complete?");
   assert.equal(pathlynksComparisonQuestion("commerce arts ca finance business law design psychology easiest"),
-    "Compare commerce, arts, ca, finance, business, law, design, psychology: which is the easiest to get into?");
+    "Compare commerce, arts, ca, finance, business, law, design, psychology: which is the easiest?");
   assert.equal(pathlynksComparisonQuestion("engineering management bba law design salary better"),
     "Compare engineering, management, bba, law, design: which pays the most?");
   assert.equal(pathlynksComparisonQuestion("course commerce arts law cheapest"), "Compare commerce, arts, law: which is the cheapest to study?");
   assert.equal(pathlynksComparisonQuestion("design law easiest other than engineering"),
-    "Compare design, law (other than engineering): which is the easiest to get into?");
+    "Compare design, law (other than engineering): which is the easiest?");
   assert.equal(pathlynksComparisonQuestion("law design psychology difficulty demand"),
-    "Compare law, design, psychology: which is the hardest to get into and which is in the highest demand?");
+    "Compare law, design, psychology: which is the hardest and which is in the highest demand?");
 });
 
 test("FU-3/FU-4: no ask term, one subject or the default query stays unchanged", () => {
@@ -36,4 +38,19 @@ test("FU-3/FU-4: the framed question holds only template words and the query's o
 
 test("FU-3/FU-4: the grounded prompt asks for the comparison first", () => {
   assert.match(GROUNDED_GUIDANCE_PROMPT, /which option is shortest, easiest, cheapest, best or pays the most.*start with the direct answer/s);
+  assert.match(GROUNDED_GUIDANCE_PROMPT, /not a choice for the student: leave the decision to them/, "AI assists, the student decides");
+  assert.doesNotMatch(GROUNDED_GUIDANCE_PROMPT, /fits best/);
+  assert.match(GENERAL_GUIDANCE_PROMPT, /not a choice for the student: leave the decision to them/);
+});
+
+test("FU-3/FU-4 review: a Title-case ask word may be a name, so no comparison is framed from it", () => {
+  assert.equal(pathlynksComparisonQuestion("commerce arts"), "commerce arts");
+});
+
+test("FU-3/FU-4 review r5: the PathLynks guest web question is framed; exclusions, pairs and raw text", () => {
+  const SPEAKERS = { speakers: [] } as never;
+  assert.equal(guestWebQuestion("Which is easiest, law or design?", SPEAKERS), "Compare law, design: which is the easiest?");
+  assert.equal(guestWebQuestion("BBA or LLB, which is easiest?", SPEAKERS), "Compare bba, llb: which is the easiest?");
+  assert.doesNotMatch(pathlynksComparisonQuestion(pathlynksTopicQuery("law or design, other than salary")), /pays/);
+  assert.equal(pathlynksComparisonQuestion("Rahul law Sharma design easiest"), "Compare law, design: which is the easiest?");
 });

@@ -989,7 +989,8 @@ export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}
     clean.forEach((w, i) => {
       const sentenceStart = i === 0 || PL_PUNCT.test(clean[i - 1]!);
       const nameLike = !casedText && /^\p{Lu}\p{Ll}/u.test(raw[i] ?? "") && (!sentenceStart || PL_NAME_NEXT.has(clean[i + 1] ?? ""));
-      if (!nameLike) for (const term of PL_ASK.get(w) ?? []) asks.push(term);
+      // Review r5: an ask word the student excludes ("law or design, other than salary") is not asked.
+      if (!nameLike && !plExcludedAt(clean, i)) for (const term of PL_ASK.get(w) ?? []) asks.push(term);
       if (!nameLike && durationCue && PL_DURATION_WORDS.has(w)) asks.push("duration");
       if (w === "how" && clean[i + 1] === "long") asks.push("duration");
       // "sabse kam saal" / "least years" asks for the shortest; "at least 2 years" and "kam se kam" (at least) do not.
@@ -1029,13 +1030,11 @@ export function pathlynksSubjectWords(text: string): string[] {
 
 /** FU-3/FU-4: the canonical ask terms pathlynksTopicQuery emits (PL_ASK, duration cues), each with its fixed comparison clause. */
 const PL_ASK_TERMS = new Set(["salary", "shortest", "duration", "easiest", "difficulty", "best", "better", "cheapest", "demand", "highest"]);
-/** Two-token programme names kept together in the comparison list. */
-const PL_PAIRS = new Set(["ba llb", "bba llb", "bcom llb", "b tech", "m tech", "b com", "b sc", "m sc"]);
 /**
  * Scorecard 1 Dec (FU-3, FU-4): a PathLynks guest's topic-only query ("commerce arts law easiest") lost the comparison it asked for, so the web
  * answer was a general overview. A query with an ask term and two or more subjects becomes "Compare a, b, c: which is the easiest to get into?".
  * Only fixed template words and the query's own tokens appear (the query is already allow-listed), so nothing new can ride on it.
- * Anything else is returned unchanged.
+ * Anything else is returned unchanged. Call it only on pathlynksTopicQuery output; as defence in depth it also keeps only allow-listed items.
  */
 export function pathlynksComparisonQuestion(query: string): string {
   const [head = "", tail] = query.split(/(?:^| )other than /);
@@ -1044,17 +1043,16 @@ export function pathlynksComparisonQuestion(query: string): string {
   const places = tokens.filter((t) => PL_DESTINATIONS.has(t));
   const items: string[] = [];
   for (const t of tokens) {
-    if (PL_ASK_TERMS.has(t) || PL_DESTINATIONS.has(t) || PL_GENERIC_TOPIC.has(t)) continue;
-    const prev = items[items.length - 1];
-    if (prev !== undefined && PL_PAIRS.has(`${prev} ${t}`)) items[items.length - 1] = `${prev} ${t}`;
-    else items.push(t);
+    // Review r5: no pair merging; "bba llb" may be two options the student named ("BBA or LLB").
+    if (PL_ASK_TERMS.has(t) || PL_DESTINATIONS.has(t) || PL_GENERIC_TOPIC.has(t) || !PL_TOPIC.has(t)) continue;
+    if (!items.includes(t)) items.push(t);
   }
   const clauses: string[] = [];
   if (asks.has("salary")) clauses.push("which pays the most");
   if (asks.has("shortest")) clauses.push("which takes the shortest time to complete");
   else if (asks.has("duration")) clauses.push("how long each takes");
-  if (asks.has("easiest")) clauses.push("which is the easiest to get into");
-  if (asks.has("difficulty")) clauses.push("which is the hardest to get into");
+  if (asks.has("easiest")) clauses.push("which is the easiest");
+  if (asks.has("difficulty")) clauses.push("which is the hardest");
   if (asks.has("cheapest")) clauses.push("which is the cheapest to study");
   if (asks.has("demand")) clauses.push("which is in the highest demand");
   if (clauses.length === 0 && asks.has("best")) clauses.push("which is the best option");
