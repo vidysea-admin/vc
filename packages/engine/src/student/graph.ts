@@ -1172,6 +1172,11 @@ const LIST_REF_FRESH_SCOPE_RE = /\b(?:countr(?:y|ies)|desh|in\s+the\s+world|anyw
 const OWN_PLACE_RE = /\b(?:back\s+home|or|ya)\b|\b(?:in|at|near|from|within|around|across|outside)\s+(?!(?:those|these|them|it|this|that|terms|general|total|short|dono|un|in)\b)[\p{L}]{2,}|(?:^|[\s,])(?!(?:inn?|unn?|dono|isi|usi)\b)[a-z]{3,}\s+(?:me|mein|mei|mai)\b|(?:^|\s)(?!इन|उन)[\p{L}\p{M}]+\s+(?:में|मे)(?:\s|$|\?)/iu;
 const LIST_REF_ASK_RE = /\b(?:short\w*|quick\w*|fast\w*|eas(?:y|ier|iest)|cheap\w*|best|better|pays?|paid|highest|lowest|most|least|sabse|kam|zyada|jyada|sasta|saste|sasti|aasan|asaan|accha|achha|behtar)\b|सबसे|कम|सस्ता|आसान/iu;
 /** Words a list question frames its items with ("top universities for law"); never carried as an option. */
+const LIST_STREAM_WORDS = new Set("science commerce arts humanities stream streams pcm pcb".split(" "));
+/** FU-4 review: a question that uses a stream as its frame ("after 12th commerce", "12th science ke baad"), not one that offers streams as the choice. */
+const STREAM_FRAME_RE = /\b(?:1[02]th|twelfth|tenth|class 1[02])\s+(?:class\s+)?(?:science|commerce|arts|humanities|pcm|pcb)\b|\b(?:science|commerce|arts|humanities|pcm|pcb)\s+(?:ke\s+baad|ke\s+bad|se)\b|\bafter\s+(?:science|commerce|arts|humanities|pcm|pcb)\b/i;
+/** FU-4 review: dotted initials ("B.B.A.", "M.B.A", "B.A.") read as the course word ("BBA", "MBA", "BA"); "B.Com" and "B.Sc" are vocabulary as they are. */
+const undotInitials = (t: string): string => t.replace(/(?<![\p{L}.])((?:\p{L}\.)+\p{L})\.?(?!\p{L})/gu, (_m, g: string) => g.replace(/\./g, ""));
 const LIST_FRAME_WORDS = new Set("university universities college colleges institute institutes graduate research".split(" "));
 /** vidysea-53 P2 (00042): a guest's list reference with nothing to point at gets this ask, not the off-topic decline. */
 export const LIST_REF_CLARIFY_TEXT = "Which options would you like me to compare? Tell me the courses, universities or countries, for example \"an MBA in the UK or Ireland\".";
@@ -1323,7 +1328,8 @@ function countryFollowUpTopic(out: string, current: string, context: readonly Gu
  */
 /** vidyax fix batch 1 T-2/T-3 (1 Dec): the option words a resolved comparison carries ("which one pays better? (among mba data science in Canada)"). */
 function comparisonOptions(question: string): string[] {
-  const m = /\(among ([a-z][a-z ]{0,120}?)(?: in [^)]*)?\)\s*$/u.exec(question);
+  // vidyax r11x FU-4: "b.com" is an option too, so a dot is allowed inside the list.
+  const m = /\(among ([a-z][a-z. ]{0,120}?)(?: in [^)]*)?\)\s*$/u.exec(question);
   if (!m || !LIST_REF_ASK_RE.test(question.slice(0, m.index))) return [];
   // Review (1 Dec, high): a guest can type "(among john smith)" themselves, so only allow-listed subject words ever count as options.
   const words = [...new Set(pathlynksSubjectWords(m[1]!))].slice(0, LIST_REF_COMPARE_MAX);
@@ -1354,7 +1360,9 @@ export function guidanceCorrection(question: string, answer: string): string | u
   const opts = comparisonOptions(question);
   if (opts.length > 0) {
     const first = openingOf(answer);
-    const named = opts.filter((o) => new RegExp(`\\b${o.replace(/[^a-z0-9]/gu, "")}s?\\b`, "u").test(first)).length;
+    // "B.Com" in the answer is the option "b.com": dots between letters are dropped on both sides before matching.
+    const firstPlain = first.replace(/(?<=\p{L})\.(?=\p{L})/gu, "");
+    const named = opts.filter((o) => new RegExp(`\\b${o.replace(/[^a-z0-9]/gu, "")}s?\\b`, "u").test(firstPlain)).length;
     // vidyax FU-3 (00042): "Management courses BBA, MBA, Law aur BA programs mein ..." names options but picks none; from 3+ options a pick names at most 2.
     if (named === 0 || (opts.length >= 3 && named >= 3)) {
       return `Answer only about these options: ${opts.join(", ")}. Start with one sentence that names which one of them it is.`;
@@ -1398,8 +1406,18 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
       for (const w of pathlynksTopicWords(context[i]!.q, { withExcluded: true })) if (!kept.has(w)) own.add(w);
     }
     // vidysea-53 (00042): "universities university college" from a list of universities are frame words, not options to compare.
-    const pick = (t: string) => pathlynksSubjectWords(t).filter((w) => !own.has(w) && !LIST_FRAME_WORDS.has(w));
-    const fromAnswer = pick(last.a);
+    const pick = (t: string) => pathlynksSubjectWords(undotInitials(t)).filter((w) => !own.has(w) && !LIST_FRAME_WORDS.has(w));
+    // vidyax r11x FU-4: the streams the student named ("after 12th commerce or arts") frame the list; the options are what the answer lists
+    // under them (B.Com, BBA, BA, ...). A stream stays an option only when the list is streams alone ("science, commerce or arts?").
+    // FU-4 review: when the question offered the streams as the choice ("science or commerce?"), those streams are the options.
+    const askedStreams = pick(last.q).filter((w) => LIST_STREAM_WORDS.has(w));
+    const streamChoice = !STREAM_FRAME_RE.test(last.q) && askedStreams.length >= 2;
+    const unframe = (ws: string[]): string[] => {
+      if (!STREAM_FRAME_RE.test(last.q)) return ws;
+      const rest = ws.filter((w) => !LIST_STREAM_WORDS.has(w));
+      return rest.length >= 2 ? rest : ws;
+    };
+    const fromAnswer = streamChoice ? askedStreams : unframe(pick(last.a));
     // Scorecard 1 Dec late (FU-3): a comparison of 8 broad fields came back as a list; a comparison ask compares at most LIST_REF_COMPARE_MAX.
     const max = LIST_REF_ASK_RE.test(current) ? LIST_REF_COMPARE_MAX : LIST_REF_MAX_WORDS;
     const words = (fromAnswer.length > 0 ? fromAnswer : pick(last.q)).slice(0, max);

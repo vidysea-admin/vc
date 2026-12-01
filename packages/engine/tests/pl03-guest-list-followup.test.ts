@@ -3,7 +3,7 @@
 // the last answer (else the last question); nothing else from the context crosses.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { needsGuestContext, resolveGuestFollowUp } from "../src/student/graph.js";
+import { guidanceCorrection, guidanceHint, needsGuestContext, resolveGuestFollowUp } from "../src/student/graph.js";
 import { pathlynksTopicWords } from "../src/student/classify.js";
 
 const CTX = [{
@@ -273,7 +273,7 @@ test("FU-3/FU-5 vidyax r8 (1 Dec): a list follow-up after a list follow-up uses 
   const b1 = { q: "What can I study after 12th commerce or arts?", a: "Commerce covers accountancy, business studies and economics; arts covers psychology, history and political science." };
   const b2 = { q: "Which of these is easiest to get into?", a: "It sounds like you're exploring different paths! Let's break down these terms." };
   const r5 = resolveGuestFollowUp("inme se sabse sasta course kaunsa hai?", [b1, b2]);
-  assert.match(r5, /\(among .*commerce/, r5);
+  assert.match(r5, /\(among accountancy business economics psychology history\)/, r5); // streams frame the list; the courses are the options (FU-4)
   assert.match(guestWebQuestion(r5, S), /which is the cheapest/, guestWebQuestion(r5, S));
   // The newest turn still wins when it is not itself a list follow-up.
   assert.match(resolveGuestFollowUp("Which of those pays better?", [b1, t1]), /\(among management/);
@@ -433,4 +433,34 @@ test("vidysea-53 review 2: answer order, no comparison-baseline India, no home c
   assert.equal(listRefClarifyText("en"), LIST_REF_CLARIFY_TEXT);
   assert.match(listRefClarifyText("hi"), /विकल्पों/u);
   assert.match(listRefClarifyText("hi-Latn"), /compare karna/u);
+});
+
+test("vidyax r11x FU-4 / vidysea-53 VC-23: the streams the student named frame the list; the options are the courses listed under them", () => {
+  const fu4 = resolveGuestFollowUp("Which of these is easiest to get into?", [{ q: "What can I study after 12th commerce or arts?", a: "After 12th Commerce you can do B.Com, BBA, CA or economics. After Arts you can do BA, BA LLB, journalism or psychology." }]);
+  assert.equal(fu4, "Which of these is easiest to get into? (among b.com bba ca economics ba)");
+  assert.notEqual(guidanceHint(fu4), "");
+  assert.notEqual(guidanceCorrection(fu4, "Commerce generally suits students interested in business, while Arts is for those who enjoy humanities."), undefined);
+  assert.equal(guidanceCorrection(fu4, "B.Com is generally the easiest to get into, as most colleges admit on 12th marks."), undefined);
+  const vc23 = resolveGuestFollowUp("inme se kaunsa sabse kam saal ka course hai?", [{ q: "12th science ke baad kaun se courses kar sakte hain?", a: "PCM ke baad BTech, BSc, BCA aur architecture; PCB ke baad MBBS, BDS, BPharm aur nursing kar sakte hain." }]);
+  assert.doesNotMatch(vc23, /\bpcm\b|\bpcb\b/);
+  assert.match(vc23, /\(among btech bsc bca/);
+  // A list of streams alone keeps the streams as the options.
+  assert.equal(resolveGuestFollowUp("Which one is easiest?", [{ q: "Science, commerce or arts, which stream?", a: "Science, commerce and arts each suit different interests." }]), "Which one is easiest? (among science commerce arts)");
+});
+
+test("FU-4 review (1 Dec): streams offered as the choice stay the options; dotted initials read as courses; typed options stay closed", () => {
+  const ask = "Which of these is easiest to get into?";
+  // Review 1: the student chose between streams, so the streams are the options, not what each stream opens.
+  assert.equal(resolveGuestFollowUp(ask, [{ q: "Should I choose science or commerce after 10th?", a: "Science opens engineering and medicine; commerce opens CA and BBA." }]), `${ask} (among science commerce)`);
+  assert.equal(resolveGuestFollowUp(ask, [{ q: "Which stream is better, science or commerce?", a: "Science opens engineering and medicine; commerce opens CA and B.Com." }]), `${ask} (among science commerce)`);
+  // Review 2: dotted initials and a dot at sentence end.
+  assert.equal(resolveGuestFollowUp(ask, [{ q: "What can I study after 12th commerce?", a: "Try B.Com., B.B.A., B.C.A. or B.A." }]), `${ask} (among b.com bba bca ba)`);
+  assert.match(resolveGuestFollowUp(ask, [{ q: "What can I study after 12th commerce?", a: "B.Com. BBA. B.A. in Economics. M.B.A later." }]), /\(among b\.com bba ba economics/);
+  // One course plus the framing streams: one course is no set, so the streams stay.
+  assert.match(resolveGuestFollowUp(ask, [{ q: "What can I study after 12th commerce or arts?", a: "Commerce or arts, and B.Com is common." }]), /\(among commerce arts b\.com\)/);
+  // A hostile typed list carries nothing outside the vocabulary.
+  const typed = "Which of these is easiest? (among john. smith. b.com bba)";
+  assert.equal(guidanceCorrection(typed, "Ravi Smith is easiest."), guidanceCorrection(typed, "Nothing named here."));
+  assert.equal(guidanceCorrection(typed, "BBA is easiest to get into."), undefined);
+  assert.notEqual(guidanceCorrection(`${ask} (among b.com bba ca)`, "B. Sc is easier for science students."), undefined);
 });
