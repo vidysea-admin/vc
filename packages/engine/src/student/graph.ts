@@ -1276,6 +1276,38 @@ function countryFollowUpTopic(out: string, current: string, context: readonly Gu
  * is returned unchanged when it is not a follow-up or the context names none. FU-6: a follow-up naming its own country takes the previous
  * question's fixed study-topic words (FOLLOW_UP_TOPIC) and allow-listed subject words only. No other context word ever leaves.
  */
+/** vidyax fix batch 1 T-2/T-3 (1 Dec): the option words a resolved comparison carries ("which one pays better? (among mba data science in Canada)"). */
+function comparisonOptions(question: string): string[] {
+  const m = /\(among ([a-z][a-z ]*?)(?: in [^)]*)?\)\s*$/u.exec(question);
+  if (!m || !LIST_REF_ASK_RE.test(question.slice(0, m.index))) return [];
+  const words = m[1]!.split(/\s+/u).filter((w) => w.length >= 2);
+  // One carried word ("law" after a list of universities) is no set of options to pick from.
+  return words.length >= 2 ? words : [];
+}
+/** The fixed instruction added to a comparison's model and web question, so the first sentence names the pick. Closed vocabulary only. */
+export function guidanceHint(question: string): string {
+  return comparisonOptions(question).length > 0 ? " Start with one sentence that names which one of these options it is, then explain briefly." : "";
+}
+/**
+ * vidyax fix batch 1 (1 Dec): the fixed correction for a guidance answer that misses the ask, or undefined when it is fine.
+ * T-2/T-3: a comparison over a carried list whose first sentence names none of the options. T-1: an India cost ask answered in dollars only.
+ */
+export function guidanceCorrection(question: string, answer: string): string | undefined {
+  const opts = comparisonOptions(question);
+  if (opts.length > 0) {
+    const first = (answer.trim().split(/(?<=[.!?।])\s|\n/u)[0] ?? "").toLowerCase();
+    if (!opts.some((o) => new RegExp(`\\b${o.replace(/[^a-z0-9]/gu, "")}`, "u").test(first))) {
+      return `Answer only about these options: ${opts.join(", ")}. Start with one sentence that names which one of them it is.`;
+    }
+  }
+  const countries = countriesInLocalized(question);
+  if (countries.length === 1 && countries[0] === "india" && /\b(?:cost|fees?|salar\w*|pay\w*|earn\w*|kharch\w*|kitna|budget|price|expens\w*)\b|खर्च|फीस|सैलरी/iu.test(question)
+    && /\$|\bUSD\b|\bUS dollars?\b/u.test(answer) && !/₹|\bINR\b|\brupees?\b|\blakh\b|\blpa\b|\bcrore\b/iu.test(answer)) {
+    return "Give every amount in Indian rupees (₹), for India.";
+  }
+  return undefined;
+}
+
 export function resolveGuestFollowUp(current: string, context: readonly GuestContextTurn[]): string {
   if (context.length === 0) return current;
   let out = current;
@@ -2776,7 +2808,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
     const groundedBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
     if (deps.grounding && groundedBudgetMs >= GROUNDED_MIN_CALL_MS) {
-      const grounded = await groundedGuidance(deps.grounding, { question: webQuestion(input.text, pathlynksGuestTurn(input)), replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs));
+      const webQ = webQuestion(input.text, pathlynksGuestTurn(input)) + guidanceHint(input.text);
+      let grounded = await groundedGuidance(deps.grounding, { question: webQ, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs));
+      // vidyax fix batch 1 (T-1..T-3): an answer that misses the ask (no option named first; dollars for India) is asked again ONCE with a
+      // fixed correction (closed vocabulary only), when the turn budget still allows; the first answer stays when the retry fails or misses too.
+      const correction = grounded?.kind === "answer" ? guidanceCorrection(input.text, grounded.text) : undefined;
+      const retryBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
+      if (correction !== undefined && retryBudgetMs >= GROUNDED_MIN_CALL_MS) {
+        const again = await groundedGuidance(deps.grounding, { question: `${webQ} ${correction}`, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, retryBudgetMs));
+        if (again?.kind === "answer" && guidanceCorrection(input.text, again.text) === undefined) grounded = again;
+      }
       if (grounded?.kind === "declined") return "declined";
       if (grounded?.kind === "answer") {
         // Preserve the factual answer bound to these sources. Private context is not factual evidence,

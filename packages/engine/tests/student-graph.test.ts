@@ -4100,3 +4100,44 @@ test("Review D (1 Dec): the site_help downgrade's mask guard holds on Vidysea to
   assert.ok(!leaked(outbound, "hacked-payload-xyz"), outbound.join(" | "));
   assert.notEqual(out.selectedTool, "navigate_steps");
 });
+
+// vidyax fix batch 1 (1 Dec): T-2/T-3 a comparison over a carried list names one of the options first; T-1 an India cost ask is answered in ₹.
+// A missing answer is asked again ONCE with a fixed correction; the first answer stays when the retry misses too.
+test("vidyax T-1..T-3: guidanceCorrection and guidanceHint", async () => {
+  const { guidanceCorrection, guidanceHint } = await import("../src/student/graph.js");
+  const cmp = "Which of them is the shortest? (among bba bca)";
+  assert.match(guidanceHint(cmp), /first sentence|one sentence/);
+  assert.equal(guidanceHint("What is the tuition at German public universities?"), "");
+  assert.match(guidanceCorrection(cmp, "There are many career options available in India. BBA is three years.") ?? "", /bba, bca/);
+  assert.equal(guidanceCorrection(cmp, "BCA and BBA are both three years, so neither is shorter."), undefined);
+  assert.equal(guidanceCorrection("Are those courses hard? (among law)", "There are many options."), undefined, "not a comparison ask");
+  assert.equal(guidanceCorrection("Which of these is the cheapest? (among law in UK)", "KCL is usually the cheapest."), undefined, "one carried word is no set of options");
+  assert.equal(guidanceHint("Which of these is the cheapest? (among law in UK)"), "");
+  const india = "Which of those pays better in India? (among design law)";
+  assert.match(guidanceCorrection("What is the average salary of a data scientist in India?", "Around $12,000 a year.") ?? "", /₹/);
+  assert.equal(guidanceCorrection("What is the average salary of a data scientist in India?", "Around ₹8 lakh a year ($9,600)."), undefined);
+  assert.equal(guidanceCorrection("What is the average salary of a data scientist in the USA?", "Around $120,000 a year."), undefined);
+  assert.match(guidanceCorrection(india, "It depends on many things.") ?? "", /design, law/);
+});
+
+test("vidyax T-1: an India cost answer in dollars is regenerated once with the rupee correction; a second miss keeps the first answer", async () => {
+  const q = "What is the average salary of a data scientist in India?";
+  let n = 0;
+  const grounded = new MockGroundedAnswerer(async () => (++n === 1 ? groundedOk({ text: "Around $12,000 a year for a fresher." }) : groundedOk({ text: "Around ₹6 to 8 lakh a year for a fresher." })));
+  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: grounded });
+  const out = await runStudentTurn(d, turn(q));
+  assert.equal(grounded.calls.length, 2);
+  assert.match(grounded.calls[1]!.question, /Indian rupees/);
+  assert.match(out.response.message ?? "", /₹6 to 8 lakh/);
+
+  const stubborn = new MockGroundedAnswerer(groundedOk({ text: "Around $12,000 a year for a fresher." }));
+  const s = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: stubborn });
+  const kept = await runStudentTurn(s.d, turn(q));
+  assert.equal(stubborn.calls.length, 2, "asked again once, never more");
+  assert.match(kept.response.message ?? "", /\$12,000/, "the first answer stays");
+
+  const fine = new MockGroundedAnswerer(groundedOk());
+  const f = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: fine });
+  await runStudentTurn(f.d, turn());
+  assert.equal(fine.calls.length, 1, "an answer that meets the ask is not asked again");
+});
