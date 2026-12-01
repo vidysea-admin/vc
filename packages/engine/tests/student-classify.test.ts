@@ -1714,6 +1714,10 @@ test("1 Dec live (PathLynks guest): a foreign study country survives the topic-o
     "MBA in Canada, I live there", "engineering in Japan, I was born there", "salary in Dubai, I live in Dubai", "fees in Canada, I am in Canada right now",
     "mba in Germany main rehta hu", "MBA in Germany, my uncle lives in Germany", "taller than the UK guy", "cheaper than Canada, I live in Canada",
     "more than Canada", "than Dubai", "(comparing Dubai and me)", "comparing Dubai and my house",
+    // Review 4: an occupation is where someone works; Devanagari and more relative words veto.
+    "wife teacher in Canada", "husband engineer in Germany", "son engineer in Germany", "daughter nurse in Canada", "parents doctors in Germany",
+    "dadi engineer in Germany", "Iam engineer in Germany", "Riya engineer in Germany", "Rahul doctor in Canada", "मैं engineer in Germany",
+    "मेरे पापा engineer in Germany", "पापा doctor in Germany", "मेरा भाई engineer in Canada", "ghar MBA in Germany",
   ]) {
     assert.doesNotMatch(pathlynksTopicQuery(q), /dubai|canada|germany|uk|japan|singapore|france/, q);
     assert.equal(isPathlynksGeneralAsk(q), false, q);

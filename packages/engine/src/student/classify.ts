@@ -752,7 +752,13 @@ const PL_FOREIGN_DESTINATIONS = new Set("germany canada uk usa australia ireland
 const PL_FOREIGN_RESIDENCE_CUES = new Set(("live lives living lived reside resides residing stay stays staying settled based born native citizen there " +
   "rehta rehti rehte raha rahi rahe hoon hun hu tha thi se currently presently now abhi " +
   "my mera meri mere our hamara hamari apna apni i me we main mai hum mujhe " +
-  "he she his her him they their brother sister bhai behen didi bhaiya cousin friend dost uncle aunt chacha mama dad father papa mom mother mummy name").split(/\s+/));
+  "he she his her him they their brother sister bhai behen didi bhaiya cousin friend dost uncle aunt chacha mama dad father papa mom mother mummy name " +
+  "wife husband son daughter parents parent family relative relatives grandfather grandmother dada dadi nana nani mausi bua bhabhi jiju sasural ghar home guardian sir " +
+  "myself iam im humara humare hamare unka uska uski unki iska " +
+  "मैं मेरा मेरी मेरे हम हमारा हमारी हमारे पापा मम्मी माँ पिता भाई बहन दीदी चाचा मामा दोस्त घर रहता रहती रहते हूँ हूं था थी").split(/\s+/));
+const PL_STUDY_FRAME_NOUNS = new Set(("mba ms msc ma mtech btech be bsc bcom b.com ba bba bca llb mbbs bds phd masters bachelors degree degrees diploma " +
+  "course courses programme programmes program programs college colleges university universities fees fee tuition scholarship scholarships " +
+  "admission admissions study studies studying education engineering medicine law management").split(" "));
 const PL_FOREIGN_COMPARATIVES = new Set("cheaper costlier better easier harder safer bigger".split(" "));
 const PL_DEST_AFTER = new Set(["university", "universities"]);
 /** Review K (B): nouns that make "in X" a study-destination ask ("colleges in Pune", "study in Germany", "jobs in Canada"). */
@@ -782,7 +788,8 @@ function plForeignStudyFrame(clean: readonly string[], i: number): boolean {
   // Review 3: anywhere in the text, a residence word or a person (own, family, a masked name) means the country may be where someone is.
   if (clean.some((w) => PL_FOREIGN_RESIDENCE_CUES.has(w))) return false;
   const before = clean[i - 1] ?? "", b2 = clean[i - 2] ?? "";
-  if ((before === "in" || before === "to") && PL_TOPIC.has(b2) && !PL_SLOT_GENERIC.has(b2) && !PL_DESTINATIONS.has(b2)) return true;
+  // Review 4: only a study or cost noun frames it ("MBA in Germany", "fees in Canada"); an occupation ("engineer in Germany") is where someone works.
+  if ((before === "in" || before === "to") && PL_STUDY_FRAME_NOUNS.has(b2)) return true;
   // "cheaper than (the) UK": only after a comparative ask word.
   const thanAt = before === "than" ? i - 1 : before === "the" && b2 === "than" ? i - 2 : -1;
   if (thanAt > 0) return PL_ASK.has(clean[thanAt - 1]!) || PL_FOREIGN_COMPARATIVES.has(clean[thanAt - 1]!);
