@@ -3509,6 +3509,14 @@ test("judge: site_help answers from the fixed PathLynks or Vidysea pages, with n
   assert.ok(v.out.response.sources.some((s) => /\/career-library$/.test(s.url ?? "")), JSON.stringify(v.out.response.sources));
   assert.equal(v.calls.kb + v.calls.model + v.calls.web, 0);
 });
+test("1 Dec review: a signed-in 'what can you do' is never told to sign in; a no-partner guest keeps the old line", async () => {
+  const signed = await runStudentTurn(deps().d, turn("what can you do"));
+  assert.equal(signed.response.state, "ok");
+  assert.doesNotMatch(signed.response.message, /sign in|sign-in/i, signed.response.message);
+  assert.match(signed.response.message, /use what you have told me/);
+  const guest = await runStudentTurn(deps().d, { mode: "anonymous", text: "what can you do" } as never);
+  assert.match(guest.response.message, /General questions do not need sign-in/);
+});
 test("1 Dec live: a question about the Virtual Counsellor itself gets the fixed product answer, even when the judge calls it general", async () => {
   const general = fakeJudge((q: string) => ({ verdict: "general", masked: q, reason: "career_question" }));
   for (const [partner, name] of [["pathlynks-preprod", "PathLynks"], ["vidysea-dev", "Vidysea"]] as const) {

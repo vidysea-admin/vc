@@ -209,8 +209,11 @@
     var abs = httpUrl(t);
     var origin = "";
     // 1 Dec live (Umesh): the VC API serves no /vc-popout page (parked, docs/features/widget-extras/intent.md), so a pop-out to the API origin
-    // opened {"error":"not_found"}. Key/open mode therefore shows no pop-out button; only a host proxy on its own origin can offer one.
-    if (abs && abs.hostname) return null;
+    // opened {"error":"not_found"}. Key/open mode therefore shows no pop-out button; only a host proxy on the page's own origin can offer one.
+    if (abs && abs.hostname) {
+      var same = httpUrl(pageOrigin);
+      return cfg.mode === "proxy" && same && same.hostname && same.origin === abs.origin ? abs.origin + POPOUT_PATH + "?site=" + encodeURIComponent(cfg.site) : null;
+    }
     if (t.charAt(0) === "/") {
       var po = httpUrl(pageOrigin);
       origin = po && po.hostname ? po.origin : "";
@@ -1026,8 +1029,12 @@
     }
     // 1 Dec live (Umesh): "(/signin)" in a reply was plain text. A page the reply names in brackets that is ALSO one of the reply's own sources
     // becomes a button under the text (same tab, the path on this site), and the bracket is taken out of the text. Nothing else is linked.
+    // Review 1 Dec: only a source on THIS page's own host counts, so a web source (scribd.com/signin) can never label a button for a host page.
+    var pageHost = "";
+    try { pageHost = pageOrigin ? new URL(pageOrigin).host : ""; } catch (e) { pageHost = ""; }
     function pageButtons(m, sources) {
       var found = [];
+      if (!pageHost) return { text: m, buttons: found };
       var text = String(m || "").replace(/ ?\(((?:https?:\/\/[^\s()]+)|(?:\/[^\s()]*))\)/g, function (whole, ref) {
         if (found.length >= 4) return whole;
         var hit = null;
@@ -1035,14 +1042,14 @@
           var h = sources[i].href;
           if (!h) continue;
           var path = "";
-          try { var u = new URL(h); path = u.pathname + u.search; } catch (e) { continue; }
+          try { var u = new URL(h); if (u.host !== pageHost) continue; path = u.pathname + u.search; } catch (e) { continue; }
           if (h === ref || path === ref) hit = { title: sources[i].title, path: path };
         }
         if (!hit || !signInPathOk(hit.path)) return whole;
         if (!found.some(function (f) { return f.path === hit.path; })) found.push(hit);
         return "";
       });
-      return { text: text, buttons: found };
+      return { text: found.length ? text.replace(/^\s+/, "") : text, buttons: found };
     }
     function addPageButtons(bubbleEl, buttons) {
       if (!buttons.length) return;

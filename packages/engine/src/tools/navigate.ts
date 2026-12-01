@@ -1160,8 +1160,9 @@ const VC_SELF_ASK = new RegExp(V_LEAD + String.raw`(?:` + [
 /** 1 Dec: true when the whole question asks about the Virtual Counsellor itself (who it is, what it can do). */
 export function isVcSelfAsk(text: string): boolean { return text.length <= INTENT_MAX_CHARS && VC_SELF_ASK.test(text); }
 /** Loose form for the judge's site_help route: the question is about "you" / the counsellor and names no site page. */
-const VC_SELF_LOOSE = /\b(?:you|your|yourself|u)\b|\b(?:tum|aap)\b|virtual\s+counsell?or|आप|तुम/iu;
-const PATHLYNKS_VC_SELF = "I'm the Virtual Counsellor on PathLynks, an AI guide for careers. I can help you explore careers and streams, explain what a career involves and what to study for it, and answer questions about courses, entrance exams and colleges, in English, Hindi or Hinglish. Browse careers in Career Library (/career-library) or try the Career Discovery quiz (/discover). Sign in for advice on your own case. You make the decisions.";
+// Review 1 Dec: "you" alone is not enough ("Can you explain this page?"): it must be followed by a capability or identity word.
+const VC_SELF_LOOSE = /(?:\b(?:you|u|yourself)\b|\b(?:tum|aap)\b|(?:^|\s)(?:आप|तुम)(?=\s|$)|virtual\s+counsell?or)[^.?!]{0,40}?(?:\b(?:able|help|offer|kaun|madad|do|capable)\b|मदद|कौन|क्या\s+कर)|\b(?:who|what)\s+(?:are|r)\s+(?:you|u)\b/iu;
+const PATHLYNKS_VC_SELF = "I'm the Virtual Counsellor on PathLynks, an AI guide for careers. I can help you explore careers and streams, explain what a career involves and what to study for it, and answer general questions about courses and entrance exams, in English, Hindi or Hinglish. Browse careers in Career Library (/career-library) or try the Career Discovery quiz (/discover). Sign in for advice on your own case. You make the decisions.";
 
 const libraryMessage = "Career Library (/career-library) is public. Pick a category and open a career to see what it involves.";
 const discoveryMessage = "Try the public, picture-based Career Discovery quiz (/discover) to explore possible career areas.";
@@ -1591,8 +1592,8 @@ export function pathlynksSiteHelp(text: string, page?: PathLynksPublicPageId): {
   const parts: { message: string; sources: Source[] }[] = [];
   if (/career\s+library|library/iu.test(t)) parts.push({ message: libraryMessage, sources: [pathlynksLibrary] });
   if (/discover|quiz/iu.test(t)) parts.push({ message: discoveryMessage, sources: [pathlynksDiscovery] });
-  if (/quest/iu.test(t)) parts.push({ message: questMessage, sources: [pathlynksSignIn] });
-  if (parts.length === 0 && VC_SELF_LOOSE.test(t)) return { message: PATHLYNKS_VC_SELF, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksAbout] };
+  if (/career[\s-]*quest|\bquest\b/iu.test(t)) parts.push({ message: questMessage, sources: [pathlynksSignIn] });
+  if (parts.length === 0 && !page && VC_SELF_LOOSE.test(t)) return { message: PATHLYNKS_VC_SELF, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksAbout] };
   if (parts.length === 0) return { message: page ? overviewMessage + " " + pathlynksPageGuidance[page].message : overviewMessage, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] };
   return { message: parts.map((p) => p.message).join(" "), sources: parts.flatMap((p) => p.sources) };
 }

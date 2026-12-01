@@ -1019,3 +1019,13 @@ test("1 Dec: questions about the Virtual Counsellor itself get the fixed product
     assert.equal(vidyseaPublicGuidance(q), undefined, q);
   }
 });
+
+test("1 Dec review: the judge's site_help fallback needs a capability word after 'you'; a page hint and page questions keep the page answer", () => {
+  assert.match(pathlynksSiteHelp("Can you explain this page?", "signin").message, /This page is for signing in/);
+  assert.match(pathlynksSiteHelp("Can you explain this page?").message, /career discovery platform/);
+  assert.match(vidyseaSiteHelp("Can you tell me about this site?").message, /University Finder/);
+  assert.doesNotMatch(vidyseaSiteHelp("Can you tell me about this site?").message, /Virtual Counsellor on Vidysea/);
+  assert.doesNotMatch(pathlynksSiteHelp("any question you can't answer?").message, /Career Quest is the student journey/, "'question' is not Career Quest");
+  assert.match(pathlynksSiteHelp("आप मेरी किस तरह मदद कर सकते हैं?").message, /Virtual Counsellor on PathLynks/);
+  assert.doesNotMatch(pathlynksSiteHelp("आपत्ति वाला पेज कहाँ है?").message, /Virtual Counsellor/);
+});

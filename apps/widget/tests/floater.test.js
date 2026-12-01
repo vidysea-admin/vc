@@ -115,6 +115,7 @@ function setup(cfgOver, opts) {
   opts = opts || {};
   const doc = makeDoc();
   const win = makeWin(opts.vw || 1280, opts.vh || 800);
+  if (opts.origin) win.location = { origin: opts.origin }; // 1 Dec: the host page origin (page buttons, same-site pop-out)
   const fetchImpl = opts.fetch || (async () => okReply("Hello from VC."));
   const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, profilePollMs: opts.profilePollMs });
   const shadow = h.host.shadowRoot;
@@ -3609,40 +3610,50 @@ test("guest context: each request carries the last 2 answered turns (memory only
   }
 });
 
-// 1 Dec live (Umesh): "(/signin)" in a reply showed as plain text. A bracketed page that is also one of the reply's sources becomes a button.
-test("1 Dec page buttons: a bracketed page that is one of the reply's sources becomes a same-tab button; the bracket leaves the text", async () => {
-  const reply = {
-    state: "ok",
-    message: "Sign in to your PathLynks student account on the sign-in page (/signin). New to PathLynks? Create an account (/signup). Also (/admin).",
-    claims: [],
-    sources: [
-      { id: "a", title: "PathLynks sign-in", url: "https://preprodpathlynks.vidysea.com/signin" },
-      { id: "b", title: "PathLynks sign-up", url: "https://preprodpathlynks.vidysea.com/signup" },
-    ],
-  };
-  const q = setup({}, { fetch: async () => resp(200, reply) });
+// 1 Dec live (Umesh): "(/signin)" in a reply showed as plain text. A bracketed page that is also one of the reply's sources, on this
+// page's own host, becomes a same-tab button and the bracket leaves the text.
+const PL_ORIGIN = "https://preprodpathlynks.vidysea.com";
+const pageReply = (message, sources) => ({ state: "ok", message, claims: [], sources });
+async function pageTurn(reply, origin) {
+  const q = setup({}, { ...(origin ? { origin } : {}), fetch: async () => resp(200, reply) });
   q.h.open();
-  await sendText(q, "i want to login");
-  const btns = q.log.findAll(hasClass("pagebtn"));
+  await sendText(q, "question");
+  return { q, btns: q.log.findAll(hasClass("pagebtn")), bot: q.log.findAll(hasClass("bot")).pop() };
+}
+
+test("1 Dec page buttons: a bracketed own-site source becomes a same-tab button; the bracket leaves the text; other paths stay text", async () => {
+  const { btns, bot } = await pageTurn(pageReply(
+    "Sign in to your PathLynks student account on the sign-in page (/signin). New to PathLynks? Create an account (/signup). Also (/admin).",
+    [{ id: "a", title: "PathLynks sign-in", url: PL_ORIGIN + "/signin" }, { id: "b", title: "PathLynks sign-up", url: PL_ORIGIN + "/signup" }],
+  ), PL_ORIGIN);
   assert.deepEqual(btns.map((b) => [b.tagName, b.href, b.textContent]), [["A", "/signin", "PathLynks sign-in"], ["A", "/signup", "PathLynks sign-up"]]);
   assert.ok(btns.every((b) => !b.target), "same tab");
-  const bot = q.log.findAll(hasClass("bot")).pop();
   assert.ok(bot.textContent.indexOf("sign-in page.") >= 0, bot.textContent);
   assert.ok(bot.textContent.indexOf("(/signin)") < 0 && bot.textContent.indexOf("(/signup)") < 0);
   assert.ok(bot.textContent.indexOf("(/admin)") >= 0, "a path that is not a source stays text, never a link");
 });
 
-test("1 Dec page buttons, hostile: a script or other-site source never becomes a button", async () => {
-  const reply = {
-    state: "ok",
-    message: "Open (javascript:alert(1)) or (https://evil.test/x) or (//evil.test/y).",
-    claims: [],
-    sources: [{ id: "a", title: "Evil", url: "https://evil.test/x" }, { id: "b", title: "Script", url: "javascript:alert(1)" }],
-  };
-  const q = setup({}, { fetch: async () => resp(200, reply) });
-  q.h.open();
-  await sendText(q, "question");
-  // The other-site source maps to its path "/x" on THIS site only: allowed shape, but it is the reply's own source, so check it is a path.
-  for (const b of q.log.findAll(hasClass("pagebtn"))) assert.match(b.href, /^\/(?!\/)/);
-  assert.ok(!q.log.findAll(hasClass("pagebtn")).some((b) => /javascript|evil/i.test(b.href)));
+test("1 Dec page buttons: a full own-site address in brackets works too; duplicates collapse; at most 4 buttons; a leading bracket leaves no space", async () => {
+  const src = ["a", "b", "c", "d", "e"].map((k) => ({ id: k, title: "Page " + k, url: PL_ORIGIN + "/" + k }));
+  const { btns, bot } = await pageTurn(pageReply("(" + PL_ORIGIN + "/a) then (/a) (/b) (/c) (/d) (/e).", src), PL_ORIGIN);
+  assert.deepEqual(btns.map((b) => b.href), ["/a", "/b", "/c", "/d"]);
+  assert.ok(!/^\s/.test(bot.textContent), JSON.stringify(bot.textContent));
+  assert.ok(bot.textContent.indexOf("(/e)") >= 0, "past the cap the bracket stays text");
+});
+
+test("1 Dec page buttons, hostile: another site's source, a script source, a fragment or no page origin never makes a button", async () => {
+  const evil = await pageTurn(pageReply("Open (https://evil.test/x) or (/signin) or (javascript:alert(1)).", [
+    { id: "a", title: "Evil", url: "https://evil.test/x" }, { id: "b", title: "Scribd", url: "https://scribd.com/signin" }, { id: "c", title: "Script", url: "javascript:alert(1)" },
+  ]), PL_ORIGIN);
+  assert.equal(evil.btns.length, 0, "only sources on the page's own host count");
+  const frag = await pageTurn(pageReply("See (/signin#top).", [{ id: "a", title: "Frag", url: PL_ORIGIN + "/signin#top" }]), PL_ORIGIN);
+  assert.equal(frag.btns.length, 0, "the bracket text never equals a fragment-free path");
+  const noOrigin = await pageTurn(pageReply("Sign in (/signin).", [{ id: "a", title: "PathLynks sign-in", url: PL_ORIGIN + "/signin" }]));
+  assert.equal(noOrigin.btns.length, 0, "no page origin, no button");
+});
+
+test("1 Dec pop-out: a proxy on the page's own origin keeps the pop-out; key mode on the same origin does not", () => {
+  const sameProxy = KEY_CFG({ mode: "proxy", key: "", turnUrl: "https://pathlynks.example/api/vc" });
+  assert.equal(W.popoutUrl(sameProxy, "https://pathlynks.example"), "https://pathlynks.example/vc-popout?site=acme");
+  assert.equal(W.popoutUrl(KEY_CFG({ turnUrl: "https://pathlynks.example/v1/public/chat/turns" }), "https://pathlynks.example"), null);
 });
