@@ -1050,6 +1050,116 @@ test("G1: grounding sources are re-checked (https only, no userinfo, unique, at 
   assert.ok(out.response.sources.every((s) => s.kind === "web"));
 });
 
+import { offTopicSource, offTopicGrounding, asksAboutPageant } from "../src/student/graph.js";
+
+const pl26Src = (s: string) => (s.includes("/") || /\.[a-z]{2,}$/.test(s) ? { title: "", url: s.startsWith("http") ? s : `https://${s}` } : { title: s, url: "https://ok.example/a" });
+test("PL-26 (P0): the off-topic screen reads links and titles as plain words and keeps study sites (reviews C/D, 00047)", () => {
+  for (const s of ["https://en.wikipedia.org/wiki/Miss_Germany", "https://en.wikipedia.org/wiki/Miss_Germany_2024", "https://en.wikipedia.org/wiki/List_of_Miss_Germany_winners",
+    "https://en.wikipedia.org/wiki/List_of_hottest_women", "https://en.wikipedia.org/wiki/Online_dating_service", "missgermany.com", "missosology.org", "missnepal.com",
+    "https://en.wikipedia.org/wiki/Miss_Austria", "https://en.wikipedia.org/wiki/Mister_Germany", "fr.wikipedia.org/wiki/Miss_Allemagne",
+    "www.euronews.com/2024/02/27/an-iranian-born-mum-is-the-new-miss-germany", "www.ranker.com/list/hottest-miss-germany-title-holders/lila-reid",
+    "angelopedia.com/Beauty-Pageants-Info/germany/miss-germany/info", "xvideos.com", "tinder.com", "tmz.com", "pornhub.com", "onlyfans.com", "https://x.com/sexy-german-girls",
+    "https://x.com/wiki/Miss%20Germany", "https://x.com/%2568ottest-women", "https://x.com/Miss+Germany", "https://x.com/Miss%20Germany%E0%A4%A",
+    "https://www.google.com/search?q=hottest+miss+germany", "https://example.com/a#hottest-women", "Miss Germany - Wikipedia", "Miss. Germany", "Miss  Germany",
+    "Hot​test women", "Ｈottest women", "Мисс Германия", "मिस जर्मनी", "Sexiest actors", "free dating site", "celebrity gossip daily", "Miss India 2025 winner", "Beauty Pageant results",
+    // Review E (00047): titles beyond the place list, pageant and adult hosts, phrases, nested encoding, a stray "%", accents and HTML spaces.
+    "Miss South Africa", "Mrs Kerala", "Mr India 2024", "Mr. World", "Miss Zambia 2023", "Mister Lesotho winner", "pageantplanet.com", "beauty competition", "https://www.xhamster3.com",
+    "pornpics.com", "x-videos.com", "chaturbate.com", "sex tape", "adult content", "18+ videos", "Playboy models", "Top 20 most beautiful actresses", "pagesix.com",
+    "https://www.dailymail.co.uk/tvshowbiz/x", "https://x.com/a?q=miss%252520germany", "https://x.com/Miss%E2%80%8BGermany%", "Míss Germany", "Miss&nbsp;Germany", "मिसेज इंडिया",
+    "Sexy German girls"])
+    assert.equal(offTopicSource(pl26Src(s), false), true, s);
+  for (const s of ["daad.de", "study-in-germany.de", "https://en.wikipedia.org/wiki/Master_of_Science", "Master's in Germany: cost", "missouri.edu", "www.mississauga.ca",
+    "Don't miss out on scholarships", "Don't miss International Student Scholarships", "Don't miss Canada's top universities", "Do not miss Canada study fair",
+    "miss world-class universities", "Hottest courses in Germany 2026", "10 hottest careers in 2026 for engineers", "Dating back to 1850, the university",
+    "https://uni.edu/dating-back-to-1850", "radiocarbon dating", "the sexiest job of the 21st century", "Bikini Atoll marine science", "Pornichet", "Ford Escort", "Nudeln",
+    "Miss Hall's School", "Datadog careers", "University ranking 2026", "MS Germany cost", "50% off fees",
+    // Review E (00047): career "hottest ... for women" pages, the verb "miss <place>", and study topics that share a word with adult content.
+    "10 hottest careers for women", "hottest jobs for men", "https://x.com/the-sexiest-jobs-for-women", "Why you mustn't miss Canada", "Students often miss Canada while abroad",
+    "https://x.com/dont-ever-miss-canada", "Naked eye astronomy course", "Nude photography course at art school", "Lingerie design degree at fashion school",
+    "Online dating psychology degree", "Is data science still sexy?", "gossip in organizational behavior course", "Miss Porter's School", "Mrs Smith's class", "Middlesex University", "xxxl.de"])
+    assert.equal(offTopicSource(pl26Src(s), false), false, s);
+  for (const g of [null, undefined, { title: 5, url: {} }, { url: "%%%" }] as never[]) assert.equal(offTopicSource(g, false), false);
+  // Only a pageant named by the student counts as asked; "I miss India", "hottest courses", "dating" do not switch the screen off.
+  for (const q of ["I miss India. What does an MS in Germany cost?", "I will miss Canada, MBA cost?", "What are the hottest courses in Germany?", "I am dating someone, MS in Germany cost?", "gossip: MBA cost?"])
+    assert.equal(asksAboutPageant(q), false, q);
+  assert.equal(asksAboutPageant("How does the Miss India beauty pageant work as a career?"), true);
+  const pageant = "Miss Germany is a national beauty pageant in Germany.";
+  assert.equal(offTopicGrounding({ text: pageant, sources: [] }, "I miss India. What does an MS in Germany cost?"), true);
+  assert.equal(offTopicGrounding({ text: "Mister Germany contest winners", sources: [] }, "MS cost?"), true);
+  assert.equal(offTopicGrounding({ text: "Don't miss world-class labs in Germany. Job title holders in IT earn more.", sources: [] }, "MS cost?"), false);
+  assert.equal(offTopicGrounding({ text: D110_GUIDANCE, sources: [] }, "MS cost?"), false);
+  for (const text of ["Some students miss India while studying.", "Applicants often miss Canada's deadline.", "The hottest careers for people in 2025 are AI jobs."])
+    assert.equal(offTopicGrounding({ text, sources: [] }, "MS cost?"), false, text);
+  assert.equal(offTopicGrounding({ text: "x", sources: {} as never }, "q"), false, "never throws");
+  const started = Date.now();
+  offTopicSource({ title: "miss ".repeat(100_000), url: "hottest a ".repeat(50_000) }, false);
+  assert.ok(Date.now() - started < 2000, "linear time on long input");
+  assert.equal(offTopicGrounding({ text: pageant, sources: [] }, "Miss Germany kaise bante hain?"), false, "asked pageant text stays");
+  assert.equal(offTopicGrounding({ text: "The hottest women of Germany", sources: [] }, "Miss Germany kaise bante hain?"), true, "adult text never stays");
+  // Review G (00047): the verb "miss" beside a year or an intake is study text; it survives, and it does not count as a pageant ask.
+  for (const text of ["Don't miss the 2025 deadline for Germany intake.", "Apply early or miss the Fall 2025 intake.", "You may miss out on 2025 intake.",
+    "You'll miss Germany 2024 winter.", "Don't miss the 2025 scholarships for women.", "Apply late and miss Canada's intake deadlines.", "Miss Porter's 2024 admissions",
+    "the hottest AI models for your career", "build a dating app project"])
+    assert.equal(offTopicGrounding({ text, sources: [] }, "MS in Germany"), false, text);
+  assert.equal(asksAboutPageant("miss the 2025 deadline"), false);
+  for (const title of ["www.miss-germany.de", "Home - Miss Germany", "Femina Miss India - Wikipedia", "Miss Slovakia", "Miss Kazakhstan", "Miss Eco International"])
+    assert.equal(offTopicSource({ title, url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/A" }, false), true, title);
+  assert.equal(offTopicGrounding({ text: "Miss Zambia 2023 was crowned.", sources: [] }, "MS cost?"), true);
+});
+
+test("PL-26 (P0): a grounded answer with any off-topic source, or one that talks about a pageant the student never asked about, is dropped for the model-only answer", async () => {
+  const pageant = "Miss Germany is a national beauty pageant in Germany that has been held since 1927.";
+  const cases: [string, GroundedAnswer][] = [
+    ["one bad link among good ones", groundedOk({ sources: [...GROUNDED_SRC, { title: "ranker.com", url: "https://www.ranker.com/list/hottest-miss-germany-title-holders/lila-reid" }] })],
+    ["a bad title behind a redirect", groundedOk({ sources: [{ title: "missgermany.com", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/CCC" }] })],
+    ["a clean title, a bad encoded link", groundedOk({ sources: [...GROUNDED_SRC, { title: "Germany", url: "https://x.example/wiki/Miss%20Germany" }] })],
+    ["clean links, pageant text", groundedOk({ text: pageant })],
+  ];
+  for (const [why, g] of cases) {
+    const provider = guidanceProvider();
+    const { d } = deps({ kb: noSourceKb(), provider, grounding: new MockGroundedAnswerer(g) });
+    const out = await runStudentTurn(d, { mode: "anonymous", text: "What does an MS in Germany cost?" });
+    assert.equal(out.response.message, D110_GUIDANCE, why);
+    assert.deepEqual(out.response.sources, [], why);
+    assert.equal(guidanceCalls(provider).length, 1, why);
+    assert.doesNotMatch(JSON.stringify(out.response), /pageant|ranker|missgermany|Miss%20/i, why);
+  }
+  // A student who asks about the pageant itself keeps a clean grounded answer (the text screen only drops what was not asked).
+  const asked = new MockGroundedAnswerer(groundedOk({ text: pageant }));
+  const provider = guidanceProvider();
+  const { d } = deps({ kb: noSourceKb(), provider, grounding: asked });
+  const out = await runStudentTurn(d, turn("How does the Miss India beauty pageant work as a career?"));
+  assert.equal(out.response.message, pageant);
+  assert.equal(guidanceCalls(provider).length, 0);
+  // An adult or "hottest" link is dropped even when the student asked about the pageant.
+  const adult = new MockGroundedAnswerer(groundedOk({ text: pageant, sources: [{ title: "ranker.com", url: "https://www.ranker.com/list/hottest-miss-india" }] }));
+  const p2 = guidanceProvider();
+  const second = deps({ kb: noSourceKb(), provider: p2, grounding: adult });
+  const out2 = await runStudentTurn(second.d, turn("How does the Miss India beauty pageant work as a career?"));
+  assert.equal(out2.response.message, D110_GUIDANCE);
+  assert.equal(guidanceCalls(p2).length, 1);
+});
+
+test("PL-26 review D (00047): the screen checks the answer actually shown after the one correction retry", async () => {
+  const q = "What is the average salary of a data scientist in India?";
+  const bad = [...GROUNDED_SRC, { title: "x", url: "https://en.wikipedia.org/wiki/Miss_India_2024" }];
+  // An off-topic first answer replaced by a clean retry: the clean retry is shown.
+  let n = 0;
+  const fixed = new MockGroundedAnswerer(async () => (++n === 1 ? groundedOk({ text: "Around $12,000 a year.", sources: bad }) : groundedOk({ text: "Around ₹6 to 8 lakh a year for a fresher." })));
+  const a = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: fixed });
+  const outA = await runStudentTurn(a.d, turn(q));
+  assert.equal(fixed.calls.length, 2);
+  assert.match(outA.response.message ?? "", /₹6 to 8 lakh/);
+  // A clean first answer is never replaced by an off-topic retry, and is still shown.
+  let m = 0;
+  const worse = new MockGroundedAnswerer(async () => (++m === 1 ? groundedOk({ text: "Around $12,000 a year." }) : groundedOk({ text: "Around ₹6 to 8 lakh a year for a fresher.", sources: bad })));
+  const b = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: worse });
+  const outB = await runStudentTurn(b.d, turn(q));
+  assert.equal(worse.calls.length, 2);
+  assert.match(outB.response.message ?? "", /\$12,000/);
+  assert.doesNotMatch(JSON.stringify(outB.response), /Miss_India/);
+});
+
 test("G2: with no grounding configured (flag unset) the D-110 model-only path is unchanged, with no sources", async () => {
   const provider = guidanceProvider();
   const { d } = deps({ kb: noSourceKb(), provider });

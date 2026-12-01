@@ -30,6 +30,9 @@ test("Review A3/B3: the spelled-out query read again by the comparison gives eac
     const out = pathlynksComparisonQuestion(pathlynksTopicQuery(q));
     assert.doesNotMatch(out, /, (?:exam|degree|chartered)\b|other than cat\)/, `${q} -> ${out}`);
   }
+  // vidyax r13 PL-28: the stage words are never an option.
+  assert.equal(pathlynksComparisonQuestion(pathlynksTopicQuery("Which is easiest after 12th: BBA, BCom or BA?")),
+    "Compare bba, bcom, ba degree: which is the easiest? Start with the one that comes out on top.");
   // Review A4: the student's own "accountancy" stays its own option.
   assert.match(pathlynksComparisonQuestion(pathlynksTopicQuery("CA vs accountancy, which is easier?")), /^Compare ca chartered accountancy, accountancy:/);
 });

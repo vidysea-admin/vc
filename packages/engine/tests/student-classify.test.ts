@@ -1773,6 +1773,42 @@ test("00045 live (PathLynks guest): a coordinated country, Hinglish study frames
     // Review B4: "rahega" (will stay) and "karne" count only in their generic frames ("kaisa rahega", "karne ka kharcha").
     "MBA in Canada rahega?", "Canada mein MBA karne hai kya?"]) assert.doesNotMatch(pathlynksTopicQuery(q), /\b(?:dubai|canada)\b/, q);
   assert.equal(pathlynksTopicQuery("MS vs BA degree, which is easier?"), "ms degree ba degree easiest");
+  // vidyax r13 PL-27: "kitne time ka hota hai" is a generic duration ask; "PR kitna time lagta hai" and "mera time" still drop the country.
+  assert.match(pathlynksTopicQuery("Germany ka job seeker visa kitne time ka hota hai?"), /\bgermany\b.*\bvisa\b/);
+  for (const q of ["Canada ka PR kitna time lagta hai?", "Mera time Canada mein kaisa hai?"]) assert.doesNotMatch(pathlynksTopicQuery(q), /\bcanada\b/, q);
+  // vidyax r13 PL-28: the stage "after 12th" is kept as a fixed term (it was dropped as a stated class, and the search answered for after 10th).
+  assert.equal(pathlynksTopicQuery("What can I study after 12th commerce or arts?"), "after 12th commerce arts");
+  assert.equal(pathlynksTopicQuery("12th ke baad kya karu?"), "after 12th career options");
+  assert.equal(pathlynksTopicQuery("After class 10 which stream?"), "after 10th stream");
+  // A stated class or marks is still never copied.
+  assert.doesNotMatch(pathlynksTopicQuery("I am in 12th, 85%, which course?"), /12|85/);
+  // Reviews C/D (00047): the stage beside a country keeps the country; a stated class beside one still drops it.
+  for (const q of ["What is the cost of BBA in Germany after 12th?", "BBA in Germany after 12th, how much does it cost?", "12th ke baad Germany mein BBA kitna kharcha?"])
+    assert.match(pathlynksTopicQuery(q), /^after 12th .*\bgermany\b/, q);
+  for (const q of ["I am in 12th in Germany, which course?", "85% marks in Germany, which course?", "I am in Germany, after 12th which course?", "I live in Dubai, after 12th what to do?"])
+    assert.doesNotMatch(pathlynksTopicQuery(q), /\b(?:germany|dubai)\b/, q);
+  // A number with a unit is no class: an experienced professional is not searched as a school-leaver.
+  for (const q of ["MBA after 10 years of experience", "after 12 months of prep, CAT", "after 10.5 lakh budget MBA", "after 12:30 tutor, which course", "after 10 lakh budget MS in Germany?",
+    "after 10-15 years MBA in Canada", "after 10+ years MBA in Canada", "MBA salary after 12 lpa", "after 12 attempts", "after 10 semesters", "MBA in Canada after 12th of March",
+    "MBA intake after 10th July"])
+    assert.doesNotMatch(pathlynksTopicQuery(q), /after 1[02]th/, q);
+  assert.match(pathlynksTopicQuery("after 12, what can I do?"), /^after 12th/);
+  // Review F (00047): only the asked stage closes a clause; any other mark, class or score beside a country still drops it.
+  for (const q of ["MBA in Germany after 85%", "MBA in Germany post 85%", "MBA in Germany after 7.5 cgpa", "BBA in Germany after 11th", "MBA in Germany after class 9",
+    "Germany me MBA 90% ke baad kya options hain", "MBA in Germany. 85% ke baad"])
+    assert.doesNotMatch(pathlynksTopicQuery(q), /\bgermany\b/, q);
+  // With marks kept, another stated class stays; only the stage's own marker is not repeated.
+  assert.equal(pathlynksTopicQuery("I am in 12th. What after 10th?", { marks: true }), "after 10th 12th");
+  // With marks kept (the KB question), the stage's own class is not repeated; Devanagari "12वीं के बाद" is the stage too.
+  assert.equal(pathlynksTopicQuery("After class 12 which stream?", { marks: true }), "after 12th stream");
+  assert.equal(pathlynksTopicQuery("after class 10th which stream?", { marks: true }), "after 10th stream");
+  assert.equal(pathlynksTopicQuery("12वीं के बाद क्या करें?", { marks: true }), "after 12th career options");
+  // Review H (00047): a typed "plmark..." word is not a marker: it stays unknown (gate refuses) and does not close a clause.
+  for (const q of ["plmarkax", "plmarka", "plmarkbadge", "plmark", "MBA plmarkabcdefghijx cost?"]) assert.equal(isPathlynksGeneralAsk(q), false, q);
+  assert.doesNotMatch(pathlynksTopicQuery("MBA in Germany plmarkbx cost?"), /\bgermany\b/);
+  assert.equal(pathlynksTopicQuery("plmarka I scored 85% in 12th MBA", { marks: true }).includes("12th"), true);
+  // Review H (00047), intended: a bare "after 12" / "12 ke baad" is the stage, so the guest gate answers it like "after 12th" (no new digit).
+  for (const q of ["after 12, what can I do?", "12 ke baad kya karu?", "after 10 which stream?"]) assert.equal(isPathlynksGeneralAsk(q), true, q);
   assert.match(pathlynksTopicQuery("MBA in Canada for international students, what are the requirements?"), /\bcanada\b/);
   assert.match(pathlynksTopicQuery("MS ke alawa MBA in Germany, which is cheaper?"), /other than ms degree\b/);
   for (const [q, res] of keep) { const out = pathlynksTopicQuery(q); for (const re of res) assert.match(out, re, `${q} -> ${out}`); }

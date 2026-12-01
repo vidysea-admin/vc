@@ -971,6 +971,94 @@ export interface StudentGraphDeps {
 const OWN_NUMBER_DETAIL = /\p{Nd}\s*(?:%|percent|cgpa|gpa|sgpa|marks|lakh|lakhs|lac|crore|k\b|years?|yrs?|months?|band|bands|score|rank|backlogs?)|\b(?:scored|score|got|have|age|aged|cgpa|gpa|ielts|toefl|pte|gre|gmat|sat|neet|jee|marks|percentage|rank|lakh|budget|salary|income)\b[^.?!]{0,20}?\p{Nd}/iu;
 /** Review D: classifier reasons that mean the visitor gave a personal detail (the anonymous refusal then says so). */
 /** Markdown the chat window would show literally: "**bold**", "__bold__", "*   item", "## Heading". Text without markup is unchanged. */
+/**
+ * vidyax r12 PL-26 (P0): links and answer text a student counsellor never cites (pageants, "hottest people" lists, adult, celebrity gossip).
+ * Reviews C/D/E (00047): every check runs on offTopicHaystack, which decodes the text (up to three times, for nested encoding; a stray "%"
+ * is kept literal), decodes HTML spaces, strips Latin accents, applies NFKC, drops zero-width characters and turns every non-letter into a
+ * space, so "Miss_Germany_2024", "Miss%20Germany", "Miss. Germany", "Míss", "Hot​test" and fullwidth letters read as plain words.
+ * "Miss/Mrs/Mister <place>" is a pageant title only where a title stands: at the start, after a link part ("wiki", "com"), an article or a
+ * title word ("the", "new", "former", "crowned", a year). After any other word it is the verb ("students miss India", "mustn't miss Canada").
+ * "Miss/Mr/Mrs <any name>" followed by a year, "winner", "contestant" or "crowned" is a pageant too. Lookalike letters from other scripts
+ * (a Cyrillic "М") are out of scope: grounding links are real pages found by search, not text written to dodge this screen.
+ * Single words that also name study topics ("naked eye", "nude photography course", "sexy careers", "online dating psychology") stay;
+ * adult content is matched as a site name or a phrase about people or media.
+ */
+const PAGEANT_PLACES = "germany|allemagne|deutschland|india|bharat|world|universe|earth|international|grand|supranational|intercontinental|globe|tourism|" +
+  "diva|usa|america|uk|england|britain|great britain|scotland|wales|ireland|canada|australia|new zealand|france|japan|singapore|dubai|uae|teen|" +
+  "europe|asia|africa|south africa|austria|switzerland|nepal|italy|italia|spain|netherlands|holland|belgium|sweden|norway|denmark|finland|" +
+  "iceland|poland|czech republic|croatia|serbia|romania|hungary|latvia|lithuania|estonia|cyprus|malta|russia|ukraine|china|hong kong|taiwan|" +
+  "korea|philippines|thailand|vietnam|indonesia|malaysia|myanmar|cambodia|mongolia|bhutan|maldives|afghanistan|iran|iraq|lebanon|" +
+  "saudi arabia|qatar|morocco|egypt|israel|turkey|greece|portugal|nigeria|ghana|kenya|uganda|tanzania|ethiopia|rwanda|brazil|mexico|" +
+  "argentina|colombia|venezuela|peru|chile|ecuador|bolivia|jamaica|cuba|haiti|puerto rico|dominican republic|costa rica|panama|fiji|" +
+  "sri lanka|pakistan|bangladesh|kerala|delhi|karnataka|punjab|mumbai|maharashtra|tamil nadu|bengal|gujarat|rajasthan|olympia|" +
+  "nederland|slovakia|slovenia|bulgaria|albania|kosovo|luxembourg|kazakhstan|kyrgyzstan|georgia|armenia|uzbekistan|belarus|goa|odisha|" +
+  "telangana|hyderabad|pune|bangalore|bengaluru|chennai|kolkata|eco international|multinational";
+const PAGEANT_JOINED = PAGEANT_PLACES.split("|").filter((p) => !p.includes(" ")).join("|");
+/** Where a pageant title can stand: text start, the title/link joiner, or after an article, a title word, a year or a link part. */
+const TITLE_SLOT = String.raw`(?<=(?:^|\|)\s|\s(?:the|a|new|former|reigning|crowned|named|as|of|is|was|becomes|became|vs|winner|winners|list|ex|top|famous|` +
+  String.raw`hottest|sexiest|beautiful|title|wiki|com|org|net|info|de|co|in|uk|au|ca|html|php|htm|q|query|search|keyword|tag|http|https|www|home|official|` +
+  String.raw`femina|19\d\d|20\d\d)\s)`;
+/** PL-26: a pageant named in normalized text (a title, a joined host such as "missgermany", a pageant word or a titled winner). */
+export const PAGEANT_TEXT = new RegExp(String.raw`${TITLE_SLOT}(?:miss|mister|mrs|mr)\s(?:${PAGEANT_PLACES})\b(?!\s(?:class|gate))|` +
+  String.raw`(?<!\s(?:to|or|and|not|t|never|may|might|will|ll|d|would|could|can|should|must|you|we|i|they|students?|often|just|also)\s)` +
+  String.raw`\b(?:miss|mister|mrs|mr)\s(?!(?:the|a|an|out|on|any|this|that|these|next|your|my|our|their|his|her|its|it|no|every|deadlines?|intakes?|fall|spring|summer|winter|autumn)\s)` +
+  String.raw`\p{L}+(?:\s\p{L}+)?\s(?:(?:19|20)\d\d(?!\s(?:admissions?|intakes?|deadlines?|sessions?|batch|class|fees|series|seasons?|semesters?|scholarships?))|` +
+  String.raw`winners?|contestants?|crowned|crowning|coronation|titleholders?|finalists?|pageant)\b|` +
+  String.raw`\b(?:miss|mrs)(?:${PAGEANT_JOINED})|missosology|angelopedia|pageant(?!\slike)|beauty\s?(?:queens?|contests?|pageants?|competitions?)|` +
+  String.raw`queen\sof\sbeauty|(?:^|\s)(?:мисс|миссис)\s|(?:^|\s)मिस(?:ेज)?\s`, "u");
+/** PL-26: celebrity gossip and list sites, off topic unless the student asked about pageants. */
+export const GOSSIP_TEXT = new RegExp(String.raw`\b(?:tmz|perezhilton|pagesix|pinkvilla|thethings|kardashians?|ranker\scom|dailymail\sco\suk\stvshowbiz|` +
+  String.raw`(?:celebrity|bollywood|hollywood)\s(?:gossip|news|scandals?|breakups?)|gossip\s(?:news|columns?|sites?|girl))\b|\bgossip\scom\b`, "u");
+const ADULT_SITES = "porn(?!ichet)\\w*|p0rn\\w*|xxx(?!l\\b)\\w*|xvideos\\w*|x\\svideos|xnxx\\w*|xhamster\\w*|redtube\\w*|youporn\\w*|youjizz\\w*|spankbang\\w*|eporner\\w*|" +
+  "brazzers\\w*|chaturbate\\w*|stripchat\\w*|camsoda\\w*|onlyfans\\w*|fansly\\w*|erome\\w*|ashleymadison\\w*|hentai\\w*|nsfw|playboy\\w*|sex\\scom|tinder\\scom|bumble\\scom";
+const ADULT_PEOPLE = "women|woman|girls?|ladies|babes|models?|actress(?:es)?|actors?|men|guys|celebrit\\w*|miss\\w*|people|wives|bodies";
+const ADULT_MEDIA = "pics|photos?|pictures|videos?|images|selfies|tapes?|movies|clips|content|stories|chat";
+/** PL-26: adult or "hottest people" content, dropped whatever the student asked ("dating back to", "hottest careers for women" and
+ * "the sexiest job" stay). */
+export const ADULT_TEXT = new RegExp(String.raw`\b(?:${ADULT_SITES}|` +
+  String.raw`(?:sex|adult|erotic|nude|naked|sexy|lingerie|bikini|18)\s(?:${ADULT_MEDIA})|(?:nude|naked|sexy|lingerie|bikini)\s(?:\p{L}+\s)?(?:${ADULT_PEOPLE})|nudes|boobs|` +
+  String.raw`escorts?\s(?:services?|girls?|agency|agencies)|call\sgirls?|(?:online|free|adult|casual)\sdating\s(?:sites?|apps?|services?)|` +
+  String.raw`dating\s(?:sites?|profiles?)|hot\s(?:girls?|women|babes|models?|actress(?:es)?)|` +
+  String.raw`(?:hottest|sexiest|most\sbeautiful|prettiest|cutest)\s(?:(?!(?:careers?|jobs?|courses?|degrees?|skills?|industries|fields?|professions?|programs?|cities|universities|ai|ml|data|tech|language|business|startups?)\s)\p{L}+\s)?(?:${ADULT_PEOPLE}))\b`, "u");
+/** One URI decode in which a "%" that starts no valid escape stays literal; never throws. */
+function decodeOnce(t: string): string {
+  const s = t.replace(/\+/g, " ").replace(/%(?![0-9a-f]{2})/gi, "%25");
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s.replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+      try { return decodeURIComponent(run); } catch { return " "; }
+    });
+  }
+}
+/** PL-26: text as plain lower-case words, decoded and normalized (see above). Never throws; a non-string is "". */
+export function offTopicHaystack(value: unknown): string {
+  if (typeof value !== "string") return "";
+  let t = value.length > 20_000 ? value.slice(0, 20_000) : value;
+  for (let k = 0; k < 3; k++) {
+    const d = decodeOnce(t);
+    if (d === t) break;
+    t = d;
+  }
+  t = t.replace(/&(?:nbsp|#\d{1,6}|#x[0-9a-f]{1,6}|amp|quot|apos|lt|gt);/gi, " ").normalize("NFKD").replace(/[̀-ͯ]/g, "").normalize("NFKC");
+  return ` ${t.replace(/[\p{Cf}­]/gu, "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim()} `;
+}
+/** PL-26: does the student's own question name a pageant (only then may pageant sources and text stay; adult content never does). */
+export function asksAboutPageant(question: string): boolean {
+  return PAGEANT_TEXT.test(offTopicHaystack(question));
+}
+/** PL-26: is this grounding link off topic: its title or its whole link (host, path, query, fragment). */
+export function offTopicSource(source: { title?: unknown; url?: unknown } | undefined | null, pageantAsked: boolean): boolean {
+  const hay = `${offTopicHaystack(source?.title)}|${offTopicHaystack(source?.url)}`;
+  return ADULT_TEXT.test(hay) || (!pageantAsked && (PAGEANT_TEXT.test(hay) || GOSSIP_TEXT.test(hay)));
+}
+/** PL-26: is a grounded answer off topic: any off-topic link, adult text, or pageant text the question did not ask about. Never throws. */
+export function offTopicGrounding(g: { text: unknown; sources: unknown }, question: string): boolean {
+  const asked = asksAboutPageant(question);
+  const text = offTopicHaystack(g?.text);
+  if (ADULT_TEXT.test(text) || (!asked && PAGEANT_TEXT.test(text))) return true;
+  return Array.isArray(g?.sources) && g.sources.some((s) => offTopicSource(s as { title?: unknown; url?: unknown } | null, asked));
+}
 /** Consultancies, immigration agents and study-abroad aggregators that compete with Vidysea; matched on a domain. */
 export const COMPETITOR_SOURCE = /(?:immigration|immigrate|consultan|overseas|abroad|realty|lawyers?|borderpass|leverageedu|yocket|leapscholar|upgrad|shiksha|collegedunia|careers360|getmyuni|collegedekho|idp\.com|aecc|siecindia|gradright|unischolars|edwise|kcoverseas|globaltree|landmarkglobal|western-overseas|canamerica|globalwings|futurelink|ansari|y-axis|yaxis|visaguide)/i;
 export function plainReplyText(text: string): string {
@@ -2922,9 +3010,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (correction !== undefined && retryBudgetMs >= GROUNDED_MIN_CALL_MS) {
         const again = await groundedGuidance(deps.grounding, { question: `${webQ} ${correction}`, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, retryBudgetMs));
         // Review (1 Dec): the retry replaces the first answer only when it also passes the guard, so a valid first answer is never lost.
-        if (again?.kind === "answer" && missed(again.text) === undefined && guardedGuidance(again.text, input, priorFlag, replyLang) !== undefined) grounded = again;
+        // Review C (00047): nor by an off-topic retry; the final answer is screened again below.
+        if (again?.kind === "answer" && missed(again.text) === undefined && !offTopicGrounding(again, input.text) &&
+          guardedGuidance(again.text, input, priorFlag, replyLang) !== undefined) grounded = again;
       }
       if (grounded?.kind === "declined") return "declined";
+      // vidyax r12 PL-26 (P0): one off-topic link (pageant, "hottest" list, adult) means the search misread the ask and the text rests on it, so the
+      // whole grounded answer goes, not just the link; likewise pageant-style text the student never asked about. The model-only path answers.
+      if (grounded?.kind === "answer" && offTopicGrounding(grounded, input.text)) grounded = undefined;
       if (grounded?.kind === "answer") {
         // Preserve the factual answer bound to these sources. Private context is not factual evidence,
         // and a general model rewrite has no claim-verification boundary. A bounded, fixed reflection

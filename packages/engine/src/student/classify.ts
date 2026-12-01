@@ -790,7 +790,7 @@ function plSpelledWord(key: string, o: string): boolean {
   return (PL_SPELL_OUT.get(key)?.split(" ").slice(1) ?? []).some((x) => (x === "degree" || x === "exam") && (o === x || o === `${x}s`));
 }
 /** Review B3: an exam or degree word is never a comparison option of its own ("CA exam vs CAT exam" compares CA and CAT). */
-const PL_SPELL_GENERIC = new Set("exam exams degree degrees".split(" "));
+const PL_SPELL_GENERIC = new Set("exam exams degree degrees after 10th 12th".split(" "));
 /** Review A3: undo plSpellOut on a query that is read again (pathlynksComparisonQuestion), so "ca chartered accountancy" is one "ca", not three items. */
 function plUnspell(tokens: readonly string[]): string[] {
   const out: string[] = [];
@@ -812,9 +812,9 @@ const PL_CLAUSE_WORDS = new Set(("is are does do the a an of for in to than tota
   "student students study kharcha salary living " +
   "long salary better best cheapest cheaper easiest affordable pays pay more less lakh lakhs rupees rupee inr worth good among countries comparing seeker " +
   // Review A3: ordinary generic asks the first allow-list lost ("Is MBA in Germany worth it?", "Germany me MBA kitne saal ka hota hai?").
-  "it available eligibility eligible requirements compare where when doing international year years saal rahega rahegi hota hoti hote karne " +
+  "it available eligibility eligible requirements compare where when doing international time year years saal rahega rahegi hota hoti hote karne " +
   // Review B3: Hinglish future and purpose forms of a generic ask ("MBA ke liye kitna kharcha hoga?", "admission kaise milega?").
-  "liye hoga hogi milega milegi").split(" "));
+  "liye hoga hogi milega milegi post").split(" "));
 /** Review A3: "student(s)" is a closed word only as a visa or audience noun ("student visa", "for MBA students"), never "Canada ka student". */
 /** Review A4: "doing" only in an evaluative ask ("worth doing MBA", "about doing MBA"), never a status ("Doing MBA in Dubai"). */
 function plDoingWordOk(clean: readonly string[], k: number): boolean {
@@ -822,12 +822,21 @@ function plDoingWordOk(clean: readonly string[], k: number): boolean {
 }
 /** Review B4: words closed only next to the word that makes them generic ("kaisa rahega", not "Canada rahega" = will stay; "karne ka kharcha"). */
 const PL_CONTEXT_WORDS: ReadonlyMap<string, (clean: readonly string[], k: number) => boolean> = new Map([
-  ["doing", plDoingWordOk],
+  ["doing", plDoingWordOk], ["post", (c, k) => c[k + 1] === "plmark"],
   ["rahega", (c, k) => /^(kaisa|kaisi|kaise)$/.test(c[k - 1] ?? "")], ["rahegi", (c, k) => /^(kaisa|kaisi|kaise)$/.test(c[k - 1] ?? "")],
   ["karne", (c, k) => /^(ka|ke|ki)$/.test(c[k + 1] ?? "")],
 ]);
 function plStudentWordOk(clean: readonly string[], k: number): boolean {
   return PL_HI_VISA_WORDS.has(clean[k + 1] ?? "") || [clean[k - 1], clean[k - 2]].some((w) => w === "for" || w === "international");
+}
+/**
+ * Review C (00047): "BBA in Germany after 12th" kept no country, as the class marker is not a closed word. Review F: a marker counts as closed
+ * only when the tokeniser found it as the asked stage (plStageSpans: "after 12th", "12th ke baad"), never "after 85%", "after 11th",
+ * "I am in 12th".
+ */
+const plStageTokens = new WeakMap<readonly string[], readonly boolean[]>();
+function plStageMarkAt(clean: readonly string[], k: number): boolean {
+  return plStageTokens.get(clean)?.[k] === true;
 }
 const plClauseCache = new WeakMap<readonly string[], { closedAt: boolean[]; askAt: boolean[] }>();
 /** Per token: is its clause (between punctuation) made of closed words only, and does that clause ask a question. Cached per token array. */
@@ -841,8 +850,8 @@ function plClosedClauses(clean: readonly string[]): { closedAt: boolean[]; askAt
     if (k < clean.length && !PL_PUNCT.test(clean[k]!)) continue;
     const words = clean.slice(start, k);
     const ask = words.some((w) => PL_CLAUSE_QUESTION.has(w)) || clean[k] === "?";
-    const allClosed = words.every((w, n) => ((w !== "student" && w !== "students") || plStudentWordOk(clean, start + n)) && (PL_CONTEXT_WORDS.get(w)?.(clean, start + n) ?? true) && (PL_CLAUSE_QUESTION.has(w) || PL_CLAUSE_COPULA.has(w) || PL_CLAUSE_WORDS.has(w) || PL_STUDY_FRAME_NOUNS.has(w) ||
-      PL_FOREIGN_DESTINATIONS.has(w) || PL_FOREIGN_JOINERS.has(w) || PL_HI_POSTPOSITIONS.has(w) || PL_HI_VISA_WORDS.has(w) || PL_FOREIGN_COMPARATIVES.has(w) || PL_ASK.has(w)));
+    const allClosed = words.every((w, n) => w === "plmark" ? plStageMarkAt(clean, start + n) : (((w !== "student" && w !== "students") || plStudentWordOk(clean, start + n)) && (PL_CONTEXT_WORDS.get(w)?.(clean, start + n) ?? true) && (PL_CLAUSE_QUESTION.has(w) || PL_CLAUSE_COPULA.has(w) || PL_CLAUSE_WORDS.has(w) || PL_STUDY_FRAME_NOUNS.has(w) ||
+      PL_FOREIGN_DESTINATIONS.has(w) || PL_FOREIGN_JOINERS.has(w) || PL_HI_POSTPOSITIONS.has(w) || PL_HI_VISA_WORDS.has(w) || PL_FOREIGN_COMPARATIVES.has(w) || PL_ASK.has(w))));
     const ok = allClosed && (!words.some((w) => PL_CLAUSE_COPULA.has(w)) || words.some((w) => PL_CLAUSE_QUESTION.has(w)));
     for (let j = start; j < k; j++) { closedAt[j] = ok; askAt[j] = ask; }
     start = k + 1;
@@ -1057,22 +1066,40 @@ export function pathlynksSubjectSlotViolations(text: string): string[] {
 }
 
 /** The PathLynks guest tokeniser: stated marks become "plmark" (their text kept in `marks`), punctuation stays a token. */
-function plTokens(text: string): { raw: string[]; clean: string[]; marks: string[] } {
-  let t = asciiDigits((text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "")).replace(/’/g, "'");
-  const marks: string[] = [];
+function plTokens(text: string): { raw: string[]; clean: string[]; marks: string[]; stageAt: boolean[] } {
+  // Review H (00047): a typed "plmark..." word is neutralised first, so only markers made below decode (the student cannot spoof one).
+  let t = plPrepared(text).replace(/plmark/gi, "plmarq");
+  const found: string[] = [];
+  // Review F (00047): each marker carries its index (in letters, so no later digit rule can read it) and, for the asked stage, an "x" flag;
+  // both are stripped below, so the tokens stay "plmark" and the marks come out in text order.
+  const code = (n: number, stage: boolean) => ` plmark${String(n).replace(/\d/g, (d) => "abcdefghij"[Number(d)]!)}${stage ? "x" : ""} `;
   const keep = (m: string) => {
-    marks.push(m.trim());
-    return " plmark ";
+    found.push(m.trim());
+    return code(found.length - 1, false);
   };
+  // Review F (00047): the stage the student asks about ("after 12th") is marked first, so only that marker counts as a closed clause word.
+  for (const s of plStageSpans(t).reverse()) {
+    found.push(t.slice(s.start, s.end).trim());
+    t = `${t.slice(0, s.start)}${code(found.length - 1, true)}${t.slice(s.end)}`;
+  }
   // Stated marks, class and scores become a marker token, so they never sit invisibly before a destination ("12th. Delhi.").
   for (const re of PL_MARKS_CLASS) t = t.replace(re, keep);
   t = t.replace(TOPIC_NUMBERS, keep);
   // Review A (FU-6): "post study", "post–study" (any dash) is the one closed term "post-study".
   t = t.replace(/\bpost[\s‐-―-]+study\b/giu, "post-study");
-  const raw = (t.replace(/'s\b/gi, "").match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'.+#-]*|[,.;:!?()।]/gu) ?? []).map((w) =>
-    PL_PUNCT.test(w) ? w : w.replace(/[.'+-]+$/u, ""),
-  );
-  return { raw, clean: raw.map((w) => w.toLowerCase()), marks };
+  const marks: string[] = [];
+  const stageAt: boolean[] = [];
+  const raw = (t.replace(/'s\b/gi, "").match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'.+#-]*|[,.;:!?()।]/gu) ?? []).map((w) => {
+    const word = PL_PUNCT.test(w) ? w : w.replace(/[.'+-]+$/u, "");
+    const mark = /^plmark([a-j]+)(x?)$/.exec(word);
+    stageAt.push(mark !== null && mark[2] === "x");
+    if (mark === null) return word;
+    marks.push(found[Number(mark[1]!.replace(/[a-j]/g, (c) => String(c.charCodeAt(0) - 97)))] ?? "");
+    return "plmark";
+  });
+  const clean = raw.map((w) => w.toLowerCase());
+  plStageTokens.set(clean, stageAt);
+  return { raw, clean, marks, stageAt };
 }
 
 /** Unknown words of a PathLynks guest ask (empty = every word is on the whitelist). Exported for tests. */
@@ -1139,18 +1166,56 @@ const PL_ASK: ReadonlyMap<string, readonly string[]> = new Map(
 );
 
 /**
+ * vidyax r13 PL-28: the study stage named as "after (class) 12th/10th", "post 12th" or "12th ke baad", as a fixed term.
+ * Reviews C/D (00047): a bare number followed by a unit is not a class ("after 10 years of experience", "after 12 months", "after 10.5 lakh",
+ * "after 12:30").
+ */
+// Review F (00047): a bare "after 10"/"after 12" is a stage only before an end, a punctuation mark or a study word (never "after 10-15 years",
+// "after 12 lpa", "after 10 attempts"); "after 12th of March" / "after 10th July" are dates.
+const PL_STAGE_MONTH = String.raw`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b`;
+const PL_STAGE_FOLLOW = String.raw`(?=\s*(?:$|[,;!?)।]|\.(?!\d)|(?:commerce|science|arts|humanities|ke|k|ki|which|what|kya|kaun\w*|kon\w*|how|can|should|options?|courses?|careers?|streams?|best|me|mein|i|students?|pcm|pcb|pcmb|mbbs|bba|bcom|ba|bsc|btech|engineering|medical|jobs?|study|admission|for|in|or|and)\b))`;
+/** Group 1 is the class marker itself; group 2 or 3 the number. */
+const PL_STAGE_RES: readonly RegExp[] = [
+  new RegExp(String.raw`\b(?:after|post)[\s-]+(?:the\s+)?((?:class|grade|std|standard)\s+(12|10)(?:th)?|(12|10)th)\b(?!\s+(?:of\s+)?${PL_STAGE_MONTH})(?!\s*[-+/]\s*\d)`, "giu"),
+  new RegExp(String.raw`\b(?:after|post)[\s-]+(?:the\s+)?((12|10))\b(?!\s*[-+/.:]\s*\d)${PL_STAGE_FOLLOW}`, "giu"),
+  new RegExp(String.raw`(?<![\p{L}\p{N}])((?:(?:class|grade|std|standard)\s+)?(12|10)(?:th)?)\s+(?:ke|k|ki)\s+baad\b`, "giu"),
+  /(?<![\p{L}\p{N}])((12|10)\s*(?:वीं|th)?)\s*के\s*बाद/gu,
+];
+/** The stage markers of a prepared text, as non-overlapping spans in text order. */
+function plStageSpans(t: string): { start: number; end: number; num: string }[] {
+  const spans: { start: number; end: number; num: string }[] = [];
+  for (const re of PL_STAGE_RES) {
+    for (const m of t.matchAll(re)) {
+      const start = (m.index ?? 0) + m[0].indexOf(m[1]!);
+      const end = start + m[1]!.length;
+      if (!spans.some((s) => start < s.end && s.start < end)) spans.push({ start, end, num: m[2] ?? m[3] ?? "" });
+    }
+  }
+  return spans.sort((a, b) => a.start - b.start);
+}
+/** The text as plTokens sees it (NFKC, no format characters, ASCII digits, straight apostrophe). */
+function plPrepared(text: string): string {
+  return asciiDigits((text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "")).replace(/’/g, "'");
+}
+function plStage(text: string): string | undefined {
+  const first = plStageSpans(plPrepared(text))[0];
+  return first ? `after ${first.num}th` : undefined;
+}
+/**
  * Review K (C), defence in depth: a PathLynks guest's KB search and web query are rebuilt ONLY from topic tokens (careers, subjects, streams,
  * exams, programmes, interests, destinations in an allowed frame) plus, when `marks` is set, at most two stated marks or a class. No function
  * word, common word or Hinglish filler survives, so a name the gate missed cannot reach the KB or the web. Empty → "career options".
  */
 export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}): string {
-  const { raw, clean, marks } = plTokens(text);
+  const { raw, clean, marks, stageAt } = plTokens(text);
   const out: string[] = [];
   const excluded: string[] = [];
   let markIndex = 0, marksKept = 0;
   clean.forEach((w, i) => {
     if (w === "plmark") {
       const m = marks[markIndex++];
+      // Reviews C/D/F (00047): the stage's own marker becomes the fixed stage term below, never a repeated class.
+      if (stageAt[i]) return;
       if (opts.marks && m && marksKept < 2) {
         out.push(m.toLowerCase());
         marksKept++;
@@ -1191,6 +1256,14 @@ export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}
   // PL-22 (1 Dec): an exclusion ("engineering ke alawa", "other than engineering") survives as "other than <topic>". Only topic words already
   // allowed above can follow it, so the two fixed words add nothing a name could ride on.
   const ex = [...new Set(excluded)].filter((w) => !kept.includes(w));
+  // vidyax r13 PL-28: "after 12th" / "12th ke baad" is the stage the student asks about, not a stated class; without it the search answered for
+  // after 10th. Only the fixed words "after 12th" / "after 10th" are added (the class number itself stays a marker and is never copied).
+  const stage = plStage(text);
+  if (stage !== undefined) {
+    const body = kept.filter((w) => w !== "after");
+    const rest = [...body.map((w, k) => plSpellOut(w, body[k + 1])), ...(ex.length > 0 ? ["other than", ex.map((w, k) => plSpellOut(w, ex[k + 1])).join(" ")] : [])];
+    return [stage, ...(rest.length > 0 ? rest : ["career options"])].join(" ").trim();
+  }
   // vidyax r12 PL-26 (P0): a bare "ms" was searched as "Ms" (Miss Germany); the degree is spelled out with a fixed word.
   // Review A3/B3: the excluded tail is spelled out too ("other than ms degree"), or a bare "ms" reaches the search again.
   const query = [...kept.map((w, k) => plSpellOut(w, kept[k + 1])), ...(ex.length > 0 ? ["other than", ex.map((w, k) => plSpellOut(w, ex[k + 1])).join(" ")] : [])].join(" ").trim();

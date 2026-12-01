@@ -8,7 +8,7 @@ import { guestWebQuestion } from "../src/student/graph.js";
 const SPEAKERS = { speakers: [] } as never;
 
 test("PL-22: a Hinglish 'X ke alawa' keeps the exclusion", () => {
-  assert.equal(pathlynksTopicQuery("12th ke baad engineering ke alawa kya options hain?", { marks: true }), "12th options other than engineering");
+  assert.equal(pathlynksTopicQuery("12th ke baad engineering ke alawa kya options hain?", { marks: true }), "after 12th options other than engineering"); // vidyax r13 PL-28: the stage is the fixed term "after 12th".
   assert.equal(pathlynksTopicQuery("engineering ke siwa kya kar sakte hain?"), "other than engineering");
   assert.equal(pathlynksTopicQuery("medical ko chhodkar kaunse career hain?"), "career other than medical");
 });
