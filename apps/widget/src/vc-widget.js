@@ -1070,7 +1070,9 @@
         return;
       }
       var bubbleEl;
-      if (r.state === "no_sourced_answer") { bubbleEl = add("note", m || "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing."); addPageButtons(bubbleEl, pages.buttons); }
+      // PL-23 (1 Dec): a web-grounded answer (no knowledge-base claim, but real links) is an answer, not a "could not find" note
+      var webAnswer = r.state === "no_sourced_answer" && !!m && r.sources.some(function (s) { return s.href; });
+      if (r.state === "no_sourced_answer" && !webAnswer) { bubbleEl = add("note", m || "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing."); addPageButtons(bubbleEl, pages.buttons); }
       else if (r.state === "sign_in_required") {
         bubbleEl = add("note", m || "Please sign in to continue with this question.");
         addSignIn(bubbleEl);

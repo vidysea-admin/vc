@@ -913,6 +913,8 @@ export function pathlynksUnknownWords(text: string): string[] {
     }
     if (/\p{N}/u.test(word)) return void unknown.push(word);
     if (PL_ALLOWED.has(word) || PL_VOCAB.has(word) || CAREER_INTEREST_WORDS.has(word)) return;
+    // PL-22: exclusion words carry no personal detail; without them "besides engineering ..." was refused before reaching the web.
+    if (PL_EXCLUDE_AFTER.has(word) || PL_EXCLUDE_BEFORE.has(word) || PL_EXCLUDE_PAIR_WORDS.has(word)) return;
     unknown.push(word);
   });
   return unknown;
@@ -940,6 +942,7 @@ function plScoreCount(text: string): number {
 export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}): string {
   const { clean, marks } = plTokens(text);
   const out: string[] = [];
+  const excluded: string[] = [];
   let markIndex = 0, marksKept = 0;
   clean.forEach((w, i) => {
     if (w === "plmark") {
@@ -950,10 +953,54 @@ export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}
       }
       return;
     }
-    if (PL_DESTINATIONS.has(w) ? plDestinationOk(clean, i) : PL_TOPIC.has(w)) out.push(w);
+    if (PL_DESTINATIONS.has(w) ? plDestinationOk(clean, i) : PL_TOPIC.has(w)) (plExcludedAt(clean, i) ? excluded : out).push(w);
   });
-  const query = [...new Set(out)].join(" ").trim();
-  return query === "" ? "career options" : query;
+  // PL-22 (1 Dec): an exclusion ("engineering ke alawa", "other than engineering") survives as "other than <topic>". Only topic words already
+  // allowed above can follow it, so the two fixed words add nothing a name could ride on.
+  const kept = [...new Set(out)];
+  const ex = [...new Set(excluded)].filter((w) => !kept.includes(w));
+  const query = [...kept, ...(ex.length > 0 ? ["other than", ex.join(" ")] : [])].join(" ").trim();
+  return kept.length === 0 && ex.length === 0 ? "career options" : query;
+}
+
+/** Hinglish/Hindi postpositions that exclude the topic before them ("engineering ke alawa", "medical ko chhodkar"). */
+const PL_EXCLUDE_AFTER = new Set(["alawa", "alava", "elawa", "siwa", "siwaay", "siway", "chhodkar", "chodkar", "chhod", "अलावा", "सिवा", "सिवाय", "छोड़कर", "छोडकर"]);
+/** English words that exclude the topic after them ("except medicine", "besides engineering"); "other than" / "apart from" are two-word. */
+const PL_EXCLUDE_BEFORE = new Set(["except", "besides", "excluding", "excepting"]);
+const PL_EXCLUDE_PAIR_WORDS = new Set(["other", "than", "apart", "instead"]);
+
+/** Joins inside a list of topics ("engineering aur medical", "engineering, medical and law"); case postpositions; English fillers. */
+const PL_LIST_JOIN = new Set(["aur", "ya", "and", "or", "&", "/", ",", "और", "या", "तथा"]);
+const PL_POSTPOS = new Set(["ke", "ko", "ki", "ka", "se", "के", "को", "की", "का", "से"]);
+const PL_FILLER = new Set(["the", "for", "just", "any", "all", "a", "an"]);
+const plIsTopic = (clean: readonly string[], k: number): boolean => PL_TOPIC.has(clean[k]!) || (PL_DESTINATIONS.has(clean[k]!) && plDestinationOk(clean, k));
+
+/**
+ * Whether the topic at `i` is excluded. Forward: a postposition after it, across case words and a list of topics
+ * ("engineering aur medical ke alawa"). Backward: an English exclusion before it, across fillers and a list of topics
+ * ("except for engineering", "other than engineering and medicine"). Any other word ends the scan, so a later clause is not swept in.
+ */
+function plExcludedAt(clean: readonly string[], i: number): boolean {
+  for (let k = i + 1; k <= i + 8 && k < clean.length; k++) {
+    const w = clean[k]!;
+    if (PL_EXCLUDE_AFTER.has(w)) return true;
+    if (!(PL_POSTPOS.has(w) || PL_LIST_JOIN.has(w) || plIsTopic(clean, k))) break;
+  }
+  // A comma carries the exclusion back only inside a list: the topic is itself followed by a join, or an "and/or" was crossed
+  // ("other than engineering, medicine and law"); "Besides engineering, medicine is good" keeps medicine wanted (review B, 1 Dec).
+  let commaOk = PL_LIST_JOIN.has(clean[i + 1] ?? "");
+  for (let j = i - 1; j >= Math.max(0, i - 8); j--) {
+    const w = clean[j]!, prev = clean[j - 1];
+    if (PL_EXCLUDE_BEFORE.has(w)) return true;
+    if ((prev === "other" && w === "than") || (prev === "apart" && w === "from") || (prev === "instead" && w === "of")) return true;
+    if (w === ",") {
+      if (!commaOk) break;
+      continue;
+    }
+    if (PL_LIST_JOIN.has(w)) commaOk = true;
+    else if (!(PL_FILLER.has(w) || plIsTopic(clean, j))) break;
+  }
+  return false;
 }
 
 /**

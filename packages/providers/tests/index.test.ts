@@ -237,7 +237,7 @@ const okBody = (over: Record<string, unknown> = {}) => ({
 });
 const fakeFetch = (body: unknown, init: { status?: number; capture?: { url?: string; init?: RequestInit } } = {}): typeof fetch =>
   (async (url: unknown, req: RequestInit | undefined) => {
-    if (init.capture) {
+    if (init.capture && req?.method !== "HEAD") { // PL-23: the redirect HEAD is not the Gemini call
       init.capture.url = String(url);
       init.capture.init = req;
     }
@@ -250,7 +250,7 @@ test("grounded Gemini: one POST with the google_search tool, the key in a header
   const out = await a.answer({ question: "What is the tuition in Germany?", systemPrompt: "SYS" });
   assert.equal(out.text, "Most public universities charge no tuition. A semester fee applies.");
   assert.deepEqual(out.sources, [
-    { title: "daad.de", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA" },
+    { title: "daad.de", url: "https://daad.de/" }, // PL-23: the fake answers the redirect HEAD with 200, so the title domain is used
     { title: "B site b", url: "https://b.example.test/path?q=1" },
     { title: "c.example.test", url: "https://c.example.test/" },
   ]);
@@ -773,4 +773,109 @@ test("T-070 U3: the student-explore skill belongs to the answer role, so an expl
   const base = new MockProvider({ model: "base-model", responses: {} });
   const routed = withRoleModels({ VC_LLM_PROVIDER: "mock", VC_LLM_MODEL: "base-model", VC_MODEL_ANSWER: "ans-model" }, base, ["answer", "router"], { mockResponses: {} });
   assert.equal((routed as RoleRoutedProvider).providerFor("student-explore").model, "ans-model");
+});
+
+// PL-23 (vidyax guest R2, 1 Dec): grounding links reached students as opaque vertexaisearch redirect links. They are now resolved
+// to the real page (one HEAD each, redirect not followed, in parallel, bounded), else the bare site from the title, else dropped.
+import { resolveGroundingRedirects } from "../src/index.js";
+
+const REDIR = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/";
+const redirFetch = (map: Record<string, string | null>, calls: Array<{ url: string; init?: RequestInit }> = []): typeof fetch =>
+  (async (url: unknown, init?: RequestInit) => {
+    calls.push({ url: String(url), init });
+    const loc = map[String(url)];
+    if (loc === undefined) throw new TypeError("network down");
+    return new Response(null, { status: loc === null ? 404 : 302, headers: loc === null ? {} : { location: loc } });
+  }) as typeof fetch;
+
+test("PL-23: a redirect link becomes the real https page; HEAD, redirect not followed; other links untouched and not fetched", async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const out = await resolveGroundingRedirects(
+    [
+      { title: "syracuse.edu", url: `${REDIR}A1` },
+      { title: "b", url: "https://b.example.test/x" },
+    ],
+    redirFetch({ [`${REDIR}A1`]: "https://ischool.syracuse.edu/what-is-a-data-scientist/" }, calls),
+  );
+  assert.deepEqual(out, [
+    { title: "syracuse.edu", url: "https://ischool.syracuse.edu/what-is-a-data-scientist/" },
+    { title: "b", url: "https://b.example.test/x" },
+  ]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.init?.method, "HEAD");
+  assert.equal(calls[0]!.init?.redirect, "manual");
+  assert.ok(calls[0]!.init?.signal, "bounded by a signal");
+  assert.equal(calls[0]!.init?.body, undefined, "no body, so no user text, goes to the redirect host");
+});
+
+test("PL-23: an unusable redirect falls back to the site from a domain title, else it is dropped; never an unsafe or redirect link", async () => {
+  const out = await resolveGroundingRedirects(
+    [
+      { title: "daad.de", url: `${REDIR}DOWN` },
+      { title: "bls.gov", url: `${REDIR}HTTP` },
+      { title: "shiksha.com", url: `${REDIR}CREDS` },
+      { title: "careers360.com", url: `${REDIR}LOOP` },
+      { title: "Some page title", url: `${REDIR}GONE` },
+      { title: "daad.de", url: `${REDIR}DUP` },
+    ],
+    redirFetch({
+      [`${REDIR}HTTP`]: "http://www.bls.gov/ooh/",
+      [`${REDIR}CREDS`]: "https://u:p@shiksha.com/x",
+      [`${REDIR}LOOP`]: `${REDIR}AGAIN`,
+      [`${REDIR}GONE`]: null,
+      [`${REDIR}DUP`]: "https://daad.de/",
+    }),
+  );
+  assert.deepEqual(out, [
+    { title: "daad.de", url: "https://daad.de/" },
+    { title: "bls.gov", url: "https://bls.gov/" },
+    { title: "shiksha.com", url: "https://shiksha.com/" },
+    { title: "careers360.com", url: "https://careers360.com/" },
+  ]);
+  assert.ok(out.every((s) => !s.url.includes("vertexaisearch")));
+});
+
+test("PL-23: a slow redirect host is cut off by the time limit (fallback used), and the grounded answer returns resolved links", async () => {
+  const slow = (async (_u: unknown, init?: RequestInit) =>
+    new Promise<Response>((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))))) as typeof fetch;
+  const t0 = Date.now();
+  const out = await resolveGroundingRedirects([{ title: "daad.de", url: `${REDIR}SLOW` }], slow, 50);
+  assert.ok(Date.now() - t0 < 1000);
+  assert.deepEqual(out, [{ title: "daad.de", url: "https://daad.de/" }]);
+
+  const body = okBody();
+  const api = fakeFetch(body);
+  const both = (async (url: unknown, init?: RequestInit) =>
+    String(url).startsWith(REDIR) ? new Response(null, { status: 302, headers: { location: "https://www.daad.de/en/study/" } }) : api(url as string, init)) as typeof fetch;
+  const a = new GeminiGroundedAnswerer({ model: "gemini-test", apiKey: GKEY, fetchImpl: both });
+  const ans = await a.answer({ question: "q", systemPrompt: "SYS" });
+  assert.equal(ans.sources[0]!.url, "https://www.daad.de/en/study/");
+});
+
+test("PL-23 review: a relative Location resolves on the redirect host and is refused; 3xx without Location, a redirect-host title, a malformed link and a cancelled call never yield a redirect link", async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const noLoc = (async (url: unknown, init?: RequestInit) => {
+    calls.push({ url: String(url), init });
+    if (init?.signal?.aborted) throw new DOMException("aborted", "AbortError");
+    return String(url).endsWith("REL") ? new Response(null, { status: 302, headers: { location: "/elsewhere" } }) : new Response(null, { status: 302 });
+  }) as typeof fetch;
+  const out = await resolveGroundingRedirects(
+    [
+      { title: "daad.de", url: `${REDIR}REL` },
+      { title: "bls.gov", url: `${REDIR}NOLOC` },
+      { title: "vertexaisearch.cloud.google.com", url: `${REDIR}SELF` },
+      { title: "x.example", url: "not a url" },
+    ],
+    noLoc,
+  );
+  assert.deepEqual(out, [
+    { title: "daad.de", url: "https://daad.de/" },
+    { title: "bls.gov", url: "https://bls.gov/" },
+  ]);
+  const ac = new AbortController();
+  ac.abort();
+  calls.length = 0;
+  const cancelled = await resolveGroundingRedirects([{ title: "daad.de", url: `${REDIR}C` }], noLoc, 1000, ac.signal);
+  assert.deepEqual(cancelled, [{ title: "daad.de", url: "https://daad.de/" }]);
+  assert.ok(calls.every((c) => c.init?.signal?.aborted), "an already-cancelled call sends no live request");
 });

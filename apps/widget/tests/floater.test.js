@@ -3657,3 +3657,24 @@ test("1 Dec pop-out: a proxy on the page's own origin keeps the pop-out; key mod
   assert.equal(W.popoutUrl(sameProxy, "https://pathlynks.example"), "https://pathlynks.example/vc-popout?site=acme");
   assert.equal(W.popoutUrl(KEY_CFG({ turnUrl: "https://pathlynks.example/v1/public/chat/turns" }), "https://pathlynks.example"), null);
 });
+
+// PL-23 (vidyax guest R2, 1 Dec): a web-grounded answer showed in the amber "could not find" note. With a real link it is a normal
+// answer bubble; without any link (or with only an unsafe one) it stays a note.
+test("PL-23: a no_sourced_answer with a safe web link shows as an answer; with none or only an unsafe link it stays a note", async () => {
+  const replies = [
+    { state: "no_sourced_answer", message: "Data scientists analyse data.", claims: [], sources: [{ id: "w1", kind: "web", title: "bls.gov", url: "https://www.bls.gov/ooh/" }] },
+    { state: "no_sourced_answer", message: "I don't have a sourced answer for this yet.", claims: [], sources: [] },
+    { state: "no_sourced_answer", message: "Bad link only.", claims: [], sources: [{ id: "w2", kind: "web", title: "x", url: "javascript:alert(1)" }] },
+  ];
+  let i = 0;
+  const q = setup({}, { fetch: async () => resp(200, replies[i++]) });
+  q.h.open();
+  const kinds = [];
+  for (let k = 0; k < replies.length; k += 1) {
+    await sendText(q, "question " + k);
+    const isBot = q.log.findAll(hasClass("bot")).some((n) => n.textContent.indexOf(replies[k].message) === 0);
+    const isNote = q.log.findAll(hasClass("note")).some((n) => n.textContent.indexOf(replies[k].message) === 0);
+    kinds.push(isBot && !isNote ? "bot" : isNote && !isBot ? "note" : "both/none");
+  }
+  assert.deepEqual(kinds, ["bot", "note", "note"]);
+});

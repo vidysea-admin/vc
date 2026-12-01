@@ -1119,6 +1119,70 @@ export function sanitizeGroundingSources(raw: unknown): GroundedSource[] {
   return out;
 }
 
+const GROUNDING_REDIRECT_HOST = "vertexaisearch.cloud.google.com";
+// Measured live 1 Dec: about 0.45 s per HEAD. Kept short because it runs inside the caller's grounded time limit (12 s in graph.ts).
+export const GROUNDING_REDIRECT_TIMEOUT_MS = 1_500;
+const DOMAIN_TITLE = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/i;
+
+function safeHttps(raw: string | null, base?: string): string | null {
+  if (raw === null || raw.length > 2048) return null;
+  try {
+    const u = new URL(raw.trim(), base);
+    if (u.protocol !== "https:" || u.username !== "" || u.password !== "" || u.hostname === "" || u.hostname === GROUNDING_REDIRECT_HOST) return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * PL-23 (1 Dec): Gemini returns each grounding link as an opaque vertexaisearch redirect, which students saw as the source.
+ * Each such link is resolved with one HEAD request that does not follow the redirect (the target is read from Location), all in
+ * parallel under one time limit. No user text is sent: the request carries only the opaque link. A link that cannot be resolved
+ * to a safe https page falls back to the site named by a domain title (Gemini's titles are domains), else it is dropped.
+ */
+export async function resolveGroundingRedirects(
+  sources: readonly GroundedSource[],
+  fetchImpl: typeof fetch,
+  timeoutMs: number = GROUNDING_REDIRECT_TIMEOUT_MS,
+  signal?: AbortSignal,
+): Promise<GroundedSource[]> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = (): void => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    const resolved = await Promise.all(
+      sources.map(async (s): Promise<GroundedSource | null> => {
+        let host: string;
+        try {
+          host = new URL(s.url).hostname;
+        } catch {
+          return null;
+        }
+        if (host !== GROUNDING_REDIRECT_HOST) return s;
+        let target: string | null = null;
+        try {
+          const res = await fetchImpl(s.url, { method: "HEAD", redirect: "manual", signal: controller.signal });
+          if (res.status >= 300 && res.status < 400) target = safeHttps(res.headers.get("location"), s.url);
+          await res.body?.cancel().catch(() => undefined);
+        } catch {
+          target = null;
+        }
+        const site = s.title.toLowerCase();
+        const url = target ?? (DOMAIN_TITLE.test(site) && site !== GROUNDING_REDIRECT_HOST ? `https://${site}/` : null);
+        return url === null ? null : { title: s.title, url };
+      }),
+    );
+    const seen = new Set<string>();
+    return resolved.filter((s): s is GroundedSource => s !== null && !seen.has(s.url) && (seen.add(s.url), true));
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
 export interface GeminiGroundedAnswererOptions {
   model: string;
   apiKey: string;
@@ -1210,7 +1274,7 @@ export class GeminiGroundedAnswerer implements GroundedAnswerer {
       .join("")
       .trim();
     if (text === "") throw new GroundingFailedError(this.model, "no text in the response");
-    return { text, sources: sanitizeGroundingSources(candidate?.groundingMetadata?.groundingChunks) };
+    return { text, sources: await resolveGroundingRedirects(sanitizeGroundingSources(candidate?.groundingMetadata?.groundingChunks), this.#fetch, GROUNDING_REDIRECT_TIMEOUT_MS, request.signal) };
   }
 }
 
