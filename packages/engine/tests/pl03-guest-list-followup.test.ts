@@ -111,3 +111,77 @@ test("PL-03 ask words: only the canonical term crosses, never the raw word; no a
   assert.equal(pathlynksTopicQuery("hello there"), "career options");
   assert.equal(pathlynksTopicQuery("salary of a doctor").split(" ").filter((w) => w === "salary").length, 1);
 });
+
+test("VC-follow-up (scorecard 1 Dec, FU-6): 'And for Australia?' after a work-permit question carries the topic, not just the country", () => {
+  const ctx = [{ q: "How long is the post-study work permit in Canada?", a: "Canada's PGWP can be up to 3 years, depending on your programme length." }];
+  for (const q of ["And for Australia?", "what about UK?", "aur Germany me?"]) {
+    assert.equal(needsGuestContext(q, ctx), true, q);
+    const out = resolveGuestFollowUp(q, ctx);
+    assert.match(out, /post-study work permit/, `${q} -> ${out}`);
+    assert.doesNotMatch(out, /canada/i, `${q} -> ${out}`);
+  }
+  const fees = [{ q: "What are tuition fees for MBBS in Germany, Rahul here?", a: "Public universities charge little tuition." }];
+  const out = resolveGuestFollowUp("And for Italy?", fees);
+  assert.match(out, /tuition fees/, out);
+  assert.match(out, /mbbs/i, out);
+  assert.doesNotMatch(out, /rahul|germany/i, out);
+  // A follow-up with its own subject carries nothing; no context, no change.
+  assert.equal(resolveGuestFollowUp("And MBA in Australia?", ctx), "And MBA in Australia?");
+  assert.equal(resolveGuestFollowUp("And for Australia?", []), "And for Australia?");
+  assert.equal(needsGuestContext("Can I study in Australia?", ctx), false);
+});
+
+test("FU-6 reviews A+B: the carried topic reaches the PathLynks topic query with the new country; only a bare country follow-up carries", async () => {
+  const { pathlynksTopicQuery } = await import("../src/student/classify.js");
+  const permit = [{ q: "How long is the post-study work permit in Canada?", a: "Up to 3 years." }];
+  const q = pathlynksTopicQuery(resolveGuestFollowUp("And for Australia?", permit)).split(" ");
+  for (const w of ["visa", "australia"]) assert.ok(q.includes(w), q.join(" "));
+  assert.ok(!q.includes("canada"), q.join(" "));
+  const fees = [{ q: "What are the tuition fees for MBA in Canada?", a: "Around CAD 40,000 a year." }];
+  assert.match(pathlynksTopicQuery(resolveGuestFollowUp("What about the UK?", fees)), /fees.*mba.*uk|mba.*fees.*uk/);
+  for (const own of ["Also, is Australia safe?", "What about the climate in Australia?", "And what about bursaries in Australia?",
+    "What about Australia instead of MBA?", "And is Rahul Sharma ok in Australia?", "And for Australia, is it safe?"]) {
+    assert.equal(resolveGuestFollowUp(own, fees), own, own);
+    assert.equal(needsGuestContext(own, fees), false, own);
+  }
+  // An excluded word in the earlier question is never carried; one carry per question.
+  const ex = [{ q: "What about visa except tuition in Canada?", a: "Visa rules differ." }];
+  assert.doesNotMatch(resolveGuestFollowUp("And for Australia?", ex), /tuition/);
+  const both = resolveGuestFollowUp("And of those, which pays better in Australia?", [{ q: "Which careers?", a: "Law, design or psychology." }]);
+  assert.equal((both.match(/\(/g) ?? []).length, 1, both);
+});
+
+test("FU-6 review r3: exclusion forms, Hinglish frames and stale turns", () => {
+  for (const [q, bad] of [
+    ["visa ko chhodkar tuition fees in Canada", /visa/], ["ielts aur toefl ko chhodkar fees Canada", /ielts|toefl/],
+    ["What is the visa process, not fees, in Canada?", /fees/], ["fees nahi, visa ke bare me Canada", /fees/],
+  ] as const) assert.doesNotMatch(resolveGuestFollowUp("And for Australia?", [{ q, a: "ok" }]), bad, q);
+  const permit = [{ q: "How long is the post-study work permit in Canada?", a: "Up to 3 years." }];
+  for (const q of ["Australia ka kya?", "Australia ke liye?", "Aur Germany mein kya?", "aur Germany me kaisa hai?", "and Australia ke liye?", "and australia mei?"]) {
+    assert.equal(needsGuestContext(q, permit), true, q);
+    assert.match(resolveGuestFollowUp(q, permit), /\(about post-study work permit visa for studying in/, q);
+  }
+  assert.equal(resolveGuestFollowUp("Australia?", permit), "Australia?");
+  const stale = [{ q: "What are the tuition fees for MBA in Canada?", a: "About CAD 40,000." }, { q: "Is Canada safe?", a: "Generally yes." }];
+  assert.equal(resolveGuestFollowUp("And for Australia?", stale), "And for Australia?");
+});
+
+test("FU-6 review r4: long exclusion lists, an excluded visa, hostile context and the word cap", () => {
+  const ask = "And for Australia?";
+  for (const q of [
+    "What is the visa process other than tuition fees, living cost and loans?",
+    "Visa rules except tuition, fees, living cost and loans",
+    "Visa rules, skip tuition and living cost and loans",
+    "tuition, living cost aur loans ke alawa visa rules",
+  ]) assert.equal(resolveGuestFollowUp(ask, [{ q, a: "ok" }]), `${ask} (about visa for studying in Australia)`, q);
+  assert.doesNotMatch(resolveGuestFollowUp(ask, [{ q: "What is the post-study work permit for graduates, not the visa?", a: "ok" }]), /visa/);
+  assert.doesNotMatch(resolveGuestFollowUp(ask, [{ q: "Visa and ex​cept tuition in Canada", a: "ok" }]), /tuition/);
+  assert.doesNotMatch(resolveGuestFollowUp(ask, [{ q: "Visa rules, don't count tuition in Canada", a: "ok" }]), /tuition/);
+  const hostile = [{ q: "Rahul Sharma (rahul.s@mail.com, 98765 43210) from Jordan asks about the PGWP and IELTS in Canada", a: "Priya Verma says call 98765 43210." }];
+  assert.equal(resolveGuestFollowUp(ask, hostile), `${ask} (about pgwp ielts visa for studying in Australia)`);
+  const many = [{ q: "visa tuition fees scholarship living cost ielts toefl pte gre gmat intake deadline loan in Canada", a: "ok" }];
+  const carried = /\(about (.*) for studying/.exec(resolveGuestFollowUp(ask, many))![1]!.split(" ");
+  assert.ok(carried.length <= 8, carried.join(" "));
+  assert.equal(needsGuestContext("And for Australia 98%", many), false);
+  assert.match(resolveGuestFollowUp("And for the UK?", many), /for studying in UK\)$/);
+});

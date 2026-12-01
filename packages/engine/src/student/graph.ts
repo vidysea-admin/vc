@@ -1153,12 +1153,76 @@ const LIST_REF_RE = /\b(?:of|among|from|between)\s+(?:those|these)\b|\b(?:those|
 const LIST_REF_MAX_WORDS = 8;
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && (LIST_REF_RE.test(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0));
-const titleCase = (c: string): string => c.replace(/\b\p{L}/gu, (m) => m.toUpperCase());
+  (context?.length ?? 0) > 0 && (LIST_REF_RE.test(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text));
+const titleCase = (c: string): string => /^(?:uk|usa|uae|us)$/i.test(c) ? c.toUpperCase() : c.replace(/\b\p{L}/gu, (m) => m.toUpperCase());
+/**
+ * Scorecard 1 Dec (FU-6): fixed study-abroad topic words a country follow-up may carry from the previous question
+ * ("And for Australia?" after a post-study work permit question). Only these and allow-listed subject words cross; never a name or place.
+ */
+const FOLLOW_UP_TOPIC = new Set(
+  ("post-study work permit permits pgwp psw visa visas tuition fee fees scholarship scholarships living cost costs ielts toefl pte gre gmat " +
+    "admission admissions requirement requirements eligibility salary salaries pr residency intake intakes deadline deadlines loan loans part-time jobs").split(" "),
+);
+const FOLLOW_UP_TOPIC_MAX = 8;
+/** Review r3: exclusion and negation cues; a topic word within two words of one ("visa ko chhodkar", "not fees", "fees nahi") is never carried. */
+// Review r4: an English cue excludes the list AFTER it, a Hinglish postposition the list BEFORE it ("other than tuition, living cost and loans",
+// "ielts, pte aur toefl ke alawa"). The scan crosses topic words and list joins only; it may also drop a later clause's topic (fail safe).
+const FOLLOW_UP_EXCLUDE_BEFORE = new Set(["except", "excepting", "besides", "excluding", "without", "than", "instead", "apart", "not", "no", "nor", "skip", "ignore", "minus", "dont"]);
+const FOLLOW_UP_EXCLUDE_AFTER = new Set(["nahi", "nahin", "alawa", "alava", "siwa", "siway", "chhodkar", "chodkar", "chhod"]);
+const FOLLOW_UP_JOIN = new Set(["and", "or", "aur", "ya", ",", "&", "ke", "ko", "ki", "ka", "se"]);
+function followUpTopicWords(rawText: string): string[] {
+  // Review r4: normalised like plTokens, so a zero-width character cannot split a cue ("ex​cept").
+  const text = rawText.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  const subjects = new Set(pathlynksSubjectWords(text));
+  const words = (text.toLowerCase().match(/[\p{L}][\p{L}.'’-]*|,/gu) ?? []).map((w) => w.replace(/['’]/gu, "").replace(/[.-]+$/u, ""));
+  const listy = (w: string | undefined) => w !== undefined && (FOLLOW_UP_TOPIC.has(w) || subjects.has(w) || FOLLOW_UP_JOIN.has(w));
+  const scanned = new Set<number>();
+  words.forEach((w, i) => {
+    if (FOLLOW_UP_EXCLUDE_BEFORE.has(w)) for (let k = i + 1; listy(words[k]); k++) scanned.add(k);
+    if (FOLLOW_UP_EXCLUDE_AFTER.has(w)) for (let k = i - 1; listy(words[k]); k--) scanned.add(k);
+  });
+  // Review A (FU-6): a word the question excludes ("visa except tuition", "fees ke alawa") is never carried.
+  // Review r3: also every word the PathLynks exclusion reader drops ("ielts aur toefl ko chhodkar").
+  const excluded = new Set(pathlynksTopicWords(text, { withExcluded: true }).filter((w) => !pathlynksTopicWords(text).includes(w)));
+  // Review r4: directional, so "Visa rules except tuition" keeps the visa ("not fees", "fees nahi", "visa ko chhodkar" still exclude).
+  const near = (i: number) => [i - 2, i - 1].some((j) => FOLLOW_UP_EXCLUDE_BEFORE.has(words[j] ?? "")) || [i + 1, i + 2].some((j) => FOLLOW_UP_EXCLUDE_AFTER.has(words[j] ?? ""));
+  const dropped = (w: string, i: number) => excluded.has(w) || near(i) || scanned.has(i);
+  const kept = words.filter((w, i) => (FOLLOW_UP_TOPIC.has(w) || subjects.has(w)) && !dropped(w, i));
+  // A permit or residence ask is a visa topic, which the PathLynks topic-only query keeps; review r4: never when the text excludes the visa.
+  const visaExcluded = words.some((w, i) => /^visas?$/.test(w) && dropped(w, i));
+  if (!visaExcluded && kept.some((w) => /^(?:permit|permits|pgwp|psw|post-study|pr|residency)$/.test(w))) kept.push("visa");
+  return [...new Set(kept)].slice(0, FOLLOW_UP_TOPIC_MAX);
+}
+/** Review A (FU-6): the only words a bare country follow-up may hold besides the country ("And for Australia?", "aur Germany me?"). */
+const FOLLOW_UP_FRAME = new Set("and also aur what how about same for in to the me mein mai mei ka ki ke there then too bhi kya liye kaisa kaisi hai".split(" "));
+/** Review r3: a bare country follow-up needs one of these ("Australia ka kya?", "Australia ke liye?"), so a lone "Australia?" stays unchanged. */
+const FOLLOW_UP_CUE = new Set(["and", "also", "aur", "about", "kya", "liye", "same"]);
+/**
+ * Reviews A+B (FU-6): only a bare country follow-up ("And for Australia?", "aur Germany me?") carries a topic. "Also, is Australia safe?",
+ * "What about bursaries in Australia?", "Australia instead of MBA?" or a name is a new question and stays unchanged.
+ */
+function bareCountryFollowUp(text: string): boolean {
+  const countries = countriesIn(text);
+  if (countries.length === 0) return false;
+  const countryWords = new Set(countries.flatMap((c) => c.toLowerCase().split(/\s+/)));
+  // Review r4: digits count as words, so "And for Australia 98%" is not bare.
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return words.some((w) => FOLLOW_UP_CUE.has(w)) && words.every((w) => FOLLOW_UP_FRAME.has(w) || countryWords.has(w));
+}
+/** FU-6: a short follow-up that names a new country but no subject of its own takes the previous question's topic words. */
+function countryFollowUpTopic(out: string, current: string, context: readonly GuestContextTurn[]): string {
+  if (!bareCountryFollowUp(current)) return out;
+  const countries = countriesIn(current);
+  // Review r3: only the latest question's topic; an older topic is stale ("Is Canada safe?" came in between).
+  const words = followUpTopicWords(context[context.length - 1]!.q);
+  // The destination frame keeps the new country in the PathLynks topic-only query.
+  return words.length > 0 ? `${out.trimEnd()} (about ${words.join(" ")} for studying in ${titleCase(countries[0]!)})` : out;
+}
 /**
  * 30 Nov unit 3: resolves a guest follow-up from already-cleared context (each q judged general and masked, each a masked). Only CLOSED
  * vocabulary crosses: the country names `countriesIn` knows, from the latest turn's q (else its a). The current question keeps its own words and
- * is returned unchanged when it already names a country, is not a follow-up, or the context names none. No other context word ever leaves.
+ * is returned unchanged when it is not a follow-up or the context names none. FU-6: a follow-up naming its own country takes the previous
+ * question's fixed study-topic words (FOLLOW_UP_TOPIC) and allow-listed subject words only. No other context word ever leaves.
  */
 export function resolveGuestFollowUp(current: string, context: readonly GuestContextTurn[]): string {
   if (context.length === 0) return current;
@@ -1175,7 +1239,9 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
     const words = (fromAnswer.length > 0 ? fromAnswer : pick(last.q)).slice(0, LIST_REF_MAX_WORDS);
     if (words.length > 0) out = `${out.trimEnd()} (among ${words.join(" ")})`;
   }
-  if (countriesIn(current).length > 0 || !FOLLOW_UP_RE.test(current)) return out;
+  // Review A: one carry per question; a list reference already carried its topics. Review r3: a bare country follow-up needs no leading "and".
+  if (countriesIn(current).length > 0) return out === current ? countryFollowUpTopic(out, current, context) : out;
+  if (!FOLLOW_UP_RE.test(current)) return out;
   for (let i = context.length - 1; i >= 0; i--) {
     const turn = context[i]!;
     const countries = countriesIn(turn.q).length > 0 ? countriesIn(turn.q) : countriesIn(turn.a);
