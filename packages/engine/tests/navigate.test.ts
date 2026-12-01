@@ -986,3 +986,36 @@ test("30 Nov unit 4: Vidysea pricing, plans, packages, cost, credits and contact
     }
   }
 });
+
+// 1 Dec live (Umesh): "what all you can do" on PathLynks went to the web and came back as "As a study abroad counsellor ..." with scribd sources.
+// A question about the Virtual Counsellor itself gets the fixed product answer for that site: careers first on PathLynks, study and careers on
+// Vidysea; never a web answer. Whole-question matches only; an own detail still falls through.
+const VC_SELF_QUESTIONS = [
+  "what all you can do", "What can you do?", "what all can you do for me", "Who are you?", "What do you do?", "How can you help me?",
+  "how can you help", "What can you help me with?", "What are you?", "Are you a human?", "are you a bot", "What is Virtual Counsellor?",
+  "what is this virtual counsellor", "tum kya kar sakte ho", "aap kya kar sakte hain?", "aap kaun ho", "tum kaun ho", "aap meri kaise madad kar sakte hain",
+  "आप क्या कर सकते हैं?", "आप कौन हैं?", "hi, what can you do?",
+];
+test("1 Dec: questions about the Virtual Counsellor itself get the fixed product answer on each site", () => {
+  for (const q of VC_SELF_QUESTIONS) {
+    const p = pathlynksPublicGuidance(q);
+    assert.ok(p, `PathLynks: ${q}`);
+    assert.match(p.message, /Virtual Counsellor on PathLynks/, q);
+    assert.match(p.message, /careers?/i, q);
+    assert.doesNotMatch(p.message, /study abroad|study-abroad/i, q);
+    assert.ok(urls(p).includes(PL + "/career-library") && urls(p).includes(PL + "/discover"), q);
+    const v = vidyseaPublicGuidance(q);
+    assert.ok(v, `Vidysea: ${q}`);
+    assert.match(v.message, /Virtual Counsellor on Vidysea/, q);
+    assert.match(v.message, /career/i, q);
+    assert.match(v.message, /universit/i, q);
+  }
+  // The judge's site_help route with free phrasing about VC also lands on the capability answer, not the site overview.
+  assert.match(pathlynksSiteHelp("so tell me, what exactly are you able to help with here?").message, /Virtual Counsellor on PathLynks/);
+  assert.match(vidyseaSiteHelp("so tell me, what exactly are you able to help with here?").message, /Virtual Counsellor on Vidysea/);
+  // Not a VC-self question: an own detail or a real career question is not captured.
+  for (const q of ["What can you do with a biology degree?", "Can you tell me which career suits me? I got 80%", "what can I do after 12th science"]) {
+    assert.equal(pathlynksPublicGuidance(q), undefined, q);
+    assert.equal(vidyseaPublicGuidance(q), undefined, q);
+  }
+});

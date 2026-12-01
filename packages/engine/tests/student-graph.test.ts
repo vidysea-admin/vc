@@ -3509,6 +3509,22 @@ test("judge: site_help answers from the fixed PathLynks or Vidysea pages, with n
   assert.ok(v.out.response.sources.some((s) => /\/career-library$/.test(s.url ?? "")), JSON.stringify(v.out.response.sources));
   assert.equal(v.calls.kb + v.calls.model + v.calls.web, 0);
 });
+test("1 Dec live: a question about the Virtual Counsellor itself gets the fixed product answer, even when the judge calls it general", async () => {
+  const general = fakeJudge((q: string) => ({ verdict: "general", masked: q, reason: "career_question" }));
+  for (const [partner, name] of [["pathlynks-preprod", "PathLynks"], ["vidysea-dev", "Vidysea"]] as const) {
+    for (const q of ["what all you can do", "Who are you?", "aap kya kar sakte ho"]) {
+      const t = await judgedTurn(q, general, partner);
+      assert.equal(t.out.response.state, "ok", `${partner}: ${q}`);
+      assert.match(t.out.response.message, new RegExp(`Virtual Counsellor on ${name}`), `${partner}: ${q}`);
+      assert.doesNotMatch(t.out.response.message, /study abroad counsellor|study-abroad counsellor/i);
+      assert.equal(t.calls.kb + t.calls.model + t.calls.web, 0, `${partner}: ${q}`);
+    }
+    // Free phrasing the judge routes to site_help also lands on the capability answer.
+    const site = fakeJudge((q: string) => ({ verdict: "site_help", masked: q, reason: "product" }));
+    const free = await judgedTurn("so tell me, what exactly are you able to help with here?", site, partner);
+    assert.match(free.out.response.message, new RegExp(`Virtual Counsellor on ${name}`));
+  }
+});
 test("judge: a timeout, an error or unparsable output falls back fail-closed (whitelist for PathLynks; sign-in when an identifier is present)", async () => {
   const judges = {
     timeout: fakeJudge((_q: string, signal?: AbortSignal) => new Promise((_r, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted"))))),

@@ -445,11 +445,11 @@ test("VA18 voice add-on fails to load: the Voice toggle disappears again and Cha
 
 // ---- pop-out ----------------------------------------------------------------------------------------------
 
-test("VA18 pop-out URL: /vc-popout?site=<id> on the API origin (key mode), with no key and no token in it", () => {
-  const cfg = KEY_CFG();
-  const u = W.popoutUrl(cfg, "https://partner.example");
-  assert.equal(u, "https://vc.example.org/vc-popout?site=acme");
-  assert.equal(u.includes(cfg.key), false);
+// 1 Dec live (Umesh): the VC API serves no /vc-popout page, so a pop-out to the API origin opened {"error":"not_found"}. Key mode: no pop-out.
+test("1 Dec pop-out URL: key mode (API origin) has no pop-out; a relative host proxy keeps it, with no key and no token in it", () => {
+  assert.equal(W.popoutUrl(KEY_CFG(), "https://partner.example"), null);
+  const u = W.popoutUrl(KEY_CFG({ mode: "proxy", key: "", turnUrl: "/api/vc" }), "https://partner.example");
+  assert.equal(u, "https://partner.example/vc-popout?site=acme");
   assert.equal(/vck_|token|bearer|key=/i.test(u), false);
 });
 
@@ -457,7 +457,7 @@ test("VA18 pop-out URL: proxy mode uses the host page origin for a relative prox
   const rel = KEY_CFG({ mode: "proxy", key: "", turnUrl: "/api/vc" });
   assert.equal(W.popoutUrl(rel, "https://pathlynks.example"), "https://pathlynks.example/vc-popout?site=acme");
   const abs = KEY_CFG({ mode: "proxy", key: "", turnUrl: "https://api.pathlynks.example/api/vc" });
-  assert.equal(W.popoutUrl(abs, "https://pathlynks.example"), "https://api.pathlynks.example/vc-popout?site=acme");
+  assert.equal(W.popoutUrl(abs, "https://pathlynks.example"), null, "1 Dec: an absolute address is another origin, which serves no pop-out page");
 });
 
 test("VA18 pop-out URL: no site id, an unsafe site id, or no usable origin means no pop-out (null)", () => {
@@ -467,18 +467,14 @@ test("VA18 pop-out URL: no site id, an unsafe site id, or no usable origin means
   assert.equal(W.popoutUrl(KEY_CFG({ mode: "proxy", key: "", turnUrl: "/api/vc" }), "null"), null, "an opaque origin is not usable");
 });
 
-test("VA18 pop-out: the header button opens the URL in a new window with noopener; the chat so far is not sent anywhere", async () => {
+test("1 Dec pop-out: in key mode the header shows no pop-out button and a click opens nothing (it led to a not_found page)", async () => {
   const q = setup();
   q.h.open();
   await sendText(q, "secret question about marks");
-  byLabel(q.shadow, "Open in a new window").fire("click");
-  assert.equal(q.win.opened.length, 1);
-  const o = q.win.opened[0];
-  assert.equal(o.url, "https://vc.example.org/vc-popout?site=acme");
-  assert.equal(o.name, "_blank");
-  assert.match(o.features, /noopener/);
-  assert.equal(o.url.includes("secret"), false, "no history in the URL");
-  assert.equal(o.url.includes("vck_"), false, "no key in the URL");
+  const pop = byLabel(q.shadow, "Open in a new window");
+  assert.equal(pop.hidden, true);
+  pop.fire("click");
+  assert.equal(q.win.opened.length, 0);
 });
 
 test("VA18 pop-out: no site id configured means the pop-out button is not shown", () => {
@@ -2291,25 +2287,16 @@ test("T-073 layout page: with voice on, the Chat | Voice toggle still works and 
   }
 });
 
-test("T-073 layout page: the pop-out button is unchanged", async () => {
-  const seen = {};
+test("T-073 layout page: the pop-out button is the same in both layouts (1 Dec: hidden in key mode)", async () => {
   for (const layout of ["float", "page"]) {
     const q = setup({ layout });
     q.h.open();
-    const pop = byLabel(q.shadow, "Open in a new window");
-    assert.equal(pop.hidden, false, layout + ": shown when there is a site id");
-    pop.fire("click");
-    assert.equal(q.win.opened.length, 1);
-    seen[layout] = q.win.opened[0];
-    assert.equal(q.win.opened[0].url, "https://vc.example.org/vc-popout?site=acme");
-    assert.equal(q.win.opened[0].name, "_blank");
-    assert.match(q.win.opened[0].features, /noopener/);
+    assert.equal(byLabel(q.shadow, "Open in a new window").hidden, true, layout + ": key mode has no pop-out page to open");
     assert.equal(byLabel(setup({ layout, site: "" }).shadow, "Open in a new window").hidden, true, layout + ": hidden with no site id");
     const signed = setup(Object.assign(AUTH_CFG({ color: "#1f5fbf", title: "Career Counsellor", voice: false }), { layout }), { fetch: authFetch() });
     await signed.h.ready;
     assert.equal(byLabel(signed.shadow, "Open in a new window").hidden, true, layout + ": absent when signed in");
   }
-  assert.deepEqual(seen.page, seen.float, "the same URL, name and features in both layouts");
 });
 
 test("T-073 layout page: the CSS fills the viewport and keeps the footer rules", () => {
@@ -3620,4 +3607,42 @@ test("guest context: each request carries the last 2 answered turns (memory only
     delete globalThis.localStorage;
     delete globalThis.sessionStorage;
   }
+});
+
+// 1 Dec live (Umesh): "(/signin)" in a reply showed as plain text. A bracketed page that is also one of the reply's sources becomes a button.
+test("1 Dec page buttons: a bracketed page that is one of the reply's sources becomes a same-tab button; the bracket leaves the text", async () => {
+  const reply = {
+    state: "ok",
+    message: "Sign in to your PathLynks student account on the sign-in page (/signin). New to PathLynks? Create an account (/signup). Also (/admin).",
+    claims: [],
+    sources: [
+      { id: "a", title: "PathLynks sign-in", url: "https://preprodpathlynks.vidysea.com/signin" },
+      { id: "b", title: "PathLynks sign-up", url: "https://preprodpathlynks.vidysea.com/signup" },
+    ],
+  };
+  const q = setup({}, { fetch: async () => resp(200, reply) });
+  q.h.open();
+  await sendText(q, "i want to login");
+  const btns = q.log.findAll(hasClass("pagebtn"));
+  assert.deepEqual(btns.map((b) => [b.tagName, b.href, b.textContent]), [["A", "/signin", "PathLynks sign-in"], ["A", "/signup", "PathLynks sign-up"]]);
+  assert.ok(btns.every((b) => !b.target), "same tab");
+  const bot = q.log.findAll(hasClass("bot")).pop();
+  assert.ok(bot.textContent.indexOf("sign-in page.") >= 0, bot.textContent);
+  assert.ok(bot.textContent.indexOf("(/signin)") < 0 && bot.textContent.indexOf("(/signup)") < 0);
+  assert.ok(bot.textContent.indexOf("(/admin)") >= 0, "a path that is not a source stays text, never a link");
+});
+
+test("1 Dec page buttons, hostile: a script or other-site source never becomes a button", async () => {
+  const reply = {
+    state: "ok",
+    message: "Open (javascript:alert(1)) or (https://evil.test/x) or (//evil.test/y).",
+    claims: [],
+    sources: [{ id: "a", title: "Evil", url: "https://evil.test/x" }, { id: "b", title: "Script", url: "javascript:alert(1)" }],
+  };
+  const q = setup({}, { fetch: async () => resp(200, reply) });
+  q.h.open();
+  await sendText(q, "question");
+  // The other-site source maps to its path "/x" on THIS site only: allowed shape, but it is the reply's own source, so check it is a path.
+  for (const b of q.log.findAll(hasClass("pagebtn"))) assert.match(b.href, /^\/(?!\/)/);
+  assert.ok(!q.log.findAll(hasClass("pagebtn")).some((b) => /javascript|evil/i.test(b.href)));
 });

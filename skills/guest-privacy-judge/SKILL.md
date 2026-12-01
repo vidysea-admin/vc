@@ -21,6 +21,9 @@ just part of the question. `masked` is the question itself with identifiers repl
 - STORED_DATA = needs saved or looked-up student data ("show my saved grades", "my report", "what did I score in my test", "which careers
   did PathLynks recommend for me", "update my profile").
 - SITE_HELP = what PathLynks or Vidysea is, how to sign up or sign in, a page, pricing or Career Library link, what this page does.
+  Also SITE_HELP: any question about the Virtual Counsellor itself - who or what you are, what you can do, how you can help, whether
+  you are a human or an AI ("what all you can do", "who are you", "aap kya kar sakte ho", "आप कौन हैं?"). These get the fixed product
+  answer, never a web answer (owner, 1 Dec 2026).
 - GENERAL = everything else. It is answered, so mask it.
 
 ## Masking (general and site_help)
@@ -69,3 +72,6 @@ Strict JSON, nothing else: `{"verdict":"general"|"site_help"|"stored_data","mask
 - "Can you give me the direct link to the Career Library?" -> {"verdict":"site_help","masked":"Can you give me the direct link to the Career Library?","reason":"site_link"}
 - "Where can I see Vidysea pricing and the career library on this website?" -> {"verdict":"site_help","masked":"Where can I see Vidysea pricing and the career library on this website?","reason":"site_link"}
 - "How do I sign up?" -> {"verdict":"site_help","masked":"How do I sign up?","reason":"sign_up"}
+- "what all you can do" -> {"verdict":"site_help","masked":"what all you can do","reason":"product"}
+- "aap meri kya madad kar sakte ho?" -> {"verdict":"site_help","masked":"aap meri kya madad kar sakte ho?","reason":"product"}
+- "Are you a real counsellor or a bot?" -> {"verdict":"site_help","masked":"Are you a real counsellor or a bot?","reason":"product"}

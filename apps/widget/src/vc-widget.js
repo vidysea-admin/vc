@@ -208,8 +208,10 @@
     var t = String(cfg.turnUrl || "");
     var abs = httpUrl(t);
     var origin = "";
-    if (abs && abs.hostname) origin = abs.origin;
-    else if (t.charAt(0) === "/") {
+    // 1 Dec live (Umesh): the VC API serves no /vc-popout page (parked, docs/features/widget-extras/intent.md), so a pop-out to the API origin
+    // opened {"error":"not_found"}. Key/open mode therefore shows no pop-out button; only a host proxy on its own origin can offer one.
+    if (abs && abs.hostname) return null;
+    if (t.charAt(0) === "/") {
       var po = httpUrl(pageOrigin);
       origin = po && po.hostname ? po.origin : "";
     }
@@ -645,6 +647,8 @@
       ".send{flex:none;min-width:64px;min-height:44px;padding:0 16px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ct);background:var(--c);border:0;border-radius:999px;cursor:pointer}",
       ".send:disabled,textarea:disabled{opacity:.55;cursor:not-allowed}",
       ".signinrow{display:block;margin-top:8px}",
+      ".pagebtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}",
+      ".pagebtn{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none;font-size:13px}",
       ".signin{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none}",
       ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
       ".mic[hidden]{display:none}",
@@ -1020,20 +1024,53 @@
         bubbleEl.appendChild(row);
       }
     }
+    // 1 Dec live (Umesh): "(/signin)" in a reply was plain text. A page the reply names in brackets that is ALSO one of the reply's own sources
+    // becomes a button under the text (same tab, the path on this site), and the bracket is taken out of the text. Nothing else is linked.
+    function pageButtons(m, sources) {
+      var found = [];
+      var text = String(m || "").replace(/ ?\(((?:https?:\/\/[^\s()]+)|(?:\/[^\s()]*))\)/g, function (whole, ref) {
+        if (found.length >= 4) return whole;
+        var hit = null;
+        for (var i = 0; i < sources.length && !hit; i += 1) {
+          var h = sources[i].href;
+          if (!h) continue;
+          var path = "";
+          try { var u = new URL(h); path = u.pathname + u.search; } catch (e) { continue; }
+          if (h === ref || path === ref) hit = { title: sources[i].title, path: path };
+        }
+        if (!hit || !signInPathOk(hit.path)) return whole;
+        if (!found.some(function (f) { return f.path === hit.path; })) found.push(hit);
+        return "";
+      });
+      return { text: text, buttons: found };
+    }
+    function addPageButtons(bubbleEl, buttons) {
+      if (!buttons.length) return;
+      var row = el(doc, "div", "pagebtns");
+      buttons.forEach(function (b) {
+        var a = el(doc, "a", "pagebtn", b.title.slice(0, 60));
+        a.href = b.path;
+        row.appendChild(a);
+      });
+      bubbleEl.appendChild(row);
+    }
     function showReply(r) {
       var m = r.message;
+      var pages = { text: m, buttons: [] };
+      if (r.state === "ok" || r.state === "no_sourced_answer") { pages = pageButtons(m, r.sources); m = pages.text; }
       if (r.state === "escalated") {
         add("crisis", (m || "It sounds like you may be going through a hard time.") + "\n" + HELP);
         return;
       }
       var bubbleEl;
-      if (r.state === "no_sourced_answer") bubbleEl = add("note", m || "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing.");
+      if (r.state === "no_sourced_answer") { bubbleEl = add("note", m || "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing."); addPageButtons(bubbleEl, pages.buttons); }
       else if (r.state === "sign_in_required") {
         bubbleEl = add("note", m || "Please sign in to continue with this question.");
         addSignIn(bubbleEl);
       }
       else {
         bubbleEl = add("bot", m || "(no reply)");
+        addPageButtons(bubbleEl, pages.buttons);
         // 30 Nov "help, then tell": a guest answer that also invites sign-in gets the same button, under the same guards
         if (r.state === "ok" && r.signInSuggested === true) addSignIn(bubbleEl);
       }

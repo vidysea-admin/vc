@@ -103,7 +103,7 @@ import {
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksTopicQuery, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -1890,7 +1890,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const input = s.input;
       // Q9: the crisis node has already cleared this exact small-talk text. A greeting makes
       // no factual claim and needs neither sign-in, KB retrieval nor any model (including detection).
-      const smallTalk = publicSmallTalkReply(input.text);
+      // 1 Dec live: a PathLynks or Vidysea guest asking about VC itself gets that site's fixed product answer (route below), not the generic line;
+      // a signed-in student is never told to sign in.
+      const partnerGuest = input.mode === "anonymous" && (input.publicPartner === "pathlynks-preprod" || input.publicPartner === "vidysea-dev");
+      const rawSmallTalk = partnerGuest && isVcSelfAsk(input.text) ? undefined : publicSmallTalkReply(input.text);
+      const smallTalk = rawSmallTalk !== undefined && input.mode !== "anonymous" ? rawSmallTalk.replace(/ General questions do not need sign-in. Sign in to view your saved careers or account details./u, " I can also use what you have told me to make the advice fit you.") : rawSmallTalk;
       if (smallTalk !== undefined) {
         const detected = detectLanguageOffline(input.text);
         if (input.mode === "anonymous") await count("answered");

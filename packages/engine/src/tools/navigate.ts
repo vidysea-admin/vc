@@ -1137,6 +1137,32 @@ const pathlynksBoth = new RegExp(
   String.raw`${V_LEAD}${PATHLYNKS_ASK}${PATHLYNKS_LIBRARY}\s+and\s+(?:the\s+)?${PATHLYNKS_QUEST}${PATHLYNKS_SUFFIX}(?:[?.]\s*(?:can|may)\s+i\s+use\s+them\s+(?:before\s+(?:signing|logging)\s+in|without\s+(?:signing|logging)\s+in))?${V_TAIL}`, "iu",
 );
 
+// 1 Dec live (Umesh): a question about the Virtual Counsellor itself ("what all you can do", "who are you", "aap kya kar sakte ho") reached
+// the web and came back as "As a study abroad counsellor ...". It is a product question: each site answers it with fixed text. Whole question only.
+const VC_YOU = String.raw`(?:you|u)`;
+const VC_SELF_ASK = new RegExp(V_LEAD + String.raw`(?:` + [
+  String.raw`what\s+(?:all\s+|else\s+|exactly\s+)?(?:can|could|will|do)\s+${VC_YOU}\s+do(?:\s+for\s+(?:me|us|students))?`,
+  String.raw`what\s+all\s+(?:can|could)\s+${VC_YOU}\s+do(?:\s+for\s+(?:me|us|students))?`,
+  String.raw`what\s+all\s+${VC_YOU}\s+(?:can|could)\s+do(?:\s+for\s+(?:me|us|students))?`,
+  String.raw`what\s+(?:exactly\s+)?(?:can|could|do)\s+${VC_YOU}\s+help\s+(?:me\s+|us\s+|students\s+)?with`,
+  String.raw`how\s+(?:can|could|will|do)\s+${VC_YOU}\s+help(?:\s+(?:me|us|students))?(?:\s+here)?`,
+  String.raw`(?:who|what)\s+(?:are|r)\s+${VC_YOU}`,
+  String.raw`are\s+${VC_YOU}\s+(?:an?\s+)?(?:human|bot|robot|real\s+person|person|ai|counsell?or)`,
+  String.raw`what\s+is\s+(?:this\s+|the\s+)?(?:virtual\s+counsell?or|vc)(?:\s+(?:all\s+)?about|\s+for)?`,
+  String.raw`tell\s+me\s+about\s+(?:yourself|you)`,
+  String.raw`(?:tum|aap|ap)\s+(?:kya\s+){1,2}kar\s+(?:sakte|sakti|sakta)\s+(?:ho|hain|hai|hoon)`,
+  String.raw`(?:tum|aap|ap)\s+kaun\s+(?:ho|hain|hai)`,
+  String.raw`(?:tum|aap|ap)\s+(?:meri|hamari|humari)\s+(?:kaise|kya)\s+madad\s+kar\s+(?:sakte|sakti)\s+(?:ho|hain|hai)`,
+  String.raw`(?:आप|तुम)\s+(?:क्या\s+){1,2}कर\s+सकते\s+(?:हैं|हो)`,
+  String.raw`(?:आप|तुम)\s+कौन\s+(?:हैं|हो)`,
+  String.raw`(?:आप|तुम)\s+(?:मेरी|हमारी)\s+(?:कैसे|क्या)\s+मदद\s+कर\s+सकते\s+(?:हैं|हो)`,
+].join("|") + ")" + V_TAIL, "iu");
+/** 1 Dec: true when the whole question asks about the Virtual Counsellor itself (who it is, what it can do). */
+export function isVcSelfAsk(text: string): boolean { return text.length <= INTENT_MAX_CHARS && VC_SELF_ASK.test(text); }
+/** Loose form for the judge's site_help route: the question is about "you" / the counsellor and names no site page. */
+const VC_SELF_LOOSE = /\b(?:you|your|yourself|u)\b|\b(?:tum|aap)\b|virtual\s+counsell?or|आप|तुम/iu;
+const PATHLYNKS_VC_SELF = "I'm the Virtual Counsellor on PathLynks, an AI guide for careers. I can help you explore careers and streams, explain what a career involves and what to study for it, and answer questions about courses, entrance exams and colleges, in English, Hindi or Hinglish. Browse careers in Career Library (/career-library) or try the Career Discovery quiz (/discover). Sign in for advice on your own case. You make the decisions.";
+
 const libraryMessage = "Career Library (/career-library) is public. Pick a category and open a career to see what it involves.";
 const discoveryMessage = "Try the public, picture-based Career Discovery quiz (/discover) to explore possible career areas.";
 const questMessage = "Career Quest is the student journey for discovering your strengths, choosing a career, and building your profile. Sign in to use Career Quest.";
@@ -1163,6 +1189,7 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
     return { message: overviewMessage + " " + here.message, sources };
   }
   if (page && pathlynksCurrentPage.test(text)) return pathlynksPageGuidance[page];
+  if (VC_SELF_ASK.test(text)) return { message: PATHLYNKS_VC_SELF, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksAbout] };
   if (pathlynksSignUpAndAssessments.test(text)) return { message: [signUpMessage, discoveryMessage, questMessage].join(" "), sources: [pathlynksSignUp, pathlynksSignIn, pathlynksDiscovery, pathlynksLibrary] };
   if (pathlynksSignUpAsk.test(text)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
   if (pathlynksSignInAsk.test(text)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
@@ -1522,6 +1549,16 @@ export function vidyseaPricingGuidance(text: string): { message: string; sources
 }
 
 /** Public Vidysea destinations verified on dev-new. Match the whole question and never echo visitor data. */
+/** 1 Dec: the Vidysea answer to a question about the Virtual Counsellor itself (study and careers, India and abroad). Fixed text, verified pages. */
+function vidyseaVcSelf(): { message: string; sources: Source[] } {
+  const finder = vidyseaPublicTools[0]!.source;
+  const compare = vidyseaPublicTools[1]!.source;
+  return {
+    message: `I'm the Virtual Counsellor on Vidysea, an AI guide for study and careers. I can help you choose a career and a course, and answer questions about universities, admissions, exams like IELTS, visas, scholarships and costs, in India and abroad. Search universities and programmes in University Finder (${finder.url}) or compare colleges in College Compare (${compare.url}). Sign in for advice on your own case. You make the decisions.`,
+    sources: [finder, compare, vidyseaAbout],
+  };
+}
+
 export function vidyseaPublicGuidance(text: string): { message: string; sources: Source[] } | undefined {
   if (text.length > INTENT_MAX_CHARS) return undefined;
   const hindiOverview = vidyseaHindiOverview.test(text);
@@ -1533,6 +1570,7 @@ export function vidyseaPublicGuidance(text: string): { message: string; sources:
       sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
     };
   }
+  if (VC_SELF_ASK.test(text)) return vidyseaVcSelf();
   const pricing = vidyseaPricingGuidance(text);
   if (pricing) return pricing;
   const tool = vidyseaPublicTools.find(({ ask }) => ask.test(text));
@@ -1554,6 +1592,7 @@ export function pathlynksSiteHelp(text: string, page?: PathLynksPublicPageId): {
   if (/career\s+library|library/iu.test(t)) parts.push({ message: libraryMessage, sources: [pathlynksLibrary] });
   if (/discover|quiz/iu.test(t)) parts.push({ message: discoveryMessage, sources: [pathlynksDiscovery] });
   if (/quest/iu.test(t)) parts.push({ message: questMessage, sources: [pathlynksSignIn] });
+  if (parts.length === 0 && VC_SELF_LOOSE.test(t)) return { message: PATHLYNKS_VC_SELF, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksAbout] };
   if (parts.length === 0) return { message: page ? overviewMessage + " " + pathlynksPageGuidance[page].message : overviewMessage, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] };
   return { message: parts.map((p) => p.message).join(" "), sources: parts.flatMap((p) => p.sources) };
 }
@@ -1574,6 +1613,7 @@ export function vidyseaSiteHelp(text: string): { message: string; sources: Sourc
     const parts = [...(pricing ? [pricing] : []), ...named.map(({ tool }) => ({ message: tool.message, sources: [tool.source] }))];
     return { message: parts.map((p) => p.message).join("\n"), sources: parts.flatMap((p) => p.sources) };
   }
+  if (VC_SELF_LOOSE.test(t)) return vidyseaVcSelf();
   return {
     message: "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or College Compare to compare colleges side by side.",
     sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
