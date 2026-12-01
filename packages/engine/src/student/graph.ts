@@ -1183,7 +1183,34 @@ export function restoreListPronoun(raw: string, masked: string): string {
 }
 /** A list reference with no subject or country of its own: nothing to compare unless context resolves it. */
 export function bareListReference(text: string): boolean {
-  return listReference(text) && pathlynksSubjectWords(text).length === 0 && countriesInLocalized(text).length === 0;
+  // Review (1 Dec): only a short comparison ask with nothing of its own ("Which of these is the cheapest?"). A named pair ("Harvard or MIT"),
+  // a place ("in Toronto"), a capitalised name, a number or a longer frame ("for 12th pass students") is answered, never met with the ask.
+  const rest = text.trim().replace(/^\S+/u, "");
+  return listReference(text) && LIST_REF_ASK_RE.test(text) && !OWN_PLACE_RE.test(text) && !/\p{Lu}|\p{N}|\bfor\b/u.test(rest)
+    && text.trim().split(/\s+/u).length <= 8 && pathlynksSubjectWords(text).length === 0 && countriesInLocalized(text).length === 0;
+}
+/** The fixed clarify text in the reply language (the Hindi and Hinglish lines are not human-vetted yet, like the other non-English fixed texts). */
+export function listRefClarifyText(replyLang: string): string {
+  if (replyLangIs(replyLang as never, "hi")) return "आप किन विकल्पों की तुलना करना चाहते हैं? कोर्स, यूनिवर्सिटी या देश बताइए, जैसे \"UK या Ireland में MBA\"।";
+  if (replyLangIs(replyLang as never, "hi-Latn")) return "Aap kin options ko compare karna chahte hain? Courses, universities ya countries batayiye, jaise \"UK ya Ireland mein MBA\".";
+  return LIST_REF_CLARIFY_TEXT;
+}
+/** The countries a text names, in the order it names them (closed vocabulary, countriesInLocalized). */
+function countriesInOrder(text: string): string[] {
+  const words = text.split(/\s+/u);
+  const seen: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    for (const c of countriesInLocalized(words.slice(Math.max(0, i - 2), i + 1).join(" "))) if (!seen.includes(c)) seen.push(c);
+  }
+  // Anything the windows missed (rare multi-word forms) keeps its vocabulary order at the end.
+  for (const c of countriesInLocalized(text)) if (!seen.includes(c)) seen.push(c);
+  return seen;
+}
+/** A country the student says they come from ("I am from India", "from India, should I ..."): their home, never an option. */
+function homeCountries(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/\bfrom\s+(?:the\s+)?([\p{L}]+(?:\s+[\p{L}]+)?)/giu)) out.push(...countriesInLocalized(m[1]!));
+  return out;
 }
 // Live 00042: "Which one of them is the cheapest in Canada?" is a plain list reference, not a bare "which one".
 const WHICH_ONE_RE = /^\s*which\s+one\b(?!\s+(?:of|among)\s+(?:them|those|these)\b)/iu;
@@ -1385,10 +1412,13 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
     const forSubj = subj.length > 0 ? ` for ${subj.join(" ")}` : "";
     // vidysea-53 (00042): "Which countries are good for a Masters in CS?" -> "Which of those is cheapest?" points at the COUNTRIES the answer
     // named (closed vocabulary, countriesInLocalized), not at its subject words; the answer drifted to one US programme.
-    const listed = !ownCountry && /\bcountr(?:y|ies)\b|\bdesh\b|देश/iu.test(last.q) ? countriesInLocalized(last.a).slice(0, LIST_REF_MAX_WORDS) : [];
+    // Review 2 (1 Dec): answer order, not vocabulary order; India only when the list question asked about it (else it is the comparison
+    // baseline, "compared to India"); a home country ("I am from India") is never an option.
+    const home = homeCountries(last.q);
+    const listed = !ownCountry && /\bcountr(?:y|ies)\b|\bdesh\b|देश/iu.test(last.q) ? countriesInOrder(last.a).filter((c) => !home.includes(c) && (c !== "india" || countriesInLocalized(last.q).includes("india"))).slice(0, LIST_REF_MAX_WORDS) : [];
     // vidysea-53 (00042): "Should I do an MBA in the UK or Ireland?" -> "which one is cheaper?" compares the two countries the question named.
     const pair = !ownCountry && LIST_REF_ASK_RE.test(current) && (WHICH_ONE_RE.test(current) || /\b(?:in|un)\s+dono\b|\bboth\b/iu.test(current))
-      ? countriesInLocalized(last.q) : [];
+      ? countriesInOrder(last.q).filter((c) => !home.includes(c)) : [];
     if (listed.length >= 2) out = `${out.trimEnd()} (among the countries ${listed.map(titleCase).join(", ")}${forSubj})`;
     else if (pair.length === 2) out = `${out.trimEnd()} (comparing ${titleCase(pair[0]!)} and ${titleCase(pair[1]!)}${forSubj})`;
     else if (words.length > 0) out = `${out.trimEnd()} (among ${words.join(" ")}${inWhere})`;
@@ -2278,7 +2308,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             // vidysea-53 P2 (00042): "Which of these is the cheapest?" with nothing to point at asks what to compare (fixed text, no model call).
             if (masked === ownMasked && bareListReference(masked)) {
               await count("answered");
-              return { ...langState, result: { response: emptyResponse(input, "ok", LIST_REF_CLARIFY_TEXT), claimSourceKinds: [] } };
+              return { ...langState, result: { response: emptyResponse(input, "ok", listRefClarifyText(langState.replyLang)), claimSourceKinds: [] } };
             }
             const { context: _context, ...withoutContext } = input;
             const maskedInput = { ...withoutContext, text: masked };
