@@ -138,7 +138,9 @@ test("FU-6 reviews A+B: the carried topic reaches the PathLynks topic query with
   for (const w of ["visa", "australia"]) assert.ok(q.includes(w), q.join(" "));
   assert.ok(!q.includes("canada"), q.join(" "));
   const fees = [{ q: "What are the tuition fees for MBA in Canada?", a: "Around CAD 40,000 a year." }];
-  assert.match(pathlynksTopicQuery(resolveGuestFollowUp("What about the UK?", fees)), /fees.*mba.*uk|mba.*fees.*uk/);
+  const feesQ = pathlynksTopicQuery(resolveGuestFollowUp("What about the UK?", fees)).split(" ");
+  for (const w of ["fees", "mba", "uk"]) assert.ok(feesQ.includes(w), feesQ.join(" "));
+  assert.ok(!feesQ.includes("canada"), feesQ.join(" "));
   for (const own of ["Also, is Australia safe?", "What about the climate in Australia?", "And what about bursaries in Australia?",
     "What about Australia instead of MBA?", "And is Rahul Sharma ok in Australia?", "And for Australia, is it safe?"]) {
     assert.equal(resolveGuestFollowUp(own, fees), own, own);

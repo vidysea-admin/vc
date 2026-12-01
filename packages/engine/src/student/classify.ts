@@ -748,6 +748,7 @@ const PL_STUDY_WORDS = "a an the to for in on at of and or is are was be it its 
 const PL_VOCAB = new Set(PL_STUDY_WORDS.split(/\s+/));
 /** A small explicit destination list: allowed ONLY in a future or evaluative destination frame (see plDestinationOk). */
 const PL_DESTINATIONS = new Set("mumbai delhi bangalore bengaluru pune chennai hyderabad kolkata germany canada uk usa us australia ireland france japan singapore dubai".split(" "));
+const PL_FOREIGN_DESTINATIONS = new Set("germany canada uk usa australia ireland france japan singapore dubai".split(" "));
 const PL_DEST_AFTER = new Set(["university", "universities"]);
 /** Review K (B): nouns that make "in X" a study-destination ask ("colleges in Pune", "study in Germany", "jobs in Canada"). */
 const PL_DEST_FRAME_NOUNS = new Set("college colleges university universities course courses admission admissions job jobs scope options option study studying abroad career careers work institutes institute programme programmes program programs visa visas permit permits pgwp psw post-study residency immigration pr".split(" "));
@@ -771,12 +772,27 @@ function plPresentLocative(clean: readonly string[], i: number): boolean {
   return false;
 }
 
+/** See plDestinationOk: the narrow frames in which a foreign country is the study destination asked about. */
+function plForeignStudyFrame(clean: readonly string[], i: number): boolean {
+  const before = clean[i - 1] ?? "", b2 = clean[i - 2] ?? "";
+  if ((before === "in" || before === "to") && PL_TOPIC.has(b2) && !PL_SLOT_GENERIC.has(b2) && !PL_DESTINATIONS.has(b2)) return true;
+  if (before === "than" || (before === "the" && b2 === "than")) return true;
+  let k = i - 1;
+  while (k >= 0 && (PL_FOREIGN_DESTINATIONS.has(clean[k]!) || clean[k] === "," || clean[k] === "and")) k--;
+  return clean[k] === "comparing" || (clean[k] === "countries" && clean[k - 1] === "the" && clean[k - 2] === "among");
+}
+
 /**
  * Review K (B): a destination passes only in a future or evaluative frame: "is X good", "can I get into X", "colleges/universities in X",
  * "want/plan/hope/wish/should/can ... study in X", "admission in X", "X me admission", "X University" outside a present locative.
  */
 function plDestinationOk(clean: readonly string[], i: number): boolean {
   if (plPresentLocative(clean, i)) return false;
+  // 1 Dec live (PathLynks guest): "MBA in Germany cost" and the resolver's "(among the countries USA, Germany, ...)" lost the country, so the
+  // answer was about India. Review (two blind): a country with no frame can be where the guest is ("Dubai mein hoon", "Born in Japan",
+  // "Currently in Canada"), so a foreign country passes only in three more frames: a study topic right before "in/to" ("MBA in Germany",
+  // "fees in Canada"; never a person word such as "student"), "than (the) X", and the resolver's own list or pair frame.
+  if (PL_FOREIGN_DESTINATIONS.has(clean[i]!) && plForeignStudyFrame(clean, i)) return true;
   const before = clean[i - 1] ?? "", after = clean[i + 1] ?? "";
   if (after === "me" || after === "mein" || after === "mai") return /^admissions?$/.test(clean[i + 2] ?? "");
   if (before === "is" || before === "into") return true;

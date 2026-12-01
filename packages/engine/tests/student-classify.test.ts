@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { careerLibraryGuestAsk, classifyIntent, isPathlynksGeneralAsk, isStoredDataAsk, pathlynksSubjectSlotViolations, pathlynksUnknownWords, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk } from "../src/student/classify.js";
+import { careerLibraryGuestAsk, classifyIntent, isPathlynksGeneralAsk, isStoredDataAsk, pathlynksSubjectSlotViolations, pathlynksUnknownWords, classifyQuestion, exploreRule, isOffTopicQuestion, isScoreOnlyAsk, pathlynksTopicQuery } from "../src/student/classify.js";
 
 test("accepts the public IELTS exam-scope question without allowing personal scores or details", () => {
   assert.equal(classifyQuestion("What is IELTS and which language does it assess?").class, "generic");
@@ -1683,4 +1683,32 @@ test("30 Nov review K (B, D): present-tense locatives and more than two marks bl
     "Is Mumbai good for a design course for me?", "I have 85% in 12th, can I get into Delhi University?", "Can I study engineering in Germany?",
     "I want to study in Canada, which course?", "Which colleges in Pune are good for design?", "I got 85% and 90% in 10th and 12th, which stream?",
   ]) assert.equal(isPathlynksGeneralAsk(q), true, `${q}: ${pathlynksUnknownWords(q).join(",")} ${pathlynksSubjectSlotViolations(q).join(",")}`);
+});
+
+test("1 Dec live (PathLynks guest): a foreign study country survives the topic-only query in a study frame; the guest's or anyone's location never does", () => {
+  const cases: Array<[string, string]> = [
+    ["How much does an MBA in Germany cost in lakh rupees?", "mba germany"],
+    ["Which of them is the cheapest? (among the countries USA, Germany, UK, Canada, Australia for mba)", "usa germany uk canada australia mba cheapest"],
+    ["Which one is cheaper? (comparing UK and Ireland for mba)", "uk ireland mba cheapest"],
+    ["MBA in Germany fees", "mba germany fees"],
+    ["What are the fees in Canada?", "fees canada"],
+    ["Is Germany cheaper than the UK for an MBA?", "germany uk mba cheapest"],
+  ];
+  for (const [q, want] of cases) assert.equal(pathlynksTopicQuery(q), want, q);
+  // Two blind reviews: own, family and third-person locations in every phrasing found; none keeps its country and none passes the gate.
+  for (const q of [
+    "I live in Dubai, which MBA is good?", "I am in Canada now, which course?", "we study in Germany, what next?", "Am in Dubai, which course is good?",
+    "Me in Dubai, MBA cost?", "Student in Germany, MBA cost?", "A student in Dubai, which course is good?", "Working in Dubai, what is MBA salary?",
+    "Right now in Dubai, which course is good", "Dubai mein hoon, which course is good", "Dubai mein hu, MBA cost", "students in Dubai MBA cost",
+    "currently living in Canada, which courses are good?", "mera ghar Dubai mein hai, MBA cost", "Dubai me rehta hu, which course",
+    "my family is in the UK, I'm 15, which course is good", "my school is in Canada", "Canada se hoon", "Born in Japan, MBA salary",
+    "UK based student MBA cost", "my cousin lives in Dubai, MBA cost", "My dad works in Singapore, MBA cost", "Priya Dubai wants MBA",
+    "France Singh MBA cost", "From Germany, which MBA?", "Hello from Germany, MBA fees?", "Germany", "Currently in Canada, which MBA is good?",
+    "Student from Canada wants MBA", "She works in Canada, MBA options?", "Germany se hu, MBA?",
+  ]) {
+    assert.doesNotMatch(pathlynksTopicQuery(q), /dubai|canada|germany|uk|japan|singapore|france/, q);
+    assert.equal(isPathlynksGeneralAsk(q), false, q);
+  }
+  assert.doesNotMatch(pathlynksTopicQuery("Tell us about MBA fees"), /us/);
+  assert.doesNotMatch(pathlynksTopicQuery("Rahul from Pune wants MBA fees"), /pune/);
 });
