@@ -934,13 +934,34 @@ function plScoreCount(text: string): number {
   return n;
 }
 
+const PL_DURATION_WORDS = new Set(["saal", "sal", "year", "years", "duration"]);
+/** Review: "years"/"saal" count as a duration ask only beside one of these cues ("kitne saal", "how long", "shortest"), not in "17 years old". */
+const PL_DURATION_CUES = new Set(["kitne", "kitna", "kitni", "how", "long", "lagte", "lagta", "lagti", "takes", "take", "shortest", "quickest", "fastest", "duration"]);
+/** Review: a Title-case ask word at sentence start is a name only when a verb follows ("Best wants law", "Achha ko doctor banna hai"). */
+const PL_NAME_NEXT = new Set(["wants", "want", "become", "becomes", "is", "was", "has", "can", "will", "should", "likes", "loves", "needs", "ko", "ne", "ka", "ki", "ke", "se", "and", "aur"]);
+/** PL-03 ask words: raw token → fixed canonical terms (the values are the only text emitted). */
+const PL_ASK: ReadonlyMap<string, readonly string[]> = new Map(
+  ([
+    ["salary", "pay pays paid paying payout salary salaries earn earns earning earnings income kamai kamaai kamaayi"],
+    ["shortest duration", "shortest quickest fastest"],
+    ["duration", "duration"],
+    ["easiest", "easiest easy easier aasan asaan"],
+    ["difficulty", "hardest toughest difficult difficulty mushkil"],
+    ["best", "best achha accha acha"],
+    ["better", "better"],
+    ["cheapest", "cheapest cheap cheaper affordable sasta saste sasti"],
+    ["demand", "demand"],
+    ["highest", "highest zyada jyada"],
+  ] as const).flatMap(([term, words]) => words.split(" ").map((w) => [w, term.split(" ")] as const)),
+);
+
 /**
  * Review K (C), defence in depth: a PathLynks guest's KB search and web query are rebuilt ONLY from topic tokens (careers, subjects, streams,
  * exams, programmes, interests, destinations in an allowed frame) plus, when `marks` is set, at most two stated marks or a class. No function
  * word, common word or Hinglish filler survives, so a name the gate missed cannot reach the KB or the web. Empty → "career options".
  */
 export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}): string {
-  const { clean, marks } = plTokens(text);
+  const { raw, clean, marks } = plTokens(text);
   const out: string[] = [];
   const excluded: string[] = [];
   let markIndex = 0, marksKept = 0;
@@ -955,9 +976,32 @@ export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}
     }
     if (PL_DESTINATIONS.has(w) ? plDestinationOk(clean, i) : PL_TOPIC.has(w)) (plExcludedAt(clean, i) ? excluded : out).push(w);
   });
+  // PL-03 ask words (vidyax R5, 1 Dec): what the student compares ("pays better", "sabse kam saal") is the point of a follow-up. Each ask word
+  // maps to a FIXED canonical term; only that term is emitted, never the raw word, so nothing a student typed rides on it.
+  // A Title-case ask word may be a name ("Can Best become a pilot?", "Best wants law"), so it is skipped, at sentence start too, unless the
+  // whole text is written in Title Case or capitals (then the casing says nothing about names).
+  // Review: ask terms are added only next to a topic word, so "best of luck" or "mera kam ho gaya" keeps the "career options" default.
+  if (out.some((w) => PL_TOPIC.has(w) || PL_DESTINATIONS.has(w))) {
+    const asks: string[] = [];
+    const words = raw.filter((r) => /^\p{L}/u.test(r));
+    const casedText = words.length > 1 && words.filter((r) => /^\p{Lu}/u.test(r)).length >= words.length * 0.6;
+    const durationCue = clean.some((w) => PL_DURATION_CUES.has(w));
+    clean.forEach((w, i) => {
+      const sentenceStart = i === 0 || PL_PUNCT.test(clean[i - 1]!);
+      const nameLike = !casedText && /^\p{Lu}\p{Ll}/u.test(raw[i] ?? "") && (!sentenceStart || PL_NAME_NEXT.has(clean[i + 1] ?? ""));
+      if (!nameLike) for (const term of PL_ASK.get(w) ?? []) asks.push(term);
+      if (!nameLike && durationCue && PL_DURATION_WORDS.has(w)) asks.push("duration");
+      if (w === "how" && clean[i + 1] === "long") asks.push("duration");
+      // "sabse kam saal" / "least years" asks for the shortest; "at least 2 years" and "kam se kam" (at least) do not.
+      const near = clean.slice(i + 1, i + 3);
+      if ((w === "kam" || w === "least") && clean[i - 1] !== "at" && !(w === "kam" && near[0] === "se" && near[1] === "kam") && clean[i - 2] !== "kam"
+        && near.some((n) => PL_DURATION_WORDS.has(n))) asks.push("shortest", "duration");
+    });
+    out.push(...asks);
+  }
+  const kept = [...new Set(out)];
   // PL-22 (1 Dec): an exclusion ("engineering ke alawa", "other than engineering") survives as "other than <topic>". Only topic words already
   // allowed above can follow it, so the two fixed words add nothing a name could ride on.
-  const kept = [...new Set(out)];
   const ex = [...new Set(excluded)].filter((w) => !kept.includes(w));
   const query = [...kept, ...(ex.length > 0 ? ["other than", ex.join(" ")] : [])].join(" ").trim();
   return kept.length === 0 && ex.length === 0 ? "career options" : query;

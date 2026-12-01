@@ -66,3 +66,48 @@ test("PL-03: the last question's topics are used when the answer lists none; the
   const ctxGermany = [{ q: "Can I study engineering in Germany?", a: "Yes, public universities charge little or no tuition." }];
   assert.match(resolveGuestFollowUp("and what about fees there?", ctxGermany), /for studying in Germany/);
 });
+
+test("PL-03 ask words (vidyax R5): the comparison the student asks for reaches the web query as fixed canonical terms", async () => {
+  const { pathlynksTopicQuery } = await import("../src/student/classify.js");
+  const ctx = [{ q: "What careers are there other than engineering?", a: "You could look at finance, economics or CA." }];
+  const pays = pathlynksTopicQuery(resolveGuestFollowUp("Which of those pays better in India?", ctx));
+  for (const w of ["finance", "economics", "ca", "salary"]) assert.ok(pays.split(" ").includes(w), pays);
+  const short = pathlynksTopicQuery(resolveGuestFollowUp("inme se kaunsa sabse kam saal ka course hai?", ctx));
+  for (const w of ["finance", "shortest", "duration"]) assert.ok(short.split(" ").includes(w), short);
+  assert.match(pathlynksTopicQuery("which of these courses is easiest?"), /\beasiest\b/);
+  const scope = pathlynksTopicQuery("which career has the best scope and demand").split(" ");
+  for (const w of ["best", "demand"]) assert.ok(scope.includes(w), scope.join(" "));
+  // Title Case or capitals across the whole text keeps the ask (mobile keyboards); a single Title-case ask word is treated as a name.
+  assert.ok(pathlynksTopicQuery("WHICH CAREER PAYS BETTER IN INDIA?").split(" ").includes("salary"));
+  assert.ok(pathlynksTopicQuery("Which Pays Better, Doctor Or Engineer?").split(" ").includes("salary"));
+  assert.match(pathlynksTopicQuery("sabse sasta course kaunsa hai"), /\bcheapest\b/);
+  assert.match(pathlynksTopicQuery("kitni kamai hoti hai data science me"), /data science.*salary|salary.*data/);
+});
+
+test("PL-03 ask words: only the canonical term crosses, never the raw word; no ask word, no change", async () => {
+  const { pathlynksTopicQuery } = await import("../src/student/classify.js");
+  assert.equal(pathlynksTopicQuery("Can I study engineering in Germany?"), "engineering germany");
+  // Review: an ask word with no topic keeps the default.
+  for (const q of ["who is the best?", "best of luck", "mera kam ho gaya", "Is it difficult?"]) assert.equal(pathlynksTopicQuery(q), "career options", q);
+  assert.equal(pathlynksTopicQuery("I scored 90%, best of luck", { marks: true }), "90%");
+  // Review r2: a normal capitalised opener keeps its ask; "how long" is a duration ask.
+  for (const [q, term] of [["Cheapest engineering college in India?", "cheapest"], ["Easiest course for doctor?", "easiest"], ["Best career after 12th science?", "best"],
+    ["Demand for engineers?", "demand"], ["How long does MBBS take?", "duration"]] as const) assert.ok(pathlynksTopicQuery(q).split(" ").includes(term), `${q} -> ${pathlynksTopicQuery(q)}`);
+  // Review: "at least N years", "kam se kam" and plain ages or experience are not a shortest-duration ask; ambiguous words add nothing.
+  for (const [q, bad] of [
+    ["at least 2 years of study for law?", /shortest/], ["kam se kam kitne saal engineering me lagte hai", /shortest/],
+    ["I am 17 years old, which career suits me?", /duration/], ["I have 5 years of experience, MBA", /duration/],
+    ["tour package for goa engineering", /salary/], ["mujhe kam marks mile, doctor ban sakta hu?", /least|shortest/],
+    ["engineering is hard to decide", /difficulty/], ["at least 60% for medicine", /least/],
+  ] as const) assert.doesNotMatch(pathlynksTopicQuery(q, { marks: true }), bad, q);
+  assert.match(pathlynksTopicQuery("kam se kam kitne saal engineering me lagte hai"), /engineering.*duration/);
+  // Review: a Title-case ask word is a possible name, at sentence start too.
+  for (const q of ["Best wants to be a pilot", "Hi! Best wants to study law", "Achha ko doctor banna hai", "Pays wants to be a doctor"]) {
+    assert.doesNotMatch(pathlynksTopicQuery(q), /best|salary/, q);
+  }
+  const out = pathlynksTopicQuery("Asha Paysa earns kamaai packages 98765 for law");
+  assert.doesNotMatch(out, /asha|paysa|kamaai|packages|\d/i, out);
+  assert.ok(out.split(" ").includes("salary") && out.split(" ").includes("law"), out);
+  assert.equal(pathlynksTopicQuery("hello there"), "career options");
+  assert.equal(pathlynksTopicQuery("salary of a doctor").split(" ").filter((w) => w === "salary").length, 1);
+});

@@ -3387,11 +3387,14 @@ test("30 Nov review K (C): the KB search and web query of a PathLynks guest hold
   for (const text of REVIEW_K_BLOCK) {
     const kbArg = pathlynksTopicQuery(guestModelQuestion(text, SPEAKERS), { marks: true });
     const web = guestWebQuestion(text, SPEAKERS);
-    for (const q of [kbArg, web]) assert.doesNotMatch(q, /\b(?:abhi|mili|mila|rahi|mann|sakti|jo|li|strong|best|still|now|also|go|study|am|we)\b/i, `${text}: ${q}`);
+    for (const q of [kbArg, web]) assert.doesNotMatch(q, /\b(?:abhi|mili|mila|rahi|mann|sakti|jo|li|strong|still|now|also|go|study|am|we)\b/i, `${text}: ${q}`);
+    // PL-03 ask words: a lowercase "best" is the ask and may cross as a fixed term; a capitalised "Best" mid-sentence is a name and never does.
+    if (/\bBest\b/.test(text)) for (const q of [kbArg, web]) assert.doesNotMatch(q, /\bbest\b/i, `${text}: ${q}`);
     assert.doesNotMatch(web, /\p{Nd}/u, text);
     assert.ok((kbArg.match(/\d+%/g) ?? []).length <= 2, `${text}: at most two marks`);
   }
   assert.equal(pathlynksTopicQuery("Can Abhi become a doctor?", { marks: true }), "doctor");
+  assert.equal(pathlynksTopicQuery("Can Best become a pilot?", { marks: true }), "pilot");
   assert.doesNotMatch(pathlynksTopicQuery("I am studying in Mumbai, what next?", { marks: true }), /mumbai/);
   assert.equal(pathlynksTopicQuery("Can I study engineering in Germany?"), "engineering germany");
   // An answered turn: the KB gets the topic query, the web gets guestWebQuestion, kb-answer still gets the redacted question.
