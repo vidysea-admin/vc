@@ -1169,7 +1169,8 @@ const LIST_REF_FRESH_SCOPE_RE = /\b(?:countr(?:y|ies)|desh|in\s+the\s+world|anyw
 // erring this way only drops the carry (safe), never adds a stale country.
 const OWN_PLACE_RE = /\b(?:back\s+home|or|ya)\b|\b(?:in|at|near|from|within|around|across|outside)\s+(?!(?:those|these|them|it|this|that|terms|general|total|short|dono|un|in)\b)[\p{L}]{2,}|(?:^|[\s,])(?!(?:inn?|unn?|dono|isi|usi)\b)[a-z]{3,}\s+(?:me|mein|mei|mai)\b|(?:^|\s)(?!इन|उन)[\p{L}\p{M}]+\s+(?:में|मे)(?:\s|$|\?)/iu;
 const LIST_REF_ASK_RE = /\b(?:short\w*|quick\w*|fast\w*|eas(?:y|ier|iest)|cheap\w*|best|better|pays?|paid|highest|lowest|most|least|sabse|kam|zyada|jyada|sasta|saste|sasti|aasan|asaan|accha|achha|behtar)\b|सबसे|कम|सस्ता|आसान/iu;
-const WHICH_ONE_RE = /^\s*which\s+one\b/iu;
+// Live 00042: "Which one of them is the cheapest in Canada?" is a plain list reference, not a bare "which one".
+const WHICH_ONE_RE = /^\s*which\s+one\b(?!\s+(?:of|among)\s+(?:them|those|these)\b)/iu;
 /** A list reference ("which of those", "inme se"). Batch A2 reviews: a bare "which one" counts only for a comparison ask that names no country
  * ("which one pays better?", not "Which one should I choose?" or "Which one is better, UK or Canada?"); a wider question ("which one is the
  * best country?") is never a pick from the earlier list. */

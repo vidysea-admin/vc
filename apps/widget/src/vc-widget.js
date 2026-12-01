@@ -21,6 +21,11 @@
   var UNAVAILABLE_TEXT = "Chat unavailable right now. Please try again later.";
   var CONSENT_TEXT = "Your past chats and saved memory need a parent or guardian's consent on this site. Until your parent or guardian gives consent here, I can't answer your questions."; // 403 consent_required on the list, profile or a decision
   var GREETING_TITLE = "Hi, I am the Virtual Counsellor.";
+  // 1 Dec (Umesh): a short "Hi" beside the launcher so a visitor notices the chat. Once per page load, never stored.
+  // Plain words for a fact key on the memory card ("preferred_country" reads "target country").
+  var KEY_LABELS = { preferred_country: "target country", target_country: "target country", preferred_course: "course", budget: "budget" };
+  function plainKey(k) { return Object.prototype.hasOwnProperty.call(KEY_LABELS, k) ? KEY_LABELS[k] : String(k).replace(/[-_]+/g, " "); }
+  var NUDGE_TEXT = "Hi! Have a question about careers, courses or colleges? Ask me.";
   var GREETING_BODY = "Ask me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor.";
   var GREETING = GREETING_TITLE + "\n" + GREETING_BODY;
   var LOOKING_TEXT = "Looking for a sourced answer...", WAIT_TEXT = "One moment..."; // the words beside the typing dots
@@ -138,6 +143,10 @@
     var inviteRaw = d.vcSigninInvite;
     var inviteOff = inviteRaw === false || (typeof inviteRaw === "string" && inviteRaw.trim().toLowerCase() === "false");
     if (!inviteOff && inviteRaw !== undefined && inviteRaw !== true && !(typeof inviteRaw === "string" && /^(?:|true)$/i.test(inviteRaw.trim()))) warnings.push("data-vc-signin-invite must be true or false; using true");
+    // 1 Dec (Umesh): data-vc-greet="false" turns the "Hi" greeting beside the launcher off; absent, empty or "true" keeps it on.
+    var greetRaw = d.vcGreet;
+    var greetOff = greetRaw === false || (typeof greetRaw === "string" && greetRaw.trim().toLowerCase() === "false");
+    if (!greetOff && greetRaw !== undefined && greetRaw !== true && !(typeof greetRaw === "string" && /^(?:|true)$/i.test(greetRaw.trim()))) warnings.push("data-vc-greet must be true or false; using true");
     var theme = choice("vcTheme", "data-vc-theme", ["light", "dark", "auto"], "light");
     var layout = choice("vcLayout", "data-vc-layout", ["float", "page"], "float");
     var mode, turnUrl = "", apiBase = "";
@@ -183,6 +192,7 @@
     var out = { ok: errors.length === 0, errors: errors, mode: mode, key: key, turnUrl: turnUrl, title: title, color: color, voice: voice, voiceProxy: voiceProxy, site: site, theme: theme, layout: layout, warnings: warnings };
     if (signInUrl) out.signInUrl = signInUrl; // present only when set, so configs without it keep their fields exactly
     if (inviteOff) out.signinInvite = false; // present only when turned off, likewise
+    if (greetOff) out.greet = false; // likewise
     if (mode === "token") { out.tokenUrl = tokenUrl; out.apiBase = apiBase; } // only token mode carries these, so the other modes keep their fields exactly
     return out;
   }
@@ -592,7 +602,12 @@
       ".bubble svg{width:28px;height:34px}", // 1 Dec: the Vidysea logo on white (its paths carry their own colours)
       ".panel{position:fixed;right:12px;bottom:calc(84px + var(--lift,0px));max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:max(240px,min(max(380px,min(560px,62vh)),calc(100vh - 100px - var(--lift,0px))));height:max(240px,min(max(380px,min(560px,62dvh)),calc(100dvh - 100px - var(--lift,0px))));background:var(--bg);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
       ".panel[hidden]{display:none}",
-      ".bubble[hidden],.close[hidden]{display:none}", // an author display rule beats the hidden attribute
+      ".bubble[hidden],.close[hidden]{display:none}",
+      ".nudge{position:absolute;right:0;bottom:68px;width:max-content;max-width:min(260px,calc(100vw - 32px));display:flex;align-items:flex-start;gap:4px;padding:10px 6px 10px 12px;background:var(--bg);color:var(--ink);border:1px solid var(--edge);border-radius:14px 14px 4px 14px;box-shadow:0 6px 18px rgba(10,30,68,.22);font-size:.9rem;line-height:1.35}",
+      ".nudge[hidden]{display:none}",
+      ".nudge .nudge-open{all:unset;cursor:pointer;flex:1}",
+      ".nudge .nudge-x{border:0;background:none;color:inherit;cursor:pointer;font-size:1rem;line-height:1;padding:0 4px;opacity:.7}",
+      "@media (prefers-reduced-motion:no-preference){.nudge{animation:vcnudge .25s ease-out}@keyframes vcnudge{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}}", // an author display rule beats the hidden attribute
       // T-073 page layout: the panel is the viewport; the footer, composer and crisis rules are the same rules as in the floater
       ".root[data-layout=page] .panel{position:fixed;top:0;right:0;bottom:0;left:0;width:auto;height:auto;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}",
       ".root[data-layout=page] .grip,.root[data-layout=page] .grip-tl{display:none}",
@@ -697,6 +712,7 @@
       ".asks:empty{display:none}",
       ".ask{margin-bottom:8px;padding:10px 12px;background:var(--card);border:1px solid var(--used-line);border-left:4px solid #8b5cf6;border-radius:12px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
       ".ask strong,.facts>strong{display:block;margin-bottom:4px;color:var(--navy)}",
+      ".ask-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.ask-row p{margin:0;flex:1 1 100%}",
       ".ask button:first-of-type{color:var(--ct);background:var(--c);border-color:var(--ask-edge)}",
       ".memory .warn{margin:0 0 8px;padding:8px 12px;background:var(--note-bg);border:1px solid #eaaa43;border-radius:12px}",
       ".facts{padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line)}",
@@ -988,6 +1004,15 @@
     }
     panel.setAttribute("data-mode", "chat");
     wrap.appendChild(panel);
+    // 1 Dec (Umesh): the greeting. A button that opens the chat, plus a dismiss button; floating layout only, never with data-vc-greet="false".
+    var nudge = null, nudgeTimers = [];
+    if (!page && cfg.greet !== false) {
+      nudge = el(doc, "div", "nudge"); nudge.hidden = true;
+      var nudgeOpen = el(doc, "button", "nudge-open", NUDGE_TEXT); nudgeOpen.type = "button";
+      var nudgeX = el(doc, "button", "nudge-x", "×"); nudgeX.type = "button"; nudgeX.setAttribute("aria-label", "Dismiss greeting");
+      nudge.appendChild(nudgeOpen); nudge.appendChild(nudgeX);
+      wrap.appendChild(nudge);
+    }
     wrap.appendChild(bubble);
     shadow.appendChild(wrap);
 
@@ -1284,7 +1309,7 @@
       if (!r.ok || !r.body || !r.body.memory || !Array.isArray(r.body.memory.items)) {
         asks.appendChild(el(doc,'p','warn','Memory unavailable. Please refresh before making a decision.')); return false;
       }
-      var choices = [], valid = [], firstRow = null;
+      var choices = [], valid = [], firstRow = null, askCard = null;
       r.body.memory.items.slice(0,100).forEach(function (item) {
         if (!item || typeof item.key !== 'string' || typeof item.value !== 'string') return;
         var row = el(doc,'div','fact');
@@ -1295,19 +1320,21 @@
           btn.setAttribute('aria-label',label + ' ' + what);
           listen(btn,'click',function () { decideMemory(payload,action); },memoryListeners); parent.appendChild(btn);
         }
-        function ask(question) {
-          var card = el(doc,'div','ask');
-          card.appendChild(el(doc,'strong','','Should I remember this?'));
-          card.appendChild(el(doc,'p','',question));
-          asks.appendChild(card); return card;
+        // 1 Dec (Umesh: the repeated "Should I remember this?" cards were irritating): ONE small card for every pending item, a plain label
+        // ("target country: Canada") and two buttons, Save and Don't save. Don't save is a recorded no, so the same item is not asked again.
+        function ask(text) {
+          if (!askCard) { askCard = el(doc,'div','ask'); askCard.appendChild(el(doc,'strong','','Save to your profile?')); asks.appendChild(askCard); }
+          var line = el(doc,'div','ask-row'); line.appendChild(el(doc,'p','',text));
+          askCard.appendChild(line); return line;
         }
+        var label = plainKey(item.key.slice(0,128));
         if (choice && selectedThread) {
-          var card = ask((choice.oldValue === null ? 'Remember ' + choice.key + ' as "' + choice.value + '"?' : 'Change ' + choice.key + ' from "' + choice.oldValue + '" to "' + choice.value + '"?') + ' Reply yes or no, or choose below.');
-          button(card,'Confirm','confirm',choice,'change to ' + item.key); button(card,'Reject','reject',choice,'change to ' + item.key); choices.push(choice);
+          var line = ask(label + ': ' + (choice.oldValue === null ? choice.value : choice.oldValue + ' → ' + choice.value));
+          button(line,'Save','confirm',choice,'change to ' + label); button(line,"Don't save",'reject',choice,'change to ' + label); choices.push(choice);
         } else if (!item.readOnly && foreignCandidate(item)) {
           row.appendChild(el(doc,'p','','Proposed in another chat; open that chat to confirm or reject it.'));
         } else if (!item.readOnly && item.status === 'proposed' && validId(item.factId)) {
-          button(ask('Remember ' + item.key.slice(0,128) + ' as "' + item.value.slice(0,1000) + '"?'),'Confirm','confirm',{factId:item.factId,value:item.value,threadId:selectedThread},item.key);
+          button(ask(label + ': ' + item.value.slice(0,1000)),'Save','confirm',{factId:item.factId,value:item.value,threadId:selectedThread},label);
         }
         if (!item.readOnly && validId(item.factId)) {
           var edit = el(doc,'input'); edit.type='text'; edit.maxLength=1000; edit.value=item.value;
@@ -1463,6 +1490,7 @@
       controllers.forEach(function (c) { c.abort(); }); controllers.clear();
       if (voiceCtl) voiceCtl.stop(); voiceCtl = null;
       if (waitTimer) clearInterval(waitTimer); waitTimer = null;
+      if (nudgeTimers.length) nudgeTimers.splice(0).forEach(function (t) { clearTimeout(t); });
       profilePollTimers.splice(0).forEach(clearTimeout);
       listeners.splice(0).concat(memoryListeners.splice(0)).forEach(function (off) { off(); });
       if (observer) observer.disconnect();
@@ -1613,6 +1641,7 @@
       if (destroyed) return;
       if (geom) { var v0 = vp(); applyGeom(clampRect(geom, v0.w, v0.h)); }
       panel.hidden = false;
+      hideNudge();
       bubble.setAttribute("aria-expanded", "true");
       bubble.setAttribute("aria-label", "Close chat: " + cfg.title);
       if (!greeted && !auth) {
@@ -1726,6 +1755,17 @@
       bubble.focus();
     }
 
+    function hideNudge() { nudgeTimers.splice(0).forEach(function (t) { clearTimeout(t); }); if (nudge) nudge.hidden = true; }
+    if (nudge && typeof setTimeout === "function") { // a host sandbox without timers gets no greeting, never an error
+      listen(nudgeOpen, "click", open);
+      listen(nudgeX, "click", hideNudge);
+      var nudgeMs = (env && Array.isArray(env.nudgeMs)) ? env.nudgeMs : [1500, 8000]; // [show after, then hide after]
+      nudgeTimers.push(setTimeout(function () {
+        if (destroyed || !panel.hidden) return;
+        nudge.hidden = false;
+        nudgeTimers.push(setTimeout(hideNudge, nudgeMs[1]));
+      }, nudgeMs[0]));
+    }
     listen(bubble, "click", function () { if (panel.hidden) open(); else shut(); });
     listen(close, "click", shut);
     listen(form, "submit", function (ev) { ev.preventDefault(); submit(); });

@@ -117,7 +117,7 @@ function setup(cfgOver, opts) {
   const win = makeWin(opts.vw || 1280, opts.vh || 800);
   if (opts.origin) win.location = { origin: opts.origin }; // 1 Dec: the host page origin (page buttons, same-site pop-out)
   const fetchImpl = opts.fetch || (async () => okReply("Hello from VC."));
-  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, profilePollMs: opts.profilePollMs });
+  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, profilePollMs: opts.profilePollMs, nudgeMs: opts.nudgeMs || [0, 0] });
   const shadow = h.host.shadowRoot;
   const q = {
     h, doc, win, shadow,
@@ -658,13 +658,13 @@ test('S12 memory: reject carries exact candidate/version/value; stale409 refresh
     if(url.endsWith('/profile') && !stale) return resp(200,{memory:{items:[{factId:'fact-1',key:'preferred_country',value:'India',status:'confirmed',readOnly:false}]}});
   });
   const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
-  q.input.value='Unsent draft';byLabel(q.shadow,'Reject change to preferred_country').fire('click');
+  q.input.value='Unsent draft';byLabel(q.shadow,"Don't save change to target country").fire('click');
   await new Promise(r=>setTimeout(r,10));
   const decision=f.calls.find(c=>c.url.endsWith('/decision'));
   assert.deepEqual(JSON.parse(decision.init.body),{action:'reject',value:'Germany',candidateId:'candidate-2',expectedVersion:'version-2',threadId:'owned-1'});
   assert.equal(q.input.value,'Unsent draft');assert.match(q.shadow.textContent,/changed.*review/i);
   assert.doesNotMatch(q.log.textContent,/Memory updated/);
-  stale=false;byLabel(q.shadow,'Reject change to preferred_country').fire('click');await new Promise(r=>setTimeout(r,10));
+  stale=false;byLabel(q.shadow,"Don't save change to target country").fire('click');await new Promise(r=>setTimeout(r,10));
   assert.match(q.shadow.textContent,/India/);assert.doesNotMatch(byClass(q.shadow,'memory').textContent,/Germany/);q.h.destroy();
 });
 test('S12 memory: only a fresh exact yes/no is a decision; ambiguous text asks again, historical yes is inert',async()=>{
@@ -694,7 +694,7 @@ test('S12 auth: unsafe proxy destination never receives credentials or requests'
 
 test('S12 lifecycle: replaced memory prompt listeners are released and anonymous request aborts on teardown',async()=>{
   const q=setup(AUTH_CFG(),{fetch:authFetch()});await q.h.ready;
-  const old=byLabel(q.shadow,'Reject change to preferred_country');
+  const old=byLabel(q.shadow,"Don't save change to target country");
   await q.h.refreshProfile();assert.equal(old.handlers.click.length,0);q.h.destroy();
   let finish,signal;const anon=setup({}, {fetch:async(url,init)=>{signal=init.signal;return new Promise(r=>{finish=r;});}});
   await sendText(anon,'Private anonymous question');anon.h.destroy();assert.equal(signal.aborted,true);
@@ -751,7 +751,7 @@ test('t057 run8 C6: a candidate proposed in another thread shows no Confirm/Reje
   }
   const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[item('owned-1','proposed')]}}):undefined);
   const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
-  byLabel(q.shadow,'Confirm change to target_country').fire('click');await new Promise(r=>setTimeout(r,10));
+  byLabel(q.shadow,'Save change to target country').fire('click');await new Promise(r=>setTimeout(r,10));
   const d=f.calls.find(c=>c.url.endsWith('/decision'));
   assert.ok(d,'this thread\'s candidate can be confirmed');
   assert.deepEqual(JSON.parse(d.init.body),{action:'confirm',threadId:'owned-1',value:'Canada',candidateId:'cand-9',expectedVersion:'v-9'});
@@ -768,7 +768,7 @@ test('t057 run8 C6: the memory panel follows nextCursor, so a proposal past the 
   const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
   const box=byClass(q.shadow,'memory');
   assert.match(box.textContent,/target_country/,'the second page row is listed');
-  byLabel(q.shadow,'Confirm change to target_country').fire('click');await new Promise(r=>setTimeout(r,10));
+  byLabel(q.shadow,'Save change to target country').fire('click');await new Promise(r=>setTimeout(r,10));
   const d=f.calls.find(c=>c.url.endsWith('/decision'));
   assert.ok(d,'it can be confirmed');
   assert.equal(JSON.parse(d.init.body).candidateId,'cand-3');
@@ -785,7 +785,7 @@ test('t057 run8 C6: a proposal the server publishes after the reply appears in t
   assert.doesNotMatch(byClass(q.shadow,'memory').textContent,/target_country/,'extraction has not published yet at reply time');
   published=true;await new Promise(r=>setTimeout(r,150));
   assert.match(byClass(q.shadow,'memory').textContent,/target_country/,'the delayed refresh picked the proposal up');
-  assert.ok(byLabel(q.shadow,'Confirm change to target_country')||byLabel(q.shadow,'Confirm target_country'),'it can be confirmed');
+  assert.ok(byLabel(q.shadow,'Save change to target country')||byLabel(q.shadow,'Save target country'),'it can be confirmed');
   q.h.destroy();
 });
 
@@ -800,7 +800,7 @@ test('S12 memory: explicit confirm/correct/forget preserve displayed binding and
   });
   const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
   assert.match(byClass(q.shadow,'memory').textContent,/preferred_country: India/);
-  byLabel(q.shadow,'Confirm change to preferred_country').fire('click');await new Promise(r=>setTimeout(r,10));
+  byLabel(q.shadow,'Save change to target country').fire('click');await new Promise(r=>setTimeout(r,10));
   assert.deepEqual(JSON.parse(f.calls.find(c=>c.url.endsWith('/decision')).init.body),{action:'confirm',value:'Germany',candidateId:'candidate-2',expectedVersion:'version-2',threadId:'owned-1'});
   const edit=byLabel(q.shadow,'Correct value for preferred_country');assert.ok(edit);edit.value='Canada';
   byLabel(q.shadow,'Correct preferred_country').fire('click');await new Promise(r=>setTimeout(r,10));
@@ -883,7 +883,7 @@ test('30 Nov consent: a decision 403 consent_required shows the consent note, no
     return null;
   });
   const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;q.h.open();
-  blocked=true;byLabel(q.shadow,'Confirm change to preferred_country').fire('click');await new Promise(r=>setTimeout(r,20));
+  blocked=true;byLabel(q.shadow,'Save change to target country').fire('click');await new Promise(r=>setTimeout(r,20));
   assert.match(q.shadow.textContent,CONSENT_NOTE);
   assert.doesNotMatch(q.shadow.textContent,/Memory could not be updated|Memory unavailable|refresh/i);
   assert.equal(countOf(q.shadow.textContent,CONSENT_NOTE),1);
@@ -1250,15 +1250,17 @@ test("T-068 answer card: without a signed-in student there is no From your profi
   assert.doesNotMatch(q.log.textContent, /From your profile|grade: 12/);
 });
 
-test("T-068 memory: a pending change is a Should I remember this? card that stays visible while the What I remember list is closed", async () => {
+test("T-068 memory (1 Dec redesign): a pending change is one small Save to your profile? card that stays visible while the What I remember list is closed", async () => {
   const q = setup(AUTH_CFG(), { fetch: authFetch() }); await q.h.ready;
   const box = byClass(q.shadow, "memory"), ask = byClass(box, "ask"), facts = byClass(box, "facts");
   assert.ok(ask && facts);
   assert.equal(box.hidden, false); assert.equal(facts.hidden, true);
   assert.equal(facts.find((n) => n === ask), null, "the card is outside the closed list");
-  assert.match(ask.textContent, /^Should I remember this\?/);
-  assert.match(ask.textContent, /Change preferred_country from "India" to "Germany"\? Reply yes or no, or choose below\./);
-  assert.deepEqual(ask.findAll((n) => n.tagName === "BUTTON").map((b) => [b.textContent, b.attrs["aria-label"]]), [["Confirm", "Confirm change to preferred_country"], ["Reject", "Reject change to preferred_country"]]);
+  assert.match(ask.textContent, /^Save to your profile\?/);
+  assert.match(ask.textContent, /target country: India → Germany/, "a plain label");
+  assert.doesNotMatch(ask.textContent, /preferred_country|Reply yes or no|Should I remember/);
+  assert.deepEqual(ask.findAll((n) => n.tagName === "BUTTON").map((b) => [b.textContent, b.attrs["aria-label"]]), [["Save", "Save change to target country"], ["Don't save", "Don't save change to target country"]]);
+  assert.equal(box.findAll((n) => (" " + n.className + " ").indexOf(" ask ") >= 0).length, 1, "one card, never a stack");
   assert.match(facts.textContent, /^What I remember/);
   assert.match(facts.textContent, /preferred_country: India/);
   assert.deepEqual(facts.findAll((n) => n.tagName === "BUTTON").map((b) => b.attrs["aria-label"]), ["Correct preferred_country", "Forget preferred_country"]);
@@ -1306,7 +1308,7 @@ test("T-068 loading: while an answer is on its way the typing indicator also say
   let release;
   const f = authFetch((url) => (url.endsWith("/decision") ? new Promise((r) => { release = r; }) : null));
   const a = setup(AUTH_CFG(), { fetch: f }); await a.h.ready;
-  byLabel(a.shadow, "Reject change to preferred_country").fire("click"); await new Promise((r) => setTimeout(r, 5));
+  byLabel(a.shadow, "Don't save change to target country").fire("click"); await new Promise((r) => setTimeout(r, 5));
   const at = byClass(a.log, "typing");
   assert.equal(at.hidden, false);
   assert.doesNotMatch(at.textContent, /sourced answer/, "saving a memory choice is not looking for an answer");
@@ -2682,7 +2684,7 @@ test("T-073 picture: after Confirm, Reject, Correct, Forget, a poll, a failed de
   byLabel(q.shadow, "Forget interest_2").fire("click"); await tick(30);
   same(q, "after Forget"); assert.equal(nodesOf(picOf(q)).length, 2);
   assert.deepEqual(nodesOf(picOf(q)).map((n) => hasCls(n, "pr")), [false, true]);
-  byLabel(q.shadow, "Confirm interest_1").fire("click"); await tick(30);
+  byLabel(q.shadow, "Save interest 1").fire("click"); await tick(30);
   same(q, "after Confirm"); assert.deepEqual(nodesOf(picOf(q)).map((n) => hasCls(n, "pr")), [false, false], "the dash went with the status");
   const edit = q.shadow.find((n) => n.tagName === "INPUT" && n.attrs["aria-label"] === "Correct value for interest_0");
   edit.value = "corrected"; byLabel(q.shadow, "Correct interest_0").fire("click"); await tick(30);
@@ -2695,7 +2697,7 @@ test("T-073 picture: after Confirm, Reject, Correct, Forget, a poll, a failed de
   { let stale = false; const f = authFetch((url, init) => { if (/\/decision$/.test(url)) { stale = true; return resp(200, {}); } if (url.endsWith("/profile") && stale) return resp(200, { memory: { items: [{ factId: "fact-1", key: "preferred_country", value: "India", status: "confirmed", readOnly: false }] } }); });
     const r = setup(AUTH_CFG(), { fetch: f }); await r.h.ready; r.h.open();
     same(r, "pending change"); assert.equal(nodesOf(picOf(r)).length, 1);
-    byLabel(r.shadow, "Reject change to preferred_country").fire("click"); await tick(30);
+    byLabel(r.shadow, "Don't save change to target country").fire("click"); await tick(30);
     same(r, "after Reject"); assert.equal(nodesOf(picOf(r)).length, 1); r.h.destroy(); }
   // a poll that brings a new proposal
   { const st = { items: items(2) }; const p = memMount(st, { profilePollMs: [20] }); await p.h.ready; p.h.open();
@@ -3752,5 +3754,44 @@ test("guest context: two unanswered turns keep only the newest one, so the answe
   await sendText(q, "I feel hopeless");
   await sendText(q, "hello");
   assert.equal("context" in bodies[5], false, "a crisis reply clears the context");
+  q.h.destroy();
+});
+
+// 1 Dec (Umesh): a "Hi" greeting beside the launcher so a visitor notices the chat; and the launcher always comes back after the chat closes.
+test("greeting: shows once after the delay, hides itself, opens the chat on click, can be dismissed, and is off with greet:false or the page layout", async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let q = setup({}, { nudgeMs: [10, 60] });
+  let nudge = byClass(q.shadow, "nudge");
+  assert.ok(nudge); assert.equal(nudge.hidden, true, "not before the delay");
+  await wait(25); assert.equal(nudge.hidden, false, "shown after the delay");
+  assert.match(nudge.textContent, /^Hi! /);
+  await wait(80); assert.equal(nudge.hidden, true, "hides itself");
+  q.h.destroy();
+
+  q = setup({}, { nudgeMs: [5, 1000] }); nudge = byClass(q.shadow, "nudge");
+  await wait(15); assert.equal(nudge.hidden, false);
+  byClass(nudge, "nudge-open").fire("click");
+  assert.equal(q.panel.hidden, false, "the greeting opens the chat"); assert.equal(nudge.hidden, true, "and goes away");
+  q.close.fire("click");
+  assert.equal(q.panel.hidden, true); assert.equal(q.bubble.hidden, false, "the launcher is back after Close");
+  assert.equal(nudge.hidden, true, "the greeting does not come back in the same visit");
+  q.h.destroy();
+
+  q = setup({}, { nudgeMs: [5, 1000] }); nudge = byClass(q.shadow, "nudge");
+  await wait(15); byLabel(q.shadow, "Dismiss greeting").fire("click");
+  assert.equal(nudge.hidden, true); assert.equal(q.panel.hidden, true, "dismiss does not open the chat");
+  q.h.destroy();
+
+  q = setup({}, { nudgeMs: [20, 1000] }); nudge = byClass(q.shadow, "nudge");
+  q.bubble.fire("click"); await wait(35);
+  assert.equal(nudge.hidden, true, "never shown over an open chat");
+  q.bubble.fire("click"); assert.equal(q.bubble.hidden, false, "the launcher is back after closing with the launcher");
+  q.h.destroy();
+
+  q = setup({ greet: false }, { nudgeMs: [0, 1000] });
+  assert.equal(byClass(q.shadow, "nudge"), null, "greet:false: no greeting");
+  q.h.destroy();
+  q = setup({ layout: "page" }, { nudgeMs: [0, 1000] });
+  assert.equal(byClass(q.shadow, "nudge"), null, "page layout: no greeting");
   q.h.destroy();
 });

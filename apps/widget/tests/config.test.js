@@ -306,3 +306,11 @@ test("signin invite: only \"false\" (attribute) or false (JS config) turns it of
   assert.equal(odd.warnings.length, 1);
   assert.ok(!odd.warnings[0].includes("nah"), "the warning never repeats the value");
 });
+
+// 1 Dec (Umesh): data-vc-greet="false" turns the launcher greeting off.
+test("config: data-vc-greet false turns the greeting off; absent, empty or true keeps it; anything else warns", () => {
+  for (const v of ["false", "FALSE", false]) assert.equal(W.parseConfig({ vcKey: "vck_pub_acme_x", vcGreet: v }, SRC).greet, false, JSON.stringify(v));
+  for (const v of [undefined, "", "true", true]) assert.equal("greet" in W.parseConfig({ vcKey: "vck_pub_acme_x", vcGreet: v }, SRC), false, JSON.stringify(v));
+  const odd = W.parseConfig({ vcKey: "vck_pub_acme_x", vcGreet: "maybe" }, SRC);
+  assert.equal("greet" in odd, false); assert.ok(odd.warnings.some((w) => /data-vc-greet/.test(w)));
+});

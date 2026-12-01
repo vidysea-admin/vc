@@ -385,6 +385,8 @@ test("batch A2 review B: a fresh statement or a wider question is not re-topiced
   }
   // Still carried: a bare comparison, and "which one of them".
   assert.equal(resolveGuestFollowUp("Which one of them is the cheapest?", ctx), "Which one of them is the cheapest? (among law in UK)");
+  // Live 00042: with its own country it is still a list reference (the subject carries, the country is its own).
+  assert.equal(resolveGuestFollowUp("Which one of them is the cheapest in Canada?", ctx), "Which one of them is the cheapest in Canada? (among law)");
   assert.equal(resolveGuestFollowUp("in dono me se sabse sasta kaunsa?", ctx), "in dono me se sabse sasta kaunsa? (among law in UK)");
 });
 
