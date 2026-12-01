@@ -749,6 +749,11 @@ const PL_VOCAB = new Set(PL_STUDY_WORDS.split(/\s+/));
 /** A small explicit destination list: allowed ONLY in a future or evaluative destination frame (see plDestinationOk). */
 const PL_DESTINATIONS = new Set("mumbai delhi bangalore bengaluru pune chennai hyderabad kolkata germany canada uk usa us australia ireland france japan singapore dubai".split(" "));
 const PL_FOREIGN_DESTINATIONS = new Set("germany canada uk usa australia ireland france japan singapore dubai".split(" "));
+const PL_FOREIGN_RESIDENCE_CUES = new Set(("live lives living lived reside resides residing stay stays staying settled based born native citizen there " +
+  "rehta rehti rehte raha rahi rahe hoon hun hu tha thi se currently presently now abhi " +
+  "my mera meri mere our hamara hamari apna apni i me we main mai hum mujhe " +
+  "he she his her him they their brother sister bhai behen didi bhaiya cousin friend dost uncle aunt chacha mama dad father papa mom mother mummy name").split(/\s+/));
+const PL_FOREIGN_COMPARATIVES = new Set("cheaper costlier better easier harder safer bigger".split(" "));
 const PL_DEST_AFTER = new Set(["university", "universities"]);
 /** Review K (B): nouns that make "in X" a study-destination ask ("colleges in Pune", "study in Germany", "jobs in Canada"). */
 const PL_DEST_FRAME_NOUNS = new Set("college colleges university universities course courses admission admissions job jobs scope options option study studying abroad career careers work institutes institute programme programmes program programs visa visas permit permits pgwp psw post-study residency immigration pr".split(" "));
@@ -774,25 +779,31 @@ function plPresentLocative(clean: readonly string[], i: number): boolean {
 
 /** See plDestinationOk: the narrow frames in which a foreign country is the study destination asked about. */
 function plForeignStudyFrame(clean: readonly string[], i: number): boolean {
+  // Review 3: anywhere in the text, a residence word or a person (own, family, a masked name) means the country may be where someone is.
+  if (clean.some((w) => PL_FOREIGN_RESIDENCE_CUES.has(w))) return false;
   const before = clean[i - 1] ?? "", b2 = clean[i - 2] ?? "";
   if ((before === "in" || before === "to") && PL_TOPIC.has(b2) && !PL_SLOT_GENERIC.has(b2) && !PL_DESTINATIONS.has(b2)) return true;
-  if (before === "than" || (before === "the" && b2 === "than")) return true;
+  // "cheaper than (the) UK": only after a comparative ask word.
+  const thanAt = before === "than" ? i - 1 : before === "the" && b2 === "than" ? i - 2 : -1;
+  if (thanAt > 0) return PL_ASK.has(clean[thanAt - 1]!) || PL_FOREIGN_COMPARATIVES.has(clean[thanAt - 1]!);
+  // The resolver's own frames, exactly as it writes them: "(among the countries A, B, ...)" and "(comparing A and B ...)".
   let k = i - 1;
   while (k >= 0 && (PL_FOREIGN_DESTINATIONS.has(clean[k]!) || clean[k] === "," || clean[k] === "and")) k--;
-  return clean[k] === "comparing" || (clean[k] === "countries" && clean[k - 1] === "the" && clean[k - 2] === "among");
+  return (clean[k] === "comparing" && clean[k - 1] === "(") || (clean[k] === "countries" && clean[k - 1] === "the" && clean[k - 2] === "among" && clean[k - 3] === "(");
 }
 
 /**
  * Review K (B): a destination passes only in a future or evaluative frame: "is X good", "can I get into X", "colleges/universities in X",
  * "want/plan/hope/wish/should/can ... study in X", "admission in X", "X me admission", "X University" outside a present locative.
  */
-function plDestinationOk(clean: readonly string[], i: number): boolean {
+function plDestinationOk(clean: readonly string[], i: number, foreignFrames = false): boolean {
   if (plPresentLocative(clean, i)) return false;
   // 1 Dec live (PathLynks guest): "MBA in Germany cost" and the resolver's "(among the countries USA, Germany, ...)" lost the country, so the
   // answer was about India. Review (two blind): a country with no frame can be where the guest is ("Dubai mein hoon", "Born in Japan",
   // "Currently in Canada"), so a foreign country passes only in three more frames: a study topic right before "in/to" ("MBA in Germany",
   // "fees in Canada"; never a person word such as "student"), "than (the) X", and the resolver's own list or pair frame.
-  if (PL_FOREIGN_DESTINATIONS.has(clean[i]!) && plForeignStudyFrame(clean, i)) return true;
+  // Review 3: only the topic-only KB/web query uses these frames; the guest gate keeps the strict rule, so it is never looser than before.
+  if (foreignFrames && PL_FOREIGN_DESTINATIONS.has(clean[i]!) && plForeignStudyFrame(clean, i)) return true;
   const before = clean[i - 1] ?? "", after = clean[i + 1] ?? "";
   if (after === "me" || after === "mein" || after === "mai") return /^admissions?$/.test(clean[i + 2] ?? "");
   if (before === "is" || before === "into") return true;
@@ -996,7 +1007,7 @@ export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}
       }
       return;
     }
-    if (PL_DESTINATIONS.has(w) ? plDestinationOk(clean, i) : PL_TOPIC.has(w)) (plExcludedAt(clean, i) ? excluded : out).push(w);
+    if (PL_DESTINATIONS.has(w) ? plDestinationOk(clean, i, true) : PL_TOPIC.has(w)) (plExcludedAt(clean, i) ? excluded : out).push(w);
   });
   // PL-03 ask words (vidyax R5, 1 Dec): what the student compares ("pays better", "sabse kam saal") is the point of a follow-up. Each ask word
   // maps to a FIXED canonical term; only that term is emitted, never the raw word, so nothing a student typed rides on it.

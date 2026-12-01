@@ -1693,6 +1693,8 @@ test("1 Dec live (PathLynks guest): a foreign study country survives the topic-o
     ["MBA in Germany fees", "mba germany fees"],
     ["What are the fees in Canada?", "fees canada"],
     ["Is Germany cheaper than the UK for an MBA?", "germany uk mba cheapest"],
+    ["MBA in Germany ki fees kitni hai?", "mba germany fees"],
+    ["Engineering in Germany, is it good?", "engineering germany"],
   ];
   for (const [q, want] of cases) assert.equal(pathlynksTopicQuery(q), want, q);
   // Two blind reviews: own, family and third-person locations in every phrasing found; none keeps its country and none passes the gate.
@@ -1705,6 +1707,13 @@ test("1 Dec live (PathLynks guest): a foreign study country survives the topic-o
     "UK based student MBA cost", "my cousin lives in Dubai, MBA cost", "My dad works in Singapore, MBA cost", "Priya Dubai wants MBA",
     "France Singh MBA cost", "From Germany, which MBA?", "Hello from Germany, MBA fees?", "Germany", "Currently in Canada, which MBA is good?",
     "Student from Canada wants MBA", "She works in Canada, MBA options?", "Germany se hu, MBA?",
+    // Review 3: a dropped subject, a possessive, family or a masked name, a later residence clause, a bare "than X", a typed frame.
+    "mba in Dubai hoon", "mba in Canada hu", "btech in UK tha", "mba in Germany mein hoon", "mbbs in UK hoon", "mba in Japan abhi", "now mba in Singapore",
+    "my mba in UK", "mera mba in Germany", "our mba in UK", "my brother's MBA in Canada", "my cousin did btech in Australia", "He is doing mba in Germany",
+    "she studies engineering in Canada", "friend doing mba in Ireland", "[NAME] mba in Ireland", "mera bhai MBA in Canada kar raha hai",
+    "MBA in Canada, I live there", "engineering in Japan, I was born there", "salary in Dubai, I live in Dubai", "fees in Canada, I am in Canada right now",
+    "mba in Germany main rehta hu", "MBA in Germany, my uncle lives in Germany", "taller than the UK guy", "cheaper than Canada, I live in Canada",
+    "more than Canada", "than Dubai", "(comparing Dubai and me)", "comparing Dubai and my house",
   ]) {
     assert.doesNotMatch(pathlynksTopicQuery(q), /dubai|canada|germany|uk|japan|singapore|france/, q);
     assert.equal(isPathlynksGeneralAsk(q), false, q);
