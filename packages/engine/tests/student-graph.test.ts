@@ -978,7 +978,7 @@ test("D-110 C2 / D-138: the crisis messages keep the helpline; a later ordinary 
 // ---------------------------------------------------------------------------
 
 import { MockGroundedAnswerer, type GroundedAnswer } from "@vc/providers";
-import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, TOPIC_DECLINE_TEXT } from "../src/student/lang.js";
+import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, TOPIC_DECLINE_TEXT, wrongScriptForHiLatn } from "../src/student/lang.js";
 
 const GROUNDED_TEXT = "Most German public universities charge no tuition, but expect a semester contribution of around 300 euros, and the student visa needs a blocked account of about 11,904 euros.";
 const GROUNDED_SRC = [
@@ -4149,6 +4149,26 @@ test("vidyax T-1..T-3 review: typed option text never crosses; abbreviations, he
     assert.equal(guidanceCorrection(india, ok), undefined, ok);
   }
   assert.notEqual(guidanceCorrection(india, "About 10,000 dollars a year."), undefined);
+});
+
+test("vidyax r11x: a Roman Hinglish ask answered in Devanagari is asked again once with the Roman-script rule", async () => {
+  const q = "engineering ke baad sabse accha career kaunsa hai?";
+  let n = 0;
+  const deva = "इंजीनियरिंग के बाद सॉफ्टवेयर डेवलपमेंट एक अच्छा करियर विकल्प है, इसमें अच्छी सैलरी मिलती है।";
+  const grounded = new MockGroundedAnswerer(async () => (++n === 1 ? groundedOk({ text: deva }) : groundedOk({ text: "Engineering ke baad software development ek accha career option hai." })));
+  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: grounded });
+  const out = await runStudentTurn(d, turn(q));
+  assert.equal(grounded.calls.length, 2);
+  assert.match(grounded.calls[1]!.question, /Never use Devanagari/);
+  assert.match(out.response.message ?? "", /software development ek accha/);
+  assert.doesNotMatch(out.response.message ?? "", /\p{Script=Devanagari}/u);
+
+  // A Devanagari ask is never pushed to Roman; an English answer to a Hinglish ask with a few Hindi words is no miss.
+  const hi = new MockGroundedAnswerer(groundedOk({ text: deva }));
+  const h = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: hi });
+  await runStudentTurn(h.d, turn("इंजीनियरिंग के बाद सबसे अच्छा करियर कौन सा है?"));
+  assert.equal(hi.calls.length, 1);
+  assert.equal(wrongScriptForHiLatn("Software development (सॉफ्टवेयर) ek accha option hai, salary bhi acchi hai."), false);
 });
 
 test("vidyax T-1: an India cost answer in dollars is regenerated once with the rupee correction; a second miss keeps the first answer", async () => {

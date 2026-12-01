@@ -101,6 +101,8 @@ import {
   type LanguageDetector,
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
+  HI_LATN_SCRIPT_RULE,
+  wrongScriptForHiLatn,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
@@ -2894,12 +2896,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       let grounded = await groundedGuidance(deps.grounding, { question: webQ, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs));
       // vidyax fix batch 1 (T-1..T-3): an answer that misses the ask (no option named first; dollars for India) is asked again ONCE with a
       // fixed correction (closed vocabulary only), when the turn budget still allows; the first answer stays when the retry fails or misses too.
-      const correction = grounded?.kind === "answer" ? guidanceCorrection(input.text, grounded.text) : undefined;
+      // vidyax r11x (1 Dec): a Roman Hinglish ask answered in Devanagari is asked again once with the fixed script rule.
+      const scriptFix = (text: string): string | undefined => (replyLang === "hi-Latn" && wrongScriptForHiLatn(text) ? HI_LATN_SCRIPT_RULE : undefined);
+      const missed = (text: string): string | undefined => [guidanceCorrection(input.text, text), scriptFix(text)].filter((c) => c !== undefined).join(" ") || undefined;
+      const correction = grounded?.kind === "answer" ? missed(grounded.text) : undefined;
       const retryBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
       if (correction !== undefined && retryBudgetMs >= GROUNDED_MIN_CALL_MS) {
         const again = await groundedGuidance(deps.grounding, { question: `${webQ} ${correction}`, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, retryBudgetMs));
         // Review (1 Dec): the retry replaces the first answer only when it also passes the guard, so a valid first answer is never lost.
-        if (again?.kind === "answer" && guidanceCorrection(input.text, again.text) === undefined && guardedGuidance(again.text, input, priorFlag, replyLang) !== undefined) grounded = again;
+        if (again?.kind === "answer" && missed(again.text) === undefined && guardedGuidance(again.text, input, priorFlag, replyLang) !== undefined) grounded = again;
       }
       if (grounded?.kind === "declined") return "declined";
       if (grounded?.kind === "answer") {
