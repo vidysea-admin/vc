@@ -36,7 +36,7 @@ import {
   type StudentTurnProbe,
 } from "../src/student/graph.js";
 import type { AskToolOutput } from "../src/student/claims.js";
-import { pathlynksTopicQuery } from "../src/student/classify.js";
+import { pathlynksTopicQuery, isPathlynksGeneralAsk } from "../src/student/classify.js";
 import {
   PATHLYNKS_EXAMPLE_HI,
   PATHLYNKS_EXAMPLE_HI_LATN,
@@ -3781,8 +3781,8 @@ test("judge masking: a Devanagari self-introduction keeps the verb whole (eval 3
   assert.equal(maskGuestIdentifiers("मैं रिया हूँ, मुझे बायोलॉजी पसंद है, कौन सा करियर सही है?").masked, "मैं [NAME] हूँ, मुझे बायोलॉजी पसंद है, कौन सा करियर सही है?");
   assert.equal(maskGuestIdentifiers("I am riya sharma, I like maths, which career suits me?").masked, "I am [NAME], I like maths, which career suits me?");
 });
-test("judge timeout (30 Nov, measured p50 1.3 s / p95 2.8 s): 1 Dec: the default is the named 4.5 s constant, so a 3.6 s judge reply (refused at 3 s on live) is used, not dropped", async () => {
-  assert.equal(GUEST_JUDGE_TIMEOUT_MS, 4_500);
+test("judge timeout (30 Nov, measured p50 1.3 s / p95 2.8 s): 1 Dec: the default is the named constant (7 s since VC-63), so a 3.6 s judge reply (refused at 3 s on live) is used, not dropped", async () => {
+  assert.equal(GUEST_JUDGE_TIMEOUT_MS, 7_000); // VC-63 (00048): 4.5 s -> 7 s
   const slow = fakeJudge(() => new Promise((resolve) => setTimeout(() => resolve({ verdict: "general", masked: "What does a doctor do?", reason: "career_question" }), 3_600)));
   const verdict = await judgeGuestQuestion(slow.provider, "p", "What does a doctor do?");
   assert.equal(verdict?.verdict, "general");
@@ -4335,4 +4335,100 @@ test("vidysea-53 (00042): 'them' in a list slot is never sent as [NAME], whether
   const { outbound } = await judgedTurn("Which of them is the cheapest?", judge, "vidysea-dev", { input: ctx });
   assert.ok(!outbound.some((o) => o.includes("[NAME]")), outbound.join(" | "));
   assert.ok(outbound.some((o) => /of these options is the cheapest\? \(among [a-z ]*mba/u.test(o)), outbound.join(" | "));
+});
+
+// ---------------------------------------------------------------------------
+// PL-31 / VC-63 (00048): the intermittent guest sign-in wall. A judge that gives no verdict (timeout, error, bad output) fails open ONLY for
+// an ask the deterministic rules call general; an identifier or an own-data ask stays the sign-in reply. Every decision is one text-free log line.
+// ---------------------------------------------------------------------------
+import { judgeGuestQuestionWithReason, guestOwnDataAsk, guestGateLine, type GuestGateEvent } from "../src/student/graph.js";
+
+const OWN_DATA_ASKS = ["Show me my saved grades", "Show me my marks and my report", "Show me my assessment results", "mere marks dikhao", "mera result batao",
+  "what are my test scores?", "meri report dikhao", "मेरे अंक दिखाओ",
+  // Review I (00048): no retrieval verb, a class beside the ask, Devanagari nouns, "about me".
+  "mera cgpa batao", "mera score kya hai", "mere marks kitne the", "mere marks chahiye", "mere marks", "Which stream did my test suggest?", "What do you know about me?",
+  "show me my 12th marks", "mere marks batao 12th ke", "मेरा स्कोर क्या था", "मेरे जवाब दिखाओ"];
+const failingJudges: [string, () => ReturnType<typeof fakeJudge>][] = [
+  ["error", () => fakeJudge(() => { throw new Error("model down"); })],
+  ["unparsable", () => fakeJudge({ nope: true })],
+  ["timeout", () => fakeJudge((_q: string, signal?: AbortSignal) => new Promise((_r, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted")))))],
+];
+async function gateTurn(text: string, judge: ReturnType<typeof fakeJudge>, publicPartner: "pathlynks-preprod" | "vidysea-dev", timeoutMs = 50) {
+  const events: GuestGateEvent[] = [];
+  const provider = guidanceProvider();
+  const { d } = deps({ kb: noSourceKb(true), provider, careerLibrary: fakeLibrary(), grounding: new MockGroundedAnswerer(groundedOk()),
+    guestPrivacyJudge: { provider: judge.provider, timeoutMs }, onGuestGate: (e: GuestGateEvent) => events.push(e) } as never);
+  const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner } as never);
+  return { out, events };
+}
+
+test("VC-63 (00048): own-data asks are the sign-in reply on both partners whatever the judge does (error, bad output, timeout)", async () => {
+  for (const q of OWN_DATA_ASKS) assert.equal(guestOwnDataAsk(q), true, q);
+  for (const [why, make] of failingJudges) {
+    for (const partner of ["pathlynks-preprod", "vidysea-dev"] as const) {
+      for (const q of OWN_DATA_ASKS) {
+        const { out, events } = await gateTurn(q, make(), partner);
+        assert.equal(out.response.state, "sign_in_required", `${why} ${partner} ${q}`);
+        assert.equal(events.at(-1)?.decision, "sign_in", `${why} ${partner} ${q}`);
+      }
+    }
+  }
+});
+
+test("VC-63 (00048): with a failing judge a deterministic general ask is answered on both partners (no sign-in wall)", async () => {
+  for (const [why, make] of failingJudges) {
+    for (const partner of ["pathlynks-preprod", "vidysea-dev"] as const) {
+      for (const q of ["What are the best universities for nursing in Australia?"]) {
+        const { out, events } = await gateTurn(q, make(), partner);
+        assert.notEqual(out.response.state, "sign_in_required", `${why} ${partner} ${q}`);
+        assert.equal(events.length, 1);
+        assert.deepEqual([events[0]!.label, events[0]!.reason, events[0]!.decision], ["fallback", why, "answer"], `${partner} ${q}`);
+      }
+    }
+  }
+  // An identifier still fails closed.
+  const { out, events } = await gateTurn("Can Abhi become a doctor? Call 9876543210", failingJudges[0]![1](), "vidysea-dev");
+  assert.equal(out.response.state, "sign_in_required");
+  assert.equal(events.at(-1)?.decision, "sign_in");
+});
+
+test("VC-63 (00048): the gate log is text-free and carries revision, UTC time, partner, label, reason, decision and judge latency", async () => {
+  const raw = "Can Abhi become a doctor in Germany?";
+  const { events } = await gateTurn(raw, fakeJudge({ verdict: "general", masked: "Can [NAME] become a doctor in Germany?", reason: "masked_name" }), "pathlynks-preprod", 2000);
+  assert.equal(events.length, 1);
+  const e = events[0]!;
+  assert.deepEqual(Object.keys(e).sort(), ["at", "decision", "judgeMs", "label", "partner", "reason", "rev"]);
+  assert.deepEqual([e.label, e.reason, e.decision, e.partner], ["general", "ok", "answer", "pathlynks-preprod"]);
+  assert.match(e.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+  assert.ok(typeof e.rev === "string" && e.rev.length > 0);
+  assert.ok(e.judgeMs >= 0);
+  const line = guestGateLine(e);
+  assert.match(line, /"evt":"vc_guest_gate"/);
+  assert.doesNotMatch(line, /Abhi|doctor|Germany|NAME/);
+  // A stored-data verdict and a saved-data ask are logged as sign_in.
+  const stored = await gateTurn("Can you pull up the answers I gave last time?", fakeJudge({ verdict: "stored_data", masked: "x", reason: "stored_data" }), "vidysea-dev", 2000);
+  assert.deepEqual([stored.events[0]!.label, stored.events[0]!.decision], ["stored_data", "sign_in"]);
+  // A logging sink that throws never changes the reply.
+  const { d } = deps({ kb: noSourceKb(true), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()),
+    guestPrivacyJudge: { provider: lazyJudge().provider }, onGuestGate: () => { throw new Error("sink down"); } } as never);
+  const out = await runStudentTurn(d, { mode: "anonymous", text: "What are the best universities for nursing in Australia?", publicPartner: "vidysea-dev" } as never);
+  assert.notEqual(out.response.state, "sign_in_required");
+});
+
+test("VC-63 (00048): judgeGuestQuestionWithReason names each failure; a stated mark is not an own-data ask", async () => {
+  assert.equal((await judgeGuestQuestionWithReason(failingJudges[0]![1]().provider, "p", "q", 50)).reason, "error");
+  assert.equal((await judgeGuestQuestionWithReason(failingJudges[1]![1]().provider, "p", "q", 50)).reason, "unparsable");
+  assert.equal((await judgeGuestQuestionWithReason(failingJudges[2]![1]().provider, "p", "q", 50)).reason, "timeout");
+  assert.equal((await judgeGuestQuestionWithReason(fakeJudge({ verdict: "general", masked: "something else entirely", reason: "x" }).provider, "p", "q", 50)).reason, "mask_guard");
+  assert.equal((await judgeGuestQuestionWithReason(lazyJudge().provider, "p", "What is MS?", 500)).reason, "ok");
+  assert.ok(GUEST_JUDGE_TIMEOUT_MS >= 7000);
+  for (const q of ["My marks are 85%, which course is best?", "What is a good IELTS score?", "Which test is needed for MS in Germany?", "I want to do MBA in UK"])
+    assert.equal(guestOwnDataAsk(q), false, q);
+  // A personal money detail never passes the PathLynks whitelist.
+  assert.equal(isPathlynksGeneralAsk("I am poor, which is cheaper?"), false);
+  // Review J (00048): rank / scorecard / quiz and Hindi result words are own data; "on me" counts; Devanagari class digits are a stage.
+  for (const q of ["What is my rank?", "show my scorecard", "check my quiz results", "मेरा परिणाम दिखाओ", "What do you have on me?", "ｓｈｏｗ ｍｙ ｍａｒｋｓ"])
+    assert.equal(guestOwnDataAsk(q), true, q);
+  for (const q of ["I need some me time, which hobby helps?", "कक्षा १२ के बाद मेरे लिए क्या अच्छा है"])
+    assert.equal(guestOwnDataAsk(q), false, q);
 });

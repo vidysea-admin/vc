@@ -935,6 +935,8 @@ export interface StudentGraphDeps {
   hasPriorFlag: (thread: { tenantId: string; studentId: string; threadId: string }) => Promise<boolean>;
   /** A store write/read failed (never transcript text: only which one). Default: a text-free console.warn. */
   onWriteError?: (write: StudentWriteKind, error: unknown) => void;
+  /** PL-31 / VC-63: one text-free line per guest privacy-gate decision. Default: a JSON console.info line (see guestGateLine). */
+  onGuestGate?: (event: GuestGateEvent) => void;
   /**
    * vc-admin-control S5/S6: the live Pathlynks reads behind the four `pathlynks_*` tools (production: `createPathlynksPort`). Called ONLY
    * with the verified `auth.studentId` of an authenticated turn. Absent, failing, slow or malformed = the fixed PATHLYNKS_UNAVAILABLE_TEXT.
@@ -1102,8 +1104,9 @@ export const GUEST_PRIVACY_JUDGE_SKILL = "guest-privacy-judge";
  * Guest-privacy judge deadline. 30 Nov live measurement: p50 1.3 s, p95 2.8 s, so 2 s dropped about 1 in 10 judge replies to the fail-closed fallback.
  * Scorecard 1 Dec (rev 00038): with the context turns judged in parallel, 2 of 6 identical follow-ups were refused at 3.1 s (the deadline), so 4.5 s.
  * A timeout still fails closed; the extra wait applies only to a slow judge.
+ * VC-63 (00048, live 2 Dec rev 00047): a general ask was refused at 4.6 s, just past the deadline (model latency spikes), so 7 s.
  */
-export const GUEST_JUDGE_TIMEOUT_MS = 4_500;
+export const GUEST_JUDGE_TIMEOUT_MS = 7_000;
 const GuestJudgeOutputSchema = z.object({
   verdict: z.enum(["general", "site_help", "stored_data"]),
   masked: z.string().max(8000),
@@ -1163,6 +1166,61 @@ export function maskedOnlyReplaces(question: string, masked: string): boolean {
   return placeholder ? src.length - i <= 8 : src.slice(i).every((x) => FILLER.has(x));
 }
 export async function judgeGuestQuestion(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS): Promise<GuestJudgeVerdict | undefined> {
+  return (await judgeGuestQuestionWithReason(provider, skillPrompt, question, timeoutMs)).verdict;
+}
+/**
+ * PL-31 / VC-63: one guest privacy-gate decision. Never the question or any part of it: revision, UTC time, partner, the judge's label
+ * (or "fallback"), why, the decision and the judge latency.
+ */
+export interface GuestGateEvent {
+  rev: string;
+  at: string;
+  partner: string;
+  label: GuestJudgeVerdict["verdict"] | "fallback" | "no_judge";
+  reason: GuestJudgeReason;
+  decision: "answer" | "sign_in" | "site_help";
+  judgeMs: number;
+}
+/** PL-31 / VC-63: the default gate log line (JSON, text-free). */
+export function guestGateLine(e: GuestGateEvent): string {
+  return JSON.stringify({ evt: "vc_guest_gate", ...e });
+}
+/**
+ * PL-31 / VC-63 (vidyax-2e guard): an ask for the student's OWN stored data or results ("show me my saved grades", "mere marks dikhao",
+ * "my assessment results"). When the judge fails, such an ask always gets the sign-in reply; only a deterministic general ask fails open.
+ */
+export function guestOwnDataAsk(text: string): boolean {
+  const t = text.normalize("NFKC").toLowerCase();
+  // Review I (00048): "what do you know about me" / "what did you save on me" is own data with no data noun. Review J: "about"/"on" is
+  // required, so "I have me time" or "remember me to..." is not caught by a bare "have me".
+  if (/(?:know|remember|saved?|stored?|have)\s+(?:about|on)\s+me(?=[^\p{L}]|$)|मेरे\s+बारे\s+में/u.test(t)) return true;
+  // A stated value ("my marks are 85%, which course?") is not a retrieval ask. A class or stage ("12th", "class 12", "12वीं") is not a value.
+  // Review J: ASCII and Devanagari digits only (\d is ASCII-only, so "कक्षा १२" would otherwise count as a stated value).
+  const values = t.replace(/(?:class|std|grade|standard)\s*[0-9०-९]{1,2}(?![0-9०-९])|[0-9०-९]{1,2}\s*(?:st|nd|rd|th)(?=[^\p{L}]|$)|[0-9०-९]{1,2}\s*(?:वीं|वी)/gu, " ");
+  if (/\p{N}/u.test(values)) return false;
+  const own = (c: string) => /(?:^|[^\p{L}])(?:my|mine|mere|mera|meri|apne|apna|apni|hamare|hamara|humare|मेरे|मेरा|मेरी|अपने|अपना)(?=[^\p{L}]|$)/u.test(c);
+  const data = (c: string) =>
+    /(?:^|[^\p{L}])(?:marks?|grades?|results?|reports?|scores?|assessments?|profile|percentage|cgpa|gpa|data|history|shortlists?|applications?|documents?|account|progress|tests?|answers?|saved|records?|details|marksheets?|transcripts?|ranks?|scorecards?|quiz(?:zes)?)(?=[^\p{L}]|$)/u.test(c) ||
+    /(?:स्कोर|जवाब|नंबर|रिजल्ट|रिज़ल्ट|अंक|रिपोर्ट|मार्क्स|प्रोफाइल|प्रोफ़ाइल|परिणाम|मार्कशीट|उत्तर|रैंक)/u.test(c);
+  // Review I round 2 (00048): a fetch verb ("show my marks", "mere marks dikhao"), or a question whose subject is the data itself ("what is my
+  // score", "mera score kya tha", "did my test suggest"). A question word alone is not retrieval: "what can I do with my marks?" is general.
+  const DATA_WORD = String.raw`(?:marks?|grades?|results?|reports?|scores?|assessments?|profile|percentage|cgpa|gpa|data|history|shortlists?|applications?|documents?|account|progress|tests?|answers?|records?|details|marksheets?|transcripts?|ranks?|scorecards?|quiz(?:zes)?)`;
+  const subjectAsk = new RegExp(String.raw`(?:what|whats|where|how\s+(?:much|many|good))\s+(?:is|are|was|were|s)\s+(?:my|mine)\s+(?:\p{L}+\s+)?${DATA_WORD}|` +
+    String.raw`(?:did|does|do)\s+(?:my)\s+(?:\p{L}+\s+)?${DATA_WORD}\s+(?:suggest|say|show|recommend)|` +
+    String.raw`(?:mera|mere|meri|apna|apne|apni)\s+(?:\p{L}+\s+)?${DATA_WORD}\s+(?:kya|kitna|kitne|kitni|kaisa|kaise|kahan|kaha)(?=[^\p{L}]|$)|` +
+    String.raw`(?:मेरा|मेरे|मेरी)\s+\S+\s+(?:क्या|कितना|कितने|कितनी)`, "u");
+  const retrieve = (c: string) =>
+    /(?:^|[^\p{L}])(?:show|see|view|check|fetch|display|open|pull|dikhao|dikha|dikhado|batao|bata|btao|bataiye|dekh|dekho|dekhna)(?=[^\p{L}]|$)/u.test(c) ||
+    /(?:दिखाओ|दिखा|बताओ|बताइए)/u.test(c) || subjectAsk.test(c.trim());
+  // Review I (00048), per clause: the possessive, the data word and the retrieval verb must share one clause, so "my marks are low. What
+  // careers suit me?" (a stated fact, then a general ask) is not a retrieval ask. A bare "mere marks" / "my results" (four words or fewer) is.
+  if (t.trim().split(/\s+/u).length <= 4 && own(t) && data(t)) return true;
+  return t.split(/[.?!,;:।\n]+/u).some((c) => own(c) && data(c) && retrieve(c));
+}
+/** PL-31 / VC-63: why the judge gave no verdict (text-free; goes to the per-turn gate log). */
+export type GuestJudgeReason = "ok" | "timeout" | "error" | "unparsable" | "empty_mask" | "mask_guard" | "not_configured" | "deterministic";
+/** PL-31 / VC-63: the judge call with its outcome reason, so an intermittent sign-in wall can be traced to timeout or error. */
+export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS): Promise<{ verdict?: GuestJudgeVerdict; reason: GuestJudgeReason }> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<"timeout">((resolve) => {
@@ -1174,18 +1232,19 @@ export async function judgeGuestQuestion(provider: LlmProvider, skillPrompt: str
   try {
     const call = Promise.resolve()
       .then(() => provider.generate({ skillName: GUEST_PRIVACY_JUDGE_SKILL, skillPrompt, outputSchema: GuestJudgeOutputSchema, input: { question: delimitGuestQuestion(question) }, signal: controller.signal }))
-      .then((out) => ({ out: out as unknown }), () => ({ out: undefined as unknown }));
+      .then((out) => ({ out: out as unknown, failed: false }), () => ({ out: undefined as unknown, failed: true }));
     const settled = await Promise.race([call, timedOut]);
-    if (settled === "timeout") return undefined;
+    if (settled === "timeout") return { reason: "timeout" };
+    if (settled.failed) return { reason: "error" };
     const parsed = GuestJudgeOutputSchema.safeParse(settled.out);
-    if (!parsed.success) return undefined;
+    if (!parsed.success) return { reason: "unparsable" };
     const masked = parsed.data.masked.trim();
-    if (masked === "" && parsed.data.verdict === "general") return undefined;
+    if (masked === "" && parsed.data.verdict === "general") return { reason: "empty_mask" };
     // Injection guard (a): the masked text may differ from the question ONLY by placeholders. Anything else is rejected (fallback).
-    if (parsed.data.verdict === "general" && !maskedOnlyReplaces(question, masked)) return undefined;
-    return { ...parsed.data, masked };
+    if (parsed.data.verdict === "general" && !maskedOnlyReplaces(question, masked)) return { reason: "mask_guard" };
+    return { verdict: { ...parsed.data, masked }, reason: "ok" };
   } catch {
-    return undefined;
+    return { reason: "error" };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -2390,26 +2449,52 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // "pathlynks" never get here). Order: crisis guard (done) -> deterministic detectors -> judge -> fail-closed fallback.
         if (pathlynksGuest || input.publicPartner === "vidysea-dev") {
           const floor = maskGuestIdentifiers(input.text);
-          if (isSavedDataAsk(input.text)) return guestSignIn();
+          // PL-31 / VC-63: one text-free gate line per guest turn (revision, UTC time, label, reason, decision, judge latency).
+          let judgeReason: GuestJudgeReason = "deterministic";
+          let judgeMs = 0;
+          const gateLog = (label: GuestGateEvent["label"], decision: GuestGateEvent["decision"]) => {
+            try {
+              const event: GuestGateEvent = { rev: process.env.K_REVISION ?? "local", at: new Date().toISOString(), partner: input.publicPartner ?? "", label, reason: judgeReason, decision, judgeMs };
+              // Review J: an async sink's rejection is swallowed too, never an unhandled rejection.
+              const sunk: unknown = (deps.onGuestGate ?? ((e: GuestGateEvent) => console.info(guestGateLine(e))))(event);
+              if (sunk instanceof Promise) sunk.catch(() => undefined);
+            } catch {
+              // logging never changes the reply
+            }
+          };
+          if (isSavedDataAsk(input.text)) {
+            gateLog("no_judge", "sign_in");
+            return guestSignIn();
+          }
           // The judge is the ONLY call after this point that sees the raw question, the same as the language detector and the safety screen
           // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
           // Unit 3 (a): each context q is judged ALONE (never with the current question), in parallel with it; only a "general" q survives.
           const clearedContext = needsGuestContext(input.text, input.context) ? guestContext(input.context) : Promise.resolve([]);
-          let judged = deps.guestPrivacyJudge && guestJudgePrompt !== undefined
-            ? await judgeGuestQuestion(deps.guestPrivacyJudge.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge.timeoutMs)
-            : undefined;
+          const judgeStart = Date.now();
+          const judgedWithReason = deps.guestPrivacyJudge && guestJudgePrompt !== undefined
+            ? await judgeGuestQuestionWithReason(deps.guestPrivacyJudge.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge.timeoutMs)
+            : { reason: "not_configured" as const };
+          judgeMs = Date.now() - judgeStart;
+          judgeReason = judgedWithReason.reason;
+          let judged = judgedWithReason.verdict;
           // FU-5 live 1 Dec (rev 00039): site_help with no site cue in the question is a misjudged general ask. It is downgraded only when its
           // mask passes the same guard as a "general" verdict (placeholders only); otherwise it is the fail-closed fallback below.
           if (judged?.verdict === "site_help" && !siteHelpCue(input.text, input.publicPage)) {
             judged = judged.masked !== "" && maskedOnlyReplaces(input.text, judged.masked) ? { ...judged, verdict: "general" } : undefined;
+            if (!judged) judgeReason = "mask_guard";
           }
-          if (judged?.verdict === "stored_data") return guestSignIn();
+          if (judged?.verdict === "stored_data") {
+            gateLog("stored_data", "sign_in");
+            return guestSignIn();
+          }
           if (judged?.verdict === "site_help") {
+            gateLog("site_help", "site_help");
             const help = pathlynksGuest ? pathlynksSiteHelp(input.text, input.publicPage) : vidyseaSiteHelp(input.text);
             await count("answered");
             return { ...langState, result: { response: { ...emptyResponse(input, "ok", help.message), sources: help.sources }, selectedTool: "navigate_steps", claimSourceKinds: [] } };
           }
           if (judged) {
+            gateLog(judged.verdict, "answer");
             // Unit 3 (c): context only resolves the topic of the masked question; the context itself goes no further (it is dropped from the input).
             const ownMasked = restoreListPronoun(input.text, finalGuestMask(judged.masked, floor.spans, floor.masked));
             const masked = resolveGuestFollowUp(ownMasked, await clearedContext).slice(0, MAX_STUDENT_TEXT);
@@ -2436,7 +2521,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
           // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
           // Codex review 5: Vidysea too - a question with an identifier never reaches search unmasked when the judge's mask is unusable.
-          if (floor.spans.length > 0) return guestSignIn();
+          // PL-31 / VC-63 (00048): when the judge gives no verdict, an identifier or an own-data ask ("mere marks dikhao", "show me my results")
+          // always gets the sign-in reply; only an ask the deterministic rules call general fails open (PathLynks: the whitelist below;
+          // Vidysea: classifyQuestion, unchanged by owner decision 30 Nov).
+          if (floor.spans.length > 0 || guestOwnDataAsk(input.text)) {
+            gateLog("fallback", "sign_in");
+            return guestSignIn();
+          }
+          gateLog("fallback", (pathlynksGuest ? isPathlynksGeneralAsk(input.text) : asClassified.class === "generic" || isScoreOnlyAsk(input.text)) ? "answer" : "sign_in");
         }
         // Reviews G and H, 30 Nov: fail-closed. Not general = any word off the whitelist, a hard-blocked detail or a stored-data ask; a score-only
         // ask passes the same gate for this partner. Review I: the gate runs on EVERY PathLynks guest turn that would reach the knowledge base,
