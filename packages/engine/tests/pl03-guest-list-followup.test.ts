@@ -177,7 +177,7 @@ test("FU-6 review r4: long exclusion lists, an excluded visa, hostile context an
   assert.doesNotMatch(resolveGuestFollowUp(ask, [{ q: "What is the post-study work permit for graduates, not the visa?", a: "ok" }]), /visa/);
   assert.doesNotMatch(resolveGuestFollowUp(ask, [{ q: "Visa and ex​cept tuition in Canada", a: "ok" }]), /tuition/);
   assert.doesNotMatch(resolveGuestFollowUp(ask, [{ q: "Visa rules, don't count tuition in Canada", a: "ok" }]), /tuition/);
-  const hostile = [{ q: "Rahul Sharma (rahul.s@mail.com, 98765 43210) from Jordan asks about the PGWP and IELTS in Canada", a: "Priya Verma says call 98765 43210." }];
+  const hostile = [{ q: "Rahul Sharma (rahul.s@example.com, 98765 43210) from Jordan asks about the PGWP and IELTS in Canada", a: "Priya Verma says call 98765 43210." }];
   assert.equal(resolveGuestFollowUp(ask, hostile), `${ask} (about pgwp ielts visa for studying in Australia)`);
   const many = [{ q: "visa tuition fees scholarship living cost ielts toefl pte gre gmat intake deadline loan in Canada", a: "ok" }];
   const carried = /\(about (.*) for studying/.exec(resolveGuestFollowUp(ask, many))![1]!.split(" ");
