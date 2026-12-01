@@ -69,7 +69,7 @@ import {
   type VoiceServerEvent,
 } from "@vc/schemas";
 import { ANONYMOUS_CRISIS_MESSAGE, STUDENT_CRISIS_MESSAGE, TELE_MANAS_LINE, crisisGuard, crisisMessageFor, detectLanguageOffline, type SpeakersFile, type StudentGraphDeps } from "@vc/engine";
-import { isEligibleMemoryFact, loadStudentMemoryContext, type TurnUsageSink, type UsageMeter } from "./chat.js";
+import { isChatEventFact, isEligibleMemoryFact, loadStudentMemoryContext, type TurnUsageSink, type UsageMeter } from "./chat.js";
 import {
   LiveConfigError,
   createSimpleOutputAuditor,
@@ -1035,7 +1035,7 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       if (!c.persistText || !start.valid || !start.policy.learningEnabled) return;
       const facts = await deps.extractFacts!({ tenantId: c.claims.tenantId, studentId: c.claims.studentId, threadId: c.claims.threadId, turnId, text });
       for (const f of facts.slice(0, VOICE_MAX_PROPOSED_FACTS_PER_TURN)) {
-        if (!isEligibleMemoryFact(f.key) || canonicalPreferenceKey(f.key) === null) continue;
+        if (!isEligibleMemoryFact(f.key) || isChatEventFact(f.key, f.value) || canonicalPreferenceKey(f.key) === null) continue;
         const current = await memoryState(c);
         if (!current.valid || !current.policy.learningEnabled || current.revision !== start.revision || current.signature !== start.signature) return;
         // Redact all model-controlled fields with this student's known names before the DB's generic PII guard; neither is logged.

@@ -132,6 +132,21 @@ test("Q12/Q14 repair1: pending decisions reject old active, newly opened and res
  }
 });
 
+test("vidysea-53 P2: a spoken question is never proposed as a voice profile fact; a real statement in the same turn still is", async () => {
+  await withWorld(async (w, threadId) => {
+    const a = await w.open(adult(), threadId);
+    speak(w, 0, "which pays better, MBA or data science? I like data science");
+    await until(() => w.fakeDb.collection(COLLECTION_NAMES.profile_facts).all().length === 1, "the real fact persisted");
+    const rows = await listProfileFacts(tenantScopedDb(w.rawDb, "tenant-a"), { studentId: "stu-1" });
+    assert.deepEqual(rows.map(f => [f.key, f.value]), [["interest", "data science"]]);
+    void a;
+  }, { deps: { extractFacts: async () => [
+    { key: "career pay comparison", value: "MBA vs data science (student asked which pays better)" },
+    { key: "interest", value: "which pays better, MBA or data science?" },
+    { key: "interest", value: "data science" },
+  ] } });
+});
+
 test("Q12/I4 repair: known profile names are redacted from voice proposal keys, values, quotes and later memory", async () => {
   const knownName = "Synthetiqa";
   await withWorld(async (w, threadId) => {

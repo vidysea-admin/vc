@@ -221,6 +221,26 @@ export function isEligibleMemoryFact(key: string): boolean {
   return !/name|email|phone|address|dateofbirth|birthday|birthdate|^dob$|password|passcode|credential|apikey|accesstoken|refreshtoken|bearer|secret|report|transcript/.test(label);
 }
 
+/**
+ * vidysea-53 P2 (1 Dec): a question, comparison or request the student made in chat is an event, not a fact about them, so it is never
+ * offered for saving ("career pay comparison: MBA vs data science (student asked which pays better)").
+ */
+export function isChatEventFact(key: string, value: string): boolean {
+  // Words are matched with letter/number edges (not ), and "_" counts as a space, so a snake_case key such as "career_comparison" is caught.
+  // Event words in the KEY ("question", "query", "request", "comparison") mark an event; in the VALUE they can be part of a real interest
+  // ("SQL query languages", "public vs private universities - prefers public"), so the value is checked only for question or request wording.
+  // Statements that start with "Do not", "Can't" or "Should be" are real constraints and are kept.
+  const k = key.replace(/_/g, " ");
+  const v = value.replace(/_/g, " ");
+  const word = (alt: string): RegExp => new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${alt})(?![\p{L}\p{N}])`, "iu");
+  return word(String.raw`compare|comparing|comparison|comparisons|questions?|quer(?:y|ies)|requests?|enquir(?:y|ies)|inquir(?:y|ies)`).test(k)
+    || /\?|？/u.test(v)
+    || word(String.raw`comparing|comparison|difference between|pros and cons|which (?:is |one is )?(?:better|best|cheaper|pays)|kaun|kaunsa|konsa|kon sa|kaun sa`).test(v)
+    || word(String.raw`(?:student|user|they|he|she)\s+(?:asked|asks|asking|requested|requests|wondered|wondering|wanted to know|wants to know|curious)`).test(v)
+    || word(String.raw`(?:asked|asking|wants? to know|wanted to know)\s+(?:which|what|whether|if|how|about|for)`).test(v)
+    || /कौन|क्या|किसमें|तुलना/u.test(v);
+}
+
 /** Keep the existing public preference label while storage aliases share one identity. */
 function publicFactKey(key: string): string {
   const canonical = canonicalPreferenceKey(key);
@@ -784,7 +804,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if(!(await getChatThread(db,{studentId:turn.studentId,threadId:turn.threadId}))?.textStored||!(await memoryPolicy(turn.tenantId)).learningEnabled||expectedRevision!==await readStudentMemoryRevision(db,turn.studentId))return;
         const facts = await extract(turn);
         for (const f of facts.slice(0, MAX_PROPOSED_FACTS_PER_TURN)) {
-          if (!isEligibleMemoryFact(f.key) || canonicalPreferenceKey(f.key) === null) continue;
+          if (!isEligibleMemoryFact(f.key) || isChatEventFact(f.key, f.value) || canonicalPreferenceKey(f.key) === null) continue;
           if(!(await getChatThread(db,{studentId:turn.studentId,threadId:turn.threadId}))?.textStored||!(await memoryPolicy(turn.tenantId)).learningEnabled||expectedRevision!==await readStudentMemoryRevision(db,turn.studentId))return;
           // p1-lk6: the English value is kept with the student's original-language quote (redacted by the db); neither is logged.
           await proposeProfileFact(

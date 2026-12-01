@@ -50,6 +50,10 @@ the student didn't actually state — it needs its own real, verbatim quote like
 
 - Extract only what the student (or counsellor, for context) actually said — do not infer a budget from
   "I want a good university", that is a guess, not a fact.
+- A question, comparison or request the student makes is NOT a fact about them. "Which pays better, MBA or
+  data science?" gives no fact (not "career pay comparison: MBA vs data science"); "what are the fees in
+  Germany?" gives no `target_country`. Extract only what the student states about themselves ("I want to
+  study in Germany", "my budget is 20 lakh").
 - One fact per distinct claim; don't merge "wants UK, budget $20k" into a single fact with two values.
 - Carry `purposeTags` and `sensitivity` honestly (contract B4/DPDP) — a sensitive disclosure (health,
   family situation) is tagged `sensitivity: "high"`, not folded in as a routine fact.

@@ -8,7 +8,7 @@ import { COLLECTION_NAMES, VC_DB_NAME, confirmErasure, requestErasure } from "@v
 import { createFakeMongoClient } from "@vc/db/testing";
 import { GoLiveRefusedError } from "../src/go-live-gate.js";
 import { DEFAULT_MEMORY_POLICY, NO_MEMORY_POLICY } from "../src/partners.js";
-import { ChatConfigError } from "../src/chat.js";
+import { ChatConfigError, isChatEventFact } from "../src/chat.js";
 import { JwtConfigError } from "../src/auth.js";
 import { startApi } from "../src/index.js";
 import { MASTER_KEY } from "./admin-fixtures.js";
@@ -80,6 +80,47 @@ test("A16b: a fact heard in chat is proposed back, is NOT in the facts in use, a
   } finally {
     w.cleanup();
   }
+});
+
+test("vidysea-53 P2: a question or comparison the student asked is never offered as a profile fact", async () => {
+  const w = chatWorld({ deps: { memoryPolicyForTenant:enabledPolicy, extractFacts: async () => [
+    { key: "career pay comparison", value: "MBA vs data science (student asked which pays better)" },
+    { key: "interest", value: "which pays better, MBA or data science?" },
+    { key: "question", value: "fees in Germany" },
+    { key: "interest", value: "data science" },
+  ] } });
+  try {
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    await askOnce(w, token, threadId, "p-ev");
+    const { proposed } = (await call(w, "GET", profilePath("stu-1"), { token })).json;
+    assert.deepEqual(proposed.map((f: { key: string; value: string }) => [f.key, f.value]), [["interest", "data science"]]);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("vidysea-53 P2 review: isChatEventFact keeps real statements (negative constraints included) and drops questions in any wording", () => {
+  const keep: Array<[string, string]> = [
+    ["interest", "data science"], ["target_country", "Germany"], ["budget", "20 lakh"], ["budget", "10 lakh"], ["intended_major", "computer science"],
+    ["constraint", "needs scholarship"], ["constraint", "Do not want loans"], ["preference", "Do not want to go to a cold country"],
+    ["constraint", "Can't afford more than 10 lakh"], ["preference", "Can only study in English"], ["interest", "Does not like maths"],
+    ["constraint", "Should be under 15 lakh"], ["constraint", "Where possible, near family"], ["constraint", "What matters most is cost"],
+    ["intended_major", "comparative literature"], ["intended_major", "Comparative Politics"], ["constraint", "parents asked to stay near home"],
+    ["target_country", "Canada"], ["interest", "questionnaire design"], ["preference", "public vs private universities - prefers public"],
+    ["interest", "SQL query languages"], ["interest", "Question answering systems NLP"], ["interest", "Data science vs analytics roles"],
+    ["preference", "Do-it-yourself electronics"], ["constraint", "asked by parents to stay in India"],
+  ];
+  const drop: Array<[string, string]> = [
+    ["career pay comparison", "MBA vs data science (student asked which pays better)"], ["career_comparison", "MBA/data science"],
+    ["interest", "which pays better, MBA or data science?"], ["question", "fees in Germany"], ["interest", "MBA ya data science kaun sa better hai"],
+    ["interest", "एमबीए या डेटा साइंस कौन सा बेहतर है"], ["interest", "student wanted to know about fees"], ["interest", "student requested scholarship list"],
+    ["interest", "difference between MBA and MS"], ["interest", "student wondering about MBA"], ["interest", "pros and cons of MBA"],
+    ["interest", "asked about fees in Canada"], ["student_query", "scholarships"], ["request", "list top universities in Canada"],
+    ["interest", "MBA or MS: which is better"],
+  ];
+  assert.deepEqual(keep.filter(([k, v]) => isChatEventFact(k, v)), []);
+  assert.deepEqual(drop.filter(([k, v]) => !isChatEventFact(k, v)), []);
 });
 
 test("A16b: a student corrects a wrongly heard fact (the corrected value is redacted and confirmed) and erases another", async () => {
