@@ -750,7 +750,7 @@ const PL_VOCAB = new Set(PL_STUDY_WORDS.split(/\s+/));
 const PL_DESTINATIONS = new Set("mumbai delhi bangalore bengaluru pune chennai hyderabad kolkata germany canada uk usa us australia ireland france japan singapore dubai".split(" "));
 const PL_DEST_AFTER = new Set(["university", "universities"]);
 /** Review K (B): nouns that make "in X" a study-destination ask ("colleges in Pune", "study in Germany", "jobs in Canada"). */
-const PL_DEST_FRAME_NOUNS = new Set("college colleges university universities course courses admission admissions job jobs scope options option study studying abroad career careers work institutes institute programme programmes program programs".split(" "));
+const PL_DEST_FRAME_NOUNS = new Set("college colleges university universities course courses admission admissions job jobs scope options option study studying abroad career careers work institutes institute programme programmes program programs visa visas permit permits pgwp psw post-study residency immigration pr".split(" "));
 /** Review K (B): a future, modal or evaluative word that turns a first-person "in X" into a plan ("I want to study in Canada"). */
 const PL_FUTURE_WORDS = new Set("can could should would will want wants wanna plan planning plans hope hoping wish wishing may might shall aim dream chahta chahti chahte sakta sakti sakte".split(" "));
 const PL_FIRST_PERSON_SUBJECTS = new Set(["i", "i'm", "im", "we", "we're", "main", "mai", "hum", "ham"]);
@@ -819,6 +819,8 @@ const PL_TOPIC_TEXT =
   "police career careers course courses degree degrees college colleges university universities stream streams subject subjects field fields job jobs scope " +
   "salary skills exam exams admission admissions entrance eligibility syllabus cutoff fees fee visa abroad scholarship scholarships diploma bachelor " +
   "bachelors master masters phd graduation undergraduate postgraduate option options " +
+  // FU-6 on PathLynks (vidyax r7, 1 Dec): post-study visa nouns, so "post-study work permit in Canada" is not sent as "canada duration".
+  "post-study poststudy pgwp psw permit permits residency immigration graduate pr " +
   "डॉक्टर इंजीनियर इंजीनियरिंग करियर कोर्स डेटा साइंटिस्ट ड्राइंग गणित विज्ञान जीव बायोलॉजी केमिस्ट्री फिजिक्स कॉमर्स आर्ट्स कला संगीत खेल पायलट वकील शिक्षक " +
   "नर्स डिज़ाइन डिजाइन कंप्यूटर कोडिंग प्रोग्रामिंग नीट जेईई परीक्षा कॉलेज स्ट्रीम विषय नौकरी क्षेत्र";
 const PL_TOPIC: ReadonlySet<string> = new Set([...PL_TOPIC_TEXT.normalize("NFKC").split(/\s+/), ...CAREER_INTEREST_WORDS].filter((w) => w !== "" && !PL_NAME_WORDS.has(w)));
@@ -889,6 +891,8 @@ function plTokens(text: string): { raw: string[]; clean: string[]; marks: string
   // Stated marks, class and scores become a marker token, so they never sit invisibly before a destination ("12th. Delhi.").
   for (const re of PL_MARKS_CLASS) t = t.replace(re, keep);
   t = t.replace(TOPIC_NUMBERS, keep);
+  // Review A (FU-6): "post study", "post–study" (any dash) is the one closed term "post-study".
+  t = t.replace(/\bpost[\s‐-―-]+study\b/giu, "post-study");
   const raw = (t.replace(/'s\b/gi, "").match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'.+#-]*|[,.;:!?()।]/gu) ?? []).map((w) =>
     PL_PUNCT.test(w) ? w : w.replace(/[.'+-]+$/u, ""),
   );
@@ -1000,7 +1004,11 @@ export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}
     });
     out.push(...asks);
   }
-  const kept = [...new Set(out)];
+  // Review C: a repeated word that completes a fixed field pair stays ("computer science or data science" keeps both "science").
+  const kept: string[] = [];
+  out.forEach((w, i) => {
+    if (!kept.includes(w) || PL_FIELD_PAIRS.has(`${out[i - 1] ?? ""} ${w}`)) kept.push(w);
+  });
   // PL-22 (1 Dec): an exclusion ("engineering ke alawa", "other than engineering") survives as "other than <topic>". Only topic words already
   // allowed above can follow it, so the two fixed words add nothing a name could ride on.
   const ex = [...new Set(excluded)].filter((w) => !kept.includes(w));
@@ -1022,6 +1030,14 @@ export function pathlynksTopicWords(text: string, opts: { withExcluded?: boolean
   return [...new Set(out)];
 }
 /** PL-03 review: generic frame words ("careers", "options") and destinations name no subject of their own. */
+/** FU-6: visa words name one topic, never options to compare ("post-study work permit" is not "post-study vs permit"). */
+/** vidyax r8: fixed two-word fields kept together as one comparison option (both words are PL_TOPIC words). */
+const PL_FIELD_PAIRS = new Set([
+  "computer science", "data science", "machine learning", "artificial intelligence", "hotel management", "mass communication", "political science",
+  "fashion design", "civil engineering", "mechanical engineering", "electrical engineering", "chemical engineering", "aerospace engineering",
+  "software engineering", "business management", "data scientist",
+]);
+const PL_VISA_TOPIC = new Set("visa visas post-study poststudy pgwp psw permit permits residency immigration graduate pr".split(" "));
 const PL_GENERIC_TOPIC = new Set("career careers option options course courses job jobs field fields stream streams subject subjects programme programmes program programs degree degrees scope salary".split(" "));
 /** PL-03 review: the allow-listed subject words of a text (topic words without generic frame words and destinations), excluded ones left out. */
 export function pathlynksSubjectWords(text: string): string[] {
@@ -1042,10 +1058,14 @@ export function pathlynksComparisonQuestion(query: string): string {
   const asks = new Set(tokens.filter((t) => PL_ASK_TERMS.has(t)));
   const places = tokens.filter((t) => PL_DESTINATIONS.has(t));
   const items: string[] = [];
-  for (const t of tokens) {
-    // Review r5: no pair merging; "bba llb" may be two options the student named ("BBA or LLB").
-    if (PL_ASK_TERMS.has(t) || PL_DESTINATIONS.has(t) || PL_GENERIC_TOPIC.has(t) || !PL_TOPIC.has(t)) continue;
-    if (!items.includes(t)) items.push(t);
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    // Review r5: no programme pair merging; "bba llb" may be two options the student named ("BBA or LLB").
+    if (PL_ASK_TERMS.has(t) || PL_DESTINATIONS.has(t) || PL_GENERIC_TOPIC.has(t) || PL_VISA_TOPIC.has(t) || !PL_TOPIC.has(t)) continue;
+    // vidyax r8: a fixed two-word field stays one option ("machine learning", not "machine, learning"); both words are allow-listed.
+    const pair = `${t} ${tokens[i + 1] ?? ""}`;
+    const item = PL_FIELD_PAIRS.has(pair) ? (i++, pair) : t;
+    if (!items.includes(item)) items.push(item);
   }
   const clauses: string[] = [];
   if (asks.has("salary")) clauses.push("which pays the most");
@@ -1062,7 +1082,8 @@ export function pathlynksComparisonQuestion(query: string): string {
   // Review r6: the excluded tail is allow-listed too (defence in depth).
   const tailWords = (tail ?? "").split(" ").filter((t) => PL_TOPIC.has(t) || PL_DESTINATIONS.has(t));
   const other = tailWords.length > 0 ? ` (other than ${tailWords.join(" ")})` : "";
-  return `Compare ${items.join(", ")}${where}${other}: ${clauses.join(" and ")}?`;
+  // vidyax r8: a fixed lead line, so the answer opens with the option that comes out on top (FU-4 opened "Let's break down these terms").
+  return `Compare ${items.join(", ")}${where}${other}: ${clauses.join(" and ")}? Start with the one that comes out on top.`;
 }
 
 /** Hinglish/Hindi postpositions that exclude the topic before them ("engineering ke alawa", "medical ko chhodkar"). */

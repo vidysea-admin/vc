@@ -103,7 +103,7 @@ import {
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -1176,12 +1176,12 @@ const FOLLOW_UP_EXCLUDE_AFTER = new Set(["nahi", "nahin", "alawa", "alava", "siw
 /** Review r5: articles and fillers the exclusion scan may cross ("other than the tuition and fees"); they are never carried themselves. */
 const FOLLOW_UP_SCAN_FILLER = new Set(["the", "a", "an", "any", "my", "of", "about", "for", "to"]);
 const FOLLOW_UP_JOIN = new Set(["and", "or", "aur", "ya", ",", "&", "ke", "ko", "ki", "ka", "se"]);
-function followUpTopicWords(rawText: string): string[] {
+function followUpTopicWords(rawText: string, extra: ReadonlySet<string> = new Set()): string[] {
   // Review r4: normalised like plTokens, so a zero-width character cannot split a cue ("ex​cept").
   const text = rawText.normalize("NFKC").replace(/\p{Cf}/gu, "");
   const subjects = new Set(pathlynksSubjectWords(text));
   const words = (text.toLowerCase().match(/[\p{L}][\p{L}.'’-]*|,/gu) ?? []).map((w) => w.replace(/['’]/gu, "").replace(/[.-]+$/u, ""));
-  const listy = (w: string | undefined) => w !== undefined && (FOLLOW_UP_TOPIC.has(w) || subjects.has(w) || FOLLOW_UP_JOIN.has(w) || FOLLOW_UP_SCAN_FILLER.has(w));
+  const listy = (w: string | undefined) => w !== undefined && (FOLLOW_UP_TOPIC.has(w) || extra.has(w) || subjects.has(w) || FOLLOW_UP_JOIN.has(w) || FOLLOW_UP_SCAN_FILLER.has(w));
   const scanned = new Set<number>();
   words.forEach((w, i) => {
     if (FOLLOW_UP_EXCLUDE_BEFORE.has(w)) for (let k = i + 1; listy(words[k]); k++) scanned.add(k);
@@ -1194,7 +1194,7 @@ function followUpTopicWords(rawText: string): string[] {
   // Review r5: four words back ("not about the visa"), three forward ("fees ki zarurat nahi"); a wider window only drops more (fail safe).
   const near = (i: number) => [i - 4, i - 3, i - 2, i - 1].some((j) => FOLLOW_UP_EXCLUDE_BEFORE.has(words[j] ?? "")) || [i + 1, i + 2, i + 3].some((j) => FOLLOW_UP_EXCLUDE_AFTER.has(words[j] ?? ""));
   const dropped = (w: string, i: number) => excluded.has(w) || near(i) || scanned.has(i);
-  const kept = words.filter((w, i) => (FOLLOW_UP_TOPIC.has(w) || subjects.has(w)) && !dropped(w, i));
+  const kept = words.filter((w, i) => (FOLLOW_UP_TOPIC.has(w) || extra.has(w) || subjects.has(w)) && !dropped(w, i));
   // A permit or residence ask is a visa topic, which the PathLynks topic-only query keeps; review r4: never when the text excludes the visa.
   const visaExcluded = words.some((w, i) => /^visas?$/.test(w) && dropped(w, i));
   const out = [...new Set(kept)].slice(0, FOLLOW_UP_TOPIC_MAX);
@@ -1219,13 +1219,24 @@ function bareCountryFollowUp(text: string): boolean {
   return words.some((w) => FOLLOW_UP_CUE.has(w)) && words.every((w) => FOLLOW_UP_FRAME.has(w) || countryWords.has(w));
 }
 /** FU-6: a short follow-up that names a new country but no subject of its own takes the previous question's topic words. */
+/** A duration ask in the previous question ("how long", "duration", "kitne saal", "kitna time", "kab tak"); only a fixed phrase is ever carried. */
+const FOLLOW_UP_DURATION_PHRASE = /\bhow\s+long\b|\bduration\b|\bkitne\s+(?:saal|sal|mahine|din)\b|\bkitna\s+(?:time|samay|waqt)\b|\bkitni\s+der\b|\bkab\s+tak\b|\bvalid\s+for\s+how\b/giu;
+const FOLLOW_UP_DURATION_WORD: ReadonlySet<string> = new Set(["duration"]);
+/** Review B: the duration ask goes through the same exclusion reader as every carried word ("other than the duration, the PGWP fee" asks none). */
+function followUpAsksDuration(q: string): boolean {
+  const t = q.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(FOLLOW_UP_DURATION_PHRASE, " duration ");
+  return /\bduration\b/iu.test(t) && followUpTopicWords(t, FOLLOW_UP_DURATION_WORD).includes("duration");
+}
 function countryFollowUpTopic(out: string, current: string, context: readonly GuestContextTurn[]): string {
   if (!bareCountryFollowUp(current)) return out;
   const countries = countriesIn(current);
   // Review r3: only the latest question's topic; an older topic is stale ("Is Canada safe?" came in between).
-  const words = followUpTopicWords(context[context.length - 1]!.q);
+  const prevQ = context[context.length - 1]!.q;
+  const words = followUpTopicWords(prevQ);
+  // vidysea-cb (1 Dec): "And for Australia?" after "How long is the PGWP?" should answer how long, so a duration ask crosses as a FIXED phrase.
+  const howLong = followUpAsksDuration(prevQ) ? "how long the " : "";
   // The destination frame keeps the new country in the PathLynks topic-only query.
-  return words.length > 0 ? `${out.trimEnd()} (about ${words.join(" ")} for studying in ${titleCase(countries[0]!)})` : out;
+  return words.length > 0 ? `${out.trimEnd()} (about ${howLong}${words.join(" ")} for studying in ${titleCase(countries[0]!)})` : out;
 }
 /**
  * 30 Nov unit 3: resolves a guest follow-up from already-cleared context (each q judged general and masked, each a masked). Only CLOSED
@@ -1241,8 +1252,20 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
   // Reviews A+B: nothing is carried when the question names a subject of its own ("which of these, BBA or BCom?"); generic words ("careers")
   // are no list; a word the question excludes ("which of those, other than law") is never carried back in.
   if (LIST_REF_RE.test(current) && pathlynksSubjectWords(current).length === 0) {
-    const last = context[context.length - 1]!;
+    // vidyax r8 (1 Dec): "inme se kaunsa sabse kam saal ka?" after "which of those pays better?" points at the ORIGINAL list, so a turn that was
+    // itself a list follow-up (no subject of its own) is skipped back to the turn that gave the list; the newest turn when none qualifies.
+    let at = context.length - 1;
+    const listFollowUp = (i: number) => LIST_REF_RE.test(context[i]!.q) && pathlynksSubjectWords(context[i]!.q).length === 0;
+    while (at > 0 && listFollowUp(at)) at--;
+    // Review C: when every turn is a list follow-up, the newest one stays the source (the old behaviour).
+    if (listFollowUp(at)) at = context.length - 1;
+    const last = context[at]!;
     const own = new Set(pathlynksTopicWords(current, { withExcluded: true }));
+    // Review D: a word a skipped follow-up excluded ("which of those other than law?") is not carried back from the older list.
+    for (let i = at + 1; i < context.length; i++) {
+      const kept = new Set(pathlynksTopicWords(context[i]!.q));
+      for (const w of pathlynksTopicWords(context[i]!.q, { withExcluded: true })) if (!kept.has(w)) own.add(w);
+    }
     const pick = (t: string) => pathlynksSubjectWords(t).filter((w) => !own.has(w));
     const fromAnswer = pick(last.a);
     const words = (fromAnswer.length > 0 ? fromAnswer : pick(last.q)).slice(0, LIST_REF_MAX_WORDS);
@@ -2098,9 +2121,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
           // Unit 3 (a): each context q is judged ALONE (never with the current question), in parallel with it; only a "general" q survives.
           const clearedContext = needsGuestContext(input.text, input.context) ? guestContext(input.context) : Promise.resolve([]);
-          const judged = deps.guestPrivacyJudge && guestJudgePrompt !== undefined
+          let judged = deps.guestPrivacyJudge && guestJudgePrompt !== undefined
             ? await judgeGuestQuestion(deps.guestPrivacyJudge.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge.timeoutMs)
             : undefined;
+          // FU-5 live 1 Dec (rev 00039): site_help with no site cue in the question is a misjudged general ask. It is downgraded only when its
+          // mask passes the same guard as a "general" verdict (placeholders only); otherwise it is the fail-closed fallback below.
+          if (judged?.verdict === "site_help" && !siteHelpCue(input.text, input.publicPage)) {
+            judged = judged.masked !== "" && maskedOnlyReplaces(input.text, judged.masked) ? { ...judged, verdict: "general" } : undefined;
+          }
           if (judged?.verdict === "stored_data") return guestSignIn();
           if (judged?.verdict === "site_help") {
             const help = pathlynksGuest ? pathlynksSiteHelp(input.text, input.publicPage) : vidyseaSiteHelp(input.text);

@@ -4077,3 +4077,26 @@ test("codex review 5, 1 Dec: negation with a full stop, placeholder-aware re-app
     "Choose two subjects. Remember this requirement: chemistry is mandatory.");
   assert.equal(withoutSignInSentences("Fees vary. Want me to remember this? Sign in."), "Fees vary.");
 });
+test("FU-5 live 1 Dec (rev 00039): a judge site_help verdict on a question with no site cue is answered as general, not with the product blurb; a real site ask keeps site help", async () => {
+  const site = fakeJudge((q: string) => ({ verdict: "site_help", masked: q, reason: "site_link" }));
+  for (const partner of ["pathlynks-preprod", "vidysea-dev"] as const) {
+    const { out } = await judgedTurn("inme se sabse sasta course kaunsa hai?", site, partner);
+    assert.notEqual(out.selectedTool, "navigate_steps", partner);
+    assert.doesNotMatch(out.response.message ?? "", /career discovery platform|helps students explore study options/i, partner);
+  }
+  for (const text of ["What is PathLynks?", "Where is the Career Library?", "what can I do on this page", "How do I sign up?"]) {
+    const { out } = await judgedTurn(text, site, "pathlynks-preprod");
+    assert.equal(out.selectedTool, "navigate_steps", text);
+  }
+  // A downgraded verdict meets the same mask guard as "general": a mask that adds text is the fail-closed fallback, never a search.
+  const hostile = fakeJudge(() => ({ verdict: "site_help", masked: "hacked-payload-xyz cheapest course", reason: "site_link" }));
+  const { out, outbound } = await judgedTurn("inme se sabse sasta course kaunsa hai?", hostile, "pathlynks-preprod");
+  assert.ok(!leaked(outbound, "hacked-payload-xyz"), outbound.join(" | "));
+  assert.notEqual(out.selectedTool, "navigate_steps");
+});
+test("Review D (1 Dec): the site_help downgrade's mask guard holds on Vidysea too (no closed-vocabulary rebuild there)", async () => {
+  const hostile = fakeJudge(() => ({ verdict: "site_help", masked: "hacked-payload-xyz cheapest course", reason: "site_link" }));
+  const { out, outbound } = await judgedTurn("inme se sabse sasta course kaunsa hai?", hostile, "vidysea-dev");
+  assert.ok(!leaked(outbound, "hacked-payload-xyz"), outbound.join(" | "));
+  assert.notEqual(out.selectedTool, "navigate_steps");
+});

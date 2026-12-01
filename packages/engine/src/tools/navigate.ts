@@ -1598,7 +1598,29 @@ export function pathlynksSiteHelp(text: string, page?: PathLynksPublicPageId): {
   return { message: parts.map((p) => p.message).join(" "), sources: parts.flatMap((p) => p.sources) };
 }
 
-/** The Vidysea counterpart of `pathlynksSiteHelp`: the exact pattern first, else the guest pages the question names, else the overview. */
+/**
+ * FU-5 live 1 Dec (rev 00039): the judge said site_help for "inme se sabse sasta course kaunsa hai?" (1 run in 3) and the guest got the product
+ * overview. A site_help verdict stands only when the question names the site, a page, an account step, a site tool, pricing or VC itself.
+ */
+// Review C: anchored words only (no "quest" in "question", "account" in "accountancy"); career asks that merely contain "here", "plans",
+// "package", "register for JEE" or "counsellor" are not cues. VC identity, cost-of-this-tool, password and data-safety asks are.
+const SITE_HELP_CUE = new RegExp([
+  String.raw`pathlynks|vidysea|\bwebsite\b|\bweb\s+site\b|\b(?:this|the|your)\s+(?:site|page|app|platform|portal|tool|chat|chatbot)\b|\bplatform\b|\bportal\b|\bdashboard\b`,
+  String.raw`\baccounts?\b|\bsign[\s-]*(?:in|up)\b|\blog[\s-]*(?:in|out)\b|\bpassword\b|\bregister\s+(?:here|on|with|an?\s+account)\b`,
+  String.raw`\bcareer\s+library\b|\blibrary\b|\bdiscover(?:y)?\b|\bquiz\b|\bcareer[\s-]*quest\b|\bpsychometric\b|\bcollege\s+compare\b|\buniversity\s+finder\b`,
+  String.raw`\bpricing\b|\bsubscription\b|\bcontact\s+(?:you|us|the\s+team|vidysea|pathlynks)\b|\bis\s+(?:it|this|vc)\s+free\b|\bhow\s+much\s+(?:does|is)\s+(?:it|this|vc)\b`,
+  String.raw`\b(?:you|u)\s+able\s+to\s+(?:help|do)\b|\bwhat\s+(?:all\s+|exactly\s+)?(?:can|could)\s+(?:you|u)\s+(?:do|help\s+(?:me\s+)?with)\s*[?.!]*$|\bhelp\s+with\s+here\b`,
+  String.raw`\bhow\s+(?:do|can|should)\s+i\s+(?:use|start|begin)\s*(?:this|it|here|vc)?\s*[?.!]*$|\bhow\s+to\s+use\s+(?:this|it|vc)\b`,
+  String.raw`\bhow\s+does\s+(?:this|it)\s+work\b|\bwhat\s+is\s+this\b|\bdata\s+(?:safe|secure|private)\b|\bprivacy\b|\bwho\s+(?:made|built|created)\s+you\b|\byour\s+name\b`,
+  String.raw`\b(?:are|r)\s+(?:you|u)\s+(?:an?\s+)?(?:human|bot|ai|robot|real|person)\b|\breal\s+(?:person|human|counsell?or)\b|\b(?:talk|speak|chat)\s+(?:to|with)\s+(?:a\s+)?(?:human|person|counsell?or)\b`,
+  String.raw`\bchatbot\b|\bvirtual\s+counsell?or\b|\byeh\s+(?:kya|free)\b|\bfree\s+hai\b|पेज|प्लेटफ़ॉर्म|प्लेटफॉर्म|साइट|मुफ़्त|मुफ्त|यह\s+क्या\s+है`,
+].join("|"), "iu");
+export function siteHelpCue(text: string, page?: PathLynksPublicPageId): boolean {
+  const t = (text ?? "").slice(0, 600).normalize("NFKC");
+  return SITE_HELP_CUE.test(t) || isVcSelfAsk(t) || pathlynksPublicGuidance(t, page) !== undefined || vidyseaPublicGuidance(t) !== undefined;
+}
+
+/** The Vidysea counterpart of `pathlynksSiteHelp`:the exact pattern first, else the guest pages the question names, else the overview. */
 export function vidyseaSiteHelp(text: string): { message: string; sources: Source[] } {
   const exact = vidyseaPublicGuidance(text);
   if (exact) return exact;

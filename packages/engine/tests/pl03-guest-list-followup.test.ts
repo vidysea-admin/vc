@@ -159,7 +159,7 @@ test("FU-6 review r3: exclusion forms, Hinglish frames and stale turns", () => {
   const permit = [{ q: "How long is the post-study work permit in Canada?", a: "Up to 3 years." }];
   for (const q of ["Australia ka kya?", "Australia ke liye?", "Aur Germany mein kya?", "aur Germany me kaisa hai?", "and Australia ke liye?", "and australia mei?"]) {
     assert.equal(needsGuestContext(q, permit), true, q);
-    assert.match(resolveGuestFollowUp(q, permit), /\(about post-study work permit visa for studying in/, q);
+    assert.match(resolveGuestFollowUp(q, permit), /\(about how long the post-study work permit visa for studying in/, q);
   }
   assert.equal(resolveGuestFollowUp("Australia?", permit), "Australia?");
   const stale = [{ q: "What are the tuition fees for MBA in Canada?", a: "About CAD 40,000." }, { q: "Is Canada safe?", a: "Generally yes." }];
@@ -198,4 +198,109 @@ test("FU-6 review r5: articles inside exclusions, distant cues, Hinglish cues an
   const full = [{ q: "post-study work permit tuition fees scholarship ielts toefl gre gmat intake in Canada", a: "ok" }];
   const carried = /\(about (.*) for studying/.exec(resolveGuestFollowUp(ask, full))![1]!.split(" ");
   assert.ok(carried.length <= 8 && carried.includes("visa"), carried.join(" "));
+});
+
+test("FU-6 on PathLynks (vidyax r7, 1 Dec): the post-study work permit survives the allow-listed web query, T1 and the follow-up", async () => {
+  const { guestWebQuestion } = await import("../src/student/graph.js");
+  const { pathlynksTopicQuery } = await import("../src/student/classify.js");
+  const S = { speakers: [] } as never;
+  const t1 = pathlynksTopicQuery("How long is the post-study work permit in Canada?");
+  for (const w of ["post-study", "permit", "canada", "duration"]) assert.ok(t1.split(" ").includes(w), t1);
+  assert.doesNotMatch(guestWebQuestion("How long is the post-study work permit in Canada?", S), /^Compare/);
+  const t2 = guestWebQuestion(resolveGuestFollowUp("And for Australia?", [{ q: "How long is the post-study work permit in Canada?", a: "ok" }]), S);
+  for (const w of ["post-study", "permit", "australia"]) assert.ok(t2.split(" ").includes(w), t2);
+  assert.doesNotMatch(t2, /^Compare/);
+  assert.match(pathlynksTopicQuery("What is the PGWP and the graduate visa?"), /pgwp.*graduate.*visa/);
+  // Still closed vocabulary: a name next to the visa words never rides along.
+  assert.doesNotMatch(guestWebQuestion("Rahul Sharma asks about the post-study work permit in Canada", S), /rahul|sharma/i);
+});
+
+test("FU-6 (vidysea-cb, 1 Dec): a duration question's follow-up carries the fixed 'how long' ask too, and only when it was asked", async () => {
+  const { guestWebQuestion } = await import("../src/student/graph.js");
+  const S = { speakers: [] } as never;
+  for (const q of ["How long is the post-study work permit in Canada?", "Canada PGWP kitne saal ka hota hai?", "What is the duration of the PGWP in Canada?"]) {
+    const r = resolveGuestFollowUp("And for Australia?", [{ q, a: "ok" }]);
+    assert.match(r, /\(about how long the .*permit|\(about how long the .*pgwp/i, `${q} -> ${r}`);
+    assert.match(r, /Australia\)$/, r);
+    assert.ok(guestWebQuestion(r, S).split(" ").includes("duration"), guestWebQuestion(r, S));
+  }
+  const plain = resolveGuestFollowUp("And for Australia?", [{ q: "What is the post-study work permit in Canada?", a: "It lasts up to 3 years." }]);
+  assert.doesNotMatch(plain, /how long/, plain);
+});
+
+test("FU-6 reviews A+B (1 Dec): country kept with visa nouns, PR served, any dash in post-study, an excluded duration not carried, kab tak carried", async () => {
+  const { guestWebQuestion } = await import("../src/student/graph.js");
+  const { pathlynksTopicQuery } = await import("../src/student/classify.js");
+  const S = { speakers: [] } as never;
+  for (const [q, want] of [
+    ["How long is the PGWP in Canada?", ["pgwp", "canada", "duration"]],
+    ["How long is the post-study visa in Australia?", ["post-study", "visa", "australia"]],
+    ["How long is the PR process in Canada?", ["pr", "canada"]],
+    ["How long is the post study work permit in Canada?", ["post-study", "permit"]],
+    ["How long is the post–study work permit in Canada?", ["post-study", "permit"]],
+  ] as const) {
+    const w = pathlynksTopicQuery(q).split(" ");
+    for (const x of want) assert.ok(w.includes(x), `${q} -> ${w.join(" ")}`);
+  }
+  for (const q of ["Other than the duration, what is the PGWP fee in Canada?", "PGWP fees, not the duration, in Canada", "duration ke alawa PGWP fees Canada", "Canada PGWP duration nahi, fees batao", "What is the PGWP in Canada, no need for duration?"]) {
+    const r = resolveGuestFollowUp("And for Australia?", [{ q, a: "ok" }]);
+    assert.doesNotMatch(r, /how long/, `${q} -> ${r}`);
+    assert.ok(!guestWebQuestion(r, S).split(" ").includes("duration"), `${q} -> ${guestWebQuestion(r, S)}`);
+  }
+  assert.match(resolveGuestFollowUp("And for Australia?", [{ q: "PGWP kab tak valid hai Canada", a: "ok" }]), /how long the/);
+});
+
+test("FU-6 reviews A+B: the new visa words never loosen the gate or carry a name", async () => {
+  const { isPathlynksGeneralAsk, pathlynksTopicQuery } = await import("../src/student/classify.js");
+  for (const q of ["Riya needs a permit, what should she do?", "Graduate Sharma wants immigration help", "my PR got rejected", "Can Abhi get PGWP", "PGWP of my brother Sahil"]) {
+    assert.equal(isPathlynksGeneralAsk(q), false, q);
+    assert.doesNotMatch(pathlynksTopicQuery(q), /riya|sharma|abhi|sahil|brother|\d/i, q);
+  }
+});
+
+test("FU-3/FU-5 vidyax r8 (1 Dec): a list follow-up after a list follow-up uses the original list; fixed two-word fields stay whole", async () => {
+  const { guestWebQuestion } = await import("../src/student/graph.js");
+  const S = { speakers: [] } as never;
+  const t1 = { q: "What careers are there other than engineering?", a: "Options include management, law, design, BCA, commerce and finance, hotel management and media." };
+  const t2 = { q: "Which of those pays better in India?", a: "Generally finance and computer science, AI and machine learning roles pay the most." };
+  const r = resolveGuestFollowUp("inme se kaunsa sabse kam saal ka course hai?", [t1, t2]);
+  assert.match(r, /\(among .*management.*law.*design/, r);
+  assert.doesNotMatch(r, /machine/, r);
+  const web = guestWebQuestion(r, S);
+  assert.match(web, /^Compare .*: which takes the shortest time to complete\? Start with the one that comes out on top\.$/, web);
+  const b1 = { q: "What can I study after 12th commerce or arts?", a: "Commerce covers accountancy, business studies and economics; arts covers psychology, history and political science." };
+  const b2 = { q: "Which of these is easiest to get into?", a: "It sounds like you're exploring different paths! Let's break down these terms." };
+  const r5 = resolveGuestFollowUp("inme se sabse sasta course kaunsa hai?", [b1, b2]);
+  assert.match(r5, /\(among .*commerce/, r5);
+  assert.match(guestWebQuestion(r5, S), /which is the cheapest/, guestWebQuestion(r5, S));
+  // The newest turn still wins when it is not itself a list follow-up.
+  assert.match(resolveGuestFollowUp("Which of those pays better?", [b1, t1]), /\(among management/);
+  const { pathlynksComparisonQuestion } = await import("../src/student/classify.js");
+  assert.equal(pathlynksComparisonQuestion("computer science machine learning law shortest duration"), "Compare computer science, machine learning, law: which takes the shortest time to complete? Start with the one that comes out on top.");
+});
+
+test("Review C (1 Dec): site-help cue is anchored; field pairs sharing a word; all-list-ref context keeps the newest turn", async () => {
+  const { siteHelpCue } = await import("../src/tools/navigate.js");
+  const { pathlynksComparisonQuestion, pathlynksTopicQuery } = await import("../src/student/classify.js");
+  for (const q of ["Are you human or AI?", "Are you a bot?", "who made you", "what is your name", "Can I talk to a real person?", "Is it free?", "How much does it cost?",
+    "How does this work?", "What is this tool?", "Is my data safe?", "I forgot my password", "Is the discovery test free", "how much is the psychometric test", "क्या यह मुफ़्त है", "kya yeh free hai",
+    "What is PathLynks?", "Where is the Career Library?", "How do I sign up?"]) assert.equal(siteHelpCue(q), true, q);
+  for (const q of ["inme se sabse sasta course kaunsa hai?", "I have a question about MBA fees", "What does an accountant study?", "Is accountancy a good course?", "How to register for JEE Main?",
+    "How to become a counsellor?", "Which course is best for me here in India?", "what are my plans after 12th?", "What is the price of a BTech at IIT?",
+    "Which package is best for a software engineer?", "best sites for scholarships", "what is the link between maths and AI careers"]) assert.equal(siteHelpCue(q), false, q);
+  assert.match(pathlynksComparisonQuestion(pathlynksTopicQuery("computer science or data science, which is cheapest?")), /^Compare computer science, data science: /);
+  assert.match(pathlynksComparisonQuestion(pathlynksTopicQuery("civil engineering or mechanical engineering, which pays more?")), /^Compare civil engineering, mechanical engineering: /);
+  const allRefs = [{ q: "Which of those pays better?", a: "Law and design pay well." }, { q: "inme se kaunsa sabse sasta?", a: "Commerce and arts are cheapest." }];
+  assert.match(resolveGuestFollowUp("inme se kaunsa easiest?", allRefs), /\(among commerce arts\)/);
+});
+
+test("Review D (1 Dec): more site cues kept, career asks not; a skipped follow-up's exclusion holds", async () => {
+  const { siteHelpCue } = await import("../src/tools/navigate.js");
+  for (const q of ["Who built you?", "Can I talk to a human?", "How do I use this?", "How do I start?"]) assert.equal(siteHelpCue(q), true, q);
+  for (const q of ["What is the scope of accounting as a career?", "I have a question: which course is cheapest?", "salary packages after MBA", "How to become a career counsellor?",
+    "What does a site engineer do?", "App developer career scope?", "How many credits for BTech?", "Study plans after 12th commerce", "Which course should I take here in India?"]) assert.equal(siteHelpCue(q), false, q);
+  const ctx = [{ q: "What careers are there other than engineering?", a: "Options include management, law, design and hotel management." }, { q: "Which of those other than law?", a: "Many good options." }];
+  const r = resolveGuestFollowUp("inme se kaunsa sabse sasta?", ctx);
+  assert.match(r, /\(among management design/, r);
+  assert.doesNotMatch(r, /\blaw\b/, r);
 });
