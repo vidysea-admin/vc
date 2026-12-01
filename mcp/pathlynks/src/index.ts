@@ -4,6 +4,7 @@ export {
   type VidyseaPort,
   type VidyseaPortConfig,
   ROW_CAP,
+  SENSITIVE_NAME_PATTERN,
   STATEMENT_TIMEOUT_MS,
   type PathlynksPort,
   type PathlynksPortConfig,

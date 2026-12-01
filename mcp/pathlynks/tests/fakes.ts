@@ -38,6 +38,12 @@ export function createFakePg(opts: FakeOptions = {}): FakeHarness {
           if (opts.failSet) throw opts.failSet;
           return { rows: [] };
         }
+        if (/vc_sensitive_guard/.test(text)) {
+          if (opts.sensitive === "error") throw new Error("guard probe failed");
+          if (opts.sensitive === "empty") return { rows: [] };
+          if (opts.sensitive === "bad") return { rows: [{ vc_sensitive_guard: "no" }] };
+          return { rows: [{ vc_sensitive_guard: opts.sensitive === true }] };
+        }
         if (/has_table_privilege/i.test(text)) {
           if (opts.failPrivilege) throw opts.failPrivilege;
           if (opts.emptyPrivilege) return { rows: [] };

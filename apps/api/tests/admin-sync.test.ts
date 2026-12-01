@@ -313,6 +313,7 @@ test("fix1 R2: an admin-created postgres source with id aaa-evil does not become
     return {
       async query(text: string) {
         statements.push(text);
+        if (/vc_sensitive_guard/.test(text)) return { rows: [{ vc_sensitive_guard: false }] };
         if (/has_table_privilege/i.test(text)) return { rows: [{ ins: false, upd: false, del: false }] };
         if (/^SET/i.test(text)) return { rows: [] };
         return { rows: [{ career: "Chef" }] };
@@ -330,7 +331,7 @@ test("fix1 R2: an admin-created postgres source with id aaa-evil does not become
   await w.store.sources.upsert({ id: PATHLYNKS_POSTGRES_SOURCE_ID, siteId: "pathlynks", kind: "postgres", config: { ...base, host: "real.example", tables: ["users", "user_grade", "grade", "student_saved_careers", "student_career_compare", "career_option", "assessment_response"] } });
   clock.ms += 61_000;
   assert.deepEqual(await port.getSavedCareers("stu-A"), { status: "ok", data: [{ career: "Chef" }] });
-  const selects = statements.filter((q) => /^SELECT\b/i.test(q) && !/has_table_privilege/i.test(q));
+  const selects = statements.filter((q) => /^SELECT\b/i.test(q) && !/has_table_privilege|vc_sensitive_guard/i.test(q));
   assert.ok(selects.length > 0 && selects.every((q) => q.includes('"student_saved_careers"') && !q.includes("saved_careers_evil")), JSON.stringify(selects));
 });
 
@@ -346,6 +347,7 @@ test("fix2 F1: the seeded pathlynks-db with its host PATCHed to attacker.example
     connected.push(1);
     return {
       async query(text: string) {
+        if (/vc_sensitive_guard/.test(text)) return { rows: [{ vc_sensitive_guard: false }] };
         if (/has_table_privilege/i.test(text)) return { rows: [{ ins: false, upd: false, del: false }] };
         if (/^SET/i.test(text)) return { rows: [] };
         return { rows: [] };

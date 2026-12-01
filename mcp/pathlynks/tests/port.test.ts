@@ -40,7 +40,7 @@ for (const m of METHODS) {
     const { h, port } = setup({ rows: [{ student_id: "stu-42", x: 1 }] });
     const res = await port[m]("stu-42");
     assert.equal(res.ok, true);
-    const selects = h.statements.filter((s) => /^SELECT\b/i.test(s.text) && !/has_table_privilege/i.test(s.text));
+    const selects = h.statements.filter((s) => /^SELECT\b/i.test(s.text) && !/has_table_privilege|vc_sensitive_guard/i.test(s.text));
     assert.equal(selects.length, 1);
     assert.match(selects[0]!.text, /u\.id = \$1/);
     assert.deepEqual(selects[0]!.values, ["stu-42"]);
@@ -59,7 +59,7 @@ test("VA12 each method queries its own configured table", async () => {
   await port.getSavedCareers("s-1");
   await port.getCompareList("s-1");
   await port.getAssessmentStatus("s-1");
-  const selects = h.statements.filter((s) => /FROM/i.test(s.text)).map((s) => s.text);
+  const selects = h.statements.filter((s) => /FROM/i.test(s.text) && !/vc_sensitive_guard/.test(s.text)).map((s) => s.text);
   assert.equal(selects.length, 4);
   assert.match(selects[0]!, /FROM "users" u/);
   assert.match(selects[1]!, /JOIN "student_saved_careers" sc/);
@@ -246,7 +246,7 @@ test("VA12 missing password env -> unavailable (not_configured) without connecti
 test("Q1 R4: explicit owner-rooted projections and every joined table are guarded", async () => {
   const { h, port } = setup();
   for (const method of METHODS) await port[method]("s-1");
-  const sql = h.statements.filter(s => /^SELECT\b/.test(s.text) && !/has_table_privilege/.test(s.text)).map(s => s.text);
+  const sql = h.statements.filter(s => /^SELECT\b/.test(s.text) && !/has_table_privilege|vc_sensitive_guard/.test(s.text)).map(s => s.text);
   for (const q of sql) {
     assert.doesNotMatch(q, /SELECT\s+\*|u\.(student_id|email|password|phone|date_of_birth)/i);
     assert.match(q, /u\.id = \$1/);
@@ -342,7 +342,7 @@ test("S12 Vidysea finite owner joins, labelled native data and SQL/row bounds", 
   const h = createFakePg({ rows: [{ source: "vidysea" }] });
   const port = createVidyseaPort({ allowedTables: Object.values(VIDYSEA_TABLES), tables: VIDYSEA_TABLES, connect: h.connect, env: {} });
   for (const m of ["getStudentProfile", "getShortlistedProgrammes", "getProfileAssessment"] as const) assert.equal((await port[m](VIDYSEA_OWNER)).ok, true);
-  const queries = h.statements.filter(s => /^SELECT/.test(s.text) && !/has_table_privilege/.test(s.text));
+  const queries = h.statements.filter(s => /^SELECT/.test(s.text) && !/has_table_privilege|vc_sensitive_guard/.test(s.text));
   assert.equal(queries.length, 3);
   for (const q of queries) {
     assert.deepEqual(q.values, [VIDYSEA_OWNER]);
@@ -595,7 +595,7 @@ test("T057 fit/trait/report reads are owner-bound, bounded and unsupported when 
     const before = h.statements.length;
     const res = await port[m]("stu-42");
     assert.equal(res.ok, true, m);
-    const selects = h.statements.slice(before).filter((s) => /^\s*SELECT\b/i.test(s.text) && !/has_table_privilege/i.test(s.text));
+    const selects = h.statements.slice(before).filter((s) => /^\s*SELECT\b/i.test(s.text) && !/has_table_privilege|vc_sensitive_guard/i.test(s.text));
     assert.equal(selects.length, 1, m);
     assert.match(selects[0]!.text, /u\.id = \$1/, m);
     assert.match(selects[0]!.text, /LIMIT (51|1)\b/, m);
@@ -619,7 +619,7 @@ test("T057 Vidysea privileged override comes only from VIDYSEA_ALLOW_PRIVILEGED_
   const withSnap = createVidyseaPort({ allowedTables: [...Object.values(tables), "pathlynks_student_snapshot"], tables: { ...tables, snapshot: "pathlynks_student_snapshot" }, connect: h.connect, env: {} });
   const snapRes = await withSnap.getPathlynksSnapshot(owner);
   assert.equal(snapRes.ok, true, JSON.stringify(snapRes));
-  const snap = h.statements.find((s) => /pathlynks_student_snapshot/.test(s.text) && !/has_table_privilege/i.test(s.text));
+  const snap = h.statements.find((s) => /pathlynks_student_snapshot/.test(s.text) && !/has_table_privilege|vc_sensitive_guard/i.test(s.text));
   assert.ok(snap && /\$1/.test(snap.text) && /LIMIT 1\b/.test(snap.text));
   const noSnap = createVidyseaPort({ allowedTables: Object.values(tables), tables, connect: h.connect, env: {} });
   assert.deepEqual(await noSnap.getPathlynksSnapshot(owner), { ok: false, reason: "unavailable", cause: "unsupported" });
@@ -632,7 +632,7 @@ test("T057 review: jsonb list SQL never falls back to an object's raw JSON", asy
   const h = createFakePg({ rows: [{ x: 1 }] });
   const port = createVidyseaPort({ allowedTables: [...Object.values(VIDYSEA_TABLES), "pathlynks_student_snapshot"], tables: { ...VIDYSEA_TABLES, snapshot: "pathlynks_student_snapshot" }, connect: h.connect, env: {} });
   await port.getPathlynksSnapshot(VIDYSEA_OWNER);
-  const sql = h.statements.find((s) => /pathlynks_student_snapshot/.test(s.text) && !/has_table_privilege/i.test(s.text))!.text;
+  const sql = h.statements.find((s) => /pathlynks_student_snapshot/.test(s.text) && !/has_table_privilege|vc_sensitive_guard/i.test(s.text))!.text;
   assert.match(sql, /WHEN 'object' THEN COALESCE\(e\.v ->> 'name', e\.v ->> 'title', e\.v ->> 'label', e\.v ->> 'trait', e\.v ->> 'category'\) END/);
   assert.doesNotMatch(sql, /'label', e\.v #>> '\{\}'\)/, "no raw-JSON fallback for objects");
   assert.doesNotMatch(sql, /university_preferences_json::text/, "preferences are never raw JSON text");
@@ -645,7 +645,7 @@ const TF_ALL_TABLES = [...Object.values(VIDYSEA_TABLES), ...Object.values(TF_NEW
 const TF_METHODS = ["getJourneyMaps", "getApplications", "getVisaApplications", "getFavourites", "getSavedScholarships"] as const;
 const TF_FORBIDDEN_COLUMNS = /\b(raw|link|status_notes|summary|checklist_json|comments|offer_letter_url|rejection_reason|service_details_json|commercial_snapshot|document_path|description|notes|reason|dedupe_key|journey_topic_key|sub_stages|input|output|password)\b|SELECT\s+\*/i;
 const tfData = (h: { statements: { text: string; values: readonly unknown[] | undefined }[] }) =>
-  h.statements.filter(s => /^\s*SELECT\b/i.test(s.text) && !/has_table_privilege/.test(s.text));
+  h.statements.filter(s => /^\s*SELECT\b/i.test(s.text) && !/has_table_privilege|vc_sensitive_guard/.test(s.text));
 
 test("TF-7 new Vidysea reads: owner-bound, SELECT-only, LIMIT 51, read-only session first, fixed columns", async () => {
   const { createVidyseaPort } = await import("../src/index.js");
@@ -667,7 +667,7 @@ test("TF-7 new Vidysea reads: owner-bound, SELECT-only, LIMIT 51, read-only sess
     assert.doesNotMatch(q.text, /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE)\b/i);
   });
   // The session is made read-only and time-bounded before the first data SELECT on every connection.
-  const firstData = h.statements.findIndex(s => /FROM/.test(s.text) && !/has_table_privilege/.test(s.text));
+  const firstData = h.statements.findIndex(s => /FROM/.test(s.text) && !/has_table_privilege|vc_sensitive_guard/.test(s.text));
   const ro = h.statements.findIndex(s => s.text === "SET default_transaction_read_only = on");
   const to = h.statements.findIndex(s => s.text === `SET statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
   assert.ok(ro >= 0 && to >= 0 && ro < firstData && to < firstData);

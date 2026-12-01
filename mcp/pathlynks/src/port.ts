@@ -20,6 +20,29 @@ export const ROW_CAP = 50;
 const DEFAULT_QUERY_TIMEOUT_MS = 5000;
 const STUDENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/;
 const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+/**
+ * D-176: names VC must never read (password, OTP, token, secret, reset, hash, card, payment, webhook, credential, backup copies).
+ * One string, valid as a JS regex (flag i) and as a PostgreSQL ARE for ~*. No setting, env flag or admin option changes it.
+ */
+export const SENSITIVE_NAME_PATTERN = "(password|passwd|secret|token|credential|webhook|payment|hash|reset|backup|(^|_)(otp|card|pin)(_|$))";
+const SENSITIVE_NAME = new RegExp(SENSITIVE_NAME_PATTERN, "i");
+/**
+ * D-175 schema guard: true when the current login can SELECT any sensitive-named table, or any sensitive-named column,
+ * in any non-system schema. The pattern is bound as $1, never interpolated.
+ */
+const SENSITIVE_GUARD_SQL = `SELECT EXISTS (
+  SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  WHERE c.relkind IN ('r', 'v', 'm', 'p', 'f')
+    AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname !~ '^pg_toast'
+    AND (
+      (c.relname ~* $1 AND has_any_column_privilege(c.oid, 'SELECT'))
+      OR EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute a
+        WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attname ~* $1
+          AND has_column_privilege(c.oid, a.attnum, 'SELECT')
+      )
+    )
+) AS vc_sensitive_guard`;
 
 export interface PgClientLike {
   query(text: string, values?: readonly unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
@@ -35,7 +58,9 @@ export type UnavailableCause =
   | "query_error"
   | "timeout"
   | "privilege_check_failed"
-  | "privilege_check_error";
+  | "privilege_check_error"
+  | "sensitive_access"
+  | "sensitive_check_error";
 export type PathlynksResult =
   | { ok: true; rows: PathlynksRow[]; truncated: boolean }
   | { ok: false; reason: "unavailable"; cause: UnavailableCause }
@@ -69,6 +94,8 @@ export type PathlynksEvent =
   | { type: "privileged_role_override" }
   | { type: "privilege_check_failed" }
   | { type: "privilege_check_error" }
+  | { type: "sensitive_access_blocked" }
+  | { type: "sensitive_check_error" }
   | { type: "unavailable"; cause: UnavailableCause };
 
 export interface PathlynksPortConfig {
@@ -127,6 +154,7 @@ export function createPathlynksPort(config: PathlynksPortConfig): PathlynksPort 
   if (allow.size === 0) throw new Error("pathlynks port: the table allow-list is empty");
   for (const t of allow) {
     if (!IDENTIFIER_PATTERN.test(t)) throw new Error("pathlynks port: allow-listed table is not a plain identifier");
+    if (SENSITIVE_NAME.test(t)) throw new Error("pathlynks port: an allow-listed table has a sensitive name");
   }
   const t = config.tables;
   const optional = [t.categoryFit, t.categoryOption, t.subcategoryFit, t.subcategoryOption, t.traitScores, t.combinedReport].filter((n): n is string => n !== undefined);
@@ -198,7 +226,7 @@ ORDER BY r.report_sequence DESC NULLS LAST, r.language_id ASC NULLS LAST, r.crea
   };
   const configured = [...new Set(mapped)];
   const allowPrivileged = config.allowPrivilegedRole ?? (config.env ?? process.env).PATHLYNKS_ALLOW_PRIVILEGED_ROLE === "1";
-  const { read, getStatus } = createReadExecutor(config, configured, allowPrivileged);
+  const { read, getStatus } = createReadExecutor(config, configured, allowPrivileged, STUDENT_ID_PATTERN, undefined, true);
 
   return {
     getStudentProfile: (id) => read(sql.profile, id),
@@ -390,6 +418,7 @@ function createReadExecutor(
   allowPrivileged: boolean,
   studentIdPattern = STUDENT_ID_PATTERN,
   requiredPlatform?: "vidysea",
+  sensitiveGuard = false,
 ) {
   const queryTimeoutMs = config.queryTimeoutMs ?? DEFAULT_QUERY_TIMEOUT_MS;
   const emit = (e: PathlynksEvent): void => {
@@ -449,6 +478,29 @@ function createReadExecutor(
     delete status.lastCause;
   }
 
+  /** D-175: runs on every PathLynks read, whatever allowPrivileged says. Any doubt = blocked. */
+  async function verifyNoSensitiveAccess(client: PgClientLike): Promise<void> {
+    let row: Record<string, unknown> | undefined;
+    try {
+      const res = await withDeadline(client.query(SENSITIVE_GUARD_SQL, [SENSITIVE_NAME_PATTERN]), queryTimeoutMs, "sensitive_check_error");
+      row = res.rows[0];
+    } catch {
+      row = undefined;
+    }
+    if (!row || typeof row.vc_sensitive_guard !== "boolean") {
+      status.privilegeCheck = "error";
+      status.lastCause = "sensitive_check_error";
+      emit({ type: "sensitive_check_error" });
+      throw new PortFailure("sensitive_check_error");
+    }
+    if (row.vc_sensitive_guard) {
+      status.privilegeCheck = "failed";
+      status.lastCause = "sensitive_access";
+      emit({ type: "sensitive_access_blocked" });
+      throw new PortFailure("sensitive_access");
+    }
+  }
+
   async function read(statement: string, studentId: string, rowCap = ROW_CAP): Promise<PathlynksResult> {
     if (typeof studentId !== "string" || !studentIdPattern.test(studentId)) {
       return { ok: false, reason: "refused", cause: "invalid_student_id" };
@@ -474,6 +526,7 @@ function createReadExecutor(
         throw new PortFailure(e instanceof PortFailure ? e.cause_ : "query_error");
       }
       await verifyReadOnly(client);
+      if (sensitiveGuard) await verifyNoSensitiveAccess(client);
       const res = await withDeadline(client.query(statement, [studentId]), queryTimeoutMs, "query_error");
       const rows = res.rows.slice(0, rowCap);
       return { ok: true, rows, truncated: res.rows.length > rowCap };

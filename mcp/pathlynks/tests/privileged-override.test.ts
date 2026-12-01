@@ -35,7 +35,7 @@ test("G1: with PATHLYNKS_ALLOW_PRIVILEGED_ROLE=1 a writer role reads, through SE
   const texts = h.statements.map((s) => s.text);
   assert.ok(texts.some((t) => /^SET default_transaction_read_only = on$/.test(t)), "read-only transaction stays");
   assert.ok(texts.some((t) => /^SET statement_timeout = 3000$/.test(t)), "timeout stays");
-  const data = texts.filter((t) => !/^SET\b/i.test(t));
+  const data = texts.filter((t) => !/^SET\b/i.test(t) && !/vc_sensitive_guard/.test(t));
   assert.equal(data.length, 1);
   assert.match(data[0]!, /^SELECT co\.preferred_label AS career[\s\S]*WHERE u\.id = \$1[\s\S]*LIMIT 51$/);
   assert.ok(data.every((t) => /^SELECT\b/i.test(t)), "only SELECT is ever sent");

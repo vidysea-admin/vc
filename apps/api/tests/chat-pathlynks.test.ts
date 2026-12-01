@@ -255,6 +255,7 @@ test("VA12: the live port is built from the stored postgres source: no source, n
   const connect = async () => ({
     async query(text: string) {
       statements.push(text);
+      if (/vc_sensitive_guard/.test(text)) return { rows: [{ vc_sensitive_guard: false }] };
       if (/has_table_privilege/i.test(text)) return { rows: [{ ins: false, upd: false, del: false }] };
       if (/^SET/i.test(text)) return { rows: [] };
       return { rows: [{ career: "Chef" }] };
@@ -274,7 +275,7 @@ test("VA12: the live port is built from the stored postgres source: no source, n
   clock.ms += 61_000;
   assert.deepEqual(await port.getSavedCareers("stu-A"), { status: "ok", data: [{ career: "Chef" }] });
   assert.ok(statements.some((s) => /default_transaction_read_only = on/.test(s)));
-  assert.ok(statements.filter((s) => !/^SET|has_table_privilege/i.test(s)).every((s) => /^SELECT co\.preferred_label AS career[\s\S]*WHERE u\.id = \$1/.test(s)));
+  assert.ok(statements.filter((s) => !/^SET|has_table_privilege|vc_sensitive_guard/i.test(s)).every((s) => /^SELECT co\.preferred_label AS career[\s\S]*WHERE u\.id = \$1/.test(s)));
 });
 
 test("VA14: the navigation catalogue loader returns the newest nav_catalogue artifact of the site's GitHub sources, caches for 60 s, and is undefined when there is none", async () => {

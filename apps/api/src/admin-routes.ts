@@ -967,6 +967,8 @@ const PG_CAUSE_TEXT: Record<string, string> = {
   query_error: "The database refused the read-only check.",
   privilege_check_failed: "The database user has write privileges, so the connection was refused.",
   privilege_check_error: "The database user's privileges could not be checked, so the connection was refused.",
+  sensitive_access: "The database user can read password, token, payment or other sensitive data, so VC will not read from it. Revoke that access first.",
+  sensitive_check_error: "The check for sensitive data access could not run, so the connection was refused.",
 };
 
 // ---------------------------------------------------------------------------------------------------------------- seed + real GitHub port
