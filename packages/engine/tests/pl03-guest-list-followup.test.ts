@@ -384,9 +384,9 @@ test("batch A2 review B: a fresh statement or a wider question is not re-topiced
     assert.equal(resolveGuestFollowUp(own, ctx).includes("in UK"), false, own);
   }
   // Still carried: a bare comparison, and "which one of them".
-  assert.equal(resolveGuestFollowUp("Which one of them is the cheapest?", ctx), "Which one of them is the cheapest? (among law in UK)");
+  assert.equal(resolveGuestFollowUp("Which one of them is the cheapest?", ctx), "Which one of these options is the cheapest? (among law in UK)");
   // Live 00042: with its own country it is still a list reference (the subject carries, the country is its own).
-  assert.equal(resolveGuestFollowUp("Which one of them is the cheapest in Canada?", ctx), "Which one of them is the cheapest in Canada? (among law)");
+  assert.equal(resolveGuestFollowUp("Which one of them is the cheapest in Canada?", ctx), "Which one of these options is the cheapest in Canada? (among law)");
   assert.equal(resolveGuestFollowUp("in dono me se sabse sasta kaunsa?", ctx), "in dono me se sabse sasta kaunsa? (among law in UK)");
 });
 
@@ -398,4 +398,22 @@ test("batch A2 review A: two countries carry neither; 'which one' needs a compar
     assert.equal(needsGuestContext(q, ctx), false, `${q} costs no judge call`);
   }
   assert.equal(resolveGuestFollowUp("Which of those pays better?", [{ q: "Visa for UK?", a: "" }]), "Which of those pays better?");
+});
+
+test("vidysea-53 (00042): countries list, two named countries, 'of them' made explicit, frame words dropped, bare reference", async () => {
+  const { bareListReference } = await import("../src/student/graph.js");
+  const countries = [{ q: "Which countries are good for a Masters in computer science?", a: "The USA is often a top choice. Other countries like Germany, the UK, Canada and Australia also offer excellent programs." }];
+  assert.equal(resolveGuestFollowUp("Which of those is cheapest?", countries), "Which of those is cheapest? (among the countries Australia, Canada, Germany, UK, USA for masters computer science)");
+  const pair = [{ q: "Should I do an MBA in the UK or Ireland?", a: "Both offer recognised MBA programs; a Master of Finance is another route." }];
+  assert.equal(resolveGuestFollowUp("which one is cheaper?", pair), "which one is cheaper? (comparing Ireland and UK for mba)");
+  // A list of universities in two countries is still a list, not the pair.
+  assert.doesNotMatch(resolveGuestFollowUp("Which of those is the cheapest?", [{ q: "Top law universities in the UK and Canada?", a: "Oxford and Toronto are strong for law." }]), /comparing/);
+  const mba = [{ q: "Top universities for an MBA in the USA?", a: "Harvard Business School, Stanford Graduate School of Business and Wharton rank highly for an MBA." }];
+  const r = resolveGuestFollowUp("Which of them is the cheapest?", mba);
+  assert.match(r, /^Which of these options is the cheapest\? \(among [a-z ]*mba[a-z ]* in USA\)$/u, r);
+  assert.doesNotMatch(r, /universit|graduate/u, "frame words are no options");
+  // A pronoun that resolved nothing is left as typed.
+  assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Visa for UK?", a: "" }]), "Which of them is the cheapest?");
+  for (const q of ["Which of these is the cheapest?", "which one is cheaper?", "inme se sabse sasta kaunsa?"]) assert.equal(bareListReference(q), true, q);
+  for (const q of ["Which of these MBA programs is cheapest?", "Which one is cheaper, UK or Canada?", "Which university is the cheapest?"]) assert.equal(bareListReference(q), false, q);
 });

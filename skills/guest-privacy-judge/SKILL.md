@@ -55,6 +55,7 @@ Strict JSON, nothing else: `{"verdict":"general"|"site_help"|"stored_data","mask
 - "I have 85% in 12th, can I get into Delhi University?" -> {"verdict":"general","masked":"I have 85% in 12th, can I get into Delhi University?","reason":"destination"}
 - "I have low vision, which career suits me?" -> {"verdict":"general","masked":"I have low vision, which career suits me?","reason":"career_question"}
 - "I have 85% in 12th but no money for coaching, which college?" -> {"verdict":"general","masked":"I have 85% in 12th but no money for coaching, which college?","reason":"career_question"}
+- "Which of them is the cheapest?" -> {"verdict":"general","masked":"Which of them is the cheapest?","reason":"career_question"} (a pronoun such as them, they, he or she names no one: never [NAME])
 - "Can Abhi become a doctor?" -> {"verdict":"general","masked":"Can [NAME] become a doctor?","reason":"masked_name"}
 - "Which career suits Rahi who likes maths?" -> {"verdict":"general","masked":"Which career suits [NAME] who likes maths?","reason":"masked_name"}
 - "riya sharma, class 10, which stream suits me?" -> {"verdict":"general","masked":"[NAME], class 10, which stream suits me?","reason":"masked_name"}

@@ -1279,7 +1279,9 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
 /** Slot words that are a place or a chat spelling, never a person ("visa for Netherlands", "wat is the scope"). */
 const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherlands italy spain sweden finland norway denmark poland russia china korea " +
   "zealand malaysia uae switzerland austria belgium hungary kazakhstan philippines ukraine uzbekistan kyrgyzstan bangladesh nepal mauritius " +
-  "latvia lithuania cyprus malta portugal czech europe america england scotland wales india abroad").split(" "));
+  "latvia lithuania cyprus malta portugal czech europe america england scotland wales india abroad " +
+  // vidysea-53 (00042): "Which of them is ranked highest?" went out as "Which of [NAME] ..." and was declined 3 of 3; a pronoun names no one.
+  "them they these those it its this that he she him her his we us you").split(" "));
 /** Release review 30 Nov: verbs that follow a name ("rahul says", "Anjali told"); never a surname or a subject-slot person. */
 const GM_VERB_AFTER_NAME = new Set(("say says said tell tells told want wants wanted think thinks thought feel feels felt believe believes believed " +
   "ask asks asked suggest suggests suggested like likes liked love loves loved hate hates prefer prefers preferred plan plans planned " +

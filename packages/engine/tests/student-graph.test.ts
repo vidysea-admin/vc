@@ -4172,3 +4172,35 @@ test("vidyax T-1: an India cost answer in dollars is regenerated once with the r
   await runStudentTurn(f.d, turn());
   assert.equal(fine.calls.length, 1, "an answer that meets the ask is not asked again");
 });
+
+test("vidysea-53 P2 (00042): a bare list reference with no context asks what to compare, with no KB, web or model call", async () => {
+  const { LIST_REF_CLARIFY_TEXT } = await import("../src/student/graph.js");
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+    for (const text of ["Which of these is the cheapest?", "Which of them is ranked highest?"]) {
+      const { out, calls } = await judgedTurn(text, lazyJudge(), partner);
+      assert.equal(out.response.state, "ok", `${partner} ${text} => ${out.response.message}`);
+      assert.equal(out.response.message, LIST_REF_CLARIFY_TEXT);
+      assert.deepEqual({ kb: calls.kb, web: calls.web, model: calls.model }, { kb: 0, web: 0, model: 0 }, `${partner} ${text}`);
+    }
+  }
+  // With a list to point at, the turn goes on to the answer path.
+  const ctx = { context: [{ q: "Top universities for an MBA in the USA?", a: "Harvard Business School and Wharton rank highly for an MBA." }] };
+  const { out, calls } = await judgedTurn("Which of them is the cheapest?", lazyJudge(), "vidysea-dev", { input: ctx });
+  assert.notEqual(out.response.message, LIST_REF_CLARIFY_TEXT);
+  assert.ok(calls.kb + calls.web >= 1);
+});
+
+test("vidysea-53 (00042): 'them' in a list slot is never sent as [NAME], whether the floor or the judge masked it", async () => {
+  const { restoreListPronoun } = await import("../src/student/graph.js");
+  assert.equal(maskGuestIdentifiers("Which of them is ranked highest?").masked, "Which of them is ranked highest?");
+  assert.equal(maskGuestIdentifiers("Can Abhi become a doctor?").masked, "Can [NAME] become a doctor?", "names are still masked");
+  assert.equal(restoreListPronoun("Which of them is the cheapest?", "Which of [NAME] is the cheapest?"), "Which of them is the cheapest?");
+  assert.equal(restoreListPronoun("Which one of them suits Abhi?", "Which one of [NAME] suits [NAME]?"), "Which one of them suits [NAME]?", "only the list slot");
+  assert.equal(restoreListPronoun("Which of Abhi's courses is cheapest?", "Which of [NAME]'s courses is cheapest?"), "Which of [NAME]'s courses is cheapest?", "raw had no 'them'");
+  // Graph: a judge that masks "them" still gives a resolved, unmasked list question to the web.
+  const judge = fakeJudge((q: string) => ({ verdict: "general", masked: q.replace(/\bthem\b/u, "[NAME]"), reason: "masked_name" }));
+  const ctx = { context: [{ q: "Top universities for an MBA in the USA?", a: "Harvard Business School and Wharton rank highly for an MBA." }] };
+  const { outbound } = await judgedTurn("Which of them is the cheapest?", judge, "vidysea-dev", { input: ctx });
+  assert.ok(!outbound.some((o) => o.includes("[NAME]")), outbound.join(" | "));
+  assert.ok(outbound.some((o) => /of these options is the cheapest\? \(among [a-z ]*mba/u.test(o)), outbound.join(" | "));
+});

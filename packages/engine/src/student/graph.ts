@@ -1169,6 +1169,22 @@ const LIST_REF_FRESH_SCOPE_RE = /\b(?:countr(?:y|ies)|desh|in\s+the\s+world|anyw
 // erring this way only drops the carry (safe), never adds a stale country.
 const OWN_PLACE_RE = /\b(?:back\s+home|or|ya)\b|\b(?:in|at|near|from|within|around|across|outside)\s+(?!(?:those|these|them|it|this|that|terms|general|total|short|dono|un|in)\b)[\p{L}]{2,}|(?:^|[\s,])(?!(?:inn?|unn?|dono|isi|usi)\b)[a-z]{3,}\s+(?:me|mein|mei|mai)\b|(?:^|\s)(?!इन|उन)[\p{L}\p{M}]+\s+(?:में|मे)(?:\s|$|\?)/iu;
 const LIST_REF_ASK_RE = /\b(?:short\w*|quick\w*|fast\w*|eas(?:y|ier|iest)|cheap\w*|best|better|pays?|paid|highest|lowest|most|least|sabse|kam|zyada|jyada|sasta|saste|sasti|aasan|asaan|accha|achha|behtar)\b|सबसे|कम|सस्ता|आसान/iu;
+/** Words a list question frames its items with ("top universities for law"); never carried as an option. */
+const LIST_FRAME_WORDS = new Set("university universities college colleges institute institutes graduate research".split(" "));
+/** vidysea-53 P2 (00042): a guest's list reference with nothing to point at gets this ask, not the off-topic decline. */
+export const LIST_REF_CLARIFY_TEXT = "Which options would you like me to compare? Tell me the courses, universities or countries, for example \"an MBA in the UK or Ireland\".";
+/**
+ * vidysea-53 (00042): "Which of them is the cheapest?" was declined 3 of 3 live, as the mask turned "them" into [NAME]. When the RAW question
+ * has "them" in that exact list slot, a [NAME] in the same slot of the masked text is put back as "them" (a pronoun names no one).
+ */
+export function restoreListPronoun(raw: string, masked: string): string {
+  const slot = /^(\s*(?:which|what|who)\s+(?:\w+\s+)?(?:of|among)\s+)/iu;
+  return /^\s*(?:which|what|who)\s+(?:\w+\s+)?(?:of|among)\s+them\b/iu.test(raw) ? masked.replace(new RegExp(`${slot.source}\\[NAME\\]`, "iu"), "$1them") : masked;
+}
+/** A list reference with no subject or country of its own: nothing to compare unless context resolves it. */
+export function bareListReference(text: string): boolean {
+  return listReference(text) && pathlynksSubjectWords(text).length === 0 && countriesInLocalized(text).length === 0;
+}
 // Live 00042: "Which one of them is the cheapest in Canada?" is a plain list reference, not a bare "which one".
 const WHICH_ONE_RE = /^\s*which\s+one\b(?!\s+(?:of|among)\s+(?:them|those|these)\b)/iu;
 /** A list reference ("which of those", "inme se"). Batch A2 reviews: a bare "which one" counts only for a comparison ask that names no country
@@ -1352,7 +1368,8 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
       const kept = new Set(pathlynksTopicWords(context[i]!.q));
       for (const w of pathlynksTopicWords(context[i]!.q, { withExcluded: true })) if (!kept.has(w)) own.add(w);
     }
-    const pick = (t: string) => pathlynksSubjectWords(t).filter((w) => !own.has(w));
+    // vidysea-53 (00042): "universities university college" from a list of universities are frame words, not options to compare.
+    const pick = (t: string) => pathlynksSubjectWords(t).filter((w) => !own.has(w) && !LIST_FRAME_WORDS.has(w));
     const fromAnswer = pick(last.a);
     // Scorecard 1 Dec late (FU-3): a comparison of 8 broad fields came back as a list; a comparison ask compares at most LIST_REF_COMPARE_MAX.
     const max = LIST_REF_ASK_RE.test(current) ? LIST_REF_COMPARE_MAX : LIST_REF_MAX_WORDS;
@@ -1363,8 +1380,22 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
     const where = LIST_REF_ASK_RE.test(current) && countriesIn(current).length === 0 && !OWN_PLACE_RE.test(current) ? countriesIn(last.q) : [];
     // Batch A2 review A: a list question that names two countries ("UK and Canada") carries neither, never just the first.
     const inWhere = where.length > 0 && countriesInLocalized(last.q).length === 1 ? ` in ${titleCase(where[0]!)}` : "";
-    if (words.length > 0) out = `${out.trimEnd()} (among ${words.join(" ")}${inWhere})`;
+    const ownCountry = countriesIn(current).length > 0 || OWN_PLACE_RE.test(current);
+    const subj = pick(last.q).slice(0, max);
+    const forSubj = subj.length > 0 ? ` for ${subj.join(" ")}` : "";
+    // vidysea-53 (00042): "Which countries are good for a Masters in CS?" -> "Which of those is cheapest?" points at the COUNTRIES the answer
+    // named (closed vocabulary, countriesInLocalized), not at its subject words; the answer drifted to one US programme.
+    const listed = !ownCountry && /\bcountr(?:y|ies)\b|\bdesh\b|देश/iu.test(last.q) ? countriesInLocalized(last.a).slice(0, LIST_REF_MAX_WORDS) : [];
+    // vidysea-53 (00042): "Should I do an MBA in the UK or Ireland?" -> "which one is cheaper?" compares the two countries the question named.
+    const pair = !ownCountry && LIST_REF_ASK_RE.test(current) && (WHICH_ONE_RE.test(current) || /\b(?:in|un)\s+dono\b|\bboth\b/iu.test(current))
+      ? countriesInLocalized(last.q) : [];
+    if (listed.length >= 2) out = `${out.trimEnd()} (among the countries ${listed.map(titleCase).join(", ")}${forSubj})`;
+    else if (pair.length === 2) out = `${out.trimEnd()} (comparing ${titleCase(pair[0]!)} and ${titleCase(pair[1]!)}${forSubj})`;
+    else if (words.length > 0) out = `${out.trimEnd()} (among ${words.join(" ")}${inWhere})`;
     else if (inWhere) out = `${out.trimEnd()} (${inWhere.trim()})`;
+    // vidysea-53 (00042): "Which of them ...?" was declined as off-topic 3 of 3 live while "Which of these ...?" was answered; once the list is
+    // resolved the pronoun says what it points at (fixed words only).
+    if (out !== current) out = out.replace(/\b(of|among)\s+them\b/iu, "$1 these options");
     }
   }
   // Scorecard 1 Dec late (FR-VD5): "How long is it valid for?" after "What is the post-study work visa in the UK?" lost the visa (it answered
@@ -2242,7 +2273,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           if (judged) {
             // Unit 3 (c): context only resolves the topic of the masked question; the context itself goes no further (it is dropped from the input).
-            const masked = resolveGuestFollowUp(finalGuestMask(judged.masked, floor.spans, floor.masked), await clearedContext).slice(0, MAX_STUDENT_TEXT);
+            const ownMasked = restoreListPronoun(input.text, finalGuestMask(judged.masked, floor.spans, floor.masked));
+            const masked = resolveGuestFollowUp(ownMasked, await clearedContext).slice(0, MAX_STUDENT_TEXT);
+            // vidysea-53 P2 (00042): "Which of these is the cheapest?" with nothing to point at asks what to compare (fixed text, no model call).
+            if (masked === ownMasked && bareListReference(masked)) {
+              await count("answered");
+              return { ...langState, result: { response: emptyResponse(input, "ok", LIST_REF_CLARIFY_TEXT), claimSourceKinds: [] } };
+            }
             const { context: _context, ...withoutContext } = input;
             const maskedInput = { ...withoutContext, text: masked };
             if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true };
