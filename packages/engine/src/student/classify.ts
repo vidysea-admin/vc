@@ -756,10 +756,103 @@ const PL_FOREIGN_RESIDENCE_CUES = new Set(("live lives living lived reside resid
   "wife husband son daughter parents parent family relative relatives grandfather grandmother dada dadi nana nani mausi bua bhabhi jiju sasural ghar home guardian sir " +
   "myself iam im humara humare hamare unka uska uski unki iska " +
   "मैं मेरा मेरी मेरे हम हमारा हमारी हमारे पापा मम्मी माँ पिता भाई बहन दीदी चाचा मामा दोस्त घर रहता रहती रहते हूँ हूं था थी").split(/\s+/));
+/** Review A3: words that tie a country to where someone is, in any clause ("MBA in Dubai, here", "same city", "hometown"). */
+const PL_FOREIGN_PLACE_CUES = new Set("here same hometown".split(" "));
 const PL_STUDY_FRAME_NOUNS = new Set(("mba ms msc ma mtech btech be bsc bcom b.com ba bba bca llb mbbs bds phd masters bachelors degree degrees diploma " +
   "course courses programme programmes program programs college colleges university universities fees fee tuition scholarship scholarships " +
-  "admission admissions study studies studying education engineering medicine law management").split(" "));
+  "admission admissions study studies studying education engineering medicine law management " +
+  // Review B2 (00045): a cost or pay noun frames the country too ("MBA cost in Germany", "MS salary in Canada").
+  "cost costs salary").split(" "));
 const PL_FOREIGN_COMPARATIVES = new Set("cheaper costlier better easier harder safer bigger".split(" "));
+/** 00045 live: words joining two destinations in one ask ("Germany vs Canada", "UK ya Ireland"). */
+const PL_FOREIGN_JOINERS = new Set("vs versus or and aur ya".split(" "));
+/** 00045 live: Hinglish postpositions after a destination ("Canada mein MS", "Germany ka visa"). */
+const PL_HI_POSTPOSITIONS = new Set("mein me mai ka ki ke".split(" "));
+/** 00045 review B: the visa nouns that frame "<country> ka ... visa"; never "graduate", "pr" or "residency". */
+const PL_HI_VISA_WORDS = new Set("visa visas permit permits pgwp psw post-study poststudy".split(" "));
+/** 00045 review B: past or perfect forms: study already done in the country, which is where the person was or is. */
+const PL_FOREIGN_PAST_CUES = new Set(("kiya kiye kari chuka chuki chuke gaya gayi gaye mila mili hua pura studied graduated completed finished did done passed " +
+  "alumni alumnus " +
+  // Review A: chat spellings and third-person present forms ("kr rha h", "MBA karti hai"), deictics and status nouns ("wahan", "resident").
+  "rha rhi rhe karta karti padhta padhti padhte wahan wahaan vahan yahan yahaan yahin wahin resident residents nri expat expats holder holders citizen").split(" "));
+/** vidyax r12 PL-26 (P0) and review B2: degree and exam tokens a web search misreads ("ms" as Ms/Miss, "ca" as California, "cat" the animal,
+ * "sat" Saturday, "ma"/"ba" as names) are spelled out with fixed words. Not when the next query word already says it ("ms degree"). */
+const PL_SPELL_OUT: ReadonlyMap<string, string> = new Map([
+  ["ms", "ms degree"], ["ma", "ma degree"], ["ba", "ba degree"], ["ca", "ca chartered accountancy"], ["cat", "cat exam"], ["sat", "sat exam"],
+]);
+function plSpellOut(w: string, next?: string): string {
+  const full = PL_SPELL_OUT.get(w);
+  // Review A3/A4: only the next word counts ("ms degrees", "sat exam"); a degree word elsewhere belongs to another option ("MS degree vs MA").
+  return full === undefined || (next !== undefined && plSpelledWord(w, next)) ? w : full;
+}
+/** Is `o` the degree or exam word plSpellOut adds after `key` (or its plural)? Never "accountancy", which can be its own option. */
+function plSpelledWord(key: string, o: string): boolean {
+  return (PL_SPELL_OUT.get(key)?.split(" ").slice(1) ?? []).some((x) => (x === "degree" || x === "exam") && (o === x || o === `${x}s`));
+}
+/** Review B3: an exam or degree word is never a comparison option of its own ("CA exam vs CAT exam" compares CA and CAT). */
+const PL_SPELL_GENERIC = new Set("exam exams degree degrees".split(" "));
+/** Review A3: undo plSpellOut on a query that is read again (pathlynksComparisonQuestion), so "ca chartered accountancy" is one "ca", not three items. */
+function plUnspell(tokens: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    out.push(t);
+    // The exact added words fold back into the key; so does a student's own "degrees"/"exams" right after it.
+    const rest = PL_SPELL_OUT.get(t)?.split(" ").slice(1) ?? [];
+    if (rest.length > 0 && rest.every((w, k) => tokens[i + 1 + k] === w)) i += rest.length;
+    else if (i + 1 < tokens.length && plSpelledWord(t, tokens[i + 1]!)) i++;
+  }
+  return out;
+}
+/** Review A2 (00045): question words; a clause with a Hindi copula ("hai") is closed only with one of these in it. */
+const PL_CLAUSE_QUESTION = new Set("what which how why kya kitna kitni kitne kaise kaisa kaisi kaun kaunsa kaunsi konsa konsi".split(" "));
+const PL_CLAUSE_COPULA = new Set("hai hain h".split(" "));
+/** Review A2 (00045): the only words a clause holding a foreign country may contain (besides study nouns, destinations, joiners, visa nouns). */
+const PL_CLAUSE_WORDS = new Set(("is are does do the a an of for in to than total much many cost costs fees fee ke baad after options option job jobs scope duration " +
+  "student students study kharcha salary living " +
+  "long salary better best cheapest cheaper easiest affordable pays pay more less lakh lakhs rupees rupee inr worth good among countries comparing seeker " +
+  // Review A3: ordinary generic asks the first allow-list lost ("Is MBA in Germany worth it?", "Germany me MBA kitne saal ka hota hai?").
+  "it available eligibility eligible requirements compare where when doing international year years saal rahega rahegi hota hoti hote karne " +
+  // Review B3: Hinglish future and purpose forms of a generic ask ("MBA ke liye kitna kharcha hoga?", "admission kaise milega?").
+  "liye hoga hogi milega milegi").split(" "));
+/** Review A3: "student(s)" is a closed word only as a visa or audience noun ("student visa", "for MBA students"), never "Canada ka student". */
+/** Review A4: "doing" only in an evaluative ask ("worth doing MBA", "about doing MBA"), never a status ("Doing MBA in Dubai"). */
+function plDoingWordOk(clean: readonly string[], k: number): boolean {
+  return clean[k - 1] === "worth" || clean[k - 1] === "about";
+}
+/** Review B4: words closed only next to the word that makes them generic ("kaisa rahega", not "Canada rahega" = will stay; "karne ka kharcha"). */
+const PL_CONTEXT_WORDS: ReadonlyMap<string, (clean: readonly string[], k: number) => boolean> = new Map([
+  ["doing", plDoingWordOk],
+  ["rahega", (c, k) => /^(kaisa|kaisi|kaise)$/.test(c[k - 1] ?? "")], ["rahegi", (c, k) => /^(kaisa|kaisi|kaise)$/.test(c[k - 1] ?? "")],
+  ["karne", (c, k) => /^(ka|ke|ki)$/.test(c[k + 1] ?? "")],
+]);
+function plStudentWordOk(clean: readonly string[], k: number): boolean {
+  return PL_HI_VISA_WORDS.has(clean[k + 1] ?? "") || [clean[k - 1], clean[k - 2]].some((w) => w === "for" || w === "international");
+}
+const plClauseCache = new WeakMap<readonly string[], { closedAt: boolean[]; askAt: boolean[] }>();
+/** Per token: is its clause (between punctuation) made of closed words only, and does that clause ask a question. Cached per token array. */
+function plClosedClauses(clean: readonly string[]): { closedAt: boolean[]; askAt: boolean[] } {
+  const hit = plClauseCache.get(clean);
+  if (hit) return hit;
+  const closedAt: boolean[] = new Array(clean.length).fill(false);
+  const askAt: boolean[] = new Array(clean.length).fill(false);
+  let start = 0;
+  for (let k = 0; k <= clean.length; k++) {
+    if (k < clean.length && !PL_PUNCT.test(clean[k]!)) continue;
+    const words = clean.slice(start, k);
+    const ask = words.some((w) => PL_CLAUSE_QUESTION.has(w)) || clean[k] === "?";
+    const allClosed = words.every((w, n) => ((w !== "student" && w !== "students") || plStudentWordOk(clean, start + n)) && (PL_CONTEXT_WORDS.get(w)?.(clean, start + n) ?? true) && (PL_CLAUSE_QUESTION.has(w) || PL_CLAUSE_COPULA.has(w) || PL_CLAUSE_WORDS.has(w) || PL_STUDY_FRAME_NOUNS.has(w) ||
+      PL_FOREIGN_DESTINATIONS.has(w) || PL_FOREIGN_JOINERS.has(w) || PL_HI_POSTPOSITIONS.has(w) || PL_HI_VISA_WORDS.has(w) || PL_FOREIGN_COMPARATIVES.has(w) || PL_ASK.has(w)));
+    const ok = allClosed && (!words.some((w) => PL_CLAUSE_COPULA.has(w)) || words.some((w) => PL_CLAUSE_QUESTION.has(w)));
+    for (let j = start; j < k; j++) { closedAt[j] = ok; askAt[j] = ask; }
+    start = k + 1;
+  }
+  const out = { closedAt, askAt };
+  plClauseCache.set(clean, out);
+  return out;
+}
+/** 00045 review B: the joiner walk stops after this many countries each way. */
+const PL_FOREIGN_CHAIN_MAX = 8;
 const PL_DEST_AFTER = new Set(["university", "universities"]);
 /** Review K (B): nouns that make "in X" a study-destination ask ("colleges in Pune", "study in Germany", "jobs in Canada"). */
 const PL_DEST_FRAME_NOUNS = new Set("college colleges university universities course courses admission admissions job jobs scope options option study studying abroad career careers work institutes institute programme programmes program programs visa visas permit permits pgwp psw post-study residency immigration pr".split(" "));
@@ -786,17 +879,64 @@ function plPresentLocative(clean: readonly string[], i: number): boolean {
 /** See plDestinationOk: the narrow frames in which a foreign country is the study destination asked about. */
 function plForeignStudyFrame(clean: readonly string[], i: number): boolean {
   // Review 3: anywhere in the text, a residence word or a person (own, family, a masked name) means the country may be where someone is.
-  if (clean.some((w) => PL_FOREIGN_RESIDENCE_CUES.has(w))) return false;
+  // 00045 live: "Australia me MBA" uses Hinglish "me"/"mai" (in), not the pronoun; only that one position, before a study noun, is exempt.
+  // 00045 review B: a past or perfect form ("MBA kiya", "kar chuka", "mil gaya", "graduated") means study done there, so it vetoes too.
+  // Review A2: every "me"/"mai" that sits between a destination and a study noun is the postposition ("Germany aur Dubai me MBA").
+  const postposition = (k: number): boolean => (clean[k] === "me" || clean[k] === "mai") && PL_FOREIGN_DESTINATIONS.has(clean[k - 1] ?? "") && PL_STUDY_FRAME_NOUNS.has(clean[k + 1] ?? "");
+  // Review A3: "cost of living" is a cost, not a residence ("cost of living in Canada for MBA students").
+  const costOfLiving = (k: number): boolean => clean[k] === "living" && clean[k - 1] === "of" && clean[k - 2] === "cost";
+  if (clean.some((w, k) => !postposition(k) && !costOfLiving(k) && (PL_FOREIGN_RESIDENCE_CUES.has(w) || PL_FOREIGN_PAST_CUES.has(w) ||
+    PL_FOREIGN_PLACE_CUES.has(w)))) return false;
+  // Review A2 (00045): a veto list cannot name every way to say where someone is ("I'm in Dubai", "working in Canada", "visa laga hai"), so
+  // the country counts only when EVERY clause it appears in is made of closed words alone (plClosedClauses); any other word drops it.
+  const closed = plClosedClauses(clean);
+  if (clean.some((w, k) => w === clean[i] && !closed.closedAt[k])) return false;
+  if (plForeignBaseFrame(clean, i)) return true;
+  // Review A3: a country with its own Hinglish postposition ("..., Dubai me MBA", "Canada ka student") must frame itself; it never borrows.
+  if (PL_HI_POSTPOSITIONS.has(clean[i + 1] ?? "")) return false;
+  // 00045 live: "MS in Germany vs Canada" lost Canada. A country joined ("vs", "or", "and", "aur", "ya", ",", optionally "the") to a framed
+  // country in the same list shares its frame. Review B: an iterative walk of at most PL_FOREIGN_CHAIN_MAX steps each way, never recursion.
+  for (const dir of [-1, 1] as const) {
+    let j = i;
+    for (let step = 0; step < PL_FOREIGN_CHAIN_MAX; step++) {
+      let p = j + dir;
+      if (dir === -1 && clean[p] === "the") p += dir;
+      if (!(PL_FOREIGN_JOINERS.has(clean[p] ?? "") || clean[p] === ",")) break;
+      p += dir;
+      if (dir === 1 && clean[p] === "the") p += dir;
+      if (!PL_FOREIGN_DESTINATIONS.has(clean[p] ?? "")) break;
+      j = p;
+      if (plForeignBaseFrame(clean, j)) return true;
+    }
+  }
   const before = clean[i - 1] ?? "", b2 = clean[i - 2] ?? "";
-  // Review 4: only a study or cost noun frames it ("MBA in Germany", "fees in Canada"); an occupation ("engineer in Germany") is where someone works.
-  if ((before === "in" || before === "to") && PL_STUDY_FRAME_NOUNS.has(b2)) return true;
   // "cheaper than (the) UK": only after a comparative ask word.
   const thanAt = before === "than" ? i - 1 : before === "the" && b2 === "than" ? i - 2 : -1;
-  if (thanAt > 0) return PL_ASK.has(clean[thanAt - 1]!) || PL_FOREIGN_COMPARATIVES.has(clean[thanAt - 1]!);
+  // Review A2: the cost and currency terms are no comparative ("MBA cost than Dubai").
+  if (thanAt > 0) return (PL_ASK.get(clean[thanAt - 1]!) ?? []).some((t) => t !== "cost" && t !== "inr") || PL_FOREIGN_COMPARATIVES.has(clean[thanAt - 1]!);
   // The resolver's own frames, exactly as it writes them: "(among the countries A, B, ...)" and "(comparing A and B ...)".
   let k = i - 1;
   while (k >= 0 && (PL_FOREIGN_DESTINATIONS.has(clean[k]!) || clean[k] === "," || clean[k] === "and")) k--;
   return (clean[k] === "comparing" && clean[k - 1] === "(") || (clean[k] === "countries" && clean[k - 1] === "the" && clean[k - 2] === "among" && clean[k - 3] === "(");
+}
+
+/** The frames of one country position, without the joiner walk (plForeignStudyFrame applies the vetoes first). */
+function plForeignBaseFrame(clean: readonly string[], i: number): boolean {
+  const before = clean[i - 1] ?? "", b2 = clean[i - 2] ?? "";
+  // Review 4: only a study or cost noun frames it ("MBA in Germany", "fees in Canada"); an occupation ("engineer in Germany") is where someone works.
+  if ((before === "in" || before === "to") && PL_STUDY_FRAME_NOUNS.has(b2)) return true;
+  // Review A3: "cost of living in Canada" is a cost frame.
+  if (before === "in" && b2 === "living" && clean[i - 3] === "of" && clean[i - 4] === "cost") return true;
+  // 00045 live: "MBA in the UK", "study in the USA".
+  if (before === "the" && (b2 === "in" || b2 === "to") && PL_STUDY_FRAME_NOUNS.has(clean[i - 3] ?? "")) return true;
+  // 00045 live: Hinglish "Canada mein MS", "Australia me MBA", "Germany ka job visa": a study noun right after the postposition, or a visa or
+  // permit noun within three words of it (review B: not "graduate" or "pr", which name where a person is from or settled).
+  // Reviews A, B, A2 (00045): only when the country's own clause asks a question ("Canada mein MS ke baad kya options hain?").
+  if (PL_HI_POSTPOSITIONS.has(clean[i + 1] ?? "") && plClosedClauses(clean).askAt[i]) {
+    if (PL_STUDY_FRAME_NOUNS.has(clean[i + 2] ?? "")) return true;
+    if (clean.slice(i + 2, i + 5).some((w) => PL_HI_VISA_WORDS.has(w))) return true;
+  }
+  return false;
 }
 
 /**
@@ -992,6 +1132,9 @@ const PL_ASK: ReadonlyMap<string, readonly string[]> = new Map(
     ["cheapest", "cheapest cheap cheaper affordable sasta saste sasti"],
     ["demand", "demand"],
     ["highest", "highest zyada jyada"],
+    // 00045 live: "MBA in Germany cost in lakh rupees" lost the cost and the currency; both map to fixed terms (never subjects).
+    ["cost", "cost costs kharcha kharch expense expenses"],
+    ["inr", "rupee rupees inr lakh lakhs"],
   ] as const).flatMap(([term, words]) => words.split(" ").map((w) => [w, term.split(" ")] as const)),
 );
 
@@ -1048,7 +1191,9 @@ export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}
   // PL-22 (1 Dec): an exclusion ("engineering ke alawa", "other than engineering") survives as "other than <topic>". Only topic words already
   // allowed above can follow it, so the two fixed words add nothing a name could ride on.
   const ex = [...new Set(excluded)].filter((w) => !kept.includes(w));
-  const query = [...kept, ...(ex.length > 0 ? ["other than", ex.join(" ")] : [])].join(" ").trim();
+  // vidyax r12 PL-26 (P0): a bare "ms" was searched as "Ms" (Miss Germany); the degree is spelled out with a fixed word.
+  // Review A3/B3: the excluded tail is spelled out too ("other than ms degree"), or a bare "ms" reaches the search again.
+  const query = [...kept.map((w, k) => plSpellOut(w, kept[k + 1])), ...(ex.length > 0 ? ["other than", ex.map((w, k) => plSpellOut(w, ex[k + 1])).join(" ")] : [])].join(" ").trim();
   return kept.length === 0 && ex.length === 0 ? "career options" : query;
 }
 
@@ -1090,14 +1235,15 @@ const PL_ASK_TERMS = new Set(["salary", "shortest", "duration", "easiest", "diff
  */
 export function pathlynksComparisonQuestion(query: string): string {
   const [head = "", tail] = query.split(/(?:^| )other than /);
-  const tokens = head.split(" ").filter(Boolean);
+  // Review A3/B3: the query arrives already spelled out (guestWebQuestion); read "ca chartered accountancy" back as one "ca".
+  const tokens = plUnspell(head.split(" ").filter(Boolean));
   const asks = new Set(tokens.filter((t) => PL_ASK_TERMS.has(t)));
   const places = tokens.filter((t) => PL_DESTINATIONS.has(t));
   const items: string[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
     // Review r5: no programme pair merging; "bba llb" may be two options the student named ("BBA or LLB").
-    if (PL_ASK_TERMS.has(t) || PL_DESTINATIONS.has(t) || PL_GENERIC_TOPIC.has(t) || PL_VISA_TOPIC.has(t) || !PL_TOPIC.has(t)) continue;
+    if (PL_ASK_TERMS.has(t) || PL_DESTINATIONS.has(t) || PL_GENERIC_TOPIC.has(t) || PL_VISA_TOPIC.has(t) || PL_SPELL_GENERIC.has(t) || !PL_TOPIC.has(t)) continue;
     // vidyax r8: a fixed two-word field stays one option ("machine learning", not "machine, learning"); both words are allow-listed.
     const pair = `${t} ${tokens[i + 1] ?? ""}`;
     const item = PL_FIELD_PAIRS.has(pair) ? (i++, pair) : t;
@@ -1116,10 +1262,10 @@ export function pathlynksComparisonQuestion(query: string): string {
   if (clauses.length === 0 || items.length < 2) return query;
   const where = places.length > 0 ? ` in ${places.map((p) => (p.length <= 3 ? p.toUpperCase() : p[0]!.toUpperCase() + p.slice(1))).join(" and ")}` : "";
   // Review r6: the excluded tail is allow-listed too (defence in depth).
-  const tailWords = (tail ?? "").split(" ").filter((t) => PL_TOPIC.has(t) || PL_DESTINATIONS.has(t));
-  const other = tailWords.length > 0 ? ` (other than ${tailWords.join(" ")})` : "";
+  const tailWords = plUnspell((tail ?? "").split(" ")).filter((t) => PL_TOPIC.has(t) || PL_DESTINATIONS.has(t));
+  const other = tailWords.length > 0 ? ` (other than ${tailWords.map((x, k) => plSpellOut(x, tailWords[k + 1])).join(" ")})` : "";
   // vidyax r8: a fixed lead line, so the answer opens with the option that comes out on top (FU-4 opened "Let's break down these terms").
-  return `Compare ${items.join(", ")}${where}${other}: ${clauses.join(" and ")}? Start with the one that comes out on top.`;
+  return `Compare ${items.map((x) => plSpellOut(x)).join(", ")}${where}${other}: ${clauses.join(" and ")}? Start with the one that comes out on top.`;
 }
 
 /** Hinglish/Hindi postpositions that exclude the topic before them ("engineering ke alawa", "medical ko chhodkar"). */

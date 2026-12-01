@@ -1687,7 +1687,7 @@ test("30 Nov review K (B, D): present-tense locatives and more than two marks bl
 
 test("1 Dec live (PathLynks guest): a foreign study country survives the topic-only query in a study frame; the guest's or anyone's location never does", () => {
   const cases: Array<[string, string]> = [
-    ["How much does an MBA in Germany cost in lakh rupees?", "mba germany"],
+    ["How much does an MBA in Germany cost in lakh rupees?", "mba germany cost inr"], // 00045: the cost and currency asks are kept as fixed terms
     ["Which of them is the cheapest? (among the countries USA, Germany, UK, Canada, Australia for mba)", "usa germany uk canada australia mba cheapest"],
     ["Which one is cheaper? (comparing UK and Ireland for mba)", "uk ireland mba cheapest"],
     ["MBA in Germany fees", "mba germany fees"],
@@ -1724,4 +1724,123 @@ test("1 Dec live (PathLynks guest): a foreign study country survives the topic-o
   }
   assert.doesNotMatch(pathlynksTopicQuery("Tell us about MBA fees"), /us/);
   assert.doesNotMatch(pathlynksTopicQuery("Rahul from Pune wants MBA fees"), /pune/);
+});
+
+test("00045 live (PathLynks guest): a coordinated country, Hinglish study frames and the cost/rupee ask survive the topic-only query", () => {
+  const keep: [string, RegExp[]][] = [
+    ["MS in Germany vs Canada, which is cheaper?", [/\bgermany\b/, /\bcanada\b/, /\bcheapest\b/]],
+    ["MBA in the UK or Ireland, which is better?", [/\buk\b/, /\bireland\b/]],
+    ["How much does an MBA in Germany cost in lakh rupees?", [/\bmba\b/, /\bgermany\b/, /\bcost\b/, /\binr\b/]],
+    ["Germany ka job seeker visa kya hai?", [/\bgermany\b/, /\bvisa\b/]],
+    ["Canada mein MS ke baad kya options hain?", [/\bcanada\b/, /\bms\b/]],
+    ["Australia me MBA ki fees kitni hai?", [/\baustralia\b/, /\bmba\b/]],
+    ["Canada mai MS ke baad kya options hain?", [/\bcanada\b/, /\bms\b/]],
+    ["MBA in Germany, Canada and UK, which is cheapest?", [/\bgermany\b/, /\bcanada\b/, /\buk\b/]],
+    ["MBA in Germany vs the UK?", [/\bgermany\b/, /\buk\b/]],
+    // vidyax r12 PL-26 (P0): a bare "ms" was searched as "Ms" (Miss Germany); the degree is spelled out.
+    ["What does an MS in Germany cost?", [/\bms degree\b/, /\bgermany\b/, /\bcost\b/]],
+    ["Germany aur Dubai me MBA kaisa hai?", [/\bgermany\b/, /\bdubai\b/]],
+    // Review B2: cost and pay nouns frame the country; "student visa" is a visa ask.
+    ["What does an MS cost in Germany?", [/\bms degree\b/, /\bgermany\b/]],
+    ["MBA cost in Germany", [/\bgermany\b/]],
+    ["MS salary in Canada", [/\bcanada\b/]],
+    ["Germany ka student visa kya hai?", [/\bgermany\b/, /\bvisa\b/]],
+    ["CA vs CAT, which is easier?", [/\bca chartered accountancy\b/, /\bcat exam\b/]],
+    // Review A3/B3: ordinary generic asks keep the country (the first allow-list lost these against HEAD).
+    ["Is MBA in Germany worth it?", [/\bgermany\b/]],
+    ["What is the eligibility for MBA in Germany?", [/\bgermany\b/]],
+    ["Are scholarships available for MBA in Germany?", [/\bgermany\b/]],
+    ["Compare MBA in Germany and Canada", [/\bgermany\b/, /\bcanada\b/]],
+    ["Is it worth doing MBA in Germany?", [/\bgermany\b/]],
+    ["What is the cost of living in Canada for MBA students?", [/\bcanada\b/]],
+    ["Germany mein MBA kaisa rahega?", [/\bgermany\b/]],
+    ["Germany me MBA ki fees kitni hoti hai?", [/\bgermany\b/]],
+    ["Germany me MBA kitne saal ka hota hai?", [/\bgermany\b/]],
+    ["Germany me MBA karne ka kharcha kitna hai?", [/\bgermany\b/]],
+    ["Canada mein MBA ke liye kitna kharcha hoga?", [/\bcanada\b/]],
+  ];
+  assert.doesNotMatch(pathlynksTopicQuery("MS degree in Germany cost"), /degree degree/);
+  // Review A3/B3: each expansion once, wherever the query already says it, and the excluded tail is spelled out too.
+  for (const q of ["MS degrees in Germany cost", "SAT exams or CAT exams", "MS degree vs MA, which pays more?"]) {
+    const out = pathlynksTopicQuery(q);
+    assert.doesNotMatch(out, /\b(?:degree degrees?|exam exams?)\b/, `${q} -> ${out}`);
+  }
+  // Review A4: only the next word suppresses the spelling, so every bare abbreviation is spelled out.
+  assert.match(pathlynksTopicQuery("MS degree vs MA, which pays more?"), /\bma degree\b/);
+  assert.match(pathlynksTopicQuery("SAT exams or CAT exams, which is easier?"), /\bcat exam/);
+  // Review A4: "doing" frames only an evaluative ask, never a status.
+  for (const q of ["Doing MBA in Dubai", "Doing MBA in Canada, 2 years", "Doing MBA in Canada, which job is best?", "Canada mein MBA doing hai kya?",
+    // Review B4: "rahega" (will stay) and "karne" count only in their generic frames ("kaisa rahega", "karne ka kharcha").
+    "MBA in Canada rahega?", "Canada mein MBA karne hai kya?"]) assert.doesNotMatch(pathlynksTopicQuery(q), /\b(?:dubai|canada)\b/, q);
+  assert.equal(pathlynksTopicQuery("MS vs BA degree, which is easier?"), "ms degree ba degree easiest");
+  assert.match(pathlynksTopicQuery("MBA in Canada for international students, what are the requirements?"), /\bcanada\b/);
+  assert.match(pathlynksTopicQuery("MS ke alawa MBA in Germany, which is cheaper?"), /other than ms degree\b/);
+  for (const [q, res] of keep) { const out = pathlynksTopicQuery(q); for (const re of res) assert.match(out, re, `${q} -> ${out}`); }
+  const drop: [string, string][] = [
+    ["Main Dubai mein hoon, MBA ke liye kaunsa college?", "dubai"],
+    ["Dubai mein mera MBA chal raha hai", "dubai"],
+    ["Mere papa Dubai mein MBA kar rahe hain", "dubai"],
+    ["I live in Dubai or Canada, which MBA?", "canada"],
+    ["Engineer in Germany vs Canada, which pays more?", "canada"],
+    ["Dubai mein job chahiye", "dubai"],
+    ["Germany ka mera visa reject ho gaya", "germany"],
+    ["Rahul Germany mein rehta hai, MS karna hai", "germany"],
+    // Reviews A and B (00045): past forms, chat spellings, third person, status nouns, deictics, a person "of" a country.
+    ["Dubai mein MBA kiya", "dubai"],
+    ["Dubai mein BBA kar chuka", "dubai"],
+    ["Dubai me BBA kiya, ab MBA kahan karu?", "dubai"],
+    ["Rohan Dubai ka graduate hai", "dubai"],
+    ["Dubai ka PR mil gaya", "dubai"],
+    ["Canada ke students graduate", "canada"],
+    ["MBA in Germany and Dubai where my family is", "dubai"],
+    ["Dubai me MBA kr rha h", "dubai"],
+    ["Dubai mein MBA karti hai", "dubai"],
+    ["Dubai me MBA padhta hai", "dubai"],
+    ["Germany me MS pura hua", "germany"],
+    ["Canada me MBA, wahan", "canada"],
+    ["Canada me MBA, yahin", "canada"],
+    ["MBA in Germany and Canada resident", "canada"],
+    ["MBA in Germany or Canada nri", "canada"],
+    ["Canada ka PR hai", "canada"],
+    ["Canada ka PR holder", "canada"],
+    ["Canada ka work permit mil gaya", "canada"],
+    ["Canada ki MBA student", "canada"],
+    ["Canada ka MBA wala", "canada"],
+    // Review A2 (00045): the clause allow-list, not a veto list.
+    ["MBA in Germany or Dubai, I'm in Dubai", "dubai"],
+    ["MBA in Germany vs Canada, Rahul is in Canada", "canada"],
+    ["MBA in Germany vs Canada, working in Canada", "canada"],
+    ["MBA in Germany or Dubai, grew up in Dubai", "dubai"],
+    ["MBA in the UK or the Dubai, from Dubai", "dubai"],
+    ["Dubai me MBA hai, kya karu?", "dubai"],
+    ["Dubai me MBA khatam, ab kya karu?", "dubai"],
+    ["Dubai me MBA karte hain, kya scope hai?", "dubai"],
+    ["Dubai mein MBA कर रहा, kya scope hai?", "dubai"],
+    ["Germany ya Dubai ka visa laga hai, kya karu?", "dubai"],
+    ["Dubai ka residence visa hai", "dubai"],
+    ["Germany ka visa approved hai", "germany"],
+    ["Dubai ka visa rejected, kya karu?", "dubai"],
+    ["MBA cost than Dubai", "dubai"],
+    ["MBA in Canada, I'm in Canada", "canada"],
+    // Review A3: a place word in another clause, a "student of" a country, a country with its own postposition never borrows a frame.
+    ["MBA in Dubai, here", "dubai"],
+    ["MBA in Dubai, same city", "dubai"],
+    ["MBA in Dubai, hometown", "dubai"],
+    ["MBA in Germany ya Canada ka student", "canada"],
+    ["MBA in Germany, Dubai me MBA", "dubai"],
+    ["I'm living in Canada, what is the cost of living?", "canada"],
+  ];
+  for (const [q, c] of drop) assert.doesNotMatch(pathlynksTopicQuery(q), new RegExp(String.raw`\b${c}\b`), q);
+  // Positive control through the function: the same drop check fails on a kept country.
+  assert.match(pathlynksTopicQuery("MBA in Dubai, what is the cost?"), new RegExp(String.raw`\bdubai\b`));
+  // Review B2: no question, a person's plan, a status ask or a past act keeps the country out.
+  for (const q of ["Canada mein MBA chahiye", "Canada ki MBA student kya kare?", "Canada ka PR kitna time lagta hai?", "Germany mein MS kar liya kya?",
+    "Canada mein MBA karke aaya, kya job milegi?"]) assert.doesNotMatch(pathlynksTopicQuery(q), /\b(?:canada|germany)\b/, q);
+  // Review B: the joiner walk is bounded; a 4000-character chain stays fast.
+  const chain = `MBA in Germany ${"or Canada vs UK ".repeat(250)}`.slice(0, 4000);
+  const t0 = performance.now();
+  pathlynksTopicQuery(chain);
+  assert.ok(performance.now() - t0 < 100, "chain too slow");
+  // The gate keeps its own rule: none of the new frames changes what isPathlynksGeneralAsk decides.
+  for (const q of ["Dubai mein hoon", "Main Dubai mein rehta hoon"]) assert.equal(isPathlynksGeneralAsk(q), false, q);
 });
