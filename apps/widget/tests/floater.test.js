@@ -1836,6 +1836,7 @@ const FROZEN_LIGHT = {
   "--warn-bg": "#fff4d6", "--warn-ink": "#6b4500", "--crisis-bg": "#fde7e7", "--red": "#b3261e", "--red-ink": "#8c1d18", "--mic-bg": "#f2f6fb", "--grip": "#5d6773",
   "--ask-edge": "var(--c)", // the Confirm button edge: the partner colour at v1.2.0 (border-color:var(--c)), now a variable so dark can give it a visible edge
   "--ph": "#757575", // the text box placeholder: Chrome's default colour at v1.2.0 (PARITY_V120 textarea ::placeholder rgb(117, 117, 117)), now a variable so dark can change it
+  "--logo-bg": "#fff", // 1 Dec (Umesh): the launcher is the Vidysea logo on a white circle (it was var(--c) with a chat icon), in both themes
 };
 const sameTable = (a, b) => { const ka = Object.keys(a).sort(), kb = Object.keys(b).sort(); return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]); };
 
@@ -3677,4 +3678,23 @@ test("PL-23: a no_sourced_answer with a safe web link shows as an answer; with n
     kinds.push(isBot && !isNote ? "bot" : isNote && !isBot ? "note" : "both/none");
   }
   assert.deepEqual(kinds, ["bot", "note", "note"]);
+});
+
+// 1 Dec (Umesh): the launcher shows the Vidysea mark (graduation cap over a globe, the old EnableX launcher's logo, from the Vidysea site's
+// public/img/globe-icon.svg) on a white circle, instead of the chat-bubble icon. Drawn inline, so nothing is fetched and no host change is needed.
+test("1 Dec launcher: the bubble shows the Vidysea logo (navy cap and globe, sky-blue waves) on white, decorative, on every site", () => {
+  for (const over of [{}, { color: "#7a1fbf" }]) {
+    const q = setup(over);
+    const svg = q.bubble.children.find((n) => n.tagName === "SVG");
+    assert.ok(svg, "the launcher has an svg");
+    assert.equal(svg.getAttribute("viewBox"), "0 0 36 44");
+    assert.equal(svg.getAttribute("aria-hidden"), "true");
+    const fills = svg.children.map((p) => p.getAttribute("fill"));
+    assert.equal(fills.length, 12);
+    assert.ok(fills.includes("#033864") && fills.includes("#08ADEE"), fills.join(","));
+    assert.equal(q.bubble.getAttribute("aria-label"), "Open chat: Career Counsellor", "the accessible name is unchanged");
+    const rule = cssRules(styleText(q)).find((r) => selectorsOf(r).indexOf(".bubble") >= 0 && /border-radius:50%/.test(r.body));
+    assert.match(rule.body, /background:var\(--logo-bg\)/, "white circle whatever the main colour");
+    assert.match(styleText(q), /--logo-bg:#fff/, "the logo circle is white");
+  }
 });

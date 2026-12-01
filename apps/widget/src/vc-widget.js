@@ -5,7 +5,7 @@
  * Options: data-vc-key, data-vc-api, data-vc-proxy, data-vc-title, data-vc-color, data-vc-voice ("on" adds a mic button and a Chat|Voice toggle), data-vc-voice-proxy (same-origin mint path), data-vc-site (site id for the pop-out window), data-vc-signin-url (host sign-in path for the guest Sign in button).
  * Theme and layout: data-vc-theme ("light" default, "dark", or "auto" to follow the system setting through one CSS media query) and data-vc-layout ("float" default, or "page" to fill the page: open from the start, no bubble, no Close, no drag or resize). Anything else falls back to the default with one console warning.
  * The panel floats: drag it by the header, resize it from the bottom-right corner, or pop it out into its own window.
- * Look: Vidysea navy by default (data-vc-color overrides the header, bubble and buttons); font stacks only, so nothing is fetched.
+ * Look: Vidysea navy by default (data-vc-color overrides the header and buttons; the launcher is the Vidysea logo on white); font stacks only, so nothing is fetched.
  * Safety: model text is only ever written with textContent; links are limited to http/https; nothing is stored
  * (no localStorage, sessionStorage, cookies or IndexedDB); the conversation lives in memory only.
  */
@@ -26,11 +26,27 @@
   var LOOKING_TEXT = "Looking for a sourced answer...", WAIT_TEXT = "One moment..."; // the words beside the typing dots
   var DEFAULT_COLOR = "#0a1e44"; // Vidysea navy
   var DEFAULT_TITLE = "Career Counsellor";
-  // 24x24 icon paths: the chat bubble (launcher), a compass (header mark), a chat bubble with lines (Past chats), a bookmark (What I remember).
+  // 24x24 icon paths: a chat bubble (the base of Past chats), a compass (header mark), a chat bubble with lines (Past chats), a bookmark (What I remember).
   var ICON_CHAT = "M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z";
   var ICON_GUIDE = "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2.2a7.8 7.8 0 1 1 0 15.6 7.8 7.8 0 0 1 0-15.6zm3.6 4.2-2.1 5.1-5.1 2.1 2.1-5.1z";
   var ICON_CHATS = ICON_CHAT + "M6 8v2h12V8zM6 12v2h8v-2z";
   var ICON_SAVED = "M7 3h10a2 2 0 0 1 2 2v16l-7-4-7 4V5a2 2 0 0 1 2-2z";
+  // 1 Dec (Umesh): the launcher shows the Vidysea mark (graduation cap over a globe; the old EnableX launcher's logo, the Vidysea site's
+  // public/img/globe-icon.svg), 36x44, as [fill, path] pairs. Drawn inline: nothing is fetched.
+  var LOGO_PATHS = [
+    ["#08ADEE", "M35.8549 28.9243C32.2891 28.6588 27.111 28.9864 22.6196 31.8158C24.4797 33.2527 26.2974 34.5941 28.1686 35.5265C29.7938 36.3364 31.4149 36.8131 33.0819 36.7637C34.5233 34.4991 35.5007 31.8254 35.8549 28.9243Z"],
+    ["#08ADEE", "M31.3274 39.0682C29.9374 38.8593 28.6022 38.3794 27.3194 37.7402C24.957 36.5631 22.6988 34.8053 20.5631 33.143L20.5606 33.141C20.3978 33.0143 20.2357 32.8881 20.0744 32.7628C15.2857 29.0441 9.36836 28.6282 5.43848 28.9279C5.63534 30.5376 6.02402 32.0771 6.57731 33.5157C8.96171 33.1904 12.6376 33.3329 15.9479 35.2833C17.3136 36.0879 18.4762 36.9755 19.5397 37.8259C19.7857 38.0226 20.0244 38.2156 20.2581 38.4047L20.2591 38.4054C21.0511 39.0459 21.7865 39.6405 22.5596 40.1801C23.9656 41.1614 25.4526 41.9273 27.3935 42.2227C28.8492 41.4093 30.1754 40.3408 31.3274 39.0682Z"],
+    ["#08ADEE", "M23.8224 43.6254C22.9783 43.2338 22.2011 42.7617 21.4551 42.241C20.6148 41.6545 19.8015 40.9967 18.999 40.3475C18.7735 40.1652 18.549 39.9835 18.3248 39.8043C17.2863 38.9738 16.2154 38.1596 14.9768 37.4299C12.4724 35.9544 9.67522 35.6888 7.65625 35.829C10.3765 40.7393 15.1777 44.0004 20.6468 44.0004C21.7355 44.0004 22.7978 43.8712 23.8224 43.6254Z"],
+    ["#033864", "M12.5569 26.4861C12.5569 24.9318 12.6621 23.4227 12.8603 21.9905C12.3712 21.857 11.9072 21.7119 11.4705 21.5572C10.3545 21.1616 9.38662 20.6916 8.62339 20.1621C7.85025 22.071 7.41629 24.1954 7.40967 26.4344C8.98065 26.4298 10.7365 26.5542 12.5596 26.9106C12.5578 26.7695 12.5569 26.628 12.5569 26.4861Z"],
+    ["#033864", "M28.7412 26.9189C30.5602 26.56 32.3134 26.4325 33.8838 26.4344C33.8773 24.2243 33.4544 22.126 32.6998 20.2363C31.938 20.7671 30.9718 21.2266 29.8653 21.6085C29.4199 21.7621 28.9462 21.9052 28.4468 22.0362C28.641 23.4548 28.7439 24.9484 28.7439 26.4863C28.7439 26.6309 28.743 26.7751 28.7412 26.9189Z"],
+    ["#033864", "M31.6689 18.1228C29.9776 15.229 27.4336 13.039 24.4463 12.0198C25.269 12.8834 25.979 13.9973 26.5597 15.2435C27.1623 16.537 27.6576 18.0315 28.0233 19.6684C28.4583 19.5532 28.8686 19.4286 29.2519 19.2963C30.299 18.9349 31.1084 18.5284 31.6689 18.1228Z"],
+    ["#033864", "M16.8573 12.0156C13.8884 13.0255 11.3565 15.1914 9.66309 18.0556C10.2368 18.4649 11.0528 18.8794 12.0983 19.25C12.47 19.3817 12.8668 19.5066 13.287 19.6229C13.6516 18.0037 14.1433 16.5247 14.7404 15.2431C15.3219 13.9951 16.0331 12.8798 16.8573 12.0156Z"],
+    ["#033864", "M26.6122 27.4442C24.9673 27.9353 23.3059 28.64 21.71 29.63V22.934C23.3792 22.8871 24.9442 22.7298 26.3652 22.4844C26.5347 23.748 26.6267 25.0906 26.6267 26.4862C26.6267 26.8085 26.6218 27.1279 26.6122 27.4442Z"],
+    ["#033864", "M19.5906 29.6042C17.9938 28.6193 16.3323 27.919 14.688 27.4317C14.6786 27.1195 14.6738 26.8043 14.6738 26.4863C14.6738 25.0812 14.767 23.7301 14.9387 22.459C16.3545 22.7159 17.917 22.8832 19.5906 22.9332V29.6042Z"],
+    ["#033864", "M19.5912 20.5169C18.0612 20.4686 16.644 20.3172 15.3691 20.0909C15.6915 18.6969 16.1141 17.4438 16.611 16.3774C17.5053 14.4581 18.5532 13.301 19.5912 12.835V20.5169Z"],
+    ["#033864", "M25.9376 20.1151C24.6581 20.3305 23.2379 20.4727 21.71 20.518V12.835C22.7479 13.301 23.7959 14.4581 24.6901 16.3774C25.1899 17.45 25.6145 18.7114 25.9376 20.1151Z"],
+    ["#033864", "M13.5223 0.286253C13.7434 0.0460441 14.0553 -0.0515989 14.3528 0.0262966L32.778 4.85011C33.1366 4.94398 33.2541 5.45946 32.9809 5.74056L27.8267 11.0452C25.6669 9.72296 23.1977 8.97289 20.5748 8.97289C14.967 8.97289 10.0612 12.4015 7.38118 17.5211L3.92963 16.6317V20.0567C4.3316 20.1793 4.64388 20.5658 4.70427 21.0552L5.25087 25.4864C5.27493 25.6814 5.18649 25.872 5.03159 25.959C3.95522 26.5634 2.69376 26.5634 1.6174 25.959C1.46249 25.872 1.37405 25.6814 1.39811 25.4864L1.94472 21.0552C2.0051 20.5658 2.31738 20.1793 2.71935 20.0567V16.3198L0.354744 15.7103C0.000716006 15.6191 -0.121428 15.1147 0.141353 14.8291L13.5223 0.286253Z"]
+  ];
   var MAX_TEXT = 4000;
   var MIN_W = 300, MIN_H = 380; // the smallest the visitor can resize the panel to (a viewport smaller than this wins, so nothing overflows)
   var SITE_RE = /^[a-z0-9-]{2,32}$/; // the partner-id shape; the pop-out URL carries this id and never a key
@@ -51,13 +67,13 @@
       "--bg": "#f5f5f5", "--card": "#fff", "--edge": "#cfd6e2", "--line": "#dfe3ea", "--line-2": "#b9c2d0", "--rule": "#e6eaf0", "--rule-2": "#eef1f5",
       "--ink": "#1b1f23", "--ink-2": "#2a3342", "--muted": "#55607a", "--muted-2": "#444", "--navy": "#0a1e44", "--link": "#0b4aa8",
       "--chip-bg": "#eef6ff", "--chip-line": "#cfe5fb", "--used-bg": "#f3f0ff", "--used-line": "#dcd4fb", "--note-bg": "#fff8e6",
-      "--warn-bg": "#fff4d6", "--warn-ink": "#6b4500", "--crisis-bg": "#fde7e7", "--red": "#b3261e", "--red-ink": "#8c1d18", "--mic-bg": "#f2f6fb", "--grip": "#5d6773", "--ph": "#757575", "--ask-edge": "var(--c)"
+      "--warn-bg": "#fff4d6", "--warn-ink": "#6b4500", "--crisis-bg": "#fde7e7", "--red": "#b3261e", "--red-ink": "#8c1d18", "--mic-bg": "#f2f6fb", "--grip": "#5d6773", "--ph": "#757575", "--ask-edge": "var(--c)", "--logo-bg": "#fff"
     },
     dark: {
       "--bg": "#141a26", "--card": "#1c2433", "--edge": "#3a475e", "--line": "#2e394d", "--line-2": "#6a7893", "--rule": "#2e394d", "--rule-2": "#263044",
       "--ink": "#e8ecf3", "--ink-2": "#cfd6e2", "--muted": "#a9b4c8", "--muted-2": "#a9b4c8", "--navy": "#dbe7ff", "--link": "#8cc8ff",
       "--chip-bg": "#1a3350", "--chip-line": "#33608f", "--used-bg": "#2a2552", "--used-line": "#5a50a0", "--note-bg": "#33290f",
-      "--warn-bg": "#3d2f0c", "--warn-ink": "#ffd98a", "--crisis-bg": "#411a1c", "--red": "#ff6b61", "--red-ink": "#ffb4ae", "--mic-bg": "#1f2c42", "--grip": "#8a95a8", "--ph": "#9aa5ba", "--ask-edge": "#6a7893"
+      "--warn-bg": "#3d2f0c", "--warn-ink": "#ffd98a", "--crisis-bg": "#411a1c", "--red": "#ff6b61", "--red-ink": "#ffb4ae", "--mic-bg": "#1f2c42", "--grip": "#8a95a8", "--ph": "#9aa5ba", "--ask-edge": "#6a7893", "--logo-bg": "#fff"
     }
   };
   function themeVars(t) { return Object.keys(t).map(function (k) { return k + ":" + t[k]; }).join(";"); }
@@ -572,8 +588,8 @@
       ".root[data-theme=dark]{color-scheme:dark;" + themeVars(THEME.dark) + "}",
       // auto follows the system setting with one CSS media query (no script reads it): the same dark table, so the two blocks cannot drift
       "@media (prefers-color-scheme:dark){.root[data-theme=auto]{color-scheme:dark;" + themeVars(THEME.dark) + "}}",
-      ".bubble{width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;background:var(--c);color:var(--ct);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(10,30,68,.35),0 0 0 3px rgba(60,178,251,.35);padding:0}",
-      ".bubble svg{width:28px;height:28px;fill:currentColor}",
+      ".bubble{width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;background:var(--logo-bg);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(10,30,68,.35),0 0 0 3px rgba(60,178,251,.35);padding:0}",
+      ".bubble svg{width:28px;height:34px}", // 1 Dec: the Vidysea logo on white (its paths carry their own colours)
       ".panel{position:fixed;right:12px;bottom:calc(84px + var(--lift,0px));max-width:calc(100vw - 16px);width:min(440px,calc(100vw - 24px));height:max(240px,min(max(380px,min(560px,62vh)),calc(100vh - 100px - var(--lift,0px))));height:max(240px,min(max(380px,min(560px,62dvh)),calc(100dvh - 100px - var(--lift,0px))));background:var(--bg);border:1px solid var(--edge);border-radius:16px;box-shadow:0 12px 40px rgba(10,30,68,.28);display:flex;flex-direction:column;overflow:hidden}",
       ".panel[hidden]{display:none}",
       ".bubble[hidden],.close[hidden]{display:none}", // an author display rule beats the hidden attribute
@@ -707,7 +723,7 @@
     return n;
   }
 
-  // A decorative 24x24 icon. d: one of the ICON_ paths; the launcher's chat bubble when omitted.
+  // A decorative 24x24 icon. d: one of the ICON_ paths.
   // T-073: the memory picture. One <svg> with You in the middle and one node per fact (the first 8 of the list). Item text reaches the page only through textContent of a <text> or <title>;
   // no attribute of a picture element comes from item data (positions are computed numbers; the one class, pr, is chosen by comparing the status). SVG classes are set with setAttribute.
   var SVG_NS = "http://www.w3.org/2000/svg";
@@ -741,6 +757,22 @@
       svg.appendChild(node);
     });
     return { svg: svg, note: list.length > PICTURE_MAX ? el(doc, "p", "mapnote", PICTURE_NOTE) : null };
+  }
+
+  // The launcher's Vidysea logo: decorative (the button carries the accessible name).
+  function launcherLogo(doc) {
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = doc.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 36 44");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "logo");
+    LOGO_PATHS.forEach(function (fp) {
+      var p = doc.createElementNS(ns, "path");
+      p.setAttribute("fill", fp[0]);
+      p.setAttribute("d", fp[1]);
+      svg.appendChild(p);
+    });
+    return svg;
   }
 
   function bubbleIcon(doc, d) {
@@ -810,7 +842,7 @@
     bubble.setAttribute("aria-label", "Open chat: " + cfg.title);
     bubble.setAttribute("aria-expanded", "false");
     bubble.setAttribute("aria-controls", "vc-panel");
-    bubble.appendChild(bubbleIcon(doc));
+    bubble.appendChild(launcherLogo(doc));
     if (page) bubble.hidden = true;
 
     var panel = el(doc, "section", "panel");
