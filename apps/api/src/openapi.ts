@@ -783,7 +783,7 @@ const originParam = hdrParam(
 const studentHeaders = [
   hdrParam("X-VC-Student-Id", true, { type: "string", pattern: ID.pattern }, "The student, as your backend knows them. Must equal the {studentId} in the path, otherwise 404. Missing or invalid: 400."),
   hdrParam("X-VC-Student-Age", false, { type: "integer", minimum: 0, maximum: 120 }, "Whole years. Missing or invalid means the student is treated as a minor (fail closed)."),
-  hdrParam("X-VC-Guardian-Consent", false, { type: "string", enum: ["true"] }, "Only the exact value `true` counts as guardian consent; anything else is no consent. A minor without consent has no text stored."),
+  hdrParam("X-VC-Guardian-Consent", false, { type: "string", enum: ["true"] }, "Only the exact value `true` counts as guardian consent; any other value sent is no consent. A minor without consent has no text stored. A partner whose site owns consent (set by VC on request) may leave this header out: its students then count as consented, while a value you do send still stands."),
 ] as const;
 
 const retryAfter = { description: "Seconds until the next request is accepted", schema: { type: "integer", minimum: 1 }, required: true } as const;

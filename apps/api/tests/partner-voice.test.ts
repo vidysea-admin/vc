@@ -267,6 +267,35 @@ test("V2: a minor whose partner vouches guardian consent 'true' has voice turns 
   }
 });
 
+// 1 Dec consent-host: a partner whose site owns consent has its keyed minor's voice turns stored with no consent header; a header the site states ("false") stands.
+test("consent-host V2: a switched-on partner's minor has voice turns stored without a consent header; an explicit 'false' header is not overridden", async () => {
+  const pv = await pvWorld();
+  try {
+    await pv.store.update(pv.partnerId, { consentHandledByHost: true });
+    pv.pclock.ms += 61_000;
+    for (const [label, extra, expected] of [["no header", {}, 1], ["stated false", { "x-vc-guardian-consent": "false" }, 0]] as const) {
+      const studentId = `kid-ch-${expected}`;
+      const threadId = await partnerThread(pv, studentId, expected === 1);
+      const minted = await mintStudent(pv, threadId, { "x-vc-student-age": "15", "x-vc-student-id": studentId, ...extra }, pv.srv, studentId);
+      assert.equal(minted.status, 201, minted.body);
+      const idx = pv.w.provider.backends.length;
+      const res = await pv.w.connect(minted.json.token, { studentId, threadId });
+      assert.ok(res.ok);
+      if (!res.ok) return;
+      res.client.send({ type: "start", threadId });
+      await until(() => pv.w.provider.backends.length > idx, "provider session");
+      pv.w.provider.backends[idx]!.emitInputTranscript("tell me about hostels", true);
+      await until(() => res.client.of("transcript.final").length === 1, "live transcript");
+      res.client.send({ type: "end" });
+      await until(() => res.client.closed, "closed");
+      await pv.w.voice.settled();
+      assert.equal((await listChatTurns(tenantScopedDb(pv.w.rawDb, pv.partnerId), { studentId, threadId })).length, expected, label);
+    }
+  } finally {
+    await pv.close();
+  }
+});
+
 test("V2: the page key (vck_pub_) in public HTML cannot mint a student voice session, and every other bad key gets the same uniform 401", async () => {
   const pv = await pvWorld();
   try {

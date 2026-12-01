@@ -619,6 +619,76 @@ test("K3: a missing, blank, non-numeric or out-of-range age is a minor with no m
   }
 });
 
+// 1 Dec (Umesh: consent and age are the site's job): a partner switched to consentHandledByHost counts its signed-in students as consented. Only that partner, only
+// after the switch, and `off` puts the VC gate back. Age stays a fact (minor), never a refusal for that partner.
+test("consent-host: a partner switched on answers its keyed minor without a consent header; another partner and the switch off still ask for a guardian", async () => {
+  const p = partnerWorld();
+  const pl = await p.add("Pathlynks", [], "pathlynks");
+  const other = await p.add("Other School", [], "other-school");
+  const w = chatWorld({ deps: { partners: p.registry } });
+  try {
+    let n = 0;
+    const minorTurn = async (key: string, extra: Record<string, string> = {}) => {
+      const id = `stu-m${++n}`;
+      const headers = { "x-vc-student-id": id, "x-vc-student-age": "15", ...extra };
+      const th = await call(w, "POST", threadsPath(id), { token: key, headers });
+      assert.equal(th.status, 201);
+      return call(w, "POST", turnsPath(id, th.json.threadId), { token: key, headers, body: { text: GERMANY_QUESTION, clientTurnId: `c-${id}` } });
+    };
+    assert.match((await minorTurn(pl.srv)).json.message, /guardian/i, "before the switch the VC gate applies");
+    await p.store.update("pathlynks", { consentHandledByHost: "true" as unknown as boolean });
+    p.clock.ms += 61_000;
+    assert.match((await minorTurn(pl.srv)).json.message, /guardian/i, "a stored string \"true\" is not on (only boolean true)");
+    const out = await runPartnerCli(["consent-host", "pathlynks", "on"], { store: p.store, pepper: PEPPER });
+    assert.match(out.join("\n"), /pathlynks.*consent.*site/i);
+    assert.equal((await p.store.get("pathlynks"))?.consentHandledByHost, true);
+    assert.match((await runPartnerCli(["list"], { store: p.store, pepper: PEPPER, reservedIds: ["x"] })).join("\n"), /pathlynks .*consent: site/);
+    p.clock.ms += 61_000; // the registry's 60 s cache
+    const before = w.provider.calls.length;
+    const on = await minorTurn(pl.srv);
+    assert.equal(on.json.state, "ok", "the site owns consent: its minor is answered");
+    assert.ok(w.provider.calls.length > before);
+    for (const stated of ["false", "no", ""]) {
+      assert.match((await minorTurn(pl.srv, { "x-vc-guardian-consent": stated })).json.message, /guardian/i, `the site's own stated consent (${JSON.stringify(stated)}) stands over the default`);
+    }
+    assert.equal((await minorTurn(pl.srv, { "x-vc-guardian-consent": "true" })).json.state, "ok");
+    assert.match((await minorTurn(other.srv)).json.message, /guardian/i, "a partner not switched on keeps the VC gate");
+    await runPartnerCli(["consent-host", "pathlynks", "off"], { store: p.store, pepper: PEPPER });
+    p.clock.ms += 61_000;
+    assert.match((await minorTurn(pl.srv)).json.message, /guardian/i, "off puts the gate back");
+    for (const bad of [["consent-host"], ["consent-host", "pathlynks"], ["consent-host", "pathlynks", "yes"], ["consent-host", "pathlynks", "on", "extra"]]) {
+      await assert.rejects(runPartnerCli(bad, { store: p.store, pepper: PEPPER }), (e: unknown) => e instanceof PartnerError && e.code === "usage", bad.join(" "));
+    }
+    await assert.rejects(runPartnerCli(["consent-host", "nobody", "on"], { store: p.store, pepper: PEPPER }), (e: unknown) => e instanceof PartnerError && e.code === "partner_not_found");
+    assert.ok(PARTNER_USAGE.some((l) => l.includes("consent-host")));
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("consent-host: a site-signed token of a switched-on partner is consented (minor kept as a fact); the same token shape for a partner without the switch is not", async () => {
+  const p = partnerWorld();
+  await p.add("Pathlynks", [], "pathlynks");
+  await p.add("Other School", [], "other-school");
+  const ec = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const spki = ec.publicKey.export({ type: "spki", format: "pem" }).toString();
+  const { writeFileSync, mkdtempSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const file = join(mkdtempSync(join(tmpdir(), "vc-ch-")), "k.pem");
+  writeFileSync(file, spki);
+  const deps = { store: p.store, pepper: PEPPER, readText: (f: string) => readFileSync(f, "utf8") };
+  for (const id of ["pathlynks", "other-school"]) await runPartnerCli(["token-key", "add", id, "--kid", "k1", "--pem-file", file, "--issuer", `https://${id}.synthetic.test`, "--audience", "vc"], deps);
+  await runPartnerCli(["consent-host", "pathlynks", "on"], deps);
+  const v = createPartnerStudentVerifier(p.registry);
+  const token = (tenant: string) =>
+    new SignJWT({ tenant, studentId: "stu-1", role: "student", age: 15 }).setProtectedHeader({ alg: "ES256", kid: "k1" }).setIssuedAt().setIssuer(`https://${tenant}.synthetic.test`).setAudience("vc").setExpirationTime("10m").setJti(`j-${tenant}`).sign(ec.privateKey);
+  assert.deepEqual(await v.verify(await token("pathlynks")), { tenantId: "pathlynks", studentId: "stu-1", role: "student", minor: true, guardianConsent: true });
+  assert.deepEqual(await v.verify(await token("other-school")), { tenantId: "other-school", studentId: "stu-1", role: "student", minor: true, guardianConsent: false });
+  const stated = await new SignJWT({ tenant: "pathlynks", studentId: "stu-2", role: "student", age: 15, guardianConsent: false }).setProtectedHeader({ alg: "ES256", kid: "k1" }).setIssuedAt().setIssuer("https://pathlynks.synthetic.test").setAudience("vc").setExpirationTime("10m").setJti("j-stated").sign(ec.privateKey);
+  assert.equal((await v.verify(stated)).guardianConsent, false, "the site's explicit guardianConsent:false stands");
+});
+
 test("K3: a keyed minor's crisis message still gets the fixed crisis message and helpline", async () => {
   const p = partnerWorld();
   const pl = await p.add("Pathlynks", [], "pathlynks");

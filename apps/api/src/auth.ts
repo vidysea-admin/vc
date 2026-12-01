@@ -438,6 +438,8 @@ export interface PartnerStudentTokenConfig {
   keys: readonly { kid: string; pem: string }[];
   /** The browser addresses of this partner (partners.ts allowedOrigins); used by the caller for the browser rule, not by the verifier. */
   allowedOrigins: readonly string[];
+  /** 1 Dec: present (true) only when the partner's site owns consent; the verified student then counts as consented (minor stays as read). */
+  consentHandledByHost?: true;
 }
 
 export interface PartnerStudentTokenSource {
@@ -525,7 +527,9 @@ export function createPartnerStudentVerifier(source: PartnerStudentTokenSource, 
     if (exp <= iat || exp - iat > PARTNER_STUDENT_TOKEN_MAX_LIFETIME_SEC) throw new AuthError("claims");
     const context = studentContextFrom(payload, DEFAULT_STUDENT_CLAIM_NAMES);
     if (context.tenantId !== config.partnerId) throw new AuthError("claims");
-    return { context, allowedOrigins: config.allowedOrigins };
+    // 1 Dec: a consent-host partner's site owns consent. Its default fills in consent only when the token states none; an explicit guardianConsent (false) is the site's answer and stands.
+    const consentStated = payload[DEFAULT_STUDENT_CLAIM_NAMES.guardianConsent] !== undefined;
+    return { context: config.consentHandledByHost === true && !consentStated ? { ...context, guardianConsent: true } : context, allowedOrigins: config.allowedOrigins };
   }
 
   return {

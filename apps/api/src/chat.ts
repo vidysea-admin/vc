@@ -1189,7 +1189,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const student = partnerStudentFromHeaders(req.headers);
       if (!student.ok) return fail(400, "invalid_request");
       // The tenant is the partner id (a valid tenant id by construction). Age missing or invalid = minor, and consent counts only when exactly "true" (fail closed).
-      ctx = { tenantId: partner.partnerId, studentId: student.studentId, role: "student", minor: student.minor, guardianConsent: student.guardianConsent };
+      ctx = { tenantId: partner.partnerId, studentId: student.studentId, role: "student", minor: student.minor, guardianConsent: student.guardianConsent || (!student.consentStated && partner.consentHandledByHost === true) };
     } else {
       try {
         ctx = await deps.verifier.verify(token);

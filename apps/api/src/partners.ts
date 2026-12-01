@@ -273,6 +273,11 @@ export interface PartnerDoc {
   memoryPolicyPending?: number;
   /** signed-in-token-hook: the keys this partner's site signs its students' tokens with. Absent or an empty key list = not configured. */
   studentToken?: PartnerStudentTokenRecord;
+  /**
+   * 1 Dec (Umesh): the partner's site owns consent and age for its signed-in students, so VC counts them as consented (guardianConsent true); age stays a fact.
+   * Only exactly `true` is on. Set by `partner consent-host <id> on|off`; never touches the public (guest) route.
+   */
+  consentHandledByHost?: boolean;
 }
 
 /** What a listing and a command result show: a partner without its hashes. */
@@ -286,6 +291,8 @@ export interface PartnerSummary {
   createdAt: string;
   /** The student-token setup without any key text: issuer, audience and the kids. */
   studentToken?: { issuer: string; audience: string; kids: string[] };
+  /** Present (true) only when the partner's site owns consent; see PartnerDoc. */
+  consentHandledByHost?: true;
 }
 
 export interface PartnerStore {
@@ -405,6 +412,7 @@ const summaryOf = (doc: PartnerDoc): PartnerSummary => ({
   ...(doc.studentToken && typeof doc.studentToken.issuer === "string" && Array.isArray(doc.studentToken.keys)
     ? { studentToken: { issuer: doc.studentToken.issuer, audience: String(doc.studentToken.audience), kids: doc.studentToken.keys.map((k) => String(k.kid)) } }
     : {}),
+  ...(doc.consentHandledByHost === true ? { consentHandledByHost: true as const } : {}),
 });
 
 /**
@@ -669,7 +677,8 @@ export const PARTNER_USAGE = [
   "  partner token-key add <partner-id> --kid <kid> --pem-file <path> [--issuer <iss> --audience <aud>]   add a public key the partner's site signs student tokens with (the first key needs --issuer and --audience; at most 2 keys)",
   "  partner token-key remove <partner-id> --kid <kid>                    remove one key (its tokens stop working within 60 s on a running server)",
   "  partner token-key list <partner-id>                                  the issuer, audience and kids (never the key text)",
-  "  partner list [--check]                                               partners, status and key prefixes (never a key); an id that is now reserved is marked RESERVED; --check exits 1 when any active partner is",
+  "  partner consent-host <partner-id> on|off                              on: the partner's site owns consent and age, so its signed-in students count as consented; off: VC asks again",
+  "  partner list [--check]                                              partners, status and key prefixes (never a key); an id that is now reserved is marked RESERVED; --check exits 1 when any active partner is",
 ];
 
 const usageError = (extra?: string) => new PartnerError("usage", [...(extra ? [extra] : []), ...PARTNER_USAGE].join("\n"));
@@ -681,7 +690,7 @@ const RESERVED_REASON_TEXT: Record<ReservedIdReason, string> = {
 };
 
 function row(p: PartnerSummary): string {
-  return `${p.partnerId}  ${p.status}  pub ${p.keys.pub.prefix}...  srv ${p.keys.srv.prefix}...  origins: ${p.allowedOrigins.length > 0 ? p.allowedOrigins.join(", ") : "(none)"}  name: ${p.name}`;
+  return `${p.partnerId}  ${p.status}  pub ${p.keys.pub.prefix}...  srv ${p.keys.srv.prefix}...  origins: ${p.allowedOrigins.length > 0 ? p.allowedOrigins.join(", ") : "(none)"}  name: ${p.name}${p.consentHandledByHost ? "  consent: site" : ""}`;
 }
 
 /** `partner token-key add|remove|list`. The key is read from a file and never printed; every failure is a usage or PartnerError without key text. */
@@ -775,6 +784,18 @@ export async function runPartnerCli(argv: readonly string[], deps: { store: Part
       if (rest.length !== 1) throw usageError("revoke needs exactly one <partner-id>");
       return [`revoked ${row(await revokePartner(deps.store, rest[0]!))}`];
     }
+    case "consent-host": {
+      if (rest.length !== 2 || (rest[1] !== "on" && rest[1] !== "off")) throw usageError("consent-host needs exactly one <partner-id> and on or off");
+      const partnerId = rest[0]!;
+      const on = rest[1] === "on";
+      if (!(await deps.store.update(partnerId, { consentHandledByHost: on }))) throw new PartnerError("partner_not_found", `no partner "${partnerId.slice(0, 64)}"`);
+      return [
+        on
+          ? `${partnerId}: consent: site (its site owns consent and age; its signed-in students count as consented)`
+          : `${partnerId}: consent: vc (VC asks for guardian consent again for its under-18 students)`,
+        "Takes effect within 60 s on a running server.",
+      ];
+    }
     case "token-key":
       return tokenKeyCli(rest, deps);
     case "list": {
@@ -810,6 +831,8 @@ export interface PartnerIdentity {
   partnerId: string;
   name: string;
   allowedOrigins: readonly string[];
+  /** Present (true) only when the partner's site owns consent: the caller then counts its student as consented. */
+  consentHandledByHost?: true;
 }
 
 export interface PartnerRegistry {
@@ -901,7 +924,7 @@ export function createPartnerRegistry(options: PartnerRegistryOptions): PartnerR
       // R2: the partner id is the tenant id of everything this key reaches, so a record whose id is (or looks like) an existing tenant is refused here even though
       // its HMAC is right (a record made before addPartner checked, or a tenant configured later). Same undefined as any bad key: the caller sends one uniform 401.
       if (isReservedPartnerId(doc.partnerId, reservedNow(), ownTenants)) return undefined;
-      return { partnerId: doc.partnerId, name: doc.name, allowedOrigins: [...doc.allowedOrigins] };
+      return { partnerId: doc.partnerId, name: doc.name, allowedOrigins: [...doc.allowedOrigins], ...(doc.consentHandledByHost === true ? { consentHandledByHost: true as const } : {}) };
     },
     async originAllowedByAnyPartner(origin) {
       const reserved = reservedNow();
@@ -923,7 +946,7 @@ export function createPartnerRegistry(options: PartnerRegistryOptions): PartnerR
       if (!doc || doc.status !== "active" || isReservedPartnerId(doc.partnerId, reservedNow(), ownTenants)) return undefined;
       const record = studentTokenRecordOf(doc);
       if (!record || record.keys.length === 0 || record.issuer === "" || record.audience === "") return undefined;
-      return { partnerId: doc.partnerId, issuer: record.issuer, audience: record.audience, keys: record.keys.map((k) => ({ kid: k.kid, pem: k.pem })), allowedOrigins: [...doc.allowedOrigins] };
+      return { partnerId: doc.partnerId, issuer: record.issuer, audience: record.audience, keys: record.keys.map((k) => ({ kid: k.kid, pem: k.pem })), allowedOrigins: [...doc.allowedOrigins], ...(doc.consentHandledByHost === true ? { consentHandledByHost: true as const } : {}) };
     },
     noteTurn(partnerId) {
       const entry = turns.get(partnerId);
@@ -959,7 +982,7 @@ export function partnerKeyFromRequest(req: Pick<ApiRequest, "headers">): Partner
 /** A bearer token that is a partner key (never a JWT: a compact JWS starts with "eyJ"). */
 export const isPartnerKeyToken = (token: string): boolean => token.startsWith(PARTNER_KEY_PREFIX);
 
-export type PartnerStudentHeaders = { ok: true; studentId: string; minor: boolean; guardianConsent: boolean } | { ok: false };
+export type PartnerStudentHeaders = { ok: true; studentId: string; minor: boolean; guardianConsent: boolean; /** The consent header was sent at all (any value): the site stated consent, so a consent-host partner's default does not override it. */ consentStated: boolean } | { ok: false };
 
 /**
  * K3: the student a partner's backend vouches for, from X-VC-Student-Id / -Age / X-VC-Guardian-Consent. The id must be a valid path id. The age is
@@ -971,8 +994,8 @@ export function partnerStudentFromHeaders(headers: ApiRequest["headers"]): Partn
   const ageRaw = singleHeader(headers, STUDENT_AGE_HEADER);
   const age = typeof ageRaw === "string" && /^[0-9]{1,3}$/.test(ageRaw) ? Number(ageRaw) : undefined;
   const adult = age !== undefined && age >= 18 && age <= 120;
-  const consent = singleHeader(headers, GUARDIAN_CONSENT_HEADER) === "true";
-  return { ok: true, studentId: id, minor: !adult, guardianConsent: consent };
+  const consentRaw = singleHeader(headers, GUARDIAN_CONSENT_HEADER);
+  return { ok: true, studentId: id, minor: !adult, guardianConsent: consentRaw === "true", consentStated: consentRaw !== undefined };
 }
 
 // ---------------------------------------------------------------------------
