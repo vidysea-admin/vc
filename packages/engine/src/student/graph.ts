@@ -1334,11 +1334,16 @@ function withoutInvites(response: TurnResponse, partner: string | undefined, rep
   if (response.state === "escalated") return response;
   const { signInSuggested: _dropped, ...rest } = response;
   // Codex review 2: an auth action in the query or fragment ("/auth?screen=signup") counts too.
-  const sources = rest.sources.filter((s) => !/\/(?:[\w/-]*[/_-])?(?:sign[-_]?in|log[-_]?in|sign[-_]?up|register|registration)(?:\.\w{2,5})?(?:[/?#]|$)|[?&#][^#\s]*=(?:sign[-_]?in|log[-_]?in|sign[-_]?up|register)\b/iu.test(s.url ?? ""));
-  if (response.state === "sign_in_required") return { ...rest, sources, message: guestNoInviteText(partner, replyLang) };
+  const kept = rest.sources.filter((s) => !/\/(?:[\w/-]*[/_-])?(?:sign[-_]?in|log[-_]?in|sign[-_]?up|register|registration)(?:\.\w{2,5})?(?:[/?#]|$)|[?&#][^#\s]*=(?:sign[-_]?in|log[-_]?in|sign[-_]?up|register)\b/iu.test(s.url ?? ""));
+  // Review r6: a "web" basis needs a web source left after the filter.
+  const { answerBasis, ...base } = rest;
+  const keepBasis = answerBasis !== undefined && (answerBasis !== "web" || kept.some((s) => s.kind === "web"));
+  const sources = kept;
+  const restOut = { ...base, ...(keepBasis ? { answerBasis } : {}) };
+  if (response.state === "sign_in_required") return { ...restOut, sources, message: guestNoInviteText(partner, replyLang) };
   const message = typeof rest.message === "string" ? withoutSignInSentences(rest.message) : rest.message;
   // Review F: an answer emptied by the filter was general, so the fallback is the neutral general prompt, not the personal-details note.
-  return { ...rest, sources, ...(message === undefined ? {} : { message: message === "" ? (GUEST_GENERAL_PROMPT_TEXT[replyLang] ?? GUEST_GENERAL_PROMPT_TEXT.en) : message }) };
+  return { ...restOut, sources, ...(message === undefined ? {} : { message: message === "" ? (GUEST_GENERAL_PROMPT_TEXT[replyLang] ?? GUEST_GENERAL_PROMPT_TEXT.en) : message }) };
 }
 /** Review J: cut a reply to at most `room` characters at a sentence end, else a word boundary; never mid-word. */
 export function trimAtBoundary(message: string, room: number): string {

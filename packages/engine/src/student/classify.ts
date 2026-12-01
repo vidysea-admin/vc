@@ -1059,7 +1059,9 @@ export function pathlynksComparisonQuestion(query: string): string {
   if (clauses.length === 0 && asks.has("better")) clauses.push("which is the better option");
   if (clauses.length === 0 || items.length < 2) return query;
   const where = places.length > 0 ? ` in ${places.map((p) => (p.length <= 3 ? p.toUpperCase() : p[0]!.toUpperCase() + p.slice(1))).join(" and ")}` : "";
-  const other = tail ? ` (other than ${tail})` : "";
+  // Review r6: the excluded tail is allow-listed too (defence in depth).
+  const tailWords = (tail ?? "").split(" ").filter((t) => PL_TOPIC.has(t) || PL_DESTINATIONS.has(t));
+  const other = tailWords.length > 0 ? ` (other than ${tailWords.join(" ")})` : "";
   return `Compare ${items.join(", ")}${where}${other}: ${clauses.join(" and ")}?`;
 }
 

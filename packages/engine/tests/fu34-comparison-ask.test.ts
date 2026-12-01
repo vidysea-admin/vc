@@ -54,3 +54,7 @@ test("FU-3/FU-4 review r5: the PathLynks guest web question is framed; exclusion
   assert.doesNotMatch(pathlynksComparisonQuestion(pathlynksTopicQuery("law or design, other than salary")), /pays/);
   assert.equal(pathlynksComparisonQuestion("Rahul law Sharma design easiest"), "Compare law, design: which is the easiest?");
 });
+
+test("FU-3/FU-4 review r6: the excluded tail is allow-listed too", () => {
+  assert.equal(pathlynksComparisonQuestion("law design easiest other than engineering Rahul 98765"), "Compare law, design (other than engineering): which is the easiest?");
+});
