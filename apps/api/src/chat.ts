@@ -1073,8 +1073,17 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const prompt = await currentMemoryPrompt(who, threadId);
         if (prompt) {
           const question = memoryQuestion(prompt);
+          // vidysea-cb (1 Dec): the question was appended to every answer. It is written into the answer once per pending change per thread
+          // (promptId names the student, thread, fact, candidate and version); later answers carry only the structured memoryConfirmation for the card.
+          // A failed history read asks again (the old behaviour), never hides a new prompt.
+          // Review B: "asked" means an earlier answer really carried the question text (an over-long answer dropped it), not just the prompt id.
+          const asked = memoryReply === undefined && response.message !== undefined && (await listChatTurns(db, { studentId: ctx.studentId, threadId }).catch(() => []))
+            .some((t) => {
+              const r = t.response as { message?: unknown; memoryConfirmation?: { promptId?: unknown } } | undefined;
+              return t.role === "assistant" && r?.memoryConfirmation?.promptId === prompt.promptId && typeof r.message === "string" && r.message.includes(question);
+            });
           const message = memoryReply !== undefined ? response.message ?? question
-            : [response.message, question].filter(Boolean).join(NL2);
+            : asked ? response.message! : [response.message, question].filter(Boolean).join(NL2);
           response = TurnResponseSchema.parse({ ...response, ...(message.length <= 8000 ? { message } : {}), memoryConfirmation: prompt });
         }
       }

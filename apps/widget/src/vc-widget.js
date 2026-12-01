@@ -1493,6 +1493,9 @@
         if (r.state === "escalated") guestTurns = [];
         // PL-03 (vidyax R4, 1 Dec): a web answer (no_sourced_answer with linked web sources, shown as an answer) is context too.
         else if (r.state === "ok" || (r.state === "no_sourced_answer" && !!r.message && (r.sources || []).some(function (s) { return s && s.href; }))) { guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: cut(r.message || "", CONTEXT_A_MAX) }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
+        // vidysea-cb (1 Dec): an unanswered turn still names the topic a follow-up points at ("How long is it valid for?"), so its question is kept with an empty answer; the note is not.
+        // Two blind reviews: at most one unanswered turn is kept (the newest), so unanswered turns never push an answered list out of the window.
+        else if (r.state === "no_sourced_answer") { guestTurns = guestTurns.filter(function (t) { return t.a !== ""; }); guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: "" }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
       }
       else if (r.kind === "unavailable") {
         restoreDraft(text);

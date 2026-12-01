@@ -1152,7 +1152,7 @@ const FOLLOW_UP_RE = /^\s*(?:and|also|aur|what\s+about|how\s+about|same\s+for)\b
  * PL-03 (1 Dec): a question that points back at a list from the last answer ("which of those pays better?", "inme se kaunsa?", "इनमें से").
  * Hinglish forms are joined ("inme") or followed by "se", so the English "in me" alone never matches.
  */
-const LIST_REF_RE = /\b(?:of|among|from|between)\s+(?:those|these)\b|\b(?:those|these)\s+(?:options|careers|courses|fields|jobs|ones|streams|subjects|programmes|programs|degrees)\b|\b(?:inn?|unn?)(?:me|mein|mei|mai)\b|\b(?:inn?|unn?)\s+(?:me|mein|mei|mai)\s+se\b|(?:इन|उन)\s*(?:में|मे)/iu;
+const LIST_REF_RE = /\b(?:of|among|from|between)\s+(?:those|these)\b|^\s*(?:which|what|who)\s+(?:\w+\s+)?(?:of|among)\s+them\b|^\s*which\s+one\b|\b(?:in|un)\s+dono\s+(?:me|mein|mei)\s+se\b|\b(?:those|these)\s+(?:options|careers|courses|fields|jobs|ones|streams|subjects|programmes|programs|degrees)\b|\b(?:inn?|unn?)(?:me|mein|mei|mai)\b|\b(?:inn?|unn?)\s+(?:me|mein|mei|mai)\s+se\b|(?:इन|उन)\s*(?:में|मे)/iu;
 /** Max topic words a list reference carries over from the last answer. */
 const LIST_REF_MAX_WORDS = 8;
 /** FR-VD5: a follow-up that points back with a pronoun ("is it", "how long is this valid", "iska fee"). */
@@ -1161,10 +1161,24 @@ const PRONOUN_REF_RE = /\b(?:it|its|this|that|iska|iski|iske|isme|ismein|uska|us
 /** The asks a pronoun follow-up may make about the last question's thing: validity, expiry, renewal, duration, eligibility. */
 const PRONOUN_ASK_RE = /\b(?:valid(?:ity)?|expir\w*|renew\w*|extend\w*|extension|lasts?|duration|eligib\w*|kab\s+tak|kitne\s+(?:saal|din|mahine|time))\b|\bhow\s+long\b/iu;
 const LIST_REF_COMPARE_MAX = 5;
+// Batch A2 review B: "Which one is the best country to study in?" is a fresh, wider question, not a pick from the earlier list.
+const LIST_REF_FRESH_SCOPE_RE = /\b(?:countr(?:y|ies)|desh|in\s+the\s+world|anywhere)\b|देश/iu;
+// Batch A2 review B: a place the country vocabulary does not know ("in Toronto", "in Europe", "in my home country", "Toronto mein", "भारत में")
+// still means the question names its own place, so the list question's country is not carried.
+const OWN_PLACE_RE = /\b(?:in|at)\s+(?!(?:those|these|them|it|this|that|terms|general|total|short|dono|un|in)\b)[\p{L}]{2,}|(?:^|\s)(?!(?:inn?|unn?|dono|isi|usi)\b)[a-z]{3,}\s+(?:me|mein|mei|mai)\b|(?:^|\s)(?!इन|उन)[\p{L}\p{M}]+\s+(?:में|मे)(?:\s|$|\?)/iu;
 const LIST_REF_ASK_RE = /\b(?:short\w*|quick\w*|fast\w*|eas(?:y|ier|iest)|cheap\w*|best|better|pays?|paid|highest|lowest|most|least|sabse|kam|zyada|jyada|sasta|saste|sasti|aasan|asaan|accha|achha|behtar)\b|सबसे|कम|सस्ता|आसान/iu;
+const WHICH_ONE_RE = /^\s*which\s+one\b/iu;
+/** A list reference ("which of those", "inme se"). Batch A2 reviews: a bare "which one" counts only for a comparison ask that names no country
+ * ("which one pays better?", not "Which one should I choose?" or "Which one is better, UK or Canada?"); a wider question ("which one is the
+ * best country?") is never a pick from the earlier list. */
+function listReference(text: string): boolean {
+  if (!LIST_REF_RE.test(text) || LIST_REF_FRESH_SCOPE_RE.test(text)) return false;
+  if (WHICH_ONE_RE.test(text) && !LIST_REF_RE.test(text.replace(WHICH_ONE_RE, " ")) && (!LIST_REF_ASK_RE.test(text) || countriesIn(text).length > 0)) return false;
+  return true;
+}
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && (LIST_REF_RE.test(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text));
+  (context?.length ?? 0) > 0 && (listReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text));
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -1192,7 +1206,8 @@ const FOLLOW_UP_SCAN_FILLER = new Set(["the", "a", "an", "any", "my", "of", "abo
 const FOLLOW_UP_JOIN = new Set(["and", "or", "aur", "ya", ",", "&", "ke", "ko", "ki", "ka", "se"]);
 function followUpTopicWords(rawText: string, extra: ReadonlySet<string> = new Set()): string[] {
   // Review r4: normalised like plTokens, so a zero-width character cannot split a cue ("ex​cept").
-  const text = rawText.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  // vidysea-53 (1 Dec): "Canada mein MS ke baad kaam kar sakte hain?" then "aur Germany mein?" lost the work topic; Hinglish kaam / naukri read as work.
+  const text = rawText.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\b(?:kaam|naukri)\b/giu, "work");
   const subjects = new Set(pathlynksSubjectWords(text));
   const words = (text.toLowerCase().match(/[\p{L}][\p{L}.'’-]*|,/gu) ?? []).map((w) => w.replace(/['’]/gu, "").replace(/[.-]+$/u, ""));
   const listy = (w: string | undefined) => w !== undefined && (FOLLOW_UP_TOPIC.has(w) || extra.has(w) || subjects.has(w) || FOLLOW_UP_JOIN.has(w) || FOLLOW_UP_SCAN_FILLER.has(w));
@@ -1265,15 +1280,19 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
   // from the latest answer (the list), else the latest question; words the current question already has are not repeated.
   // Reviews A+B: nothing is carried when the question names a subject of its own ("which of these, BBA or BCom?"); generic words ("careers")
   // are no list; a word the question excludes ("which of those, other than law") is never carried back in.
-  if (LIST_REF_RE.test(current) && pathlynksSubjectWords(current).length === 0) {
+  if (listReference(current) && pathlynksSubjectWords(current).length === 0) {
     // vidyax r8 (1 Dec): "inme se kaunsa sabse kam saal ka?" after "which of those pays better?" points at the ORIGINAL list, so a turn that was
     // itself a list follow-up (no subject of its own) is skipped back to the turn that gave the list; the newest turn when none qualifies.
     let at = context.length - 1;
-    const listFollowUp = (i: number) => LIST_REF_RE.test(context[i]!.q) && pathlynksSubjectWords(context[i]!.q).length === 0;
-    while (at > 0 && listFollowUp(at)) at--;
+    const listFollowUp = (i: number) => listReference(context[i]!.q) && pathlynksSubjectWords(context[i]!.q).length === 0;
+    // Batch A2 review (1 Dec): an unanswered turn (a === "", kept for a pronoun follow-up) gave no list either, so it is skipped the same way.
+    const skip = (i: number) => listFollowUp(i) || context[i]!.a === "";
+    while (at > 0 && skip(at)) at--;
     // Review C: when every turn is a list follow-up, the newest one stays the source (the old behaviour).
-    if (listFollowUp(at)) at = context.length - 1;
+    if (skip(at)) at = context.length - 1;
     const last = context[at]!;
+    // Batch A2 review A: when every turn went unanswered there is no list to point at, so nothing is carried.
+    if (last.a !== "") {
     const own = new Set(pathlynksTopicWords(current, { withExcluded: true }));
     // Scorecard 1 Dec late (FU-3): a word the list-giving question excluded ("careers other than engineering") is not carried back from its answer.
     const lastKept = new Set(pathlynksTopicWords(last.q));
@@ -1288,7 +1307,15 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
     // Scorecard 1 Dec late (FU-3): a comparison of 8 broad fields came back as a list; a comparison ask compares at most LIST_REF_COMPARE_MAX.
     const max = LIST_REF_ASK_RE.test(current) ? LIST_REF_COMPARE_MAX : LIST_REF_MAX_WORDS;
     const words = (fromAnswer.length > 0 ? fromAnswer : pick(last.q)).slice(0, max);
-    if (words.length > 0) out = `${out.trimEnd()} (among ${words.join(" ")})`;
+    // vidysea-53 (1 Dec): "Which of these is the cheapest?" after "Which UK universities are good for law?" lost the UK. The list question's
+    // country is carried too (closed vocabulary, countriesIn), unless the current question names its own.
+    // Only for a comparison ask (cheapest, shortest, best): a plain reference ("Are those courses hard?") keeps the review rule of no stale country.
+    const where = LIST_REF_ASK_RE.test(current) && countriesIn(current).length === 0 && !OWN_PLACE_RE.test(current) ? countriesIn(last.q) : [];
+    // Batch A2 review A: a list question that names two countries ("UK and Canada") carries neither, never just the first.
+    const inWhere = where.length > 0 && countriesInLocalized(last.q).length === 1 ? ` in ${titleCase(where[0]!)}` : "";
+    if (words.length > 0) out = `${out.trimEnd()} (among ${words.join(" ")}${inWhere})`;
+    else if (inWhere) out = `${out.trimEnd()} (${inWhere.trim()})`;
+    }
   }
   // Scorecard 1 Dec late (FR-VD5): "How long is it valid for?" after "What is the post-study work visa in the UK?" lost the visa (it answered
   // about document validity). A pronoun follow-up with no topic or country of its own takes the latest question's fixed topic words and its

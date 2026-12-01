@@ -3716,6 +3716,41 @@ test("PL-03 guest context: a web answer is carried to the next turn; a no-answer
   await sendText(q, "Which of those pays better in India?");
   assert.equal("context" in bodies[0], false);
   assert.deepEqual(bodies[1].context, [{ q: "What careers are there other than engineering?", a: "Besides engineering, look at law, design and psychology." }], "the web answer is context");
-  assert.deepEqual(bodies[2].context, bodies[1].context, "the no-answer note is not added");
+  // vidysea-cb (1 Dec, 00041): "How long is it valid for?" after an unanswered UK visa question reached the server with no context, so "it"
+  // became document validity. A no-answer turn now carries its question with an empty answer; the note itself is never carried.
+  assert.deepEqual(bodies[2].context, [...bodies[1].context, { q: "Tell me about xyzzy", a: "" }], "the no-answer turn carries its question only");
+  q.h.destroy();
+});
+test("guest context: a refused turn (sign_in_required) is never carried, not even its question, and earlier context stays", async () => {
+  const bodies = [];
+  const replies = [
+    { state: "ok", message: "Germany has low fees.", claims: [], sources: [] },
+    { state: "sign_in_required", message: "Please sign in.", claims: [], sources: [] },
+    { state: "ok", message: "Fine.", claims: [], sources: [] },
+  ];
+  let i = 0;
+  const q = setup({}, { fetch: async (url, init) => { bodies.push(JSON.parse(init.body)); return resp(200, replies[Math.min(i++, replies.length - 1)]); } });
+  q.h.open();
+  await sendText(q, "Is Germany cheap?");
+  await sendText(q, "My marks are 62%, which college?");
+  await sendText(q, "How long is it valid for?");
+  assert.deepEqual(bodies[2].context, [{ q: "Is Germany cheap?", a: "Germany has low fees." }]);
+  q.h.destroy();
+});
+test("guest context: two unanswered turns keep only the newest one, so the answered list stays; a crisis after them clears all", async () => {
+  const bodies = [];
+  const none = { state: "no_sourced_answer", message: "I don't have a sourced answer for this yet.", claims: [], sources: [] };
+  const replies = [{ state: "ok", message: "Look at law, design and psychology.", claims: [], sources: [] }, none, none, { state: "ok", message: "Law.", claims: [], sources: [] }, { state: "escalated", message: "Please call the helpline.", claims: [], sources: [] }, { state: "ok", message: "x", claims: [], sources: [] }];
+  let i = 0;
+  const q = setup({}, { fetch: async (url, init) => { bodies.push(JSON.parse(init.body)); return resp(200, replies[Math.min(i++, replies.length - 1)]); } });
+  q.h.open();
+  await sendText(q, "What careers are there other than engineering?");
+  await sendText(q, "Tell me about xyzzy");
+  await sendText(q, "Write a poem about the moon");
+  await sendText(q, "Which of those pays better?");
+  assert.deepEqual(bodies[3].context, [{ q: "What careers are there other than engineering?", a: "Look at law, design and psychology." }, { q: "Write a poem about the moon", a: "" }]);
+  await sendText(q, "I feel hopeless");
+  await sendText(q, "hello");
+  assert.equal("context" in bodies[5], false, "a crisis reply clears the context");
   q.h.destroy();
 });

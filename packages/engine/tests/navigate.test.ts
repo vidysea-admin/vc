@@ -1031,7 +1031,7 @@ test("1 Dec review: the judge's site_help fallback needs a capability word after
 });
 
 test("Scorecard 1 Dec late (FR-VD3): asks to talk to a Vidysea counsellor get the counselling and contact pages", () => {
-  for (const q of ["How can I talk to a counsellor on Vidysea?", "I want to speak with an expert", "book a counselling session", "counsellor se kaise baat karu?", "Can I talk to a human counsellor?"]) {
+  for (const q of ["How can I talk to a counsellor on Vidysea?", "I want to speak with an expert", "book a counselling session", "counsellor se kaise baat karu?", "Can I talk to a human counsellor?", "Can I book a counselling session?", "Can a counsellor call me back?"]) {
     const g = vidyseaPublicGuidance(q) ?? vidyseaSiteHelp(q);
     assert.match(g.message, /counselling-for-study-abroad/, q);
     assert.ok(g.sources.some((s) => s.id === "vidysea-contact"), q);

@@ -1512,7 +1512,10 @@ const vidyseaCounsellorAsk = new RegExp(
     "(?:" +
     String.raw`(?:how\s+(?:can|do)\s+i\s+|can\s+i\s+|i\s+(?:want|need|would\s+like)\s+to\s+|where\s+(?:can|do)\s+i\s+)?(?:talk|speak|chat|connect|get\s+in\s+touch)\s+(?:to|with)\s+(?:a\s+|an\s+|your\s+|the\s+)?(?:real\s+|human\s+|vidysea\s+)?(?:counsell?ors?|experts?|mentors?|advisors?|advisers?)(?:\s+(?:on|at|from|in)\s+(?:vidysea|this\s+(?:site|website|platform)))?` +
     "|" +
-    String.raw`(?:book|get|schedule)\s+(?:a\s+)?(?:counsell?(?:ing|or)|expert|mentor)\s+(?:session|call|appointment|meeting)(?:\s+(?:on|at|with)\s+vidysea)?` +
+    String.raw`(?:how\s+(?:can|do)\s+i\s+|can\s+i\s+|i\s+(?:want|need|would\s+like)\s+to\s+)?(?:book|get|schedule)\s+(?:a\s+)?(?:counsell?(?:ing|or)|expert|mentor)\s+(?:session|call|appointment|meeting)(?:\s+(?:on|at|with)\s+vidysea)?` +
+    "|" +
+    // vidysea-53 (1 Dec, VC-04): "Can a counsellor call me back?"
+    String.raw`(?:can|could|will)\s+(?:a|an|the|your|one\s+of\s+your)\s+(?:counsell?or|expert|mentor)\s+(?:call|contact|ring)\s+me(?:\s+back)?` +
     "|" +
     String.raw`(?:vidysea\s+(?:ke|ki|ka)\s+)?(?:counsell?or|expert|mentor)\s+se\s+(?:kaise\s+)?(?:baat|contact)\s+(?:karu|karun|karein|kare|karen|kar\s+sakta\s+hu|kar\s+sakti\s+hu|kar\s+sakte\s+hai)` +
     ")" +

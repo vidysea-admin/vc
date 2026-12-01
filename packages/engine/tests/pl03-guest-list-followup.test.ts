@@ -347,3 +347,49 @@ test("Scorecard 1 Dec late (FR-VD5): a pronoun follow-up keeps the previous ques
   // The previous question excluded the visa: not carried.
   assert.doesNotMatch(resolveGuestFollowUp("How long is it?", [{ q: "Not the visa, what about tuition fees in the UK?", a: "Fees vary." }]), /visa/);
 });
+
+test("Batch A2 review: an unanswered turn (empty answer) between a list and a list reference does not hide the list; a pronoun still uses it", () => {
+  const list = { q: "What careers are there other than engineering?", a: "Besides engineering, look at law, design and psychology." };
+  const r = resolveGuestFollowUp("Which of those pays better?", [list, { q: "Tell me about xyzzy", a: "" }]);
+  assert.match(r, /\(among [a-z ]*law[a-z ]*\)$/, r);
+  assert.doesNotMatch(r, /engineering/);
+  const v = resolveGuestFollowUp("How long is it valid for?", [list, { q: "What is the post-study work visa in the UK?", a: "" }]);
+  assert.match(v, /\(about post-study work visa for studying in UK\)$/, v);
+});
+
+test("vidysea-53 (1 Dec, 00041): 'of them' and 'which one' are list references; the list question's country is carried; Hinglish kaam reads as work", () => {
+  assert.equal(resolveGuestFollowUp("Which of these is the cheapest?", [{ q: "Which UK universities are good for law?", a: "Cambridge, Oxford, UCL, LSE and KCL are strong for law." }]), "Which of these is the cheapest? (among law in UK)");
+  assert.equal(resolveGuestFollowUp("Which of these is the cheapest in Canada?", [{ q: "Which UK universities are good for law?", a: "Cambridge and KCL." }]).includes(" in UK"), false, "its own country wins");
+  assert.match(resolveGuestFollowUp("Which of them is the shortest?", [{ q: "What can I do after 12th arts other than BA?", a: "You can do BBA, BJMC, BCA or BSW." }]), /\(among bba[a-z ]*\)$/);
+  assert.match(resolveGuestFollowUp("which one pays better?", [{ q: "Should I do an MBA or a Masters in data science in Canada?", a: "Both are good." }]), /\(among mba [a-z ]*data science in Canada\)$/);
+  assert.equal(resolveGuestFollowUp("aur Germany mein?", [{ q: "Canada mein MS ke baad kaam kar sakte hain?", a: "Yes, PGWP." }]), "aur Germany mein? (about ms work for studying in Germany)");
+  // No context: nothing.
+  assert.equal(needsGuestContext("which one pays better?", []), false);
+  // A personal detail in the list question never crosses: only closed vocabulary does.
+  assert.doesNotMatch(resolveGuestFollowUp("Which of them is cheapest?", [{ q: "Rahul Sharma 98765 43210 asks which UK universities are good for law", a: "KCL." }]), /rahul|sharma|\d/i);
+});
+
+test("batch A2 review B: a fresh statement or a wider question is not re-topiced; a place the question names itself blocks the country carry", () => {
+  const ctx = [{ q: "Which UK universities are good for law?", a: "Cambridge, Oxford, UCL and KCL are strong for law." }];
+  for (const fresh of ["most of them say that studying is hard", "Which one is the best country to study in?", "of them all, what is the cheapest country?"]) {
+    assert.equal(resolveGuestFollowUp(fresh, ctx), fresh, fresh);
+  }
+  for (const own of ["Which of these is cheapest in the US?", "Which of these is cheapest in Deutschland?", "Which of these is cheapest in Toronto?",
+    "Which of these is cheapest in Europe?", "Which of these is cheapest in Brazil?", "Which of these is cheapest in my home country?",
+    "inme se Toronto mein sabse sasta kaunsa?", "इनमें से भारत में कौन सा सबसे सस्ता?"]) {
+    assert.equal(resolveGuestFollowUp(own, ctx).includes("in UK"), false, own);
+  }
+  // Still carried: a bare comparison, and "which one of them".
+  assert.equal(resolveGuestFollowUp("Which one of them is the cheapest?", ctx), "Which one of them is the cheapest? (among law in UK)");
+  assert.equal(resolveGuestFollowUp("in dono me se sabse sasta kaunsa?", ctx), "in dono me se sabse sasta kaunsa? (among law in UK)");
+});
+
+test("batch A2 review A: two countries carry neither; 'which one' needs a comparison ask with no country; no list when every turn went unanswered", () => {
+  assert.equal(resolveGuestFollowUp("Which of these is the cheapest?", [{ q: "Compare law universities in the UK and Canada", a: "Toronto, McGill, Oxford and Cambridge are strong for law." }]), "Which of these is the cheapest? (among law)");
+  const ctx = [{ q: "Which UK universities are good for law?", a: "Cambridge, Oxford, UCL and KCL are strong for law." }];
+  for (const q of ["Which one is better, UK or Canada?", "Which one should I choose?", "I am proud of them", "What is the tuition of them?", "Can you pick from them?", "What is the difference between them?"]) {
+    assert.equal(resolveGuestFollowUp(q, ctx), q, q);
+    assert.equal(needsGuestContext(q, ctx), false, `${q} costs no judge call`);
+  }
+  assert.equal(resolveGuestFollowUp("Which of those pays better?", [{ q: "Visa for UK?", a: "" }]), "Which of those pays better?");
+});

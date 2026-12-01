@@ -1442,6 +1442,35 @@ test("S12 runtime HTTP: exact old/new prompt, fresh owned yes/no, immutable hist
  }finally{await new Promise<void>((r,j)=>server.close(e=>e?j(e):r()));w.cleanup();}
 });
 
+// vidysea-cb (1 Dec, signed-in on dev-new): "Should I remember intended major as ...?" was appended to EVERY answer (8 times in one thread).
+// The question is written into the answer once per pending change per thread; later answers carry only the structured memoryConfirmation
+// (the widget's one-tap card). A bare "yes" without a reference still repeats the question, and a NEW pending change is asked again.
+test("memory prompt: the question text is added to the answer once per pending change per thread, then only the structured prompt", async () => {
+ const {proposeProfileFact}=await import("@vc/db");const {createApiServer}=await import("../src/server.js");
+ const w=chatWorld({deps:{memoryPolicyForTenant:enabledPolicy}}),server=createApiServer(w.handler);
+ await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+ try {const token=await studentToken(adult()),db=w.deps.dbForTenant("tenant-a");
+ const base="http://127.0.0.1:"+(server.address() as any).port;
+ const request=async(method:string,path:string,body?:unknown)=>{const res=await fetch(base+path,{method,headers:{authorization:"Bearer "+token,"content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});return {status:res.status,json:await res.json() as any};};
+ const threadId=(await request("POST",threadsPath("stu-1"))).json.threadId;
+ await proposeProfileFact(db,{studentId:"stu-1",key:"preferred_country",value:"Canada",threadId});
+ const first=await request("POST",turnsPath("stu-1",threadId),{text:GERMANY_QUESTION,clientTurnId:"once-1"});assert.equal(first.status,200);
+ assert.match(first.json.message,/Should I remember [a-z ]+ as "Canada"\?/);assert.ok(first.json.memoryConfirmation?.promptId);
+ const second=await request("POST",turnsPath("stu-1",threadId),{text:GERMANY_QUESTION,clientTurnId:"once-2"});assert.equal(second.status,200);
+ assert.doesNotMatch(second.json.message??"",/Should I remember/,"asked once in this thread");
+ assert.equal(second.json.memoryConfirmation?.promptId,first.json.memoryConfirmation.promptId,"the structured prompt stays for the card");
+ const bare=await request("POST",turnsPath("stu-1",threadId),{text:"yes",clientTurnId:"once-yes"});assert.match(bare.json.message,/Should I remember [a-z ]+ as "Canada"/,"a bare yes still gets the question");
+ // Review A: a new pending change in the SAME thread is a new promptId, so it is asked again.
+ await proposeProfileFact(db,{studentId:"stu-1",key:"preferred_country",value:"Australia",threadId});
+ const changed=await request("POST",turnsPath("stu-1",threadId),{text:GERMANY_QUESTION,clientTurnId:"once-3"});
+ assert.notEqual(changed.json.memoryConfirmation?.promptId,first.json.memoryConfirmation.promptId);
+ assert.match(changed.json.message,/Should I remember [a-z ]+ as "Australia"/,"a changed prompt is asked again");
+ const other=(await request("POST",threadsPath("stu-1"))).json.threadId;
+ await proposeProfileFact(db,{studentId:"stu-1",key:"preferred_country",value:"Japan",threadId:other});
+ const fresh=await request("POST",turnsPath("stu-1",other),{text:GERMANY_QUESTION,clientTurnId:"once-other"});assert.match(fresh.json.message,/Japan/,"a new pending change in another thread is asked");
+ }finally{await new Promise<void>((r,j)=>server.close(e=>e?j(e):r()));w.cleanup();}
+});
+
 test("S12 runtime boot: exact enabled tenant selects its native text/profile adapter and never the bootstrap platform", async () => {
  const fake=createFakeMongoClient(),f=gatesFixture(),seen:string[]=[];
  const source=(siteId:string,platform:"pathlynks"|"vidysea",enabled=true)=>({kind:"postgres" as const,id:siteId+"-db",siteId,platform,enabled,host:siteId+".synthetic.test",port:5432,database:"synthetic",user:"readonly",sslmode:"verify-full" as const,passwordRef:platform==="vidysea"?"VIDYSEA_DB_PASSWORD":"PATHLYNKS_DB_PASSWORD",tables:["users","students","student_shortlisted_courses","ai_profile_assessments"]});
