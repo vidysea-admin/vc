@@ -1008,8 +1008,12 @@ export function guestWebQuestion(text: string, speakers: SpeakersFile): string {
     .slice(0, WEB_QUESTION_MAX_CHARS);
 }
 export const GUEST_PRIVACY_JUDGE_SKILL = "guest-privacy-judge";
-/** Guest-privacy judge deadline. 30 Nov live measurement: p50 1.3 s, p95 2.8 s, so 2 s dropped about 1 in 10 judge replies to the fail-closed fallback. */
-export const GUEST_JUDGE_TIMEOUT_MS = 3_000;
+/**
+ * Guest-privacy judge deadline. 30 Nov live measurement: p50 1.3 s, p95 2.8 s, so 2 s dropped about 1 in 10 judge replies to the fail-closed fallback.
+ * Scorecard 1 Dec (rev 00038): with the context turns judged in parallel, 2 of 6 identical follow-ups were refused at 3.1 s (the deadline), so 4.5 s.
+ * A timeout still fails closed; the extra wait applies only to a slow judge.
+ */
+export const GUEST_JUDGE_TIMEOUT_MS = 4_500;
 const GuestJudgeOutputSchema = z.object({
   verdict: z.enum(["general", "site_help", "stored_data"]),
   masked: z.string().max(8000),

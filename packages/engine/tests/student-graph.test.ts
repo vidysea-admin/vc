@@ -3671,11 +3671,14 @@ test("judge masking: a Devanagari self-introduction keeps the verb whole (eval 3
   assert.equal(maskGuestIdentifiers("मैं रिया हूँ, मुझे बायोलॉजी पसंद है, कौन सा करियर सही है?").masked, "मैं [NAME] हूँ, मुझे बायोलॉजी पसंद है, कौन सा करियर सही है?");
   assert.equal(maskGuestIdentifiers("I am riya sharma, I like maths, which career suits me?").masked, "I am [NAME], I like maths, which career suits me?");
 });
-test("judge timeout (30 Nov, measured p50 1.3 s / p95 2.8 s): the default is the named 3 s constant, so a 2.2 s judge reply is used, not dropped", async () => {
-  assert.equal(GUEST_JUDGE_TIMEOUT_MS, 3_000);
-  const slow = fakeJudge(() => new Promise((resolve) => setTimeout(() => resolve({ verdict: "general", masked: "What does a doctor do?", reason: "career_question" }), 2_200)));
+test("judge timeout (30 Nov, measured p50 1.3 s / p95 2.8 s): 1 Dec: the default is the named 4.5 s constant, so a 3.6 s judge reply (refused at 3 s on live) is used, not dropped", async () => {
+  assert.equal(GUEST_JUDGE_TIMEOUT_MS, 4_500);
+  const slow = fakeJudge(() => new Promise((resolve) => setTimeout(() => resolve({ verdict: "general", masked: "What does a doctor do?", reason: "career_question" }), 3_600)));
   const verdict = await judgeGuestQuestion(slow.provider, "p", "What does a doctor do?");
   assert.equal(verdict?.verdict, "general");
+  // Review: a reply later than the deadline is still dropped (fail closed).
+  const late = fakeJudge(() => new Promise((resolve) => setTimeout(() => resolve({ verdict: "general", masked: "What does a doctor do?", reason: "career_question" }), 300)));
+  assert.equal(await judgeGuestQuestion(late.provider, "p", "What does a doctor do?", 100), undefined);
 });
 test("30 Nov unit 4: a vidysea-dev guest pricing ask is site help (/packages, /contact) with no KB, model or web call; PathLynks never gets the links; Germany fees stays general", async () => {
   for (const text of ["How much does Vidysea cost?", "Vidysea ke plans kya hain?", "pricing"]) {
