@@ -1178,6 +1178,8 @@ export interface PartnerProfileReaderConfig {
   audience: string;
   privateKeyPem: string;
   source: "pathlynks" | "vidysea";
+  /** Body contract: "pathlynks" (4 keys, name + grade; the default) or "vidysea" (17 fixed keys, profile + every activity list, body <= 64 KiB). */
+  shape?: "pathlynks" | "vidysea";
   kid?: string;
   timeoutMs?: number;
   cacheMs?: number;
@@ -1259,20 +1261,24 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
           void res.body?.cancel().catch(() => undefined);
           throw new Error(`partner profile: status ${res.status}`);
         }
-        text = await readCapped(res, PROFILE_BODY_MAX);
+        text = await readCapped(res, cfg.shape === "vidysea" ? VIDYSEA_PROFILE_BODY_MAX : PROFILE_BODY_MAX);
       } finally {
         clearTimeout(timer);
       }
       const v = JSON.parse(text) as unknown;
       if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("partner profile: not an object");
       const o = v as Record<string, unknown>;
-      const keys = Object.keys(o).sort().join(",");
-      if (keys !== "grade,name,studentId,verifiedAdult") throw new Error("partner profile: unexpected fields");
-      if (o.studentId !== uuid || typeof o.name !== "string" || typeof o.grade !== "string" || typeof o.verifiedAdult !== "boolean") throw new Error("partner profile: bad shape");
-      const facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] = [];
-      for (const k of ["name", "grade"] as const) {
-        const val = (o[k] as string).trim().slice(0, 1000);
-        if (val) facts.push({ key: k, value: val, source: cfg.source });
+      let facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[];
+      if (cfg.shape === "vidysea") facts = vidyseaProfileFacts(o, uuid, cfg.source);
+      else {
+        const keys = Object.keys(o).sort().join(",");
+        if (keys !== "grade,name,studentId,verifiedAdult") throw new Error("partner profile: unexpected fields");
+        if (o.studentId !== uuid || typeof o.name !== "string" || typeof o.grade !== "string" || typeof o.verifiedAdult !== "boolean") throw new Error("partner profile: bad shape");
+        facts = [];
+        for (const k of ["name", "grade"] as const) {
+          const val = (o[k] as string).trim().slice(0, 1000);
+          if (val) facts.push({ key: k, value: val, source: cfg.source });
+        }
       }
       if (cacheMs > 0) {
         if (cache.size >= PROFILE_CACHE_MAX) cache.delete(cache.keys().next().value as string);
@@ -1283,7 +1289,116 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
   };
 }
 
-export const PARTNER_PROFILE_SITES = [{ tenantId: "pathlynks-preprod", urlEnv: "VC_PATHLYNKS_PREPROD_PROFILE_URL", audience: "pathlynks-preprod-profile", source: "pathlynks" as const }] as const;
+// ---------------------------------------------------------------------------
+// 1 Dec: the Vidysea dev body (contract from the Vidysea session, built by their _build_body over whitelisted columns). Strict on top-level keys and
+// container types, lenient on value types (any field may be null; JSON columns arrive as object, array or string). Owner decision (D-172): all activity
+// counts as profile, so every list becomes one bounded fact. Data minimisation: date of birth, gender, nationality, reservation category, premium flag,
+// timezone and raw JSON blobs are never passed on. Only the "name" fact may carry the word name in its key: chat treats such keys as the student's own name.
+// ---------------------------------------------------------------------------
+const VIDYSEA_PROFILE_BODY_MAX = 65_536;
+const VIDYSEA_LISTS = ["testScores", "academicHistory", "workExperience", "shortlist", "journeyMaps", "milestones", "applications", "visaApplications", "favourites", "savedScholarships"] as const;
+const VIDYSEA_OPTIONAL_OBJECTS = ["aiProfileAssessment", "furtherProfileAssessment", "pathlynksSnapshot"] as const;
+const VIDYSEA_KEYS = ["studentId", "name", "profile", ...VIDYSEA_LISTS, ...VIDYSEA_OPTIONAL_OBJECTS, "truncated"].sort().join(",");
+const FACT_MAX = 1000;
+const LIST_ITEMS_MAX = 12;
+
+/** A scalar as display text; objects, arrays, booleans and empty values give "" (raw JSON is never passed on). */
+// Reviews A+B: control characters and line breaks collapse to one space (site free text never shapes the prompt's layout), a string that holds JSON
+// is never passed on raw, and a cut never leaves half a surrogate pair.
+function scalarText(v: unknown): string {
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  if (typeof v !== "string") return "";
+  const t = v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+  if (/^[[{]/.test(t)) return "";
+  return Array.from(t).slice(0, 300).join("");
+}
+/** A list column (array of strings, a JSON array stored as a string, or a plain string) as "a, b". */
+function listText(v: unknown): string {
+  if (typeof v === "string" && /^\s*\[/.test(v)) {
+    try { v = JSON.parse(v); } catch { return ""; }
+  }
+  if (Array.isArray(v)) return v.map(scalarText).filter(Boolean).slice(0, 20).join(", ");
+  return scalarText(v);
+}
+type Row = Record<string, unknown>;
+const rowsOf = (v: unknown): Row[] => (v as unknown[]).filter((r): r is Row => !!r && typeof r === "object" && !Array.isArray(r));
+/** "first second (k: v, k: v)" from a row; empty parts are skipped. */
+function rowText(r: Row, head: string[], detail: Array<[string, string]>): string {
+  const h = head.map((k) => scalarText(r[k])).filter(Boolean).join(" ");
+  const d = detail.map(([k, label]) => { const t = scalarText(r[k]); return t ? `${label}: ${t}` : ""; }).filter(Boolean).join(", ");
+  return h && d ? `${h} (${d})` : h || d;
+}
+/** Rows joined with "; " up to the fact cap; a row too long is cut to fit (review A: one long row never drops the list), and rows not shown are counted. */
+function joinBounded(parts: string[], more: number, siteCut: boolean): string {
+  let out = "";
+  let shown = 0;
+  for (const p of parts) {
+    const room = Math.min(300, FACT_MAX - 40 - (out ? out.length + 2 : 0));
+    if (room < 20) break;
+    const piece = p.length > room ? `${Array.from(p).slice(0, room - 3).join("")}...` : p;
+    out = out ? `${out}; ${piece}` : piece;
+    shown++;
+  }
+  const hidden = more + parts.length - shown;
+  if (!out) return "";
+  if (hidden > 0) out += `; +${hidden} more`;
+  else if (siteCut) out += "; more not shown";
+  return out;
+}
+
+function vidyseaProfileFacts(o: Row, uuid: string, source: "pathlynks" | "vidysea"): { key: string; value: string; source: "pathlynks" | "vidysea" }[] {
+  if (Object.keys(o).sort().join(",") !== VIDYSEA_KEYS) throw new Error("partner profile: unexpected fields");
+  if (o.studentId !== uuid) throw new Error("partner profile: bad shape");
+  if (typeof o.name !== "string" || o.name.length > 200) throw new Error("partner profile: bad shape");
+  const isObj = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
+  if (!isObj(o.profile)) throw new Error("partner profile: bad shape");
+  for (const k of VIDYSEA_LISTS) if (!Array.isArray(o[k])) throw new Error("partner profile: bad shape");
+  for (const k of VIDYSEA_OPTIONAL_OBJECTS) if (o[k] !== null && !isObj(o[k])) throw new Error("partner profile: bad shape");
+  if (!Array.isArray(o.truncated) || !o.truncated.every((t) => typeof t === "string")) throw new Error("partner profile: bad shape");
+
+  const facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] = [];
+  const add = (key: string, value: string) => { const v = value.trim().slice(0, FACT_MAX); if (v && facts.length < 20) facts.push({ key, value: v, source }); };
+  const p = o.profile as Row;
+  add("name", o.name);
+  add("academic_level", scalarText(p.academic_level));
+  add("interest", scalarText(p.field_of_interest));
+  add("target_country", listText(p.preferred_countries));
+  add("preferred_courses", listText(p.preferred_courses));
+  add("target_intake", scalarText(p.target_intake));
+  add("budget", scalarText(p.budget_range_text) || [scalarText(p.budget_min), scalarText(p.budget_max)].filter(Boolean).join("-") + (scalarText(p.budget_min) || scalarText(p.budget_max) ? ` ${scalarText(p.budget_currency)}` : ""));
+  add("journey_stage", scalarText(p.current_journey_stage));
+  const cut = new Set((o.truncated as string[]).map((t) => t.split(".")[0]));
+  const list = (key: string, section: (typeof VIDYSEA_LISTS)[number], fmt: (r: Row) => string, keep: (r: Row) => boolean = () => true) => {
+    const rows = rowsOf(o[section]).filter(keep);
+    const parts = rows.slice(0, LIST_ITEMS_MAX).map(fmt).filter(Boolean);
+    add(key, joinBounded(parts, rows.length - Math.min(rows.length, LIST_ITEMS_MAX), cut.has(section)));
+  };
+  list("test_scores", "testScores", (r) => rowText(r, ["test_name", "total_score"], [["status", "status"], ["date_taken", "taken"], ["planned_date", "planned"]]));
+  if (scalarText(p.neet_rank)) add("neet_rank", scalarText(p.neet_rank));
+  list("academic_history", "academicHistory", (r) => rowText(r, ["degree_type", "field_of_study"], [["institution_name", "at"], ["board", "board"], ["percentage", "%"], ["gpa", "GPA"], ["end_date", "until"]]));
+  list("work_experience", "workExperience", (r) => rowText(r, ["job_title"], [["company_name", "at"], ["start_date", "from"], ["end_date", "until"]]));
+  list("shortlist", "shortlist", (r) => rowText(r, ["programme_name"], [["university_name", "at"], ["student_decision", "decision"], ["fit_category", "fit"]]));
+  list("applications", "applications", (r) => rowText(r, ["university_name", "program_name"], [["application_status", "status"], ["application_deadline", "deadline"], ["decision_date", "decision"]]));
+  list("open_milestones", "milestones", (r) => rowText(r, ["name"], [["status", "status"], ["hard_deadline", "deadline"], ["end_date", "due"]]), (r) => !/^(done|completed?)$/i.test(scalarText(r.status)));
+  list("journey_plans", "journeyMaps", (r) => rowText(r, ["program_name"], [["university_name", "at"], ["country_name", "in"], ["offer_status", "offer"]]));
+  list("visa_applications", "visaApplications", (r) => rowText(r, ["country", "visa_type"], [["status", "status"], ["interview_date", "interview"]]));
+  list("saved_scholarships", "savedScholarships", (r) => rowText(r, ["name"], [["provider", "by"], ["status", "status"], ["deadline", "deadline"]]));
+  const snap = o.pathlynksSnapshot as Row | null;
+  if (snap) {
+    add("career_choice", scalarText(snap.selected_career_name));
+    if (scalarText(snap.target_university_name)) add("target_university", [scalarText(snap.target_university_name), scalarText(snap.target_university_location)].filter(Boolean).join(", "));
+    if (!facts.some((f) => f.key === "academic_level")) add("grade", scalarText(snap.grade_label));
+  }
+  const ai = o.aiProfileAssessment as Row | null;
+  if (ai) add("profile_assessment", rowText(ai, [], [["academic_strength", "academics"], ["english_proficiency", "English"], ["work_experience", "work"], ["financial_capability", "finances"]]));
+  list("favourites", "favourites", (r) => rowText(r, ["item_type"], [["item_name", "item"], ["university_name", "at"]]));
+  return facts;
+}
+
+export const PARTNER_PROFILE_SITES = [
+  { tenantId: "pathlynks-preprod", urlEnv: "VC_PATHLYNKS_PREPROD_PROFILE_URL", audience: "pathlynks-preprod-profile", source: "pathlynks" as const, shape: "pathlynks" as const },
+  { tenantId: "vidysea-dev", urlEnv: "VC_VIDYSEA_DEV_PROFILE_URL", audience: "vidysea-dev-profile", source: "vidysea" as const, shape: "vidysea" as const },
+] as const;
 
 /**
  * The readers this deployment has: one per test site whose url is set, all signed with VC_PROFILE_SIGNING_KEY.
@@ -1306,7 +1421,7 @@ export function partnerProfileReadersFromEnv(
     if (!url) continue;
     try {
       if (!pem) throw new PartnerConfigError(`${s.urlEnv} is set but ${PROFILE_SIGNING_KEY_ENV} is not`);
-      out.set(s.tenantId, createPartnerProfileReader({ tenantId: s.tenantId, url, audience: s.audience, privateKeyPem: pem, source: s.source, ...(opts.fetch ? { fetch: opts.fetch } : {}) }));
+      out.set(s.tenantId, createPartnerProfileReader({ tenantId: s.tenantId, url, audience: s.audience, privateKeyPem: pem, source: s.source, shape: s.shape, ...(opts.fetch ? { fetch: opts.fetch } : {}) }));
     } catch (e) {
       report(`${s.tenantId}: ${e instanceof Error ? e.message : String(e)}`);
       out.set(s.tenantId, { tenantId: s.tenantId, facts: async () => { throw new Error("partner profile: misconfigured"); } });
