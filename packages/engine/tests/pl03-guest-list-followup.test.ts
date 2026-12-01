@@ -376,7 +376,11 @@ test("batch A2 review B: a fresh statement or a wider question is not re-topiced
   }
   for (const own of ["Which of these is cheapest in the US?", "Which of these is cheapest in Deutschland?", "Which of these is cheapest in Toronto?",
     "Which of these is cheapest in Europe?", "Which of these is cheapest in Brazil?", "Which of these is cheapest in my home country?",
-    "inme se Toronto mein sabse sasta kaunsa?", "इनमें से भारत में कौन सा सबसे सस्ता?"]) {
+    "inme se Toronto mein sabse sasta kaunsa?", "इनमें से भारत में कौन सा सबसे सस्ता?",
+    // Re-review: other prepositions and a bare choice of places.
+    "Which of these is cheapest, Toronto or Paris?", "inme se sabse sasta Berlin ya Paris?", "which of these is cheapest near Toronto",
+    "which of these is cheapest from Toronto", "which of these is cheapest within Europe", "which of these is cheapest across Europe",
+    "Which of these is the cheapest ,Toronto me?", "which of these is cheapest back home"]) {
     assert.equal(resolveGuestFollowUp(own, ctx).includes("in UK"), false, own);
   }
   // Still carried: a bare comparison, and "which one of them".

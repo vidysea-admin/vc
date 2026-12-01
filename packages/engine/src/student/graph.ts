@@ -1165,7 +1165,9 @@ const LIST_REF_COMPARE_MAX = 5;
 const LIST_REF_FRESH_SCOPE_RE = /\b(?:countr(?:y|ies)|desh|in\s+the\s+world|anywhere)\b|देश/iu;
 // Batch A2 review B: a place the country vocabulary does not know ("in Toronto", "in Europe", "in my home country", "Toronto mein", "भारत में")
 // still means the question names its own place, so the list question's country is not carried.
-const OWN_PLACE_RE = /\b(?:in|at)\s+(?!(?:those|these|them|it|this|that|terms|general|total|short|dono|un|in)\b)[\p{L}]{2,}|(?:^|\s)(?!(?:inn?|unn?|dono|isi|usi)\b)[a-z]{3,}\s+(?:me|mein|mei|mai)\b|(?:^|\s)(?!इन|उन)[\p{L}\p{M}]+\s+(?:में|मे)(?:\s|$|\?)/iu;
+// Re-review: near/from/within/around/across/outside X, "back home", and a bare choice ("Toronto or Paris", "Berlin ya Paris") name a place too;
+// erring this way only drops the carry (safe), never adds a stale country.
+const OWN_PLACE_RE = /\b(?:back\s+home|or|ya)\b|\b(?:in|at|near|from|within|around|across|outside)\s+(?!(?:those|these|them|it|this|that|terms|general|total|short|dono|un|in)\b)[\p{L}]{2,}|(?:^|[\s,])(?!(?:inn?|unn?|dono|isi|usi)\b)[a-z]{3,}\s+(?:me|mein|mei|mai)\b|(?:^|\s)(?!इन|उन)[\p{L}\p{M}]+\s+(?:में|मे)(?:\s|$|\?)/iu;
 const LIST_REF_ASK_RE = /\b(?:short\w*|quick\w*|fast\w*|eas(?:y|ier|iest)|cheap\w*|best|better|pays?|paid|highest|lowest|most|least|sabse|kam|zyada|jyada|sasta|saste|sasti|aasan|asaan|accha|achha|behtar)\b|सबसे|कम|सस्ता|आसान/iu;
 const WHICH_ONE_RE = /^\s*which\s+one\b/iu;
 /** A list reference ("which of those", "inme se"). Batch A2 reviews: a bare "which one" counts only for a comparison ask that names no country
