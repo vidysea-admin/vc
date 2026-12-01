@@ -102,7 +102,7 @@ import {
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
-import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
@@ -1001,7 +1001,7 @@ export function guestModelQuestion(text: string, speakers: SpeakersFile): string
  * marks and no digit, so a name the gate missed cannot reach the web. Bounded.
  */
 export function guestWebQuestion(text: string, speakers: SpeakersFile): string {
-  return pathlynksTopicQuery(guestModelQuestion(text, speakers))
+  return pathlynksComparisonQuestion(pathlynksTopicQuery(guestModelQuestion(text, speakers)))
     .replace(/\p{Nd}+/gu, "")
     .replace(/[ \t]{2,}/g, " ")
     .trim()

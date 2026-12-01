@@ -1027,6 +1027,44 @@ export function pathlynksSubjectWords(text: string): string[] {
   return pathlynksTopicWords(text).filter((w) => !PL_GENERIC_TOPIC.has(w) && !PL_DESTINATIONS.has(w));
 }
 
+/** FU-3/FU-4: the canonical ask terms pathlynksTopicQuery emits (PL_ASK, duration cues), each with its fixed comparison clause. */
+const PL_ASK_TERMS = new Set(["salary", "shortest", "duration", "easiest", "difficulty", "best", "better", "cheapest", "demand", "highest"]);
+/** Two-token programme names kept together in the comparison list. */
+const PL_PAIRS = new Set(["ba llb", "bba llb", "bcom llb", "b tech", "m tech", "b com", "b sc", "m sc"]);
+/**
+ * Scorecard 1 Dec (FU-3, FU-4): a PathLynks guest's topic-only query ("commerce arts law easiest") lost the comparison it asked for, so the web
+ * answer was a general overview. A query with an ask term and two or more subjects becomes "Compare a, b, c: which is the easiest to get into?".
+ * Only fixed template words and the query's own tokens appear (the query is already allow-listed), so nothing new can ride on it.
+ * Anything else is returned unchanged.
+ */
+export function pathlynksComparisonQuestion(query: string): string {
+  const [head = "", tail] = query.split(/(?:^| )other than /);
+  const tokens = head.split(" ").filter(Boolean);
+  const asks = new Set(tokens.filter((t) => PL_ASK_TERMS.has(t)));
+  const places = tokens.filter((t) => PL_DESTINATIONS.has(t));
+  const items: string[] = [];
+  for (const t of tokens) {
+    if (PL_ASK_TERMS.has(t) || PL_DESTINATIONS.has(t) || PL_GENERIC_TOPIC.has(t)) continue;
+    const prev = items[items.length - 1];
+    if (prev !== undefined && PL_PAIRS.has(`${prev} ${t}`)) items[items.length - 1] = `${prev} ${t}`;
+    else items.push(t);
+  }
+  const clauses: string[] = [];
+  if (asks.has("salary")) clauses.push("which pays the most");
+  if (asks.has("shortest")) clauses.push("which takes the shortest time to complete");
+  else if (asks.has("duration")) clauses.push("how long each takes");
+  if (asks.has("easiest")) clauses.push("which is the easiest to get into");
+  if (asks.has("difficulty")) clauses.push("which is the hardest to get into");
+  if (asks.has("cheapest")) clauses.push("which is the cheapest to study");
+  if (asks.has("demand")) clauses.push("which is in the highest demand");
+  if (clauses.length === 0 && asks.has("best")) clauses.push("which is the best option");
+  if (clauses.length === 0 && asks.has("better")) clauses.push("which is the better option");
+  if (clauses.length === 0 || items.length < 2) return query;
+  const where = places.length > 0 ? ` in ${places.map((p) => (p.length <= 3 ? p.toUpperCase() : p[0]!.toUpperCase() + p.slice(1))).join(" and ")}` : "";
+  const other = tail ? ` (other than ${tail})` : "";
+  return `Compare ${items.join(", ")}${where}${other}: ${clauses.join(" and ")}?`;
+}
+
 /** Hinglish/Hindi postpositions that exclude the topic before them ("engineering ke alawa", "medical ko chhodkar"). */
 const PL_EXCLUDE_AFTER = new Set(["alawa", "alava", "elawa", "siwa", "siwaay", "siway", "chhodkar", "chodkar", "chhod", "अलावा", "सिवा", "सिवाय", "छोड़कर", "छोडकर"]);
 /** English words that exclude the topic after them ("except medicine", "besides engineering"); "other than" / "apart from" are two-word. */
