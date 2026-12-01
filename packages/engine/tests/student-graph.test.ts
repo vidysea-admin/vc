@@ -2633,10 +2633,10 @@ test("step-5 note: a grounding failure that falls back to the model is still mar
   assert.equal(out.response.answerBasis, "model_knowledge");
 });
 
-test("step-5 note: a web-grounded answer, a KB answer, the fixed refusal and a topic decline carry no marker", async () => {
+test("step-5 note: a KB answer, the fixed refusal and a topic decline carry no marker", async () => {
   const web = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()) }).d, turn());
   assert.equal(web.response.sources.length, 2);
-  assert.equal("answerBasis" in web.response, false);
+  assert.equal(web.response.answerBasis, "web", "scorecard 1 Dec: a web answer with sources says so");
   const kbAnswer = await runStudentTurn(deps().d, turn());
   assert.equal("answerBasis" in kbAnswer.response, false);
   const refusal = await runStudentTurn(deps({ kb: noSourceKb(), provider: studentProvider() }).d, turn());

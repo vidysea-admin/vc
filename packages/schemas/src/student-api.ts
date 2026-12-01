@@ -178,7 +178,7 @@ export const TurnResponseSchema = z
     rankingProfile: z.string().min(1).max(64).optional(),
     memoryConfirmation: MemoryPromptSchema.optional(),
     /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
-    answerBasis: z.literal("model_knowledge").optional(),
+    answerBasis: z.enum(["model_knowledge", "web"]).optional(),
     /** 30 Nov "help, then tell": set (only ever true) on a PathLynks guest answer that also invites sign-in; the widget then shows its Sign in button. */
     signInSuggested: z.literal(true).optional(),
   })
@@ -197,7 +197,7 @@ export const ThreadTurnSchema = z
     claims: z.array(ClaimSchema).optional(),
     sources: z.array(SourceSchema).optional(),
     /** Source trail step 5: replayed from the stored reply so a reopened chat keeps the no-source note. */
-    answerBasis: z.literal("model_knowledge").optional(),
+    answerBasis: z.enum(["model_knowledge", "web"]).optional(),
   })
   .strict();
 
@@ -247,7 +247,7 @@ export const AnonymousTurnResponseSchema = z
     claims: z.array(ClaimSchema),
     sources: z.array(SourceSchema),
     /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
-    answerBasis: z.literal("model_knowledge").optional(),
+    answerBasis: z.enum(["model_knowledge", "web"]).optional(),
     /** 30 Nov "help, then tell": only ever true, on a PathLynks guest Career Library answer that also invites sign-in. */
     signInSuggested: z.literal(true).optional(),
   })

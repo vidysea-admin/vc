@@ -2556,7 +2556,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     const refusal = input.mode === "authenticated" ? NO_SOURCED_ANSWER_TEXT : ANONYMOUS_NO_ANSWER_TEXT;
     const reply = (message: string, sources: Source[] = [], modelKnowledge = false): StudentTurnResult => ({
-      response: { ...emptyResponse(input, "no_sourced_answer", message), sources, ...(modelKnowledge ? { answerBasis: "model_knowledge" as const } : {}) },
+      response: { ...emptyResponse(input, "no_sourced_answer", message), sources, ...(modelKnowledge ? { answerBasis: "model_knowledge" as const } : sources.some((s) => s.kind === "web") ? { answerBasis: "web" as const } : {}) },
       selectedTool: "search_kb",
       claimSourceKinds: [],
       noSourceReply: true,
