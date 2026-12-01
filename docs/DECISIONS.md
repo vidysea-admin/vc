@@ -1775,3 +1775,13 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Commits 0bde429d (PL-20 PathLynks pre-prod profile reader) and 2b12e05c (consent-host switch) on feat/1dec-partner-profile-reader; API tests 349/349, typecheck clean. Switching it on for the live partner records pathlynks-preprod and vidysea-dev is a separate registry write. A withdrawal/forget hook for a site that withdraws consent is open (policy owner: Karunn and legal).
 
 **Links:** PL-20, VC scorecard loop (1 Dec), apps/api/src/partners.ts, apps/api/src/auth.ts
+
+## D-173 | 2026-12-01 | type: decision | status: ACTIVE
+
+**What:** consentHandledByHost switched on for the live partner records pathlynks-preprod and vidysea-dev (partner CLI consent-host on; re-read shows "consent: site"). Vidysea dev student profiles are read both ways: Vidysea ships a profile endpoint now as the interim route (field list with users.first_name for redaction, total body cap about 64 KB), and a direct read-only DB login follows once DevOps creates it.
+
+**Why:** Umesh, 1 Dec, answering in chat: "Yes, both sites" for the consent switch and "Both" for the Vidysea profile route. Both sites had built their side to D-172 (PathLynks proxy sends the consent header only when true; Vidysea signer sends no guardianConsent claim).
+
+**Result:** Registry write done 1 Dec in the virtual_counsellor database only; reversible with consent-host off. Still open: DevOps puts VC_PROFILE_SIGNING_KEY and VC_PATHLYNKS_PREPROD_PROFILE_URL into the hosted VC settings; DevOps creates read-only DB logins for both sites; vidysea-dev profile reader to be built once the endpoint URL is live.
+
+**Links:** PL-20, D-172
