@@ -3788,6 +3788,11 @@ test("greeting: shows once after the delay, hides itself, opens the chat on clic
   q.bubble.fire("click"); assert.equal(q.bubble.hidden, false, "the launcher is back after closing with the launcher");
   q.h.destroy();
 
+  // Review: destroy cancels a pending greeting.
+  q = setup({}, { nudgeMs: [20, 1000] }); nudge = byClass(q.shadow, "nudge");
+  q.h.destroy(); await wait(35);
+  assert.equal(nudge.hidden, true, "never shown after destroy");
+
   q = setup({ greet: false }, { nudgeMs: [0, 1000] });
   assert.equal(byClass(q.shadow, "nudge"), null, "greet:false: no greeting");
   q.h.destroy();

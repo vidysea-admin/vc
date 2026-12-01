@@ -606,7 +606,8 @@
       ".nudge{position:absolute;right:0;bottom:68px;width:max-content;max-width:min(260px,calc(100vw - 32px));display:flex;align-items:flex-start;gap:4px;padding:10px 6px 10px 12px;background:var(--bg);color:var(--ink);border:1px solid var(--edge);border-radius:14px 14px 4px 14px;box-shadow:0 6px 18px rgba(10,30,68,.22);font-size:.9rem;line-height:1.35}",
       ".nudge[hidden]{display:none}",
       ".nudge .nudge-open{all:unset;cursor:pointer;flex:1}",
-      ".nudge .nudge-x{border:0;background:none;color:inherit;cursor:pointer;font-size:1rem;line-height:1;padding:0 4px;opacity:.7}",
+      ".nudge .nudge-x{border:0;background:none;color:inherit;cursor:pointer;font-size:1.1rem;line-height:1;min-width:32px;min-height:32px;margin:-6px -2px -6px 0;padding:0;opacity:.7}",
+      ".nudge .nudge-open:focus-visible,.nudge .nudge-x:focus-visible{outline:3px solid #f0a100;outline-offset:2px;border-radius:6px}", // review: all:unset removed the shared focus ring
       "@media (prefers-reduced-motion:no-preference){.nudge{animation:vcnudge .25s ease-out}@keyframes vcnudge{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}}", // an author display rule beats the hidden attribute
       // T-073 page layout: the panel is the viewport; the footer, composer and crisis rules are the same rules as in the floater
       ".root[data-layout=page] .panel{position:fixed;top:0;right:0;bottom:0;left:0;width:auto;height:auto;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}",
@@ -1755,7 +1756,13 @@
       bubble.focus();
     }
 
-    function hideNudge() { nudgeTimers.splice(0).forEach(function (t) { clearTimeout(t); }); if (nudge) nudge.hidden = true; }
+    function hideNudge() {
+      nudgeTimers.splice(0).forEach(function (t) { clearTimeout(t); });
+      if (!nudge || nudge.hidden) return;
+      var ae = host.shadowRoot && host.shadowRoot.activeElement; // review: focus on the greeting goes to the launcher, never lost to the page
+      nudge.hidden = true;
+      if (ae && (ae === nudgeOpen || ae === nudgeX) && panel.hidden) bubble.focus();
+    }
     if (nudge && typeof setTimeout === "function") { // a host sandbox without timers gets no greeting, never an error
       listen(nudgeOpen, "click", open);
       listen(nudgeX, "click", hideNudge);
