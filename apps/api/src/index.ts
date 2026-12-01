@@ -96,6 +96,8 @@ import {
   reservedTenantIdsFromEnv,
   reservedTenantIdsWarning,
   withPartnerRoutes,
+  partnerProfileReadersFromEnv,
+  type PartnerProfileReader,
   type PartnerStore,
 } from "./partners.js";
 import {
@@ -987,8 +989,12 @@ export async function startApi(
   }
   if ([...platformRuntimes.values()].some(p=>p.pathlynks) && env.PATHLYNKS_ALLOW_PRIVILEGED_ROLE === "1") adminLog({level:"warn",event:"pathlynks_privileged_role_override",message:"PATHLYNKS_ALLOW_PRIVILEGED_ROLE=1: connect-time privilege refusal skipped; SELECT-only read-only transactions remain"});
   if ([...platformRuntimes.values()].some(p=>p.vidysea) && env.VIDYSEA_ALLOW_PRIVILEGED_ROLE === "1") adminLog({level:"warn",event:"vidysea_privileged_role_override",message:"VIDYSEA_ALLOW_PRIVILEGED_ROLE=1 (D-123): connect-time privilege refusal skipped; SELECT-only read-only transactions remain"});
-  const liveProfile: ChatApiDeps["profile"] = platformRuntimes.size ? {
+  // 1 Dec PL-20: a test site whose profile comes from its own read-only endpoint (partnerProfileReadersFromEnv) is read there; everything else as before.
+  const partnerProfiles = chatSetup || voiceSetup ? partnerProfileReadersFromEnv(env, { onConfigError: (message) => adminLog({ level: "error", event: "partner_profile_config", message }) }) : new Map<string, PartnerProfileReader>();
+  const liveProfile: ChatApiDeps["profile"] = platformRuntimes.size || partnerProfiles.size ? {
     async facts(who) {
+      const partnerProfile = partnerProfiles.get(who.tenantId);
+      if (partnerProfile) return partnerProfile.facts(who.studentId);
       const runtime = platformForTenant(who.tenantId);
       if (!runtime) return [];
       let timer: ReturnType<typeof setTimeout> | undefined;

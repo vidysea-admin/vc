@@ -2009,3 +2009,63 @@ test("C14 base spend (guard): a call through a role model (VC_MODEL_ANSWER on a 
     stub.restore();
   }
 });
+
+// 1 Dec PL-20, reviews A+B: the wiring. A pathlynks-preprod student's profile is read from the site endpoint through startApi; an endpoint failure is a
+// 503 with no turn stored; another tenant is untouched; a url without the signing key boots (other sites keep working) but that tenant refuses.
+test("PL-20 wiring: pathlynks-preprod reads the site endpoint (grade reaches guidance, name never), an endpoint failure is 503, other tenants unchanged, half config refuses", async () => {
+  const PROFILE_BASE = "https://profile.synthetic.test/internal/vc/students";
+  const UUIDP = "4bb76778-b95b-43c9-b116-a6afa8f1543b";
+  const signing = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  let endpointStatus = 200;
+  const seen: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url instanceof Request ? url.url : url);
+    if (!u.startsWith(PROFILE_BASE)) return realFetch(url as never, init);
+    seen.push(u);
+    assert.match(String((init?.headers as Record<string, string>)?.authorization), /^Bearer ey/);
+    return new Response(endpointStatus === 200 ? JSON.stringify({ studentId: UUIDP, name: "Synthetic Preprod", grade: "11", verifiedAdult: false }) : "{}", { status: endpointStatus });
+  }) as typeof fetch;
+  const run = async (env: Record<string, string>, body: (base: string, provider: ReturnType<typeof kbAnswerProvider>) => Promise<void>) => {
+    const fake = createFakeMongoClient(), f = gatesFixture(), provider = kbAnswerProvider();
+    const api = await startApi({ MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_CHAT_ENABLED: "true", ...env }, { clientFactory: () => fake.client, http: httpBase({ provider, chat: { memoryPolicyForTenant: enabledPolicy, kb: recordingKb(), speakers: SPEAKERS, gatesDir: f.gates, verifier: studentVerifier() } }) });
+    try { await body(`http://127.0.0.1:${api.port}`, provider); } finally { await api.stop(); cleanupGates(f); }
+  };
+  const turn = async (base: string, person: Record<string, unknown>, id: string) => {
+    const headers = { authorization: `Bearer ${await studentToken(person)}`, "content-type": "application/json" };
+    const created = await fetch(`${base}${threadsPath(person.studentId as string)}`, { method: "POST", headers });
+    assert.equal(created.status, 201);
+    const { threadId } = await created.json() as { threadId: string };
+    return fetch(`${base}${turnsPath(person.studentId as string, threadId)}`, { method: "POST", headers, body: JSON.stringify({ text: GERMANY_QUESTION, clientTurnId: id }) });
+  };
+  const preprod = adult("preprod." + UUIDP, "pathlynks-preprod");
+  try {
+    await run({ VC_PATHLYNKS_PREPROD_PROFILE_URL: PROFILE_BASE, VC_PROFILE_SIGNING_KEY: signing }, async (base, provider) => {
+      const ok = await turn(base, preprod, "pl20-ok");
+      assert.equal(ok.status, 200);
+      assert.ok(seen.length > 0 && seen.every((u) => u === `${PROFILE_BASE}/${UUIDP}/profile`));
+      const sent = JSON.stringify(provider.calls.filter((c) => c.skillName === "kb-answer").at(-1)?.input);
+      assert.match(sent, /"key":"grade","value":"11","source":"pathlynks"/);
+      assert.doesNotMatch(sent, /Synthetic Preprod/);
+      const before = seen.length;
+      const other = await turn(base, adult("stu-other", "tenant-a"), "pl20-other");
+      assert.equal(other.status, 200);
+      assert.equal(seen.length, before, "another tenant never calls the endpoint");
+    });
+    endpointStatus = 500;
+    await run({ VC_PATHLYNKS_PREPROD_PROFILE_URL: PROFILE_BASE, VC_PROFILE_SIGNING_KEY: signing }, async (base) => {
+      const down = await turn(base, adult("preprod.11111111-2222-4333-8444-555555555555", "pathlynks-preprod"), "pl20-down");
+      assert.equal(down.status, 503);
+      assert.deepEqual(await down.json(), { error: "profile_unavailable" });
+    });
+    endpointStatus = 200;
+    await run({ VC_PATHLYNKS_PREPROD_PROFILE_URL: PROFILE_BASE }, async (base) => {
+      const half = await turn(base, preprod, "pl20-half");
+      assert.equal(half.status, 503, "url without key: that tenant refuses, it never reads nothing and stores the name");
+      const other = await turn(base, adult("stu-other-2", "tenant-a"), "pl20-half-other");
+      assert.equal(other.status, 200, "the rest of the service still works");
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

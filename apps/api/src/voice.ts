@@ -1665,7 +1665,10 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
       try {
         c.knownNames = [...(await deps.profileNames({ tenantId, studentId }))];
       } catch {
-        c.knownNames = []; // like the text path: a failing profile port only costs name redaction
+        // Review B (1 Dec): as on the text path (chat 503 profile_unavailable), an unknown name must not fail open. The voice session still runs, but this
+        // session stores no text (the thread is marked text-not-stored below), so no unredacted name is ever written.
+        c.knownNames = [];
+        c.persistText = false;
       }
     }
     if (!c.persistText && !c.anon) {

@@ -29,7 +29,8 @@
  *    call; it can never read or write a student. The server key is the only credential for student data.
  *  - The store is the only thing this module writes, and only from the CLI. The request path only reads.
  */
-import { createHmac, createPublicKey, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, createPrivateKey, createPublicKey, randomBytes, timingSafeEqual, type KeyObject } from "node:crypto";
+import { SignJWT } from "jose";
 import { invalidatePendingPublications, type anonymousCountersCollection } from "@vc/db";
 import { PATH_ID_PATTERN, respond, type ApiHandler, type ApiRequest, type ApiResponse } from "./server.js";
 import { PARTNER_OPENAPI } from "./openapi.js";
@@ -1131,4 +1132,162 @@ export function withPartnerRoutes(inner: ApiHandler, registry: PartnerRegistry |
     }
     return res;
   };
+}
+
+// ---------------------------------------------------------------------------
+// 1 Dec PL-20: a partner test site's student profile, read from the site's own read-only endpoint
+// ---------------------------------------------------------------------------
+// Owner decision (Umesh, 1 Dec): test sites (PathLynks pre-prod, later Vidysea dev) expose GET {base}/{uuid}/profile; VC signs each call with a 60 s ES256
+// token (kid vc-profile-1, iss vidysea-vc, aud per site, sub = the uuid, a fresh jti every attempt). Any failure throws, so the chat route answers 503
+// profile_unavailable and stores no turn text (fail closed, as for the database read). verifiedAdult is validated but is not a gate: a consented minor is eligible.
+
+// Review A: the id is exactly "preprod." + a lowercase uuid (what the partner signer mints); a bare, upper-case or other-prefixed id is refused, never aliased.
+const PROFILE_STUDENT_ID = /^preprod\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const PROFILE_BODY_MAX = 4096;
+const PROFILE_TIMEOUT_CAP_MS = 5000;
+const PROFILE_CACHE_MAX = 1000;
+export const PROFILE_SIGNING_KEY_ENV = "VC_PROFILE_SIGNING_KEY";
+
+export interface PartnerProfileReaderConfig {
+  tenantId: string;
+  /** https base; the call is `${url}/${uuid}/profile`. */
+  url: string;
+  audience: string;
+  privateKeyPem: string;
+  source: "pathlynks" | "vidysea";
+  kid?: string;
+  timeoutMs?: number;
+  cacheMs?: number;
+  fetch?: typeof fetch;
+  nowMs?: () => number;
+}
+
+export interface PartnerProfileReader {
+  tenantId: string;
+  facts(studentId: string): Promise<{ key: string; value: string; source: "pathlynks" | "vidysea" }[]>;
+}
+
+/** Review A: the body is read with a running byte cap (after an early Content-Length check), so a huge or endless body never sits in memory. */
+async function readCapped(res: Response, max: number): Promise<string> {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) {
+    void res.body?.cancel().catch(() => undefined);
+    throw new Error("partner profile: body too large");
+  }
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      void reader.cancel().catch(() => undefined);
+      throw new Error("partner profile: body too large");
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function profileBaseUrl(raw: string): string {
+  let u: URL;
+  try { u = new URL(raw); } catch { throw new PartnerConfigError("the partner profile url is not a valid address"); }
+  if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash) throw new PartnerConfigError("the partner profile url must be a plain https address");
+  return u.toString().replace(/\/+$/, "");
+}
+
+function profileSigningKey(pem: string): KeyObject {
+  let key: KeyObject;
+  try { key = createPrivateKey(pem.replace(/\\n/g, "\n")); } catch { throw new PartnerConfigError(`${PROFILE_SIGNING_KEY_ENV} is not a private key`); }
+  if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1") throw new PartnerConfigError(`${PROFILE_SIGNING_KEY_ENV} must be a P-256 (ES256) private key`);
+  return key;
+}
+
+export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): PartnerProfileReader {
+  const base = profileBaseUrl(cfg.url);
+  const key = profileSigningKey(cfg.privateKeyPem);
+  const doFetch = cfg.fetch ?? fetch;
+  const nowMs = cfg.nowMs ?? Date.now;
+  const timeoutMs = Math.min(Math.max(cfg.timeoutMs ?? PROFILE_TIMEOUT_CAP_MS, 1), PROFILE_TIMEOUT_CAP_MS);
+  const cacheMs = Math.max(cfg.cacheMs ?? 60_000, 0);
+  const cache = new Map<string, { at: number; facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] }>();
+  return {
+    tenantId: cfg.tenantId,
+    async facts(studentId) {
+      const uuid = PROFILE_STUDENT_ID.exec(String(studentId))?.[1];
+      if (uuid === undefined) throw new Error("partner profile: not a student id");
+      const hit = cache.get(uuid);
+      if (hit && nowMs() - hit.at < cacheMs) return hit.facts.map((f) => ({ ...f }));
+      // Review B: iat 5 s in the past so a site clock slightly behind still accepts it; the lifetime stays 60 s.
+      const iat = Math.floor(nowMs() / 1000) - 5;
+      const token = await new SignJWT({})
+        .setProtectedHeader({ alg: "ES256", kid: cfg.kid ?? "vc-profile-1", typ: "JWT" })
+        .setIssuer("vidysea-vc").setAudience(cfg.audience).setSubject(uuid)
+        .setIssuedAt(iat).setExpirationTime(iat + 60).setJti(randomBytes(16).toString("hex"))
+        .sign(key);
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), timeoutMs);
+      let text: string;
+      try {
+        const res = await doFetch(`${base}/${uuid}/profile`, { method: "GET", redirect: "error", signal: ctl.signal, headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
+        if (res.status !== 200) {
+          void res.body?.cancel().catch(() => undefined);
+          throw new Error(`partner profile: status ${res.status}`);
+        }
+        text = await readCapped(res, PROFILE_BODY_MAX);
+      } finally {
+        clearTimeout(timer);
+      }
+      const v = JSON.parse(text) as unknown;
+      if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("partner profile: not an object");
+      const o = v as Record<string, unknown>;
+      const keys = Object.keys(o).sort().join(",");
+      if (keys !== "grade,name,studentId,verifiedAdult") throw new Error("partner profile: unexpected fields");
+      if (o.studentId !== uuid || typeof o.name !== "string" || typeof o.grade !== "string" || typeof o.verifiedAdult !== "boolean") throw new Error("partner profile: bad shape");
+      const facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] = [];
+      for (const k of ["name", "grade"] as const) {
+        const val = (o[k] as string).trim().slice(0, 1000);
+        if (val) facts.push({ key: k, value: val, source: cfg.source });
+      }
+      if (cacheMs > 0) {
+        if (cache.size >= PROFILE_CACHE_MAX) cache.delete(cache.keys().next().value as string);
+        cache.set(uuid, { at: nowMs(), facts });
+      }
+      return facts.map((f) => ({ ...f }));
+    },
+  };
+}
+
+export const PARTNER_PROFILE_SITES = [{ tenantId: "pathlynks-preprod", urlEnv: "VC_PATHLYNKS_PREPROD_PROFILE_URL", audience: "pathlynks-preprod-profile", source: "pathlynks" as const }] as const;
+
+/**
+ * The readers this deployment has: one per test site whose url is set, all signed with VC_PROFILE_SIGNING_KEY.
+ * Reviews A+B (owner-safe choice): a misconfigured site (url without key, bad key, non-https url) never boots silently with no reader (that would skip the
+ * name read and fail open) and never stops the whole service (guest chat and the other sites keep working). That one tenant gets a reader that always
+ * refuses, so its signed-in turns are 503 profile_unavailable with no text stored, and `onConfigError` reports why. A bad key with no url is reported too.
+ */
+export function partnerProfileReadersFromEnv(
+  env: Record<string, string | undefined>,
+  opts: { fetch?: typeof fetch; onConfigError?: (message: string) => void } = {},
+): Map<string, PartnerProfileReader> {
+  const out = new Map<string, PartnerProfileReader>();
+  const pem = env[PROFILE_SIGNING_KEY_ENV];
+  const report = (m: string) => { try { opts.onConfigError?.(m); } catch { /* an observer never breaks startup */ } };
+  if (pem && !PARTNER_PROFILE_SITES.some((s) => env[s.urlEnv])) {
+    try { profileSigningKey(pem); } catch (e) { report(e instanceof Error ? e.message : String(e)); }
+  }
+  for (const s of PARTNER_PROFILE_SITES) {
+    const url = env[s.urlEnv];
+    if (!url) continue;
+    try {
+      if (!pem) throw new PartnerConfigError(`${s.urlEnv} is set but ${PROFILE_SIGNING_KEY_ENV} is not`);
+      out.set(s.tenantId, createPartnerProfileReader({ tenantId: s.tenantId, url, audience: s.audience, privateKeyPem: pem, source: s.source, ...(opts.fetch ? { fetch: opts.fetch } : {}) }));
+    } catch (e) {
+      report(`${s.tenantId}: ${e instanceof Error ? e.message : String(e)}`);
+      out.set(s.tenantId, { tenantId: s.tenantId, facts: async () => { throw new Error("partner profile: misconfigured"); } });
+    }
+  }
+  return out;
 }
