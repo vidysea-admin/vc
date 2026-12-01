@@ -1765,3 +1765,13 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** T-075 local candidate gives sourced platform, Career Library, Career Discovery and Career Quest guidance plus distinct answers for approved public pages. Personal, crisis and out-of-scope behavior is covered. 279 focused tests, API and engine typechecks, and four isolated Chrome cases passed. Independent final review receipt 74b07879ea03719707059b760a8ac06acb3afbac8c372983ba4059e59087035f passed both targeted regressions. Hosted candidate verification remains pending.
 **Links:** T-075; T-057; D-169; D-170
 **Changes-authorized:** None.
+
+## D-172 | 2026-12-01 | type: decision | status: ACTIVE
+
+**What:** Partner sites own consent and age for their signed-in students. A per-partner registry switch `consentHandledByHost` (CLI `partner consent-host <id> on|off`) makes that partner's signed-in students count as guardian-consented when the site states no consent; a consent value the site does send stands; minor stays a tone fact. Guests, the global verifier and partners without the switch keep the VC consent gate. Profile data for partner students comes from the sites' own read-only endpoints (signed ES256 per call, fail closed) plus direct read-only DB access once DevOps creates read-only users; the profile should cover all student activity on the site (assessments and every other action), not only name and grade.
+
+**Why:** Umesh, 1 Dec: consent and age are the site's job ("ye sabb kaam site ka hai"); VC's job is the best possible support. Umesh, same day: use both site endpoints and direct DB reads, all activity counts as profile building. Blind reviews A and B found nothing blocking; B's point that the switch overrode an explicit "false" from the site was fixed so the site's stated answer wins.
+
+**Result:** Commits 0bde429d (PL-20 PathLynks pre-prod profile reader) and 2b12e05c (consent-host switch) on feat/1dec-partner-profile-reader; API tests 349/349, typecheck clean. Switching it on for the live partner records pathlynks-preprod and vidysea-dev is a separate registry write. A withdrawal/forget hook for a site that withdraws consent is open (policy owner: Karunn and legal).
+
+**Links:** PL-20, VC scorecard loop (1 Dec), apps/api/src/partners.ts, apps/api/src/auth.ts
