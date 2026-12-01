@@ -821,6 +821,8 @@ const PL_TOPIC_TEXT =
   "bachelors master masters phd graduation undergraduate postgraduate option options " +
   // FU-6 on PathLynks (vidyax r7, 1 Dec): post-study visa nouns, so "post-study work permit in Canada" is not sent as "canada duration".
   "post-study poststudy pgwp psw permit permits residency immigration graduate pr " +
+  // Scorecard 1 Dec late (FR-PL1): biology careers a list answer names, so "which of these has the shortest course?" compares them.
+  "biotechnology biotech microbiology genetics biochemistry zoology botany forensic nutrition dietetics physiotherapy bpharm b.pharm " +
   "डॉक्टर इंजीनियर इंजीनियरिंग करियर कोर्स डेटा साइंटिस्ट ड्राइंग गणित विज्ञान जीव बायोलॉजी केमिस्ट्री फिजिक्स कॉमर्स आर्ट्स कला संगीत खेल पायलट वकील शिक्षक " +
   "नर्स डिज़ाइन डिजाइन कंप्यूटर कोडिंग प्रोग्रामिंग नीट जेईई परीक्षा कॉलेज स्ट्रीम विषय नौकरी क्षेत्र";
 const PL_TOPIC: ReadonlySet<string> = new Set([...PL_TOPIC_TEXT.normalize("NFKC").split(/\s+/), ...CAREER_INTEREST_WORDS].filter((w) => w !== "" && !PL_NAME_WORDS.has(w)));

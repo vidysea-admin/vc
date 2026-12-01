@@ -1500,6 +1500,25 @@ const CREDITS_MESSAGE = [
   `Packages and prices are on the Packages & Pricing page (${VIDYSEA_PREPROD}/packages); for questions, use the contact page (${VIDYSEA_PREPROD}/contact).`,
 ].join("\n");
 const PRICING_SOURCES = [vidyseaPackages, vidyseaContact, vidyseaCounselling, vidyseaMyPackage];
+/** Scorecard 1 Dec late (FR-VD3): "How can I talk to a counsellor on Vidysea?" got the overview. Fixed text and verified links only. */
+const COUNSELLOR_MESSAGE = [
+  `Vidysea's study-abroad counsellors are described at ${VIDYSEA_PREPROD}/services/counselling-for-study-abroad.`,
+  `To talk to one, reach the team through the contact page (${VIDYSEA_PREPROD}/contact); packages with counselling are on ${VIDYSEA_PREPROD}/packages.`,
+].join("\n");
+const COUNSELLOR_SOURCES = [vidyseaCounselling, vidyseaContact, vidyseaPackages];
+/** A whole-question ask to reach a human counsellor or expert at Vidysea (English and Hinglish). Not "what does a counsellor do". */
+const vidyseaCounsellorAsk = new RegExp(
+  V_LEAD +
+    "(?:" +
+    String.raw`(?:how\s+(?:can|do)\s+i\s+|can\s+i\s+|i\s+(?:want|need|would\s+like)\s+to\s+|where\s+(?:can|do)\s+i\s+)?(?:talk|speak|chat|connect|get\s+in\s+touch)\s+(?:to|with)\s+(?:a\s+|an\s+|your\s+|the\s+)?(?:real\s+|human\s+|vidysea\s+)?(?:counsell?ors?|experts?|mentors?|advisors?|advisers?)(?:\s+(?:on|at|from|in)\s+(?:vidysea|this\s+(?:site|website|platform)))?` +
+    "|" +
+    String.raw`(?:book|get|schedule)\s+(?:a\s+)?(?:counsell?(?:ing|or)|expert|mentor)\s+(?:session|call|appointment|meeting)(?:\s+(?:on|at|with)\s+vidysea)?` +
+    "|" +
+    String.raw`(?:vidysea\s+(?:ke|ki|ka)\s+)?(?:counsell?or|expert|mentor)\s+se\s+(?:kaise\s+)?(?:baat|contact)\s+(?:karu|karun|karein|kare|karen|kar\s+sakta\s+hu|kar\s+sakti\s+hu|kar\s+sakte\s+hai)` +
+    ")" +
+    V_TAIL,
+  "iu",
+);
 const V_NAME = String.raw`(?:vidysea(?:'s|\s+ka|\s+ki|\s+ke)?|this\s+(?:site|website|platform)(?:'s)?)`;
 const P_WORD = String.raw`(?:pricing|prices?|price\s+list|plans?|packages?|subscriptions?|fees?|charges?|costs?)`;
 const vidyseaPricingAsk = new RegExp(
@@ -1571,6 +1590,7 @@ export function vidyseaPublicGuidance(text: string): { message: string; sources:
       sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
     };
   }
+  if (vidyseaCounsellorAsk.test(text)) return { message: COUNSELLOR_MESSAGE, sources: COUNSELLOR_SOURCES };
   if (VC_SELF_ASK.test(text)) return vidyseaVcSelf();
   const pricing = vidyseaPricingGuidance(text);
   if (pricing) return pricing;
@@ -1625,6 +1645,8 @@ export function vidyseaSiteHelp(text: string): { message: string; sources: Sourc
   const exact = vidyseaPublicGuidance(text);
   if (exact) return exact;
   const t = (text ?? "").slice(0, 600).normalize("NFKC");
+  // FR-VD3: a loose ask to reach a human counsellor (the judge's site_help route) gets the counselling and contact pages.
+  if (/\b(?:talk|speak|chat|connect)\s+(?:to|with)\s+(?:(?:a|an|the|your|one\s+of\s+your|real|human|career|study\s+abroad|vidysea)\s+){0,3}(?:counsell?ors?|experts?|mentors?|advis[eo]rs?|human|person)\b|\b(?:counsell?ors?|experts?|mentors?)\s+se\s+(?:baat|milna|connect)|\b(?:book|schedule)\s+(?:a|an|my)\s+(?:\w+\s+){0,3}?(?:counsell?(?:ing|or)|session\s+with\s+(?:a|an)\s+(?:\w+\s+)?counsell?or)\b/iu.test(t)) return { message: COUNSELLOR_MESSAGE, sources: COUNSELLOR_SOURCES };
   const named = vidyseaGuestPages
     .map((p, i) => ({ p, tool: vidyseaPublicTools[i]! }))
     .filter(({ p }) => new RegExp(p[2], "iu").test(t) || (p[1] === "/search" && /universit(?:y|ies)\s+(?:finder|search)|find\s+universit/iu.test(t)));

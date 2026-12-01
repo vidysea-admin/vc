@@ -1155,9 +1155,23 @@ const FOLLOW_UP_RE = /^\s*(?:and|also|aur|what\s+about|how\s+about|same\s+for)\b
 const LIST_REF_RE = /\b(?:of|among|from|between)\s+(?:those|these)\b|\b(?:those|these)\s+(?:options|careers|courses|fields|jobs|ones|streams|subjects|programmes|programs|degrees)\b|\b(?:inn?|unn?)(?:me|mein|mei|mai)\b|\b(?:inn?|unn?)\s+(?:me|mein|mei|mai)\s+se\b|(?:इन|उन)\s*(?:में|मे)/iu;
 /** Max topic words a list reference carries over from the last answer. */
 const LIST_REF_MAX_WORDS = 8;
+/** FR-VD5: a follow-up that points back with a pronoun ("is it", "how long is this valid", "iska fee"). */
+const PRONOUN_REF_RE = /\b(?:it|its|this|that|iska|iski|iske|isme|ismein|uska|uski|uske|yeh|ye)\b|इसका|इसकी|इसके|उसका|उसकी/iu;
+/** Scorecard 1 Dec late (FU-3): a list follow-up that asks which one wins (shortest, easiest, cheapest, pays best) compares at most this many. */
+/** The asks a pronoun follow-up may make about the last question's thing: validity, expiry, renewal, duration, eligibility. */
+const PRONOUN_ASK_RE = /\b(?:valid(?:ity)?|expir\w*|renew\w*|extend\w*|extension|lasts?|duration|eligib\w*|kab\s+tak|kitne\s+(?:saal|din|mahine|time))\b|\bhow\s+long\b/iu;
+const LIST_REF_COMPARE_MAX = 5;
+const LIST_REF_ASK_RE = /\b(?:short\w*|quick\w*|fast\w*|eas(?:y|ier|iest)|cheap\w*|best|better|pays?|paid|highest|lowest|most|least|sabse|kam|zyada|jyada|sasta|saste|sasti|aasan|asaan|accha|achha|behtar)\b|सबसे|कम|सस्ता|आसान/iu;
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && (LIST_REF_RE.test(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text));
+  (context?.length ?? 0) > 0 && (LIST_REF_RE.test(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text));
+/** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
+function pronounFollowUp(text: string): boolean {
+  // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
+  // Only a short ask about how long the thing lasts or who can get it counts, and the acronym "IT" never does.
+  if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 12 || !PRONOUN_ASK_RE.test(text)) return false;
+  return PRONOUN_REF_RE.test(text) && countriesIn(text).length === 0 && pathlynksTopicWords(text, { withExcluded: true }).length === 0 && followUpTopicWords(text).length === 0;
+}
 const titleCase = (c: string): string => /^(?:uk|usa|uae|us)$/i.test(c) ? c.toUpperCase() : c.replace(/\b\p{L}/gu, (m) => m.toUpperCase());
 /**
  * Scorecard 1 Dec (FU-6): fixed study-abroad topic words a country follow-up may carry from the previous question
@@ -1261,6 +1275,9 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
     if (listFollowUp(at)) at = context.length - 1;
     const last = context[at]!;
     const own = new Set(pathlynksTopicWords(current, { withExcluded: true }));
+    // Scorecard 1 Dec late (FU-3): a word the list-giving question excluded ("careers other than engineering") is not carried back from its answer.
+    const lastKept = new Set(pathlynksTopicWords(last.q));
+    for (const w of pathlynksTopicWords(last.q, { withExcluded: true })) if (!lastKept.has(w)) own.add(w);
     // Review D: a word a skipped follow-up excluded ("which of those other than law?") is not carried back from the older list.
     for (let i = at + 1; i < context.length; i++) {
       const kept = new Set(pathlynksTopicWords(context[i]!.q));
@@ -1268,8 +1285,19 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
     }
     const pick = (t: string) => pathlynksSubjectWords(t).filter((w) => !own.has(w));
     const fromAnswer = pick(last.a);
-    const words = (fromAnswer.length > 0 ? fromAnswer : pick(last.q)).slice(0, LIST_REF_MAX_WORDS);
+    // Scorecard 1 Dec late (FU-3): a comparison of 8 broad fields came back as a list; a comparison ask compares at most LIST_REF_COMPARE_MAX.
+    const max = LIST_REF_ASK_RE.test(current) ? LIST_REF_COMPARE_MAX : LIST_REF_MAX_WORDS;
+    const words = (fromAnswer.length > 0 ? fromAnswer : pick(last.q)).slice(0, max);
     if (words.length > 0) out = `${out.trimEnd()} (among ${words.join(" ")})`;
+  }
+  // Scorecard 1 Dec late (FR-VD5): "How long is it valid for?" after "What is the post-study work visa in the UK?" lost the visa (it answered
+  // about document validity). A pronoun follow-up with no topic or country of its own takes the latest question's fixed topic words and its
+  // country, closed vocabulary only (followUpTopicWords, countriesIn), the same carry as a bare country follow-up.
+  if (out === current && pronounFollowUp(current)) {
+    const prevQ = context[context.length - 1]!.q;
+    const words = followUpTopicWords(prevQ);
+    const where = countriesIn(prevQ);
+    if (words.length > 0) return `${out.trimEnd()} (about ${words.join(" ")}${where.length > 0 ? ` for studying in ${titleCase(where[0]!)}` : ""})`;
   }
   // Review A: one carry per question; a list reference already carried its topics. Review r3: a bare country follow-up needs no leading "and".
   if (countriesIn(current).length > 0) return out === current ? countryFollowUpTopic(out, current, context) : out;

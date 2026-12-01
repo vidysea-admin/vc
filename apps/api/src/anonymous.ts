@@ -238,7 +238,7 @@ export class AnonymousRateLimiter {
 
 export type AnonymousLogLine =
   | { level: "error"; event: "api_request_failed"; status: number; error: string; ts: string; partnerId?: string }
-  | { level: "info"; event: "anonymous_partner_turn"; partnerId: string; state: string; ts: string }
+  | { level: "info"; event: "anonymous_partner_turn"; partnerId: string; state: string; ts: string; ms?: number; basis?: string }
   | { level: "error"; event: "anonymous_counter_failed"; kind: string; ts: string }
   | { level: "error"; event: "anonymous_forbidden_write"; write: string; ts: string }
   | { level: "warn"; event: "anonymous_client_key_missing"; ts: string };
@@ -523,6 +523,8 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         if (!verdict.allowed) return fail(429, "rate_limited", { "retry-after": String(verdict.retryAfterSec) });
       }
 
+      // Scorecard 1 Dec late (latency): the turn time goes into the text-free log line (a number and the answer basis only).
+      const turnStart = Date.now();
       let result;
       try {
         // F3: the grounded-call budget is keyed on the limiter's salted digest, not the raw address. A request with no usable key falls back to ONE
@@ -563,7 +565,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         // K2: usage and log carry the partner id, never the text or the key.
         deps.partners?.noteTurn(partnerId);
         try {
-          log({ level: "info", event: "anonymous_partner_turn", partnerId, state: parsed.data.state, ts: new Date().toISOString() });
+          log({ level: "info", event: "anonymous_partner_turn", partnerId, state: parsed.data.state, ts: new Date().toISOString(), ms: Date.now() - turnStart, ...(parsed.data.answerBasis !== undefined ? { basis: parsed.data.answerBasis } : {}) });
         } catch {
           // never fail the response because the logger failed
         }

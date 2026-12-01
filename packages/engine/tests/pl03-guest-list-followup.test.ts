@@ -304,3 +304,46 @@ test("Review D (1 Dec): more site cues kept, career asks not; a skipped follow-u
   assert.match(r, /\(among management design/, r);
   assert.doesNotMatch(r, /\blaw\b/, r);
 });
+
+test("Scorecard 1 Dec late (FU-3, FR-PL1): the list-giving question's exclusion holds on its answer; a comparison ask compares at most 5", async () => {
+  const { guestWebQuestion } = await import("../src/student/graph.js");
+  const S = { speakers: [] } as never;
+  const a1 = "There are many fulfilling career options outside of engineering. Popular choices include finance and economics, law, design, media and journalism, business management, psychology, and data analytics.";
+  const ctx = [{ q: "What careers are there other than engineering?", a: a1 }, { q: "Which of those pays better in India?", a: "Finance and engineering pay the most." }];
+  const r = resolveGuestFollowUp("inme se kaunsa sabse kam saal ka course hai?", ctx);
+  assert.doesNotMatch(r, /\bengineering\b/, r);
+  const among = /\(among ([^)]*)\)/.exec(r)?.[1]?.split(" ") ?? [];
+  assert.ok(among.length >= 2 && among.length <= 5, r);
+  assert.match(guestWebQuestion(r, S), /^Compare .*: which takes the shortest time to complete\? Start with the one that comes out on top\.$/);
+  // A plain list reference (no comparison ask) keeps the wider cap.
+  const wide = resolveGuestFollowUp("Tell me about those options", [{ q: "What careers are there in arts?", a: "Law, design, journalism, psychology, history, sociology, economics and media." }]);
+  assert.ok((/\(among ([^)]*)\)/.exec(wide)?.[1]?.split(" ").length ?? 0) > 5, wide);
+  // FR-PL1: biology careers from the answer reach the comparison.
+  const bio = resolveGuestFollowUp("Which of these has the shortest course?", [{ q: "What careers are there in biology other than doctor?", a: "Other biology careers: biotechnology, microbiology, genetics, pharmacy, forensic science and nutrition." }]);
+  assert.match(bio, /\(among [^)]*biotechnology[^)]*microbiology/, bio);
+  assert.doesNotMatch(bio, /\bdoctor\b/, bio);
+});
+
+test("Scorecard 1 Dec late (FR-VD5): a pronoun follow-up keeps the previous question's fixed topic and country; nothing else crosses", () => {
+  const ctx = [{ q: "What is the post-study work visa in the UK?", a: "The UK Graduate Route lets graduates stay and work. Rahul Sharma at 98765 43210 can help." }];
+  assert.equal(needsGuestContext("How long is it valid for?", ctx), true);
+  const r = resolveGuestFollowUp("How long is it valid for?", ctx);
+  assert.match(r, /^How long is it valid for\? \(about post-study work visa for studying in UK\)$/, r);
+  assert.doesNotMatch(r, /rahul|sharma|\d/i);
+  // A question with its own topic, subject or country is left alone.
+  for (const q of ["Is it hard to get an IELTS 7?", "Is it the same in Canada?", "Is this good for data science?"]) {
+    assert.doesNotMatch(resolveGuestFollowUp(q, ctx), /\(about post-study/, q);
+  }
+  // Review (two blind reviewers): chit-chat and ordinary pronoun questions are left alone and need no context judge.
+  for (const q of ["What is IT?", "Is it hard?", "Can you explain that in simple words?", "Who made this?", "Is that a scam?", "Thank you for that",
+    "Thank you, that helps", "ye kya hai?", "Is it free?", "Is it worth it?", "what is the best way to prepare for it", "How long is IT valid for?"]) {
+    assert.equal(resolveGuestFollowUp(q, ctx), q, q);
+    assert.equal(needsGuestContext(q, ctx), false, q);
+  }
+  // Other validity and duration asks carry.
+  for (const q of ["Can it be extended?", "iski validity kitni hai?", "When does it expire?"]) assert.match(resolveGuestFollowUp(q, ctx), /\(about post-study work visa for studying in UK\)$/, q);
+  // No context: nothing to carry.
+  assert.equal(needsGuestContext("How long is it valid for?", []), false);
+  // The previous question excluded the visa: not carried.
+  assert.doesNotMatch(resolveGuestFollowUp("How long is it?", [{ q: "Not the visa, what about tuition fees in the UK?", a: "Fees vary." }]), /visa/);
+});

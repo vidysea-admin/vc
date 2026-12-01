@@ -353,6 +353,9 @@ test("K2: the Vidysea website widget sends its active key and is answered; the p
     assert.deepEqual(p.registry.usage().get("vidysea-web")?.turns, 1);
     const line = w.logs.find((l) => (l as { event?: string }).event === "anonymous_partner_turn") as { partnerId: string; state: string } | undefined;
     assert.equal(line?.partnerId, "vidysea-web");
+    // Scorecard 1 Dec late (latency): the line carries the turn time as a number, and only known keys.
+    assert.equal(typeof (line as { ms?: unknown } | undefined)?.ms, "number");
+    assert.deepEqual(Object.keys(line ?? {}).filter((k) => !["level", "event", "partnerId", "state", "ts", "ms", "basis"].includes(k)), []);
     assert.ok(!JSON.stringify(w.logs).includes("Germany"), "the log carries no text");
     assert.ok(!JSON.stringify(w.logs).includes(site.pub.slice(-30)), "nor the key");
     assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"], "anonymous zero persistence: only the text-free counter");

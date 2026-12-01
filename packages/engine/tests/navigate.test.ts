@@ -1029,3 +1029,21 @@ test("1 Dec review: the judge's site_help fallback needs a capability word after
   assert.match(pathlynksSiteHelp("आप मेरी किस तरह मदद कर सकते हैं?").message, /Virtual Counsellor on PathLynks/);
   assert.doesNotMatch(pathlynksSiteHelp("आपत्ति वाला पेज कहाँ है?").message, /Virtual Counsellor/);
 });
+
+test("Scorecard 1 Dec late (FR-VD3): asks to talk to a Vidysea counsellor get the counselling and contact pages", () => {
+  for (const q of ["How can I talk to a counsellor on Vidysea?", "I want to speak with an expert", "book a counselling session", "counsellor se kaise baat karu?", "Can I talk to a human counsellor?"]) {
+    const g = vidyseaPublicGuidance(q) ?? vidyseaSiteHelp(q);
+    assert.match(g.message, /counselling-for-study-abroad/, q);
+    assert.ok(g.sources.some((s) => s.id === "vidysea-contact"), q);
+  }
+  // Loose site-help phrasing reaches the same answer.
+  assert.match(vidyseaSiteHelp("Is there any way I can talk to one of your experts before buying?").message, /\/contact/);
+  // Not a counsellor ask: career questions about counsellors are not matched by the exact pattern.
+  for (const q of ["How to become a counsellor?", "What does a career counsellor do?", "Is counselling psychology a good career?"]) assert.equal(vidyseaPublicGuidance(q), undefined, q);
+  // Review (two blind reviewers): the loose site-help pattern needs "talk to/with" or a verb "book a"; talking ABOUT a topic is not a counsellor ask.
+  for (const q of ["I want to talk about how to become a counsellor", "I want to talk about human psychology", "Suggest a book on counselling careers",
+    "Which book is best for a counselling psychology course", "I want to chat about mentor programs", "Let's talk about human biology careers",
+    "I want to chat about expert salaries", "how do I book a session for IELTS"]) {
+    assert.doesNotMatch(vidyseaSiteHelp(q)?.message ?? "", /counselling-for-study-abroad/, q);
+  }
+});
