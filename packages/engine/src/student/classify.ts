@@ -963,6 +963,26 @@ export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}
   return kept.length === 0 && ex.length === 0 ? "career options" : query;
 }
 
+/**
+ * PL-03 (1 Dec): the allow-listed topic words of a text (careers, subjects, streams, exams, programmes, destinations in an allowed frame),
+ * without the excluded ones and without marks, in order, deduplicated. Empty when the text names none (no "career options" default).
+ */
+export function pathlynksTopicWords(text: string, opts: { withExcluded?: boolean } = {}): string[] {
+  const { clean } = plTokens(text);
+  const out: string[] = [];
+  clean.forEach((w, i) => {
+    if (w === "plmark") return;
+    if ((PL_DESTINATIONS.has(w) ? plDestinationOk(clean, i) : PL_TOPIC.has(w)) && (opts.withExcluded || !plExcludedAt(clean, i))) out.push(w);
+  });
+  return [...new Set(out)];
+}
+/** PL-03 review: generic frame words ("careers", "options") and destinations name no subject of their own. */
+const PL_GENERIC_TOPIC = new Set("career careers option options course courses job jobs field fields stream streams subject subjects programme programmes program programs degree degrees scope salary".split(" "));
+/** PL-03 review: the allow-listed subject words of a text (topic words without generic frame words and destinations), excluded ones left out. */
+export function pathlynksSubjectWords(text: string): string[] {
+  return pathlynksTopicWords(text).filter((w) => !PL_GENERIC_TOPIC.has(w) && !PL_DESTINATIONS.has(w));
+}
+
 /** Hinglish/Hindi postpositions that exclude the topic before them ("engineering ke alawa", "medical ko chhodkar"). */
 const PL_EXCLUDE_AFTER = new Set(["alawa", "alava", "elawa", "siwa", "siwaay", "siway", "chhodkar", "chodkar", "chhod", "अलावा", "सिवा", "सिवाय", "छोड़कर", "छोडकर"]);
 /** English words that exclude the topic after them ("except medicine", "besides engineering"); "other than" / "apart from" are two-word. */

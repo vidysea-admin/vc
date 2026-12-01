@@ -1027,7 +1027,8 @@ test("G1: the grounded call carries ONLY the redacted question (names, phone num
   assert.match(call.question, /tuition at German public universities/);
   const wire = JSON.stringify({ question: call.question, systemPrompt: call.systemPrompt });
   for (const id of ["syn-stu-3", "sandbox", "th-g", "tu-g"]) assert.ok(!wire.includes(id), `no ${id} on the wire`);
-  assert.equal(call.systemPrompt, GROUNDED_GUIDANCE_PROMPT);
+  // PL-27 (1 Dec): an English turn's prompt also says to reply in English.
+  assert.equal(call.systemPrompt, `${GROUNDED_GUIDANCE_PROMPT}\nWrite the whole reply in English.`);
 });
 
 test("G1: grounding sources are re-checked (https only, no userinfo, unique, at most 5) even if the answerer returns more", async () => {
@@ -3857,8 +3858,12 @@ test("unit 3: no partner ignores context (no judge call, no Germany), and a gues
 // and the invite-off filter removing ordinary portal sentences.
 import { withoutSignInSentences } from "../src/student/graph.js";
 test("review: a new-topic question with context is NOT re-topicked (it / its / them / those / a leading 'or' are not follow-ups)", () => {
-  for (const q of ["Is it hard to become a doctor?", "What is IT engineering?", "Or should I choose commerce after 10th?", "how much does it pay?", "Is it worth doing an MBA?", "What is it like to study medicine?", "Are those courses hard?"]) {
+  for (const q of ["Is it hard to become a doctor?", "What is IT engineering?", "Or should I choose commerce after 10th?", "how much does it pay?", "Is it worth doing an MBA?", "What is it like to study medicine?"]) {
     assert.equal(resolveGuestFollowUp(q, [GERMANY_TURN]), q, q);
+  }
+  // PL-03 (1 Dec): "those courses" points back at a list, so it carries the last turn's topic words; still never the stale country.
+  for (const q of ["Are those courses hard?"]) {
+    assert.doesNotMatch(resolveGuestFollowUp(q, [GERMANY_TURN]), /germany/i, q);
   }
   for (const q of ["and what about fees there?", "aur wahan fees kitni hai?", "what about scholarships?", "same for nursing?", "How about part-time jobs there?"]) {
     assert.match(resolveGuestFollowUp(q, [GERMANY_TURN]), /germany/i, q);

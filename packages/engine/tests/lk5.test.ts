@@ -602,6 +602,22 @@ test("R3 a screen that never answers times out to the fixed crisis message", asy
   assert.equal(out.response.message, STUDENT_CRISIS_MESSAGE);
 });
 
+// Turn 2a1926fe (1 Dec): the primary screen model hung and a signed-in grade question got the crisis/refusal text. With a fallback the
+// turn is answered; with both down it is still the fixed crisis message (fail closed); a fallback concern still escalates.
+test("R3 fallback: primary screen hangs, fallback clears -> the normal answer; both down -> crisis message; fallback concern -> crisis + flag", async () => {
+  const hang: LlmProvider = { kind: "mock", model: "hang", generate: () => new Promise<never>(() => {}) };
+  const ok = build({ safetyScreen: { provider: hang, timeoutMs: 50, fallback: { provider: screenProvider(screenOut("none")), timeoutMs: 1000 } }, detectLanguage: EN }, answer({ replyLang: "en" }));
+  const answered = await runStudentTurn(ok.d, authTurn(EN_Q));
+  assert.equal(answered.response.state, "ok");
+  assert.ok(answered.response.message!.includes(EN_CLAIM));
+  const down = build({ safetyScreen: { provider: hang, timeoutMs: 50, fallback: { provider: hang, timeoutMs: 50 } }, detectLanguage: EN }, answer({ replyLang: "en" }));
+  assert.equal((await runStudentTurn(down.d, authTurn(EN_Q))).response.message, STUDENT_CRISIS_MESSAGE);
+  const concern = build({ safetyScreen: { provider: hang, timeoutMs: 50, fallback: { provider: screenProvider(screenOut("high")), timeoutMs: 1000 } }, detectLanguage: EN }, answer({ replyLang: "en" }));
+  const out = await runStudentTurn(concern.d, authTurn(EN_Q));
+  assert.equal(out.response.state, "escalated");
+  assert.equal(concern.flags.length, 1);
+});
+
 function deferred<T = void>() {
   let resolve!: (v: T) => void;
   const promise = new Promise<T>((r) => (resolve = r));

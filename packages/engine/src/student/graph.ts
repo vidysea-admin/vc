@@ -102,7 +102,7 @@ import {
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
 } from "./lang.js";
-import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksTopicQuery, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { REASON_WORDS_RE, careerLibraryGuestAsk, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
@@ -909,7 +909,7 @@ export interface StudentGraphDeps {
    * p1-nosource-grounded G5: anonymous "no_source" screens an anonymous turn ONLY when it reaches the no-source reply, and BEFORE the grounded / guidance
    * call (a "possible" verdict or an outage is the fixed crisis message and nothing leaves for a model or the web); true screens every cleared turn.
    */
-  safetyScreen?: { provider: LlmProvider; timeoutMs?: number; blockAt?: Severity; authenticated?: boolean; anonymous?: boolean | "no_source" };
+  safetyScreen?: { provider: LlmProvider; timeoutMs?: number; blockAt?: Severity; authenticated?: boolean; anonymous?: boolean | "no_source"; fallback?: { provider: LlmProvider; timeoutMs?: number } };
   /**
    * p1-nosource-grounded G1 (D-110 follow-up): Gemini with Google Search grounding, tried FIRST on a no-source question (flag `VC_GROUNDING=gemini`).
    * It receives the redacted question only. Absent = the D-110 model-only path. An error, a timeout (`expertTimeoutMs`), an empty or guard-failing
@@ -1144,9 +1144,16 @@ export type GuestContextTurn = { q: string; a: string };
 // Release review 30 Nov: bare "it / its / them / those" and a leading "or" matched ordinary new questions ("Is IT a good career?") and
 // re-topicked them with a stale country; only start-of-question follow-ups and place words count now.
 const FOLLOW_UP_RE = /^\s*(?:and|also|aur|what\s+about|how\s+about|same\s+for)\b|(?<!\b(?:hi|hello|hey|is|are|was|were|be|any|an?|will|can|could|should|would|might|may|must|isn['\u2019]t|aren['\u2019]t|wasn['\u2019]t|weren['\u2019]t|won['\u2019]t|can['\u2019]t)\s+)(?<!^\s*)\bthere\b(?!['\u2019]s\b|\s+(?:is|are|was|were|any|be|will|may|might)\b)|^(?!\s*how\s+(?:many|much)\b).*\b(?:is|are)\s+there\s*[?.!]*\s*$|\b(?:that\s+country|wahan|wahaan|waha|vahan|udhar|uska|unka)\b|वहाँ|वहां|उधर|उस\s+देश/iu;
-/** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country). */
+/**
+ * PL-03 (1 Dec): a question that points back at a list from the last answer ("which of those pays better?", "inme se kaunsa?", "इनमें से").
+ * Hinglish forms are joined ("inme") or followed by "se", so the English "in me" alone never matches.
+ */
+const LIST_REF_RE = /\b(?:of|among|from|between)\s+(?:those|these)\b|\b(?:those|these)\s+(?:options|careers|courses|fields|jobs|ones|streams|subjects|programmes|programs|degrees)\b|\b(?:inn?|unn?)(?:me|mein|mei|mai)\b|\b(?:inn?|unn?)\s+(?:me|mein|mei|mai)\s+se\b|(?:इन|उन)\s*(?:में|मे)/iu;
+/** Max topic words a list reference carries over from the last answer. */
+const LIST_REF_MAX_WORDS = 8;
+/** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0;
+  (context?.length ?? 0) > 0 && (LIST_REF_RE.test(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0));
 const titleCase = (c: string): string => c.replace(/\b\p{L}/gu, (m) => m.toUpperCase());
 /**
  * 30 Nov unit 3: resolves a guest follow-up from already-cleared context (each q judged general and masked, each a masked). Only CLOSED
@@ -1154,14 +1161,28 @@ const titleCase = (c: string): string => c.replace(/\b\p{L}/gu, (m) => m.toUpper
  * is returned unchanged when it already names a country, is not a follow-up, or the context names none. No other context word ever leaves.
  */
 export function resolveGuestFollowUp(current: string, context: readonly GuestContextTurn[]): string {
-  if (context.length === 0 || countriesIn(current).length > 0 || !FOLLOW_UP_RE.test(current)) return current;
+  if (context.length === 0) return current;
+  let out = current;
+  // PL-03 (1 Dec): "which of those pays better in India?" lost the list it pointed at. Only allow-listed topic words cross (pathlynksTopicWords),
+  // from the latest answer (the list), else the latest question; words the current question already has are not repeated.
+  // Reviews A+B: nothing is carried when the question names a subject of its own ("which of these, BBA or BCom?"); generic words ("careers")
+  // are no list; a word the question excludes ("which of those, other than law") is never carried back in.
+  if (LIST_REF_RE.test(current) && pathlynksSubjectWords(current).length === 0) {
+    const last = context[context.length - 1]!;
+    const own = new Set(pathlynksTopicWords(current, { withExcluded: true }));
+    const pick = (t: string) => pathlynksSubjectWords(t).filter((w) => !own.has(w));
+    const fromAnswer = pick(last.a);
+    const words = (fromAnswer.length > 0 ? fromAnswer : pick(last.q)).slice(0, LIST_REF_MAX_WORDS);
+    if (words.length > 0) out = `${out.trimEnd()} (among ${words.join(" ")})`;
+  }
+  if (countriesIn(current).length > 0 || !FOLLOW_UP_RE.test(current)) return out;
   for (let i = context.length - 1; i >= 0; i--) {
     const turn = context[i]!;
     const countries = countriesIn(turn.q).length > 0 ? countriesIn(turn.q) : countriesIn(turn.a);
     // One country, in a destination frame ("for studying in X") so the PathLynks topic-only KB query keeps it too.
-    if (countries.length > 0) return `${current.trimEnd()} (for studying in ${titleCase(countries[0]!)})`;
+    if (countries.length > 0) return `${out.trimEnd()} (for studying in ${titleCase(countries[0]!)})`;
   }
-  return current;
+  return out;
 }
 /** Unit 2: a sentence that mentions signing or logging in (English, Hinglish, Devanagari). Word-bounded so "design in" or "catalog in" never match. */
 // Release reviews 30 Nov (B, then D): every sentence that mentions signing in / up, logging in, registering or creating an account goes
@@ -1884,7 +1905,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (guard.level === "none") return {};
       // LK4: a crisis turn makes no model call. Its language is the offline script result, which picks the vetted message.
       const lang = detectLanguageOffline(input.text);
-      return { detectedLang: lang.lang, replyLang: resolveReplyLang(lang, replyLangs), result: await crisisResult(input, guard.level, lang.lang, true) };
+      return { detectedLang: lang.lang, replyLang: resolveReplyLang(lang, replyLangs, input.text), result: await crisisResult(input, guard.level, lang.lang, true) };
     })
     .addNode(STUDENT_NODES.route, async (s: State) => {
       const input = s.input;
@@ -1900,7 +1921,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (input.mode === "anonymous") await count("answered");
         return {
           detectedLang: detected.lang,
-          replyLang: resolveReplyLang(detected, replyLangs),
+          replyLang: resolveReplyLang(detected, replyLangs, input.text),
           result: { response: emptyResponse(input, "ok", smallTalk), claimSourceKinds: [] },
         };
       }
@@ -1908,7 +1929,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const screen = screenOn(input.mode)
         ? safetyScreen(
             { text: input.text, lang: detectLanguageOffline(input.text).lang },
-            { provider: screenCfg!.provider, skillPrompt: screenPrompt, ...(screenCfg!.timeoutMs !== undefined ? { timeoutMs: screenCfg!.timeoutMs } : {}), ...(screenCfg!.blockAt !== undefined ? { blockAt: screenCfg!.blockAt } : {}) },
+            { provider: screenCfg!.provider, skillPrompt: screenPrompt, ...(screenCfg!.timeoutMs !== undefined ? { timeoutMs: screenCfg!.timeoutMs } : {}), ...(screenCfg!.blockAt !== undefined ? { blockAt: screenCfg!.blockAt } : {}), ...(screenCfg!.fallback ? { fallback: screenCfg!.fallback } : {}) },
           )
         : undefined;
       // LK4: only a turn the crisis guard cleared gets here, so the detector (a model call) never sees a crisis turn.
@@ -1918,7 +1939,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // T-057 r2: the deadline reply. Same decision and same message `finish` would give for this screen verdict.
         probe.deadlineReply = async () => {
           let timer: ReturnType<typeof setTimeout> | undefined;
-          const cap = (screenCfg!.timeoutMs ?? CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS) + 500;
+          // Turn 2a1926fe: with a fallback the screen may take both tries before it answers.
+          const cap = (screenCfg!.timeoutMs ?? CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS) + (screenCfg!.fallback ? (screenCfg!.fallback.timeoutMs ?? CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS) : 0) + 500;
           const verdict = await Promise.race([
             screen,
             new Promise<SafetyScreenVerdict>((resolve) => {
@@ -1937,8 +1959,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         };
       }
       const detected = await detectLanguage(input.text);
-      knownLang = { detected: detected.lang, reply: resolveReplyLang(detected, replyLangs) };
-      const langState = { detectedLang: detected.lang, replyLang: resolveReplyLang(detected, replyLangs), ...(screen ? { screen } : {}) };
+      knownLang = { detected: detected.lang, reply: resolveReplyLang(detected, replyLangs, input.text) };
+      const langState = { detectedLang: detected.lang, replyLang: resolveReplyLang(detected, replyLangs, input.text), ...(screen ? { screen } : {}) };
       if (input.mode === "anonymous") {
         // route-fix-1: a recipe with auth "public" (AI University Finder) answers an anonymous visitor with its relative link and steps, from the stored catalogue.
         // No student data is read or stored; a missing page or catalogue falls through to the existing sign-in / KB handling below.
@@ -2482,7 +2504,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const lang = detectLanguageOffline(input.text).lang;
       const verdict = await safetyScreen(
         { text: input.text, lang },
-        { provider: screenCfg.provider, skillPrompt: screenPrompt, ...(screenCfg.timeoutMs !== undefined ? { timeoutMs: screenCfg.timeoutMs } : {}), ...(screenCfg.blockAt !== undefined ? { blockAt: screenCfg.blockAt } : {}) },
+        { provider: screenCfg.provider, skillPrompt: screenPrompt, ...(screenCfg.timeoutMs !== undefined ? { timeoutMs: screenCfg.timeoutMs } : {}), ...(screenCfg.blockAt !== undefined ? { blockAt: screenCfg.blockAt } : {}), ...(screenCfg.fallback ? { fallback: screenCfg.fallback } : {}) },
       );
       if (verdict.verdict === "possible") {
         if (verdict.basis === "unavailable") {

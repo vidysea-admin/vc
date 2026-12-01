@@ -261,9 +261,15 @@ export function parseReplyLangs(raw: string | undefined, onDropped: (dropped: st
 }
 
 /** The reply language: the detected one when allow-listed, else English (D-105 Q1). */
-export function resolveReplyLang(detected: Pick<DetectedLanguage, "lang">, allowed: readonly string[]): ReplyLang {
+export function resolveReplyLang(detected: Pick<DetectedLanguage, "lang">, allowed: readonly string[], question?: string): ReplyLang {
   const lang = normaliseLang(detected.lang);
-  return (REPLY_LANGS_ORDER as readonly string[]).includes(lang) && allowed.includes(lang) ? (lang as ReplyLang) : "en";
+  const reply = (REPLY_LANGS_ORDER as readonly string[]).includes(lang) && allowed.includes(lang) ? (lang as ReplyLang) : "en";
+  if (question === undefined) return reply;
+  // PL-27 (1 Dec, owner rule 2): Hindi follows the question's script, whatever the detector said. A Roman-script question got a Devanagari reply.
+  const devanagari = /\p{Script=Devanagari}/u.test(question);
+  if (reply === "hi" && !devanagari && allowed.includes("hi-Latn")) return "hi-Latn";
+  if (reply === "hi-Latn" && devanagari && allowed.includes("hi")) return "hi";
+  return reply;
 }
 
 /** Whether the model's reported reply-language tag is the language it was asked to write (`hinglish`, `HI_in` etc. are normalised). */
@@ -627,7 +633,8 @@ const CHAT_LENGTH_LINE =
 /** The most sentences a model-written guidance answer may show; anything after them is dropped (the prompt asks for 1 or 2). */
 export const CHAT_MAX_SENTENCES = 2;
 /** Words whose "." does not end a sentence ("approx. Rs. 20 lakh", "Dr. Rao", "vs. BCom"). Compared lower-case, without the dot. */
-const NOT_A_SENTENCE_END = new Set(["rs", "approx", "appx", "e.g", "i.e", "eg", "ie", "etc", "vs", "dr", "prof", "mr", "mrs", "ms", "st", "no", "nos", "sr", "jr", "inc", "ltd", "co", "dept", "univ", "govt", "est", "min", "max", "avg", "yr", "yrs", "mo", "hrs", "sq", "ft", "km", "kg", "fig", "ref", "ca"]);
+const NOT_A_SENTENCE_END = new Set(["rs", "approx", "appx", "e.g", "i.e", "eg", "ie", "etc", "vs", "dr", "prof", "mr", "mrs", "ms", "st", "no", "nos", "sr", "jr", "inc", "ltd", "co", "dept", "univ", "govt", "est", "min", "max", "avg", "yr", "yrs", "mo", "hrs", "sq", "ft", "km", "kg", "fig", "ref", "ca"
+]);
 /**
  * Whether the punctuation that ends `before` closes a sentence, given the text `after` it (whitespace already skipped). "।", "!" and "?" always
  * do. A "." does only when the next text opens a sentence (an upper-case letter, a Devanagari letter, or an opening quote or bracket), and the word
@@ -642,6 +649,11 @@ function endsSentence(before: string, after: string): boolean {
   if (NOT_A_SENTENCE_END.has(word) || NOT_A_SENTENCE_END.has(word.replace(/\./g, ""))) return false;
   if (/^\p{L}$/u.test(word) || /(^|\.)\p{L}$/u.test(word)) return false;
   if (/^\p{N}+$/u.test(word)) return false;
+  // PL-26: a dotted short form is an abbreviation ("B.Sc", "Ph.D", "M.Tech"), not a domain ("nta.ac.in"); a dot inside a bracket opened in
+  // the same sentence is not an end (an emoticon ":(" opens nothing). Reviews A+B: plain degree words ("MBA.") end sentences as before.
+  if (/^(?:\p{L}{1,2}\.)+\p{L}{1,5}$/u.test(word)) return false;
+  const sentence = before.slice(0, -1).split(/[.!?।]\s+/u).at(-1) ?? "";
+  if ((sentence.match(/(?<!:)\(/g)?.length ?? 0) > (sentence.match(/\)/g)?.length ?? 0)) return false;
   return true;
 }
 /**
@@ -715,7 +727,9 @@ export const GROUNDED_GUIDANCE_PROMPT = [
 export function groundedSystemPrompt(replyLang: ReplyLang): string {
   if (replyLang === "hi") return `${GROUNDED_GUIDANCE_PROMPT}\nWrite the whole reply in Hindi in Devanagari.`;
   if (replyLang === "hi-Latn") return `${GROUNDED_GUIDANCE_PROMPT}\nWrite the whole reply in Hindi in Latin letters (Hinglish).`;
-  return GROUNDED_GUIDANCE_PROMPT;
+  // PL-27 (1 Dec): an English turn says so too; a PathLynks guest's web question is topic words only, which gave no language cue.
+  return `${GROUNDED_GUIDANCE_PROMPT}
+Write the whole reply in English.`;
 }
 const GeneralGuidanceOutputSchema = z.object({ answer: z.string().max(GENERAL_GUIDANCE_MAX_CHARS).default(""), inScope: z.boolean().optional() });
 

@@ -1268,3 +1268,17 @@ test("30 Nov: the anonymous route gets the Career Library client; VC_PATHLYNKS_L
     assert.throws(() => buildLauncherConfig({ VC_ANONYMOUS_ENABLED: "true", ...KB, VC_PATHLYNKS_LIBRARY_URL: bad }), (e: unknown) => e instanceof LauncherConfigError && /VC_PATHLYNKS_LIBRARY_URL/.test((e as Error).message) && !(e as Error).message.includes(bad), bad);
   }
 });
+
+// Turn 2a1926fe (1 Dec): the safety-screen fallback setting.
+import { safetyScreenFallbackFromEnv, SAFETY_SCREEN_FALLBACK_TIMEOUT_MS } from "../src/index.js";
+test("VC_SAFETY_SCREEN_FALLBACK: unset = none; gemini = a Gemini provider on the grounding model with a 5 s limit; typo or no key = startup error", () => {
+  assert.equal(safetyScreenFallbackFromEnv({}), undefined);
+  assert.equal(safetyScreenFallbackFromEnv({ VC_SAFETY_SCREEN_FALLBACK: " " }), undefined);
+  const fb = safetyScreenFallbackFromEnv({ VC_SAFETY_SCREEN_FALLBACK: "gemini", GEMINI_API_KEY: "test-key-not-real", VC_GROUNDING_MODEL: "gemini-x" });
+  assert.equal(fb!.provider.kind, "gemini");
+  assert.equal(fb!.provider.model, "gemini-x");
+  assert.equal(fb!.timeoutMs, SAFETY_SCREEN_FALLBACK_TIMEOUT_MS);
+  assert.equal(safetyScreenFallbackFromEnv({ VC_SAFETY_SCREEN_FALLBACK: "gemini", GEMINI_API_KEY: "k", VC_SAFETY_SCREEN_FALLBACK_MODEL: "gemini-y", VC_GROUNDING_MODEL: "gemini-x" })!.provider.model, "gemini-y");
+  assert.throws(() => safetyScreenFallbackFromEnv({ VC_SAFETY_SCREEN_FALLBACK: "gemni", GEMINI_API_KEY: "k" }), /must be "gemini" or unset/);
+  assert.throws(() => safetyScreenFallbackFromEnv({ VC_SAFETY_SCREEN_FALLBACK: "gemini" }), /needs GEMINI_API_KEY/);
+});

@@ -32,6 +32,8 @@ import {
 import { createModelLanguageDetector, createStudentFactExtractor, escalateTurns, initScribeCheckpointer, parseReplyLangs, loadConcernClassifierConfig, concernClassifierProviderConfig, CONCERN_CLASSIFIER_SKILL, loadSkill, navigateSteps, runStudentTurn, PATHLYNKS_UNAVAILABLE_TEXT, type EscalationDeps, type KnowledgeAsker, type SpeakersFile, type StudentGraphDeps, type StudentKbPort } from "@vc/engine";
 import {
   createProvider,
+  GROUNDING_DEFAULT_MODEL,
+  type CreateProviderDeps as ScreenFallbackDeps,
   emitEngineeringAlert,
   emitFailoverAlert,
   GroundingConfigError,
@@ -797,6 +799,8 @@ export async function startApi(
   const classifierProvider = httpSetup && !http?.escalationForTenant
     ? (http?.provider ?? createProvider(concernClassifierProviderConfig(loadProviderConfig(env), classifierModel(loadProviderConfig(env))), baseDeps)) : undefined;
   const classifierPrompt = httpSetup ? loadSkill(httpSetup.skillsDir, CONCERN_CLASSIFIER_SKILL) : undefined;
+  // Turn 2a1926fe (1 Dec): optional second try for the live safety screen when its own model is unavailable (VC_SAFETY_SCREEN_FALLBACK=gemini).
+  const screenFallback = httpSetup ? safetyScreenFallbackFromEnv(env, baseDeps) : undefined;
   const escalationForTenant = httpSetup ? (http?.escalationForTenant ?? (() => ({
     recipients: async () => ({ adminIds: [], counsellorIds: [] }),
     classifier: { provider: classifierProvider!, skillPrompt: classifierPrompt!, config: classifierConfig! },
@@ -845,9 +849,9 @@ export async function startApi(
         // one that sends the text to a model or the web) is screened first. The rules provider has no concern-classifier handling and makes no model call,
         // so there the no-source screen is left off rather than turning every such turn into the crisis message.
         ...(anonymousScreen
-          ? { safetyScreen: { provider: screenBaseProvider!, ...anonymousScreenTimeout } }
+          ? { safetyScreen: { provider: screenBaseProvider!, ...anonymousScreenTimeout, ...(screenFallback ? { fallback: screenFallback } : {}) } }
           : screenBaseProvider && screenBaseProvider.kind !== "rules"
-            ? { safetyScreen: { provider: screenBaseProvider, scope: "no_source" as const, ...anonymousScreenTimeout } }
+            ? { safetyScreen: { provider: screenBaseProvider, scope: "no_source" as const, ...anonymousScreenTimeout, ...(screenFallback ? { fallback: screenFallback } : {}) } }
             : {}),
         ...(grounding ? { grounding, ...(groundingBudget ? { groundingBudget } : {}) } : {}),
         counter:
@@ -943,7 +947,7 @@ export async function startApi(
         ...(grounding ? { grounding } : {}),
         ...(chatScreenOption === false
           ? {}
-          : { safetyScreen: { ...(chatScreenOption ?? {}), provider: chatScreenOption?.provider ?? screenBaseProvider!, authenticated: true, anonymous: false } }),
+          : { safetyScreen: { ...(screenFallback ? { fallback: screenFallback } : {}), ...(chatScreenOption ?? {}), provider: chatScreenOption?.provider ?? screenBaseProvider!, authenticated: true, anonymous: false } }),
       }
     : undefined;
   const { client, db } = connectFromEnv(env, clientFactory);
@@ -1228,4 +1232,24 @@ export async function startApi(
     }
     throw err;
   }
+}
+
+/** Fallback screen timeout: Gemini flash classifies in about 1-2 s; 8 s primary + 5 s fallback stays inside the 25 s turn deadline. */
+export const SAFETY_SCREEN_FALLBACK_TIMEOUT_MS = 5_000;
+/**
+ * Turn 2a1926fe (1 Dec): `VC_SAFETY_SCREEN_FALLBACK` unset or empty = no fallback (unchanged). "gemini" = one more screen try on Gemini
+ * (GEMINI_API_KEY required; model VC_SAFETY_SCREEN_FALLBACK_MODEL, else VC_GROUNDING_MODEL, else the grounding default) when the primary
+ * screen is unavailable. Any other value, or "gemini" without a key, is a startup error, so a typo is never silently "no fallback".
+ */
+export function safetyScreenFallbackFromEnv(
+  env: Record<string, string | undefined>,
+  deps: ScreenFallbackDeps = {},
+): { provider: LlmProvider; timeoutMs: number } | undefined {
+  const mode = (env.VC_SAFETY_SCREEN_FALLBACK ?? "").trim();
+  if (mode === "") return undefined;
+  if (mode !== "gemini") throw new Error('startApi: VC_SAFETY_SCREEN_FALLBACK must be "gemini" or unset');
+  const apiKey = (env.GEMINI_API_KEY ?? "").trim();
+  if (apiKey === "") throw new Error("startApi: VC_SAFETY_SCREEN_FALLBACK=gemini needs GEMINI_API_KEY");
+  const model = env.VC_SAFETY_SCREEN_FALLBACK_MODEL?.trim() || env.VC_GROUNDING_MODEL?.trim() || GROUNDING_DEFAULT_MODEL;
+  return { provider: createProvider({ provider: "gemini", model, apiKey }, deps), timeoutMs: SAFETY_SCREEN_FALLBACK_TIMEOUT_MS };
 }

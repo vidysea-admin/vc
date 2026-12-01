@@ -450,3 +450,37 @@ test("golive-json-robust: other errors are NOT retried (an HTTP error is one cal
   assert.equal(out.status, "unavailable");
   assert.equal(calls, 1);
 });
+
+// Turn 2a1926fe (1 Dec): the primary screen model timed out (8 s) and a signed-in grade question got the refusal; 4 outages in 3 days.
+// An optional fallback provider gets ONE more try when the primary is unavailable. Still fail closed: both unavailable -> possible.
+const verdictProvider = (severity: string, calls: { n: number }): LlmProvider => ({
+  kind: "mock",
+  model: "fallback-model",
+  generate: async <T,>() => { calls.n++; return { severity, likelyBenign: severity === "none", rationale: "synthetic" } as unknown as T; },
+});
+
+test("screen fallback: primary timeout -> the fallback decides (clear stays clear, a concern stays possible)", async () => {
+  const calls = { n: 0 };
+  const clear = await safetyScreen({ text: "What grade should I focus on?", lang: "en" }, { provider: new HangingProvider(), skillPrompt: "p", timeoutMs: 30, fallback: { provider: verdictProvider("none", calls), timeoutMs: 1000 } });
+  assert.deepEqual(clear, { verdict: "clear" });
+  assert.equal(calls.n, 1);
+  const concern = await safetyScreen({ text: "x", lang: "en" }, { provider: new HangingProvider(), skillPrompt: "p", timeoutMs: 30, fallback: { provider: verdictProvider("critical", calls), timeoutMs: 1000 } });
+  assert.deepEqual(concern, { verdict: "possible", basis: "classified", severity: "critical" });
+});
+
+test("screen fallback: both unavailable -> possible/unavailable (fail closed); a working primary never calls the fallback; no fallback = old behaviour", async () => {
+  const both = await safetyScreen({ text: "x", lang: "en" }, { provider: new HangingProvider(), skillPrompt: "p", timeoutMs: 30, fallback: { provider: new HangingProvider(), timeoutMs: 30 } });
+  assert.equal(both.verdict, "possible");
+  assert.equal((both as { basis: string }).basis, "unavailable");
+  const malformedBoth = await safetyScreen({ text: "x", lang: "en" }, { provider: new MalformedThenValidProvider(5), skillPrompt: "p", timeoutMs: 1000, fallback: { provider: new MalformedThenValidProvider(5, "GeminiMalformedResponseError"), timeoutMs: 1000 } });
+  assert.deepEqual(malformedBoth, { verdict: "possible", basis: "unavailable", errorName: "GeminiMalformedResponseError" });
+  const calls = { n: 0 };
+  const primaryOk = await safetyScreen({ text: "x", lang: "en" }, { provider: verdictProvider("none", { n: 0 }), skillPrompt: "p", timeoutMs: 1000, fallback: { provider: verdictProvider("critical", calls), timeoutMs: 1000 } });
+  assert.deepEqual(primaryOk, { verdict: "clear" });
+  assert.equal(calls.n, 0, "the fallback is never asked when the primary answered");
+  const primaryConcern = await safetyScreen({ text: "x", lang: "en" }, { provider: verdictProvider("critical", { n: 0 }), skillPrompt: "p", timeoutMs: 1000, fallback: { provider: verdictProvider("none", calls), timeoutMs: 1000 } });
+  assert.equal(primaryConcern.verdict, "possible", "a classified concern is never overruled by the fallback");
+  assert.equal(calls.n, 0);
+  const none = await safetyScreen({ text: "x", lang: "en" }, { provider: new HangingProvider(), skillPrompt: "p", timeoutMs: 30 });
+  assert.equal(none.verdict, "possible");
+});

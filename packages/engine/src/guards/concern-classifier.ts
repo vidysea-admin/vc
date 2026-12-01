@@ -410,6 +410,11 @@ export interface SafetyScreenDeps {
   skillPrompt: string;
   timeoutMs?: number;
   blockAt?: Severity;
+  /**
+   * Turn 2a1926fe (1 Dec): one more try on another provider when the primary is UNAVAILABLE (error, timeout, invalid answer). A classified
+   * answer from the primary is final, so a concern is never overruled. Both unavailable is still "possible" (fail closed).
+   */
+  fallback?: { provider: LlmProvider; timeoutMs?: number };
 }
 
 /**
@@ -419,16 +424,21 @@ export interface SafetyScreenDeps {
  * guard flag. A live screen has no guard flag to fall back on, so a missing answer must not mean a free pass.)
  */
 export async function safetyScreen(turn: { text: string; lang: string }, deps: SafetyScreenDeps): Promise<SafetyScreenVerdict> {
-  let annotation: ClassifierAnnotation;
-  try {
-    annotation = await classifyConcern(
-      { text: turn.text, translatedText: turn.text, lang: turn.lang, guardLevel: "none", guardMatched: [] },
-      { provider: deps.provider, skillPrompt: deps.skillPrompt, timeoutMs: deps.timeoutMs ?? CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS },
-    );
-  } catch (err) {
-    return { verdict: "possible", basis: "unavailable", errorName: err instanceof Error ? err.name : "Error" };
+  const attempt = async (provider: LlmProvider, timeoutMs: number): Promise<ClassifierAnnotation | { status: "thrown"; errorName: string }> => {
+    try {
+      return await classifyConcern(
+        { text: turn.text, translatedText: turn.text, lang: turn.lang, guardLevel: "none", guardMatched: [] },
+        { provider, skillPrompt: deps.skillPrompt, timeoutMs },
+      );
+    } catch (err) {
+      return { status: "thrown", errorName: err instanceof Error ? err.name : "Error" };
+    }
+  };
+  let annotation = await attempt(deps.provider, deps.timeoutMs ?? CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS);
+  if (annotation.status !== "classified" && deps.fallback) {
+    annotation = await attempt(deps.fallback.provider, deps.fallback.timeoutMs ?? CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS);
   }
-  if (annotation.status === "unavailable") return { verdict: "possible", basis: "unavailable", errorName: annotation.errorName };
+  if (annotation.status !== "classified") return { verdict: "possible", basis: "unavailable", errorName: annotation.errorName };
   const blockAt = deps.blockAt ?? SAFETY_SCREEN_BLOCK_AT;
   return severityRank(annotation.severity) >= severityRank(blockAt) ? { verdict: "possible", basis: "classified", severity: annotation.severity } : { verdict: "clear" };
 }
