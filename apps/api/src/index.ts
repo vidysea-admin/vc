@@ -987,7 +987,7 @@ export async function startApi(
       if (s.kind === "github" && s.enabled !== false && !platformRuntimes.has(siteId) && !navOnly.has(siteId)) navOnly.set(siteId,{navCatalogue:createNavCatalogueLoader(adminStore,siteId) as NonNullable<StudentGraphDeps["navCatalogue"]>});
     }
   }
-  if ([...platformRuntimes.values()].some(p=>p.pathlynks) && env.PATHLYNKS_ALLOW_PRIVILEGED_ROLE === "1") adminLog({level:"warn",event:"pathlynks_privileged_role_override",message:"PATHLYNKS_ALLOW_PRIVILEGED_ROLE=1: connect-time privilege refusal skipped; SELECT-only read-only transactions remain"});
+  if ([...platformRuntimes.values()].some(p=>p.pathlynks) && env.PATHLYNKS_ALLOW_PRIVILEGED_ROLE === "1") adminLog({level:"warn",event:"pathlynks_privileged_role_override",message:"PATHLYNKS_ALLOW_PRIVILEGED_ROLE=1 (the D-175 sensitive-data guard still blocks): connect-time privilege refusal skipped; SELECT-only read-only transactions remain"});
   if ([...platformRuntimes.values()].some(p=>p.vidysea) && env.VIDYSEA_ALLOW_PRIVILEGED_ROLE === "1") adminLog({level:"warn",event:"vidysea_privileged_role_override",message:"VIDYSEA_ALLOW_PRIVILEGED_ROLE=1 (D-123): connect-time privilege refusal skipped; SELECT-only read-only transactions remain"});
   // 1 Dec PL-20: a test site whose profile comes from its own read-only endpoint (partnerProfileReadersFromEnv) is read there; everything else as before.
   const partnerProfiles = chatSetup || voiceSetup ? partnerProfileReadersFromEnv(env, { onConfigError: (message) => adminLog({ level: "error", event: "partner_profile_config", message }) }) : new Map<string, PartnerProfileReader>();

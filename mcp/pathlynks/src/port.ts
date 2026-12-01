@@ -24,7 +24,11 @@ const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
  * D-176: names VC must never read (password, OTP, token, secret, reset, hash, card, payment, webhook, credential, backup copies).
  * One string, valid as a JS regex (flag i) and as a PostgreSQL ARE for ~*. No setting, env flag or admin option changes it.
  */
-export const SENSITIVE_NAME_PATTERN = "(password|passwd|secret|token|credential|webhook|payment|hash|reset|backup|(^|_)(otp|card|pin)(_|$))";
+export const SENSITIVE_NAME_PATTERN =
+  "(password|passwd|passcode|secret|token|credential|webhook|payment|hash|reset|backup|api_?key|private_?key|cvv|jwt" +
+  "|(^|_)(pwd|salt|pins?)(_|$)" +
+  "|(^|_|credit|debit|saved|user)cards?(_|$|number|holder|no)" +
+  "|(^|_|email|sms|login|user|phone|mobile|t|h)otps?(_|$|code))";
 const SENSITIVE_NAME = new RegExp(SENSITIVE_NAME_PATTERN, "i");
 /**
  * D-175 schema guard: true when the current login can SELECT any sensitive-named table, or any sensitive-named column,
@@ -498,6 +502,11 @@ function createReadExecutor(
       status.lastCause = "sensitive_access";
       emit({ type: "sensitive_access_blocked" });
       throw new PortFailure("sensitive_access");
+    }
+    // Access revoked again: clear the guard's own failure (under the override the write probe never ran, so "unchecked").
+    if (status.lastCause === "sensitive_access" || status.lastCause === "sensitive_check_error") {
+      status.privilegeCheck = allowPrivileged ? "unchecked" : "ok";
+      delete status.lastCause;
     }
   }
 

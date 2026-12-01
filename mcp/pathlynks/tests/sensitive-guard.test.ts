@@ -21,7 +21,7 @@ function setup(fake: FakeOptions = {}, over: Partial<PathlynksPortConfig> = {}) 
 
 test("pattern: sensitive names match, the real read-model names do not", () => {
   const re = new RegExp(SENSITIVE_NAME_PATTERN, "i");
-  for (const n of ["password", "user_passwords", "passwd", "otp", "otp_code", "user_otp", "login_otp_log", "refresh_token", "api_tokens", "password_hash", "client_secret", "password_reset", "reset_requests", "card", "card_number", "saved_card", "payment", "payments", "payment_logs", "webhook_events", "credentials", "users_backup", "backup_20250101", "pin", "login_pin"]) assert.ok(re.test(n), n);
+  for (const n of ["cards", "saved_cards", "credit_cards", "cardnumber", "cardholder", "debitcard", "otps", "login_otps", "userotp", "emailotp", "UserOtp", "totp", "pins", "user_pins", "passcode", "pwd", "api_key", "apikey", "private_key", "cvv", "salt", "jwt_secret", "user_jwt", "password", "user_passwords", "passwd", "otp", "otp_code", "user_otp", "login_otp_log", "refresh_token", "api_tokens", "password_hash", "client_secret", "password_reset", "reset_requests", "card", "card_number", "saved_card", "payment", "payments", "payment_logs", "webhook_events", "credentials", "users_backup", "backup_20250101", "pin", "login_pin"]) assert.ok(re.test(n), n);
   for (const n of [...ALLOW, "first_name", "last_name", "deleted_at", "disabled_at", "report_sequence", "language_id", "scorecard", "pincode", "status", "career_name", "fit_score", "trait_name", "student_id", "user_id", "created_at"]) assert.ok(!re.test(n), n);
 });
 
@@ -30,6 +30,11 @@ test("the guard runs on every read, with the pattern bound as a parameter, befor
   const r = await port.getStudentProfile(ID);
   assert.equal(r.ok, true);
   assert.equal(guard().length, 1);
+  // The SQL itself (no real Postgres in the suite): table-level/PUBLIC/role grants via has_any_column_privilege, column grants via
+  // has_column_privilege, every relation kind, every non-system schema, the pattern only as $1.
+  const q = guard()[0]!.text;
+  for (const part of ["has_any_column_privilege(c.oid, 'SELECT')", "has_column_privilege(c.oid, a.attnum, 'SELECT')", "c.relkind IN ('r', 'v', 'm', 'p', 'f')", "c.relname ~* $1", "a.attname ~* $1", "NOT a.attisdropped", "a.attnum > 0", "n.nspname NOT IN ('pg_catalog', 'information_schema')", "SELECT EXISTS ("]) assert.ok(q.includes(part), part);
+  assert.ok(!q.includes("password") && !q.includes("token"), "pattern is bound, not inlined");
   assert.deepEqual(guard()[0]!.values, [SENSITIVE_NAME_PATTERN]);
   assert.ok(h.statements.indexOf(guard()[0]!) < h.statements.indexOf(data()[0]!));
   await port.getSavedCareers(ID);
@@ -66,8 +71,33 @@ test("after the grant is revoked, the next read works again (fail closed, not la
     return { query: (t, v) => /vc_sensitive_guard/.test(t) ? Promise.resolve({ rows: [{ vc_sensitive_guard: sensitive }] }) : c.query(t, v), end: () => c.end() };
   } });
   assert.equal((await port.getStudentProfile(ID)).ok, false);
+  assert.equal(port.getStatus().lastCause, "sensitive_access");
   sensitive = false;
   assert.equal((await port.getStudentProfile(ID)).ok, true);
+  assert.deepEqual(port.getStatus(), { privilegeCheck: "ok" });
+});
+
+test("revoked under the privileged override: status no longer says failed", async () => {
+  let sensitive = true;
+  const h = createFakePg({});
+  const port = createPathlynksPort({ allowedTables: ALLOW, tables: TABLES, allowPrivilegedRole: true, connect: async () => {
+    const c = await h.connect();
+    return { query: (t, v) => /vc_sensitive_guard/.test(t) ? Promise.resolve({ rows: [{ vc_sensitive_guard: sensitive }] }) : c.query(t, v), end: () => c.end() };
+  } });
+  await port.getStudentProfile(ID);
+  assert.equal(port.getStatus().privilegeCheck, "failed");
+  sensitive = false;
+  assert.equal((await port.getStudentProfile(ID)).ok, true);
+  assert.deepEqual(port.getStatus(), { privilegeCheck: "unchecked" });
+});
+
+test("pinned scope: the Vidysea port is not guarded in this unit (its prod login would block live reads)", async () => {
+  const { createVidyseaPort } = await import("../src/index.js");
+  const h = createFakePg({ sensitive: true });
+  const T = { profile: "users", student: "students", shortlist: "student_shortlisted_courses", assessment: "ai_profile_assessments" };
+  const port = createVidyseaPort({ allowedTables: Object.values(T), tables: T, connect: h.connect, env: {} });
+  await port.getStudentProfile(ID);
+  assert.equal(h.statements.filter((q) => /vc_sensitive_guard/.test(q.text)).length, 0);
 });
 
 test("no config can add a sensitive table: an allow-list or mapped table matching the pattern is refused at construction", () => {
