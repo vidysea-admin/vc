@@ -4194,6 +4194,8 @@ test("vidysea-53 (00042): 'them' in a list slot is never sent as [NAME], whether
   const { restoreListPronoun } = await import("../src/student/graph.js");
   assert.equal(maskGuestIdentifiers("Which of them is ranked highest?").masked, "Which of them is ranked highest?");
   assert.equal(maskGuestIdentifiers("Can Abhi become a doctor?").masked, "Can [NAME] become a doctor?", "names are still masked");
+  // Review 1 (1 Dec): He, Her and She are surnames too; before a capitalised word they stay a name.
+  for (const q of ["Can He Wei become a doctor?", "Can Her Vang become an engineer?", "Can She Ling study abroad?"]) assert.match(maskGuestIdentifiers(q).masked, /^Can \[NAME\] /u, q);
   assert.equal(restoreListPronoun("Which of them is the cheapest?", "Which of [NAME] is the cheapest?"), "Which of them is the cheapest?");
   assert.equal(restoreListPronoun("Which one of them suits Abhi?", "Which one of [NAME] suits [NAME]?"), "Which one of them suits [NAME]?", "only the list slot");
   assert.equal(restoreListPronoun("Which of Abhi's courses is cheapest?", "Which of [NAME]'s courses is cheapest?"), "Which of [NAME]'s courses is cheapest?", "raw had no 'them'");

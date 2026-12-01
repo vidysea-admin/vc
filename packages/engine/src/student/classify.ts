@@ -1279,9 +1279,17 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
 /** Slot words that are a place or a chat spelling, never a person ("visa for Netherlands", "wat is the scope"). */
 const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherlands italy spain sweden finland norway denmark poland russia china korea " +
   "zealand malaysia uae switzerland austria belgium hungary kazakhstan philippines ukraine uzbekistan kyrgyzstan bangladesh nepal mauritius " +
-  "latvia lithuania cyprus malta portugal czech europe america england scotland wales india abroad " +
-  // vidysea-53 (00042): "Which of them is ranked highest?" went out as "Which of [NAME] ..." and was declined 3 of 3; a pronoun names no one.
-  "them they these those it its this that he she him her his we us you").split(" "));
+  "latvia lithuania cyprus malta portugal czech europe america england scotland wales india abroad").split(" "));
+/**
+ * vidysea-53 (00042): "Which of them is ranked highest?" went out as "Which of [NAME] ..." and was declined 3 of 3; a pronoun names no one.
+ * Review 1 (1 Dec): He, Her, She and You are also surnames ("Can He Wei become a doctor?"), so a pronoun before a capitalised word stays a name.
+ */
+const GM_PRONOUNS = new Set("them they these those it its this that he she him her his we us you".split(" "));
+function gmBarePronoun(text: string, word: string): boolean {
+  if (!GM_PRONOUNS.has(word.toLowerCase())) return false;
+  const forms = [...new Set([word, word.toLowerCase(), word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()])].join("|");
+  return !new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])(?:${forms})\s+\p{Lu}`, "u").test(text);
+}
 /** Release review 30 Nov: verbs that follow a name ("rahul says", "Anjali told"); never a surname or a subject-slot person. */
 const GM_VERB_AFTER_NAME = new Set(("say says said tell tells told want wants wanted think thinks thought feel feels felt believe believes believed " +
   "ask asks asked suggest suggests suggested like likes liked love loves loved hate hates prefer prefers preferred plan plans planned " +
@@ -1348,7 +1356,7 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   surnamePass();
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
-    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
     const base = GM_VERB_AFTER_NAME.has(word.toLowerCase()); // review G: inflected verbs too ("Can Said become")
     // The slot list may come back lower-cased; look for the capitalised form in the text, not at a sentence start.
