@@ -3698,3 +3698,24 @@ test("1 Dec launcher: the bubble shows the Vidysea logo (navy cap and globe, sky
     assert.match(styleText(q), /--logo-bg:#fff/, "the logo circle is white");
   }
 });
+
+// PL-03 live (vidyax R4, 1 Dec): a web answer (state no_sourced_answer with linked web sources, shown as a normal answer) was never kept as
+// context, so "Which of those pays better?" after it reached the server with no context. A web answer is kept; a plain "no answer" note is not.
+test("PL-03 guest context: a web answer is carried to the next turn; a no-answer note is not", async () => {
+  const bodies = [];
+  const replies = [
+    { state: "no_sourced_answer", message: "Besides engineering, look at law, design and psychology.", claims: [], sources: [{ id: "web:1", kind: "web", title: "careers", url: "https://example.org/careers" }] },
+    { state: "no_sourced_answer", message: "I don't have a sourced answer for this yet.", claims: [], sources: [] },
+    { state: "ok", message: "Law usually pays well.", claims: [], sources: [] },
+  ];
+  let i = 0;
+  const q = setup({}, { fetch: async (url, init) => { bodies.push(JSON.parse(init.body)); return resp(200, replies[Math.min(i++, replies.length - 1)]); } });
+  q.h.open();
+  await sendText(q, "What careers are there other than engineering?");
+  await sendText(q, "Tell me about xyzzy");
+  await sendText(q, "Which of those pays better in India?");
+  assert.equal("context" in bodies[0], false);
+  assert.deepEqual(bodies[1].context, [{ q: "What careers are there other than engineering?", a: "Besides engineering, look at law, design and psychology." }], "the web answer is context");
+  assert.deepEqual(bodies[2].context, bodies[1].context, "the no-answer note is not added");
+  q.h.destroy();
+});

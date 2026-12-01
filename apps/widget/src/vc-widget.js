@@ -1491,7 +1491,8 @@
         showReply(r);
         // Unit 3: memory only (never localStorage or sessionStorage; gone on reload). An answered turn is kept; a crisis turn clears it.
         if (r.state === "escalated") guestTurns = [];
-        else if (r.state === "ok") { guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: cut(r.message || "", CONTEXT_A_MAX) }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
+        // PL-03 (vidyax R4, 1 Dec): a web answer (no_sourced_answer with linked web sources, shown as an answer) is context too.
+        else if (r.state === "ok" || (r.state === "no_sourced_answer" && !!r.message && (r.sources || []).some(function (s) { return s && s.href; }))) { guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: cut(r.message || "", CONTEXT_A_MAX) }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
       }
       else if (r.kind === "unavailable") {
         restoreDraft(text);
