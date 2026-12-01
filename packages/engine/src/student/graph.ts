@@ -1278,11 +1278,24 @@ function countryFollowUpTopic(out: string, current: string, context: readonly Gu
  */
 /** vidyax fix batch 1 T-2/T-3 (1 Dec): the option words a resolved comparison carries ("which one pays better? (among mba data science in Canada)"). */
 function comparisonOptions(question: string): string[] {
-  const m = /\(among ([a-z][a-z ]*?)(?: in [^)]*)?\)\s*$/u.exec(question);
+  const m = /\(among ([a-z][a-z ]{0,120}?)(?: in [^)]*)?\)\s*$/u.exec(question);
   if (!m || !LIST_REF_ASK_RE.test(question.slice(0, m.index))) return [];
-  const words = m[1]!.split(/\s+/u).filter((w) => w.length >= 2);
+  // Review (1 Dec, high): a guest can type "(among john smith)" themselves, so only allow-listed subject words ever count as options.
+  const words = [...new Set(pathlynksSubjectWords(m[1]!))].slice(0, LIST_REF_COMPARE_MAX);
   // One carried word ("law" after a list of universities) is no set of options to pick from.
   return words.length >= 2 ? words : [];
+}
+/**
+ * Review (1 Dec, medium): the answer's opening, where the pick must be named. List markers and emphasis are dropped, a heading-only line
+ * ("Short answer:") is joined to the next line, and the text is cut at the first sentence end that is not an abbreviation ("approx.", "e.g.").
+ * At most 200 chars.
+ */
+function openingOf(answer: string): string {
+  const lines = answer.split(/\n/u).map((l) => l.replace(/^[\s>#*_•-]*(?:\d+[.)]\s*)?/u, "").replace(/[*_]/gu, "").trim()).filter((l) => l !== "");
+  const head = lines[0] ?? "";
+  const line = (/:\s*$/u.test(head) && lines[1] !== undefined ? `${head} ${lines[1]}` : head).toLowerCase();
+  const end = /(?<!\b(?:approx|e\.g|i\.e|etc|vs|rs|dr|mr|ms|no|st))[.!?।](?=\s|$)/u.exec(line);
+  return (end ? line.slice(0, end.index + 1) : line).slice(0, 200);
 }
 /** The fixed instruction added to a comparison's model and web question, so the first sentence names the pick. Closed vocabulary only. */
 export function guidanceHint(question: string): string {
@@ -1295,14 +1308,16 @@ export function guidanceHint(question: string): string {
 export function guidanceCorrection(question: string, answer: string): string | undefined {
   const opts = comparisonOptions(question);
   if (opts.length > 0) {
-    const first = (answer.trim().split(/(?<=[.!?।])\s|\n/u)[0] ?? "").toLowerCase();
-    if (!opts.some((o) => new RegExp(`\\b${o.replace(/[^a-z0-9]/gu, "")}`, "u").test(first))) {
+    const first = openingOf(answer);
+    const named = opts.filter((o) => new RegExp(`\\b${o.replace(/[^a-z0-9]/gu, "")}s?\\b`, "u").test(first)).length;
+    // vidyax FU-3 (00042): "Management courses BBA, MBA, Law aur BA programs mein ..." names options but picks none; from 3+ options a pick names at most 2.
+    if (named === 0 || (opts.length >= 3 && named >= 3)) {
       return `Answer only about these options: ${opts.join(", ")}. Start with one sentence that names which one of them it is.`;
     }
   }
   const countries = countriesInLocalized(question);
   if (countries.length === 1 && countries[0] === "india" && /\b(?:cost|fees?|salar\w*|pay\w*|earn\w*|kharch\w*|kitna|budget|price|expens\w*)\b|खर्च|फीस|सैलरी/iu.test(question)
-    && /\$|\bUSD\b|\bUS dollars?\b/u.test(answer) && !/₹|\bINR\b|\brupees?\b|\blakh\b|\blpa\b|\bcrore\b/iu.test(answer)) {
+    && /\$|\bUSD\b|\bdollars?\b/iu.test(answer) && !/₹|\bINR\b|\bRs\.?(?=\s|\d)|\brupees?\b|\blakhs?\b|\blacs?\b|\blpa\b|\bcrores?\b|\d\s?L\b|लाख|रुपय|करोड़/iu.test(answer)) {
     return "Give every amount in Indian rupees (₹), for India.";
   }
   return undefined;
@@ -2816,7 +2831,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const retryBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
       if (correction !== undefined && retryBudgetMs >= GROUNDED_MIN_CALL_MS) {
         const again = await groundedGuidance(deps.grounding, { question: `${webQ} ${correction}`, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, retryBudgetMs));
-        if (again?.kind === "answer" && guidanceCorrection(input.text, again.text) === undefined) grounded = again;
+        // Review (1 Dec): the retry replaces the first answer only when it also passes the guard, so a valid first answer is never lost.
+        if (again?.kind === "answer" && guidanceCorrection(input.text, again.text) === undefined && guardedGuidance(again.text, input, priorFlag, replyLang) !== undefined) grounded = again;
       }
       if (grounded?.kind === "declined") return "declined";
       if (grounded?.kind === "answer") {
@@ -2839,7 +2855,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
     }
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
-    const plain = await generalGuidance(deps.provider, { question: pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS));
+    // Review (1 Dec): the model-only path gets the same fixed comparison hint (closed vocabulary), so T-2/T-3 hold when grounding is down.
+    const plain = await generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text) + guidanceHint(input.text), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS));
     if (plain?.kind === "declined") return "declined";
     if (plain?.kind === "answer") {
       const message = guardedGuidance(plain.text, input, priorFlag, replyLang);

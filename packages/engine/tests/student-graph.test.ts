@@ -4118,6 +4118,37 @@ test("vidyax T-1..T-3: guidanceCorrection and guidanceHint", async () => {
   assert.equal(guidanceCorrection("What is the average salary of a data scientist in India?", "Around ₹8 lakh a year ($9,600)."), undefined);
   assert.equal(guidanceCorrection("What is the average salary of a data scientist in the USA?", "Around $120,000 a year."), undefined);
   assert.match(guidanceCorrection(india, "It depends on many things.") ?? "", /design, law/);
+  // vidyax FU-3 (00042) exact chain: careers other than engineering -> pays better in India -> "inme se kaunsa sabse kam saal ka course hai?".
+  const { resolveGuestFollowUp } = await import("../src/student/graph.js");
+  const fu1 = { q: "What careers are there other than engineering?", a: "Besides engineering, you could look at management (BBA, MBA), law, design or psychology." };
+  const fu2 = { q: "Which of those pays better in India?", a: "Management and law usually pay better in India." };
+  const fu3 = resolveGuestFollowUp("inme se kaunsa sabse kam saal ka course hai?", [fu1, fu2]);
+  assert.match(fu3, /\(among [a-z ]+\)$/, fu3);
+  assert.notEqual(guidanceCorrection(fu3, "Management courses BBA, MBA, Law, aur BA programs mein alag-alag tarah se padhaye jaate hain, design bhi."), undefined, "listing every option is no pick");
+  assert.equal(guidanceCorrection(fu3, "Design sabse kam saal ka hai: 3 saal ka B.Des, jabki law 5 saal ka hai."), undefined, "a pick naming one or two options passes");
+});
+
+test("vidyax T-1..T-3 review: typed option text never crosses; abbreviations, headings and rupee spellings are no miss", async () => {
+  const { guidanceCorrection, guidanceHint } = await import("../src/student/graph.js");
+  // High: a guest typing "(among john smith)" gets no hint and no correction, so none of their words go out.
+  const typed = "Which is the shortest? (among john smith)";
+  assert.equal(guidanceHint(typed), "");
+  assert.equal(guidanceCorrection(typed, "It depends on many things."), undefined);
+  const mixed = "Which is the shortest? (among bba john bca)";
+  assert.doesNotMatch(guidanceCorrection(mixed, "It depends on many things.") ?? "", /john/);
+  // Medium: valid picks that the old sentence splitter retried.
+  const cmp = "Which of them is the shortest? (among bba bca)";
+  for (const ok of ["Approx. 3 years for BBA, same for BCA.", "e.g. BBA is 3 years.", "1. BBA is 3 years.", "**Short answer:**\nBBA is 3 years.", "BBAs are 3 years long."]) {
+    assert.equal(guidanceCorrection(cmp, ok), undefined, ok);
+  }
+  // Prefix match no longer counts: "bcafe" is not BCA.
+  assert.notEqual(guidanceCorrection(cmp, "Visit the bcafe for advice. Both take time."), undefined);
+  // Medium: rupee spellings common in Indian salary answers are no miss; "dollars" in words is.
+  const india = "What is the average salary in India for a data scientist?";
+  for (const ok of ["Around Rs. 8,00,000 a year ($9,600).", "8 L per annum ($9.6k).", "8 lacs ($10k).", "8 लाख रुपये ($9600)."]) {
+    assert.equal(guidanceCorrection(india, ok), undefined, ok);
+  }
+  assert.notEqual(guidanceCorrection(india, "About 10,000 dollars a year."), undefined);
 });
 
 test("vidyax T-1: an India cost answer in dollars is regenerated once with the rupee correction; a second miss keeps the first answer", async () => {
