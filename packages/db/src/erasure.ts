@@ -1048,7 +1048,7 @@ export interface ExecuteErasureOptions {
    * B1: an UNSCOPED handle for the guest chat log only (see guestLogOnlyDb). Needed whenever `db` is tenant-scoped (the routes): the scoped store filters on `tenantId` and would find no guest
    * rows. Absent with an unscoped `db` = `db` is used. Absent with a scoped `db` = the guest sweep fails the request (never a silent "purged").
    */
-  guestLogDb?: Db;
+  guestLogDb?: Db | (() => Db);
   /** H3: called with "guest_claims_present_without_key" when this store holds claim markers but no usable claim key was given (the route logs it once). */
   warn?: (event: "guest_claims_present_without_key") => void;
 }
@@ -1083,44 +1083,71 @@ export function guestClaimedBy(key: string, tenant: string, studentId: string): 
 }
 
 /**
- * G2/S1/R1: the guest-log sweep. Finds the claim markers (seq -1) of this student (by the per-tenant keyed `claimedBy`, so only chats this student claimed). Per chat, in this order:
- *  1. every row of the chat (for the marker's tenant) loses q, a, sources and the claim token, and gets `claimedBy: "erased"` (never an unset: a claim's `claimedBy: {$exists: false}`
- *     filter must not be able to match it again);
- *  2. the marker becomes an "erased" tombstone (`claimedBy: "erased"`, state "erased"), so the chat id can not be claimed again and no append is accepted;
- *  3. a second pass erases any row of the chat that is still unclaimed or still carries the student's keyed value (an append re-check or a claim that was in flight during step 1).
- * `remaining` counts the markers still carrying the student's value plus the rows of those chats that still do (or are still unclaimed), so it is 0 only when true. Safe to repeat.
- * `db` must be UNSCOPED (see guestLogOnlyDb); every filter names `tenant`.
+ * G2/S1/R1/E1: the guest-log sweep, two-phase and resumable. It finds the student's chats by the keyed value, two ways, per tenant: the claim markers (seq -1, claimedBy = the student's HMAC) and the
+ * ROWS still carrying that HMAC (indexed by { tenant, claimedBy }, partial on seq >= 0), so a chat whose marker was already settled is still found. Per chat, in this order:
+ *  1. PHASE 1: the marker gets state "erasing" and KEEPS its claimedBy, so a retry after any failure below still finds it. begin, the append writer and finish treat "erasing" like "erased".
+ *  2. every row of the chat (for the marker's tenant) loses q, a, sources and the claim token and gets `claimedBy: "erased"` (never an unset: a claim's `claimedBy: {$exists: false}` filter must not
+ *     be able to match it again);
+ *  3. a second pass erases any row still unclaimed or still carrying the student's value (a claim or an append that was in flight during step 2);
+ *  4. the rows still unclaimed or carrying the student's value are counted;
+ *  5. PHASE 2, only when that count is 0: the marker becomes the tombstone (`claimedBy: "erased"`, state "erased"), so the chat id can not be claimed again.
+ * Any step throwing leaves the marker in phase 1 and the request retryable. `remaining` is the rows still in that state plus the markers that are still not tombstoned although their chat shows no
+ * such row, so it is 0 only when true. Safe to repeat. `db` must be UNSCOPED (see guestLogOnlyDb); every filter names `tenant`.
  */
 export async function purgeGuestClaims(db: Db, studentId: string, key: string, tenants: readonly string[]): Promise<{ markers: number; remaining: number }> {
   const coll = db.collection<Record<string, unknown>>(COLLECTION_NAMES.guest_chat_log);
   const opts = { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS };
-  const byStudent = async (): Promise<Array<{ _id: string; chatId: string; tenant: string; claimedBy?: string }>> => {
-    const out: Array<{ _id: string; chatId: string; tenant: string; claimedBy?: string }> = [];
+  type Marker = { _id: string; chatId: string; tenant: string; claimedBy?: string };
+  const markersOf = async (): Promise<Marker[]> => {
+    const out: Marker[] = [];
     for (const tenant of new Set(tenants)) {
       const found = await coll.find({ seq: -1, tenant, claimedBy: guestClaimedBy(key, tenant, studentId) }, opts).toArray();
-      for (const m of found as unknown as typeof out) if (m.tenant === tenant) out.push(m);
+      for (const m of found as unknown as Marker[]) if (m.tenant === tenant) out.push(m);
     }
     return out;
   };
+  const unfinished = (mine: string) => ({ $or: [{ claimedBy: { $exists: false } }, { claimedBy: mine }] });
   const erase = { $set: { claimedBy: GUEST_CLAIM_ERASED }, $unset: { q: "" as const, a: "" as const, sources: "" as const, claimToken: "" as const, claimedAt: "" as const } };
-  const markers = await byStudent();
-  const chats: Array<{ chatId: string; tenant: string; mine: string }> = [];
-  let removed = 0;
+
+  // The chats: through the markers, and through the rows that still carry the student's value.
+  const chats = new Map<string, { chatId: string; tenant: string; mine: string; markerId?: string }>();
+  const markers = await markersOf();
   for (const m of markers) {
     const prefix = `claim:${m.tenant}:`;
-    const chatId = m.chatId.startsWith(prefix) ? m.chatId.slice(prefix.length) : undefined;
-    if (chatId !== undefined) await coll.updateMany({ chatId, tenant: m.tenant, seq: { $gte: 0 } }, erase, opts);
-    await coll.updateMany({ _id: m._id, tenant: m.tenant } as never, { $set: { claimedBy: GUEST_CLAIM_ERASED, state: "erased" }, $unset: { claimedAt: "" } }, opts);
-    if (chatId !== undefined) {
-      const mine = m.claimedBy ?? guestClaimedBy(key, m.tenant, studentId);
-      chats.push({ chatId, tenant: m.tenant, mine });
-      await coll.updateMany({ chatId, tenant: m.tenant, seq: { $gte: 0 }, $or: [{ claimedBy: { $exists: false } }, { claimedBy: mine }] }, erase, opts);
-    }
-    removed += 1;
+    if (!m.chatId.startsWith(prefix)) continue;
+    const chatId = m.chatId.slice(prefix.length);
+    chats.set(`${m.tenant}\u0000${chatId}`, { chatId, tenant: m.tenant, mine: guestClaimedBy(key, m.tenant, studentId), markerId: m._id });
   }
-  let remaining = (await byStudent()).length;
-  for (const c of chats) {
-    remaining += await coll.countDocuments({ chatId: c.chatId, tenant: c.tenant, seq: { $gte: 0 }, $or: [{ claimedBy: { $exists: false } }, { claimedBy: c.mine }] }, opts);
+  for (const tenant of new Set(tenants)) {
+    const mine = guestClaimedBy(key, tenant, studentId);
+    const rows = await coll.find({ tenant, claimedBy: mine, seq: { $gte: 0 } }, opts).toArray();
+    for (const r of rows as unknown as Array<{ chatId: string; tenant: string }>) {
+      if (r.tenant === tenant && !chats.has(`${tenant}\u0000${r.chatId}`)) chats.set(`${tenant}\u0000${r.chatId}`, { chatId: r.chatId, tenant, mine });
+    }
+  }
+
+  let remaining = 0;
+  let removed = 0;
+  for (const c of chats.values()) {
+    if (c.markerId !== undefined) await coll.updateMany({ _id: c.markerId, tenant: c.tenant } as never, { $set: { state: "erasing" } }, opts);
+    await coll.updateMany({ chatId: c.chatId, tenant: c.tenant, seq: { $gte: 0 } }, erase, opts);
+    await coll.updateMany({ chatId: c.chatId, tenant: c.tenant, seq: { $gte: 0 }, ...unfinished(c.mine) }, erase, opts);
+    const left = await coll.countDocuments({ chatId: c.chatId, tenant: c.tenant, seq: { $gte: 0 }, ...unfinished(c.mine) }, opts);
+    if (left === 0 && c.markerId !== undefined) {
+      await coll.updateMany({ _id: c.markerId, tenant: c.tenant } as never, { $set: { claimedBy: GUEST_CLAIM_ERASED, state: "erased" }, $unset: { claimedAt: "" } }, opts);
+    }
+    remaining += left;
+    if (c.markerId !== undefined) removed += 1;
+  }
+  // A marker that still carries the student's value although its chat showed no unfinished row (its phase 2 write did not take) is not clean either.
+  const stillMarked = await markersOf();
+  const counted = new Set<string>();
+  for (const c of chats.values()) if (c.markerId !== undefined) counted.add(c.markerId);
+  for (const m of stillMarked) {
+    const prefix = `claim:${m.tenant}:`;
+    const chatId = m.chatId.startsWith(prefix) ? m.chatId.slice(prefix.length) : undefined;
+    const rowsLeft = chatId === undefined ? 0 : await coll.countDocuments({ chatId, tenant: m.tenant, seq: { $gte: 0 }, ...unfinished(guestClaimedBy(key, m.tenant, studentId)) }, opts);
+    if (rowsLeft === 0 || !counted.has(m._id)) remaining += 1;
   }
   return { markers: removed, remaining };
 }
@@ -1898,13 +1925,20 @@ export async function executeErasure(db: Db, requestId: string, options: Execute
 
     // G2: the guest-chat sweep (only with the claim key). A failure fails the request like any other collection, so it is retried.
     // B1: the guest log is not tenant-scoped, so it is swept through an UNSCOPED handle (options.guestLogDb, or `db` itself when that is unscoped); a scoped handle would match nothing.
-    const guestDb = options.guestLogDb ?? db;
-    const guestDbUsable = tenantIdOf(guestDb) === undefined;
+    // N1: a factory that throws (guestLogOnlyDb refuses a scoped Db) is the same retryable guest_log_db_required failure, not an exception out of the route.
+    let guestDb: Db = db;
+    let guestDbUsable: boolean;
+    try {
+      guestDb = (typeof options.guestLogDb === "function" ? options.guestLogDb() : options.guestLogDb) ?? db;
+      guestDbUsable = tenantIdOf(guestDb) === undefined;
+    } catch {
+      guestDbUsable = false;
+    }
     let guestLine: ErasureCollectionLine | undefined;
     if (guestKey !== undefined && !halt) {
       try {
-        if (!guestDbUsable) throw new Error("guest_log_db_required");
-        if ((options.guestTenants ?? []).length === 0) throw new Error("guest_tenants_required");
+        if (!guestDbUsable) throw Object.assign(new Error("guest_log_db_required"), { name: "guest_log_db_required" });
+        if ((options.guestTenants ?? []).length === 0) throw Object.assign(new Error("guest_tenants_required"), { name: "guest_tenants_required" });
         const out = await purgeGuestClaims(guestDb, studentId, guestKey, options.guestTenants ?? []);
         deleted.set(COLLECTION_NAMES.guest_chat_log, (deleted.get(COLLECTION_NAMES.guest_chat_log) ?? 0) + out.markers);
         guestLine = { collection: COLLECTION_NAMES.guest_chat_log, outcome: "purged", deleted: deleted.get(COLLECTION_NAMES.guest_chat_log) ?? 0, remaining: out.remaining };

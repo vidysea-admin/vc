@@ -352,6 +352,11 @@ test("D-177/H4: the only expiry indexes in the plan are guest_chat_log.at at 30 
   assert.deepEqual(unique?.keys, { chatId: 1, seq: 1 });
 });
 
+test("E1: the erasure sweep finds a student's claimed ROWS by an index { tenant, claimedBy }, partial on seq >= 0", () => {
+  const rows = INDEX_PLAN.find((s) => s.collection === COLLECTION_NAMES.guest_chat_log && s.name === "guest_chat_log_claimedBy_rows");
+  assert.deepEqual([rows?.keys, rows?.partialFilterExpression], [{ tenant: 1, claimedBy: 1 }, { seq: { $gte: 0 } }]);
+});
+
 test("D-177: createPlannedIndexes passes expireAfterSeconds to the guest_chat_log expiry index and to no other", async () => {
   const { fakeDb, db } = createFakeDb();
   await createPlannedIndexes(db as never);

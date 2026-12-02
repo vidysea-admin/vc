@@ -192,15 +192,15 @@ export const GUEST_USAGE_BUDGET = { max: 5000, windowMs: 10 * 60 * 1000 } as con
 
 /** The slice of a Mongo collection the writer needs (packages/db `guestChatLogCollection(db)` satisfies it). */
 export interface GuestChatLogStore {
-  find(filter: Record<string, unknown>): { sort(spec: { seq: -1 }): { limit(n: number): { toArray(): Promise<Array<{ seq: number; claimedBy?: string }>> } } };
+  find(filter: Record<string, unknown>): { sort(spec: { seq: -1 }): { limit(n: number): { toArray(): Promise<Array<{ seq: number; claimedBy?: string; state?: string }>> } } };
   insertOne(doc: GuestChatLogDoc): Promise<unknown>;
-  findOneAndUpdate(
-    filter: Record<string, unknown>,
-    update: { $set: { claimedBy: string; claimedAt: Date }; $unset: { q: ""; a: ""; sources: ""; claimToken: "" } },
-  ): Promise<unknown>;
+  findOneAndUpdate(filter: Record<string, unknown>, update: { $set: Record<string, unknown>; $unset: Record<string, ""> }): Promise<unknown>;
   /** F3: the fail-closed step when a row cannot be stripped. */
   deleteOne(filter: Record<string, unknown>): Promise<unknown>;
 }
+
+/** E1: a marker in either phase of the erasure sweep. begin, the writer and finish treat both alike: the chat is closed for good. */
+const markerErasing = (m: { state?: string } | undefined): boolean => m?.state === "erasing" || m?.state === "erased";
 
 const GUEST_LOG_SEQ_RETRIES = 5;
 /** F6: at most this many sources are stored per row, each url and title cut at GUEST_CHAT_LOG_MAX_SOURCE_TEXT characters. */
@@ -263,7 +263,8 @@ export function createMongoGuestChatLog(store: GuestChatLogStore): GuestChatLogW
         }
         const marker = await markerOf(entry.tenant, entry.chatId);
         if (marker?.claimedBy !== undefined) {
-          const claimedBy = marker.claimedBy;
+          // E1: while the erasure sweep owns the marker ("erasing" keeps the student's value) the row is stamped "erased", never with the student's value.
+          const claimedBy = markerErasing(marker) ? GUEST_CLAIM_ERASED : marker.claimedBy;
           // R1: only a row that is still unclaimed is stamped; one the erasure sweep (or a claim) already settled is left alone
           const strip = () => store.findOneAndUpdate({ _id, claimedBy: { $exists: false } }, { $set: { claimedBy, claimedAt: new Date() }, $unset: { q: "", a: "", sources: "", claimToken: "" } });
           try {
@@ -274,6 +275,10 @@ export function createMongoGuestChatLog(store: GuestChatLogStore): GuestChatLogW
             } catch {
               await store.deleteOne({ _id });
             }
+          }
+          // E2: the sweep may have started between that read of the marker and the strip above; look again, and if it has, the row is "erased" and stripped whatever it was stamped with.
+          if (!markerErasing(marker) && markerErasing(await markerOf(entry.tenant, entry.chatId))) {
+            await store.findOneAndUpdate({ _id }, { $set: { claimedBy: GUEST_CLAIM_ERASED }, $unset: { q: "", a: "", sources: "", claimToken: "", claimedAt: "" } });
           }
         }
         return;
@@ -330,8 +335,8 @@ export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): G
       } catch (err) {
         if ((err as { code?: unknown } | null)?.code !== 11000) throw err;
         const [marker] = await store.find({ _id: markerId }).toArray();
-        // S1: an "erased" tombstone (left by the erasure sweep) is taken for every account, whatever value it presents.
-        if (marker?.state === "erased" || marker?.claimedBy !== claimedBy) return { status: "taken" };
+        // S1/E1: an "erasing" or "erased" marker (the erasure sweep, either phase) is taken for every account, even the one whose value it still carries.
+        if (markerErasing(marker) || marker?.claimedBy !== claimedBy) return { status: "taken" };
         // this account's own marker, open or "failed": a retry resumes it
         if (marker.state === "failed") await store.updateMany({ _id: markerId, claimedBy }, { $set: { state: "claimed" } });
       }
@@ -346,13 +351,13 @@ export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): G
         if ((err as { code?: unknown } | null)?.code !== 11000) throw err;
         // S1: the chat was erased while this run was copying: claim nothing (the caller treats a throw as not carried).
         const [marker] = await store.find({ _id: guestClaimMarkerId(tenant, chatId) }).toArray();
-        if (marker?.state === "erased") throw new Error("GuestChatErased");
+        if (markerErasing(marker)) throw new Error("GuestChatErased");
       }
       await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }, { $set: { claimedBy, claimedAt: at }, $unset: { q: "", a: "", sources: "", claimToken: "" } });
       // R1(d): the erasure sweep may have tombstoned the marker between the check above and that row update. Re-read it; if so, the rows just stamped with this student's value go back
       // to "erased" (the sweep's own second pass does the same for rows it sees) and nothing is reported carried.
       const [after] = await store.find({ _id: guestClaimMarkerId(tenant, chatId) }).toArray();
-      if (after?.state === "erased") {
+      if (markerErasing(after)) {
         await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimedBy }, { $set: { claimedBy: GUEST_CLAIM_ERASED }, $unset: { q: "", a: "", sources: "", claimToken: "", claimedAt: "" } });
         throw new Error("GuestChatErased");
       }

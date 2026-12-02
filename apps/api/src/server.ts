@@ -337,10 +337,10 @@ const CARD_FEEDBACK_UNAVAILABLE: Result = { status: 503, body: { error: "card_fe
 
 /** G2: the options every executeErasure call gets (the guest-chat sweep needs the claim key). */
 let guestClaimsWithoutKeyLogged = false;
-function erasureOptions(ctx: RouteContext): { guestClaimKey?: string; guestLogDb?: Db; guestTenants: string[]; warn: (event: "guest_claims_present_without_key") => void } {
+function erasureOptions(ctx: RouteContext): { guestClaimKey?: string; guestLogDb?: () => Db; guestTenants: string[]; warn: (event: "guest_claims_present_without_key") => void } {
   return {
     ...(ctx.guestClaimKey !== undefined ? { guestClaimKey: ctx.guestClaimKey } : {}),
-    ...(ctx.guestLogDb ? { guestLogDb: ctx.guestLogDb() } : {}),
+    ...(ctx.guestLogDb ? { guestLogDb: ctx.guestLogDb } : {}), // the factory itself: executeErasure calls it inside its own error handling (N1)
     // N3: guestTenants is the CALLER's tenant. That assumes the counsellor and the student share a tenant (a student claims a guest chat under the tenant they sign in to).
     guestTenants: [ctx.auth.tenantId],
     warn: (event) => {

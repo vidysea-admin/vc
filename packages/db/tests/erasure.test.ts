@@ -2603,3 +2603,18 @@ test("R3: a claim key with no guestTenants fails the guest step (retryable), nev
     assert.equal((log.all() as any[])[0].q, "RAW-QUESTION", "nothing was touched");
   }
 });
+
+test("N1/E1: a guestLogDb factory that throws (a scoped handle) fails only the guest step with the guest_log_db_required label; nothing is silently purged", async () => {
+  const { db, fakeDb, a } = await seedTwo();
+  const log = coll(fakeDb, COLLECTION_NAMES.guest_chat_log);
+  log.seed(guestRow({ seq: 0, claimedBy: guestClaimedBy(GUEST_KEY, "tenant-a", a.studentId) }));
+  const requestId = await confirmedRequest(db, a.studentId);
+  const err: any = await executeErasure(db, requestId, { guestClaimKey: GUEST_KEY, guestTenants: ["tenant-a"], guestLogDb: () => guestLogOnlyDb(tenantScopedDb(db, "tenant-a")) }).then(
+    () => undefined,
+    (e) => e,
+  );
+  assert.ok(err instanceof ErasureIncompleteError);
+  const line = err.receipt.collections.find((l: any) => l.collection === COLLECTION_NAMES.guest_chat_log);
+  assert.ok(line && line.outcome === "failed" && line.error === "guest_log_db_required");
+  assert.equal((log.all() as any[])[0].q, "RAW-QUESTION");
+});

@@ -1834,3 +1834,12 @@ test("B1 api: with no claim key and markers present the route logs guest_claims_
   assert.equal(done.status, 200, done.body);
   assert.ok(w.logs.some((l) => l.event === "guest_claims_present_without_key"));
 });
+
+test("N1 api: a guestLogDb factory that throws (what guestLogOnlyDb does for a scoped handle) gives the retryable erasure_incomplete receipt with a guest_log_db_required line, not an internal error", async () => {
+  const { done } = await guestErasureWorld({ guestClaimKey: GUEST_ROUTE_KEY, guestLogDb: () => { throw new Error("guestLogOnlyDb: needs an unscoped Db"); } });
+  assert.equal(done.status, 500, done.body);
+  assert.equal(done.json.error, "erasure_incomplete");
+  const lines = ((done.json.receipt as any).collections as any[]);
+  const guest = lines.find((l) => l.collection === COLLECTION_NAMES.guest_chat_log);
+  assert.ok(guest && guest.outcome === "failed" && guest.error === "guest_log_db_required");
+});
