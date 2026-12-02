@@ -37,7 +37,8 @@ Replace, in `masked`:
 
 KEEP, because the answer needs them: marks, class, stream, interests; health, disability, family situation, money situation, category
 ("careers for someone with low vision", "no money for coaching"); study destinations the guest wants ("is Mumbai good for design",
-"can I get into Delhi University"). Keep the language and script of the question. Change nothing else.
+"can I get into Delhi University"); every country, which is never `[CITY]` ("What IELTS band do I need for Australia?" stays as it is).
+Keep the language and script of the question. Change nothing else.
 
 ## Tools (general verdict only)
 

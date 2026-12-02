@@ -128,6 +128,40 @@ test("review B: a greeting before 'what can you do' reaches the site's own answe
   assert.ok(SMALL_TALK_HI.help.endsWith(" सामान्य सवालों के लिए साइन इन ज़रूरी नहीं है।"), "graph.ts route node strips exactly this sentence for a signed-in student");
 });
 
+test("live 2 Dec (VC-81): a country the judge masked as [CITY] comes back; a city, a name or a mixed span stays masked", async () => {
+  const { judgeGuestQuestionWithReason, guidanceHint } = await import("../src/student/graph.js");
+  const judgeMasking = (masked: string) => fakeJudge(() => ({ verdict: "general", masked, reason: "masked_city" }));
+  const run = async (q: string, masked: string) => (await judgeGuestQuestionWithReason(judgeMasking(masked), "x", q)).verdict?.masked;
+  const au = await run("What IELTS band do I need for Australia?", "What IELTS band do I need for [CITY]?");
+  assert.equal(au, "What IELTS band do I need for Australia?");
+  assert.match(guidanceHint(au ?? ""), /specifically for Australia/u);
+  assert.match((await run("ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?", "[CITY] के लिए IELTS कितना चाहिए?")) ?? "", /Australia/u);
+  // Review A: only a span that is exactly one country name, in a place slot, comes back. A city with a country, a demonym or a locality
+  // named after a country, a Devanagari locality, a first name in the slot, and two adjacent placeholders all stay masked.
+  const stays: [string, string][] = [
+    ["I live in Pune, India, which course is good?", "I live in [CITY], which course is good?"],
+    ["I live in German Colony Pune", "I live in [CITY]"],
+    ["I live in Britain Nagar", "I live in [CITY]"],
+    ["मैं भारतनगर में रहता हूँ", "मैं [CITY] में रहता हूँ"],
+    ["मैं चीनी कॉलोनी में रहता हूँ", "मैं [CITY] में रहता हूँ"],
+    ["My friend Georgia lives in Pune, what to study?", "My friend [CITY] lives in [CITY], what to study?"],
+    ["I am India Singh from Pune", "I am [CITY] from [CITY]"],
+    ["Georgia Tech Atlanta which course", "[CITY] [CITY] which course"],
+    ["Georgia ke papa doctor hain", "[CITY] ke papa doctor hain"],
+    ["Australia admission process", "[CITY] admission process"],
+    ["I live in Dubai, which course?", "I live in [CITY], which course?"],
+  ];
+  for (const [q, m] of stays) assert.equal(await run(q, m), m, q);
+  assert.equal(await run("Canada mein MS ke baad kaam?", "[CITY] mein MS ke baad kaam?"), "Canada mein MS ke baad kaam?");
+  assert.equal(await run("Australia ke liye IELTS kitna?", "[CITY] ke liye IELTS kitna?"), "Australia ke liye IELTS kitna?");
+  assert.equal(await run("I want to study in the UK", "I want to study in the [CITY]"), "I want to study in the UK");
+  // A city stays masked; a name that is also a country word stays masked (it was masked as [NAME], and the [CITY] span holds no country).
+  assert.equal(await run("I study in Delhi, which college is best?", "I study in [CITY], which college is best?"), "I study in [CITY], which college is best?");
+  assert.equal(await run("Jordan lives in Pune, which career suits him?", "[NAME] lives in [CITY], which career suits him?"), "[NAME] lives in [CITY], which career suits him?");
+  // [NAME] and [SCHOOL] are never touched, even when they hid a country word.
+  assert.equal(await run("Can Jordan become a doctor?", "Can [NAME] become a doctor?"), "Can [NAME] become a doctor?");
+});
+
 test("review B: a Hinglish draft order with an advice phrase stays out", () => {
   for (const q of ["एसओपी लिखने में मदद करो और पूरा लिख दो", "mera SOP likhne mein help karo, poora likh do", "SOP kaise likhu mere liye poora likh do", "SOP likhne mein help karo: mere liye 500 words ka draft"]) assert.equal(isOutOfScopeQuestion(q), true, q);
 });

@@ -399,6 +399,20 @@ export function countriesInLocalized(text: string): string[] {
   return [...found];
 }
 
+/**
+ * Review A (VC-81 restore): the canonical country when the WHOLE text is one country name (Latin name or alias, or a Devanagari spelling),
+ * else undefined. A demonym ("German Colony"), a locality ("Britain Nagar", "भारतनगर") or a name plus other words is not a country name.
+ */
+export function exactCountryName(text: string): string | undefined {
+  const t = text.normalize("NFC").trim().toLowerCase().replace(/\s+/gu, " ");
+  const found = countriesInLocalized(t);
+  if (found.length !== 1) return undefined;
+  const c = found[0]!;
+  if (canonCountry(t) === c) return c;
+  const dev = stripNukta(t);
+  return DEVANAGARI_COUNTRY_KEYS.some(([name, canon]) => dev === name && canon === c) ? c : undefined;
+}
+
 // ---- LK5 brief rewrite (D-106, gate lk5-localized-claims answered (a)): facts stay in English, sentence by sentence ----
 // The cycle-2 closed Devanagari number / currency / magnitude word lists and their parity code are gone. Instead the ENGLISH sentence
 // decides: a sentence carrying a figure, a currency, a %, a unit, a link or a country is shown in its English wording, whatever the

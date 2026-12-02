@@ -93,6 +93,7 @@ import {
   redactStudentDetails,
   isOutsideAllowList,
   countriesInLocalized,
+  exactCountryName,
   localizedClaimText,
   replyLangIs,
   resolveReplyLang,
@@ -1169,6 +1170,50 @@ export function maskedOnlyReplaces(question: string, masked: string): boolean {
   return placeholder ? src.length - i <= 8 : src.slice(i).every((x) => FILLER.has(x));
 }
 /**
+ * Live check 2 Dec (VC-81): the judge masked the study destination "Australia" as [CITY], and the model answered "for your city". A country
+ * is never an identifier. Each [CITY] whose hidden words (aligned the way maskedOnlyReplaces aligns them) name exactly one country becomes that
+ * country's English name; the rest of the span (a city before it) stays hidden. [NAME], [SCHOOL], [CONTACT] and [ID] are never touched, and
+ * a span that cannot be aligned or names no country or two countries stays masked.
+ */
+// Review A: a country is put back only where the sentence makes it a place: a destination word before it ("for", "in", "to", "from") or a
+// Hindi/Hinglish postposition after it ("ke liye", "mein", के, में). A first name in the [CITY] slot ("My friend [CITY] lives…") stays masked.
+const COUNTRY_CUE_BEFORE: ReadonlySet<string> = new Set(["for", "in", "to", "into", "from"]);
+const COUNTRY_CUE_AFTER: ReadonlySet<string> = new Set(["mein", "me", "में"]);
+// Review B: "ke" / के alone also means "of" ("[CITY] ke papa"), so it counts only as "ke liye" / "के लिए". Dubai is a city: never put back.
+const COUNTRY_CUE_KE: ReadonlySet<string> = new Set(["ke", "के"]);
+export function restoreMaskedCountries(question: string, masked: string): string {
+  if (!masked.includes("[CITY]")) return masked;
+  const src = judgeWords(question);
+  const tokens = masked.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).toLowerCase()
+    .match(/\[(?:name|school|city|contact|id)\]|[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const spans: { hid: string[]; before?: string; after?: string; after2?: string }[] = [];
+  let i = 0;
+  let open: string | undefined;
+  for (const w of tokens) {
+    if (w.startsWith("[")) {
+      if (open === "[city]") spans.push({ hid: [] }); // two placeholders in a row: the span can not be split, so it restores nothing
+      open = w;
+      continue;
+    }
+    const from = i;
+    while (i < src.length && src[i] !== w) i++;
+    if (i === src.length) return masked;
+    if (open === "[city]") spans.push({ hid: src.slice(from, i), before: src[from - 1] === "the" ? src[from - 2] : src[from - 1], after: src[i], after2: src[i + 1] });
+    open = undefined;
+    i++;
+  }
+  if (open === "[city]") spans.push({ hid: src.slice(i), before: src[i - 1] === "the" ? src[i - 2] : src[i - 1] });
+  let n = 0;
+  return masked.replace(/\[CITY\]/gu, (ph) => {
+    const s = spans[n++];
+    if (!s || s.hid.length === 0) return ph;
+    const cue = (s.before !== undefined && COUNTRY_CUE_BEFORE.has(s.before)) || (s.after !== undefined && COUNTRY_CUE_AFTER.has(s.after))
+      || (s.after !== undefined && COUNTRY_CUE_KE.has(s.after) && (s.after2 === "liye" || s.after2 === "लिए"));
+    const country = cue ? exactCountryName(s.hid.join(" ")) : undefined;
+    return country && country !== "dubai" ? titleCase(country) : ph;
+  });
+}
+/**
  * Unit B: the judge's ids narrowed to the current site (max two), then the topic guard. Only a visa-fee / application-fee ask (a fixed official
  * charge, no tool computes it) or a very short (small talk) ask never carries a tool, in every script. Study cost, tuition and exam-score asks DO
  * get a tool (cost calculator, loan estimator, test requirements exist for them). Crisis, stress, sign-in and possible-verdict replies are
@@ -1275,7 +1320,8 @@ export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillP
     if (parsed.data.verdict === "general" && !maskedOnlyReplaces(question, masked)) return { reason: "mask_guard" };
     const { tools: rawTools, ...rest } = parsed.data;
     const tools = parseJudgeTools(rawTools);
-    return { verdict: { ...rest, masked, ...(tools ? { tools } : {}) }, reason: "ok" };
+    const kept = parsed.data.verdict === "general" ? restoreMaskedCountries(question, masked) : masked;
+    return { verdict: { ...rest, masked: kept, ...(tools ? { tools } : {}) }, reason: "ok" };
   } catch {
     return { reason: "error" };
   } finally {
