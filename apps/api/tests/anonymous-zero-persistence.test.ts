@@ -903,7 +903,8 @@ test("G1 (API): an anonymous no-source generic question with grounding on gets t
     assert.deepEqual(w.kb.calls.map((c) => c.tool), ["search_kb"]);
     assert.deepEqual(w.counterCalls, ["answered"]);
     assert.equal(grounding.calls.length, 1);
-    assert.equal(grounding.calls[0]!.question, GENERIC);
+    // 2 Dec (VC-81): GENERIC names Germany, so only the fixed one-country hint follows the question text.
+    assert.equal(grounding.calls[0]!.question, `${GENERIC} Answer specifically for Germany: give Germany's own requirements, figures and documents, not general or other countries' ones.`);
   } finally {
     w.cleanup();
   }

@@ -313,20 +313,32 @@ const QUESTION_EN = /^\s*(?:please\s+)?(what|how|which|when|where|who|why|is|are
 const QUESTION_HINGLISH = /\b(kya|kaise|kitna|kitni|kitne|kab|kahan|kaun|kaunsa|kaunsi|kyun|kyon)\b/i;
 const QUESTION_DEVANAGARI = /(क्या|कैसे|कितना|कितनी|कितने|कब|कहाँ|कहां|कौन|क्यों)/;
 
+/** Hindi small-talk replies (NOT human-vetted yet). The help line's last sentence is removed for a signed-in student (graph route node). */
+export const SMALL_TALK_HI = Object.freeze({
+  hello: "नमस्ते! मैं करियर, कोर्स और पढ़ाई के विकल्प समझने में आपकी मदद कर सकता हूँ। आप क्या जानना चाहेंगे?",
+  thanks: "आपका स्वागत है! आगे आप क्या जानना चाहेंगे?",
+  help: "मैं करियर, कोर्स और पढ़ाई के विकल्प समझने में आपकी मदद कर सकता हूँ, और बता सकता हूँ कि इस साइट का इस्तेमाल कैसे करें। सामान्य सवालों के लिए साइन इन ज़रूरी नहीं है।",
+});
 /** Exact public small-talk only. Caller must retain crisis/consent/privacy guards before using the reply. */
 export function publicSmallTalkReply(text: string): string | undefined {
   const t = (text ?? "").normalize("NFKC").trim().toLowerCase();
   if (!t || t.length > MAX_GENERIC_LENGTH) return undefined;
   const exact = t.replace(/[!?.।]+$/u, "").trim();
-  if (/^(?:hi|hi there|hello|hello there|hey|namaste|namaskar|good morning|good afternoon|good evening|नमस्ते|नमस्कार|हाय|हेलो)$/.test(exact)) {
+  // F-HI5 / V29 (2 Dec retest): a Hindi greeting was answered in English. Hindi and Hinglish lines below are NOT human-vetted yet.
+  if (/^(?:नमस्ते|नमस्कार|हाय|हेलो)$/u.test(exact)) return SMALL_TALK_HI.hello;
+  if (/^(?:namaste|namaskar)$/.test(exact)) return "Namaste! Main careers, courses aur padhai ke options samajhne mein aapki madad kar sakta hoon. Aap kya jaanna chahenge?";
+  if (/^(?:hi|hi there|hello|hello there|hey|good morning|good afternoon|good evening)$/.test(exact)) {
     return "Hello! I can help you explore careers, courses and study options. What would you like to explore?";
   }
-  if (/^(?:thanks|thank you|thank you very much|धन्यवाद|शुक्रिया)$/.test(exact)) return "You're welcome! What would you like to explore next?";
+  if (/^(?:धन्यवाद|शुक्रिया)$/u.test(exact)) return SMALL_TALK_HI.thanks;
+  if (/^(?:thanks|thank you|thank you very much)$/.test(exact)) return "You're welcome! What would you like to explore next?";
+  // V29: "नमस्ते, आप क्या कर सकते हैं?" is the what-can-you-do ask with a greeting in front.
+  if (/^(?:नमस्ते|नमस्कार|हाय|हेलो)?[\s,!।]*आप\s+क्या\s+(?:कर\s+सकते\s+हैं|करते\s+हैं)$/u.test(exact)) return SMALL_TALK_HI.help;
   // Review 8: goodbye, the assistant's name and a bare acknowledgement.
   if (/^(?:bye|bye bye|goodbye|good bye|see you|see ya|ok bye|okay bye|alvida|अलविदा)$/.test(exact)) return "Goodbye! Come back any time you have a question about studying or careers.";
   if (/^(?:what(?:'s| is) your name|who made you|are you a bot|are you human|are you a robot|are you ai)$/.test(exact)) return "I'm Vidysea's Virtual Counsellor. I can help you explore careers, courses and study options. What would you like to explore?";
   if (/^(?:ok thanks|okay thanks|got it)$/.test(exact)) return "Great. What would you like to explore next?";
-  if (/^(?:help|help please|please help|what can you do|how can you help|how can you help me|what do you do|who are you|can you help(?: me)?|what can you help me with|what can i ask|आप क्या कर सकते हैं)$/.test(exact)) {
+  if (/^(?:help|help please|please help|what can you do|how can you help|how can you help me|what do you do|who are you|can you help(?: me)?|what can you help me with|what can i ask)$/.test(exact)) {
     return "I can help you explore careers, courses and study options, and explain how to use this site. General questions do not need sign-in. Sign in to view your saved careers or account details.";
   }
   return undefined;
@@ -545,6 +557,9 @@ const STORED_DATA_RES: RegExp[] = [
   /\b(?:did|has|have)\s+(?:pathlynks|path\s*lynks|vidysea|you|it|the\s+(?:test|assessment|quiz|app|site))\s+(?:recommend|suggest|say|show|find)/iu,
   /\b(?:recommended|suggested)\s+(?:for|to)\s+me\b/iu,
   /\b(?:pathlynks|vidysea)\s+(?:recommended|suggested)\b/iu,
+  // F-HI4 (2 Dec retest): the Hindi ask ("मेरी सेव की हुई यूनिवर्सिटी", "मेरी शॉर्टलिस्ट") was not gated and the model invented a location.
+  // Review B: a how-to ask ("मेरी शॉर्टलिस्ट कैसे बनाएं") is answered, not gated.
+  /^(?![\s\S]*(?:कैसे|kaise|\bhow\b))[\s\S]*?(?:^|[^\p{L}\p{M}])(?:मेरी|मेरे|मेरा)\s+(?:सेव|सेव्ड|सहेजी|सहेजे|शॉर्टलिस्ट|शार्टलिस्ट)/iu,
 ];
 /** Asks to store or change something about the student. */
 const STORE_OR_CHANGE_RES: RegExp[] = [
@@ -1591,7 +1606,22 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
 /** Slot words that are a place or a chat spelling, never a person ("visa for Netherlands", "wat is the scope"). */
 const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherlands italy spain sweden finland norway denmark poland russia china korea " +
   "zealand malaysia uae switzerland austria belgium hungary kazakhstan philippines ukraine uzbekistan kyrgyzstan bangladesh nepal mauritius " +
-  "latvia lithuania cyprus malta portugal czech europe america england scotland wales india abroad").split(" "));
+  "latvia lithuania cyprus malta portugal czech europe america england scotland wales india abroad " +
+  // B03 (2 Dec retest): a group of people in the "X की / X ki" slot ("लोगों की मदद") names no one; masking it made the model decline.
+  // F-HI4: "सेव की हुई" / "शॉर्टलिस्ट की" is a verb, not a name.
+  "लोगों लोग लोगो दूसरों दूसरे बच्चों बच्चे जानवरों मरीज़ों मरीजों गरीबों समाज परिवार दोस्तों छात्रों बुजुर्गों बुज़ुर्गों सेव सेव्ड शॉर्टलिस्ट शार्टलिस्ट").split(" "));
+/**
+ * B03 in Latin script ("logon ki madad", "helping people"). Review B (2 Dec): "Samaj" and "Parivar" are also names, so these are skipped in the
+ * subject slot only when written in lower case ("Can Samaj become a doctor?" is still masked). Used by the subject-slot pass only.
+ */
+const GM_SLOT_COLLECTIVE_LOWER = new Set(("save saved shortlist logon logo dusron doosron bachon bachchon bacchon janwaron mareezon marizon garibon gareebon " +
+  "samaj parivar doston chhatron buzurgon people others").split(" "));
+function gmLowerCollective(text: string, word: string): boolean {
+  if (!GM_SLOT_COLLECTIVE_LOWER.has(word.toLowerCase())) return false;
+  // Every use of the word in the text is lower case.
+  const all = [...text.matchAll(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])${word}(?![\p{L}\p{M}\p{N}])`, "giu"))].map((m) => m[0]);
+  return all.length > 0 && all.every((w) => w === w.toLowerCase());
+}
 /**
  * vidysea-53 (00042): "Which of them is ranked highest?" went out as "Which of [NAME] ..." and was declined 3 of 3; a pronoun names no one.
  * Review 1 (1 Dec): He, Her, She and You are also surnames ("Can He Wei become a doctor?"), so a pronoun before a capitalised word stays a name.
@@ -1668,7 +1698,7 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   surnamePass();
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
-    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || gmLowerCollective(t, word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
     const base = GM_VERB_AFTER_NAME.has(word.toLowerCase()); // review G: inflected verbs too ("Can Said become")
     // The slot list may come back lower-cased; look for the capitalised form in the text, not at a sentence start.

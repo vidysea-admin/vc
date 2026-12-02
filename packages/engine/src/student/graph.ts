@@ -1301,6 +1301,19 @@ export const GUEST_OWN_DATA_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = 
   "hi-Latn": "Aapke saved grades, reports aur results sign in ke baad hi dikhte hain. Unhe dekhne ke liye sign in karein, ya tab tak koi general sawaal poochhiye.",
   hi: "आपके सेव किए गए ग्रेड, रिपोर्ट और नतीजे साइन इन के बाद ही दिखते हैं। उन्हें देखने के लिए साइन इन करें, या तब तक कोई सामान्य सवाल पूछिए।",
 });
+/** VC-82 (2 Dec retest): an ask for saved universities or the shortlist names those, not grades. Hindi and Hinglish lines NOT human-vetted yet. */
+export const GUEST_SAVED_UNIS_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
+  en: "Your saved universities and shortlist show only after you sign in. Sign in to see them, or ask me a general question in the meantime.",
+  "hi-Latn": "Aapki saved universities aur shortlist sign in ke baad hi dikhti hain. Unhe dekhne ke liye sign in karein, ya tab tak koi general sawaal poochhiye.",
+  hi: "आपकी सेव की हुई यूनिवर्सिटी और शॉर्टलिस्ट साइन इन के बाद ही दिखती हैं। उन्हें देखने के लिए साइन इन करें, या तब तक कोई सामान्य सवाल पूछिए।",
+});
+// Review A: only universities, the shortlist, or colleges right after saved/shortlisted ("my saved grades for college" keeps the grades line).
+const SAVED_UNIS_NOUN = /(?:^|[^\p{L}])(?:universit(?:y|ies)|shortlist\w*|(?:saved|shortlisted)\s+colleges?)(?=[^\p{L}]|$)|यूनिवर्सिटी|विश्वविद्यालय|शॉर्टलिस्ट|(?:सेव्ड|सेव\s+(?:किए|की|किये)\s+(?:हुए|हुई|गए|गये))\s+कॉलेज/iu;
+/** The own-data sign-in line, with the nouns the guest asked about. */
+export function guestOwnDataSignInText(text: string, lang: ReplyLang): string {
+  const table = SAVED_UNIS_NOUN.test(text.normalize("NFKC")) ? GUEST_SAVED_UNIS_SIGN_IN_TEXT : GUEST_OWN_DATA_SIGN_IN_TEXT;
+  return table[lang] ?? table.en;
+}
 /**
  * VC-67 / T-6 (00049): site help is fixed English text; a Hinglish or Hindi ask ("Career Library ka link do") gets a lead line in its own script
  * first, so the reply opens in the asker's language. Fixed text; the page links are the reply's sources.
@@ -1704,7 +1717,20 @@ export function guidanceHint(question: string): string {
   if (comparisonOptions(question).length > 0) return " Start with one sentence that names which one of these options it is, then explain briefly.";
   // 00050a: a list of names (universities) is carried as its closed frame only; the hint keeps the answer inside that frame.
   const frame = comparisonFrame(question);
-  return frame ? ` Answer only about ${frame.noun} in ${frame.country}; start with one sentence that names which one of them it is, then explain briefly.` : "";
+  if (frame) return ` Answer only about ${frame.noun} in ${frame.country}; start with one sentence that names which one of them it is, then explain briefly.`;
+  // VC-81 (2 Dec retest): "What IELTS band do I need for Australia?" came back as "most study destinations", and a UK visa answer named the
+  // US I-20. One named country outside India: the answer is about that country's own rules, costs and documents. A typed "(among ...)" frame
+  // is ignored (00050a hostile test).
+  const countries = countriesInLocalized(question);
+  // Review B: a second destination written short ("Canada vs the US", "Australia and NZ") makes it a comparison; Georgia is also a US state
+  // and a university ("Georgia Tech"), so it never gets the hint.
+  const shortDest = [...question.matchAll(/\b(?:US|USA|U\.S\.A?\.?|NZ|UAE|UK|U\.K\.)(?![\p{L}])/gu)].map((m) => (/^U\.?K/u.test(m[0]) ? "uk" : /^N/u.test(m[0]) ? "new zealand" : /^UA/u.test(m[0]) ? "uae" : "usa"));
+  const all = new Set([...countries, ...shortDest]);
+  if (countries.length === 1 && all.size === 1 && countries[0] !== "india" && countries[0] !== "georgia" && !/\(among\b/iu.test(question)) {
+    const c = titleCase(countries[0]!);
+    return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.`;
+  }
+  return "";
 }
 /**
  * 00050a: the resolver's frame "(among universities in Germany)" on a comparison ask. A guest can type it, so the noun must be one of the fixed
@@ -2611,7 +2637,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // a signed-in student is never told to sign in.
       const partnerGuest = input.mode === "anonymous" && (input.publicPartner === "pathlynks-preprod" || input.publicPartner === "vidysea-dev");
       const rawSmallTalk = partnerGuest && isVcSelfAsk(input.text) ? undefined : publicSmallTalkReply(input.text);
-      const smallTalk = rawSmallTalk !== undefined && input.mode !== "anonymous" ? rawSmallTalk.replace(/ General questions do not need sign-in. Sign in to view your saved careers or account details./u, " I can also use what you have told me to make the advice fit you.") : rawSmallTalk;
+      const smallTalk = rawSmallTalk !== undefined && input.mode !== "anonymous" ? rawSmallTalk.replace(/ General questions do not need sign-in. Sign in to view your saved careers or account details./u, " I can also use what you have told me to make the advice fit you.").replace(/ सामान्य सवालों के लिए साइन इन ज़रूरी नहीं है।/u, "") : rawSmallTalk;
       if (smallTalk !== undefined) {
         const detected = detectLanguageOffline(input.text);
         if (input.mode === "anonymous") await count("answered");
@@ -2704,7 +2730,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Review A (00049): an own-data ask that also carries an identifier keeps the personal-details line (callers pass ownData only with no span).
         const guestSignIn = async (ownData = false) => {
           await count("sign_in_required");
-          const copy = ownData ? GUEST_OWN_DATA_SIGN_IN_TEXT[langState.replyLang ?? "en"] ?? GUEST_OWN_DATA_SIGN_IN_TEXT.en : signInCopy(input.publicPartner, gaveDetail, langState.replyLang);
+          const copy = ownData ? guestOwnDataSignInText(input.text, langState.replyLang ?? "en") : signInCopy(input.publicPartner, gaveDetail, langState.replyLang);
           return { ...langState, result: { response: emptyResponse(input, "sign_in_required", copy), claimSourceKinds: [] } };
         };
         // Second owner decision, 30 Nov 2026 (Umesh: "AI judge, mask and answer"), PathLynks and Vidysea guests only (no partner and partner
@@ -2843,7 +2869,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       return { ...langState, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
     })
-    .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) }))
+    .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", judged: s.guestMasked === true }, s.screen) }))
     .addNode(STUDENT_NODES.coach, async (s: State) => ({ result: await coach(s.input, Boolean(s.priorFlag)) }))
     .addNode(STUDENT_NODES.explore, async (s: State) => ({ result: await explore(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) }))
     .addNode(STUDENT_NODES.tool, async (s: State) => {
@@ -3278,7 +3304,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * grounding links (if any) are `sources` entries of kind `web`. A failure, a timeout or an output the guards refuse is the fixed refusal text,
    * so the turn never errors.
    */
-  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false): Promise<StudentTurnResult> {
+  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false): Promise<StudentTurnResult> {
     // 2 Dec: the gap (or no_answer) is written here for every reply except a general guidance answer, whose write `finish` makes or skips.
     const settle = () => recordNoAnswer(input, searchFailed);
     const refusal = input.mode === "authenticated" ? NO_SOURCED_ANSWER_TEXT : ANONYMOUS_NO_ANSWER_TEXT;
@@ -3310,7 +3336,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return crisisResult(input, undefined, lang, true);
       }
     }
-    const guidance = await expertGuidance(input, priorFlag, replyLang);
+    const guidance = await expertGuidance(input, priorFlag, replyLang, judged);
     if (guidance === "declined") { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
     if (guidance) return { ...reply(guidance.message, guidance.sources, guidance.modelKnowledge === true), guidanceAnswer: { searchFailed } };
     await settle();
@@ -3407,7 +3433,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * (D-110), unchanged. A grounded decline is final. The model safety screen still runs on the student's text in `finish`, and a "possible" verdict
    * replaces this reply with the fixed crisis message.
    */
-  async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang): Promise<{ message: string; sources: Source[]; modelKnowledge?: true } | "declined" | undefined> {
+  async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, judged = false): Promise<{ message: string; sources: Source[]; modelKnowledge?: true } | "declined" | undefined> {
     const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
     // T-057 r2: the fallbacks see what is left of the overall turn budget, so they stop before the deadline instead of after it.
     const remainingFn = turnProbeScope.getStore()?.remainingMs;
@@ -3421,7 +3447,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
     const groundedBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
     if (deps.grounding && groundedBudgetMs >= GROUNDED_MIN_CALL_MS) {
-      const webQ = webQuestion(input.text, pathlynksGuestTurn(input)) + guidanceHint(input.text);
+      // Answer-quality batch (2 Dec): a judge-masked PathLynks guest question goes to the web as its redacted text (guestModelQuestion), as the
+      // model-only path below already sends it; only a turn with no judge verdict is rebuilt from topic tokens.
+      const webQ = (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text);
       let grounded = await groundedGuidance(deps.grounding, { question: webQ, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs));
       // vidyax fix batch 1 (T-1..T-3): an answer that misses the ask (no option named first; dollars for India) is asked again ONCE with a
       // fixed correction (closed vocabulary only), when the turn budget still allows; the first answer stays when the retry fails or misses too.
@@ -3543,7 +3571,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return restricted.texts.some((t) => hasVerbatimRun(message, t)) ? undefined : message;
   }
 
-  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
+  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
     const authenticated = input.mode === "authenticated";
     // Anonymous: structurally search-only, whatever the port offers (A15c, B24.6).
     const searchKb = deps.kb.searchKb.bind(deps.kb);
@@ -3555,7 +3583,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const guestText = pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text;
     // Review K (C), defence in depth: a PathLynks guest's KB search is rebuilt from topic tokens only (plus at most two stated marks or a
     // class), so a name the gate missed never reaches the KB. kb-answer still gets guestText (the redacted question).
-    let publicQuestion=pathlynksGuestTurn(input) ? pathlynksTopicQuery(guestText, { marks: true }) : guestText;
+    // Answer-quality batch (2 Dec, r19): that rebuild dropped the ask itself ("What does a CA do?" searched as "accountant", an SOP question as
+    // "career options"). A question the guest-privacy judge masked (`lang.judged`) is searched as guestText, as for a Vidysea guest; the
+    // topic-only rebuild stays for a turn with no judge verdict (the fail-closed whitelist path).
+    let publicQuestion=pathlynksGuestTurn(input) && !lang.judged ? pathlynksTopicQuery(guestText, { marks: true }) : guestText;
     if(input.mode==="authenticated"&&input.memory?.messages.length){
       const countries=[...new Set(input.memory.messages.flatMap(m=>countriesIn(m.text)))];
       if(countries.length>0){
@@ -3589,15 +3620,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
     let ask: AskToolOutput | undefined;
     if (hits.length === 0) {
-      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed);
+      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true);
       try {
         ask = await askKb(publicQuestion);
       } catch {
-        return noAnswer(input, priorFlag, lang.reply, screen, true);
+        return noAnswer(input, priorFlag, lang.reply, screen, true, lang.judged === true);
       }
       // Serve rule re-checked on the engine side (U6h P4): answered, verdict "correct", insufficient_coverage
       // false, internal sources, no web. Anything the engine cannot confirm is the fixed no-answer.
-      if (!isServedAsk(ask)) return noAnswer(input, priorFlag, lang.reply, screen);
+      if (!isServedAsk(ask)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
     }
 
     // U6h M3: names and phones are redacted from WhatsApp/unknown hit text and from the /ask answer BEFORE they are
@@ -3633,7 +3664,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     });
     // D-092: anonymous mode never shows an unverified claim; authenticated mode flags it (spec item 4).
     const allShown = authenticated ? guarded.claims : guarded.claims.filter((c) => c.status !== "unverified");
-    if (!allShown.some((c) => c.status !== "unverified")) return noAnswer(input, priorFlag, lang.reply, screen);
+    if (!allShown.some((c) => c.status !== "unverified")) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
     // Owner, 28 Nov 2026 (WhatsApp-length replies): at most CHAT_MAX_SENTENCES claims, verified ones first, in the model's order otherwise.
     const shown = [...allShown.filter((c) => c.status !== "unverified"), ...allShown.filter((c) => c.status === "unverified")].slice(0, CHAT_MAX_SENTENCES);
 
@@ -3641,10 +3672,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const followUp = authenticated ? safeFollowUp(draft.followUp, guarded.restricted) : undefined;
     let message = [...shown.map((c) => (c.status === "unverified" ? `${c.text} (unverified)` : c.text)), ...(followUp ? [followUp] : [])].join(" ");
     // Repair R2a: the FINAL message is checked against every restricted text of the turn (fail closed).
-    if (guarded.restricted.texts.some((t) => hasVerbatimRun(message, t))) return noAnswer(input, priorFlag, lang.reply, screen);
+    if (guarded.restricted.texts.some((t) => hasVerbatimRun(message, t))) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
     message = noQuoteGuard(message, deps.speakers, guarded.restricted.labels).text;
     // S13 fix-b: the same promised-outcome floor for KB-sourced text (an injected "visa guaranteed" must not pass); fail closed to the fixed no-answer.
-    if (promisesOutcome(message)) return noAnswer(input, priorFlag, lang.reply, screen);
+    if (promisesOutcome(message)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
     const englishViolatesCrisisRules = authenticated && priorFlag && violatesCrisisRules(message);
     const localized = localizedMessage(draft, shown, followUp, guarded.restricted, lang.reply);
     message = localized !== undefined && !promisesOutcome(localized) ? localized : message;

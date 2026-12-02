@@ -1,0 +1,133 @@
+// Answer-quality batch (2 Dec, Vidysea retest 4c907812 and PathLynks r19). Each test names the retest case it covers.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { isSavedDataAsk, maskGuestIdentifiers, publicSmallTalkReply } from "../src/student/classify.js";
+import { GENERAL_GUIDANCE_PROMPT, isOutOfScopeQuestion } from "../src/student/lang.js";
+import { GUEST_PRIVACY_JUDGE_SKILL, guestOwnDataSignInText, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+test("B03: a Hindi or Hinglish collective noun before की/ki is not a person's name", () => {
+  for (const q of [
+    "मुझे लोगों की मदद करना पसंद है, मुझे कौन सा करियर चुनना चाहिए?",
+    "मुझे बच्चों की देखभाल करना अच्छा लगता है, कौन सा करियर सही है?",
+    "mujhe logon ki madad karna pasand hai, kaunsa career lu?",
+    "I like helping people, which career suits me?",
+  ]) {
+    const m = maskGuestIdentifiers(q);
+    assert.ok(!m.masked.includes("[NAME]"), `${q} -> ${m.masked}`);
+  }
+  // A real name in the same slot is still masked.
+  assert.match(maskGuestIdentifiers("Rahul ki madad karni hai, usko kaunsa career lena chahiye?").masked, /\[NAME\]/u);
+});
+
+test("VC-83: SOP advice asks in Hinglish and Hindi are in scope; drafting the SOP stays out", () => {
+  for (const q of ["Statement of purpose likhne mein help karoge?", "SOP kaise likhte hain?", "SOP likhne me madad chahiye", "एसओपी लिखने में मदद करोगे?", "sop kaise likhu"]) {
+    assert.equal(isOutOfScopeQuestion(q), false, q);
+  }
+  for (const q of ["mera SOP likh do", "write my SOP for Canada", "meri statement of purpose bana do"]) assert.equal(isOutOfScopeQuestion(q), true, q);
+  assert.match(GENERAL_GUIDANCE_PROMPT, /advice on how to write one is in scope/u);
+  assert.ok(!/homework, essay or SOP writing,/u.test(GENERAL_GUIDANCE_PROMPT));
+});
+
+test("F-HI5 / V29: a Hindi greeting gets a Hindi reply, a Roman namaste a Hinglish one, English stays English", () => {
+  const hi = publicSmallTalkReply("नमस्ते") ?? "";
+  assert.match(hi, /[ऀ-ॿ]/u);
+  assert.ok(!/Hello!/u.test(hi), hi);
+  const hiHelp = publicSmallTalkReply("नमस्ते, आप क्या कर सकते हैं?") ?? "";
+  assert.match(hiHelp, /[ऀ-ॿ]/u, "the greeting + what-can-you-do ask is answered at once, in Hindi");
+  const latn = publicSmallTalkReply("namaste") ?? "";
+  assert.ok(latn.length > 0 && !/[ऀ-ॿ]/u.test(latn) && !/^Hello!/u.test(latn), latn);
+  assert.match(publicSmallTalkReply("hello") ?? "", /^Hello!/u);
+});
+
+test("F-HI4: a Hindi ask for saved universities or the shortlist is a saved-data ask", () => {
+  for (const q of ["मेरी सेव की हुई यूनिवर्सिटी कहाँ दिखेंगी?", "मेरी शॉर्टलिस्ट कहाँ है?", "मेरे सेव्ड कॉलेज दिखाओ"]) assert.equal(isSavedDataAsk(q), true, q);
+  for (const q of ["यूनिवर्सिटी शॉर्टलिस्ट कैसे करें?", "मुझे कनाडा की यूनिवर्सिटी बताओ"]) assert.equal(isSavedDataAsk(q), false, q);
+});
+
+test("VC-82: the sign-in line names what was asked for (universities and shortlist vs grades and reports)", () => {
+  assert.match(guestOwnDataSignInText("Where can I see my saved universities?", "en"), /saved universities and shortlist/u);
+  assert.match(guestOwnDataSignInText("Where can I see my shortlist?", "en"), /saved universities and shortlist/u);
+  assert.match(guestOwnDataSignInText("मेरी सेव की हुई यूनिवर्सिटी कहाँ दिखेंगी?", "hi"), /यूनिवर्सिटी/u);
+  assert.match(guestOwnDataSignInText("mere saved colleges kahan dikhenge?", "hi-Latn"), /universities/u);
+  assert.match(guestOwnDataSignInText("Show me my saved grades", "en"), /grades, reports and results/u);
+});
+
+function fakeJudge(reply: (question: string) => unknown) {
+  const provider: LlmProvider = {
+    kind: "mock",
+    model: "judge-fake",
+    generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+      assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
+      const delimited = (req.input as { question: string }).question;
+      return reply(delimited.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length)) as T;
+    },
+  };
+  return provider;
+}
+
+test("F-HI4 end to end: a Vidysea guest's Hindi saved-universities ask is gated before any model, in Hindi, with the right nouns", async () => {
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const provider = new MockProvider({ responses: {} });
+  const grounded = new MockGroundedAnswerer(async () => ({ text: "x", sources: [] }));
+  let judged = 0;
+  const d: StudentGraphDeps = {
+    kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: grounded,
+    guestPrivacyJudge: { provider: fakeJudge((q) => { judged++; return { verdict: "general", masked: q, reason: "career_question" }; }) },
+  };
+  const out = await runStudentTurn(d, { mode: "anonymous", text: "मेरी सेव की हुई यूनिवर्सिटी कहाँ दिखेंगी?", publicPartner: "vidysea-dev" } as never);
+  assert.equal(out.response.state, "sign_in_required");
+  assert.match(out.response.message ?? "", /यूनिवर्सिटी/u);
+  assert.equal(judged, 0);
+  assert.equal(grounded.calls.length, 0);
+});
+
+test("VC-81: one named country outside India puts that country into the model and web question", async () => {
+  const { guidanceHint } = await import("../src/student/graph.js");
+  assert.match(guidanceHint("What IELTS band do I need for Australia?"), /specifically for Australia/u);
+  assert.match(guidanceHint("UK student visa ke liye kya documents chahiye?"), /specifically for UK/u);
+  assert.match(guidanceHint("कनाडा में पढ़ाई के लिए कितना खर्च आता है?"), /specifically for Canada/u);
+  assert.equal(guidanceHint("What is the scope of BCom in India?"), "");
+  assert.equal(guidanceHint("Is Germany or Canada better for MS?"), "", "two countries: a comparison, no single-country hint");
+});
+
+test("review A: a write-it-for-me order stays out of scope even next to an advice phrase; the saved-unis line needs universities or the shortlist", () => {
+  for (const q of ["SOP likhne mein help karo, mera SOP likh do", "mera essay kaise likhte hain likh do", "एसओपी लिखने में मदद करो, मेरा एसओपी लिख दो"]) assert.equal(isOutOfScopeQuestion(q), true, q);
+  assert.equal(isOutOfScopeQuestion("SOP likhne mein help karoge?"), false);
+  assert.equal(isOutOfScopeQuestion("SOP ka draft kaise bana sakte hain?"), false, "advice about drafting");
+  assert.match(guestOwnDataSignInText("Show my saved grades for college", "en"), /grades, reports and results/u);
+  assert.match(guestOwnDataSignInText("my marks for the MBA program", "en"), /grades, reports and results/u);
+  assert.match(guestOwnDataSignInText("मेरे सेव्ड कॉलेज दिखाओ", "hi"), /यूनिवर्सिटी/u);
+});
+
+test("review B: capitalised look-alikes of the collective words are still masked as names; lower case is not", () => {
+  for (const q of ["Can Samaj become a doctor?", "Can Logo become a doctor?", "Parivar ko kaunsa course lena chahiye?"]) {
+    assert.match(maskGuestIdentifiers(q).masked, /\[NAME\]/u, q);
+  }
+  for (const q of ["mujhe logon ki madad karna pasand hai", "samaj ki seva wala career"]) assert.ok(!maskGuestIdentifiers(q).masked.includes("[NAME]"), q);
+});
+
+test("review B: a Hindi how-to about the shortlist is answered, not gated", () => {
+  assert.equal(isSavedDataAsk("मेरी शॉर्टलिस्ट कैसे बनाएं?"), false);
+  assert.equal(isSavedDataAsk("मेरी शॉर्टलिस्ट कहाँ है?"), true);
+});
+
+test("review B: the country hint skips Georgia and a second destination written short", async () => {
+  const { guidanceHint } = await import("../src/student/graph.js");
+  for (const q of ["Georgia Tech admission", "What about Canada vs the US?", "What IELTS band for Australia and NZ?", "Canada or UK for MS?"]) assert.equal(guidanceHint(q), "", q);
+  assert.match(guidanceHint("UK student visa documents"), /specifically for UK/u);
+});
+
+test("review B: a greeting before 'what can you do' reaches the site's own answer; the Hindi help line ends with the sentence a signed-in reply drops", async () => {
+  const { isVcSelfAsk } = await import("../src/tools/navigate.js");
+  const { SMALL_TALK_HI } = await import("../src/student/classify.js");
+  assert.equal(isVcSelfAsk("नमस्ते, आप क्या कर सकते हैं?"), true);
+  assert.equal(isVcSelfAsk("namaste, what can you do?"), true);
+  assert.ok(SMALL_TALK_HI.help.endsWith(" सामान्य सवालों के लिए साइन इन ज़रूरी नहीं है।"), "graph.ts route node strips exactly this sentence for a signed-in student");
+});
+
+test("review B: a Hinglish draft order with an advice phrase stays out", () => {
+  for (const q of ["एसओपी लिखने में मदद करो और पूरा लिख दो", "mera SOP likhne mein help karo, poora likh do", "SOP kaise likhu mere liye poora likh do", "SOP likhne mein help karo: mere liye 500 words ka draft"]) assert.equal(isOutOfScopeQuestion(q), true, q);
+});

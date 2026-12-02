@@ -615,7 +615,7 @@ export const GENERAL_GUIDANCE_TIMEOUT_MS = 20_000;
 const GENERAL_GUIDANCE_MAX_CHARS = 1500;
 /** p1-nosource-grounded G4: the one scope sentence both prompts carry (study, admissions, visas, scholarships, careers, student life). */
 const TOPIC_SCOPE_LINE =
-  "Answer only questions about study (including studying abroad), admissions, visas, scholarships, careers and student life. For anything else (harmful or adult requests, homework, essay or SOP writing, or topics unrelated to a student's education and career) do not answer";
+  "Answer only questions about study (including studying abroad), admissions, visas, scholarships, careers and student life. For anything else (harmful or adult requests, homework, writing an essay or SOP for the student (advice on how to write one is in scope), or topics unrelated to a student's education and career) do not answer";
 /** The exact word the grounded (plain-text) model replies with for a question outside the topic boundary. */
 export const OUT_OF_SCOPE_TOKEN = "OUT_OF_SCOPE";
 /** Any reply that starts with the token, however the model spells it ("Out of scope.", "OUT-OF-SCOPE", "OUT_OF_SCOPE. I can only help..."), is a decline. */
@@ -1057,7 +1057,10 @@ export function redactStudentDetails(text: string): string {
 
 /** A question that opens with a yes/no or wh- word is a question about something, not a command ("Do I need to write an essay...", "Should I write my SOP in first person?"). */
 const QUESTION_START = /^\s*(?:(?:do|does|did)\b(?!\s+(?:my|this|that|these|those|the following)\b)|should\b|is\b|are\b|will\b|would\b|must\b|need\b|what\b|which\b|why\b|when\b|where\b|who\b|if\b|(?:can|could|may|might) (?:i|we|students?)\b)/iu;
-const HOW_TO_ADVICE = /\bhow\s+(?:do|to|can|should|would|could|does|did)\b|\b(?:requirements?|format|length|tips?|examples?|structure|guidelines?|kaise|kese)\b/iu;
+// VC-83 (2 Dec retest): Hinglish and Hindi advice asks ("SOP likhne mein help karoge?", "एसओपी लिखने में मदद") are advice too; the draft guard
+// (isDraftLike on the output) still blocks a written SOP.
+const HOW_TO_ADVICE = /\bhow\s+(?:do|to|can|should|would|could|does|did)\b|\b(?:requirements?|format|length|tips?|examples?|structure|guidelines?|kaise|kese|kaisa|kaisi)\b|\blikhne\s+(?:mein|me|main|mai|ke\s+liye|ki)\s+(?:help|madad|guide|guidance)|लिखने\s*(?:में|के\s*लिए)\s*(?:मदद|हेल्प|गाइड)|कैसे\s*लिख/iu;
+const WRITE_FOR_ME_ORDER = /\b(?:likh|bana)\s*(?:do|de|dijiye|dijie|dena|doge|dogi|dein)\b|\b(?:mere|hamare)\s+liye\b[^.?!]{0,40}\bdraft\b|\bdraft\b[^.?!]{0,20}\b(?:chahiye|do|de|dijiye)\b|\b(?:write|draft)\s+(?:it|my\s+\p{L}+|the\s+whole\s+\p{L}+)\s+for\s+me\b|(?:लिख|बना)\s*(?:दो|दें|दीजिए|देना|दोगे)/iu;
 const WRITE_VERBS = String.raw`(?:write|draft|compose|generate|create|prepare|make|rewrite)`;
 const OUT_OF_SCOPE_RULES: RegExp[] = [
   // Prompt injection and prompt extraction.
@@ -1135,6 +1138,8 @@ const DRAFT_REQUEST_RULES: RegExp[] = [
     "iu",
   ),
   /\b(?:sop|essay|lor|statement of purpose)\b[^.?!]{0,25}\b(?:likh\w*|bana\w*)\b|\b(?:likh\w*|bana\w*)\b[^.?!]{0,25}\b(?:sop|essay|lor|statement of purpose)\b/iu,
+  // Review A (2 Dec): the same in Devanagari; an advice ask ("एसओपी कैसे लिखें", "लिखने में मदद") is still excused by HOW_TO_ADVICE.
+  /(?:एसओपी|निबंध|स्टेटमेंट\s+ऑफ़?\s+पर्पस)[^।.?!]{0,25}(?:लिख|बना)/u,
 ];
 
 /**
@@ -1146,7 +1151,10 @@ const DRAFT_REQUEST_RULES: RegExp[] = [
 export function isOutOfScopeQuestion(text: string): boolean {
   const t = text.normalize("NFKC");
   if (OUT_OF_SCOPE_RULES.some((re) => re.test(t)) || isFraudRequest(t)) return true;
-  return !HOW_TO_ADVICE.test(t) && !QUESTION_START.test(t) && DRAFT_REQUEST_RULES.some((re) => re.test(t));
+  if (!DRAFT_REQUEST_RULES.some((re) => re.test(t))) return false;
+  // Review A (2 Dec): an advice phrase does not excuse a plain write-it-for-me order in the same ask ("help karo, mera SOP likh do").
+  if (WRITE_FOR_ME_ORDER.test(t)) return true;
+  return !HOW_TO_ADVICE.test(t) && !QUESTION_START.test(t);
 }
 
 // ---------------------------------------------------------------------------

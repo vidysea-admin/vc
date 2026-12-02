@@ -857,7 +857,8 @@ test("D-110 C1: authenticated, no servable source -> disclaimer + the expert ans
   assert.equal(gaps.length, 1);
   assert.equal(guidanceCalls(provider).length, 1);
   assert.deepEqual(Object.keys(guidanceCalls(provider)[0]!.input as object).sort(), ["question", "replyLang"], "no KB evidence reaches the guidance call");
-  assert.equal((guidanceCalls(provider)[0]!.input as { question: string }).question, Q);
+  // 2 Dec (VC-81): Q names Germany, so the one-country hint follows it.
+  assert.ok((guidanceCalls(provider)[0]!.input as { question: string }).question.startsWith(Q));
   assert.ok(TurnResponseSchema.safeParse(out.response).success);
   assert.deepEqual(kb.calls.map((c) => c.tool), ["search_kb", "ask_knowledge_base"]);
 });
@@ -3464,8 +3465,9 @@ test("30 Nov review J: Vidysea and no partner send the bedb5d09 text to the mode
       const label = `${text} / ${String(publicPartner)}`;
       assert.equal(out.response.signInSuggested, undefined, label);
       assert.equal(grounded.calls.length, 1, label);
-      assert.equal(grounded.calls[0]!.question, text === "Is 2026 2027 a good intake for Canada?" ? "Is 2026 2027 a good intake for Canada?" : "When does the September 2026 intake open in Canada?", label);
-      assert.equal((guidanceCalls(provider)[0]!.input as { question: string }).question, text === "Is 2026 2027 a good intake for Canada?" ? "Is 2026 2027 a good intake for Canada?" : "When does the September 2026 intake open in Canada?", label);
+      // 2 Dec (VC-81): the one-country hint follows the text ("Answer specifically for Canada ..."); the guest's own text leads unchanged.
+      assert.ok(grounded.calls[0]!.question.startsWith(text), label);
+      assert.ok((guidanceCalls(provider)[0]!.input as { question: string }).question.startsWith(text), label);
     }
   }
 });
@@ -4269,7 +4271,8 @@ test("vidyax T-1..T-3: guidanceCorrection and guidanceHint", async () => {
   const { guidanceCorrection, guidanceHint } = await import("../src/student/graph.js");
   const cmp = "Which of them is the shortest? (among bba bca)";
   assert.match(guidanceHint(cmp), /first sentence|one sentence/);
-  assert.equal(guidanceHint("What is the tuition at German public universities?"), "");
+  // 2 Dec (VC-81): one named country now gets the country hint, never the comparison hint.
+  assert.match(guidanceHint("What is the tuition at German public universities?"), /^ Answer specifically for Germany/u);
   assert.match(guidanceCorrection(cmp, "There are many career options available in India. BBA is three years.") ?? "", /bba, bca/);
   assert.equal(guidanceCorrection(cmp, "BCA and BBA are both three years, so neither is shorter."), undefined);
   assert.equal(guidanceCorrection("Are those courses hard? (among law)", "There are many options."), undefined, "not a comparison ask");

@@ -251,7 +251,9 @@ test("00050a e2e (Vidysea): the web question carries the resolved list, the fram
 test("00050a e2e (PathLynks): the closed web query keeps the frame and the ordinal pick; the reply is never the topic decline", async () => {
   const hi = await guestTurn("inme se sabse sasta kaunsa hai?", "pathlynks-preprod", [GERMAN_UNIS]);
   const web = hi.web.join(" | ");
-  for (const w of ["universities", "germany", "cheapest"]) assert.match(web, new RegExp(`\\b${w}\\b`, "u"), web);
+  // 2 Dec (answer-quality batch): a judged PathLynks turn now reaches the web as the guest's own (masked) wording, so "sasta" may stay Hinglish;
+  // the frame (universities in Germany) is what must survive.
+  for (const w of ["universities", "germany", "(?:cheapest|sasta)"]) assert.match(web, new RegExp(`\\b${w}\\b`, "iu"), web);
   assert.notEqual(hi.out.response.message, TOPIC_DECLINE_TEXT);
   assert.notEqual(hi.out.response.state, "sign_in_required");
 

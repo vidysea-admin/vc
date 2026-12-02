@@ -94,7 +94,8 @@ export interface ToolRecipe {
 
 // Pattern fragments. Every pattern is anchored at both ends (V_LEAD ... V_TAIL), so a message with any other qualifier stays unmatched and goes to the KB.
 // No unbounded nested quantifier: repeated groups start with a literal word, and free-word slots are capped at two words.
-const V_LEAD = String.raw`^\s*(?:(?:hi|hello|hey|ok|okay|so|also|and|btw)[,!.\s]+)*(?:(?:please|pls|plz|kindly)\s+)?`;
+// V29 (2 Dec retest): "नमस्ते, आप क्या कर सकते हैं?" opens with a Hindi greeting.
+const V_LEAD = String.raw`^\s*(?:(?:hi|hello|hey|ok|okay|so|also|and|btw|namaste|namaskar|नमस्ते|नमस्कार)[,!.।\s]+)*(?:(?:please|pls|plz|kindly)\s+)?`;
 const V_TAIL = String.raw`(?:(?:\s*,\s*|\s+)(?:please|pls|plz|kindly|sir|mam|madam|bhai|yaar|thanks|thank\s+you))?[\s?.!,]*$`;
 const V_CAN = String.raw`(?:(?:can|could|will|would)\s+you\s+(?:please\s+)?)?`;
 const V_HELP = String.raw`(?:(?:help|assist)\s+me\s+(?:to\s+|in\s+)?)?`;
