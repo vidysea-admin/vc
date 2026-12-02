@@ -3800,13 +3800,18 @@ test("30 Nov unit 4: a vidysea-dev guest pricing ask is site help (/packages, /c
     assert.ok(u.some((x) => x.endsWith("/packages")) && u.some((x) => x.endsWith("/contact")), `${text}: ${u.join(" ")}`);
     assert.equal(calls.kb + calls.model + calls.web, 0, text);
   }
-  for (const text of ["How much does Vidysea cost?", "pricing"]) {
-    const site = fakeJudge((q: string) => ({ verdict: "site_help", masked: q, reason: "site_link" }));
-    for (const judge of [lazyJudge(), site]) {
-      const { out } = await judgedTurn(text, judge, "pathlynks-preprod");
-      assert.ok(!out.response.sources.some((s) => /\/packages|\/contact|dev-new\.vidysea\.com/.test(s.url ?? "")), `${text}: ${JSON.stringify(out.response.sources)}`);
-      assert.doesNotMatch(out.response.message ?? "", /\/packages|\/contact/, text);
-    }
+  // CHANGED ON PURPOSE (00050b cross-site help): a PathLynks guest who NAMES Vidysea now gets Vidysea's
+  // fixed public links, always as full dev-new.vidysea.com URLs (never a relative PathLynks-looking link).
+  // An unnamed "pricing" on the PathLynks key still never gets Vidysea's pricing links.
+  const site = fakeJudge((q: string) => ({ verdict: "site_help", masked: q, reason: "site_link" }));
+  for (const judge of [lazyJudge(), site]) {
+    const { out } = await judgedTurn("pricing", judge, "pathlynks-preprod");
+    assert.ok(!out.response.sources.some((s) => /\/packages|\/contact|dev-new\.vidysea\.com/.test(s.url ?? "")), `pricing: ${JSON.stringify(out.response.sources)}`);
+    assert.doesNotMatch(out.response.message ?? "", /\/packages|\/contact/, "pricing");
+    const named = await judgedTurn("How much does Vidysea cost?", judge, "pathlynks-preprod");
+    const nu = named.out.response.sources.map((s) => s.url ?? "");
+    assert.ok(nu.length > 0 && nu.every((x) => x.startsWith("https://dev-new.vidysea.com/")), `named: ${nu.join(" ")}`);
+    assert.doesNotMatch(named.out.response.message ?? "", /\(\/(packages|contact)/, "named: no relative link");
   }
   const fees = await judgedTurn("Germany fees", lazyJudge(), "vidysea-dev");
   assert.notEqual(fees.out.response.state, "sign_in_required");
