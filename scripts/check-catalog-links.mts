@@ -27,5 +27,7 @@ for (const t of TOOL_CATALOG) {
   console.log(line);
   await sleep(1000);
 }
+const unmounted = TOOL_CATALOG.filter((t) => t.widgetMounted === false).map((t) => t.id);
+if (unmounted.length) console.warn(`\nWARNING: no chat widget on the live page yet, never offered (not a failure): ${unmounted.join(",")}`);
 console.log(`\nchecked=${TOOL_CATALOG.length} ok=${ok} signed-in-login=${login} failed=${failed}${bad.length ? " (" + bad.join(",") + ")" : ""}`);
 process.exit(failed > 0 ? 1 : 0);

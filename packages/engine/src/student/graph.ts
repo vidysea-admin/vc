@@ -2686,7 +2686,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Live e2e 28 Nov: an off-topic ask ("Write a poem about the moon") gets the vetted topic decline, not the sign-in text. Rule-based, no model call.
         if (isOutOfScopeQuestion(asked.text) || isOffTopicQuestion(asked.text)) {
           await count("no_answer");
-          return { ...langState, result: { response: emptyResponse(input, "no_sourced_answer", fixedText(langState.replyLang, "topicDecline")), claimSourceKinds: [] } };
+          return { ...langState, result: { response: emptyResponse(input, "no_sourced_answer", fixedText(langState.replyLang, "topicDecline")), claimSourceKinds: [], noToolReply: true } };
         }
         const asClassified = classifyQuestion(input.text);
         // Owner rule 1, 30 Nov (PathLynks guests only; every other partner keeps classifyQuestion unchanged): personal = needs stored or

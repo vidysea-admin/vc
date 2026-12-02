@@ -383,3 +383,31 @@ test("fix 10: a tool-location ask reaches the catalog, with the judge down as we
   // Hinglish lead and no roadmap on Vidysea
   assert.equal(toolLocation("Where can I see my career roadmap?", "vidysea-dev"), undefined);
 });
+
+test("review fix 1: toolLocation fires only when the tool noun is the object of a where / without-sign-in / is-it-free frame", async () => {
+  for (const q of ["Can I get a roadmap to become a data scientist?", "How do I change my career roadmap goals?", "Can I see what career matches I got?",
+    "What is a good career roadmap for an engineer?", "Can I become a data scientist after a career quiz?", "How do I build a roadmap for IIT preparation?", "Where can I update my career roadmap?"]) {
+    assert.equal(toolLocation(q, "pathlynks-preprod"), undefined, q);
+  }
+  assert.equal(toolLocation("Where is the career library?", "pathlynks-preprod")?.id, "career_library");
+  assert.equal(toolLocation("Is the career quiz free?", "vidysea-dev")?.id, "vidysea_discover");
+  assert.equal(toolLocation("Where can I find the career quiz", "pathlynks-preprod")?.id, "discover");
+  assert.equal(toolLocation("Can I take the career quiz without signing up?", "pathlynks-preprod")?.id, "discover");
+  assert.equal(toolLocation("Where can I see my career roadmap?", "pathlynks-preprod")?.id, "my_roadmap");
+  // graph level: the data ask gets the sign-in copy, the general ask is not answered with a tool-location reply
+  const data = await turn("Can I see what career matches I got?", "pathlynks-preprod", judge((q) => ({ verdict: "stored_data", masked: q, reason: "stored_data" })));
+  assert.equal(data.out.response.state, "sign_in_required", data.msg);
+  const gen = await turn("Can I get a roadmap to become a data scientist?", "pathlynks-preprod", judge(withTools([])));
+  assert.ok(!/is in your PathLynks account/.test(gen.msg), gen.msg);
+});
+
+test("review fix 2: the guest off-topic decline carries no tool, promo or catalog source", async () => {
+  for (const q of ["Write a poem about the moon", "Write a poem about comparing universities and scholarships"]) {
+    for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+      const r = await turn(q, partner, judge(withTools(["university_finder", "career_library"])));
+      assert.equal(r.out.response.state, "no_sourced_answer", `${partner} ${q}: ${r.msg}`);
+      assert.equal(toolIds(r).length, 0, r.msg);
+      assert.ok(!r.msg.includes("vidysea.com") && !/Finder|Compare|Library|Quiz/.test(r.msg), r.msg);
+    }
+  }
+});

@@ -204,23 +204,31 @@ export function renderToolLines(tools: readonly CatalogTool[], lang: Lang): stri
 // A deterministic route that runs before the guest judge: the student asks WHERE a platform tool is, not for stored data, so the reply is the
 // tool itself (fixed text), never the sign-in gate or site-help copy. Narrow on purpose: a tool noun plus a "where / can I / how do I" frame,
 // and no own-results words.
-const LOCATION_TOOLS: readonly { noun: RegExp; vidysea?: string; pathlynks?: string }[] = [
-  { noun: /\b(?:career|discovery)\s+(?:discovery\s+)?quiz\b/iu, vidysea: "vidysea_discover", pathlynks: "discover" },
-  { noun: /\bcareer\s+library\b/iu, vidysea: "vidysea_career_library", pathlynks: "career_library" },
-  { noun: /\b(?:career\s+)?roadmap\b/iu, pathlynks: "my_roadmap" },
-  { noun: /\bmy\s+matches\b|\bcareer\s+matches\b/iu, pathlynks: "my_matches" },
-  { noun: /\bsubject\s+selection\b/iu, pathlynks: "subject_selection" },
+const LOCATION_TOOLS: readonly { noun: string; vidysea?: string; pathlynks?: string }[] = [
+  { noun: String.raw`(?:career|discovery)\s+(?:discovery\s+)?quiz`, vidysea: "vidysea_discover", pathlynks: "discover" },
+  { noun: String.raw`career\s+library`, vidysea: "vidysea_career_library", pathlynks: "career_library" },
+  { noun: String.raw`(?:career\s+)?roadmap`, pathlynks: "my_roadmap" },
+  { noun: String.raw`(?:my|career)\s+matches`, pathlynks: "my_matches" },
+  { noun: String.raw`subject\s+selection`, pathlynks: "subject_selection" },
 ];
-const LOCATION_FRAME = /\bwhere\b|\bhow\s+(?:do|can|to)\s+i\b|\bcan\s+i\s+(?:take|use|try|open|see|find|access|start|do|get)\b|\bis\s+there\b|\blink\s+(?:to|for)\b/iu;
-const OWN_RESULT_WORDS = /\b(?:results?|scores?|marks?|answers?|reports?|saved|previous|history|progress|status|attempt(?:ed)?|completed|finished)\b/iu;
+// The tool noun must be the OBJECT of a location frame: "where is / can I find|see|take|use|open <noun>", "<noun> ... without signing up|in", or
+// "is <noun> free". A noun inside a general or data ask ("a roadmap to become X", "change my roadmap goals", "matches I got") never matches.
+const DET = String.raw`(?:(?:the|my|a|an|your|this)\s+)?`;
+const locationRes = (noun: string): RegExp[] => [
+  new RegExp(String.raw`\bwhere\s+(?:is|are|can\s+i\s+(?:find|see|take|use|open|access|start|get)|do\s+i\s+(?:find|see|take|use|open|access|start)|to\s+(?:find|see|take|use|open))\s+${DET}${noun}\b`, "iu"),
+  new RegExp(String.raw`\b${noun}\b[^?.!]{0,40}\bwithout\s+(?:sign(?:ing)?|log(?:ging)?)\s*(?:up|in)\b`, "iu"),
+  new RegExp(String.raw`\bis\s+${DET}${noun}\s+(?:free|available|open)\b`, "iu"),
+  new RegExp(String.raw`\bcan\s+i\s+(?:take|use|try|open)\s+${DET}${noun}\b\s*[?.!]?\s*$`, "iu"),
+];
+const LOCATION_NEGATIVE = /\b(?:got|change|edit|update|delete|remove|goals?|results?|scores?|marks?|answers?|reports?|saved|previous|history|progress|status|attempt(?:ed)?|completed|finished)\b|\broadmap\s+(?:to|for)\b/iu;
 /** The catalog tool a tool-location ask names on this site, or undefined (then the normal route runs). */
 export function toolLocation(text: string, partner: string | undefined): CatalogTool | undefined {
   const platform = platformOfPartner(partner);
   const t = (text ?? "").slice(0, 300);
-  if (!platform || !LOCATION_FRAME.test(t) || OWN_RESULT_WORDS.test(t)) return undefined;
+  if (!platform || LOCATION_NEGATIVE.test(t)) return undefined;
   for (const e of LOCATION_TOOLS) {
     const id = e[platform];
-    if (id && e.noun.test(t)) return catalogTool(id);
+    if (id && locationRes(e.noun).some((re) => re.test(t))) return catalogTool(id);
   }
   return undefined;
 }
@@ -230,7 +238,7 @@ export function renderToolLocation(t: CatalogTool, lang: Lang): { message: strin
   const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
   const note = t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : "";
   const lead = t.auth === "guest"
-    ? { en: `You can use ${t.label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${t.label} bina sign-in kiye use kar sakte hain.`, hi: `आप ${site} पर ${t.label} बिना साइन-इन किए इस्तेमाल कर सकते हैं।` }[lang]
+    ? { en: `You can open ${t.label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${t.label} bina sign-in kiye khol sakte hain.`, hi: `आप ${site} पर ${t.label} बिना साइन-इन किए खोल सकते हैं।` }[lang]
     : { en: `${t.label} is in your ${site} account${note}.`, "hi-Latn": `${t.label} aapke ${site} account mein hai${note}.`, hi: `${t.label} आपके ${site} अकाउंट में है${note}।` }[lang];
   if (t.widgetMounted === false) return { message: `${lead}\n${purpose}`, sources: [] };
   return { message: `${lead}\n${t.label}: ${purpose} ${toolUrl(t)}${note}`, sources: [toolSource(t)] };
