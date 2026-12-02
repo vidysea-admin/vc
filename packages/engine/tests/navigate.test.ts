@@ -767,9 +767,22 @@ test("30 Nov site-help, hostile: an own detail, a second ask, the other site's n
   for (const q of ["How can this site help us pick the right college?", "How can PathLynks help me choose a university?", "How can this platform help me compare colleges?"]) assert.equal(pathlynksPublicGuidance(q), undefined, q);
   assert.ok(vidyseaPublicGuidance("How can this site help us pick the right college?"));
   assert.ok(pathlynksPublicGuidance("How can PathLynks help me choose a career?"));
-  // Each site answers for itself only.
-  for (const q of ["What is PathLynks?", "What does PathLynks do?", "How do I sign up?", "Which careers can I explore here?", "Start the quiz", "What can I do on PathLynks?"]) assert.equal(vidyseaPublicGuidance(q), undefined, q);
-  for (const q of ["What does Vidysea help students with?", "What is Vidysea?", "How does Vidysea help me choose a university?", "What can I do on Vidysea?", "Vidysea kya hai?"]) assert.equal(pathlynksPublicGuidance(q), undefined, q);
+  // CHANGED ON PURPOSE (00050 cross-site, unified-history design §7): a question that NAMES the other site gets that site's public answer with its
+  // FULL links (never a relative path, which would open on the wrong site). Unnamed site wording ("here", "this site", "the quiz") stays local.
+  for (const q of ["How do I sign up?", "Which careers can I explore here?", "Start the quiz"]) assert.equal(vidyseaPublicGuidance(q), undefined, q);
+  for (const q of ["What is PathLynks?", "What does PathLynks do?", "What can I do on PathLynks?"]) {
+    const g = vidyseaPublicGuidance(q);
+    assert.ok(g, q);
+    assert.ok(g.sources.every((s) => s.url?.startsWith("https://preprodpathlynks.vidysea.com/")), q);
+    assert.doesNotMatch(g.message, /\(\/[a-z]/, "no relative link in a cross-site answer");
+  }
+  for (const q of ["What does Vidysea help students with?", "What is Vidysea?", "How does Vidysea help me choose a university?", "What can I do on Vidysea?"]) {
+    const g = pathlynksPublicGuidance(q);
+    assert.ok(g, q);
+    assert.ok(g.sources.every((s) => s.url?.startsWith("https://dev-new.vidysea.com/")), q);
+    assert.doesNotMatch(g.message, /\(\/[a-z]/, "no relative link in a cross-site answer");
+  }
+  assert.ok(pathlynksPublicGuidance("Vidysea kya hai?")?.sources.every((s) => s.url?.startsWith("https://dev-new.vidysea.com/")));
   // Not site-help: personal or general questions that share words with it.
   for (const q of [
     "What can I do with 60% in 12th?", "What can I do after 12th?", "What can I do?", "How can you help me get into Oxford?", "How does Vidysea help me get a visa with a gap year?",
@@ -978,8 +991,9 @@ test("30 Nov unit 4: Vidysea pricing, plans, packages, cost, credits and contact
   }
   // An own detail after a pricing stem is not site help.
   for (const q of ["How much does Vidysea cost? I have 60% marks", "pricing for my sister who failed 12th", "What are Vidysea's packages? My email is learner@example.test"]) assert.equal(vidyseaPublicGuidance(q), undefined, q);
-  // The PathLynks key never gets the Vidysea pricing links.
-  for (const q of pricing) {
+  // The PathLynks key never gets the Vidysea pricing links for an unnamed pricing ask. CHANGED ON PURPOSE (00050 cross-site): a pricing ask
+  // that names Vidysea gets Vidysea's pricing pages (full links), as the other site's public answer.
+  for (const q of pricing.filter((x) => !/vidysea/i.test(x))) {
     for (const page of [undefined, "home"] as const) {
       const g = pathlynksPublicGuidance(q, page) ?? pathlynksSiteHelp(q, page);
       assert.ok(!urls(g).some((u) => /\/packages|\/contact|dev-new\.vidysea\.com/.test(u ?? "")), `${q}: ${urls(g).join(" ")}`);
@@ -1046,4 +1060,46 @@ test("Scorecard 1 Dec late (FR-VD3): asks to talk to a Vidysea counsellor get th
     "I want to chat about expert salaries", "how do I book a session for IELTS"]) {
     assert.doesNotMatch(vidyseaSiteHelp(q)?.message ?? "", /counselling-for-study-abroad/, q);
   }
+});
+
+// 00050 cross-site guest help (unified-history design §7): each widget answers the other site's public questions with full links.
+test("00050 cross-site: named other site gets its public answer with full links; own details, both names and unnamed asks stay out", () => {
+  const PL = "https://preprodpathlynks.vidysea.com/", VS = "https://dev-new.vidysea.com/";
+  const onVidysea: [string, RegExp][] = [
+    ["What is PathLynks?", /career discovery site/],
+    ["Where is the career library on PathLynks?", /PathLynks Career Library is public/],
+    ["Start the career quiz on PathLynks", /PathLynks Career Discovery quiz/],
+    ["What is Career Quest on PathLynks?", /Career Quest is the PathLynks student journey/],
+  ];
+  for (const [q, re] of onVidysea) {
+    const g = vidyseaPublicGuidance(q);
+    assert.ok(g, q);
+    assert.match(g.message, re, q);
+    assert.ok(g.sources.every((s) => s.url?.startsWith(PL)), q);
+  }
+  const onPathlynks: [string, RegExp][] = [
+    ["What is Vidysea?", /Vidysea helps students explore study options on its own site/],
+    ["What are Vidysea's packages?", /Packages & Pricing/],
+    ["Where is the university finder on Vidysea?", /University Finder \(https:\/\/dev-new\.vidysea\.com\/search\)/],
+  ];
+  for (const [q, re] of onPathlynks) {
+    const g = pathlynksPublicGuidance(q);
+    assert.ok(g, q);
+    assert.match(g.message, re, q);
+    assert.ok(g.sources.every((s) => s.url?.startsWith(VS)), q);
+  }
+  // Unnamed: "career library" alone is the home site's own page on both sites.
+  assert.ok(vidyseaPublicGuidance("Where is the career library?")?.sources.every((s) => s.url?.startsWith(VS)));
+  assert.ok(pathlynksPublicGuidance("Open Career Library")?.sources.every((s) => s.id.startsWith("pathlynks-")));
+  // Hostile: an own detail or a second ask is never a match; naming both sites is not a cross answer.
+  for (const q of ["What is PathLynks? My phone is 9876543210", "What is PathLynks? I am Rahul from Kanpur", "Where is the career library on PathLynks for my son who failed?"]) assert.equal(vidyseaPublicGuidance(q), undefined, q);
+  for (const q of ["What is Vidysea? I have 60% marks", "What is Vidysea and can you look up my results?"]) assert.equal(pathlynksPublicGuidance(q), undefined, q);
+  assert.equal(vidyseaPublicGuidance("What is PathLynks and Vidysea?"), undefined);
+  // Judge site_help route (free phrasing): the other site's fixed text, never the home site's relative links; both names keep the home answer.
+  const loose = vidyseaSiteHelp("Can you tell me how the PathLynks quiz and library work?");
+  assert.ok(loose.sources.every((s) => s.url?.startsWith(PL)));
+  assert.doesNotMatch(loose.message, /\(\/[a-z]/);
+  const looseV = pathlynksSiteHelp("Is there something on Vidysea for comparing colleges?");
+  assert.ok(looseV.sources.every((s) => s.url?.startsWith(VS)));
+  assert.ok(pathlynksSiteHelp("What do PathLynks and Vidysea each do?").sources.some((s) => s.id.startsWith("pathlynks-")));
 });

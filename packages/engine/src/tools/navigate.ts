@@ -1184,6 +1184,9 @@ const pathlynksPageGuidance: Record<PathLynksPublicPageId, { message: string; so
 /** Verified public PathLynks pre-prod routes and descriptions. Never echo the question or match a partial request. */
 export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPageId): { message: string; sources: Source[] } | undefined {
   if (text.length > INTENT_MAX_CHARS) return undefined;
+  // 00050 cross-site (design §7): a whole-question ask about Vidysea gets Vidysea's public answer with its full links.
+  const cross = vidyseaCrossGuidance(text);
+  if (cross) return cross;
   if (page && pathlynksProductAndPage.test(text)) {
     const here = pathlynksPageGuidance[page];
     const sources = [pathlynksAbout, ...here.sources, pathlynksLibrary, pathlynksDiscovery].filter((src, i, all) => all.findIndex((o) => o.id === src.id) === i);
@@ -1582,8 +1585,66 @@ function vidyseaVcSelf(): { message: string; sources: Source[] } {
   };
 }
 
+/**
+ * 00050 cross-site guest help (unified-history design §7, Umesh 30 Nov: one VC across both sites). Each site's widget answers the other site's
+ * public questions with that site's fixed text and FULL links (a relative path would open on the wrong site). Only when the question names the
+ * other site and not its own: both sites have a Career Library and a discovery quiz, so "career library" alone stays the home site's page.
+ * Public pages only; the question is never echoed.
+ */
+const NAMES_PATHLYNKS = /path\s*lynks/iu;
+const NAMES_VIDYSEA = /vidysea/iu;
+const PATHLYNKS_CROSS_OVERVIEW = `PathLynks is Vidysea's career discovery site. Browse careers in its Career Library (${PATHLYNKS_PREPROD}/career-library) or try its public Career Discovery quiz (${PATHLYNKS_PREPROD}/discover). Sign in on PathLynks to use Career Quest.`;
+const PATHLYNKS_CROSS_LIBRARY = `The PathLynks Career Library is public (${PATHLYNKS_PREPROD}/career-library). Pick a category and open a career to see what it involves.`;
+const PATHLYNKS_CROSS_DISCOVERY = `Try the public, picture-based PathLynks Career Discovery quiz (${PATHLYNKS_PREPROD}/discover) to explore possible career areas.`;
+const PATHLYNKS_CROSS_QUEST = `Career Quest is the PathLynks student journey for discovering your strengths, choosing a career, and building your profile. Sign in on PathLynks (${PATHLYNKS_PREPROD}/signin) to use it.`;
+const VIDYSEA_CROSS_OVERVIEW = `Vidysea helps students explore study options on its own site. Use University Finder (${VIDYSEA_PREPROD}/search) to search universities and programmes, or College Compare (${VIDYSEA_PREPROD}/college-compare) to compare colleges side by side.`;
+
+/** The PathLynks answer for the Vidysea widget, or undefined (the question must name PathLynks and not Vidysea; whole-question patterns). */
+function pathlynksCrossGuidance(text: string): { message: string; sources: Source[] } | undefined {
+  if (!NAMES_PATHLYNKS.test(text) || NAMES_VIDYSEA.test(text)) return undefined;
+  if (pathlynksOverview.test(text)) return { message: PATHLYNKS_CROSS_OVERVIEW, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] };
+  if (pathlynksBoth.test(text)) return { message: [PATHLYNKS_CROSS_LIBRARY, PATHLYNKS_CROSS_QUEST].join(" "), sources: [pathlynksLibrary, pathlynksSignIn] };
+  if (pathlynksLibraryAsk.test(text)) return { message: PATHLYNKS_CROSS_LIBRARY, sources: [pathlynksLibrary] };
+  if (pathlynksDiscoveryAsk.test(text)) return { message: PATHLYNKS_CROSS_DISCOVERY, sources: [pathlynksDiscovery] };
+  if (pathlynksQuestAsk.test(text)) return { message: PATHLYNKS_CROSS_QUEST, sources: [pathlynksSignIn, pathlynksDiscovery] };
+  return undefined;
+}
+/** The Vidysea answer for the PathLynks widget, or undefined (the question must name Vidysea and not PathLynks). */
+function vidyseaCrossGuidance(text: string): { message: string; sources: Source[] } | undefined {
+  if (!NAMES_VIDYSEA.test(text) || NAMES_PATHLYNKS.test(text)) return undefined;
+  if (vidyseaOverview.test(text)) return { message: VIDYSEA_CROSS_OVERVIEW, sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source] };
+  // Vidysea's own exact answers already carry full links (pricing, contact, counsellors, named guest pages); its VC self-answer is not used here.
+  if (vidyseaCounsellorAsk.test(text)) return { message: COUNSELLOR_MESSAGE, sources: COUNSELLOR_SOURCES };
+  const pricing = vidyseaPricingGuidance(text);
+  if (pricing) return pricing;
+  const tool = vidyseaPublicTools.find(({ ask }) => ask.test(text));
+  return tool === undefined ? undefined : { message: tool.message, sources: [tool.source] };
+}
+/** Judge site_help route: the cross answer for free phrasing that names the other site only (else undefined). */
+function pathlynksCrossSiteHelp(t: string): { message: string; sources: Source[] } | undefined {
+  if (!NAMES_PATHLYNKS.test(t) || NAMES_VIDYSEA.test(t)) return undefined;
+  const exact = pathlynksCrossGuidance(t);
+  if (exact) return exact;
+  const parts: { message: string; sources: Source[] }[] = [];
+  if (/library/iu.test(t)) parts.push({ message: PATHLYNKS_CROSS_LIBRARY, sources: [pathlynksLibrary] });
+  if (/discover|quiz/iu.test(t)) parts.push({ message: PATHLYNKS_CROSS_DISCOVERY, sources: [pathlynksDiscovery] });
+  if (/career[\s-]*quest|\bquest\b/iu.test(t)) parts.push({ message: PATHLYNKS_CROSS_QUEST, sources: [pathlynksSignIn] });
+  if (parts.length === 0) return { message: PATHLYNKS_CROSS_OVERVIEW, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] };
+  return { message: parts.map((p) => p.message).join(" "), sources: parts.flatMap((p) => p.sources) };
+}
+function vidyseaCrossSiteHelp(t: string): { message: string; sources: Source[] } | undefined {
+  if (!NAMES_VIDYSEA.test(t) || NAMES_PATHLYNKS.test(t)) return undefined;
+  const exact = vidyseaCrossGuidance(t);
+  if (exact) return exact;
+  if (/pric|\bplans?\b|\bpackages?\b|subscription|\bcharges?\b/iu.test(t)) return { message: PRICING_MESSAGE, sources: PRICING_SOURCES };
+  if (/contact|reach\s+(?:you|the\s+team)|counsell?or/iu.test(t)) return { message: COUNSELLOR_MESSAGE, sources: COUNSELLOR_SOURCES };
+  return { message: VIDYSEA_CROSS_OVERVIEW, sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source] };
+}
+
 export function vidyseaPublicGuidance(text: string): { message: string; sources: Source[] } | undefined {
   if (text.length > INTENT_MAX_CHARS) return undefined;
+  const cross = pathlynksCrossGuidance(text);
+  if (cross) return cross;
   const hindiOverview = vidyseaHindiOverview.test(text);
   if (hindiOverview || vidyseaOverview.test(text)) {
     return {
@@ -1610,6 +1671,8 @@ export function pathlynksSiteHelp(text: string, page?: PathLynksPublicPageId): {
   const exact = pathlynksPublicGuidance(text, page);
   if (exact) return exact;
   const t = (text ?? "").slice(0, 600).normalize("NFKC");
+  const cross = vidyseaCrossSiteHelp(t);
+  if (cross) return cross;
   if (/sign[\s-]*up|register|create\s+(?:an?\s+)?account|account\s+kaise/iu.test(t)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
   if (/sign[\s-]*in|log[\s-]*in/iu.test(t)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
   const parts: { message: string; sources: Source[] }[] = [];
@@ -1648,6 +1711,8 @@ export function vidyseaSiteHelp(text: string): { message: string; sources: Sourc
   const exact = vidyseaPublicGuidance(text);
   if (exact) return exact;
   const t = (text ?? "").slice(0, 600).normalize("NFKC");
+  const cross = pathlynksCrossSiteHelp(t);
+  if (cross) return cross;
   // FR-VD3: a loose ask to reach a human counsellor (the judge's site_help route) gets the counselling and contact pages.
   if (/\b(?:talk|speak|chat|connect)\s+(?:to|with)\s+(?:(?:a|an|the|your|one\s+of\s+your|real|human|career|study\s+abroad|vidysea)\s+){0,3}(?:counsell?ors?|experts?|mentors?|advis[eo]rs?|human|person)\b|\b(?:counsell?ors?|experts?|mentors?)\s+se\s+(?:baat|milna|connect)|\b(?:book|schedule)\s+(?:a|an|my)\s+(?:\w+\s+){0,3}?(?:counsell?(?:ing|or)|session\s+with\s+(?:a|an)\s+(?:\w+\s+)?counsell?or)\b/iu.test(t)) return { message: COUNSELLOR_MESSAGE, sources: COUNSELLOR_SOURCES };
   const named = vidyseaGuestPages

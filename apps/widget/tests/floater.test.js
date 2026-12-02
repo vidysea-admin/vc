@@ -1726,6 +1726,32 @@ test("T-073 config: init logs each warning once with console.warn and still moun
   assert.equal(none.cfg.layout, "float");
 });
 
+test("00050 PL-35: inside a frame the widget does not mount, unless the host sets data-vc-allow-frame", () => {
+  const vm = require("node:vm");
+  const src = WIDGET_SRC();
+  const run = (dataset, frame) => {
+    const document = makeDoc();
+    const window = Object.assign(makeWin(1280, 800), { document, console: { warn() {}, error() {}, log() {} } });
+    window.self = window;
+    if (frame === "same") window.top = {};
+    else if (frame === "cross") Object.defineProperty(window, "top", { get() { throw new Error("SecurityError"); } });
+    else window.top = window;
+    vm.runInNewContext(src, { window, URL });
+    return { cfg: window.VCWidget.init({ dataset, src: SRC_URL }), window, document };
+  };
+  const top = run({ vcKey: "vck_pub_acme_xx" }, "none");
+  assert.ok(top.cfg && top.window.__vcWidgetMounted === true && top.document.body.children.length === 1, "the top window mounts");
+  for (const frame of ["same", "cross"]) {
+    const framed = run({ vcKey: "vck_pub_acme_xx" }, frame);
+    assert.equal(framed.cfg, null, frame);
+    assert.notEqual(framed.window.__vcWidgetMounted, true, frame);
+    assert.equal(framed.document.body.children.length, 0, frame + ": nothing on the page");
+  }
+  const allowed = run({ vcKey: "vck_pub_acme_xx", vcAllowFrame: "true" }, "same");
+  assert.ok(allowed.cfg && allowed.window.__vcWidgetMounted === true, "the opt-out mounts in a frame");
+  assert.equal(run({ vcKey: "vck_pub_acme_xx", vcAllowFrame: "yes" }, "same").cfg, null, "only the exact value opts out");
+});
+
 test("T-073 mount: an older caller's config (no theme, no layout) or an unknown one gets light and float", () => {
   const got = (extra) => { const q = setup(extra); const r = rootEl(q); return [r.getAttribute("data-theme"), r.getAttribute("data-layout")]; };
   assert.deepEqual(got({}), ["light", "float"], "no theme and no layout field: the v1.2.0 look");

@@ -758,7 +758,7 @@ const PL_FOREIGN_RESIDENCE_CUES = new Set(("live lives living lived reside resid
   "मैं मेरा मेरी मेरे हम हमारा हमारी हमारे पापा मम्मी माँ पिता भाई बहन दीदी चाचा मामा दोस्त घर रहता रहती रहते हूँ हूं था थी").split(/\s+/));
 /** Review A3: words that tie a country to where someone is, in any clause ("MBA in Dubai, here", "same city", "hometown"). */
 const PL_FOREIGN_PLACE_CUES = new Set("here same hometown".split(" "));
-const PL_STUDY_FRAME_NOUNS = new Set(("mba ms msc ma mtech btech be bsc bcom b.com ba bba bca llb mbbs bds phd masters bachelors degree degrees diploma " +
+const PL_STUDY_FRAME_NOUNS = new Set(("mba ms msc ma mtech btech be bs bsc bcom b.com ba bba bca llb mbbs bds phd masters bachelors degree degrees diploma " +
   "course courses programme programmes program programs college colleges university universities fees fee tuition scholarship scholarships " +
   "admission admissions study studies studying education engineering medicine law management " +
   // Review B2 (00045): a cost or pay noun frames the country too ("MBA cost in Germany", "MS salary in Canada").
@@ -778,7 +778,7 @@ const PL_FOREIGN_PAST_CUES = new Set(("kiya kiye kari chuka chuki chuke gaya gay
 /** vidyax r12 PL-26 (P0) and review B2: degree and exam tokens a web search misreads ("ms" as Ms/Miss, "ca" as California, "cat" the animal,
  * "sat" Saturday, "ma"/"ba" as names) are spelled out with fixed words. Not when the next query word already says it ("ms degree"). */
 const PL_SPELL_OUT: ReadonlyMap<string, string> = new Map([
-  ["ms", "ms degree"], ["ma", "ma degree"], ["ba", "ba degree"], ["ca", "ca chartered accountancy"], ["cat", "cat exam"], ["sat", "sat exam"],
+  ["ms", "ms degree"], ["ma", "ma degree"], ["ba", "ba degree"], ["bs", "bs degree"], ["ca", "ca chartered accountancy"], ["cat", "cat exam"], ["sat", "sat exam"],
 ]);
 function plSpellOut(w: string, next?: string): string {
   const full = PL_SPELL_OUT.get(w);
@@ -805,7 +805,7 @@ function plUnspell(tokens: readonly string[]): string[] {
   return out;
 }
 /** Review A2 (00045): question words; a clause with a Hindi copula ("hai") is closed only with one of these in it. */
-const PL_CLAUSE_QUESTION = new Set("what which how why kya kitna kitni kitne kaise kaisa kaisi kaun kaunsa kaunsi konsa konsi".split(" "));
+const PL_CLAUSE_QUESTION = new Set("what which how why kya kitna kitni kitne kaise kaisa kaisi kaun kaunsa kaunsi konsa konsi kaunse konse".split(" "));
 const PL_CLAUSE_COPULA = new Set("hai hain h".split(" "));
 /** Review A2 (00045): the only words a clause holding a foreign country may contain (besides study nouns, destinations, joiners, visa nouns). */
 const PL_CLAUSE_WORDS = new Set(("is are does do the a an of for in to than total much many cost costs fees fee ke baad after options option job jobs scope duration " +
@@ -814,7 +814,9 @@ const PL_CLAUSE_WORDS = new Set(("is are does do the a an of for in to than tota
   // Review A3: ordinary generic asks the first allow-list lost ("Is MBA in Germany worth it?", "Germany me MBA kitne saal ka hota hai?").
   "it available eligibility eligible requirements compare where when doing international time year years saal rahega rahegi hota hoti hote karne " +
   // Review B3: Hinglish future and purpose forms of a generic ask ("MBA ke liye kitna kharcha hoga?", "admission kaise milega?").
-  "liye hoga hogi milega milegi post").split(" "));
+  "liye hoga hogi milega milegi post " +
+  // PL-34 (00050): superlative and points asks ("Germany mein sabse sasti university kaunsi hai?", "Australia PR ke liye kitne points chahiye?").
+  "sabse top milta milti chahiye points pr karein karen").split(" "));
 /** Review A3: "student(s)" is a closed word only as a visa or audience noun ("student visa", "for MBA students"), never "Canada ka student". */
 /** Review A4: "doing" only in an evaluative ask ("worth doing MBA", "about doing MBA"), never a status ("Doing MBA in Dubai"). */
 function plDoingWordOk(clean: readonly string[], k: number): boolean {
@@ -944,7 +946,16 @@ function plForeignBaseFrame(clean: readonly string[], i: number): boolean {
   if (PL_HI_POSTPOSITIONS.has(clean[i + 1] ?? "") && plClosedClauses(clean).askAt[i]) {
     if (PL_STUDY_FRAME_NOUNS.has(clean[i + 2] ?? "")) return true;
     if (clean.slice(i + 2, i + 5).some((w) => PL_HI_VISA_WORDS.has(w))) return true;
+    // PL-34 (00050): "Germany mein sabse sasti university": a study noun up to two words later, when only ask words stand between.
+    for (let k = i + 3; k <= i + 4; k++) {
+      if (!clean.slice(i + 2, k).every((w) => PL_ASK.has(w) || w === "sabse" || w === "top")) break;
+      if (PL_STUDY_FRAME_NOUNS.has(clean[k] ?? "")) return true;
+    }
   }
+  // PL-27 / PL-30 (00050): "Australia PR kaise milta hai?", "Canada ka PR ke liye kitne points chahiye?": "pr" right after the country (or its
+  // postposition) frames it only when that clause asks a question and is closed (plForeignStudyFrame already vetoed residence and past cues).
+  const prAt = PL_HI_POSTPOSITIONS.has(clean[i + 1] ?? "") ? i + 2 : i + 1;
+  if (clean[prAt] === "pr" && plClosedClauses(clean).askAt[i]) return true;
   return false;
 }
 
@@ -1002,6 +1013,8 @@ const PL_TOPIC_TEXT =
   "police career careers course courses degree degrees college colleges university universities stream streams subject subjects field fields job jobs scope " +
   "salary skills exam exams admission admissions entrance eligibility syllabus cutoff fees fee visa abroad scholarship scholarships diploma bachelor " +
   "bachelors master masters phd graduation undergraduate postgraduate option options " +
+  // PL-34 (00050): "BS in Canada cost" and "Career in modelling" were searched as "career options".
+  "bs modelling modeling " +
   // FU-6 on PathLynks (vidyax r7, 1 Dec): post-study visa nouns, so "post-study work permit in Canada" is not sent as "canada duration".
   "post-study poststudy pgwp psw permit permits residency immigration graduate pr " +
   // Scorecard 1 Dec late (FR-PL1): biology careers a list answer names, so "which of these has the shortest course?" compares them.
@@ -1202,12 +1215,51 @@ function plStage(text: string): string | undefined {
   return first ? `after ${first.num}th` : undefined;
 }
 /**
+ * PL-34 (00050, vidyax VC-70 / VC-61): "जर्मनी में सबसे सस्ती यूनिवर्सिटी कौन सी है?" was searched as "career options" and "Which German
+ * universities are cheapest?" lost Germany, so the answer named no German university. Before the topic-only query is built, a FIXED table maps
+ * Devanagari closed words (countries, postpositions, study nouns, ask words, question words) to the Roman closed words the query rules
+ * already know, and a demonym directly before a university or college noun to its country. Only table values are written; every other word
+ * is left as it was, so the same allow-list and destination frames decide what survives. The guest gate never sees this text.
+ */
+const PL_DEVANAGARI_CLOSED: readonly (readonly [string, string])[] = [
+  ["कौन सी", "kaunsi"], ["कौन से", "kaunse"], ["कौन सा", "kaunsa"], ["किसके लिए", "kiske liye"],
+  ["जर्मनी", "germany"], ["कनाडा", "canada"], ["ऑस्ट्रेलिया", "australia"], ["आस्ट्रेलिया", "australia"], ["अमेरिका", "usa"], ["अमरीका", "usa"],
+  ["ब्रिटेन", "uk"], ["इंग्लैंड", "uk"], ["यूके", "uk"], ["आयरलैंड", "ireland"], ["फ्रांस", "france"], ["जापान", "japan"], ["सिंगापुर", "singapore"],
+  ["दुबई", "dubai"],
+  ["यूनिवर्सिटीज़", "universities"], ["यूनिवर्सिटीज", "universities"], ["यूनिवर्सिटी", "university"], ["विश्वविद्यालयों", "universities"],
+  ["विश्वविद्यालय", "university"], ["कॉलेजों", "colleges"], ["कॉलेज", "college"], ["एमबीए", "mba"], ["एमएस", "ms"], ["बीटेक", "btech"],
+  ["फीस", "fees"], ["फ़ीस", "fees"], ["खर्चा", "kharcha"], ["खर्च", "kharch"], ["वीज़ा", "visa"], ["वीजा", "visa"], ["पढ़ाई", "study"],
+  ["सबसे", "sabse"], ["सस्ती", "sasti"], ["सस्ता", "sasta"], ["सस्ते", "saste"], ["अच्छे", "achha"], ["अच्छा", "achha"], ["अच्छी", "achha"],
+  ["बेस्ट", "best"], ["कौन", "kaun"], ["क्या", "kya"], ["कितना", "kitna"], ["कितनी", "kitni"], ["कितने", "kitne"], ["कैसे", "kaise"],
+  ["करें", "karein"], ["है", "hai"], ["हैं", "hain"], ["में", "mein"], ["का", "ka"], ["की", "ki"], ["लिए", "liye"],
+];
+const PL_DEVANAGARI_CLOSED_RES: readonly (readonly [RegExp, string])[] = PL_DEVANAGARI_CLOSED.map(([d, r]) =>
+  [new RegExp(`(?<![\\p{L}\\p{M}])${d.normalize("NFKC")}(?![\\p{L}\\p{M}])`, "gu"), r] as const);
+/** "के" is mapped only when it does not start "के बाद", so the Devanagari stage ("12वीं के बाद") stays the stage the tokeniser reads. */
+const PL_DEVANAGARI_KE = /(?<![\p{L}\p{M}])के(?![\p{L}\p{M}])(?!\s*बाद)/gu;
+const PL_DEMONYM_RE = /\b(german|canadian|australian|american|british|irish|french|japanese|singaporean)(\s+)(universit(?:y|ies)|colleges?)\b/giu;
+const PL_DEMONYM_COUNTRY: ReadonlyMap<string, string> = new Map([
+  ["german", "germany"], ["canadian", "canada"], ["australian", "australia"], ["american", "usa"], ["british", "uk"], ["irish", "ireland"],
+  ["french", "france"], ["japanese", "japan"], ["singaporean", "singapore"],
+]);
+/** Exported for tests: the text pathlynksTopicQuery tokenises (Devanagari closed words in Roman, demonym + university noun as country). */
+export function plClosedRoman(text: string): string {
+  // The Devanagari stage "12वीं के बाद" becomes the Roman stage "12th ke baad", which plStageSpans reads as the same asked stage.
+  let t = (text ?? "").normalize("NFKC").replace(/(?<![\p{L}\p{N}])(12|10)\s*(?:वीं|वी)?\s*के\s*बाद(?![\p{L}\p{M}])/gu, " $1th ke baad ");
+  for (const [re, r] of PL_DEVANAGARI_CLOSED_RES) t = t.replace(re, ` ${r} `);
+  t = t.replace(PL_DEVANAGARI_KE, " ke ");
+  t = t.replace(PL_DEMONYM_RE, (_m, d: string, sp: string, noun: string) => `${PL_DEMONYM_COUNTRY.get(d.toLowerCase())!}${sp}${noun}`);
+  return t.replace(/ {2,}/g, " ").trim();
+}
+
+/**
  * Review K (C), defence in depth: a PathLynks guest's KB search and web query are rebuilt ONLY from topic tokens (careers, subjects, streams,
  * exams, programmes, interests, destinations in an allowed frame) plus, when `marks` is set, at most two stated marks or a class. No function
  * word, common word or Hinglish filler survives, so a name the gate missed cannot reach the KB or the web. Empty → "career options".
  */
 export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}): string {
-  const { raw, clean, marks, stageAt } = plTokens(text);
+  // PL-34 (00050): Devanagari closed words and "German universities" are read as their Roman closed words first (plClosedRoman).
+  const { raw, clean, marks, stageAt } = plTokens(plClosedRoman(text));
   const out: string[] = [];
   const excluded: string[] = [];
   let markIndex = 0, marksKept = 0;

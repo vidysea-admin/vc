@@ -1859,6 +1859,11 @@
   function init(scriptEl) {
     var doc = root.document;
     if (!doc || root.__vcWidgetMounted) return null;
+    // 00050 (PL-35, vidysea-53): a host page loaded inside a frame (a report modal, a tool iframe) would mount a second chat. The widget mounts
+    // only in the top window unless the host sets data-vc-allow-frame="true". Comparing self and top is allowed across origins.
+    var framed = false;
+    try { framed = root.self !== root.top; } catch (e) { framed = true; }
+    if (framed && !(scriptEl && scriptEl.dataset && scriptEl.dataset.vcAllowFrame === "true")) return null;
     var cfg = parseConfig(scriptEl && scriptEl.dataset ? scriptEl.dataset : {}, scriptEl && scriptEl.src);
     if (root.console) cfg.warnings.forEach(function (w) { root.console.warn("vc-widget: " + w); });
     if (!cfg.ok) {

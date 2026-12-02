@@ -119,10 +119,15 @@ test("PathLynks guest guidance uses the verified partner, covers public routes a
     assert.match(explicit.json.message, /Career Library \(\/career-library\) is public/);
     assert.equal(w.kb.calls.length, 0, "direct product guidance does not retrieve");
     assert.equal(w.provider.calls.length, 0, "direct product guidance does not call a model");
+    // CHANGED ON PURPOSE (00050 cross-site, unified-history design §7): the PathLynks key answers a question that names Vidysea with Vidysea's
+    // public page links (full addresses), without retrieval or a model call.
     for (const text of ["What does Vidysea help students with?", "What is Vidysea?"]) {
       const crossSite = await ask(w, text, { ...pageRequest, ip: "203.0.113.31" });
-      assert.ok(!crossSite.json.sources.some((source: { url?: string }) => source.url?.startsWith("https://dev-new.vidysea.com")), text);
+      assert.equal(crossSite.json.state, "ok", text);
+      assert.ok(crossSite.json.sources.length > 0 && crossSite.json.sources.every((source: { url?: string }) => source.url?.startsWith("https://dev-new.vidysea.com/")), text);
     }
+    assert.equal(w.kb.calls.length, 0, "cross-site guidance does not retrieve");
+    assert.equal(w.provider.calls.length, 0, "cross-site guidance does not call a model");
 
     const legacy = anonWorld();
     try {
@@ -203,10 +208,14 @@ test("Vidysea guest answers the observed public questions only for its verified 
       assert.equal(result.json.state, "ok", question);
       assert.ok(result.json.sources.some((source: { url?: string }) => source.url === origin + "/about"), question);
     }
-    for (const question of ["What is PathLynks?", "How do I sign up?", "Which careers can I explore here?"]) {
+    for (const question of ["How do I sign up?", "Which careers can I explore here?"]) {
       const result = await ask(w, question, { ...opts, ip: "203.0.113.25" });
       assert.ok(!result.json.sources.some((source: { url?: string }) => source.url?.startsWith("https://preprodpathlynks.vidysea.com")), question);
     }
+    // CHANGED ON PURPOSE (00050 cross-site, unified-history design §7): a question that names PathLynks gets PathLynks's public links (full addresses).
+    const namedOther = await ask(w, "What is PathLynks?", { ...opts, ip: "203.0.113.25" });
+    assert.equal(namedOther.json.state, "ok");
+    assert.ok(namedOther.json.sources.length > 0 && namedOther.json.sources.every((source: { url?: string }) => source.url?.startsWith("https://preprodpathlynks.vidysea.com/")));
     const pageQuestion = "What is this page for?";
     const noHint = await ask(w, pageQuestion, { ...opts, ip: "203.0.113.26" });
     const withHint = await ask(w, pageQuestion, { ...opts, ip: "203.0.113.27", path: ANONYMOUS_PATH + "?vcPage=signin" });
