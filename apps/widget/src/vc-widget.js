@@ -6,8 +6,9 @@
  * Theme and layout: data-vc-theme ("light" default, "dark", or "auto" to follow the system setting through one CSS media query) and data-vc-layout ("float" default, or "page" to fill the page: open from the start, no bubble, no Close, no drag or resize). Anything else falls back to the default with one console warning.
  * The panel floats: drag it by the header, resize it from the bottom-right corner, or pop it out into its own window.
  * Look: Vidysea navy by default (data-vc-color overrides the header and buttons; the launcher is the Vidysea logo on white); font stacks only, so nothing is fetched.
- * Safety: model text is only ever written with textContent; links are limited to http/https; nothing is stored
- * (no localStorage, sessionStorage, cookies or IndexedDB); the conversation lives in memory only.
+ * Safety: model text is only ever written with textContent; links are limited to http/https; no conversation text is stored
+ * (no localStorage, cookies or IndexedDB); the conversation lives in memory only. The one exception is a random chat id (no text) in this tab's
+ * sessionStorage under the key "vc-guest-chat", so a guest chat can follow the visitor into the account on sign-in (D-177).
  */
 (function (root) {
   "use strict";
@@ -346,7 +347,34 @@
     return out.length ? out : null;
   }
 
-  function buildRequest(cfg, text, pagePath, context) {
+  // D-177 (2 Dec): ONE random chat id per browser tab, kept in sessionStorage under one key so a guest chat can follow the visitor into the signed-in
+  // account. It is random bytes only: no text, no name, nothing about the visitor is ever stored there. If storage or crypto is missing or throws,
+  // nothing is stored and nothing is sent. The first signed-in turn sends it once as guestChatId and the key is then removed.
+  var GUEST_CHAT_KEY = "vc-guest-chat";
+  var GUEST_CHAT_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  var GUEST_CHAT_RE = /^[A-Za-z0-9_-]{16,64}$/;
+  function tabStorage(w) { try { return (w && w.sessionStorage) || null; } catch (e) { return null; } }
+  function peekGuestChatId(w) {
+    try { var s = tabStorage(w); var v = s ? s.getItem(GUEST_CHAT_KEY) : null; return typeof v === "string" && GUEST_CHAT_RE.test(v) ? v : undefined; } catch (e) { return undefined; }
+  }
+  function guestChatId(w) {
+    try {
+      var s = tabStorage(w);
+      if (!s) return undefined;
+      var have = peekGuestChatId(w);
+      if (have) return have;
+      var c = (w && w.crypto) || root.crypto;
+      if (!c || typeof c.getRandomValues !== "function") return undefined;
+      var bytes = new Uint8Array(24), id = "";
+      c.getRandomValues(bytes);
+      for (var i = 0; i < bytes.length; i++) id += GUEST_CHAT_ALPHABET.charAt(bytes[i] & 63); // 256 is a multiple of 64: no bias
+      s.setItem(GUEST_CHAT_KEY, id);
+      return id;
+    } catch (e) { return undefined; }
+  }
+  function dropGuestChatId(w) { try { var s = tabStorage(w); if (s) s.removeItem(GUEST_CHAT_KEY); } catch (e) { /* storage unavailable: nothing to remove */ } }
+
+  function buildRequest(cfg, text, pagePath, context, chatId) {
     var headers = { "content-type": "application/json" };
     if (cfg.mode === "key") headers["X-VC-Key"] = cfg.key;
     var url = cfg.turnUrl;
@@ -367,6 +395,7 @@
           if (cfg.signinInvite === false) body.invite = false;
           var ctx = contextBody(context);
           if (ctx) body.context = ctx;
+          if (typeof chatId === "string" && GUEST_CHAT_RE.test(chatId)) body.chatId = chatId;
           return body;
         })()),
         credentials: cfg.mode === "proxy" ? "same-origin" : "omit"
@@ -437,9 +466,9 @@
   }
 
   // One chat turn. Never throws. kind: reply | unavailable | rate | error | network.
-  async function send(cfg, text, fetchImpl, signal, pagePath, context) {
+  async function send(cfg, text, fetchImpl, signal, pagePath, context, chatId) {
     if (cfg && cfg.mode === "token") return { kind: "unavailable" }; // signed-in direct mode never uses the anonymous route
-    var req = buildRequest(cfg, text, pagePath, context);
+    var req = buildRequest(cfg, text, pagePath, context, chatId);
     var f = fetchImpl || (root.fetch && root.fetch.bind(root));
     var ctl = typeof AbortController === "function" ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, 130000) : null;
@@ -1465,7 +1494,11 @@
       if (turn.freshOnRetry) { turn.id = (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2)); delete turn.freshOnRetry; }
       if (input.value.trim() === text) { input.value = ''; updateCount(); } // not a draft typed while the chat was being created
       setBusy(true, LOOKING_TEXT);
-      var r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',{text:text,clientTurnId:turn.id});
+      // D-177: the tab's guest chat id goes with the first signed-in turn only, and the key is removed once that turn is accepted (a failed attempt keeps it for Retry).
+      var carryId = peekGuestChatId(win), turnBody = {text:text,clientTurnId:turn.id};
+      if (carryId) turnBody.guestChatId = carryId;
+      var r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',turnBody);
+      if (carryId && r.ok) dropGuestChatId(win);
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
         showReply(normalizeReply(r.body)); pendingTurn = null;
@@ -1516,7 +1549,7 @@
       var r;
       var ctl = typeof AbortController === "function" ? new AbortController() : null;
       if (ctl) controllers.add(ctl);
-      try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, guestTurns.slice()); } finally { if (ctl) controllers.delete(ctl); if (!destroyed) setBusy(false); }
+      try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, guestTurns.slice(), guestChatId(win)); } finally { if (ctl) controllers.delete(ctl); if (!destroyed) setBusy(false); }
       if (destroyed) return;
       if (r.kind === "reply") {
         showReply(r);
@@ -1895,6 +1928,7 @@
     VERSION: VERSION, HELP: HELP, FOOTER: FOOTER, UNAVAILABLE_TEXT: UNAVAILABLE_TEXT, VOICE_RENDERED: VOICE_RENDERED,
     MIN_W: MIN_W, MIN_H: MIN_H, THEME: THEME, clampRect: clampRect, popoutUrl: popoutUrl,
     parseConfig: parseConfig, buildRequest: buildRequest, parseRetryAfter: parseRetryAfter, sanitizeUrl: sanitizeUrl,
+    GUEST_CHAT_KEY: GUEST_CHAT_KEY, guestChatId: guestChatId, peekGuestChatId: peekGuestChatId, dropGuestChatId: dropGuestChatId,
     normalizeReply: normalizeReply, send: send, contrastText: contrastText, mount: mount, init: init,
     createTokenSession: createTokenSession, createDirectClient: createDirectClient,
     voiceAvailable: voiceAvailable, voiceScriptUrl: voiceScriptUrl, voiceFallbackText: voiceFallbackText, voiceErrorNotice: voiceErrorNotice

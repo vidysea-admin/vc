@@ -70,6 +70,7 @@ import {
   readStudentMemoryRevision,
   readStudentMemorySnapshot,
   abandonChatTurn,
+  appendGuestTurns,
   claimChatTurn,
   completeChatTurn,
   createChatThread,
@@ -87,6 +88,8 @@ import {
 } from "@vc/db";
 import {
   FactDecisionRequestSchema,
+  GUEST_CHAT_ID_PATTERN,
+  SourceSchema,
   canonicalPreferenceKey,
   type MemoryPrompt,
   MAX_TURN_TEXT_LENGTH,
@@ -119,7 +122,7 @@ import {
   type StudentKbPort,
 } from "@vc/engine";
 import { emitEngineeringAlert, type EngineeringAlert, type GroundingBudget, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { AnonymousRateLimiter } from "./anonymous.js";
+import { AnonymousRateLimiter, type GuestChatLogClaimer } from "./anonymous.js";
 import { AuthError, bearerToken, type StudentAuthContext, type StudentJwtVerifier } from "./auth.js";
 import { GATE_APPROVER_ENV, assertGoLive } from "./go-live-gate.js";
 import { NO_MEMORY_POLICY, parseMemoryPolicy, type MemoryPolicy, PartnerRegistryUnavailableError, isPartnerKeyToken, partnerStudentFromHeaders, type PartnerRegistry } from "./partners.js";
@@ -328,6 +331,12 @@ export interface ChatApiDeps {
   platformForTenant?(tenantId: string): Pick<StudentGraphDeps, "pathlynks" | "vidysea" | "navCatalogue" | "pathlynksTimeoutMs"> | undefined;
   /** vc-admin-control VA17: per-turn usage rows (tokens, cost, latency). Absent = nothing is recorded. */
   usage?: TurnUsageSink;
+  /**
+   * D-177: carries a guest's signed-out chat into the account. With it, a verified turn that carries a valid `guestChatId` claims the unclaimed guest rows of
+   * that chat id for THIS student's tenant (once) and copies them into the thread as `source: "guest"`. A failure is logged (no text) and never fails the turn.
+   * Absent = `guestChatId` is ignored.
+   */
+  guestLog?: GuestChatLogClaimer;
   /**
    * P1 LK7 (D-105): the language and safety parts of the student graph's deps, passed through unchanged to every variant of the graph
    * (the model language detector, the reply-language allow-list, the LK5 safety screen). Absent = the offline script test and no screen.
@@ -835,7 +844,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const overlong = text.length > MAX_TURN_TEXT_LENGTH;
     if (overlong && level === "none") return fail(400, "invalid_request");
     const bounded = overlong ? text.slice(0, MAX_TURN_TEXT_LENGTH) : text;
-    const parsed = TurnRequestSchema.safeParse({ ...(obj as object), text: bounded });
+    // D-177: the guest chat id is read here and kept out of the schema parse, so a malformed one is ignored and never turns a turn into a 400.
+    const { guestChatId: suppliedGuestChatId, ...objRest } = obj as { guestChatId?: unknown } & Record<string, unknown>;
+    const guestChatId = typeof suppliedGuestChatId === "string" && GUEST_CHAT_ID_PATTERN.test(suppliedGuestChatId) ? suppliedGuestChatId : undefined;
+    const parsed = TurnRequestSchema.safeParse({ ...objRest, text: bounded });
     let clientTurnId: string | undefined;
     if (parsed.success && (parsed.data.clientTurnId === undefined || PATH_ID_PATTERN.test(parsed.data.clientTurnId))) {
       clientTurnId = parsed.data.clientTurnId;
@@ -874,6 +886,35 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
     }
     if (profileDown && !crisis) return fail(503, "profile_unavailable");
+
+    // D-177: carry the guest's signed-out chat into this thread, once. Only for a verified student whose thread keeps text; the copy is redacted exactly
+    // like any stored turn. Any failure is logged without text and the live turn goes on.
+    if (guestChatId !== undefined && deps.guestLog && thread.textStored && (!ctx.minor || ctx.guardianConsent) && !profileDown) {
+      try {
+        const rows = await deps.guestLog.claim({ chatId: guestChatId, tenant: ctx.tenantId, claimedBy: sha256(`${ctx.tenantId}\u0000${ctx.studentId}`), at: nowDate() });
+        if (rows.length > 0) {
+          const carry = (s: string) => redactPii(s, { knownNames }).text;
+          await appendGuestTurns(db, {
+            studentId: ctx.studentId,
+            threadId,
+            turns: rows.map((r) => {
+              const message = carry(r.a).slice(0, 8000);
+              const sources = SourceSchema.array().safeParse(r.sources);
+              const state = TurnResponseSchema.shape.state.safeParse(r.state);
+              return {
+                turnId: `guest-${r.chatId}-${r.seq}`,
+                q: carry(r.q),
+                a: message,
+                at: new Date(r.at).toISOString(),
+                response: { state: state.success ? state.data : "ok", message, claims: [], sources: sources.success ? sources.data : [], profileFactsUsed: [] },
+              };
+            }),
+          });
+        }
+      } catch {
+        logEvent("guest_chat_carry_over_failed");
+      }
+    }
 
     // p1-u8r M2: one stored, flagged, escalated crisis turn per student and thread per window; the rest are answered and write nothing.
     const slotKey = crisis ? sha256(`${ctx.tenantId}\u0000${ctx.studentId}\u0000${threadId}`) : undefined;
@@ -1276,6 +1317,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             channel: r.channel,
             text: r.text,
             at: r.at,
+            ...(r.source === "guest" ? { source: "guest" as const } : {}),
             ...(stored?.success ? { claims: stored.data.claims, sources: stored.data.sources, ...(stored.data.answerBasis !== undefined ? { answerBasis: stored.data.answerBasis } : {}) } : {}),
           };
         });

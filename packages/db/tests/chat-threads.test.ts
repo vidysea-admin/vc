@@ -14,6 +14,7 @@ import {
   ChatThreadNotFoundError,
   appendVoiceAudit,
   appendVoiceTurn,
+  appendGuestTurns,
   claimChatTurn,
   completeChatTurn,
   confirmErasure,
@@ -306,6 +307,43 @@ test("U10: appendVoiceTurn is idempotent on (thread, turn, role): a replay chang
   assert.equal(rows.length, 1);
   assert.equal(rows[0].text, "spoken [NAME] words");
   assert.equal(rows[0].at, "2026-10-17T10:00:00.000Z");
+});
+
+const guestTurn = (over: Record<string, unknown> = {}) => ({
+  turnId: "guest-chatA-0",
+  q: "how much is tuition in germany",
+  a: "Most public universities charge no tuition.",
+  at: "2026-12-02T09:00:00.000Z",
+  response: { ...RESPONSE, message: "Most public universities charge no tuition." },
+  ...over,
+});
+
+test("D-177: appendGuestTurns writes a user and an assistant row per guest turn, marked source guest, in time order before a later live turn", async () => {
+  const { a } = setup();
+  await createChatThread(a, { studentId: "stu-1", textStored: true, threadId: "th-1" });
+  await appendGuestTurns(a, { studentId: "stu-1", threadId: "th-1", turns: [guestTurn(), guestTurn({ turnId: "guest-chatA-1", at: "2026-12-02T09:01:00.000Z", q: "and visas", a: "A student visa is needed." })] });
+  const c = await claimChatTurn(a, claimInput({ turnId: "live-1" }), { now: new Date("2026-12-02T10:00:00.000Z") });
+  if (c.kind !== "claimed") throw new Error("expected claimed");
+  await completeChatTurn(a, { studentId: "stu-1", threadId: "th-1", turnId: "live-1", leaseToken: c.leaseToken, channel: "text", assistantText: "a", response: RESPONSE });
+  const turns = await listChatTurns(a, { studentId: "stu-1", threadId: "th-1" });
+  assert.deepEqual(turns.map((x) => `${x.turnId}:${x.role}`), ["guest-chatA-0:user", "guest-chatA-0:assistant", "guest-chatA-1:user", "guest-chatA-1:assistant", "live-1:user", "live-1:assistant"]);
+  assert.deepEqual(turns.filter((x) => x.source === "guest").length, 4);
+  assert.equal(turns[0]!.text, "how much is tuition in germany");
+  assert.equal(turns[1]!.text, "Most public universities charge no tuition.");
+  assert.equal(turns[4]!.source, undefined);
+});
+
+test("D-177: appendGuestTurns is idempotent, and refuses a no-text thread, a foreign thread and an unscoped Db", async () => {
+  const { db, a, b, fakeDb } = setup();
+  await createChatThread(a, { studentId: "stu-1", textStored: true, threadId: "th-1" });
+  await createChatThread(a, { studentId: "stu-2", textStored: false, threadId: "th-2" });
+  await appendGuestTurns(a, { studentId: "stu-1", threadId: "th-1", turns: [guestTurn()] });
+  await appendGuestTurns(a, { studentId: "stu-1", threadId: "th-1", turns: [guestTurn({ q: "changed" })] });
+  assert.equal(fakeDb.collection(COLLECTION_NAMES.chat_turns).all().length, 2);
+  await assert.rejects(appendGuestTurns(a, { studentId: "stu-2", threadId: "th-2", turns: [guestTurn()] }), /ChatThreadTextNotStored/);
+  await assert.rejects(appendGuestTurns(a, { studentId: "stu-9", threadId: "th-1", turns: [guestTurn()] }), ChatThreadNotFoundError);
+  await assert.rejects(appendGuestTurns(b, { studentId: "stu-1", threadId: "th-1", turns: [guestTurn()] }), ChatThreadNotFoundError);
+  await assert.rejects(appendGuestTurns(db, { studentId: "stu-1", threadId: "th-1", turns: [guestTurn()] }), TenantScopeError);
 });
 
 test("U10: appendVoiceTurn refuses a thread that is not the student's, bad input, and an unscoped Db", async () => {

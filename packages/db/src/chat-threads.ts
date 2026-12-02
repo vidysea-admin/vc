@@ -72,6 +72,8 @@ export interface ChatTurnDoc {
    * so they are exported and erased with it. `detail` is a figure for an uncited number and absent otherwise (never a name).
    */
   voiceAudit?: Array<{ reason: string; detail?: string; at: string }>;
+  /** D-177: set to "guest" on a row copied in from the student's earlier signed-out chat (appendGuestTurns). */
+  source?: "guest";
 }
 
 export interface StudentUsageDoc {
@@ -535,6 +537,64 @@ export async function appendVoiceTurn(db: Db, input: AppendVoiceTurnInput): Prom
       if (res.upsertedCount === 1) {
         created.push(_id);
         await threadsOf(db).updateOne({ _id: input.threadId, studentId: input.studentId } as never, { $set: { lastActivityAt: input.at } }, op);
+      }
+    },
+    () => (created.length === 0 ? Promise.resolve() : turnsOf(db).deleteMany({ _id: { $in: created }, studentId: input.studentId } as never)),
+  );
+}
+
+export interface AppendGuestTurnsInput {
+  studentId: string;
+  threadId: string;
+  /** In order. `turnId` is shared by the question row and the answer row; `q` and `a` are ALREADY redacted by the caller (D-093 6A). */
+  turns: Array<{ turnId: string; q: string; a: string; at: string; response: Record<string, unknown> }>;
+}
+
+/**
+ * D-177: copies a guest's earlier signed-out exchanges into the student's thread as ordinary completed text turns marked `source: "guest"`
+ * (the question row is `done`, the answer row carries the stored response). Idempotent on (thread, turn, role), fence-aware, and refuses a thread
+ * that is not the student's or that stores no text, like appendVoiceTurn. The thread's `lastActivityAt` is left to the live turn.
+ */
+export async function appendGuestTurns(db: Db, input: AppendGuestTurnsInput): Promise<void> {
+  requireScopedDb(db, "appendGuestTurns");
+  requireNonEmptyFields({ studentId: input.studentId, threadId: input.threadId }, "appendGuestTurns");
+  for (const t of input.turns) {
+    requireNonEmptyFields({ turnId: t.turnId, at: t.at }, "appendGuestTurns");
+    if (typeof t.q !== "string" || typeof t.a !== "string") throw new Error("appendGuestTurns: q and a must be strings");
+    if (Number.isNaN(Date.parse(t.at))) throw new Error("appendGuestTurns: at must be an ISO time");
+  }
+  const thread = await getChatThread(db, { studentId: input.studentId, threadId: input.threadId });
+  if (thread === null) throw new ChatThreadNotFoundError();
+  if (!thread.textStored) throw new TypeError("ChatThreadTextNotStored");
+  const created: string[] = [];
+  await fencedStudentWrite(
+    db,
+    input.studentId,
+    async (op) => {
+      for (const t of input.turns) {
+        for (const role of ["user", "assistant"] as const) {
+          const _id = chatTurnDocId(input.threadId, t.turnId, role);
+          const res = await turnsOf(db).updateOne(
+            { _id, studentId: input.studentId } as never,
+            {
+              $setOnInsert: {
+                threadId: input.threadId,
+                turnId: t.turnId,
+                role,
+                channel: "text",
+                text: role === "user" ? t.q : t.a,
+                at: t.at,
+                order: role === "user" ? 0 : 1,
+                status: "done",
+                completedAt: t.at,
+                source: "guest",
+                ...(role === "assistant" ? { response: t.response } : {}),
+              },
+            } as never,
+            { upsert: true, ...op },
+          );
+          if (res.upsertedCount === 1) created.push(_id);
+        }
       }
     },
     () => (created.length === 0 ? Promise.resolve() : turnsOf(db).deleteMany({ _id: { $in: created }, studentId: input.studentId } as never)),

@@ -200,7 +200,9 @@ test("the source never uses storage, cookies, eval or HTML injection", () => {
   const raw = fs.readFileSync(path.join(__dirname, "..", "src", "vc-widget.js"), "utf8");
   // Code only: comments may name the banned APIs (to say they are not used).
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
-  const banned = [/localStorage/, /sessionStorage/, /indexedDB/, /document\.cookie/, /innerHTML/, /outerHTML/, /insertAdjacentHTML/, /\beval\s*\(/, /new\s+Function/, /document\.write/, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/];
+  // D-177: sessionStorage is allowed exactly once (the random guest chat id helper); localStorage, IndexedDB and cookies stay banned.
+  assert.equal((src.match(/sessionStorage/g) || []).length, 1);
+  const banned = [/localStorage/, /indexedDB/, /document\.cookie/, /innerHTML/, /outerHTML/, /insertAdjacentHTML/, /\beval\s*\(/, /new\s+Function/, /document\.write/, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/];
   for (const re of banned) assert.equal(re.test(src), false, String(re));
 });
 
@@ -604,4 +606,71 @@ test("guest context: buildRequest sends context only when given, at most 2 turns
   assert.equal(big.q.length, 500);
   assert.equal(big.a.length, 1000);
   assert.deepEqual(body([{ q: "", a: "x" }, { q: 3, a: "x" }, null]), { text: "and fees there?" });
+});
+
+// ---- D-177: the guest chat id (random, no text) in this tab's sessionStorage ------------------------------------------
+function tabWin(opts) {
+  const store = new Map();
+  const writes = [];
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { writes.push([k, v]); store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+  };
+  return { store, writes, win: Object.assign({ sessionStorage: storage, crypto: require("node:crypto").webcrypto }, opts || {}) };
+}
+
+test("D-177 guest chat id: created once with 22+ URL-safe characters under one key, then reused", () => {
+  const t = tabWin();
+  assert.equal(W.peekGuestChatId(t.win), undefined, "peeking never creates one");
+  const id = W.guestChatId(t.win);
+  assert.match(id, /^[A-Za-z0-9_-]{22,64}$/);
+  assert.equal(W.guestChatId(t.win), id, "the same id on the next call");
+  assert.equal(W.peekGuestChatId(t.win), id);
+  assert.deepEqual([...t.store.keys()], [W.GUEST_CHAT_KEY]);
+  assert.equal(t.writes.length, 1, "written once");
+  assert.notEqual(W.guestChatId(tabWin().win), id, "another tab gets another id");
+});
+
+test("D-177 guest chat id: every guest request carries it as chatId and nothing else about the visitor", async () => {
+  const t = tabWin();
+  const f = fakeFetch(resp(200, okBody));
+  await W.send(keyCfg(), "which course?", f, undefined, undefined, undefined, W.guestChatId(t.win));
+  await W.send(keyCfg(), "and fees?", f, undefined, undefined, undefined, W.guestChatId(t.win));
+  const [a, b] = f.calls.map((c) => JSON.parse(c.init.body));
+  assert.deepEqual(Object.keys(a).sort(), ["chatId", "text"]);
+  assert.equal(a.chatId, b.chatId);
+  // no id (storage off) = the body is exactly as before
+  await W.send(keyCfg(), "x", f);
+  assert.deepEqual(JSON.parse(f.calls[2].init.body), { text: "x" });
+  // a value that is not a well-formed id is never sent
+  assert.equal("chatId" in JSON.parse(W.buildRequest(keyCfg(), "x", undefined, undefined, "short").init.body), false);
+  assert.equal("chatId" in JSON.parse(W.buildRequest(keyCfg(), "x", undefined, undefined, "bad chars here!!!!!!!!").init.body), false);
+});
+
+test("D-177 guest chat id: no text ever reaches storage, and the stored value is only the id", async () => {
+  const t = tabWin();
+  const f = fakeFetch(resp(200, okBody));
+  const secretText = "my name is Synthetic Person and my number is 0000000000";
+  await W.send(keyCfg(), secretText, f, undefined, undefined, [{ q: secretText, a: "ok" }], W.guestChatId(t.win));
+  assert.equal(JSON.stringify([...t.store.entries()]).includes("Synthetic"), false);
+  assert.deepEqual(t.writes.map(([k]) => k), [W.GUEST_CHAT_KEY]);
+  assert.match(t.writes[0][1], /^[A-Za-z0-9_-]{22,64}$/);
+});
+
+test("D-177 guest chat id: storage or crypto that is missing or throws means nothing is stored and nothing is sent", () => {
+  assert.equal(W.guestChatId({}), undefined);
+  assert.equal(W.guestChatId(undefined), undefined);
+  const thrower = { get sessionStorage() { throw new Error("SecurityError"); } };
+  assert.equal(W.guestChatId(thrower), undefined);
+  assert.equal(W.peekGuestChatId(thrower), undefined);
+  assert.doesNotThrow(() => W.dropGuestChatId(thrower));
+  const t = tabWin();
+  t.win.sessionStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+  assert.equal(W.guestChatId(t.win), undefined);
+  assert.equal(W.guestChatId(tabWin({ crypto: {} }).win), undefined, "no getRandomValues: no id, never Math.random");
+  const t2 = tabWin();
+  t2.store.set(W.GUEST_CHAT_KEY, "tampered value with spaces");
+  assert.equal(W.peekGuestChatId(t2.win), undefined, "a stored value that is not a well-formed id is ignored");
+  assert.match(W.guestChatId(t2.win), /^[A-Za-z0-9_-]{22,64}$/, "and replaced by a fresh one");
 });

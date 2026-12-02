@@ -159,6 +159,8 @@ export const TurnRequestSchema = z
     /** Idempotency key: a retry with the same key returns the same turn instead of creating one. */
     clientTurnId: z.string().min(1).max(128).optional(),
     quest: QuestContextSchema.optional(),
+    /** D-177: the guest chat id of this browser tab, sent once on the first signed-in turn; a value that does not match GUEST_CHAT_ID_PATTERN is ignored. */
+    guestChatId: z.string().max(128).optional(),
     memoryConfirmation: MemoryConfirmationRefSchema.extend({
       factId: z.string().min(1).max(128), promptId: z.string().min(1).max(128),
     }).strict().optional(),
@@ -198,6 +200,8 @@ export const ThreadTurnSchema = z
     sources: z.array(SourceSchema).optional(),
     /** Source trail step 5: replayed from the stored reply so a reopened chat keeps the no-source note. */
     answerBasis: z.enum(["model_knowledge", "web"]).optional(),
+    /** D-177: "guest" on a turn copied in from the student's earlier signed-out chat. */
+    source: z.literal("guest").optional(),
   })
   .strict();
 
@@ -231,9 +235,13 @@ export const ANONYMOUS_CONTEXT_Q_MAX = 500;
 export const ANONYMOUS_CONTEXT_A_MAX = 1000;
 /** 30 Nov unit 3: one earlier guest turn, kept in the widget's memory only (never storage), sent to resolve a follow-up question. */
 export const AnonymousContextTurnSchema = z.object({ q: z.string().min(1).max(ANONYMOUS_CONTEXT_Q_MAX), a: z.string().max(ANONYMOUS_CONTEXT_A_MAX) }).strict();
+/** D-177: the random chat id the widget keeps in sessionStorage; 16-64 URL-safe characters. The route treats any other value as "no chat id" (the turn is still answered). */
+export const GUEST_CHAT_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 export const AnonymousTurnOptionsSchema = z
   .object({
     invite: z.boolean().default(true),
+    /** D-177: optional guest chat id. Only read for a tenant listed in VC_GUEST_LOG_TENANTS; a value that does not match GUEST_CHAT_ID_PATTERN writes no row. */
+    chatId: z.string().max(128).optional(),
     /** Unit 3: at most the last two guest turns. Used only to resolve the current question's topic; never stored, logged or traced. */
     context: z.array(AnonymousContextTurnSchema).max(ANONYMOUS_CONTEXT_MAX_TURNS).optional(),
   })

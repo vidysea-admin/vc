@@ -64,7 +64,7 @@
  */
 import { fileURLToPath } from "node:url";
 import { connectFromEnv } from "../src/client.js";
-import { COLLECTION_NAMES } from "../src/collections.js";
+import { COLLECTION_NAMES, GUEST_CHAT_LOG_RETENTION_DAYS } from "../src/collections.js";
 
 export interface IndexSpec {
   collection: string;
@@ -72,6 +72,8 @@ export interface IndexSpec {
   name: string;
   unique?: boolean;
   partialFilterExpression?: Record<string, unknown>;
+  /** D-177: set on the guest_chat_log expiry index only (a test pins that no other collection has one). */
+  expireAfterSeconds?: number;
 }
 
 /**
@@ -211,6 +213,10 @@ export const INDEX_PLAN: IndexSpec[] = [
   { collection: COLLECTION_NAMES.audit_log, keys: { actorId: 1, at: -1 }, name: "audit_log_actorId_at" },
   { collection: COLLECTION_NAMES.turn_usage, keys: { siteId: 1, at: 1 }, name: "turn_usage_siteId_at" },
   { collection: COLLECTION_NAMES.turn_usage, keys: { at: 1 }, name: "turn_usage_at" },
+  // D-177: the guest chat log. 30-day expiry on `at` (the only expiry index in the plan); UNIQUE { chatId, seq } so a turn can never overwrite another;
+  // { chatId, tenant } serves the sign-in claim (unclaimed rows of one chat id for the student's tenant).
+  { collection: COLLECTION_NAMES.guest_chat_log, keys: { at: 1 }, name: "guest_chat_log_at_expiry", expireAfterSeconds: GUEST_CHAT_LOG_RETENTION_DAYS * 24 * 60 * 60 },
+  { collection: COLLECTION_NAMES.guest_chat_log, keys: { chatId: 1, seq: 1 }, name: "guest_chat_log_chatId_seq_unique", unique: true },
 ];
 
 async function ensureCollection(db: import("mongodb").Db, name: string): Promise<void> {
@@ -306,6 +312,7 @@ export async function createPlannedIndexes(
       name: spec.name,
       unique: spec.unique,
       partialFilterExpression: spec.partialFilterExpression,
+      ...(spec.expireAfterSeconds !== undefined ? { expireAfterSeconds: spec.expireAfterSeconds } : {}),
       timeoutMS: DB_INIT_CREATE_INDEX_TIMEOUT_MS,
     });
   }

@@ -340,6 +340,21 @@ test("ISS-t-013r-c0-3: the transcript is a planned collection with a studentId i
   }
 });
 
+test("D-177: the only expiry index in the plan is guest_chat_log.at at 30 days, and guest_chat_log has a UNIQUE { chatId, seq }", () => {
+  const ttl = INDEX_PLAN.filter((s) => Object.prototype.hasOwnProperty.call(s, "expireAfterSeconds"));
+  assert.deepEqual(ttl.map((s) => [s.collection, s.keys, s.expireAfterSeconds]), [[COLLECTION_NAMES.guest_chat_log, { at: 1 }, 30 * 24 * 60 * 60]]);
+  const unique = INDEX_PLAN.find((s) => s.collection === COLLECTION_NAMES.guest_chat_log && s.unique === true);
+  assert.deepEqual(unique?.keys, { chatId: 1, seq: 1 });
+});
+
+test("D-177: createPlannedIndexes passes expireAfterSeconds to the guest_chat_log expiry index and to no other", async () => {
+  const { fakeDb, db } = createFakeDb();
+  await createPlannedIndexes(db as never);
+  const calls = fakeDb.collection(COLLECTION_NAMES.guest_chat_log).createIndexCalls;
+  assert.equal(calls.find((c) => c.options?.name === "guest_chat_log_at_expiry")?.options?.expireAfterSeconds, 30 * 24 * 60 * 60);
+  assert.equal(calls.filter((c) => "expireAfterSeconds" in (c.options ?? {})).length, 1);
+});
+
 /** A TTL index option or a TTL option for the checkpointer, in any source form. */
 const TTL_PATTERN = /expireAfterSeconds|expire_after_seconds|\bttl\s*[:=]/i;
 
@@ -372,7 +387,8 @@ test("ISS-t-013r-c0-3 scanner: no source file under packages/, apps/ or mcp/ dec
   assert.ok(files.some((f) => f.replace(/\\/g, "/").endsWith("packages/db/scripts/db-init.ts")), "sanity: the scanner reaches db-init.ts");
   assert.ok(files.some((f) => f.replace(/\\/g, "/").endsWith("packages/engine/src/scribe/checkpointer.ts")), "sanity: the scanner reaches checkpointer.ts");
   assert.ok(files.every(f => !f.replace(/\\/g, "/").includes("/.next/")), "generated Next vendor output is not product source");
-  const offenders = files.filter((f) => containsTtl(readFileSync(f, "utf8")));
+  // D-177: db-init.ts is the one file allowed to declare an expiry (the guest_chat_log index, 30 days); the plan test below pins that it is the ONLY collection with one.
+  const offenders = files.filter((f) => !f.replace(/\\/g, "/").endsWith("packages/db/scripts/db-init.ts") && containsTtl(readFileSync(f, "utf8")));
   assert.deepEqual(offenders, [], `a TTL was declared; D-020 keeps the full chat until a B15 erasure: ${offenders.join(", ")}`);
 });
 
@@ -391,7 +407,9 @@ test("ISS-t-013r-c0-3 scanner falsification: the TTL pattern catches the forms a
 // ---------------------------------------------------------------------------
 
 test("T-025: every UNIQUE index in INDEX_PLAN leads with tenantId (per-tenant uniqueness, INDEX_PLAN)", () => {
-  const unique = INDEX_PLAN.filter((s) => s.unique);
+  // D-177: guest_chat_log is the one exception. It is not a tenant-scoped collection (a guest has no student token); its unique key is the random
+  // 16-64 character chat id plus the turn number, so a clash is only ever the same visitor's own chat and reveals nothing across tenants.
+  const unique = INDEX_PLAN.filter((s) => s.unique && s.collection !== COLLECTION_NAMES.guest_chat_log);
   assert.ok(unique.length >= 3, "sanity: facts, scribe_resolutions and erasure_requests have unique indexes");
   for (const spec of unique) {
     assert.equal(Object.keys(spec.keys)[0], "tenantId", `${spec.name} must lead with tenantId`);

@@ -642,6 +642,44 @@ test('S12 auth: loads owned ordered history, current memory and sends with fresh
   assert.ok(JSON.parse(call.init.body).clientTurnId);
   assert.equal(q.doc.calls.cookieWrites,0);q.h.destroy();
 });
+function tabSession(seed){
+  const store=new Map(seed?[[ "vc-guest-chat", seed ]]:[]);const writes=[];
+  return {store,writes,storage:{getItem:(k)=>store.has(k)?store.get(k):null,setItem:(k,v)=>{writes.push([k,v]);store.set(k,String(v));},removeItem:(k)=>{store.delete(k);}}};
+}
+test('D-177 guest then signed-in: guest turns reuse one chat id; the first signed-in turn sends it once as guestChatId and the key is removed',async()=>{
+  const guestBodies=[];
+  const g=setup({},{fetch:async(url,init)=>{guestBodies.push(JSON.parse(init.body));return okReply('hi');}});
+  const tab=tabSession();g.win.sessionStorage=tab.storage;g.win.crypto=require('node:crypto').webcrypto;
+  g.h.open();await sendText(g,'Which course?');await sendText(g,'And fees?');
+  assert.equal(guestBodies.length,2);
+  assert.match(guestBodies[0].chatId,/^[A-Za-z0-9_-]{22,64}$/);assert.equal(guestBodies[0].chatId,guestBodies[1].chatId);
+  assert.deepEqual([...tab.store.keys()],['vc-guest-chat']);assert.equal(tab.store.get('vc-guest-chat'),guestBodies[0].chatId);
+  assert.equal(JSON.stringify([...tab.store.values()]).includes('course'),false,'no text in sessionStorage');
+  g.h.destroy();
+  // the same tab, now signed in: a new mount reads the same storage
+  const f=authFetch();
+  const q=setup(AUTH_CFG({authenticated:{basePath:AUTH_BASE,getHeaders:async()=>({Authorization:'t'})}}),{fetch:f});
+  q.win.sessionStorage=tab.storage;
+  await q.h.ready;q.h.open();
+  await sendText(q,'First signed-in question');await tick(20);
+  await sendText(q,'Second signed-in question');await tick(20);
+  const turns=f.calls.filter(c=>c.url.endsWith('/owned-1/turns')).map(c=>JSON.parse(c.init.body));
+  assert.equal(turns.length,2);
+  assert.equal(turns[0].guestChatId,guestBodies[0].chatId,'sent on the first signed-in turn');
+  assert.equal('guestChatId' in turns[1],false,'and only once');
+  assert.equal(tab.store.has('vc-guest-chat'),false,'the key is removed after the first accepted turn');
+  assert.equal(tab.writes.filter(([k])=>k!=='vc-guest-chat').length,0);
+  q.h.destroy();
+});
+test('D-177 signed-in: with no guest chat id in the tab, or storage that throws, no guestChatId is sent and the turn still works',async()=>{
+  const f=authFetch();
+  const q=setup(AUTH_CFG({authenticated:{basePath:AUTH_BASE,getHeaders:async()=>({Authorization:'t'})}}),{fetch:f});
+  Object.defineProperty(q.win,'sessionStorage',{get(){throw new Error('SecurityError');}});
+  await q.h.ready;q.h.open();await sendText(q,'Which course?');await tick(20);
+  const call=f.calls.find(c=>c.url.endsWith('/owned-1/turns'));
+  assert.ok(call);assert.equal('guestChatId' in JSON.parse(call.init.body),false);
+  q.h.destroy();
+});
 test('S12 auth: manual transport Retry preserves clientTurnId, selected thread, draft and one user bubble',async()=>{
   let fail=true;const f=authFetch((url)=>url.endsWith('/turns') ? (fail ? resp(503,{}) : okReply('Recovered')) : null);
   const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
@@ -2980,7 +3018,8 @@ async function rulesRun(theme, layout, signedIn) {
     if (signedIn) { const m = byLabel(q.shadow, "What I remember"); if (m) m.fire("click"); const c = byLabel(q.shadow, "Past chats"); if (c) c.fire("click"); }
     // the standing rules
     assert.equal(q.doc.calls.cookieWrites, 0, label + ": no cookie read or write");
-    assert.deepEqual(touched, [], label + ": no localStorage, sessionStorage or IndexedDB access");
+    // D-177: this tab's sessionStorage may be read, written and cleared for the one guest chat id key; that is the only access allowed there.
+    assert.deepEqual(touched.filter((t) => !/^win\.sessionStorage\.(getItem|setItem|removeItem)$/.test(t)), [], label + ": no localStorage or IndexedDB access, and no sessionStorage access beyond the guest chat id");
     const foot = byClass(q.shadow, "foot");
     assert.ok(foot && /14416/.test(foot.textContent) && /112/.test(foot.textContent), label + ": the 14416 / 112 footer is in the tree");
     assert.equal(foot.hidden, false, label + ": and not hidden");
@@ -3017,7 +3056,11 @@ test("T-073 rules: all 12 theme x layout x sign-in combinations keep the standin
 test("T-073 rules: the source has no matchMedia, no url(), no URL literal but the SVG namespace, and no storage or cookie use", () => {
   const code = stripComments(WIDGET_SRC());
   assert.doesNotMatch(code, /matchMedia/);
-  assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|document\.cookie/);
+  assert.doesNotMatch(code, /localStorage|indexedDB|document\.cookie/);
+  // D-177: sessionStorage appears exactly once, in the helper that holds the random guest chat id, and its only key is "vc-guest-chat".
+  assert.equal((code.match(/sessionStorage/g) || []).length, 1);
+  assert.equal((code.match(/getItem\(|setItem\(|removeItem\(/g) || []).length, 3);
+  assert.deepEqual(code.match(/GUEST_CHAT_KEY = "[^"]*"/g), ['GUEST_CHAT_KEY = "vc-guest-chat"']);
   assert.doesNotMatch(code, /url\(/, "no url() anywhere in the CSS strings");
   const literals = code.match(/https?:\/\/[^\s"'`)]*/g) || [];
   assert.ok(literals.length >= 1 && literals.every((u) => u === "http://www.w3.org/2000/svg"), "the only URL literal is the SVG namespace: " + JSON.stringify(Array.from(new Set(literals))));
@@ -3610,12 +3653,15 @@ test("guest context: each request carries the last 2 answered turns (memory only
   let i = 0;
   const storageTouched = [];
   const spyStorage = { getItem: (k) => { storageTouched.push(k); return null; }, setItem: (k) => storageTouched.push(k), removeItem: (k) => storageTouched.push(k) };
+  // D-177: sessionStorage may hold ONE key, the random guest chat id (no text). Anything else, or any value that is not that id, still fails this test.
+  const sessionWrites = [];
+  const sessionSpy = { getItem: () => null, setItem: (k, v) => sessionWrites.push([k, v]), removeItem: () => {} };
   globalThis.localStorage = spyStorage;
   globalThis.sessionStorage = spyStorage;
   try {
     const q = setup({}, { fetch: async (url, init) => { bodies.push(JSON.parse(init.body)); const a = answers[i++]; return resp(200, typeof a === "string" ? { state: "ok", message: a, claims: [], sources: [] } : { ...a, claims: [], sources: [] }); } });
     q.win.localStorage = spyStorage;
-    q.win.sessionStorage = spyStorage;
+    q.win.sessionStorage = sessionSpy;
     q.h.open();
     await sendText(q, "Which universities in Germany are good? " + "q".repeat(600));
     await sendText(q, "Is Canada good for nursing?");
@@ -3631,7 +3677,8 @@ test("guest context: each request carries the last 2 answered turns (memory only
     assert.equal(bodies[2].context[1].q, "Is Canada good for nursing?");
     assert.equal("context" in bodies[3], false, "a crisis reply clears the context");
     assert.deepEqual(bodies[4].context, [{ q: "and what about fees there?", a: "After crisis." }]);
-    assert.deepEqual(storageTouched, [], "never localStorage or sessionStorage");
+    assert.deepEqual(storageTouched, [], "never localStorage, and the global sessionStorage is never touched");
+    assert.ok(sessionWrites.length >= 1 && sessionWrites.every(([k, v]) => k === "vc-guest-chat" && /^[A-Za-z0-9_-]{16,64}$/.test(v)), "this tab's sessionStorage only ever gets the random guest chat id: " + JSON.stringify(sessionWrites.map(([k]) => k)));
     q.h.destroy();
     // A fresh mount (a reload) starts empty.
     const again = [];

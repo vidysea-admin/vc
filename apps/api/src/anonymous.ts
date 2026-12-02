@@ -34,8 +34,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import { fileURLToPath } from "node:url";
-import { AnonymousTurnOptionsSchema, AnonymousTurnResponseSchema, ANONYMOUS_COUNTER_KINDS, resolveLimits } from "@vc/schemas";
-import type { AnonymousCounterDoc } from "@vc/db";
+import { AnonymousTurnOptionsSchema, AnonymousTurnResponseSchema, ANONYMOUS_COUNTER_KINDS, GUEST_CHAT_ID_PATTERN, resolveLimits } from "@vc/schemas";
+import type { AnonymousCounterDoc, GuestChatLogDoc } from "@vc/db";
 import {
   PATHLYNKS_PUBLIC_PAGE_IDS,
   StudentInputInvalidError,
@@ -149,6 +149,110 @@ export function createMongoAnonymousCounter(store: AnonymousCounterStore, now: (
 }
 
 // ---------------------------------------------------------------------------
+// The guest chat log (D-177): the second permitted write, only for tenants listed in VC_GUEST_LOG_TENANTS
+// ---------------------------------------------------------------------------
+
+export const GUEST_LOG_TENANTS_ENV = "VC_GUEST_LOG_TENANTS";
+
+/** The comma-separated tenant list. Unset, empty or only blanks = no tenant = the log is off (zero persistence, as before D-177). */
+export function guestLogTenantsFromEnv(env: Record<string, string | undefined>): ReadonlySet<string> {
+  return new Set((env[GUEST_LOG_TENANTS_ENV] ?? "").split(",").map((t) => t.trim()).filter((t) => t !== ""));
+}
+
+/** What the route hands the writer; the row gets its `seq` (and `_id`) from the writer, never from the client. */
+export interface GuestChatLogEntry {
+  chatId: string;
+  tenant: string;
+  q: string;
+  a: string;
+  sources: unknown[];
+  state: string;
+  lang: string;
+  crisis: boolean;
+  at: Date;
+}
+export interface GuestChatLogWriter {
+  append(entry: GuestChatLogEntry): Promise<void>;
+}
+
+/** The slice of a Mongo collection the writer needs (packages/db `guestChatLogCollection(db)` satisfies it). */
+export interface GuestChatLogStore {
+  find(filter: { chatId: string }): { sort(spec: { seq: -1 }): { limit(n: number): { toArray(): Promise<Array<{ seq: number }>> } } };
+  insertOne(doc: GuestChatLogDoc): Promise<unknown>;
+}
+
+const GUEST_LOG_SEQ_RETRIES = 5;
+
+/**
+ * Appends one row with the next `seq` of its chat id (last seq + 1, from 0). The `_id` is `${chatId}:${seq}` and { chatId, seq } is a unique
+ * index, so two turns racing for the same seq cannot overwrite each other: the loser gets 11000 and re-reads (bounded retries). The stored field
+ * set is exactly GUEST_CHAT_LOG_FIELDS; nothing else from the request (address, user agent, headers) is ever passed in.
+ */
+export function createMongoGuestChatLog(store: GuestChatLogStore): GuestChatLogWriter {
+  return {
+    async append(entry) {
+      for (let attempt = 0; attempt < GUEST_LOG_SEQ_RETRIES; attempt++) {
+        const [last] = await store.find({ chatId: entry.chatId }).sort({ seq: -1 }).limit(1).toArray();
+        const seq = last === undefined ? 0 : last.seq + 1;
+        try {
+          await store.insertOne({
+            _id: `${entry.chatId}:${seq}`,
+            chatId: entry.chatId,
+            seq,
+            tenant: entry.tenant,
+            q: entry.q,
+            a: entry.a,
+            sources: entry.sources,
+            state: entry.state,
+            lang: entry.lang,
+            crisis: entry.crisis,
+            at: entry.at,
+          });
+          return;
+        } catch (err) {
+          if ((err as { code?: unknown } | null)?.code !== 11000) throw err;
+        }
+      }
+      throw new Error("GuestChatLogSeqConflict");
+    },
+  };
+}
+
+/** What the signed-in turn route needs to carry a guest chat into the account (D-177). */
+export interface GuestChatLogClaimer {
+  /**
+   * Claims, once, the rows of `chatId` that have no `claimedBy` AND whose `tenant` equals `tenant`, marking each with `claimedBy`, and returns exactly
+   * the rows this call claimed, in `seq` order. A second claim, another tenant's chat id or an unknown id returns [].
+   */
+  claim(input: { chatId: string; tenant: string; claimedBy: string; at: Date }): Promise<GuestChatLogDoc[]>;
+}
+
+/** The slice of a Mongo collection the claimer needs (packages/db `guestChatLogCollection(db)` satisfies it). */
+export interface GuestChatLogClaimStore {
+  find(filter: Record<string, unknown>): { toArray(): Promise<GuestChatLogDoc[]> };
+  findOneAndUpdate(filter: Record<string, unknown>, update: { $set: { claimedBy: string; claimedAt: Date } }, options: { returnDocument: "before" }): Promise<GuestChatLogDoc | null>;
+}
+
+/**
+ * Each row is claimed by its own guarded `findOneAndUpdate` ({ _id, tenant, no claimedBy }), so two sign-ins racing for the same chat id can never both
+ * get a row: the loser's update matches nothing for that row. The pre-image is returned (the claim marker is not part of what is copied).
+ */
+export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): GuestChatLogClaimer {
+  return {
+    async claim({ chatId, tenant, claimedBy, at }) {
+      const open = { chatId, tenant, claimedBy: { $exists: false } };
+      const candidates = (await store.find(open).toArray()).sort((x, y) => x.seq - y.seq);
+      const won: GuestChatLogDoc[] = [];
+      for (const row of candidates) {
+        const got = await store.findOneAndUpdate({ _id: row._id, tenant, claimedBy: { $exists: false } }, { $set: { claimedBy, claimedAt: at } }, { returnDocument: "before" });
+        if (got) won.push(got);
+      }
+      return won;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // The limiter
 // ---------------------------------------------------------------------------
 
@@ -240,6 +344,7 @@ export type AnonymousLogLine =
   | { level: "error"; event: "api_request_failed"; status: number; error: string; ts: string; partnerId?: string }
   | { level: "info"; event: "anonymous_partner_turn"; partnerId: string; state: string; ts: string; ms?: number; basis?: string }
   | { level: "error"; event: "anonymous_counter_failed"; kind: string; ts: string }
+  | { level: "error"; event: "guest_chat_log_failed"; ts: string }
   | { level: "error"; event: "anonymous_forbidden_write"; write: string; ts: string }
   | { level: "warn"; event: "anonymous_client_key_missing"; ts: string };
 
@@ -254,6 +359,12 @@ export interface AnonymousApiDeps {
   speakers: SpeakersFile;
   /** The single permitted writer: a text-free aggregate counter. */
   counter: AnonymousCounterWriter;
+  /**
+   * D-177: the guest chat log writer. Used only for a keyed partner turn whose partner id is listed in VC_GUEST_LOG_TENANTS (read from the route's env when
+   * the handler is built) and whose request carries a valid chatId. Absent, or the variable unset/empty = nothing is written beyond the counter.
+   * A failed or slow write is logged (no text) and never fails or holds the answer.
+   */
+  chatLog?: GuestChatLogWriter;
   /**
    * P1 LK7: the LK5 model safety screen. Absent = no screen (the default, see ANONYMOUS_SAFETY_SCREEN_ENV). Supplying it turns the screen ON for
    * anonymous turns. There is deliberately no language-detector option: the anonymous route never sends a text to a model to classify its language.
@@ -444,6 +555,8 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
   const graphDeps = buildAnonymousGraphDeps(deps);
   compileStudentGraph(graphDeps);
   const log = deps.log ?? defaultLog;
+  // D-177: read once, at build time, from the same env the tracing check uses. Empty = the guest chat log is off.
+  const guestLogTenants = guestLogTenantsFromEnv(env);
   const limiter =
     deps.limiter ??
     new AnonymousRateLimiter({
@@ -506,8 +619,10 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       // The body is {"text": <string>} plus the schema's optional fields (AnonymousTurnOptionsSchema: invite). Length is the graph's call (an over-long
       // crisis message must still be scanned before it is refused, U6h L5), so it is not checked here. Any other field, including a tenant or student id, is refused.
       if (typeof json !== "object" || json === null || Array.isArray(json)) return fail(400, "invalid_request");
-      const { text, ...rest } = json as { text?: unknown } & Record<string, unknown>;
+      const { text, chatId: suppliedChatId, ...rest } = json as { text?: unknown; chatId?: unknown } & Record<string, unknown>;
       if (typeof text !== "string") return fail(400, "invalid_request");
+      // D-177: a chat id is never a reason to refuse a turn. Only a 16-64 character [A-Za-z0-9_-] string counts; anything else is "no chat id".
+      const chatId = typeof suppliedChatId === "string" && GUEST_CHAT_ID_PATTERN.test(suppliedChatId) ? suppliedChatId : undefined;
       // ISS-350 (D-104): the crisis exemption comes before the shape check. A body with extra keys whose text is a crisis or concern phrase is still
       // answered (from `text` alone; the extra keys are never read or kept). One scan serves this check and the limiter exemption below.
       const level = crisisGuard(text).level;
@@ -561,6 +676,33 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       const r = result.response;
       const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}), ...(r.signInSuggested === true ? { signInSuggested: true as const } : {}) });
       if (!parsed.success) throw new TypeError("AnonymousResponseInvalid");
+      // D-177: keep the turn (real text; only the text sent to the model was masked) for a listed tenant. A failed or late write is logged without text and the answer still goes out.
+      if (deps.chatLog && chatId !== undefined && partnerId !== undefined && guestLogTenants.has(partnerId)) {
+        try {
+          await withDeadline(
+            Promise.resolve().then(() =>
+              deps.chatLog!.append({
+                chatId,
+                tenant: partnerId!,
+                q: text,
+                a: parsed.data.message ?? "",
+                sources: parsed.data.sources,
+                state: parsed.data.state,
+                lang: result.replyLang ?? result.detectedLang ?? "en",
+                crisis: level !== "none" || parsed.data.state === "escalated",
+                at: (deps.now ?? (() => new Date()))(),
+              }),
+            ),
+            deps.counterDeadlineMs ?? DEFAULT_COUNTER_DEADLINE_MS,
+          );
+        } catch {
+          try {
+            log({ level: "error", event: "guest_chat_log_failed", ts: new Date().toISOString() });
+          } catch {
+            // a failing logger must not fail the turn
+          }
+        }
+      }
       if (partnerId !== undefined) {
         // K2: usage and log carry the partner id, never the text or the key.
         deps.partners?.noteTurn(partnerId);

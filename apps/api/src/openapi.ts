@@ -507,6 +507,7 @@ export const STUDENT_API_DRAFT = {
         properties: {
           text: str({ minLength: 1, maxLength: MAX_TURN_TEXT_LENGTH }),
           clientTurnId: str({ minLength: 1, maxLength: 128, description: "Idempotency key: a retry returns the same turn" }),
+          guestChatId: str({ maxLength: 128, description: "The guest chat id (16-64 characters of A-Z a-z 0-9 _ -) the widget kept for this browser tab, sent once on the first signed-in turn: the student's earlier unclaimed guest turns of the same tenant are copied into this thread. Any other value is ignored" }),
           memoryConfirmation: ref("MemoryConfirmation"),
           quest: { type: "object", additionalProperties: false, required: ["role", "island"], description: "Presentation context only; no identity, facts or permissions", properties: {
             role: { type: "string", enum: ["greeter", "ikigai", "cadence", "coach", "decide"] },
@@ -545,6 +546,7 @@ export const STUDENT_API_DRAFT = {
           claims: { type: "array", items: ref("Claim") },
           sources: { type: "array", items: ref("Source") },
           answerBasis: { enum: ["model_knowledge", "web"], description: "model_knowledge: the reply came from the model's own knowledge and no relevant source was found. web: no knowledge-base source, the reply is a web-grounded answer with its web sources listed" },
+          source: { const: "guest", description: "Only ever \"guest\": the turn was copied in from the student's signed-out chat before sign-in" },
         },
       },
       Thread: {
@@ -566,6 +568,7 @@ export const STUDENT_API_DRAFT = {
         properties: {
           text: str({ minLength: 1, maxLength: MAX_TURN_TEXT_LENGTH }),
           invite: { type: "boolean", default: true, description: "false: the reply carries no sign-in invitation (a sign_in_required reply asks for the question in a general way instead)" },
+          chatId: str({ maxLength: 128, description: "Optional guest chat id (16-64 characters of A-Z a-z 0-9 _ -). Read only for a partner listed in VC_GUEST_LOG_TENANTS, where the turn is then kept with its real text (D-177); any other value, or an unlisted partner, keeps nothing and the turn is still answered" }),
           context: {
             type: "array",
             maxItems: 2,

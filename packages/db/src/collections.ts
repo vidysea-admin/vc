@@ -73,6 +73,11 @@ export const COLLECTION_NAMES = {
   // or thread identifier. NOT tenant-scoped (an anonymous request has no tenant) and holds no student data, so it is
   // in ERASURE_EXEMPT_COLLECTIONS with that reason.
   anonymous_counters: "anonymous_counters",
+  // D-177 (2 Dec 2026): the guest chat log. One row per anonymous turn of a tenant listed in VC_GUEST_LOG_TENANTS, with the guest's real text,
+  // the answer, its sources, state, language and a crisis flag; no IP, user agent, name or device id. NOT tenant-scoped (a guest has no student
+  // token; the row carries its own `tenant`). 30-day expiry on `at`. After a sign-in the unclaimed rows of the guest's chat id are copied into the
+  // student's own thread and marked `claimedBy` (a one-way hash of tenant + student, never the student id itself).
+  guest_chat_log: "guest_chat_log",
   // P1 U8 (D-093 4A/6A, contract B24): the authenticated student chat. All of these are written through a tenant-scoped Db.
   // chat_threads: one marker per thread (opaque ids and a textStored flag; no text). chat_turns: the (redacted) turns of a thread,
   // text and voice in one history (A19). profile_facts: chat-proposed facts the student confirms or corrects (A16b).
@@ -226,6 +231,37 @@ export const ANONYMOUS_COUNTER_FIELDS = ["_id", "date", "kind", "count"] as cons
 
 export function anonymousCountersCollection(db: Db): Collection<AnonymousCounterDoc> {
   return db.collection<AnonymousCounterDoc>(COLLECTION_NAMES.anonymous_counters);
+}
+
+/**
+ * D-177: one guest turn. `_id` is `${chatId}:${seq}`; the stored field set is exactly GUEST_CHAT_LOG_FIELDS (a test asserts no other field is
+ * ever written: no IP address, user agent, name or device id).
+ */
+export interface GuestChatLogDoc {
+  _id: string;
+  chatId: string;
+  /** Turn order within the chat, from 0, assigned by the server. */
+  seq: number;
+  tenant: string;
+  /** The guest's question, raw text. */
+  q: string;
+  /** VC's answer text. */
+  a: string;
+  /** The answer's sources exactly as the response carried them. */
+  sources: unknown[];
+  state: string;
+  lang: string;
+  crisis: boolean;
+  at: Date;
+  /** Set on carry-over: a one-way hash of tenant + student. */
+  claimedBy?: string;
+  claimedAt?: Date;
+}
+export const GUEST_CHAT_LOG_FIELDS = ["_id", "chatId", "seq", "tenant", "q", "a", "sources", "state", "lang", "crisis", "at"] as const;
+export const GUEST_CHAT_LOG_RETENTION_DAYS = 30;
+
+export function guestChatLogCollection(db: Db): Collection<GuestChatLogDoc> {
+  return db.collection<GuestChatLogDoc>(COLLECTION_NAMES.guest_chat_log);
 }
 
 export function studentsCollection(db: Db): Collection<StudentDoc> {

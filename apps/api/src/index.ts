@@ -17,6 +17,7 @@ import {
   ERASURE_CONFIG_ENV,
   MIN_AUDIT_HMAC_KEY_LENGTH,
   anonymousCountersCollection,
+  guestChatLogCollection,
   connectFromEnv,
   createAdminStore,
   erasureConfigFromEnv,
@@ -77,9 +78,14 @@ import {
   anonymousSafetyScreenFromEnv,
   createAnonymousApi,
   createMongoAnonymousCounter,
+  createMongoGuestChatLog,
+  createMongoGuestChatLogClaimer,
   withAnonymousRoutes,
   type AnonymousApiDeps,
   type AnonymousCounterWriter,
+  type GuestChatLogClaimStore,
+  type GuestChatLogStore,
+  type GuestChatLogWriter,
 } from "./anonymous.js";
 import {
   PartnerConfigError,
@@ -829,6 +835,8 @@ export async function startApi(
       })
     : undefined;
   const counterRef: { writer?: AnonymousCounterWriter } = {};
+  // D-177: the guest chat log writer, built once the database is connected (the anonymous handler is built before that). The route itself only calls it for a listed tenant.
+  const guestLogRef: { writer?: GuestChatLogWriter } = {};
   let anonymousHandler: ReturnType<typeof createAnonymousApi>;
   if (httpSetup && anonymousFlag) {
     const a = http?.anonymous;
@@ -862,6 +870,12 @@ export async function startApi(
               return counterRef.writer.increment(kind);
             },
           },
+        chatLog: {
+          append: (entry) => {
+            if (!guestLogRef.writer) throw new AnonymousConfigError("guest chat log used before the database connected");
+            return guestLogRef.writer.append(entry);
+          },
+        },
         ...(a.limiter ? { limiter: a.limiter } : {}),
         ...(a.clientKey ? { clientKey: a.clientKey } : {}),
         ...(a.careerLibrary ? { careerLibrary: a.careerLibrary } : {}),
@@ -952,6 +966,7 @@ export async function startApi(
     : undefined;
   const { client, db } = connectFromEnv(env, clientFactory);
   counterRef.writer = createMongoAnonymousCounter(anonymousCountersCollection(db), http?.anonymous?.now);
+  guestLogRef.writer = createMongoGuestChatLog(guestChatLogCollection(db) as unknown as GuestChatLogStore);
   partnerStoreRef.store = createMongoPartnerStore(db);
   // vc-admin-control: the store is built before connecting (a bad master key throws here, nothing connected). Console off + no master key = no store.
   const adminStore = httpSetup && (adminJwtSecret !== undefined || adminMasterKey !== undefined) ? createAdminStore(db, adminMasterKey ? { masterKey: adminMasterKey } : {}) : undefined;
@@ -1152,6 +1167,8 @@ export async function startApi(
               ...(chatSetup.chat.log ? { log: chatSetup.chat.log } : {}),
               ...(chatSetup.chat.alert ? { alert: chatSetup.chat.alert } : {}),
               ...(usageSink ? { usage: usageSink } : {}),
+              // D-177: the sign-in carry-over reads the guest chat log on the unscoped Db (its rows carry their own tenant, and the claim filters on the student's tenant).
+              guestLog: createMongoGuestChatLogClaimer(guestChatLogCollection(db) as unknown as GuestChatLogClaimStore),
               platformForTenant: (tenantId: string) => platformForTenant(tenantId) ?? navOnly.get(tenantId),
               ...(pathlynksTimeoutMs !== undefined ? { pathlynksTimeoutMs } : {}),
             },
