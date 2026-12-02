@@ -768,7 +768,10 @@
       ".map .vt{fill:var(--muted)}",
       "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:calc(80px + var(--lift,0px))}.root{right:12px;bottom:calc(12px + var(--lift,0px))}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
       // a short viewport (a phone on its side, a small laptop window, the keyboard up): the fixed rows tighten so the footer with the helpline stays inside the panel; the two sheets scroll instead (F1)
-      "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}.map,.mapnote{display:none}}"
+      "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}.map,.mapnote{display:none}}",
+      // T-SI-1 (Vidysea retest 00062, 2 Dec): pending "Save to your profile?" items squeezed the conversation to 24 px. On a panel tall enough
+      // the conversation keeps a floor and the memory sheet scrolls instead; short viewports keep the F1 rules above unchanged.
+      "@media (min-height:560px){.log{min-height:min(140px,40%)}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto}}"
     ].join("\n");
   }
 

@@ -2962,6 +2962,8 @@ test("T-073 picture (real browser): fits, text legible and inside its nodes, she
         assert.ok(p.factsScroll[0] <= p.factsScroll[1] && p.memScroll[0] <= p.memScroll[1], label + ": no sideways overflow " + JSON.stringify([p.factsScroll, p.memScroll]));
         assert.equal(g.inside, true, label + ": the helpline lines are inside the panel"); assert.equal(g.uncovered, true, label + ": and uncovered"); assert.equal(g.formInside, true, label + ": the composer is inside");
         assert.equal(g.footText, true);
+        // T-SI-1 (Vidysea retest 00062, 2 Dec): with pending "Save to your profile?" items the conversation was 24 px tall. It keeps room to read.
+        assert.ok(g.logH >= 120, label + ": the conversation keeps at least 120 px with the memory sheet open, got " + g.logH);
         assert.deepEqual(errors, [], label + ": no page error");
         if (w === 360 && h === 640 && facts === 12 && theme === "light") heights.twelve = g.logH;
         if (w === 360 && h === 640 && facts === 1 && theme === "light") heights.one = g.logH;
