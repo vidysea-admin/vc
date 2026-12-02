@@ -1985,3 +1985,24 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 
 **Links:** PL-35; D-151; D-120
 **Changes-authorized:** none
+
+## D-186 | 2026-12-02 | type: decision | status: ACTIVE
+
+**What:** The answer-quality batch from the 2 Dec retests is released to vendor main as d26f85cc under D-151. It changes one earlier rule: a PathLynks guest turn that the privacy judge has cleared keeps the guest's own masked question for search, the model and web search, instead of the topic-only rebuild. Turns with no judge verdict, and the explore and tool nodes, keep the topic-only rebuild.
+
+**Why:** The PathLynks r19 retest and the Vidysea 4c907812 retest scored the guest role 6.3 and 6.4. The topic-only rebuild threw away what the guest asked, so answers drifted to generic careers. The judge already masks names and contact details before this point, so the loosening adds no personal data. The batch also fixes:
+- Hindi collective nouns masked as names (B03);
+- SOP advice refused (VC-83);
+- Hindi greeting answered in English (F-HI5, PL-41);
+- Hindi saved-universities ask not gated (F-HI4) and the wrong nouns in the sign-in line (VC-82);
+- the named country lost (VC-81).
+
+**Result:**
+- Tests: engine 2463 pass, 0 fail, 45 skip; api 1195 pass, 0 fail; tsc clean.
+- Review: two blind reviewers, no blocker; should-fix items fixed before the commit.
+- Exposure scan clean.
+- Push record: qa/gates/answer-quality-2dec-push.md.
+- The new Hindi and Hinglish lines are not human-vetted yet.
+
+**Links:** B03; VC-81; VC-82; VC-83; F-HI4; F-HI5; PL-41; D-151; D-120; D-185
+**Changes-authorized:** none
