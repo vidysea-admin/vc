@@ -35,7 +35,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { fileURLToPath } from "node:url";
 import { AnonymousTurnOptionsSchema, AnonymousTurnResponseSchema, ANONYMOUS_COUNTER_KINDS, GUEST_CHAT_ID_PATTERN, resolveLimits } from "@vc/schemas";
-import { MIN_AUDIT_HMAC_KEY_LENGTH } from "@vc/db";
+import { GUEST_CLAIM_ERASED, MIN_AUDIT_HMAC_KEY_LENGTH } from "@vc/db";
 import type { AnonymousCounterDoc, GuestChatLogDoc } from "@vc/db";
 import {
   PATHLYNKS_PUBLIC_PAGE_IDS,
@@ -264,7 +264,8 @@ export function createMongoGuestChatLog(store: GuestChatLogStore): GuestChatLogW
         const marker = await markerOf(entry.tenant, entry.chatId);
         if (marker?.claimedBy !== undefined) {
           const claimedBy = marker.claimedBy;
-          const strip = () => store.findOneAndUpdate({ _id }, { $set: { claimedBy, claimedAt: new Date() }, $unset: { q: "", a: "", sources: "", claimToken: "" } });
+          // R1: only a row that is still unclaimed is stamped; one the erasure sweep (or a claim) already settled is left alone
+          const strip = () => store.findOneAndUpdate({ _id, claimedBy: { $exists: false } }, { $set: { claimedBy, claimedAt: new Date() }, $unset: { q: "", a: "", sources: "", claimToken: "" } });
           try {
             await strip();
           } catch {
@@ -311,10 +312,7 @@ export interface GuestChatLogClaimer {
 /** The slice of a Mongo collection the claimer needs (packages/db `guestChatLogCollection(db)` satisfies it). */
 export interface GuestChatLogClaimStore {
   find(filter: Record<string, unknown>): { toArray(): Promise<GuestChatLogDoc[]> };
-  updateMany(
-    filter: Record<string, unknown>,
-    update: { $set: { claimedBy: string; claimedAt: Date }; $unset: { q: ""; a: ""; sources: ""; claimToken: "" } } | { $set: { state: "claimed" | "failed" } },
-  ): Promise<unknown>;
+  updateMany(filter: Record<string, unknown>, update: { $set: Record<string, unknown>; $unset?: Record<string, ""> }): Promise<unknown>;
   insertOne(doc: GuestChatLogDoc): Promise<unknown>;
 }
 
@@ -351,6 +349,13 @@ export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): G
         if (marker?.state === "erased") throw new Error("GuestChatErased");
       }
       await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }, { $set: { claimedBy, claimedAt: at }, $unset: { q: "", a: "", sources: "", claimToken: "" } });
+      // R1(d): the erasure sweep may have tombstoned the marker between the check above and that row update. Re-read it; if so, the rows just stamped with this student's value go back
+      // to "erased" (the sweep's own second pass does the same for rows it sees) and nothing is reported carried.
+      const [after] = await store.find({ _id: guestClaimMarkerId(tenant, chatId) }).toArray();
+      if (after?.state === "erased") {
+        await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimedBy }, { $set: { claimedBy: GUEST_CLAIM_ERASED }, $unset: { q: "", a: "", sources: "", claimToken: "", claimedAt: "" } });
+        throw new Error("GuestChatErased");
+      }
       await store.updateMany({ _id: guestClaimMarkerId(tenant, chatId), claimedBy }, { $set: { state: "claimed" } });
       const left = await store.find({ chatId, tenant, seq: { $gte: 0 }, q: { $exists: true } }).toArray();
       return { remaining: left.length };

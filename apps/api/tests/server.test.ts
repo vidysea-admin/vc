@@ -1823,7 +1823,7 @@ test("B1 api: the reconfirm route's erasure strips the guest chat the student cl
   assert.equal(done.status, 200, done.body);
   assert.equal(done.json.status, "completed");
   const row = log.all().find((r) => r._id === `${chat}:0`)!;
-  assert.ok(!("q" in row) && !("a" in row) && !("claimedBy" in row), "no raw text, no student link");
+  assert.ok(!("q" in row) && !("a" in row) && row.claimedBy === "erased", "no raw text, linked to erased, not to the student");
   const tomb = log.all().find((r) => r._id === `tenant-a:${chat}:-1`)!;
   assert.equal(tomb.claimedBy, "erased");
   assert.equal(tomb.state, "erased");

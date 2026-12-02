@@ -2496,7 +2496,7 @@ test("G2: erasing a student also strips the text of the guest chats they claimed
     if (withKey) {
       const tomb = all.find((r) => r._id === "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1");
       assert.ok(tomb && tomb.claimedBy === "erased" && tomb.state === "erased", "S1: the erased student's marker stays as an erased tombstone (the chat id can not be claimed again)");
-      assert.equal(all.filter((r) => r.chatId === "ChatAAAAAAAAAAAAAAAAAAAA").every((r) => !("q" in r) && !("a" in r) && !("sources" in r) && !("claimedBy" in r)), true, "no raw text and no student link on that chat's rows");
+      assert.equal(all.filter((r) => r.chatId === "ChatAAAAAAAAAAAAAAAAAAAA").every((r) => !("q" in r) && !("a" in r) && !("sources" in r) && r.claimedBy === "erased"), true, "no raw text and the erased marker instead of the student link on that chat's rows");
       assert.deepEqual(warnings, [], "no warning when the key is present");
       assert.ok(out.status === "completed" && out.receipt.collections.some((l) => l.collection === COLLECTION_NAMES.guest_chat_log && l.outcome === "purged" && l.remaining === 0));
     } else {
@@ -2545,7 +2545,7 @@ test("B1: through the route's tenant-scoped store the sweep still reaches the gu
   assert.equal(out.status, "completed");
   const all = log.all() as any[];
   const row = all.find((r) => r._id === "ChatAAAAAAAAAAAAAAAAAAAA:0");
-  assert.ok(row && !("q" in row) && !("a" in row) && !("sources" in row) && !("claimedBy" in row), "the row is stripped and no longer linked to the student");
+  assert.ok(row && !("q" in row) && !("a" in row) && !("sources" in row) && row.claimedBy === "erased", "the row is stripped and linked to erased, not to the student");
   const tomb = all.find((r) => r._id === "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1");
   assert.ok(tomb && tomb.claimedBy === "erased" && tomb.state === "erased");
   assert.ok(out.status === "completed" && out.receipt.collections.some((l) => l.collection === COLLECTION_NAMES.guest_chat_log && l.outcome === "purged" && l.deleted === 1 && l.remaining === 0));
@@ -2579,4 +2579,27 @@ test("S1: the sweep is repeatable: a second run finds nothing, keeps the tombsto
   const again = await purgeGuestClaims(guestLogOnlyDb(raw), "stu-X", GUEST_KEY, ["tenant-a"]);
   assert.deepEqual(again, { markers: 0, remaining: 0 });
   assert.equal((log.all() as any[]).find((r) => r._id === "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1")?.claimedBy, "erased");
+});
+
+// ---------------------------------------------------------------------------
+// Round 7: R2 (narrow guest-log handle), R3 (a claim key with no tenants fails)
+// ---------------------------------------------------------------------------
+
+test("R2: guestLogOnlyDb exposes only the read/update methods the sweep uses (no insert, no delete, no driver collection) and refuses a tenant-scoped Db", () => {
+  const { db } = createFakeDb();
+  const c = guestLogOnlyDb(db).collection(COLLECTION_NAMES.guest_chat_log) as unknown as Record<string, unknown>;
+  for (const m of ["find", "findOne", "updateMany", "countDocuments"]) assert.equal(typeof c[m], "function", m);
+  for (const m of ["insertOne", "insertMany", "deleteOne", "deleteMany", "updateOne", "bulkWrite", "drop", "aggregate", "findOneAndUpdate"]) assert.equal(c[m], undefined, `${m} is not exposed`);
+  assert.throws(() => guestLogOnlyDb(tenantScopedDb(db, "tenant-a")), /scoped/);
+});
+
+test("R3: a claim key with no guestTenants fails the guest step (retryable), never a silent purged", async () => {
+  for (const guestTenants of [undefined, [] as string[]]) {
+    const { db, fakeDb, a } = await seedTwo();
+    const log = coll(fakeDb, COLLECTION_NAMES.guest_chat_log);
+    log.seed(guestRow({ seq: 0, claimedBy: guestClaimedBy(GUEST_KEY, "tenant-a", a.studentId) }));
+    const requestId = await confirmedRequest(db, a.studentId);
+    await assert.rejects(executeErasure(db, requestId, { guestClaimKey: GUEST_KEY, ...(guestTenants ? { guestTenants } : {}) }), ErasureIncompleteError);
+    assert.equal((log.all() as any[])[0].q, "RAW-QUESTION", "nothing was touched");
+  }
 });

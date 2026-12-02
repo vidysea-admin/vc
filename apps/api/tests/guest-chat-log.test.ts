@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { COLLECTION_NAMES, GUEST_CHAT_LOG_FIELDS, VC_DB_NAME, createAdminStore, listChatTurns, tenantScopedDb } from "@vc/db";
+import { COLLECTION_NAMES, GUEST_CHAT_LOG_FIELDS, VC_DB_NAME, createAdminStore, guestClaimedBy, guestLogOnlyDb, listChatTurns, purgeGuestClaims, tenantScopedDb } from "@vc/db";
 import { createFakeDb, createFakeMongoClient } from "@vc/db/testing";
 import { createUsageSink } from "../src/admin-routes.js";
 import { MASTER_KEY } from "./admin-fixtures.js";
@@ -1324,4 +1324,117 @@ test("N1: the crisis bucket evicts the LEAST RECENTLY USED key: an active key at
     await hit(A); // A still holds its full bucket: no new row
     assert.equal(g.rows().length, 7, "A was not evicted, so its sixth crisis log is refused");
   } finally { g.w.cleanup(); }
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Round 7 (R1): erasure racing a claim or an append in flight. Fake-db hooks interleave the steps.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const R7_KEY = "synthetic-claim-key-for-round-7-race-tests";
+const R7_STUDENT = guestClaimedBy(R7_KEY, "tenant-a", "stu-1");
+
+async function raceWorld() {
+  const { db, fakeDb } = (await import("@vc/db/testing")).createFakeDb();
+  const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+  coll.declareUniqueIndex(["chatId", "seq"]);
+  for (const seq of [0, 1]) seedRow(coll, { seq, q: `SECRET-${seq}` });
+  const claimer = createMongoGuestChatLogClaimer(coll as unknown as GuestChatLogClaimStore);
+  const x = { chatId: CHAT_ID, tenant: "tenant-a", claimedBy: R7_STUDENT };
+  const sweep = () => purgeGuestClaims(guestLogOnlyDb(db), "stu-1", R7_KEY, ["tenant-a"]);
+  /** Runs `before` once, just before the first updateMany call that `when` accepts. */
+  const hookUpdateMany = (when: (f: any, u: any) => boolean, before: () => Promise<unknown>) => {
+    const real = coll.updateMany.bind(coll);
+    let fired = false;
+    (coll as any).updateMany = async (f: any, u: any, o: any) => {
+      if (!fired && when(f, u)) { fired = true; await before(); }
+      return real(f, u, o);
+    };
+  };
+  return { coll, claimer, x, sweep, hookUpdateMany };
+}
+const withStudentLink = (coll: any) => rowsOf(coll).filter((r) => r.claimedBy === R7_STUDENT);
+
+test("R1: the erasure tombstone lands between finish's marker check and its row update: finish re-claims nothing, throws GuestChatErased, and no row ends with the student's HMAC", async () => {
+  const { coll, claimer, x, sweep, hookUpdateMany } = await raceWorld();
+  const at = new Date("2026-12-02T10:00:00.000Z");
+  const begun: any = await claimer.begin({ ...x, at });
+  assert.equal(begun.status, "owned");
+  hookUpdateMany((f) => f.claimedBy?.$exists === false, async () => { await sweep(); }); // the sweep runs just before finish's row update
+  await assert.rejects(claimer.finish({ ...x, token: begun.token, at }), /GuestChatErased/);
+  assert.deepEqual(withStudentLink(coll), [], "no row carries the student's HMAC");
+  assert.ok(rowsOf(coll).every((r) => r.claimedBy === "erased" && !("q" in r) && !("a" in r)), "every row is erased and stripped");
+  assert.equal(markerOf(coll)?.state, "erased");
+});
+
+test("R1(d): finish's row update lands first and the tombstone right after it: the re-read of the marker puts the stamped rows back to erased", async () => {
+  const { coll, claimer, x } = await raceWorld();
+  const at = new Date("2026-12-02T10:00:00.000Z");
+  const begun: any = await claimer.begin({ ...x, at });
+  const real = coll.updateMany.bind(coll);
+  (coll as any).updateMany = async (f: any, u: any, o: any) => {
+    const res = await real(f, u, o);
+    if (f.claimedBy?.$exists === false) await real({ _id: markerOf(coll)._id }, { $set: { claimedBy: "erased", state: "erased" } }, undefined);
+    return res;
+  };
+  await assert.rejects(claimer.finish({ ...x, token: begun.token, at }), /GuestChatErased/);
+  assert.deepEqual(withStudentLink(coll), [], "the rows finish had stamped are put back to erased");
+  assert.ok(rowsOf(coll).every((r) => r.claimedBy === "erased" && !("q" in r)));
+});
+
+async function lateAppendWorld() {
+  const w = await raceWorld();
+  const at = new Date("2026-12-02T10:00:00.000Z");
+  await w.claimer.begin({ ...w.x, at });
+  await w.claimer.finish({ ...w.x, at }); // the student has claimed the chat: the marker is theirs
+  // an append that passed its marker check BEFORE the claim: its first marker read is stale (empty), the re-check after its insert sees the live marker
+  let stale = true;
+  const store: GuestChatLogStore = {
+    find: (f: any) => {
+      const real = w.coll.find(f);
+      if (stale && typeof f._id === "string" && f._id.endsWith(":-1")) return { sort: () => ({ limit: () => ({ toArray: async () => { stale = false; return []; } }) }) } as never;
+      return real as never;
+    },
+    insertOne: (d) => w.coll.insertOne(d as never),
+    findOneAndUpdate: (f, u) => (w.coll as any).findOneAndUpdate(f, u),
+    deleteOne: (f) => (w.coll as any).deleteOne(f),
+  };
+  const lateAppend = () => createMongoGuestChatLog(store).append({ chatId: CHAT_ID, tenant: "tenant-a", q: "LATE-SECRET", a: "late", sources: [], state: "ok", lang: "en", crisis: false, at: new Date("2026-12-02T10:00:00.000Z") } as never);
+  return { ...w, lateAppend };
+}
+
+test("R1(b): an append re-check lands between the sweep's row update and its tombstone: the row it stamps with the student's HMAC is erased by the second pass; remaining is 0", async () => {
+  const w = await lateAppendWorld();
+  w.hookUpdateMany((_f, u) => u?.$set?.state === "erased", async () => { await w.lateAppend(); }); // just before the tombstone is written
+  const out = await w.sweep();
+  assert.equal(rowsOf(w.coll).length, 3, "the late row exists");
+  assert.deepEqual(withStudentLink(w.coll), [], "no row ends with the student's HMAC");
+  assert.ok(rowsOf(w.coll).every((r) => r.claimedBy === "erased" && !("q" in r)), "and none keeps text");
+  assert.equal(out.remaining, 0);
+});
+
+test("R1(c): remaining is not 0 while a row of the student's chat still carries the student's HMAC", async () => {
+  const w = await lateAppendWorld();
+  w.hookUpdateMany((_f, u) => u?.$set?.state === "erased", async () => { await w.lateAppend(); });
+  // the second pass cannot clear the late row (its update is a no-op)
+  const hooked = (w.coll as any).updateMany;
+  (w.coll as any).updateMany = async (f: any, u: any, o: any) => (f.$or !== undefined ? { matchedCount: 0, modifiedCount: 0 } : hooked(f, u, o));
+  const out = await w.sweep();
+  assert.equal(withStudentLink(w.coll).length, 1);
+  assert.equal(out.remaining, 1, "the receipt line shows remaining 1, so the request is not reported clean");
+});
+
+test("R1: an append's strip is conditional on the row still being unclaimed (it never re-stamps a row someone else already erased)", async () => {
+  const w = await raceWorld();
+  const at = new Date("2026-12-02T10:00:00.000Z");
+  await w.claimer.begin({ ...w.x, at });
+  const strips: any[] = [];
+  let stale = true;
+  const store: GuestChatLogStore = {
+    find: (f: any) => (stale && typeof f._id === "string" ? ({ sort: () => ({ limit: () => ({ toArray: async () => { stale = false; return []; } }) }) } as never) : (w.coll.find(f) as never)),
+    insertOne: (d) => w.coll.insertOne(d as never),
+    findOneAndUpdate: (f, u) => { strips.push(f); return (w.coll as any).findOneAndUpdate(f, u); },
+    deleteOne: (f) => (w.coll as any).deleteOne(f),
+  };
+  await createMongoGuestChatLog(store).append({ chatId: CHAT_ID, tenant: "tenant-a", q: "q", a: "a", sources: [], state: "ok", lang: "en", crisis: false, at } as never);
+  assert.ok(strips.length === 1 && strips[0].claimedBy?.$exists === false, "the strip names claimedBy $exists:false");
 });
