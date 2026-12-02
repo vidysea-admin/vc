@@ -1967,3 +1967,21 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 
 **Links:** D-177; D-181; D-151; D-120; B12
 **Changes-authorized:** none
+
+## D-185 | 2026-12-02 | type: decision | status: ACTIVE
+
+**What:** The PathLynks tool lines My Matches and Subject Selection are offered again (catalog NO_WIDGET is now mbbs_guide and my_roadmap only). Both ids join the guest judge's closed list. My Roadmap stays off. Released to vendor main as 37c98625 under D-151.
+
+**Why:** The PathLynks tester session ran a signed-in check on 2 Dec:
+- the chat launcher shows on /my-matches;
+- it shows on /career-quest/career-selection, where /subject-selection redirects;
+- /my-roadmap goes to /404 for students without a combined report.
+
+**Result:**
+- Tests: engine 2446 pass, 0 fail. api 1194 pass, 1 fail; the failure is a known timing test, which passed 60/60 on re-run.
+- Review: one fresh reviewer, no blocker; its test gap was closed before the commit.
+- Exposure scan clean.
+- Push record: qa/gates/pl35-tools-push.md.
+
+**Links:** PL-35; D-151; D-120
+**Changes-authorized:** none
