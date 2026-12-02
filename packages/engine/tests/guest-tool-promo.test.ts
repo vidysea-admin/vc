@@ -43,6 +43,19 @@ test("tool promo: nothing for questions that are not about finding or comparing,
   assert.equal(guestToolPromo(undefined, "Where can I look at universities?", "en"), undefined);
 });
 
+test("tool promo: review A false positives get no tool line, and a course-and-college compare goes to Course Compare", () => {
+  for (const q of [
+    "Do I need a visa to study at a university in Germany, where do I apply?",
+    "Does the university accept IELTS? Which score?",
+    "I see my course fee is high, what should I do?",
+    "Which college won the cricket match?",
+    "I want to see a doctor about my course stress",
+  ]) {
+    assert.equal(guestToolPromo("vidysea-dev", q, "en"), undefined, q);
+  }
+  assert.equal(guestToolPromo("vidysea-dev", "How do I compare courses at this college?", "en")?.source.url, `${BASE}/course-compare`);
+});
+
 test("tool promo: linear time on long hostile input", () => {
   const long = "universities ".repeat(400) + "where ".repeat(400);
   const t0 = Date.now();

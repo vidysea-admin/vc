@@ -1669,7 +1669,9 @@ export function vidyseaPublicGuidance(text: string): { message: string; sources:
  * Vidysea key only for now; the tool is also added to the reply's sources. Fixed text in the reply language, full links, no model call.
  */
 const PROMO_UNI = /\b(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?)\b|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|कोर्स/iu;
-const PROMO_FIND = /\b(?:where|how\s+(?:can|do)\s+i|which|best|top|cheapest|list|find|search|browse|explore|look|see|shortlist|options|kahan|kaha|kaunsi|kaunse|kaun\s+si|dekh|dhundh|dhoondh)\b|कहाँ|कहां|कौन\s*(?:सी|से|सा)|देख|खोज/iu;
+const PROMO_FIND = /\b(?:where|how\s+(?:can|do)\s+i|which|best|top|cheapest|find|search|browse|explore|shortlist|kahan|kaha|kaunsi|kaunse|kaun\s+si|dhundh|dhoondh)\b|कहाँ|कहां|कौन\s*(?:सी|से|सा)|खोज/iu;
+// Other topics that name a university but are not a search ask (visa, tests, fees, scores, small talk): no tool line.
+const PROMO_OTHER_TOPIC = /\b(?:visa|ielts|toefl|pte|duolingo|gre|gmat|fees?|score|scores|marks|percent(?:age)?|cgpa|gpa|accept|accepts|cricket|football|match|weather|joke)\b|वीज़ा|वीजा|फीस/iu;
 const PROMO_COMPARE = /\bcompar(?:e|ing|ison)\b|\bvs\b|\bversus\b|तुलना/iu;
 const PROMO_COLLEGE = /\b(?:colleges?|universit(?:y|ies))\b|कॉलेज|यूनिवर्सिटी/iu;
 const PROMO_COURSE = /\b(?:courses?|programmes?|programs?)\b|कोर्स/iu;
@@ -1688,8 +1690,9 @@ export function guestToolPromo(
   if (partner !== "vidysea-dev") return undefined;
   const t = (text ?? "").slice(0, 4000);
   let i = -1;
-  if (PROMO_COMPARE.test(t) && PROMO_COLLEGE.test(t)) i = 1;
-  else if (PROMO_COMPARE.test(t) && PROMO_COURSE.test(t)) i = 2;
+  if (PROMO_OTHER_TOPIC.test(t)) return undefined;
+  if (PROMO_COMPARE.test(t) && PROMO_COURSE.test(t)) i = 2;
+  else if (PROMO_COMPARE.test(t) && PROMO_COLLEGE.test(t)) i = 1;
   else if (PROMO_UNI.test(t) && PROMO_FIND.test(t)) i = 0;
   else if (PROMO_CAREER.test(t) && PROMO_CAREER_FIND.test(t)) i = 3;
   if (i < 0) return undefined;

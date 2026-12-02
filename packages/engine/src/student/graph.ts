@@ -2833,7 +2833,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       // 2 Dec (owner): a general study ask on the Vidysea key gets one fixed line that names Vidysea's own tool (University Finder, College Compare,
       // Course Compare, Career Library), and the tool joins the sources. Closed vocabulary on the masked text; never on crisis, sign-in or error replies.
-      if (s.input.mode === "anonymous" && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "")) {
+      if (s.input.mode === "anonymous" && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.input.text)) {
         const promo = guestToolPromo(s.input.publicPartner, s.input.text, s.replyLang ?? "en");
         if (promo && !(result.response.message ?? "").includes(promo.source.url ?? "")) {
           const message = (result.response.message ?? "").trimEnd();
