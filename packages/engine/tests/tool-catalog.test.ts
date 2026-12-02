@@ -302,19 +302,20 @@ test("fix 3: with a long answer the second tool is dropped first, then the first
   assert.ok(!both.extra.includes(sign) && fitToolLines("hi there", [t3], "en", sign, BUDGET)!.extra.endsWith(sign));
 });
 
-test("fix 4: the /mbbs/student page has one entry, honestly labelled, flagged as having no widget, and never offered", () => {
+test("fix 4: the /mbbs/student page has one entry, honestly labelled, and is offered again now the page shows the chat (VC-74)", () => {
   const pages = TOOL_CATALOG.filter((t) => t.link === "/mbbs/student");
   assert.equal(pages.length, 1);
   const m = pages[0]!;
-  assert.equal(m.widgetMounted, false);
+  // VC-74 (2 Dec, Vidysea session): the launcher is live on /mbbs/student (site PR #205), so the entry is mounted and offered on Vidysea.
+  assert.equal(m.widgetMounted, undefined);
   assert.ok(!/predictor|search/i.test(m.label), m.label);
   assert.equal(catalogTool("neet_predictor"), undefined);
-  assert.deepEqual(toolsForSite([m.id, "university_finder"], "vidysea-dev").map((t) => t.id), ["university_finder"]);
-  assert.deepEqual(toolsForSite([m.id], "vidysea-dev"), []);
+  assert.deepEqual(toolsForSite([m.id, "university_finder"], "vidysea-dev").map((t) => t.id), [m.id, "university_finder"]);
+  assert.deepEqual(toolsForSite([m.id], "pathlynks-preprod"), []);
   // item 8: the PathLynks pages that have no widget on live yet are flagged the same way
   const unmounted = TOOL_CATALOG.filter((t) => t.widgetMounted === false).map((t) => t.id).sort();
   // PL-35 (2 Dec, PathLynks tester, signed in): /my-matches shows the launcher; /subject-selection redirects to /career-quest/career-selection and shows it; /my-roadmap 404s for students without a combined report
-  assert.deepEqual(unmounted, ["mbbs_guide", "my_roadmap"]);
+  assert.deepEqual(unmounted, ["my_roadmap"]);
   // a guest offered a re-enabled signed-in page gets "(after sign-in)" on its line and the sign-in line
   const sign = guestInviteLines("en")[1];
   for (const id of ["my_matches", "subject_selection"]) {

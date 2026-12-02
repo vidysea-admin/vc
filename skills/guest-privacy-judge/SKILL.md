@@ -62,6 +62,7 @@ Also return `tools`: up to 2 ids from the closed list below, the platform tools 
 - `visa_readiness` (vidysea, signed-in; visa): Visa Readiness and Mock Interview
 - `vidysea_career_library` (vidysea, guest; career): Career Library
 - `vidysea_discover` (vidysea, guest; career): Career Discovery Quiz
+- `mbbs_guide` (vidysea, guest; find): MBBS Guide for Students (MBBS in India or abroad by NEET score)
 - `career_library` (pathlynks, guest; career): Career Library
 - `discover` (pathlynks, guest; career/stream): Career Discovery Quiz
 - `my_matches` (pathlynks, signed-in; career/stream): My Matches

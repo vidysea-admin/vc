@@ -85,13 +85,14 @@ const PURPOSE_HI: Readonly<Record<string, readonly [string, string]>> = {
   subject_selection: ["अपनी करियर श्रेणियों के आधार पर विषय और बोर्ड की पसंद चुनें।", "Apni career categories ke aadhar par subjects aur board ki pasand chunein."],
   my_roadmap: ["अपने लक्ष्य यूनिवर्सिटी के लिए सुधार योजना और लक्ष्यों के साथ अपना करियर रोडमैप देखें।", "Apne target university ke liye improvement plan aur goals ke saath apna career roadmap dekhein."],
 };
-// The one entry whose recipe label is not accurate for the page (the shared /mbbs/student guide has the widget-less NEET and abroad flows).
+// The one entry whose recipe label is not accurate for the page (the shared /mbbs/student guide holds both the NEET and the abroad flows).
 const OVERRIDE: Readonly<Record<string, { label: string; purpose: string }>> = {
   mbbs_guide: { label: "MBBS Guide for Students", purpose: "Start here for MBBS: choose India or abroad, then enter your NEET score to see matching colleges." },
 };
 /** Entries whose page has no chat widget on the live site yet, or that most students can not open; never offered until that changes.
- * my_roadmap: /my-roadmap goes to /404 until the student has a combined report (PathLynks tester, signed-in check, 2 Dec). */
-const NO_WIDGET: ReadonlySet<string> = new Set(["mbbs_guide", "my_roadmap"]);
+ * my_roadmap: /my-roadmap goes to /404 until the student has a combined report (PathLynks tester, signed-in check, 2 Dec).
+ * VC-74 (2 Dec): /mbbs/student now shows the chat (Vidysea site PR #205), so mbbs_guide is offered again. */
+const NO_WIDGET: ReadonlySet<string> = new Set(["my_roadmap"]);
 
 function build(): readonly CatalogTool[] {
   const out: CatalogTool[] = [];
