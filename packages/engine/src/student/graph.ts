@@ -1259,6 +1259,53 @@ export function guestInviteLines(replyLang: ReplyLang): readonly [string, string
  * 30 Nov: the anonymous sign-in copy per partner. PathLynks gets a career example, in the reply language (review J: Roman Hinglish and
  * Devanagari each carry an example in that script); every other partner (Vidysea included) keeps the general English one.
  */
+/**
+ * VC-66 / T-5 (00049): a guest who asks for their own saved data ("Show me my saved grades", "mere marks dikhao") is told plainly that their
+ * grades, reports and results show after sign-in, instead of the generic personal-details line. Fixed text, no model call, both partners.
+ */
+export const GUEST_OWN_DATA_SIGN_IN_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
+  en: "Your saved grades, reports and results show only after you sign in. Sign in to see them, or ask me a general question in the meantime.",
+  "hi-Latn": "Aapke saved grades, reports aur results sign in ke baad hi dikhte hain. Unhe dekhne ke liye sign in karein, ya tab tak koi general sawaal poochhiye.",
+  hi: "आपके सेव किए गए ग्रेड, रिपोर्ट और नतीजे साइन इन के बाद ही दिखते हैं। उन्हें देखने के लिए साइन इन करें, या तब तक कोई सामान्य सवाल पूछिए।",
+});
+/**
+ * VC-67 / T-6 (00049): site help is fixed English text; a Hinglish or Hindi ask ("Career Library ka link do") gets a lead line in its own script
+ * first, so the reply opens in the asker's language. Fixed text; the page links are the reply's sources.
+ */
+export const SITE_HELP_LEAD: Readonly<Record<Exclude<ReplyLang, "en">, string>> = Object.freeze({
+  "hi-Latn": "Neeche diye link se aap seedhe us page par ja sakte hain.",
+  hi: "नीचे दिए लिंक से आप सीधे उस पेज पर जा सकते हैं।",
+});
+export function siteHelpInScript(message: string, sources: readonly Source[], replyLang: ReplyLang | undefined): string {
+  if (!replyLang || replyLang === "en" || sources.length === 0) return message;
+  return `${SITE_HELP_LEAD[replyLang]} ${message}`;
+}
+/** VC-72 / PL-33 (00049): a search engine's results or a site's own search listing, which answers nothing by itself. */
+export function isSearchResultsUrl(u: URL): boolean {
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  const path = u.pathname.toLowerCase();
+  if (/(?:^|\.)(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|yandex\.[a-z]+|baidu\.com)$/.test(host) && /^\/(?:search|url|html)?\/?$/.test(path)) return true;
+  if (/(?:^|\/)(?:search|search-results|searchresults)(?:\/|$|\.)/.test(path)) return true;
+  for (const key of u.searchParams.keys()) if (/^(?:q|query|search|searchterm|search_query|keywords?|s)$/i.test(key)) return true;
+  return false;
+}
+/** Review B (00049): "remember my phone", "update my profile", "delete my account" ask to store or change, not to see saved grades. */
+export function isStoreOrChangeAsk(text: string): boolean {
+  return /(?:^|[^\p{L}])(?:remember|save|store|update|change|edit|delete|remove|erase|add|set|badal|badlo|hatao|mitao|yaad\s+rakh)(?=[^\p{L}]|$)/iu.test(text.normalize("NFKC"));
+}
+/** VC-72 (00049): question-and-answer forums and homework-help sites. */
+export function isForumSource(s: { url?: unknown; title?: unknown } | null | undefined): boolean {
+  let host = "";
+  try {
+    host = new URL(String(s?.url)).hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    // an unreadable link is dropped later anyway
+  }
+  // Review A (00049): a malformed grounding item (null, a string) never throws here; webSources drops it later.
+  const title = typeof s?.title === "string" ? s.title.toLowerCase().replace(/\.$/, "") : "";
+  const forum = /(?:^|\.)(?:quora\.com|reddit\.com|brainly\.[a-z.]+|answers\.com|chegg\.com)$/;
+  return forum.test(host) || forum.test(title);
+}
 export function signInCopy(partner: string | undefined, gaveDetail: boolean, replyLang: ReplyLang = "en"): string {
   if (partner === "pathlynks-preprod") {
     if (replyLang === "hi-Latn") return gaveDetail ? PATHLYNKS_SIGN_IN_TEXT_HI_LATN : PATHLYNKS_REPHRASE_TEXT_HI_LATN;
@@ -2410,7 +2457,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return {
             ...langState,
             result: {
-              response: { ...emptyResponse(input, "ok", guidance.message), sources: guidance.sources },
+              response: { ...emptyResponse(input, "ok", siteHelpInScript(guidance.message, guidance.sources, langState.replyLang)), sources: guidance.sources },
               selectedTool: "navigate_steps",
               claimSourceKinds: [],
             },
@@ -2441,9 +2488,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // wording, stated marks, class and interests are answered (help first), then the guest is told about the library and invited to sign in.
         const pathlynksGuest = input.publicPartner === "pathlynks-preprod";
         const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
-        const guestSignIn = async () => {
+        // Review A (00049): an own-data ask that also carries an identifier keeps the personal-details line (callers pass ownData only with no span).
+        const guestSignIn = async (ownData = false) => {
           await count("sign_in_required");
-          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail, langState.replyLang)), claimSourceKinds: [] } };
+          const copy = ownData ? GUEST_OWN_DATA_SIGN_IN_TEXT[langState.replyLang ?? "en"] ?? GUEST_OWN_DATA_SIGN_IN_TEXT.en : signInCopy(input.publicPartner, gaveDetail, langState.replyLang);
+          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", copy), claimSourceKinds: [] } };
         };
         // Second owner decision, 30 Nov 2026 (Umesh: "AI judge, mask and answer"), PathLynks and Vidysea guests only (no partner and partner
         // "pathlynks" never get here). Order: crisis guard (done) -> deterministic detectors -> judge -> fail-closed fallback.
@@ -2464,7 +2513,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           };
           if (isSavedDataAsk(input.text)) {
             gateLog("no_judge", "sign_in");
-            return guestSignIn();
+            return guestSignIn(floor.spans.length === 0 && !isStoreOrChangeAsk(input.text));
           }
           // The judge is the ONLY call after this point that sees the raw question, the same as the language detector and the safety screen
           // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
@@ -2485,13 +2534,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           if (judged?.verdict === "stored_data") {
             gateLog("stored_data", "sign_in");
-            return guestSignIn();
+            return guestSignIn(floor.spans.length === 0 && !isStoreOrChangeAsk(input.text));
           }
           if (judged?.verdict === "site_help") {
             gateLog("site_help", "site_help");
             const help = pathlynksGuest ? pathlynksSiteHelp(input.text, input.publicPage) : vidyseaSiteHelp(input.text);
             await count("answered");
-            return { ...langState, result: { response: { ...emptyResponse(input, "ok", help.message), sources: help.sources }, selectedTool: "navigate_steps", claimSourceKinds: [] } };
+            return { ...langState, result: { response: { ...emptyResponse(input, "ok", siteHelpInScript(help.message, help.sources, langState.replyLang)), sources: help.sources }, selectedTool: "navigate_steps", claimSourceKinds: [] } };
           }
           if (judged) {
             gateLog(judged.verdict, "answer");
@@ -2526,7 +2575,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // Vidysea: classifyQuestion, unchanged by owner decision 30 Nov).
           if (floor.spans.length > 0 || guestOwnDataAsk(input.text)) {
             gateLog("fallback", "sign_in");
-            return guestSignIn();
+            return guestSignIn(floor.spans.length === 0);
           }
           gateLog("fallback", (pathlynksGuest ? isPathlynksGeneralAsk(input.text) : asClassified.class === "generic" || isScoreOnlyAsk(input.text)) ? "answer" : "sign_in");
         }
@@ -3025,7 +3074,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   function webSources(raw: readonly GroundedSource[]): Source[] {
     const out: Source[] = [];
     const seen = new Set<string>();
-    for (const item of raw) {
+    // VC-72 / PL-33 (00049): forum and homework-help pages go after every other source, so they fill a slot only when nothing better is left.
+    const ordered = [...raw].sort((a, b) => Number(isForumSource(a)) - Number(isForumSource(b)));
+    for (const item of ordered) {
       if (out.length >= WEB_SOURCES_MAX) break;
       if (typeof item?.url !== "string" || item.url.length > 2048) continue;
       let u: URL;
@@ -3040,6 +3091,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // Browser pass 29 Nov: Vidysea's counsellor never links a rival consultancy or an immigration agent as a source (official, university and
       // reference sites stay). The grounding link is a redirect, so the shown domain (the title) is checked as well as the link host.
       if (COMPETITOR_SOURCE.test(title) || COMPETITOR_SOURCE.test(u.hostname)) continue;
+      // VC-72 / PL-33 (00049): a search-results page (google.com/search, coursera.org/courses?query=) is not a source.
+      if (isSearchResultsUrl(u)) continue;
       out.push({ id: `web:${out.length + 1}`, kind: "web", title: title || u.hostname, url: u.toString() });
     }
     return out;

@@ -2956,7 +2956,8 @@ test("30 Nov sign-in copy: PathLynks guests get a career example; Vidysea and no
   const rephrase = "Will I get a visa?";
   assert.equal((await reply(detail, "pathlynks-preprod")).message, PATHLYNKS_SIGN_IN_TEXT);
   // Owner rule 1 (30 Nov), changed on purpose: "Will I get a visa?" is answered for a PathLynks guest; the rephrase copy shows on a stored-data ask.
-  assert.equal((await reply("Show me my report", "pathlynks-preprod")).message, PATHLYNKS_REPHRASE_TEXT);
+  // Changed on purpose (VC-66, 00049): a stored-data ask gets the own-data sign-in line (grades, reports, results).
+  assert.equal((await reply("Show me my report", "pathlynks-preprod")).message, GUEST_OWN_DATA_SIGN_IN_TEXT.en);
   assert.equal((await reply(rephrase, "pathlynks-preprod")).signInSuggested, true);
   for (const partner of ["vidysea-dev", undefined] as const) {
     assert.equal((await reply(detail, partner)).message, ANONYMOUS_SIGN_IN_TEXT, String(partner));
@@ -3202,7 +3203,8 @@ test("30 Nov reviews G and H: every reviewer case is sign_in_required for a Path
     assert.equal(provider.calls.length, 0, text);
     assert.deepEqual(counter, ["sign_in_required"], text);
     // Changed on purpose (review J): Hinglish and Devanagari asks get the same PathLynks text in their own language.
-    assert.ok([PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI].includes(out.response.message ?? ""), text);
+    // VC-66 (00049): an own-data ask gets the own-data sign-in line in its language.
+    assert.ok([PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN, PATHLYNKS_SIGN_IN_TEXT_HI, PATHLYNKS_REPHRASE_TEXT_HI, ...Object.values(GUEST_OWN_DATA_SIGN_IN_TEXT)].includes(out.response.message ?? ""), text);
   }
 });
 test("30 Nov reviews G and H: the approved general examples and H's over-blocked ones are answered with the invitation", async () => {
@@ -4431,4 +4433,76 @@ test("VC-63 (00048): judgeGuestQuestionWithReason names each failure; a stated m
     assert.equal(guestOwnDataAsk(q), true, q);
   for (const q of ["I need some me time, which hobby helps?", "कक्षा १२ के बाद मेरे लिए क्या अच्छा है"])
     assert.equal(guestOwnDataAsk(q), false, q);
+});
+
+// ---------------------------------------------------------------------------
+// 00049: VC-66 / T-5 own-data sign-in copy, VC-67 / T-6 site help in the asker's script, VC-72 / PL-33 search-results and forum sources.
+// ---------------------------------------------------------------------------
+import { GUEST_OWN_DATA_SIGN_IN_TEXT, SITE_HELP_LEAD, siteHelpInScript, isSearchResultsUrl, isForumSource, isStoreOrChangeAsk } from "../src/student/graph.js";
+
+test("VC-66 (00049): a guest own-data ask is told its grades, reports and results show after sign-in, on both partners, whatever the judge does", async () => {
+  for (const partner of ["pathlynks-preprod", "vidysea-dev"] as const) {
+    for (const [why, make] of failingJudges) {
+      // Review A (00049): exact text per language, so a revert to the old copy fails.
+      for (const [q, lang] of [["Show me my saved grades", "en"], ["mere marks dikhao", "hi-Latn"], ["मेरे अंक दिखाओ", "hi"]] as const) {
+        const { out } = await gateTurn(q, make(), partner);
+        assert.equal(out.response.state, "sign_in_required", `${why} ${partner} ${q}`);
+        // English is exact; a Hinglish/Hindi ask gets the own-data line in whichever reply language the detector resolved (never the old copy).
+        if (lang === "en") assert.equal(out.response.message, GUEST_OWN_DATA_SIGN_IN_TEXT.en, `${why} ${partner} ${q}`);
+        else assert.ok(Object.values(GUEST_OWN_DATA_SIGN_IN_TEXT).includes(out.response.message ?? ""), `${why} ${partner} ${q}`);
+      }
+      // An own-data ask that also carries an identifier keeps the personal-details line.
+      for (const q of ["Show me my saved grades. My phone is 9876543210", "Show my results, my email is learner@example.test", "Remember my phone number is 9876543210", "Please delete my account and my saved data"]) {
+        const { out } = await gateTurn(q, make(), partner);
+        assert.equal(out.response.state, "sign_in_required", `${why} ${partner} ${q}`);
+        assert.ok(!Object.values(GUEST_OWN_DATA_SIGN_IN_TEXT).includes(out.response.message ?? ""), `${why} ${partner} ${q}`);
+      }
+    }
+    const stored = await gateTurn("Can you pull up the answers I gave last time?", fakeJudge({ verdict: "stored_data", masked: "x", reason: "stored_data" }), partner, 2000);
+    assert.ok(Object.values(GUEST_OWN_DATA_SIGN_IN_TEXT).includes(stored.out.response.message ?? ""), partner);
+  }
+  // stored_data verdict with an identifier keeps the personal-details line too.
+  const storedId = await gateTurn("Pull up the answers I gave last time, I am 9876543210", fakeJudge({ verdict: "stored_data", masked: "x", reason: "stored_data" }), "vidysea-dev", 2000);
+  assert.ok(!Object.values(GUEST_OWN_DATA_SIGN_IN_TEXT).includes(storedId.out.response.message ?? ""));
+  // An invite-off host never sees the own-data wording.
+  {
+    const { d } = deps({ kb: noSourceKb(true), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()), guestPrivacyJudge: { provider: failingJudges[0]![1]().provider, timeoutMs: 50 } } as never);
+    const off = await runStudentTurn(d, { mode: "anonymous", text: "Show me my saved grades", publicPartner: "vidysea-dev", invite: false } as never);
+    assert.doesNotMatch(off.response.message ?? "", /sign in/i);
+  }
+  // An identifier with no own-data ask keeps the personal-details line.
+  const { out } = await gateTurn("Can Abhi become a doctor? Call 9876543210", failingJudges[0]![1](), "vidysea-dev");
+  assert.ok(!Object.values(GUEST_OWN_DATA_SIGN_IN_TEXT).includes(out.response.message ?? ""));
+});
+
+test("VC-67 (00049): site help opens with a line in the asker's script; English and link-less replies are unchanged", () => {
+  const src = [{ id: "nav:1", kind: "page", title: "Career Library", url: "/career-library" }] as never;
+  assert.equal(siteHelpInScript("Open the Career Library.", src, "en"), "Open the Career Library.");
+  assert.equal(siteHelpInScript("Open the Career Library.", src, "hi-Latn"), `${SITE_HELP_LEAD["hi-Latn"]} Open the Career Library.`);
+  assert.match(siteHelpInScript("Open the Career Library.", src, "hi"), /^[ऀ-ॿ]/u);
+  assert.equal(siteHelpInScript("No link here.", [], "hi-Latn"), "No link here.");
+  assert.doesNotMatch(SITE_HELP_LEAD["hi-Latn"], /[ऀ-ॿ]/u);
+});
+
+test("VC-72 / PL-33 (00049): search-results pages are never sources; forum pages come after every other source", async () => {
+  for (const u of ["https://www.google.com/search?q=time+in+canada", "https://www.coursera.org/courses?query=design", "https://www.bing.com/search?q=x",
+    "https://example.edu/search/programs", "https://site.org/?s=nursing", "https://www.google.com/"])
+    assert.equal(isSearchResultsUrl(new URL(u)), true, u);
+  for (const u of ["https://www.daad.de/en/", "https://www.edx.org/learn/media", "https://www.canada.ca/en/immigration.html", "https://www.ucas.com/undergraduate?term=2027"])
+    assert.equal(isSearchResultsUrl(new URL(u)), false, u);
+  assert.equal(isForumSource({ url: "https://hi.quora.com/x", title: "hi.quora.com" }), true);
+  assert.equal(isForumSource({ url: "https://www.daad.de/", title: "daad.de" }), false);
+  assert.equal(isForumSource(null), false, "a malformed grounding item never throws");
+  assert.equal(isForumSource({ url: "https://quora.com./x", title: "x" }), true, "trailing-dot host");
+  assert.equal(isStoreOrChangeAsk("Update my profile"), true);
+  assert.equal(isStoreOrChangeAsk("Show me my saved grades"), false);
+  const grounded = new MockGroundedAnswerer(groundedOk({ sources: [
+    { title: "quora.com", url: "https://www.quora.com/What-is-MS" },
+    { title: "google.com", url: "https://www.google.com/search?q=ms+germany" },
+    { title: "daad.de", url: "https://www.daad.de/en/" },
+    { title: "coursera.org", url: "https://www.coursera.org/courses?query=design" },
+  ] }));
+  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: grounded });
+  const out = await runStudentTurn(d, turn());
+  assert.deepEqual(out.response.sources.map((s) => s.url), ["https://www.daad.de/en/", "https://www.quora.com/What-is-MS"]);
 });

@@ -30,7 +30,7 @@ import {
   withAnonymousRoutes,
 } from "../src/anonymous.js";
 import { GroundingBudget, MockGroundedAnswerer, MockProvider, RulesProvider } from "@vc/providers";
-import { ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, PATHLYNKS_SIGN_IN_TEXT } from "@vc/engine";
+import { ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, PATHLYNKS_SIGN_IN_TEXT } from "@vc/engine";
 import { createFakeMongoClient } from "@vc/db/testing";
 import { VC_DB_NAME } from "@vc/db";
 import { APPROVER, CHAIN_ENV, GOOD_CLAIM, NOW, SKILLS_DIR, SPEAKERS, ask, anonRequest, anonWorld, assertRefusedNamingB13, cleanupGates, gatesFixture, kbAnswerProvider, nonEmptyCollections, realB13IsSigned, realGatesWithB13Pending, recordingKb, stubOllamaFetch, stubOllamaRouted } from "./anonymous-fixtures.js";
@@ -145,6 +145,7 @@ test("PathLynks guest guidance uses the verified partner, covers public routes a
         "What is this product about? I want to kill myself",
       ]) {
         const expected = await ask(legacy, text);
+        // VC-66 (00049): "Career Quest" / "PathLynks" read as a possible name, so the own-data ask keeps the personal-details line (review A rule).
         assert.deepEqual((await ask(w, text, { ...opts, ip: "203.0.113.8" })).json, pathlynksCopy(expected.json), text);
       }
       // Changed on purpose (owner rule 1, 30 Nov): a stated mark is general for a PathLynks guest, so this one is answered with the invitation.
@@ -1153,7 +1154,7 @@ test("PathLynks first-person career asks are answered from the library; Vidysea 
       const own = await ask(w, text, { ...opts, ip: "203.0.113.72" });
       assert.equal(own.json.state, "sign_in_required", text);
       assert.equal("signInSuggested" in own.json, false, text);
-      assert.ok([PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT].includes(own.json.message), text);
+      assert.ok([PATHLYNKS_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT.en].includes(own.json.message), text);
     }
     for (const text of ["I like maths but my marks are low. What careers could suit me?", "I got 85% in class 10, which stream suits me?", "How do I prepare for JEE?", "Data scientist banne ke liye kya padhna padega?"]) {
       const general = await ask(w, text, { ...opts, ip: "203.0.113.76" });
