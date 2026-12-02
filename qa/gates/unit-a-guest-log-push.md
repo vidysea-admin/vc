@@ -27,3 +27,8 @@ Live check (17:30 IST), one guest turn per site with a fresh test chat id (prefi
 - No IP address, name, device id or key field in either row. The two test rows expire with the 30-day guest log expiry.
 Not verified on live: carry-over after sign-in. It needs a real signed-in student session on a site, which I can not create (no password entry). Covered by the API tests; to be checked by a tester with a test student login. On the sites, carry-over also needs the current host proxy (apps/widget/host-proxy); an older copy drops guestChatId.
 Decision entry: D-184.
+
+Known risk (raised 2 Dec by the PathLynks tester session's proxy review, accepted for now):
+- The claim is bound to (tenant, guestChatId) only. A signed-in student who learns another tab's guest chat id and sends it first gets that guest chat copied into their own thread; the real owner then gets "taken".
+- The id is a bearer secret: 144-bit random, kept only in that tab's sessionStorage ("vc-guest-chat"), never shown on screen, never logged by the proxy, cleared when the tab closes; the log runs only for tenants in VC_GUEST_LOG_TENANTS.
+- A second browser-held secret was considered and not added: it would sit in the same sessionStorage and leak through the same channels (devtools, the same shared tab), so it adds no protection against the cases named. A real fix needs the guest side bound to something the attacker can not read from that tab; revisit if guest chats ever hold more than general questions.
