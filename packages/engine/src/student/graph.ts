@@ -1355,7 +1355,10 @@ const LIST_REF_MAX_WORDS = 8;
 const PRONOUN_REF_RE = /\b(?:it|its|this|that|iska|iski|iske|isme|ismein|uska|uski|uske|yeh|ye)\b|इसका|इसकी|इसके|उसका|उसकी/iu;
 /** Scorecard 1 Dec late (FU-3): a list follow-up that asks which one wins (shortest, easiest, cheapest, pays best) compares at most this many. */
 /** The asks a pronoun follow-up may make about the last question's thing: validity, expiry, renewal, duration, eligibility. */
-const PRONOUN_ASK_RE = /\b(?:valid(?:ity)?|expir\w*|renew\w*|extend\w*|extension|lasts?|duration|eligib\w*|kab\s+tak|kitne\s+(?:saal|din|mahine|time))\b|\bhow\s+long\b/iu;
+// 00050a: "iske liye kitne points chahiye?" after an Australia PR question asks the points the thing needs.
+const PRONOUN_ASK_RE = /\b(?:valid(?:ity)?|expir\w*|renew\w*|extend\w*|extension|lasts?|duration|eligib\w*|kab\s+tak|kitne\s+(?:saal|din|mahine|time|points)|points)\b|\bhow\s+long\b/iu;
+/** 00050a: a Hinglish duration ask ("ye kitne time ke liye milta hai?"); the carried topic then says "how long" in fixed words. */
+const HI_DURATION_ASK_RE = /\bkitne\s+(?:time|saal|sal|din|mahine)\b|\bkitna\s+(?:time|samay|waqt)\b|\bkab\s+tak\b|\bkitni\s+der\b/iu;
 const LIST_REF_COMPARE_MAX = 5;
 // Batch A2 review B: "Which one is the best country to study in?" is a fresh, wider question, not a pick from the earlier list.
 const LIST_REF_FRESH_SCOPE_RE = /\b(?:countr(?:y|ies)|desh|in\s+the\s+world|anywhere)\b|देश/iu;
@@ -1380,7 +1383,123 @@ export const LIST_REF_CLARIFY_TEXT = "Which options would you like me to compare
  */
 export function restoreListPronoun(raw: string, masked: string): string {
   const slot = /^(\s*(?:which|what|who)\s+(?:\w+\s+)?(?:of|among)\s+)/iu;
-  return /^\s*(?:which|what|who)\s+(?:\w+\s+)?(?:of|among)\s+them\b/iu.test(raw) ? masked.replace(new RegExp(`${slot.source}\\[NAME\\]`, "iu"), "$1them") : masked;
+  // 00050a: a typo'd question ("wich of thm is cheapest?") reads as its fixed form here too; the masked text changes only when the slot is restored.
+  const fixed = fixListTypos(restoreFixedWords(raw, masked));
+  const restored = /^\s*(?:which|what|who)\s+(?:\w+\s+)?(?:of|among)\s+them\b/iu.test(fixListTypos(raw)) ? fixed.replace(new RegExp(`${slot.source}\\[NAME\\]`, "iu"), "$1them") : fixed;
+  return restored === fixListTypos(masked) ? masked : restored;
+}
+/**
+ * 00050a (live: "ye kitne time ke liye milta hai?" reached the KB as "ye kitne [NAME] ke liye milta hai?"; "whcih is cheapest" as "[NAME] is
+ * cheapest"): the identifier floor reads an unknown lowercase word as a name. A [NAME] is put back only as a FIXED word, never the raw text:
+ * "which" for a leading word within one edit of it, and the duration or points noun after kitne / kitna / kitni. Word-aligned only when the
+ * masked text has the same number of words as the raw text; anything else stays masked.
+ */
+const HI_COUNT_NOUNS = new Set(["time", "saal", "sal", "din", "mahine", "samay", "waqt", "der", "points"]);
+/** 00050a (live FU-4: "Which of these is easiest to get into?" went out as "... is [NAME] to get into?"): lowercase comparison words. */
+const LIST_ASK_WORDS = new Set("easiest easier easy cheapest cheaper cheap shortest shorter quickest fastest best better highest lowest most least affordable".split(" "));
+function restoreFixedWords(raw: string, masked: string): string {
+  const r = raw.trim().split(/\s+/u);
+  const m = masked.trim().split(/\s+/u);
+  if (r.length !== m.length || !m.some((w) => w.includes("[NAME]"))) return masked;
+  const out = m.map((w, i) => {
+    const bare = /^\[NAME\]([?.!,]*)$/u.exec(w);
+    if (!bare) return w;
+    const typed = r[i]!.replace(/[?.!,]+$/u, "");
+    const rw = typed.toLowerCase();
+    // A capitalised word may be a name ("Best wants to be a pilot"); only a lowercase comparison word or count noun is put back.
+    if (i > 0 && typed !== rw) return w;
+    if (i > 0 && LIST_ASK_WORDS.has(rw)) return `${rw}${bare[1]}`;
+    if (i === 0 && rw.length >= 4 && rw.length <= 6 && rw.startsWith("w") && osaDistance(rw, "which") <= 1) return `which${bare[1]}`;
+    if (i > 0 && /^kitn[aei]$/u.test(r[i - 1]!.toLowerCase()) && HI_COUNT_NOUNS.has(rw)) return `${rw}${bare[1]}`;
+    return w;
+  });
+  return out.join(" ");
+}
+/** 00050a: optimal string alignment distance (an adjacent swap counts once: "whcih", "wihch"). Used on the leading word only. */
+function osaDistance(a: string, b: string): number {
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_r, i) => Array.from({ length: b.length + 1 }, (_c, j) => (i === 0 ? j : j === 0 ? i : 0)));
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
+    }
+  }
+  return d[a.length]![b.length]!;
+}
+/** 00050a: common typos of the list pronoun in the "which of _" slot only (an explicit list, so "the" or "then" never turn into "them"). */
+const LIST_PRONOUN_TYPOS: Readonly<Record<string, string>> = Object.freeze({
+  thm: "them", tehm: "them", thme: "them", theem: "them",
+  thse: "these", thes: "these", theese: "these", tehse: "these", thees: "these", thesee: "these", thsee: "these",
+  thos: "those", thsoe: "those", thoes: "those", thosee: "those",
+});
+/**
+ * 00050a (live testers: "wich of them pays mor in india?", "whcih is cheapest"): the leading word within one edit of "which" (an adjacent swap
+ * counts as one edit) reads as "which", and a typo of them / these / those in the "which of _" slot reads as the word. Nothing else changes.
+ */
+export function fixListTypos(text: string): string {
+  const lead = text.replace(/^(\s*)(\p{L}+)(?![\p{L}\p{M}])/u, (m, sp: string, w: string) => {
+    const l = w.toLowerCase();
+    if (l === "which" || l.length < 4 || l.length > 6 || !/^w/u.test(l) || osaDistance(l, "which") > 1) return m;
+    return `${sp}${w[0] === "W" ? "Which" : "which"}`;
+  });
+  return lead.replace(/^(\s*which\s+(?:\w+\s+)?(?:of|among)\s+)(\p{L}+)(?![\p{L}\p{M}])/iu, (m, head: string, w: string) => {
+    const fix = Object.prototype.hasOwnProperty.call(LIST_PRONOUN_TYPOS, w.toLowerCase()) ? LIST_PRONOUN_TYPOS[w.toLowerCase()] : undefined;
+    return fix ? `${head}${fix}` : m;
+  });
+}
+/**
+ * 00050a: a bare "which is cheapest?" / "which pays more?" with nothing else is a pick from the last list. A country, a subject or any other
+ * word makes it a new question (unchanged).
+ */
+const BARE_WHICH_RE = /^\s*which\s+(?:(?:is|are)\s+(?:the\s+)?(?:most\s+|more\s+)?)?(?:short\w*|quick\w*|fast\w*|eas(?:y|ier|iest)|cheap\w*|best|better|affordable|pays?\s+(?:more|most|better|the\s+most|best))\s*[?.!]*\s*$/iu;
+/**
+ * 00050a: an ordinal reference ("Tell me more about the second one", "the 2nd one", "doosra wala", "पहला वाला") and its position (-1 = last).
+ * Only the ordinal followed by "one / option / wala" counts ("My first choice", "the first step" are not references).
+ */
+const ORDINAL_POSITIONS: ReadonlyArray<readonly [RegExp, number]> = [
+  [/^(?:first|1st|pehla|pehli|pehle|pahla|pahli|pahle|पहला|पहली|पहले)$/iu, 1],
+  [/^(?:second|2nd|doosra|doosri|doosre|dusra|dusri|dusre|दूसरा|दूसरी|दूसरे)$/iu, 2],
+  [/^(?:third|3rd|teesra|teesri|teesre|tisra|tisri|tisre|तीसरा|तीसरी|तीसरे)$/iu, 3],
+  [/^(?:fourth|4th|chautha|chauthi|chauthe|चौथा|चौथी|चौथे)$/iu, 4],
+  [/^(?:fifth|5th|paanchva|paanchvi|panchva|panchvi|पांचवां|पाँचवाँ|पांचवीं|पाँचवीं|पांचवा|पाँचवा)$/iu, 5],
+  [/^(?:last|aakhri|akhri|aakhiri|आखिरी|आख़िरी)$/iu, -1],
+];
+const ORDINAL_RE = /(?:^|[^\p{L}\p{M}\p{N}])([\p{L}\p{M}\p{N}]+)\s+(?:one|option|wala|wali|wale|waala|waali|waale|vala|vali|vale|वाला|वाली|वाले)(?![\p{L}\p{M}])/giu;
+function ordinalPosition(raw: string): number | undefined {
+  const text = raw.normalize("NFC");
+  if (text.trim().split(/\s+/u).length > 10 || pathlynksSubjectWords(text).length > 0 || countriesInLocalized(text).length > 0) return undefined;
+  for (const m of text.matchAll(ORDINAL_RE)) {
+    const hit = ORDINAL_POSITIONS.find(([re]) => re.test(m[1]!));
+    if (hit) return hit[1];
+  }
+  return undefined;
+}
+/** 00050a: an ordinal reference with nothing of its own; the route asks which one when the context resolved nothing. */
+export const ordinalReference = (text: string): boolean => ordinalPosition(text) !== undefined;
+/** 00050a: the fixed ask for an ordinal that points at nothing ("the second one" with no list, or a list of names only). */
+export const ORDINAL_CLARIFY_TEXT = "Which one do you mean? Tell me its name, for example \"BBA\" or \"Germany\".";
+export function ordinalClarifyText(replyLang: string): string {
+  if (replyLangIs(replyLang as never, "hi")) return "आप किसकी बात कर रहे हैं? उसका नाम बताइए, जैसे \"BBA\" या \"Germany\"।";
+  if (replyLangIs(replyLang as never, "hi-Latn")) return "Aap kis option ki baat kar rahe hain? Uska naam batayiye, jaise \"BBA\" ya \"Germany\".";
+  return ORDINAL_CLARIFY_TEXT;
+}
+/** 00050a: the fixed frame noun of a list question ("Which German universities ...?"), from a fixed map only; never a word of the text. */
+function listFrameNoun(q: string): string | undefined {
+  if (/\buniversit(?:y|ies)\b|यूनिवर्सिटी|विश्वविद्यालय/iu.test(q)) return "universities";
+  if (/\bcolleges?\b|कॉलेज/iu.test(q)) return "colleges";
+  if (/\binstitutes?\b|संस्थान/iu.test(q)) return "institutes";
+  return undefined;
+}
+/** 00050a: the answer's options in answer order, one per list segment (closed vocabulary only, via `pick`); a segment with none is skipped. */
+function listItemsInOrder(text: string, pick: (t: string) => string[]): string[] {
+  const out: string[] = [];
+  for (const seg of text.split(/[,;:\n•|()]|[.!?](?=\s|$)|\s(?:or|and|aur|ya|और|या|&|vs)\s/iu)) {
+    const ws = pick(seg);
+    const item = ws.join(" ");
+    if (item !== "" && !out.includes(item)) out.push(item);
+  }
+  return out;
 }
 /** A list reference with no subject or country of its own: nothing to compare unless context resolves it. */
 export function bareListReference(text: string): boolean {
@@ -1418,14 +1537,17 @@ const WHICH_ONE_RE = /^\s*which\s+one\b(?!\s+(?:of|among)\s+(?:them|those|these)
 /** A list reference ("which of those", "inme se"). Batch A2 reviews: a bare "which one" counts only for a comparison ask that names no country
  * ("which one pays better?", not "Which one should I choose?" or "Which one is better, UK or Canada?"); a wider question ("which one is the
  * best country?") is never a pick from the earlier list. */
-function listReference(text: string): boolean {
+function listReference(raw: string): boolean {
+  // 00050a: typos of the leading "which" and of the pronoun read as the word; a bare "which is cheapest?" points at the last list.
+  const text = fixListTypos(raw);
+  if (BARE_WHICH_RE.test(text)) return true;
   if (!LIST_REF_RE.test(text) || LIST_REF_FRESH_SCOPE_RE.test(text)) return false;
   if (WHICH_ONE_RE.test(text) && !LIST_REF_RE.test(text.replace(WHICH_ONE_RE, " ")) && (!LIST_REF_ASK_RE.test(text) || countriesIn(text).length > 0)) return false;
   return true;
 }
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && (listReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text));
+  (context?.length ?? 0) > 0 && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text));
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -1440,7 +1562,9 @@ const titleCase = (c: string): string => /^(?:uk|usa|uae|us)$/i.test(c) ? c.toUp
  */
 const FOLLOW_UP_TOPIC = new Set(
   ("post-study work permit permits pgwp psw visa visas tuition fee fees scholarship scholarships living cost costs ielts toefl pte gre gmat " +
-    "admission admissions requirement requirements eligibility salary salaries pr residency intake intakes deadline deadlines loan loans part-time jobs").split(" "),
+    "admission admissions requirement requirements eligibility salary salaries pr residency intake intakes deadline deadlines loan loans part-time jobs " +
+    // 00050a: "Germany ka job seeker visa" names one fixed visa (followUpTopicWords reads "job seeker" as "job-seeker").
+    "job-seeker").split(" "),
 );
 const FOLLOW_UP_TOPIC_MAX = 8;
 /** Review r3: exclusion and negation cues; a topic word within two words of one ("visa ko chhodkar", "not fees", "fees nahi") is never carried. */
@@ -1454,7 +1578,7 @@ const FOLLOW_UP_JOIN = new Set(["and", "or", "aur", "ya", ",", "&", "ke", "ko", 
 function followUpTopicWords(rawText: string, extra: ReadonlySet<string> = new Set()): string[] {
   // Review r4: normalised like plTokens, so a zero-width character cannot split a cue ("ex​cept").
   // vidysea-53 (1 Dec): "Canada mein MS ke baad kaam kar sakte hain?" then "aur Germany mein?" lost the work topic; Hinglish kaam / naukri read as work.
-  const text = rawText.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\b(?:kaam|naukri)\b/giu, "work");
+  const text = rawText.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\b(?:kaam|naukri)\b/giu, "work").replace(/\bjob[\s-]+seekers?\b/giu, "job-seeker");
   const subjects = new Set(pathlynksSubjectWords(text));
   const words = (text.toLowerCase().match(/[\p{L}][\p{L}.'’-]*|,/gu) ?? []).map((w) => w.replace(/['’]/gu, "").replace(/[.-]+$/u, ""));
   const listy = (w: string | undefined) => w !== undefined && (FOLLOW_UP_TOPIC.has(w) || extra.has(w) || subjects.has(w) || FOLLOW_UP_JOIN.has(w) || FOLLOW_UP_SCAN_FILLER.has(w));
@@ -1544,7 +1668,21 @@ function openingOf(answer: string): string {
 }
 /** The fixed instruction added to a comparison's model and web question, so the first sentence names the pick. Closed vocabulary only. */
 export function guidanceHint(question: string): string {
-  return comparisonOptions(question).length > 0 ? " Start with one sentence that names which one of these options it is, then explain briefly." : "";
+  if (comparisonOptions(question).length > 0) return " Start with one sentence that names which one of these options it is, then explain briefly.";
+  // 00050a: a list of names (universities) is carried as its closed frame only; the hint keeps the answer inside that frame.
+  const frame = comparisonFrame(question);
+  return frame ? ` Answer only about ${frame.noun} in ${frame.country}; start with one sentence that names which one of them it is, then explain briefly.` : "";
+}
+/**
+ * 00050a: the resolver's frame "(among universities in Germany)" on a comparison ask. A guest can type it, so the noun must be one of the fixed
+ * three and the place must read back exactly as the country vocabulary writes it ("Germany", "New Zealand"); anything else is no frame.
+ */
+function comparisonFrame(question: string): { noun: string; country: string } | undefined {
+  const m = /\((?:among) (universities|colleges|institutes) in ([A-Za-z][A-Za-z ]{1,40})\)\s*$/u.exec(question);
+  if (!m || !LIST_REF_ASK_RE.test(question.slice(0, m.index))) return undefined;
+  const found = countriesIn(m[2]!);
+  if (found.length !== 1 || titleCase(found[0]!) !== m[2]) return undefined;
+  return { noun: m[1]!, country: m[2]! };
 }
 /**
  * vidyax fix batch 1 (1 Dec): the fixed correction for a guidance answer that misses the ask, or undefined when it is fine.
@@ -1570,18 +1708,26 @@ export function guidanceCorrection(question: string, answer: string): string | u
   return undefined;
 }
 
-export function resolveGuestFollowUp(current: string, context: readonly GuestContextTurn[]): string {
-  if (context.length === 0) return current;
+export function resolveGuestFollowUp(typed: string, context: readonly GuestContextTurn[]): string {
+  if (context.length === 0) return typed;
+  // 00050a: a typo of the leading "which" or of the list pronoun is read as the word; the question comes back exactly as typed unless it resolved.
+  const fixed = fixListTypos(typed);
+  const out = resolveFixedFollowUp(fixed, context);
+  return out === fixed ? typed : out;
+}
+function resolveFixedFollowUp(current: string, context: readonly GuestContextTurn[]): string {
   let out = current;
+  // 00050a: "Tell me more about the second one", "doosra wala", "पहला वाला": the position in the last list's closed-vocabulary options.
+  const ordinal = ordinalPosition(current);
   // PL-03 (1 Dec): "which of those pays better in India?" lost the list it pointed at. Only allow-listed topic words cross (pathlynksTopicWords),
   // from the latest answer (the list), else the latest question; words the current question already has are not repeated.
   // Reviews A+B: nothing is carried when the question names a subject of its own ("which of these, BBA or BCom?"); generic words ("careers")
   // are no list; a word the question excludes ("which of those, other than law") is never carried back in.
-  if (listReference(current) && pathlynksSubjectWords(current).length === 0) {
+  if ((listReference(current) || ordinal !== undefined) && pathlynksSubjectWords(current).length === 0) {
     // vidyax r8 (1 Dec): "inme se kaunsa sabse kam saal ka?" after "which of those pays better?" points at the ORIGINAL list, so a turn that was
     // itself a list follow-up (no subject of its own) is skipped back to the turn that gave the list; the newest turn when none qualifies.
     let at = context.length - 1;
-    const listFollowUp = (i: number) => listReference(context[i]!.q) && pathlynksSubjectWords(context[i]!.q).length === 0;
+    const listFollowUp = (i: number) => (listReference(context[i]!.q) || ordinalReference(context[i]!.q)) && pathlynksSubjectWords(context[i]!.q).length === 0;
     // Batch A2 review (1 Dec): an unanswered turn (a === "", kept for a pronoun follow-up) gave no list either, so it is skipped the same way.
     const skip = (i: number) => listFollowUp(i) || context[i]!.a === "";
     while (at > 0 && skip(at)) at--;
@@ -1629,13 +1775,32 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
     // Review 2 (1 Dec): answer order, not vocabulary order; India only when the list question asked about it (else it is the comparison
     // baseline, "compared to India"); a home country ("I am from India") is never an option.
     const home = homeCountries(last.q);
-    const listed = !ownCountry && /\bcountr(?:y|ies)\b|\bdesh\b|देश/iu.test(last.q) ? countriesInOrder(last.a).filter((c) => !home.includes(c) && (c !== "india" || countriesInLocalized(last.q).includes("india"))).slice(0, LIST_REF_MAX_WORDS) : [];
+    // 00050a: an ordinal names no place of its own (ordinalPosition), so "Tell me more about the second one" is not read as a place ("Tell me").
+    const listed = (ordinal !== undefined || !ownCountry) && /\bcountr(?:y|ies)\b|\bdesh\b|देश/iu.test(last.q) ? countriesInOrder(last.a).filter((c) => !home.includes(c) && (c !== "india" || countriesInLocalized(last.q).includes("india"))).slice(0, LIST_REF_MAX_WORDS) : [];
     // vidysea-53 (00042): "Should I do an MBA in the UK or Ireland?" -> "which one is cheaper?" compares the two countries the question named.
     const pair = !ownCountry && LIST_REF_ASK_RE.test(current) && (WHICH_ONE_RE.test(current) || /\b(?:in|un)\s+dono\b|\bboth\b/iu.test(current))
       ? countriesInOrder(last.q).filter((c) => !home.includes(c)) : [];
-    if (listed.length >= 2) out = `${out.trimEnd()} (among the countries ${listed.map(titleCase).join(", ")}${forSubj})`;
+    // 00050a: the list question's fixed frame noun ("Which German universities are cheapest?" -> universities), never a name from the answer.
+    const frame = listFrameNoun(last.q);
+    if (ordinal !== undefined) {
+      // 00050a: positions come only from the order of closed-vocabulary options in the answer (countries for a countries list, else one item
+      // per list segment); a list of names gives none, and then nothing is carried (the route asks which one is meant).
+      const pairQ = countriesInOrder(last.q).filter((c) => !home.includes(c));
+      const countryItems = listed.length >= 2 ? listed : pairQ.length === 2 && countriesInLocalized(last.q).length === 2 ? pairQ : [];
+      const segPick = (t: string): string[] => (STREAM_FRAME_RE.test(last.q) ? pick(t).filter((w) => !LIST_STREAM_WORDS.has(w)) : pick(t));
+      let items = countryItems.length > 0 ? countryItems : streamChoice ? askedStreams : listItemsInOrder(last.a, segPick);
+      if (items.length < 2 && countryItems.length === 0 && !streamChoice) items = listItemsInOrder(last.q, segPick);
+      const idx = ordinal === -1 ? items.length - 1 : ordinal - 1;
+      const item = items.length >= 2 && idx < items.length ? items[idx] : undefined;
+      const one = countriesIn(last.q);
+      const ordWhere = one.length === 1 && countriesInLocalized(last.q).length === 1 ? ` in ${titleCase(one[0]!)}` : "";
+      if (item !== undefined && countryItems.length > 0) out = `${out.trimEnd()} (about ${subj.length > 0 ? `${subj.join(" ")} for ` : ""}studying in ${titleCase(item)})`;
+      else if (item !== undefined) out = `${out.trimEnd()} (about ${item}${ordWhere})`;
+    } else if (listed.length >= 2) out = `${out.trimEnd()} (among the countries ${listed.map(titleCase).join(", ")}${forSubj})`;
     else if (pair.length === 2) out = `${out.trimEnd()} (comparing ${titleCase(pair[0]!)} and ${titleCase(pair[1]!)}${forSubj})`;
     else if (words.length > 0) out = `${out.trimEnd()} (among ${words.join(" ")}${inWhere})`;
+    // 00050a (live: "Which of them is the shortest?" after an Auckland list invented a list): a list of names crosses as its closed frame only.
+    else if (inWhere && frame) out = `${out.trimEnd()} (among ${frame}${inWhere})`;
     else if (inWhere) out = `${out.trimEnd()} (${inWhere.trim()})`;
     // vidysea-53 (00042): "Which of them ...?" was declined as off-topic 3 of 3 live while "Which of these ...?" was answered; once the list is
     // resolved the pronoun says what it points at (fixed words only).
@@ -1649,7 +1814,9 @@ export function resolveGuestFollowUp(current: string, context: readonly GuestCon
     const prevQ = context[context.length - 1]!.q;
     const words = followUpTopicWords(prevQ);
     const where = countriesIn(prevQ);
-    if (words.length > 0) return `${out.trimEnd()} (about ${words.join(" ")}${where.length > 0 ? ` for studying in ${titleCase(where[0]!)}` : ""})`;
+    // 00050a: a Hinglish duration ask ("ye kitne time ke liye milta hai?") says "how long" in fixed words, as the country follow-up does.
+    const howLong = HI_DURATION_ASK_RE.test(current) ? "how long the " : "";
+    if (words.length > 0) return `${out.trimEnd()} (about ${howLong}${words.join(" ")}${where.length > 0 ? ` for studying in ${titleCase(where[0]!)}` : ""})`;
   }
   // Review A: one carry per question; a list reference already carried its topics. Review r3: a bare country follow-up needs no leading "and".
   if (countriesIn(current).length > 0) return out === current ? countryFollowUpTopic(out, current, context) : out;
@@ -2548,9 +2715,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const ownMasked = restoreListPronoun(input.text, finalGuestMask(judged.masked, floor.spans, floor.masked));
             const masked = resolveGuestFollowUp(ownMasked, await clearedContext).slice(0, MAX_STUDENT_TEXT);
             // vidysea-53 P2 (00042): "Which of these is the cheapest?" with nothing to point at asks what to compare (fixed text, no model call).
-            if (masked === ownMasked && bareListReference(masked)) {
+            // 00050a: an ordinal ("the second one", "doosra wala") that resolved nothing asks which one is meant, never the topic decline.
+            if (masked === ownMasked && (bareListReference(masked) || ordinalReference(masked))) {
               await count("answered");
-              return { ...langState, result: { response: emptyResponse(input, "ok", listRefClarifyText(langState.replyLang)), claimSourceKinds: [] } };
+              const clarify = ordinalReference(masked) ? ordinalClarifyText(langState.replyLang) : listRefClarifyText(langState.replyLang);
+              return { ...langState, result: { response: emptyResponse(input, "ok", clarify), claimSourceKinds: [] } };
             }
             const { context: _context, ...withoutContext } = input;
             const maskedInput = { ...withoutContext, text: masked };
