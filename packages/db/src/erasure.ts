@@ -1120,7 +1120,7 @@ export async function purgeGuestClaims(db: Db, studentId: string, key: string, t
   }
   for (const tenant of new Set(tenants)) {
     const mine = guestClaimedBy(key, tenant, studentId);
-    const rows = await coll.find({ tenant, claimedBy: mine, seq: { $gte: 0 } }, opts).toArray();
+    const rows = await coll.find({ tenant, claimedBy: mine, seq: { $gte: 0 } }, { ...opts, projection: { chatId: 1, tenant: 1 } }).toArray(); // ids only, never the text
     for (const r of rows as unknown as Array<{ chatId: string; tenant: string }>) {
       if (r.tenant === tenant && !chats.has(`${tenant}\u0000${r.chatId}`)) chats.set(`${tenant}\u0000${r.chatId}`, { chatId: r.chatId, tenant, mine });
     }
@@ -1137,7 +1137,7 @@ export async function purgeGuestClaims(db: Db, studentId: string, key: string, t
       await coll.updateMany({ _id: c.markerId, tenant: c.tenant } as never, { $set: { claimedBy: GUEST_CLAIM_ERASED, state: "erased" }, $unset: { claimedAt: "" } }, opts);
     }
     remaining += left;
-    if (c.markerId !== undefined) removed += 1;
+    if (c.markerId !== undefined && left === 0) removed += 1; // a marker left in phase 1 is not counted as removed
   }
   // A marker that still carries the student's value although its chat showed no unfinished row (its phase 2 write did not take) is not clean either.
   const stillMarked = await markersOf();

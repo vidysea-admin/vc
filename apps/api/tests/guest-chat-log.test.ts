@@ -1572,3 +1572,48 @@ test("E2: an append stalled between its re-check read and its strip while the wh
   assert.ok(late && late.claimedBy === "erased" && !("q" in late), "the stalled row ends erased and stripped");
   assert.deepEqual(withStudentLink(w.coll), []);
 });
+
+// Round 8 review (both blind reviewers): no claim path may turn an "erasing" marker back into "failed" or "claimed".
+test("E3: abort after the sweep's phase 1 leaves the marker \"erasing\"; the same account's next begin is still taken", async () => {
+  const w = await raceWorld();
+  const at = new Date("2026-12-02T10:00:00.000Z");
+  const begun: any = await w.claimer.begin({ ...w.x, at });
+  assert.equal(begun.status, "owned");
+  await (w.coll as any).updateMany({ _id: markerOf(w.coll)._id }, { $set: { state: "erasing" } }); // sweep phase 1
+  await w.claimer.abort!({ ...w.x, token: begun.token } as never);
+  assert.equal(markerOf(w.coll).state, "erasing", "abort did not undo phase 1");
+  const again: any = await w.claimer.begin({ ...w.x, at });
+  assert.equal(again.status, "taken");
+});
+
+test("E3: phase 1 lands between begin's read of an own \"failed\" marker and its resume: the marker stays \"erasing\" and begin is taken", async () => {
+  const w = await raceWorld();
+  w.coll.seed(erasingMarker("failed"));
+  const real = w.coll.updateMany.bind(w.coll);
+  let fired = false;
+  (w.coll as any).updateMany = async (f: any, u: any, o: any) => {
+    if (!fired && typeof f._id === "string" && u?.$set?.state === "claimed") { fired = true; await real({ _id: f._id }, { $set: { state: "erasing" } }, undefined); }
+    return real(f, u, o);
+  };
+  const r: any = await w.claimer.begin({ ...w.x, at: new Date("2026-12-02T10:00:00.000Z") });
+  assert.ok(fired, "the race was exercised");
+  assert.equal(markerOf(w.coll).state, "erasing");
+  assert.equal(r.status, "taken");
+});
+
+test("E3: phase 1 lands just before finish's last marker write: the marker stays \"erasing\", finish undoes its stamp and throws GuestChatErased", async () => {
+  const w = await raceWorld();
+  const at = new Date("2026-12-02T10:00:00.000Z");
+  const begun: any = await w.claimer.begin({ ...w.x, at });
+  const real = w.coll.updateMany.bind(w.coll);
+  let fired = false;
+  (w.coll as any).updateMany = async (f: any, u: any, o: any) => {
+    if (!fired && typeof f._id === "string" && u?.$set?.state === "claimed") { fired = true; await real({ _id: f._id }, { $set: { state: "erasing" } }, undefined); }
+    return real(f, u, o);
+  };
+  await assert.rejects(w.claimer.finish({ ...w.x, token: begun.token, at }), /GuestChatErased/);
+  assert.ok(fired, "the race was exercised");
+  assert.equal(markerOf(w.coll).state, "erasing");
+  assert.deepEqual(withStudentLink(w.coll), [], "no row keeps the student's value");
+  assert.ok(rowsOf(w.coll).every((r) => !("q" in r)), "no text left");
+});

@@ -338,7 +338,12 @@ export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): G
         // S1/E1: an "erasing" or "erased" marker (the erasure sweep, either phase) is taken for every account, even the one whose value it still carries.
         if (markerErasing(marker) || marker?.claimedBy !== claimedBy) return { status: "taken" };
         // this account's own marker, open or "failed": a retry resumes it
-        if (marker.state === "failed") await store.updateMany({ _id: markerId, claimedBy }, { $set: { state: "claimed" } });
+        // E3: only a "failed" marker is resumed, so a sweep phase 1 that lands after the read above is never undone; re-read and stay taken if it did.
+        if (marker.state === "failed") {
+          await store.updateMany({ _id: markerId, claimedBy, state: "failed" }, { $set: { state: "claimed" } });
+          const [now] = await store.find({ _id: markerId }).toArray();
+          if (markerErasing(now)) return { status: "taken" };
+        }
       }
       const rows = await store.find({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }).toArray();
       return { status: "owned", token: randomUUID(), rows: rows.sort((x, y) => x.seq - y.seq).slice(0, GUEST_CHAT_LOG_MAX_ROWS) };
@@ -354,21 +359,23 @@ export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): G
         if (markerErasing(marker)) throw new Error("GuestChatErased");
       }
       await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }, { $set: { claimedBy, claimedAt: at }, $unset: { q: "", a: "", sources: "", claimToken: "" } });
-      // R1(d): the erasure sweep may have tombstoned the marker between the check above and that row update. Re-read it; if so, the rows just stamped with this student's value go back
-      // to "erased" (the sweep's own second pass does the same for rows it sees) and nothing is reported carried.
+      // E3: the marker write never touches an "erasing"/"erased" marker, so a sweep phase 1 that lands at any point is kept.
+      await store.updateMany({ _id: guestClaimMarkerId(tenant, chatId), claimedBy, state: { $in: ["open", "claimed", "failed"] } }, { $set: { state: "claimed" } });
+      // R1(d)/E3: the erasure sweep may have started between the check above and these writes. Re-read the marker after both; if so, the rows just stamped with this student's
+      // value go back to "erased" (the sweep's own second pass does the same for rows it sees) and nothing is reported carried.
       const [after] = await store.find({ _id: guestClaimMarkerId(tenant, chatId) }).toArray();
       if (markerErasing(after)) {
         await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimedBy }, { $set: { claimedBy: GUEST_CLAIM_ERASED }, $unset: { q: "", a: "", sources: "", claimToken: "", claimedAt: "" } });
         throw new Error("GuestChatErased");
       }
-      await store.updateMany({ _id: guestClaimMarkerId(tenant, chatId), claimedBy }, { $set: { state: "claimed" } });
       const left = await store.find({ chatId, tenant, seq: { $gte: 0 }, q: { $exists: true } }).toArray();
       return { remaining: left.length };
     },
     async abort({ chatId, tenant, claimedBy }) {
       const done = await store.find({ chatId, tenant, seq: { $gte: 0 }, claimedBy }).toArray();
       if (done.length > 0) return;
-      await store.updateMany({ _id: guestClaimMarkerId(tenant, chatId), claimedBy }, { $set: { state: "failed" } });
+      // E3: abort never turns an "erasing" (or "erased") marker back into a resumable "failed" one.
+      await store.updateMany({ _id: guestClaimMarkerId(tenant, chatId), claimedBy, state: { $in: ["open", "claimed", "failed"] } }, { $set: { state: "failed" } });
     },
   };
 }
