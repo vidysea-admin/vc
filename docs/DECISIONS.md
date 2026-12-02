@@ -1833,3 +1833,84 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 
 **Links:** D-175
 **Changes-authorized:** none
+
+## D-177 | 2026-12-02 | type: decision | status: ACTIVE
+
+**What:** Guest chats are kept, and they follow the guest into the account.
+- Amends D-085 point 3 ("nothing stored" for guests) for the two live partner tenants only.
+- A new collection `guest_chat_log` in the `virtual_counsellor` database holds each guest question and answer in full text, with sources, state, language and a crisis flag. Crisis turns are kept and flagged. Rows expire after 30 days.
+- It holds no IP address, no name and no device id. It is on only for tenants listed in `VC_GUEST_LOG_TENANTS` (vidysea-dev, pathlynks-preprod); every other tenant keeps zero persistence.
+- Masking of personal details stays on for what is sent to the model; the database keeps the real text.
+- The widget keeps one random chat id in the browser tab's sessionStorage (no text; cleared when the tab closes). On the first signed-in turn it sends that id once, and the server copies the unclaimed guest turns into the student's own history (one claim per chat id).
+
+**Why:** Umesh, 2 Dec: guest chats must be saved with their real text and carried into the account on sign-in, so the team can see what guests ask and the student does not start over.
+
+**Result:** Pending. Built as unit A of the 2 Dec front-door plan (maker LITE, two blind reviews: student-data path). Contract text that this changes (B24 zero-persistence) goes to qa/feedback-inbox.md.
+
+**Links:** D-085; D-151; brainstorms/2026-12-02-vc-website-chat-tracking.md
+**Changes-authorized:** none (no ARCHITECTURE.md, contracts or enforcement-path edits)
+**Approved-by:** Umesh
+
+## D-178 | 2026-12-02 | type: decision | status: ACTIVE
+
+**What:** Cards and buttons in the chat, and how a button changes something in the student's account.
+- Format: A2UI v1.0 (a2ui.org) against VC's own small component catalog (ToolCard, ProgrammeCard, Chips, StepList, ConfirmCard, SwitchCard). The server builds the messages from tool results; the model never writes links, addresses or component code.
+- Read-only functions (search, pages, calculators that save nothing): VC calls them or links to them directly.
+- Changing functions (first one: add to shortlist): VC collects the inputs and shows a confirm card. The student presses. The chat box then calls the platform backend from the student's own browser with the student's own login, exactly as the site's own script does. VC's server never receives the login and never writes to a platform database (D-123 holds).
+- Only actions on a closed list can run, and only on a press. The server sends an action id and inputs; the widget looks the address up in the list it was shipped with and refuses unknown ids or extra fields.
+- Amends D-130 ("never presses Shortlist") and D-174: the act-as-student pass minted by the site is no longer needed for this route, and every changing action needs the student's press on a confirm card (the "routine steps without a confirm" default of D-174 is replaced by press-to-act).
+
+**Why:** Umesh, 2 Dec grill (Q5, Q6, Q6a): "VC should hit the backend directly"; chosen option "the chat box calls from the browser". Checked in Vidysea's frontend code that the page's script carries the login from the browser (src/lib/api.js:19, :222-224), so no site change is needed.
+
+**Result:** Pending. Built as unit C1. To verify in the unit: one real Shortlist press from the chat box on dev-new with the test account.
+
+**Links:** D-123; D-129; D-130; D-174; brainstorms/2026-12-02-vc-website-chat-tracking.md
+**Changes-authorized:** none
+**Approved-by:** Umesh
+
+## D-179 | 2026-12-02 | type: decision | status: ACTIVE
+
+**What:** One student, one chat across Vidysea and PathLynks, and switching sites from the chat.
+- Unified-history design r2 (docs/features/unified-history/design.md) is approved. Once the accounts are linked, VC uses both sites' data in answers, always.
+- The link is read first from Vidysea's own pairing tables (pathlynks_student_snapshot, already on VC's read list; pathlynks_student_link). PathLynks forwards one field only if that read misses students who start on Vidysea.
+- Switch from the chat: when the best tool for the student's need is on the other site, the reply carries a SwitchCard. The student always presses; VC never switches by itself. A first-time confirmation card with one tick box appears in the chat in both directions (A2UI, not hard-coded). The switch itself uses the sites' existing hand-off (Vidysea mint-pathlynks to /vidysea-sso with redirect; PathLynks mint-vidysea-student-sso to /student-sso).
+- On arrival: the same conversation, one fixed line and 2-3 buttons. No model call, no page opened by itself, nothing more until the student acts.
+
+**Why:** Umesh, 2 Dec: the switch vision (tick box, whole screen changes) and the grill answers Q3/Q3a ("VC speaks when the student speaks, because he may want to ask something else"; chosen "short line + buttons").
+
+**Result:** Pending. Built as units E and S (Wave 2).
+
+**Links:** D-151; D-172; docs/features/unified-history/design.md; brainstorms/2026-12-02-vc-website-chat-tracking.md
+**Changes-authorized:** none
+**Approved-by:** Umesh
+
+## D-180 | 2026-12-02 | type: decision | status: ACTIVE
+
+**What:** How VC keeps track of work the student does on the website, and the platform map behind it.
+- VC does not track clicks and the sites add no tracking code. When the student sends a message (or opens the chat), VC reads the platform's own saved records and the student's own activity rows. The read uses no AI. No background checks, no nudges.
+- Three Vidysea tables join the read list, with a fixed narrow column list and only the student's own rows: student_activity_log (action, module, source_surface, entity_type, entity_id, created_at; never IP address, browser string, old/new values or row copies), open_search_history (query, created_at), student_journey_events (event_type, entity_type, created_at). The D-176 sensitive-data rule applies. PathLynks needs no new table (its activity_log is the staff trail); VC uses the records it already reads plus quest_activity_logs.
+- Task steps come from the platform map: each big task lists its steps, the tool for each, and the platform record that proves a step is done. Position is worked out from platform data every time; VC stores no step pointer. The student may skip or reorder.
+- The map (knowledge graph + ontology) is generated from the two sites' git repos and refreshed daily and on Umesh's press of the admin Sources Sync button (later on each platform merge). It takes only what a student-reachable frontend page calls, within the student's own access rights. New read pages go live with a refresh; a new changing action waits for one approval in the admin console; an action whose page or endpoint is gone is switched off.
+
+**Why:** Umesh, 2 Dec grill Q1-Q4, Q7, Q8: whatever the student does is saved in the DB and user logs, so the chatbot should read those; the git repo access is there for building the map; only what is live in the frontend, within the user's access rights.
+
+**Result:** Pending. Units T (Wave 2) and D (Wave 3). First step of T: check that VC's read-only database user may read the three tables.
+
+**Links:** D-129; D-175; D-176; brainstorms/2026-12-02-vc-website-chat-tracking.md
+**Changes-authorized:** none
+**Approved-by:** Umesh
+
+## D-181 | 2026-12-02 | type: decision | status: ACTIVE
+
+**What:** Answer quality gates every release; cost is measured, with no limit for now.
+- A fixed set of about 30 questions per site (English, Hindi, Hinglish; guest and signed-in) runs before and after each unit. A unit is not released when the share of answers in state "ok" or the share with a source falls, on top of the scorecard standard (every journey at least 9, each role at least 9.5, coverage 100%).
+- Every unit reports cost per answer and time before and after, read from turn_usage (D-140). No cost limit is set; Umesh sets one later from real numbers.
+- Baseline, 2 Dec, Vidysea dev signed-in chat: 9 of 40 turns "ok"; 0.36 to 0.48 US cents per answer on average; 3.5 s for an "ok" answer, 7.9 s for the others. Guests: 156 of 171 answers had no source.
+
+**Why:** Umesh, 2 Dec grill pre-mortem: the plan fails if output quality is not as expected or it costs too much; on the cost limit he chose "no limit now, only measure".
+
+**Result:** Gate in force from the first Wave 1 unit.
+
+**Links:** D-140; D-151; brainstorms/2026-12-02-vc-website-chat-tracking.md
+**Changes-authorized:** none
+**Approved-by:** Umesh
