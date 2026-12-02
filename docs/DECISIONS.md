@@ -2006,3 +2006,18 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 
 **Links:** B03; VC-81; VC-82; VC-83; F-HI4; F-HI5; PL-41; D-151; D-120; D-185
 **Changes-authorized:** none
+
+## D-187 | 2026-12-02 | type: decision | status: ACTIVE
+
+**What:** Released to vendor main under D-151: f65ba2f9, 04a2934e and bb5b7c89. A study-destination country that the deterministic guest floor masks after the privacy judge is put back when the judge itself kept it, a destination cue is next to it and the word appears once in the question. mbbs_guide is offered again on Vidysea.
+
+**Why:** Live on rev 00061 the guest answer to "IELTS for Australia" still said "your city", and "exam for Canada" asked which country. The judge kept the country; the floor re-applied in finalGuestMask masked it. A country is not an identifier. The /mbbs/student page now shows the chat (Vidysea site PR #205).
+
+**Result:**
+- Tests: engine 2466 pass, 0 fail, 45 skip; api 1195 pass, 0 fail; tsc clean.
+- Review: two blind reviewers on the country fix; the name-equals-country leak they found is fixed and tested. One reviewer on the mbbs change, no findings.
+- Live on rev 00062: Australia and Canada answers name the country on both sites, Hindi too.
+- Push record: qa/gates/answer-quality-2dec-push2.md.
+
+**Links:** VC-81; VC-74; D-186; D-151; D-120
+**Changes-authorized:** none
