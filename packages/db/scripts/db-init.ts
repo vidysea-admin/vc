@@ -218,6 +218,10 @@ export const INDEX_PLAN: IndexSpec[] = [
   // the claim marker is read by _id. There is deliberately no { chatId, tenant } index.
   { collection: COLLECTION_NAMES.guest_chat_log, keys: { at: 1 }, name: "guest_chat_log_at_expiry", expireAfterSeconds: GUEST_CHAT_LOG_RETENTION_DAYS * 24 * 60 * 60 },
   { collection: COLLECTION_NAMES.guest_chat_log, keys: { chatId: 1, seq: 1 }, name: "guest_chat_log_chatId_seq_unique", unique: true },
+  // H3: the erasure sweep finds a student's claimed chats by the keyed marker value; only the markers (seq -1) are indexed.
+  { collection: COLLECTION_NAMES.guest_chat_log, keys: { claimedBy: 1, seq: 1 }, name: "guest_chat_log_claimedBy_marker", partialFilterExpression: { seq: -1 } },
+  // H4: a guest turn_usage row (no student, no text) carries its own `expiresAt` (90 days); the expiry index covers guest rows only, so chat and voice rows never expire.
+  { collection: COLLECTION_NAMES.turn_usage, keys: { expiresAt: 1 }, name: "turn_usage_guest_expiry", expireAfterSeconds: 0, partialFilterExpression: { mode: "guest" } },
 ];
 
 async function ensureCollection(db: import("mongodb").Db, name: string): Promise<void> {

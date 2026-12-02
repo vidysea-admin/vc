@@ -302,8 +302,8 @@ export interface GuestChatLogClaimer {
    */
   finish(input: { chatId: string; tenant: string; token?: string; claimedBy: string; at: Date }): Promise<{ remaining: number }>;
   /**
-   * G2: undo a begin whose copy failed, so the next turn can retry cleanly: deletes this account's marker, unless a row of the chat is already claimed by this account
-   * (then a finished run exists and the chat stays closed). Never throws on a missing marker.
+   * G2/H1: a begin whose copy failed. The marker is NOT deleted (that would let another account claim the chat while a sibling run of this account is mid-copy); it is set to
+   * state "failed", which this account's next begin resumes and any other account still finds "taken". If a row of the chat is already claimed by this account the chat stays closed.
    */
   abort?(input: { chatId: string; tenant: string; claimedBy: string }): Promise<void>;
 }
@@ -313,10 +313,9 @@ export interface GuestChatLogClaimStore {
   find(filter: Record<string, unknown>): { toArray(): Promise<GuestChatLogDoc[]> };
   updateMany(
     filter: Record<string, unknown>,
-    update: { $set: { claimedBy: string; claimedAt: Date }; $unset: { q: ""; a: ""; sources: ""; claimToken: "" } },
+    update: { $set: { claimedBy: string; claimedAt: Date }; $unset: { q: ""; a: ""; sources: ""; claimToken: "" } } | { $set: { state: "claimed" | "failed" } },
   ): Promise<unknown>;
   insertOne(doc: GuestChatLogDoc): Promise<unknown>;
-  deleteOne?(filter: Record<string, unknown>): Promise<unknown>;
 }
 
 const markerDoc = (tenant: string, chatId: string, claimedBy: string, at: Date): GuestChatLogDoc =>
@@ -334,6 +333,8 @@ export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): G
         if ((err as { code?: unknown } | null)?.code !== 11000) throw err;
         const [marker] = await store.find({ _id: markerId }).toArray();
         if (marker?.claimedBy !== claimedBy) return { status: "taken" };
+        // this account's own marker, open or "failed": a retry resumes it
+        if (marker.state === "failed") await store.updateMany({ _id: markerId, claimedBy }, { $set: { state: "claimed" } });
       }
       const rows = await store.find({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }).toArray();
       return { status: "owned", token: randomUUID(), rows: rows.sort((x, y) => x.seq - y.seq).slice(0, GUEST_CHAT_LOG_MAX_ROWS) };
@@ -346,14 +347,14 @@ export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): G
         if ((err as { code?: unknown } | null)?.code !== 11000) throw err;
       }
       await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }, { $set: { claimedBy, claimedAt: at }, $unset: { q: "", a: "", sources: "", claimToken: "" } });
+      await store.updateMany({ _id: guestClaimMarkerId(tenant, chatId), claimedBy }, { $set: { state: "claimed" } });
       const left = await store.find({ chatId, tenant, seq: { $gte: 0 }, q: { $exists: true } }).toArray();
       return { remaining: left.length };
     },
     async abort({ chatId, tenant, claimedBy }) {
-      if (store.deleteOne === undefined) return;
       const done = await store.find({ chatId, tenant, seq: { $gte: 0 }, claimedBy }).toArray();
       if (done.length > 0) return;
-      await store.deleteOne({ _id: guestClaimMarkerId(tenant, chatId), claimedBy });
+      await store.updateMany({ _id: guestClaimMarkerId(tenant, chatId), claimedBy }, { $set: { state: "failed" } });
     },
   };
 }
@@ -490,6 +491,8 @@ export interface AnonymousApiDeps {
   onChatLogWrite?: (pending: Promise<void>) => void;
   /** Overrides GUEST_CHAT_LOG_BUDGET (tests). */
   chatLogBudget?: { max: number; windowMs: number };
+  /** Overrides the key capacity of the crisis-turn log bucket (tests). */
+  crisisLogBucketMaxKeys?: number;
   /** Overrides GUEST_USAGE_BUDGET (tests). */
   usageBudget?: { max: number; windowMs: number };
   /**
@@ -703,6 +706,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
   const logBudget = new Map<string, { start: number; count: number }>();
   const usageBudgetState = new Map<string, { start: number; count: number }>();
   const crisisLogBucket = new Map<string, { start: number; count: number }>();
+  const crisisMaxKeys = deps.crisisLogBucketMaxKeys ?? GUEST_CRISIS_LOG_BUCKET.maxKeys;
   const limiter =
     deps.limiter ??
     new AnonymousRateLimiter({
@@ -831,9 +835,9 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
           // a failing logger must not fail the turn
         }
       };
-      // D-177 / D-181: the guest log row and the guest usage row. Both are fire-and-forget (the answer never waits), both are text-free on failure, and both draw
-      // on ONE per-tenant, per-instance budget, except that a chat id which already has rows is an existing conversation and is free. A crisis turn skips the IP
-      // limiter, so it is written only when that limiter would have admitted the client.
+      // D-177 / D-181: the guest log row and the guest usage row. Both are fire-and-forget (the answer never waits) and text-free on failure. Every log ROW costs one slot of the
+      // tenant's log budget (G4; the 50-row per-chat cap stays), and every usage row one slot of its own, larger budget (F5). A crisis turn skips the IP limiter, so its log row is
+      // written only when that limiter would have admitted the client AND the client's small crisis bucket (G3) has room.
       const wantLog = deps.chatLog !== undefined && chatId !== undefined && partnerId !== undefined && guestLogTenants.has(partnerId);
       const wantUsage = deps.usage !== undefined && usageMeter !== undefined;
       if (wantLog || wantUsage) {
@@ -853,9 +857,14 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
           const k = limiter.keyOf(bucketKey(clientKey(req)));
           let slot = crisisLogBucket.get(k);
           if (slot === undefined || nowMs - slot.start >= GUEST_CRISIS_LOG_BUCKET.windowMs || nowMs < slot.start) {
-            if (slot === undefined && crisisLogBucket.size >= GUEST_CRISIS_LOG_BUCKET.maxKeys) {
+            // H5: when the map is full the OLDEST key is evicted (Map order = insertion order), never a refusal: a flood of fresh keys cannot lock real guests out.
+            if (slot === undefined && crisisLogBucket.size >= crisisMaxKeys) {
               for (const [key, v] of crisisLogBucket) if (nowMs - v.start >= GUEST_CRISIS_LOG_BUCKET.windowMs) crisisLogBucket.delete(key);
-              if (crisisLogBucket.size >= GUEST_CRISIS_LOG_BUCKET.maxKeys) return false;
+              while (crisisLogBucket.size >= crisisMaxKeys) {
+                const oldest = crisisLogBucket.keys().next();
+                if (oldest.done) break;
+                crisisLogBucket.delete(oldest.value);
+              }
             }
             slot = { start: nowMs, count: 0 };
             crisisLogBucket.set(k, slot);

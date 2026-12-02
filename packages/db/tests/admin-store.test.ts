@@ -256,14 +256,15 @@ test("S2 sources.recordSync: stores at/status/counts only; counts must be non-ne
 });
 
 // ---------------------------------------------------------------- VA9a: the collections are wired
-test("VA9a: the five admin collections are named, indexed and erasure-exempt with a reason; none has a TTL", () => {
+test("VA9a: the five admin collections are named, indexed and erasure-exempt with a reason; none has a TTL (turn_usage: guest rows only)", () => {
   const names = ["admin_users", "sources", "source_artifacts", "audit_log", "turn_usage"] as const;
   for (const n of names) {
     assert.equal((COLLECTION_NAMES as Record<string, string>)[n], n);
     assert.ok(INDEX_PLAN.some((s) => s.collection === n), `${n} has an INDEX_PLAN entry`);
     const reason = (ERASURE_EXEMPT_COLLECTIONS as Record<string, string>)[n];
     assert.ok(typeof reason === "string" && reason.length > 10, `${n} exempt reason`);
-    assert.ok(INDEX_PLAN.filter((s) => s.collection === n).every((s) => !("expireAfterSeconds" in s)), `${n} has no expiry index`);
+    // H4: the one exception is a partial expiry on turn_usage that covers guest rows only (chat and voice rows never expire).
+    assert.ok(INDEX_PLAN.filter((s) => s.collection === n).every((s) => !("expireAfterSeconds" in s) || (n === "turn_usage" && s.partialFilterExpression?.mode === "guest")), `${n} has no expiry index beyond the guest-only one`);
   }
 });
 
@@ -548,4 +549,24 @@ test("D-181 R7: guest rows add cost and conversations but never change costPerSt
   assert.equal(withGuest.activeStudents, 7);
   assert.deepEqual(withGuest.chatVsVoice, { chat: 10, voice: 4 });
   assert.equal(withGuest.costUsd, 5.174, "the total cost still includes the guest rows");
+});
+
+test("H4: guest rows never change perSiteDay.conversations (the figure is what it was before guest rows existed)", async () => {
+  const guest: Seed[] = [
+    { at: "2026-10-01T05:00:00.000Z", siteId: "site-a", k: null, mode: "guest", i: 500, o: 250, c: 2, l: 300, a: true },
+    { at: "2026-10-09T05:00:00.000Z", siteId: "site-z", k: null, mode: "guest", i: 500, o: 250, c: 3, l: 300, a: false },
+  ];
+  const withGuest = await aggregateMetrics(await seeded([...S, ...guest]), RANGE);
+  const without = await aggregateMetrics(await seeded(), RANGE);
+  assert.deepEqual(withGuest.perSiteDay, without.perSiteDay);
+});
+
+test("H4: a guest usage row carries expiresAt 90 days after its time; a chat row carries none", async () => {
+  const { fakeDb, store } = newStore();
+  await store.usage.record({ siteId: "site-a", mode: "guest", inputTokens: 1, outputTokens: 1, costUsd: 0.001, latencyMs: 5, answered: true, at: "2026-10-01T00:00:00.000Z" } as never);
+  await store.usage.record(usage({}) as never);
+  const rows = fakeDb.collection<Record<string, any>>("turn_usage").all();
+  const guest = rows.find((r) => r.mode === "guest")!;
+  assert.equal(guest.expiresAt.toISOString(), "2026-12-30T00:00:00.000Z");
+  assert.equal("expiresAt" in rows.find((r) => r.mode !== "guest")!, false);
 });

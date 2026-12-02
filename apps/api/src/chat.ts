@@ -951,8 +951,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           // the chat) mean nothing is carried and nothing is flagged.
           const at = nowDate();
           const begun = await guestLog.begin({ chatId: guestChatId, tenant: ctx.tenantId, claimedBy, at });
-          if (begun.status === "none") return "none"; // G5: this chat id has no rows for this tenant; the reply says so and the widget drops the id
-          if (begun.status !== "owned") return "idle";
+          // G5/H2: nothing to carry for this student (no rows for this tenant, or another account owns the chat): the reply says so and the widget drops the id.
+          if (begun.status !== "owned") return "none";
           try {
           // A student with no stored text (an unconsented minor, a thread without text) copies nothing; the rows still lose their text.
           const rows = textKept ? begun.rows.filter((r) => typeof r.q === "string" && typeof r.a === "string") : [];

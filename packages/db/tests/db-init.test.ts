@@ -340,9 +340,14 @@ test("ISS-t-013r-c0-3: the transcript is a planned collection with a studentId i
   }
 });
 
-test("D-177: the only expiry index in the plan is guest_chat_log.at at 30 days, and guest_chat_log has a UNIQUE { chatId, seq }", () => {
+test("D-177/H4: the only expiry indexes in the plan are guest_chat_log.at at 30 days and the guest-only turn_usage.expiresAt, and guest_chat_log has a UNIQUE { chatId, seq }", () => {
   const ttl = INDEX_PLAN.filter((s) => Object.prototype.hasOwnProperty.call(s, "expireAfterSeconds"));
-  assert.deepEqual(ttl.map((s) => [s.collection, s.keys, s.expireAfterSeconds]), [[COLLECTION_NAMES.guest_chat_log, { at: 1 }, 30 * 24 * 60 * 60]]);
+  assert.deepEqual(ttl.map((s) => [s.collection, s.keys, s.expireAfterSeconds, s.partialFilterExpression]), [
+    [COLLECTION_NAMES.guest_chat_log, { at: 1 }, 30 * 24 * 60 * 60, undefined],
+    [COLLECTION_NAMES.turn_usage, { expiresAt: 1 }, 0, { mode: "guest" }],
+  ]);
+  const marker = INDEX_PLAN.find((s) => s.collection === COLLECTION_NAMES.guest_chat_log && s.name === "guest_chat_log_claimedBy_marker");
+  assert.deepEqual([marker?.keys, marker?.partialFilterExpression], [{ claimedBy: 1, seq: 1 }, { seq: -1 }], "H3: the erasure sweep index");
   const unique = INDEX_PLAN.find((s) => s.collection === COLLECTION_NAMES.guest_chat_log && s.unique === true);
   assert.deepEqual(unique?.keys, { chatId: 1, seq: 1 });
 });
@@ -353,6 +358,7 @@ test("D-177: createPlannedIndexes passes expireAfterSeconds to the guest_chat_lo
   const calls = fakeDb.collection(COLLECTION_NAMES.guest_chat_log).createIndexCalls;
   assert.equal(calls.find((c) => c.options?.name === "guest_chat_log_at_expiry")?.options?.expireAfterSeconds, 30 * 24 * 60 * 60);
   assert.equal(calls.filter((c) => "expireAfterSeconds" in (c.options ?? {})).length, 1);
+  assert.equal(fakeDb.collection(COLLECTION_NAMES.turn_usage).createIndexCalls.filter((c) => "expireAfterSeconds" in (c.options ?? {})).length, 1, "H4: one expiry index on turn_usage");
 });
 
 /** A TTL index option or a TTL option for the checkpointer, in any source form. */

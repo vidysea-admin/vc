@@ -130,9 +130,13 @@ export interface TurnUsageDoc {
   latencyMs: number;
   guardrail?: string;
   answered: boolean;
+  /** H4: set by the store on a guest row only (90 days after `at`); the planned partial expiry index removes the row then. */
+  expiresAt?: Date;
 }
 /** What a caller hands `usage.record`. No text of any kind. `studentKey` is omitted for an anonymous turn. */
-export type TurnUsageInput = Omit<TurnUsageDoc, "_id" | "at"> & { at?: string };
+export type TurnUsageInput = Omit<TurnUsageDoc, "_id" | "at" | "expiresAt"> & { at?: string };
+/** H4: how long a guest turn_usage row is kept. */
+export const GUEST_USAGE_RETENTION_DAYS = 90;
 
 export interface MetricsQuery {
   from: string | Date;
@@ -461,6 +465,7 @@ export function createAdminStore(db: Db, options: AdminStoreOptions = {}): Admin
           ...(input.guardrail === undefined ? {} : { guardrail: pattern(input.guardrail, GUARDRAIL_NAME, "guardrail (a rule name, not text)") }),
           answered: input.answered,
         };
+        if (doc.mode === "guest") doc.expiresAt = new Date(Date.parse(doc.at) + GUEST_USAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000);
         await usageC().insertOne(doc as never);
       },
     },
@@ -508,9 +513,12 @@ export async function aggregateMetrics(db: Db, query: MetricsQuery): Promise<Met
   for (const r of rows) {
     const day = r.at.slice(0, 10);
     const cellKey = `${day}\0${r.siteId}`;
-    const cell = perCell.get(cellKey) ?? { siteId: r.siteId, day, conversations: 0 };
-    cell.conversations += 1;
-    perCell.set(cellKey, cell);
+    // H4: a guest row is a cost and a token count, not a conversation of a known student: perSiteDay.conversations stays what it was before guest rows existed.
+    if (r.mode !== "guest") {
+      const cell = perCell.get(cellKey) ?? { siteId: r.siteId, day, conversations: 0 };
+      cell.conversations += 1;
+      perCell.set(cellKey, cell);
+    }
     if (r.studentKey !== undefined) students.add(r.studentKey);
     if (r.mode === "voice") voice += 1;
     else if (r.mode === "chat") chat += 1; // D-181: a guest row is a conversation and a cost, but neither a chat nor a voice figure

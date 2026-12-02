@@ -124,14 +124,9 @@ export interface ApiResponse {
   body: string;
 }
 
-export interface ApiLogLine {
-  level: "error";
-  event: "api_request_failed";
-  route: string;
-  status: number;
-  error: string;
-  ts: string;
-}
+export type ApiLogLine =
+  | { level: "error"; event: "api_request_failed"; route: string; status: number; error: string; ts: string }
+  | { level: "warn"; event: "guest_claims_present_without_key"; ts: string };
 
 export interface ApiDeps {
   verifier: JwtVerifier;
@@ -233,6 +228,7 @@ interface RouteContext {
   /** T-029: throws ErasureConfigError when the workflow is not configured. */
   erasureConfig: () => ErasureWorkflowConfig;
   guestClaimKey?: string;
+  log?: (line: ApiLogLine) => void;
   /**
    * T-034 (B21 "Events"): enqueues 0+ signed-webhook events. A no-op when `deps.webhooks` is not
    * configured, and best-effort even when it is: an enqueue failure is logged, never thrown — the
@@ -333,8 +329,17 @@ const CARDS_UNAVAILABLE: Result = { status: 503, body: { error: "cards_unavailab
 const CARD_FEEDBACK_UNAVAILABLE: Result = { status: 503, body: { error: "card_feedback_unavailable" } };
 
 /** G2: the options every executeErasure call gets (the guest-chat sweep needs the claim key). */
-function erasureOptions(ctx: RouteContext): { guestClaimKey?: string } {
-  return ctx.guestClaimKey !== undefined ? { guestClaimKey: ctx.guestClaimKey } : {};
+let guestClaimsWithoutKeyLogged = false;
+function erasureOptions(ctx: RouteContext): { guestClaimKey?: string; guestTenants: string[]; warn: (event: "guest_claims_present_without_key") => void } {
+  return {
+    ...(ctx.guestClaimKey !== undefined ? { guestClaimKey: ctx.guestClaimKey } : {}),
+    guestTenants: [ctx.auth.tenantId],
+    warn: (event) => {
+      if (guestClaimsWithoutKeyLogged) return; // once per process
+      guestClaimsWithoutKeyLogged = true;
+      ctx.log?.({ level: "warn", event, ts: new Date().toISOString() });
+    },
+  };
 }
 
 function scribeOpts(ctx: RouteContext) {
@@ -846,6 +851,7 @@ export function createApiHandler(deps: ApiDeps): ApiHandler {
           return deps.erasureConfig();
         },
         ...(deps.guestClaimKey !== undefined ? { guestClaimKey: deps.guestClaimKey } : {}),
+        log,
         webhooksConfigured: deps.webhooks !== undefined,
         recordWebhookReadbackFailure: async ({ studentId, sessionId, gapId, detail, error }) => {
           log({ level: "error", event: "api_request_failed", route: route.id, status: 0, error, ts: new Date().toISOString() });
