@@ -1248,7 +1248,14 @@ export function plClosedRoman(text: string): string {
   let t = (text ?? "").normalize("NFKC").replace(/(?<![\p{L}\p{N}])(12|10)\s*(?:वीं|वी)?\s*के\s*बाद(?![\p{L}\p{M}])/gu, " $1th ke baad ");
   for (const [re, r] of PL_DEVANAGARI_CLOSED_RES) t = t.replace(re, ` ${r} `);
   t = t.replace(PL_DEVANAGARI_KE, " ke ");
-  t = t.replace(PL_DEMONYM_RE, (_m, d: string, sp: string, noun: string) => `${PL_DEMONYM_COUNTRY.get(d.toLowerCase())!}${sp}${noun}`);
+  // Review B (00050): a demonym that describes a person ("I am a British college student", "my friend is a Japanese college student") is
+  // nationality, an own detail: it is mapped only when no article/possessive/copula comes right before it and no "student" follows the noun.
+  t = t.replace(PL_DEMONYM_RE, (m: string, d: string, sp: string, noun: string, off: number, whole: string) => {
+    const before = whole.slice(Math.max(0, off - 24), off);
+    const after = whole.slice(off + m.length, off + m.length + 14);
+    if (/(?:^|[^\p{L}])(?:a|an|my|am|is|are|was|i'm|im|his|her|our|their|your)\s*$/iu.test(before) || /^\s*(?:students?|alumni|alumnus|graduates?)/iu.test(after)) return m;
+    return `${PL_DEMONYM_COUNTRY.get(d.toLowerCase())!}${sp}${noun}`;
+  });
   return t.replace(/ {2,}/g, " ").trim();
 }
 

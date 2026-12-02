@@ -40,6 +40,11 @@ test("PL-34 hostile: residence, own and identity frames still drop the country; 
   assert.equal(plClosedRoman("German literature is hard"), "German literature is hard");
   assert.equal(plClosedRoman("French course in India"), "French course in India");
   assert.equal(pathlynksTopicQuery("German literature is hard"), "career options");
+  // Review B (00050): a demonym that describes a person is nationality, an own detail, so it is never turned into a country.
+  for (const q of ["I am a British college student, which MBA fees?", "my friend is a Japanese college student", "She is an American university graduate", "Irish college students need what?"]) {
+    assert.doesNotMatch(plClosedRoman(q), /(?:uk|japan|usa|ireland)/i, q);
+  }
+  assert.match(plClosedRoman("Which German universities are cheapest?"), /germany universities/i);
   // Only fixed table values are written: a Devanagari name next to closed words stays Devanagari and is dropped by the allow-list.
   const named = pathlynksTopicQuery("राहुल जर्मनी में सबसे सस्ती यूनिवर्सिटी कौन सी है?");
   assert.doesNotMatch(named, /राहुल/u);
