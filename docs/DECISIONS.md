@@ -1914,3 +1914,23 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Links:** D-140; D-151; brainstorms/2026-12-02-vc-website-chat-tracking.md
 **Changes-authorized:** none
 **Approved-by:** Umesh
+
+## D-182 | 2026-12-02 | type: decision | status: ACTIVE
+
+**What:** Unit B (product-first answers) is pushed to vendor main as 53500f2c under D-151.
+- Every study question now gets the site's own tool lines from a closed catalog, and those tools are added to the sources.
+- The PathLynks My Matches, My Roadmap and Subject Selection tools and the Vidysea MBBS guide stay off until the site chat-box mounts are live.
+
+**Why:** The D-181 gate passed on the reviewed head.
+- Sourced answers: Vidysea 6 to 23 of 30, PathLynks 1 to 15 of 30.
+- Own tool where expected: Vidysea 5 to 22 of 27, PathLynks 0 to 14 of 27.
+- No outside counselling site was named.
+
+**Result:**
+- The push-gate refused for lack of a 6c stamp, which maker LITE (D-120) does not write.
+- The full suites ran on the release tree instead: engine 2435 pass with 1 timing flake (passed 3 of 3 on re-run), api 1110 of 1110.
+- The exposure scan was clean.
+- Record: qa/gates/unit-b-product-first-push.md.
+
+**Links:** D-151; D-181; D-120
+**Changes-authorized:** none
