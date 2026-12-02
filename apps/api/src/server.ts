@@ -147,6 +147,11 @@ export interface ApiDeps {
   /** G2: VC_GUEST_CLAIM_KEY, handed to the erasure purge so it can find the guest chats the student claimed. Absent = that step is skipped. */
   guestClaimKey?: string;
   /**
+   * B1: an UNSCOPED handle for the guest chat log only (packages/db guestLogOnlyDb). The erasure sweep needs it because `dbForTenant` is tenant-scoped (it filters on `tenantId`; the guest log
+   * rows carry `tenant`) and would match nothing. Absent = with a claim key the erasure request fails (retryable) rather than report the guest log purged.
+   */
+  guestLogDb?: () => Db;
+  /**
    * T-034 (B21 "Events"): where fact.approved / erasure.requested webhook events are enqueued after
    * their write durably succeeds (@vc/engine webhooks/schemas.ts's buildFactApprovedEvent /
    * buildErasureRequestedEvent). `outboxForTenant` mirrors `dbForTenant` / `graphForTenant`: a
@@ -228,6 +233,8 @@ interface RouteContext {
   /** T-029: throws ErasureConfigError when the workflow is not configured. */
   erasureConfig: () => ErasureWorkflowConfig;
   guestClaimKey?: string;
+  /** B1: see ApiDeps.guestLogDb. */
+  guestLogDb?: () => Db;
   log?: (line: ApiLogLine) => void;
   /**
    * T-034 (B21 "Events"): enqueues 0+ signed-webhook events. A no-op when `deps.webhooks` is not
@@ -330,9 +337,11 @@ const CARD_FEEDBACK_UNAVAILABLE: Result = { status: 503, body: { error: "card_fe
 
 /** G2: the options every executeErasure call gets (the guest-chat sweep needs the claim key). */
 let guestClaimsWithoutKeyLogged = false;
-function erasureOptions(ctx: RouteContext): { guestClaimKey?: string; guestTenants: string[]; warn: (event: "guest_claims_present_without_key") => void } {
+function erasureOptions(ctx: RouteContext): { guestClaimKey?: string; guestLogDb?: Db; guestTenants: string[]; warn: (event: "guest_claims_present_without_key") => void } {
   return {
     ...(ctx.guestClaimKey !== undefined ? { guestClaimKey: ctx.guestClaimKey } : {}),
+    ...(ctx.guestLogDb ? { guestLogDb: ctx.guestLogDb() } : {}),
+    // N3: guestTenants is the CALLER's tenant. That assumes the counsellor and the student share a tenant (a student claims a guest chat under the tenant they sign in to).
     guestTenants: [ctx.auth.tenantId],
     warn: (event) => {
       if (guestClaimsWithoutKeyLogged) return; // once per process
@@ -851,6 +860,7 @@ export function createApiHandler(deps: ApiDeps): ApiHandler {
           return deps.erasureConfig();
         },
         ...(deps.guestClaimKey !== undefined ? { guestClaimKey: deps.guestClaimKey } : {}),
+        ...(deps.guestLogDb ? { guestLogDb: deps.guestLogDb } : {}),
         log,
         webhooksConfigured: deps.webhooks !== undefined,
         recordWebhookReadbackFailure: async ({ studentId, sessionId, gapId, detail, error }) => {

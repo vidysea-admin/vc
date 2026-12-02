@@ -1035,7 +1035,7 @@ export interface ExecuteErasureOptions {
   maxCarriedIds?: number;
   /**
    * G2: the secret that keys the guest-chat claim marker (VC_GUEST_CLAIM_KEY, the same value the signed-in turn route uses). With it, the purge also finds every guest chat claimed by
-   * this student (a marker whose `claimedBy` is HMAC-SHA256(key, tenant NUL studentId)), removes any raw text still on the rows of those chats, and deletes the markers.
+   * this student (a marker whose `claimedBy` is HMAC-SHA256(key, tenant NUL studentId)), removes any raw text and the claimant link from the rows of those chats, and turns each marker into an "erased" tombstone (S1).
    * Absent or shorter than MIN_AUDIT_HMAC_KEY_LENGTH = that step is skipped (no marker can have been written without such a key).
    */
   guestClaimKey?: string;
@@ -1044,8 +1044,28 @@ export interface ExecuteErasureOptions {
    * markers by it (indexed), never by scanning every marker.
    */
   guestTenants?: readonly string[];
+  /**
+   * B1: an UNSCOPED handle for the guest chat log only (see guestLogOnlyDb). Needed whenever `db` is tenant-scoped (the routes): the scoped store filters on `tenantId` and would find no guest
+   * rows. Absent with an unscoped `db` = `db` is used. Absent with a scoped `db` = the guest sweep fails the request (never a silent "purged").
+   */
+  guestLogDb?: Db;
   /** H3: called with "guest_claims_present_without_key" when this store holds claim markers but no usable claim key was given (the route logs it once). */
   warn?: (event: "guest_claims_present_without_key") => void;
+}
+
+/**
+ * B1: a Db handle that only hands out the guest chat log, UNSCOPED (the guest log is not tenant-scoped: its rows carry `tenant`, not `tenantId`, and the tenant-scoped store the routes use
+ * would match nothing and refuse updateMany/deleteOne). Every guest-log filter names the `tenant` explicitly. Any other collection name throws.
+ */
+export function guestLogOnlyDb(db: Db): Db {
+  const raw = db as unknown as { databaseName?: string; collection(name: string, options?: unknown): unknown };
+  return {
+    databaseName: raw.databaseName,
+    collection(name: string, options?: unknown) {
+      if (name !== COLLECTION_NAMES.guest_chat_log) throw new Error(`guestLogOnlyDb: only ${COLLECTION_NAMES.guest_chat_log} is available, not ${JSON.stringify(name)}`);
+      return raw.collection(name, options);
+    },
+  } as unknown as Db;
 }
 
 /** The value a guest chat marker carries as `claimedBy` for a student of a tenant (keyed, so it cannot be recomputed from ids alone). */
@@ -1054,15 +1074,17 @@ export function guestClaimedBy(key: string, tenant: string, studentId: string): 
 }
 
 /**
- * G2: the guest-log sweep. Finds the claim markers (seq -1) of this student, strips q, a, sources and any claim token from every row of those chats (for the marker's tenant) and deletes the
- * markers. Returns how many markers it removed. Safe to repeat. Only touches chats this student claimed.
+ * G2/S1: the guest-log sweep. Finds the claim markers (seq -1) of this student (by the per-tenant keyed `claimedBy`, so only chats this student claimed), strips q, a, sources and any claim
+ * token from every row of those chats for the marker's tenant, unsets the rows' `claimedBy`/`claimedAt` (no row stays linked to the student), and then turns the marker into an "erased"
+ * tombstone (`claimedBy: "erased"`, state "erased"). The tombstone, not a deletion, keeps the chat id from being claimed again by another account. The marker is changed LAST, so a failure
+ * part way leaves it findable and the next run finishes. Returns how many markers it tombstoned. Safe to repeat. `db` must be UNSCOPED (see guestLogOnlyDb); every filter names `tenant`.
  */
 export async function purgeGuestClaims(db: Db, studentId: string, key: string, tenants: readonly string[]): Promise<{ markers: number; remaining: number }> {
   const coll = db.collection<Record<string, unknown>>(COLLECTION_NAMES.guest_chat_log);
   const byStudent = async (): Promise<Array<{ _id: string; chatId: string; tenant: string; claimedBy?: string }>> => {
     const out: Array<{ _id: string; chatId: string; tenant: string; claimedBy?: string }> = [];
     for (const tenant of new Set(tenants)) {
-      const found = await coll.find({ seq: -1, claimedBy: guestClaimedBy(key, tenant, studentId) }, { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS }).toArray();
+      const found = await coll.find({ seq: -1, tenant, claimedBy: guestClaimedBy(key, tenant, studentId) }, { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS }).toArray();
       for (const m of found as unknown as typeof out) if (m.tenant === tenant) out.push(m);
     }
     return out;
@@ -1075,15 +1097,18 @@ export async function purgeGuestClaims(db: Db, studentId: string, key: string, t
     if (chatId !== undefined) {
       await coll.updateMany(
         { chatId, tenant: m.tenant, seq: { $gte: 0 } },
-        { $unset: { q: "", a: "", sources: "", claimToken: "" } },
+        { $unset: { q: "", a: "", sources: "", claimToken: "", claimedBy: "", claimedAt: "" } },
         { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS },
       );
     }
-    await coll.deleteOne({ _id: m._id } as never, { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS });
+    await coll.updateMany({ _id: m._id, tenant: m.tenant } as never, { $set: { claimedBy: GUEST_CLAIM_ERASED, state: "erased" }, $unset: { claimedAt: "" } }, { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS });
     removed += 1;
   }
   return { markers: removed, remaining: (await byStudent()).length };
 }
+
+/** S1: the `claimedBy` (and state) of a guest chat marker whose claimant was erased. Not a hex digest, so no account can ever present it. */
+export const GUEST_CLAIM_ERASED = "erased";
 
 // ---------------------------------------------------------------------------
 // Request + confirm
@@ -1854,10 +1879,14 @@ export async function executeErasure(db: Db, requestId: string, options: Execute
     }
 
     // G2: the guest-chat sweep (only with the claim key). A failure fails the request like any other collection, so it is retried.
+    // B1: the guest log is not tenant-scoped, so it is swept through an UNSCOPED handle (options.guestLogDb, or `db` itself when that is unscoped); a scoped handle would match nothing.
+    const guestDb = options.guestLogDb ?? db;
+    const guestDbUsable = tenantIdOf(guestDb) === undefined;
     let guestLine: ErasureCollectionLine | undefined;
     if (guestKey !== undefined && !halt) {
       try {
-        const out = await purgeGuestClaims(db, studentId, guestKey, options.guestTenants ?? []);
+        if (!guestDbUsable) throw new Error("guest_log_db_required");
+        const out = await purgeGuestClaims(guestDb, studentId, guestKey, options.guestTenants ?? []);
         deleted.set(COLLECTION_NAMES.guest_chat_log, (deleted.get(COLLECTION_NAMES.guest_chat_log) ?? 0) + out.markers);
         guestLine = { collection: COLLECTION_NAMES.guest_chat_log, outcome: "purged", deleted: deleted.get(COLLECTION_NAMES.guest_chat_log) ?? 0, remaining: out.remaining };
       } catch (err) {
@@ -1866,9 +1895,14 @@ export async function executeErasure(db: Db, requestId: string, options: Execute
       }
     }
 
-    if (guestKey === undefined && rounds === 1 && options.warn) {
+    if (guestKey === undefined && rounds === 1 && options.warn && guestDbUsable) {
       try {
-        if ((await db.collection(COLLECTION_NAMES.guest_chat_log).findOne({ seq: -1 })) !== null) options.warn("guest_claims_present_without_key");
+        for (const tenant of new Set(options.guestTenants ?? [])) {
+          if ((await guestDb.collection(COLLECTION_NAMES.guest_chat_log).findOne({ seq: -1, tenant })) !== null) {
+            options.warn("guest_claims_present_without_key");
+            break;
+          }
+        }
       } catch {
         // a probe that cannot run is not a reason to fail the erasure
       }

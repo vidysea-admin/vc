@@ -20,6 +20,8 @@ import {
   approveErasure,
   executeErasure,
   guestClaimedBy,
+  guestLogOnlyDb,
+  purgeGuestClaims,
   exportStudent,
   erasureRequestMatchesStudent,
   scribeCheckpointThreadId,
@@ -50,7 +52,7 @@ import {
 import { TEST_ERASURE_CONFIG, confirmTwiceAndApprove } from "../src/testing.js";
 import { applyApprovedDiff, recordSessionTranscript, readSessionTranscript, resolveCitationSpan } from "../src/facts.js";
 import { DEFAULT_MONGO_CLIENT_TIMEOUT_MS } from "../src/client.js";
-import { tenantScopedDb } from "../src/tenant.js";
+import { tenantIdOf, tenantScopedDb } from "../src/tenant.js";
 import { link, type EdgeDoc } from "../src/edges.js";
 import { COLLECTION_NAMES, type FactDoc } from "../src/collections.js";
 import { INDEX_PLAN } from "../scripts/db-init.js";
@@ -2492,8 +2494,9 @@ test("G2: erasing a student also strips the text of the guest chats they claimed
     assert.equal(out.status, "completed");
     const all = log.all() as any[];
     if (withKey) {
-      assert.equal(all.some((r) => r._id === "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1"), false, "the erased student's marker is deleted");
-      assert.equal(all.filter((r) => r.chatId === "ChatAAAAAAAAAAAAAAAAAAAA").every((r) => !("q" in r) && !("a" in r) && !("sources" in r)), true, "no raw text on that chat's rows");
+      const tomb = all.find((r) => r._id === "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1");
+      assert.ok(tomb && tomb.claimedBy === "erased" && tomb.state === "erased", "S1: the erased student's marker stays as an erased tombstone (the chat id can not be claimed again)");
+      assert.equal(all.filter((r) => r.chatId === "ChatAAAAAAAAAAAAAAAAAAAA").every((r) => !("q" in r) && !("a" in r) && !("sources" in r) && !("claimedBy" in r)), true, "no raw text and no student link on that chat's rows");
       assert.deepEqual(warnings, [], "no warning when the key is present");
       assert.ok(out.status === "completed" && out.receipt.collections.some((l) => l.collection === COLLECTION_NAMES.guest_chat_log && l.outcome === "purged" && l.remaining === 0));
     } else {
@@ -2517,6 +2520,63 @@ test("H3: the sweep reads markers by the erased student's per-tenant keyed value
   await executeErasure(db, requestId, { guestClaimKey: GUEST_KEY, guestTenants: ["tenant-a"] });
   assert.ok(finds.length > 0 && finds.every((f) => typeof f.claimedBy === "string"), "every marker read names the keyed claimedBy value");
   const ids = (log.all() as any[]).map((r) => r._id);
-  assert.equal(ids.includes("tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1"), false, "a failed marker of the student is swept too");
+  assert.equal((log.all() as any[]).find((r) => r._id === "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1")?.claimedBy, "erased", "a failed marker of the student is swept too (tombstoned)");
   assert.ok(ids.includes("tenant-z:ChatZZZZZZZZZZZZZZZZZZZZ:-1"), "another tenant that was not asked about is left alone");
+});
+
+// ---------------------------------------------------------------------------
+// Round 6: B1 (the sweep must reach the guest log through the route's tenant-scoped store), S1 (tombstone)
+// ---------------------------------------------------------------------------
+
+async function scopedGuestWorld() {
+  const { db: raw, fakeDb } = setup();
+  const scoped = tenantScopedDb(raw, "tenant-a");
+  const log = coll(fakeDb, COLLECTION_NAMES.guest_chat_log);
+  const mine = guestClaimedBy(GUEST_KEY, "tenant-a", "stu-X");
+  log.seed(guestRow({ seq: 0, claimedBy: mine, claimedAt: new Date() }));
+  log.seed({ _id: "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1", chatId: "claim:tenant-a:ChatAAAAAAAAAAAAAAAAAAAA", seq: -1, tenant: "tenant-a", state: "claimed", lang: "", crisis: false, at: new Date(), claimedBy: mine, claimedAt: new Date() });
+  const requestId = await confirmedRequest(scoped, "stu-X");
+  return { raw, fakeDb, scoped, log, requestId };
+}
+
+test("B1: through the route's tenant-scoped store the sweep still reaches the guest log (unscoped guestLogDb, explicit tenant in every filter): q stripped, claimedBy unset, marker tombstoned, receipt honest", async () => {
+  const { raw, scoped, log, requestId } = await scopedGuestWorld();
+  const out = await executeErasure(scoped, requestId, { guestClaimKey: GUEST_KEY, guestTenants: ["tenant-a"], guestLogDb: guestLogOnlyDb(raw) });
+  assert.equal(out.status, "completed");
+  const all = log.all() as any[];
+  const row = all.find((r) => r._id === "ChatAAAAAAAAAAAAAAAAAAAA:0");
+  assert.ok(row && !("q" in row) && !("a" in row) && !("sources" in row) && !("claimedBy" in row), "the row is stripped and no longer linked to the student");
+  const tomb = all.find((r) => r._id === "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1");
+  assert.ok(tomb && tomb.claimedBy === "erased" && tomb.state === "erased");
+  assert.ok(out.status === "completed" && out.receipt.collections.some((l) => l.collection === COLLECTION_NAMES.guest_chat_log && l.outcome === "purged" && l.deleted === 1 && l.remaining === 0));
+});
+
+test("B1: without the key, the markers-present warning fires through the same scoped path", async () => {
+  const { raw, scoped, requestId } = await scopedGuestWorld();
+  const warnings: string[] = [];
+  await executeErasure(scoped, requestId, { guestTenants: ["tenant-a"], guestLogDb: guestLogOnlyDb(raw), warn: (e) => warnings.push(e) });
+  assert.deepEqual(warnings, ["guest_claims_present_without_key"]);
+});
+
+test("B1: a tenant-scoped store with no guestLogDb never reports the guest log purged: the request fails (retryable) instead of a silent success", async () => {
+  const { scoped, log, requestId } = await scopedGuestWorld();
+  await assert.rejects(executeErasure(scoped, requestId, { guestClaimKey: GUEST_KEY, guestTenants: ["tenant-a"] }), ErasureIncompleteError);
+  assert.ok((log.all() as any[]).some((r) => r.q === "RAW-QUESTION"), "nothing was claimed to be erased");
+});
+
+test("B1: guestLogOnlyDb hands out the guest log and nothing else", () => {
+  const { db } = createFakeDb();
+  const g = guestLogOnlyDb(db);
+  assert.ok(g.collection(COLLECTION_NAMES.guest_chat_log));
+  assert.throws(() => g.collection(COLLECTION_NAMES.facts));
+  assert.equal(tenantIdOf(g), undefined);
+});
+
+test("S1: the sweep is repeatable: a second run finds nothing, keeps the tombstone, and another student's chat stays", async () => {
+  const { raw, scoped, log, requestId } = await scopedGuestWorld();
+  const opts = { guestClaimKey: GUEST_KEY, guestTenants: ["tenant-a"], guestLogDb: guestLogOnlyDb(raw) };
+  await executeErasure(scoped, requestId, opts);
+  const again = await purgeGuestClaims(guestLogOnlyDb(raw), "stu-X", GUEST_KEY, ["tenant-a"]);
+  assert.deepEqual(again, { markers: 0, remaining: 0 });
+  assert.equal((log.all() as any[]).find((r) => r._id === "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1")?.claimedBy, "erased");
 });

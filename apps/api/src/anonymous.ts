@@ -290,7 +290,7 @@ export type GuestChatBegin =
 export interface GuestChatLogClaimer {
   /**
    * F2 step one. If this tenant has no rows under `chatId`: "none", with no write at all. Otherwise the claim marker is inserted FIRST (insert-only, tenant-inclusive
-   * key; a duplicate owned by another account = "taken", nothing copied; a duplicate with this account's own value = a retry that resumes), then EVERY unclaimed row of
+   * key; a duplicate owned by another account, or an "erased" tombstone left by the erasure sweep (S1), = "taken", nothing copied; a duplicate with this account's own value = a retry that resumes), then EVERY unclaimed row of
    * the chat for `tenant` (at most GUEST_CHAT_LOG_MAX_ROWS, in `seq` order) is returned. G1: there is no per-run row tagging, so two runs of the same account both see
    * the whole chat; copying is idempotent by turn id. A row appended after the marker is stripped by the writer's own re-check.
    * Throws when a store step fails (the caller treats the chat as not carried; every step is safe to repeat).
@@ -332,7 +332,8 @@ export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): G
       } catch (err) {
         if ((err as { code?: unknown } | null)?.code !== 11000) throw err;
         const [marker] = await store.find({ _id: markerId }).toArray();
-        if (marker?.claimedBy !== claimedBy) return { status: "taken" };
+        // S1: an "erased" tombstone (left by the erasure sweep) is taken for every account, whatever value it presents.
+        if (marker?.state === "erased" || marker?.claimedBy !== claimedBy) return { status: "taken" };
         // this account's own marker, open or "failed": a retry resumes it
         if (marker.state === "failed") await store.updateMany({ _id: markerId, claimedBy }, { $set: { state: "claimed" } });
       }
@@ -340,11 +341,14 @@ export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): G
       return { status: "owned", token: randomUUID(), rows: rows.sort((x, y) => x.seq - y.seq).slice(0, GUEST_CHAT_LOG_MAX_ROWS) };
     },
     async finish({ chatId, tenant, claimedBy, at }) {
-      // A parallel run of this account may have aborted and removed the marker while this run was copying: put it back (insert-only) so later appends are refused.
+      // The marker should exist (abort keeps it as "failed"); if it is somehow missing put it back (insert-only) so later appends are refused.
       try {
         await store.insertOne(markerDoc(tenant, chatId, claimedBy, at));
       } catch (err) {
         if ((err as { code?: unknown } | null)?.code !== 11000) throw err;
+        // S1: the chat was erased while this run was copying: claim nothing (the caller treats a throw as not carried).
+        const [marker] = await store.find({ _id: guestClaimMarkerId(tenant, chatId) }).toArray();
+        if (marker?.state === "erased") throw new Error("GuestChatErased");
       }
       await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }, { $set: { claimedBy, claimedAt: at }, $unset: { q: "", a: "", sources: "", claimToken: "" } });
       await store.updateMany({ _id: guestClaimMarkerId(tenant, chatId), claimedBy }, { $set: { state: "claimed" } });
@@ -857,7 +861,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
           const k = limiter.keyOf(bucketKey(clientKey(req)));
           let slot = crisisLogBucket.get(k);
           if (slot === undefined || nowMs - slot.start >= GUEST_CRISIS_LOG_BUCKET.windowMs || nowMs < slot.start) {
-            // H5: when the map is full the OLDEST key is evicted (Map order = insertion order), never a refusal: a flood of fresh keys cannot lock real guests out.
+            // H5/N1: when the map is full the LEAST RECENTLY USED key is evicted (Map order = recency, see the re-insert below), never a refusal: a flood of fresh keys cannot lock real guests out.
             if (slot === undefined && crisisLogBucket.size >= crisisMaxKeys) {
               for (const [key, v] of crisisLogBucket) if (nowMs - v.start >= GUEST_CRISIS_LOG_BUCKET.windowMs) crisisLogBucket.delete(key);
               while (crisisLogBucket.size >= crisisMaxKeys) {
@@ -869,6 +873,9 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             slot = { start: nowMs, count: 0 };
             crisisLogBucket.set(k, slot);
           }
+          // N1: every hit (allowed or refused) moves the key to the back of the Map, so the front is always the least recently used.
+          crisisLogBucket.delete(k);
+          crisisLogBucket.set(k, slot);
           if (slot.count >= GUEST_CRISIS_LOG_BUCKET.max) return false;
           slot.count += 1;
           return true;

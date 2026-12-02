@@ -1134,7 +1134,7 @@ test("G1: two interleaved runs of one account, run 2 throws: run 1's finish stil
       await claimer.abort!(id); // run 2's copy threw
       assert.equal(f1.remaining, 0);
     } else {
-      await claimer.abort!(id); // run 2 threw first and removed the marker
+      await claimer.abort!(id); // run 2 threw first and marked the marker failed
       const f1 = await claimer.finish({ ...id, token: one.token, at });
       assert.equal(f1.remaining, 0);
     }
@@ -1170,7 +1170,7 @@ test("G1: a run whose strip left text behind is not reported carried (route leve
   } finally { w.cleanup(); }
 });
 
-test("G2: the copy throws after begin: the marker is deleted, no flag is set, and the next turn retries and carries", async () => {
+test("G2: the copy throws after begin: the marker is kept as failed, no flag is set, and the next turn retries and carries", async () => {
   const { w, coll } = carryWorld();
   try {
     seedRow(coll, { seq: 0 });
@@ -1285,5 +1285,43 @@ test("H5: when the crisis bucket's key map is full the OLDEST key is evicted, ne
       assert.equal((await turn(g.w, CRISIS_TEXT, { ...g.vOpts, ip }, { chatId: `crisis-evict-${i}-padding-padding` })).status, 200);
     }
     assert.equal(g.rows().length, 4, "all four clients logged; the full map evicted old keys instead of refusing the new ones");
+  } finally { g.w.cleanup(); }
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Round 6 (S1, N1)
+// ---------------------------------------------------------------------------------------------------------------------
+
+test("S1: an erased tombstone marker is taken for every account (guestChatNone), even one that presents the tombstone's own value; finish on it refuses and re-claims nothing", async () => {
+  const { fakeDb } = (await import("@vc/db/testing")).createFakeDb();
+  const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+  coll.declareUniqueIndex(["chatId", "seq"]);
+  seedRow(coll, { seq: 0, q: undefined, a: undefined, sources: undefined });
+  coll.seed({ _id: `tenant-a:${CHAT_ID}:-1`, chatId: `claim:tenant-a:${CHAT_ID}`, seq: -1, tenant: "tenant-a", state: "erased", lang: "", crisis: false, at: new Date(), claimedBy: "erased" });
+  const claimer = createMongoGuestChatLogClaimer(coll as unknown as GuestChatLogClaimStore);
+  const at = new Date("2026-12-02T10:00:00.000Z");
+  for (const claimedBy of ["acct-x", "acct-y", "erased"]) {
+    const r: any = await claimer.begin({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy, at });
+    assert.equal(r.status, "taken", `account ${claimedBy}: the erased chat can not be claimed again`);
+    assert.equal(r.rows, undefined);
+  }
+  await assert.rejects(claimer.finish({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "acct-x", at }));
+  assert.ok(rowsOf(coll).every((r) => !("claimedBy" in r)), "finish re-claimed no row");
+  assert.equal(markerOf(coll)?.state, "erased");
+  assert.equal(markerOf(coll)?.claimedBy, "erased");
+});
+
+test("N1: the crisis bucket evicts the LEAST RECENTLY USED key: an active key at its cap is not the one evicted", async () => {
+  const g = await worldWithLog(ON, { crisisLogBucketMaxKeys: 2 });
+  try {
+    const A = "203.0.113.181", B = "203.0.113.182", C = "203.0.113.183";
+    let n = 0;
+    const hit = async (ip: string) => assert.equal((await turn(g.w, CRISIS_TEXT, { ...g.vOpts, ip }, { chatId: `crisis-lru-${n++}-padding-padding` })).status, 200);
+    await hit(A); await hit(B);
+    for (let i = 0; i < 4; i++) await hit(A); // A is now at its cap of 5 and the most recently used
+    await hit(C); // the map is full: B (least recently used) goes, not A
+    assert.equal(g.rows().length, 7, "A5 + B1 + C1");
+    await hit(A); // A still holds its full bucket: no new row
+    assert.equal(g.rows().length, 7, "A was not evicted, so its sixth crisis log is refused");
   } finally { g.w.cleanup(); }
 });

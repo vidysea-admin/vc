@@ -18,6 +18,7 @@ import {
   MIN_AUDIT_HMAC_KEY_LENGTH,
   anonymousCountersCollection,
   guestChatLogCollection,
+  guestLogOnlyDb,
   connectFromEnv,
   createAdminStore,
   erasureConfigFromEnv,
@@ -1135,6 +1136,8 @@ export async function startApi(
         // T-029: read (and validated) per reconfirm call; a config error is a 503, never a fallback.
         erasureConfig: () => erasureConfigFromEnv(env),
         ...(env.VC_GUEST_CLAIM_KEY ? { guestClaimKey: env.VC_GUEST_CLAIM_KEY } : {}),
+        // B1: the erasure sweep of the (not tenant-scoped) guest chat log; exposes that one collection only.
+        guestLogDb: () => guestLogOnlyDb(db),
         ...(webhookDestinationUrl
           ? {
               webhooks: {

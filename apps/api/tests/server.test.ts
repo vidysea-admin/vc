@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { SignJWT, type JWTPayload } from "jose";
-import { COLLECTION_NAMES, ERASURE_PENDING_TTL_MS, VC_DB_NAME, erasureFenceKey, getVcDb, tenantScopedDb } from "@vc/db";
+import { COLLECTION_NAMES, ERASURE_PENDING_TTL_MS, VC_DB_NAME, erasureFenceKey, getVcDb, guestClaimedBy, guestLogOnlyDb, tenantScopedDb } from "@vc/db";
 import { createFakeMongoClient, INDEX_PLAN, TEST_ERASURE_CONFIG, type FakeDb } from "@vc/db/testing";
 import { AiUnavailableError, MockProvider, ProviderAuthorizationRefusedError, type MockResponse } from "@vc/providers";
 import { InMemoryWebhookEmitGapLedger, InMemoryWebhookOutbox, runLiveCards, type KnowledgeAsker, type WebhookEmitGapLedger, type WebhookEvent, type WebhookOutbox } from "@vc/engine";
@@ -80,6 +80,8 @@ const START_BODY = {
 interface World {
   handler: ReturnType<typeof createApiHandler>;
   fakeDb: FakeDb;
+  /** The raw (unscoped) Db the handler's tenant wiring wraps. */
+  rawDb: ReturnType<typeof getVcDb>;
   calls: { db: string[]; graph: string[] };
   logs: ApiLogLine[];
 }
@@ -112,7 +114,7 @@ function world(overrides: Partial<ApiDeps> = {}): World {
     erasureConfig: () => TEST_ERASURE_CONFIG,
     ...overrides,
   });
-  return { handler, fakeDb, calls, logs };
+  return { handler, fakeDb, rawDb: db, calls, logs };
 }
 
 async function call(w: World, method: string, url: string, opts: { token?: string; body?: unknown; auth?: string } = {}) {
@@ -1792,4 +1794,43 @@ test("w1-erasure-outbox E3 api: a never-confirmed pending request older than the
   const refused = await post(bare);
   assert.equal(refused.status, 409);
   assert.deepEqual(refused.json, { error: "erasure_already_open" });
+});
+
+// ---------------------------------------------------------------------------
+// Round 6 B1: the erasure ROUTES reach the guest log (the route's store is tenant-scoped; the guest log is not)
+// ---------------------------------------------------------------------------
+
+const GUEST_ROUTE_KEY = "synthetic-claim-key-for-route-test-0123456789";
+async function guestErasureWorld(overrides: Partial<ApiDeps>) {
+  const holder: { w?: World } = {};
+  const w = world({ erasureConfig: () => ({ auditHmacKey: TEST_ERASURE_CONFIG.auditHmacKey, autoDelete: true }), guestLogDb: () => guestLogOnlyDb(holder.w!.rawDb), ...overrides });
+  holder.w = w;
+  await scribeToApproval(w, "tenant-a");
+  const log = w.fakeDb.collection<Record<string, unknown> & { _id: string }>(COLLECTION_NAMES.guest_chat_log);
+  const chat = "ChatAAAAAAAAAAAAAAAAAAAA";
+  const mine = guestClaimedBy(GUEST_ROUTE_KEY, "tenant-a", STUDENT);
+  log.seed({ _id: `${chat}:0`, chatId: chat, seq: 0, tenant: "tenant-a", state: "ok", lang: "en", crisis: false, at: new Date(), claimedBy: mine, claimedAt: new Date(), q: "RAW-QUESTION", a: "RAW-ANSWER" });
+  log.seed({ _id: `tenant-a:${chat}:-1`, chatId: `claim:tenant-a:${chat}`, seq: -1, tenant: "tenant-a", state: "claimed", lang: "", crisis: false, at: new Date(), claimedBy: mine, claimedAt: new Date() });
+  const counsellor = await as("tenant-a", "counsellor-1", "counsellor");
+  const requestId = (await call(w, "POST", `/v1/students/${STUDENT}/erasure-requests`, { token: counsellor, body: { reason: "student_request" } })).json.requestId as string;
+  const first = await call(w, "POST", `/v1/erasure-requests/${requestId}/confirm`, { token: counsellor });
+  const done = await call(w, "POST", `/v1/erasure-requests/${requestId}/reconfirm`, { token: counsellor, body: { confirmToken: first.json.confirmToken } });
+  return { w, log, chat, done };
+}
+
+test("B1 api: the reconfirm route's erasure strips the guest chat the student claimed and tombstones its marker, through the tenant-scoped store", async () => {
+  const { log, chat, done } = await guestErasureWorld({ guestClaimKey: GUEST_ROUTE_KEY });
+  assert.equal(done.status, 200, done.body);
+  assert.equal(done.json.status, "completed");
+  const row = log.all().find((r) => r._id === `${chat}:0`)!;
+  assert.ok(!("q" in row) && !("a" in row) && !("claimedBy" in row), "no raw text, no student link");
+  const tomb = log.all().find((r) => r._id === `tenant-a:${chat}:-1`)!;
+  assert.equal(tomb.claimedBy, "erased");
+  assert.equal(tomb.state, "erased");
+});
+
+test("B1 api: with no claim key and markers present the route logs guest_claims_present_without_key through the same path", async () => {
+  const { w, done } = await guestErasureWorld({});
+  assert.equal(done.status, 200, done.body);
+  assert.ok(w.logs.some((l) => l.event === "guest_claims_present_without_key"));
 });
