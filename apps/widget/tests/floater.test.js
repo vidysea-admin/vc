@@ -3340,8 +3340,14 @@ test("step-5 note: an answer from the model's own knowledge says so where the so
     assert.ok(card, "card " + k);
     const basis = byClass(card, "basis");
     notes.push(basis ? basis.textContent : null);
+    if (basis) { // 2 Dec (Umesh): the note sits inside the same collapsed Sources dropdown as real sources, never as an open line under the reply
+      assert.equal(basis.tagName.toLowerCase(), "details", "the note is a dropdown");
+      assert.ok(!basis.open, "the dropdown starts closed");
+      assert.equal(byClass(basis, "lbl").tagName.toLowerCase(), "summary");
+      assert.equal(byClass(basis, "lbl").textContent, "Sources");
+    }
   }
-  assert.deepEqual(notes, [NOTE, null, null, null, null], "only a model-knowledge reply with nothing to show gets the note, and only the fixed wording");
+  assert.deepEqual(notes, ["Sources" + NOTE, null, null, null, null], "only a model-knowledge reply with nothing to show gets the note, and only the fixed wording");
 });
 
 test("step-5 note, hostile: no note on a crisis or sign-in reply or for look-alike markers", async () => {
@@ -3370,7 +3376,8 @@ test("step-5 note: a reopened signed-in chat shows the note on the replayed mode
   const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready; q.h.open();
   const notes = q.log.findAll(hasClass("basis"));
   assert.equal(notes.length, 1);
-  assert.equal(notes[0].textContent, "From my own knowledge: I did not find a relevant source.");
+  assert.equal(notes[0].textContent, "SourcesFrom my own knowledge: I did not find a relevant source.");
+  assert.equal(notes[0].tagName.toLowerCase(), "details");
   q.h.destroy();
 });
 

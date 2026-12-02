@@ -659,6 +659,7 @@
       ".src[open]>summary::before{transform:rotate(90deg)}",
       ".src>summary:focus-visible{outline:2px solid var(--link);outline-offset:2px;border-radius:4px}",
       ".srclist{margin-top:6px}",
+      ".basisnote{font-size:.75rem;color:var(--muted)}",
       ".lbl{flex:none;font-size:.75rem;font-weight:700;color:var(--muted)}",
       ".used .chip{background:var(--used-bg);border-color:var(--used-line)}",
       ".typing{align-self:flex-start;display:flex;align-items:center;gap:5px;padding:9px 14px;background:var(--card);border:1px solid var(--line);border-radius:16px;border-bottom-left-radius:4px;font-size:.82rem;color:var(--muted)}",
@@ -1160,7 +1161,8 @@
       }
       var links = linksBlock(r.state === "no_sourced_answer" ? r.sources.filter(function (s) { return s.href; }) : r.sources);
       if (links) bubbleEl.appendChild(links);
-      else if (r.modelKnowledge && r.state !== "sign_in_required") { var basis = el(doc, "div", "src basis"); basis.appendChild(el(doc, "span", "lbl", "From my own knowledge: I did not find a relevant source.")); bubbleEl.appendChild(basis); }
+      // 2 Dec (Umesh): the "own knowledge" note goes in the same closed Sources dropdown as real sources, not as an open line under the reply
+      else if (r.modelKnowledge && r.state !== "sign_in_required") { var basis = el(doc, "details", "src basis"); basis.appendChild(el(doc, "summary", "lbl", "Sources")); var bl = el(doc, "div", "srclist"); bl.appendChild(el(doc, "span", "basisnote", "From my own knowledge: I did not find a relevant source.")); basis.appendChild(bl); bubbleEl.appendChild(basis); }
       if (auth && r.profile && r.profile.length) { // signed-in only: an anonymous visitor has no profile, whatever a reply carries
         bubbleEl.appendChild(chipRow("used", "From your profile", r.profile.map(function (f) { return chip(f.key + ": " + f.value + (f.from ? " · " + f.from : "")); })));
       }
