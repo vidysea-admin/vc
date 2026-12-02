@@ -115,6 +115,7 @@ function setup(cfgOver, opts) {
   opts = opts || {};
   const doc = makeDoc();
   const win = makeWin(opts.vw || 1280, opts.vh || 800);
+  if (opts.sessionStorage) win.sessionStorage = opts.sessionStorage; // D-177: set before the mount, as a real tab's is
   if (opts.origin) win.location = { origin: opts.origin }; // 1 Dec: the host page origin (page buttons, same-site pop-out)
   const fetchImpl = opts.fetch || (async () => okReply("Hello from VC."));
   const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, profilePollMs: opts.profilePollMs, nudgeMs: opts.nudgeMs || [0, 0] });
@@ -658,8 +659,7 @@ test('D-177 guest then signed-in: guest turns reuse one chat id; the first signe
   g.h.destroy();
   // the same tab, now signed in: a new mount reads the same storage
   const f=authFetch();
-  const q=setup(AUTH_CFG({authenticated:{basePath:AUTH_BASE,getHeaders:async()=>({Authorization:'t'})}}),{fetch:f});
-  q.win.sessionStorage=tab.storage;
+  const q=setup(AUTH_CFG({authenticated:{basePath:AUTH_BASE,getHeaders:async()=>({Authorization:'t'})}}),{fetch:f,sessionStorage:tab.storage});
   await q.h.ready;q.h.open();
   await sendText(q,'First signed-in question');await tick(20);
   await sendText(q,'Second signed-in question');await tick(20);
@@ -679,6 +679,65 @@ test('D-177 signed-in: with no guest chat id in the tab, or storage that throws,
   const call=f.calls.find(c=>c.url.endsWith('/owned-1/turns'));
   assert.ok(call);assert.equal('guestChatId' in JSON.parse(call.init.body),false);
   q.h.destroy();
+});
+const SEEDED_ID='Abcdefghij0123456789_-xy';
+function signedIn(tab,over){
+  const f=authFetch(over);
+  const q=setup(AUTH_CFG({authenticated:{basePath:AUTH_BASE,getHeaders:async()=>({Authorization:'t'})}}),{fetch:f,sessionStorage:tab.storage});
+  return {f,q,turns:()=>f.calls.filter(c=>c.url.endsWith('/owned-1/turns')).map(c=>JSON.parse(c.init.body))};
+}
+test('D-177 fix 5a: a signed-in window moves the guest chat id out of sessionStorage into memory at once, before any turn',async()=>{
+  const tab=tabSession(SEEDED_ID);
+  const a=signedIn(tab);await a.q.h.ready;
+  assert.equal(tab.store.has('vc-guest-chat'),false,'the key is gone as soon as the window is signed in');
+  a.q.h.open();await sendText(a.q,'First signed-in question');await tick(20);
+  assert.equal(a.turns()[0].guestChatId,SEEDED_ID,'still sent: it is held in memory');
+  a.q.h.destroy();
+});
+test('D-177 fix 5c: student A signs in, sends nothing and signs out; student B signs in on the same tab and sends: no guestChatId',async()=>{
+  const tab=tabSession(SEEDED_ID);
+  const a=signedIn(tab);await a.q.h.ready;a.q.h.destroy(); // A signed out
+  const b=signedIn(tab);await b.q.h.ready;b.q.h.open();
+  await sendText(b.q,'B asks something');await tick(20);
+  assert.equal(b.turns().length,1);
+  assert.equal('guestChatId' in b.turns()[0],false,'B never inherits the guest chat');
+  b.q.h.destroy();
+});
+test('D-177 fix 5c: the first signed-in turn fails with 429, the student signs out and B signs in: no guestChatId',async()=>{
+  const tab=tabSession(SEEDED_ID);
+  const a=signedIn(tab,(url)=>url.endsWith('/owned-1/turns')?resp(429,{error:'rate_limited'}):null);await a.q.h.ready;a.q.h.open();
+  await sendText(a.q,'A first question');await tick(20);
+  assert.equal(a.turns()[0].guestChatId,SEEDED_ID,'A attempted it once');
+  a.q.h.destroy();
+  const b=signedIn(tab);await b.q.h.ready;b.q.h.open();
+  await sendText(b.q,'B asks something');await tick(20);
+  assert.equal('guestChatId' in b.turns()[0],false);
+  b.q.h.destroy();
+});
+test('D-177 fix 5b: a Retry of the same first turn resends the id; a different later turn does not; an accepted turn ends it',async()=>{
+  let fail=true;
+  const a=signedIn(tabSession(SEEDED_ID),(url)=>url.endsWith('/owned-1/turns')&&fail?resp(503,{}):null);await a.q.h.ready;a.q.h.open();
+  await sendText(a.q,'Keep my question');await tick(20);
+  fail=false;await sendText(a.q,a.q.input.value);await tick(20);
+  await sendText(a.q,'A different later question');await tick(20);
+  const t=a.turns();
+  assert.equal(t.length,3);
+  assert.equal(t[0].guestChatId,SEEDED_ID);assert.equal(t[1].guestChatId,SEEDED_ID,'same turn retried');
+  assert.equal('guestChatId' in t[2],false,'a later, different turn');
+  a.q.h.destroy();
+});
+test('D-177 fix 5b/5c: a different first turn after a failed one does not resend; a 401 from the site drops the id',async()=>{
+  const a=signedIn(tabSession(SEEDED_ID),(url)=>url.endsWith('/owned-1/turns')?resp(503,{}):null);await a.q.h.ready;a.q.h.open();
+  await sendText(a.q,'First try');await tick(20);
+  a.q.input.value='';await sendText(a.q,'Another question instead');await tick(20);
+  assert.equal(a.turns()[0].guestChatId,SEEDED_ID);assert.equal('guestChatId' in a.turns()[1],false);
+  a.q.h.destroy();
+  let denied=false;
+  const b=signedIn(tabSession(SEEDED_ID),(url)=>denied&&url.includes('/owned-1/')?resp(401,{}):null);await b.q.h.ready;b.q.h.open();
+  denied=true;await sendText(b.q,'Denied once');await tick(20);
+  denied=false;await sendText(b.q,'Denied once');await tick(20);
+  const bt=b.turns();assert.equal(bt.length,2);assert.equal(bt[0].guestChatId,SEEDED_ID);assert.equal('guestChatId' in bt[1],false,'the 401 (sign-out) dropped it, so the same turn resent later no longer carries it');
+  b.q.h.destroy();
 });
 test('S12 auth: manual transport Retry preserves clientTurnId, selected thread, draft and one user bubble',async()=>{
   let fail=true;const f=authFetch((url)=>url.endsWith('/turns') ? (fail ? resp(503,{}) : okReply('Recovered')) : null);

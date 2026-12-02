@@ -858,6 +858,11 @@
         cfg = Object.assign({}, cfg, { key: "", authenticated: auth, voiceProxy: DIRECT_VOICE_PATH });
       }
     }
+    // D-177: the guest chat id belongs to the guest session, not the tab. A signed-in window takes it out of sessionStorage into memory at once (the key is removed
+    // immediately), sends it with the FIRST signed-in turn only (a retry of that same turn may resend it), and forgets it on a sign-out or an identity change (a 401/403,
+    // the site's sign-out, a different student) or when the window is destroyed, so a second student on this tab never inherits it.
+    var carryGuestId, carryTurn;
+    if (auth && authValid) { carryGuestId = peekGuestChatId(win); dropGuestChatId(win); }
     var destroyed = false, listeners = [], memoryListeners = [], controllers = new Set(), observer = null;
     var consentNeeded = false, listConsent = false, selectedThread = "", ownedThreads = [], pendingTurn = null, pendingChoice = null, profileEpoch = 0, threadEpoch = 0;
     function listen(node, type, fn, list) {
@@ -1262,9 +1267,10 @@
         var res = await (direct ? direct.call(path, req) : hostFetch(authBase + path, req));
         var data = await res.json();
         if (destroyed || ctl.signal.aborted) return {ok:false,status:0};
+        if (res.status === 401 || res.status === 403) carryGuestId = undefined; // signed out (or another student): the guest chat is not carried
         // 30 Nov: VC answers a student it treats as a minor without guardian consent 403 consent_required on the thread list, the profile and the decisions; flagged so callers can say so
         return {ok:res.ok, status:res.status, body:data, consent:res.status === 403 && !!data && data.error === 'consent_required'};
-      } catch (e) { return {ok:false,status:e && e.signedOut ? 401 : 0}; } // signed out at the site: the same sign-in message as a 401 from VC
+      } catch (e) { if (e && e.signedOut) carryGuestId = undefined; return {ok:false,status:e && e.signedOut ? 401 : 0}; } // signed out at the site: the same sign-in message as a 401 from VC
       finally { clearTimeout(timer); controllers.delete(ctl); }
     }
     function validId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id); }
@@ -1494,11 +1500,11 @@
       if (turn.freshOnRetry) { turn.id = (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2)); delete turn.freshOnRetry; }
       if (input.value.trim() === text) { input.value = ''; updateCount(); } // not a draft typed while the chat was being created
       setBusy(true, LOOKING_TEXT);
-      // D-177: the tab's guest chat id goes with the first signed-in turn only, and the key is removed once that turn is accepted (a failed attempt keeps it for Retry).
-      var carryId = peekGuestChatId(win), turnBody = {text:text,clientTurnId:turn.id};
-      if (carryId) turnBody.guestChatId = carryId;
+      // D-177: the guest chat id goes with the first signed-in turn only (and a Retry of that same turn); once that turn is accepted it is forgotten.
+      var turnBody = {text:text,clientTurnId:turn.id}, carryId = carryGuestId && (!carryTurn || carryTurn === turn) ? carryGuestId : undefined;
+      if (carryId) { turnBody.guestChatId = carryId; carryTurn = turn; }
       var r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',turnBody);
-      if (carryId && r.ok) dropGuestChatId(win);
+      if (carryId && r.ok) { carryGuestId = undefined; carryTurn = undefined; }
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
         showReply(normalizeReply(r.body)); pendingTurn = null;
@@ -1521,7 +1527,7 @@
     }
     function destroy() {
       if (destroyed) return;
-      destroyed = true; ++threadEpoch; ++profileEpoch;
+      destroyed = true; ++threadEpoch; ++profileEpoch; carryGuestId = undefined; carryTurn = undefined;
       if (direct) direct.tokens.clear();
       controllers.forEach(function (c) { c.abort(); }); controllers.clear();
       if (voiceCtl) voiceCtl.stop(); voiceCtl = null;

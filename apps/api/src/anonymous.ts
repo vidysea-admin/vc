@@ -50,6 +50,7 @@ import {
   type StudentKbPort,
 } from "@vc/engine";
 import type { GroundedAnswerer, GroundingBudget, LlmProvider } from "@vc/providers";
+import type { TurnUsageSink } from "./chat.js";
 import { GATE_APPROVER_ENV, assertGoLive } from "./go-live-gate.js";
 import { PartnerRegistryUnavailableError, partnerKeyFromRequest, singleHeader, type PartnerRegistry } from "./partners.js";
 import { BodyTooLargeError, respond, type ApiHandler, type ApiRequest, type ApiRoute } from "./server.js";
@@ -175,9 +176,16 @@ export interface GuestChatLogWriter {
   append(entry: GuestChatLogEntry): Promise<void>;
 }
 
+/** At most this many rows are kept per chat id (the writer stops beyond it; the carry-over reads at most this many). */
+export const GUEST_CHAT_LOG_MAX_ROWS = 50;
+/** The stored question and answer are each cut at this many characters. */
+export const GUEST_CHAT_LOG_MAX_TEXT = 4000;
+/** The per-tenant, per-instance write budget (crisis turns bypass the rate limiter, so the log needs its own ceiling). */
+export const GUEST_CHAT_LOG_BUDGET = { max: 600, windowMs: 10 * 60 * 1000 } as const;
+
 /** The slice of a Mongo collection the writer needs (packages/db `guestChatLogCollection(db)` satisfies it). */
 export interface GuestChatLogStore {
-  find(filter: { chatId: string }): { sort(spec: { seq: -1 }): { limit(n: number): { toArray(): Promise<Array<{ seq: number }>> } } };
+  find(filter: Record<string, unknown>): { sort(spec: { seq: -1 }): { limit(n: number): { toArray(): Promise<Array<{ seq: number }>> } } };
   insertOne(doc: GuestChatLogDoc): Promise<unknown>;
 }
 
@@ -187,21 +195,26 @@ const GUEST_LOG_SEQ_RETRIES = 5;
  * Appends one row with the next `seq` of its chat id (last seq + 1, from 0). The `_id` is `${chatId}:${seq}` and { chatId, seq } is a unique
  * index, so two turns racing for the same seq cannot overwrite each other: the loser gets 11000 and re-reads (bounded retries). The stored field
  * set is exactly GUEST_CHAT_LOG_FIELDS; nothing else from the request (address, user agent, headers) is ever passed in.
+ * A chat id that already has a claimed row takes no more rows (the chat now lives in the account), and one chat id holds at most
+ * GUEST_CHAT_LOG_MAX_ROWS rows; q and a are cut at GUEST_CHAT_LOG_MAX_TEXT characters.
  */
 export function createMongoGuestChatLog(store: GuestChatLogStore): GuestChatLogWriter {
   return {
     async append(entry) {
+      const [claimed] = await store.find({ chatId: entry.chatId, claimedBy: { $exists: true } }).sort({ seq: -1 }).limit(1).toArray();
+      if (claimed !== undefined) return;
       for (let attempt = 0; attempt < GUEST_LOG_SEQ_RETRIES; attempt++) {
         const [last] = await store.find({ chatId: entry.chatId }).sort({ seq: -1 }).limit(1).toArray();
         const seq = last === undefined ? 0 : last.seq + 1;
+        if (seq >= GUEST_CHAT_LOG_MAX_ROWS) return;
         try {
           await store.insertOne({
             _id: `${entry.chatId}:${seq}`,
             chatId: entry.chatId,
             seq,
             tenant: entry.tenant,
-            q: entry.q,
-            a: entry.a,
+            q: entry.q.slice(0, GUEST_CHAT_LOG_MAX_TEXT),
+            a: entry.a.slice(0, GUEST_CHAT_LOG_MAX_TEXT),
             sources: entry.sources,
             state: entry.state,
             lang: entry.lang,
@@ -218,36 +231,48 @@ export function createMongoGuestChatLog(store: GuestChatLogStore): GuestChatLogW
   };
 }
 
-/** What the signed-in turn route needs to carry a guest chat into the account (D-177). */
+/** What the signed-in turn route needs to carry a guest chat into the account (D-177). Copy first, mark after: a failed copy leaves the rows for a retry. */
 export interface GuestChatLogClaimer {
+  /** The rows of `chatId` for `tenant` that have no `claimedBy`, in `seq` order, at most GUEST_CHAT_LOG_MAX_ROWS. Unknown id, another tenant's id or a claimed chat: []. */
+  unclaimed(input: { chatId: string; tenant: string }): Promise<GuestChatLogDoc[]>;
   /**
-   * Claims, once, the rows of `chatId` that have no `claimedBy` AND whose `tenant` equals `tenant`, marking each with `claimedBy`, and returns exactly
-   * the rows this call claimed, in `seq` order. A second claim, another tenant's chat id or an unknown id returns [].
+   * Marks the given rows claimed (guarded: only a row with no `claimedBy` and the same tenant) and, in the same update, removes q, a and sources, so no raw text
+   * outlives the copy. Returns how many rows this call marked.
    */
-  claim(input: { chatId: string; tenant: string; claimedBy: string; at: Date }): Promise<GuestChatLogDoc[]>;
+  markClaimed(input: { rows: GuestChatLogDoc[]; claimedBy: string; at: Date }): Promise<number>;
 }
 
 /** The slice of a Mongo collection the claimer needs (packages/db `guestChatLogCollection(db)` satisfies it). */
 export interface GuestChatLogClaimStore {
   find(filter: Record<string, unknown>): { toArray(): Promise<GuestChatLogDoc[]> };
-  findOneAndUpdate(filter: Record<string, unknown>, update: { $set: { claimedBy: string; claimedAt: Date } }, options: { returnDocument: "before" }): Promise<GuestChatLogDoc | null>;
+  findOneAndUpdate(
+    filter: Record<string, unknown>,
+    update: { $set: { claimedBy: string; claimedAt: Date }; $unset: { q: ""; a: ""; sources: "" } },
+    options: { returnDocument: "before" },
+  ): Promise<GuestChatLogDoc | null>;
 }
 
 /**
- * Each row is claimed by its own guarded `findOneAndUpdate` ({ _id, tenant, no claimedBy }), so two sign-ins racing for the same chat id can never both
- * get a row: the loser's update matches nothing for that row. The pre-image is returned (the claim marker is not part of what is copied).
+ * Each row is marked by its own guarded `findOneAndUpdate` ({ _id, tenant, no claimedBy }), so two sign-ins racing for the same chat id can never both
+ * mark a row. The copy into the account is idempotent (fixed turn ids), so a race costs at most a repeated, harmless copy.
  */
 export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): GuestChatLogClaimer {
   return {
-    async claim({ chatId, tenant, claimedBy, at }) {
-      const open = { chatId, tenant, claimedBy: { $exists: false } };
-      const candidates = (await store.find(open).toArray()).sort((x, y) => x.seq - y.seq);
-      const won: GuestChatLogDoc[] = [];
-      for (const row of candidates) {
-        const got = await store.findOneAndUpdate({ _id: row._id, tenant, claimedBy: { $exists: false } }, { $set: { claimedBy, claimedAt: at } }, { returnDocument: "before" });
-        if (got) won.push(got);
+    async unclaimed({ chatId, tenant }) {
+      const rows = await store.find({ chatId, tenant, claimedBy: { $exists: false } }).toArray();
+      return rows.sort((x, y) => x.seq - y.seq).slice(0, GUEST_CHAT_LOG_MAX_ROWS);
+    },
+    async markClaimed({ rows, claimedBy, at }) {
+      let marked = 0;
+      for (const row of rows) {
+        const got = await store.findOneAndUpdate(
+          { _id: row._id, tenant: row.tenant, claimedBy: { $exists: false } },
+          { $set: { claimedBy, claimedAt: at }, $unset: { q: "", a: "", sources: "" } },
+          { returnDocument: "before" },
+        );
+        if (got) marked += 1;
       }
-      return won;
+      return marked;
     },
   };
 }
@@ -345,6 +370,8 @@ export type AnonymousLogLine =
   | { level: "info"; event: "anonymous_partner_turn"; partnerId: string; state: string; ts: string; ms?: number; basis?: string }
   | { level: "error"; event: "anonymous_counter_failed"; kind: string; ts: string }
   | { level: "error"; event: "guest_chat_log_failed"; ts: string }
+  | { level: "warn"; event: "guest_chat_log_skipped"; ts: string }
+  | { level: "error"; event: "anonymous_usage_failed"; ts: string }
   | { level: "error"; event: "anonymous_forbidden_write"; write: string; ts: string }
   | { level: "warn"; event: "anonymous_client_key_missing"; ts: string };
 
@@ -365,6 +392,15 @@ export interface AnonymousApiDeps {
    * A failed or slow write is logged (no text) and never fails or holds the answer.
    */
   chatLog?: GuestChatLogWriter;
+  /** Test hook: receives each fire-and-forget log write so a test can await it. Production leaves it unset. */
+  onChatLogWrite?: (pending: Promise<void>) => void;
+  /** Overrides GUEST_CHAT_LOG_BUDGET (tests). */
+  chatLogBudget?: { max: number; windowMs: number };
+  /**
+   * D-181: where a guest answer's text-free usage row goes (mode "guest", no student key, no chat id, no text). Independent of VC_GUEST_LOG_TENANTS: cost is
+   * measured for every guest turn. Absent = nothing is recorded. Fire-and-forget; a failure is logged without text and never touches the answer.
+   */
+  usage?: TurnUsageSink;
   /**
    * P1 LK7: the LK5 model safety screen. Absent = no screen (the default, see ANONYMOUS_SAFETY_SCREEN_ENV). Supplying it turns the screen ON for
    * anonymous turns. There is deliberately no language-detector option: the anonymous route never sends a text to a model to classify its language.
@@ -557,6 +593,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
   const log = deps.log ?? defaultLog;
   // D-177: read once, at build time, from the same env the tracing check uses. Empty = the guest chat log is off.
   const guestLogTenants = guestLogTenantsFromEnv(env);
+  const logBudget = new Map<string, { start: number; count: number }>();
   const limiter =
     deps.limiter ??
     new AnonymousRateLimiter({
@@ -641,6 +678,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       // Scorecard 1 Dec late (latency): the turn time goes into the text-free log line (a number and the answer basis only).
       const turnStart = Date.now();
       let result;
+      let usageMeter: { inputTokens: number; outputTokens: number; costUsd: number } | undefined;
       try {
         // F3: the grounded-call budget is keyed on the limiter's salted digest, not the raw address. A request with no usable key falls back to ONE
         // shared (fail-safe, still capped) bucket and says so once in the text-free log, so the missing key does not go unnoticed.
@@ -659,7 +697,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         const publicPartner = partnerId === "pathlynks-preprod" || partnerId === "vidysea-dev" ? partnerId : undefined;
         const hints = publicPartner === "pathlynks-preprod" ? target.searchParams.getAll("vcPage") : [];
         const publicPage = hints.length === 1 ? PATHLYNKS_PUBLIC_PAGE_IDS.find((id) => id === hints[0]) : undefined;
-        result = await groundingClient.run(limiter.keyOf(bucketKey(rawKey || undefined)), () =>
+        const runGraph = () => groundingClient.run(limiter.keyOf(bucketKey(rawKey || undefined)), () =>
           runStudentTurn(graphDeps, {
             mode: "anonymous",
             text,
@@ -669,6 +707,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             // Unit 3 (e): context reaches the graph only for the two guest partners; no partner and "pathlynks" ignore it. Never logged here.
             ...(publicPartner !== undefined && options.success && options.data.context?.length ? { context: options.data.context } : {}),
           }));
+        result = deps.usage ? await deps.usage.scope((m) => { usageMeter = m; return runGraph(); }) : await runGraph();
       } catch (err) {
         if (err instanceof StudentInputInvalidError) return fail(400, "invalid_request");
         throw err;
@@ -676,10 +715,28 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       const r = result.response;
       const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}), ...(r.signInSuggested === true ? { signInSuggested: true as const } : {}) });
       if (!parsed.success) throw new TypeError("AnonymousResponseInvalid");
-      // D-177: keep the turn (real text; only the text sent to the model was masked) for a listed tenant. A failed or late write is logged without text and the answer still goes out.
-      if (deps.chatLog && chatId !== undefined && partnerId !== undefined && guestLogTenants.has(partnerId)) {
+      const safeLog = (line: AnonymousLogLine) => {
         try {
-          await withDeadline(
+          log(line);
+        } catch {
+          // a failing logger must not fail the turn
+        }
+      };
+      // D-177: keep the turn (real text; only the text sent to the model was masked) for a listed tenant. Fire-and-forget: the answer never waits for it; a failed,
+      // late or over-budget write is logged without text.
+      if (deps.chatLog && chatId !== undefined && partnerId !== undefined && guestLogTenants.has(partnerId)) {
+        const nowMs = (deps.now ?? (() => new Date()))().getTime();
+        const budget = deps.chatLogBudget ?? GUEST_CHAT_LOG_BUDGET;
+        let slot = logBudget.get(partnerId);
+        if (slot === undefined || nowMs - slot.start >= budget.windowMs || nowMs < slot.start) {
+          slot = { start: nowMs, count: 0 };
+          logBudget.set(partnerId, slot);
+        }
+        if (slot.count >= budget.max) {
+          safeLog({ level: "warn", event: "guest_chat_log_skipped", ts: new Date().toISOString() });
+        } else {
+          slot.count += 1;
+          const write = withDeadline(
             Promise.resolve().then(() =>
               deps.chatLog!.append({
                 chatId,
@@ -694,13 +751,26 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
               }),
             ),
             deps.counterDeadlineMs ?? DEFAULT_COUNTER_DEADLINE_MS,
-          );
-        } catch {
+          ).catch(() => safeLog({ level: "error", event: "guest_chat_log_failed", ts: new Date().toISOString() }));
           try {
-            log({ level: "error", event: "guest_chat_log_failed", ts: new Date().toISOString() });
+            deps.onChatLogWrite?.(write);
           } catch {
-            // a failing logger must not fail the turn
+            // a test hook only
           }
+        }
+      }
+      // D-181: one text-free usage row per answered guest turn (every guest turn, whatever the log setting). Fire-and-forget.
+      if (deps.usage && usageMeter !== undefined) {
+        const meter = usageMeter;
+        const usage = deps.usage;
+        const write = withDeadline(
+          Promise.resolve().then(() => usage.record({ siteId: partnerId ?? "public", mode: "guest", latencyMs: Math.max(0, Date.now() - turnStart), answered: parsed.data.state === "ok", ...(parsed.data.state === "escalated" ? { guardrail: "crisis" } : {}) }, meter)),
+          deps.counterDeadlineMs ?? DEFAULT_COUNTER_DEADLINE_MS,
+        ).catch(() => safeLog({ level: "error", event: "anonymous_usage_failed", ts: new Date().toISOString() }));
+        try {
+          deps.onChatLogWrite?.(write);
+        } catch {
+          // a test hook only
         }
       }
       if (partnerId !== undefined) {

@@ -870,6 +870,13 @@ export async function startApi(
               return counterRef.writer.increment(kind);
             },
           },
+        // D-181: the guest usage row goes through the same sink as signed-in turns; the sink is built after the database connects, so this reaches it lazily.
+        usage: {
+          scope: (fn) => (usageRef.sink ? usageRef.sink.scope(fn) : fn({ inputTokens: 0, outputTokens: 0, costUsd: 0 })),
+          record: async (entry, meter) => {
+            if (usageRef.sink) await usageRef.sink.record(entry, meter);
+          },
+        },
         chatLog: {
           append: (entry) => {
             if (!guestLogRef.writer) throw new AnonymousConfigError("guest chat log used before the database connected");
@@ -1169,6 +1176,8 @@ export async function startApi(
               ...(usageSink ? { usage: usageSink } : {}),
               // D-177: the sign-in carry-over reads the guest chat log on the unscoped Db (its rows carry their own tenant, and the claim filters on the student's tenant).
               guestLog: createMongoGuestChatLogClaimer(guestChatLogCollection(db) as unknown as GuestChatLogClaimStore),
+              // D-177: the HMAC key for the claim marker. Unset = the carry-over is off (the chat route logs that once).
+              ...(env.VC_GUEST_CLAIM_KEY ? { guestClaimKey: env.VC_GUEST_CLAIM_KEY } : {}),
               platformForTenant: (tenantId: string) => platformForTenant(tenantId) ?? navOnly.get(tenantId),
               ...(pathlynksTimeoutMs !== undefined ? { pathlynksTimeoutMs } : {}),
             },

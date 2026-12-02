@@ -55,7 +55,7 @@
  *    is returned and one text-free `chat_rank_failed` line names the error class. Anonymous mode (anonymous.ts) has no such port.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { tenantScopedDb } from "@vc/db";
 import {
   FencedWriterDeadlineError,
@@ -290,7 +290,7 @@ export interface UsageMeter {
  */
 export interface TurnUsageSink {
   scope<T>(fn: (meter: UsageMeter) => Promise<T>): Promise<T>;
-  record(entry: { siteId: string; studentId?: string; mode: "chat" | "voice"; latencyMs: number; answered: boolean; guardrail?: string }, meter: UsageMeter): Promise<void>;
+  record(entry: { siteId: string; studentId?: string; mode: "chat" | "voice" | "guest"; latencyMs: number; answered: boolean; guardrail?: string }, meter: UsageMeter): Promise<void>;
 }
 
 export interface ChatApiDeps {
@@ -337,6 +337,11 @@ export interface ChatApiDeps {
    * Absent = `guestChatId` is ignored.
    */
   guestLog?: GuestChatLogClaimer;
+  /**
+   * D-177: the secret that keys the claim marker (HMAC-SHA256 over tenant and student), so a claimed row's `claimedBy` cannot be recomputed from ids.
+   * Absent (env VC_GUEST_CLAIM_KEY unset) = the carry-over is off, logged once.
+   */
+  guestClaimKey?: string;
   /**
    * P1 LK7 (D-105): the language and safety parts of the student graph's deps, passed through unchanged to every variant of the graph
    * (the model language detector, the reply-language allow-list, the LK5 safety screen). Absent = the offline script test and no screen.
@@ -488,6 +493,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   };
   const nowDate = () => (deps.now ? deps.now() : new Date());
   const logEvent = (event: string, extra: Partial<ChatLogLine> = {}) => log({ level: "error", event, ts: nowDate().toISOString(), ...extra });
+  let guestCarryOffLogged = false; // D-177: the "carry-over off, no claim key" line is written once per handler
   // A1: the authenticated safety screen is down (every such student turn gets the fixed crisis message). The engineering alert carries no student
   // text and is rate limited per process; a throwing sink must not fail the turn, and the window opens even then so a broken sink is not retried per turn.
   let lastScreenAlertAt: number | undefined;
@@ -887,32 +893,41 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     }
     if (profileDown && !crisis) return fail(503, "profile_unavailable");
 
-    // D-177: carry the guest's signed-out chat into this thread, once. Only for a verified student whose thread keeps text; the copy is redacted exactly
-    // like any stored turn. Any failure is logged without text and the live turn goes on.
+    // D-177: carry the guest's signed-out chat into this thread. Only for a verified student whose thread keeps text; the copy is redacted exactly like any stored
+    // turn. Copy first, mark after: the rows are read, appended (idempotent turn ids), and only then marked claimed (which also removes their raw text). A failed
+    // copy marks nothing, so the next signed-in turn retries. Any failure is logged without text and the live turn goes on.
     if (guestChatId !== undefined && deps.guestLog && thread.textStored && (!ctx.minor || ctx.guardianConsent) && !profileDown) {
-      try {
-        const rows = await deps.guestLog.claim({ chatId: guestChatId, tenant: ctx.tenantId, claimedBy: sha256(`${ctx.tenantId}\u0000${ctx.studentId}`), at: nowDate() });
-        if (rows.length > 0) {
-          const carry = (s: string) => redactPii(s, { knownNames }).text;
-          await appendGuestTurns(db, {
-            studentId: ctx.studentId,
-            threadId,
-            turns: rows.map((r) => {
-              const message = carry(r.a).slice(0, 8000);
-              const sources = SourceSchema.array().safeParse(r.sources);
-              const state = TurnResponseSchema.shape.state.safeParse(r.state);
-              return {
-                turnId: `guest-${r.chatId}-${r.seq}`,
-                q: carry(r.q),
-                a: message,
-                at: new Date(r.at).toISOString(),
-                response: { state: state.success ? state.data : "ok", message, claims: [], sources: sources.success ? sources.data : [], profileFactsUsed: [] },
-              };
-            }),
-          });
+      if (!deps.guestClaimKey) {
+        if (!guestCarryOffLogged) {
+          guestCarryOffLogged = true;
+          logEvent("guest_chat_carry_over_off");
         }
-      } catch {
-        logEvent("guest_chat_carry_over_failed");
+      } else {
+        try {
+          const rows = await deps.guestLog.unclaimed({ chatId: guestChatId, tenant: ctx.tenantId });
+          if (rows.length > 0) {
+            const carry = (s: string) => redactPii(s, { knownNames }).text;
+            await appendGuestTurns(db, {
+              studentId: ctx.studentId,
+              threadId,
+              turns: rows.map((r) => {
+                const message = carry(r.a).slice(0, 8000);
+                const sources = SourceSchema.array().safeParse(r.sources);
+                const state = TurnResponseSchema.shape.state.safeParse(r.state);
+                return {
+                  turnId: `guest-${r.chatId}-${r.seq}`,
+                  q: carry(r.q),
+                  a: message,
+                  at: new Date(r.at).toISOString(),
+                  response: { state: state.success ? state.data : "ok", message, claims: [], sources: sources.success ? sources.data : [], profileFactsUsed: [] },
+                };
+              }),
+            });
+            await deps.guestLog.markClaimed({ rows, claimedBy: createHmac("sha256", deps.guestClaimKey).update(`${ctx.tenantId} ${ctx.studentId}`).digest("hex"), at: nowDate() });
+          }
+        } catch {
+          logEvent("guest_chat_carry_over_failed");
+        }
       }
     }
 

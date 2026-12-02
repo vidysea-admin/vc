@@ -57,7 +57,7 @@ export const ARTIFACT_KINDS = ["schema_map", "nav_catalogue"] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 export const SYNC_STATUSES = ["ok", "error", "held"] as const;
 export type SyncStatus = (typeof SYNC_STATUSES)[number];
-export const USAGE_MODES = ["chat", "voice"] as const;
+export const USAGE_MODES = ["chat", "voice", "guest"] as const;
 export type UsageMode = (typeof USAGE_MODES)[number];
 
 /** The USD to INR rate used when the caller passes none (the API passes the configured VC_USD_INR_RATE). */
@@ -512,7 +512,7 @@ export async function aggregateMetrics(db: Db, query: MetricsQuery): Promise<Met
     perCell.set(cellKey, cell);
     if (r.studentKey !== undefined) students.add(r.studentKey);
     if (r.mode === "voice") voice += 1;
-    else chat += 1;
+    else if (r.mode === "chat") chat += 1; // D-181: a guest row is a conversation and a cost, but neither a chat nor a voice figure
     tokens += r.inputTokens + r.outputTokens;
     cost += r.costUsd;
     latencies.push(r.latencyMs);

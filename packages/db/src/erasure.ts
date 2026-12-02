@@ -1589,7 +1589,7 @@ export const ERASURE_EXEMPT_COLLECTIONS = {
   [COLLECTION_NAMES.anonymous_counters]:
     "P1 U7: the anonymous-mode aggregate counter; one document per (UTC date, kind) holding only the date, the kind and a count, with no text, IP, tenant, student or thread identifier, so there is nothing to erase for a student",
   [COLLECTION_NAMES.guest_chat_log]:
-    "D-177: the guest chat log, written before any sign-in and keyed by a random chat id, never a student id; it holds no IP, user agent, name or device id, expires after 30 days, and a claimed row names the student only by a one-way hash of tenant and student. The copy a student carries into their own thread lives in chat_turns, which erasure does purge",
+    "D-177: the guest chat log, written before any sign-in and keyed by a random chat id, never a student id; it holds no IP, user agent, name or device id and expires after 30 days. When a student signs in, the raw question, answer and sources are removed from the row in the same update that marks it claimed, and the row keeps only a keyed HMAC of tenant and student (not recomputable without the server key). The redacted copy a student carries into their own thread lives in chat_turns, which erasure does purge",
   [COLLECTION_NAMES.chat_gap_counts]:
     "P1 U8: per-day, per-kind counts of turns the engine could not answer from a source; the row holds only the date, the kind, a count and the tenant, with no student, thread, text or topic, so there is nothing to erase for a student",
   [COLLECTION_NAMES.email_outbox]:
