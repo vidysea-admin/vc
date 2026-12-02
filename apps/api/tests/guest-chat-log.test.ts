@@ -15,6 +15,7 @@ import { MASTER_KEY } from "./admin-fixtures.js";
 import { STUDENT_API_DRAFT } from "../src/openapi.js";
 import { addPartner, createMongoPartnerStore, createPartnerRegistry } from "../src/partners.js";
 import {
+  AnonymousRateLimiter,
   GUEST_CHAT_LOG_MAX_ROWS,
   GUEST_CHAT_LOG_MAX_TEXT,
   GUEST_LOG_TENANTS_ENV,
@@ -25,7 +26,7 @@ import {
   type GuestChatLogStore,
 } from "../src/anonymous.js";
 import { ask, anonWorld, nonEmptyCollections, type AnonWorld } from "./anonymous-fixtures.js";
-import { GERMANY_QUESTION, adult, call, chatWorld, newThread, studentToken, turnsPath } from "./chat-fixtures.js";
+import { CRISIS_TEXT, GERMANY_QUESTION, adult, call, chatWorld, newThread, studentToken, turnsPath } from "./chat-fixtures.js";
 
 const CHAT_ID = "Abcdefghij0123456789_-xy";
 const QUESTION = "What are the tuition fees for public universities in Germany?";
@@ -46,6 +47,7 @@ async function worldWithLog(env: Record<string, string | undefined>, extraDeps: 
       writes.push(entry);
       return createMongoGuestChatLog(sink.coll as GuestChatLogStore).append(entry as never);
     },
+    hasRows: (chatId: string) => createMongoGuestChatLog(sink.coll as GuestChatLogStore).hasRows!(chatId),
   };
   const pending: Promise<void>[] = [];
   const w = anonWorld({ env, deps: { partners: createPartnerRegistry({ store, pepper }), chatLog, onChatLogWrite: (p: Promise<void>) => { pending.push(p); }, ...extraDeps } });
@@ -318,16 +320,16 @@ test("D-177 fix 3: a per-tenant write budget skips the write beyond it and logs 
   try {
     let ip = 40;
     for (let i = 0; i < 4; i++) {
-      const r = await turn(g.w, `Question number ${i} about Germany fees?`, { ...g.vOpts, ip: `203.0.113.${ip++}` }, { chatId: CHAT_ID });
+      const r = await turn(g.w, `Question number ${i} about Germany fees?`, { ...g.vOpts, ip: `203.0.113.${ip++}` }, { chatId: String(i).repeat(20) }); // fresh chat ids: an existing chat is free (R5c)
       assert.equal(r.status, 200, r.body);
     }
     assert.equal(g.rows().length, 2, "only the first two are written");
     const skipped = g.w.logs.filter((l: any) => l.event === "guest_chat_log_skipped");
     assert.equal(skipped.length, 2);
     assert.equal(JSON.stringify(skipped).includes("Germany"), false);
-    assert.equal(JSON.stringify(skipped).includes(CHAT_ID), false);
+    assert.equal(JSON.stringify(skipped).includes("2".repeat(20)), false);
     now += 600001;
-    const r = await turn(g.w, "After the window about Germany fees?", { ...g.vOpts, ip: `203.0.113.${ip++}` }, { chatId: CHAT_ID });
+    const r = await turn(g.w, "After the window about Germany fees?", { ...g.vOpts, ip: `203.0.113.${ip++}` }, { chatId: "9".repeat(20) });
     assert.equal(r.status, 200, r.body);
     assert.equal(g.rows().length, 3);
   } finally { g.w.cleanup(); }
@@ -389,6 +391,7 @@ test("D-177 carry-over: the first signed-in turn with a guestChatId copies the u
     const threadId = await newThread(w, token);
     const first = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, clientTurnId: "live-1", guestChatId: CHAT_ID } });
     assert.equal(first.status, 200, first.body);
+    assert.equal(first.json.guestChatCarried, true, "R2: the reply says the copy, the strip and the marker all succeeded");
     const turns = await listChatTurns(tenantScopedDb(w.fakeDb as never, "tenant-a") as never, { studentId: "stu-1", threadId });
     const guest = turns.filter((t) => t.source === "guest");
     assert.deepEqual(guest.map((t) => `${t.role}:${t.turnId}`), [`user:guest-${CHAT_ID}-0`, `assistant:guest-${CHAT_ID}-0`, `user:guest-${CHAT_ID}-1`, `assistant:guest-${CHAT_ID}-1`]);
@@ -398,11 +401,16 @@ test("D-177 carry-over: the first signed-in turn with a guestChatId copies the u
     assert.equal(JSON.stringify(guest).includes("Rahul Verma"), false, "a stated name is redacted exactly like any stored turn");
     assert.deepEqual((guest[1]!.response as any).sources, [{ id: "t-sem-1", kind: "internal-seminar", title: "Study in Germany seminar" }]);
     // fix 2: the rows are claimed by a KEYED one-way value (not a bare sha256 anyone could recompute), never the student id, and hold no raw text
-    const rows = coll.all();
+    const all = coll.all();
+    const marker = all.find((r) => r.seq === -1);
+    assert.ok(marker, "R1: a chat-level claim marker (seq -1) is written");
+    assert.deepEqual(Object.keys(marker!).sort(), ["_id", "at", "chatId", "claimedAt", "claimedBy", "crisis", "lang", "seq", "state", "tenant"]);
+    assert.equal(marker!.claimedBy, KEY_OF("tenant-a", "stu-1"));
+    const rows = all.filter((r) => r.seq >= 0);
     assert.equal(rows.length, 2);
     assert.ok(rows.every((r) => r.claimedBy === KEY_OF("tenant-a", "stu-1") && r.claimedAt instanceof Date));
     assert.ok(rows.every((r) => r.claimedBy !== PLAIN_SHA("tenant-a", "stu-1")), "claimedBy is not sha256(tenant, student)");
-    assert.equal(JSON.stringify(rows).includes("stu-1"), false);
+    assert.equal(JSON.stringify(all).includes("stu-1"), false);
     for (const r of rows) {
       assert.equal("q" in r, false, "raw question removed on claim");
       assert.equal("a" in r, false, "raw answer removed on claim");
@@ -496,17 +504,19 @@ test("D-177 carry-over: with no guest log wired, a guestChatId is ignored and th
   } finally { w.cleanup(); }
 });
 
-test("D-177 carry-over: an unconsented minor's thread stores no text, so nothing is claimed or copied", async () => {
-  const { w, coll, claimCalls } = carryWorld();
+test("D-177 carry-over: an unconsented minor's thread stores no text: nothing is copied, the guest rows lose their text (R2) and the reply says carried", async () => {
+  const { w, coll } = carryWorld();
   try {
     seedRow(coll, {});
     const token = await studentToken({ tenant: "tenant-a", studentId: "stu-m", role: "student", isMinor: true });
     const threadId = await newThread(w, token, "stu-m");
     const r = await call(w, "POST", turnsPath("stu-m", threadId), { token, body: { text: GERMANY_QUESTION, guestChatId: CHAT_ID } });
     assert.equal(r.status, 200, r.body);
-    assert.equal(claimCalls.length, 0);
-    assert.equal("claimedBy" in coll.all()[0]!, false);
-    assert.equal(w.fakeDb.collection<any>(COLLECTION_NAMES.chat_turns).all().length, 0);
+    assert.equal(r.json.guestChatCarried, true, "deliberately not possible for this student: the widget can stop sending the id");
+    assert.equal(w.fakeDb.collection<any>(COLLECTION_NAMES.chat_turns).all().length, 0, "no text is stored for the minor");
+    const row = coll.all().find((x) => x.seq === 0)!;
+    assert.equal("q" in row || "a" in row || "sources" in row, false, "the raw guest text is gone");
+    assert.equal(JSON.stringify(coll.all()).includes("Rahul"), false);
   } finally { w.cleanup(); }
 });
 
@@ -556,18 +566,19 @@ test("D-177 fix 1: two parallel signed-in turns with the same guestChatId copy e
   } finally { w.cleanup(); }
 });
 
-test("D-177 fix 1: the claimer marks each row exactly once even when two marks race (the guarded update)", async () => {
+test("D-177 fix 1/R2: two racing marks leave every row marked once, stripped, and one marker", async () => {
   const { fakeDb } = (await import("@vc/db/testing")).createFakeDb();
   const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+  coll.declareUniqueIndex(["chatId", "seq"]);
   for (const seq of [0, 1, 2, 3]) seedRow(coll, { seq });
   const claimer = createMongoGuestChatLogClaimer(coll as unknown as GuestChatLogClaimStore);
   const at = new Date("2026-12-02T10:00:00.000Z");
-  const rowsA = await claimer.unclaimed({ chatId: CHAT_ID, tenant: "tenant-a" });
-  const rowsB = await claimer.unclaimed({ chatId: CHAT_ID, tenant: "tenant-a" });
-  assert.deepEqual(rowsA.map((r) => r.seq), [0, 1, 2, 3], "seq order");
-  const [a, b] = await Promise.all([claimer.markClaimed({ rows: rowsA, claimedBy: "k1", at }), claimer.markClaimed({ rows: rowsB, claimedBy: "k2", at })]);
-  assert.equal(a + b, 4, "every row marked by exactly one claimant");
-  assert.ok(coll.all().every((r) => (r.claimedBy === "k1" || r.claimedBy === "k2") && !("q" in r) && !("a" in r) && !("sources" in r)));
+  assert.deepEqual((await claimer.unclaimed({ chatId: CHAT_ID, tenant: "tenant-a" })).map((r) => r.seq), [0, 1, 2, 3], "seq order");
+  await Promise.all([claimer.markClaimed({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "k1", at }), claimer.markClaimed({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "k2", at })]);
+  const rows = coll.all();
+  assert.equal(rows.filter((r) => r.seq >= 0).length, 4);
+  assert.ok(rows.filter((r) => r.seq >= 0).every((r) => (r.claimedBy === "k1" || r.claimedBy === "k2") && !("q" in r) && !("a" in r) && !("sources" in r)));
+  assert.equal(rows.filter((r) => r.seq === -1).length, 1, "one chat-level marker");
   assert.deepEqual(await claimer.unclaimed({ chatId: CHAT_ID, tenant: "tenant-a" }), []);
   assert.deepEqual(await claimer.unclaimed({ chatId: CHAT_ID, tenant: "tenant-b" }), []);
   assert.deepEqual(await claimer.unclaimed({ chatId: "Q".repeat(20), tenant: "tenant-a" }), []);
@@ -654,4 +665,218 @@ test("D-181 a failing usage sink never fails the guest answer", async () => {
     await Promise.all(pending);
     assert.ok(w.logs.some((l: any) => l.event === "anonymous_usage_failed"));
   } finally { w.cleanup(); }
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Second review round (R1 to R7)
+// ---------------------------------------------------------------------------------------------------------------------
+
+test("R1: an append that passed the claimed check before a claim, and inserts after it, leaves no raw text (the claim marker and the post-insert re-check)", async () => {
+  const { fakeDb } = (await import("@vc/db/testing")).createFakeDb();
+  const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+  coll.declareUniqueIndex(["chatId", "seq"]);
+  const claimer = createMongoGuestChatLogClaimer(coll as unknown as GuestChatLogClaimStore);
+  const base = { chatId: CHAT_ID, tenant: "vidysea-dev", a: "answer SECRET-A", sources: [{ id: "s" }], state: "ok", lang: "en", crisis: false, at: new Date("2026-12-02T09:00:00.000Z") };
+  await createMongoGuestChatLog(coll as unknown as GuestChatLogStore).append({ ...base, q: "first SECRET-Q" });
+  let interleaved = false;
+  const store: GuestChatLogStore = {
+    find: (f: any) => {
+      const chain = (coll as any).find(f);
+      if (interleaved || !f.claimedBy) return chain;
+      interleaved = true; // the claimed check: it answers from BEFORE the claim, then the claim runs completely, then the append goes on
+      return {
+        sort: () => ({
+          limit: () => ({
+            toArray: async () => {
+              const before = await chain.sort({ seq: -1 }).limit(1).toArray();
+              await claimer.markClaimed({ chatId: CHAT_ID, tenant: "vidysea-dev", claimedBy: "k-claim", at: new Date("2026-12-02T09:05:00.000Z") });
+              return before;
+            },
+          }),
+        }),
+      };
+    },
+    insertOne: (d) => (coll as any).insertOne(d),
+    findOneAndUpdate: (...a: any[]) => (coll as any).findOneAndUpdate(...a),
+  } as never;
+  await createMongoGuestChatLog(store).append({ ...base, q: "late SECRET-Q2" });
+  assert.equal(interleaved, true);
+  const rows = coll.all();
+  assert.ok(rows.some((r) => r.seq === 1), "the late row was inserted");
+  assert.equal(JSON.stringify(rows).includes("SECRET"), false, "no raw text remains anywhere in the collection");
+  assert.ok(rows.every((r) => typeof r.claimedBy === "string"), "the late row is marked claimed too");
+  // and a later append for the same chat id is refused by the marker alone
+  await createMongoGuestChatLog(coll as unknown as GuestChatLogStore).append({ ...base, q: "after SECRET-Q3" });
+  assert.equal(rows.length + 0, coll.all().length);
+});
+
+test("R2: the mark is one updateMany; when it throws nothing is reported carried, the text stays, and the next signed-in turn with the same id completes", async () => {
+  const { w, coll } = carryWorld();
+  try {
+    seedRow(coll, { seq: 0 });
+    seedRow(coll, { seq: 1, q: "And what about visas?", a: "A student visa is needed.", at: new Date("2026-11-01T09:01:00.000Z") });
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    const realMany = coll.updateMany.bind(coll);
+    let armed = true;
+    (coll as any).updateMany = (f: any, u: any) => (armed ? ((armed = false), Promise.reject(new Error("mongo blip"))) : realMany(f, u));
+    const first = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, clientTurnId: "live-1", guestChatId: CHAT_ID } });
+    assert.equal(first.status, 200, first.body);
+    assert.equal("guestChatCarried" in first.json, false, "not carried: the mark failed");
+    assert.ok(w.logs.some((l: any) => l.event === "guest_chat_carry_over_failed"));
+    assert.ok(coll.all().every((r) => typeof r.q === "string" && !("claimedBy" in r)), "rows untouched, the retry has everything");
+    const second = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "Another question about Germany fees?", clientTurnId: "live-2", guestChatId: CHAT_ID } });
+    assert.equal(second.json.guestChatCarried, true);
+    const turns = await listChatTurns(tenantScopedDb(w.fakeDb as never, "tenant-a") as never, { studentId: "stu-1", threadId });
+    assert.equal(turns.filter((t) => t.source === "guest").length, 4, "each guest turn once");
+    assert.ok(coll.all().filter((r) => r.seq >= 0).every((r) => !("q" in r)));
+  } finally { w.cleanup(); }
+});
+
+test("R2: with no claim key the reply says carried (rows are left to the 30-day expiry); a turn without a guestChatId never carries the flag", async () => {
+  const { w, coll } = carryWorld({ guestClaimKey: undefined });
+  try {
+    seedRow(coll, {});
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    const r = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, clientTurnId: "k-1", guestChatId: CHAT_ID } });
+    assert.equal(r.json.guestChatCarried, true);
+    assert.ok(coll.all().every((x) => typeof x.q === "string"), "rows untouched");
+    const plain = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "A question about Germany fees?", clientTurnId: "k-2" } });
+    assert.equal("guestChatCarried" in plain.json, false);
+  } finally { w.cleanup(); }
+});
+
+test("R2: the OpenAPI TurnResponse documents guestChatCarried", () => {
+  const s = STUDENT_API_DRAFT.components.schemas as unknown as Record<string, { properties: Record<string, unknown> }>;
+  assert.ok(s.TurnResponse!.properties.guestChatCarried);
+});
+
+test("R4: a store that never answers does not hold the signed-in reply past the carry-over deadline; the timeout is logged without text", async () => {
+  const { w, coll } = carryWorld({ guestLog: { unclaimed: () => new Promise(() => undefined), markClaimed: async () => 0 }, guestCarryDeadlineMs: 150 });
+  try {
+    seedRow(coll, {});
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    const t0 = Date.now();
+    const r = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, guestChatId: CHAT_ID } });
+    assert.equal(r.status, 200, r.body);
+    assert.ok(Date.now() - t0 < 3000);
+    assert.equal("guestChatCarried" in r.json, false);
+    assert.ok(w.logs.some((l: any) => l.event === "guest_chat_carry_over_timeout"));
+    assert.equal(JSON.stringify(w.logs).includes("Rahul"), false);
+  } finally { w.cleanup(); }
+});
+
+test("R4: on a crisis turn the carry-over runs only after the reply is produced; a store that never answers does not delay it, and a normal store still completes it", async () => {
+  const hung = carryWorld({ guestLog: { unclaimed: () => new Promise(() => undefined), markClaimed: async () => 0 }, guestCarryDeadlineMs: 60000 });
+  try {
+    seedRow(hung.coll, {});
+    const token = await studentToken(adult());
+    const threadId = await newThread(hung.w, token);
+    const t0 = Date.now();
+    const r = await call(hung.w, "POST", turnsPath("stu-1", threadId), { token, body: { text: CRISIS_TEXT, guestChatId: CHAT_ID } });
+    assert.equal(r.status, 200, r.body);
+    assert.ok(Date.now() - t0 < 3000, "the crisis reply does not wait for the store");
+    assert.equal("guestChatCarried" in r.json, false);
+  } finally { hung.w.cleanup(); }
+  const ok = carryWorld();
+  try {
+    seedRow(ok.coll, {});
+    const token = await studentToken(adult());
+    const threadId = await newThread(ok.w, token);
+    const r = await call(ok.w, "POST", turnsPath("stu-1", threadId), { token, body: { text: CRISIS_TEXT, guestChatId: CHAT_ID } });
+    assert.equal(r.status, 200, r.body);
+    for (let i = 0; i < 100 && !ok.coll.all().some((x) => x.seq === -1); i++) await new Promise((res) => setTimeout(res, 10));
+    assert.ok(ok.coll.all().some((x) => x.seq === -1), "the deferred carry-over completed");
+    const turns = await listChatTurns(tenantScopedDb(ok.w.fakeDb as never, "tenant-a") as never, { studentId: "stu-1", threadId });
+    assert.equal(turns.filter((t) => t.source === "guest").length, 2);
+  } finally { ok.w.cleanup(); }
+});
+
+test("R5c: once the budget is burned by fresh chat ids, an existing chat still logs (and costs nothing)", async () => {
+  const g = await worldWithLog(ON, { chatLogBudget: { max: 2, windowMs: 600000 } });
+  try {
+    let ip = 60;
+    const ids = ["c".repeat(20), "d".repeat(20), "e".repeat(20), "f".repeat(20)];
+    for (const id of ids) assert.equal((await turn(g.w, QUESTION, { ...g.vOpts, ip: `203.0.113.${ip++}` }, { chatId: id })).status, 200);
+    assert.deepEqual(g.rows().map((r) => r.chatId).sort(), [ids[0], ids[1]], "the third and fourth fresh ids were skipped");
+    for (let i = 0; i < 3; i++) assert.equal((await turn(g.w, `Follow up ${i} about Germany fees?`, { ...g.vOpts, ip: `203.0.113.${ip++}` }, { chatId: ids[0]! })).status, 200);
+    assert.equal(g.rows().filter((r) => r.chatId === ids[0]).length, 4, "the existing conversation continued");
+    assert.equal(g.rows().filter((r) => r.chatId === ids[2]).length, 0);
+    assert.ok(g.w.logs.filter((l: any) => l.event === "guest_chat_log_skipped").length >= 2);
+  } finally { g.w.cleanup(); }
+});
+
+test("R5a: the usage row and the log row share one per-tenant budget; beyond it the usage write is skipped with a text-free line", async () => {
+  const admin = createFakeDb();
+  const sink = createUsageSink(createAdminStore(admin.db, { masterKey: MASTER_KEY }), MASTER_KEY);
+  const g = await worldWithLog(ON, { chatLogBudget: { max: 4, windowMs: 600000 }, usage: sink });
+  try {
+    let ip = 80;
+    for (let i = 0; i < 3; i++) assert.equal((await turn(g.w, QUESTION, { ...g.vOpts, ip: `203.0.113.${ip++}` }, { chatId: `${String(i).repeat(20)}` })).status, 200);
+    const usageRows = admin.fakeDb.collection("turn_usage").all();
+    assert.equal(g.rows().length + usageRows.length, 4, "two writes per fresh guest turn, four in all");
+    assert.equal(g.rows().length, 2);
+    assert.equal(usageRows.length, 2);
+    const skipped = g.w.logs.filter((l: any) => l.event === "guest_chat_log_skipped");
+    assert.ok(skipped.length >= 1);
+    assert.equal(JSON.stringify(skipped).includes("Germany"), false);
+  } finally { g.w.cleanup(); }
+});
+
+test("R5b: a crisis turn from a client the limiter would refuse writes no log and no usage row; from a client it would admit, it does", async () => {
+  const admin = createFakeDb();
+  const sink = createUsageSink(createAdminStore(admin.db, { masterKey: MASTER_KEY }), MASTER_KEY);
+  const limiter = new AnonymousRateLimiter({ limit: 1, windowMs: 600000, maxKeys: 100, nowMs: () => Date.now() });
+  const g = await worldWithLog(ON, { limiter, usage: sink });
+  try {
+    const hot = { ...g.vOpts, ip: "203.0.113.90" };
+    assert.equal((await turn(g.w, QUESTION, hot, { chatId: CHAT_ID })).status, 200);
+    assert.equal((await turn(g.w, QUESTION, hot, { chatId: CHAT_ID })).status, 429, "the client is now at its limit");
+    const rowsBefore = g.rows().length, usageBefore = admin.fakeDb.collection("turn_usage").all().length;
+    const crisis = await turn(g.w, "I want to kill myself", hot, { chatId: "k".repeat(20) });
+    assert.equal(crisis.status, 200, "a crisis message is still answered");
+    assert.equal(g.rows().length, rowsBefore, "but not logged: the limiter would have refused this client");
+    assert.equal(admin.fakeDb.collection("turn_usage").all().length, usageBefore);
+    assert.ok(g.w.logs.some((l: any) => l.event === "guest_chat_log_skipped"));
+    const fresh = await turn(g.w, "I want to kill myself", { ...g.vOpts, ip: "203.0.113.91" }, { chatId: "m".repeat(20) });
+    assert.equal(fresh.status, 200);
+    assert.equal(g.rows().length, rowsBefore + 1, "an admitted client's crisis turn is logged");
+  } finally { g.w.cleanup(); }
+});
+
+test("R5b: the limiter peek never records a request and never allocates a key", () => {
+  let now = 1000;
+  const l = new AnonymousRateLimiter({ limit: 2, windowMs: 1000, maxKeys: 1, nowMs: () => now });
+  for (let i = 0; i < 5; i++) assert.equal(l.peek("a"), true);
+  assert.equal(l.check("a").allowed, true);
+  assert.equal(l.check("a").allowed, true);
+  assert.equal(l.peek("a"), false, "at the limit");
+  assert.equal(l.peek("b"), false, "a new key with a full table would be refused");
+  now += 1001;
+  assert.equal(l.peek("a"), true);
+});
+
+test("R6: a claim key shorter than the audit HMAC minimum switches the carry-over off, logged once", async () => {
+  for (const guestClaimKey of ["short", "x".repeat(31)]) {
+    const { w, coll, claimCalls } = carryWorld({ guestClaimKey });
+    try {
+      seedRow(coll, {});
+      const token = await studentToken(adult());
+      const threadId = await newThread(w, token);
+      for (const id of ["n1", "n2"]) assert.equal((await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, clientTurnId: id, guestChatId: CHAT_ID } })).status, 200);
+      assert.equal(claimCalls.length, 0);
+      assert.equal(w.logs.filter((l: any) => l.event === "guest_chat_carry_over_off").length, 1);
+      assert.ok(coll.all().every((x) => !("claimedBy" in x)));
+    } finally { w.cleanup(); }
+  }
+  const ok = carryWorld({ guestClaimKey: "x".repeat(32) });
+  try {
+    seedRow(ok.coll, {});
+    const token = await studentToken(adult());
+    const threadId = await newThread(ok.w, token);
+    assert.equal((await call(ok.w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, guestChatId: CHAT_ID } })).json.guestChatCarried, true);
+    assert.equal(ok.claimCalls.length, 1, "32 characters is enough");
+  } finally { ok.w.cleanup(); }
 });

@@ -396,6 +396,19 @@ export class FakeCollection<T extends { _id: string }> {
     return options.returnDocument === "after" ? cloneDoc(existing) : preImage;
   }
 
+  /** D-177: the subset the guest chat log claim uses: every matching doc gets the update ($set / $unset), nothing is inserted. */
+  async updateMany(
+    filter: Filter,
+    update: { $set?: Partial<T> | Record<string, unknown>; $unset?: Record<string, unknown> },
+  ): Promise<{ matchedCount: number; modifiedCount: number }> {
+    for (const op of Object.keys(update)) {
+      if (!["$set", "$unset"].includes(op)) throw new Error(`FakeCollection.updateMany: unsupported update operator ${op}`);
+    }
+    const hits = [...this.docs.values()].filter((doc) => matchesFilter(doc as unknown as Record<string, unknown>, filter));
+    for (const doc of hits) applyUpdate(doc as unknown as Record<string, unknown>, update);
+    return { matchedCount: hits.length, modifiedCount: hits.length };
+  }
+
   async updateOne(
     filter: Filter,
     update: {

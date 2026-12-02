@@ -71,6 +71,7 @@ import {
   readStudentMemorySnapshot,
   abandonChatTurn,
   appendGuestTurns,
+  MIN_AUDIT_HMAC_KEY_LENGTH,
   claimChatTurn,
   completeChatTurn,
   createChatThread,
@@ -342,6 +343,8 @@ export interface ChatApiDeps {
    * Absent (env VC_GUEST_CLAIM_KEY unset) = the carry-over is off, logged once.
    */
   guestClaimKey?: string;
+  /** D-177: the carry-over is cut at this deadline (default GUEST_CARRY_DEADLINE_MS); a timeout is logged without text and the live reply goes out. */
+  guestCarryDeadlineMs?: number;
   /**
    * P1 LK7 (D-105): the language and safety parts of the student graph's deps, passed through unchanged to every variant of the graph
    * (the model language detector, the reply-language allow-list, the LK5 safety screen). Absent = the offline script test and no screen.
@@ -481,6 +484,14 @@ interface Who {
  * Builds the chat handler, or `undefined` when `route.enabled` is false (nothing is built and the paths fall through to the main handler).
  * When enabled it first requires the A20 go-live gate (GoLiveRefusedError) and an environment with tracing off.
  */
+/** D-177: the sign-in carry-over never holds the signed-in reply longer than this. */
+export const GUEST_CARRY_DEADLINE_MS = 1500;
+
+interface CarryState {
+  done: boolean;
+  deferred?: () => Promise<boolean>;
+}
+
 export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHandler | undefined {
   if (!route.enabled) return undefined;
   assertChatGoLive(route);
@@ -835,7 +846,29 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     void run().catch(() => undefined);
   }
 
+  /**
+   * D-177: runs the turn and, when the carry-over finished for this turn (copy, strip and marker all done, or deliberately not possible), adds `guestChatCarried: true` to a 200 reply.
+   * A crisis turn's carry-over is deferred: it starts only once the reply exists.
+   */
   async function handleTurn(req: ApiRequest, who: Who, params: Record<string, string>): Promise<ApiResponse> {
+    const carry: CarryState = { done: false };
+    const res = await handleTurnInner(req, who, params, carry);
+    if (carry.deferred) {
+      const run = carry.deferred;
+      void run().catch(() => logEvent("guest_chat_carry_over_failed"));
+    }
+    if (carry.done && res.status === 200) {
+      try {
+        const body = JSON.parse(res.body) as Record<string, unknown>;
+        return { ...res, body: JSON.stringify({ ...body, guestChatCarried: true }) };
+      } catch {
+        return res;
+      }
+    }
+    return res;
+  }
+
+  async function handleTurnInner(req: ApiRequest, who: Who, params: Record<string, string>, carry: CarryState): Promise<ApiResponse> {
     const { ctx, db, now } = who;
     const threadId = params.threadId!;
     const body = await readJson(req, { helpline: true });
@@ -893,40 +926,66 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     }
     if (profileDown && !crisis) return fail(503, "profile_unavailable");
 
-    // D-177: carry the guest's signed-out chat into this thread. Only for a verified student whose thread keeps text; the copy is redacted exactly like any stored
-    // turn. Copy first, mark after: the rows are read, appended (idempotent turn ids), and only then marked claimed (which also removes their raw text). A failed
-    // copy marks nothing, so the next signed-in turn retries. Any failure is logged without text and the live turn goes on.
-    if (guestChatId !== undefined && deps.guestLog && thread.textStored && (!ctx.minor || ctx.guardianConsent) && !profileDown) {
-      if (!deps.guestClaimKey) {
+    // D-177: carry the guest's signed-out chat into this thread. Copy first, mark after: the rows are read, appended (idempotent turn ids), and only then claimed in one
+    // updateMany (which also removes their raw text) plus a chat-level marker. A failed copy or mark claims nothing, so the next signed-in turn retries; the reply says
+    // `guestChatCarried` only when every step succeeded, or when carrying is deliberately not possible for this student (the rows then lose their text, or are left to
+    // their 30-day expiry). The copy is redacted exactly like any stored turn. The whole thing is cut at a deadline, and on a crisis turn it starts after the reply exists.
+    if (guestChatId !== undefined) {
+      const keyOk = typeof deps.guestClaimKey === "string" && deps.guestClaimKey.length >= MIN_AUDIT_HMAC_KEY_LENGTH;
+      const claimedBy = keyOk ? createHmac("sha256", deps.guestClaimKey!).update(`${ctx.tenantId}\u0000${ctx.studentId}`).digest("hex") : "";
+      const textKept = thread.textStored && (!ctx.minor || ctx.guardianConsent);
+      if (!deps.guestLog) {
+        carry.done = true; // nothing is stored anywhere for this id; the widget can forget it
+      } else if (!keyOk) {
         if (!guestCarryOffLogged) {
           guestCarryOffLogged = true;
           logEvent("guest_chat_carry_over_off");
         }
-      } else {
-        try {
-          const rows = await deps.guestLog.unclaimed({ chatId: guestChatId, tenant: ctx.tenantId });
+        carry.done = true; // rows are left to their expiry
+      } else if (!profileDown) {
+        const guestLog = deps.guestLog;
+        const run = async (): Promise<boolean> => {
+          if (!textKept) {
+            // No text may be stored for this student: nothing is copied, the guest rows lose their text, and the chat is closed.
+            await guestLog.markClaimed({ chatId: guestChatId, tenant: ctx.tenantId, claimedBy, at: nowDate() });
+            return true;
+          }
+          const rows = await guestLog.unclaimed({ chatId: guestChatId, tenant: ctx.tenantId });
           if (rows.length > 0) {
-            const carry = (s: string) => redactPii(s, { knownNames }).text;
+            const redact = (x: string) => redactPii(x, { knownNames }).text;
             await appendGuestTurns(db, {
               studentId: ctx.studentId,
               threadId,
               turns: rows.map((r) => {
-                const message = carry(r.a).slice(0, 8000);
-                const sources = SourceSchema.array().safeParse(r.sources);
+                const message = redact(r.a ?? "").slice(0, 8000);
+                const sources = SourceSchema.array().safeParse(r.sources ?? []);
                 const state = TurnResponseSchema.shape.state.safeParse(r.state);
                 return {
                   turnId: `guest-${r.chatId}-${r.seq}`,
-                  q: carry(r.q),
+                  q: redact(r.q ?? ""),
                   a: message,
                   at: new Date(r.at).toISOString(),
                   response: { state: state.success ? state.data : "ok", message, claims: [], sources: sources.success ? sources.data : [], profileFactsUsed: [] },
                 };
               }),
             });
-            await deps.guestLog.markClaimed({ rows, claimedBy: createHmac("sha256", deps.guestClaimKey).update(`${ctx.tenantId} ${ctx.studentId}`).digest("hex"), at: nowDate() });
           }
-        } catch {
-          logEvent("guest_chat_carry_over_failed");
+          await guestLog.markClaimed({ chatId: guestChatId, tenant: ctx.tenantId, claimedBy, at: nowDate() });
+          return true;
+        };
+        if (crisis) {
+          carry.deferred = run;
+        } else {
+          const ms = deps.guestCarryDeadlineMs ?? GUEST_CARRY_DEADLINE_MS;
+          let timer: NodeJS.Timeout | undefined;
+          const timeout = new Promise<"timeout">((resolve) => {
+            timer = setTimeout(() => resolve("timeout"), ms);
+          });
+          const attempt = run().then((ok) => (ok ? ("done" as const) : ("failed" as const)), () => "failed" as const);
+          const outcome = await Promise.race([attempt, timeout]);
+          if (timer) clearTimeout(timer);
+          if (outcome === "done") carry.done = true;
+          else logEvent(outcome === "timeout" ? "guest_chat_carry_over_timeout" : "guest_chat_carry_over_failed");
         }
       }
     }

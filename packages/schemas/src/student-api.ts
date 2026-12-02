@@ -183,6 +183,12 @@ export const TurnResponseSchema = z
     answerBasis: z.enum(["model_knowledge", "web"]).optional(),
     /** 30 Nov "help, then tell": set (only ever true) on a PathLynks guest answer that also invites sign-in; the widget then shows its Sign in button. */
     signInSuggested: z.literal(true).optional(),
+    /**
+     * D-177: set (only ever true) on a signed-in reply to a turn that carried a `guestChatId`, once the guest chat was copied into the account, stripped of its raw text and
+     * marked claimed, OR when that is deliberately not possible for this student (no text kept, no claim key). The widget then forgets the id. Never set on a failure or a
+     * timeout; absent means "send the id again on the next turn".
+     */
+    guestChatCarried: z.literal(true).optional(),
   })
   .strict();
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;

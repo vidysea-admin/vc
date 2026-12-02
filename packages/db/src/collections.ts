@@ -243,12 +243,12 @@ export interface GuestChatLogDoc {
   /** Turn order within the chat, from 0, assigned by the server. */
   seq: number;
   tenant: string;
-  /** The guest's question, raw text. */
-  q: string;
-  /** VC's answer text. */
-  a: string;
-  /** The answer's sources exactly as the response carried them. */
-  sources: unknown[];
+  /** The guest's question, raw text. Removed when the chat is claimed (and absent on a chat-level claim marker, seq -1). */
+  q?: string;
+  /** VC's answer text. Removed on claim. */
+  a?: string;
+  /** The answer's sources exactly as the response carried them. Removed on claim. */
+  sources?: unknown[];
   state: string;
   lang: string;
   crisis: boolean;

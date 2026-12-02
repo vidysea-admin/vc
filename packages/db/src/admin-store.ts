@@ -502,6 +502,7 @@ export async function aggregateMetrics(db: Db, query: MetricsQuery): Promise<Met
   let voice = 0;
   let tokens = 0;
   let cost = 0;
+  let guestCost = 0; // D-181: guest rows are cost with no student behind them; they stay out of the per-student figure
   let guardrailHits = 0;
   let unanswered = 0;
   for (const r of rows) {
@@ -515,6 +516,7 @@ export async function aggregateMetrics(db: Db, query: MetricsQuery): Promise<Met
     else if (r.mode === "chat") chat += 1; // D-181: a guest row is a conversation and a cost, but neither a chat nor a voice figure
     tokens += r.inputTokens + r.outputTokens;
     cost += r.costUsd;
+    if (r.mode === "guest") guestCost += r.costUsd;
     latencies.push(r.latencyMs);
     if (r.guardrail !== undefined) guardrailHits += 1;
     if (r.answered === false) unanswered += 1;
@@ -526,7 +528,7 @@ export async function aggregateMetrics(db: Db, query: MetricsQuery): Promise<Met
     chatVsVoice: { chat, voice },
     tokens,
     costUsd,
-    costPerStudentInr: students.size === 0 ? 0 : snap((costUsd * rate) / students.size),
+    costPerStudentInr: students.size === 0 ? 0 : snap(((cost - guestCost) * rate) / students.size),
     latencyP50: nearestRank(latencies, 50),
     latencyP95: nearestRank(latencies, 95),
     guardrailHits,

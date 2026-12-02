@@ -535,3 +535,17 @@ test('S12 source retarget racing secret provisioning cannot attach old secret to
   }finally{collection.updateOne=update;}
  }
 });
+
+test("D-181 R7: guest rows add cost and conversations but never change costPerStudentInr, activeStudents or the chat/voice split", async () => {
+  const guest: Seed[] = [
+    { at: "2026-10-01T05:00:00.000Z", siteId: "site-a", k: null, mode: "guest", i: 500, o: 250, c: 2, l: 300, a: true },
+    { at: "2026-10-02T05:00:00.000Z", siteId: "site-b", k: null, mode: "guest", i: 500, o: 250, c: 3, l: 300, a: false },
+  ];
+  const withGuest = await aggregateMetrics(await seeded([...S, ...guest]), RANGE);
+  const without = await aggregateMetrics(await seeded(), RANGE);
+  assert.equal(withGuest.costPerStudentInr, without.costPerStudentInr, "guest cost is not spread over signed-in students");
+  assert.equal(withGuest.costPerStudentInr, 2.088);
+  assert.equal(withGuest.activeStudents, 7);
+  assert.deepEqual(withGuest.chatVsVoice, { chat: 10, voice: 4 });
+  assert.equal(withGuest.costUsd, 5.174, "the total cost still includes the guest rows");
+});

@@ -529,6 +529,7 @@ export const STUDENT_API_DRAFT = {
           rankingProfile: str({ minLength: 1, maxLength: 64 }),
           memoryConfirmation: ref("MemoryPrompt"),
           answerBasis: { enum: ["model_knowledge", "web"], description: "model_knowledge: the reply came from the model's own knowledge and no relevant source was found. web: no knowledge-base source, the reply is a web-grounded answer with its web sources listed" },
+          guestChatCarried: { const: true, description: "Only ever true. Set on a signed-in reply to a turn that carried guestChatId once the guest chat was copied into the account and its raw text removed, or when that is deliberately not possible for this student. Absent otherwise (the widget keeps sending the id)." },
           signInSuggested: { const: true, description: "Only ever true, never set on a signed-in reply: a guest answer that also invites the visitor to sign in for personal guidance" },
         },
       },
