@@ -1031,6 +1031,36 @@ test("sourced-state: a signed-in web-grounded answer is ok with answerBasis web 
   assert.equal(none.gaps.length, 1);
 });
 
+test("review B1: with the no_source screen and a safe verdict a linked guest answer counts exactly [answered]; an unlinked one exactly [no_answer] once", async () => {
+  const screen = new MockProvider({ responses: { "concern-classifier": screenOutG("none") as never } });
+  const linked = deps({ kb: noSourceKb(true), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()), safetyScreen: { provider: screen, anonymous: "no_source" } });
+  const a = await runStudentTurn(linked.d, { mode: "anonymous", text: Q });
+  assert.equal(a.response.state, "ok");
+  assert.deepEqual(linked.counter, ["answered"]);
+  const bare = deps({ kb: noSourceKb(true), provider: guidanceProvider(), safetyScreen: { provider: screen, anonymous: "no_source" } });
+  const b = await runStudentTurn(bare.d, { mode: "anonymous", text: Q });
+  assert.equal(b.response.state, "no_sourced_answer");
+  assert.deepEqual(bare.counter, ["no_answer"]);
+});
+
+test("review S1: a source whose url is empty or not http(s) is not a link: the answer stays no_sourced_answer with the gap", async () => {
+  for (const url of ["", "javascript:x"]) {
+    const g = new MockGroundedAnswerer(groundedOk({ sources: [{ title: "x", url }] }));
+    const { d, counter } = deps({ kb: noSourceKb(true), provider: guidanceProvider(), grounding: g });
+    const out = await runStudentTurn(d, { mode: "anonymous", text: Q });
+    assert.equal(out.response.state, "no_sourced_answer", JSON.stringify(url));
+    assert.deepEqual(counter, ["no_answer"], JSON.stringify(url));
+  }
+});
+
+test("review S2: a stress reply (check-in + Tele-MANAS) keeps no_sourced_answer even with a web source, and counts the gap", async () => {
+  const { d, gaps } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()) });
+  const out = await runStudentTurn(d, turn(D110_STRESS));
+  assert.match(out.response.message ?? "", /14416/);
+  assert.equal(out.response.state, "no_sourced_answer");
+  assert.equal(gaps.length, 1);
+});
+
 test("G1: the grounded call carries ONLY the redacted question (names, phone numbers and e-mail removed); no profile, history, thread, turn or student id", async () => {
   const grounded = new MockGroundedAnswerer(groundedOk());
   const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: grounded });

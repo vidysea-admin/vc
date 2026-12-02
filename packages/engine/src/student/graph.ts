@@ -2924,7 +2924,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // grounding link or a catalog tool) is an answered turn: state "ok", no claims, answerBasis kept, counted answered, no gap. Decided here because the
       // tool sources are added above. A refusal, decline, crisis, sign-in or failure never has `guidanceAnswer`, so it stays no_sourced_answer.
       if (guidanceAnswer) {
-        const linked = result.response.state === "no_sourced_answer" && result.response.sources.some((x) => typeof x.url === "string" && x.url !== "");
+        const linked = result.response.state === "no_sourced_answer" && !stressSignal(s.input.text) && result.response.sources.some((x) => typeof x.url === "string" && /^https?:\/\//i.test(x.url));
         if (linked) {
           const message = withoutNoSourceText(result.response.message ?? "");
           result = { ...result, response: { ...result.response, state: "ok", ...(message === "" ? {} : { message }) } };
@@ -3294,7 +3294,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // model or the web. A "possible" verdict sends nothing: `finish` awaits the same verdict and replaces this placeholder with the crisis message.
       if ((await screen).verdict === "possible") { await settle(); return reply(refusal); }
     } else if (input.mode === "anonymous" && screenCfg?.anonymous === "no_source") {
-      await settle();
       const lang = detectLanguageOffline(input.text).lang;
       const verdict = await safetyScreen(
         { text: input.text, lang },
@@ -3304,8 +3303,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (verdict.basis === "unavailable") {
           // H3: an outage is reported text-free; the student gets the plain refusal and nothing leaves (no grounded or guidance call).
           report("safety_screen", Object.assign(new Error("safety screen unavailable"), { name: verdict.errorName }));
+          await settle();
           return reply(refusal);
         }
+        await settle();
         return crisisResult(input, undefined, lang, true);
       }
     }
