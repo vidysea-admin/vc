@@ -212,7 +212,18 @@ const LOCATION_TOOLS: readonly { noun: string; vidysea?: string; pathlynks?: str
   { noun: String.raw`(?:career\s+)?roadmap`, pathlynks: "my_roadmap" },
   { noun: String.raw`(?:my|career)\s+matches`, pathlynks: "my_matches" },
   { noun: String.raw`subject\s+selection`, pathlynks: "subject_selection" },
+  // 2 Dec (Vidysea S1): the shortlist page, asked for as "my shortlist" or "my saved universities / programmes".
+  // Review B: only the student's own list ("my ..."), and only when it ends the ask, so "my saved universities' fees" or "shortlist of top
+  // colleges" stay with the normal route.
+  { noun: String.raw`(?<=\bmy\s)(?:shortlist|saved\s+(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?))(?=(?:\s+(?:page|list|on\s+vidysea))?\s*[?.!]*\s*$)`, vidysea: "shortlist" },
 ];
+// 2 Dec (PathLynks r20): "is there a tool (on PathLynks) to help me select my subjects?" names the tool by its job, not its label.
+const TOOL_FOR_JOB: readonly { job: string; pathlynks?: string; vidysea?: string }[] = [
+  { job: String.raw`(?:select|choos(?:e|ing)|pick)(?:ing)?\s+(?:my\s+)?subjects`, pathlynks: "subject_selection" },
+];
+const toolForJobRe = (job: string): RegExp =>
+  // Review B: "tool" only, and the job must end the ask, so "is there any option to select subjects after class 10 in CBSE?" stays a KB question.
+  new RegExp(String.raw`\b(?:is|are)\s+there\s+(?:a|an|any)\s+tools?\b[^?.!]{0,50}\b${job}(?:\s+on\s+pathlynks)?\s*[?.!]*\s*$`, "iu");
 // The tool noun must be the OBJECT of a location frame: "where is / can I find|see|take|use|open <noun>", "<noun> ... without signing up|in", or
 // "is <noun> free". A noun inside a general or data ask ("a roadmap to become X", "change my roadmap goals", "matches I got") never matches.
 const DET = String.raw`(?:(?:the|my|a|an|your|this)\s+)?`;
@@ -222,7 +233,8 @@ const locationRes = (noun: string): RegExp[] => [
   new RegExp(String.raw`\bis\s+${DET}${noun}\s+(?:free|available|open)\b`, "iu"),
   new RegExp(String.raw`\bcan\s+i\s+(?:take|use|try|open)\s+${DET}${noun}\b\s*[?.!]?\s*$`, "iu"),
 ];
-const LOCATION_NEGATIVE = /\b(?:got|change|edit|update|delete|remove|goals?|results?|scores?|marks?|answers?|reports?|saved|previous|history|progress|status|attempt(?:ed)?|completed|finished)\b|\broadmap\s+(?:to|for)\b/iu;
+// "saved" is a negative except as part of the shortlist noun ("my saved universities"), which names a page, not a data ask.
+const LOCATION_NEGATIVE = /\b(?:got|change|edit|update|delet(?:e|ed|ing)|remov(?:e|ed|ing)|goals?|results?|scores?|marks?|answers?|reports?|saved(?!\s+(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?)\b)|previous|history|progress|status|attempt(?:ed)?|completed|finished)\b|\broadmap\s+(?:to|for)\b|\b(?:matches|shortlist)\s+of\b|\b(?:friend|brother|sister|cousin|classmate|someone|somebody|other\s+students?)(?:'s)?\b/iu;
 /** The catalog tool a tool-location ask names on this site, or undefined (then the normal route runs). */
 export function toolLocation(text: string, partner: string | undefined): CatalogTool | undefined {
   const platform = platformOfPartner(partner);
@@ -232,15 +244,38 @@ export function toolLocation(text: string, partner: string | undefined): Catalog
     const id = e[platform];
     if (id && locationRes(e.noun).some((re) => re.test(t))) return catalogTool(id);
   }
+  for (const e of TOOL_FOR_JOB) {
+    const id = e[platform];
+    if (id && toolForJobRe(e.job).test(t)) return catalogTool(id);
+  }
   return undefined;
 }
-/** Fixed reply for a location ask. A tool whose page has no widget yet is named with its sign-in note but never linked. */
-export function renderToolLocation(t: CatalogTool, lang: Lang): { message: string; sources: Source[] } {
+
+// 2 Dec (PathLynks r20): the page that shows a data tool's records, for a signed-in student whose site VC cannot read yet.
+const DATA_TOOL_PAGE: Readonly<Record<string, string>> = Object.freeze({ pathlynks_career_fit: "my_matches" });
+/** The catalog page for a data tool on this partner's platform, or undefined (unknown tool, other platform, page without a widget). */
+export function pageForDataTool(tool: string, partner: string | undefined): CatalogTool | undefined {
+  const platform = platformOfPartner(partner);
+  const t = catalogTool(Object.prototype.hasOwnProperty.call(DATA_TOOL_PAGE, tool) ? DATA_TOOL_PAGE[tool] : undefined);
+  return t && platform && t.platform === platform && t.widgetMounted !== false ? t : undefined;
+}
+const CANT_READ: Readonly<Record<CatalogPlatform, Readonly<Record<Lang, string>>>> = Object.freeze({
+  pathlynks: Object.freeze({ en: "I can't read your PathLynks results from the chat yet. You can see them here:", "hi-Latn": "Main abhi chat se aapke PathLynks results nahi padh sakta. Aap unhe yahan dekh sakte hain:", hi: "मैं अभी चैट से आपके PathLynks नतीजे नहीं पढ़ सकता। आप उन्हें यहां देख सकते हैं:" }),
+  vidysea: Object.freeze({ en: "I can't read your Vidysea records from the chat yet. You can see them here:", "hi-Latn": "Main abhi chat se aapke Vidysea records nahi padh sakta. Aap unhe yahan dekh sakte hain:", hi: "मैं अभी चैट से आपके Vidysea रिकॉर्ड नहीं पढ़ सकता। आप उन्हें यहां देख सकते हैं:" }),
+});
+/** Fixed reply when a signed-in student's data can't be read: one honest line, then the page that shows it (never model text). */
+export function renderDataPage(t: CatalogTool, lang: Lang): { message: string; sources: Source[] } {
+  const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
+  return { message: `${CANT_READ[t.platform][lang]}\n${t.label}: ${purpose} ${toolUrl(t)}`, sources: [toolSource(t)] };
+}
+
+/** Fixed reply for a location ask. A tool whose page has no widget yet is named with its sign-in note but never linked. `signedIn` drops the note. */
+export function renderToolLocation(t: CatalogTool, lang: Lang, signedIn = false): { message: string; sources: Source[] } {
   const site = t.platform === "vidysea" ? "Vidysea" : "PathLynks";
   const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
-  const note = t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : "";
-  const lead = t.auth === "guest"
-    ? { en: `You can open ${t.label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${t.label} bina sign-in kiye khol sakte hain.`, hi: `आप ${site} पर ${t.label} बिना साइन-इन किए खोल सकते हैं।` }[lang]
+  const note = t.auth === "signed-in" && !signedIn ? " " + AFTER_SIGN_IN[lang] : "";
+  const lead = t.auth === "guest" && !signedIn
+    ?{ en: `You can open ${t.label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${t.label} bina sign-in kiye khol sakte hain.`, hi: `आप ${site} पर ${t.label} बिना साइन-इन किए खोल सकते हैं।` }[lang]
     : { en: `${t.label} is in your ${site} account${note}.`, "hi-Latn": `${t.label} aapke ${site} account mein hai${note}.`, hi: `${t.label} आपके ${site} अकाउंट में है${note}।` }[lang];
   if (t.widgetMounted === false) return { message: `${lead}\n${purpose}`, sources: [] };
   return { message: `${lead}\n${t.label}: ${purpose} ${toolUrl(t)}${note}`, sources: [toolSource(t)] };

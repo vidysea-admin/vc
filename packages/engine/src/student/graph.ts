@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { fitToolLines, parseJudgeTools, renderToolLocation, toolLocation, toolSource, toolsForSite } from "../tools/catalog.js";
+import { fitToolLines, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderToolLocation, toolLocation, toolSource, toolsForSite } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2929,6 +2929,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
         return { ...langState, tool: "search_kb" as const };
       }
+      // 2 Dec (PathLynks r20, Vidysea S1): a signed-in student on a partner tenant asking WHERE a platform tool is gets the tool's page from the
+      // closed catalog (fixed text, no sign-in note). Runs after the crisis node; the tenant is the verified one, never the text.
+      if (input.mode === "authenticated" && platformOfPartner(input.auth.tenantId)) {
+        const located = toolLocation(input.text, input.auth.tenantId);
+        if (located) {
+          const shown = renderToolLocation(located, langState.replyLang ?? "en", true);
+          return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
+        }
+      }
       return { ...langState, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
     })
     .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", judged: s.guestMasked === true }, s.screen) }))
@@ -3186,7 +3195,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // An unavailable Vidysea concept must never be presented as an empty Pathlynks career list.
     if (deps.vidysea) return done(unavailable);
     const port = deps.pathlynks;
-    if (!port) return done(PATHLYNKS_UNAVAILABLE_TEXT);
+    if (!port) {
+      // 2 Dec (PathLynks r20): no reader for this partner tenant yet; point to the page that shows the records instead of a bare "can't see".
+      const page = pageForDataTool(tool, input.auth.tenantId);
+      if (!page) return done(PATHLYNKS_UNAVAILABLE_TEXT);
+      // This tool has no detected reply language: Devanagari text gets the Hindi line, everything else English.
+      const shown = renderDataPage(page, new RegExp(DEVANAGARI_CHAR_CLASS, "u").test(input.text) ? "hi" : "en");
+      return { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [] };
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const stop = new Promise<undefined>((resolve) => {
