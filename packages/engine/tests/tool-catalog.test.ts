@@ -158,15 +158,58 @@ test("e2e: unknown id, five ids, other-platform id and free text leave only vali
   assert.ok(!objs.msg.includes("evil.example"));
 });
 
-test("e2e: visa-fee, fee, small talk and an empty tool list get no tool even when the judge names one", async () => {
-  for (const q of ["how much is the visa fee for Germany", "what is the tuition fee in Canada", "hello", "thanks"]) {
+test("e2e: visa-fee, application-fee and small talk get no tool (and no promo) even when the judge names one, in every script", async () => {
+  for (const q of [
+    "how much is the visa fee for Germany",
+    "what is the application fee for a student visa",
+    "fees for the student visa to Canada",
+    "Germany visa ki fees kitni hai",
+    "जर्मनी वीज़ा की फीस कितनी है",
+    "hello",
+    "thanks",
+  ]) {
     const r = await turn(q, "vidysea-dev", judge(withTools(["university_finder", "visa"])));
     assert.equal(r.sources.filter((s) => s.id.startsWith("catalog-")).length, 0, q);
     assert.ok(!r.msg.includes(VIDYSEA_PREPROD), q);
   }
-  const none = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools([])));
-  assert.equal(none.sources.filter((s) => s.id.startsWith("catalog-")).length, 0);
-  assert.ok(!none.msg.includes(VIDYSEA_PREPROD), "an empty list from the judge is a verdict: no promo fallback either");
+});
+
+test("review 2 Dec: study cost, tuition and exam-score asks DO get the judge's tool, in English as in Hinglish and Hindi", async () => {
+  const cases: [string, string[]][] = [
+    ["How much does it cost to study in Ireland?", ["cost_calculator", "loan_estimator"]],
+    ["what is the tuition fee in Canada", ["cost_calculator"]],
+    ["Germany fees for MS", ["cost_calculator"]],
+    ["What IELTS score do I need for Canada", ["test_requirements"]],
+    ["Ireland mein padhai ka kharcha kitna hai", ["cost_calculator"]],
+    ["आयरलैंड में पढ़ाई का खर्च कितना है", ["cost_calculator"]],
+  ];
+  for (const [q, ids] of cases) {
+    const r = await turn(q, "vidysea-dev", judge(withTools(ids)));
+    for (const id of ids) assert.ok(r.sources.some((s) => s.url === toolUrl(catalogTool(id)!)), `${q}: ${id}\n${r.msg}`);
+  }
+});
+
+test("review 2 Dec: an empty pick (judge said none, or only other-site ids) falls back to exactly the old promo", async () => {
+  const q = "Which German universities are cheapest?";
+  const expected = guestToolPromo("vidysea-dev", q, "en");
+  assert.ok(expected);
+  for (const ids of [[], ["career_library", "discover"]]) {
+    const r = await turn(q, "vidysea-dev", judge(withTools(ids)));
+    assert.ok(r.msg.endsWith("\n\n" + expected.line), r.msg);
+    assert.ok(!r.sources.some((s) => s.id.startsWith("catalog-")));
+  }
+});
+
+test("review 2 Dec: hostile judge tool lists at graph level never put a model string in the reply or sources", async () => {
+  const q = "how can I apply for Germany";
+  for (const tools of [["https://evil.example"], "university_finder", ["visa", "visa", "visa"], ["visa", "applications", "university_finder", "loan_estimator"], ["__proto__", "constructor"]]) {
+    const r = await turn(q, "vidysea-dev", judge(withTools(tools)));
+    assert.ok(!r.msg.includes("evil.example"));
+    const ids = r.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id);
+    assert.ok(ids.length <= 2, JSON.stringify(tools));
+    assert.equal(new Set(ids).size, ids.length, "no duplicate tool");
+    for (const id of ids) assert.ok(catalogTool(id.slice("catalog-".length)), id);
+  }
 });
 
 test("e2e: crisis-shaped and stress turns carry no tool", async () => {

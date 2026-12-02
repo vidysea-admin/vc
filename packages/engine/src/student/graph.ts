@@ -1169,13 +1169,20 @@ export function maskedOnlyReplaces(question: string, masked: string): boolean {
   return placeholder ? src.length - i <= 8 : src.slice(i).every((x) => FILLER.has(x));
 }
 /**
- * Unit B: the judge's ids narrowed to the current site (max two), then the topic guard. A visa-fee, fee, score or very short (small talk) ask
- * never carries a tool, whatever the judge said. Crisis, stress, sign-in and possible-verdict replies are excluded by the caller.
+ * Unit B: the judge's ids narrowed to the current site (max two), then the topic guard. Only a visa-fee / application-fee ask (a fixed official
+ * charge, no tool computes it) or a very short (small talk) ask never carries a tool, in every script. Study cost, tuition and exam-score asks DO
+ * get a tool (cost calculator, loan estimator, test requirements exist for them). Crisis, stress, sign-in and possible-verdict replies are
+ * excluded by the caller.
  */
-const CATALOG_NO_TOOL_TOPIC = /\b(?:fees?|costs?|charges?|scores?|marks)\b|फीस|शुल्क|स्कोर/iu;
+const CATALOG_NO_TOOL_TOPIC =
+  /\b(?:visa|application)\s+(?:fees?|charges?|costs?)\b|\b(?:fees?|charges?|costs?)\s+(?:of|for)\s+(?:an?\s+|the\s+)?(?:student\s+)?(?:visa|application)\b|(?:वीज़?ा|आवेदन)\s*(?:की\s*|का\s*)?(?:फ़?ीस|शुल्क)|\b(?:visa|application)\s+(?:ki\s+|ka\s+)?(?:fees?|fee|shulk)\b/iu;
+export function catalogToolGuard(text: string): boolean {
+  // NFD: the nukta in वीज़ा arrives either precomposed (U+095B) or as ज + U+093C; the pattern is written for the decomposed form.
+  const t = (text ?? "").slice(0, 4000).normalize("NFD");
+  return CATALOG_NO_TOOL_TOPIC.test(t) || t.trim().split(/\s+/u).length < 3;
+}
 export function guestCatalogTools(ids: readonly string[], partner: string | undefined, text: string) {
-  const t = (text ?? "").slice(0, 4000);
-  if (CATALOG_NO_TOOL_TOPIC.test(t) || t.trim().split(/\s+/u).length < 3) return [];
+  if (catalogToolGuard(text)) return [];
   return toolsForSite(ids, partner);
 }
 export async function judgeGuestQuestion(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS): Promise<GuestJudgeVerdict | undefined> {
@@ -2342,6 +2349,8 @@ export const StudentTurnState = Annotation.Root({
   guestInvite: last<boolean | undefined>(),
   /** Unit B: catalog tool ids the guest judge chose (already parsed). Undefined = the judge gave no tool verdict, so the old promo is the fallback. */
   guestTools: last<string[] | undefined>(),
+  // Topic guard taken on the unmasked question (the masker can turn a word such as वीज़ा into [NAME]); only the boolean is kept.
+  guestNoTool: last<boolean | undefined>(),
   /** Second owner decision, 30 Nov: the turn's input text is the judge's masked question; finish scrubs any placeholder from the reply. */
   guestMasked: last<boolean | undefined>(),
 });
@@ -2740,7 +2749,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             }
             const { context: _context, ...withoutContext } = input;
             const maskedInput = { ...withoutContext, text: masked };
-            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}) };
+            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool: catalogToolGuard(input.text) };
             if (classifyQuestion(masked).class !== "generic") {
               const library = deps.careerLibrary ? await careerLibraryReply(masked) : undefined;
               if (library) {
@@ -2751,7 +2760,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                 };
               }
             }
-            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: true, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}) };
+            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: true, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool: catalogToolGuard(input.text) };
           }
           // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
           // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
@@ -2851,8 +2860,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 2 Dec (owner): a general study ask on the Vidysea key gets one fixed line that names Vidysea's own tool (University Finder, College Compare,
       // Course Compare, Career Library), and the tool joins the sources. Closed vocabulary on the masked text; never on crisis, sign-in or error replies.
       if (s.input.mode === "anonymous" && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.input.text)) {
-        const chosen = s.guestTools !== undefined ? guestCatalogTools(s.guestTools, s.input.publicPartner, s.input.text) : undefined;
-        if (chosen !== undefined) {
+        const noTool = s.guestNoTool ?? catalogToolGuard(s.input.text);
+        const chosen = s.guestTools !== undefined ? (noTool ? [] : toolsForSite(s.guestTools, s.input.publicPartner)) : undefined;
+        // Review 2 Dec: an empty pick (judge said none, or the ids were for the other site) falls back to the old word-pattern promo unless the
+        // topic guard says this ask never carries a tool.
+        if (chosen !== undefined && chosen.length > 0) {
           // Unit B: the judge's own tool verdict (possibly none). Fixed lines from the catalog; a signed-in-only tool adds the existing sign-in line.
           const lines = renderToolLines(chosen, s.replyLang ?? "en");
           if (lines && !chosen.every((t) => (result.response.message ?? "").includes(toolSource(t).url ?? ""))) {
@@ -2864,7 +2876,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const sources = [...result.response.sources, ...chosen.map(toolSource).filter((x) => !have.has(x.id))];
             result = { ...result, response: { ...result.response, message: trimAtBoundary(message, room) + "\n\n" + extra, sources, ...(signIn ? { signInSuggested: true } : {}) } };
           }
-        } else {
+        } else if (!noTool) {
         const promo = guestToolPromo(s.input.publicPartner, s.input.text, s.replyLang ?? "en");
         if (promo && !(result.response.message ?? "").includes(promo.source.url ?? "")) {
           const message = (result.response.message ?? "").trimEnd();
