@@ -1663,6 +1663,43 @@ export function vidyseaPublicGuidance(text: string): { message: string; sources:
 }
 
 /**
+ * 2 Dec 2026 (owner): a general study ask on the Vidysea key ("Where can I look at universities and programmes in Germany?") used to get a
+ * model answer that sent the student to Times Higher Education and QS, with no word of Vidysea's own tools. This is the fixed "promote the tool"
+ * line: closed vocabulary only (university/college/programme/course/career + a find, compare or "which" word), never the question's other words.
+ * Vidysea key only for now; the tool is also added to the reply's sources. Fixed text in the reply language, full links, no model call.
+ */
+const PROMO_UNI = /\b(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?)\b|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|कोर्स/iu;
+const PROMO_FIND = /\b(?:where|how\s+(?:can|do)\s+i|which|best|top|cheapest|list|find|search|browse|explore|look|see|shortlist|options|kahan|kaha|kaunsi|kaunse|kaun\s+si|dekh|dhundh|dhoondh)\b|कहाँ|कहां|कौन\s*(?:सी|से|सा)|देख|खोज/iu;
+const PROMO_COMPARE = /\bcompar(?:e|ing|ison)\b|\bvs\b|\bversus\b|तुलना/iu;
+const PROMO_COLLEGE = /\b(?:colleges?|universit(?:y|ies))\b|कॉलेज|यूनिवर्सिटी/iu;
+const PROMO_COURSE = /\b(?:courses?|programmes?|programs?)\b|कोर्स/iu;
+const PROMO_CAREER = /\bcareers?\b|करियर/iu;
+const PROMO_CAREER_FIND = /\b(?:explore|browse|discover|options|which|find|choose|kaunsa|kaunsi|kaunse)\b|कौन|खोज/iu;
+const PROMO_LINE: Readonly<Record<"en" | "hi-Latn" | "hi", (title: string, what: string, url: string) => string>> = Object.freeze({
+  en: (t, w, u) => `You can also use ${t} on Vidysea to ${w}: ${u}`,
+  "hi-Latn": (t, w, u) => `Aap Vidysea ka ${t} bhi use kar sakte hain (${w}): ${u}`,
+  hi: (t, w, u) => `आप Vidysea का ${t} भी इस्तेमाल कर सकते हैं (${w}): ${u}`,
+});
+export function guestToolPromo(
+  partner: string | undefined,
+  text: string,
+  replyLang: "en" | "hi-Latn" | "hi",
+): { line: string; source: Source } | undefined {
+  if (partner !== "vidysea-dev") return undefined;
+  const t = (text ?? "").slice(0, 4000);
+  let i = -1;
+  if (PROMO_COMPARE.test(t) && PROMO_COLLEGE.test(t)) i = 1;
+  else if (PROMO_COMPARE.test(t) && PROMO_COURSE.test(t)) i = 2;
+  else if (PROMO_UNI.test(t) && PROMO_FIND.test(t)) i = 0;
+  else if (PROMO_CAREER.test(t) && PROMO_CAREER_FIND.test(t)) i = 3;
+  if (i < 0) return undefined;
+  const tool = vidyseaPublicTools[i]!;
+  const what = ["search universities and programmes and filter the results", "compare colleges side by side", "compare study programmes side by side", "browse careers by category"][i]!;
+  const title = tool.source.title ?? "";
+  return { line: PROMO_LINE[replyLang](title, what, tool.source.url ?? ""), source: tool.source };
+}
+
+/**
  * Second owner decision, 30 Nov 2026: the guest-privacy judge said `site_help` but the phrasing matched no exact pattern ("What is PathLynks and
  * how can it help me choose a career?", "Can you give me the direct link to the Career Library?"). The fixed answer is picked from the pages the
  * question names; with none named it is the product overview. Fixed text and verified links only; the question is never echoed.

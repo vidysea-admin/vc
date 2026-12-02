@@ -105,7 +105,7 @@ import {
   wrongScriptForHiLatn,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -2830,6 +2830,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const message = (result.response.message ?? "").trimEnd();
         const room = STUDENT_MESSAGE_MAX - 400 - invite.length;
         result = { ...result, response: { ...result.response, message: trimAtBoundary(message, room) + invite, signInSuggested: true } };
+      }
+      // 2 Dec (owner): a general study ask on the Vidysea key gets one fixed line that names Vidysea's own tool (University Finder, College Compare,
+      // Course Compare, Career Library), and the tool joins the sources. Closed vocabulary on the masked text; never on crisis, sign-in or error replies.
+      if (s.input.mode === "anonymous" && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "")) {
+        const promo = guestToolPromo(s.input.publicPartner, s.input.text, s.replyLang ?? "en");
+        if (promo && !(result.response.message ?? "").includes(promo.source.url ?? "")) {
+          const message = (result.response.message ?? "").trimEnd();
+          const room = STUDENT_MESSAGE_MAX - 400 - promo.line.length - 2;
+          const sources = result.response.sources.some((x) => x.id === promo.source.id) ? result.response.sources : [...result.response.sources, promo.source];
+          result = { ...result, response: { ...result.response, message: trimAtBoundary(message, room) + "\n\n" + promo.line, sources } };
+        }
       }
       // Unit 2: the host turned sign-in invitations off. Every guest reply loses them (sign_in_required gets the general line); crisis is untouched.
       if (inviteOff) result = { ...result, response: withoutInvites(result.response, s.input.mode === "anonymous" ? s.input.publicPartner : undefined, s.replyLang ?? "en") };

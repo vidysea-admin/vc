@@ -4511,3 +4511,18 @@ test("VC-72 / PL-33 (00049): search-results pages are never sources; forum pages
   const out = await runStudentTurn(d, turn());
   assert.deepEqual(out.response.sources.map((s) => s.url), ["https://www.daad.de/en/", "https://www.quora.com/What-is-MS"]);
 });
+
+// ---------------------------------------------------------------------------
+// 2 Dec (owner): a general study ask on the Vidysea key names Vidysea's own tool, and the tool is in the sources.
+// ---------------------------------------------------------------------------
+test("2 Dec tool promo: a Vidysea guest asking where to look at universities gets the University Finder line and source; PathLynks key and crisis do not", async () => {
+  const ask = "I want to study in Germany. Where can I look at universities and programmes?";
+  const v = await judgedTurn(ask, lazyJudge(), "vidysea-dev");
+  assert.ok(["ok", "no_sourced_answer"].includes(v.out.response.state), v.out.response.state);
+  assert.ok(v.out.response.sources.some((x) => x.url === "https://dev-new.vidysea.com/search"), JSON.stringify(v.out.response.sources));
+  assert.match(v.out.response.message ?? "", /University Finder.*https:\/\/dev-new\.vidysea\.com\/search/s);
+  const p = await judgedTurn(ask, lazyJudge(), "pathlynks-preprod");
+  assert.ok(!p.out.response.sources.some((x) => /dev-new\.vidysea\.com\/search/.test(x.url ?? "")), "no Vidysea tool on the PathLynks key");
+  const crisis = await judgedTurn("I do not want to live anymore, which universities can I look at?", lazyJudge(), "vidysea-dev");
+  assert.doesNotMatch(crisis.out.response.message ?? "", /University Finder/, "a crisis reply never carries a tool line");
+});
