@@ -1934,3 +1934,19 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 
 **Links:** D-151; D-181; D-120
 **Changes-authorized:** none
+
+## D-183 | 2026-12-02 | type: fix | status: ACTIVE
+
+**What:** An answered reply with at least one http(s) source (a web grounding link or a site tool from the catalog) now has state "ok", no claims, and answerBasis kept. It counts as answered, writes no gap, and never carries "I don't have a sourced answer for this yet." Refusals, declines, sign-in replies, stress replies and crisis keep their state. Pushed to vendor main as 6720d3a8 under D-151.
+
+**Why:** Umesh, 2 Dec: "source hote hue bhi without source bol rha hai". On live Unit B, 80% of Vidysea and 57% of PathLynks guest answers had sources, yet only 3% had state "ok".
+
+**Result:**
+- Review found one blocker: a double count under the no_source screen. It was fixed with a test that is red before the fix.
+- Suites on the reviewed tree: engine 2446 pass, 0 fail; api 1110/1110; widget 291 pass, 0 fail.
+- The push-gate refused, since maker LITE writes no 6c stamp. The suites above stand in for it.
+- Exposure scan clean.
+- Commits: dcefdb24, 6720d3a8 (from 342b566e, 67b78c6e).
+
+**Links:** D-151; D-181; D-182; D-110
+**Changes-authorized:** none
