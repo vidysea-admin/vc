@@ -18,4 +18,11 @@ Not covered at push time: the 6c stamp. `node D:/ai_os/.claude/skills/maker/tool
 Push record: `git push vidysea HEAD:main` printed `5a3e1826..53500f2c  HEAD -> main`, exit 0, at 2026-12-02T15:25:08+05:30. Fast-forward, no force, no hook skipped.
 Held back on purpose: the PathLynks tools my_matches, my_roadmap and subject_selection, and the Vidysea mbbs_guide (NO_WIDGET). They are switched back on once the site chat-box mounts are live.
 Follow-up: Cloud Build deploys on push. Confirm the new revision from live answers, re-run the D-181 gate on live, and ask both tester sessions to retest.
+Deploy: live from 2026-12-02 15:28 IST (probe answer carried 2 Vidysea tool sources). Image tag 53500f2c, read from Cloud Run on revision vidysea-prod-vc-00053-znd.
+D-181 gate on live (60 questions, run 2 Dec afternoon), all 60 HTTP 200:
+- Vidysea: sourced 24 of 30 (80%), own tool where expected 22 of 27 (81%), p50 7.4 s, p90 13.9 s.
+- PathLynks: sourced 17 of 30 (57%), own tool where expected 57%, p50 10.4 s, p90 18.3 s.
+- No outside counselling site named on either site.
+- The "tool where not expected" hits are the two greetings (V13, P13). They name the site in the intro, and the gate counts a site name as a tool mention.
+- State "ok" is 3% on both sites. That is the separate state bug (sourced answers labelled no_sourced_answer), fixed on feat/2dec-sourced-state.
 Decision entry: D-182.
