@@ -47,8 +47,6 @@ Also return `tools`: up to 2 ids from the closed list below, the platform tools 
 - `university_finder` (vidysea, guest; find): University Finder
 - `college_compare` (vidysea, guest; compare): College Compare
 - `course_compare` (vidysea, guest; compare): Course Compare
-- `mbbs_abroad` (vidysea, guest; find): MBBS Abroad Search
-- `neet_predictor` (vidysea, guest; find): NEET College Predictor
 - `shortlist` (vidysea, signed-in; find/apply): Shortlisted
 - `journey_map` (vidysea, signed-in; apply): Journey Map
 - `applications` (vidysea, signed-in; apply): Application Status
@@ -65,9 +63,6 @@ Also return `tools`: up to 2 ids from the closed list below, the platform tools 
 - `vidysea_discover` (vidysea, guest; career): Career Discovery Quiz
 - `career_library` (pathlynks, guest; career): Career Library
 - `discover` (pathlynks, guest; career/stream): Career Discovery Quiz
-- `my_matches` (pathlynks, signed-in; career/stream): My Matches
-- `subject_selection` (pathlynks, signed-in; stream): Subject Selection
-- `my_roadmap` (pathlynks, signed-in; career): My Roadmap
 
 ## Output
 

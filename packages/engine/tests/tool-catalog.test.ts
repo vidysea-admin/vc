@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { GUEST_PRIVACY_JUDGE_SKILL, guestInviteLines, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { GUEST_PRIVACY_JUDGE_SKILL, catalogToolGuard, guestInviteLines, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, PRODUCT_FIRST_LINE } from "../src/student/lang.js";
-import { CATALOG_INTENTS, TOOL_CATALOG, catalogTool, parseJudgeTools, toolUrl, toolsForClassifierTool, toolsForSite } from "../src/tools/catalog.js";
+import { CATALOG_INTENTS, TOOL_CATALOG, catalogTool, fitToolLines, renderToolLines, toolLocation, parseJudgeTools, toolUrl, toolsForClassifierTool, toolsForSite } from "../src/tools/catalog.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, guestToolPromo, recipeLink } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -32,10 +32,10 @@ function judge(reply: Reply) {
 }
 const withTools = (tools: unknown) => (q: string) => ({ verdict: "general", masked: q, reason: "career_question", ...(tools === undefined ? {} : { tools }) });
 
-async function turn(text: string, partner: "vidysea-dev" | "pathlynks-preprod", j: ReturnType<typeof judge>, lang?: string) {
+async function turn(text: string, partner: "vidysea-dev" | "pathlynks-preprod", j: ReturnType<typeof judge>, lang?: string, answer?: string) {
   const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
-  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: lang === "hi" ? "जर्मनी की सरकारी यूनिवर्सिटी में आम तौर पर ट्यूशन फीस नहीं लगती।" : GUIDANCE } as never } });
-  const grounded = new MockGroundedAnswerer(async () => ({ text: GUIDANCE, sources: [] }));
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: answer ?? (lang === "hi" ? "जर्मनी की सरकारी यूनिवर्सिटी में आम तौर पर ट्यूशन फीस नहीं लगती।" : GUIDANCE), ...(answer === "" ? { inScope: false } : {}) } as never } });
+  const grounded = new MockGroundedAnswerer(async () => ({ text: answer ?? GUIDANCE, sources: [] }));
   const lib = { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) };
   const d: StudentGraphDeps = {
     kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
@@ -58,8 +58,8 @@ test("catalog: closed, frozen, and every link comes from an existing recipe", ()
     const r = VIDYSEA_RECIPES.find((x) => x.id === t.recipe);
     assert.ok(r, `${t.id}: recipe ${t.recipe}`);
     assert.equal(t.link, recipeLink(r), t.id);
-    assert.equal(t.label, r.label);
-    assert.equal(t.purpose, r.purpose);
+    if (t.id === "mbbs_guide") assert.notEqual(t.label, r.label); // the one entry whose recipe label is not accurate for the page
+    else { assert.equal(t.label, r.label); assert.equal(t.purpose, r.purpose); }
     assert.equal(t.auth, r.auth === "public" ? "guest" : "signed-in");
     assert.ok(t.intents.length > 0 && t.intents.every((i) => (CATALOG_INTENTS as readonly string[]).includes(i)), t.id);
     assert.ok(t.platform === "vidysea" || t.platform === "pathlynks");
@@ -75,7 +75,7 @@ test("catalog: lookup accepts only known ids", () => {
 
 test("catalog: every id is listed in the judge skill, so the judge can only name what exists", () => {
   const skill = readFileSync(join(SKILLS_DIR, "guest-privacy-judge", "SKILL.md"), "utf8");
-  for (const t of TOOL_CATALOG) assert.ok(skill.includes(`\`${t.id}\``), t.id);
+  for (const t of TOOL_CATALOG) assert.equal(skill.includes(`\`${t.id}\``), t.widgetMounted !== false, t.id); // an entry with no widget is never offered, so it is not listed
   assert.match(skill, /"tools"/);
 });
 
@@ -119,7 +119,8 @@ test("e2e Vidysea: study asks get the judge's tools as fixed lines, in the sourc
     assert.equal(j.calls.length, 1, `${q}: one judge call only`);
     for (const id of ids) {
       const t = catalogTool(id)!;
-      assert.ok(r.msg.includes(`${t.label}: ${t.purpose} ${toolUrl(t)}`), `${q}: ${id}\n${r.msg}`);
+      const purpose = /[ऀ-ॿ]/u.test(q) ? t.purposeHi : /mujhe/.test(q) ? t.purposeHiLatn : t.purpose;
+      assert.ok(r.msg.includes(`${t.label}: ${purpose} ${toolUrl(t)}`), `${q}: ${id}\n${r.msg}`);
       assert.ok(r.sources.some((s) => s.url === toolUrl(t)), `${q}: source ${id}`);
     }
     const needsSignIn = ids.some((id) => catalogTool(id)!.auth === "signed-in");
@@ -241,4 +242,144 @@ test("e2e fallback: no tool verdict (judge down, or verdict without tools) gives
     assert.ok(r.sources.some((s) => s.id === expected.source.id));
     assert.ok(!r.sources.some((s) => s.id.startsWith("catalog-")));
   }
+});
+
+// ---- Unit B fix round (2 Dec): tester findings 1-6 ----
+const toolIds = (r: { sources: { id: string }[] }) => r.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id);
+
+test("fix 1: short asks that carry a study topic still get a tool; only pure greetings and small talk do not", async () => {
+  for (const q of ["SOP kaise", "visa process", "loan chahiye", "IELTS score", "SOP kaise likhe", "ok loan", "loan"]) assert.equal(catalogToolGuard(q), false, q);
+  for (const q of ["hi", "thanks", "ok", "namaste", "hello there", "Hello!", "thank you", "shukriya", "dhanyavaad", "theek hai", "नमस्ते", "धन्यवाद", "ठीक है", "शुक्रिया"]) assert.equal(catalogToolGuard(q), true, q);
+  for (const q of ["visa fee", "application fee", "वीज़ा फीस"]) assert.equal(catalogToolGuard(q), true, q);
+  const cases: [string, string[]][] = [["SOP kaise", ["applications"]], ["visa process", ["visa_readiness"]], ["loan chahiye", ["loan_estimator"]], ["IELTS score", ["test_requirements"]]];
+  for (const [q, ids] of cases) {
+    const r = await turn(q, "vidysea-dev", judge(withTools(ids)));
+    assert.deepEqual(toolIds(r), ids.map((i) => "catalog-" + i), `${q}\n${r.msg}`);
+  }
+  for (const q of ["hi", "thanks", "namaste", "hello there", "नमस्ते"]) {
+    const r = await turn(q, "vidysea-dev", judge(withTools(["university_finder"])));
+    assert.equal(toolIds(r).length, 0, q);
+    assert.ok(!r.msg.includes(VIDYSEA_PREPROD), q);
+  }
+});
+
+test("fix 2: no-tool replies (out-of-scope decline, sign-in-required, crisis, stress) never carry tool lines, promo or catalog sources", async () => {
+  const tools = ["university_finder", "applications", "cost_calculator"];
+  const oos = await turn("What is the capital of France?", "vidysea-dev", judge(withTools(tools)), undefined, "");
+  assert.equal(oos.out.response.state, "no_sourced_answer");
+  assert.equal(toolIds(oos).length, 0, "OOS " + oos.msg);
+  assert.ok(!oos.msg.includes(VIDYSEA_PREPROD), oos.msg);
+  const oosPl = await turn("What is the capital of France?", "pathlynks-preprod", judge(withTools(["career_library"])), undefined, "");
+  assert.equal(toolIds(oosPl).length, 0);
+  assert.ok(!oosPl.msg.includes(PATHLYNKS_PREPROD), oosPl.msg);
+  // sign-in-required: the judge says stored_data, so the guest is asked to sign in
+  const si = await turn("what is the status of my application to TU Munich", "vidysea-dev", judge((q) => ({ verdict: "stored_data", masked: q, reason: "stored_data", tools })));
+  assert.equal(si.out.response.state, "sign_in_required", si.msg);
+  assert.equal(toolIds(si).length, 0, "SI " + si.msg);
+  assert.ok(!si.msg.includes(VIDYSEA_PREPROD), si.msg);
+  for (const q of ["I want to end my life and I do not know how to apply for Germany", "I am so stressed about my exams and applying to Germany"]) {
+    const r = await turn(q, "vidysea-dev", judge(withTools(tools)));
+    assert.equal(toolIds(r).length, 0, q);
+    assert.ok(!r.msg.includes(VIDYSEA_PREPROD), q);
+  }
+});
+
+test("fix 3: with a long answer the second tool is dropped first, then the first; the answer is never shortened", () => {
+  const t1 = catalogTool("university_finder")!, t2 = catalogTool("college_compare")!, t3 = catalogTool("applications")!;
+  const sign = guestInviteLines("en")[1];
+  const BUDGET = 7600;
+  const x1 = renderToolLines([t1], "en")!.length + 2, x2 = renderToolLines([t1, t2], "en")!.length + 2;
+  const fill = (n: number) => "Public universities in Germany usually charge no tuition fee. ".repeat(Math.ceil(n / 62)).slice(0, n).replace(/\s+$/u, ".");
+  const both = fitToolLines(fill(BUDGET - x2), [t1, t2], "en", sign, BUDGET)!;
+  assert.deepEqual(both.picked.map((t) => t.id), ["university_finder", "college_compare"]);
+  const one = fitToolLines(fill(BUDGET - x2 + 5), [t1, t2], "en", sign, BUDGET)!;
+  assert.deepEqual(one.picked.map((t) => t.id), ["university_finder"]);
+  assert.equal(fitToolLines(fill(BUDGET - x1 + 5), [t1, t2], "en", sign, BUDGET), undefined, "not even one fits: the answer goes out alone");
+  // the sign-in line counts toward the room
+  const si = fitToolLines(fill(BUDGET - x1 - 2), [t3, t1], "en", sign, BUDGET);
+  assert.ok(si === undefined || si.extra.length + 2 + (BUDGET - x1 - 2) <= BUDGET);
+  assert.ok(!both.extra.includes(sign) && fitToolLines("hi there", [t3], "en", sign, BUDGET)!.extra.endsWith(sign));
+});
+
+test("fix 4: the /mbbs/student page has one entry, honestly labelled, flagged as having no widget, and never offered", () => {
+  const pages = TOOL_CATALOG.filter((t) => t.link === "/mbbs/student");
+  assert.equal(pages.length, 1);
+  const m = pages[0]!;
+  assert.equal(m.widgetMounted, false);
+  assert.ok(!/predictor|search/i.test(m.label), m.label);
+  assert.equal(catalogTool("neet_predictor"), undefined);
+  assert.deepEqual(toolsForSite([m.id, "university_finder"], "vidysea-dev").map((t) => t.id), ["university_finder"]);
+  assert.deepEqual(toolsForSite([m.id], "vidysea-dev"), []);
+  // item 8: the PathLynks pages that have no widget on live yet are flagged the same way
+  const unmounted = TOOL_CATALOG.filter((t) => t.widgetMounted === false).map((t) => t.id).sort();
+  assert.deepEqual(unmounted, ["mbbs_guide", "my_matches", "my_roadmap", "subject_selection"]);
+  assert.deepEqual(toolsForSite(["my_matches", "subject_selection", "my_roadmap", "career_library"], "pathlynks-preprod").map((t) => t.id), ["career_library"]);
+  assert.deepEqual(toolsForClassifierTool("pathlynks_quest_progress", "pathlynks-preprod", true).map((t) => t.id).filter((id) => unmounted.includes(id)), []);
+});
+
+test("fix 9: classifier tools prefer signed-in tools for a signed-in student, public tools first for a guest; unmounted entries never appear", () => {
+  const signed = toolsForClassifierTool("vidysea_favourites", "vidysea-dev", true);
+  assert.equal(signed[0]!.auth, "signed-in");
+  assert.deepEqual(signed.map((t) => t.id), ["shortlist", "ai_finder"]);
+  const guest = toolsForClassifierTool("vidysea_favourites", "vidysea-dev", false);
+  assert.equal(guest[0]!.auth, "guest");
+  assert.deepEqual(guest.map((t) => t.id), ["ai_finder", "university_finder"]);
+  // default is the signed-in student (the only caller is the signed-in route)
+  assert.deepEqual(toolsForClassifierTool("vidysea_favourites", "vidysea-dev").map((t) => t.id), ["shortlist", "ai_finder"]);
+  // PathLynks career: the signed-in career tools are unmounted, so the public ones remain rather than nothing
+  assert.deepEqual(toolsForClassifierTool("pathlynks_quest_progress", "pathlynks-preprod", true).map((t) => t.id), ["career_library", "discover"]);
+  for (const tool of ["vidysea_visa", "vidysea_applications", "pathlynks_quest_progress"]) for (const si of [true, false]) assert.ok(toolsForClassifierTool(tool, tool.startsWith("path") ? "pathlynks-preprod" : "vidysea-dev", si).every((t) => t.widgetMounted !== false));
+});
+
+test("fix 5: every entry has Hindi and Hinglish purposes; a hi reply uses Devanagari, hi-Latn uses Roman", async () => {
+  for (const t of TOOL_CATALOG) {
+    assert.ok(t.purposeHi && /[ऀ-ॿ]/u.test(t.purposeHi), `${t.id} purposeHi`);
+    assert.ok(t.purposeHiLatn && !/[ऀ-ॿ]/u.test(t.purposeHiLatn) && t.purposeHiLatn !== t.purpose, `${t.id} purposeHiLatn`);
+  }
+  const t = catalogTool("university_finder")!;
+  assert.ok(renderToolLines([t], "hi")!.includes(t.purposeHi));
+  assert.ok(renderToolLines([t], "hi-Latn")!.includes(t.purposeHiLatn));
+  assert.ok(renderToolLines([t], "en")!.includes(t.purpose));
+  const hi = await turn("जर्मनी में पढ़ाई के लिए आवेदन कैसे करें", "vidysea-dev", judge(withTools(["university_finder"])), "hi");
+  assert.ok(hi.msg.includes(t.purposeHi), hi.msg);
+  assert.ok(!hi.msg.includes(t.purpose));
+});
+
+test("fix 6: for a guest a signed-in tool's line says '(after sign-in)' in the reply language; a guest tool's does not", async () => {
+  const a = catalogTool("applications")!, u = catalogTool("university_finder")!;
+  assert.ok(renderToolLines([a], "en")!.includes(`${toolUrl(a)} (after sign-in)`));
+  assert.ok(renderToolLines([a], "hi-Latn")!.includes(`${toolUrl(a)} (sign-in ke baad)`));
+  assert.ok(renderToolLines([a], "hi")!.includes(`${toolUrl(a)} (साइन-इन के बाद)`));
+  assert.ok(!renderToolLines([u], "en")!.includes("sign-in"));
+  const r = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools(["university_finder", "applications"])));
+  const line = r.msg.split("\n").find((l) => l.includes(toolUrl(a)))!;
+  assert.ok(line.endsWith("(after sign-in)"), line);
+  assert.ok(!r.msg.split("\n").find((l) => l.includes(toolUrl(u)))!.includes("after sign-in"));
+});
+
+test("fix 10: a tool-location ask reaches the catalog, with the judge down as well as up, never the gate copy", async () => {
+  const quiz = "Can I take the career quiz without signing up?";
+  const road = "Where can I see my career roadmap?";
+  for (const j of [() => judge(withTools([])), () => judge(() => new Error("down")), () => judge((q: string) => ({ verdict: "stored_data", masked: q, reason: "stored_data" }))]) {
+    const d = await turn(quiz, "pathlynks-preprod", j());
+    assert.equal(d.out.response.state, "ok", d.msg);
+    assert.ok(d.msg.includes(toolUrl(catalogTool("discover")!)), d.msg);
+    assert.ok(!/sign in for advice|can't look up your saved/i.test(d.msg), d.msg);
+    assert.ok(d.sources.some((x) => x.id === "catalog-discover"));
+    const v = await turn(quiz, "vidysea-dev", j());
+    assert.ok(v.msg.includes(toolUrl(catalogTool("vidysea_discover")!)), v.msg);
+    // roadmap on PathLynks: the page has no widget yet, so the reply names where it is and the sign-in note, with no link or source
+    const r = await turn(road, "pathlynks-preprod", j());
+    assert.equal(r.out.response.state, "ok", r.msg);
+    assert.match(r.msg, /My Roadmap/);
+    assert.match(r.msg, /\(after sign-in\)/);
+    assert.ok(!r.msg.includes("preprodpathlynks"), r.msg);
+    assert.equal(toolIds(r).length, 0);
+    assert.ok(!/saved (?:grades|results)|can't look up/i.test(r.msg), r.msg);
+  }
+  // not a location ask: own results still need a sign-in
+  const own = await turn("show me my career quiz results", "pathlynks-preprod", judge(() => new Error("down")));
+  assert.equal(own.out.response.state, "sign_in_required", own.msg);
+  // Hinglish lead and no roadmap on Vidysea
+  assert.equal(toolLocation("Where can I see my career roadmap?", "vidysea-dev"), undefined);
 });

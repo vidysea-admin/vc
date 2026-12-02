@@ -23,6 +23,11 @@ export interface CatalogTool {
   readonly platform: CatalogPlatform;
   /** The `VIDYSEA_RECIPES` id this entry reads its label, purpose and link from. */
   readonly recipe: string;
+  /** Hindi (Devanagari) and Roman Hinglish purposes, same meaning as `purpose`. */
+  readonly purposeHi: string;
+  readonly purposeHiLatn: string;
+  /** `false` = the page has no chat widget on the live site yet, so the tool is never offered (see `toolsForSite`). Absent = mounted. */
+  readonly widgetMounted?: false;
 }
 
 // [catalog id, recipe id, platform, intents, next]. Label, purpose, auth and link come from the recipe, so nothing here can drift or invent a page.
@@ -31,8 +36,7 @@ const SPEC: readonly (readonly [string, string, CatalogPlatform, readonly Catalo
   ["university_finder", "university_finder", "vidysea", ["find"], "college_compare"],
   ["college_compare", "college_compare", "vidysea", ["compare"], "course_compare"],
   ["course_compare", "course_compare", "vidysea", ["compare"], "applications"],
-  ["mbbs_abroad", "mbbs_abroad", "vidysea", ["find"]],
-  ["neet_predictor", "neet_predictor", "vidysea", ["find"], "mbbs_abroad"],
+  ["mbbs_guide", "mbbs_abroad", "vidysea", ["find"]],
   ["shortlist", "shortlist", "vidysea", ["find", "apply"], "applications"],
   ["journey_map", "journey_map", "vidysea", ["apply"], "applications"],
   ["applications", "applications", "vidysea", ["apply"], "documents"],
@@ -54,14 +58,51 @@ const SPEC: readonly (readonly [string, string, CatalogPlatform, readonly Catalo
   ["my_roadmap", "my_roadmap", "pathlynks", ["career"]],
 ];
 
+// Hindi and Hinglish purposes, keyed by catalog id (every entry must have both; tests enforce it).
+const PURPOSE_HI: Readonly<Record<string, readonly [string, string]>> = {
+  ai_finder: ["अपने देश, बजट और विषय के बारे में कुछ सवालों के जवाब दें और अपने लिए सही प्रोग्राम की रैंक वाली सूची पाएं।", "Apne desh, budget aur subject ke bare mein kuch sawalon ke jawab dein aur apne liye sahi programmes ki ranked list paayein."],
+  university_finder: ["देश, विषय और बजट के हिसाब से यूनिवर्सिटी और प्रोग्राम खोजें, फिर फीस और जानकारी के लिए कोई नतीजा खोलें।", "Desh, subject aur budget ke hisab se universities aur programmes khojein, phir fees aur details ke liye koi result kholein."],
+  college_compare: ["कॉलेज या यूनिवर्सिटी को रैंकिंग, फीस और बाकी बातों पर साथ-साथ रखकर देखें।", "Colleges ya universities ko ranking, fees aur baaki baaton par saath-saath rakhkar dekhein."],
+  course_compare: ["कोर्स या प्रोग्राम को साथ-साथ रखकर देखें और अपने लक्ष्य के लिए सबसे सही चुनें।", "Courses ya programmes ko saath-saath rakhkar dekhein aur apne goal ke liye sabse sahi chunein."],
+  mbbs_guide: ["MBBS की शुरुआत यहां से करें: भारत या विदेश चुनें, फिर अपना NEET स्कोर डालकर मेल खाते कॉलेज देखें।", "MBBS ki shuruaat yahan se karein: India ya abroad chunein, phir apna NEET score daalkar match karte colleges dekhein."],
+  shortlist: ["आपके सेव किए प्रोग्राम, काउंसलर वेरिफिकेशन और प्राथमिकता के साथ।", "Aapke save kiye programmes, counsellor verification aur priority ke saath."],
+  journey_map: ["एक प्रोग्राम के लिए रिसर्च से पहुंचने तक की पांच चरणों की कदम-दर-कदम योजना।", "Ek programme ke liye research se pahunchne tak ki paanch charanon ki kadam-dar-kadam yojana."],
+  applications: ["हर शॉर्टलिस्ट किए प्रोग्राम के लिए आवेदन शुरू करें और उसे ट्रैक करें।", "Har shortlist kiye programme ke liye application shuru karein aur use track karein."],
+  documents: ["अपने दस्तावेज़ अपलोड करें, काउंसलर के अनुरोधों का जवाब दें और चेकलिस्ट देखें।", "Apne documents upload karein, counsellor ke requests ka jawab dein aur checklist follow karein."],
+  profile_strength: ["देखें कि एडमिशन के लिए आपकी प्रोफ़ाइल कितनी मज़बूत है और दस्तावेज़ों में कहां कमी है।", "Dekhein ki admission ke liye aapki profile kitni majboot hai aur documents mein kahan kami hai."],
+  scholarships: ["AI से स्कॉलरशिप सुझाव, जिन्हें आप सेव और ट्रैक कर सकते हैं।", "AI se scholarship suggestions, jinhe aap save aur track kar sakte hain."],
+  scholarship_finder: ["अपनी राष्ट्रीयता, लक्ष्य देश और क्षेत्र के आधार पर वे स्कॉलरशिप खोजें जिनके लिए आप पात्र हो सकते हैं।", "Apni nationality, target country aur field ke aadhar par woh scholarships khojein jinke liye aap eligible ho sakte hain."],
+  cost_calculator: ["किसी यूनिवर्सिटी में पढ़ने की ट्यूशन, रहने और एकमुश्त लागत का अनुमान लगाएं।", "Kisi university mein padhne ki tuition, rehne aur ek-baar ki costs ka anumaan lagayein."],
+  loan_estimator: ["अपनी फंडिंग की कमी, लोन की राशि, EMI और लेंडर के विकल्प देखें।", "Apni funding ki kami, loan amount, EMI aur lender options dekhein."],
+  test_requirements: ["हर शॉर्टलिस्ट किए प्रोग्राम के लिए ज़रूरी टेस्ट, आपकी तारीखों और स्कोर के साथ।", "Har shortlist kiye programme ke liye zaroori tests, aapki dates aur scores ke saath."],
+  visa: ["हर आवेदन के लिए वीज़ा चेकलिस्ट और स्टेटस।", "Har application ke liye visa checklist aur status."],
+  visa_readiness: ["अपने वीज़ा दस्तावेज़ और फंड जांचें, फिर AI मॉक इंटरव्यू से अभ्यास करें।", "Apne visa documents aur funds jaanchein, phir AI mock interview se practice karein."],
+  vidysea_career_library: ["श्रेणी के हिसाब से करियर देखें और किसी को खोलकर जानें कि उसमें क्या होता है।", "Category ke hisab se careers dekhein aur kisi ko kholkar jaanein ki usmein kya hota hai."],
+  vidysea_discover: ["पांच छोटे सवालों के जवाब दें और देखें कि आपके काम करने के तरीके से कौन से करियर क्षेत्र मेल खाते हैं।", "Paanch chhote sawalon ke jawab dein aur dekhein ki aapke kaam karne ke tareeke se kaun se career areas match karte hain."],
+  career_library: ["श्रेणी के हिसाब से करियर देखें और किसी को खोलकर जानें कि उसमें क्या होता है।", "Category ke hisab se careers dekhein aur kisi ko kholkar jaanein ki usmein kya hota hai."],
+  discover: ["पांच छोटे सवालों के जवाब दें और देखें कि आपके काम करने के तरीके से कौन से करियर क्षेत्र मेल खाते हैं।", "Paanch chhote sawalon ke jawab dein aur dekhein ki aapke kaam karne ke tareeke se kaun se career areas match karte hain."],
+  my_matches: ["अपनी शीर्ष करियर श्रेणियां देखें और जानें कि हर एक आपके कितने अनुकूल है।", "Apni top career categories dekhein aur jaanein ki har ek aapke kitni anukool hai."],
+  subject_selection: ["अपनी करियर श्रेणियों के आधार पर विषय और बोर्ड की पसंद चुनें।", "Apni career categories ke aadhar par subjects aur board ki pasand chunein."],
+  my_roadmap: ["अपने लक्ष्य यूनिवर्सिटी के लिए सुधार योजना और लक्ष्यों के साथ अपना करियर रोडमैप देखें।", "Apne target university ke liye improvement plan aur goals ke saath apna career roadmap dekhein."],
+};
+// The one entry whose recipe label is not accurate for the page (the shared /mbbs/student guide has the widget-less NEET and abroad flows).
+const OVERRIDE: Readonly<Record<string, { label: string; purpose: string }>> = {
+  mbbs_guide: { label: "MBBS Guide for Students", purpose: "Start here for MBBS: choose India or abroad, then enter your NEET score to see matching colleges." },
+};
+/** Entries whose page has no chat widget on the live site yet; never offered until it has one. */
+const NO_WIDGET: ReadonlySet<string> = new Set(["mbbs_guide", "my_matches", "subject_selection", "my_roadmap"]);
+
 function build(): readonly CatalogTool[] {
   const out: CatalogTool[] = [];
   for (const [id, recipeId, platform, intents, next] of SPEC) {
     const r = VIDYSEA_RECIPES.find((x) => x.id === recipeId);
     const link = r ? recipeLink(r) : undefined;
     if (!r || link === undefined) continue; // a recipe that is gone or unsafe takes its catalog entry with it
+    const ov = OVERRIDE[id];
+    const hi = PURPOSE_HI[id];
+    if (!hi) continue; // an entry without its Hindi and Hinglish purposes is not offered
     out.push(Object.freeze({
-      id, label: r.label, purpose: r.purpose, auth: r.auth === "public" ? "guest" : "signed-in", link,
+      id, label: ov?.label ?? r.label, purpose: ov?.purpose ?? r.purpose, purposeHi: hi[0], purposeHiLatn: hi[1], ...(NO_WIDGET.has(id) ? { widgetMounted: false as const } : {}), auth: r.auth === "public" ? "guest" : "signed-in", link,
       intents: Object.freeze([...intents]) as readonly CatalogIntent[], ...(next ? { next } : {}), platform, recipe: recipeId,
     }) as CatalogTool);
   }
@@ -102,7 +143,7 @@ export function toolsForSite(ids: readonly string[], partner: string | undefined
   const out: CatalogTool[] = [];
   for (const id of ids) {
     const t = catalogTool(id);
-    if (t && t.platform === platform && !out.includes(t)) out.push(t);
+    if (t && t.widgetMounted !== false && t.platform === platform && !out.includes(t)) out.push(t);
     if (out.length === 2) break;
   }
   return out;
@@ -113,11 +154,14 @@ const CLASSIFIER_INTENT: Readonly<Record<string, CatalogIntent>> = Object.freeze
   vidysea_applications: "apply", vidysea_journey_maps: "apply", vidysea_shortlisted_programmes: "find",
   vidysea_visa: "visa", vidysea_saved_scholarships: "fund", vidysea_favourites: "find", pathlynks_quest_progress: "career",
 });
-export function toolsForClassifierTool(tool: string | undefined, partner: string | undefined): CatalogTool[] {
+export function toolsForClassifierTool(tool: string | undefined, partner: string | undefined, signedIn = true): CatalogTool[] {
   const intent = tool ? CLASSIFIER_INTENT[tool] : undefined;
   const platform = platformOfPartner(partner);
   if (!intent || !platform) return [];
-  return TOOL_CATALOG.filter((t) => t.platform === platform && t.intents.includes(intent)).slice(0, 2);
+  const all = TOOL_CATALOG.filter((t) => t.platform === platform && t.widgetMounted !== false && t.intents.includes(intent));
+  // A signed-in student gets the tools that work on their own data first; a guest gets the public ones first. Stable within each group.
+  const first = signedIn ? "signed-in" : "guest";
+  return [...all.filter((t) => t.auth === first), ...all.filter((t) => t.auth !== first)].slice(0, 2);
 }
 
 export function toolUrl(t: CatalogTool): string {
@@ -132,9 +176,62 @@ const HEAD: Readonly<Record<CatalogPlatform, Readonly<Record<Lang, string>>>> = 
   vidysea: Object.freeze({ en: "You can also use these on Vidysea:", "hi-Latn": "Aap Vidysea par ye tools bhi use kar sakte hain:", hi: "आप Vidysea पर ये टूल भी इस्तेमाल कर सकते हैं:" }),
   pathlynks: Object.freeze({ en: "You can also use these on PathLynks:", "hi-Latn": "Aap PathLynks par ye tools bhi use kar sakte hain:", hi: "आप PathLynks पर ये टूल भी इस्तेमाल कर सकते हैं:" }),
 });
-/** Fixed lines from the catalog: a lead in the reply language, then "label: purpose url" per tool. Never model text. */
+/**
+ * Length rule: the real answer is never shortened to fit a tool. Try both tools, then drop the second, then the first; if not even one fits the
+ * answer goes out alone (undefined). `signInLine` is the existing sign-in line, added once when a picked tool needs an account.
+ */
+export function fitToolLines(message: string, tools: readonly CatalogTool[], lang: Lang, signInLine: string, budget: number): { picked: CatalogTool[]; extra: string; signIn: boolean } | undefined {
+  for (let n = tools.length; n > 0; n--) {
+    const picked = tools.slice(0, n);
+    const lines = renderToolLines(picked, lang);
+    if (!lines) return undefined;
+    const signIn = picked.some((t) => t.auth === "signed-in") && !message.includes(signInLine);
+    const extra = lines + (signIn ? "\n" + signInLine : "");
+    if (message.length + 2 + extra.length <= budget) return { picked, extra, signIn: picked.some((t) => t.auth === "signed-in") };
+  }
+  return undefined;
+}
+const AFTER_SIGN_IN: Readonly<Record<Lang, string>> = Object.freeze({ en: "(after sign-in)", "hi-Latn": "(sign-in ke baad)", hi: "(साइन-इन के बाद)" });
+/** Fixed lines from the catalog: a lead in the reply language, then "label: purpose url" per tool (purpose in the reply language; a signed-in tool ends with "(after sign-in)"). Never model text. */
 export function renderToolLines(tools: readonly CatalogTool[], lang: Lang): string | undefined {
   if (tools.length === 0) return undefined;
   const head = HEAD[tools[0]!.platform][lang];
-  return [head, ...tools.map((t) => `${t.label}: ${t.purpose} ${toolUrl(t)}`)].join("\n");
+  const purpose = (t: CatalogTool) => (lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose);
+  return [head, ...tools.map((t) => `${t.label}: ${purpose(t)} ${toolUrl(t)}${t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""}`)].join("\n");
+}
+
+// ---- Tool-location asks ("Can I take the career quiz without signing up?", "Where can I see my career roadmap?") ----
+// A deterministic route that runs before the guest judge: the student asks WHERE a platform tool is, not for stored data, so the reply is the
+// tool itself (fixed text), never the sign-in gate or site-help copy. Narrow on purpose: a tool noun plus a "where / can I / how do I" frame,
+// and no own-results words.
+const LOCATION_TOOLS: readonly { noun: RegExp; vidysea?: string; pathlynks?: string }[] = [
+  { noun: /\b(?:career|discovery)\s+(?:discovery\s+)?quiz\b/iu, vidysea: "vidysea_discover", pathlynks: "discover" },
+  { noun: /\bcareer\s+library\b/iu, vidysea: "vidysea_career_library", pathlynks: "career_library" },
+  { noun: /\b(?:career\s+)?roadmap\b/iu, pathlynks: "my_roadmap" },
+  { noun: /\bmy\s+matches\b|\bcareer\s+matches\b/iu, pathlynks: "my_matches" },
+  { noun: /\bsubject\s+selection\b/iu, pathlynks: "subject_selection" },
+];
+const LOCATION_FRAME = /\bwhere\b|\bhow\s+(?:do|can|to)\s+i\b|\bcan\s+i\s+(?:take|use|try|open|see|find|access|start|do|get)\b|\bis\s+there\b|\blink\s+(?:to|for)\b/iu;
+const OWN_RESULT_WORDS = /\b(?:results?|scores?|marks?|answers?|reports?|saved|previous|history|progress|status|attempt(?:ed)?|completed|finished)\b/iu;
+/** The catalog tool a tool-location ask names on this site, or undefined (then the normal route runs). */
+export function toolLocation(text: string, partner: string | undefined): CatalogTool | undefined {
+  const platform = platformOfPartner(partner);
+  const t = (text ?? "").slice(0, 300);
+  if (!platform || !LOCATION_FRAME.test(t) || OWN_RESULT_WORDS.test(t)) return undefined;
+  for (const e of LOCATION_TOOLS) {
+    const id = e[platform];
+    if (id && e.noun.test(t)) return catalogTool(id);
+  }
+  return undefined;
+}
+/** Fixed reply for a location ask. A tool whose page has no widget yet is named with its sign-in note but never linked. */
+export function renderToolLocation(t: CatalogTool, lang: Lang): { message: string; sources: Source[] } {
+  const site = t.platform === "vidysea" ? "Vidysea" : "PathLynks";
+  const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
+  const note = t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : "";
+  const lead = t.auth === "guest"
+    ? { en: `You can use ${t.label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${t.label} bina sign-in kiye use kar sakte hain.`, hi: `आप ${site} पर ${t.label} बिना साइन-इन किए इस्तेमाल कर सकते हैं।` }[lang]
+    : { en: `${t.label} is in your ${site} account${note}.`, "hi-Latn": `${t.label} aapke ${site} account mein hai${note}.`, hi: `${t.label} आपके ${site} अकाउंट में है${note}।` }[lang];
+  if (t.widgetMounted === false) return { message: `${lead}\n${purpose}`, sources: [] };
+  return { message: `${lead}\n${t.label}: ${purpose} ${toolUrl(t)}${note}`, sources: [toolSource(t)] };
 }

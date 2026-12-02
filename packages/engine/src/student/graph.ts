@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { parseJudgeTools, renderToolLines, toolSource, toolsForSite } from "../tools/catalog.js";
+import { fitToolLines, parseJudgeTools, renderToolLocation, toolLocation, toolSource, toolsForSite } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -1179,7 +1179,18 @@ const CATALOG_NO_TOOL_TOPIC =
 export function catalogToolGuard(text: string): boolean {
   // NFD: the nukta in वीज़ा arrives either precomposed (U+095B) or as ज + U+093C; the pattern is written for the decomposed form.
   const t = (text ?? "").slice(0, 4000).normalize("NFD");
-  return CATALOG_NO_TOOL_TOPIC.test(t) || t.trim().split(/\s+/u).length < 3;
+  return CATALOG_NO_TOOL_TOPIC.test(t) || isSmallTalk(t.normalize("NFC"));
+}
+// Pure greetings, thanks and acknowledgements in English, Roman Hinglish and Devanagari: a message made only of these words (at most five) is small talk.
+const SMALL_TALK_WORDS: ReadonlySet<string> = new Set([
+  "hi", "hii", "hey", "hello", "hola", "there", "thanks", "thank", "you", "thx", "ty", "ok", "okay", "k", "kk", "bye", "goodbye", "good", "morning", "evening", "afternoon", "night",
+  "yes", "yeah", "yep", "no", "nope", "sure", "cool", "great", "nice", "welcome", "hmm", "so", "much", "very", "a", "lot", "again", "ji", "haan", "han", "nahi", "accha", "acha", "theek", "thik", "hai", "ho", "gaya",
+  "namaste", "namaskar", "pranam", "shukriya", "shukria", "dhanyavad", "dhanyawad", "dhanyavaad", "dhanyawaad", "bahut", "bohot", "aapka", "aap", "ka", "ko",
+  "नमस्ते", "नमस्कार", "प्रणाम", "धन्यवाद", "शुक्रिया", "हेलो", "हैलो", "हाय", "थैंक्स", "थैंक", "यू", "ठीक", "है", "हां", "हाँ", "जी", "नहीं", "अच्छा", "ओके", "बाय", "बहुत", "आपका", "आप", "का", "को", "गया", "हो",
+]);
+function isSmallTalk(t: string): boolean {
+  const words = t.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? [];
+  return words.length === 0 || (words.length <= 5 && words.every((w) => SMALL_TALK_WORDS.has(w)));
 }
 export function guestCatalogTools(ids: readonly string[], partner: string | undefined, text: string) {
   if (catalogToolGuard(text)) return [];
@@ -2063,6 +2074,8 @@ export interface StudentTurnResult {
   flagWriteFailed?: boolean;
   /** H3 (internal, removed in `finish`): the reply is a no-source reply, so a safety-screen OUTAGE keeps it instead of becoming the crisis message. */
   noSourceReply?: boolean;
+  /** Unit B (internal, removed in `finish`): this reply kind never carries platform tool lines, promo or catalog sources (the out-of-scope decline). */
+  noToolReply?: boolean;
   /** LK4: the language detected for this turn (a crisis turn: the offline script result). */
   detectedLang?: string;
   /** LK4: the language the reply is written in: the detected language when allow-listed, else en. */
@@ -2708,6 +2721,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             gateLog("no_judge", "sign_in");
             return guestSignIn(floor.spans.length === 0 && !isStoreOrChangeAsk(input.text));
           }
+          // Unit B fix 10: a tool-location ask ("Can I take the career quiz without signing up?", "Where can I see my career roadmap?") names the tool
+          // from the catalog; it is neither stored data nor site help, so it never gets the gate copy. Needs no identifier in the text.
+          if (floor.spans.length === 0) {
+            const located = toolLocation(input.text, input.publicPartner);
+            if (located) {
+              gateLog("no_judge", "answer");
+              await count("answered");
+              const shown = renderToolLocation(located, langState.replyLang ?? "en");
+              return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
+            }
+          }
           // The judge is the ONLY call after this point that sees the raw question, the same as the language detector and the safety screen
           // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
           // Unit 3 (a): each context q is judged ALONE (never with the current question), in parallel with it; only a "general" q survives.
@@ -2831,7 +2855,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
-      const { noSourceReply, ...held } = s.result;
+      const { noSourceReply, noToolReply, ...held } = s.result;
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
@@ -2859,30 +2883,31 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       // 2 Dec (owner): a general study ask on the Vidysea key gets one fixed line that names Vidysea's own tool (University Finder, College Compare,
       // Course Compare, Career Library), and the tool joins the sources. Closed vocabulary on the masked text; never on crisis, sign-in or error replies.
-      if (s.input.mode === "anonymous" && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.input.text)) {
+      // Gated on the reply KIND, not on state alone: the out-of-scope decline (`noToolReply`), sign-in, crisis, stress and error replies carry no tool.
+      if (s.input.mode === "anonymous" && !noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.input.text)) {
         const noTool = s.guestNoTool ?? catalogToolGuard(s.input.text);
         const chosen = s.guestTools !== undefined ? (noTool ? [] : toolsForSite(s.guestTools, s.input.publicPartner)) : undefined;
         // Review 2 Dec: an empty pick (judge said none, or the ids were for the other site) falls back to the old word-pattern promo unless the
         // topic guard says this ask never carries a tool.
         if (chosen !== undefined && chosen.length > 0) {
           // Unit B: the judge's own tool verdict (possibly none). Fixed lines from the catalog; a signed-in-only tool adds the existing sign-in line.
-          const lines = renderToolLines(chosen, s.replyLang ?? "en");
-          if (lines && !chosen.every((t) => (result.response.message ?? "").includes(toolSource(t).url ?? ""))) {
-            const signIn = chosen.some((t) => t.auth === "signed-in") ? guestInviteLines(s.replyLang ?? "en")[1] : "";
-            const extra = lines + (signIn && !(result.response.message ?? "").includes(signIn) ? "\n" + signIn : "");
-            const message = (result.response.message ?? "").trimEnd();
-            const room = STUDENT_MESSAGE_MAX - 400 - extra.length - 2;
-            const have = new Set(result.response.sources.map((x) => x.id));
-            const sources = [...result.response.sources, ...chosen.map(toolSource).filter((x) => !have.has(x.id))];
-            result = { ...result, response: { ...result.response, message: trimAtBoundary(message, room) + "\n\n" + extra, sources, ...(signIn ? { signInSuggested: true } : {}) } };
+          const message = (result.response.message ?? "").trimEnd();
+          const lang = s.replyLang ?? "en";
+          // The real answer is never shortened to fit a tool: drop the second tool, then the first, and only then show the answer alone.
+          if (!chosen.every((t) => message.includes(toolSource(t).url ?? ""))) {
+            const fit = fitToolLines(message, chosen, lang, guestInviteLines(lang)[1], STUDENT_MESSAGE_MAX - 400);
+            if (fit) {
+              const have = new Set(result.response.sources.map((x) => x.id));
+              const sources = [...result.response.sources, ...fit.picked.map(toolSource).filter((x) => !have.has(x.id))];
+              result = { ...result, response: { ...result.response, message: message + "\n\n" + fit.extra, sources, ...(fit.signIn ? { signInSuggested: true } : {}) } };
+            }
           }
         } else if (!noTool) {
         const promo = guestToolPromo(s.input.publicPartner, s.input.text, s.replyLang ?? "en");
-        if (promo && !(result.response.message ?? "").includes(promo.source.url ?? "")) {
+        if (promo && !(result.response.message ?? "").includes(promo.source.url ?? "") && (result.response.message ?? "").trimEnd().length + 2 + promo.line.length <= STUDENT_MESSAGE_MAX - 400) {
           const message = (result.response.message ?? "").trimEnd();
-          const room = STUDENT_MESSAGE_MAX - 400 - promo.line.length - 2;
           const sources = result.response.sources.some((x) => x.id === promo.source.id) ? result.response.sources : [...result.response.sources, promo.source];
-          result = { ...result, response: { ...result.response, message: trimAtBoundary(message, room) + "\n\n" + promo.line, sources } };
+          result = { ...result, response: { ...result.response, message: message + "\n\n" + promo.line, sources } };
         }
         }
       }
@@ -3248,7 +3273,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       claimSourceKinds: [],
       noSourceReply: true,
     });
-    if (isOutOfScopeQuestion(input.text)) return reply(fixedText(replyLang, "topicDecline"));
+    if (isOutOfScopeQuestion(input.text)) return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true };
     if (screen) {
       // The screen the route started for this turn (authenticated, or anonymous with anonymous: true) must answer before the text leaves for a
       // model or the web. A "possible" verdict sends nothing: `finish` awaits the same verdict and replaces this placeholder with the crisis message.
@@ -3269,7 +3294,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
     }
     const guidance = await expertGuidance(input, priorFlag, replyLang);
-    if (guidance === "declined") return reply(fixedText(replyLang, "topicDecline"));
+    if (guidance === "declined") return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true };
     return guidance ? reply(guidance.message, guidance.sources, guidance.modelKnowledge === true) : reply(refusal);
   }
 
