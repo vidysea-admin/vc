@@ -18,3 +18,12 @@ Database indexes (virtual_counsellor, allowed CRUD under B12):
 - Fixed in 668d1030 (only set options are sent; test red before the fix). Second run at 2026-12-02T17:20 IST exit 0; listing after: 45 planned, 0 missing. This includes the four guest_chat_log indexes and turn_usage_guest_expiry.
 
 Not covered at push time: the 6c stamp (maker LITE writes none). The suites above stand in for it.
+
+Push record: `git push vidysea HEAD:main` printed `d33c72ec..35a7f51a  HEAD -> main`, exit 0, at 2026-12-02T17:25:53+05:30. Fast-forward, no force, no hook skipped. The push-gate, run unpiped first, printed `push-gate: no green stamp for 6713ab1d…` and exited 1 (maker LITE, D-120); D-151 overrode it.
+Deploy: Cloud Run image tag 35a7f51a live at 2026-12-02T17:28 IST.
+Live check (17:30 IST), one guest turn per site with a fresh test chat id (prefix "vcqa"), then a read of guest_chat_log by that chat id:
+- vidysea-dev: HTTP 200; 1 row; fields _id, a, at, chatId, crisis, lang, q, seq, sources, state, tenant; q is the test question, a is non-empty.
+- pathlynks-preprod: the same.
+- No IP address, name, device id or key field in either row. The two test rows expire with the 30-day guest log expiry.
+Not verified on live: carry-over after sign-in. It needs a real signed-in student session on a site, which I can not create (no password entry). Covered by the API tests; to be checked by a tester with a test student login. On the sites, carry-over also needs the current host proxy (apps/widget/host-proxy); an older copy drops guestChatId.
+Decision entry: D-184.

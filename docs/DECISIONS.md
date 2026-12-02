@@ -1950,3 +1950,20 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 
 **Links:** D-151; D-181; D-182; D-110
 **Changes-authorized:** none
+
+## D-184 | 2026-12-02 | type: decision | status: ACTIVE
+
+**What:** Unit A (D-177) is released to vendor main as 35a7f51a under D-151: guest chats on vidysea-dev and pathlynks-preprod are stored in guest_chat_log (real question and answer, crisis turns flagged, 30-day expiry, no IP, name or device id), and the first signed-in turn carrying guestChatId copies them into the student's thread once. Erasure of a student also erases their claimed guest chats (two-phase, resumable). Also fixes db-init, which had never completed on the server.
+
+**Why:** Plan of 2 Dec (approved): guest chats must be saved and carried into the account. Umesh, 2 Dec: "jo jo validate ho gyaa hai vo push krro".
+
+**Result:**
+- Review: 9 rounds, two blind reviewers each (student-data path); round 9 no blocker.
+- Release tree: db 540/540, api 1195/1195, widget 305 pass 0 fail, engine 2445 pass 1 fail (a timing test in unchanged engine code; re-run passed 2 of 3).
+- db-init: the driver sent unique:null and the server refused it; 43 of 45 indexes were missing. Fixed (668d1030); after the run 45 planned, 0 missing.
+- Live 17:30 IST: one guest turn per site gave one guest_chat_log row each with only the planned fields.
+- Not verified live: carry-over after sign-in (needs a tester with a test student login).
+- Push record: qa/gates/unit-a-guest-log-push.md.
+
+**Links:** D-177; D-181; D-151; D-120; B12
+**Changes-authorized:** none
