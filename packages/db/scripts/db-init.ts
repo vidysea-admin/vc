@@ -315,10 +315,11 @@ export async function createPlannedIndexes(
   plan: readonly IndexSpec[] = INDEX_PLAN,
 ): Promise<void> {
   for (const spec of plan) {
+    // 2 Dec live run: an option left undefined reaches the server as BSON null and `unique: null` is refused, so only set options are sent.
     await db.collection(spec.collection).createIndex(spec.keys, {
       name: spec.name,
-      unique: spec.unique,
-      partialFilterExpression: spec.partialFilterExpression,
+      ...(spec.unique !== undefined ? { unique: spec.unique } : {}),
+      ...(spec.partialFilterExpression !== undefined ? { partialFilterExpression: spec.partialFilterExpression } : {}),
       ...(spec.expireAfterSeconds !== undefined ? { expireAfterSeconds: spec.expireAfterSeconds } : {}),
       timeoutMS: DB_INIT_CREATE_INDEX_TIMEOUT_MS,
     });

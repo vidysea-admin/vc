@@ -299,6 +299,20 @@ test("ISS-t-014-rev-1: createPlannedIndexes passes {timeoutMS: DB_INIT_CREATE_IN
   }
 });
 
+// 2 Dec live run: the driver serialises an `undefined` option as BSON null, and the server refuses `unique: null`
+// ("not convertible to bool"), so every non-unique index failed. No createIndex option may be present with an undefined value.
+test("db-init live fix: no createIndex call carries an option whose value is undefined (the server would receive null)", async () => {
+  const { db, fakeDb } = createFakeDb();
+  await createPlannedIndexes(db, INDEX_PLAN);
+  for (const spec of INDEX_PLAN) {
+    const call = fakeDb.collection<{ _id: string }>(spec.collection).createIndexCalls.find((c) => c.options?.name === spec.name)!;
+    const undefinedKeys = Object.entries(call.options ?? {}).filter(([, v]) => v === undefined).map(([k]) => k);
+    assert.deepEqual(undefinedKeys, [], `createIndex(${spec.name}) sends no undefined option`);
+    assert.equal(call.options?.unique, spec.unique, `createIndex(${spec.name}) unique as planned`);
+    assert.deepEqual(call.options?.partialFilterExpression, spec.partialFilterExpression);
+  }
+});
+
 test("ISS-t-014-rev-1: createPlannedIndexes defaults to INDEX_PLAN when no plan is passed", async () => {
   const { db, fakeDb } = createFakeDb();
   await createPlannedIndexes(db);
