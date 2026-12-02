@@ -165,3 +165,49 @@ test("live 2 Dec (VC-81): a country the judge masked as [CITY] comes back; a cit
 test("review B: a Hinglish draft order with an advice phrase stays out", () => {
   for (const q of ["एसओपी लिखने में मदद करो और पूरा लिख दो", "mera SOP likhne mein help karo, poora likh do", "SOP kaise likhu mere liye poora likh do", "SOP likhne mein help karo: mere liye 500 words ka draft"]) assert.equal(isOutOfScopeQuestion(q), true, q);
 });
+
+test("live 2 Dec rev 00061 (VC-81): a country the judge KEPT stays in the question even though the floor masks it as [CITY] or [NAME]", async () => {
+  const { keepJudgedCountries } = await import("../src/student/graph.js");
+  const { finalGuestMask } = await import("../src/student/classify.js");
+  const through = (q: string, judged: string) => { const f = maskGuestIdentifiers(q); return keepJudgedCountries(q, judged, finalGuestMask(judged, f.spans, f.masked)); };
+  assert.equal(through("Which exam do I need for Canada?", "Which exam do I need for Canada?"), "Which exam do I need for Canada?");
+  assert.equal(through("What IELTS band do I need for Australia?", "What IELTS band do I need for Australia?"), "What IELTS band do I need for Australia?");
+  assert.match(through("ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?", "ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?"), /^Australia के लिए/u);
+  // The judge masked it: the floor's mask stands.
+  assert.equal(through("Which exam do I need for Canada?", "Which exam do I need for [CITY]?"), "Which exam do I need for [CITY]?");
+  // No destination cue: a name that is also a country stays masked even when the judge missed it.
+  assert.match(through("Can Georgia become a doctor?", "Can Georgia become a doctor?"), /\[NAME\]/u);
+  // A real home town after "for" is never a country.
+  assert.ok(!through("Which college is good for Kanpur?", "Which college is good for Kanpur?").includes("Kanpur"), "a home town is never put back");
+  // Review B: a name that is also the destination country is never put back, in any slot.
+  for (const [q, j] of [
+    ["My name is Georgia, I want to study in Georgia", "My name is Georgia, I want to study in Georgia"],
+    ["Which exam for Georgia? My name is Georgia", "Which exam for Georgia? My name is Georgia"],
+    ["My friend Canada in Canada", "My friend Canada in Canada"],
+    ["My name is Ireland, for Ireland", "My name is Ireland, for Ireland"],
+    ["Mera naam Georgia hai, Georgia ke liye", "Mera naam Georgia hai, Georgia ke liye"],
+    ["My name is Georgia in Georgia", "My name is [NAME] in Georgia"],
+    ["My name is Georgia. Send it to Georgia", "My name is Georgia. Send it to [NAME]"], // review A: the judge masked one occurrence only
+  ] as const) {
+    const out = through(q, j);
+    assert.ok(!/Georgia|Canada|Ireland/iu.test(out), `${q} -> ${out}`);
+  }
+});
+
+test("live 2 Dec rev 00061 (VC-81) end to end: a Vidysea guest's country reaches the web question, not [CITY]", async () => {
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const provider = new MockProvider({ responses: {} });
+  const grounded = new MockGroundedAnswerer(async () => ({ text: "Most universities ask for 6.0 to 6.5.", sources: [] }));
+  const d: StudentGraphDeps = {
+    kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: grounded,
+    guestPrivacyJudge: { provider: fakeJudge((q) => ({ verdict: "general", masked: q, reason: "career_question" })) },
+  };
+  for (const [text, country] of [["Which exam do I need for Canada?", "Canada"], ["What IELTS band do I need for Australia?", "Australia"]] as const) {
+    const before = grounded.calls.length;
+    await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev" } as never);
+    const sent = grounded.calls.slice(before).map((c) => c.question).join(" | ");
+    assert.ok(grounded.calls.length > before, `${text}: no web call`);
+    assert.ok(sent.includes(country) && !sent.includes("[CITY]"), `${text} -> ${sent.slice(0, 300)}`);
+  }
+});

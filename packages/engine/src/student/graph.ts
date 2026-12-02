@@ -1181,8 +1181,10 @@ const COUNTRY_CUE_BEFORE: ReadonlySet<string> = new Set(["for", "in", "to", "int
 const COUNTRY_CUE_AFTER: ReadonlySet<string> = new Set(["mein", "me", "में"]);
 // Review B: "ke" / के alone also means "of" ("[CITY] ke papa"), so it counts only as "ke liye" / "के लिए". Dubai is a city: never put back.
 const COUNTRY_CUE_KE: ReadonlySet<string> = new Set(["ke", "के"]);
-export function restoreMaskedCountries(question: string, masked: string): string {
-  if (!masked.includes("[CITY]")) return masked;
+export function restoreMaskedCountries(question: string, masked: string, opts: { tags?: readonly ("CITY" | "NAME")[]; keep?: (hidden: readonly string[]) => boolean } = {}): string {
+  const tags = opts.tags ?? ["CITY"];
+  if (!tags.some((t) => masked.includes(`[${t}]`))) return masked;
+  const open_ = new Set(tags.map((t) => `[${t.toLowerCase()}]`));
   const src = judgeWords(question);
   const tokens = masked.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).toLowerCase()
     .match(/\[(?:name|school|city|contact|id)\]|[\p{L}\p{M}\p{N}]+/gu) ?? [];
@@ -1191,27 +1193,41 @@ export function restoreMaskedCountries(question: string, masked: string): string
   let open: string | undefined;
   for (const w of tokens) {
     if (w.startsWith("[")) {
-      if (open === "[city]") spans.push({ hid: [] }); // two placeholders in a row: the span can not be split, so it restores nothing
+      if (open !== undefined && open_.has(open)) spans.push({ hid: [] }); // two placeholders in a row: the span can not be split, so it restores nothing
       open = w;
       continue;
     }
     const from = i;
     while (i < src.length && src[i] !== w) i++;
     if (i === src.length) return masked;
-    if (open === "[city]") spans.push({ hid: src.slice(from, i), before: src[from - 1] === "the" ? src[from - 2] : src[from - 1], after: src[i], after2: src[i + 1] });
+    if (open !== undefined && open_.has(open)) spans.push({ hid: src.slice(from, i), before: src[from - 1] === "the" ? src[from - 2] : src[from - 1], after: src[i], after2: src[i + 1] });
     open = undefined;
     i++;
   }
-  if (open === "[city]") spans.push({ hid: src.slice(i), before: src[i - 1] === "the" ? src[i - 2] : src[i - 1] });
+  if (open !== undefined && open_.has(open)) spans.push({ hid: src.slice(i), before: src[i - 1] === "the" ? src[i - 2] : src[i - 1] });
   let n = 0;
-  return masked.replace(/\[CITY\]/gu, (ph) => {
+  return masked.replace(new RegExp(String.raw`\[(?:${tags.join("|")})\]`, "gu"), (ph) => {
     const s = spans[n++];
     if (!s || s.hid.length === 0) return ph;
     const cue = (s.before !== undefined && COUNTRY_CUE_BEFORE.has(s.before)) || (s.after !== undefined && COUNTRY_CUE_AFTER.has(s.after))
       || (s.after !== undefined && COUNTRY_CUE_KE.has(s.after) && (s.after2 === "liye" || s.after2 === "लिए"));
     const country = cue ? exactCountryName(s.hid.join(" ")) : undefined;
-    return country && country !== "dubai" ? titleCase(country) : ph;
+    if (!country || country === "dubai" || (opts.keep && !opts.keep(s.hid))) return ph;
+    return titleCase(country);
   });
+}
+/**
+ * Live 2 Dec, rev 00061: the judge KEPT "Canada" / "ऑस्ट्रेलिया", but the deterministic floor re-applied in finalGuestMask turned them into
+ * [CITY] / [NAME]. After that floor, a [CITY] or [NAME] is put back to the country only when the judge's own masked text still holds those
+ * exact words (the judge saw the sentence and did not call them a person or a home town) and the same destination cue rule holds.
+ */
+export function keepJudgedCountries(question: string, judgeMasked: string, finalMasked: string): string {
+  const judged = ` ${judgeWords(judgeMasked).join(" ")} `;
+  // Review B: the same word as a name and a destination ("My name is Georgia, I want to study in Georgia") - the judge keeping the destination
+  // must not vouch for the name, so a country written more than once in the question is never put back.
+  const asked = ` ${judgeWords(question).join(" ")} `;
+  const once = (w: string) => asked.split(w).length === 2;
+  return restoreMaskedCountries(question, finalMasked, { tags: ["CITY", "NAME"], keep: (hid) => judged.includes(` ${hid.join(" ")} `) && once(` ${hid.join(" ")} `) });
 }
 /**
  * Unit B: the judge's ids narrowed to the current site (max two), then the topic guard. Only a visa-fee / application-fee ask (a fixed official
@@ -2841,7 +2857,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (judged) {
             gateLog(judged.verdict, "answer");
             // Unit 3 (c): context only resolves the topic of the masked question; the context itself goes no further (it is dropped from the input).
-            const ownMasked = restoreListPronoun(input.text, finalGuestMask(judged.masked, floor.spans, floor.masked));
+            const ownMasked = restoreListPronoun(input.text, keepJudgedCountries(input.text, judged.masked, finalGuestMask(judged.masked, floor.spans, floor.masked)));
             const masked = resolveGuestFollowUp(ownMasked, await clearedContext).slice(0, MAX_STUDENT_TEXT);
             // vidysea-53 P2 (00042): "Which of these is the cheapest?" with nothing to point at asks what to compare (fixed text, no model call).
             // 00050a: an ordinal ("the second one", "doosra wala") that resolved nothing asks which one is meant, never the topic decline.
