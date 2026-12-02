@@ -63,6 +63,8 @@ Also return `tools`: up to 2 ids from the closed list below, the platform tools 
 - `vidysea_discover` (vidysea, guest; career): Career Discovery Quiz
 - `career_library` (pathlynks, guest; career): Career Library
 - `discover` (pathlynks, guest; career/stream): Career Discovery Quiz
+- `my_matches` (pathlynks, signed-in; career/stream): My Matches
+- `subject_selection` (pathlynks, signed-in; stream): Subject Selection
 
 ## Output
 

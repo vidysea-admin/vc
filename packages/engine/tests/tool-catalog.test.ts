@@ -313,8 +313,17 @@ test("fix 4: the /mbbs/student page has one entry, honestly labelled, flagged as
   assert.deepEqual(toolsForSite([m.id], "vidysea-dev"), []);
   // item 8: the PathLynks pages that have no widget on live yet are flagged the same way
   const unmounted = TOOL_CATALOG.filter((t) => t.widgetMounted === false).map((t) => t.id).sort();
-  assert.deepEqual(unmounted, ["mbbs_guide", "my_matches", "my_roadmap", "subject_selection"]);
-  assert.deepEqual(toolsForSite(["my_matches", "subject_selection", "my_roadmap", "career_library"], "pathlynks-preprod").map((t) => t.id), ["career_library"]);
+  // PL-35 (2 Dec, PathLynks tester, signed in): /my-matches shows the launcher; /subject-selection redirects to /career-quest/career-selection and shows it; /my-roadmap 404s for students without a combined report
+  assert.deepEqual(unmounted, ["mbbs_guide", "my_roadmap"]);
+  // a guest offered a re-enabled signed-in page gets "(after sign-in)" on its line and the sign-in line
+  const sign = guestInviteLines("en")[1];
+  for (const id of ["my_matches", "subject_selection"]) {
+    const t = catalogTool(id)!;
+    assert.equal(t.auth, "signed-in");
+    assert.ok(renderToolLines([t], "en")!.includes(`${toolUrl(t)} (after sign-in)`), id);
+    assert.ok(fitToolLines("hi there", [t], "en", sign, 7600)!.extra.endsWith(sign), id);
+  }
+  assert.deepEqual(toolsForSite(["my_matches", "subject_selection", "my_roadmap", "career_library"], "pathlynks-preprod").map((t) => t.id), ["my_matches", "subject_selection"]); // at most two tools; the roadmap never
   assert.deepEqual(toolsForClassifierTool("pathlynks_quest_progress", "pathlynks-preprod", true).map((t) => t.id).filter((id) => unmounted.includes(id)), []);
 });
 
@@ -327,8 +336,8 @@ test("fix 9: classifier tools prefer signed-in tools for a signed-in student, pu
   assert.deepEqual(guest.map((t) => t.id), ["ai_finder", "university_finder"]);
   // default is the signed-in student (the only caller is the signed-in route)
   assert.deepEqual(toolsForClassifierTool("vidysea_favourites", "vidysea-dev").map((t) => t.id), ["shortlist", "ai_finder"]);
-  // PathLynks career: the signed-in career tools are unmounted, so the public ones remain rather than nothing
-  assert.deepEqual(toolsForClassifierTool("pathlynks_quest_progress", "pathlynks-preprod", true).map((t) => t.id), ["career_library", "discover"]);
+  // PathLynks career: My Matches is mounted (PL-35), so a signed-in student gets it first; the roadmap stays off
+  assert.deepEqual(toolsForClassifierTool("pathlynks_quest_progress", "pathlynks-preprod", true).map((t) => t.id), ["my_matches", "career_library"]);
   for (const tool of ["vidysea_visa", "vidysea_applications", "pathlynks_quest_progress"]) for (const si of [true, false]) assert.ok(toolsForClassifierTool(tool, tool.startsWith("path") ? "pathlynks-preprod" : "vidysea-dev", si).every((t) => t.widgetMounted !== false));
 });
 

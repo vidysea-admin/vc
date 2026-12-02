@@ -89,8 +89,9 @@ const PURPOSE_HI: Readonly<Record<string, readonly [string, string]>> = {
 const OVERRIDE: Readonly<Record<string, { label: string; purpose: string }>> = {
   mbbs_guide: { label: "MBBS Guide for Students", purpose: "Start here for MBBS: choose India or abroad, then enter your NEET score to see matching colleges." },
 };
-/** Entries whose page has no chat widget on the live site yet; never offered until it has one. */
-const NO_WIDGET: ReadonlySet<string> = new Set(["mbbs_guide", "my_matches", "subject_selection", "my_roadmap"]);
+/** Entries whose page has no chat widget on the live site yet, or that most students can not open; never offered until that changes.
+ * my_roadmap: /my-roadmap goes to /404 until the student has a combined report (PathLynks tester, signed-in check, 2 Dec). */
+const NO_WIDGET: ReadonlySet<string> = new Set(["mbbs_guide", "my_roadmap"]);
 
 function build(): readonly CatalogTool[] {
   const out: CatalogTool[] = [];
