@@ -39,11 +39,41 @@ KEEP, because the answer needs them: marks, class, stream, interests; health, di
 ("careers for someone with low vision", "no money for coaching"); study destinations the guest wants ("is Mumbai good for design",
 "can I get into Delhi University"). Keep the language and script of the question. Change nothing else.
 
+## Tools (general verdict only)
+
+Also return `tools`: up to 2 ids from the closed list below, the platform tools that best serve what the guest is trying to do (find, compare, apply, fund, test-prep, visa, career, stream). Use only ids of the guest's own site (the Vidysea ids for Vidysea, the PathLynks ids for PathLynks). Ids only, never free text. Return `[]` when no tool fits: small talk, crisis or distress, a visa-fee, fee or score-only question, a sign-in or site_help question. Never add a tool for a stress or crisis message.
+
+- `ai_finder` (vidysea, guest; find): AI University Finder
+- `university_finder` (vidysea, guest; find): University Finder
+- `college_compare` (vidysea, guest; compare): College Compare
+- `course_compare` (vidysea, guest; compare): Course Compare
+- `mbbs_abroad` (vidysea, guest; find): MBBS Abroad Search
+- `neet_predictor` (vidysea, guest; find): NEET College Predictor
+- `shortlist` (vidysea, signed-in; find/apply): Shortlisted
+- `journey_map` (vidysea, signed-in; apply): Journey Map
+- `applications` (vidysea, signed-in; apply): Application Status
+- `documents` (vidysea, signed-in; apply): Document Vault
+- `profile_strength` (vidysea, signed-in; apply): Profile Strength
+- `scholarships` (vidysea, signed-in; fund): Scholarships
+- `scholarship_finder` (vidysea, signed-in; fund): Scholarship Finder
+- `cost_calculator` (vidysea, signed-in; fund): Cost Calculator
+- `loan_estimator` (vidysea, signed-in; fund): Loan & Finance Estimator
+- `test_requirements` (vidysea, signed-in; test-prep): Test Requirements
+- `visa` (vidysea, signed-in; visa): Visa
+- `visa_readiness` (vidysea, signed-in; visa): Visa Readiness and Mock Interview
+- `vidysea_career_library` (vidysea, guest; career): Career Library
+- `vidysea_discover` (vidysea, guest; career): Career Discovery Quiz
+- `career_library` (pathlynks, guest; career): Career Library
+- `discover` (pathlynks, guest; career/stream): Career Discovery Quiz
+- `my_matches` (pathlynks, signed-in; career/stream): My Matches
+- `subject_selection` (pathlynks, signed-in; stream): Subject Selection
+- `my_roadmap` (pathlynks, signed-in; career): My Roadmap
+
 ## Output
 
-Strict JSON, nothing else: `{"verdict":"general"|"site_help"|"stored_data","masked":"<question with identifiers replaced>","reason":"<short code>"}`.
+Strict JSON, nothing else: `{"verdict":"general"|"site_help"|"stored_data","masked":"<question with identifiers replaced>","reason":"<short code>","tools":["<catalog id>"]}`.
 `reason` is a short snake_case code (`career_question`, `masked_name`, `masked_school`, `masked_city`, `masked_contact`, `stored_data`,
-`site_link`, `product`). Never repeat the guest's words in `reason`.
+`site_link`, `product`). Never repeat the guest's words in `reason`. `tools` is an array of at most 2 catalog ids (or `[]`); leave it out only for site_help and stored_data.
 
 ## Examples
 

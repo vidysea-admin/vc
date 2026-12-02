@@ -874,7 +874,7 @@ function namedCountry(intent: string, paths: readonly string[]): string | undefi
 }
 
 /** Base path, plus `?section=<key>` only for a key of the closed list. Undefined (fail closed) for an unsafe path or an unknown key. */
-function recipeLink(r: ToolRecipe): string | undefined {
+export function recipeLink(r: ToolRecipe): string | undefined {
   if (!isSafeRoute(r.path)) return undefined;
   if (r.section === undefined) return r.path;
   return (SECTION_KEYS as readonly string[]).includes(r.section) ? `${r.path}?section=${r.section}` : undefined;
@@ -1070,7 +1070,7 @@ export function signInToolReply(catalogue: NavCatalogue | null | undefined, text
   return `${recipe.label}: ${recipe.purpose} You need to sign in to use it on the site.`;
 }
 
-const PATHLYNKS_PREPROD = "https://preprodpathlynks.vidysea.com";
+export const PATHLYNKS_PREPROD = "https://preprodpathlynks.vidysea.com";
 const pathlynksAbout: Source = { id: "pathlynks-about", kind: "web", title: "About PathLynks", url: PATHLYNKS_PREPROD + "/about-us" };
 const pathlynksLibrary: Source = { id: "pathlynks-library", kind: "web", title: "Career Library", url: PATHLYNKS_PREPROD + "/career-library" };
 const pathlynksDiscovery: Source = { id: "pathlynks-discover", kind: "web", title: "Career Discovery", url: PATHLYNKS_PREPROD + "/discover" };
@@ -1453,7 +1453,7 @@ export function careerLibraryAnswer(ask: { terms: string; study: boolean }, rows
   return { message, sources: [...sources, pathlynksLibrary] };
 }
 
-const VIDYSEA_PREPROD = "https://dev-new.vidysea.com";
+export const VIDYSEA_PREPROD = "https://dev-new.vidysea.com";
 const vidyseaAbout: Source = { id: "vidysea-about", kind: "web", title: "About Vidysea", url: VIDYSEA_PREPROD + "/about" };
 const vidyseaOverview = new RegExp(V_LEAD + siteOverviewAsk("vidysea", VIDYSEA_GOALS) + V_TAIL, "iu");
 const vidyseaHindiOverview = /^\s*(?:यह\s+)?vidysea\s+प्लेट[फ़फ]ॉर्म\s+क्या\s+करता\s+है(?:\s+और\s+छात्र\s+इससे\s+क्या\s+कर\s+सकते\s+हैं)?[\s?।]*$/iu;

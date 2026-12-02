@@ -51,6 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
+import { parseJudgeTools, renderToolLines, toolSource, toolsForSite } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -1111,8 +1112,10 @@ const GuestJudgeOutputSchema = z.object({
   verdict: z.enum(["general", "site_help", "stored_data"]),
   masked: z.string().max(8000),
   reason: z.string().max(80),
+  // Unit B (2 Dec): up to two platform tool ids. Read as `unknown` so a malformed field never fails the verdict; `parseJudgeTools` is the strict reader.
+  tools: z.unknown().optional(),
 });
-export type GuestJudgeVerdict = z.infer<typeof GuestJudgeOutputSchema>;
+export type GuestJudgeVerdict = Omit<z.infer<typeof GuestJudgeOutputSchema>, "tools"> & { tools?: string[] };
 /**
  * Second owner decision, 30 Nov 2026: one `guest-privacy-judge` call. It gets the raw question only (never memory, never other turns). Never
  * throws and never waits longer than `timeoutMs`: an error, a timeout, output that fails the schema or an empty masked text is undefined (the
@@ -1164,6 +1167,16 @@ export function maskedOnlyReplaces(question: string, masked: string): boolean {
     i++;
   }
   return placeholder ? src.length - i <= 8 : src.slice(i).every((x) => FILLER.has(x));
+}
+/**
+ * Unit B: the judge's ids narrowed to the current site (max two), then the topic guard. A visa-fee, fee, score or very short (small talk) ask
+ * never carries a tool, whatever the judge said. Crisis, stress, sign-in and possible-verdict replies are excluded by the caller.
+ */
+const CATALOG_NO_TOOL_TOPIC = /\b(?:fees?|costs?|charges?|scores?|marks)\b|फीस|शुल्क|स्कोर/iu;
+export function guestCatalogTools(ids: readonly string[], partner: string | undefined, text: string) {
+  const t = (text ?? "").slice(0, 4000);
+  if (CATALOG_NO_TOOL_TOPIC.test(t) || t.trim().split(/\s+/u).length < 3) return [];
+  return toolsForSite(ids, partner);
 }
 export async function judgeGuestQuestion(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS): Promise<GuestJudgeVerdict | undefined> {
   return (await judgeGuestQuestionWithReason(provider, skillPrompt, question, timeoutMs)).verdict;
@@ -1242,7 +1255,9 @@ export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillP
     if (masked === "" && parsed.data.verdict === "general") return { reason: "empty_mask" };
     // Injection guard (a): the masked text may differ from the question ONLY by placeholders. Anything else is rejected (fallback).
     if (parsed.data.verdict === "general" && !maskedOnlyReplaces(question, masked)) return { reason: "mask_guard" };
-    return { verdict: { ...parsed.data, masked }, reason: "ok" };
+    const { tools: rawTools, ...rest } = parsed.data;
+    const tools = parseJudgeTools(rawTools);
+    return { verdict: { ...rest, masked, ...(tools ? { tools } : {}) }, reason: "ok" };
   } catch {
     return { reason: "error" };
   } finally {
@@ -2325,6 +2340,8 @@ export const StudentTurnState = Annotation.Root({
   screen: last<Promise<SafetyScreenVerdict> | undefined>(),
   /** Owner rule 1, 30 Nov: a PathLynks guest's answered turn ends with the free-library line and the sign-in invitation (signInSuggested). */
   guestInvite: last<boolean | undefined>(),
+  /** Unit B: catalog tool ids the guest judge chose (already parsed). Undefined = the judge gave no tool verdict, so the old promo is the fallback. */
+  guestTools: last<string[] | undefined>(),
   /** Second owner decision, 30 Nov: the turn's input text is the judge's masked question; finish scrubs any placeholder from the reply. */
   guestMasked: last<boolean | undefined>(),
 });
@@ -2723,7 +2740,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             }
             const { context: _context, ...withoutContext } = input;
             const maskedInput = { ...withoutContext, text: masked };
-            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true };
+            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}) };
             if (classifyQuestion(masked).class !== "generic") {
               const library = deps.careerLibrary ? await careerLibraryReply(masked) : undefined;
               if (library) {
@@ -2734,7 +2751,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                 };
               }
             }
-            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: true, guestMasked: true };
+            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: true, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}) };
           }
           // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
           // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
@@ -2834,12 +2851,27 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 2 Dec (owner): a general study ask on the Vidysea key gets one fixed line that names Vidysea's own tool (University Finder, College Compare,
       // Course Compare, Career Library), and the tool joins the sources. Closed vocabulary on the masked text; never on crisis, sign-in or error replies.
       if (s.input.mode === "anonymous" && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.input.text)) {
+        const chosen = s.guestTools !== undefined ? guestCatalogTools(s.guestTools, s.input.publicPartner, s.input.text) : undefined;
+        if (chosen !== undefined) {
+          // Unit B: the judge's own tool verdict (possibly none). Fixed lines from the catalog; a signed-in-only tool adds the existing sign-in line.
+          const lines = renderToolLines(chosen, s.replyLang ?? "en");
+          if (lines && !chosen.every((t) => (result.response.message ?? "").includes(toolSource(t).url ?? ""))) {
+            const signIn = chosen.some((t) => t.auth === "signed-in") ? guestInviteLines(s.replyLang ?? "en")[1] : "";
+            const extra = lines + (signIn && !(result.response.message ?? "").includes(signIn) ? "\n" + signIn : "");
+            const message = (result.response.message ?? "").trimEnd();
+            const room = STUDENT_MESSAGE_MAX - 400 - extra.length - 2;
+            const have = new Set(result.response.sources.map((x) => x.id));
+            const sources = [...result.response.sources, ...chosen.map(toolSource).filter((x) => !have.has(x.id))];
+            result = { ...result, response: { ...result.response, message: trimAtBoundary(message, room) + "\n\n" + extra, sources, ...(signIn ? { signInSuggested: true } : {}) } };
+          }
+        } else {
         const promo = guestToolPromo(s.input.publicPartner, s.input.text, s.replyLang ?? "en");
         if (promo && !(result.response.message ?? "").includes(promo.source.url ?? "")) {
           const message = (result.response.message ?? "").trimEnd();
           const room = STUDENT_MESSAGE_MAX - 400 - promo.line.length - 2;
           const sources = result.response.sources.some((x) => x.id === promo.source.id) ? result.response.sources : [...result.response.sources, promo.source];
           result = { ...result, response: { ...result.response, message: trimAtBoundary(message, room) + "\n\n" + promo.line, sources } };
+        }
         }
       }
       // Unit 2: the host turned sign-in invitations off. Every guest reply loses them (sign_in_required gets the general line); crisis is untouched.
