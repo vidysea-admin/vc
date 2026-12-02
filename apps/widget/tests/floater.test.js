@@ -2992,7 +2992,7 @@ test("T-SI-1 (real browser): with pending 'Save to your profile?' items both the
   if (!browser) return;
   let runs = 0; const seen = {};
   try {
-    for (const layout of [undefined, "page"]) for (const chats of [false, true]) for (const [w, h] of [[360, 640], [375, 667], [375, 560], [375, 500], [360, 421], [1280, 520], [1280, 559], [1280, 800]]) {
+    for (const layout of [undefined, "page"]) for (const chats of [false, true]) for (const [w, h] of [[360, 640], [375, 667], [375, 560], [375, 500], [375, 430], [360, 421], [1280, 520], [1280, 559], [1280, 800]]) {
       const { ctx, page, errors } = await rbPage(browser, { w, h });
       const label = [layout || "float", chats ? "chats" : "no-sheet", w + "x" + h].join(" ");
       try {
@@ -3003,14 +3003,17 @@ test("T-SI-1 (real browser): with pending 'Save to your profile?' items both the
         assert.ok(m.asks > 0, label + ": the fixture has a pending save card");
         assert.equal(g.inside, true, label + ": the helpline lines are inside the panel"); assert.equal(g.uncovered, true, label + ": and uncovered"); assert.equal(g.formInside, true, label + ": the composer is inside");
         assert.ok(g.logH >= (chats ? 35 : 50), label + ": the conversation keeps room (it was 24), got " + g.logH);
-        if (!chats) assert.ok(m.memH >= 38, label + ": the save card keeps room (it was 12-29 with a fixed floor), got " + m.memH);
+        // Known limit: a floating panel under 380 px (window 421-479 px high) with Past chats open has about 70 px for both; the card yields
+        // while the one-tap picker is open and comes back when it closes. Everywhere else the card keeps room.
+        const panelH = await page.evaluate(() => window.__h.host.shadowRoot.querySelector(".panel").getBoundingClientRect().height);
+        if (!chats || layout === "page" || panelH >= 380) assert.ok(m.memH >= 38, label + ": the save card keeps room (it was 12-29 with a fixed floor), got " + m.memH);
         assert.deepEqual(errors, [], label + ": no page error");
         seen[label] = [Math.round(g.logH), Math.round(m.memH)];
         runs++;
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); }
-  assert.equal(runs, 32);
+  assert.equal(runs, 36);
   t.diagnostic("T-SI-1 [conversation, save card] px " + JSON.stringify(seen));
 });
 
