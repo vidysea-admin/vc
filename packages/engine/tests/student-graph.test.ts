@@ -994,12 +994,12 @@ test("G1: authenticated no-source question with grounding on -> disclaimer + gro
   const provider = guidanceProvider();
   const { d, gaps } = deps({ kb: noSourceKb(), provider, grounding: grounded });
   const out = await runStudentTurn(d, turn());
-  assert.equal(out.response.state, "no_sourced_answer");
+  assert.equal(out.response.state, "ok");
   assert.equal(out.response.message, `${GROUNDED_TEXT}`);
   assert.deepEqual(out.response.claims, []);
   assert.deepEqual(out.response.sources, webSources(GROUNDED_SRC));
   assert.doesNotMatch(out.response.message ?? "", /https?:|www\.|vertexaisearch/);
-  assert.equal(gaps.length, 1, "the gap is still counted");
+  assert.equal(gaps.length, 0, "2 Dec: an answer with linked web sources is answered, not a gap");
   assert.equal(grounded.calls.length, 1);
   assert.equal(guidanceCalls(provider).length, 0, "the model-only path is not used when grounding answered");
   assert.ok(TurnResponseSchema.safeParse(out.response).success, "the response satisfies the published schema");
@@ -1009,11 +1009,26 @@ test("G1: anonymous no-source question with grounding on -> the same, counter no
   const grounded = new MockGroundedAnswerer(groundedOk());
   const { d, counter, kb } = deps({ kb: noSourceKb(true), provider: guidanceProvider(), grounding: grounded });
   const out = await runStudentTurn(d, { mode: "anonymous", text: Q });
-  assert.equal(out.response.state, "no_sourced_answer");
+  assert.equal(out.response.state, "ok");
   assert.equal(out.response.message, `${GROUNDED_TEXT}`);
   assert.deepEqual(out.response.sources, webSources(GROUNDED_SRC));
   assert.deepEqual(kb.calls.map((c) => c.tool), ["search_kb"]);
-  assert.deepEqual(counter, ["no_answer"]);
+  assert.deepEqual(counter, ["answered"]);
+});
+
+test("sourced-state: a signed-in web-grounded answer is ok with answerBasis web and writes no gap; a model-only answer with no link keeps the gap", async () => {
+  const web = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()) });
+  const out = await runStudentTurn(web.d, turn());
+  assert.equal(out.response.state, "ok");
+  assert.equal(out.response.answerBasis, "web");
+  assert.deepEqual(out.response.claims, []);
+  assert.deepEqual(out.response.sources, webSources(GROUNDED_SRC));
+  assert.equal(web.gaps.length, 0, "an answered-with-sources turn is not a gap");
+  const none = deps({ kb: noSourceKb(), provider: guidanceProvider() });
+  const out2 = await runStudentTurn(none.d, turn());
+  assert.equal(out2.response.state, "no_sourced_answer");
+  assert.equal(out2.response.answerBasis, "model_knowledge");
+  assert.equal(none.gaps.length, 1);
 });
 
 test("G1: the grounded call carries ONLY the redacted question (names, phone numbers and e-mail removed); no profile, history, thread, turn or student id", async () => {
@@ -1598,7 +1613,7 @@ test("Q14 cycle1: grounded fallback preserves factual text/sources and uses conf
  const grounded=new MockGroundedAnswerer(groundedOk());const provider=guidanceProvider();
  const {d}=deps({kb:noSourceKb(),provider,grounding:grounded});
  const memory={messages:[],facts:[{key:"interest",value:"SECRET_IRIS",source:"student-confirmed" as const}],revision:""};
- const result=await runStudentTurn(d,{...turn(),memory});assert.equal(result.response.state,"no_sourced_answer");
+ const result=await runStudentTurn(d,{...turn(),memory});assert.equal(result.response.state,"ok");
  assert.equal(grounded.calls.length,1);assert.ok(!JSON.stringify(grounded.calls).includes("SECRET_IRIS"));
  assert.equal(guidanceCalls(provider).length,0,"a general model cannot rewrite grounded facts under inherited sources");
  assert.ok(result.response.message?.startsWith(`${GROUNDED_TEXT}`));
@@ -1723,7 +1738,7 @@ test("T-057 r2 budget (fake clock): a KB search that eats its 8 s cap plus a hea
   const grounded = new MockGroundedAnswerer(async () => { clock.spent += 3_000; return groundedOk(); });
   const { d, gaps } = deps({ kb, provider: guidanceProvider(), grounding: grounded });
   const out = await runStudentTurn(d, turn(), { remainingMs: () => 25_000 - clock.spent });
-  assert.equal(out.response.state, "no_sourced_answer");
+  assert.equal(out.response.state, "ok");
   assert.equal(out.response.message, `${GROUNDED_TEXT}`);
   assert.ok(clock.spent < 25_000, `spent ${clock.spent}`);
   assert.equal(gaps.length, 0, "a KB outage writes no gap");

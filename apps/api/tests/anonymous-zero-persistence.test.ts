@@ -889,18 +889,19 @@ const GROUNDED_SOURCES = [
   { title: "Make it in Germany", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/BBB" },
 ];
 
-test("G1 (API): an anonymous no-source generic question with grounding on gets the disclaimer plus the grounded answer; web sources are structured, the text has no link; only the question text reaches the web; counter no_answer; the KB is searched once", async () => {
+test("G1 (API): an anonymous no-source generic question with grounding on gets the disclaimer plus the grounded answer; web sources are structured, the text has no link; only the question text reaches the web; counter answered; the KB is searched once", async () => {
   const grounding = new MockGroundedAnswerer({ text: GROUNDED_TEXT, sources: GROUNDED_SOURCES });
   const w = anonWorld({ kb: recordingKb(SEARCH_EMPTY), deps: { grounding } });
   try {
     const res = await ask(w, GENERIC);
-    assert.equal(res.json.state, "no_sourced_answer");
+    assert.equal(res.json.state, "ok"); // 2 Dec: linked web sources make it an answered turn
+    assert.equal(res.json.answerBasis, "web");
     assert.equal(res.json.message, `${GROUNDED_TEXT}`);
     assert.doesNotMatch(res.json.message, /https?:|daad\.de/i);
     assert.deepEqual(res.json.claims, []);
     assert.deepEqual(res.json.sources.map((s: { kind: string; url: string }) => [s.kind, s.url]), GROUNDED_SOURCES.map((s) => ["web", s.url]));
     assert.deepEqual(w.kb.calls.map((c) => c.tool), ["search_kb"]);
-    assert.deepEqual(w.counterCalls, ["no_answer"]);
+    assert.deepEqual(w.counterCalls, ["answered"]);
     assert.equal(grounding.calls.length, 1);
     assert.equal(grounding.calls[0]!.question, GENERIC);
   } finally {

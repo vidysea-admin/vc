@@ -3708,6 +3708,29 @@ test("PL-23: a no_sourced_answer with a safe web link shows as an answer; with n
   assert.deepEqual(kinds, ["bot", "note", "note"]);
 });
 
+// 2 Dec (owner): the engine now answers a web (or tool-linked) general reply with state "ok" and no claims. It must render as an answer bubble with
+// its linked sources, never as a note, and a model answer with no link still shows the "own knowledge" label.
+test("2 Dec: an ok reply with no claims and web links is an answer bubble with a Sources block (not a note); the no-link model label still shows", async () => {
+  const replies = [
+    { state: "ok", message: "Data scientists analyse data.", claims: [], sources: [{ id: "web:1", kind: "web", title: "bls.gov", url: "https://www.bls.gov/ooh/" }], answerBasis: "web" },
+    { state: "ok", message: "German public universities usually charge no tuition.", claims: [], sources: [{ id: "catalog-university_finder", kind: "web", title: "University Finder", url: "https://www.bls.gov/finder" }], answerBasis: "model_knowledge" },
+    { state: "no_sourced_answer", message: "General guidance with no link.", claims: [], sources: [], answerBasis: "model_knowledge" },
+  ];
+  let i = 0;
+  const q = setup({}, { fetch: async () => resp(200, replies[i++]) });
+  q.h.open();
+  for (let k = 0; k < replies.length; k += 1) await sendText(q, "question " + k);
+  const bubble = (m) => q.log.findAll(hasClass("bot")).find((n) => n.textContent.indexOf(m) === 0);
+  for (const k of [0, 1]) {
+    const b = bubble(replies[k].message);
+    assert.ok(b, "bot bubble " + k);
+    assert.equal(q.log.findAll(hasClass("note")).some((n) => n.textContent.indexOf(replies[k].message) === 0), false, "not a note " + k);
+    assert.ok(b.findAll(hasClass("src")).length >= 1, "sources block " + k);
+    assert.ok(b.findAll((n) => n.tagName === "A" && /^https:/.test(n.href || "")).length >= 1, "a link " + k);
+  }
+  assert.match(q.log.findAll(hasClass("note")).find((n) => n.textContent.indexOf(replies[2].message) === 0).textContent, /From my own knowledge/);
+});
+
 // 1 Dec (Umesh): the launcher shows the Vidysea mark (graduation cap over a globe, the old EnableX launcher's logo, from the Vidysea site's
 // public/img/globe-icon.svg) on a white circle, instead of the chat-bubble icon. Drawn inline, so nothing is fetched and no host change is needed.
 test("1 Dec launcher: the bubble shows the Vidysea logo (navy cap and globe, sky-blue waves) on white, decorative, on every site", () => {

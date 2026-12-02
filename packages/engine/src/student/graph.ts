@@ -1936,6 +1936,11 @@ export function withoutSignInSentences(message: string): string {
   // emptied by the filter are removed, and the message ends where its last kept line ends.
   return changed ? out.replace(/\s+$/u, "") : message;
 }
+/** 2 Dec: the fixed "I don't have a sourced answer for this yet." line never stands in front of (or inside) an answer that has sources; removed wherever it appears. */
+function withoutNoSourceText(message: string): string {
+  if (!message.includes(NO_SOURCED_ANSWER_TEXT)) return message;
+  return message.split(NO_SOURCED_ANSWER_TEXT).join("").replace(/[ \t]{2,}/g, " ").trim().replace(/\n{3,}/g, "\n\n");
+}
 /** Unit 2: the reply with every sign-in invitation removed (invite:false). Crisis replies are untouched. */
 function withoutInvites(response: TurnResponse, partner: string | undefined, replyLang: ReplyLang): TurnResponse {
   if (response.state === "escalated") return response;
@@ -2076,6 +2081,8 @@ export interface StudentTurnResult {
   noSourceReply?: boolean;
   /** Unit B (internal, removed in `finish`): this reply kind never carries platform tool lines, promo or catalog sources (the out-of-scope decline). */
   noToolReply?: boolean;
+  /** 2 Dec (internal, removed in `finish`): a general web / model answer from `noAnswer`. Its gap or no_answer write is deferred to `finish`, which decides (once the tool lines and sources are final) between "ok" (a linked source: answered) and the gap. */
+  guidanceAnswer?: { searchFailed: boolean };
   /** LK4: the language detected for this turn (a crisis turn: the offline script result). */
   detectedLang?: string;
   /** LK4: the language the reply is written in: the detected language when allow-listed, else en. */
@@ -2855,7 +2862,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
-      const { noSourceReply, noToolReply, ...held } = s.result;
+      const { noSourceReply, noToolReply, guidanceAnswer, ...held } = s.result;
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
@@ -2913,6 +2920,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       // Unit 2: the host turned sign-in invitations off. Every guest reply loses them (sign_in_required gets the general line); crisis is untouched.
       if (inviteOff) result = { ...result, response: withoutInvites(result.response, s.input.mode === "anonymous" ? s.input.publicPartner : undefined, s.replyLang ?? "en") };
+      // 2 Dec (owner: "the answer has sources but it still says it has no source"): a general answer that carries at least one LINKED source (a web
+      // grounding link or a catalog tool) is an answered turn: state "ok", no claims, answerBasis kept, counted answered, no gap. Decided here because the
+      // tool sources are added above. A refusal, decline, crisis, sign-in or failure never has `guidanceAnswer`, so it stays no_sourced_answer.
+      if (guidanceAnswer) {
+        const linked = result.response.state === "no_sourced_answer" && result.response.sources.some((x) => typeof x.url === "string" && x.url !== "");
+        if (linked) {
+          const message = withoutNoSourceText(result.response.message ?? "");
+          result = { ...result, response: { ...result.response, state: "ok", ...(message === "" ? {} : { message }) } };
+          if (s.input.mode === "anonymous") await count("answered");
+        } else {
+          await recordNoAnswer(s.input, guidanceAnswer.searchFailed);
+        }
+      }
       const outside =s.detectedLang !== undefined && isOutsideAllowList({ lang: s.detectedLang }, replyLangs);
       const done = finish(s.input, result, outside);
       return { result: { ...done, ...(s.detectedLang ? { detectedLang: s.detectedLang } : {}), ...(s.replyLang ? { replyLang: s.replyLang } : {}) } };
@@ -3259,13 +3279,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * so the turn never errors.
    */
   async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false): Promise<StudentTurnResult> {
-    // T-057 r2: a KB outage (the search itself failed) is not a content gap, so it writes no gap record.
-    if (input.mode === "authenticated" && !searchFailed) {
-      const gap: GapRecord = { tenantId: input.auth.tenantId, studentId: input.auth.studentId, threadId: input.threadId, turnId: input.turnId, at: now().toISOString() };
-      await safeWrite("gap", deps.recordGap ? () => deps.recordGap!(gap) : undefined);
-    } else if (input.mode !== "authenticated") {
-      await count("no_answer");
-    }
+    // 2 Dec: the gap (or no_answer) is written here for every reply except a general guidance answer, whose write `finish` makes or skips.
+    const settle = () => recordNoAnswer(input, searchFailed);
     const refusal = input.mode === "authenticated" ? NO_SOURCED_ANSWER_TEXT : ANONYMOUS_NO_ANSWER_TEXT;
     const reply = (message: string, sources: Source[] = [], modelKnowledge = false): StudentTurnResult => ({
       response: { ...emptyResponse(input, "no_sourced_answer", message), sources, ...(modelKnowledge ? { answerBasis: "model_knowledge" as const } : sources.some((s) => s.kind === "web") ? { answerBasis: "web" as const } : {}) },
@@ -3273,12 +3288,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       claimSourceKinds: [],
       noSourceReply: true,
     });
-    if (isOutOfScopeQuestion(input.text)) return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true };
+    if (isOutOfScopeQuestion(input.text)) { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
     if (screen) {
       // The screen the route started for this turn (authenticated, or anonymous with anonymous: true) must answer before the text leaves for a
       // model or the web. A "possible" verdict sends nothing: `finish` awaits the same verdict and replaces this placeholder with the crisis message.
-      if ((await screen).verdict === "possible") return reply(refusal);
+      if ((await screen).verdict === "possible") { await settle(); return reply(refusal); }
     } else if (input.mode === "anonymous" && screenCfg?.anonymous === "no_source") {
+      await settle();
       const lang = detectLanguageOffline(input.text).lang;
       const verdict = await safetyScreen(
         { text: input.text, lang },
@@ -3294,8 +3310,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
     }
     const guidance = await expertGuidance(input, priorFlag, replyLang);
-    if (guidance === "declined") return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true };
-    return guidance ? reply(guidance.message, guidance.sources, guidance.modelKnowledge === true) : reply(refusal);
+    if (guidance === "declined") { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
+    if (guidance) return { ...reply(guidance.message, guidance.sources, guidance.modelKnowledge === true), guidanceAnswer: { searchFailed } };
+    await settle();
+    return reply(refusal);
+  }
+
+  /** D-110: the content-gap write of a no-source turn. T-057 r2: a KB outage (the search itself failed) is not a content gap, so it writes no gap record. */
+  async function recordNoAnswer(input: StudentTurnInput, searchFailed: boolean): Promise<void> {
+    if (input.mode === "authenticated" && !searchFailed) {
+      const gap: GapRecord = { tenantId: input.auth.tenantId, studentId: input.auth.studentId, threadId: input.threadId, turnId: input.turnId, at: now().toISOString() };
+      await safeWrite("gap", deps.recordGap ? () => deps.recordGap!(gap) : undefined);
+    } else if (input.mode !== "authenticated") {
+      await count("no_answer");
+    }
   }
 
   /** G1 + H1: the question as it may leave for the web: listed speakers, self-introduced names (any case), ages, schools and colleges, street addresses, PIN codes, dates of birth, phone and ID numbers, e-mail addresses and links replaced, bounded. This is a deterministic floor, not a guarantee that free text holds no personal detail; nothing else about the student goes with it. */
@@ -3360,7 +3388,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // S13 fix-b: a deterministic floor, whatever the model or injected text said: no promised outcome is ever shown.
     if (promisesOutcome(whole)) return undefined;
     if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(whole, prompt))) return undefined;
-    const answer = noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim();
+    const answer = withoutNoSourceText(noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim());
     if (answer === "") return undefined;
     // Owner direction (29 Nov 2026): the answer starts directly; where it comes from is shown by the source chips, not an opening disclaimer
     // (D-165 supersedes the D-110 disclaimer line). `replyLang` is kept in the signature for callers; it no longer changes the text.

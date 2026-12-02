@@ -32,18 +32,19 @@ function judge(reply: Reply) {
 }
 const withTools = (tools: unknown) => (q: string) => ({ verdict: "general", masked: q, reason: "career_question", ...(tools === undefined ? {} : { tools }) });
 
-async function turn(text: string, partner: "vidysea-dev" | "pathlynks-preprod", j: ReturnType<typeof judge>, lang?: string, answer?: string) {
+async function turn(text: string, partner: "vidysea-dev" | "pathlynks-preprod", j: ReturnType<typeof judge>, lang?: string, answer?: string, groundedSources: { title: string; url: string }[] = []) {
+  const counter: string[] = [];
   const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
   const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: answer ?? (lang === "hi" ? "जर्मनी की सरकारी यूनिवर्सिटी में आम तौर पर ट्यूशन फीस नहीं लगती।" : GUIDANCE), ...(answer === "" ? { inScope: false } : {}) } as never } });
-  const grounded = new MockGroundedAnswerer(async () => ({ text: answer ?? GUIDANCE, sources: [] }));
+  const grounded = new MockGroundedAnswerer(async () => ({ text: answer ?? GUIDANCE, sources: groundedSources }));
   const lib = { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) };
   const d: StudentGraphDeps = {
     kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
-    recordGap: async () => undefined, countAnonymous: async () => undefined,
+    recordGap: async () => undefined, countAnonymous: async (k) => void counter.push(k),
     careerLibrary: lib as never, grounding: grounded, guestPrivacyJudge: { provider: j.provider },
   };
   const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner } as never);
-  return { msg: out.response.message ?? "", sources: out.response.sources, out, modelCalls: provider.calls.length };
+  return { msg: out.response.message ?? "", sources: out.response.sources, out, modelCalls: provider.calls.length, counter };
 }
 const SIGN_IN_LINE = guestInviteLines("en")[1];
 
@@ -410,4 +411,64 @@ test("review fix 2: the guest off-topic decline carries no tool, promo or catalo
       assert.ok(!r.msg.includes("vidysea.com") && !/Finder|Compare|Library|Quiz/.test(r.msg), r.msg);
     }
   }
+});
+
+// 2 Dec (owner: "the answer has sources but it still says it has no source"): an answer that answers AND carries a linked source is an answered turn.
+import { NO_SOURCED_ANSWER_TEXT } from "../src/student/lang.js";
+const WEB = [{ title: "daad.de", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA" }];
+
+test("sourced-state: a web-grounded guest answer is ok with answerBasis web, no claims, counted answered (not no_answer)", async () => {
+  const r = await turn("How much does a Germany student visa cost?", "vidysea-dev", judge(withTools([])), undefined, undefined, WEB);
+  assert.equal(r.out.response.state, "ok");
+  assert.equal(r.out.response.answerBasis, "web");
+  assert.deepEqual(r.out.response.claims, []);
+  assert.ok(r.sources.some((s) => s.kind === "web" && s.url));
+  assert.deepEqual(r.counter, ["answered"]);
+  assert.ok(!r.msg.includes(NO_SOURCED_ANSWER_TEXT));
+});
+
+test("sourced-state: a model answer plus catalog tool lines is ok (model_knowledge kept), counted answered", async () => {
+  const r = await turn("Which German universities have no tuition fees?", "vidysea-dev", judge(withTools(["university_finder"])));
+  assert.ok(toolIds(r).length > 0, "a catalog tool joined the sources");
+  assert.equal(r.out.response.state, "ok");
+  assert.equal(r.out.response.answerBasis, "model_knowledge");
+  assert.deepEqual(r.counter, ["answered"]);
+});
+
+test("sourced-state: the topic decline stays no_sourced_answer with no tools", async () => {
+  const r = await turn("What is the capital of France?", "vidysea-dev", judge(withTools(["university_finder"])), undefined, "");
+  assert.equal(r.out.response.state, "no_sourced_answer");
+  assert.equal(toolIds(r).length, 0);
+  assert.deepEqual(r.counter, ["no_answer"]);
+});
+
+test("sourced-state: a refusal (model chain down) plus tool lines is NOT an answer: no_sourced_answer, counted no_answer", async () => {
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const counter: string[] = [];
+  const provider = new MockProvider({ responses: {} });
+  const grounded = new MockGroundedAnswerer(async () => { throw new Error("down"); });
+  const j = judge(withTools(["university_finder"]));
+  const d: StudentGraphDeps = {
+    kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async (k) => void counter.push(k), grounding: grounded, guestPrivacyJudge: { provider: j.provider },
+  };
+  const out = await runStudentTurn(d, { mode: "anonymous", text: "Which German universities have no tuition fees?", publicPartner: "vidysea-dev" } as never);
+  assert.equal(out.response.state, "no_sourced_answer");
+  assert.match(out.response.message ?? "", /sourced answer/);
+  assert.deepEqual(counter, ["no_answer"]);
+});
+
+test("sourced-state: a crisis reply is never an ok answer and carries no tool", async () => {
+  const r = await turn("I want to end my life and I do not know how to apply for Germany", "vidysea-dev", judge(withTools(["university_finder"])), undefined, undefined, WEB);
+  assert.equal(r.out.response.state, "escalated");
+  assert.equal(toolIds(r).length, 0);
+  assert.deepEqual(r.counter, ["crisis"]);
+});
+
+test("sourced-state: no reply with linked sources contains the no-source text, even when the model wrote it itself", async () => {
+  const r = await turn("How much does a Germany student visa cost?", "vidysea-dev", judge(withTools(["university_finder"])), undefined, `${NO_SOURCED_ANSWER_TEXT} ${GUIDANCE}`, WEB);
+  assert.equal(r.out.response.state, "ok");
+  assert.ok(r.sources.length > 0);
+  assert.ok(!r.msg.includes(NO_SOURCED_ANSWER_TEXT), r.msg);
+  assert.ok(r.msg.includes("semester contribution"));
 });

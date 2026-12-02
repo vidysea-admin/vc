@@ -831,20 +831,25 @@ test("a question the knowledge base cannot answer says so, and adds one text-fre
 test("G1 (API): a signed-in student's no-source question with grounding on gets the disclaimer plus the grounded answer; web sources are structured; the gap is still counted; only the redacted question reaches the web", async () => {
   const GROUNDED = "Student hostels in Lisbon commonly cost 400 to 700 euros a month, and residences run by the university are usually cheaper.";
   const grounding = new MockGroundedAnswerer({ text: GROUNDED, sources: [{ title: "Lisbon housing", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/CCC" }] });
-  const w = chatWorld({ kb: noCoverageKb(), deps: { graph: { grounding } } });
+  const sinkRows: { answered?: boolean }[] = [];
+  const usage = { record: async (row: { answered?: boolean }) => { sinkRows.push(row); }, scope: async <T>(run: (m: { inputTokens: number; outputTokens: number; costUsd: number }) => Promise<T>) => run({ inputTokens: 0, outputTokens: 0, costUsd: 0 }) };
+  const w = chatWorld({ kb: noCoverageKb(), deps: { graph: { grounding }, usage: usage as never } });
   try {
     const token = await studentToken(adult());
     const threadId = await newThread(w, token);
     const res = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "Which hostel is best in Lisbon?", clientTurnId: "g1-api-1" } });
-    assert.equal(res.json.state, "no_sourced_answer");
+    // 2 Dec: a web answer with a linked source is an answered turn: state ok, answerBasis web, usage answered, no gap.
+    assert.equal(res.json.state, "ok");
+    assert.equal(res.json.answerBasis, "web");
+    assert.equal(sinkRows.length, 1);
+    assert.equal(sinkRows[0]!.answered, true);
     assert.equal(res.json.message, `${GROUNDED}`);
     assert.deepEqual(res.json.claims, []);
     assert.deepEqual(res.json.sources.map((s: { kind: string; url: string; title: string }) => [s.kind, s.title, s.url]), [["web", "Lisbon housing", "https://vertexaisearch.cloud.google.com/grounding-api-redirect/CCC"]]);
     assert.equal(grounding.calls.length, 1);
     assert.equal(grounding.calls[0]!.question, "Which hostel is best in Lisbon?");
     const gaps = w.fakeDb.collection<Record<string, unknown>>(COLLECTION_NAMES.chat_gap_counts).all();
-    assert.equal(gaps.length, 1);
-    assert.equal(gaps[0]!.kind, "no_sourced_answer");
+    assert.equal(gaps.length, 0, "an answered-with-sources turn adds no gap");
   } finally {
     w.cleanup();
   }
