@@ -354,8 +354,15 @@
   var GUEST_CHAT_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
   var GUEST_CHAT_RE = /^[A-Za-z0-9_-]{16,64}$/;
   function tabStorage(w) { try { return (w && w.sessionStorage) || null; } catch (e) { return null; } }
+  // F7: a second key holds one marker, "1": a signed-in window has existed in this tab. It carries no text and no id.
+  var SIGNED_TAB_KEY = "vc-guest-signed";
+  var GUEST_CHAT_PLAIN_REPLIES = 3;
+  function tabRead(w, key) { try { var s = tabStorage(w); return s ? s.getItem(key) : null; } catch (e) { return null; } }
+  function tabWrite(w, key, v) { try { var s = tabStorage(w); if (!s) return false; s.setItem(key, v); return true; } catch (e) { return false; } /* storage unavailable: nothing is kept */ }
+  function tabRemove(w, key) { try { var s = tabStorage(w); if (s) s.removeItem(key); } catch (e) { /* storage unavailable: nothing to remove */ } }
   function peekGuestChatId(w) {
-    try { var s = tabStorage(w); var v = s ? s.getItem(GUEST_CHAT_KEY) : null; return typeof v === "string" && GUEST_CHAT_RE.test(v) ? v : undefined; } catch (e) { return undefined; }
+    var v = tabRead(w, GUEST_CHAT_KEY);
+    return typeof v === "string" && GUEST_CHAT_RE.test(v) ? v : undefined;
   }
   function guestChatId(w) {
     try {
@@ -368,11 +375,14 @@
       var bytes = new Uint8Array(24), id = "";
       c.getRandomValues(bytes);
       for (var i = 0; i < bytes.length; i++) id += GUEST_CHAT_ALPHABET.charAt(bytes[i] & 63); // 256 is a multiple of 64: no bias
-      s.setItem(GUEST_CHAT_KEY, id);
-      return id;
+      return tabWrite(w, GUEST_CHAT_KEY, id) ? id : undefined;
     } catch (e) { return undefined; }
   }
-  function dropGuestChatId(w) { try { var s = tabStorage(w); if (s) s.removeItem(GUEST_CHAT_KEY); } catch (e) { /* storage unavailable: nothing to remove */ } }
+  function dropGuestChatId(w) { tabRemove(w, GUEST_CHAT_KEY); }
+  // F7: a signed-in window in this tab marks the tab; a LATER guest-mode window finds the mark and drops any guest chat id (the visitor may no longer be the person who started it),
+  // then clears the mark, so the next sign-in sends only the new chat's id.
+  function markSignedTab(w) { tabWrite(w, SIGNED_TAB_KEY, "1"); }
+  function guestWindowOpens(w) { if (tabRead(w, SIGNED_TAB_KEY) === "1") { dropGuestChatId(w); tabRemove(w, SIGNED_TAB_KEY); } }
 
   function buildRequest(cfg, text, pagePath, context, chatId) {
     var headers = { "content-type": "application/json" };
@@ -863,6 +873,8 @@
     // this student), and then removes it. It is also removed on a sign-out or an identity change (a 401/403, the site's sign-out, a different student) and when a signed-in
     // window is destroyed, so a second student on this tab never inherits it.
     function forgetGuestChat() { if (auth && authValid) dropGuestChatId(win); }
+    var plainReplies = 0; // signed-in ok replies that came back without guestChatCarried (R3 keeps the id; after GUEST_CHAT_PLAIN_REPLIES of them it is dropped, F2c)
+    if (auth && authValid) markSignedTab(win); else guestWindowOpens(win);
     var destroyed = false, listeners = [], memoryListeners = [], controllers = new Set(), observer = null;
     var consentNeeded = false, listConsent = false, selectedThread = "", ownedThreads = [], pendingTurn = null, pendingChoice = null, profileEpoch = 0, threadEpoch = 0;
     function listen(node, type, fn, list) {
@@ -1505,6 +1517,7 @@
       if (carryId) turnBody.guestChatId = carryId;
       var r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',turnBody);
       if (carryId && r.ok && r.body && r.body.guestChatCarried === true) dropGuestChatId(win);
+      else if (carryId && r.ok && r.body && ++plainReplies >= GUEST_CHAT_PLAIN_REPLIES) dropGuestChatId(win); // nothing to carry (a random or another tenant's id) or an old server: stop sending it
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
         showReply(normalizeReply(r.body)); pendingTurn = null;

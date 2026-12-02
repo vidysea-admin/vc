@@ -65,7 +65,7 @@ async function worldWithLog(env: Record<string, string | undefined>, extraDeps: 
   };
 }
 
-const ON = { [GUEST_LOG_TENANTS_ENV]: "vidysea-dev" };
+const ON = { [GUEST_LOG_TENANTS_ENV]: "vidysea-dev", VC_GUEST_CLAIM_KEY: "synthetic-claim-key-for-guest-log-tests" }; // F4: a listed tenant needs the claim key
 
 async function turn(w: AnonWorld, text: unknown, opts: Parameters<typeof ask>[2], extra: Record<string, unknown> = {}) {
   const res = await w.handler({
@@ -276,18 +276,20 @@ test("D-177 fix 4: the log write is fire-and-forget: a write that never finishes
   } finally { h.w.cleanup(); }
 });
 
-test("D-177 fix 3: the writer refuses to append to a chat id that already has a claimed row", async () => {
+test("D-177 fix 3: the writer refuses to append to a chat id that already has a claim marker for its tenant", async () => {
   const g = await worldWithLog(ON);
   try {
     assert.equal((await turn(g.w, QUESTION, g.vOpts, { chatId: CHAT_ID })).status, 200);
     assert.equal(g.rows().length, 1);
     const coll = g.w.fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
-    await coll.findOneAndUpdate({ _id: `${CHAT_ID}:0` }, { $set: { claimedBy: "k", claimedAt: new Date() }, $unset: { q: "", a: "", sources: "" } });
+    const claimer = createMongoGuestChatLogClaimer(coll as unknown as GuestChatLogClaimStore);
+    const begun = await claimer.begin({ chatId: CHAT_ID, tenant: "vidysea-dev", claimedBy: "k", at: new Date() });
+    assert.equal(begun.status, "owned");
     const r = await turn(g.w, "A later guest question about Germany fees?", { ...g.vOpts, ip: "203.0.113.31" }, { chatId: CHAT_ID });
     assert.equal(r.status, 200, r.body);
-    assert.equal(g.rows().length, 1, "no new row after a claim");
+    assert.equal(g.rows().filter((x) => x.seq >= 0).length, 1, "no new row after a claim");
     assert.equal((await turn(g.w, QUESTION, { ...g.vOpts, ip: "203.0.113.32" }, { chatId: "Y".repeat(22) })).status, 200);
-    assert.equal(g.rows().length, 2, "another chat id is unaffected");
+    assert.equal(g.rows().filter((x) => x.seq >= 0).length, 2, "another chat id is unaffected");
   } finally { g.w.cleanup(); }
 });
 
@@ -365,13 +367,13 @@ function carryWorld(overrides: Record<string, unknown> = {}) {
     deps: {
       guestClaimKey: CLAIM_KEY,
       guestLog: {
-        unclaimed: async (input: never) => {
+        begin: async (input: never) => {
           claimCalls.push(input);
-          return claimer!.unclaimed(input);
+          return claimer!.begin(input);
         },
-        markClaimed: async (input: never) => {
+        finish: async (input: never) => {
           marks.push(input);
-          return claimer!.markClaimed(input);
+          return claimer!.finish(input);
         },
       },
       ...overrides,
@@ -381,6 +383,8 @@ function carryWorld(overrides: Record<string, unknown> = {}) {
   claimer = createMongoGuestChatLogClaimer(coll as unknown as GuestChatLogClaimStore);
   return { w, coll, claimCalls, marks };
 }
+const rowsOf = (coll: any) => (coll.all() as any[]).filter((r) => r.seq >= 0);
+const markerOf = (coll: any) => (coll.all() as any[]).find((r) => r.seq === -1);
 
 test("D-177 carry-over: the first signed-in turn with a guestChatId copies the unclaimed rows of that chat in seq order into the student's thread, once", async () => {
   const { w, coll, claimCalls } = carryWorld();
@@ -404,6 +408,7 @@ test("D-177 carry-over: the first signed-in turn with a guestChatId copies the u
     const all = coll.all();
     const marker = all.find((r) => r.seq === -1);
     assert.ok(marker, "R1: a chat-level claim marker (seq -1) is written");
+    assert.equal(marker!._id, `tenant-a:${CHAT_ID}:-1`, "F2: the marker key includes the tenant");
     assert.deepEqual(Object.keys(marker!).sort(), ["_id", "at", "chatId", "claimedAt", "claimedBy", "crisis", "lang", "seq", "state", "tenant"]);
     assert.equal(marker!.claimedBy, KEY_OF("tenant-a", "stu-1"));
     const rows = all.filter((r) => r.seq >= 0);
@@ -481,7 +486,7 @@ test("D-177 carry-over: an invalid guestChatId is ignored (the turn is answered,
 });
 
 test("D-177 carry-over: a read that throws never fails the turn, and the failure is logged without text", async () => {
-  const { w, coll } = carryWorld({ guestLog: { unclaimed: async () => { throw new Error("mongo down Rahul Verma"); }, markClaimed: async () => 0 } });
+  const { w, coll } = carryWorld({ guestLog: { begin: async () => { throw new Error("mongo down Rahul Verma"); }, finish: async () => undefined } });
   try {
     seedRow(coll, {});
     const token = await studentToken(adult());
@@ -537,8 +542,8 @@ test("D-177 fix 1: copy before mark: an append that fails once marks nothing, an
     const first = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, clientTurnId: "live-1", guestChatId: CHAT_ID } });
     assert.equal(first.status, 200, first.body);
     assert.ok(w.logs.some((l: any) => l.event === "guest_chat_carry_over_failed"));
-    assert.equal(marks.length, 0, "nothing marked after a failed append");
-    assert.ok(coll.all().every((r) => !("claimedBy" in r) && typeof r.q === "string"), "rows untouched, text still there for the retry");
+    assert.equal(marks.length, 0, "nothing stripped after a failed append");
+    assert.ok(rowsOf(coll).every((r) => !("claimedBy" in r) && typeof r.q === "string"), "rows untouched, text still there for the retry");
     const second = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "Another question about Germany fees?", clientTurnId: "live-2", guestChatId: CHAT_ID } });
     assert.equal(second.status, 200, second.body);
     const turns = await listChatTurns(tenantScopedDb(w.fakeDb as never, "tenant-a") as never, { studentId: "stu-1", threadId });
@@ -566,22 +571,21 @@ test("D-177 fix 1: two parallel signed-in turns with the same guestChatId copy e
   } finally { w.cleanup(); }
 });
 
-test("D-177 fix 1/R2: two racing marks leave every row marked once, stripped, and one marker", async () => {
+test("F2: two sign-ins of the same student racing for one chat leave every row stripped once, one marker and no token behind", async () => {
   const { fakeDb } = (await import("@vc/db/testing")).createFakeDb();
   const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
   coll.declareUniqueIndex(["chatId", "seq"]);
   for (const seq of [0, 1, 2, 3]) seedRow(coll, { seq });
   const claimer = createMongoGuestChatLogClaimer(coll as unknown as GuestChatLogClaimStore);
   const at = new Date("2026-12-02T10:00:00.000Z");
-  assert.deepEqual((await claimer.unclaimed({ chatId: CHAT_ID, tenant: "tenant-a" })).map((r) => r.seq), [0, 1, 2, 3], "seq order");
-  await Promise.all([claimer.markClaimed({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "k1", at }), claimer.markClaimed({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "k2", at })]);
-  const rows = coll.all();
-  assert.equal(rows.filter((r) => r.seq >= 0).length, 4);
-  assert.ok(rows.filter((r) => r.seq >= 0).every((r) => (r.claimedBy === "k1" || r.claimedBy === "k2") && !("q" in r) && !("a" in r) && !("sources" in r)));
-  assert.equal(rows.filter((r) => r.seq === -1).length, 1, "one chat-level marker");
-  assert.deepEqual(await claimer.unclaimed({ chatId: CHAT_ID, tenant: "tenant-a" }), []);
-  assert.deepEqual(await claimer.unclaimed({ chatId: CHAT_ID, tenant: "tenant-b" }), []);
-  assert.deepEqual(await claimer.unclaimed({ chatId: "Q".repeat(20), tenant: "tenant-a" }), []);
+  const [a, b] = await Promise.all([claimer.begin({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "k1", at }), claimer.begin({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "k1", at })]);
+  const owned = [a, b].filter((x) => x.status === "owned");
+  assert.ok(owned.length >= 1);
+  for (const o of owned) await claimer.finish({ chatId: CHAT_ID, tenant: "tenant-a", token: (o as any).token, claimedBy: "k1", at });
+  const rows = rowsOf(coll);
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every((r) => r.claimedBy === "k1" && !("q" in r) && !("a" in r) && !("sources" in r) && !("claimToken" in r)) || [a, b].some((x) => x.status === "busy"));
+  assert.equal(coll.all().filter((r) => r.seq === -1).length, 1, "one chat-level marker");
 });
 
 test("D-177 fix 3: the claimer reads at most 50 rows", async () => {
@@ -589,9 +593,10 @@ test("D-177 fix 3: the claimer reads at most 50 rows", async () => {
   const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
   for (let seq = 0; seq < 60; seq++) seedRow(coll, { seq });
   const claimer = createMongoGuestChatLogClaimer(coll as unknown as GuestChatLogClaimStore);
-  const rows = await claimer.unclaimed({ chatId: CHAT_ID, tenant: "tenant-a" });
-  assert.equal(rows.length, 50);
-  assert.equal(rows[49]!.seq, 49);
+  const begun: any = await claimer.begin({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "k", at: new Date() });
+  assert.equal(begun.status, "owned");
+  assert.equal(begun.rows.length, 50);
+  assert.equal(begun.rows[49].seq, 49);
 });
 
 test("D-177 fix 2: with no claim key the carry-over is off (nothing read or claimed), logged once", async () => {
@@ -671,7 +676,7 @@ test("D-181 a failing usage sink never fails the guest answer", async () => {
 // Second review round (R1 to R7)
 // ---------------------------------------------------------------------------------------------------------------------
 
-test("R1: an append that passed the claimed check before a claim, and inserts after it, leaves no raw text (the claim marker and the post-insert re-check)", async () => {
+test("R1/F2: an append that passed the marker check before a claim, and inserts after it, leaves no raw text (the marker and the post-insert re-check)", async () => {
   const { fakeDb } = (await import("@vc/db/testing")).createFakeDb();
   const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
   coll.declareUniqueIndex(["chatId", "seq"]);
@@ -682,14 +687,15 @@ test("R1: an append that passed the claimed check before a claim, and inserts af
   const store: GuestChatLogStore = {
     find: (f: any) => {
       const chain = (coll as any).find(f);
-      if (interleaved || !f.claimedBy) return chain;
-      interleaved = true; // the claimed check: it answers from BEFORE the claim, then the claim runs completely, then the append goes on
+      if (interleaved || f._id === undefined) return chain;
+      interleaved = true; // the marker check: it answers from BEFORE the claim, then the claim runs completely, then the append goes on
       return {
         sort: () => ({
           limit: () => ({
             toArray: async () => {
               const before = await chain.sort({ seq: -1 }).limit(1).toArray();
-              await claimer.markClaimed({ chatId: CHAT_ID, tenant: "vidysea-dev", claimedBy: "k-claim", at: new Date("2026-12-02T09:05:00.000Z") });
+              const o: any = await claimer.begin({ chatId: CHAT_ID, tenant: "vidysea-dev", claimedBy: "k-claim", at: new Date("2026-12-02T09:05:00.000Z") });
+              await claimer.finish({ chatId: CHAT_ID, tenant: "vidysea-dev", token: o.token, claimedBy: "k-claim", at: new Date("2026-12-02T09:05:00.000Z") });
               return before;
             },
           }),
@@ -698,6 +704,7 @@ test("R1: an append that passed the claimed check before a claim, and inserts af
     },
     insertOne: (d) => (coll as any).insertOne(d),
     findOneAndUpdate: (...a: any[]) => (coll as any).findOneAndUpdate(...a),
+    deleteOne: (...a: any[]) => (coll as any).deleteOne(...a),
   } as never;
   await createMongoGuestChatLog(store).append({ ...base, q: "late SECRET-Q2" });
   assert.equal(interleaved, true);
@@ -705,9 +712,9 @@ test("R1: an append that passed the claimed check before a claim, and inserts af
   assert.ok(rows.some((r) => r.seq === 1), "the late row was inserted");
   assert.equal(JSON.stringify(rows).includes("SECRET"), false, "no raw text remains anywhere in the collection");
   assert.ok(rows.every((r) => typeof r.claimedBy === "string"), "the late row is marked claimed too");
-  // and a later append for the same chat id is refused by the marker alone
+  const before = coll.all().length;
   await createMongoGuestChatLog(coll as unknown as GuestChatLogStore).append({ ...base, q: "after SECRET-Q3" });
-  assert.equal(rows.length + 0, coll.all().length);
+  assert.equal(coll.all().length, before, "a later append for the same chat is refused by the marker");
 });
 
 test("R2: the mark is one updateMany; when it throws nothing is reported carried, the text stays, and the next signed-in turn with the same id completes", async () => {
@@ -724,7 +731,8 @@ test("R2: the mark is one updateMany; when it throws nothing is reported carried
     assert.equal(first.status, 200, first.body);
     assert.equal("guestChatCarried" in first.json, false, "not carried: the mark failed");
     assert.ok(w.logs.some((l: any) => l.event === "guest_chat_carry_over_failed"));
-    assert.ok(coll.all().every((r) => typeof r.q === "string" && !("claimedBy" in r)), "rows untouched, the retry has everything");
+    assert.ok(rowsOf(coll).every((r) => typeof r.q === "string" && !("claimedBy" in r)), "rows untouched, the retry has everything");
+    assert.equal(markerOf(coll)?.claimedBy, KEY_OF("tenant-a", "stu-1"), "the marker stays, and it is this student's, so the retry resumes");
     const second = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "Another question about Germany fees?", clientTurnId: "live-2", guestChatId: CHAT_ID } });
     assert.equal(second.json.guestChatCarried, true);
     const turns = await listChatTurns(tenantScopedDb(w.fakeDb as never, "tenant-a") as never, { studentId: "stu-1", threadId });
@@ -733,14 +741,14 @@ test("R2: the mark is one updateMany; when it throws nothing is reported carried
   } finally { w.cleanup(); }
 });
 
-test("R2: with no claim key the reply says carried (rows are left to the 30-day expiry); a turn without a guestChatId never carries the flag", async () => {
+test("F4: with no claim key the carry-over is off and the reply never says carried; a turn without a guestChatId never carries the flag", async () => {
   const { w, coll } = carryWorld({ guestClaimKey: undefined });
   try {
     seedRow(coll, {});
     const token = await studentToken(adult());
     const threadId = await newThread(w, token);
     const r = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, clientTurnId: "k-1", guestChatId: CHAT_ID } });
-    assert.equal(r.json.guestChatCarried, true);
+    assert.equal("guestChatCarried" in r.json, false, "no key: not carried (and no rows can exist, the log is off without the key)");
     assert.ok(coll.all().every((x) => typeof x.q === "string"), "rows untouched");
     const plain = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "A question about Germany fees?", clientTurnId: "k-2" } });
     assert.equal("guestChatCarried" in plain.json, false);
@@ -753,7 +761,7 @@ test("R2: the OpenAPI TurnResponse documents guestChatCarried", () => {
 });
 
 test("R4: a store that never answers does not hold the signed-in reply past the carry-over deadline; the timeout is logged without text", async () => {
-  const { w, coll } = carryWorld({ guestLog: { unclaimed: () => new Promise(() => undefined), markClaimed: async () => 0 }, guestCarryDeadlineMs: 150 });
+  const { w, coll } = carryWorld({ guestLog: { begin: () => new Promise(() => undefined), finish: async () => undefined }, guestCarryDeadlineMs: 150 });
   try {
     seedRow(coll, {});
     const token = await studentToken(adult());
@@ -769,7 +777,7 @@ test("R4: a store that never answers does not hold the signed-in reply past the 
 });
 
 test("R4: on a crisis turn the carry-over runs only after the reply is produced; a store that never answers does not delay it, and a normal store still completes it", async () => {
-  const hung = carryWorld({ guestLog: { unclaimed: () => new Promise(() => undefined), markClaimed: async () => 0 }, guestCarryDeadlineMs: 60000 });
+  const hung = carryWorld({ guestLog: { begin: () => new Promise(() => undefined), finish: async () => undefined }, guestCarryDeadlineMs: 60000 });
   try {
     seedRow(hung.coll, {});
     const token = await studentToken(adult());
@@ -787,7 +795,7 @@ test("R4: on a crisis turn the carry-over runs only after the reply is produced;
     const threadId = await newThread(ok.w, token);
     const r = await call(ok.w, "POST", turnsPath("stu-1", threadId), { token, body: { text: CRISIS_TEXT, guestChatId: CHAT_ID } });
     assert.equal(r.status, 200, r.body);
-    for (let i = 0; i < 100 && !ok.coll.all().some((x) => x.seq === -1); i++) await new Promise((res) => setTimeout(res, 10));
+    for (let i = 0; i < 100 && !(ok.coll.all().some((x) => x.seq === -1) && rowsOf(ok.coll).every((x) => !("q" in x))); i++) await new Promise((res) => setTimeout(res, 10));
     assert.ok(ok.coll.all().some((x) => x.seq === -1), "the deferred carry-over completed");
     const turns = await listChatTurns(tenantScopedDb(ok.w.fakeDb as never, "tenant-a") as never, { studentId: "stu-1", threadId });
     assert.equal(turns.filter((t) => t.source === "guest").length, 2);
@@ -808,20 +816,49 @@ test("R5c: once the budget is burned by fresh chat ids, an existing chat still l
   } finally { g.w.cleanup(); }
 });
 
-test("R5a: the usage row and the log row share one per-tenant budget; beyond it the usage write is skipped with a text-free line", async () => {
+test("F5: one new-chat turn costs one log slot; the usage rows have their own counter, so log traffic never starves cost measuring", async () => {
   const admin = createFakeDb();
   const sink = createUsageSink(createAdminStore(admin.db, { masterKey: MASTER_KEY }), MASTER_KEY);
-  const g = await worldWithLog(ON, { chatLogBudget: { max: 4, windowMs: 600000 }, usage: sink });
+  const g = await worldWithLog(ON, { chatLogBudget: { max: 2, windowMs: 600000 }, usage: sink });
   try {
     let ip = 80;
-    for (let i = 0; i < 3; i++) assert.equal((await turn(g.w, QUESTION, { ...g.vOpts, ip: `203.0.113.${ip++}` }, { chatId: `${String(i).repeat(20)}` })).status, 200);
-    const usageRows = admin.fakeDb.collection("turn_usage").all();
-    assert.equal(g.rows().length + usageRows.length, 4, "two writes per fresh guest turn, four in all");
-    assert.equal(g.rows().length, 2);
-    assert.equal(usageRows.length, 2);
+    for (let i = 0; i < 4; i++) assert.equal((await turn(g.w, QUESTION, { ...g.vOpts, ip: `203.0.113.${ip++}` }, { chatId: `${String(i).repeat(20)}` })).status, 200);
+    assert.equal(g.rows().length, 2, "two fresh chats took two slots, one each");
+    assert.equal(admin.fakeDb.collection("turn_usage").all().length, 4, "every guest turn still has its usage row");
     const skipped = g.w.logs.filter((l: any) => l.event === "guest_chat_log_skipped");
-    assert.ok(skipped.length >= 1);
+    assert.equal(skipped.length, 2);
     assert.equal(JSON.stringify(skipped).includes("Germany"), false);
+  } finally { g.w.cleanup(); }
+});
+
+test("F5: the guest usage counter is its own budget (per tenant, per window); beyond it the usage write is skipped with a text-free line", async () => {
+  const admin = createFakeDb();
+  const sink = createUsageSink(createAdminStore(admin.db, { masterKey: MASTER_KEY }), MASTER_KEY);
+  const g = await worldWithLog({}, { usageBudget: { max: 2, windowMs: 600000 }, usage: sink });
+  try {
+    let ip = 100;
+    for (let i = 0; i < 4; i++) assert.equal((await turn(g.w, QUESTION, { ...g.vOpts, ip: `203.0.113.${ip++}` }, { chatId: `${String(i).repeat(20)}` })).status, 200);
+    assert.equal(admin.fakeDb.collection("turn_usage").all().length, 2);
+    assert.equal(g.w.logs.filter((l: any) => l.event === "guest_chat_log_skipped").length, 2);
+  } finally { g.w.cleanup(); }
+});
+
+test("F5: hasRows counts only chat rows (seq >= 0), so a claim marker is not an existing conversation; a failed hasRows read charges the budget", async () => {
+  const { fakeDb } = (await import("@vc/db/testing")).createFakeDb();
+  const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+  const writer = createMongoGuestChatLog(coll as unknown as GuestChatLogStore);
+  coll.seed({ _id: `tenant-a:${CHAT_ID}:-1`, chatId: `claim:tenant-a:${CHAT_ID}`, seq: -1, tenant: "tenant-a", claimedBy: "k", at: new Date() });
+  assert.equal(await writer.hasRows!(CHAT_ID), false);
+  assert.equal(await writer.hasRows!(`claim:tenant-a:${CHAT_ID}`), false, "even asked for by the marker's own chat id");
+  seedRow(coll, { seq: 0 });
+  assert.equal(await writer.hasRows!(CHAT_ID), true);
+  // a failing read is charged: with a budget of 1 the second turn of the same chat is skipped
+  const store = { append: async (e: unknown) => { writes.push(e); }, hasRows: async () => { throw new Error("mongo down"); } };
+  const writes: unknown[] = [];
+  const g = await guestWorldFrom(store as never, undefined, { chatLogBudget: { max: 1, windowMs: 600000 } });
+  try {
+    for (const ip of ["203.0.113.120", "203.0.113.121"]) assert.equal((await turn(g.w, QUESTION, { ...g.vOpts, ip }, { chatId: CHAT_ID })).status, 200);
+    assert.equal(writes.length, 1, "the unreadable chat was charged like a new one");
   } finally { g.w.cleanup(); }
 });
 
@@ -879,4 +916,190 @@ test("R6: a claim key shorter than the audit HMAC minimum switches the carry-ove
     assert.equal((await call(ok.w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, guestChatId: CHAT_ID } })).json.guestChatCarried, true);
     assert.equal(ok.claimCalls.length, 1, "32 characters is enough");
   } finally { ok.w.cleanup(); }
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Round 3 (F2 to F6)
+// ---------------------------------------------------------------------------------------------------------------------
+
+test("F2: a random guest chat id (no rows for the tenant) writes nothing at all: no marker, no change, and no flag", async () => {
+  const { w, coll } = carryWorld();
+  try {
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    const before = JSON.stringify(coll.all());
+    const r = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, guestChatId: "R".repeat(24) } });
+    assert.equal(r.status, 200, r.body);
+    assert.equal("guestChatCarried" in r.json, false, "nothing was carried, so no flag");
+    assert.equal(JSON.stringify(coll.all()), before);
+    assert.equal(coll.all().length, 0, "zero writes");
+  } finally { w.cleanup(); }
+});
+
+test("F2: an empty chat with an interleaved append: no marker is written, the late row stays whole, and the next claim copies it", async () => {
+  const { fakeDb } = (await import("@vc/db/testing")).createFakeDb();
+  const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+  coll.declareUniqueIndex(["chatId", "seq"]);
+  const writer = createMongoGuestChatLog(coll as unknown as GuestChatLogStore);
+  let appended = false;
+  const claimStore: GuestChatLogClaimStore = {
+    find: (f: any) => {
+      const chain = (coll as any).find(f);
+      if (appended) return chain;
+      appended = true;
+      return { toArray: async () => { const empty = await chain.toArray(); await writer.append({ chatId: CHAT_ID, tenant: "tenant-a", q: "late SECRET-Q", a: "late answer", sources: [], state: "ok", lang: "en", crisis: false, at: new Date() }); return empty; } };
+    },
+    updateMany: (...a: any[]) => (coll as any).updateMany(...a),
+    insertOne: (d: any) => (coll as any).insertOne(d),
+  } as never;
+  const claimer = createMongoGuestChatLogClaimer(claimStore);
+  const at = new Date("2026-12-02T10:00:00.000Z");
+  assert.equal((await claimer.begin({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "k1", at })).status, "none");
+  assert.equal(coll.all().some((r) => r.seq === -1), false, "no marker for an empty chat");
+  assert.equal(coll.all().length, 1);
+  assert.equal(coll.all()[0]!.q, "late SECRET-Q", "the row is intact");
+  const second: any = await claimer.begin({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "k1", at });
+  assert.equal(second.status, "owned");
+  assert.equal(second.rows.length, 1);
+});
+
+test("F2: an append that arrives between the marker and the updateMany is refused by the marker (no raw row left behind)", async () => {
+  const { fakeDb } = (await import("@vc/db/testing")).createFakeDb();
+  const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+  coll.declareUniqueIndex(["chatId", "seq"]);
+  const writer = createMongoGuestChatLog(coll as unknown as GuestChatLogStore);
+  await writer.append({ chatId: CHAT_ID, tenant: "tenant-a", q: "first", a: "a1", sources: [], state: "ok", lang: "en", crisis: false, at: new Date() });
+  let hooked = false;
+  const claimStore: GuestChatLogClaimStore = {
+    find: (f: any) => (coll as any).find(f),
+    insertOne: (d: any) => (coll as any).insertOne(d),
+    updateMany: async (...a: any[]) => {
+      if (!hooked) { hooked = true; await writer.append({ chatId: CHAT_ID, tenant: "tenant-a", q: "between SECRET-Q", a: "between", sources: [], state: "ok", lang: "en", crisis: false, at: new Date() }); }
+      return (coll as any).updateMany(...a);
+    },
+  } as never;
+  const claimer = createMongoGuestChatLogClaimer(claimStore);
+  const o: any = await claimer.begin({ chatId: CHAT_ID, tenant: "tenant-a", claimedBy: "k1", at: new Date() });
+  assert.equal(o.status, "owned");
+  assert.equal(o.rows.length, 1);
+  assert.equal(rowsOf(coll).length, 1, "the between-append inserted nothing");
+  assert.equal(JSON.stringify(coll.all()).includes("SECRET"), false);
+});
+
+test("F2: two accounts claiming the same guest chat at the same time: exactly one copy, exactly one flag", async () => {
+  const { w, coll } = carryWorld();
+  try {
+    seedRow(coll, { seq: 0 });
+    seedRow(coll, { seq: 1, q: "And what about visas?", a: "A student visa is needed.", at: new Date("2026-11-01T09:01:00.000Z") });
+    const t1 = await studentToken(adult("stu-1"));
+    const t2 = await studentToken(adult("stu-2"));
+    const th1 = await newThread(w, t1, "stu-1");
+    const th2 = await newThread(w, t2, "stu-2");
+    const [a, b] = await Promise.all([
+      call(w, "POST", turnsPath("stu-1", th1), { token: t1, body: { text: GERMANY_QUESTION, guestChatId: CHAT_ID } }),
+      call(w, "POST", turnsPath("stu-2", th2), { token: t2, body: { text: GERMANY_QUESTION, guestChatId: CHAT_ID } }),
+    ]);
+    assert.equal(a.status, 200); assert.equal(b.status, 200);
+    const db = tenantScopedDb(w.fakeDb as never, "tenant-a") as never;
+    const g1 = (await listChatTurns(db, { studentId: "stu-1", threadId: th1 })).filter((t) => t.source === "guest").length;
+    const g2 = (await listChatTurns(db, { studentId: "stu-2", threadId: th2 })).filter((t) => t.source === "guest").length;
+    assert.equal(g1 + g2, 4, "one student got the chat, once");
+    assert.ok(g1 === 0 || g2 === 0);
+    assert.equal([a, b].filter((r) => r.json.guestChatCarried === true).length, 1, "only the owner is told");
+    assert.equal(markerOf(coll)!.claimedBy === KEY_OF("tenant-a", "stu-1") || markerOf(coll)!.claimedBy === KEY_OF("tenant-a", "stu-2"), true);
+  } finally { w.cleanup(); }
+});
+
+test("F2: the same guest chat id in another tenant: the other tenant's claim changes nothing for this tenant, and this tenant can still claim", async () => {
+  const { w, coll } = carryWorld();
+  try {
+    seedRow(coll, { tenant: "tenant-a", seq: 0 });
+    const tb = await studentToken(adult("stu-9", "tenant-b"));
+    const thb = await newThread(w, tb, "stu-9");
+    const rb = await call(w, "POST", turnsPath("stu-9", thb), { token: tb, body: { text: GERMANY_QUESTION, guestChatId: CHAT_ID } });
+    assert.equal(rb.status, 200);
+    assert.equal("guestChatCarried" in rb.json, false);
+    assert.equal(coll.all().length, 1, "no marker, no token, nothing written");
+    assert.equal(typeof coll.all()[0]!.q, "string");
+    const ta = await studentToken(adult("stu-1", "tenant-a"));
+    const tha = await newThread(w, ta, "stu-1");
+    const ra = await call(w, "POST", turnsPath("stu-1", tha), { token: ta, body: { text: GERMANY_QUESTION, guestChatId: CHAT_ID } });
+    assert.equal(ra.json.guestChatCarried, true);
+    const turns = await listChatTurns(tenantScopedDb(w.fakeDb as never, "tenant-a") as never, { studentId: "stu-1", threadId: tha });
+    assert.equal(turns.filter((t) => t.source === "guest").length, 2);
+  } finally { w.cleanup(); }
+});
+
+test("F2: a student who lost the race to another account is told nothing and copies nothing (marker owned by someone else)", async () => {
+  const { w, coll } = carryWorld();
+  try {
+    seedRow(coll, { seq: 0 });
+    coll.seed({ _id: `tenant-a:${CHAT_ID}:-1`, chatId: `claim:tenant-a:${CHAT_ID}`, seq: -1, tenant: "tenant-a", state: "claimed", lang: "", crisis: false, at: new Date(), claimedBy: "someone-else", claimedAt: new Date() });
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    const r = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: GERMANY_QUESTION, guestChatId: CHAT_ID } });
+    assert.equal("guestChatCarried" in r.json, false);
+    assert.equal((await listChatTurns(tenantScopedDb(w.fakeDb as never, "tenant-a") as never, { studentId: "stu-1", threadId })).filter((t) => t.source === "guest").length, 0);
+  } finally { w.cleanup(); }
+});
+
+test("F3: a failing strip after the insert is retried once; if it fails again the row is deleted (fail closed)", async () => {
+  for (const failures of [1, 2]) {
+    const { fakeDb } = (await import("@vc/db/testing")).createFakeDb();
+    const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+    coll.seed({ _id: `vidysea-dev:${CHAT_ID}:-1`, chatId: `claim:vidysea-dev:${CHAT_ID}`, seq: -1, tenant: "vidysea-dev", state: "claimed", lang: "", crisis: false, at: new Date(), claimedBy: "k", claimedAt: new Date() });
+    let left = failures, tries = 0;
+    let markerSeen = false;
+    const store: GuestChatLogStore = {
+      find: (f: any) => {
+        const chain = (coll as any).find(f);
+        if (f._id === undefined) return chain;
+        // the first marker lookup (the pre-insert check) answers "no marker yet"; every later one sees it
+        if (!markerSeen) { markerSeen = true; return { sort: () => ({ limit: () => ({ toArray: async () => [] }) }) }; }
+        return chain;
+      },
+      insertOne: (d: any) => (coll as any).insertOne(d),
+      findOneAndUpdate: async (...a: any[]) => { tries++; if (left-- > 0) throw new Error("mongo blip"); return (coll as any).findOneAndUpdate(...a); },
+      deleteOne: (...a: any[]) => (coll as any).deleteOne(...a),
+    } as never;
+    await createMongoGuestChatLog(store).append({ chatId: CHAT_ID, tenant: "vidysea-dev", q: "RAW-Q", a: "RAW-A", sources: [], state: "ok", lang: "en", crisis: false, at: new Date() });
+    assert.equal(tries, 2, "one try and one retry");
+    const rows = rowsOf(coll);
+    if (failures === 1) {
+      assert.equal(rows.length, 1);
+      assert.equal(JSON.stringify(rows).includes("RAW"), false, "the retry stripped it");
+    } else {
+      assert.equal(rows.length, 0, "the row that could not be stripped was deleted");
+    }
+    assert.equal(JSON.stringify(coll.all()).includes("RAW"), false);
+  }
+});
+
+test("F4: a log tenant with no claim key, or a short one, gets no guest logging at all (no rows), and the route says so once at startup", async () => {
+  for (const key of [undefined, "short-key", "x".repeat(31)]) {
+    const g = await worldWithLog({ [GUEST_LOG_TENANTS_ENV]: "vidysea-dev", ...(key ? { VC_GUEST_CLAIM_KEY: key } : {}) });
+    try {
+      for (const ip of ["203.0.113.140", "203.0.113.141"]) assert.equal((await turn(g.w, QUESTION, { ...g.vOpts, ip }, { chatId: CHAT_ID })).status, 200);
+      assert.equal(g.rows().length, 0, "nothing written without a usable key");
+      assert.equal(g.writes.length, 0);
+      assert.equal(g.w.logs.filter((l: any) => l.event === "guest_chat_log_disabled").length, 1, "logged once");
+      assert.equal(JSON.stringify(g.w.logs).includes("short-key"), false);
+    } finally { g.w.cleanup(); }
+  }
+  const ok = await worldWithLog({ [GUEST_LOG_TENANTS_ENV]: "vidysea-dev", VC_GUEST_CLAIM_KEY: "x".repeat(32) });
+  try {
+    assert.equal((await turn(ok.w, QUESTION, ok.vOpts, { chatId: CHAT_ID })).status, 200);
+    assert.equal(ok.rows().length, 1, "32 characters is enough");
+  } finally { ok.w.cleanup(); }
+});
+
+test("F6: the stored sources are capped at 8 entries, and each url and title is cut at 500 characters", async () => {
+  const { fakeDb } = (await import("@vc/db/testing")).createFakeDb();
+  const coll = fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+  const writer = createMongoGuestChatLog(coll as unknown as GuestChatLogStore);
+  const sources = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, kind: "web", title: "t".repeat(900), url: "https://example.test/" + "u".repeat(900) }));
+  await writer.append({ chatId: CHAT_ID, tenant: "vidysea-dev", q: "q", a: "a", sources, state: "ok", lang: "en", crisis: false, at: new Date() });
+  const stored = coll.all()[0]!.sources as any[];
+  assert.equal(stored.length, 8);
+  assert.ok(stored.every((x) => x.title.length === 500 && x.url.length === 500 && typeof x.id === "string"));
 });

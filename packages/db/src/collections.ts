@@ -256,6 +256,8 @@ export interface GuestChatLogDoc {
   /** Set on carry-over: a one-way hash of tenant + student. */
   claimedBy?: string;
   claimedAt?: Date;
+  /** Set while a claim is in progress (between the claim's tagging step and its strip); removed by the strip. Never present on a finished row. */
+  claimToken?: string;
 }
 export const GUEST_CHAT_LOG_FIELDS = ["_id", "chatId", "seq", "tenant", "q", "a", "sources", "state", "lang", "crisis", "at"] as const;
 export const GUEST_CHAT_LOG_RETENTION_DAYS = 30;

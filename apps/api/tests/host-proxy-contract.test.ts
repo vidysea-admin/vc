@@ -182,6 +182,26 @@ test("HP-1: each route reaches its upstream route with the method, path and body
   }
 });
 
+test("F1: the proxy passes a well-formed guestChatId to VC on a turn, drops a malformed one, and passes guestChatCarried back unchanged", async () => {
+  const id = "Abcdefghij0123456789_-xy";
+  const turnPath = `/threads/${T}/turns`;
+  const w = mk({ fetchSpy: spyFetch(() => jsonRes(200, { state: "ok", message: "m", claims: [], sources: [], profileFactsUsed: [], guestChatCarried: true })) });
+  const res = await w.proxy.handle(rq("POST", turnPath, { body: { text: "hello there", clientTurnId: "c-1", guestChatId: id } }));
+  assert.equal(res.status, 200, res.body);
+  assert.deepEqual(JSON.parse(w.f.calls[0]!.init.body), { text: "hello there", clientTurnId: "c-1", guestChatId: id }, "the id reaches upstream");
+  assert.equal(jsonOf(res).guestChatCarried, true, "the flag reaches the widget");
+  for (const bad of ["short", "has spaces and !!! chars ok", "a".repeat(65), 12345, { $ne: "x" }, null, ["Abcdefghij0123456789_-xy"]]) {
+    const b = mk();
+    const r = await b.proxy.handle(rq("POST", turnPath, { body: { text: "hello there", guestChatId: bad } }));
+    assert.equal(r.status, 200, `${JSON.stringify(bad)}: a bad id never refuses the turn`);
+    assert.equal("guestChatId" in JSON.parse(b.f.calls[0]!.init.body), false, `${JSON.stringify(bad)} is dropped`);
+  }
+  // a turn without one is unchanged, and no other field is allowed through
+  const plain = mk();
+  await plain.proxy.handle(rq("POST", turnPath, { body: { text: "hello there", tenant: "x", guestChatId: id } }));
+  assert.deepEqual(JSON.parse(plain.f.calls[0]!.init.body), { text: "hello there", guestChatId: id });
+});
+
 const NOT_FOUND_CASES: Array<[string, string, Rq?]> = [
   ["DELETE", "/threads/t1"], ["PUT", "/profile"], ["GET", "/threads/t1/turns"], ["POST", "/threads/t1"], ["GET", "/voice/session"], ["POST", "/threads/"],
   ["GET", "/Threads"], ["GET", "/THREADS"], ["GET", "/Profile"], ["GET", "/threads/t1/voice/sessions"], ["GET", "/admin"], ["GET", "/v1/students/other/chat/threads"],

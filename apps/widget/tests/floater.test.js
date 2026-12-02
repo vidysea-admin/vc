@@ -670,7 +670,7 @@ test('D-177 guest then signed-in: guest turns reuse one chat id; the first signe
   assert.equal(turns[0].guestChatId,guestBodies[0].chatId,'sent on the first signed-in turn');
   assert.equal('guestChatId' in turns[1],false,'and not again once the reply said guestChatCarried');
   assert.equal(tab.store.has('vc-guest-chat'),false,'the key is removed when the server confirms');
-  assert.equal(tab.writes.filter(([k])=>k!=='vc-guest-chat').length,0);
+  assert.deepEqual(tab.writes.filter(([k])=>k!=='vc-guest-chat'),[['vc-guest-signed','1']],'F7: the only other write is the one signed-in-tab marker, with no text');
   q.h.destroy();
 });
 test('D-177 signed-in: with no guest chat id in the tab, or storage that throws, no guestChatId is sent and the turn still works',async()=>{
@@ -716,13 +716,42 @@ test('D-177 R3: the id is sent on EVERY signed-in turn until a reply carries gue
   assert.equal(tab.store.has('vc-guest-chat'),false);
   a.q.h.destroy();
 });
-test('D-177 R3: a reply WITHOUT guestChatCarried (an old server, or a failed carry-over) keeps the id',async()=>{
+test('D-177 R3/F2c: a reply WITHOUT guestChatCarried (an old server, or a failed carry-over) keeps the id for two replies and drops it at the third',async()=>{
   const tab=tabSession(SEEDED_ID);
   const a=signedIn(tab);await a.q.h.ready;a.q.h.open();
   await sendText(a.q,'First');await tick(20);await sendText(a.q,'Second');await tick(20);
   assert.deepEqual(a.turns().map(x=>x.guestChatId),[SEEDED_ID,SEEDED_ID]);
-  assert.equal(tab.store.get('vc-guest-chat'),SEEDED_ID);
+  assert.equal(tab.store.get('vc-guest-chat'),SEEDED_ID,'still kept after two plain replies');
+  await sendText(a.q,'Third');await tick(20);
+  assert.equal(a.turns()[2].guestChatId,SEEDED_ID,'the third turn still carried it');
+  assert.equal(tab.store.has('vc-guest-chat'),false,'dropped after the third plain reply');
+  await sendText(a.q,'Fourth');await tick(20);
+  assert.equal('guestChatId' in a.turns()[3],false);
   a.q.h.destroy();
+});
+test('D-177 F7: guest, then a signed-in window with no turn, then a reload as guest: a NEW guest id; the next sign-in sends only the new id',async()=>{
+  const tab=tabSession();
+  const guestBodies=[];
+  const g=setup({},{fetch:async(url,init)=>{guestBodies.push(JSON.parse(init.body));return okReply('hi');},sessionStorage:tab.storage});
+  g.win.crypto=require('node:crypto').webcrypto;
+  g.h.open();await sendText(g,'Which course?');
+  const first=guestBodies[0].chatId;assert.equal(tab.store.get('vc-guest-chat'),first);
+  g.h.destroy();
+  // signed in, sends nothing, leaves the page without a sign-out (no destroy): the id is still in the tab
+  const a=signedIn(tab);await a.q.h.ready;
+  assert.equal(tab.store.get('vc-guest-chat'),first);assert.equal(tab.store.get('vc-guest-signed'),'1');
+  // the tab reloads as a guest window (someone else may be here now)
+  const g2=setup({},{fetch:async(url,init)=>{guestBodies.push(JSON.parse(init.body));return okReply('hi');},sessionStorage:tab.storage});
+  g2.win.crypto=require('node:crypto').webcrypto;
+  assert.equal(tab.store.has('vc-guest-chat'),false,'the guest window dropped the old id at construction');
+  assert.equal(tab.store.has('vc-guest-signed'),false,'and cleared the marker');
+  g2.h.open();await sendText(g2,'A new visitor question');
+  const second=guestBodies[1].chatId;assert.notEqual(second,first);
+  g2.h.destroy();
+  const b=signedIn(tab);await b.q.h.ready;b.q.h.open();await sendText(b.q,'Signed in now');await tick(20);
+  assert.equal(b.turns()[0].guestChatId,second,'only the new id is sent');
+  assert.notEqual(b.turns()[0].guestChatId,first);
+  b.q.h.destroy();
 });
 test('D-177 R3: student A signs in, sends nothing and signs out; student B signs in on the same tab and sends: no guestChatId',async()=>{
   const tab=tabSession(SEEDED_ID);

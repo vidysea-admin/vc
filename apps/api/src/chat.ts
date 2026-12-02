@@ -937,20 +937,21 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (!deps.guestLog) {
         carry.done = true; // nothing is stored anywhere for this id; the widget can forget it
       } else if (!keyOk) {
+        // F4: without a usable claim key no guest rows are ever written (the route disables the log), so there is nothing to carry and nothing to claim.
         if (!guestCarryOffLogged) {
           guestCarryOffLogged = true;
           logEvent("guest_chat_carry_over_off");
         }
-        carry.done = true; // rows are left to their expiry
       } else if (!profileDown) {
         const guestLog = deps.guestLog;
         const run = async (): Promise<boolean> => {
-          if (!textKept) {
-            // No text may be stored for this student: nothing is copied, the guest rows lose their text, and the chat is closed.
-            await guestLog.markClaimed({ chatId: guestChatId, tenant: ctx.tenantId, claimedBy, at: nowDate() });
-            return true;
-          }
-          const rows = await guestLog.unclaimed({ chatId: guestChatId, tenant: ctx.tenantId });
+          // F2: begin writes the claim marker first (insert-only) and tokens the unclaimed rows; "none" (no rows for this tenant) and "taken" (another account owns
+          // the chat) mean nothing is carried and nothing is flagged.
+          const at = nowDate();
+          const begun = await guestLog.begin({ chatId: guestChatId, tenant: ctx.tenantId, claimedBy, at });
+          if (begun.status !== "owned") return false;
+          // A student with no stored text (an unconsented minor, a thread without text) copies nothing; the rows still lose their text.
+          const rows = textKept ? begun.rows.filter((r) => typeof r.q === "string" && typeof r.a === "string") : [];
           if (rows.length > 0) {
             const redact = (x: string) => redactPii(x, { knownNames }).text;
             await appendGuestTurns(db, {
@@ -970,7 +971,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
               }),
             });
           }
-          await guestLog.markClaimed({ chatId: guestChatId, tenant: ctx.tenantId, claimedBy, at: nowDate() });
+          await guestLog.finish({ chatId: guestChatId, tenant: ctx.tenantId, token: begun.token, claimedBy, at: nowDate() });
           return true;
         };
         if (crisis) {
@@ -981,11 +982,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           const timeout = new Promise<"timeout">((resolve) => {
             timer = setTimeout(() => resolve("timeout"), ms);
           });
-          const attempt = run().then((ok) => (ok ? ("done" as const) : ("failed" as const)), () => "failed" as const);
+          const attempt = run().then((ok) => (ok ? ("done" as const) : ("idle" as const)), () => "failed" as const);
           const outcome = await Promise.race([attempt, timeout]);
           if (timer) clearTimeout(timer);
           if (outcome === "done") carry.done = true;
-          else logEvent(outcome === "timeout" ? "guest_chat_carry_over_timeout" : "guest_chat_carry_over_failed");
+          else if (outcome !== "idle") logEvent(outcome === "timeout" ? "guest_chat_carry_over_timeout" : "guest_chat_carry_over_failed");
         }
       }
     }

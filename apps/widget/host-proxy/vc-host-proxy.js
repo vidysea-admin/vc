@@ -158,6 +158,8 @@ function buildBody(route, raw) {
       if (!str(o.clientTurnId, 1, 128)) return null;
       b.clientTurnId = o.clientTurnId;
     }
+    // D-177 F1: the guest chat id of this tab; only a value of the server's own id format goes upstream, anything else is dropped (the turn is still sent).
+    if (has(o, 'guestChatId') && typeof o.guestChatId === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(o.guestChatId)) b.guestChatId = o.guestChatId;
     return b;
   }
   if (route.id === 'R6') {

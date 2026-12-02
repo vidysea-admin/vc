@@ -474,6 +474,14 @@ export class FakeCollection<T extends { _id: string }> {
   }
 
   /** T-011: driver-shaped deleteMany (`{acknowledged, deletedCount}`), same filter semantics as find. */
+  /** D-177: deletes the first matching doc (the guest chat log's fail-closed delete). */
+  async deleteOne(filter: Filter = {}): Promise<{ acknowledged: true; deletedCount: number }> {
+    const hit = [...this.docs.entries()].find(([, doc]) => matchesFilter(doc as unknown as Record<string, unknown>, filter));
+    if (!hit) return { acknowledged: true, deletedCount: 0 };
+    this.docs.delete(hit[0]);
+    return { acknowledged: true, deletedCount: 1 };
+  }
+
   async deleteMany(filter: Filter = {}, options?: Record<string, unknown>): Promise<{ acknowledged: true; deletedCount: number }> {
     this.deleteManyCalls.push({ filter, options });
     let deletedCount = 0;
