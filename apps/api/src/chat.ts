@@ -489,7 +489,9 @@ export const GUEST_CARRY_DEADLINE_MS = 1500;
 
 interface CarryState {
   done: boolean;
-  deferred?: () => Promise<boolean>;
+  /** G5: this chat id has no rows for the student's tenant (nothing to carry); the reply says guestChatNone. */
+  none?: boolean;
+  deferred?: () => Promise<unknown>;
 }
 
 export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHandler | undefined {
@@ -857,10 +859,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const run = carry.deferred;
       void run().catch(() => logEvent("guest_chat_carry_over_failed"));
     }
-    if (carry.done && res.status === 200) {
+    if ((carry.done || carry.none) && res.status === 200) {
       try {
         const body = JSON.parse(res.body) as Record<string, unknown>;
-        return { ...res, body: JSON.stringify({ ...body, guestChatCarried: true }) };
+        return { ...res, body: JSON.stringify({ ...body, ...(carry.done ? { guestChatCarried: true } : { guestChatNone: true }) }) };
       } catch {
         return res;
       }
@@ -944,12 +946,14 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         }
       } else if (!profileDown) {
         const guestLog = deps.guestLog;
-        const run = async (): Promise<boolean> => {
+        const run = async (): Promise<"done" | "none" | "idle"> => {
           // F2: begin writes the claim marker first (insert-only) and tokens the unclaimed rows; "none" (no rows for this tenant) and "taken" (another account owns
           // the chat) mean nothing is carried and nothing is flagged.
           const at = nowDate();
           const begun = await guestLog.begin({ chatId: guestChatId, tenant: ctx.tenantId, claimedBy, at });
-          if (begun.status !== "owned") return false;
+          if (begun.status === "none") return "none"; // G5: this chat id has no rows for this tenant; the reply says so and the widget drops the id
+          if (begun.status !== "owned") return "idle";
+          try {
           // A student with no stored text (an unconsented minor, a thread without text) copies nothing; the rows still lose their text.
           const rows = textKept ? begun.rows.filter((r) => typeof r.q === "string" && typeof r.a === "string") : [];
           if (rows.length > 0) {
@@ -971,8 +975,19 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
               }),
             });
           }
-          await guestLog.finish({ chatId: guestChatId, tenant: ctx.tenantId, token: begun.token, claimedBy, at: nowDate() });
-          return true;
+          // G1: finish strips every unclaimed row of the chat, whichever run read it; "carried" only when no row of the chat holds text any more.
+          const fin = await guestLog.finish({ chatId: guestChatId, tenant: ctx.tenantId, token: begun.token, claimedBy, at: nowDate() });
+          if (fin.remaining > 0) throw new Error("GuestChatTextRemains");
+          return "done";
+          } catch (err) {
+            // G2: a failure after begin (the copy threw, or the fenced write refused because the student is being erased) undoes the claim, so the next turn can retry.
+            try {
+              await guestLog.abort?.({ chatId: guestChatId, tenant: ctx.tenantId, claimedBy });
+            } catch {
+              // the marker stays with this student's own value, so a retry resumes
+            }
+            throw err;
+          }
         };
         if (crisis) {
           carry.deferred = run;
@@ -982,10 +997,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           const timeout = new Promise<"timeout">((resolve) => {
             timer = setTimeout(() => resolve("timeout"), ms);
           });
-          const attempt = run().then((ok) => (ok ? ("done" as const) : ("idle" as const)), () => "failed" as const);
+          const attempt = run().then((ok) => ok, () => "failed" as const);
           const outcome = await Promise.race([attempt, timeout]);
           if (timer) clearTimeout(timer);
           if (outcome === "done") carry.done = true;
+          else if (outcome === "none") carry.none = true;
           else if (outcome !== "idle") logEvent(outcome === "timeout" ? "guest_chat_carry_over_timeout" : "guest_chat_carry_over_failed");
         }
       }

@@ -149,6 +149,8 @@ export interface ApiDeps {
    * throwing = 503 erasure_not_configured and nothing is written.
    */
   erasureConfig?: () => ErasureWorkflowConfig;
+  /** G2: VC_GUEST_CLAIM_KEY, handed to the erasure purge so it can find the guest chats the student claimed. Absent = that step is skipped. */
+  guestClaimKey?: string;
   /**
    * T-034 (B21 "Events"): where fact.approved / erasure.requested webhook events are enqueued after
    * their write durably succeeds (@vc/engine webhooks/schemas.ts's buildFactApprovedEvent /
@@ -230,6 +232,7 @@ interface RouteContext {
   cards?: LiveCardsWiring;
   /** T-029: throws ErasureConfigError when the workflow is not configured. */
   erasureConfig: () => ErasureWorkflowConfig;
+  guestClaimKey?: string;
   /**
    * T-034 (B21 "Events"): enqueues 0+ signed-webhook events. A no-op when `deps.webhooks` is not
    * configured, and best-effort even when it is: an enqueue failure is logged, never thrown — the
@@ -328,6 +331,11 @@ const CONSENT_REQUIRED: Result = { status: 403, body: { error: "consent_required
 const CARDS_UNAVAILABLE: Result = { status: 503, body: { error: "cards_unavailable" } };
 /** T-010 / T-050: card feedback is NOT persisted (no writer is built); the route says so, always. */
 const CARD_FEEDBACK_UNAVAILABLE: Result = { status: 503, body: { error: "card_feedback_unavailable" } };
+
+/** G2: the options every executeErasure call gets (the guest-chat sweep needs the claim key). */
+function erasureOptions(ctx: RouteContext): { guestClaimKey?: string } {
+  return ctx.guestClaimKey !== undefined ? { guestClaimKey: ctx.guestClaimKey } : {};
+}
 
 function scribeOpts(ctx: RouteContext) {
   return {
@@ -633,7 +641,7 @@ const ROUTES: RouteDef[] = [
         config,
       );
       if (out.status === "approved") {
-        return { status: 200, body: { ...(await executeErasure(ctx.store(), ctx.params.requestId!)), autoDeleted: true } };
+        return { status: 200, body: { ...(await executeErasure(ctx.store(), ctx.params.requestId!, erasureOptions(ctx))), autoDeleted: true } };
       }
       return { status: 202, body: { requestId: ctx.params.requestId, status: out.status, approvalExpiresAt: out.approvalExpiresAt } };
     },
@@ -646,7 +654,7 @@ const ROUTES: RouteDef[] = [
     roles: APPROVER,
     run: async (ctx) => {
       await approveErasure(ctx.store(), { requestId: ctx.params.requestId!, approvedBy: ctx.auth.counsellorId });
-      return { status: 200, body: await executeErasure(ctx.store(), ctx.params.requestId!) };
+      return { status: 200, body: await executeErasure(ctx.store(), ctx.params.requestId!, erasureOptions(ctx)) };
     },
   },
   {
@@ -667,7 +675,7 @@ const ROUTES: RouteDef[] = [
     method: "POST",
     path: "/v1/erasure-requests/{requestId}/execute",
     roles: ADMIN,
-    run: async (ctx) => ({ status: 200, body: await executeErasure(ctx.store(), ctx.params.requestId!) }),
+    run: async (ctx) => ({ status: 200, body: await executeErasure(ctx.store(), ctx.params.requestId!, erasureOptions(ctx)) }),
   },
   {
     id: "exportStudent",
@@ -837,6 +845,7 @@ export function createApiHandler(deps: ApiDeps): ApiHandler {
           if (!deps.erasureConfig) throw new ErasureConfigError("the erasure approver workflow is not configured");
           return deps.erasureConfig();
         },
+        ...(deps.guestClaimKey !== undefined ? { guestClaimKey: deps.guestClaimKey } : {}),
         webhooksConfigured: deps.webhooks !== undefined,
         recordWebhookReadbackFailure: async ({ studentId, sessionId, gapId, detail, error }) => {
           log({ level: "error", event: "api_request_failed", route: route.id, status: 0, error, ts: new Date().toISOString() });

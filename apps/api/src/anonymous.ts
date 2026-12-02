@@ -175,8 +175,8 @@ export interface GuestChatLogEntry {
 }
 export interface GuestChatLogWriter {
   append(entry: GuestChatLogEntry): Promise<void>;
-  /** True when the chat id already has rows (it is then an existing conversation: its writes are not charged to the budget). Absent = treated as false. */
-  hasRows?(chatId: string): Promise<boolean>;
+  /** True when this tenant's chat id already has rows (seq >= 0; the claim marker does not count). Not used for budgeting any more (G4: every row is charged). */
+  hasRows?(chatId: string, tenant: string): Promise<boolean>;
 }
 
 /** At most this many rows are kept per chat id (the writer stops beyond it; the carry-over reads at most this many). */
@@ -184,7 +184,9 @@ export const GUEST_CHAT_LOG_MAX_ROWS = 50;
 /** The stored question and answer are each cut at this many characters. */
 export const GUEST_CHAT_LOG_MAX_TEXT = 4000;
 /** The per-tenant, per-instance write budget (crisis turns bypass the rate limiter, so the log needs its own ceiling). */
-export const GUEST_CHAT_LOG_BUDGET = { max: 600, windowMs: 10 * 60 * 1000 } as const;
+export const GUEST_CHAT_LOG_BUDGET = { max: 3000, windowMs: 10 * 60 * 1000 } as const;
+/** G3: crisis turns skip the IP limiter, so each client gets this many crisis-turn log writes per window (recorded, not peeked). */
+export const GUEST_CRISIS_LOG_BUCKET = { max: 5, windowMs: 10 * 60 * 1000, maxKeys: 10000 } as const;
 /** F5: the guest usage rows (cost measuring) have their own, much larger per-tenant counter, so log traffic never starves them. */
 export const GUEST_USAGE_BUDGET = { max: 5000, windowMs: 10 * 60 * 1000 } as const;
 
@@ -231,13 +233,13 @@ const capSources = (sources: unknown[]): unknown[] =>
 export function createMongoGuestChatLog(store: GuestChatLogStore): GuestChatLogWriter {
   const markerOf = async (tenant: string, chatId: string) => (await store.find({ _id: guestClaimMarkerId(tenant, chatId) }).sort({ seq: -1 }).limit(1).toArray())[0];
   return {
-    async hasRows(chatId) {
-      return (await store.find({ chatId, seq: { $gte: 0 } }).sort({ seq: -1 }).limit(1).toArray()).length > 0;
+    async hasRows(chatId, tenant) {
+      return (await store.find({ chatId, tenant, seq: { $gte: 0 } }).sort({ seq: -1 }).limit(1).toArray()).length > 0;
     },
     async append(entry) {
       if ((await markerOf(entry.tenant, entry.chatId)) !== undefined) return;
       for (let attempt = 0; attempt < GUEST_LOG_SEQ_RETRIES; attempt++) {
-        const [last] = await store.find({ chatId: entry.chatId, seq: { $gte: 0 } }).sort({ seq: -1 }).limit(1).toArray();
+        const [last] = await store.find({ chatId: entry.chatId, tenant: entry.tenant, seq: { $gte: 0 } }).sort({ seq: -1 }).limit(1).toArray();
         const seq = last === undefined ? 0 : last.seq + 1;
         if (seq >= GUEST_CHAT_LOG_MAX_ROWS) return;
         const _id = `${entry.chatId}:${seq}`;
@@ -288,13 +290,22 @@ export type GuestChatBegin =
 export interface GuestChatLogClaimer {
   /**
    * F2 step one. If this tenant has no rows under `chatId`: "none", with no write at all. Otherwise the claim marker is inserted FIRST (insert-only, tenant-inclusive
-   * key; a duplicate owned by another account = "taken", nothing copied; a duplicate with this account's own value = a retry that resumes), then every unclaimed row of
-   * the chat for `tenant` is tagged with a fresh per-claim token, and exactly the rows carrying that token (at most GUEST_CHAT_LOG_MAX_ROWS, in `seq` order) are returned.
-   * A row appended after the marker is stripped by the writer's own re-check. Throws when a store step fails (the caller treats the chat as not carried; every step is safe to repeat).
+   * key; a duplicate owned by another account = "taken", nothing copied; a duplicate with this account's own value = a retry that resumes), then EVERY unclaimed row of
+   * the chat for `tenant` (at most GUEST_CHAT_LOG_MAX_ROWS, in `seq` order) is returned. G1: there is no per-run row tagging, so two runs of the same account both see
+   * the whole chat; copying is idempotent by turn id. A row appended after the marker is stripped by the writer's own re-check.
+   * Throws when a store step fails (the caller treats the chat as not carried; every step is safe to repeat).
    */
   begin(input: { chatId: string; tenant: string; claimedBy: string; at: Date }): Promise<GuestChatBegin>;
-  /** F2 last step, after the copy: strips q, a and sources from the rows that carry `token` and marks them claimed. Safe to repeat. */
-  finish(input: { chatId: string; tenant: string; token: string; claimedBy: string; at: Date }): Promise<void>;
+  /**
+   * F2 last step, after the copy. G1: strips q, a and sources from EVERY row of the chat for `tenant` that still has no `claimedBy`, whichever run read it, and marks it
+   * claimed; then reports how many rows of the chat still hold text. The caller reports "carried" only when that is 0.
+   */
+  finish(input: { chatId: string; tenant: string; token?: string; claimedBy: string; at: Date }): Promise<{ remaining: number }>;
+  /**
+   * G2: undo a begin whose copy failed, so the next turn can retry cleanly: deletes this account's marker, unless a row of the chat is already claimed by this account
+   * (then a finished run exists and the chat stays closed). Never throws on a missing marker.
+   */
+  abort?(input: { chatId: string; tenant: string; claimedBy: string }): Promise<void>;
 }
 
 /** The slice of a Mongo collection the claimer needs (packages/db `guestChatLogCollection(db)` satisfies it). */
@@ -302,10 +313,14 @@ export interface GuestChatLogClaimStore {
   find(filter: Record<string, unknown>): { toArray(): Promise<GuestChatLogDoc[]> };
   updateMany(
     filter: Record<string, unknown>,
-    update: { $set: { claimToken: string } } | { $set: { claimedBy: string; claimedAt: Date }; $unset: { q: ""; a: ""; sources: ""; claimToken: "" } },
+    update: { $set: { claimedBy: string; claimedAt: Date }; $unset: { q: ""; a: ""; sources: ""; claimToken: "" } },
   ): Promise<unknown>;
   insertOne(doc: GuestChatLogDoc): Promise<unknown>;
+  deleteOne?(filter: Record<string, unknown>): Promise<unknown>;
 }
+
+const markerDoc = (tenant: string, chatId: string, claimedBy: string, at: Date): GuestChatLogDoc =>
+  ({ _id: guestClaimMarkerId(tenant, chatId), chatId: guestClaimMarkerChatId(tenant, chatId), seq: -1, tenant, state: "claimed", lang: "", crisis: false, at, claimedBy, claimedAt: at }) as GuestChatLogDoc;
 
 export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): GuestChatLogClaimer {
   return {
@@ -314,19 +329,31 @@ export function createMongoGuestChatLogClaimer(store: GuestChatLogClaimStore): G
       if (existing.length === 0) return { status: "none" };
       const markerId = guestClaimMarkerId(tenant, chatId);
       try {
-        await store.insertOne({ _id: markerId, chatId: guestClaimMarkerChatId(tenant, chatId), seq: -1, tenant, state: "claimed", lang: "", crisis: false, at, claimedBy, claimedAt: at });
+        await store.insertOne(markerDoc(tenant, chatId, claimedBy, at));
       } catch (err) {
         if ((err as { code?: unknown } | null)?.code !== 11000) throw err;
         const [marker] = await store.find({ _id: markerId }).toArray();
         if (marker?.claimedBy !== claimedBy) return { status: "taken" };
       }
-      const token = randomUUID();
-      await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }, { $set: { claimToken: token } });
-      const rows = await store.find({ chatId, tenant, seq: { $gte: 0 }, claimToken: token }).toArray();
-      return { status: "owned", token, rows: rows.sort((x, y) => x.seq - y.seq).slice(0, GUEST_CHAT_LOG_MAX_ROWS) };
+      const rows = await store.find({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }).toArray();
+      return { status: "owned", token: randomUUID(), rows: rows.sort((x, y) => x.seq - y.seq).slice(0, GUEST_CHAT_LOG_MAX_ROWS) };
     },
-    async finish({ chatId, tenant, token, claimedBy, at }) {
-      await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimToken: token }, { $set: { claimedBy, claimedAt: at }, $unset: { q: "", a: "", sources: "", claimToken: "" } });
+    async finish({ chatId, tenant, claimedBy, at }) {
+      // A parallel run of this account may have aborted and removed the marker while this run was copying: put it back (insert-only) so later appends are refused.
+      try {
+        await store.insertOne(markerDoc(tenant, chatId, claimedBy, at));
+      } catch (err) {
+        if ((err as { code?: unknown } | null)?.code !== 11000) throw err;
+      }
+      await store.updateMany({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }, { $set: { claimedBy, claimedAt: at }, $unset: { q: "", a: "", sources: "", claimToken: "" } });
+      const left = await store.find({ chatId, tenant, seq: { $gte: 0 }, q: { $exists: true } }).toArray();
+      return { remaining: left.length };
+    },
+    async abort({ chatId, tenant, claimedBy }) {
+      if (store.deleteOne === undefined) return;
+      const done = await store.find({ chatId, tenant, seq: { $gte: 0 }, claimedBy }).toArray();
+      if (done.length > 0) return;
+      await store.deleteOne({ _id: guestClaimMarkerId(tenant, chatId), claimedBy });
     },
   };
 }
@@ -675,6 +702,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
   }
   const logBudget = new Map<string, { start: number; count: number }>();
   const usageBudgetState = new Map<string, { start: number; count: number }>();
+  const crisisLogBucket = new Map<string, { start: number; count: number }>();
   const limiter =
     deps.limiter ??
     new AnonymousRateLimiter({
@@ -818,11 +846,29 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             // a test hook only
           }
         };
+        // G3: a crisis turn skips the IP limiter, so it also draws on a small per-client bucket (recorded here, not peeked): one client cannot burn the tenant's budget.
+        const crisisBucketOk = (): boolean => {
+          if (level === "none") return true;
+          const nowMs = (deps.now ?? (() => new Date()))().getTime();
+          const k = limiter.keyOf(bucketKey(clientKey(req)));
+          let slot = crisisLogBucket.get(k);
+          if (slot === undefined || nowMs - slot.start >= GUEST_CRISIS_LOG_BUCKET.windowMs || nowMs < slot.start) {
+            if (slot === undefined && crisisLogBucket.size >= GUEST_CRISIS_LOG_BUCKET.maxKeys) {
+              for (const [key, v] of crisisLogBucket) if (nowMs - v.start >= GUEST_CRISIS_LOG_BUCKET.windowMs) crisisLogBucket.delete(key);
+              if (crisisLogBucket.size >= GUEST_CRISIS_LOG_BUCKET.maxKeys) return false;
+            }
+            slot = { start: nowMs, count: 0 };
+            crisisLogBucket.set(k, slot);
+          }
+          if (slot.count >= GUEST_CRISIS_LOG_BUCKET.max) return false;
+          slot.count += 1;
+          return true;
+        };
         if (level !== "none" && !limiter.peek(bucketKey(clientKey(req)))) {
           safeLog({ level: "warn", event: "guest_chat_log_skipped", ts: new Date().toISOString() });
         } else {
-          const knownP: Promise<boolean> = wantLog && deps.chatLog!.hasRows ? Promise.resolve().then(() => deps.chatLog!.hasRows!(chatId!)).catch(() => false) : Promise.resolve(false);
-          // F5: a new chat costs ONE log slot (an existing conversation, or a marker, is free); the usage rows are charged to their own counter.
+          const logAllowed = wantLog && (crisisBucketOk() || (safeLog({ level: "warn", event: "guest_chat_log_skipped", ts: new Date().toISOString() }), false));
+          // G4: every logged ROW costs one slot of the tenant's budget (the 50-row per-chat cap stays); the usage rows are charged to their own counter.
           const charge = (state: Map<string, { start: number; count: number }>, budget: { max: number; windowMs: number }): boolean => {
             const nowMs = (deps.now ?? (() => new Date()))().getTime();
             let slot = state.get(tenantKey);
@@ -837,11 +883,11 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             slot.count += 1;
             return true;
           };
-          if (wantLog) {
+          if (logAllowed) {
             track(
               withDeadline(
                 (async () => {
-                  if (!(await knownP) && !charge(logBudget, deps.chatLogBudget ?? GUEST_CHAT_LOG_BUDGET)) return;
+                  if (!charge(logBudget, deps.chatLogBudget ?? GUEST_CHAT_LOG_BUDGET)) return;
                   await deps.chatLog!.append({
                     chatId: chatId!,
                     tenant: partnerId!,

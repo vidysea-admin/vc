@@ -716,17 +716,27 @@ test('D-177 R3: the id is sent on EVERY signed-in turn until a reply carries gue
   assert.equal(tab.store.has('vc-guest-chat'),false);
   a.q.h.destroy();
 });
-test('D-177 R3/F2c: a reply WITHOUT guestChatCarried (an old server, or a failed carry-over) keeps the id for two replies and drops it at the third',async()=>{
+test('D-177 R3/G5: a reply WITHOUT guestChatCarried or guestChatNone (an old server, a failed carry-over, a timeout) keeps the id, however many come',async()=>{
   const tab=tabSession(SEEDED_ID);
   const a=signedIn(tab);await a.q.h.ready;a.q.h.open();
-  await sendText(a.q,'First');await tick(20);await sendText(a.q,'Second');await tick(20);
-  assert.deepEqual(a.turns().map(x=>x.guestChatId),[SEEDED_ID,SEEDED_ID]);
-  assert.equal(tab.store.get('vc-guest-chat'),SEEDED_ID,'still kept after two plain replies');
-  await sendText(a.q,'Third');await tick(20);
-  assert.equal(a.turns()[2].guestChatId,SEEDED_ID,'the third turn still carried it');
-  assert.equal(tab.store.has('vc-guest-chat'),false,'dropped after the third plain reply');
-  await sendText(a.q,'Fourth');await tick(20);
-  assert.equal('guestChatId' in a.turns()[3],false);
+  for(const t of ['One','Two','Three','Four','Five']){await sendText(a.q,t);await tick(20);}
+  assert.deepEqual(a.turns().map(x=>x.guestChatId),[SEEDED_ID,SEEDED_ID,SEEDED_ID,SEEDED_ID,SEEDED_ID]);
+  assert.equal(tab.store.get('vc-guest-chat'),SEEDED_ID,'never dropped by a count');
+  a.q.h.destroy();
+});
+test('D-177 G5: a reply with guestChatNone drops the id at once (the server holds nothing for it); an error or a crisis reply without it never does',async()=>{
+  let mode='error';
+  const tab=tabSession(SEEDED_ID);
+  const a=signedIn(tab,(url)=>turnsUrl(url)?(mode==='error'?resp(503,{}):mode==='crisis'?resp(200,{state:'escalated',message:'help',claims:[],sources:[],profileFactsUsed:[]}):resp(200,{state:'ok',message:'ok',claims:[],sources:[],profileFactsUsed:[],guestChatNone:true})):null);
+  await a.q.h.ready;a.q.h.open();
+  await sendText(a.q,'First try');await tick(20);
+  assert.equal(tab.store.get('vc-guest-chat'),SEEDED_ID,'a 503 keeps it');
+  mode='crisis';a.q.input.value='';await sendText(a.q,'second');await tick(20);
+  assert.equal(tab.store.get('vc-guest-chat'),SEEDED_ID,'a crisis reply keeps it');
+  mode='none';a.q.input.value='';await sendText(a.q,'third');await tick(20);
+  assert.equal(tab.store.has('vc-guest-chat'),false,'guestChatNone drops it');
+  await sendText(a.q,'fourth');await tick(20);
+  assert.equal('guestChatId' in a.turns()[a.turns().length-1],false);
   a.q.h.destroy();
 });
 test('D-177 F7: guest, then a signed-in window with no turn, then a reload as guest: a NEW guest id; the next sign-in sends only the new id',async()=>{

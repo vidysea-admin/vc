@@ -356,7 +356,6 @@
   function tabStorage(w) { try { return (w && w.sessionStorage) || null; } catch (e) { return null; } }
   // F7: a second key holds one marker, "1": a signed-in window has existed in this tab. It carries no text and no id.
   var SIGNED_TAB_KEY = "vc-guest-signed";
-  var GUEST_CHAT_PLAIN_REPLIES = 3;
   function tabRead(w, key) { try { var s = tabStorage(w); return s ? s.getItem(key) : null; } catch (e) { return null; } }
   function tabWrite(w, key, v) { try { var s = tabStorage(w); if (!s) return false; s.setItem(key, v); return true; } catch (e) { return false; } /* storage unavailable: nothing is kept */ }
   function tabRemove(w, key) { try { var s = tabStorage(w); if (s) s.removeItem(key); } catch (e) { /* storage unavailable: nothing to remove */ } }
@@ -873,7 +872,6 @@
     // this student), and then removes it. It is also removed on a sign-out or an identity change (a 401/403, the site's sign-out, a different student) and when a signed-in
     // window is destroyed, so a second student on this tab never inherits it.
     function forgetGuestChat() { if (auth && authValid) dropGuestChatId(win); }
-    var plainReplies = 0; // signed-in ok replies that came back without guestChatCarried (R3 keeps the id; after GUEST_CHAT_PLAIN_REPLIES of them it is dropped, F2c)
     if (auth && authValid) markSignedTab(win); else guestWindowOpens(win);
     var destroyed = false, listeners = [], memoryListeners = [], controllers = new Set(), observer = null;
     var consentNeeded = false, listConsent = false, selectedThread = "", ownedThreads = [], pendingTurn = null, pendingChoice = null, profileEpoch = 0, threadEpoch = 0;
@@ -1516,8 +1514,8 @@
       var turnBody = {text:text,clientTurnId:turn.id}, carryId = peekGuestChatId(win);
       if (carryId) turnBody.guestChatId = carryId;
       var r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',turnBody);
-      if (carryId && r.ok && r.body && r.body.guestChatCarried === true) dropGuestChatId(win);
-      else if (carryId && r.ok && r.body && ++plainReplies >= GUEST_CHAT_PLAIN_REPLIES) dropGuestChatId(win); // nothing to carry (a random or another tenant's id) or an old server: stop sending it
+      // G5: the id is dropped only when the server says it is done with it: carried, or "none" (it holds no rows for this tenant). A crisis turn, a timeout or an error never drops it.
+      if (carryId && r.ok && r.body && (r.body.guestChatCarried === true || r.body.guestChatNone === true)) dropGuestChatId(win);
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
         showReply(normalizeReply(r.body)); pendingTurn = null;

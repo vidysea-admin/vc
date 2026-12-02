@@ -202,6 +202,13 @@ test("F1: the proxy passes a well-formed guestChatId to VC on a turn, drops a ma
   assert.deepEqual(JSON.parse(plain.f.calls[0]!.init.body), { text: "hello there", guestChatId: id });
 });
 
+test("G5: the proxy passes guestChatNone back to the widget unchanged", async () => {
+  const w = mk({ fetchSpy: spyFetch(() => jsonRes(200, { state: "ok", message: "m", claims: [], sources: [], profileFactsUsed: [], guestChatNone: true })) });
+  const res = await w.proxy.handle(rq("POST", `/threads/${T}/turns`, { body: { text: "hello there", guestChatId: "Abcdefghij0123456789_-xy" } }));
+  assert.equal(res.status, 200, res.body);
+  assert.equal(jsonOf(res).guestChatNone, true);
+});
+
 const NOT_FOUND_CASES: Array<[string, string, Rq?]> = [
   ["DELETE", "/threads/t1"], ["PUT", "/profile"], ["GET", "/threads/t1/turns"], ["POST", "/threads/t1"], ["GET", "/voice/session"], ["POST", "/threads/"],
   ["GET", "/Threads"], ["GET", "/THREADS"], ["GET", "/Profile"], ["GET", "/threads/t1/voice/sessions"], ["GET", "/admin"], ["GET", "/v1/students/other/chat/threads"],

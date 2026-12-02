@@ -19,6 +19,7 @@ import {
   reconfirmErasure,
   approveErasure,
   executeErasure,
+  guestClaimedBy,
   exportStudent,
   erasureRequestMatchesStudent,
   scribeCheckpointThreadId,
@@ -2458,4 +2459,45 @@ test("T-035: safety export orders each stored row and projects classified annota
   assert.deepEqual(out.crisisReviews.map((r) => r.turnId), ["a", "z"]);
   assert.deepEqual(out.crisisReviews[0]!.classifier, { status: "classified", severity: "critical", likelyBenign: false, rationale: "synthetic rationale", classifiedAt: "c" });
   assert.ok(!JSON.stringify([out.escalations, out.crisisReviews]).includes("private-"));
+});
+
+// ---------------------------------------------------------------------------
+// G2: the guest-chat sweep (the guest log is exempt from the plan; claimed chats are found by the keyed marker value)
+// ---------------------------------------------------------------------------
+
+const GUEST_KEY = "synthetic-claim-key-for-erasure-test-0123456789";
+const guestRow = (over: Record<string, unknown>) => {
+  const r = { chatId: "ChatAAAAAAAAAAAAAAAAAAAA", seq: 0, tenant: "tenant-a", q: "RAW-QUESTION", a: "RAW-ANSWER", sources: [{ id: "s" }], state: "ok", lang: "en", crisis: false, at: new Date(), ...over } as any;
+  r._id = `${r.chatId}:${r.seq}`;
+  for (const k of Object.keys(r)) if (r[k] === undefined) delete r[k];
+  return r;
+};
+
+test("G2: erasing a student also strips the text of the guest chats they claimed and deletes those markers; another student's chat is untouched; without the key the step is skipped", async () => {
+  for (const withKey of [true, false]) {
+    const { db, fakeDb, a } = await seedTwo();
+    const log = coll(fakeDb, COLLECTION_NAMES.guest_chat_log);
+    const mine = guestClaimedBy(GUEST_KEY, "tenant-a", a.studentId);
+    const theirs = guestClaimedBy(GUEST_KEY, "tenant-a", "stu-B");
+    // the student's chat: one stripped row, one that still holds text (a failed strip), and the marker
+    log.seed(guestRow({ seq: 0, claimedBy: mine, claimedAt: new Date(), q: undefined, a: undefined, sources: undefined }));
+    log.seed(guestRow({ seq: 1, claimedBy: mine, claimedAt: new Date() }));
+    log.seed({ _id: "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1", chatId: "claim:tenant-a:ChatAAAAAAAAAAAAAAAAAAAA", seq: -1, tenant: "tenant-a", state: "claimed", lang: "", crisis: false, at: new Date(), claimedBy: mine, claimedAt: new Date() });
+    // another student's chat
+    log.seed(guestRow({ chatId: "ChatBBBBBBBBBBBBBBBBBBBB", seq: 0, claimedBy: theirs, claimedAt: new Date() }));
+    log.seed({ _id: "tenant-a:ChatBBBBBBBBBBBBBBBBBBBB:-1", chatId: "claim:tenant-a:ChatBBBBBBBBBBBBBBBBBBBB", seq: -1, tenant: "tenant-a", state: "claimed", lang: "", crisis: false, at: new Date(), claimedBy: theirs, claimedAt: new Date() });
+    const requestId = await confirmedRequest(db, a.studentId);
+    const out = await executeErasure(db, requestId, withKey ? { guestClaimKey: GUEST_KEY } : {});
+    assert.equal(out.status, "completed");
+    const all = log.all() as any[];
+    if (withKey) {
+      assert.equal(all.some((r) => r._id === "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1"), false, "the erased student's marker is deleted");
+      assert.equal(all.filter((r) => r.chatId === "ChatAAAAAAAAAAAAAAAAAAAA").every((r) => !("q" in r) && !("a" in r) && !("sources" in r)), true, "no raw text on that chat's rows");
+      assert.ok(out.status === "completed" && out.receipt.collections.some((l) => l.collection === COLLECTION_NAMES.guest_chat_log && l.outcome === "purged" && l.remaining === 0));
+    } else {
+      assert.ok(all.some((r) => r._id === "tenant-a:ChatAAAAAAAAAAAAAAAAAAAA:-1"), "no key: the sweep is skipped");
+    }
+    assert.ok(all.some((r) => r._id === "tenant-a:ChatBBBBBBBBBBBBBBBBBBBB:-1"), "another student's marker stays");
+    assert.equal(all.find((r) => r._id === "ChatBBBBBBBBBBBBBBBBBBBB:0")?.q, "RAW-QUESTION", "another student's chat is untouched");
+  }
 });

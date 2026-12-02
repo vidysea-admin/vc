@@ -189,6 +189,11 @@ export const TurnResponseSchema = z
      * timeout; absent means "send the id again on the next turn".
      */
     guestChatCarried: z.literal(true).optional(),
+    /**
+     * G5: set (only ever true) when the turn carried a `guestChatId` and the server found no guest rows for it under the student's tenant (a made-up id, another
+     * tenant's, an expired chat): there is nothing to carry, so the widget forgets the id. Never set on a crisis turn, a timeout or an error.
+     */
+    guestChatNone: z.literal(true).optional(),
   })
   .strict();
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;

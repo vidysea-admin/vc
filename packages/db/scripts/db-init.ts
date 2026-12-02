@@ -214,7 +214,8 @@ export const INDEX_PLAN: IndexSpec[] = [
   { collection: COLLECTION_NAMES.turn_usage, keys: { siteId: 1, at: 1 }, name: "turn_usage_siteId_at" },
   { collection: COLLECTION_NAMES.turn_usage, keys: { at: 1 }, name: "turn_usage_at" },
   // D-177: the guest chat log. 30-day expiry on `at` (the only expiry index in the plan); UNIQUE { chatId, seq } so a turn can never overwrite another;
-  // { chatId, tenant } serves the sign-in claim (unclaimed rows of one chat id for the student's tenant).
+  // The sign-in claim and the writer read by chatId (the prefix of the unique { chatId, seq } index) and filter tenant and seq on those few rows (at most 50 per chat id);
+  // the claim marker is read by _id. There is deliberately no { chatId, tenant } index.
   { collection: COLLECTION_NAMES.guest_chat_log, keys: { at: 1 }, name: "guest_chat_log_at_expiry", expireAfterSeconds: GUEST_CHAT_LOG_RETENTION_DAYS * 24 * 60 * 60 },
   { collection: COLLECTION_NAMES.guest_chat_log, keys: { chatId: 1, seq: 1 }, name: "guest_chat_log_chatId_seq_unique", unique: true },
 ];

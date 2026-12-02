@@ -1033,6 +1033,43 @@ export interface ExecuteErasureOptions {
   fenceGraceMs?: number;
   /** Overrides MAX_CARRIED_IDS (tests only). */
   maxCarriedIds?: number;
+  /**
+   * G2: the secret that keys the guest-chat claim marker (VC_GUEST_CLAIM_KEY, the same value the signed-in turn route uses). With it, the purge also finds every guest chat claimed by
+   * this student (a marker whose `claimedBy` is HMAC-SHA256(key, tenant NUL studentId)), removes any raw text still on the rows of those chats, and deletes the markers.
+   * Absent or shorter than MIN_AUDIT_HMAC_KEY_LENGTH = that step is skipped (no marker can have been written without such a key).
+   */
+  guestClaimKey?: string;
+}
+
+/** The value a guest chat marker carries as `claimedBy` for a student of a tenant (keyed, so it cannot be recomputed from ids alone). */
+export function guestClaimedBy(key: string, tenant: string, studentId: string): string {
+  return createHmac("sha256", key).update(`${tenant}\u0000${studentId}`).digest("hex");
+}
+
+/**
+ * G2: the guest-log sweep. Finds the claim markers (seq -1) of this student, strips q, a, sources and any claim token from every row of those chats (for the marker's tenant) and deletes the
+ * markers. Returns how many markers it removed. Safe to repeat. Only touches chats this student claimed.
+ */
+export async function purgeGuestClaims(db: Db, studentId: string, key: string): Promise<{ markers: number; remaining: number }> {
+  const coll = db.collection<Record<string, unknown>>(COLLECTION_NAMES.guest_chat_log);
+  const markers = (await coll.find({ seq: -1 }, { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS }).toArray()) as unknown as Array<{ _id: string; chatId: string; tenant: string; claimedBy?: string }>;
+  let removed = 0;
+  for (const m of markers) {
+    if (typeof m.tenant !== "string" || m.claimedBy !== guestClaimedBy(key, m.tenant, studentId)) continue;
+    const prefix = `claim:${m.tenant}:`;
+    const chatId = m.chatId.startsWith(prefix) ? m.chatId.slice(prefix.length) : undefined;
+    if (chatId !== undefined) {
+      await coll.updateMany(
+        { chatId, tenant: m.tenant, seq: { $gte: 0 } },
+        { $unset: { q: "", a: "", sources: "", claimToken: "" } },
+        { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS },
+      );
+    }
+    await coll.deleteOne({ _id: m._id } as never, { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS });
+    removed += 1;
+  }
+  const left = (await coll.find({ seq: -1 }, { timeoutMS: ERASURE_PURGE_OP_TIMEOUT_MS }).toArray()) as unknown as Array<{ tenant?: string; claimedBy?: string }>;
+  return { markers: removed, remaining: left.filter((m) => typeof m.tenant === "string" && m.claimedBy === guestClaimedBy(key, m.tenant, studentId)).length };
 }
 
 // ---------------------------------------------------------------------------
@@ -1748,6 +1785,7 @@ export async function executeErasure(db: Db, requestId: string, options: Execute
   const deleted = new Map<string, number>();
   const failed = new Map<string, string>();
   const deferred = new Set<string>();
+  const guestKey = typeof options.guestClaimKey === "string" && options.guestClaimKey.length >= MIN_AUDIT_HMAC_KEY_LENGTH ? options.guestClaimKey : undefined;
   let collections: ErasureCollectionLine[] = [];
   let totalRemaining = 0;
   let rounds = 0;
@@ -1802,6 +1840,19 @@ export async function executeErasure(db: Db, requestId: string, options: Execute
       }
     }
 
+    // G2: the guest-chat sweep (only with the claim key). A failure fails the request like any other collection, so it is retried.
+    let guestLine: ErasureCollectionLine | undefined;
+    if (guestKey !== undefined && !halt) {
+      try {
+        const out = await purgeGuestClaims(db, studentId, guestKey);
+        deleted.set(COLLECTION_NAMES.guest_chat_log, (deleted.get(COLLECTION_NAMES.guest_chat_log) ?? 0) + out.markers);
+        guestLine = { collection: COLLECTION_NAMES.guest_chat_log, outcome: "purged", deleted: deleted.get(COLLECTION_NAMES.guest_chat_log) ?? 0, remaining: out.remaining };
+      } catch (err) {
+        failed.set(COLLECTION_NAMES.guest_chat_log, errorLabel(err));
+        guestLine = { collection: COLLECTION_NAMES.guest_chat_log, outcome: "failed", deleted: deleted.get(COLLECTION_NAMES.guest_chat_log) ?? 0, remaining: Number.MAX_SAFE_INTEGER, error: errorLabel(err) };
+      }
+    }
+
     // Read-back: dependents with every id seen so far; anchors broadly, so a late arrival shows.
     collections = [];
     for (const step of ERASURE_PLAN) {
@@ -1825,6 +1876,7 @@ export async function executeErasure(db: Db, requestId: string, options: Execute
       if (error) line.error = error;
       collections.push(line);
     }
+    if (guestLine) collections.push(guestLine);
     totalRemaining = Math.min(
       Number.MAX_SAFE_INTEGER,
       collections.reduce((sum, l) => sum + l.remaining, 0),

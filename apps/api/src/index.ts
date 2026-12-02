@@ -1134,6 +1134,7 @@ export async function startApi(
         ...(http?.writerDeadlineMs !== undefined ? { writerDeadlineMs: http.writerDeadlineMs } : {}),
         // T-029: read (and validated) per reconfirm call; a config error is a 503, never a fallback.
         erasureConfig: () => erasureConfigFromEnv(env),
+        ...(env.VC_GUEST_CLAIM_KEY ? { guestClaimKey: env.VC_GUEST_CLAIM_KEY } : {}),
         ...(webhookDestinationUrl
           ? {
               webhooks: {
