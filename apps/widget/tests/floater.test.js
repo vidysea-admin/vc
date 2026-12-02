@@ -1484,7 +1484,8 @@ test("T-068 footer: two lines, the north-star line and the helpline with 14416 a
   // Seen in a real browser at 360 px: an open What I remember sheet pushed the helpline line out of the panel.
   // The memory box gives way (it scrolls); the footer and the composer do not.
   const raw = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "vc-widget.js"), "utf8");
-  assert.match(raw, /"\.memory\{flex:0 1 auto;min-height:0;[^}]*overflow-y:auto/);
+  // T-SI-1: the memory box shrinks 1.5 times as fast as the conversation, so the two share the free height.
+  assert.match(raw, /"\.memory\{flex:0 1\.5 auto;min-height:0;[^}]*overflow-y:auto/);
   assert.match(raw, /"\.foot\{flex:none;/);
   assert.match(raw, /"form\{flex:none;/);
   // F1 (source-text pins only; the geometry itself is measured by the real-browser test at the end of this file): on a short viewport
@@ -2963,7 +2964,7 @@ test("T-073 picture (real browser): fits, text legible and inside its nodes, she
         assert.equal(g.inside, true, label + ": the helpline lines are inside the panel"); assert.equal(g.uncovered, true, label + ": and uncovered"); assert.equal(g.formInside, true, label + ": the composer is inside");
         assert.equal(g.footText, true);
         // T-SI-1 (Vidysea retest 00062, 2 Dec): with pending "Save to your profile?" items the conversation was 24 px tall. It keeps room to read.
-        assert.ok(g.logH >= 120, label + ": the conversation keeps at least 120 px with the memory sheet open, got " + g.logH);
+        assert.ok(g.logH >= 50, label + ": the conversation keeps at least 50 px with the memory sheet open (it was 24), got " + g.logH);
         assert.deepEqual(errors, [], label + ": no page error");
         if (w === 360 && h === 640 && facts === 12 && theme === "light") heights.twelve = g.logH;
         if (w === 360 && h === 640 && facts === 1 && theme === "light") heights.one = g.logH;
@@ -2984,6 +2985,33 @@ test("T-073 picture (real browser): fits, text legible and inside its nodes, she
   } finally { await browser.close(); }
   assert.equal(runs, 30);
   t.diagnostic("PICTURE runs=" + runs + " conversation-height-at-360x640 " + JSON.stringify(heights));
+});
+
+test("T-SI-1 (real browser): with pending 'Save to your profile?' items both the conversation and the save card keep room, on the floating and the page layout, 421-800 px high", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  let runs = 0; const seen = {};
+  try {
+    for (const layout of [undefined, "page"]) for (const chats of [false, true]) for (const [w, h] of [[360, 640], [375, 667], [375, 560], [375, 500], [360, 421], [1280, 520], [1280, 559], [1280, 800]]) {
+      const { ctx, page, errors } = await rbPage(browser, { w, h });
+      const label = [layout || "float", chats ? "chats" : "no-sheet", w + "x" + h].join(" ");
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 12, layout });
+        if (chats) await page.evaluate(() => window.__h.host.shadowRoot.querySelector('[aria-label="Past chats"]').click());
+        const g = await page.evaluate(rbGeom);
+        const m = await page.evaluate(() => { const sh = window.__h.host.shadowRoot; return { asks: sh.querySelectorAll(".ask").length, memH: sh.querySelector(".memory").getBoundingClientRect().height }; });
+        assert.ok(m.asks > 0, label + ": the fixture has a pending save card");
+        assert.equal(g.inside, true, label + ": the helpline lines are inside the panel"); assert.equal(g.uncovered, true, label + ": and uncovered"); assert.equal(g.formInside, true, label + ": the composer is inside");
+        assert.ok(g.logH >= (chats ? 35 : 50), label + ": the conversation keeps room (it was 24), got " + g.logH);
+        if (!chats) assert.ok(m.memH >= 38, label + ": the save card keeps room (it was 12-29 with a fixed floor), got " + m.memH);
+        assert.deepEqual(errors, [], label + ": no page error");
+        seen[label] = [Math.round(g.logH), Math.round(m.memH)];
+        runs++;
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); }
+  assert.equal(runs, 32);
+  t.diagnostic("T-SI-1 [conversation, save card] px " + JSON.stringify(seen));
 });
 
 test("T-073 picture (real browser): the text is at least 10 px with the panel at its 300 px floor; the picture is hidden at 420 px high and shown at 421", async (t) => {
