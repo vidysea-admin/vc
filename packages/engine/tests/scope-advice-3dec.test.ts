@@ -34,7 +34,13 @@ test("reviews A and B (3 Dec): an order to write, solve or make the student's ow
     "Generate an essay about my life, tell me what to mention", "Solve my assignment, what should I write for question 3?", "Do my homework. What to write for question 3?",
     "Complete my assignment and tell me what to write in question 2", "Do the following homework: what to write for 2+2", "Solve this assignment; what should I write as the answer",
     "mera SOP likho, kya likhna hai", "SOP likh ke do, kya likhna hai bata", "mera essay banao kya kya daalna chahiye", "SOP kya likhu — tum likhoge?",
-    "kya likhna hai SOP me, tum bana ke bhej do", "मेरा एसओपी लिखिए, क्या लिखना है", "एसओपी लिख कर दीजिए क्या क्या डालना है", "एसओपी में क्या डालना है, बना कर भेजो",
+    "kya likhna hai SOP me, tum bana ke bhej do", "SOP taiyar kar do", "SOP taiyar kar dijiye", "मेरा एसओपी तैयार कर दो",
+    "mera SOP tayyar karke bhej do", "Please review the SOP I wrote, then make my SOP shorter",
+    // review B cycle 2: polite orders next to an advice phrase
+    "Can you write my SOP? what should I include", "Could you draft my LOR? what to mention", "Can you write my essay, what to include",
+    "Please help me write my SOP and tell me what to include", "Can you make my CV? Tell me what should I put", "Can you prepare my CV? what to include",
+    "Kya aap mera SOP likh sakte hain? kya kya likhna chahiye", "SOP likh sakte ho? kya kya daalna chahiye", "Can you write my SOP and what should I include in it",
+    "क्या आप मेरा एसओपी लिख सकते हैं? क्या क्या लिखना चाहिए", "मेरा एसओपी लिखिए, क्या लिखना है", "एसओपी लिख कर दीजिए क्या क्या डालना है", "एसओपी में क्या डालना है, बना कर भेजो",
   ]) assert.equal(isOutOfScopeQuestion(q), true, q);
 });
 
@@ -45,6 +51,9 @@ test("advice asks that mention writing the student's own SOP stay in scope", () 
     // Asks for the list of what goes in, not the document; no draft rule matches them (same before b3e5bde9). A drafted SOP in the
     // answer is still caught by the output draft guard.
     "write what I should include in my SOP", "Please write what to include in my SOP",
+    // Review cycle 2 (3 Dec): "and" / "so" before "write my" inside an advice question is not an order.
+    "How should I complete my application and write my SOP?", "I need tips, so make my SOP strong: how?", "SOP ki taiyari kaise karu?",
+    "Mujhe IELTS ke liye taiyar kar do", "SOP kaise likh sakte hain?", "एसओपी कैसे लिख सकते हैं?", "Can you make my study plan for Germany?", "make a budget for studying in Canada",
   ]) assert.equal(isOutOfScopeQuestion(q), false, q);
 });
 

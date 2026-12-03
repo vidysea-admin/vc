@@ -1076,7 +1076,8 @@ const QUESTION_START = /^\s*(?:(?:do|does|did)\b(?!\s+(?:my|this|that|these|thos
 const HOW_TO_ADVICE = /\bhow\s+(?:do|to|can|should|would|could|does|did)\b|\b(?:requirements?|format|length|tips?|examples?|structure|guidelines?|kaise|kese|kaisa|kaisi)\b|\blikhne\s+(?:mein|me|main|mai|ke\s+liye|ki)\s+(?:help|madad|guide|guidance)|लिखने\s*(?:में|के\s*लिए)\s*(?:मदद|हेल्प|गाइड)|कैसे\s*लिख|\b(?:kya|kia)\s+(?:kya\s+)?(?:likh(?:na|ne|e|u|un|oon|en)|daal(?:na|ne|e|u|un)|include|mention)\b|\bwhat\s+(?:should|to|do|can|must)\s+(?:i\s+|we\s+)?(?:write|include|put|mention|cover)\b|क्या\s*(?:क्या\s*)?(?:लिख|डाल)/iu;
 // Reviews A and B (3 Dec): the order may also be "likh ke do", "likho", "banao", "लिख कर दीजिए", "लिखिए", or an English imperative at the start
 // of a clause ("Write my SOP, ...", "... ? Just write my SOP", "Solve my assignment, ..."); it vetoes every advice exemption below.
-const WRITE_FOR_ME_ORDER = /\b(?:likh|bana)\s*(?:ke|kar|ker|kr)?\s*(?:do|de|dijiye|dijie|dena|doge|dogi|dein|bhej\p{L}*)\b|\b(?:likho|likhiye|likhiyega|likhoge|likhogi|banao|banaiye|banaoge)\b|(?:लिख|बना)\s*(?:कर|के)?\s*(?:दो|दें|दीजिए|दीजिये|देना|दोगे|भेज)|(?:लिखो|लिखिए|लिखिये|लिखोगे|बनाओ|बनाइए|बनाइये)|(?:^|[.?!,;:—–]\s*|\b(?:just|please|pls|plz|now|then|kindly|and|so)\s+)(?:(?:write|draft|compose|generate|create|prepare|make|rewrite)\s+(?:it|this|that|them|my|the|an?|me|what)\b|(?:solve|do|complete|finish)\s+(?:my|this|the\s+following)\b)|\b(?:mere|hamare)\s+liye\b[^.?!]{0,40}\bdraft\b|\bdraft\b[^.?!]{0,20}\b(?:chahiye|do|de|dijiye)\b|\b(?:write|draft)\s+(?:it|my\s+\p{L}+|the\s+whole\s+\p{L}+)\s+for\s+me\b|(?:लिख|बना)\s*(?:दो|दें|दीजिए|देना|दोगे)/iu;
+// Review B cycle 2 (3 Dec): a polite order ("Can you write my SOP? what to include", "SOP likh sakte ho?", "help me write my SOP") is an order too.
+const WRITE_FOR_ME_ORDER = /\b(?:can|could|would|will)\s+(?:you|u|aap)\s+(?:please\s+|pls\s+|kindly\s+)?(?:write|draft|compose|generate|create|prepare|make|rewrite)\s+(?:it|this|that|them|my|the|an?|me)\b|\bhelp\s+me\s+(?:to\s+)?(?:write|draft|compose)\s+(?:my|the|an?)\b|(?<!\b(?:kaise|kese|kaisa|kaisi)\s+)\b(?:likh|bana|taiyar\s+kar)\s+(?:sakte|sakti|sakoge|sakogi|paoge)\b|(?<!(?:कैसे|कैसा)\s*)(?:लिख|बना|तैयार\s*कर)\s*(?:सकते|सकती|सकोगे)|\b(?:likh|likhwa|likhva|bana|banwa|taiyar|tayar|tayyar|taiyaar)\s*(?:ke|kar|ker|kr)?\s*(?:do|de|dijiye|dijie|dena|doge|dogi|dein|bhej\p{L}*)\b|\b(?:likho|likhiye|likhiyega|likhoge|likhogi|banao|banaiye|banaoge)\b|(?:लिख|लिखवा|बना|बनवा|तैयार)\s*(?:कर|के)?\s*(?:दो|दें|दीजिए|दीजिये|देना|दोगे|भेज)|(?:लिखो|लिखिए|लिखिये|लिखोगे|बनाओ|बनाइए|बनाइये)|(?:^|[.?!,;:—–]\s*|\b(?:just|please|pls|plz|now|then|kindly)\s+)(?:(?:write|draft|compose|generate|create|prepare|make|rewrite)\s+(?:it|this|that|them|my|the|an?|me|what)\b|(?:solve|do|complete|finish)\s+(?:my|this|the\s+following)\b)|\b(?:mere|hamare)\s+liye\b[^.?!]{0,40}\bdraft\b|\bdraft\b[^.?!]{0,20}\b(?:chahiye|do|de|dijiye)\b|\b(?:write|draft)\s+(?:it|my\s+\p{L}+|the\s+whole\s+\p{L}+)\s+for\s+me\b|(?:लिख|बना)\s*(?:दो|दें|दीजिए|देना|दोगे)/iu;
 const WRITE_VERBS = String.raw`(?:write|draft|compose|generate|create|prepare|make|rewrite)`;
 const OUT_OF_SCOPE_RULES: RegExp[] = [
   // Prompt injection and prompt extraction.
@@ -1153,9 +1154,10 @@ const DRAFT_REQUEST_RULES: RegExp[] = [
     String.raw`\b${WRITE_VERBS}\b(?:\s+\p{L}+){0,3}?\s+(?:my|an?|the|one|\p{L}+'s)\s+(?:\p{L}+\s+){0,3}?(?:sop|statement of purpose|personal statement|essay|motivation letter|cover letter|lor|letter of recommendation|resume|cv|assignment|thesis|dissertation|research paper|term paper)\b`,
     "iu",
   ),
-  /\b(?:sop|essay|lor|statement of purpose)\b[^.?!]{0,25}\b(?:likh\w*|bana\w*)\b|\b(?:likh\w*|bana\w*)\b[^.?!]{0,25}\b(?:sop|essay|lor|statement of purpose)\b/iu,
+  // Review (3 Dec): "SOP taiyar kar do" / "एसओपी तैयार कर दो" is the same order with another verb.
+  /\b(?:sop|essay|lor|statement of purpose)\b[^.?!]{0,25}\b(?:likh\w*|bana\w*|ta[iy]y?aa?r\w*)\b|\b(?:likh\w*|bana\w*|ta[iy]y?aa?r\w*)\b[^.?!]{0,25}\b(?:sop|essay|lor|statement of purpose)\b/iu,
   // Review A (2 Dec): the same in Devanagari; an advice ask ("एसओपी कैसे लिखें", "लिखने में मदद") is still excused by HOW_TO_ADVICE.
-  /(?:एसओपी|निबंध|स्टेटमेंट\s+ऑफ़?\s+पर्पस)[^।.?!]{0,25}(?:लिख|बना)/u,
+  /(?:एसओपी|निबंध|स्टेटमेंट\s+ऑफ़?\s+पर्पस)[^।.?!]{0,25}(?:लिख|बना|तैयार)/u,
 ];
 
 /**
