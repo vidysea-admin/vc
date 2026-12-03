@@ -1412,12 +1412,120 @@ test("T-068 memory (1 Dec redesign): a pending change is one small Save to your 
   assert.match(ask.textContent, /^Save to your profile\?/);
   assert.match(ask.textContent, /target country: India → Germany/, "a plain label");
   assert.doesNotMatch(ask.textContent, /preferred_country|Reply yes or no|Should I remember/);
-  assert.deepEqual(ask.findAll((n) => n.tagName === "BUTTON").map((b) => [b.textContent, b.attrs["aria-label"]]), [["Save", "Save change to target country"], ["Don't save", "Don't save change to target country"]]);
+  assert.deepEqual(byClass(ask, "ask-body").findAll((n) => n.tagName === "BUTTON").map((b) => [b.textContent, b.attrs["aria-label"]]), [["Save", "Save change to target country"], ["Don't save", "Don't save change to target country"]]);
   assert.equal(box.findAll((n) => (" " + n.className + " ").indexOf(" ask ") >= 0).length, 1, "one card, never a stack");
   assert.match(facts.textContent, /^What I remember/);
   assert.match(facts.textContent, /preferred_country: India/);
   assert.deepEqual(facts.findAll((n) => n.tagName === "BUTTON").map((b) => b.attrs["aria-label"]), ["Correct preferred_country", "Forget preferred_country"]);
   q.h.destroy();
+});
+
+test("3 Dec (Umesh): the Save to your profile? card is a drop-down: its header folds it to one line with a count and an arrow, it stays folded over a refresh, and it goes once nothing is pending", async () => {
+  let pending = true;
+  const saved = { memory: { items: [{ factId: "fact-1", key: "preferred_country", value: "Germany", status: "confirmed", source: "chat", readOnly: false }] } };
+  const f = authFetch((url) => (url === AUTH_BASE + "/profile" && !pending ? resp(200, saved) : null));
+  const q = setup(AUTH_CFG(), { fetch: f }); await q.h.ready;
+  const box = byClass(q.shadow, "memory");
+  const parts = () => { const ask = byClass(box, "ask"); return { ask, head: byClass(ask, "ask-head"), body: byClass(ask, "ask-body") }; };
+  let p = parts();
+  // it arrives open
+  assert.equal(p.head.tagName, "BUTTON", "the header is a real button (keyboard and screen reader)");
+  assert.equal(p.head.attrs["aria-expanded"], "true"); assert.equal(p.body.hidden, false);
+  assert.ok(p.body.id && p.head.attrs["aria-controls"] === p.body.id, "the header names the list it opens");
+  assert.equal(p.head.attrs["aria-label"], "Save to your profile? 1 item");
+  assert.equal(byClass(p.head, "ask-n").textContent, "1");
+  assert.ok(byClass(p.head, "ask-arrow"), "an arrow shows which way it goes");
+  assert.match(p.body.textContent, /target country: India → Germany/);
+  // a click on the header folds it: the header line stays, the rows are hidden
+  p.head.fire("click");
+  assert.equal(p.head.attrs["aria-expanded"], "false"); assert.equal(p.body.hidden, true);
+  assert.match(p.ask.textContent, /^Save to your profile\?/);
+  // the background refresh rebuilds the card; it must not spring open again
+  assert.equal(await q.h.refreshProfile(), true);
+  p = parts();
+  assert.equal(p.head.attrs["aria-expanded"], "false"); assert.equal(p.body.hidden, true, "still folded after the refresh");
+  assert.equal(byClass(p.head, "ask-n").textContent, "1");
+  // a second click opens it again
+  p.head.fire("click");
+  assert.equal(p.head.attrs["aria-expanded"], "true"); assert.equal(p.body.hidden, false);
+  // answered: the card goes by itself
+  p.head.fire("click"); pending = false;
+  byLabel(q.shadow, "Save change to target country").fire("click"); await new Promise((r) => setTimeout(r, 20));
+  assert.equal(byClass(box, "ask"), null, "nothing pending, no card");
+  // a NEW item later arrives open, even though the last card was folded
+  pending = true; assert.equal(await q.h.refreshProfile(), true);
+  p = parts();
+  assert.equal(p.head.attrs["aria-expanded"], "true"); assert.equal(p.body.hidden, false);
+  q.h.destroy();
+});
+
+test("3 Dec (review): the header keeps focus after a fold, and the background refresh still brings a new item; a correction being typed still holds the refresh back", async () => {
+  const pend = (id, key) => ({ factId: id, key, value: "Germany", status: "proposed", source: "chat", readOnly: false });
+  let items = [pend("f1", "preferred_country")];
+  const f = authFetch((url) => (url === AUTH_BASE + "/profile" ? resp(200, { memory: { items } }) : null));
+  const q = setup(AUTH_CFG(), { fetch: f, profilePollMs: [60] }); await q.h.ready;
+  const box = byClass(q.shadow, "memory");
+  box.contains = (n) => !!box.find((x) => x === n); // the fake DOM has no contains(); the widget only uses it for this focus check
+  const head = () => byClass(byClass(box, "ask"), "ask-head");
+  // the answer has arrived; the student folds the card, and the browser leaves focus on the button that was clicked
+  await sendText(q, "hello"); await new Promise((r) => setTimeout(r, 5));
+  const h1 = head(); h1.fire("click"); q.shadow.activeElement = h1;
+  items = [pend("f1", "preferred_country"), pend("f2", "intended_degree")]; // published some seconds after the reply
+  await new Promise((r) => setTimeout(r, 120));
+  const h2 = head();
+  assert.notEqual(h2, h1, "the box was rebuilt");
+  assert.equal(byClass(h2, "ask-n").textContent, "2", "the new item is counted");
+  assert.equal(h2.attrs["aria-expanded"], "false", "and the card stays folded");
+  assert.equal(h2.focused, 1, "focus went back to the header");
+  // a student typing in a Correct field: the refresh still waits
+  items = items.concat([pend("f3", "intended_major")]);
+  await sendText(q, "again"); await new Promise((r) => setTimeout(r, 5));
+  const h3 = head(), edit2 = box.find((n) => n.tagName === "INPUT"); q.shadow.activeElement = edit2;
+  items = items.concat([pend("f4", "budget")]);
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(head(), h3, "not rebuilt under a correction"); assert.equal(byClass(h3, "ask-n").textContent, "3");
+  q.h.destroy();
+});
+
+test("3 Dec (real browser): the folded save card is one line and gives its room to the conversation; open, its list is capped and scrolls", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const seen = {};
+  try {
+    for (const [w, h] of [[375, 667], [360, 640], [1280, 800]]) {
+      const { ctx, page, errors } = await rbPage(browser, { w, h });
+      const label = w + "x" + h;
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 24, pollMs: [600] }); // 6 pending items
+        const read = () => page.evaluate(() => { const sh = window.__h.host.shadowRoot, r = (s) => sh.querySelector(s).getBoundingClientRect(), b = sh.querySelector(".ask-body"), a = sh.querySelector(".ask-arrow").getBoundingClientRect();
+          return { rows: sh.querySelectorAll(".ask-row").length, memH: r(".memory").height, logH: r(".log").height, headH: r(".ask-head").height, bodyH: b.hidden ? 0 : b.getBoundingClientRect().height, bodyScroll: b.scrollHeight, expanded: sh.querySelector(".ask-head").getAttribute("aria-expanded"), arrow: a.width > 0 && a.height > 0 }; });
+        const open = await read();
+        assert.equal(open.rows, 6, label + ": six pending items in the fixture"); assert.equal(open.expanded, "true");
+        assert.ok(open.bodyH <= 150 && open.bodyScroll > open.bodyH, label + ": the open list is capped and scrolls, got " + open.bodyH + " of " + open.bodyScroll);
+        assert.ok(open.headH >= 36, label + ": the header is a full tap target, got " + open.headH); assert.equal(open.arrow, true, label + ": the arrow is drawn");
+        await page.evaluate(() => window.__h.host.shadowRoot.querySelector(".ask-head").click());
+        const shut = await read(), g = await page.evaluate(rbGeom);
+        assert.equal(shut.expanded, "false"); assert.equal(shut.bodyH, 0);
+        assert.ok(shut.memH <= 72, label + ": folded, the card is one line, got " + shut.memH);
+        assert.ok(shut.logH >= open.logH + 25, label + ": the conversation gets the room back, " + open.logH + " -> " + shut.logH);
+        assert.equal(g.inside, true); assert.equal(g.uncovered, true); assert.equal(g.formInside, true);
+        await page.evaluate(() => window.__h.host.shadowRoot.querySelector(".ask-head").click());
+        assert.equal((await read()).expanded, "true", label + ": a second click opens it again");
+        // folded with focus on the header: a new item that arrives after the next answer is still counted, and focus stays on the header
+        // (the answer comes back first; the student then folds the card; the item is published after that, and the 600 ms poll brings it)
+        await page.evaluate(async () => { const sh = window.__h.host.shadowRoot, ta = sh.querySelector("textarea"); ta.value = "hello"; ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true, cancelable: true }));
+          for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 20)); const ty = sh.querySelector(".typing"); if (ty && ty.hidden && i > 1) break; }
+          const hd = sh.querySelector(".ask-head"); hd.focus(); hd.click();
+          window.__rb.items = window.__rb.items.concat([{ factId: "late", key: "late_item", value: "x", status: "proposed", source: "chat", readOnly: false }]);
+          await new Promise((r) => setTimeout(r, 1100)); });
+        const late = await page.evaluate(() => { const sh = window.__h.host.shadowRoot; return { n: sh.querySelector(".ask-n").textContent, expanded: sh.querySelector(".ask-head").getAttribute("aria-expanded"), onHead: sh.activeElement === sh.querySelector(".ask-head") }; });
+        assert.deepEqual(late, { n: "7", expanded: "false", onHead: true }, label + ": the late item is counted while the header holds focus");
+        assert.deepEqual(errors, [], label + ": no page error");
+        seen[label] = { open: [Math.round(open.logH), Math.round(open.memH)], folded: [Math.round(shut.logH), Math.round(shut.memH)] };
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); }
+  t.diagnostic("SAVE-CARD [conversation, memory box] px " + JSON.stringify(seen));
 });
 
 test("T-068 memory: an empty memory says so in the list, and a memory that cannot be read is said outside the closed list", async () => {
@@ -1685,7 +1793,7 @@ const rbFixture = async function (spec) {
   if (spec.layout !== undefined) cfg.layout = spec.layout;
   if (spec.auth) Object.assign(cfg, { mode: "proxy", key: "", turnUrl: BASE + "/threads", authenticated: { basePath: BASE }, site: "" });
   else Object.assign(cfg, { mode: "key", key: "vck_demo_key", turnUrl: "http://127.0.0.1:1/v1/public/chat/turns", site: "demo" });
-  const h = window.VCWidget.mount(cfg, document, fx, { profilePollMs: [] });
+  const h = window.VCWidget.mount(cfg, document, fx, { profilePollMs: spec.pollMs || [] });
   window.__h = h;
   if (spec.auth) await h.ready;
   if (!spec.noOpen) h.open();
@@ -1787,7 +1895,7 @@ const RB_AUTH_LIST = [
   ["memory", ".memory", ["color"]],
   ["ask", ".ask", ["backgroundColor", "borderTopColor", "borderLeftColor"]],
   ["ask-strong", ".ask strong", ["color"]],
-  ["ask-btn", ".ask button", ["color", "backgroundColor", "borderTopColor"]],
+  ["ask-btn", ".ask-row button", ["color", "backgroundColor", "borderTopColor"]],
   ["facts", ".facts", ["backgroundColor", "borderBottomColor"]],
   ["facts-title", ".facts>strong", ["color"]],
   ["fact", ".fact", ["borderTopColor", "color"]],
@@ -3006,7 +3114,10 @@ test("T-SI-1 (real browser): with pending 'Save to your profile?' items both the
         // Known limit: a floating panel under 380 px (window 421-479 px high) with Past chats open has about 70 px for both; the card yields
         // while the one-tap picker is open and comes back when it closes. Everywhere else the card keeps room.
         const panelH = await page.evaluate(() => window.__h.host.shadowRoot.querySelector(".panel").getBoundingClientRect().height);
-        if (!chats || layout === "page" || panelH >= 380) assert.ok(m.memH >= 38, label + ": the save card keeps room (it was 12-29 with a fixed floor), got " + m.memH);
+        // 3 Dec: the open card's list is capped at 140 px (the drop-down), so the box starts smaller and the conversation gains at every size
+        // (floating 375x667: 79 -> 89 px; page 360x640: 166 -> 214). At the two tightest floating sizes the box is 3-4 px under the old 38
+        // (360x421: 37, 375x560 with Past chats open: 35); folding the card frees the room there. The floor here is 34.
+        if (!chats || layout === "page" || panelH >= 380) assert.ok(m.memH >= 34, label + ": the save card keeps room (it was 12-29 with a fixed floor), got " + m.memH);
         assert.deepEqual(errors, [], label + ": no page error");
         seen[label] = [Math.round(g.logH), Math.round(m.memH)];
         runs++;

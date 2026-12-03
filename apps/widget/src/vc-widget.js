@@ -753,10 +753,18 @@
       ".memory input{min-height:34px;max-width:100%;margin:0 6px 4px 0;padding:0 8px;font:inherit;font-size:.85rem;color:var(--ink);background:var(--card);border:1px solid var(--line-2);border-radius:10px}",
       ".asks{padding:10px 12px 2px}",
       ".asks:empty{display:none}",
-      ".ask{margin-bottom:8px;padding:10px 12px;background:var(--card);border:1px solid var(--used-line);border-left:4px solid #8b5cf6;border-radius:12px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
+      ".ask{margin-bottom:8px;padding:2px 12px;background:var(--card);border:1px solid var(--used-line);border-left:4px solid #8b5cf6;border-radius:12px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
       ".ask strong,.facts>strong{display:block;margin-bottom:4px;color:var(--navy)}",
-      ".ask-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.ask-row p{margin:0;flex:1 1 100%}",
-      ".ask button:first-of-type{color:var(--ct);background:var(--c);border-color:var(--ask-edge)}",
+      // 3 Dec: the card is a drop-down. The header button is the whole first line (title, count, arrow); the rows below it are capped at about two items and scroll, so an open card never takes the conversation's room
+      ".ask .ask-head{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;margin:0;padding:0;border:0;border-radius:8px;background:transparent;color:var(--navy);font-size:.85rem;text-align:left}",
+      ".ask .ask-head strong{flex:1;min-width:0;margin:0}",
+      ".ask-n{flex:none;min-width:22px;padding:1px 7px;border-radius:10px;background:var(--chip-bg);border:1px solid var(--chip-line);font-size:.75rem;font-weight:700;text-align:center}",
+      ".ask-arrow{flex:none;width:8px;height:8px;margin:0 6px 4px 2px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}", // folded: points down (open me)
+      ".ask-head[aria-expanded=true] .ask-arrow{margin-bottom:-4px;transform:rotate(-135deg)}", // open: points up (fold me)
+      ".ask-body{max-height:140px;overflow-y:auto;padding-bottom:6px}",
+      ".ask-body[hidden]{display:none}",
+      ".ask-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}.ask-row:first-child{margin-top:0}.ask-row p{margin:0;flex:1 1 100%}",
+      ".ask-row button:first-of-type{color:var(--ct);background:var(--c);border-color:var(--ask-edge)}",
       ".memory .warn{margin:0 0 8px;padding:8px 12px;background:var(--note-bg);border:1px solid #eaaa43;border-radius:12px}",
       ".facts{padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line)}",
       ".fact{padding:8px 0 4px;border-top:1px solid var(--rule-2);overflow-wrap:anywhere}",
@@ -1020,7 +1028,7 @@
     panel.appendChild(memory);
     // One sheet at a time. factsBox is the What I remember list inside the memory box. Its header button names it in aria-controls,
     // so it is there under the same id before the memory has loaded, during a chat switch and after every rebuild by refreshProfile.
-    var chatsOpen = false, memOpen = false, factsBox = null;
+    var chatsOpen = false, memOpen = false, factsBox = null, askOpen = true, askHeadNow = null; // askOpen: the Save to your profile? drop-down, in memory only; askHeadNow: its header button in the current build
     function factsSheet(note) {
       factsBox = el(doc, "div", "facts"); factsBox.id = "vc-facts"; factsBox.hidden = !memOpen;
       factsBox.appendChild(el(doc, "strong", "", "What I remember"));
@@ -1354,13 +1362,15 @@
       if (r.consent) { showConsentNote(); return false; }
       memoryListeners.splice(0).forEach(function (off) { off(); });
       // T-068: two parts. asks holds the "Should I remember this?" cards and is always on screen; facts is the "What I remember" list, a sheet the header button opens.
+      var hadFocus = host.shadowRoot && host.shadowRoot.activeElement, onHead = !!hadFocus && hadFocus === askHeadNow; // 3 Dec: a rebuild must not drop focus from the drop-down header
+      askHeadNow = null;
       memory.textContent = '';
       var asks = el(doc,'div','asks'), facts = factsSheet(), rows = 0;
       memory.appendChild(asks); memory.appendChild(facts);
       if (!r.ok || !r.body || !r.body.memory || !Array.isArray(r.body.memory.items)) {
         asks.appendChild(el(doc,'p','warn','Memory unavailable. Please refresh before making a decision.')); return false;
       }
-      var choices = [], valid = [], firstRow = null, askCard = null;
+      var choices = [], valid = [], firstRow = null, askCard = null, askHead = null, askBody = null, askCount = null, askN = 0;
       r.body.memory.items.slice(0,100).forEach(function (item) {
         if (!item || typeof item.key !== 'string' || typeof item.value !== 'string') return;
         var row = el(doc,'div','fact');
@@ -1373,10 +1383,24 @@
         }
         // 1 Dec (Umesh: the repeated "Should I remember this?" cards were irritating): ONE small card for every pending item, a plain label
         // ("target country: Canada") and two buttons, Save and Don't save. Don't save is a recorded no, so the same item is not asked again.
+        // 3 Dec (Umesh: the fixed card above the conversation was irritating): the card is a drop-down. Its header is a button with the count
+        // and an arrow; a click folds the rows away and the header line stays. Folded or open is kept over every rebuild (askOpen), and the
+        // card goes by itself once nothing is pending.
         function ask(text) {
-          if (!askCard) { askCard = el(doc,'div','ask'); askCard.appendChild(el(doc,'strong','','Save to your profile?')); asks.appendChild(askCard); }
+          if (!askCard) {
+            askCard = el(doc,'div','ask'); askHead = el(doc,'button','ask-head'); askHead.type = 'button';
+            askHead.appendChild(el(doc,'strong','','Save to your profile?'));
+            askCount = el(doc,'span','ask-n','0'); askHead.appendChild(askCount);
+            var arrow = el(doc,'span','ask-arrow'); arrow.setAttribute('aria-hidden','true'); askHead.appendChild(arrow);
+            askBody = el(doc,'div','ask-body'); askBody.id = 'vc-ask-body'; askHead.setAttribute('aria-controls','vc-ask-body');
+            var head = askHead, body = askBody;
+            var show = function () { head.setAttribute('aria-expanded', askOpen ? 'true' : 'false'); body.hidden = !askOpen; };
+            listen(head,'click',function () { askOpen = !askOpen; show(); },memoryListeners);
+            askCard.appendChild(askHead); askCard.appendChild(askBody); asks.appendChild(askCard); show();
+          }
+          askN++; askCount.textContent = String(askN); askHead.setAttribute('aria-label','Save to your profile? ' + askN + (askN === 1 ? ' item' : ' items'));
           var line = el(doc,'div','ask-row'); line.appendChild(el(doc,'p','',text));
-          askCard.appendChild(line); return line;
+          askBody.appendChild(line); return line;
         }
         var label = plainKey(item.key.slice(0,128));
         if (choice && selectedThread) {
@@ -1403,6 +1427,9 @@
       if (!rows) facts.appendChild(el(doc,'p','','Nothing saved yet.'));
       else { var pic = memoryPicture(doc, valid); facts.insertBefore(pic.svg, firstRow); if (pic.note) facts.insertBefore(pic.note, firstRow); if (memOpen) fitPicture(); }
       if (choices.length === 1) pendingChoice = choices[0];
+      if (!askCard) askOpen = true; // nothing pending: the next new item arrives open
+      askHeadNow = askHead;
+      if (onHead && askHead && askHead.focus) { var nowFocus = host.shadowRoot && host.shadowRoot.activeElement; if (!nowFocus || nowFocus === hadFocus) askHead.focus(); }
       return true;
     }
     // t057 run8 C6: the server publishes a proposed fact some seconds AFTER the reply (detached extraction), so the refresh right after the turn misses it.
@@ -1415,7 +1442,9 @@
         profilePollTimers.push(setTimeout(function () {
           if (destroyed || busy || thread !== selectedThread) return;
           var ae = host.shadowRoot && host.shadowRoot.activeElement;   // never rebuild the panel under a visitor who is typing a correction
-          if (ae && memory.contains && memory.contains(ae)) return;
+          // 3 Dec: the drop-down header keeps focus after a fold. That must not stop a new item (or the count) from arriving: the rebuild
+          // goes ahead and refreshProfile puts focus back on the new header.
+          if (ae && ae !== askHeadNow && memory.contains && memory.contains(ae)) return;
           refreshProfile();
         }, ms));
       });
