@@ -2021,3 +2021,19 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 
 **Links:** VC-81; VC-74; D-186; D-151; D-120
 **Changes-authorized:** none
+
+## D-188 | 2026-12-03 | type: decision | status: ACTIVE
+
+**What:** Released to vendor main under D-151: dfb3cb76 (signed-in partner tool pointers) and 2330e551, 231dde87, 056ed9f4 (T-SI-1 layout). A signed-in student on pathlynks-preprod or vidysea-dev who asks where a page is (My Matches, Subject Selection, the Vidysea shortlist) gets the platform's own page from the closed tool catalog; a data ask with no reader points to the page that shows the data. In the widget, the conversation and the "Save to your profile?" card share the panel height (conversation flex basis 30%, memory shrinks 1.5 times as fast, no fixed floor).
+
+**Why:** PathLynks r20 signed-in (PL-49, PL-50) and Vidysea S1: partner tenants have no database reader and no synced page catalogue, so these asks got "I don't know that page yet" or the bare unavailable line. Vidysea retest 00062, T-SI-1 (P0 candidate): with pending save items the conversation was 24 px tall.
+
+**Result:**
+- Tests: engine 2474 pass, 1 timing flake outside the diff, 45 skip; api 1195 pass, 0 fail; tsc clean. Widget 311 of 313; the 2 failures fail the same before the change.
+- Review: two blind reviewers on the signed-in change (student-data path); over-matching and a guest regression they found are fixed and tested. Two review cycles on the layout; the first fix was replaced; the remaining limit (floating panel under 380 px with Past chats open, the card yields while the picker is open) is stated in the test.
+- Measured in real Chromium: floating conversation 54 to 121 px (was 24 to 31); footer and composer inside in all 40 cases.
+- Live: rev 00064-gsv serves dfb3cb76; rev 00065-ljh serves 056ed9f4 (T-SI-1). Signed-in live check asked of the two tester sessions.
+- Push record: qa/gates/signed-in-tools-and-tsi1-push.md.
+
+**Links:** T-SI-1; PL-49; PL-50; S1; D-187; D-151; D-120
+**Changes-authorized:** none
