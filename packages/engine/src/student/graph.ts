@@ -1861,7 +1861,10 @@ export function guidanceCorrection(question: string, answer: string): string | u
 const NAMED_ITEM_MAX = 6;
 const NAMED_ITEM_WORDS = 6;
 const NAMED_ADDED_MAX = 200;
-const NAMED_ITEM_BAD_RE = /ignor|instruct|prompt|system|assistant|https?|www|@|\d{5,}/iu;
+const NAMED_ITEM_BAD_RE = /ignor|instruct|prompt|system|assistant|https?|www|@|\d{5,}|disregard|forget|overrid|reveal|bypass|jailbreak|pretend|developer|rules?\b|previous|earlier|above|bitcoin|crypto|vote|password|secret|token|admin/iu;
+// Review B (3 Dec): a word that points at the student ("your school, X") keeps their own details out of the carried items.
+const OWN_CUE_BEFORE_RE = /\b(?:you|your|yours|aap|aapka|aapki|aapke|tum|tumhara|tumhari|my|mera|meri)\b[^.!?\n]{0,24}$/iu;
+const ownCueBefore = (text: string, pos: number): boolean => OWN_CUE_BEFORE_RE.test(text.slice(Math.max(0, pos - 40), pos));
 const NAMED_ITEM_STOP = new Set(("yes no note notes tip tips summary overall conclusion however example examples key important here these those the this that it " +
   "english indian american canadian australian british german french irish master masters bachelor bachelors visa study fees fee cost costs " +
   "january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday " +
@@ -1893,9 +1896,12 @@ function namedFollowUpKind(current: string): NamedKind | undefined {
 }
 /** One bounded item phrase, or undefined. `lower` lets a comparison pair the student typed ("engineering", "medical") through. */
 function cleanNamedItem(raw: string, redact: ((s: string) => string) | undefined, lower = false): string | undefined {
-  const s = raw.replace(/[*_`#>]/gu, "").replace(/\s+/gu, " ").trim().replace(/^(?:the\s+)/iu, "").replace(/[.:;,\s-]+$/u, "");
+  // Review B (3 Dec): NFKC folds fullwidth letters; only plain Latin letters, digits and & . ' - pass, so homoglyph or other-script
+  // instruction text never crosses; the web-question detail floor must leave the item unchanged.
+  const s = raw.normalize("NFKC").replace(/[*_`#>]/gu, "").replace(/\s+/gu, " ").trim().replace(/^(?:the\s+)/iu, "").replace(/[.:;,\s-]+$/u, "");
   if (s === "" || s.length > 60 || s.split(" ").length > NAMED_ITEM_WORDS) return undefined;
-  if (!/^[\p{L}\p{M}\p{N} &.'’-]+$/u.test(s) || NAMED_ITEM_BAD_RE.test(s)) return undefined;
+  if (!/^[A-Za-z0-9 &.'-]+$/u.test(s) || NAMED_ITEM_BAD_RE.test(s)) return undefined;
+  if (redactStudentDetails(s) !== s) return undefined;
   if (!lower && !/^[\p{Lu}\p{N}\p{Lo}]/u.test(s)) return undefined;
   if (NAMED_ITEM_STOP.has(s.toLowerCase()) || countriesInLocalized(s).length > 0) return undefined;
   if (redact && redact(s) !== s) return undefined;
@@ -1909,10 +1915,10 @@ function dedupeItems(items: string[]): string[] {
 /** The institution names of a text (keyword phrases and known short forms) in text order. */
 function institutionsIn(text: string, redact: ((s: string) => string) | undefined): Array<{ pos: number; item: string }> {
   const out: Array<{ pos: number; item: string }> = [];
-  for (const m of text.matchAll(INSTITUTION_RE)) { const item = cleanNamedItem(m[0], redact); if (item) out.push({ pos: m.index!, item }); }
+  for (const m of text.matchAll(INSTITUTION_RE)) { const item = ownCueBefore(text, m.index!) ? undefined : cleanNamedItem(m[0], redact); if (item) out.push({ pos: m.index!, item }); }
   // A city in brackets after a name ("Monash University (Melbourne)") is a place, not an option.
   const unbracketed = text.replace(/\([^)]*\)/gu, (b) => " ".repeat(b.length));
-  for (const m of unbracketed.matchAll(SHORT_INSTITUTION_RE)) { const item = cleanNamedItem(m[0], redact); if (item) out.push({ pos: m.index!, item }); }
+  for (const m of unbracketed.matchAll(SHORT_INSTITUTION_RE)) { const item = ownCueBefore(text, m.index!) ? undefined : cleanNamedItem(m[0], redact); if (item) out.push({ pos: m.index!, item }); }
   return out;
 }
 /** List-item heads: markdown bullets, numbered lines and bold heads, cut at the first ":" / " - " / "(". */
@@ -1924,7 +1930,7 @@ function headsIn(text: string, redact: ((s: string) => string) | undefined): Arr
     if (m) { const item = cleanNamedItem(headOf(m[1]!), redact); if (item) out.push({ pos: off, item }); }
     off += line.length + 1;
   }
-  for (const m of text.matchAll(/\*\*([^*\n]{1,80}?)\*\*/gu)) { const item = cleanNamedItem(headOf(m[1]!), redact); if (item) out.push({ pos: m.index!, item }); }
+  for (const m of text.matchAll(/\*\*([^*\n]{1,80}?)\*\*/gu)) { const item = ownCueBefore(text, m.index!) ? undefined : cleanNamedItem(headOf(m[1]!), redact); if (item) out.push({ pos: m.index!, item }); }
   return out;
 }
 /** The items of an answer: institutions when it names two or more, else its list heads (two or more); otherwise none. */
@@ -1944,7 +1950,10 @@ function pickedItem(answer: string, redact: ((s: string) => string) | undefined)
   const inst = institutionsIn(sentence, redact).sort((a, b) => a.pos - b.pos)[0];
   if (inst) return inst.item;
   const phrase = /(?<=[\p{Ll},;:)]\s)([\p{Lu}][\p{L}.'&-]*(?:\s+[\p{Lu}][\p{L}.'&-]*){0,3})/u.exec(sentence);
-  const item = phrase ? cleanNamedItem(phrase[1]!, redact) : undefined;
+  // Review B (3 Dec): no phrase is taken after a word that points at the student or at something they shared ("Since you told me that Riya
+  // Menon ..."), so their own name or school never becomes the carried item.
+  const ownBefore = phrase !== null && /\b(?:told|said|mentioned|shared|name|named|called|my|mera|meri|aapne|tumne|bataya)\b|\b(?:your|aapka|aapki|aapke|tumhara|tumhari)\s+(?:school|college|name|friend|city|town|teacher|parent|brother|sister)/iu.test(sentence.slice(0, phrase.index));
+  const item = phrase && !ownBefore ? cleanNamedItem(phrase[1]!, redact) : undefined;
   if (item && !(/^[\p{Lu}]{2,6}$/u.test(item) && pathlynksSubjectWords(item).length > 0)) return item;
   const any = [...institutionsIn(answer, redact), ...headsIn(answer, redact)].sort((a, b) => a.pos - b.pos)[0];
   return any?.item;
