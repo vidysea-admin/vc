@@ -2056,3 +2056,14 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 - Record: qa/gates/country-decline-followup-push.md (Push 2).
 **Links:** VC-81, D-189, D-151, D-120
 **Changes-authorized:** none
+
+## D-191 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released 5e5411f2..6e4269e2 to vendor main under D-151: per-step timing in the guest turn log (decf1b05); a country or nationality word in front of "visa / student visa / study permit" is restored when the judge kept it, a Devanagari country keeps the student's spelling, Hindi study words are not masked as names, and tool lines and tool names are removed from the previous answer before a follow-up is resolved (728850da); the "Save to your profile?" card in the widget is a drop-down that folds to one line with a count and an arrow (6e4269e2).
+**Why:** The Vidysea scorecard on 80b3a7c7 lost the country in every "<country> student visa" question, answered a Hindi Australia question about Austria, and carried a made-up "AI University" into follow-ups. Umesh (3 Dec) asked for the fixed save card above the conversation to become a drop-down the student can fold.
+**Result:**
+- Engine 2520 pass / 45 skip / 3 timing fails under load (their files alone 171 pass, 0 fail), tsc clean; api 1195/1195; widget with a real browser 314 of 316, the 2 failures fail the same before the change.
+- Two blind reviews in two cycles on the privacy path, one fresh review on the card; no blocker, should-fix items fixed and tested.
+- Exposure scan clean; push fast-forward, exit 0. Record: qa/gates/visa-country-and-save-card-push.md.
+- Known limits: the Hindi word for exam is not masked; on a 360x421 window the open card shows only its header until folded or scrolled; two older real-browser widget failures (footer geometry, light parity) stay open.
+**Links:** VC-81, G-HI1, T-SI-1, D-190, D-151, D-120
+**Changes-authorized:** none
