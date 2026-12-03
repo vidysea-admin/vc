@@ -2099,3 +2099,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2633/2678 pass, 0 fail (45 skip); api 1195/1195; two review cycles with two blind reviewers each; pushed 408bbf5e..639093da. Record: qa/gates/ask-first-and-compare-shortlist-push.md.
 **Links:** T-SI-4, T-SF-5, D-110, D-151, D-194
 **Changes-authorized:** none
+
+## D-196 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released f5b11ef5 to vidysea main under D-151: C1 slice 1. A reply that names a platform tool also carries it as an A2UI v0.9 card (basic catalog only) with an Open button; buttons may only open an https page (vc_open) or send a follow-up question (vc_ask); built by the server from the fixed tool catalog, checked again by the widget; never on crisis, stress, helpline, sign-in or error replies; not stored with the chat turn.
+**Why:** Umesh, 3 Dec: "ab button wala C1 shuru krr" (plan 2 Dec, Unit C1: cards and buttons in the chat). A2UI v0.9 chosen over the plan's "v1.0 stable": v0.9 is the current stable release, v1.0 a release candidate (checked 3 Dec).
+**Result:** Engine 2639/2684 pass, 0 fail (45 skip); api 1197/1197; widget 312/321, 0 fail (9 skip); schemas 133/133; two blind reviewers, no blocker, should-fix fixed with a mutation-checked test; pushed 639093da..f5b11ef5. Record: qa/gates/c1-tool-cards-push.md.
+**Links:** D-151, D-195, plan 2 Dec Unit C1
+**Changes-authorized:** none
