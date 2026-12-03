@@ -74,6 +74,13 @@ export const SECTION_KEYS = [
   "tools", "documents", "docchecklist", "testreq",
 ] as const;
 export type SectionKey = (typeof SECTION_KEYS)[number];
+/**
+ * vidysea-92 retest 3 Dec (T-CARD-1): Vidysea's /search page shows its NotFound screen when the address has no ?q= (SearchPageClient.tsx,
+ * vidysea-user-frontend dev), so every University Finder link opens with this reviewed constant query. Never the student's text.
+ */
+export const UNIVERSITY_FINDER_QUERY = "universities";
+/** The link that opens a guest page: its route, plus the constant query where the page needs one. */
+const openPath = (path: string): string => (path === "/search" ? `/search?q=${encodeURIComponent(UNIVERSITY_FINDER_QUERY)}` : path);
 
 export interface ToolRecipe {
   readonly id: string;
@@ -83,6 +90,8 @@ export interface ToolRecipe {
   /** Base route; must be in the synced catalogue for the recipe to fire. */
   readonly path: string;
   readonly section?: SectionKey;
+  /** T-CARD-1: a reviewed constant the link opens with as `?q=` (a page that needs a query); never with a section. */
+  readonly openQuery?: string;
   readonly auth: "public" | "student";
   /** 3-6 reviewed constants. */
   readonly steps: readonly string[];
@@ -490,6 +499,7 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
     label: "University Finder",
     purpose: "Search universities and programmes by country, subject and budget, then open a result for fees and details.",
     path: "/search",
+    openQuery: UNIVERSITY_FINDER_QUERY,
     auth: "public",
     steps: [
       "Open University Finder.",
@@ -917,6 +927,7 @@ function namedCountry(intent: string, paths: readonly string[]): string | undefi
 /** Base path, plus `?section=<key>` only for a key of the closed list. Undefined (fail closed) for an unsafe path or an unknown key. */
 export function recipeLink(r: ToolRecipe): string | undefined {
   if (!isSafeRoute(r.path)) return undefined;
+  if (r.openQuery !== undefined) return r.section === undefined ? `${r.path}?q=${encodeURIComponent(r.openQuery)}` : undefined;
   if (r.section === undefined) return r.path;
   return (SECTION_KEYS as readonly string[]).includes(r.section) ? `${r.path}?section=${r.section}` : undefined;
 }
@@ -1057,7 +1068,8 @@ function routeCopy(catalogue: unknown): Map<string, { label: string; summary: st
 function serviceLine(path: string, c: { label: string; summary: string }): string {
   const name = (c.label !== "" ? c.label : labelOf(path)).replace(/[()]/g, "");
   const purpose = c.summary.replace(/[()]/g, "");
-  return purpose === "" ? `${name} (${path})` : `${name}: ${purpose} (${path})`;
+  const link = openPath(path);
+  return purpose === "" ? `${name} (${link})` : `${name}: ${purpose} (${link})`;
 }
 
 const unknown = (): NavigateResult => ({ steps: [NAVIGATE_UNKNOWN_TEXT], routes: [] });
@@ -1508,8 +1520,8 @@ const vidyseaGuestPages = [
   ["Know Your Chances", "/ai-university-finder-study-abroad", String.raw`know\s+your\s+chances`, "Explore the university finder and its admissions guidance."],
 ] as const;
 const vidyseaPublicTools = vidyseaGuestPages.map(([title, path, topic, description]) => ({
-  source: { id: "vidysea-public-" + path.slice(1), kind: "web" as const, title, url: VIDYSEA_PREPROD + path },
-  message: title + " (" + VIDYSEA_PREPROD + path + "). " + description,
+  source: { id: "vidysea-public-" + path.slice(1), kind: "web" as const, title, url: VIDYSEA_PREPROD + openPath(path) },
+  message: title + " (" + VIDYSEA_PREPROD + openPath(path) + "). " + description,
   ask: new RegExp(
     V_LEAD +
       String.raw`(?:where\s+(?:is|can\s+i\s+(?:use|find|open))|how\s+(?:can|do)\s+i\s+(?:open|find|use)|(?:open|find|show\s+me))\s+(?:(?:the|your|vidysea)\s+)?` +
@@ -1639,7 +1651,7 @@ const PATHLYNKS_CROSS_OVERVIEW = `PathLynks is Vidysea's career discovery site. 
 const PATHLYNKS_CROSS_LIBRARY = `The PathLynks Career Library is public (${PATHLYNKS_PREPROD}/career-library). Pick a category and open a career to see what it involves.`;
 const PATHLYNKS_CROSS_DISCOVERY = `Try the public, picture-based PathLynks Career Discovery quiz (${PATHLYNKS_PREPROD}/discover) to explore possible career areas.`;
 const PATHLYNKS_CROSS_QUEST = `Career Quest is the PathLynks student journey for discovering your strengths, choosing a career, and building your profile. Sign in on PathLynks (${PATHLYNKS_PREPROD}/signin) to use it.`;
-const VIDYSEA_CROSS_OVERVIEW = `Vidysea helps students explore study options on its own site. Use University Finder (${VIDYSEA_PREPROD}/search) to search universities and programmes, or College Compare (${VIDYSEA_PREPROD}/college-compare) to compare colleges side by side.`;
+const VIDYSEA_CROSS_OVERVIEW = `Vidysea helps students explore study options on its own site. Use University Finder (${VIDYSEA_PREPROD}${openPath("/search")}) to search universities and programmes, or College Compare (${VIDYSEA_PREPROD}/college-compare) to compare colleges side by side.`;
 
 /** The PathLynks answer for the Vidysea widget, or undefined (the question must name PathLynks and not Vidysea; whole-question patterns). */
 function pathlynksCrossGuidance(text: string): { message: string; sources: Source[] } | undefined {
@@ -1892,7 +1904,7 @@ export function navigateSteps(catalogue: NavCatalogue | null | undefined, intent
   } else if (copy.size > 0 && [...want].some((w) => LIST_WORDS.has(w))) {
     const listed = paths.filter((path) => (copy.get(path)?.label ?? "") !== "" && !isLocked(path)).slice(0, NAVIGATE_MAX_STEPS);
     if (listed.length === 0) return unknown();
-    return { steps: listed.map((path) => serviceLine(path, copy.get(path)!)), routes: listed };
+    return { steps: listed.map((path) => serviceLine(path, copy.get(path)!)), routes: listed.map(openPath) };
   }
   best ??= pick(want);
   if (!best) return unknown();
@@ -1900,7 +1912,7 @@ export function navigateSteps(catalogue: NavCatalogue | null | undefined, intent
 
   // A target with catalogue copy (a platform service) is one line: "name: purpose (path)". Parentheses in the copy are dropped so the path stays the only bracket.
   const target = copy.get(best.path);
-  if (target) return { steps: [serviceLine(best.path, target)], routes: [best.path] };
+  if (target) return { steps: [serviceLine(best.path, target)], routes: [openPath(best.path)] };
 
   // The chain: every catalogue route that is a path prefix of the target (the root is only the target itself), then the target.
   const inCatalogue = new Set(paths);
@@ -1914,10 +1926,10 @@ export function navigateSteps(catalogue: NavCatalogue | null | undefined, intent
   const routes = chain.slice(-NAVIGATE_MAX_STEPS);
 
   const steps = routes.map((path, i) => {
-    const page = `the ${labelOf(path)} page (${path})`;
+    const page = `the ${labelOf(path)} page (${openPath(path)})`;
     if (routes.length === 1) return `Open ${page}.`;
     if (i === 0) return `Open ${page}.`;
     return i === routes.length - 1 ? `Finally, open ${page}.` : `Then open ${page}.`;
   });
-  return { steps, routes };
+  return { steps, routes: routes.map(openPath) };
 }

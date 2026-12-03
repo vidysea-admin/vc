@@ -2946,7 +2946,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (crisisGuard(turn.q).level !== "none" || isSavedDataAsk(turn.q)) return undefined;
         const floor = maskGuestIdentifiers(turn.q);
         const verdict = await judgeGuestQuestion(judge.provider, guestJudgePrompt, turn.q, judge.timeoutMs);
-        if (verdict?.verdict !== "general") return undefined;
+        // vidyax retest 3 Dec: a question about the platform's own tool ("Is there a career quiz I can take?") is often judged site_help, which
+        // dropped the turn in 2 of 3 identical runs. site_help resolves a follow-up too, under the same mask guard as the FU-5 downgrade above.
+        const usable = verdict?.verdict === "general" || (verdict?.verdict === "site_help" && verdict.masked !== "" && maskedOnlyReplaces(turn.q, verdict.masked));
+        if (!usable) return undefined;
         return { q: finalGuestMask(verdict.masked, floor.spans, floor.masked), a: maskGuestIdentifiers(turn.a).masked };
       }),
     );

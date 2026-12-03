@@ -189,7 +189,7 @@ test("Vidysea guest answers the observed public questions only for its verified 
       ["What is Vidysea and what can I do on the site as a student?", "/about"],
       ["What is this product all about?", "/about"],
       ["यह Vidysea प्लेटफॉर्म क्या करता है और छात्र इससे क्या कर सकते हैं?", "/about"],
-      ["Where is the University Finder on Vidysea? Give the exact page link.", "/search"],
+      ["Where is the University Finder on Vidysea? Give the exact page link.", "/search?q=universities"],
       ["How do I open College Compare on Vidysea? Give the page link.", "/college-compare"],
       ["Where can I use Vidysea Course Compare? Give the page link.", "/course-compare"],
       ["Where is the Career Library? Give the page link.", "/career-library"],

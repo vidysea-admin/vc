@@ -564,8 +564,10 @@ test("tool-refresh: anonymous visitors (publicOnly) get the public page for ever
   for (const row of REFRESH_ROWS.filter((x) => x.auth === "public")) {
     for (const q of row.yes) {
       const anon = navigateSteps(REFRESH_CATALOGUE, q, { publicOnly: true });
-      assert.deepEqual(anon.routes, [row.path], q);
-      assert.match(anon.steps[0]!, new RegExp(`^${recipeById(row.id)!.label}: .+ \\(${row.path.replace(/\//g, "\\/")}\\)$`), q);
+      // T-CARD-1 (3 Dec): the finder opens with its constant query.
+      const link = row.path === "/search" ? "/search?q=universities" : row.path;
+      assert.deepEqual(anon.routes, [link], q);
+      assert.match(anon.steps[0]!, new RegExp(`^${recipeById(row.id)!.label}: .+ \\(${link.replace(/[/?]/g, "\\$&")}\\)$`), q);
     }
   }
   for (const row of REFRESH_ROWS.filter((x) => x.auth === "student")) {
@@ -749,7 +751,7 @@ test("30 Nov site-help: Vidysea product wording gets the fixed public answer", (
     const g = vidyseaPublicGuidance(q);
     assert.ok(g, q);
     assert.match(g.message, /Vidysea helps students explore study options/, q);
-    assert.deepEqual(urls(g), [VS + "/about", VS + "/search", VS + "/college-compare"], q);
+    assert.deepEqual(urls(g), [VS + "/about", VS + "/search?q=universities", VS + "/college-compare"], q);
   }
 });
 
@@ -1080,7 +1082,7 @@ test("00050 cross-site: named other site gets its public answer with full links;
   const onPathlynks: [string, RegExp][] = [
     ["What is Vidysea?", /Vidysea helps students explore study options on its own site/],
     ["What are Vidysea's packages?", /Packages & Pricing/],
-    ["Where is the university finder on Vidysea?", /University Finder \(https:\/\/dev-new\.vidysea\.com\/search\)/],
+    ["Where is the university finder on Vidysea?", /University Finder \(https:\/\/dev-new\.vidysea\.com\/search\?q=universities\)/],
   ];
   for (const [q, re] of onPathlynks) {
     const g = pathlynksPublicGuidance(q);

@@ -14,8 +14,8 @@ test("tool promo: a Vidysea guest who wants to look at universities or programme
   ]) {
     const p = guestToolPromo("vidysea-dev", q, "en");
     assert.ok(p, q);
-    assert.equal(p.source.url, `${BASE}/search`, q);
-    assert.match(p.line, new RegExp(`University Finder.*${BASE}/search`), q);
+    assert.equal(p.source.url, `${BASE}/search?q=universities`, q);
+    assert.match(p.line, new RegExp(`University Finder.*${BASE}/search\\?q=universities`), q);
   }
 });
 
@@ -29,7 +29,7 @@ test("tool promo: Hinglish and Hindi asks get the line in their own script, link
   const hl = guestToolPromo("vidysea-dev", "Germany mein university kahan dekh sakta hoon?", "hi-Latn");
   assert.ok(hl);
   assert.match(hl.line, /Aap .*University Finder/);
-  assert.match(hl.line, new RegExp(`${BASE}/search`));
+  assert.match(hl.line, new RegExp(`${BASE}/search\\?q=universities`));
   const hi = guestToolPromo("vidysea-dev", "जर्मनी में यूनिवर्सिटी कहाँ देखें?", "hi");
   assert.ok(hi);
   assert.match(hi.line, /आप .*University Finder/u);

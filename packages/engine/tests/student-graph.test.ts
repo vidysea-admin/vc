@@ -4618,10 +4618,40 @@ test("2 Dec tool promo: a Vidysea guest asking where to look at universities get
   const ask = "I want to study in Germany. Where can I look at universities and programmes?";
   const v = await judgedTurn(ask, lazyJudge(), "vidysea-dev");
   assert.ok(["ok", "no_sourced_answer"].includes(v.out.response.state), v.out.response.state);
-  assert.ok(v.out.response.sources.some((x) => x.url === "https://dev-new.vidysea.com/search"), JSON.stringify(v.out.response.sources));
-  assert.match(v.out.response.message ?? "", /University Finder.*https:\/\/dev-new\.vidysea\.com\/search/s);
+  assert.ok(v.out.response.sources.some((x) => x.url === "https://dev-new.vidysea.com/search?q=universities"), JSON.stringify(v.out.response.sources));
+  assert.match(v.out.response.message ?? "", /University Finder.*https:\/\/dev-new\.vidysea\.com\/search\?q=universities/s);
   const p = await judgedTurn(ask, lazyJudge(), "pathlynks-preprod");
   assert.ok(!p.out.response.sources.some((x) => /dev-new\.vidysea\.com\/search/.test(x.url ?? "")), "no Vidysea tool on the PathLynks key");
   const crisis = await judgedTurn("I do not want to live anymore, which universities can I look at?", lazyJudge(), "vidysea-dev");
   assert.doesNotMatch(crisis.out.response.message ?? "", /University Finder/, "a crisis reply never carries a tool line");
+});
+
+// vidyax retest 3 Dec (44a84021): "How long does it take?" with the identical context [{q:"Is there a career quiz I can take?"}] kept the quiz
+// once in 3 runs. The context q is judged alone and only a "general" verdict survived; a question about the platform's own tool is often
+// judged "site_help", so the turn was dropped. A site_help verdict whose mask only replaces identifiers now resolves a follow-up too.
+test("3 Dec follow-up: a context question judged site_help still resolves the follow-up; stored_data and a bad mask still drop it", async () => {
+  const ctx = [{ q: "Is there a career quiz I can take?", a: "Try the Career Discovery quiz (/discover)." }];
+  const siteHelp = () => fakeJudge((q: string) => (q.includes("quiz") ? { verdict: "site_help", masked: q, reason: "tool" } : { verdict: "general", masked: q, reason: "x" }));
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+    const { outbound } = await judgedTurn("How long does it take?", siteHelp(), partner, { input: { context: ctx } });
+    assert.match(kbArgs(outbound), /quiz/, `${partner}: ${outbound.join(" | ")}`);
+    const stored = () => fakeJudge((q: string) => (q.includes("quiz") ? { verdict: "stored_data", masked: q, reason: "x" } : { verdict: "general", masked: q, reason: "x" }));
+    assert.doesNotMatch(kbArgs((await judgedTurn("How long does it take?", stored(), partner, { input: { context: ctx } })).outbound), /quiz/, partner);
+    const badMask = () => fakeJudge((q: string) => (q.includes("quiz") ? { verdict: "site_help", masked: "Is there a career quiz I can take? medicine", reason: "x" } : { verdict: "general", masked: q, reason: "x" }));
+    assert.doesNotMatch(kbArgs((await judgedTurn("How long does it take?", badMask(), partner, { input: { context: ctx } })).outbound), /quiz|medicine/, partner);
+  }
+});
+
+test("3 Dec follow-up review C: a site_help context turn carries only its masked text; an empty mask drops it", async () => {
+  const q = "I am Rahul, 9876543210, is there a career quiz?";
+  const ctx = [{ q, a: "Try the Career Discovery quiz (/discover)." }];
+  const masked = () => fakeJudge((t: string) => (t.includes("quiz") ? { verdict: "site_help", masked: "I am [NAME], [CONTACT], is there a career quiz?", reason: "tool" } : { verdict: "general", masked: t, reason: "x" }));
+  const kept = await judgedTurn("How long does it take?", masked(), "vidysea-dev", { input: { context: ctx } });
+  assert.match(kbArgs(kept.outbound), /quiz/);
+  assert.doesNotMatch(kbArgs(kept.outbound), /rahul|9876543210/);
+  // The judge leaves the phone in: the regex floor still masks it.
+  const leaky = () => fakeJudge((t: string) => (t.includes("quiz") ? { verdict: "site_help", masked: "I am [NAME], 9876543210, is there a career quiz?", reason: "tool" } : { verdict: "general", masked: t, reason: "x" }));
+  assert.doesNotMatch(kbArgs((await judgedTurn("How long does it take?", leaky(), "vidysea-dev", { input: { context: ctx } })).outbound), /9876543210/);
+  const empty = () => fakeJudge((t: string) => (t.includes("quiz") ? { verdict: "site_help", masked: "", reason: "tool" } : { verdict: "general", masked: t, reason: "x" }));
+  assert.doesNotMatch(kbArgs((await judgedTurn("How long does it take?", empty(), "vidysea-dev", { input: { context: ctx } })).outbound), /quiz/);
 });

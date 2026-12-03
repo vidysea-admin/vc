@@ -1203,7 +1203,7 @@ test("review 8: anonymous tool matching - chances asks for Indian exams or nonse
   }
   assert.match((await run("what are my chances of getting into TU Munich")).response.message ?? "", /\/ai-university-finder-study-abroad/);
   for (const t of ["AI University Finder", "open AI university finder", "ai university finder tool"]) assert.match((await run(t)).response.message ?? "", /^AI University Finder: .*\(\/ai-university-finder-study-abroad\)/, t);
-  for (const t of ["university finder", "where is the university finder", "best universities in <b>Canada</b>"]) assert.match((await run(t)).response.message ?? "", /\(\/search\)/, t);
+  for (const t of ["university finder", "where is the university finder", "best universities in <b>Canada</b>"]) assert.match((await run(t)).response.message ?? "", /\(\/search\?q=universities\)/, t);
   for (const t of ["compare two colleges 😀", "compare\u200Btwo colleges"]) assert.match((await run(t)).response.message ?? "", /\(\/college-compare\)/, t);
 });
 
@@ -1221,7 +1221,7 @@ test("review 8: a refusal for shape or vocabulary only does not claim personal d
   for (const t of ["main 12th mein 60% laya", "Can a mother with two kids study in Canada?", "Is Germany possible without money?"]) assert.equal((await run(t)).response.message, ANONYMOUS_SIGN_IN_TEXT, t);
   assert.equal((await run("mere papa ki income kam hai, mujhe kahan padhna chahiye?")).response.message, ANONYMOUS_SIGN_IN_TEXT_HI_LATN);
   assert.match((await run("how do I compare two universities")).response.message ?? "", /\(\/college-compare\)/);
-  assert.match((await run("search universities in Germany")).response.message ?? "", /\(\/search\)/);
+  assert.match((await run("search universities in Germany")).response.message ?? "", /\(\/search\?q=universities\)/);
   assert.match((await run("help me write my SOP")).response.message ?? "", /^SOP Checker: /);
   const conv = await run("convert 85 percent to gpa");
   assert.match(conv.response.message ?? "", /^GPA Calculator: /);
