@@ -271,7 +271,8 @@ export function toolLocation(text: string, partner: string | undefined): Catalog
 }
 
 // 2 Dec (PathLynks r20): the page that shows a data tool's records, for a signed-in student whose site VC cannot read yet.
-const DATA_TOOL_PAGE: Readonly<Record<string, string>> = Object.freeze({ pathlynks_career_fit: "my_matches" });
+// 3 Dec (Vidysea T-SI-7): a shortlist read that fails answers with the shortlist page, never a bare "can't see your data".
+const DATA_TOOL_PAGE: Readonly<Record<string, string>> = Object.freeze({ pathlynks_career_fit: "my_matches", vidysea_shortlisted_programmes: "shortlist" });
 /** The catalog page for a data tool on this partner's platform, or undefined (unknown tool, other platform, page without a widget). */
 export function pageForDataTool(tool: string, partner: string | undefined): CatalogTool | undefined {
   const platform = platformOfPartner(partner);

@@ -272,3 +272,50 @@ test("RF1-7: the default fact-extraction logger writes one JSON line with an esc
   assert.doesNotMatch(src, /\$\{JSON\.stringify\(e\)\}\r?\n`/, "raw newline inside the template literal");
   assert.match(src, /process\.stderr\.write\(`\$\{JSON\.stringify\(e\)\}\\n`\)/);
 });
+
+test("T-SI-8 (3 Dec): a stress or low-mood turn makes no extraction call, and a wellbeing key is never proposed", async () => {
+  for (const text of ["mujhe bahut tension hai, kuch accha nahi lag raha", "मैं बहुत परेशान हूँ, कुछ भी अच्छा नहीं लगता", "I'm so anxious about results"]) {
+    const p = provider([cand("wellbeing_stress", "very stressed", text.slice(0, 10))]);
+    const r = await run(p, text);
+    assert.deepEqual(r.facts, [], text);
+    assert.equal(p.calls.length, 0, text);
+  }
+  const p = provider([
+    cand("wellbeing_stress", "very stressed", "Germany mein MBA"),
+    cand("mood", "low", "Germany mein MBA"),
+    cand("mental_health", "anxious", "Germany mein MBA"),
+    cand("target_country", "Germany", "Germany mein MBA"),
+  ]);
+  const r = await run(p, HINGLISH);
+  assert.deepEqual(r.facts.map((f) => f.key), ["target_country"]);
+  assert.equal(r.dropped.filter((d) => /wellbeing/.test(d.reason)).length, 3);
+});
+
+test("T-SI-8 review: clinical keys, camelCase keys and a mental-health value are dropped; everyday keys that only contain such a word stay", async () => {
+  const TEXT = "mujhe depression hai, UK jaana hai, fees ki chinta hai";
+  const q = "UK jaana hai";
+  const bad = ["health_condition", "medical_condition", "diagnosis", "therapy", "self_harm", "suicide_risk", "panic_attacks", "burnout", "exam_pressure",
+    "depressive_symptoms", "wellbeingStress", "stresslevel", "student_wellness", "exam_burnout", "psychological_state", "happiness_level", "stressLevel", "moodLevel", "emotionalState", "mentalHealthStatus", "anxietyLevel", "stress", "mood", "wellBeing"];
+  const p = provider(bad.map((k) => cand(k, "yes", q)));
+  const r = await run(p, TEXT);
+  assert.deepEqual(r.facts, [], "every wellbeing key is dropped");
+  const v = await run(provider([cand("why_targetCountry", "depression at home", q), cand("target_country", "UK", q)]), TEXT);
+  assert.deepEqual(v.facts.map((f) => f.key), ["target_country"], "a mental-health value is dropped");
+  const good = ["worried_about_fees", "feeling_about_canada", "well_known_universities", "english_well", "stress_free_country_pref", "mood_board", "health_insurance", "financial_worry", "main_worry"];
+  const g = await run(provider(good.map((k) => cand(k, "UK", q))), TEXT);
+  assert.deepEqual(g.facts.map((f) => f.key), good, "ordinary keys stay");
+});
+
+test("T-SI-8 review cycle 2: study goals in mental-health fields stay; named conditions in other fields are dropped", async () => {
+  const TEXT = "I want to study in UK and my budget is 20 lakh";
+  const q = "study in UK";
+  const study: [string, string][] = [["intended_course", "MD Psychiatry"], ["intended_course_2", "Occupational Therapy"], ["specialisation", "Psychiatric nursing"],
+    ["career_goal", "therapist"], ["career_interest", "Pharmacy and medication safety"], ["research_interest", "depression in adolescents"],
+    ["emotional_intelligence_score", "high"], ["mental_ability_score", "82"], ["blood_pressure", "normal"]];
+  const s = await run(provider(study.map(([k, v]) => cand(k, v, q))), TEXT);
+  assert.deepEqual(s.facts.map((f) => f.key), study.map(([k]) => k));
+  const named: [string, string][] = [["condition", "ADHD"], ["disability", "bipolar disorder"], ["health", "OCD"], ["notes", "PTSD from accident"],
+    ["notes2", "eating disorder"], ["notes3", "takes antidepressants"]];
+  const n = await run(provider(named.map(([k, v]) => cand(k, v, q))), TEXT);
+  assert.deepEqual(n.facts, []);
+});

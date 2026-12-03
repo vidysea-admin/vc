@@ -28,7 +28,7 @@ import {
 } from "@vc/db";
 import { ProviderAuthorizationRefusedError, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { citationGuard } from "../guards/citation.js";
-import { crisisGuard, routeBeforeGeneration } from "../guards/crisis.js";
+import { crisisGuard, routeBeforeGeneration, stressSignal } from "../guards/crisis.js";
 import type { EscalationDeps } from "../guards/escalation.js";
 import { loadSkill } from "../skills/loader.js";
 import { DO_NOT_ASK_KEY, doNotRaiseHit, doNotRaiseItems } from "../cards/relevance.js";
@@ -1268,6 +1268,25 @@ export class StudentFactExtractionError extends Error {
 
 /** A KG key is an English identifier slug: ASCII letters, digits and underscores. */
 const STUDENT_FACT_KEY_RE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+/**
+ * 3 Dec (T-SI-8): wellbeing, mood and mental health never become a proposed profile fact. The key is read as snake_case words (camelCase is
+ * split first). Clinical words drop the fact wherever they stand in the key; everyday words (stress, mood, feeling, worry, pressure) only when
+ * they end the key, alone or with level/state, so "worried_about_fees", "financial_worry", "stress_free_country_pref" or "mood_board" stay. Review round 1 (blind).
+ */
+const WELLBEING_KEY_RE = new RegExp(
+  String.raw`(?:^|_)(?:wellbeing|well_being|wellness|mental_health|mentalhealth|mental_state|mental_condition|psychological_state|psychiatric|depression|depressed|depressive|anxiety|anxious|panic|burnout|suicide|suicidal|selfharm|self_harm|diagnosis|diagnosed|therapy|medication|loneliness|lonely|sadness|disability|disorder)(?:_|$)` +
+  String.raw`|(?:^|_)(?:health|medical)_(?:condition|conditions|issue|issues|history|status)(?:_|$)` +
+  String.raw`|(?:^|_)(?:stress|stressed|stresslevel|mood|moodlevel|feeling|feelings|tension|(?<!blood_)pressure|sad|happiness|emotion|emotions|emotional|mental)(?:_(?:level|state|status|score|signal|issue|issues|condition))?$`,
+  "i",
+);
+/**
+ * The value of a fact is screened too: a mental-health note in any field ("why_targetCountry": "depression at home", notes: "takes antidepressants")
+ * is never proposed. A study, course, career or research fact skips this screen, so "MD Psychiatry", "Occupational Therapy" or the career
+ * "therapist" stay (review cycle 2).
+ */
+const WELLBEING_VALUE_RE = /\b(?:depress\w*|antidepressants?|anxiety|anxious|panic\s+attacks?|suicid\w*|self[\s-]?harm|mental\s+health|therap(?:y|ist)|psychiatr\w*|medication|burn(?:ed|t)?\s?out|stressed|lonely|loneliness|nothing\s+feels\s+good|bipolar|adhd|ocd|ptsd|eating\s+disorder|schizophreni\w*|insomnia|trauma)\b|डिप्रेशन|तनाव|परेशान|उदास|अकेला|अकेली/i;
+const STUDY_KEY_RE = /(?:^|_)(?:course|courses|programme|programmes|program|programs|degree|major|specialisation|specialization|subject|subjects|career|careers|research|field|stream|job|profession|occupation)(?:_|$)/i;
+const snakeKey = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
 /** A letter of any script other than Latin, or a decimal digit other than 0-9: the KG value is English, so such a value was not translated and is dropped. */
 const NON_ENGLISH_CHAR_RE = /(?!\p{Script=Latin})\p{L}|(?![0-9])\p{Nd}/u;
 const MAX_STUDENT_FACT_VALUE = 1000;
@@ -1301,6 +1320,8 @@ export async function extractStudentTurnFacts(
   const text = input.text;
   if (text.trim() === "") return { facts: [], dropped: [] };
   if (crisisGuard(text).level !== "none") return { facts: [], dropped: [] };
+  // 3 Dec (Vidysea T-SI-8): a stress or low-mood turn is not profile material either; the save card offered "wellbeing stress: very stressed".
+  if (stressSignal(text)) return { facts: [], dropped: [] };
   const lang = input.lang !== undefined && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(input.lang) ? input.lang : scriptLang(text);
   let extracted: ExtractOutput;
   try {
@@ -1332,9 +1353,17 @@ export async function extractStudentTurnFacts(
       drop("the key is not an English slug");
       continue;
     }
+    if (WELLBEING_KEY_RE.test(snakeKey(f.key))) {
+      drop("wellbeing and mood are never proposed as profile facts");
+      continue;
+    }
     const value = studentFactValue(f.value);
     if (value === undefined || value === "" || value.length > MAX_STUDENT_FACT_VALUE) {
       drop("the value is not a non-empty scalar");
+      continue;
+    }
+    if (!STUDY_KEY_RE.test(snakeKey(f.key)) && WELLBEING_VALUE_RE.test(value)) {
+      drop("wellbeing and mood are never proposed as profile facts (value)");
       continue;
     }
     if (NON_ENGLISH_CHAR_RE.test(value)) {

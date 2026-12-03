@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { fitToolLines, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderToolLocation, toolLocation, toolSource, toolsForSite, withoutToolLines } from "../tools/catalog.js";
+import { fitToolLines, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -3515,11 +3515,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const studentId = input.auth.studentId;
     const native = tool.startsWith("vidysea_");
     const unavailable = native || deps.vidysea ? "I can't see your Vidysea data right now" : PATHLYNKS_UNAVAILABLE_TEXT;
+    // 3 Dec (Vidysea T-SI-7): a native read that fails or times out names the page that shows the records, when the catalog has one for this site.
+    const cantRead = (): StudentTurnResult => {
+      const page = native ? pageForDataTool(tool, input.auth.tenantId) : undefined;
+      if (!page) return done(unavailable);
+      // Review: Roman Hindi ("meri shortlist dikhao") gets the Hinglish line.
+      const lang = new RegExp(DEVANAGARI_CHAR_CLASS, "u").test(input.text) ? "hi" : /\b(?:meri|mera|mere|dikhao|dikha\s+do|batao|bata\s+do|dikhaiye)\b/i.test(input.text) ? "hi-Latn" : "en";
+      const shown = renderDataPage(page, lang);
+      return { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [] };
+    };
     if (namesAnotherStudent(input.text, studentId)) return done(native ? "I can only show your own Vidysea data, so I can't look up another student's." : PATHLYNKS_OWN_DATA_ONLY_TEXT);
     if (isQuestTool(tool) && deps.vidysea) return done(QUEST_ON_VIDYSEA_TEXT);
     if (!isPathlynksTool(tool)) {
       const port = deps.vidysea;
-      if (!port) return done(unavailable);
+      if (!port) return cantRead();
       let nativeTimer: ReturnType<typeof setTimeout> | undefined;
       try {
         // tool-first T4: the per-table lists and the progress summary (owner-bound reads with the verified id only).
@@ -3580,7 +3589,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           read,
           new Promise<undefined>(resolve=>{nativeTimer=setTimeout(()=>resolve(undefined),deps.pathlynksTimeoutMs??PATHLYNKS_DEFAULT_TIMEOUT_MS);}),
         ]);
-        if (!out?.ok || !Array.isArray(out.rows)) return done(unavailable);
+        if (!out?.ok || !Array.isArray(out.rows)) return cantRead();
         if (tool === "vidysea_shortlisted_programmes") {
           // tool-first T4: application started / finalised are booleans in the row; they read as yes/no.
           const yn = (b: unknown) => (typeof b === "boolean" ? (b ? "yes" : "no") : undefined);
@@ -3595,7 +3604,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (row !== null && (typeof row !== "object" || Array.isArray(row))) return done(unavailable);
         if (tool === "vidysea_pathlynks_snapshot") return done((snapshotMessage(row) ?? "I don't see your Pathlynks results on Vidysea yet.").slice(0, PATHLYNKS_MESSAGE_MAX));
         return done(recordMessage(PATHLYNKS_ALLOWED_COLUMNS[tool],tool === "vidysea_profile" ? "Your Vidysea profile:" : "Your Vidysea profile classification:","I don't see that record on your Vidysea account yet.",row).slice(0,PATHLYNKS_MESSAGE_MAX));
-      } catch (err) { report("pathlynks",err); return done(unavailable); }
+      } catch (err) { report("pathlynks",err); return cantRead(); }
       finally { if (nativeTimer) clearTimeout(nativeTimer); }
     }
     // An unavailable Vidysea concept must never be presented as an empty Pathlynks career list.
@@ -3771,6 +3780,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (input.mode !== "authenticated") return (await publicNavigate(input)) ?? { response: emptyResponse(input, "sign_in_required", ANONYMOUS_SIGN_IN_TEXT), claimSourceKinds: [] };
     const catalogue = await readNavCatalogue();
     const { steps, routes } = navigateSteps(catalogue, input.text);
+    // 3 Dec (T-SI-4): an ask to change the shortlist gets the honest line first. "Remove" gets the page only: the steps describe adding.
+    const change = shortlistChangeAsk(input.text);
+    if (change !== undefined && routes.length === 1 && routes[0]!.endsWith("section=shortlisted")) {
+      return done(change === "remove" ? `${SHORTLIST_CHAT_CHANGE_TEXT}\n${steps[0]}` : `${SHORTLIST_CHAT_CHANGE_TEXT}\n${steps.join("\n")}`);
+    }
+    // 3 Dec (Vidysea retest): the stored page list on the server may not hold the shortlist route. The built-in shortlist page answers then,
+    // so the reply is the fixed line and the link, never a model reply that promises nothing.
+    const shortlistPage = change !== undefined ? pageForDataTool("vidysea_shortlisted_programmes", input.auth.tenantId) : undefined;
+    if (shortlistPage) {
+      return { response: { ...emptyResponse(input, "ok", `${SHORTLIST_CHAT_CHANGE_TEXT}\n${shortlistPage.label}: ${shortlistPage.purpose} ${toolUrl(shortlistPage)}`), sources: [toolSource(shortlistPage)] }, selectedTool: "navigate_steps", claimSourceKinds: [] };
+    }
     if (routes.length === 0) {
       // T-057 r2: no labelled service (or no catalogue) for a service intent is a KB question, not an unknown page. An explicit request for a
       // page ("where do I find", "take me to") keeps the unknown-page text; so does a locked target.
@@ -3778,10 +3798,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (unmatched && !EXPLICIT_PAGE_REQUEST_RE.test(input.text)) return answerFromKb(input, priorFlag, lang, screen);
       return done(NAVIGATE_UNKNOWN_TEXT);
     }
-    // 3 Dec (T-SI-4): an ask to change the shortlist gets the honest line first. "Remove" gets the page only: the steps describe adding.
-    const change = routes.length === 1 && routes[0]!.endsWith("section=shortlisted") ? shortlistChangeAsk(input.text) : undefined;
-    if (change === "remove") return done(`${SHORTLIST_CHAT_CHANGE_TEXT}\n${steps[0]}`);
-    if (change === "add") return done(`${SHORTLIST_CHAT_CHANGE_TEXT}\n${steps.join("\n")}`);
     return done(steps.join("\n"));
   }
 

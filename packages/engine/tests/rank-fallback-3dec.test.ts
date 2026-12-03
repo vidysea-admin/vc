@@ -210,3 +210,56 @@ test("a guest asking to add to a shortlist still gets the sign-in reply and no s
     assert.deepEqual(v.calls, [], text);
   }
 });
+
+// 3 Dec (Vidysea retest of 4a014d3e): on the live Vidysea dev site the shortlist read failed and the reply was a bare "I can't see your Vidysea
+// data right now"; the stored page list held no shortlist route, so add / remove asks got a model reply without the honest line or the link.
+const DEV = { role: "student" as const, studentId: "stu-A", tenantId: "vidysea-dev" };
+const DEV_LINK = "/student/journey-details?section=shortlisted";
+function devAsk(over: Partial<StudentGraphDeps>, text: string) {
+  const deps = { kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynksTimeoutMs: 100, ...over } as unknown as StudentGraphDeps;
+  return runStudentTurn(deps, { mode: "authenticated", auth: DEV, threadId: "th-1", turnId: "tu-1", text });
+}
+const failing = (shortlist: () => Promise<unknown>) => ({ getStudentProfile: async () => ({ ok: true, rows: [] }), getProfileAssessment: async () => ({ ok: true, rows: [] }), getShortlistedProgrammes: shortlist });
+
+test("T-SI-7: a shortlist read that fails, throws or stalls names the shortlist page with its link, never a bare can't-see line", async () => {
+  for (const read of [async () => ({ ok: false }), async () => { throw new Error("boom"); }, () => new Promise(() => {})]) {
+    const out = await devAsk({ vidysea: failing(read), navCatalogue: async () => HUB }, "show my shortlist");
+    assert.equal(out.selectedTool, "vidysea_shortlisted_programmes");
+    assert.doesNotMatch(out.response.message, /can't see your Vidysea data/);
+    assert.match(out.response.message, /^I can't read your Vidysea records from the chat yet/);
+    assert.ok(out.response.message.includes(DEV_LINK), out.response.message);
+    assert.ok(out.response.sources.some((s) => s.url?.includes(DEV_LINK)));
+  }
+  const hl = await devAsk({ vidysea: failing(async () => ({ ok: false })), navCatalogue: async () => HUB }, "meri shortlist dikhao");
+  assert.match(hl.response.message, /^Main abhi chat se aapke Vidysea records nahi padh sakta/);
+  const hi = await devAsk({ vidysea: failing(async () => ({ ok: false })), navCatalogue: async () => HUB }, "मेरी शॉर्टलिस्ट दिखाओ");
+  assert.match(hi.response.message, /^मैं अभी चैट से आपके Vidysea रिकॉर्ड नहीं पढ़ सकता/);
+  assert.ok(hi.response.message.includes(DEV_LINK));
+});
+
+test("T-SI-7: a site with no catalog page keeps the old line; a read that works still lists the rows", async () => {
+  const { ask } = setup({ vidysea: failing(async () => ({ ok: false })) } as Partial<StudentGraphDeps>);
+  assert.equal((await ask("show my shortlist")).response.message, "I can't see your Vidysea data right now");
+  const ok = await devAsk({ vidysea: vidyseaPort().port, navCatalogue: async () => HUB }, "show my shortlist");
+  assert.match(ok.response.message, /MSc Physics/);
+});
+
+test("T-SI-7: Devanagari 'show my shortlist' reads the shortlist; a compare ask in Devanagari does not", () => {
+  for (const text of ["मेरी शॉर्टलिस्ट दिखाओ", "मेरी शॉर्टलिस्ट दिखा दो", "मेरी शार्टलिस्ट बताओ?", "मेरी शोर्टलिस्ट दिखाओ", "मेरी शॉर्ट लिस्ट दिखाओ", "मेरी शॉर्टलिस्ट में क्या है?"]) assert.equal(classifyIntent(text), "vidysea_shortlisted_programmes", text);
+  for (const text of ["मेरी शॉर्टलिस्ट दिखाओ और तुलना करो", "मेरी शॉर्टलिस्ट दिखाओ फीस के साथ", "मेरी शॉर्टलिस्ट दिखाओ फ़ीस के साथ", "मेरी शॉर्टलिस्ट दिखाओ कॉस्ट के साथ",
+    "मेरी शॉर्टलिस्ट दिखाओ और खर्चा बताओ", "मेरी शॉर्टलिस्ट दिखाओ vs", "मेरी शॉर्टलिस्ट दिखाओ सबसे सस्ता कौन", "मेरी शॉर्टलिस्ट दिखाओ fees के साथ", "मेरी शॉर्टलिस्ट दिखाओ rank के हिसाब से", "मेरी शॉर्टलिस्ट दिखाओ कम्पेयर करके", "मेरी शॉर्टलिस्ट दिखाओ खर्चे के साथ", "मेरी शॉर्टलिस्ट दिखाओ और सबसे अच्छा बताओ"]) assert.notEqual(classifyIntent(text), "vidysea_shortlisted_programmes", text);
+});
+
+test("T-SI-4 retest: with no shortlist route in the stored page list, add and remove asks still get the honest line and the shortlist link", async () => {
+  for (const text of ["add TU Munich to my shortlist", "remove TU Munich from my shortlist", "TU Munich ko meri shortlist mein add kar do"]) {
+    for (const navCatalogue of [async () => ({ routes: [] }) as unknown as NavCatalogue, async () => { throw new Error("no catalogue"); }]) {
+      const out = await devAsk({ vidysea: vidyseaPort().port, navCatalogue }, text);
+      assert.equal(out.selectedTool, "navigate_steps", text);
+      assert.ok(out.response.message.startsWith(SHORTLIST_CHAT_CHANGE_TEXT), out.response.message);
+      assert.ok(out.response.message.includes(DEV_LINK), text);
+      assert.doesNotMatch(out.response.message, /Munich/, "the name is never repeated back");
+    }
+  }
+  const how = await devAsk({ vidysea: vidyseaPort().port, navCatalogue: async () => ({ routes: [] }) as unknown as NavCatalogue }, "how do I add TU Munich to my shortlist");
+  assert.doesNotMatch(how.response.message, new RegExp(SHORTLIST_CHAT_CHANGE_TEXT.slice(0, 20)));
+});
