@@ -119,7 +119,7 @@ test("D1: every partner route in the partner, anonymous and chat code is documen
     ...ANONYMOUS_ROUTES.map((r) => key(r.method, r.path)),
     key("GET", PARTNER_OPENAPI_PATH),
   ]);
-  assert.equal(code.size, 8, "6 chat routes + the public turn + the openapi route");
+  assert.equal(code.size, 9, "6 chat routes + the public turn + the guest read-back (3 Dec) + the openapi route");
   const documented = new Set(operations().map((o) => key(o.method, o.path)));
   assert.deepEqual([...documented].sort(), [...code].sort());
   for (const v of VOICE_ROUTES) assert.equal(documented.has(key(v.method, v.path)), false, `${v.path} (voice) arrives with pc-voice`);
@@ -169,7 +169,8 @@ test("D1: scope rule: the page key opens only the public turn; the server key op
   assert.equal(studentOps.length, 6);
   for (const { method, path, op } of studentOps) assert.deepEqual(op.security, [{ serverKey: [] }], `${method} ${path}: server key only`);
   const onlyPage = operations().filter((o) => JSON.stringify(o.op.security ?? []).includes("pageKey"));
-  assert.deepEqual(onlyPage.map((o) => o.path), ["/v1/public/chat/turns"]);
+  assert.deepEqual(onlyPage.map((o) => o.path), ["/v1/public/chat/turns", "/v1/public/chat/history"]);
+  assert.deepEqual(find("post", "/v1/public/chat/history").security, [{ pageKey: [] }], "3 Dec: the guest read-back needs the page key");
 });
 
 test("D1: every student route documents the three student headers exactly as the code reads them (age and consent optional, id required)", () => {

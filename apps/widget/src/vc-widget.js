@@ -8,7 +8,9 @@
  * Look: Vidysea navy by default (data-vc-color overrides the header and buttons; the launcher is the Vidysea logo on white); font stacks only, so nothing is fetched.
  * Safety: model text is only ever written with textContent; links are limited to http/https; no conversation text is stored
  * (no localStorage, cookies or IndexedDB); the conversation lives in memory only. The one exception is a random chat id (no text) in this tab's
- * sessionStorage under the key "vc-guest-chat", so a guest chat can follow the visitor into the account on sign-in (D-177).
+ * sessionStorage under the key "vc-guest-chat", so a guest chat can follow the visitor into the account on sign-in (D-177). A second key, "vc-reopen", holds
+ * a time stamp (no text) for at most 2 minutes: an Open on a card that loads a page of the same site leaves it, and the next page's chat box opens by itself.
+ * A third, "vc-guest-crisis", holds "1" once a crisis reply was shown in the tab: the chat is then never read back in that tab.
  */
 (function (root) {
   "use strict";
@@ -356,6 +358,14 @@
   function tabStorage(w) { try { return (w && w.sessionStorage) || null; } catch (e) { return null; } }
   // F7: a second key holds one marker, "1": a signed-in window has existed in this tab. It carries no text and no id.
   var SIGNED_TAB_KEY = "vc-guest-signed";
+  // 3 Dec (Umesh: pressing Open on a card loaded the page and the chat came back closed): one marker, "1", no text. Written when an Open link of this site is
+  // pressed (a plain click only: a ctrl/shift/middle click opens another tab and this one stays as it is); read and removed by the next mount in the tab.
+  // Review B: the marker is the time of the press (no text) and counts for REOPEN_MAX_MS only, so a marker left by a link the page handled itself never
+  // opens the chat later. After a crisis reply the tab keeps NO_RESTORE_KEY ("1") and never reads its chat back (the crisis row may not have been logged).
+  var REOPEN_KEY = "vc-reopen";
+  var REOPEN_MAX_MS = 120000;
+  var NO_RESTORE_KEY = "vc-guest-crisis";
+  var GUEST_HISTORY_MAX = 10;
   function tabRead(w, key) { try { var s = tabStorage(w); return s ? s.getItem(key) : null; } catch (e) { return null; } }
   function tabWrite(w, key, v) { try { var s = tabStorage(w); if (!s) return false; s.setItem(key, v); return true; } catch (e) { return false; } /* storage unavailable: nothing is kept */ }
   function tabRemove(w, key) { try { var s = tabStorage(w); if (s) s.removeItem(key); } catch (e) { /* storage unavailable: nothing to remove */ } }
@@ -1245,9 +1255,46 @@
       buttons.forEach(function (b) {
         var a = el(doc, "a", "pagebtn", b.title.slice(0, 60));
         a.href = b.path;
+        a.addEventListener("click", markReopen); // a page of this site (signInPathOk paths only)
         row.appendChild(a);
       });
       bubbleEl.appendChild(row);
+    }
+    function markReopen(ev) {
+      if (ev && (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey || (typeof ev.button === "number" && ev.button !== 0))) return;
+      tabWrite(win, REOPEN_KEY, String(Date.now()));
+    }
+    // 3 Dec: a guest's chat read back from the server by this tab's chat id (key mode only: the page key opens the read-back route). Each turn is drawn as a
+    // plain question and answer and becomes context for the next question, as a live turn would. Any failure = nothing drawn (returns 0).
+    async function restoreGuest() {
+      var id = peekGuestChatId(win);
+      if (!id || cfg.mode !== "key" || tabRead(win, NO_RESTORE_KEY) === "1") return 0;
+      var url;
+      try {
+        var u = new URL(cfg.turnUrl);
+        if (!/\/turns$/.test(u.pathname)) return 0;
+        u.pathname = u.pathname.replace(/\/turns$/, "/history");
+        u.search = "";
+        url = u.href;
+      } catch (e) { return 0; }
+      var f = fetchImpl || (root.fetch && root.fetch.bind(root));
+      var res, body;
+      try {
+        res = await f(url, { method: "POST", headers: { "content-type": "application/json", "X-VC-Key": cfg.key }, body: JSON.stringify({ chatId: id }), credentials: "omit", redirect: "error", cache: "no-store" });
+        if (!res || !res.ok) return 0;
+        body = await res.json();
+      } catch (e) { return 0; }
+      // Review A: a read-back that arrives after the visitor already asked is dropped (it would land below the new question and scramble the context).
+      if (destroyed || guestAsked || !body || !Array.isArray(body.turns)) return 0;
+      var n = 0;
+      body.turns.slice(-GUEST_HISTORY_MAX).forEach(function (t) {
+        if (!t || typeof t.q !== "string" || typeof t.a !== "string" || !t.q) return;
+        add("me", t.q.slice(0, MAX_TEXT));
+        if (t.a) { add("bot", t.a.slice(0, 8000)); guestTurns.push({ q: cut(t.q, CONTEXT_Q_MAX), a: cut(t.a, CONTEXT_A_MAX) }); }
+        n += 1;
+      });
+      guestTurns = guestTurns.slice(-CONTEXT_TURNS);
+      return n;
     }
     // Unit C1: draw a checked A2UI tree (normalizeUi). Text only through textContent. vc_open: a link; this site's own pages open in the same
     // tab, any other site in a new tab with no opener. vc_ask: sends its text as the visitor's next question.
@@ -1261,6 +1308,7 @@
           var same = false;
           try { same = !!pageHost && new URL(n.open).host === pageHost; } catch (e) { same = false; }
           if (!same) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+          else a.addEventListener("click", markReopen);
           return a;
         }
         var b = el(doc, "button", cls, n.label);
@@ -1699,6 +1747,7 @@
     }
 
     var guestTurns = []; // unit 3: the last guest turns {q, a}, in this page's memory only
+    var guestAsked = false; // 3 Dec review A: the visitor sent a question on this page (a late read-back is then dropped)
     async function submit() {
       if (auth) return submitAuthenticated();
       var text = input.value.trim();
@@ -1711,12 +1760,13 @@
       var r;
       var ctl = typeof AbortController === "function" ? new AbortController() : null;
       if (ctl) controllers.add(ctl);
+      guestAsked = true;
       try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, guestTurns.slice(), guestChatId(win)); } finally { if (ctl) controllers.delete(ctl); if (!destroyed) setBusy(false); }
       if (destroyed) return;
       if (r.kind === "reply") {
         showReply(r);
         // Unit 3: memory only (never localStorage or sessionStorage; gone on reload). An answered turn is kept; a crisis turn clears it.
-        if (r.state === "escalated") guestTurns = [];
+        if (r.state === "escalated") { guestTurns = []; tabWrite(win, NO_RESTORE_KEY, "1"); }
         // PL-03 (vidyax R4, 1 Dec): a web answer (no_sourced_answer with linked web sources, shown as an answer) is context too.
         else if (r.state === "ok" || (r.state === "no_sourced_answer" && !!r.message && (r.sources || []).some(function (s) { return s && s.href; }))) { guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: cut(r.message || "", CONTEXT_A_MAX) }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
         // vidysea-cb (1 Dec): an unanswered turn still names the topic a follow-up points at ("How long is it valid for?"), so its question is kept with an empty answer; the note is not.
@@ -2032,6 +2082,20 @@
       observer.observe(doc.documentElement, {childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});
     }
     if (page) reveal(false);
+    // 3 Dec: the page before this one was left by an Open in the chat: open again. A guest's turns are read back first (the welcome card waits for that read
+    // and shows only when nothing came back); a signed-in chat loads its own newest thread below, as on every mount.
+    var reopenAt = tabRead(win, REOPEN_KEY);
+    if (reopenAt !== null) tabRemove(win, REOPEN_KEY);
+    var reopenAge = /^\d{1,16}$/.test(reopenAt || "") ? Date.now() - Number(reopenAt) : -1;
+    var reopen = reopenAge >= 0 && reopenAge <= REOPEN_MAX_MS;
+    if (reopen && !page && !dead) {
+      if (auth) reveal(false);
+      else {
+        greeted = true;
+        reveal(false);
+        restoreGuest().then(function (n) { if (!destroyed && !n && !hist.length) { greeted = false; reveal(false); } }, function () { /* never thrown: restoreGuest catches */ });
+      }
+    }
     refreshControls();
     var ready = (async function () {
       if (!auth || !authValid) return false;

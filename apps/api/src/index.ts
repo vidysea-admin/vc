@@ -883,6 +883,11 @@ export async function startApi(
             if (!guestLogRef.writer) throw new AnonymousConfigError("guest chat log used before the database connected");
             return guestLogRef.writer.append(entry);
           },
+          // 3 Dec: the guest chat box reads its own chat back after a page change
+          recent: (chatId, tenant, max) => {
+            if (!guestLogRef.writer?.recent) throw new AnonymousConfigError("guest chat log used before the database connected");
+            return guestLogRef.writer.recent(chatId, tenant, max);
+          },
         },
         ...(a.limiter ? { limiter: a.limiter } : {}),
         ...(a.clientKey ? { clientKey: a.clientKey } : {}),

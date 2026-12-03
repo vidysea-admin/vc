@@ -923,13 +923,15 @@ function locationBlock(header: RegExp): string {
 test("K5: nginx proxies the public chat route, the student chat routes, the partner openapi route and the voice stream; everything else under /v1/ is still 404", () => {
   assert.equal((nginxCode.match(/{/g) ?? []).length, (nginxCode.match(/}/g) ?? []).length, "balanced braces");
   const anon = locationBlock(/location\s*=\s*\/v1\/public\/chat\/turns\s*{/);
+  // 3 Dec: the guest read-back (page key) is proxied like the public turn route
+  const history = locationBlock(/location\s*=\s*\/v1\/public\/chat\/history\s*{/);
   const chat = locationBlock(/location\s*~\s*\^\/v1\/students\/\[\^\/\]\+\/chat\(\/\|\$\)\s*{/);
   const openapi = locationBlock(/location\s*=\s*\/v1\/partner\/openapi\.json\s*{/);
   const stream = locationBlock(/location\s*~\s*\^\/v1\/students\/\[\^\/\]\+\/chat\/threads\/\[\^\/\]\+\/voice\/stream\$\s*{/);
   // pc-voice V2: the anonymous voice session route and its WebSocket stream (page key) are proxied the same way.
   const pubVoiceSessions = locationBlock(/location\s*=\s*\/v1\/public\/voice\/sessions\s*{/);
   const pubVoiceStream = locationBlock(/location\s*=\s*\/v1\/public\/voice\/stream\s*{/);
-  for (const [name, block] of Object.entries({ anon, chat, openapi, stream, pubVoiceSessions, pubVoiceStream })) {
+  for (const [name, block] of Object.entries({ anon, history, chat, openapi, stream, pubVoiceSessions, pubVoiceStream })) {
     assert.match(block, /proxy_pass\s+http:\/\/127\.0\.0\.1:8080;/, name);
     assert.match(block, /proxy_set_header\s+X-Real-IP\s+\$remote_addr;/, `${name}: X-Real-IP is SET from the socket peer`);
     assert.doesNotMatch(block, /proxy_set_header\s+X-Real-IP\s+\$http_/, name);
@@ -937,7 +939,7 @@ test("K5: nginx proxies the public chat route, the student chat routes, the part
     assert.doesNotMatch(block, /add_header\s+['"]?Access-Control/i, `${name}: CORS is decided by the API per key, never by nginx`);
     assert.doesNotMatch(block, /proxy_set_header\s+X-VC-Key\b/i, `${name}: the key header is passed through unchanged`);
   }
-  for (const block of [anon, chat, openapi, pubVoiceSessions, pubVoiceStream]) assert.match(block, /limit_req\s+zone=vcchat/);
+  for (const block of [anon, history, chat, openapi, pubVoiceSessions, pubVoiceStream]) assert.match(block, /limit_req\s+zone=vcchat/);
   // devops-handover H1: the probe routes are exact locations that are never throttled (a probe must not fail because of the limiter) and carry no CORS header.
   for (const [name, header] of [["health", /location\s*=\s*\/health\s*{/], ["ready", /location\s*=\s*\/ready\s*{/]] as const) {
     const probe = locationBlock(header);
@@ -956,9 +958,9 @@ test("K5: nginx proxies the public chat route, the student chat routes, the part
   const rest = locationBlock(/location\s+\/v1\/\s*{/);
   assert.match(rest, /return\s+404;/);
   assert.doesNotMatch(rest, /proxy_pass/);
-  // nothing else under /v1/ is proxied: the only proxied v1 locations are the six above, plus the catch-all 404
+  // nothing else under /v1/ is proxied: the only proxied v1 locations are the seven above (the guest read-back added 3 Dec), plus the catch-all 404
   const v1Locations = [...nginxCode.matchAll(/location\s+(?:=\s*|~\s*)?(\^?\/v1\/\S*)/g)].map((m) => m[1]);
-  assert.equal(v1Locations.length, 7, v1Locations.join(" | "));
+  assert.equal(v1Locations.length, 8, v1Locations.join(" | "));
 });
 
 test("K2 (pc-hardening-3): both voice stream locations are rate limited like the other public locations, and their access log never records the Sec-WebSocket-Protocol header or a query string", () => {

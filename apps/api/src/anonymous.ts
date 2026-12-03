@@ -60,8 +60,21 @@ import { PartnerRegistryUnavailableError, partnerKeyFromRequest, singleHeader, t
 import { BodyTooLargeError, respond, type ApiHandler, type ApiRequest, type ApiRoute } from "./server.js";
 
 export const ANONYMOUS_PATH = "/v1/public/chat/turns";
+/**
+ * 3 Dec (Umesh: a guest who pressed Open on a card lost the chat when the site page loaded): the guest chat box reads its own chat back after a page change.
+ * Body {chatId} only, page key required, only for a tenant whose guest log is on (VC_GUEST_LOG_TENANTS); it returns the newest unclaimed turns of that tab's
+ * chat id (question and answer text only). The chat id is 24 random bytes held in that tab's sessionStorage, so it works as the tab's own key.
+ */
+export const ANONYMOUS_HISTORY_PATH = "/v1/public/chat/history";
+/** At most this many turns are read back. */
+export const GUEST_CHAT_HISTORY_MAX = 10;
+/** Review B (3 Dec): the read-back has its own per-minute limit, so page changes never use up the turn limit (10/min) of visitors behind one address. */
+export const GUEST_HISTORY_REQUESTS_PER_MINUTE = 30;
 /** The closed list of routes served without a JWT (B21 anonymous-route exception). There is no anonymous voice route. */
-export const ANONYMOUS_ROUTES: readonly ApiRoute[] = Object.freeze([{ id: "postAnonymousTurn", method: "POST", path: ANONYMOUS_PATH, roles: "public" } as ApiRoute]);
+export const ANONYMOUS_ROUTES: readonly ApiRoute[] = Object.freeze([
+  { id: "postAnonymousTurn", method: "POST", path: ANONYMOUS_PATH, roles: "public" } as ApiRoute,
+  { id: "postAnonymousHistory", method: "POST", path: ANONYMOUS_HISTORY_PATH, roles: "public" } as ApiRoute,
+]);
 
 /** The explicit A20 config flag. Default off. */
 export const ANONYMOUS_FLAG_ENV = "VC_ANONYMOUS_ENABLED";
@@ -180,6 +193,13 @@ export interface GuestChatLogWriter {
   append(entry: GuestChatLogEntry): Promise<void>;
   /** True when this tenant's chat id already has rows (seq >= 0; the claim marker does not count). Not used for budgeting any more (G4: every row is charged). */
   hasRows?(chatId: string, tenant: string): Promise<boolean>;
+  /** 3 Dec: the newest unclaimed turns of this tenant's chat id, oldest first (see GuestChatHistoryTurn). Absent = nothing is read back. */
+  recent?(chatId: string, tenant: string, max: number): Promise<GuestChatHistoryTurn[]>;
+}
+/** One turn read back: the question and the answer text, nothing else. */
+export interface GuestChatHistoryTurn {
+  q: string;
+  a: string;
 }
 
 /** At most this many rows are kept per chat id (the writer stops beyond it; the carry-over reads at most this many). */
@@ -195,7 +215,7 @@ export const GUEST_USAGE_BUDGET = { max: 5000, windowMs: 10 * 60 * 1000 } as con
 
 /** The slice of a Mongo collection the writer needs (packages/db `guestChatLogCollection(db)` satisfies it). */
 export interface GuestChatLogStore {
-  find(filter: Record<string, unknown>): { sort(spec: { seq: -1 }): { limit(n: number): { toArray(): Promise<Array<{ seq: number; claimedBy?: string; state?: string }>> } } };
+  find(filter: Record<string, unknown>): { sort(spec: { seq: -1 }): { limit(n: number): { toArray(): Promise<Array<{ seq: number; claimedBy?: string; state?: string; q?: string; a?: string; crisis?: boolean }>> } } };
   insertOne(doc: GuestChatLogDoc): Promise<unknown>;
   findOneAndUpdate(filter: Record<string, unknown>, update: { $set: Record<string, unknown>; $unset: Record<string, ""> }): Promise<unknown>;
   /** F3: the fail-closed step when a row cannot be stripped. */
@@ -238,6 +258,16 @@ export function createMongoGuestChatLog(store: GuestChatLogStore): GuestChatLogW
   return {
     async hasRows(chatId, tenant) {
       return (await store.find({ chatId, tenant, seq: { $gte: 0 } }).sort({ seq: -1 }).limit(1).toArray()).length > 0;
+    },
+    // 3 Dec: a claimed (or erased) chat reads back nothing: its marker exists and its rows have lost their text. Rows up to and including the newest crisis
+    // turn are not read back (the chat box starts its context afresh after a crisis reply, so the restored chat does too).
+    async recent(chatId, tenant, max) {
+      if ((await markerOf(tenant, chatId)) !== undefined) return [];
+      const n = Math.max(0, Math.min(Math.floor(max), GUEST_CHAT_LOG_MAX_ROWS));
+      if (n === 0) return [];
+      const rows = (await store.find({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }).sort({ seq: -1 }).limit(n).toArray()).reverse();
+      const lastCrisis = rows.map((r) => r.crisis === true).lastIndexOf(true);
+      return rows.slice(lastCrisis + 1).filter((r) => typeof r.q === "string" && typeof r.a === "string" && r.claimedBy === undefined).map((r) => ({ q: r.q as string, a: r.a as string }));
     },
     async append(entry) {
       if ((await markerOf(entry.tenant, entry.chatId)) !== undefined) return;
@@ -490,6 +520,7 @@ export type AnonymousLogLine =
   | { level: "error"; event: "guest_chat_log_failed"; ts: string }
   | { level: "warn"; event: "guest_chat_log_skipped"; ts: string }
   | { level: "warn"; event: "guest_chat_log_disabled"; ts: string }
+  | { level: "error"; event: "guest_chat_history_failed"; ts: string }
   | { level: "error"; event: "anonymous_usage_failed"; ts: string }
   | { level: "error"; event: "anonymous_forbidden_write"; write: string; ts: string }
   | { level: "warn"; event: "anonymous_client_key_missing"; ts: string };
@@ -553,6 +584,8 @@ export interface AnonymousApiDeps {
   counterDeadlineMs?: number;
   /** Tests inject a limiter; default: 10 requests per minute per client. */
   limiter?: AnonymousRateLimiter;
+  /** The guest read-back's own limiter; default GUEST_HISTORY_REQUESTS_PER_MINUTE per partner and client. */
+  historyLimiter?: AnonymousRateLimiter;
   now?: () => Date;
   nowMs?: () => number;
   /** The limiter key source. Default: the socket peer address through `normalizeClientAddress`. Behind a proxy the deployment supplies its own. */
@@ -739,10 +772,57 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       maxKeys: ANONYMOUS_MAX_LIMITER_KEYS,
       nowMs: deps.nowMs ?? Date.now,
     });
+  const historyLimiter =
+    deps.historyLimiter ??
+    new AnonymousRateLimiter({
+      limit: GUEST_HISTORY_REQUESTS_PER_MINUTE,
+      windowMs: ANONYMOUS_WINDOW_MS,
+      maxKeys: ANONYMOUS_MAX_LIMITER_KEYS,
+      nowMs: deps.nowMs ?? Date.now,
+    });
   const clientKey = deps.clientKey ?? ((req: ApiRequest) => normalizeClientAddress(req.remoteAddress));
   let missingKeyLogged = false;
   // Every non-200 body carries the static helpline (AI review A): a student in distress who meets any refusal still sees it.
   const fail = (status: number, error: string, headers?: Record<string, string>) => respond(status, { error, helpline: TELE_MANAS_LINE }, headers);
+
+  // 3 Dec: the guest chat box reads its own chat back after a page change (ANONYMOUS_HISTORY_PATH). A page key is required; the body is {chatId} and nothing else.
+  // A tenant without the guest log, a missing reader, or a failed read is {turns: []} (the chat box then simply reopens empty), never an error the visitor sees.
+  const readHistory = async (req: ApiRequest, partnerId: string | undefined, bucketKey: (raw: string | undefined) => string | undefined) => {
+    if (partnerId === undefined) return respond(401, { error: "unauthorized", helpline: TELE_MANAS_LINE }, { "www-authenticate": 'Bearer realm="vc-api"' });
+    let raw: string;
+    try {
+      raw = await req.readBody(1024);
+    } catch (err) {
+      if (err instanceof BodyTooLargeError) return fail(413, "body_too_large");
+      throw err;
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      return fail(400, "invalid_request");
+    }
+    if (typeof json !== "object" || json === null || Array.isArray(json)) return fail(400, "invalid_request");
+    const keys = Object.keys(json);
+    const chatId = (json as { chatId?: unknown }).chatId;
+    if (keys.length !== 1 || keys[0] !== "chatId" || typeof chatId !== "string" || !GUEST_CHAT_ID_PATTERN.test(chatId)) return fail(400, "invalid_request");
+    const verdict = historyLimiter.check(bucketKey(clientKey(req)));
+    if (!verdict.allowed) return fail(429, "rate_limited", { "retry-after": String(verdict.retryAfterSec) });
+    const noStore = { "cache-control": "no-store" };
+    if (!guestLogTenants.has(partnerId) || deps.chatLog?.recent === undefined) return respond(200, { turns: [] }, noStore);
+    let turns: GuestChatHistoryTurn[];
+    try {
+      turns = await deps.chatLog.recent(chatId, partnerId, GUEST_CHAT_HISTORY_MAX);
+    } catch {
+      try {
+        log({ level: "error", event: "guest_chat_history_failed", ts: new Date().toISOString() });
+      } catch {
+        // a failing logger must not fail the read
+      }
+      turns = [];
+    }
+    return respond(200, { turns: turns.slice(-GUEST_CHAT_HISTORY_MAX).map((t) => ({ q: t.q, a: t.a })) }, noStore);
+  };
 
   return async (req) => {
     let partnerId: string | undefined;
@@ -753,7 +833,8 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       } catch {
         return fail(400, "invalid_request");
       }
-      if (target.pathname !== ANONYMOUS_PATH) return respond(404, { error: "not_found" });
+      const historyRead = target.pathname === ANONYMOUS_HISTORY_PATH;
+      if (target.pathname !== ANONYMOUS_PATH && !historyRead) return respond(404, { error: "not_found" });
       if (req.method.toUpperCase() !== "POST") return fail(405, "method_not_allowed", { allow: "POST" });
 
       // K2: the partner key, before the body is read. One 401 for every bad key (malformed, blank, repeated, unknown, revoked, wrong secret, or no registry).
@@ -774,6 +855,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       }
       // K2: with a key the limit (and the grounded-call budget) is per partner AND client; without one the key is the client alone, exactly as before.
       const bucketKey = (raw: string | undefined): string | undefined => (partnerId === undefined ? raw : `${partnerId}\u0000${raw ?? ""}`);
+      if (historyRead) return await readHistory(req, partnerId, bucketKey);
 
       let raw: string;
       try {
@@ -993,6 +1075,6 @@ export function withAnonymousRoutes(main: ApiHandler, anonymous: ApiHandler | un
     } catch {
       pathname = undefined;
     }
-    return pathname === ANONYMOUS_PATH ? anonymous(req) : main(req);
+    return pathname === ANONYMOUS_PATH || pathname === ANONYMOUS_HISTORY_PATH ? anonymous(req) : main(req);
   };
 }

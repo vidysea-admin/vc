@@ -47,6 +47,7 @@ test("the draft covers chat, voice-session, anonymous, profile and fact-confirm 
     "GET /v1/students/{studentId}/chat/threads": ["student"],
     "POST /v1/students/{studentId}/chat/profile/facts/{factId}/decision": ["student"],
     "POST /v1/public/chat/turns": [],
+    "POST /v1/public/chat/history": [],
   };
   assert.deepEqual([...ops.keys()].sort(), Object.keys(expected).sort());
   for (const [key, roles] of Object.entries(expected)) {

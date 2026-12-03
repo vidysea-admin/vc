@@ -743,6 +743,21 @@ export const STUDENT_API_DRAFT = {
         },
       }),
     },
+    "/v1/public/chat/history": {
+      post: draftOp([], {
+        operationId: "postAnonymousHistory",
+        summary:
+          "Guest chat read-back (3 Dec): the chat box of a guest who moved to another page of the same site reads its own chat back by the tab's random chat id. Page key required; only for a tenant whose guest log is on; at most 10 turns, question and answer text only; a claimed chat reads back nothing",
+        security: [],
+        requestBody: { required: true, ...json({ type: "object", additionalProperties: false, required: ["chatId"], properties: { chatId: { type: "string", pattern: "^[A-Za-z0-9_-]{16,64}$" } } }) },
+        responses: {
+          "200": ok("The turns, oldest first", { type: "object", additionalProperties: false, required: ["turns"], properties: { turns: { type: "array", maxItems: 10, items: { type: "object", additionalProperties: false, required: ["q", "a"], properties: { q: { type: "string" }, a: { type: "string" } } } } } }),
+          "400": { description: "Malformed body or any field other than chatId", ...json(ref("AnonymousError")) },
+          "401": { description: "No page key, or a key that is not valid for this origin", ...json(ref("AnonymousError")) },
+          "429": { description: "Over the anonymous requests-per-minute limit", headers: { "Retry-After": { schema: { type: "integer", minimum: 1 } } }, ...json(ref("AnonymousError")) },
+        },
+      }),
+    },
   },
 } as const;
 
@@ -754,7 +769,7 @@ export const STUDENT_API_DRAFT = {
  * diverge, and apps/api/tests/partner-openapi.test.ts re-checks every one against Zod. What is written here is only what the draft does not say: the two key kinds,
  * the headers, the errors the partner routes really return, and the limits (the D-088 defaults, checked against DEFAULT_LIMITS in the test).
  *
- * The auth facts (partners.ts, anonymous.ts, chat.ts): a PAGE key `vck_pub_<partnerId>_<43>` opens only POST /v1/public/chat/turns (header X-VC-Key; from a browser the
+ * The auth facts (partners.ts, anonymous.ts, chat.ts): a PAGE key `vck_pub_<partnerId>_<43>` opens only POST /v1/public/chat/turns and the guest read-back POST /v1/public/chat/history (header X-VC-Key; from a browser the
  * Origin must be one of the partner's allowed origins); a SERVER key `vck_srv_<partnerId>_<43>` opens only the student chat routes (Authorization: Bearer, plus the
  * X-VC-Student-* headers; never CORS, never in a browser; the same routes also take a site token, and only a VERIFIED site token from one of its partner's listed origins is
  * given a served answer with the browser access headers; the one other case is the 401 for a site token that does not verify, readable from an address an active partner lists). A key of the wrong scope, a malformed, unknown, revoked or rotated-out key, or a page key from a foreign
@@ -838,7 +853,7 @@ export const PARTNER_OPENAPI = {
     version: "1.0.0",
     description:
       "Chat with the Virtual Counsellor from your own site or backend. Every partner has two keys. " +
-      "The PAGE key (`vck_pub_<partnerId>_<43 characters>`) may sit in public HTML: it opens only POST /v1/public/chat/turns, sent as the X-VC-Key header, and from a browser only for the partner's own origins. " +
+      "The PAGE key (`vck_pub_<partnerId>_<43 characters>`) may sit in public HTML: it opens only POST /v1/public/chat/turns and the guest read-back POST /v1/public/chat/history, sent as the X-VC-Key header, and from a browser only for the partner's own origins. " +
       "The SERVER key (`vck_srv_<partnerId>_<43 characters>`) stays on your backend, never in a browser: it opens only the student chat routes, sent as `Authorization: Bearer`, together with the X-VC-Student-Id, X-VC-Student-Age and X-VC-Guardian-Consent headers (a missing age means a minor). " +
       "The student chat routes also accept a site token: a short-lived bearer token that your own site signs (RS256 or ES256) for its signed-in student, so the student's browser can call them directly. " +
       "A served answer carries the browser access header only for a verified site token whose page address is on that partner's own list. " +
@@ -857,7 +872,7 @@ export const PARTNER_OPENAPI = {
         type: "apiKey",
         in: "header",
         name: "X-VC-Key",
-        description: "The PAGE key, `vck_pub_<partnerId>_<43 characters>`. Public by design; works only on POST /v1/public/chat/turns and, from a browser, only from the partner's allowed origins.",
+        description: "The PAGE key, `vck_pub_<partnerId>_<43 characters>`. Public by design; works only on POST /v1/public/chat/turns and POST /v1/public/chat/history and, from a browser, only from the partner's allowed origins.",
       },
       serverKey: {
         type: "http",
@@ -897,6 +912,28 @@ export const PARTNER_OPENAPI = {
           "400": pr("PublicBadRequest"),
           "401": pr("PublicUnauthorized"),
           "405": pr("PublicMethod"),
+          "413": pr("PublicTooLarge"),
+          "429": pr("PublicTooMany"),
+          "500": pr("PublicInternal"),
+          "503": pr("PublicUnavailable"),
+        },
+      },
+    },
+    "/v1/public/chat/history": {
+      post: {
+        operationId: "postPartnerPublicHistory",
+        summary:
+          "Guest chat read-back (page key): the chat window of a guest who moved to another page of your site reads its own chat back by the tab's random chat id. Only when guest chats are kept for your partner id; at most 10 turns, question and answer text only; a chat already carried into an account reads back nothing",
+        description:
+          "Send X-VC-Key with the PAGE key and the body {\"chatId\": \"<the id the window sent with its turns>\"}; any other field is a 400. Same CORS as the turn route, with its own limit (30 per minute per partner and client). Answers are never cached (Cache-Control: no-store).",
+        security: [{ pageKey: [] }],
+        "x-rate-limit": { requests: 30, windowSeconds: 60, per: "partner + client" },
+        parameters: [originParam],
+        requestBody: { required: true, ...json({ type: "object", additionalProperties: false, required: ["chatId"], properties: { chatId: { type: "string", pattern: "^[A-Za-z0-9_-]{16,64}$" } } }) },
+        responses: {
+          "200": ok("The turns, oldest first", { type: "object", additionalProperties: false, required: ["turns"], properties: { turns: { type: "array", maxItems: 10, items: { type: "object", additionalProperties: false, required: ["q", "a"], properties: { q: { type: "string" }, a: { type: "string" } } } } } }),
+          "400": pr("PublicBadRequest"),
+          "401": pr("PublicUnauthorized"),
           "413": pr("PublicTooLarge"),
           "429": pr("PublicTooMany"),
           "500": pr("PublicInternal"),

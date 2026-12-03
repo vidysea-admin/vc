@@ -462,14 +462,15 @@ test("no student text is traced: an env that switches LangChain/LangSmith tracin
 // ---------------------------------------------------------------------------
 
 test("B21 exception: the closed list is exactly one text route, equals the draft's security:[] operations, and contains no voice route", () => {
-  assert.deepEqual(ANONYMOUS_ROUTES.map((r) => `${r.method} ${r.path} ${String(r.roles)}`), [`POST ${ANONYMOUS_PATH} public`]);
+  // 3 Dec: the guest read-back route joins the closed list (page key required; anonymous.ts ANONYMOUS_HISTORY_PATH)
+  assert.deepEqual(ANONYMOUS_ROUTES.map((r) => `${r.method} ${r.path} ${String(r.roles)}`), [`POST ${ANONYMOUS_PATH} public`, "POST /v1/public/chat/history public"]);
   const draftAnonymous: string[] = [];
   for (const [path, ops] of Object.entries(STUDENT_API_DRAFT.paths)) {
     for (const [method, op] of Object.entries(ops as Record<string, { security?: unknown[] }>)) {
       if (Array.isArray(op.security) && op.security.length === 0) draftAnonymous.push(`${method.toUpperCase()} ${path}`);
     }
   }
-  assert.deepEqual(draftAnonymous, [`POST ${ANONYMOUS_PATH}`]);
+  assert.deepEqual(draftAnonymous, [`POST ${ANONYMOUS_PATH}`, "POST /v1/public/chat/history"]);
   assert.equal(JSON.stringify(ANONYMOUS_ROUTES).toLowerCase().includes("voice"), false);
   assert.equal(API_ROUTES.some((r) => r.path.startsWith("/v1/public")), false, "the authenticated route table holds no public route");
 });

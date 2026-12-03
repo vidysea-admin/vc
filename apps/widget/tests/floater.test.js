@@ -3937,7 +3937,7 @@ test("guest context: each request carries the last 2 answered turns (memory only
     assert.equal("context" in bodies[3], false, "a crisis reply clears the context");
     assert.deepEqual(bodies[4].context, [{ q: "and what about fees there?", a: "After crisis." }]);
     assert.deepEqual(storageTouched, [], "never localStorage, and the global sessionStorage is never touched");
-    assert.ok(sessionWrites.length >= 1 && sessionWrites.every(([k, v]) => k === "vc-guest-chat" && /^[A-Za-z0-9_-]{16,64}$/.test(v)), "this tab's sessionStorage only ever gets the random guest chat id: " + JSON.stringify(sessionWrites.map(([k]) => k)));
+    assert.ok(sessionWrites.length >= 1 && sessionWrites.every(([k, v]) => (k === "vc-guest-chat" && /^[A-Za-z0-9_-]{16,64}$/.test(v)) || (k === "vc-guest-crisis" && v === "1")), "this tab's sessionStorage only ever gets the random guest chat id (and, after a crisis reply, the text-free no-read-back flag, review B 3 Dec): " + JSON.stringify(sessionWrites.map(([k]) => k)));
     q.h.destroy();
     // A fresh mount (a reload) starts empty.
     const again = [];
@@ -4259,4 +4259,122 @@ test("C1: a vc_ask button sends its text as the next question and keeps a typed 
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(sent, ["first", "Which exam for Canada?"]);
   assert.equal(q.input.value, "my draft");
+});
+
+// ---- 3 Dec (Umesh): pressing Open on a card loaded the site page and the chat came back closed and empty. A same-site Open now leaves one marker
+// ("1", no text) in the tab's sessionStorage; the next page's chat box opens by itself, and a guest's turns are read back from the server by the tab's chat id.
+const REOPEN_ID = 'Abcdefghij0123456789_-xy';
+function openCardReply(url) { const ui = c1Surface(url); return resp(200, { state: "ok", message: "Here is a tool.", claims: [], sources: [], ui }); }
+test("3 Dec reopen: a same-site Open leaves only the marker; a modified click or another site's link leaves nothing", async () => {
+  const tab = tabSession(REOPEN_ID);
+  const q = setup({}, { origin: "https://acme.example", sessionStorage: tab.storage, fetch: async () => openCardReply("https://acme.example/search") });
+  q.h.open(); await sendText(q, "how do I find universities");
+  const open = q.shadow.find((n) => n.tagName === "A" && (" " + n.className + " ").indexOf(" uibtn ") >= 0);
+  open.fire("click", { ctrlKey: true });
+  assert.equal(tab.store.has("vc-reopen"), false, "a new-tab click keeps this tab as it is");
+  open.fire("click");
+  assert.match(tab.store.get("vc-reopen"), /^\d+$/, "the time of the press, no text");
+  assert.ok(Date.now() - Number(tab.store.get("vc-reopen")) < 5000);
+  tab.store.delete("vc-reopen");
+  open.fire("click", { defaultPrevented: true });
+  assert.equal(tab.store.has("vc-reopen"), false, "a link the page handled itself leaves nothing");
+  assert.equal(JSON.stringify([...tab.store.values()]).includes("universities"), false, "no text in sessionStorage");
+  q.h.destroy();
+  const tab2 = tabSession(REOPEN_ID);
+  const o = setup({}, { origin: "https://acme.example", sessionStorage: tab2.storage, fetch: async () => openCardReply("https://other.example/page") });
+  o.h.open(); await sendText(o, "how do I find universities");
+  o.shadow.find((n) => n.tagName === "A" && (" " + n.className + " ").indexOf(" uibtn ") >= 0).fire("click");
+  assert.equal(tab2.store.has("vc-reopen"), false, "another site opens in a new tab; nothing to reopen here");
+  o.h.destroy();
+});
+test("3 Dec reopen: a guest's next page opens the chat with the same turns read back, no welcome card, and they are context for the next question", async () => {
+  const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()));
+  const calls = [];
+  const q = setup({}, { origin: "https://acme.example", sessionStorage: tab.storage, fetch: async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith("/history")) return resp(200, { turns: [{ q: "Which universities in Germany?", a: "Use University Finder." }] });
+    return okReply("Next answer.");
+  } });
+  await tick(20);
+  assert.equal(q.panel.hidden, false, "opened by itself");
+  assert.equal(tab.store.has("vc-reopen"), false, "the marker is used once");
+  assert.equal(calls[0].url, "https://vc.example.org/v1/public/chat/history");
+  assert.deepEqual(JSON.parse(calls[0].init.body), { chatId: REOPEN_ID });
+  assert.equal(calls[0].init.headers["X-VC-Key"], "vck_pub_acme_SECRETSECRETSECRET");
+  assert.equal(calls[0].init.redirect, "error");
+  assert.equal(calls[0].init.cache, "no-store");
+  assert.equal(calls[0].init.credentials, "omit");
+  assert.match(q.log.textContent, /Which universities in Germany\?/);
+  assert.match(q.log.textContent, /Use University Finder\./);
+  assert.equal(byClass(q.log, "welcome"), null);
+  await sendText(q, "And the fees?");
+  const turn = JSON.parse(calls.find((c) => c.url.endsWith("/turns")).init.body);
+  assert.deepEqual(turn.context, [{ q: "Which universities in Germany?", a: "Use University Finder." }]);
+  q.h.destroy();
+});
+test("3 Dec reopen: with nothing to read back the welcome shows; with no marker nothing opens and nothing is read", async () => {
+  const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()));
+  const q = setup({}, { sessionStorage: tab.storage, fetch: async (url) => (url.endsWith("/history") ? resp(200, { turns: [] }) : okReply("x")) });
+  await tick(20);
+  assert.equal(q.panel.hidden, false);
+  assert.ok(byClass(q.log, "welcome"), "an empty read-back still greets");
+  q.h.destroy();
+  const calls = [];
+  const n = setup({}, { sessionStorage: tabSession(REOPEN_ID).storage, fetch: async (url) => { calls.push(url); return okReply("x"); } });
+  await tick(20);
+  assert.equal(n.panel.hidden, true);
+  assert.equal(calls.length, 0);
+  n.h.destroy();
+});
+test("3 Dec reopen: a signed-in page opens the chat (its own thread loads as before) and never calls the guest read-back", async () => {
+  const tab = tabSession(); tab.store.set("vc-reopen", String(Date.now()));
+  const a = signedIn(tab); await a.q.h.ready; await tick(20);
+  assert.equal(a.q.panel.hidden, false);
+  assert.equal(a.f.calls.some((c) => c.url.endsWith("/history")), false);
+  a.q.h.destroy();
+});
+
+test("3 Dec reopen (review B): an old or malformed marker opens nothing and is removed", async () => {
+  for (const v of [String(Date.now() - 3 * 60 * 1000), "1x", "", String(Date.now() + 60 * 1000)]) {
+    const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", v);
+    const calls = [];
+    const q = setup({}, { sessionStorage: tab.storage, fetch: async (url) => { calls.push(url); return okReply("x"); } });
+    await tick(20);
+    assert.equal(q.panel.hidden, true, JSON.stringify(v));
+    assert.equal(calls.length, 0, JSON.stringify(v));
+    assert.equal(tab.store.has("vc-reopen"), false, JSON.stringify(v));
+    q.h.destroy();
+  }
+});
+test("3 Dec reopen (review B): after a crisis reply in the tab the chat reopens but is never read back", async () => {
+  const tab = tabSession(REOPEN_ID);
+  const q = setup({}, { sessionStorage: tab.storage, fetch: async () => resp(200, { state: "escalated", message: "", claims: [], sources: [] }) });
+  q.h.open(); await sendText(q, "I feel hopeless");
+  assert.equal(tab.store.get("vc-guest-crisis"), "1");
+  assert.equal(JSON.stringify([...tab.store.values()]).includes("hopeless"), false, "no text in sessionStorage");
+  q.h.destroy();
+  tab.store.set("vc-reopen", String(Date.now()));
+  const calls = [];
+  const n = setup({}, { sessionStorage: tab.storage, fetch: async (url) => { calls.push(url); return resp(200, { turns: [{ q: "old", a: "old" }] }); } });
+  await tick(20);
+  assert.equal(n.panel.hidden, false, "still opens");
+  assert.equal(calls.some((u) => u.endsWith("/history")), false, "nothing read back after a crisis");
+  assert.ok(byClass(n.log, "welcome"));
+  n.h.destroy();
+});
+
+test("3 Dec reopen (review A): a read-back that arrives after the visitor already asked is dropped", async () => {
+  const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()));
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const q = setup({}, { sessionStorage: tab.storage, fetch: async (url) => {
+    if (url.endsWith("/history")) { await gate; return resp(200, { turns: [{ q: "Old question", a: "Old answer" }] }); }
+    return okReply("New answer.");
+  } });
+  await tick(5);
+  await sendText(q, "A new question");
+  release(); await tick(20);
+  assert.match(q.log.textContent, /A new question/);
+  assert.doesNotMatch(q.log.textContent, /Old question/);
+  q.h.destroy();
 });

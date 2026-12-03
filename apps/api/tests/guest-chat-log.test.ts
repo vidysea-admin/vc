@@ -20,6 +20,8 @@ import {
   GUEST_CHAT_LOG_MAX_ROWS,
   GUEST_CHAT_LOG_MAX_TEXT,
   GUEST_LOG_TENANTS_ENV,
+  ANONYMOUS_HISTORY_PATH,
+  guestClaimMarkerId,
   createMongoGuestChatLog,
   createMongoGuestChatLogClaimer,
   guestLogTenantsFromEnv,
@@ -49,6 +51,7 @@ async function worldWithLog(env: Record<string, string | undefined>, extraDeps: 
       return createMongoGuestChatLog(sink.coll as GuestChatLogStore).append(entry as never);
     },
     hasRows: (chatId: string) => createMongoGuestChatLog(sink.coll as GuestChatLogStore).hasRows!(chatId),
+    recent: (chatId: string, tenant: string, max: number) => createMongoGuestChatLog(sink.coll as GuestChatLogStore).recent!(chatId, tenant, max),
   };
   const pending: Promise<void>[] = [];
   const w = anonWorld({ env, deps: { partners: createPartnerRegistry({ store, pepper }), chatLog, onChatLogWrite: (p: Promise<void>) => { pending.push(p); }, ...extraDeps } });
@@ -1616,4 +1619,107 @@ test("E3: phase 1 lands just before finish's last marker write: the marker stays
   assert.equal(markerOf(w.coll).state, "erasing");
   assert.deepEqual(withStudentLink(w.coll), [], "no row keeps the student's value");
   assert.ok(rowsOf(w.coll).every((r) => !("q" in r)), "no text left");
+});
+
+// 3 Dec (Umesh): a guest who pressed Open on a card got a fresh page and a closed, empty chat. The chat box now reads its own chat back by the tab's chat id.
+async function history(w: AnonWorld, body: unknown, headers: Record<string, string> = {}) {
+  const res = await w.handler({
+    method: "POST",
+    url: ANONYMOUS_HISTORY_PATH,
+    headers: { "content-type": "application/json", ...headers },
+    remoteAddress: "203.0.113.7",
+    readBody: async () => (typeof body === "string" ? body : JSON.stringify(body)),
+  });
+  let json: any;
+  try { json = JSON.parse(res.body); } catch { json = undefined; }
+  return Object.assign(res, { json });
+}
+
+test("3 Dec read-back: the tab's own chat comes back oldest first, question and answer only; no other chat id or tenant sees it", async () => {
+  const g = await worldWithLog({ ...ON, [GUEST_LOG_TENANTS_ENV]: "vidysea-dev,pathlynks-preprod" });
+  try {
+    const a1 = await turn(g.w, QUESTION, g.vOpts, { chatId: CHAT_ID });
+    const a2 = await turn(g.w, "What is the visa fee for Germany?", g.vOpts, { chatId: CHAT_ID });
+    await turn(g.w, "Something from another tab", g.vOpts, { chatId: "Other0123456789abcdefgh" });
+    const r = await history(g.w, { chatId: CHAT_ID }, g.vOpts.headers);
+    assert.equal(r.status, 200, r.body);
+    assert.equal(r.headers?.["cache-control"], "no-store");
+    assert.deepEqual(r.json, { turns: [{ q: QUESTION, a: a1.json.message }, { q: "What is the visa fee for Germany?", a: a2.json.message }] });
+    assert.deepEqual((await history(g.w, { chatId: "Nobody0123456789abcdefgh" }, g.vOpts.headers)).json, { turns: [] });
+    assert.deepEqual((await history(g.w, { chatId: CHAT_ID }, g.pOpts.headers)).json, { turns: [] }, "another tenant's key never reads this tenant's chat");
+  } finally { g.w.cleanup(); }
+});
+
+test("3 Dec read-back: at most 10 turns, and nothing before (or of) the newest crisis turn", async () => {
+  const g = await worldWithLog(ON);
+  try {
+    for (let i = 0; i < 12; i++) await turn(g.w, `What are the fees at university number ${i}?`, { ...g.vOpts, ip: `198.51.100.${i + 1}` }, { chatId: CHAT_ID }); // one address each: the limit is 10 a minute
+    const ten = await history(g.w, { chatId: CHAT_ID }, g.vOpts.headers);
+    assert.equal(ten.json.turns.length, 10);
+    assert.equal(ten.json.turns[0].q, "What are the fees at university number 2?");
+    await turn(g.w, CRISIS_TEXT, g.vOpts, { chatId: CHAT_ID });
+    await turn(g.w, QUESTION, g.vOpts, { chatId: CHAT_ID });
+    const after = await history(g.w, { chatId: CHAT_ID }, g.vOpts.headers);
+    assert.deepEqual(after.json.turns.map((t: any) => t.q), [QUESTION]);
+  } finally { g.w.cleanup(); }
+});
+
+test("3 Dec read-back: a chat carried into an account (claim marker) reads back nothing", async () => {
+  const g = await worldWithLog(ON);
+  try {
+    await turn(g.w, QUESTION, g.vOpts, { chatId: CHAT_ID });
+    await g.w.fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log).insertOne({ _id: guestClaimMarkerId("vidysea-dev", CHAT_ID), chatId: `claim:vidysea-dev:${CHAT_ID}`, seq: -1, tenant: "vidysea-dev", state: "claimed", lang: "", crisis: false, at: new Date(), claimedBy: "x" });
+    assert.deepEqual((await history(g.w, { chatId: CHAT_ID }, g.vOpts.headers)).json, { turns: [] });
+  } finally { g.w.cleanup(); }
+});
+
+test("3 Dec read-back: no page key is 401; any field but chatId, a bad id or a non-object is 400; a tenant with the log off reads nothing", async () => {
+  const g = await worldWithLog(ON);
+  try {
+    await turn(g.w, QUESTION, g.vOpts, { chatId: CHAT_ID });
+    assert.equal((await history(g.w, { chatId: CHAT_ID })).status, 401);
+    for (const bad of [{ chatId: CHAT_ID, tenant: "vidysea-dev" }, { chatId: "short" }, {}, [CHAT_ID], "not json"]) {
+      assert.equal((await history(g.w, bad, g.vOpts.headers)).status, 400, JSON.stringify(bad));
+    }
+    assert.deepEqual((await history(g.w, { chatId: CHAT_ID }, g.pOpts.headers)).json, { turns: [] }, "pathlynks-preprod is not listed in ON");
+  } finally { g.w.cleanup(); }
+  const off = await worldWithLog({});
+  try {
+    assert.deepEqual((await history(off.w, { chatId: CHAT_ID }, off.vOpts.headers)).json, { turns: [] });
+  } finally { off.w.cleanup(); }
+});
+
+test("3 Dec read-back: a browser on the partner's own site may call it (preflight and the answer carry the CORS header), as for the turn route", async () => {
+  const { isCorsEligiblePath } = await import("../src/partners.js");
+  assert.equal(isCorsEligiblePath(ANONYMOUS_HISTORY_PATH), true);
+  assert.equal(isCorsEligiblePath("/v1/public/chat/historyx"), false);
+});
+
+test("3 Dec read-back (review B): its own limit; using it up never blocks the visitor's turns", async () => {
+  const g = await worldWithLog(ON);
+  try {
+    let last: any;
+    for (let i = 0; i < 31; i++) last = await history(g.w, { chatId: CHAT_ID }, g.vOpts.headers);
+    assert.equal(last.status, 429);
+    assert.ok(Number(last.headers?.["retry-after"]) >= 1);
+    const t = await turn(g.w, QUESTION, g.vOpts, { chatId: CHAT_ID });
+    assert.equal(t.status, 200, t.body);
+  } finally { g.w.cleanup(); }
+});
+
+test("3 Dec read-back (review A): a failed read is {turns: []} and one text-free log line", async () => {
+  const lines: any[] = [];
+  const g = await worldWithLog(ON, {
+    chatLog: { append: async () => undefined, recent: async () => { throw new Error("db down Which universities"); } },
+    log: (l: unknown) => { lines.push(l); },
+  });
+  try {
+    const r = await history(g.w, { chatId: CHAT_ID }, g.vOpts.headers);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { turns: [] });
+    const failed = lines.filter((l) => l.event === "guest_chat_history_failed");
+    assert.equal(failed.length, 1);
+    assert.deepEqual(Object.keys(failed[0]).sort(), ["event", "level", "ts"]);
+    assert.equal(JSON.stringify(lines).includes("Which universities"), false);
+  } finally { g.w.cleanup(); }
 });

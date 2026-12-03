@@ -1004,6 +1004,8 @@ export function partnerStudentFromHeaders(headers: ApiRequest["headers"]): Partn
 
 export const PARTNER_OPENAPI_PATH = "/v1/partner/openapi.json";
 const ANONYMOUS_CHAT_PATH = "/v1/public/chat/turns";
+/** 3 Dec: the guest chat box reads its own chat back after a page change (anonymous.ts ANONYMOUS_HISTORY_PATH); same page-key CORS as the turn route. */
+const ANONYMOUS_HISTORY_PATH = "/v1/public/chat/history";
 const CORS_METHODS = "POST,GET,OPTIONS";
 const CORS_HEADERS = "Content-Type,X-VC-Key,Authorization";
 
@@ -1033,7 +1035,7 @@ export function isStudentChatPath(pathname: string): boolean {
  * student chat routes (isStudentChatPath). The student voice stream, the other student routes and every counsellor route are not here.
  */
 export function isCorsEligiblePath(pathname: string): boolean {
-  return pathname === ANONYMOUS_CHAT_PATH || pathname === PUBLIC_VOICE_SESSIONS_PATH || pathname === PARTNER_OPENAPI_PATH || isStudentChatPath(pathname);
+  return pathname === ANONYMOUS_CHAT_PATH || pathname === ANONYMOUS_HISTORY_PATH || pathname === PUBLIC_VOICE_SESSIONS_PATH || pathname === PARTNER_OPENAPI_PATH || isStudentChatPath(pathname);
 }
 
 function pathOf(req: Pick<ApiRequest, "url">): string | undefined {
