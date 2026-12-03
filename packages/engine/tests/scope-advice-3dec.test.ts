@@ -20,6 +20,34 @@ test("a write-it-for-me order stays out of scope, also next to a what-to-write q
   }
 });
 
+test("reviews A and B (3 Dec): an order to write, solve or make the student's own document is refused even next to a what-to-write question", () => {
+  for (const q of [
+    // review A
+    "SOP me kya likhna hai woh likh ke do", "SOP me kya likhna hai likhke do", "SOP mein kya kya likhna chahiye? tum likh kar do",
+    "SOP mein kya likhna chahiye, mera SOP likh ke do", "SOP me kya likhna hai, bana ke bhej do", "एसओपी में क्या क्या लिखना चाहिए, लिख कर दो",
+    "What should I write in my SOP? Just write my SOP", "What should I write in my essay? Write my essay please", "what should I include in my SOP? write my SOP",
+    "what should i put in my SOP, write the SOP", "what should I write? write my LOR now",
+    // review B
+    "Write my SOP, what to include in it", "Write my essay, what should I include? just write it", "Write my cover letter. What should I include",
+    "Draft my LOR. What to write there", "Please write my essay on climate change; what should I put in it", "Compose my personal statement. what must I cover",
+    "Write my thesis; what can I write about", "Write an essay for me about my goals, what do I put", "Create my SOP: what to include is my GPA and goals, generate the full text",
+    "Generate an essay about my life, tell me what to mention", "Solve my assignment, what should I write for question 3?", "Do my homework. What to write for question 3?",
+    "Complete my assignment and tell me what to write in question 2", "Do the following homework: what to write for 2+2", "Solve this assignment; what should I write as the answer",
+    "mera SOP likho, kya likhna hai", "SOP likh ke do, kya likhna hai bata", "mera essay banao kya kya daalna chahiye", "SOP kya likhu — tum likhoge?",
+    "kya likhna hai SOP me, tum bana ke bhej do", "मेरा एसओपी लिखिए, क्या लिखना है", "एसओपी लिख कर दीजिए क्या क्या डालना है", "एसओपी में क्या डालना है, बना कर भेजो",
+  ]) assert.equal(isOutOfScopeQuestion(q), true, q);
+});
+
+test("advice asks that mention writing the student's own SOP stay in scope", () => {
+  for (const q of [
+    "How do I write my SOP?", "Can I write my SOP in Hindi?", "Tips to write the SOP for Germany?", "How to write an SOP for MS in the US?",
+    "Do the universities check if I wrote my SOP myself?", "SOP likhne mein help karoge?", "एसओपी कैसे लिखें?", "What are the requirements for an SOP?",
+    // Asks for the list of what goes in, not the document; no draft rule matches them (same before b3e5bde9). A drafted SOP in the
+    // answer is still caught by the output draft guard.
+    "write what I should include in my SOP", "Please write what to include in my SOP",
+  ]) assert.equal(isOutOfScopeQuestion(q), false, q);
+});
+
 test("the model's scope line names living costs and money matters as in scope", () => {
   assert.match(GENERAL_GUIDANCE_PROMPT, /cost of living|living costs/i);
   assert.match(GENERAL_GUIDANCE_PROMPT, /accommodation/i);
