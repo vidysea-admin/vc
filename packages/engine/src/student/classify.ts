@@ -1609,7 +1609,11 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
   "latvia lithuania cyprus malta portugal czech europe america england scotland wales india abroad " +
   // B03 (2 Dec retest): a group of people in the "X की / X ki" slot ("लोगों की मदद") names no one; masking it made the model decline.
   // F-HI4: "सेव की हुई" / "शॉर्टलिस्ट की" is a verb, not a name.
-  "लोगों लोग लोगो दूसरों दूसरे बच्चों बच्चे जानवरों मरीज़ों मरीजों गरीबों समाज परिवार दोस्तों छात्रों बुजुर्गों बुज़ुर्गों सेव सेव्ड शॉर्टलिस्ट शार्टलिस्ट").split(" "));
+  "लोगों लोग लोगो दूसरों दूसरे बच्चों बच्चे जानवरों मरीज़ों मरीजों गरीबों समाज परिवार दोस्तों छात्रों बुजुर्गों बुज़ुर्गों सेव सेव्ड शॉर्टलिस्ट शार्टलिस्ट " +
+  // Vidysea scorecard (3 Dec): "स्टूडेंट वीज़ा के लिए" hid the word visa as a name. Study topics in the "X के लिए" slot name no one.
+  "वीज़ा वीजा लोन स्कॉलरशिप छात्रवृत्ति दाखिला एडमिशन आवेदन पासपोर्ट " +
+  // "पढ़ाई का खर्च" hid the word for study as a name (found while fixing G-HI1). Plain study nouns in the "X का / की / के" slot.
+  "पढ़ाई फीस खर्च खर्चा कोर्स डिग्री नौकरी करियर परीक्षा").normalize("NFC").split(" "));
 /**
  * B03 in Latin script ("logon ki madad", "helping people"). Review B (2 Dec): "Samaj" and "Parivar" are also names, so these are skipped in the
  * subject slot only when written in lower case ("Can Samaj become a doctor?" is still masked). Used by the subject-slot pass only.
@@ -1698,7 +1702,7 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   surnamePass();
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
-    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word) || gmLowerCollective(t, word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
     const base = GM_VERB_AFTER_NAME.has(word.toLowerCase()); // review G: inflected verbs too ("Can Said become")
     // The slot list may come back lower-cased; look for the capitalised form in the text, not at a sentence start.

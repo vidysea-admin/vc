@@ -135,7 +135,7 @@ test("live 2 Dec (VC-81): a country the judge masked as [CITY] comes back; a cit
   const au = await run("What IELTS band do I need for Australia?", "What IELTS band do I need for [CITY]?");
   assert.equal(au, "What IELTS band do I need for Australia?");
   assert.match(guidanceHint(au ?? ""), /specifically for Australia/u);
-  assert.match((await run("ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?", "[CITY] के लिए IELTS कितना चाहिए?")) ?? "", /Australia/u);
+  assert.match((await run("ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?", "[CITY] के लिए IELTS कितना चाहिए?")) ?? "", /ऑस्ट्रेलिया/u); // 3 Dec (G-HI1): the student's own spelling, not the English name
   // Review A: only a span that is exactly one country name, in a place slot, comes back. A city with a country, a demonym or a locality
   // named after a country, a Devanagari locality, a first name in the slot, and two adjacent placeholders all stay masked.
   const stays: [string, string][] = [
@@ -172,7 +172,7 @@ test("live 2 Dec rev 00061 (VC-81): a country the judge KEPT stays in the questi
   const through = (q: string, judged: string) => { const f = maskGuestIdentifiers(q); return keepJudgedCountries(q, judged, finalGuestMask(judged, f.spans, f.masked)); };
   assert.equal(through("Which exam do I need for Canada?", "Which exam do I need for Canada?"), "Which exam do I need for Canada?");
   assert.equal(through("What IELTS band do I need for Australia?", "What IELTS band do I need for Australia?"), "What IELTS band do I need for Australia?");
-  assert.match(through("ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?", "ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?"), /^Australia के लिए/u);
+  assert.match(through("ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?", "ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?"), /^ऑस्ट्रेलिया के लिए/u); // 3 Dec (G-HI1): the student's own Devanagari spelling comes back, not the English name
   // vidysea-d6 (3 Dec, 80b3a7c7): "a student in Canada" is masked as [SCHOOL] by the floor; a kept country comes back from that slot too.
   assert.equal(through("What is the monthly cost of living for a student in Canada?", "What is the monthly cost of living for a student in Canada?"), "What is the monthly cost of living for a student in Canada?");
   assert.equal(through("Fees for a student in Germany?", "Fees for a student in Germany?"), "Fees for a student in Germany?");

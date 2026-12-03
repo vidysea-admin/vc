@@ -178,6 +178,25 @@ const HEAD: Readonly<Record<CatalogPlatform, Readonly<Record<Lang, string>>>> = 
   vidysea: Object.freeze({ en: "You can also use these on Vidysea:", "hi-Latn": "Aap Vidysea par ye tools bhi use kar sakte hain:", hi: "आप Vidysea पर ये टूल भी इस्तेमाल कर सकते हैं:" }),
   pathlynks: Object.freeze({ en: "You can also use these on PathLynks:", "hi-Latn": "Aap PathLynks par ye tools bhi use kar sakte hain:", hi: "आप PathLynks पर ये टूल भी इस्तेमाल कर सकते हैं:" }),
 });
+// Review B (3 Dec): the single-tool line built in navigate.ts (guestToolPromo: "You can also use University Finder on Vidysea to ...") has no
+// fixed head; it and the heads above all start a line with one of these lead-ins.
+const TOOL_LEAD_RE = new RegExp("(?:^|\\n)[ \\t]*(?:You can also use [^\\n]{1,80}? on (?:Vidysea|PathLynks)(?![\\p{L}\\p{N}])" +
+  "|Aap (?:Vidysea|PathLynks) (?:ka|par) [^\\n]{1,80}? bhi use kar sakte hain|आप (?:Vidysea|PathLynks) (?:का|पर) [^\\n]{1,80}? भी इस्तेमाल कर सकते हैं)", "u");
+// A tool named inside the answer itself ("Try the AI University Finder."): the catalog's own multi-word labels, in their written case and
+// longest first, are a tool name, not a topic. Review C (3 Dec): never a looser pattern, which also removed a country or university in front.
+const TOOL_NAME_RE = new RegExp("(?<![\\p{L}\\p{N}])(?:" + [...new Set(TOOL_CATALOG.map((t) => t.label))].filter((l) => l.includes(" ")).sort((a, b) => b.length - a.length)
+  .map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[ -]")).join("|") + ")(?![\\p{L}\\p{N}])", "gu");
+/**
+ * The text of a reply without its appended tool lines (from the fixed lead line to the end) and without tool names inside the answer. Used
+ * when an earlier reply is read for the names and topics it listed.
+ */
+export function withoutToolLines(text: string): string {
+  let cut = text.length;
+  for (const byLang of Object.values(HEAD)) for (const head of Object.values(byLang)) { const at = text.indexOf(head); if (at >= 0 && at < cut) cut = at; }
+  const lead = TOOL_LEAD_RE.exec(text);
+  if (lead && lead.index < cut) cut = lead.index;
+  return text.slice(0, cut).replace(TOOL_NAME_RE, "").trimEnd();
+}
 /**
  * Length rule: the real answer is never shortened to fit a tool. Try both tools, then drop the second, then the first; if not even one fits the
  * answer goes out alone (undefined). `signInLine` is the existing sign-in line, added once when a picked tool needs an account.

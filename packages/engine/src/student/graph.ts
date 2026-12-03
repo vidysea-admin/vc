@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { fitToolLines, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderToolLocation, toolLocation, toolSource, toolsForSite } from "../tools/catalog.js";
+import { fitToolLines, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderToolLocation, toolLocation, toolSource, toolsForSite, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -1190,6 +1190,12 @@ const COUNTRY_CLAUSE_VERB: ReadonlySet<string> = new Set(("work works working ne
 const COUNTRY_CLAUSE_WORD: ReadonlySet<string> = new Set(("a an the to for of on and or per while during after before part time full hour hours week weeks month months year years job jobs visa " +
   "permit loan loans scholarship scholarships fee fees tuition rent account blocked bank insurance health exam exams test tests ielts toefl pte gre gmat studying studies legally " +
   "much many how money funds proof").split(" "));
+const COUNTRY_ARTICLE: ReadonlySet<string> = new Set(["the", "a", "an"]);
+const VISA_WORD: ReadonlySet<string> = new Set(["visa", "visas", "permit", "permits", "वीज़ा", "वीजा"].map((w) => w.normalize("NFKC")));
+const VISA_HOLDER: ReadonlySet<string> = new Set(["student", "students", "study", "स्टूडेंट", "छात्र"]);
+const COUNTRY_DEMONYM: ReadonlySet<string> = new Set("australian canadian american british german irish french dutch italian spanish swiss swedish japanese korean singaporean".split(" "));
+const DEMONYM_BEFORE: ReadonlySet<string> = new Set(("the a an for of about on what whats how is are do does did can will need needs get getting apply applying my our this that with in to " +
+  "which when why any new").split(" "));
 export function restoreMaskedCountries(question: string, masked: string, opts: { tags?: readonly ("CITY" | "NAME" | "SCHOOL")[]; keep?: (hidden: readonly string[]) => boolean } = {}): string {
   const tags = opts.tags ?? ["CITY"];
   if (!tags.some((t) => masked.includes(`[${t}]`))) return masked;
@@ -1209,21 +1215,33 @@ export function restoreMaskedCountries(question: string, masked: string, opts: {
     const from = i;
     while (i < src.length && src[i] !== w) i++;
     if (i === src.length) return masked;
-    if (open !== undefined && open_.has(open)) spans.push({ hid: src.slice(from, i), before: src[from - 1] === "the" ? src[from - 2] : src[from - 1], after: src[i], after2: src[i + 1] });
+    if (open !== undefined && open_.has(open)) spans.push({ hid: src.slice(from, i), before: COUNTRY_ARTICLE.has(src[from - 1] ?? "") ? src[from - 2] : src[from - 1], after: src[i], after2: src[i + 1] });
     open = undefined;
     i++;
   }
-  if (open !== undefined && open_.has(open)) spans.push({ hid: src.slice(i), before: src[i - 1] === "the" ? src[i - 2] : src[i - 1] });
+  if (open !== undefined && open_.has(open)) spans.push({ hid: src.slice(i), before: COUNTRY_ARTICLE.has(src[i - 1] ?? "") ? src[i - 2] : src[i - 1] });
   let n = 0;
   return masked.replace(new RegExp(String.raw`\[(?:${tags.join("|")})\]`, "gu"), (ph) => {
     const s = spans[n++];
     if (!s || s.hid.length === 0) return ph;
+    // Vidysea scorecard (3 Dec): "Canada student visa", "UK study permit", "Germany visa": the word in front of the visa is the country it is
+    // for. Never from a [NAME] slot ("my friend Jordan student visa").
+    const visaCue = ph !== "[NAME]" && s.after !== undefined && (VISA_WORD.has(s.after) || (VISA_HOLDER.has(s.after) && s.after2 !== undefined && VISA_WORD.has(s.after2)));
     const cue = (s.before !== undefined && COUNTRY_CUE_BEFORE.has(s.before)) || (s.after !== undefined && COUNTRY_CUE_AFTER.has(s.after))
-      || (s.after !== undefined && COUNTRY_CUE_KE.has(s.after) && (s.after2 === "liye" || s.after2 === "लिए"));
+      || (s.after !== undefined && COUNTRY_CUE_KE.has(s.after) && (s.after2 === "liye" || s.after2 === "लिए")) || visaCue;
     // Review B (3 Dec): a country word that starts an institution name ("student in Canada Public School") is part of that name: never put back.
     if (s.after !== undefined && INSTITUTION_TAIL.has(s.after)) return ph;
+    // "US" is read as the country only when typed in capitals and never also in lower case ("tell us about the US visa" stays masked).
+    const upperUs = s.hid.length === 1 && s.hid[0] === "us" && /(?<![\p{L}\p{N}])US(?![\p{L}\p{N}])/u.test(question) && !/(?<![\p{L}\p{N}])(?:us|Us)(?![\p{L}\p{N}])/u.test(question);
+    if (cue && upperUs) return opts.keep && !opts.keep(s.hid) ? ph : "US";
     const country = cue ? exactCountryName(s.hid.join(" ")) : undefined;
-    if (country) return country === "dubai" || (opts.keep && !opts.keep(s.hid)) ? ph : titleCase(country);
+    // Vidysea G-HI1 (3 Dec): "ऑस्ट्रेलिया के लिए" came back as "Australia के लिए" and the Hindi answer then spelled it "ऑस्ट्रिया" (Austria).
+    // A country typed in Devanagari comes back in the student's own spelling (it is exactly a known spelling of that country, nothing else).
+    // Review C: not India, whose Hindi name भारत is also a first name; that one still comes back as the English word.
+    if (country) return country === "dubai" || (opts.keep && !opts.keep(s.hid)) ? ph : country !== "india" && /\p{Script=Devanagari}/u.test(s.hid.join("")) ? s.hid.join(" ") : titleCase(country);
+    // "Australian student visa": the nationality word in front of a visa names the country. Review A (3 Dec): the same words are surnames
+    // ("Mary German student visa"), so it comes back only at the start of the sentence or after a plain function word, never after a name.
+    if (visaCue && s.hid.length === 1 && COUNTRY_DEMONYM.has(s.hid[0]!) && (s.before === undefined || DEMONYM_BEFORE.has(s.before))) return opts.keep && !opts.keep(s.hid) ? ph : s.hid[0]!.charAt(0).toUpperCase() + s.hid[0]!.slice(1);
     // vidyax-4e (3 Dec): the floor's [SCHOOL] after "student in" runs to the end of the clause ("Australia work part time"). The span comes back
     // only as a country followed by words from a closed list of plain clause words, the first of them a verb; any other word keeps it masked.
     if (!cue || ph !== "[SCHOOL]") return ph;
@@ -1951,10 +1969,14 @@ function dedupeItems(items: string[]): string[] {
   const uniq = [...new Set(items)];
   return uniq.filter((x) => !uniq.some((y) => y !== x && y.length > x.length && y.toLowerCase().includes(x.toLowerCase())));
 }
+// Review C (3 Dec): a hyphen counts only when it joins the words ("University-Finder"); " - compare fees" after a real university is a list separator.
+const SITE_TOOL_TAIL_RE = /^(?:\s+|-)(?:finder|predictor|calculator|estimator|comparison|compare|explorer|recommendations?|tool)(?![\p{L}\p{N}])/iu;
 /** The institution names of a text (keyword phrases and known short forms) in text order. */
 function institutionsIn(text: string, redact: ((s: string) => string) | undefined): Array<{ pos: number; item: string }> {
   const out: Array<{ pos: number; item: string }> = [];
-  for (const m of text.matchAll(INSTITUTION_RE)) { const item = ownCueBefore(text, m.index!) ? undefined : cleanNamedItem(m[0], redact); if (item) out.push({ pos: m.index!, item }); }
+  // Vidysea scorecard (3 Dec): the tool line "AI University Finder" was carried into follow-ups as a university called "AI University".
+  const toolName = (m: RegExpMatchArray) => SITE_TOOL_TAIL_RE.test(text.slice(m.index! + m[0].length, m.index! + m[0].length + 24));
+  for (const m of text.matchAll(INSTITUTION_RE)) { const item = ownCueBefore(text, m.index!) || toolName(m) ? undefined : cleanNamedItem(m[0], redact); if (item) out.push({ pos: m.index!, item }); }
   // A city in brackets after a name ("Monash University (Melbourne)") is a place, not an option.
   const unbracketed = text.replace(/\([^)]*\)/gu, (b) => " ".repeat(b.length));
   for (const m of unbracketed.matchAll(SHORT_INSTITUTION_RE)) { const item = ownCueBefore(text, m.index!) ? undefined : cleanNamedItem(m[0], redact); if (item) out.push({ pos: m.index!, item }); }
@@ -2056,13 +2078,15 @@ export function resolveSignedInFollowUp(text: string, messages: ReadonlyArray<{ 
     const m = messages[i]!;
     if (m.role !== "user") continue;
     const next = messages[i + 1];
-    if (next?.role === "assistant") { turns.push({ q: m.text.slice(0, GUEST_CONTEXT_Q_MAX), a: next.text.slice(0, GUEST_CONTEXT_A_MAX * 3) }); i++; }
+    if (next?.role === "assistant") { turns.push({ q: m.text.slice(0, GUEST_CONTEXT_Q_MAX), a: withoutToolLines(next.text).slice(0, GUEST_CONTEXT_A_MAX * 3) }); i++; }
     else if (m.text !== text) turns.push({ q: m.text.slice(0, GUEST_CONTEXT_Q_MAX), a: "" });
   }
   return turns.length === 0 ? text : carryNamedItems(text, turns.slice(-6), kind, redact, false) ?? text;
 }
-export function resolveGuestFollowUp(typed: string, context: readonly GuestContextTurn[], redact?: (s: string) => string): string {
-  if (context.length === 0) return typed;
+export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestContextTurn[], redact?: (s: string) => string): string {
+  if (rawContext.length === 0) return typed;
+  // Vidysea scorecard (3 Dec): the appended tool lines are not part of the answer; "AI University Finder" was carried as an option.
+  const context = rawContext.map((t) => ({ ...t, a: withoutToolLines(t.a) }));
   // 00050a: a typo of the leading "which" or of the list pronoun is read as the word; the question comes back exactly as typed unless it resolved.
   const fixed = fixListTypos(typed);
   const kind = namedFollowUpKind(fixed);
