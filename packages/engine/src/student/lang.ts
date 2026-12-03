@@ -121,6 +121,21 @@ const CRISIS_CLOSE_HI_LATN = "Main yahin hoon, aap mujhse baat karte reh sakte h
 /** Authenticated student: asks for the safe adult. */
 export const STUDENT_CRISIS_MESSAGE = `${CRISIS_CORE_EN} ${SAFE_ADULT_QUESTION_EN} ${CRISIS_CLOSE_EN}`;
 
+/**
+ * 3 Dec (Umesh): a concern message that also asks a study question ("bahut tension hai, UK jaana hai") is asked first what the tension is mostly
+ * about, before any advice; the helpline (Tele-MANAS 14416, and 112 for danger) stays last. Fixed text, no model call (LK4).
+ * NOT human-vetted yet (hi, hi-Latn): to be read by a Hindi speaker.
+ */
+export const CONCERN_ASK_FIRST: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
+  en: "Thank you for telling me. That sounds like a lot of pressure, and it's okay to say so. Before I suggest anything, can you tell me what the tension is mostly about? For example the study plan itself, money or a loan, exams or applications, family, or something else. Then we can work on it step by step. If things feel heavy, Tele-MANAS on 14416 is free and open 24x7. If you are in danger right now, call 112.",
+  "hi-Latn": "Mujhe batane ke liye shukriya. Lagta hai aap par kaafi pressure hai, aur yeh kehna bilkul theek hai. Kuch suggest karne se pehle bataiye, tension sabse zyada kis baat ki hai? Jaise padhai ya bahar jaane ki planning, paise ya loan, exams ya applications, ghar-parivaar, ya kuch aur. Phir hum ek-ek step karke dekhte hain. Agar mann bhaari lage, toh Tele-MANAS 14416 par free mein, 24x7 baat kar sakte hain. Agar abhi khatra ho, toh 112 par call karein.",
+  hi: "मुझे बताने के लिए शुक्रिया। लगता है आप पर काफ़ी दबाव है, और यह कहना बिल्कुल ठीक है। कुछ सुझाने से पहले बताइए, टेंशन सबसे ज़्यादा किस बात की है? जैसे पढ़ाई या बाहर जाने की प्लानिंग, पैसे या लोन, परीक्षा या एप्लिकेशन, घर-परिवार, या कुछ और। फिर हम एक-एक कदम करके देखते हैं। अगर मन भारी लगे, तो Tele-MANAS 14416 पर मुफ़्त, 24x7 बात कर सकते हैं। अगर अभी खतरा हो, तो 112 पर कॉल करें।",
+});
+export function concernAskFirstFor(lang: string): string {
+  const l = normaliseLang(lang);
+  return l === "hi" || l === "hi-Latn" ? CONCERN_ASK_FIRST[l] : CONCERN_ASK_FIRST.en;
+}
+
 /** Anonymous mode: the same hand-off, no identity questions. */
 export const ANONYMOUS_CRISIS_MESSAGE = `${CRISIS_CORE_EN} ${CRISIS_CLOSE_EN}`;
 

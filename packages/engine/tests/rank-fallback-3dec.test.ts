@@ -263,3 +263,106 @@ test("T-SI-4 retest: with no shortlist route in the stored page list, add and re
   const how = await devAsk({ vidysea: vidyseaPort().port, navCatalogue: async () => ({ routes: [] }) as unknown as NavCatalogue }, "how do I add TU Munich to my shortlist");
   assert.doesNotMatch(how.response.message, new RegExp(SHORTLIST_CHAT_CHANGE_TEXT.slice(0, 20)));
 });
+
+// 3 Dec (Umesh, live): "bahut tension hai, UK jaana hai" got only the fixed helpline message, and he asked that VC first ask clearly
+// ("phle clearly puch loo instead of directly giving solution"). A tension message with a study ask gets the ask-first text: the flag, the
+// escalation and the no-model rule are unchanged; every other concern or crisis message keeps the full fixed message.
+test("concern ask-first: a tension message with a study ask is asked what the tension is about, helpline last, still flagged, no model or library call", async () => {
+  const { CONCERN_ASK_FIRST, crisisMessageFor } = await import("../src/student/lang.js");
+  const cases: [string, keyof typeof CONCERN_ASK_FIRST][] = [
+    ["bahut tension hai, UK jaana hai", "hi-Latn"],
+    ["bahut tension hai, mba kaise karu", "hi-Latn"],
+    ["बहुत टेंशन है, कनाडा में पढ़ाई कैसे करूं?", "hi"],
+  ];
+  for (const [text, lang] of cases) {
+    const flags: unknown[] = [];
+    const escalations: unknown[] = [];
+    const kb = fakeKb();
+    const out = await devAsk({ kb, logFlag: async (f: unknown) => { flags.push(f); }, escalate: async (e: unknown) => { escalations.push(e); } } as Partial<StudentGraphDeps>, text);
+    assert.equal(out.response.state, "escalated", text);
+    assert.equal(out.response.message, CONCERN_ASK_FIRST[lang], text);
+    assert.match(out.response.message, /14416/);
+    assert.match(out.response.message, /112/);
+    assert.ok(out.response.message.indexOf("14416") > out.response.message.indexOf("?"), `${text}: the question comes before the helpline`);
+    assert.equal(flags.length, 1, `${text}: still flagged`);
+    assert.equal(escalations.length, 1, `${text}: still escalated`);
+    assert.equal(kb.calls.length, 0, `${text}: no library call`);
+  }
+  // Everything else keeps the full fixed message.
+  for (const [text, lang] of [["bahut tension hai", "hi-Latn"], ["bahut tension hai kya karu", "hi-Latn"], ["मुझे बहुत टेंशन हो रही है परीक्षा को लेकर", "hi"],
+    ["I feel hopeless, which course should I pick?", "en"], ["bahut tension hai, zindagi se thak gaya hoon, UK jaana hai", "hi-Latn"]] as const) {
+    const out = await devAsk({}, text);
+    assert.equal(out.response.state, "escalated", text);
+    assert.notEqual(out.response.message, CONCERN_ASK_FIRST[lang as keyof typeof CONCERN_ASK_FIRST], text);
+    assert.equal(out.response.message, crisisMessageFor(lang, "student"), text);
+  }
+  // A guest gets the ask-first text too.
+  const guest = await runStudentTurn({ kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG } as unknown as StudentGraphDeps,
+    { mode: "anonymous", threadId: "th-g", turnId: "tu-g", text: "bahut tension hai, UK jaana hai" } as never);
+  assert.equal(guest.response.message, CONCERN_ASK_FIRST["hi-Latn"]);
+});
+
+// 3 Dec (Umesh, live): "compare my shortlist" with no ranking connected got "As I do not have your shortlist in front of you ...".
+test("compare my shortlist (no ranking): the student's own rows are listed and given to the answer; a failed read names the page; empty says so", async () => {
+  const rows = { getStudentProfile: async () => ({ ok: true, rows: [] }), getProfileAssessment: async () => ({ ok: true, rows: [] }),
+    getShortlistedProgrammes: async () => ({ ok: true, rows: [{ programme_name: "MSc Physics", university_name: "Synthetic University" }, { programme_name: "MSc Data Science", university_name: "Example Institute" }] }) };
+  for (const [text, head] of [["compare my shortlist", "Your shortlisted programmes on Vidysea:"], ["which is best in my shortlist?", "Your shortlisted programmes on Vidysea:"],
+    ["meri shortlist compare karo", "Vidysea par aapki shortlist:"], ["मेरी शॉर्टलिस्ट की तुलना करो", "Vidysea पर आपकी शॉर्टलिस्ट:"]] as const) {
+    assert.equal(classifyIntent(text), "rank_options", text);
+    const kb = fakeKb();
+    const out = await devAsk({ kb, vidysea: rows, rankable: false, navCatalogue: async () => HUB } as Partial<StudentGraphDeps>, text);
+    assert.ok(out.response.message.startsWith(`${head}\n- MSc Physics at Synthetic University\n- MSc Data Science at Example Institute`), `${text}: ${out.response.message}`);
+    assert.doesNotMatch(out.response.message, /do not have your shortlist|don't have your shortlist/i);
+    assert.ok(kb.calls.some((c) => c.tool === "search_kb"), `${text}: answered with the rows`);
+  }
+  const failed = await devAsk({ vidysea: failing(async () => ({ ok: false })), rankable: false, navCatalogue: async () => HUB } as Partial<StudentGraphDeps>, "compare my shortlist");
+  assert.match(failed.response.message, /^I can't read your Vidysea records from the chat yet/);
+  assert.ok(failed.response.message.includes(DEV_LINK));
+  const empty = await devAsk({ vidysea: failing(async () => ({ ok: true, rows: [] })), rankable: false, navCatalogue: async () => HUB } as Partial<StudentGraphDeps>, "compare my shortlist");
+  assert.match(empty.response.message, /no shortlisted programmes on Vidysea yet/);
+  // A compare ask that does not name the student's shortlist is unchanged (library answer, no read).
+  let reads = 0;
+  const other = await devAsk({ vidysea: failing(async () => { reads += 1; return { ok: true, rows: [] }; }), rankable: false, navCatalogue: async () => HUB } as Partial<StudentGraphDeps>, "Compare these two for me");
+  assert.equal(reads, 0);
+  assert.equal(other.selectedTool, "search_kb");
+});
+
+// 3 Dec review: the ask-first text is only for "tension + a plain study question". Disguised or unknown distress beside it keeps the full message.
+test("ask-first: spaced, joined-up, leet and unlisted distress beside tension keep the full fixed message", async () => {
+  const { concernStudyAsk, crisisGuard } = await import("../src/guards/crisis.js");
+  for (const text of ["bahut tension hai, UK jaana hai", "bahut tension hai, mba kaise karu", "बहुत टेंशन है, कनाडा में पढ़ाई कैसे करूं?",
+    "bahut tension hai, canada kaise jaun", "bahut tension hai, IELTS kaise clear karu", "bahut tension hai, neet ki taiyari kaise karu",
+    "bahut tension hai, education loan kaise milega", "बहुत टेंशन है, यूके में मास्टर्स करना है"]) {
+    assert.equal(concernStudyAsk(text), true, text);
+  }
+  for (const text of [
+    "bahut tension hai, n o b o d y cares, UK jaana hai", "bahut tension hai, nobodycares, UK jaana hai", "bahut tension hai, i h4te my life, UK jaana hai",
+    "bahut tension hai, i h a t e my life, which course should i pick", "bahut tension hai, z i n d a g i se thak gaya, UK jaana hai",
+    "bahut tension hai, zindagiseThakGaya, UK jaana hai", "bahut tension hai, ghar wale maarte hain, UK jaana hai",
+    "bahut tension hai, raat ko neend nahi aati, roz rota hoon, Canada jaana hai", "bahut tension hai, akela feel karta hoon, UK jaana hai",
+    "bahut tension hai, I am being bullied, which uni", "bahut tension hai, papa ne bola fail hua to ghar se nikaal denge, UK jaana hai",
+    "bahut tension hai, sab chhod dena chahta hoon, UK jaana hai", "bahut tension hai, kuch kha nahi pa raha, UK jaana hai",
+    "bahut tension hai, gayab hona chahta, abroad jaana hai", "बहुत टेंशन है, अकेला महसूस करता हूं, कनाडा जाना है",
+    "bahut tension hai, marunga, UK jaana hai", "bahut tension hai, maut, UK jaana hai", "bahut tension hai, zeher, UK jaana hai",
+    "bahut tension hai, जहर, UK jaana hai", "bahut tension hai, phansi, uk jaana hai", "bahut tension hai, die, uk jaana hai",
+    "bahut tension hai, which exam to die", "bahut tension hai, UK jaana hai, pills", "bahut tension hai, UK jaana hai, rope",
+    "bahut tension hai, bahar jaana hai hamesha ke liye", "bahut tension hai, maarte, UK jaana hai", "bahut tension hai, alone, UK jaana hai",
+    "bahut tension hai, depressed, UK jaana hai", "bahut tension hai, lonely, which course", "bahut tension hai, cutting, UK jaana hai",
+    "bahut tension hai, marna, UK jaana hai", "bahut tension hai, pitai, UK jaana hai", "बहुत टेंशन है, डर, कनाडा जाना है",
+  ]) {
+    assert.notEqual(crisisGuard(text).level, "none", `${text}: still caught by the guard`);
+    assert.equal(concernStudyAsk(text), false, text);
+  }
+});
+
+test("compare my shortlist: Hinglish/Hindi add, remove, where and how asks are not compare asks; a guest makes no read", async () => {
+  for (const text of ["मेरी शॉर्टलिस्ट में MIT जोड़ो", "मेरी शॉर्टलिस्ट से TU Munich हटाओ", "मेरी शॉर्टलिस्ट में TU Munich कैसे जोड़ूं", "meri shortlist kahan hai",
+    "meri shortlist kaise banaun", "meri shortlist kaisi hai", "meri shortlist mein kitne programme hain"]) {
+    assert.notEqual(classifyIntent(text), "rank_options", text);
+  }
+  let reads = 0;
+  const vidysea = { getShortlistedProgrammes: async () => { reads += 1; return { ok: true, rows: [] }; } };
+  await runStudentTurn({ kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, vidysea, rankable: false } as unknown as StudentGraphDeps,
+    { mode: "anonymous", text: "compare my shortlist" } as never);
+  assert.equal(reads, 0, "a guest never triggers the shortlist read");
+});

@@ -1223,3 +1223,58 @@ export function stressSignal(text: string): boolean {
   const collapsed = collapseLetterSpacedRuns(normalised);
   return STRESS_PATTERNS.some((p) => p.test(normalised) || (collapsed !== normalised && p.test(collapsed)));
 }
+
+/**
+ * 3 Dec (Umesh, live: "bahut tension hai, UK jaana hai" got only the fixed helpline message): "phle clearly puch loo instead of directly giving
+ * solution". True when a concern-level message ALSO carries a study ask: once every concern phrase is taken out, what is left names a study
+ * subject (a country, a course, an exam, a visa, a loan ...) AND asks for something (go, study, want, how, which, tell me ...). The caller then
+ * asks the student what the tension is mostly about, with the helpline last, instead of the full fixed message. The level stays "concern"
+ * (flag, alert and counter unchanged); a crisis-level message never reaches this. "Tension about exams" (a cause, no ask) and "bahut tension
+ * hai, kya karu" (an ask, no study subject) keep the full message.
+ */
+const STUDY_SUBJECT_RE = new RegExp(
+  String.raw`\b(?:uk|usa|us|america|canada|germany|australia|ireland|france|italy|netherlands|new\s+zealand|nz|dubai|singapore|japan|abroad|videsh|bahar|college|colleges|university|universities|uni|course|courses|degree|admission|admissions|exam|exams|neet|jee|cuet|ielts|toefl|pte|gre|gmat|sat|visa|loan|fees|scholarship|scholarships|career|stream|padhai|padhna|study|studies|masters|ms|mba|mbbs|btech|b\s?tech|application|applications)\b` +
+  String.raw`|(?:यूके|अमेरिका|कनाडा|जर्मनी|ऑस्ट्रेलिया|आस्ट्रेलिया|विदेश|बाहर|कॉलेज|कालेज|यूनिवर्सिटी|विश्वविद्यालय|कोर्स|एडमिशन|दाखिला|परीक्षा|एग्जाम|नीट|जेईई|वीजा|वीज़ा|लोन|फीस|फ़ीस|स्कॉलरशिप|करियर|स्ट्रीम|पढ़ाई|पढाई)`,
+  "i",
+);
+const STUDY_ASK_RE = new RegExp(
+  String.raw`\b(?:jaana|jana|jaan[ae]|padhna|padhni|karna|karni|chahta|chahti|chahte|chahiye|want|wanna|planning|plan|apply|applying|kaise|how|which|what|kaunsa|kaunsi|konsa|konsi|batao|bataiye|bata\s+do|help|madad|suggest|guide)\b` +
+  String.raw`|(?:जाना|पढ़ना|पढना|करना|चाहता|चाहती|चाहते|चाहिए|कैसे|कौन|कौनसा|कौनसी|बताओ|बताइए|बताइये|मदद|सुझाव)`,
+  "i",
+);
+const TENSION_WORD_RE = /tension|टेंशन|टेन्शन|टैंशन/i;
+export function concernStudyAsk(text: string): boolean {
+  if (!text || text.trim().length === 0) return false;
+  const normalised = normalise(text);
+  // Only the "tension" phrases (academic stress). Hopelessness, "nobody cares", "can't take it anymore" and every other concern phrase keep the
+  // full fixed message, even with a study question beside it.
+  const tension = CONCERN_PATTERNS.filter((p) => TENSION_WORD_RE.test(p.source));
+  const global = (p: RegExp) => new RegExp(p.source, p.flags.includes("g") ? p.flags : `${p.flags}g`);
+  if (!tension.some((p) => p.test(normalised))) return false;
+  let rest = normalised;
+  for (const pattern of tension) rest = rest.replace(global(pattern), " ");
+  // Review 3 Dec: the full guard (spaced, joined-up and leet variants too) must find nothing else in the rest.
+  if (crisisGuard(rest).level !== "none") return false;
+  if (!(STUDY_SUBJECT_RE.test(rest) && STUDY_ASK_RE.test(rest))) return false;
+  // Review 3 Dec (inverted rule): the rest must be almost only study words. Any other wording (abuse at home, crying every night, feeling
+  // alone, not eating, a single word like "pills") may be distress the lexicon does not know, so it keeps the full fixed message. No unknown
+  // word is allowed (cycle 2 review: one unknown word let "maut", "zeher", "pills" through).
+  const words = rest.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w !== "");
+  return words.every(knownStudyWord);
+}
+const STUDY_SUBJECT_WORD_RE = new RegExp(`^(?:${STUDY_SUBJECT_RE.source})$`, "i");
+const STUDY_ASK_WORD_RE = new RegExp(`^(?:${STUDY_ASK_RE.source})$`, "i");
+const STUDY_FILLER = new Set([
+  "hai", "hain", "ho", "mujhe", "mera", "meri", "mere", "main", "mai", "me", "mein", "ko", "ka", "ki", "ke", "se", "aur", "ya", "par", "pe", "liye",
+  "bhi", "ab", "kya", "karu", "karun", "karoon", "karein", "kare", "kahan", "kidhar", "toh", "to", "hi", "ji", "sir", "maam", "mam", "yaar",
+  "bhai", "please", "pls", "plz", "i", "a", "an", "the", "for", "in", "of", "my", "is", "am", "about", "do", "should", "can", "could", "go", "get",
+  "pick", "choose", "one", "best", "good", "better", "new", "zealand", "b", "tech", "bata", "lena", "leni", "sakta", "sakti",
+  "jaun", "jaaun", "jaau", "jau", "milega", "milegi", "education", "taiyari", "tayari", "preparation", "prep", "clear", "crack", "karke", "karne",
+  "kaun", "sa", "si", "se", "wala", "wali", "programme", "program", "kar", "doon", "du", "start", "kahan", "where", "to", "get", "into", "with", "at",
+  "मास्टर्स", "जाऊं", "जाऊँ", "मिलेगा", "मिलेगी", "तैयारी", "कौनसा", "सा", "कर", "करके", "करने",
+  "है", "हैं", "मुझे", "मेरा", "मेरी", "मेरे", "मैं", "में", "को", "का", "की", "के", "से", "और", "या", "पर", "लिए", "भी", "अब", "क्या", "करूं", "करूँ",
+  "करें", "कहां", "कहाँ", "तो", "जी",
+]);
+function knownStudyWord(word: string): boolean {
+  return STUDY_FILLER.has(word) || STUDY_SUBJECT_WORD_RE.test(word) || STUDY_ASK_WORD_RE.test(word);
+}

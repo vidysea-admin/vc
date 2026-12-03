@@ -2073,7 +2073,11 @@ const INTENT_RULES: [StudentIntentTool, RegExp][] = [
   ["pathlynks_assessment", /\bassessments?\b.{0,40}\b(status|done|complete[d]?|finish(ed)?|pending|results?|score|progress|taken|submitted)\b|\b(did|have)\s+i\b.{0,25}\b(complete[d]?|finish(ed)?|take|taken|do|done|submit(ted)?)\b.{0,25}\b(assessment|test|quiz)\b/i],
   ["pathlynks_profile", /\bpathlynks\b.{0,20}\b(profile|details|account|info)\b|\bmy\b.{0,10}\bpathlynks\b/i],
   ["profile_view", /\bwhat do you know about me\b|\b(show|see|view)\b.*\bmy (profile|details|facts)\b|\bmy profile\b\s*\??$|मेरे बारे में क्या/i],
-  ["rank_options", new RegExp(String.raw`\bcompare\b.*\b(these|those|them|both|the two|my (options|choices|shortlist|universities)|the options|options)\b|\b(vs\.?|versus)\b|\bwhich of (these|those|them)\b|\brank (these|them|those|my)\b|\bbest (one|option) for me\b|\bmy shortlist\b|\bshortlist (these|them|those)\b`, "i")],
+  ["rank_options", new RegExp(String.raw`\bcompare\b.*\b(these|those|them|both|the two|my (options|choices|shortlist|universities)|the options|options)\b|\b(vs\.?|versus)\b|\bwhich of (these|those|them)\b|\brank (these|them|those|my)\b|\bbest (one|option) for me\b|\bmy shortlist\b|\bshortlist (these|them|those)\b` +
+    // 3 Dec (Umesh, live): the Roman Hindi and Hindi "my shortlist" asks ("meri shortlist compare karo", "मेरी शॉर्टलिस्ट की तुलना करो") are compare
+    // asks too; "show my shortlist" forms are caught by vidysea_shortlisted_programmes above.
+    String.raw`|\bmeri\s+short\s?list\b.{0,40}\b(?:compare|tulna|rank|vs|best)\b|\b(?:compare|tulna|rank)\b.{0,40}\bmeri\s+short\s?list\b` +
+    String.raw`|मेरी\s+(?:शॉर्ट|शार्ट|शोर्ट)\s?लिस्ट.{0,40}(?:तुलना|कंपेयर|compare|सबसे\s+अच्छा)|(?:तुलना|कंपेयर|compare).{0,40}मेरी\s+(?:शॉर्ट|शार्ट|शोर्ट)\s?लिस्ट`, "i")],
   ["source_freshness", new RegExp(String.raw`\b(is|are|was|were)\s+(${PREVIOUS})\b.*\b(stale|outdated|out of date|up to date|old|recent|latest|current)\b|\bhow (old|recent|current) (is|are) (${PREVIOUS})\b|\b(${PREVIOUS})\b.*\b(stale|outdated|out of date)\b`, "i")],
   ["kb_source_detail", /\bwhere did (that|this) come from\b|\b(show|see)\b.*\bsources?\b|\bwhat is your source\b|\bsource\b\?/i],
   ["coverage", /\bwhich countries\b.*\bcover\b|\bwhat (do|can) you cover\b|\bcoverage\b|\bnot covered\b/i],

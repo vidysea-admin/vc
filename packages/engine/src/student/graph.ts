@@ -46,7 +46,7 @@ import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
 import { QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, type Claim, type Source, type TurnResponse } from "@vc/schemas";
 import { liveScriptReason } from "../cards/verifier.js";
-import { STRESS_CHECK_IN, crisisGuard, stressSignal, type CrisisLevel } from "../guards/crisis.js";
+import { STRESS_CHECK_IN, concernStudyAsk, crisisGuard, stressSignal, type CrisisLevel } from "../guards/crisis.js";
 import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safetyScreen, type SafetyScreenVerdict, type Severity } from "../guards/concern-classifier.js";
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
@@ -86,6 +86,7 @@ import {
   SIGN_IN_REQUIRED_TEXT,
   STUDENT_CRISIS_MESSAGE,
   TELE_MANAS_LINE,
+  concernAskFirstFor,
   crisisMessageFor,
   detectLanguageOffline,
   exploreOptionsFrame,
@@ -386,6 +387,11 @@ const shown = (v: unknown, max = PATHLYNKS_VALUE_MAX_CHARS): string | undefined 
 };
 const shownList = (v: unknown, n: number): string[] => (Array.isArray(v) ? v.map((x) => shown(x)).filter((x): x is string => x !== undefined).slice(0, n) : []);
 const isRow = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+/** The student's own shortlist named in the ask (English, Roman Hindi, Hindi). */
+const OWN_SHORTLIST_RE = /\bmy\s+short\s?list(?:ed)?\b|\bmeri\s+short\s?list\b|मेरी\s+(?:शॉर्ट|शार्ट|शोर्ट)\s?लिस्ट/i;
+/** The line language for a data-page reply: Devanagari text gets Hindi, Roman Hindi ("meri shortlist dikhao") Hinglish, the rest English. */
+const dataPageLang = (text: string): "hi" | "hi-Latn" | "en" =>
+  new RegExp(DEVANAGARI_CHAR_CLASS, "u").test(text) ? "hi" : /\b(?:meri|mera|mere|dikhao|dikha\s+do|batao|bata\s+do|dikhaiye|karo|kar\s+do)\b/i.test(text) ? "hi-Latn" : "en";
 const fitText = (v: unknown): string | undefined => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   return Number.isFinite(n) ? String(Math.round(n * 10) / 10) : undefined;
@@ -2960,12 +2966,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    */
   const crisisResult = async (input: StudentTurnInput, guardLevel: CrisisLevel | undefined, lang: string, writes: boolean): Promise<StudentTurnResult> => {
     const level = guardLevel ? { guardLevel } : {};
+    // 3 Dec (Umesh): a concern message of the student's own that also asks a study question is asked first what the tension is about (fixed
+    // text, helpline last). Flag, escalation and counter below are unchanged; crisis level and safety-screen results never take this path.
+    const askFirst = guardLevel === "concern" && crisisGuard(input.text).level === "concern" && concernStudyAsk(input.text);
+    const message = (mode: "student" | "anonymous") => (askFirst ? concernAskFirstFor(lang) : crisisMessageFor(lang, mode, crisisMessages));
     // B24.7: unsure / indirect / Hinglish count as the higher level; with no connected counsellor on
     // the student surface every flag is handled as crisis.
     if (input.mode === "anonymous") {
       const counted = writes ? await count("crisis") : true;
       return {
-        response: emptyResponse(input, "escalated", crisisMessageFor(lang, "anonymous", crisisMessages)),
+        response: emptyResponse(input, "escalated", message("anonymous")),
         ...level,
         claimSourceKinds: [],
         ...(counted ? {} : { flagWriteFailed: true }),
@@ -3003,7 +3013,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       );
     }
     return {
-      response: emptyResponse(input, "escalated", crisisMessageFor(lang, "student", crisisMessages)),
+      response: emptyResponse(input, "escalated", message("student")),
       ...level,
       claimSourceKinds: [],
       ...(logged && escalated ? {} : { flagWriteFailed: true }),
@@ -3357,6 +3367,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (s.tool === "navigate_steps") return { result: await navigateTool(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
       // 3 Dec (T-SI-4): with no ranking behind it the placeholder line would be the whole reply. The ask goes to the knowledge base instead.
       if (s.tool === "rank_options" && deps.rankable === false) {
+        const fromShortlist = await compareShortlist(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen);
+        if (fromShortlist) return { result: fromShortlist };
         return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
       }
       const tool = s.tool as keyof typeof TOOL_MESSAGES;
@@ -3504,6 +3516,44 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return guide ? `${text} Here is how to start:\n${guide}` : text;
   };
 
+  /**
+   * 3 Dec (Umesh, live): "compare my shortlist" with no ranking connected went to the library answer with no rows, and the model replied that it
+   * did not have the student's shortlist. A signed-in Vidysea student's own shortlist is read first: the rows are listed, then the question is
+   * answered with the programme and university names added. A failed read names the shortlist page; an empty shortlist gets the empty reply.
+   * Returns undefined (today's library answer) when the ask does not name the student's own shortlist or no Vidysea reader is connected.
+   */
+  async function compareShortlist(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult | undefined> {
+    const port = deps.vidysea;
+    if (input.mode !== "authenticated" || !port || !OWN_SHORTLIST_RE.test(input.text) || namesAnotherStudent(input.text, input.auth.studentId)) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let out: { ok: boolean; rows?: Record<string, unknown>[] } | undefined;
+    try {
+      out = await Promise.race([
+        port.getShortlistedProgrammes(input.auth.studentId),
+        new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS); }),
+      ]);
+    } catch (err) { report("pathlynks", err); out = undefined; }
+    finally { if (timer) clearTimeout(timer); }
+    const tool = "vidysea_shortlisted_programmes" as const;
+    if (!out?.ok || !Array.isArray(out.rows)) {
+      const page = pageForDataTool(tool, input.auth.tenantId);
+      const shown = page ? renderDataPage(page, dataPageLang(input.text)) : undefined;
+      return shown
+        ? { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [] }
+        : { response: emptyResponse(input, "ok", "I can't see your Vidysea data right now"), selectedTool: tool, claimSourceKinds: [] };
+    }
+    const text = (v: unknown) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, 120) : "");
+    const names = out.rows.filter(isRow).slice(0, 10)
+      .map((r) => [text(r.programme_name), text(r.university_name)].filter((part) => part !== "").join(" at "))
+      .filter((name) => name !== "");
+    if (names.length === 0) return pathlynksTool(input, tool);
+    const answer = await answerFromKb({ ...input, text: `${input.text}\nMy shortlisted programmes: ${names.join("; ")}.` }, priorFlag, lang, screen);
+    if (answer.response.state !== "ok" && answer.response.state !== "no_sourced_answer") return answer;
+    const head = { hi: "Vidysea पर आपकी शॉर्टलिस्ट:", "hi-Latn": "Vidysea par aapki shortlist:", en: "Your shortlisted programmes on Vidysea:" }[dataPageLang(input.text)];
+    const message = `${head}\n${names.map((name) => `- ${name}`).join("\n")}\n\n${answer.response.message ?? ""}`.trim().slice(0, STUDENT_MESSAGE_MAX);
+    return { ...answer, response: { ...answer.response, message } };
+  }
+
   async function pathlynksTool(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName): Promise<StudentTurnResult> {
     // T-057: "which careers suit me" / "my report" on a Vidysea site read the Pathlynks results synced into Vidysea; on a Pathlynks site the
     // snapshot tool reads the live fit scores instead. Each surface reads only its own platform database.
@@ -3519,9 +3569,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const cantRead = (): StudentTurnResult => {
       const page = native ? pageForDataTool(tool, input.auth.tenantId) : undefined;
       if (!page) return done(unavailable);
-      // Review: Roman Hindi ("meri shortlist dikhao") gets the Hinglish line.
-      const lang = new RegExp(DEVANAGARI_CHAR_CLASS, "u").test(input.text) ? "hi" : /\b(?:meri|mera|mere|dikhao|dikha\s+do|batao|bata\s+do|dikhaiye)\b/i.test(input.text) ? "hi-Latn" : "en";
-      const shown = renderDataPage(page, lang);
+      const shown = renderDataPage(page, dataPageLang(input.text));
       return { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [] };
     };
     if (namesAnotherStudent(input.text, studentId)) return done(native ? "I can only show your own Vidysea data, so I can't look up another student's." : PATHLYNKS_OWN_DATA_ONLY_TEXT);
