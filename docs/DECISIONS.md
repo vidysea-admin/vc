@@ -2113,3 +2113,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2643/2688 pass, 0 fail (45 skip); api 1200/1200; two blind reviewers x 2 cycles, no blocker, should-fix items fixed with tests; pushed f5b11ef5..0c3d058a. Record: qa/gates/retest-3dec-fixes-push.md.
 **Links:** D-151, D-196, T-SI-4, T-SF-6, T-SF-2
 **Changes-authorized:** none
+
+## D-198 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released 94ee9030 to vidysea main under D-151: signed-in Vidysea lists (applications, journey maps, visa, saved scholarships) read the student's own rows from the profile the site signs (source vidysea only); a chat-learned fact never hides a live site list; curly apostrophes and "where's" route like "where is"; Hindi CGPA and tool-location asks; signed-in "What is Vidysea?" overview.
+**Why:** Umesh, 3 Dec ("I cannot check your individual application status here ... ye tho as per the plan nhi hai"); Vidysea tester T-SI-9, N2, N5, T-TC-1/2, C-S1.
+**Result:** Engine 2656/2701 pass, 0 fail (45 skip); api 1200/1200; two blind reviewers + a cycle-2 reviewer, no blocker; pushed 0c3d058a..94ee9030. Live rows need the Vidysea dev profile reader (backend key + VC_VIDYSEA_DEV_PROFILE_URL), not yet set. Record: qa/gates/native-lists-3dec-push.md.
+**Links:** D-151, D-197, T-SI-4, T-SI-9
+**Changes-authorized:** none
