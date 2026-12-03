@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createFakeDb, createFakeMongoClient } from "@vc/db/testing";
+import { TURN_STAGES } from "@vc/engine";
 import { AuthError, createPartnerStudentVerifier, refuseTenantClaims } from "../src/auth.js";
 import {
   KNOWN_TENANT_IDS,
@@ -355,7 +356,15 @@ test("K2: the Vidysea website widget sends its active key and is answered; the p
     assert.equal(line?.partnerId, "vidysea-web");
     // Scorecard 1 Dec late (latency): the line carries the turn time as a number, and only known keys.
     assert.equal(typeof (line as { ms?: unknown } | undefined)?.ms, "number");
-    assert.deepEqual(Object.keys(line ?? {}).filter((k) => !["level", "event", "partnerId", "state", "ts", "ms", "basis"].includes(k)), []);
+    assert.deepEqual(Object.keys(line ?? {}).filter((k) => !["level", "event", "partnerId", "state", "ts", "ms", "basis", "stages"].includes(k)), []);
+    // Speed batch (3 Dec): the line also says how long each step took: closed step names, whole milliseconds, nothing else.
+    const stages = (line as { stages?: Record<string, unknown> } | undefined)?.stages;
+    assert.ok(stages && Object.keys(stages).length > 0, "the steps of the turn are timed");
+    for (const [name, ms] of Object.entries(stages ?? {})) {
+      assert.ok((TURN_STAGES as readonly string[]).includes(name), `closed step name: ${name}`);
+      assert.ok(Number.isInteger(ms) && (ms as number) >= 0, `whole ms for ${name}`);
+    }
+    assert.equal((res.json as { stages?: unknown }).stages, undefined, "the timings are for the log only, never the reply");
     assert.ok(!JSON.stringify(w.logs).includes("Germany"), "the log carries no text");
     assert.ok(!JSON.stringify(w.logs).includes(site.pub.slice(-30)), "nor the key");
     assert.deepEqual(Object.keys(nonEmptyCollections(w.fakeDb)), ["anonymous_counters"], "anonymous zero persistence: only the text-free counter");

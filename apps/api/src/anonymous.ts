@@ -44,11 +44,14 @@ import {
   crisisGuard,
   runStudentTurn,
   compileStudentGraph,
+  TURN_STAGES,
   type AnonymousCounterKind,
   type SpeakersFile,
   type StudentGraphConfig,
   type StudentGraphDeps,
   type StudentKbPort,
+  type StudentTurnProbe,
+  type TurnStage,
 } from "@vc/engine";
 import type { GroundedAnswerer, GroundingBudget, LlmProvider } from "@vc/providers";
 import type { TurnUsageSink } from "./chat.js";
@@ -482,7 +485,7 @@ export class AnonymousRateLimiter {
 
 export type AnonymousLogLine =
   | { level: "error"; event: "api_request_failed"; status: number; error: string; ts: string; partnerId?: string }
-  | { level: "info"; event: "anonymous_partner_turn"; partnerId: string; state: string; ts: string; ms?: number; basis?: string }
+  | { level: "info"; event: "anonymous_partner_turn"; partnerId: string; state: string; ts: string; ms?: number; basis?: string; stages?: Partial<Record<TurnStage, number>> }
   | { level: "error"; event: "anonymous_counter_failed"; kind: string; ts: string }
   | { level: "error"; event: "guest_chat_log_failed"; ts: string }
   | { level: "warn"; event: "guest_chat_log_skipped"; ts: string }
@@ -811,6 +814,13 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
 
       // Scorecard 1 Dec late (latency): the turn time goes into the text-free log line (a number and the answer basis only).
       const turnStart = Date.now();
+      // Speed batch (3 Dec): how long each step of this turn took (closed step names, whole ms; a repeated step is summed). Log only, text-free.
+      const stages: Partial<Record<TurnStage, number>> = {};
+      const probe: StudentTurnProbe = {
+        stage: (name, ms) => {
+          if ((TURN_STAGES as readonly string[]).includes(name) && Number.isFinite(ms)) stages[name] = (stages[name] ?? 0) + Math.max(0, Math.round(ms));
+        },
+      };
       let result;
       let usageMeter: { inputTokens: number; outputTokens: number; costUsd: number } | undefined;
       try {
@@ -840,7 +850,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             ...(invite === false ? { invite: false } : {}),
             // Unit 3 (e): context reaches the graph only for the two guest partners; no partner and "pathlynks" ignore it. Never logged here.
             ...(publicPartner !== undefined && options.success && options.data.context?.length ? { context: options.data.context } : {}),
-          }));
+          }, probe));
         result = deps.usage ? await deps.usage.scope((m) => { usageMeter = m; return runGraph(); }) : await runGraph();
       } catch (err) {
         if (err instanceof StudentInputInvalidError) return fail(400, "invalid_request");
@@ -956,7 +966,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         // K2: usage and log carry the partner id, never the text or the key.
         deps.partners?.noteTurn(partnerId);
         try {
-          log({ level: "info", event: "anonymous_partner_turn", partnerId, state: parsed.data.state, ts: new Date().toISOString(), ms: Date.now() - turnStart, ...(parsed.data.answerBasis !== undefined ? { basis: parsed.data.answerBasis } : {}) });
+          log({ level: "info", event: "anonymous_partner_turn", partnerId, state: parsed.data.state, ts: new Date().toISOString(), ms: Date.now() - turnStart, ...(parsed.data.answerBasis !== undefined ? { basis: parsed.data.answerBasis } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) });
         } catch {
           // never fail the response because the logger failed
         }

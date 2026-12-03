@@ -184,6 +184,25 @@ test("live 2 Dec rev 00061 (VC-81): a country the judge KEPT stays in the questi
     "I am a student in Canada International School, what next?", "student in Ireland House"]) {
     assert.ok(!/Canada|Ireland/u.test(through(q, q)), `${q} -> ${through(q, q)}`);
   }
+  // vidyax-4e (3 Dec, 5e5411f2): the floor's [SCHOOL] takes the rest of the clause ("Australia work part time"); the country and the plain
+  // clause words after it come back, a name after the country never does.
+  for (const q of ["Can a student in Australia work part time?", "Which exams does a student in Canada need?", "How many hours can a student in New Zealand work per week?",
+    "Does a student in Germany need a blocked account?"]) {
+    assert.equal(through(q, q).toLowerCase(), q.toLowerCase(), q);
+  }
+  for (const q of ["I am a student in Georgia Tech, fees?", "Can a student in Georgia State work part time?", "a student in Canada Sunrise?", "Fees for a student in Canada Sunrise Tech?",
+    "Can a student in Ireland Park Academy work part time?", "Fees for a student in Canada Rahul?", "a student in Canada work with Rahul?", "a student in Canada work for Infosys?",
+    "Can a student in Canada work part time, my friend Canada?", "a student in Kanpur work part time?"]) {
+    assert.ok(!/Canada|Ireland|Georgia|Kanpur|Rahul|Sunrise|Infosys|98100/u.test(through(q, q)), `${q} -> ${through(q, q)}`);
+  }
+  // Review A (3 Dec), the accepted trade-off pinned: a span made only of a country and closed-list words comes back whole ("Georgia will work"),
+  // a span with any other word after the country never does ("Canada work Sharma").
+  assert.equal(through("Can a student in Georgia will work?", "Can a student in Georgia will work?"), "Can a student in Georgia will work?");
+  assert.equal(through("a student in Canada work Sharma?", "a student in Canada work Sharma?"), "a student in [SCHOOL]?");
+  // A phone number after the country stays hidden; the country itself is not an identifier.
+  assert.ok(!through("a student in Canada work at 9810012345?", "a student in Canada work at 9810012345?").includes("98100"));
+  // The judge masked the span: the floor's mask stands.
+  assert.ok(!through("Can a student in Australia work part time?", "Can a student in [SCHOOL]?").includes("Australia"));
   // Review A: mixed slots stay aligned; only the country comes back.
   const mixed = through("Rahul student in Canada, student in Delhi", "Rahul student in Canada, student in Delhi");
   assert.ok(mixed.includes("in Canada") && !/Rahul|Delhi/u.test(mixed), mixed);

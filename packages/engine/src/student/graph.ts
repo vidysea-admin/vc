@@ -1181,7 +1181,15 @@ const COUNTRY_CUE_BEFORE: ReadonlySet<string> = new Set(["for", "in", "to", "int
 const COUNTRY_CUE_AFTER: ReadonlySet<string> = new Set(["mein", "me", "में"]);
 // Review B: "ke" / के alone also means "of" ("[CITY] ke papa"), so it counts only as "ke liye" / "के लिए". Dubai is a city: never put back.
 const COUNTRY_CUE_KE: ReadonlySet<string> = new Set(["ke", "के"]);
-const INSTITUTION_TAIL: ReadonlySet<string> = new Set(["school", "college", "university", "academy", "institute", "public", "international", "convent", "vidyalaya", "house", "high", "senior", "स्कूल", "कॉलेज", "विद्यालय"]);
+const INSTITUTION_TAIL: ReadonlySet<string> = new Set(["school", "college", "university", "academy", "institute", "public", "international", "convent", "vidyalaya", "house", "high", "senior", "स्कूल", "कॉलेज", "विद्यालय",
+  // 3 Dec: "Georgia Tech" and "Georgia State" came back as the country.
+  "tech", "state", "polytechnic", "uni", "campus", "technical", "technological", "national", "central", "southern", "northern", "eastern", "western", "institution"]);
+// Words that may follow a country inside a [SCHOOL] span and come back with it. Closed lists: no name, place, employer or institution word.
+const COUNTRY_CLAUSE_VERB: ReadonlySet<string> = new Set(("work works working need needs get gets apply applies pay pays stay stays earn earns take takes do does can could should must will " +
+  "would have has bring open find use live lives spend spends study studies require requires").split(" "));
+const COUNTRY_CLAUSE_WORD: ReadonlySet<string> = new Set(("a an the to for of on and or per while during after before part time full hour hours week weeks month months year years job jobs visa " +
+  "permit loan loans scholarship scholarships fee fees tuition rent account blocked bank insurance health exam exams test tests ielts toefl pte gre gmat studying studies legally " +
+  "much many how money funds proof").split(" "));
 export function restoreMaskedCountries(question: string, masked: string, opts: { tags?: readonly ("CITY" | "NAME" | "SCHOOL")[]; keep?: (hidden: readonly string[]) => boolean } = {}): string {
   const tags = opts.tags ?? ["CITY"];
   if (!tags.some((t) => masked.includes(`[${t}]`))) return masked;
@@ -1212,11 +1220,23 @@ export function restoreMaskedCountries(question: string, masked: string, opts: {
     if (!s || s.hid.length === 0) return ph;
     const cue = (s.before !== undefined && COUNTRY_CUE_BEFORE.has(s.before)) || (s.after !== undefined && COUNTRY_CUE_AFTER.has(s.after))
       || (s.after !== undefined && COUNTRY_CUE_KE.has(s.after) && (s.after2 === "liye" || s.after2 === "लिए"));
-    const country = cue ? exactCountryName(s.hid.join(" ")) : undefined;
     // Review B (3 Dec): a country word that starts an institution name ("student in Canada Public School") is part of that name: never put back.
     if (s.after !== undefined && INSTITUTION_TAIL.has(s.after)) return ph;
-    if (!country || country === "dubai" || (opts.keep && !opts.keep(s.hid))) return ph;
-    return titleCase(country);
+    const country = cue ? exactCountryName(s.hid.join(" ")) : undefined;
+    if (country) return country === "dubai" || (opts.keep && !opts.keep(s.hid)) ? ph : titleCase(country);
+    // vidyax-4e (3 Dec): the floor's [SCHOOL] after "student in" runs to the end of the clause ("Australia work part time"). The span comes back
+    // only as a country followed by words from a closed list of plain clause words, the first of them a verb; any other word keeps it masked.
+    if (!cue || ph !== "[SCHOOL]") return ph;
+    for (let k = Math.min(4, s.hid.length - 1); k >= 1; k--) {
+      const lead = s.hid.slice(0, k);
+      const rest = s.hid.slice(k);
+      const named = exactCountryName(lead.join(" "));
+      if (!named || named === "dubai") continue;
+      if (!COUNTRY_CLAUSE_VERB.has(rest[0]!) || !rest.every((w) => COUNTRY_CLAUSE_VERB.has(w) || COUNTRY_CLAUSE_WORD.has(w))) return ph;
+      if (opts.keep && !(opts.keep(s.hid) && opts.keep(lead))) return ph;
+      return `${titleCase(named)} ${rest.join(" ")}`;
+    }
+    return ph;
   });
 }
 /**
@@ -2651,8 +2671,31 @@ export interface StudentTurnProbe {
    * result is made once per run: a run abandoned at the deadline that later reaches `finish` reuses it, so the flag and the escalation happen once.
    */
   deadlineReply?: () => Promise<StudentTurnResult | undefined>;
+  /**
+   * Speed batch (3 Dec): set by the caller to learn how long each step of the run took. Called once per finished step with a name from
+   * `TURN_STAGES` and whole milliseconds; never with text. A step can be reported more than once (a retry). A throwing callback is ignored.
+   */
+  stage?: (name: TurnStage, ms: number) => void;
 }
+/** The steps a run reports through `StudentTurnProbe.stage`. Closed list: a log line built from it holds no student text. */
+export const TURN_STAGES = ["lang", "judge", "rewrite", "kb_search", "kb_ask", "kb_answer", "screen_wait", "web", "web_retry", "model", "library", "site_data"] as const;
+export type TurnStage = (typeof TURN_STAGES)[number];
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
+/** Runs one step and reports its duration to the run's probe (when it listens). The step's result and errors pass through unchanged. */
+async function timedStage<T>(name: TurnStage, step: () => Promise<T>): Promise<T> {
+  const report = turnProbeScope.getStore()?.stage;
+  if (!report) return step();
+  const started = Date.now();
+  try {
+    return await step();
+  } finally {
+    try {
+      report(name, Math.max(0, Math.round(Date.now() - started)));
+    } catch {
+      // a failing sink never changes the turn
+    }
+  }
+}
 
 const last = <T>() => Annotation<T>({ reducer: (_prev: T, next: T) => next, default: () => undefined as T });
 
@@ -2960,7 +3003,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return { ...done, detectedLang: lang, ...(knownLang ? { replyLang: knownLang.reply } : {}) };
         };
       }
-      const detected = await detectLanguage(input.text);
+      const detected = await timedStage("lang", () => detectLanguage(input.text));
       knownLang = { detected: detected.lang, reply: resolveReplyLang(detected, replyLangs, input.text) };
       const langState = { detectedLang: detected.lang, replyLang: resolveReplyLang(detected, replyLangs, input.text), ...(screen ? { screen } : {}) };
       if (input.mode === "anonymous") {
@@ -3051,7 +3094,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const clearedContext = needsGuestContext(input.text, input.context) ? guestContext(input.context) : Promise.resolve([]);
           const judgeStart = Date.now();
           const judgedWithReason = deps.guestPrivacyJudge && guestJudgePrompt !== undefined
-            ? await judgeGuestQuestionWithReason(deps.guestPrivacyJudge.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge.timeoutMs)
+            ? await timedStage("judge", () => judgeGuestQuestionWithReason(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs))
             : { reason: "not_configured" as const };
           judgeMs = Date.now() - judgeStart;
           judgeReason = judgedWithReason.reason;
@@ -3177,7 +3220,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (s.tool === "vidysea_progress" && deps.pathlynks?.getQuestProfile) return { result: await pathlynksTool(s.input, "pathlynks_quest_progress") };
           return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
         }
-        return { result: await pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName) };
+        return { result: await timedStage("site_data", () => pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName)) };
       }
       if (s.tool === "navigate_steps") return { result: await navigateTool(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
       const tool = s.tool as keyof typeof TOOL_MESSAGES;
@@ -3189,7 +3232,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
-      const verdict = s.screen ? await s.screen : undefined;
+      const heldScreen = s.screen;
+      const verdict = heldScreen ? await timedStage("screen_wait", () => heldScreen) : undefined;
       if (verdict && verdict.verdict === "possible") {
         if (verdict.basis === "unavailable") report("safety_screen", Object.assign(new Error("safety screen unavailable"), { name: verdict.errorName }));
         // H3: a classifier OUTAGE on a no-source turn is not evidence of distress. Nothing left for the web or a model (noAnswer sent nothing),
@@ -3529,7 +3573,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
   /** The stored navigation catalogue; a missing or failing source is `undefined` (reported text-free), never an error for the turn. */
   /** 30 Nov "help, then tell": the Career Library answer for a gated guest ask, or undefined (no ask, no client, error, timeout, garbage, no rows). */
-  async function careerLibraryReply(text: string): Promise<{ message: string; sources: Source[] } | undefined> {
+  const careerLibraryReply = (text: string) => timedStage("library", () => careerLibraryReplyUntimed(text));
+  async function careerLibraryReplyUntimed(text: string): Promise<{ message: string; sources: Source[] } | undefined> {
     const ask = careerLibraryGuestAsk(text);
     if (!ask || !deps.careerLibrary) return undefined;
     const library = deps.careerLibrary;
@@ -3622,7 +3667,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (screen) {
       // The screen the route started for this turn (authenticated, or anonymous with anonymous: true) must answer before the text leaves for a
       // model or the web. A "possible" verdict sends nothing: `finish` awaits the same verdict and replaces this placeholder with the crisis message.
-      if ((await screen).verdict === "possible") { await settle(); return reply(refusal); }
+      if ((await timedStage("screen_wait", () => screen)).verdict === "possible") { await settle(); return reply(refusal); }
     } else if (input.mode === "anonymous" && screenCfg?.anonymous === "no_source") {
       const lang = detectLanguageOffline(input.text).lang;
       const verdict = await safetyScreen(
@@ -3754,7 +3799,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // Answer-quality batch (2 Dec): a judge-masked PathLynks guest question goes to the web as its redacted text (guestModelQuestion), as the
       // model-only path below already sends it; only a turn with no judge verdict is rebuilt from topic tokens.
       const webQ = (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text);
-      let grounded = await groundedGuidance(deps.grounding, { question: webQ, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs));
+      const grounding = deps.grounding;
+      let grounded = await timedStage("web", () => groundedGuidance(grounding, { question: webQ, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs)));
       // vidyax fix batch 1 (T-1..T-3): an answer that misses the ask (no option named first; dollars for India) is asked again ONCE with a
       // fixed correction (closed vocabulary only), when the turn budget still allows; the first answer stays when the retry fails or misses too.
       // vidyax r11x (1 Dec): a Roman Hinglish ask answered in Devanagari is asked again once with the fixed script rule.
@@ -3763,7 +3809,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const correction = grounded?.kind === "answer" ? missed(grounded.text) : undefined;
       const retryBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
       if (correction !== undefined && retryBudgetMs >= GROUNDED_MIN_CALL_MS) {
-        const again = await groundedGuidance(deps.grounding, { question: `${webQ} ${correction}`, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, retryBudgetMs));
+        const again = await timedStage("web_retry", () => groundedGuidance(grounding, { question: `${webQ} ${correction}`, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, retryBudgetMs)));
         // Review (1 Dec): the retry replaces the first answer only when it also passes the guard, so a valid first answer is never lost.
         // Review C (00047): nor by an off-topic retry; the final answer is screened again below.
         if (again?.kind === "answer" && missed(again.text) === undefined && !offTopicGrounding(again, input.text) &&
@@ -3802,7 +3848,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
     // Review (1 Dec): the model-only path gets the same fixed comparison hint (closed vocabulary), so T-2/T-3 hold when grounding is down.
-    const plain = await generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text) + guidanceHint(input.text), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS));
+    const plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text) + guidanceHint(input.text), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
     if (plain?.kind === "declined") return "declined";
     if (plain?.kind === "answer") {
       const message = guardedGuidance(plain.text, input, priorFlag, replyLang);
@@ -3915,8 +3961,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     let searchFailed = false;
     try {
       // LK5 (D-105 Q2): a non-English turn is searched with a one-off English rewrite (nothing stored); failure uses the original text.
-      const query = lang.detected !== undefined && isNonEnglish(lang.detected) ? await rewriteToEnglishQuery(deps.provider, publicQuestion, deps.rewriteTimeoutMs) : publicQuestion;
-      const search = await searchKb(query);
+      const query = lang.detected !== undefined && isNonEnglish(lang.detected) ? await timedStage("rewrite", () => rewriteToEnglishQuery(deps.provider, publicQuestion, deps.rewriteTimeoutMs)) : publicQuestion;
+      const search = await timedStage("kb_search", () => searchKb(query));
       if (search.status === "ok") {
         hits = search.hits
           .filter((h) => h.score >= config.searchScoreThreshold)
@@ -3940,7 +3986,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (hits.length === 0) {
       if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true);
       try {
-        ask = await askKb(publicQuestion);
+        ask = await timedStage("kb_ask", () => askKb(publicQuestion));
       } catch {
         return noAnswer(input, priorFlag, lang.reply, screen, true, lang.judged === true);
       }
@@ -3963,14 +4009,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
     let draft: z.infer<typeof KbAnswerOutputSchema>;
     try {
-      draft = await deps.provider.generate({
+      draft = await timedStage("kb_answer", () => deps.provider.generate({
         skillName: KB_ANSWER_SKILL,
         skillPrompt: kbAnswerPrompt+"\n"+MEMORY_DATA_RULE,
         // the tolerant LK5 fields (.catch) widen the schema INPUT type to unknown; the OUTPUT type is what the provider hands back
         outputSchema: KbAnswerOutputSchema as z.ZodType<z.output<typeof KbAnswerOutputSchema>>,
         input: { ...memoryData(input),question: guestText, evidence, priorFlag: authenticated ? priorFlag : false, replyLang: lang.reply,
           ...(input.mode === "authenticated" && input.quest ? { quest: input.quest } : {}) },
-      });
+      }));
     } catch {
       return { response: emptyResponse(input, "ok", PROVIDER_APOLOGY_TEXT), selectedTool: "search_kb", retryable: true, claimSourceKinds: [] };
     }
