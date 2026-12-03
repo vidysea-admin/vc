@@ -1181,7 +1181,8 @@ const COUNTRY_CUE_BEFORE: ReadonlySet<string> = new Set(["for", "in", "to", "int
 const COUNTRY_CUE_AFTER: ReadonlySet<string> = new Set(["mein", "me", "में"]);
 // Review B: "ke" / के alone also means "of" ("[CITY] ke papa"), so it counts only as "ke liye" / "के लिए". Dubai is a city: never put back.
 const COUNTRY_CUE_KE: ReadonlySet<string> = new Set(["ke", "के"]);
-export function restoreMaskedCountries(question: string, masked: string, opts: { tags?: readonly ("CITY" | "NAME")[]; keep?: (hidden: readonly string[]) => boolean } = {}): string {
+const INSTITUTION_TAIL: ReadonlySet<string> = new Set(["school", "college", "university", "academy", "institute", "public", "international", "convent", "vidyalaya", "house", "high", "senior", "स्कूल", "कॉलेज", "विद्यालय"]);
+export function restoreMaskedCountries(question: string, masked: string, opts: { tags?: readonly ("CITY" | "NAME" | "SCHOOL")[]; keep?: (hidden: readonly string[]) => boolean } = {}): string {
   const tags = opts.tags ?? ["CITY"];
   if (!tags.some((t) => masked.includes(`[${t}]`))) return masked;
   const open_ = new Set(tags.map((t) => `[${t.toLowerCase()}]`));
@@ -1212,6 +1213,8 @@ export function restoreMaskedCountries(question: string, masked: string, opts: {
     const cue = (s.before !== undefined && COUNTRY_CUE_BEFORE.has(s.before)) || (s.after !== undefined && COUNTRY_CUE_AFTER.has(s.after))
       || (s.after !== undefined && COUNTRY_CUE_KE.has(s.after) && (s.after2 === "liye" || s.after2 === "लिए"));
     const country = cue ? exactCountryName(s.hid.join(" ")) : undefined;
+    // Review B (3 Dec): a country word that starts an institution name ("student in Canada Public School") is part of that name: never put back.
+    if (s.after !== undefined && INSTITUTION_TAIL.has(s.after)) return ph;
     if (!country || country === "dubai" || (opts.keep && !opts.keep(s.hid))) return ph;
     return titleCase(country);
   });
@@ -1227,7 +1230,8 @@ export function keepJudgedCountries(question: string, judgeMasked: string, final
   // must not vouch for the name, so a country written more than once in the question is never put back.
   const asked = ` ${judgeWords(question).join(" ")} `;
   const once = (w: string) => asked.split(w).length === 2;
-  return restoreMaskedCountries(question, finalMasked, { tags: ["CITY", "NAME"], keep: (hid) => judged.includes(` ${hid.join(" ")} `) && once(` ${hid.join(" ")} `) });
+  // vidysea-d6 (3 Dec): the floor reads "a student in Canada" as a school ([SCHOOL]); only an exact country name comes back from that slot.
+  return restoreMaskedCountries(question, finalMasked, { tags: ["CITY", "NAME", "SCHOOL"], keep: (hid) => judged.includes(` ${hid.join(" ")} `) && once(` ${hid.join(" ")} `) });
 }
 /**
  * Unit B: the judge's ids narrowed to the current site (max two), then the topic guard. Only a visa-fee / application-fee ask (a fixed official
@@ -1815,8 +1819,13 @@ const UK_PARTS = new Set(["england", "scotland", "wales"]);
 export function hitFitsDestination(hitText: string, dest: string): boolean {
   const fam = (c: string): string => (UK_PARTS.has(c) ? "uk" : c);
   const named = new Set([...countriesInLocalized(hitText), ...shortPlaces(hitText)].filter((c) => c !== "india").map(fam));
-  return named.size === 0 || named.has(fam(dest));
+  if (named.has(fam(dest))) return true;
+  // vidysea-d6 (3 Dec, 80b3a7c7): a hit about life IN India (rupee or lakh figures, "in India") does not answer another country's ask, even
+  // when it names no other place ("monthly cost of living for a student in Canada" was answered with hostel/PG costs in rupees).
+  if (dest !== "india" && INDIA_LOCAL_RE.test(hitText)) return false;
+  return named.size === 0;
 }
+const INDIA_LOCAL_RE = /₹|\bRs\.?\s?\d|\bINR\b|\brupees?\b|\d\s?(?:lakh|lac|crore)s?\b|रुपये|रुपए|\d\s?लाख|(?:\b(?:cost|living|rent|hostel|PG|fees?|expenses?|budget|kharch[ae]?)\b[^.\n]{0,40}(?:\bin\s+India\b|\bIndia\s+(?:mein|me)\b|भारत\s+में))|(?:(?:\bin\s+India\b|\bIndia\s+(?:mein|me)\b|भारत\s+में)[^.\n]{0,40}(?:\b(?:cost|living|rent|hostel|PG|fees?|expenses?|budget|kharch[ae]?)\b|खर्च))|खर्च[^.\n]{0,40}भारत\s+में|भारत\s+में[^.\n]{0,40}खर्च/iu;
 /**
  * 00050a: the resolver's frame "(among universities in Germany)" on a comparison ask. A guest can type it, so the noun must be one of the fixed
  * three and the place must read back exactly as the country vocabulary writes it ("Germany", "New Zealand"); anything else is no frame.

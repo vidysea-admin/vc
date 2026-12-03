@@ -56,12 +56,24 @@ test("singleDestination: one place outside India only", () => {
   assert.equal(singleDestination("कनाडा बनाम भारत"), undefined);
 });
 
-test("hitFitsDestination: other places drop a hit; India, no place and the UK's nations do not", () => {
+test("hitFitsDestination: other places and India-local cost hits drop a hit; India origin, no place and the UK's nations do not", () => {
   assert.equal(hitFitsDestination("Indian students need a study permit before they fly", "canada"), true);
   assert.equal(hitFitsDestination("Rent and food costs for students, in general", "canada"), true);
   assert.equal(hitFitsDestination("England visa rules for students", "uk"), true);
   assert.equal(hitFitsDestination("Study in the U.S. costs more", "canada"), false);
-  assert.equal(hitFitsDestination("Cost of living in India: hostel fees", "canada"), true);
+  // vidysea-d6 (3 Dec, 80b3a7c7): an India-local hit (costs "in India", rupee figures) answered "monthly cost of living for a student in Canada".
+  assert.equal(hitFitsDestination("Cost of living in India: hostel fees", "canada"), false);
+  assert.equal(hitFitsDestination("A student typically spends ₹8,000-15,000 a month on hostel or PG rent", "canada"), false);
+  assert.equal(hitFitsDestination("Monthly budget: Rs 15,000 for food and transport", "canada"), false);
+  assert.equal(hitFitsDestination("Hostel fees are about 1.2 lakh a year", "canada"), false);
+  assert.equal(hitFitsDestination("भारत में छात्रों का मासिक खर्च", "canada"), false);
+  // review A: India-side steps with no cost wording still fit
+  assert.equal(hitFitsDestination("Visa application centres in India handle biometrics", "canada"), true);
+  assert.equal(hitFitsDestination("Many students in India apply early", "canada"), true);
+  // an India-origin hit with no local cost figures still fits
+  assert.equal(hitFitsDestination("Students from India should start the visa file three months early", "canada"), true);
+  // a hit naming the destination keeps working, rupee figures or not
+  assert.equal(hitFitsDestination("Canada rent is about ₹60,000 a month for Indian students", "canada"), true);
   assert.equal(hitFitsDestination("Study in Germany seminar: tuition", "canada"), false);
   assert.equal(hitFitsDestination("Germany and Canada compared", "canada"), true);
 });

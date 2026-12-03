@@ -173,6 +173,20 @@ test("live 2 Dec rev 00061 (VC-81): a country the judge KEPT stays in the questi
   assert.equal(through("Which exam do I need for Canada?", "Which exam do I need for Canada?"), "Which exam do I need for Canada?");
   assert.equal(through("What IELTS band do I need for Australia?", "What IELTS band do I need for Australia?"), "What IELTS band do I need for Australia?");
   assert.match(through("ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?", "ऑस्ट्रेलिया के लिए IELTS कितना चाहिए?"), /^Australia के लिए/u);
+  // vidysea-d6 (3 Dec, 80b3a7c7): "a student in Canada" is masked as [SCHOOL] by the floor; a kept country comes back from that slot too.
+  assert.equal(through("What is the monthly cost of living for a student in Canada?", "What is the monthly cost of living for a student in Canada?"), "What is the monthly cost of living for a student in Canada?");
+  assert.equal(through("Fees for a student in Germany?", "Fees for a student in Germany?"), "Fees for a student in Germany?");
+  // ...but a real school after "student in" stays masked, and so does a country the judge masked.
+  assert.ok(!through("I am a student in Delhi Public School, what next?", "I am a student in Delhi Public School, what next?").includes("Delhi Public"));
+  assert.equal(through("Cost for a student in Canada?", "Cost for a student in [SCHOOL]?"), "Cost for a student in [SCHOOL]?");
+  // Review B: a country word that starts a school name is never put back, and a country written twice stays masked.
+  for (const q of ["I am a student in Canada Public School, fees?", "I study in Ireland International School", "student in Canada, my friend Canada",
+    "I am a student in Canada International School, what next?", "student in Ireland House"]) {
+    assert.ok(!/Canada|Ireland/u.test(through(q, q)), `${q} -> ${through(q, q)}`);
+  }
+  // Review A: mixed slots stay aligned; only the country comes back.
+  const mixed = through("Rahul student in Canada, student in Delhi", "Rahul student in Canada, student in Delhi");
+  assert.ok(mixed.includes("in Canada") && !/Rahul|Delhi/u.test(mixed), mixed);
   // The judge masked it: the floor's mask stands.
   assert.equal(through("Which exam do I need for Canada?", "Which exam do I need for [CITY]?"), "Which exam do I need for [CITY]?");
   // No destination cue: a name that is also a country stays masked even when the judge missed it.
