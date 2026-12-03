@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { fitToolLines, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
+import { fitToolLines, toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -3449,7 +3449,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
       }
       const outside =s.detectedLang !== undefined && isOutsideAllowList({ lang: s.detectedLang }, replyLangs);
-      const done = finish(s.input, result, outside);
+      let done = finish(s.input, result, outside);
+      // Unit C1 (3 Dec): the catalog tools the reply already names come as cards with an Open button (A2UI). Only on an answered or no-source
+      // reply; never on crisis, concern, sign-in or error replies, a stress turn, or a reply that carries the helpline.
+      const r = done.response;
+      if ((r.state === "ok" || r.state === "no_sourced_answer") && !stressSignal(s.input.text) && !/14416|Tele-MANAS/.test(r.message ?? "") && verdict?.verdict !== "possible") {
+        const guest = s.input.mode === "anonymous";
+        // Review 3 Dec: a host that turned sign-in invitations off gets no card for a signed-in tool (the card's note and link would bring the invitation back).
+        const tools = toolsInSources(r.sources).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in"));
+        // The cards speak the language the reply text was written in (a data-page line can be English for a Hinglish ask): the purpose line the text carries decides.
+        const msg = r.message ?? "";
+        const cardLang = (["hi", "hi-Latn", "en"] as const).find((l) => tools.some((t) => msg.includes(l === "hi" ? t.purposeHi : l === "hi-Latn" ? t.purposeHiLatn : t.purpose))) ?? s.replyLang ?? "en";
+        const ui = toolCardsUi(tools, cardLang, guest);
+        if (ui) done = { ...done, response: TurnResponseSchema.parse({ ...r, ui }) };
+      }
       return { result: { ...done, ...(s.detectedLang ? { detectedLang: s.detectedLang } : {}), ...(s.replyLang ? { replyLang: s.replyLang } : {}) } };
     })
     .addEdge(START, STUDENT_NODES.gate)

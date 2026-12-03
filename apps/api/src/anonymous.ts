@@ -857,7 +857,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         throw err;
       }
       const r = result.response;
-      const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}), ...(r.signInSuggested === true ? { signInSuggested: true as const } : {}) });
+      const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}), ...(r.signInSuggested === true ? { signInSuggested: true as const } : {}), ...(r.ui !== undefined ? { ui: r.ui } : {}) });
       if (!parsed.success) throw new TypeError("AnonymousResponseInvalid");
       const safeLog = (line: AnonymousLogLine) => {
         try {

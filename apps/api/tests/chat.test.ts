@@ -1087,3 +1087,24 @@ test("step-5 note: a signed-in model-only answer carries answerBasis live, on an
     sourced.cleanup();
   }
 });
+
+// Unit C1 review (3 Dec): a signed-in reply carries its tool cards live, but the stored copy (replay, history) never holds them.
+test("C1: a signed-in Vidysea student's 'where is my shortlist' reply has cards; the stored turn has none and the retry still answers 200", async () => {
+  const w = chatWorld();
+  try {
+    const token = await studentToken(adult("stu-1", "vidysea-dev"));
+    const threadId = await newThread(w, token);
+    const body = { text: "Where can I see my shortlist?", clientTurnId: "c1-1" };
+    const first = await call(w, "POST", turnsPath("stu-1", threadId), { token, body });
+    assert.equal(first.status, 200);
+    assert.ok(Array.isArray(first.json.ui) && (first.json.ui as unknown[]).length === 2, "live reply has cards");
+    const stored = w.fakeDb.collection<{ role: string; response?: Record<string, unknown> }>(COLLECTION_NAMES.chat_turns).all().filter((r) => r.role === "assistant");
+    assert.equal(stored.length, 1);
+    assert.ok(stored[0]!.response && !("ui" in stored[0]!.response), "stored copy holds no ui");
+    const again = await call(w, "POST", turnsPath("stu-1", threadId), { token, body });
+    assert.equal(again.status, 200);
+    assert.equal(again.json.message, first.json.message);
+  } finally {
+    w.cleanup();
+  }
+});

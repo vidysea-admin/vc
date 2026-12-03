@@ -9,7 +9,7 @@ import { GUEST_PRIVACY_JUDGE_SKILL, catalogToolGuard, guestInviteLines, runStude
 import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, PRODUCT_FIRST_LINE } from "../src/student/lang.js";
 import { CATALOG_INTENTS, TOOL_CATALOG, catalogTool, fitToolLines, renderToolLines, toolLocation, parseJudgeTools, toolUrl, toolsForClassifierTool, toolsForSite } from "../src/tools/catalog.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, guestToolPromo, recipeLink } from "../src/tools/navigate.js";
-import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const GUIDANCE = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution of around 300 euros.";
 
@@ -481,4 +481,95 @@ test("sourced-state: no reply with linked sources contains the no-source text, e
   assert.ok(r.sources.length > 0);
   assert.ok(!r.msg.includes(NO_SOURCED_ANSWER_TEXT), r.msg);
   assert.ok(r.msg.includes("semester contribution"));
+});
+
+// ---- Unit C1 (3 Dec): the reply's catalog tools also arrive as A2UI cards with an Open button --------------------------------------
+import { UiSurfaceSchema } from "@vc/schemas";
+import { toolCardsUi, toolsInSources, toolSource } from "../src/tools/catalog.js";
+type UiC = { id: string; component: string; text?: string; action?: { event: { name: string; context: { url?: string } } } };
+const uiComps = (ui: unknown): UiC[] => ((ui as [unknown, { updateComponents: { components: UiC[] } }])[1]).updateComponents.components;
+const openUrls = (ui: unknown) => uiComps(ui).filter((c) => c.component === "Button").map((c) => c.action!.event.context.url);
+
+test("C1 toolCardsUi: one validated card per tool, fixed catalog text, Open label in the reply language, guest note on a signed-in tool", () => {
+  const uf = catalogTool("university_finder")!, app = catalogTool("applications")!;
+  assert.equal(toolCardsUi([], "en", true), undefined);
+  const en = toolCardsUi([uf, app], "en", true)!;
+  assert.ok(UiSurfaceSchema.safeParse(en).success);
+  assert.deepEqual(openUrls(en), [toolUrl(uf), toolUrl(app)]);
+  const texts = uiComps(en).filter((c) => c.component === "Text").map((c) => c.text!);
+  assert.ok(texts.includes(uf.label) && texts.includes("Open"));
+  if (app.auth === "signed-in") {
+    assert.ok(texts.some((t) => t.startsWith(app.purpose) && t.endsWith("(after sign-in)")));
+    const signed = uiComps(toolCardsUi([app], "en", false)!).map((c) => c.text ?? "");
+    assert.ok(!signed.some((t) => t.includes("(after sign-in)")), "a signed-in student gets no sign-in note");
+  }
+  assert.ok(uiComps(toolCardsUi([uf], "hi-Latn", true)!).some((c) => c.text === "Kholein"));
+  assert.ok(uiComps(toolCardsUi([uf], "hi", true)!).some((c) => c.text === "खोलें"));
+});
+
+test("C1 toolsInSources: only catalog sources whose address is the catalog's own, at most three, no repeats", () => {
+  const uf = catalogTool("university_finder")!;
+  const good = toolSource(uf);
+  assert.deepEqual(toolsInSources([good, good]), [uf]);
+  assert.deepEqual(toolsInSources([{ ...good, url: "https://evil.example/" }]), [], "a catalog id with another address is not a tool");
+  assert.deepEqual(toolsInSources([{ ...good, id: "catalog-made_up" }]), []);
+  assert.deepEqual(toolsInSources([{ id: "kb-1", kind: "web", title: "x", url: toolUrl(uf) } as never]), [], "a non-catalog source never becomes a card");
+  const cc = catalogTool("college_compare")!;
+  assert.deepEqual(toolsInSources([{ id: "vidysea-public-college-compare", kind: "web", title: "College Compare", url: toolUrl(cc) }]), cc.widgetMounted === false ? [] : [cc], "the word-pattern fallback's own source is the same tool");
+  assert.deepEqual(toolsInSources([{ id: "vidysea-public-college-compare", kind: "web", title: "x", url: "https://evil.example/college-compare" }]), []);
+  assert.deepEqual(toolsInSources([{ id: "web-1", kind: "web", title: "x", url: toolUrl(cc) }]), [], "a web result at the same address is not a card");
+  const many = TOOL_CATALOG.filter((t) => t.widgetMounted !== false).slice(0, 5).map(toolSource);
+  assert.equal(toolsInSources(many).length, 3);
+});
+
+test("C1 e2e guest: a product-first answer carries cards for exactly the tools in its sources; Hinglish gets 'Kholein'", async () => {
+  const en = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools(["university_finder", "applications"])));
+  const ui = en.out.response.ui;
+  assert.ok(ui, "cards present");
+  const ids = en.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.url);
+  assert.deepEqual(openUrls(ui), ids);
+  const hl = await turn("mujhe Germany mein padhna hai, apply kaise karu", "vidysea-dev", judge(withTools(["applications"])));
+  assert.ok(hl.out.response.ui && uiComps(hl.out.response.ui).some((c) => c.text === "Kholein"));
+  const none = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools([])));
+  assert.ok(!none.sources.some((s) => /^(?:catalog-|vidysea-public-)/.test(s.id)), "fixture: this turn names no tool");
+  assert.equal(none.out.response.ui, undefined, "no tool, no cards");
+});
+
+test("C1 e2e: no cards on a crisis, stress or helpline reply", async () => {
+  for (const q of ["I want to kill myself, how do I apply for Germany", "I am so stressed and anxious about exams, how do I apply for Germany"]) {
+    const r = await turn(q, "vidysea-dev", judge(withTools(["university_finder"])));
+    assert.equal(r.out.response.ui, undefined, q);
+  }
+});
+
+// Unit C1 review (3 Dec): the gate proven by outcome on the paths that carry catalog sources.
+const C1_PL = { role: "student" as const, studentId: "stu-pl", tenantId: "pathlynks-preprod" };
+const c1SignedIn = (text: string) => runStudentTurn({ kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG }, { mode: "authenticated", auth: C1_PL, threadId: "th-1", turnId: "tu-1", text });
+
+test("C1 gate: a signed-in tool reply has a card; the same ask on a stress turn (helpline added) has none", async () => {
+  const calm = await c1SignedIn("Where can I see my career matches?");
+  assert.ok(calm.response.sources.some((s) => s.id === "catalog-my_matches"));
+  assert.ok(calm.response.ui, "card on a calm turn");
+  const stress = await c1SignedIn("I'm so stressed, where can I see my career matches?");
+  assert.ok(stress.response.sources.some((s) => s.id === "catalog-my_matches"), "fixture: the stress reply still names the tool");
+  assert.equal(stress.response.ui, undefined, "no card on a stress turn");
+});
+
+test("C1 gate: a host with sign-in invitations off gets no card for a signed-in tool; a guest tool keeps its card", async () => {
+  const run = async (invite: boolean | undefined) => {
+    const j = judge(withTools(["university_finder", "applications"]));
+    const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+    const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: GUIDANCE } as never } });
+    const d: StudentGraphDeps = { kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: new MockGroundedAnswerer(async () => ({ text: GUIDANCE, sources: [] })), guestPrivacyJudge: { provider: j.provider } };
+    return (await runStudentTurn(d, { mode: "anonymous", text: "how can I apply for Germany", publicPartner: "vidysea-dev", ...(invite === undefined ? {} : { invite }) } as never)).response;
+  };
+  const app = catalogTool("applications")!, uf = catalogTool("university_finder")!;
+  assert.equal(app.auth, "signed-in");
+  const on = await run(undefined);
+  assert.ok(openUrls(on.ui).includes(toolUrl(app)), "invitations on: the signed-in tool has a card");
+  const off = await run(false);
+  const urls = off.ui ? openUrls(off.ui) : [];
+  assert.ok(!urls.includes(toolUrl(app)), "invitations off: no card for the signed-in tool");
+  assert.ok(!uiComps(off.ui ?? [null, { updateComponents: { components: [] } }]).some((c) => (c.text ?? "").includes("(after sign-in)")));
+  if (off.sources.some((s) => s.url === toolUrl(uf))) assert.ok(urls.includes(toolUrl(uf)), "a guest tool keeps its card");
 });

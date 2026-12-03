@@ -432,6 +432,74 @@
   // Where a profile fact came from, in words. An origin the API does not define is shown as nothing, never echoed.
   var FACT_FROM = { pathlynks: "Pathlynks", vidysea: "Vidysea", "student-confirmed": "you confirmed" };
 
+  // Unit C1 (3 Dec): cards and buttons sent as an A2UI v0.9 surface (basic catalog only). The whole surface is checked here; anything
+  // outside the closed shape (an unknown component or event, a non-https link, a missing or reused child, a hidden part) drops the whole
+  // surface, never part of it. Output is a small tree: {t:"Card"|"Column"|"Row", kids} | {t:"Text", text, v} | {t:"Button", label, open|ask, primary}.
+  // The catalog id is an identifier the widget compares, never an address it loads (no URL literal in this file).
+  var UI_CATALOG = /^https:\/\/a2ui\.org\/specification\/v0_9\/catalogs\/basic\/catalog\.json$/;
+  var UI_ID = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function keysOnly(o, allowed) { return Object.keys(o).every(function (k) { return allowed.indexOf(k) >= 0; }); }
+  function normalizeUi(ui) {
+    if (!Array.isArray(ui) || ui.length !== 2) return null;
+    var c = ui[0], u = ui[1];
+    if (!c || typeof c !== "object" || !u || typeof u !== "object" || c.version !== "v0.9" || u.version !== "v0.9") return null;
+    if (!keysOnly(c, ["version", "createSurface"]) || !keysOnly(u, ["version", "updateComponents"])) return null;
+    var cs = c.createSurface, uc = u.updateComponents;
+    if (!cs || !uc || typeof cs !== "object" || typeof uc !== "object" || typeof cs.catalogId !== "string" || !UI_CATALOG.test(cs.catalogId) || !keysOnly(cs, ["surfaceId", "catalogId"]) || !keysOnly(uc, ["surfaceId", "components"]) || typeof cs.surfaceId !== "string" || !UI_ID.test(cs.surfaceId) || cs.surfaceId !== uc.surfaceId) return null;
+    var list = uc.components;
+    if (!Array.isArray(list) || !list.length || list.length > 48) return null;
+    var byId = Object.create(null), n = 0;
+    for (var i = 0; i < list.length; i += 1) {
+      var x = list[i];
+      if (!x || typeof x !== "object" || typeof x.id !== "string" || !UI_ID.test(x.id) || x.id in byId) return null;
+      byId[x.id] = x; n += 1;
+    }
+    var seen = Object.create(null), count = 0;
+    function idOk(k) { return typeof k === "string" && UI_ID.test(k); }
+    function walk(id, depth) {
+      if (!idOk(id) || !(id in byId) || id in seen || depth > 8) return null;
+      seen[id] = 1; count += 1;
+      var x = byId[id];
+      if (x.component === "Text") {
+        if (!keysOnly(x, ["id", "component", "text", "variant"]) || typeof x.text !== "string" || !x.text || x.text.length > 300) return null;
+        if (own(x, "variant") && ["h5", "body", "caption"].indexOf(x.variant) < 0) return null;
+        return { t: "Text", text: x.text, v: own(x, "variant") ? x.variant : "body" };
+      }
+      if (x.component === "Card") {
+        if (!keysOnly(x, ["id", "component", "child"])) return null;
+        var k = walk(x.child, depth + 1);
+        return k ? { t: "Card", kids: [k] } : null;
+      }
+      if (x.component === "Column" || x.component === "Row") {
+        var max = x.component === "Row" ? 6 : 12;
+        if (!keysOnly(x, ["id", "component", "children"]) || !Array.isArray(x.children) || !x.children.length || x.children.length > max) return null;
+        var kids = [];
+        for (var j = 0; j < x.children.length; j += 1) { var kk = walk(x.children[j], depth + 1); if (!kk) return null; kids.push(kk); }
+        return { t: x.component, kids: kids };
+      }
+      if (x.component === "Button") {
+        if (!keysOnly(x, ["id", "component", "child", "variant", "action"]) || (own(x, "variant") && x.variant !== "primary")) return null;
+        var lab = byId[x.child];
+        var label = lab && lab.component === "Text" ? walk(x.child, depth + 1) : null;
+        var a = x.action, ev = a && typeof a === "object" && keysOnly(a, ["event"]) ? a.event : null;
+        if (!label || !ev || typeof ev !== "object" || !keysOnly(ev, ["name", "context"]) || !ev.context || typeof ev.context !== "object") return null;
+        var b = { t: "Button", label: label.text.slice(0, 60), primary: x.variant === "primary" };
+        if (ev.name === "vc_open" && keysOnly(ev.context, ["url"]) && typeof ev.context.url === "string" && /^https:\/\/[^\s<>"'\\]+$/.test(ev.context.url)) {
+          var href = sanitizeUrl(ev.context.url);
+          if (!href || !/^https:/.test(href)) return null;
+          b.open = href;
+        } else if (ev.name === "vc_ask" && keysOnly(ev.context, ["text"]) && typeof ev.context.text === "string" && ev.context.text.trim() && ev.context.text.length <= 200) {
+          b.ask = ev.context.text.trim();
+        } else return null;
+        return b;
+      }
+      return null;
+    }
+    var tree = "root" in byId ? walk("root", 0) : null;
+    return tree && count === n ? tree : null; // count === n: nothing in the list is left unreachable
+  }
+
   // claims[].refs are indexes into sources (the sources that back that claim, in the claim's order); profile is the profile facts the answer used.
   function normalizeReply(body) {
     var b = body && typeof body === "object" ? body : {};
@@ -470,7 +538,9 @@
       // Source trail step 5: the only accepted marker; any other value is ignored, never shown
       modelKnowledge: b.answerBasis === "model_knowledge",
       // 30 Nov "help, then tell": exactly true only; any other value (a string, a number, a missing field) is no suggestion
-      signInSuggested: b.signInSuggested === true
+      signInSuggested: b.signInSuggested === true,
+      // Unit C1: cards and buttons, or null when absent or outside the closed shape
+      ui: b.ui === undefined ? null : normalizeUi(b.ui)
     };
   }
 
@@ -726,6 +796,10 @@
       ".signinrow{display:block;margin-top:8px}",
       ".pagebtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}",
       ".pagebtn{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none;font-size:13px}",
+      // Unit C1: cards and buttons (A2UI). Wrap on a narrow screen; a card never wider than the bubble.
+      ".uisurf{display:flex;flex-direction:column;gap:8px;margin-top:8px;max-width:100%}.uicol{display:flex;flex-direction:column;gap:6px}.uirow{display:flex;flex-wrap:wrap;gap:6px}",
+      ".uicard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--ink);overflow-wrap:anywhere}.uitext{margin:0;font-size:13px;line-height:1.4}.uitext.h5{font-weight:700;font-size:14px}.uitext.caption{font-size:12px;opacity:.8}",
+      ".uibtn{align-self:flex-start;display:inline-block;padding:6px 14px;min-height:32px;box-sizing:border-box;border-radius:999px;border:1px solid var(--c);background:transparent;color:inherit;font:inherit;font-weight:700;font-size:13px;text-decoration:none;cursor:pointer}.uibtn.primary{background:var(--c);color:var(--ct)}",
       ".signin{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none}",
       ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
       ".mic[hidden]{display:none}",
@@ -1175,6 +1249,43 @@
       });
       bubbleEl.appendChild(row);
     }
+    // Unit C1: draw a checked A2UI tree (normalizeUi). Text only through textContent. vc_open: a link; this site's own pages open in the same
+    // tab, any other site in a new tab with no opener. vc_ask: sends its text as the visitor's next question.
+    function uiNode(n) {
+      if (n.t === "Text") return el(doc, "p", "uitext " + n.v, n.text);
+      if (n.t === "Button") {
+        var cls = "uibtn" + (n.primary ? " primary" : "");
+        if (n.open) {
+          var a = el(doc, "a", cls, n.label);
+          a.href = n.open;
+          var same = false;
+          try { same = !!pageHost && new URL(n.open).host === pageHost; } catch (e) { same = false; }
+          if (!same) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+          return a;
+        }
+        var b = el(doc, "button", cls, n.label);
+        b.type = "button";
+        b.addEventListener("click", function () {
+          if (busy || dead || destroyed || waitTimer) return;
+          var draft = input.value;
+          input.value = n.ask;
+          var p = submit();
+          if (!input.value) input.value = draft; // a draft the visitor was typing stays in the box
+          updateCount();
+          return p;
+        });
+        return b;
+      }
+      var box = el(doc, "div", n.t === "Card" ? "uicard" : n.t === "Row" ? "uirow" : "uicol");
+      n.kids.forEach(function (k) { box.appendChild(uiNode(k)); });
+      return box;
+    }
+    function addUi(bubbleEl, ui) {
+      if (!ui || !bubbleEl) return;
+      var wrap = el(doc, "div", "uisurf");
+      wrap.appendChild(uiNode(ui));
+      bubbleEl.appendChild(wrap);
+    }
     function showReply(r) {
       var m = r.message;
       var pages = { text: m, buttons: [] };
@@ -1197,6 +1308,8 @@
         // 30 Nov "help, then tell": a guest answer that also invites sign-in gets the same button, under the same guards
         if (r.state === "ok" && r.signInSuggested === true) addSignIn(bubbleEl);
       }
+      // Unit C1: cards only on an answer (never on a crisis, sign-in or error reply; escalated returned above)
+      if (r.state === "ok" || r.state === "no_sourced_answer") addUi(bubbleEl, r.ui);
       if (r.state === "ok" && r.claims.length) {
         var ul = el(doc, "ul", "claims");
         ul.setAttribute("role", "list"); // list-style:none drops the list role in some browsers

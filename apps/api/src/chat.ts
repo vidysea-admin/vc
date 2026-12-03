@@ -1247,8 +1247,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let startAfterReply: (() => void) | undefined;
       let storedResponse: TurnResponse | undefined;
       if (leaseToken !== undefined) {
+        // Unit C1 review: the cards (ui) are not stored. They are rebuilt from the catalog on a live turn, and a stored copy would make a later
+        // tightening of the card schema fail the replay of old turns.
+        const { ui: _ui, ...storable } = response;
         storedResponse = TurnResponseSchema.parse({
-          ...response,
+          ...storable,
           ...(response.message !== undefined ? { message: redact(response.message) } : {}),
           claims: response.claims.map((c) => ({ ...c, text: redact(c.text) })),
           // Fact values (Pathlynks or chat) can hold free text; they go through the same U8r redaction before they are stored.

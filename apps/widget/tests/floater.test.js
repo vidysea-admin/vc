@@ -4162,3 +4162,101 @@ test("greeting: shows once after the delay, hides itself, opens the chat on clic
   assert.equal(byClass(q.shadow, "nudge"), null, "page layout: no greeting");
   q.h.destroy();
 });
+
+// ---- Unit C1 (3 Dec): cards and buttons (A2UI v0.9 basic catalog) --------------------------------------------------
+const C1_CAT = "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json";
+function c1Surface(url, extra) {
+  const comps = [
+    { id: "root", component: "Column", children: ["card0"] },
+    { id: "card0", component: "Card", child: "col0" },
+    { id: "col0", component: "Column", children: ["title0", "text0", "open0"] },
+    { id: "title0", component: "Text", text: "University Search", variant: "h5" },
+    { id: "text0", component: "Text", text: "Find and compare universities.", variant: "body" },
+    { id: "open0", component: "Button", child: "openlabel0", variant: "primary", action: { event: { name: "vc_open", context: { url: url || "https://dev-new.vidysea.com/search" } } } },
+    { id: "openlabel0", component: "Text", text: "Open" },
+  ].concat(extra || []);
+  return [
+    { version: "v0.9", createSurface: { surfaceId: "vc_tools", catalogId: C1_CAT } },
+    { version: "v0.9", updateComponents: { surfaceId: "vc_tools", components: comps } },
+  ];
+}
+const c1Mut = (fn) => { const s = JSON.parse(JSON.stringify(c1Surface())); fn(s, s[1].updateComponents.components); return s; };
+const c1Find = (s, id) => s[1].updateComponents.components.find((c) => c.id === id);
+
+test("C1: a valid surface becomes a card tree; absent ui is null", () => {
+  const r = W.normalizeReply({ state: "ok", message: "m", claims: [], sources: [], ui: c1Surface() });
+  assert.equal(r.ui.t, "Column");
+  const card = r.ui.kids[0];
+  assert.equal(card.t, "Card");
+  const col = card.kids[0];
+  assert.deepEqual(col.kids.map((k) => k.t), ["Text", "Text", "Button"]);
+  assert.equal(col.kids[0].v, "h5");
+  assert.deepEqual(col.kids[2], { t: "Button", label: "Open", primary: true, open: "https://dev-new.vidysea.com/search" });
+  assert.equal(W.normalizeReply({ state: "ok", message: "m" }).ui, null);
+});
+
+test("C1: anything outside the closed shape drops the whole surface", () => {
+  const bad = {
+    "unknown event": c1Mut((s) => { c1Find(s, "open0").action.event = { name: "shortlist_add", context: { url: "https://x.example/" } }; }),
+    "http link": c1Mut((s) => { c1Find(s, "open0").action.event.context.url = "http://dev-new.vidysea.com/search"; }),
+    "javascript link": c1Mut((s) => { c1Find(s, "open0").action.event.context.url = "javascript:alert(1)"; }),
+    "quote in link": c1Mut((s) => { c1Find(s, "open0").action.event.context.url = "https://x.example/\"onmouseover=1"; }),
+    "extra context field": c1Mut((s) => { c1Find(s, "open0").action.event.context.method = "POST"; }),
+    "unknown component": c1Mut((s, c) => { c[0].children.push("img"); c.push({ id: "img", component: "Image", url: "https://x.example/a.png" }); }),
+    "unreachable hidden button": c1Mut((s, c) => { c.push({ id: "hid", component: "Button", child: "openlabel0", action: { event: { name: "vc_ask", context: { text: "hi" } } } }); }),
+    "unknown child": c1Mut((s) => { c1Find(s, "col0").children.push("ghost"); }),
+    "duplicate id": c1Mut((s, c) => { c.push({ id: "text0", component: "Text", text: "again" }); }),
+    "reused child": c1Mut((s) => { c1Find(s, "col0").children.push("text0"); }),
+    "button label not Text": c1Mut((s) => { c1Find(s, "open0").child = "col0"; }),
+    "extra component key": c1Mut((s) => { c1Find(s, "text0").onClick = "x"; }),
+    "bad variant": c1Mut((s) => { c1Find(s, "text0").variant = "h1"; }),
+    "no root": c1Mut((s) => { c1Find(s, "root").id = "top"; }),
+    "surface id mismatch": c1Mut((s) => { s[1].updateComponents.surfaceId = "other"; }),
+    "other catalog": c1Mut((s) => { s[0].createSurface.catalogId = "https://evil.example/catalog.json"; }),
+    "other version": c1Mut((s) => { s[0].version = "v1.0"; }),
+    "too many components": c1Mut((s, c) => { for (let i = 0; i < 48; i += 1) c.push({ id: "x" + i, component: "Text", text: "t" }); }),
+    "empty surface id": c1Mut((s) => { s[0].createSurface.surfaceId = ""; s[1].updateComponents.surfaceId = ""; }),
+    "extra createSurface key": c1Mut((s) => { s[0].createSurface.x = 1; }),
+    "not an array": { version: "v0.9" },
+  };
+  for (const [name, ui] of Object.entries(bad)) assert.equal(W.normalizeReply({ state: "ok", message: "m", ui }).ui, null, name);
+});
+
+test("C1: a reply with cards shows a card with a title and an Open link (same site same tab, other site a new tab with no opener)", async () => {
+  const ui = c1Surface("https://acme.example/search", [{ id: "o2", component: "Button", child: "l2", action: { event: { name: "vc_open", context: { url: "https://other.example/page" } } } }, { id: "l2", component: "Text", text: "Other" }]);
+  ui[1].updateComponents.components[0].children.push("o2");
+  const q = setup({}, { origin: "https://acme.example", fetch: async () => resp(200, { state: "ok", message: "Here is a tool.", claims: [], sources: [], ui }) });
+  await sendText(q, "how do I find universities");
+  const card = byClass(q.shadow, "uicard");
+  assert.ok(card, "card drawn");
+  assert.equal(byClass(card, "h5").textContent, "University Search");
+  const links = q.shadow.findAll((n) => n.tagName === "A" && (" " + n.className + " ").indexOf(" uibtn ") >= 0);
+  assert.equal(links.length, 2);
+  assert.equal(links[0].href, "https://acme.example/search");
+  assert.equal(links[0].target, undefined, "own site: same tab");
+  assert.equal(links[0].textContent, "Open");
+  assert.equal(links[1].target, "_blank");
+  assert.equal(links[1].rel, "noopener noreferrer");
+});
+
+test("C1: no cards on a crisis or sign-in reply, even if the server sent some", async () => {
+  for (const state of ["escalated", "sign_in_required"]) {
+    const q = setup({}, { origin: "https://acme.example", fetch: async () => resp(200, { state, message: "m", claims: [], sources: [], ui: c1Surface() }) });
+    await sendText(q, "hello");
+    assert.equal(byClass(q.shadow, "uisurf"), null, state);
+  }
+});
+
+test("C1: a vc_ask button sends its text as the next question and keeps a typed draft", async () => {
+  const sent = [];
+  const ui = c1Mut((s) => { c1Find(s, "open0").action.event = { name: "vc_ask", context: { text: "Which exam for Canada?" } }; });
+  const q = setup({}, { fetch: async (url, init) => { sent.push(JSON.parse(init.body).text); return resp(200, { state: "ok", message: "ok", claims: [], sources: [], ui: sent.length === 1 ? ui : undefined }); } });
+  await sendText(q, "first");
+  const btn = q.shadow.find((n) => n.tagName === "BUTTON" && (" " + n.className + " ").indexOf(" uibtn ") >= 0);
+  assert.ok(btn);
+  q.input.value = "my draft";
+  btn.fire("click");
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(sent, ["first", "Which exam for Canada?"]);
+  assert.equal(q.input.value, "my draft");
+});

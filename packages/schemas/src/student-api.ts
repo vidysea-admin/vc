@@ -10,6 +10,7 @@
  * Tenant and student identity come from the JWT, never from a body, so every request schema is strict.
  */
 import { z } from "zod";
+import { UiSurfaceSchema } from "./ui-catalog.js";
 
 // ---------------------------------------------------------------------------
 // claims[] (spec scope item 4, A1)
@@ -194,6 +195,8 @@ export const TurnResponseSchema = z
      * tenant's, an expired chat): there is nothing to carry, so the widget forgets the id. Never set on a crisis turn, a timeout or an error.
      */
     guestChatNone: z.literal(true).optional(),
+    /** Unit C1 (3 Dec): cards and buttons as A2UI v0.9 messages (basic catalog only; buttons raise vc_open / vc_ask). Built by the server, never the model. */
+    ui: UiSurfaceSchema.optional(),
   })
   .strict();
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;
@@ -269,6 +272,8 @@ export const AnonymousTurnResponseSchema = z
     answerBasis: z.enum(["model_knowledge", "web"]).optional(),
     /** 30 Nov "help, then tell": only ever true, on a PathLynks guest Career Library answer that also invites sign-in. */
     signInSuggested: z.literal(true).optional(),
+    /** Unit C1 (3 Dec): cards and buttons, as on the signed-in reply. */
+    ui: UiSurfaceSchema.optional(),
   })
   .strict();
 

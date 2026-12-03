@@ -3,7 +3,7 @@
  * The guest judge may name up to two ids; the engine renders fixed lines from this table (never model text). No link is invented: every
  * entry reads its label, purpose, auth and link from an existing recipe (see tests/tool-catalog.test.ts).
  */
-import type { Source } from "@vc/schemas";
+import { A2UI_BASIC_CATALOG_V09, A2UI_VERSION, UiSurfaceSchema, type Source, type UiComponent, type UiSurface } from "@vc/schemas";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink } from "./navigate.js";
 
 export const CATALOG_INTENTS = ["find", "compare", "apply", "fund", "test-prep", "visa", "career", "stream"] as const;
@@ -219,6 +219,54 @@ export function renderToolLines(tools: readonly CatalogTool[], lang: Lang): stri
   const head = HEAD[tools[0]!.platform][lang];
   const purpose = (t: CatalogTool) => (lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose);
   return [head, ...tools.map((t) => `${t.label}: ${purpose(t)} ${toolUrl(t)}${t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""}`)].join("\n");
+}
+
+// ---- Unit C1 (3 Dec, Umesh: "naa button aa rha hai, naa koi google library ui"): the tools a reply names, as A2UI cards with an Open button ----
+const OPEN: Readonly<Record<Lang, string>> = Object.freeze({ en: "Open", "hi-Latn": "Kholein", hi: "खोलें" });
+const CATALOG_SOURCE_PREFIX = "catalog-";
+// The guest word-pattern fallback (navigate.ts guestToolPromo) names its tool with a "vidysea-public-<path>" source; the same page is the same tool.
+const PUBLIC_SOURCE_PREFIX = "vidysea-public-";
+/**
+ * The catalog tools among a reply's sources, in source order, at most 3, never one whose page has no chat widget. A source counts only when
+ * VC's own code built it (a "catalog-" or "vidysea-public-" id) and its address is exactly the catalog's own page; a web source never does.
+ */
+export function toolsInSources(sources: readonly Source[]): CatalogTool[] {
+  const out: CatalogTool[] = [];
+  for (const s of sources) {
+    if (out.length >= 3) break;
+    let t: CatalogTool | undefined;
+    if (s.id.startsWith(CATALOG_SOURCE_PREFIX)) t = BY_ID.get(s.id.slice(CATALOG_SOURCE_PREFIX.length));
+    else if (s.id.startsWith(PUBLIC_SOURCE_PREFIX)) t = TOOL_CATALOG.find((c) => c.platform === "vidysea" && toolUrl(c) === s.url);
+    if (t && t.widgetMounted !== false && s.url === toolUrl(t) && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+/**
+ * One A2UI v0.9 surface: per tool a Card with its label, its purpose in the reply language (a signed-in tool shown to a guest adds
+ * "(after sign-in)") and an Open button whose only action is `vc_open` with the catalog's own page address. Fixed catalog text, never model
+ * text; validated before it is returned (undefined when there is no tool or the surface would not validate).
+ */
+export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean): UiSurface | undefined {
+  if (tools.length === 0) return undefined;
+  const purpose = (t: CatalogTool) => (lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose);
+  const components: UiComponent[] = [{ id: "root", component: "Column", children: tools.map((_, i) => `card${i}`) }];
+  tools.forEach((t, i) => {
+    const note = guest && t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : "";
+    components.push(
+      { id: `card${i}`, component: "Card", child: `col${i}` },
+      { id: `col${i}`, component: "Column", children: [`title${i}`, `text${i}`, `open${i}`] },
+      { id: `title${i}`, component: "Text", text: t.label.slice(0, 300), variant: "h5" },
+      { id: `text${i}`, component: "Text", text: (purpose(t) + note).slice(0, 300), variant: "body" },
+      { id: `open${i}`, component: "Button", child: `openlabel${i}`, variant: "primary", action: { event: { name: "vc_open", context: { url: toolUrl(t) } } } },
+      { id: `openlabel${i}`, component: "Text", text: OPEN[lang] },
+    );
+  });
+  const surface = [
+    { version: A2UI_VERSION, createSurface: { surfaceId: "vc_tools", catalogId: A2UI_BASIC_CATALOG_V09 } },
+    { version: A2UI_VERSION, updateComponents: { surfaceId: "vc_tools", components } },
+  ];
+  const parsed = UiSurfaceSchema.safeParse(surface);
+  return parsed.success ? parsed.data : undefined;
 }
 
 // ---- Tool-location asks ("Can I take the career quiz without signing up?", "Where can I see my career roadmap?") ----
