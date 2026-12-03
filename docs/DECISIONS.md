@@ -2078,3 +2078,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 - Known limits: the faster attempt wins on disagreement; the follow-up context judge is one call; some Hinglish is read as English by the offline language check; new Hindi and Hinglish texts not yet read by a Hindi speaker; added judge cost not yet measured.
 **Links:** B03, PL-54, D-191, D-164, D-151, D-120
 **Changes-authorized:** none
+
+## D-193 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released 4a014d3e to vidysea main under D-151: Hindi and Hinglish distress messages get the check-in and the helpline (with its Hindi gloss on Devanagari turns), and shortlist show/add/remove asks are answered when no ranking is connected (T-SF-1, T-SI-4).
+**Why:** Vidysea retest P0 (T-SF-1): "bahut tanav", "pareshan hoon", "kuch accha nahi lag raha" got no helpline. T-SI-4: signed-in shortlist asks fell to the ranking reply.
+**Result:** Engine 2622/2667 pass, 0 fail (45 skip); api 1195/1195; three review rounds; pushed eb0479f8..4a014d3e. Record: qa/gates/hindi-distress-and-shortlist-push.md.
+**Links:** T-SF-1, T-SI-4, D-151, D-192
+**Changes-authorized:** none
