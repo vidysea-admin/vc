@@ -1868,7 +1868,7 @@ const ownCueBefore = (text: string, pos: number): boolean => OWN_CUE_BEFORE_RE.t
 const NAMED_ITEM_STOP = new Set(("yes no note notes tip tips summary overall conclusion however example examples key important here these those the this that it " +
   "english indian american canadian australian british german french irish master masters bachelor bachelors visa study fees fee cost costs " +
   "january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday " +
-  "answer short long pros cons option options step steps").split(" "));
+  "answer short long pros cons option options step steps university universities college colleges institute school polytechnic").split(" "));
 const SHORT_INSTITUTIONS = ("UBC UNSW RMIT UTS ANU MIT LSE NUS NTU UCL UCLA NYU CMU KAIST Monash Toronto McGill Melbourne Sydney Oxford Cambridge Waterloo Alberta Auckland " +
   "Otago Deakin Griffith Adelaide Queensland Imperial Edinburgh Manchester Warwick Stanford Harvard Yale Princeton Caltech Berkeley Concordia Dalhousie Curtin Macquarie " +
   "Newcastle Wollongong Swinburne Bristol Glasgow Durham Leeds Sheffield Southampton Birmingham Liverpool Nottingham Exeter Lancaster Surrey Coventry Westminster").split(" ");
@@ -1880,13 +1880,21 @@ const PICK_REF_RE = /\b(?:that|this)\s+one\b|\b(?:isme|ismein|usme|usmein|iska|i
 const WHICH_PICK_RE = /^\s*which\s+(?:one\s+|of\s+(?:them|these|those)\s+)?(?:has|have|is|are|offers?|gives?|pays?|costs?)\b/iu;
 const WHICH_PICK_NOUN_RE = /\b(?:courses?|careers?|countr(?:y|ies)|colleges?|universit(?:y|ies)|degrees?|programm?es?|streams?|fields?|subjects?|way|time|month|exam|city|cities)\b/iu;
 const PAIR_CUE_RE = /\bcompar\w*|\bvs\.?(?=\s|$)|\bversus\b|\bdifference\b|\bfark\b|\bbetween\b|\bbetter\b|\bor\b|\bya\b|\bkaunsa\b/iu;
-type NamedKind = "list" | "pick";
+type NamedKind = "list" | "pick" | "pair";
+/** Review A (3 Dec): "which is better for CS?", "kaun sa better hai?" right after a two-option comparison: the pair is carried even with a subject of its own. */
+const BETTER_PICK_RE = /^\s*(?:which(?:\s+one)?|kaun\s*sa|kaunsa|konsa|kon\s*sa|कौन\s*सा)\b[^?]{0,40}?(?:\bbetter\b|\bcheaper\b|\beasier\b|\bbehtar\b|\bacch?ha\b|बेहतर|अच्छा)/iu;
+/** Review A (3 Dec): asks about documents, steps or tests are new questions, never a pick from a list of options. */
+const NON_OPTION_NOUN_RE = /\b(?:documents?|papers?|steps?|requirements?|forms?|certificates?|tests?|exams?)\b|दस्तावेज़?|कागज़?ात/iu;
 /** A capitalised word after the first that is neither a country nor "I": a name of the question's own, so nothing is carried. */
 function ownNameIn(text: string): boolean {
   return text.split(/\s+/u).slice(1).some((w) => /^\p{Lu}/u.test(w) && !/^I[?!.,]?$/u.test(w) && countriesInLocalized(w.replace(/[^\p{L}]/gu, "")).length === 0);
 }
 function namedFollowUpKind(current: string): NamedKind | undefined {
-  if (ordinalReference(current) || current.trim().split(/\s+/u).length > 14) return undefined;
+  if (ordinalReference(current) || current.trim().split(/\s+/u).length > 14 || NON_OPTION_NOUN_RE.test(current)) return undefined;
+  if (BETTER_PICK_RE.test(current) && current.trim().split(/\s+/u).length <= 10 && !WHICH_PICK_NOUN_RE.test(current) &&!/\b(?:or|ya|vs\.?|versus)\b/iu.test(current) && countriesIn(current).length === 0) {
+    const plain = !(pathlynksSubjectWords(current).some((w) => !FOLLOW_UP_TOPIC.has(w)) || ownNameIn(current));
+    return plain && (listReference(current) || WHICH_PICK_RE.test(current)) ? "list" : "pair";
+  }
   // The ask's own topic words (fees, salary, visa) are what is asked about; a subject of its own (BBA, law) makes it a new question.
   if (pathlynksSubjectWords(current).some((w) => !FOLLOW_UP_TOPIC.has(w)) || /\b(?:or|ya|vs\.?|versus)\b/iu.test(current) || ownNameIn(current)) return undefined;
   if (listReference(current)) return "list";
@@ -1903,7 +1911,9 @@ function cleanNamedItem(raw: string, redact: ((s: string) => string) | undefined
   if (!/^[A-Za-z0-9 &.'-]+$/u.test(s) || NAMED_ITEM_BAD_RE.test(s)) return undefined;
   if (redactStudentDetails(s) !== s) return undefined;
   if (!lower && !/^[\p{Lu}\p{N}\p{Lo}]/u.test(s)) return undefined;
-  if (NAMED_ITEM_STOP.has(s.toLowerCase()) || countriesInLocalized(s).length > 0) return undefined;
+  // Review A (3 Dec): a place inside a full institution name ("University of British Columbia") is part of the name, not a country item.
+  const institution = /\b(?:University|College|Institute|School|Polytechnic)\b/u.test(s) && s.includes(" ");
+  if (NAMED_ITEM_STOP.has(s.toLowerCase()) || (!institution && countriesInLocalized(s).length > 0)) return undefined;
   if (redact && redact(s) !== s) return undefined;
   return s;
 }
@@ -1933,11 +1943,14 @@ function headsIn(text: string, redact: ((s: string) => string) | undefined): Arr
   for (const m of text.matchAll(/\*\*([^*\n]{1,80}?)\*\*/gu)) { const item = ownCueBefore(text, m.index!) ? undefined : cleanNamedItem(headOf(m[1]!), redact); if (item) out.push({ pos: m.index!, item }); }
   return out;
 }
+const OPTION_ASK_RE = /\b(?:universit\w*|colleges?|courses?|careers?|countr\w*|options?|programm?es?|degrees?|streams?|fields?|subjects?|jobs?|professions?|cities|suggest\w*|recommend\w*|best|top|good)\b|\bkaun\w*|\bkon\s*se\b|\bkonse\b|कौन|कोर्स|करियर/iu;
 /** The items of an answer: institutions when it names two or more, else its list heads (two or more); otherwise none. */
-function answerNamedItems(answer: string, redact: ((s: string) => string) | undefined): string[] {
+function answerNamedItems(answer: string, redact: ((s: string) => string) | undefined, question = ""): string[] {
   const sorted = (xs: Array<{ pos: number; item: string }>) => dedupeItems(xs.sort((a, b) => a.pos - b.pos).map((x) => x.item));
   const inst = sorted(institutionsIn(answer, redact));
   if (inst.length >= 2) return inst.slice(0, NAMED_ITEM_MAX);
+  // Review A (3 Dec): list heads are options only when the question asked for options; a steps or documents list is never carried.
+  if (!OPTION_ASK_RE.test(question) || /\bhow\b|\bkaise\b|कैसे|\bsteps?\b|\bprocess\b|\bdocuments?\b/iu.test(question)) return [];
   const heads = sorted(headsIn(answer, redact));
   if (heads.length >= 2) return heads.slice(0, NAMED_ITEM_MAX);
   return [];
@@ -1949,7 +1962,9 @@ function pickedItem(answer: string, redact: ((s: string) => string) | undefined)
   const sentence = first.split(/(?<!\b(?:approx|e\.g|i\.e|etc|vs|rs|dr|mr|ms|no|st))[.!?।](?=\s|$)/u)[0] ?? "";
   const inst = institutionsIn(sentence, redact).sort((a, b) => a.pos - b.pos)[0];
   if (inst) return inst.item;
-  const phrase = /(?<=[\p{Ll},;:)]\s)([\p{Lu}][\p{L}.'&-]*(?:\s+[\p{Lu}][\p{L}.'&-]*){0,3})/u.exec(sentence);
+  // Review A (3 Dec): the word before the phrase must itself be lower-case, so the tail of a capitalised run ("Data Science" -> "Science")
+  // or a word after a heading ("Summary: Data") is never the item.
+  const phrase = /(?<=(?:^|[\s(])[\p{Ll}][\p{L}'-]*[,;:)]?\s)([\p{Lu}][\p{L}.'&-]*(?:\s+[\p{Lu}][\p{L}.'&-]*){0,3})/u.exec(sentence);
   // Review B (3 Dec): no phrase is taken after a word that points at the student or at something they shared ("Since you told me that Riya
   // Menon ..."), so their own name or school never becomes the carried item.
   const ownBefore = phrase !== null && /\b(?:told|said|mentioned|shared|name|named|called|my|mera|meri|aapne|tumne|bataya)\b|\b(?:your|aapka|aapki|aapke|tumhara|tumhari)\s+(?:school|college|name|friend|city|town|teacher|parent|brother|sister)/iu.test(sentence.slice(0, phrase.index));
@@ -1993,7 +2008,8 @@ function carryNamedItems(current: string, context: readonly GuestContextTurn[], 
   }
   const pair = questionPair(last.q, redact, guest);
   if (pair) return cap(`${base} (comparing ${pair[0]} and ${pair[1]})`);
-  const items = answerNamedItems(last.a, redact);
+  if (kind === "pair") return undefined;
+  const items = answerNamedItems(last.a, redact, last.q);
   if (items.length < 2) return undefined;
   const ownCountry = countriesIn(current).length > 0 || OWN_PLACE_RE.test(current);
   const where = LIST_REF_ASK_RE.test(current) && !ownCountry && countriesInLocalized(last.q).length === 1 ? countriesIn(last.q) : [];
@@ -2021,7 +2037,7 @@ export function resolveGuestFollowUp(typed: string, context: readonly GuestConte
   // 00050a: a typo of the leading "which" or of the list pronoun is read as the word; the question comes back exactly as typed unless it resolved.
   const fixed = fixListTypos(typed);
   const kind = namedFollowUpKind(fixed);
-  if (kind === "list") {
+  if (kind === "list" || kind === "pair") {
     const named = carryNamedItems(fixed, context, kind, redact, true);
     if (named) return named;
   }

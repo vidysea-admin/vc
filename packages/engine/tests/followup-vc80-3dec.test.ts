@@ -127,6 +127,26 @@ test("review B (3 Dec): a name or school the student shared is never the carried
     assert.doesNotMatch(r, /Riya|Menon|Lotus Valley/u, r);
   }
 });
+test("review A (3 Dec): 'which is better for CS?' and 'kaun sa better hai?' after a comparison carry the pair", () => {
+  const ctx = [{ q: "Compare Toronto and UBC", a: "Both are strong; Toronto is larger and UBC has a co-op focus." }];
+  for (const q of ["which is better for CS?", "Which is better for engineering?", "kaun sa better hai?"]) {
+    assert.match(resolveGuestFollowUp(q, ctx), /\(comparing Toronto and UBC\)$/u, q);
+  }
+  assert.match(resolveSignedInFollowUp("which is better for CS?", [{ role: "user", text: ctx[0]!.q }, { role: "assistant", text: ctx[0]!.a }]), /\(comparing Toronto and UBC\)$/u);
+  // no comparison before: nothing carried
+  assert.equal(resolveGuestFollowUp("which is better for CS?", [AU_LIST]), "which is better for CS?");
+});
+test("review A (3 Dec): the picked item is the full name, never a bare keyword or a tail word", () => {
+  const pick = (a: string) => resolveGuestFollowUp("isme scholarship milega?", [{ q: "Tell me about a good university", a }]);
+  assert.match(pick("The University of British Columbia is a top public university in Vancouver."), /\(about University of British Columbia\)$/u);
+  assert.doesNotMatch(pick("Data Science combines statistics. It is popular."), /\(about Science\)/u);
+  assert.doesNotMatch(pick("Summary: Data science is good for jobs."), /\(about Data\)/u);
+});
+test("review A (3 Dec): documents and steps lists are never carried as options", () => {
+  assert.doesNotMatch(resolveGuestFollowUp("Which of these documents do I need for a visa?", [AU_LIST]), /\(among/u);
+  const steps = { q: "How do I apply to a university abroad?", a: "1. Pick a course\n2. Write SOP\n3. Apply online" };
+  assert.doesNotMatch(resolveGuestFollowUp("Which of these is cheapest?", [steps]), /Pick a course|Write SOP/u);
+});
 test("more than 6 items are capped, added text is at most 200 chars", () => {
   const a = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel"].map((n) => `- ${n} University: good.`).join("\n");
   const r = resolveGuestFollowUp("Which of these is cheapest?", [{ q: "Which universities?", a }]);
