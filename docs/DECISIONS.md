@@ -2120,3 +2120,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2656/2701 pass, 0 fail (45 skip); api 1200/1200; two blind reviewers + a cycle-2 reviewer, no blocker; pushed 0c3d058a..94ee9030. Live rows need the Vidysea dev profile reader (backend key + VC_VIDYSEA_DEV_PROFILE_URL), not yet set. Record: qa/gates/native-lists-3dec-push.md.
 **Links:** D-151, D-197, T-SI-4, T-SI-9
 **Changes-authorized:** none
+
+## D-199 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released d3a1314e to vidysea main under D-151: a plain click on a same-site Open in the chat leaves a text-free tab marker (time of the press, honoured 2 minutes) and the next page's chat box opens by itself; a guest's chat is read back from guest_chat_log by the tab's random chat id through a new page-key route POST /v1/public/chat/history (body {chatId} only, own 30/min limit per partner and client, newest 10 unclaimed turns after the last crisis turn, question and answer text only, no-store, only for tenants in VC_GUEST_LOG_TENANTS). After a crisis reply the tab keeps "vc-guest-crisis"="1" and never reads back. This extends D-177's widget storage line (one random chat id) with these two text-free markers, and the page key's route list with the read-back route.
+**Why:** Umesh, 3 Dec: pressing Open on a card loaded the page and the chat closed; guests' data is in the separate guest collection so the chat should come back from there.
+**Result:** API 1207/1207, widget 319/319, type check clean; two blind reviewers, no blocker, should-fix items fixed with tests (own limiter, marker expiry and defaultPrevented, no read-back after a crisis, late read-back dropped, nginx location, OpenAPI text, fetch options). Pushed 94ee9030..d3a1314e. Contract text (B21, K1b) to qa/feedback-inbox.md. Record: qa/gates/reopen-guest-readback-push.md.
+**Links:** D-151, D-177, D-198
+**Changes-authorized:** none
