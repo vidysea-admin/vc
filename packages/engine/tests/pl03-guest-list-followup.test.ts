@@ -360,7 +360,7 @@ test("Batch A2 review: an unanswered turn (empty answer) between a list and a li
 });
 
 test("vidysea-53 (1 Dec, 00041): 'of them' and 'which one' are list references; the list question's country is carried; Hinglish kaam reads as work", () => {
-  assert.equal(resolveGuestFollowUp("Which of these is the cheapest?", [{ q: "Which UK universities are good for law?", a: "Cambridge, Oxford, UCL, LSE and KCL are strong for law." }]), "Which of these is the cheapest? (among law in UK)");
+  assert.equal(resolveGuestFollowUp("Which of these is the cheapest?", [{ q: "Which UK universities are good for law?", a: "Cambridge, Oxford, UCL, LSE and KCL are strong for law." }]), "Which of these is the cheapest? (among Cambridge, Oxford, UCL, LSE in UK)"); // VC-80: the names of the answer cross, not only the subject
   assert.equal(resolveGuestFollowUp("Which of these is the cheapest in Canada?", [{ q: "Which UK universities are good for law?", a: "Cambridge and KCL." }]).includes(" in UK"), false, "its own country wins");
   assert.match(resolveGuestFollowUp("Which of them is the shortest?", [{ q: "What can I do after 12th arts other than BA?", a: "You can do BBA, BJMC, BCA or BSW." }]), /\(among bba[a-z ]*\)$/);
   assert.match(resolveGuestFollowUp("which one pays better?", [{ q: "Should I do an MBA or a Masters in data science in Canada?", a: "Both are good." }]), /\(among mba [a-z ]*data science in Canada\)$/);
@@ -386,14 +386,14 @@ test("batch A2 review B: a fresh statement or a wider question is not re-topiced
     assert.equal(resolveGuestFollowUp(own, ctx).includes("in UK"), false, own);
   }
   // Still carried: a bare comparison, and "which one of them".
-  assert.equal(resolveGuestFollowUp("Which one of them is the cheapest?", ctx), "Which one of these options is the cheapest? (among law in UK)");
+  assert.equal(resolveGuestFollowUp("Which one of them is the cheapest?", ctx), "Which one of these options is the cheapest? (among Cambridge, Oxford, UCL in UK)");
   // Live 00042: with its own country it is still a list reference (the subject carries, the country is its own).
-  assert.equal(resolveGuestFollowUp("Which one of them is the cheapest in Canada?", ctx), "Which one of these options is the cheapest in Canada? (among law)");
-  assert.equal(resolveGuestFollowUp("in dono me se sabse sasta kaunsa?", ctx), "in dono me se sabse sasta kaunsa? (among law in UK)");
+  assert.equal(resolveGuestFollowUp("Which one of them is the cheapest in Canada?", ctx), "Which one of these options is the cheapest in Canada? (among Cambridge, Oxford, UCL)");
+  assert.equal(resolveGuestFollowUp("in dono me se sabse sasta kaunsa?", ctx), "in dono me se sabse sasta kaunsa? (among Cambridge, Oxford, UCL in UK)");
 });
 
 test("batch A2 review A: two countries carry neither; 'which one' needs a comparison ask with no country; no list when every turn went unanswered", () => {
-  assert.equal(resolveGuestFollowUp("Which of these is the cheapest?", [{ q: "Compare law universities in the UK and Canada", a: "Toronto, McGill, Oxford and Cambridge are strong for law." }]), "Which of these is the cheapest? (among law)");
+  assert.equal(resolveGuestFollowUp("Which of these is the cheapest?", [{ q: "Compare law universities in the UK and Canada", a: "Toronto, McGill, Oxford and Cambridge are strong for law." }]), "Which of these is the cheapest? (among Toronto, McGill, Oxford, Cambridge)");
   const ctx = [{ q: "Which UK universities are good for law?", a: "Cambridge, Oxford, UCL and KCL are strong for law." }];
   for (const q of ["Which one is better, UK or Canada?", "Which one should I choose?", "I am proud of them", "What is the tuition of them?", "Can you pick from them?", "What is the difference between them?"]) {
     assert.equal(resolveGuestFollowUp(q, ctx), q, q);
@@ -412,7 +412,7 @@ test("vidysea-53 (00042): countries list, two named countries, 'of them' made ex
   assert.doesNotMatch(resolveGuestFollowUp("Which of those is the cheapest?", [{ q: "Top law universities in the UK and Canada?", a: "Oxford and Toronto are strong for law." }]), /comparing/);
   const mba = [{ q: "Top universities for an MBA in the USA?", a: "Harvard Business School, Stanford Graduate School of Business and Wharton rank highly for an MBA." }];
   const r = resolveGuestFollowUp("Which of them is the cheapest?", mba);
-  assert.match(r, /^Which of these options is the cheapest\? \(among [a-z ]*mba[a-z ]* in USA\)$/u, r);
+  assert.match(r, /^Which of these options is the cheapest\? \(among Harvard Business School, Stanford Graduate School of Business in USA\)$/u, r);
   assert.doesNotMatch(r, /universit|graduate/u, "frame words are no options");
   // A pronoun that resolved nothing is left as typed.
   assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Visa for UK?", a: "" }]), "Which of them is the cheapest?");

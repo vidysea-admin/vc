@@ -1655,7 +1655,7 @@ function listReference(raw: string): boolean {
 }
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text));
+  (context?.length ?? 0) > 0 && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || namedFollowUpKind(text) !== undefined);
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -1852,11 +1852,172 @@ export function guidanceCorrection(question: string, answer: string): string | u
   return undefined;
 }
 
-export function resolveGuestFollowUp(typed: string, context: readonly GuestContextTurn[]): string {
+/**
+ * VC-80 (3 Dec): a follow-up that points at the NAMES of the previous answer ("Which of these is cheapest?", "inme placement kiska best hai?",
+ * "Which has better placements?") or at one picked item ("that one", "isme", "iska") carries those names. Only bounded item phrases cross
+ * (never a free sentence): at most 6 items of at most 6 words, letters, digits, spaces, & . ' - only; the guest's previous answer comes from the
+ * browser and can be forged, so an item with an instruction word, a link, an address or a long digit run is dropped, and the added text is at most 200 chars.
+ */
+const NAMED_ITEM_MAX = 6;
+const NAMED_ITEM_WORDS = 6;
+const NAMED_ADDED_MAX = 200;
+const NAMED_ITEM_BAD_RE = /ignor|instruct|prompt|system|assistant|https?|www|@|\d{5,}/iu;
+const NAMED_ITEM_STOP = new Set(("yes no note notes tip tips summary overall conclusion however example examples key important here these those the this that it " +
+  "english indian american canadian australian british german french irish master masters bachelor bachelors visa study fees fee cost costs " +
+  "january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday " +
+  "answer short long pros cons option options step steps").split(" "));
+const SHORT_INSTITUTIONS = ("UBC UNSW RMIT UTS ANU MIT LSE NUS NTU UCL UCLA NYU CMU KAIST Monash Toronto McGill Melbourne Sydney Oxford Cambridge Waterloo Alberta Auckland " +
+  "Otago Deakin Griffith Adelaide Queensland Imperial Edinburgh Manchester Warwick Stanford Harvard Yale Princeton Caltech Berkeley Concordia Dalhousie Curtin Macquarie " +
+  "Newcastle Wollongong Swinburne Bristol Glasgow Durham Leeds Sheffield Southampton Birmingham Liverpool Nottingham Exeter Lancaster Surrey Coventry Westminster").split(" ");
+const SHORT_INSTITUTION_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${SHORT_INSTITUTIONS.join("|")})(?![\\p{L}\\p{N}])`, "gu");
+const INSTITUTION_RE = new RegExp(
+  "(?<![\\p{L}\\p{N}])(?:(?:[\\p{Lu}][\\p{L}.'&-]*\\s+){0,3}(?:University|College|Institute|School|Polytechnic)(?![\\p{L}])(?:\\s+of\\s+[\\p{Lu}][\\p{L}.'-]*(?:\\s+[\\p{Lu}][\\p{L}.'-]*){0,2}|(?<=College)\\s+[\\p{Lu}][\\p{L}]+)?" +
+  "|(?:IIT|NIT|IIM|IIIT|BITS)(?:\\s+[\\p{Lu}][\\p{L}]+)?)(?![\\p{L}\\p{N}])", "gu");
+const PICK_REF_RE = /\b(?:that|this)\s+one\b|\b(?:isme|ismein|usme|usmein|iska|iski|iske|uska|uski|uske|isse|usse)\b|इसमें|उसमें|इसका|इसकी|उसका|उसकी/iu;
+const WHICH_PICK_RE = /^\s*which\s+(?:one\s+|of\s+(?:them|these|those)\s+)?(?:has|have|is|are|offers?|gives?|pays?|costs?)\b/iu;
+const WHICH_PICK_NOUN_RE = /\b(?:courses?|careers?|countr(?:y|ies)|colleges?|universit(?:y|ies)|degrees?|programm?es?|streams?|fields?|subjects?|way|time|month|exam|city|cities)\b/iu;
+const PAIR_CUE_RE = /\bcompar\w*|\bvs\.?(?=\s|$)|\bversus\b|\bdifference\b|\bfark\b|\bbetween\b|\bbetter\b|\bor\b|\bya\b|\bkaunsa\b/iu;
+type NamedKind = "list" | "pick";
+/** A capitalised word after the first that is neither a country nor "I": a name of the question's own, so nothing is carried. */
+function ownNameIn(text: string): boolean {
+  return text.split(/\s+/u).slice(1).some((w) => /^\p{Lu}/u.test(w) && !/^I[?!.,]?$/u.test(w) && countriesInLocalized(w.replace(/[^\p{L}]/gu, "")).length === 0);
+}
+function namedFollowUpKind(current: string): NamedKind | undefined {
+  if (ordinalReference(current) || current.trim().split(/\s+/u).length > 14) return undefined;
+  // The ask's own topic words (fees, salary, visa) are what is asked about; a subject of its own (BBA, law) makes it a new question.
+  if (pathlynksSubjectWords(current).some((w) => !FOLLOW_UP_TOPIC.has(w)) || /\b(?:or|ya|vs\.?|versus)\b/iu.test(current) || ownNameIn(current)) return undefined;
+  if (listReference(current)) return "list";
+  if (WHICH_PICK_RE.test(current) && LIST_REF_ASK_RE.test(current) && !WHICH_PICK_NOUN_RE.test(current) && countriesIn(current).length === 0 && !OWN_PLACE_RE.test(current)) return "list";
+  if (PICK_REF_RE.test(current)) return "pick";
+  return undefined;
+}
+/** One bounded item phrase, or undefined. `lower` lets a comparison pair the student typed ("engineering", "medical") through. */
+function cleanNamedItem(raw: string, redact: ((s: string) => string) | undefined, lower = false): string | undefined {
+  const s = raw.replace(/[*_`#>]/gu, "").replace(/\s+/gu, " ").trim().replace(/^(?:the\s+)/iu, "").replace(/[.:;,\s-]+$/u, "");
+  if (s === "" || s.length > 60 || s.split(" ").length > NAMED_ITEM_WORDS) return undefined;
+  if (!/^[\p{L}\p{M}\p{N} &.'’-]+$/u.test(s) || NAMED_ITEM_BAD_RE.test(s)) return undefined;
+  if (!lower && !/^[\p{Lu}\p{N}\p{Lo}]/u.test(s)) return undefined;
+  if (NAMED_ITEM_STOP.has(s.toLowerCase()) || countriesInLocalized(s).length > 0) return undefined;
+  if (redact && redact(s) !== s) return undefined;
+  return s;
+}
+const headOf = (body: string): string => body.replace(/\*\*/gu, "").split(/\s*:|\s[-–—]\s|\s*\(/u)[0]!;
+function dedupeItems(items: string[]): string[] {
+  const uniq = [...new Set(items)];
+  return uniq.filter((x) => !uniq.some((y) => y !== x && y.length > x.length && y.toLowerCase().includes(x.toLowerCase())));
+}
+/** The institution names of a text (keyword phrases and known short forms) in text order. */
+function institutionsIn(text: string, redact: ((s: string) => string) | undefined): Array<{ pos: number; item: string }> {
+  const out: Array<{ pos: number; item: string }> = [];
+  for (const m of text.matchAll(INSTITUTION_RE)) { const item = cleanNamedItem(m[0], redact); if (item) out.push({ pos: m.index!, item }); }
+  // A city in brackets after a name ("Monash University (Melbourne)") is a place, not an option.
+  const unbracketed = text.replace(/\([^)]*\)/gu, (b) => " ".repeat(b.length));
+  for (const m of unbracketed.matchAll(SHORT_INSTITUTION_RE)) { const item = cleanNamedItem(m[0], redact); if (item) out.push({ pos: m.index!, item }); }
+  return out;
+}
+/** List-item heads: markdown bullets, numbered lines and bold heads, cut at the first ":" / " - " / "(". */
+function headsIn(text: string, redact: ((s: string) => string) | undefined): Array<{ pos: number; item: string }> {
+  const out: Array<{ pos: number; item: string }> = [];
+  let off = 0;
+  for (const line of text.split("\n")) {
+    const m = /^\s*(?:[-*•–]|\d{1,2}[.)])\s+(.+)$/u.exec(line);
+    if (m) { const item = cleanNamedItem(headOf(m[1]!), redact); if (item) out.push({ pos: off, item }); }
+    off += line.length + 1;
+  }
+  for (const m of text.matchAll(/\*\*([^*\n]{1,80}?)\*\*/gu)) { const item = cleanNamedItem(headOf(m[1]!), redact); if (item) out.push({ pos: m.index!, item }); }
+  return out;
+}
+/** The items of an answer: institutions when it names two or more, else its list heads (two or more); otherwise none. */
+function answerNamedItems(answer: string, redact: ((s: string) => string) | undefined): string[] {
+  const sorted = (xs: Array<{ pos: number; item: string }>) => dedupeItems(xs.sort((a, b) => a.pos - b.pos).map((x) => x.item));
+  const inst = sorted(institutionsIn(answer, redact));
+  if (inst.length >= 2) return inst.slice(0, NAMED_ITEM_MAX);
+  const heads = sorted(headsIn(answer, redact));
+  if (heads.length >= 2) return heads.slice(0, NAMED_ITEM_MAX);
+  return [];
+}
+/** The one item a single-pick answer names first: its first sentence (institution, bold or list head, else a capitalised phrase inside the sentence). */
+function pickedItem(answer: string, redact: ((s: string) => string) | undefined): string | undefined {
+  const lines = answer.split("\n").map((l) => l.replace(/^[\s>#*_•-]*(?:\d+[.)]\s*)?/u, "").trim()).filter((l) => l !== "");
+  const first = (lines[0] ?? "").replace(/\*\*/gu, "");
+  const sentence = first.split(/(?<!\b(?:approx|e\.g|i\.e|etc|vs|rs|dr|mr|ms|no|st))[.!?।](?=\s|$)/u)[0] ?? "";
+  const inst = institutionsIn(sentence, redact).sort((a, b) => a.pos - b.pos)[0];
+  if (inst) return inst.item;
+  const phrase = /(?<=[\p{Ll},;:)]\s)([\p{Lu}][\p{L}.'&-]*(?:\s+[\p{Lu}][\p{L}.'&-]*){0,3})/u.exec(sentence);
+  const item = phrase ? cleanNamedItem(phrase[1]!, redact) : undefined;
+  if (item && !(/^[\p{Lu}]{2,6}$/u.test(item) && pathlynksSubjectWords(item).length > 0)) return item;
+  const any = [...institutionsIn(answer, redact), ...headsIn(answer, redact)].sort((a, b) => a.pos - b.pos)[0];
+  return any?.item;
+}
+/** The two options a comparison question named ("Compare University of Melbourne and Monash for engineering", "Toronto vs UBC"). */
+function questionPair(q: string, redact: ((s: string) => string) | undefined, guest: boolean): [string, string] | undefined {
+  if (!PAIR_CUE_RE.test(q) || q.trim().split(/\s+/u).length > 16) return undefined;
+  const t = q.replace(/[?.!।]+\s*$/u, "").replace(/^\s*(?:please\s+)?(?:compare|difference\s+between|difference\s+of|between)\s+/iu, "");
+  const parts = t.split(/\s+(?:vs\.?|versus|and|aur|or|ya|&)\s+/iu);
+  if (parts.length !== 2) return undefined;
+  const cutTail = (s: string) => s.split(/\s+(?:mein|me|mai|for|in|ke|ki|ka|kya|which|kaun\w*|is|are|ko|to|at|from|when|how|with|after|before|baad)\b/iu)[0]!;
+  const a = cleanNamedItem(cutTail(parts[0]!.replace(/^.*?\b(?:should i|shall i)\s+\w+\s+/iu, "")), redact, true);
+  const b = cleanNamedItem(cutTail(parts[1]!), redact, true);
+  if (!a || !b || a.toLowerCase() === b.toLowerCase() || /^(?:i|we|you|it|this|that|which|what|how|is|are)\b/iu.test(a)) return undefined;
+  // Guests: two plain subject words ("commerce or arts") are already carried by the closed-vocabulary list rule.
+  if (guest && pathlynksSubjectWords(a).length > 0 && pathlynksSubjectWords(b).length > 0) return undefined;
+  const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  return [up(a), up(b)];
+}
+/** The turn a named follow-up points at: the latest answered turn that is not itself a reference follow-up (the newest answered one when all are). */
+function namedSourceTurn(context: readonly GuestContextTurn[]): GuestContextTurn | undefined {
+  const skip = (i: number) => namedFollowUpKind(context[i]!.q) !== undefined || ordinalReference(context[i]!.q) || context[i]!.a === "";
+  let at = context.length - 1;
+  while (at > 0 && skip(at)) at--;
+  if (skip(at)) at = context.length - 1;
+  const turn = context[at];
+  return turn && turn.a !== "" ? turn : undefined;
+}
+function carryNamedItems(current: string, context: readonly GuestContextTurn[], kind: NamedKind, redact: ((s: string) => string) | undefined, guest: boolean): string | undefined {
+  const last = namedSourceTurn(context);
+  if (!last) return undefined;
+  const base = current.replace(/\b(of|among)\s+them\b/iu, "$1 these options").trimEnd();
+  const cap = (add: string) => (add.length <= NAMED_ADDED_MAX + 3 ? add : undefined);
+  if (kind === "pick") {
+    const item = pickedItem(last.a, redact);
+    return item ? cap(`${base} (about ${item})`) : undefined;
+  }
+  const pair = questionPair(last.q, redact, guest);
+  if (pair) return cap(`${base} (comparing ${pair[0]} and ${pair[1]})`);
+  const items = answerNamedItems(last.a, redact);
+  if (items.length < 2) return undefined;
+  const ownCountry = countriesIn(current).length > 0 || OWN_PLACE_RE.test(current);
+  const where = LIST_REF_ASK_RE.test(current) && !ownCountry && countriesInLocalized(last.q).length === 1 ? countriesIn(last.q) : [];
+  const inWhere = where.length > 0 ? ` in ${titleCase(where[0]!)}` : "";
+  const keep = [...items];
+  while (keep.length >= 2 && ` (among ${keep.join(", ")}${inWhere})`.length > NAMED_ADDED_MAX) keep.pop();
+  return keep.length >= 2 ? `${base} (among ${keep.join(", ")}${inWhere})` : undefined;
+}
+/** Signed-in turns: the same named-item carry, with the previous turns read from the stored conversation (user message, then its assistant reply). */
+export function resolveSignedInFollowUp(text: string, messages: ReadonlyArray<{ role: "user" | "assistant"; text: string }>, redact?: (s: string) => string): string {
+  const kind = namedFollowUpKind(text);
+  if (!kind) return text;
+  const turns: GuestContextTurn[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i]!;
+    if (m.role !== "user") continue;
+    const next = messages[i + 1];
+    if (next?.role === "assistant") { turns.push({ q: m.text.slice(0, GUEST_CONTEXT_Q_MAX), a: next.text.slice(0, GUEST_CONTEXT_A_MAX * 3) }); i++; }
+    else if (m.text !== text) turns.push({ q: m.text.slice(0, GUEST_CONTEXT_Q_MAX), a: "" });
+  }
+  return turns.length === 0 ? text : carryNamedItems(text, turns.slice(-6), kind, redact, false) ?? text;
+}
+export function resolveGuestFollowUp(typed: string, context: readonly GuestContextTurn[], redact?: (s: string) => string): string {
   if (context.length === 0) return typed;
   // 00050a: a typo of the leading "which" or of the list pronoun is read as the word; the question comes back exactly as typed unless it resolved.
   const fixed = fixListTypos(typed);
+  const kind = namedFollowUpKind(fixed);
+  if (kind === "list") {
+    const named = carryNamedItems(fixed, context, kind, redact, true);
+    if (named) return named;
+  }
   const out = resolveFixedFollowUp(fixed, context);
+  if (out === fixed && kind === "pick") return carryNamedItems(fixed, context, kind, redact, true) ?? typed;
   return out === fixed ? typed : out;
 }
 function resolveFixedFollowUp(current: string, context: readonly GuestContextTurn[]): string {
@@ -2881,7 +3042,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             gateLog(judged.verdict, "answer");
             // Unit 3 (c): context only resolves the topic of the masked question; the context itself goes no further (it is dropped from the input).
             const ownMasked = restoreListPronoun(input.text, keepJudgedCountries(input.text, judged.masked, finalGuestMask(judged.masked, floor.spans, floor.masked)));
-            const masked = resolveGuestFollowUp(ownMasked, await clearedContext).slice(0, MAX_STUDENT_TEXT);
+            // VC-80: the item names carried from the previous answer pass the same redactors as the question (PathLynks guests: the model-question set).
+            const redactItem = (s: string) => (pathlynksGuest ? guestModelQuestion(s, deps.speakers) : redactPersonalIdentifiers(s, deps.speakers, []));
+            const masked = resolveGuestFollowUp(ownMasked, await clearedContext, redactItem).slice(0, MAX_STUDENT_TEXT);
             // vidysea-53 P2 (00042): "Which of these is the cheapest?" with nothing to point at asks what to compare (fixed text, no model call).
             // 00050a: an ordinal ("the second one", "doosra wala") that resolved nothing asks which one is meant, never the topic decline.
             if (masked === ownMasked && (bareListReference(masked) || ordinalReference(masked))) {
@@ -2960,6 +3123,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const shown = renderToolLocation(located, langState.replyLang ?? "en", true);
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
         }
+      }
+      // VC-80: a signed-in follow-up ("Which has better placements?", "isme salary kitni milti hai?") names the items of the previous answer in the
+      // question both the grounded and the model-only paths see. The intent is read from the typed text; only bounded item names are added.
+      if (input.mode === "authenticated" && input.memory?.messages.length) {
+        const carried = resolveSignedInFollowUp(input.text, input.memory.messages, (s) => redactPersonalIdentifiers(s, deps.speakers, [])).slice(0, MAX_STUDENT_TEXT);
+        if (carried !== input.text) return { ...langState, input: { ...input, text: carried }, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
       }
       return { ...langState, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
     })
