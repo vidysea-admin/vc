@@ -2134,3 +2134,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** API 1208/1208, widget 321/321, engine follow-up suites 46/46 (full engine 2656 pass; 2 timing tests failed under load and pass alone), type checks clean; two blind reviewers, no blocker, should-fix items fixed with tests. Pushed d3a1314e..44a84021. Record: qa/gates/restored-replies-tool-followup-push.md.
 **Links:** D-151, D-177, D-199
 **Changes-authorized:** none
+
+## D-201 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released e7668fdd to vidysea main under D-151. Every University Finder link VC emits opens /search?q=universities (the bare /search renders the Vidysea 404 page); matching and the locked check keep the bare path. The guest follow-up context now also keeps an earlier question the privacy judge called "site_help", only when the mask is non-empty and only replaces spans of the question; the carried text stays the masked text and only topic words cross. This widens the follow-up rule of D-200 from "general" verdicts to "general" or "site_help".
+**Why:** Vidysea tester retest 3 Dec (T-CARD-1, P1): the University Finder card opened a 404 page. PathLynks tester retest of 44a84021: the quiz follow-up kept its topic only 1 time in 3 because tool questions are often judged site_help.
+**Result:** Engine 2668 pass 0 fail 45 skip, API 1208/1208, type checks clean; four blind reviews over two cycles, no blocker, should-fix items fixed with tests. Pushed 44a84021..e7668fdd. Record: qa/gates/finder-link-site-help-followup-push.md.
+**Links:** D-151, D-199, D-200
+**Changes-authorized:** none
