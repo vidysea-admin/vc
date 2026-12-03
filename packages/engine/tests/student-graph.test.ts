@@ -1299,7 +1299,18 @@ for (const withGrounding of [true, false]) {
     assert.equal(out.response.message, TOPIC_DECLINE_TEXT);
     assert.deepEqual(out.response.sources, []);
     assert.equal(grounded.calls.length, withGrounding ? 1 : 0);
-    assert.equal(guidanceCalls(provider).length, withGrounding ? 0 : 1, "a grounded decline is final: the model-only path is not tried");
+    // PL-51 (3 Dec): a grounded decline gets a second opinion from the model-only path; both declined, so the decline stands.
+    assert.equal(guidanceCalls(provider).length, 1, "the model-only path gives the second opinion");
+  });
+
+  test(`PL-51 (${label} path): an in-scope ask the grounded model declines is answered by the model-only second opinion`, async () => {
+    const grounded = new MockGroundedAnswerer(groundedOk({ text: "OUT_OF_SCOPE" }));
+    const provider = guidanceProvider({ answer: "Most students choose a stream by matching it to the careers they like.", inScope: true });
+    const { d } = deps({ kb: noSourceKb(), provider, ...(withGrounding ? { grounding: grounded } : {}) });
+    const out = await runStudentTurn(d, turn("Which stream should I choose after 10th?"));
+    assert.notEqual(out.response.message, TOPIC_DECLINE_TEXT);
+    assert.match(out.response.message, /choose a stream/u);
+    assert.equal(guidanceCalls(provider).length, 1);
   });
 
   test(`G4 (${label} path): an answer that repeats the system prompt back is refused`, async () => {
@@ -1411,11 +1422,21 @@ test("G5: crisisGuard stays first: a crisis text makes no screen, grounded or gu
 // p1-nosource-grounded review fixes (F4, F6, F9, G5 ordering for every screened turn, grounded timeout cap)
 test("review F4: every spelling of the out-of-scope token is a decline, never an answer carrying the disclaimer", async () => {
   for (const reply of ["OUT_OF_SCOPE", "OUT OF SCOPE", "Out of scope.", "OUT-OF-SCOPE", "OUT_OF_SCOPE. I can only help with study topics."]) {
-    const { d } = deps({ kb: noSourceKb(true), provider: guidanceProvider(), grounding: new MockGroundedAnswerer({ text: reply, sources: GROUNDED_SRC }) });
+    // PL-51 (3 Dec): a grounded decline gets the model's second opinion; when the model also declines, the off-topic line shows.
+    const { d } = deps({ kb: noSourceKb(true), provider: guidanceProvider({ answer: "", inScope: false }), grounding: new MockGroundedAnswerer({ text: reply, sources: GROUNDED_SRC }) });
     const out = await runStudentTurn(d, { mode: "anonymous", text: Q });
     assert.equal(out.response.message, TOPIC_DECLINE_TEXT, reply);
     assert.deepEqual(out.response.sources, [], reply);
+    assert.doesNotMatch(out.response.message, /OUT[ _-]OF[ _-]SCOPE/iu, reply);
   }
+});
+
+test("PL-51 review B: an unjudged guest keeps the grounded decline; the raw guest text never reaches the model-only call", async () => {
+  const provider = guidanceProvider();
+  const { d } = deps({ kb: noSourceKb(true), provider, grounding: new MockGroundedAnswerer({ text: "OUT_OF_SCOPE", sources: GROUNDED_SRC }) });
+  const out = await runStudentTurn(d, { mode: "anonymous", text: Q });
+  assert.equal(out.response.message, TOPIC_DECLINE_TEXT);
+  assert.equal(guidanceCalls(provider).length, 0);
 });
 
 test("review F9: citation marks like [1] or [2, 3] are removed from the grounded text", async () => {
@@ -2530,7 +2551,8 @@ test("T-070 R8: a premise inside the question (a long clause before a comma, a s
   ];
   for (const q of bad) {
     assert.notEqual(exploreQuestionReason(q), null, q);
-    await exFellBack(exDraft({ question: q }), q, "I'm going with Canada");
+    // VC-81 (3 Dec): a turn naming only Canada no longer takes the Germany seminar hit, so the fallback runs on the default choice text.
+    await exFellBack(exDraft({ question: q }), q);
   }
   for (const ok of ["What draws you to nursing?", "So, why nursing?", "Canada hi kyun, kya wajah hai?", "Why high-school science?"]) assert.equal(exploreQuestionReason(ok), null, ok);
   assert.equal((await exShown(exDraft({ question: "What draws you to nursing?" }))).selectedTool, "explore");

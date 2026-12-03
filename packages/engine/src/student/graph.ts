@@ -1783,16 +1783,39 @@ export function guidanceHint(question: string): string {
   // VC-81 (2 Dec retest): "What IELTS band do I need for Australia?" came back as "most study destinations", and a UK visa answer named the
   // US I-20. One named country outside India: the answer is about that country's own rules, costs and documents. A typed "(among ...)" frame
   // is ignored (00050a hostile test).
-  const countries = countriesInLocalized(question);
-  // Review B: a second destination written short ("Canada vs the US", "Australia and NZ") makes it a comparison; Georgia is also a US state
-  // and a university ("Georgia Tech"), so it never gets the hint.
-  const shortDest = [...question.matchAll(/\b(?:US|USA|U\.S\.A?\.?|NZ|UAE|UK|U\.K\.)(?![\p{L}])/gu)].map((m) => (/^U\.?K/u.test(m[0]) ? "uk" : /^N/u.test(m[0]) ? "new zealand" : /^UA/u.test(m[0]) ? "uae" : "usa"));
-  const all = new Set([...countries, ...shortDest]);
-  if (countries.length === 1 && all.size === 1 && countries[0] !== "india" && countries[0] !== "georgia" && !/\(among\b/iu.test(question)) {
-    const c = titleCase(countries[0]!);
+  const dest = singleDestination(question);
+  if (dest !== undefined) {
+    const c = titleCase(dest);
     return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.`;
   }
   return "";
+}
+/** VC-81: the one named destination outside India (canonical name), or undefined for none, India, Georgia, two places or a typed "(among ...)" frame. */
+export function singleDestination(question: string): string | undefined {
+  // Review A (3 Dec): "Indian students in Germany" names one destination; the demonym alone does not make India a second place.
+  const text = question.replace(/\bIndians?\b/gu, " ").replace(/भारतीय/gu, " ");
+  const countries = countriesInLocalized(text);
+  // Review B: a second destination written short ("Canada vs the US", "Australia and NZ") makes it a comparison; Georgia is also a US state
+  // and a university ("Georgia Tech"), so it never gets the hint. Review A (3 Dec): a bare short name alone ("cost of living in the US") is
+  // the destination.
+  const all = new Set([...countries, ...shortPlaces(text)]);
+  if (all.size !== 1 || /\(among\b/iu.test(question)) return undefined;
+  const only = [...all][0]!;
+  return only === "india" || only === "georgia" ? undefined : only;
+}
+/** Short country names written in capitals (US, U.S., USA, NZ, UAE, UK, U.K.), canonical. */
+function shortPlaces(text: string): string[] {
+  return [...text.matchAll(/\b(?:US|USA|U\.S\.A?\.?|NZ|UAE|UK|U\.K\.)(?![\p{L}])/gu)].map((m) => (/^U\.?K/u.test(m[0]) ? "uk" : /^N/u.test(m[0]) ? "new zealand" : /^UA/u.test(m[0]) ? "uae" : "usa"));
+}
+const UK_PARTS = new Set(["england", "scotland", "wales"]);
+/**
+ * VC-81: whether a library hit may answer a question about `dest`. India is ignored (most library text is written for Indian students), the
+ * UK and its nations count as one place, and a hit that names no other place stays.
+ */
+export function hitFitsDestination(hitText: string, dest: string): boolean {
+  const fam = (c: string): string => (UK_PARTS.has(c) ? "uk" : c);
+  const named = new Set([...countriesInLocalized(hitText), ...shortPlaces(hitText)].filter((c) => c !== "india").map(fam));
+  return named.size === 0 || named.has(fam(dest));
 }
 /**
  * 00050a: the resolver's frame "(among universities in Germany)" on a comparison ask. A guest can type it, so the noun must be one of the fixed
@@ -3508,7 +3531,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /**
    * The disclaimer plus the guarded expert answer (and its web sources), "declined" when a model judged the question outside the topic boundary, or
    * undefined for "show the refusal". Grounded first when `deps.grounding` is set; any failure there falls through to the model-only text chain
-   * (D-110), unchanged. A grounded decline is final. The model safety screen still runs on the student's text in `finish`, and a "possible" verdict
+   * (D-110), unchanged. A grounded decline gets the model-only second opinion (PL-51).The model safety screen still runs on the student's text in `finish`, and a "possible" verdict
    * replaces this reply with the fixed crisis message.
    */
   async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, judged = false): Promise<{ message: string; sources: Source[]; modelKnowledge?: true } | "declined" | undefined> {
@@ -3543,7 +3566,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (again?.kind === "answer" && missed(again.text) === undefined && !offTopicGrounding(again, input.text) &&
           guardedGuidance(again.text, input, priorFlag, replyLang) !== undefined) grounded = again;
       }
-      if (grounded?.kind === "declined") return "declined";
+      // PL-51 / Vidysea 00065 (3 Dec): the grounded model declined in-scope asks ("Which stream should I choose after 10th?", "average monthly rent
+      // for a student in Germany"). A grounded decline is no longer final: the model-only path gives a second opinion, and the off-topic line
+      // shows only when that also declines; with no time or no verdict left the turn is the plain no-answer, never the off-topic line. The
+      // deterministic floor (isOutOfScopeQuestion) already ran before any model call.
+      // Review B (3 Dec): an unjudged guest turn keeps the decline, so the raw guest text never goes to the model-only call on this path.
+      if (grounded?.kind === "declined") {
+        if (input.mode !== "authenticated" && !judged && !pathlynksGuestTurn(input)) return "declined";
+        grounded = undefined;
+      }
       // vidyax r12 PL-26 (P0): one off-topic link (pageant, "hottest" list, adult) means the search misread the ask and the text rests on it, so the
       // whole grounded answer goes, not just the link; likewise pageant-style text the student never asked about. The model-only path answers.
       if (grounded?.kind === "answer" && offTopicGrounding(grounded, input.text)) grounded = undefined;
@@ -3688,6 +3719,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           .filter((h) => h.score >= config.searchScoreThreshold)
           .sort((a, b) => b.score - a.score)
           .slice(0, config.maxEvidence);
+        // Vidysea 00065 / VC-81 (3 Dec): "monthly cost of living for a student in Canada" was answered from India cost pages, a UK visa ask from
+        // studyinindia.gov.in. A question about one destination outside India drops hits that name other places but not that destination (a hit
+        // naming no place stays: it may be general advice); with none left the turn goes to the no-source path, where the web answer carries the
+        // same country hint.
+        const dest = singleDestination(input.text);
+        if (dest !== undefined) hits = hits.filter((h) => hitFitsDestination(`${h.sessionTitle ?? ""} ${h.text}`, dest));
       } else {
         searchFailed = true;
       }
@@ -3707,6 +3744,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // Serve rule re-checked on the engine side (U6h P4): answered, verdict "correct", insufficient_coverage
       // false, internal sources, no web. Anything the engine cannot confirm is the fixed no-answer.
       if (!isServedAsk(ask)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
+      // Review A (3 Dec): the signed-in /ask answer gets the same destination check as the search hits.
+      const askDest = singleDestination(input.text);
+      if (askDest !== undefined && !hitFitsDestination(ask.answer, askDest)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
     }
 
     // U6h M3: names and phones are redacted from WhatsApp/unknown hit text and from the /ask answer BEFORE they are
