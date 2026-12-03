@@ -2106,3 +2106,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2639/2684 pass, 0 fail (45 skip); api 1197/1197; widget 312/321, 0 fail (9 skip); schemas 133/133; two blind reviewers, no blocker, should-fix fixed with a mutation-checked test; pushed 639093da..f5b11ef5. Record: qa/gates/c1-tool-cards-push.md.
 **Links:** D-151, D-195, plan 2 Dec Unit C1
 **Changes-authorized:** none
+
+## D-197 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released 0c3d058a to vidysea main under D-151: "compare my shortlist" on Vidysea dev reads the student's own shortlist from the live profile fact the site sends (source vidysea only) when there is no database reader; that fact is always kept inside the memory fact limit and is not name-masked (emails and phone numbers still are); stress turns carry no memory question or card; the stress check-in follows the reply's language.
+**Why:** Vidysea tester retest of 639093da (T-SI-4, T-SF-6, T-SF-2); Umesh, 3 Dec: "ok release kar de reviews ke baad".
+**Result:** Engine 2643/2688 pass, 0 fail (45 skip); api 1200/1200; two blind reviewers x 2 cycles, no blocker, should-fix items fixed with tests; pushed f5b11ef5..0c3d058a. Record: qa/gates/retest-3dec-fixes-push.md.
+**Links:** D-151, D-196, T-SI-4, T-SF-6, T-SF-2
+**Changes-authorized:** none
