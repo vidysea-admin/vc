@@ -2037,3 +2037,13 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 
 **Links:** T-SI-1; PL-49; PL-50; S1; D-187; D-151; D-120
 **Changes-authorized:** none
+
+## D-189 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released 7b238f15..80b3a7c7 to vendor main under D-151: library hits must fit the one named country (VC-81), a grounded decline gets the model-only second opinion except for an unjudged guest (PL-51), and follow-ups carry the meant universities, careers or compared pair through a strict name filter (VC-80).
+**Why:** The PathLynks r19-r21 and Vidysea 4c907812 retests scored "follow-up keeps context" and country-specific answers lowest; stock declines on in-scope questions cost completeness marks.
+**Result:**
+- Engine 2511 pass / 0 fail / 45 skip, tsc clean; apps/api A15a fixed (37/37 in its file); two blind reviews per change, all findings fixed.
+- Exposure scan clean; push fast-forward, exit 0. Record: qa/gates/country-decline-followup-push.md.
+- Known limits: city-only or local-language country names not read; forged guest list heads can return to the same guest; pronoun follow-ups may carry the first item.
+**Links:** VC-80, VC-81, PL-51, VC-83, D-188, D-151, D-120
+**Changes-authorized:** none
