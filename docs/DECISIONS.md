@@ -2127,3 +2127,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** API 1207/1207, widget 319/319, type check clean; two blind reviewers, no blocker, should-fix items fixed with tests (own limiter, marker expiry and defaultPrevented, no read-back after a crisis, late read-back dropped, nginx location, OpenAPI text, fetch options). Pushed 94ee9030..d3a1314e. Contract text (B21, K1b) to qa/feedback-inbox.md. Record: qa/gates/reopen-guest-readback-push.md.
 **Links:** D-151, D-177, D-198
 **Changes-authorized:** none
+
+## D-200 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released 44a84021 to vidysea main under D-151: the guest read-back route returns each turn's state (allow-list ok, no_sourced_answer, sign_in_required) and https source links (title and url only, capped) besides q and a; the widget draws restored turns with the live renderer and uses only answered turns with a known state as follow-up context. The engine's closed follow-up vocabulary gains the platform tool words (quiz, assessment, test, psychometric, aptitude), and "career" crosses only beside one of them. This widens D-199's "question and answer text only" read-back to include state and source links.
+**Why:** PathLynks tester retest of d3a1314e (3 Dec): a restored reply showed a raw "(/discover)" and "How long does it take?" after a career quiz question lost the quiz.
+**Result:** API 1208/1208, widget 321/321, engine follow-up suites 46/46 (full engine 2656 pass; 2 timing tests failed under load and pass alone), type checks clean; two blind reviewers, no blocker, should-fix items fixed with tests. Pushed d3a1314e..44a84021. Record: qa/gates/restored-replies-tool-followup-push.md.
+**Links:** D-151, D-177, D-199
+**Changes-authorized:** none
