@@ -50,6 +50,21 @@ export const ANONYMOUS_SIGN_IN_TEXT =
 export const ANONYMOUS_REPHRASE_TEXT =
   "I can answer general questions about studying, admissions, visas, scholarships and careers without sign-in. Try asking it in general, like \"What IELTS score do UK universities ask for?\", or sign in for advice on your own case.";
 /**
+ * 3 Dec (Vidysea scorecard, B03): the two texts above in Roman Hinglish and Devanagari Hindi, same two points and the same example question as
+ * `GUEST_NO_INVITE_TEXT`. Not human-vetted: a Hindi speaker has not read them yet.
+ */
+export const ANONYMOUS_EXAMPLE_HI_LATN = "UK universities ke liye kitna IELTS score chahiye?";
+// Review (3 Dec): with the loan word for "score" this example failed the guest gate's own word check, so it is left out.
+export const ANONYMOUS_EXAMPLE_HI = "UK विश्वविद्यालयों के लिए कितना IELTS चाहिए?";
+export const ANONYMOUS_SIGN_IN_TEXT_HI_LATN =
+  `Sign in ke bina main marks, paise ya family jaisi personal details use nahi kar sakta. General sawal poochhiye, jaise "${ANONYMOUS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
+export const ANONYMOUS_REPHRASE_TEXT_HI_LATN =
+  `Sign in ke bina main padhai, admission, visa, scholarship aur career ke general sawalon ka jawab de sakta hoon. General tareeke se poochhiye, jaise "${ANONYMOUS_EXAMPLE_HI_LATN}", ya apne case par salah ke liye sign in karein.`;
+export const ANONYMOUS_SIGN_IN_TEXT_HI =
+  `साइन इन के बिना मैं अंक, पैसे या परिवार जैसी निजी जानकारी इस्तेमाल नहीं कर सकता। सामान्य रूप से पूछिए, जैसे "${ANONYMOUS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
+export const ANONYMOUS_REPHRASE_TEXT_HI =
+  `साइन इन के बिना मैं पढ़ाई, एडमिशन, वीज़ा, स्कॉलरशिप और करियर के सामान्य सवालों के जवाब दे सकता हूँ। सामान्य रूप से पूछिए, जैसे "${ANONYMOUS_EXAMPLE_HI}", या अपने मामले पर सलाह के लिए साइन इन करें।`;
+/**
  * 30 Nov live run: PathLynks is a careers site, so its guests get a career example instead of the IELTS/UK one. The example is itself a question the
  * guest Career Library path answers. Every other partner (Vidysea included) keeps the two texts above.
  */

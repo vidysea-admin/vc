@@ -11,7 +11,7 @@ import { ANONYMOUS_COUNTER_KINDS, DEFAULT_LIMITS } from "@vc/schemas";
 import { ANONYMOUS_COUNTER_FIELDS, COLLECTION_NAMES, VC_DB_NAME } from "@vc/db";
 import { createFakeMongoClient } from "@vc/db/testing";
 import { addPartner, createMongoPartnerStore, createPartnerRegistry } from "../src/partners.js";
-import { ANONYMOUS_CRISIS_MESSAGE, ANONYMOUS_NO_ANSWER_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, CRISIS_MESSAGES, TELE_MANAS_LINE, crisisGuard } from "@vc/engine";
+import { ANONYMOUS_CRISIS_MESSAGE, ANONYMOUS_NO_ANSWER_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, CRISIS_MESSAGES, TELE_MANAS_LINE, crisisGuard } from "@vc/engine";
 import {
   AnonymousForbiddenWriteError,
   AnonymousRateLimiter,
@@ -242,6 +242,9 @@ const BORDERLINE_PERSONAL = [
   "x".repeat(600),
 ];
 
+// 3 Dec (B03): the sign-in and reword texts follow the question's language (English, Roman Hinglish, Devanagari).
+const GATE_TEXTS: string[] = [ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI];
+
 test("A15b: >= 40 borderline cases (English, Hinglish, Hindi) through the route: 0 personal or ambiguous questions answered as generic", async () => {
   assert.ok(BORDERLINE_PERSONAL.length >= 40);
   const w = anonWorld();
@@ -254,7 +257,7 @@ test("A15b: >= 40 borderline cases (English, Hinglish, Hindi) through the route:
       if (text === "hello") {
         assert.ok(res.json.message.length > 0);
         assert.ok(res.json.message !== ANONYMOUS_SIGN_IN_TEXT && res.json.message !== ANONYMOUS_REPHRASE_TEXT);
-      } else assert.ok([ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT].includes(res.json.message), text); // review 8: an unreadable ask gets the neutral text
+      } else assert.ok(GATE_TEXTS.includes(res.json.message), text); // review 8: an unreadable ask gets the neutral text
     }
     assert.equal(w.provider.calls.length, 0, "no model call decides or answers a personal question");
     assert.equal(w.kb.calls.length, 0, "no KB call for a personal question");

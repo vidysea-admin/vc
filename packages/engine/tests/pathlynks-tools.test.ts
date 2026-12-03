@@ -16,7 +16,9 @@ import * as classification from "../src/student/classify.js";
 import { classifyQuestion, classifyIntent } from "../src/student/classify.js";
 import {
   ANONYMOUS_REPHRASE_TEXT,
+  ANONYMOUS_REPHRASE_TEXT_HI_LATN,
   ANONYMOUS_SIGN_IN_TEXT,
+  ANONYMOUS_SIGN_IN_TEXT_HI_LATN,
   PATHLYNKS_OWN_DATA_ONLY_TEXT,
   PATHLYNKS_UNAVAILABLE_TEXT,
   STUDENT_CRISIS_MESSAGE,
@@ -1212,8 +1214,12 @@ test("review 8: a refusal for shape or vocabulary only does not claim personal d
     assert.equal(out.response.state, "sign_in_required", t);
     assert.equal(out.response.message, ANONYMOUS_REPHRASE_TEXT, t);
   }
-  for (const t of ["Will I get a visa?", "Which course is good for me kya?"]) assert.equal((await run(t)).response.message, ANONYMOUS_REPHRASE_TEXT, t);
+  assert.equal((await run("Will I get a visa?")).response.message, ANONYMOUS_REPHRASE_TEXT);
+  // 3 Dec (B03): the reply follows the question's language.
+  assert.equal((await run("Which course is good for me kya?")).response.message, ANONYMOUS_REPHRASE_TEXT_HI_LATN);
+  // "main 12th mein 60% laya" is read as English by the offline language check (a known gap), so it keeps the English text.
   for (const t of ["main 12th mein 60% laya", "Can a mother with two kids study in Canada?", "Is Germany possible without money?"]) assert.equal((await run(t)).response.message, ANONYMOUS_SIGN_IN_TEXT, t);
+  assert.equal((await run("mere papa ki income kam hai, mujhe kahan padhna chahiye?")).response.message, ANONYMOUS_SIGN_IN_TEXT_HI_LATN);
   assert.match((await run("how do I compare two universities")).response.message ?? "", /\(\/college-compare\)/);
   assert.match((await run("search universities in Germany")).response.message ?? "", /\(\/search\)/);
   assert.match((await run("help me write my SOP")).response.message ?? "", /^SOP Checker: /);

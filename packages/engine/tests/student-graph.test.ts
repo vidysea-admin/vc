@@ -13,6 +13,8 @@ import {
   NO_SOURCED_ANSWER_TEXT,
   ANONYMOUS_SIGN_IN_TEXT,
   ANONYMOUS_REPHRASE_TEXT,
+  ANONYMOUS_SIGN_IN_TEXT_HI,
+  ANONYMOUS_REPHRASE_TEXT_HI_LATN,
   PATHLYNKS_SIGN_IN_TEXT,
   PATHLYNKS_REPHRASE_TEXT,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -3465,8 +3467,11 @@ test("30 Nov review J: the PathLynks sign-in copy follows the reply language, an
   assert.equal(signInCopy("pathlynks-preprod", true, "hi-Latn"), PATHLYNKS_SIGN_IN_TEXT_HI_LATN);
   assert.equal(signInCopy("pathlynks-preprod", false, "hi"), PATHLYNKS_REPHRASE_TEXT_HI);
   assert.equal(signInCopy("pathlynks-preprod", true, "en"), PATHLYNKS_SIGN_IN_TEXT);
-  assert.equal(signInCopy("vidysea-dev", true, "hi"), ANONYMOUS_SIGN_IN_TEXT, "other partners keep the English general text");
-  assert.equal(signInCopy(undefined, false, "hi-Latn"), ANONYMOUS_REPHRASE_TEXT);
+  // 3 Dec (B03), changed on purpose: every other guest gets the general text in the question's language too; English stays English.
+  assert.equal(signInCopy("vidysea-dev", true, "hi"), ANONYMOUS_SIGN_IN_TEXT_HI);
+  assert.equal(signInCopy(undefined, false, "hi-Latn"), ANONYMOUS_REPHRASE_TEXT_HI_LATN);
+  assert.equal(signInCopy("vidysea-dev", true, "en"), ANONYMOUS_SIGN_IN_TEXT);
+  assert.equal(signInCopy(undefined, false), ANONYMOUS_REPHRASE_TEXT);
   for (const t of [PATHLYNKS_SIGN_IN_TEXT_HI_LATN, PATHLYNKS_REPHRASE_TEXT_HI_LATN]) {
     assert.match(t, /^[\x20-\x7E]+$/, "Roman Hinglish has no Devanagari");
     assert.ok(t.includes(PATHLYNKS_EXAMPLE_HI_LATN));
@@ -4474,7 +4479,9 @@ test("VC-63 (00048): the gate log is text-free and carries revision, UTC time, p
   const { events } = await gateTurn(raw, fakeJudge({ verdict: "general", masked: "Can [NAME] become a doctor in Germany?", reason: "masked_name" }), "pathlynks-preprod", 2000);
   assert.equal(events.length, 1);
   const e = events[0]!;
-  assert.deepEqual(Object.keys(e).sort(), ["at", "decision", "judgeMs", "label", "partner", "reason", "rev"]);
+  // 3 Dec (B03): judgeAttempts (1 or 2) says whether the second judge attempt was started; a number, never text.
+  assert.deepEqual(Object.keys(e).sort(), ["at", "decision", "judgeAttempts", "judgeMs", "label", "partner", "reason", "rev"]);
+  assert.ok(e.judgeAttempts === 1 || e.judgeAttempts === 2);
   assert.deepEqual([e.label, e.reason, e.decision, e.partner], ["general", "ok", "answer", "pathlynks-preprod"]);
   assert.match(e.at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
   assert.ok(typeof e.rev === "string" && e.rev.length > 0);

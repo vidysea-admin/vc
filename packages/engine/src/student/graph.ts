@@ -56,7 +56,12 @@ import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
   ANONYMOUS_REPHRASE_TEXT,
+  ANONYMOUS_EXAMPLE_HI,
+  ANONYMOUS_REPHRASE_TEXT_HI,
+  ANONYMOUS_REPHRASE_TEXT_HI_LATN,
   ANONYMOUS_SIGN_IN_TEXT,
+  ANONYMOUS_SIGN_IN_TEXT_HI,
+  ANONYMOUS_SIGN_IN_TEXT_HI_LATN,
   PATHLYNKS_REPHRASE_TEXT,
   PATHLYNKS_REPHRASE_TEXT_HI,
   PATHLYNKS_EXAMPLE_HI,
@@ -134,6 +139,10 @@ export {
   TELE_MANAS_LINE,
   ANONYMOUS_SIGN_IN_TEXT,
   ANONYMOUS_REPHRASE_TEXT,
+  ANONYMOUS_SIGN_IN_TEXT_HI_LATN,
+  ANONYMOUS_REPHRASE_TEXT_HI_LATN,
+  ANONYMOUS_SIGN_IN_TEXT_HI,
+  ANONYMOUS_REPHRASE_TEXT_HI,
   PATHLYNKS_SIGN_IN_TEXT,
   PATHLYNKS_REPHRASE_TEXT,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -967,7 +976,7 @@ export interface StudentGraphDeps {
    * (default `GUEST_JUDGE_TIMEOUT_MS`), an error or unparsable output = the fail-closed fallback (whitelist for PathLynks, today's classifier
    * for Vidysea, and sign-in whenever the deterministic floor found an identifier). No-partner and other partners never call it.
    */
-  guestPrivacyJudge?: { provider: LlmProvider; timeoutMs?: number };
+  guestPrivacyJudge?: { provider: LlmProvider; timeoutMs?: number; hedgeMs?: number };
 }
 
 /** Review 8: the text a tool or off-topic ask is matched on: markup tags, emoji and invisible characters become spaces. Never used for the privacy check. */
@@ -1109,6 +1118,12 @@ export const GUEST_PRIVACY_JUDGE_SKILL = "guest-privacy-judge";
  * VC-63 (00048, live 2 Dec rev 00047): a general ask was refused at 4.6 s, just past the deadline (model latency spikes), so 7 s.
  */
 export const GUEST_JUDGE_TIMEOUT_MS = 7_000;
+/**
+ * 3 Dec (B03, PL-54; live rev on 80b3a7c7): a general Hindi career ask was refused at 7.2 s, again one slow call at the deadline. Local measurement
+ * the same day: 32 of 32 calls "general", p50 2.7 s, p95 4.1 s, max 4.6 s. Raising the deadline a fourth time only moves the spike, so a call
+ * that has not answered by this mark gets ONE second attempt beside it, inside the same deadline (see `judgeGuestQuestionHedged`).
+ */
+export const GUEST_JUDGE_HEDGE_MS = 3_500;
 const GuestJudgeOutputSchema = z.object({
   verdict: z.enum(["general", "site_help", "stored_data"]),
   masked: z.string().max(8000),
@@ -1314,6 +1329,8 @@ export interface GuestGateEvent {
   reason: GuestJudgeReason;
   decision: "answer" | "sign_in" | "site_help";
   judgeMs: number;
+  /** 3 Dec: 2 when the slow first judge call got a second attempt beside it; absent when no judge ran. */
+  judgeAttempts?: 1 | 2;
 }
 /** PL-31 / VC-63: the default gate log line (JSON, text-free). */
 export function guestGateLine(e: GuestGateEvent): string {
@@ -1354,8 +1371,13 @@ export function guestOwnDataAsk(text: string): boolean {
 /** PL-31 / VC-63: why the judge gave no verdict (text-free; goes to the per-turn gate log). */
 export type GuestJudgeReason = "ok" | "timeout" | "error" | "unparsable" | "empty_mask" | "mask_guard" | "not_configured" | "deterministic";
 /** PL-31 / VC-63: the judge call with its outcome reason, so an intermittent sign-in wall can be traced to timeout or error. */
-export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS): Promise<{ verdict?: GuestJudgeVerdict; reason: GuestJudgeReason }> {
+export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS, cancel?: AbortSignal): Promise<{ verdict?: GuestJudgeVerdict; reason: GuestJudgeReason }> {
+  // 3 Dec: the hedged caller cancels the attempt it no longer needs; a cancelled attempt ends as "error" and is never read.
+  // An attempt cancelled before it starts makes no call at all (a provider that ignores the signal could otherwise still answer).
+  if (cancel?.aborted) return { reason: "error" };
   const controller = new AbortController();
+  const onCancel = () => controller.abort();
+  cancel?.addEventListener("abort", onCancel, { once: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<"timeout">((resolve) => {
     timer = setTimeout(() => {
@@ -1384,7 +1406,59 @@ export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillP
     return { reason: "error" };
   } finally {
     if (timer) clearTimeout(timer);
+    cancel?.removeEventListener("abort", onCancel);
   }
+}
+/**
+ * 3 Dec (B03, PL-54): the judge call with one second attempt inside the SAME deadline. The second attempt starts only when the first has not
+ * answered by `hedgeMs`. The first attempt to return a verdict wins, whatever the verdict; the other is cancelled. Rules that do not change:
+ * - never more than two judge calls, and never past `timeoutMs` in total;
+ * - both calls go to the same provider with the same prompt and the same delimited question (no new reader of the raw question);
+ * - every answer passes the same checks as a single call (schema, empty mask, placeholders-only mask);
+ * - a rejected mask ("mask_guard", "empty_mask") from EITHER attempt is a refusal and ends the step at once (review, 3 Dec): a question that
+ *   made the judge rewrite it never gets a second sample against the guard;
+ * - a call that fails outright ("error", "unparsable") is not tried again here: the provider chain already retries those inside the call, and a
+ *   second chain run would double the requests during a provider outage or a rate cap;
+ * - no verdict from either attempt is the same fail-closed fallback as before, with the first attempt's reason.
+ * Known and accepted (reviews, 3 Dec): when two attempts are in flight and would disagree, the faster one wins; per sample that is the same
+ * non-determinism as one call. `attempts` (1 or 2) goes to the gate log so a slow-judge turn can be told from a single timeout.
+ */
+export async function judgeGuestQuestionHedged(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS, hedgeMs: number = GUEST_JUDGE_HEDGE_MS): Promise<{ verdict?: GuestJudgeVerdict; reason: GuestJudgeReason; attempts: 1 | 2 }> {
+  type Outcome = { verdict?: GuestJudgeVerdict; reason: GuestJudgeReason };
+  const wait = Number.isFinite(hedgeMs) && hedgeMs >= 0 ? hedgeMs : GUEST_JUDGE_HEDGE_MS;
+  const started = Date.now();
+  const stopFirst = new AbortController();
+  const stopSecond = new AbortController();
+  const first = judgeGuestQuestionWithReason(provider, skillPrompt, question, timeoutMs, stopFirst.signal);
+  let mark: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<"hedge">((resolve) => { mark = setTimeout(() => resolve("hedge"), wait); });
+  const early = await Promise.race([first, waited]);
+  if (mark) clearTimeout(mark);
+  if (early !== "hedge") return { ...early, attempts: 1 };
+  const left = timeoutMs - (Date.now() - started);
+  if (left < 100) return { ...(await first), attempts: 1 };
+  const second = judgeGuestQuestionWithReason(provider, skillPrompt, question, left, stopSecond.signal);
+  const refused = (out: Outcome) => out.reason === "mask_guard" || out.reason === "empty_mask";
+  return await new Promise<Outcome & { attempts: 2 }>((resolve) => {
+    let firstOut: Outcome | undefined;
+    let done = false;
+    let open = 2;
+    const settle = (out: Outcome, isFirst: boolean) => {
+      if (done) return;
+      if (isFirst) firstOut = out;
+      open -= 1;
+      if (out.verdict || refused(out)) {
+        done = true;
+        (isFirst ? stopSecond : stopFirst).abort();
+        resolve({ ...out, attempts: 2 });
+      } else if (open === 0) {
+        done = true;
+        resolve({ ...(firstOut ?? out), attempts: 2 });
+      }
+    };
+    void first.then((out) => settle(out, true));
+    void second.then((out) => settle(out, false));
+  });
 }
 /** The closing invitation in the reply language (review H low): English, Roman Hinglish or Devanagari Hindi. */
 export function guestInviteLines(replyLang: ReplyLang): readonly [string, string] {
@@ -1462,7 +1536,20 @@ export function signInCopy(partner: string | undefined, gaveDetail: boolean, rep
     if (replyLang === "hi") return gaveDetail ? PATHLYNKS_SIGN_IN_TEXT_HI : PATHLYNKS_REPHRASE_TEXT_HI;
     return gaveDetail ? PATHLYNKS_SIGN_IN_TEXT : PATHLYNKS_REPHRASE_TEXT;
   }
+  // 3 Dec (B03): a Hindi question got this reply in English. Vidysea and no-partner guests now get it in the question's language too.
+  if (replyLang === "hi-Latn") return gaveDetail ? ANONYMOUS_SIGN_IN_TEXT_HI_LATN : ANONYMOUS_REPHRASE_TEXT_HI_LATN;
+  if (replyLang === "hi") return gaveDetail ? ANONYMOUS_SIGN_IN_TEXT_HI : ANONYMOUS_REPHRASE_TEXT_HI;
   return gaveDetail ? ANONYMOUS_SIGN_IN_TEXT : ANONYMOUS_REPHRASE_TEXT;
+}
+/**
+ * The sign-in reply for one guest turn. On a distress turn the reply is wrapped in the check-in line and the helpline line (see `finish`),
+ * and those two exist in English only. So outside PathLynks the sign-in sentence stays English on that turn: one language per reply, and
+ * the distress reply reads exactly as it did before 3 Dec. PathLynks keeps its own rule (30 Nov review J).
+ */
+export function guestSignInCopy(input: { text: string; publicPartner?: string | undefined }, gaveDetail: boolean, replyLang: ReplyLang = "en", ownData = false): string {
+  const lang: ReplyLang = input.publicPartner !== "pathlynks-preprod" && stressSignal(input.text) ? "en" : replyLang;
+  // Review (3 Dec): the own-data line ("sign in to see your saved ...") follows the same rule, so a distress turn is never half Hindi.
+  return ownData ? guestOwnDataSignInText(input.text, lang) : signInCopy(input.publicPartner, gaveDetail, lang);
 }
 /**
  * 30 Nov unit 2 (invite-off): the sign_in_required reply when the host turned sign-in invitations off. It never mentions signing in; it asks for
@@ -1471,7 +1558,7 @@ export function signInCopy(partner: string | undefined, gaveDetail: boolean, rep
 export const GUEST_NO_INVITE_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
   en: `I can't use personal details here; ask it in a general way, like "What IELTS score do UK universities ask for?".`,
   "hi-Latn": `Main yahan personal details use nahi kar sakta; general tareeke se poochhiye, jaise "UK universities ke liye kitna IELTS score chahiye?".`,
-  hi: `मैं यहाँ निजी जानकारी इस्तेमाल नहीं कर सकता; सामान्य रूप से पूछिए, जैसे "UK विश्वविद्यालयों के लिए कितना IELTS स्कोर चाहिए?"।`,
+  hi: `मैं यहाँ निजी जानकारी इस्तेमाल नहीं कर सकता; सामान्य रूप से पूछिए, जैसे "${ANONYMOUS_EXAMPLE_HI}"।`,
 });
 /** Review F: the invite-off fallback when filtering left nothing of a general answer. */
 export const GUEST_GENERAL_PROMPT_TEXT: Readonly<Record<ReplyLang, string>> = Object.freeze({
@@ -3077,7 +3164,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Review A (00049): an own-data ask that also carries an identifier keeps the personal-details line (callers pass ownData only with no span).
         const guestSignIn = async (ownData = false) => {
           await count("sign_in_required");
-          const copy = ownData ? guestOwnDataSignInText(input.text, langState.replyLang ?? "en") : signInCopy(input.publicPartner, gaveDetail, langState.replyLang);
+          const copy = guestSignInCopy(input, gaveDetail, langState.replyLang ?? "en", ownData);
           return { ...langState, result: { response: emptyResponse(input, "sign_in_required", copy), claimSourceKinds: [] } };
         };
         // Second owner decision, 30 Nov 2026 (Umesh: "AI judge, mask and answer"), PathLynks and Vidysea guests only (no partner and partner
@@ -3087,9 +3174,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // PL-31 / VC-63: one text-free gate line per guest turn (revision, UTC time, label, reason, decision, judge latency).
           let judgeReason: GuestJudgeReason = "deterministic";
           let judgeMs = 0;
+          let judgeAttempts: 1 | 2 | undefined;
           const gateLog = (label: GuestGateEvent["label"], decision: GuestGateEvent["decision"]) => {
             try {
-              const event: GuestGateEvent = { rev: process.env.K_REVISION ?? "local", at: new Date().toISOString(), partner: input.publicPartner ?? "", label, reason: judgeReason, decision, judgeMs };
+              const event: GuestGateEvent = { rev: process.env.K_REVISION ?? "local", at: new Date().toISOString(), partner: input.publicPartner ?? "", label, reason: judgeReason, decision, judgeMs, ...(judgeAttempts ? { judgeAttempts } : {}) };
               // Review J: an async sink's rejection is swallowed too, never an unhandled rejection.
               const sunk: unknown = (deps.onGuestGate ?? ((e: GuestGateEvent) => console.info(guestGateLine(e))))(event);
               if (sunk instanceof Promise) sunk.catch(() => undefined);
@@ -3118,10 +3206,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const clearedContext = needsGuestContext(input.text, input.context) ? guestContext(input.context) : Promise.resolve([]);
           const judgeStart = Date.now();
           const judgedWithReason = deps.guestPrivacyJudge && guestJudgePrompt !== undefined
-            ? await timedStage("judge", () => judgeGuestQuestionWithReason(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs))
-            : { reason: "not_configured" as const };
+            ? await timedStage("judge", () => judgeGuestQuestionHedged(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs, deps.guestPrivacyJudge!.hedgeMs))
+            : { verdict: undefined, reason: "not_configured" as const, attempts: undefined };
           judgeMs = Date.now() - judgeStart;
           judgeReason = judgedWithReason.reason;
+          judgeAttempts = judgedWithReason.attempts;
           let judged = judgedWithReason.verdict;
           // FU-5 live 1 Dec (rev 00039): site_help with no site cue in the question is a misjudged general ask. It is downgraded only when its
           // mask passes the same guard as a "general" verdict (placeholders only); otherwise it is the fail-closed fallback below.
@@ -3212,7 +3301,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // Review 8 / review D: the "personal details" text only when the visitor actually gave one (a digit, own facts, a described person, contact
           // details); a first-person or prediction ask, a number word ("compare two universities") or an unread word gets the neutral rephrase text.
           const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
-          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", signInCopy(input.publicPartner, gaveDetail, langState.replyLang)), claimSourceKinds: [] } };
+          return { ...langState, result: { response: emptyResponse(input, "sign_in_required", guestSignInCopy(input, gaveDetail, langState.replyLang)), claimSourceKinds: [] } };
         }
         return { ...langState, tool: "search_kb" as const };
       }
