@@ -196,11 +196,43 @@ export interface GuestChatLogWriter {
   /** 3 Dec: the newest unclaimed turns of this tenant's chat id, oldest first (see GuestChatHistoryTurn). Absent = nothing is read back. */
   recent?(chatId: string, tenant: string, max: number): Promise<GuestChatHistoryTurn[]>;
 }
-/** One turn read back: the question and the answer text, nothing else. */
+/**
+ * One turn read back: the question, the answer text, and (vidyax retest, 3 Dec) the answer's state and its source links, so the chat box draws a
+ * restored answer as it drew the live one (a page button instead of a raw "(/discover)", a note as a note). Nothing else.
+ */
 export interface GuestChatHistoryTurn {
   q: string;
   a: string;
+  state?: GuestChatHistoryState;
+  sources?: GuestChatHistorySource[];
 }
+/** The states a turn is read back with; any other stored state is left out (a crisis turn is never read back at all). */
+export const GUEST_CHAT_HISTORY_STATES = ["ok", "no_sourced_answer", "sign_in_required"] as const;
+export type GuestChatHistoryState = (typeof GUEST_CHAT_HISTORY_STATES)[number];
+/** A source link read back: an https address and its title only. */
+export interface GuestChatHistorySource {
+  title: string;
+  url: string;
+}
+const historyState = (v: unknown): GuestChatHistoryState | undefined =>
+  typeof v === "string" && (GUEST_CHAT_HISTORY_STATES as readonly string[]).includes(v) ? (v as GuestChatHistoryState) : undefined;
+const historySources = (v: unknown): GuestChatHistorySource[] => {
+  if (!Array.isArray(v)) return [];
+  const out: GuestChatHistorySource[] = [];
+  for (const s of v.slice(0, GUEST_CHAT_LOG_MAX_SOURCES)) {
+    if (typeof s !== "object" || s === null) continue;
+    const { title, url } = s as { title?: unknown; url?: unknown };
+    if (typeof title !== "string" || !title.trim() || typeof url !== "string" || !/^https:\/\/[^\s]+$/.test(url)) continue;
+    out.push({ title: title.slice(0, GUEST_CHAT_LOG_MAX_SOURCE_TEXT), url: url.slice(0, GUEST_CHAT_LOG_MAX_SOURCE_TEXT) });
+  }
+  return out;
+};
+/** The wire shape of one read-back turn: q and a always; state and sources only when present. */
+export const historyTurnOut = (t: GuestChatHistoryTurn): GuestChatHistoryTurn => {
+  const state = historyState(t.state);
+  const sources = historySources(t.sources);
+  return { q: t.q, a: t.a, ...(state ? { state } : {}), ...(sources.length ? { sources } : {}) };
+};
 
 /** At most this many rows are kept per chat id (the writer stops beyond it; the carry-over reads at most this many). */
 export const GUEST_CHAT_LOG_MAX_ROWS = 50;
@@ -215,7 +247,7 @@ export const GUEST_USAGE_BUDGET = { max: 5000, windowMs: 10 * 60 * 1000 } as con
 
 /** The slice of a Mongo collection the writer needs (packages/db `guestChatLogCollection(db)` satisfies it). */
 export interface GuestChatLogStore {
-  find(filter: Record<string, unknown>): { sort(spec: { seq: -1 }): { limit(n: number): { toArray(): Promise<Array<{ seq: number; claimedBy?: string; state?: string; q?: string; a?: string; crisis?: boolean }>> } } };
+  find(filter: Record<string, unknown>): { sort(spec: { seq: -1 }): { limit(n: number): { toArray(): Promise<Array<{ seq: number; claimedBy?: string; state?: string; q?: string; a?: string; crisis?: boolean; sources?: unknown }>> } } };
   insertOne(doc: GuestChatLogDoc): Promise<unknown>;
   findOneAndUpdate(filter: Record<string, unknown>, update: { $set: Record<string, unknown>; $unset: Record<string, ""> }): Promise<unknown>;
   /** F3: the fail-closed step when a row cannot be stripped. */
@@ -267,7 +299,7 @@ export function createMongoGuestChatLog(store: GuestChatLogStore): GuestChatLogW
       if (n === 0) return [];
       const rows = (await store.find({ chatId, tenant, seq: { $gte: 0 }, claimedBy: { $exists: false } }).sort({ seq: -1 }).limit(n).toArray()).reverse();
       const lastCrisis = rows.map((r) => r.crisis === true).lastIndexOf(true);
-      return rows.slice(lastCrisis + 1).filter((r) => typeof r.q === "string" && typeof r.a === "string" && r.claimedBy === undefined).map((r) => ({ q: r.q as string, a: r.a as string }));
+      return rows.slice(lastCrisis + 1).filter((r) => typeof r.q === "string" && typeof r.a === "string" && r.claimedBy === undefined).map((r) => historyTurnOut({ q: r.q as string, a: r.a as string, state: r.state as GuestChatHistoryState, sources: r.sources as GuestChatHistorySource[] }));
     },
     async append(entry) {
       if ((await markerOf(entry.tenant, entry.chatId)) !== undefined) return;
@@ -821,7 +853,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       }
       turns = [];
     }
-    return respond(200, { turns: turns.slice(-GUEST_CHAT_HISTORY_MAX).map((t) => ({ q: t.q, a: t.a })) }, noStore);
+    return respond(200, { turns: turns.slice(-GUEST_CHAT_HISTORY_MAX).map(historyTurnOut) }, noStore);
   };
 
   return async (req) => {

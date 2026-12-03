@@ -4292,7 +4292,7 @@ test("3 Dec reopen: a guest's next page opens the chat with the same turns read 
   const calls = [];
   const q = setup({}, { origin: "https://acme.example", sessionStorage: tab.storage, fetch: async (url, init) => {
     calls.push({ url, init });
-    if (url.endsWith("/history")) return resp(200, { turns: [{ q: "Which universities in Germany?", a: "Use University Finder." }] });
+    if (url.endsWith("/history")) return resp(200, { turns: [{ q: "Which universities in Germany?", a: "Use University Finder.", state: "ok" }] });
     return okReply("Next answer.");
   } });
   await tick(20);
@@ -4376,5 +4376,46 @@ test("3 Dec reopen (review A): a read-back that arrives after the visitor alread
   release(); await tick(20);
   assert.match(q.log.textContent, /A new question/);
   assert.doesNotMatch(q.log.textContent, /Old question/);
+  q.h.destroy();
+});
+
+test("3 Dec reopen (vidyax retest): a restored answer is drawn as the live one (page button, not a raw path); a no-source note is not context", async () => {
+  const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()));
+  const calls = [];
+  const q = setup({}, { origin: "https://acme.example", sessionStorage: tab.storage, fetch: async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith("/history")) return resp(200, { turns: [
+      { q: "how do I take the career assessment", a: "Check the tools section.", state: "no_sourced_answer" },
+      { q: "Is there a career quiz?", a: "Try the Career Discovery quiz (/discover) to explore.", state: "ok", sources: [{ title: "Career Discovery", url: "https://acme.example/discover" }] },
+    ] });
+    return okReply("x");
+  } });
+  await tick(20);
+  assert.doesNotMatch(q.log.textContent, /\(\/discover\)/, "the path became a button");
+  const btn = q.shadow.find((n) => n.tagName === "A" && (" " + n.className + " ").indexOf(" pagebtn ") >= 0);
+  assert.ok(btn, "page button drawn");
+  assert.equal(btn.href, "/discover");
+  assert.ok(byClass(q.log, "note"), "the no-source reply is a note");
+  await sendText(q, "How long does it take?");
+  const turn = JSON.parse(calls.find((c) => c.url.endsWith("/turns")).init.body);
+  assert.deepEqual(turn.context, [{ q: "Is there a career quiz?", a: "Try the Career Discovery quiz (/discover) to explore." }]);
+  q.h.destroy();
+});
+
+test("3 Dec reopen (review B): a restored sign-in prompt or a turn with no state is never follow-up context; the newest no-source turn keeps its question", async () => {
+  const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()));
+  const calls = [];
+  const q = setup({}, { origin: "https://acme.example", sessionStorage: tab.storage, fetch: async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith("/history")) return resp(200, { turns: [
+      { q: "old with no state", a: "Some answer." },
+      { q: "show my saved shortlist", a: "Please sign in.", state: "sign_in_required" },
+    ] });
+    return okReply("x");
+  } });
+  await tick(20);
+  await sendText(q, "next question");
+  const turn = JSON.parse(calls.find((c) => c.url.endsWith("/turns")).init.body);
+  assert.ok(!turn.context || turn.context.length === 0, "no context from a stateless or sign-in turn");
   q.h.destroy();
 });

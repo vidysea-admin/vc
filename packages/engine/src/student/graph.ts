@@ -1855,7 +1855,9 @@ const FOLLOW_UP_TOPIC = new Set(
   ("post-study work permit permits pgwp psw visa visas tuition fee fees scholarship scholarships living cost costs ielts toefl pte gre gmat " +
     "admission admissions requirement requirements eligibility salary salaries pr residency intake intakes deadline deadlines loan loans part-time jobs " +
     // 00050a: "Germany ka job seeker visa" names one fixed visa (followUpTopicWords reads "job seeker" as "job-seeker").
-    "job-seeker").split(" "),
+    "job-seeker " +
+    // vidyax retest 3 Dec: the platform's own tool words, so "How long does it take?" after "Is there a career quiz?" keeps the quiz.
+    "quiz quizzes assessment assessments test tests psychometric aptitude career").split(" "),
 );
 const FOLLOW_UP_TOPIC_MAX = 8;
 /** Review r3: exclusion and negation cues; a topic word within two words of one ("visa ko chhodkar", "not fees", "fees nahi") is never carried. */
@@ -1888,7 +1890,9 @@ function followUpTopicWords(rawText: string, extra: ReadonlySet<string> = new Se
   const kept = words.filter((w, i) => (FOLLOW_UP_TOPIC.has(w) || extra.has(w) || subjects.has(w)) && !dropped(w, i));
   // A permit or residence ask is a visa topic, which the PathLynks topic-only query keeps; review r4: never when the text excludes the visa.
   const visaExcluded = words.some((w, i) => /^visas?$/.test(w) && dropped(w, i));
-  const out = [...new Set(kept)].slice(0, FOLLOW_UP_TOPIC_MAX);
+  // Review A (3 Dec): "career" sits in nearly every question here, so it crosses only beside a tool word ("career quiz"), never alone.
+  const careerTool = kept.some((w) => /^(?:quiz|quizzes|assessment|assessments|test|tests|psychometric|aptitude)$/.test(w));
+  const out = [...new Set(kept.filter((w) => w !== "career" || careerTool))].slice(0, FOLLOW_UP_TOPIC_MAX);
   // Review r5: the visa word goes in within the cap, never cut off by it.
   if (!visaExcluded && !out.includes("visa") && out.some((w) => /^(?:permit|permits|pgwp|psw|post-study|pr|residency)$/.test(w))) return [...out.slice(0, FOLLOW_UP_TOPIC_MAX - 1), "visa"];
   return out;

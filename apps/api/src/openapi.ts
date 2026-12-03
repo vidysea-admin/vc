@@ -747,11 +747,11 @@ export const STUDENT_API_DRAFT = {
       post: draftOp([], {
         operationId: "postAnonymousHistory",
         summary:
-          "Guest chat read-back (3 Dec): the chat box of a guest who moved to another page of the same site reads its own chat back by the tab's random chat id. Page key required; only for a tenant whose guest log is on; at most 10 turns, question and answer text only; a claimed chat reads back nothing",
+          "Guest chat read-back (3 Dec): the chat box of a guest who moved to another page of the same site reads its own chat back by the tab's random chat id. Page key required; only for a tenant whose guest log is on; at most 10 turns, question and answer text with the answer's state and https source links only; a claimed chat reads back nothing",
         security: [],
         requestBody: { required: true, ...json({ type: "object", additionalProperties: false, required: ["chatId"], properties: { chatId: { type: "string", pattern: "^[A-Za-z0-9_-]{16,64}$" } } }) },
         responses: {
-          "200": ok("The turns, oldest first", { type: "object", additionalProperties: false, required: ["turns"], properties: { turns: { type: "array", maxItems: 10, items: { type: "object", additionalProperties: false, required: ["q", "a"], properties: { q: { type: "string" }, a: { type: "string" } } } } } }),
+          "200": ok("The turns, oldest first", { type: "object", additionalProperties: false, required: ["turns"], properties: { turns: { type: "array", maxItems: 10, items: { type: "object", additionalProperties: false, required: ["q", "a"], properties: { q: { type: "string" }, a: { type: "string" }, state: { type: "string", enum: ["ok", "no_sourced_answer", "sign_in_required"] }, sources: { type: "array", maxItems: 8, items: { type: "object", additionalProperties: false, required: ["title", "url"], properties: { title: { type: "string" }, url: { type: "string", pattern: "^https://" } } } } } } } } }),
           "400": { description: "Malformed body or any field other than chatId", ...json(ref("AnonymousError")) },
           "401": { description: "No page key, or a key that is not valid for this origin", ...json(ref("AnonymousError")) },
           "429": { description: "Over the anonymous requests-per-minute limit", headers: { "Retry-After": { schema: { type: "integer", minimum: 1 } } }, ...json(ref("AnonymousError")) },
@@ -923,7 +923,7 @@ export const PARTNER_OPENAPI = {
       post: {
         operationId: "postPartnerPublicHistory",
         summary:
-          "Guest chat read-back (page key): the chat window of a guest who moved to another page of your site reads its own chat back by the tab's random chat id. Only when guest chats are kept for your partner id; at most 10 turns, question and answer text only; a chat already carried into an account reads back nothing",
+          "Guest chat read-back (page key): the chat window of a guest who moved to another page of your site reads its own chat back by the tab's random chat id. Only when guest chats are kept for your partner id; at most 10 turns, question and answer text with the answer's state and https source links only; a chat already carried into an account reads back nothing",
         description:
           "Send X-VC-Key with the PAGE key and the body {\"chatId\": \"<the id the window sent with its turns>\"}; any other field is a 400. Same CORS as the turn route, with its own limit (30 per minute per partner and client). Answers are never cached (Cache-Control: no-store).",
         security: [{ pageKey: [] }],
@@ -931,7 +931,7 @@ export const PARTNER_OPENAPI = {
         parameters: [originParam],
         requestBody: { required: true, ...json({ type: "object", additionalProperties: false, required: ["chatId"], properties: { chatId: { type: "string", pattern: "^[A-Za-z0-9_-]{16,64}$" } } }) },
         responses: {
-          "200": ok("The turns, oldest first", { type: "object", additionalProperties: false, required: ["turns"], properties: { turns: { type: "array", maxItems: 10, items: { type: "object", additionalProperties: false, required: ["q", "a"], properties: { q: { type: "string" }, a: { type: "string" } } } } } }),
+          "200": ok("The turns, oldest first", { type: "object", additionalProperties: false, required: ["turns"], properties: { turns: { type: "array", maxItems: 10, items: { type: "object", additionalProperties: false, required: ["q", "a"], properties: { q: { type: "string" }, a: { type: "string" }, state: { type: "string", enum: ["ok", "no_sourced_answer", "sign_in_required"] }, sources: { type: "array", maxItems: 8, items: { type: "object", additionalProperties: false, required: ["title", "url"], properties: { title: { type: "string" }, url: { type: "string", pattern: "^https://" } } } } } } } } }),
           "400": pr("PublicBadRequest"),
           "401": pr("PublicUnauthorized"),
           "413": pr("PublicTooLarge"),

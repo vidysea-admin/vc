@@ -1644,7 +1644,9 @@ test("3 Dec read-back: the tab's own chat comes back oldest first, question and 
     const r = await history(g.w, { chatId: CHAT_ID }, g.vOpts.headers);
     assert.equal(r.status, 200, r.body);
     assert.equal(r.headers?.["cache-control"], "no-store");
-    assert.deepEqual(r.json, { turns: [{ q: QUESTION, a: a1.json.message }, { q: "What is the visa fee for Germany?", a: a2.json.message }] });
+    assert.deepEqual(r.json.turns.map((t: any) => ({ q: t.q, a: t.a })), [{ q: QUESTION, a: a1.json.message }, { q: "What is the visa fee for Germany?", a: a2.json.message }]);
+    assert.deepEqual(r.json.turns.map((t: any) => t.state), [a1.json.state, a2.json.state], "each turn carries its own state");
+    for (const t of r.json.turns) assert.deepEqual(Object.keys(t).filter((k) => !["q", "a", "state", "sources"].includes(k)), []);
     assert.deepEqual((await history(g.w, { chatId: "Nobody0123456789abcdefgh" }, g.vOpts.headers)).json, { turns: [] });
     assert.deepEqual((await history(g.w, { chatId: CHAT_ID }, g.pOpts.headers)).json, { turns: [] }, "another tenant's key never reads this tenant's chat");
   } finally { g.w.cleanup(); }
@@ -1721,5 +1723,22 @@ test("3 Dec read-back (review A): a failed read is {turns: []} and one text-free
     assert.equal(failed.length, 1);
     assert.deepEqual(Object.keys(failed[0]).sort(), ["event", "level", "ts"]);
     assert.equal(JSON.stringify(lines).includes("Which universities"), false);
+  } finally { g.w.cleanup(); }
+});
+
+test("3 Dec read-back (vidyax retest): each turn carries its state and https source links (title and url only)", async () => {
+  const g = await worldWithLog(ON);
+  try {
+    await turn(g.w, QUESTION, g.vOpts, { chatId: CHAT_ID });
+    const coll = g.w.fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+    await coll.insertOne({ _id: `${CHAT_ID}:1`, chatId: CHAT_ID, seq: 1, tenant: "vidysea-dev", q: "quiz?", a: "Try it (/discover).", state: "ok", lang: "", crisis: false, at: new Date(),
+      sources: [{ id: "x", kind: "web", title: "Career Discovery", url: "https://example.org/discover", extra: "dropped" }, { title: "bad", url: "javascript:alert(1)" }, { title: "", url: "https://example.org/" }] });
+    await coll.insertOne({ _id: `${CHAT_ID}:2`, chatId: CHAT_ID, seq: 2, tenant: "vidysea-dev", q: "odd", a: "odd", state: "weird", lang: "", crisis: false, at: new Date(), sources: "nope" });
+    const r = await history(g.w, { chatId: CHAT_ID }, g.vOpts.headers);
+    const turns = r.json.turns;
+    assert.equal(turns.length, 3);
+    assert.ok(typeof turns[0].state === "string");
+    assert.deepEqual(turns[1], { q: "quiz?", a: "Try it (/discover).", state: "ok", sources: [{ title: "Career Discovery", url: "https://example.org/discover" }] });
+    assert.deepEqual(turns[2], { q: "odd", a: "odd" }, "an unknown state and a non-list sources field are left out");
   } finally { g.w.cleanup(); }
 });

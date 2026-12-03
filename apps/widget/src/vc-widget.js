@@ -1287,10 +1287,17 @@
       // Review A: a read-back that arrives after the visitor already asked is dropped (it would land below the new question and scramble the context).
       if (destroyed || guestAsked || !body || !Array.isArray(body.turns)) return 0;
       var n = 0;
-      body.turns.slice(-GUEST_HISTORY_MAX).forEach(function (t) {
-        if (!t || typeof t.q !== "string" || typeof t.a !== "string" || !t.q) return;
+      var list = body.turns.slice(-GUEST_HISTORY_MAX);
+      // vidyax retest (3 Dec): each answer is drawn as the live reply was (page buttons, links, a note as a note) from its state and sources, and only an
+      // answer counts as context; an unanswered turn keeps its question with an empty answer, the newest one only, as live turns do.
+      list.forEach(function (t, i) {
+        if (!t || typeof t.q !== "string" || typeof t.a !== "string" || !t.q || t.state === "escalated") return;
         add("me", t.q.slice(0, MAX_TEXT));
-        if (t.a) { add("bot", t.a.slice(0, 8000)); guestTurns.push({ q: cut(t.q, CONTEXT_Q_MAX), a: cut(t.a, CONTEXT_A_MAX) }); }
+        var r = normalizeReply({ state: t.state, message: t.a.slice(0, 8000), sources: t.sources, claims: [] });
+        if (t.a || r.state !== "ok") showReply(r);
+        var answered = !!t.a && typeof t.state === "string" && (r.state === "ok" || (r.state === "no_sourced_answer" && r.sources.some(function (s) { return s.href; })));
+        if (answered) guestTurns.push({ q: cut(t.q, CONTEXT_Q_MAX), a: cut(t.a, CONTEXT_A_MAX) });
+        else if (i === list.length - 1 && r.state === "no_sourced_answer") guestTurns.push({ q: cut(t.q, CONTEXT_Q_MAX), a: "" });
         n += 1;
       });
       guestTurns = guestTurns.slice(-CONTEXT_TURNS);
