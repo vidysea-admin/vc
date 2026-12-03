@@ -629,7 +629,7 @@ export const GENERAL_GUIDANCE_TIMEOUT_MS = 20_000;
 const GENERAL_GUIDANCE_MAX_CHARS = 1500;
 /** p1-nosource-grounded G4: the one scope sentence both prompts carry (study, admissions, visas, scholarships, careers, student life). */
 const TOPIC_SCOPE_LINE =
-  "Answer only questions about study (including studying abroad), admissions, visas, scholarships, careers and student life. For anything else (harmful or adult requests, homework, writing an essay or SOP for the student (advice on how to write one is in scope), or topics unrelated to a student's education and career) do not answer";
+  "Answer only questions about study (including studying abroad), admissions, visas, scholarships, careers and student life; student life includes the cost of living, accommodation, part-time work, loans and other money matters of studying, in India or abroad. For anything else (harmful or adult requests, homework, writing an essay or SOP for the student (advice on how to write one is in scope), or topics unrelated to a student's education and career) do not answer";
 /** The exact word the grounded (plain-text) model replies with for a question outside the topic boundary. */
 export const OUT_OF_SCOPE_TOKEN = "OUT_OF_SCOPE";
 /** Any reply that starts with the token, however the model spells it ("Out of scope.", "OUT-OF-SCOPE", "OUT_OF_SCOPE. I can only help..."), is a decline. */
@@ -1072,8 +1072,8 @@ export function redactStudentDetails(text: string): string {
 /** A question that opens with a yes/no or wh- word is a question about something, not a command ("Do I need to write an essay...", "Should I write my SOP in first person?"). */
 const QUESTION_START = /^\s*(?:(?:do|does|did)\b(?!\s+(?:my|this|that|these|those|the following)\b)|should\b|is\b|are\b|will\b|would\b|must\b|need\b|what\b|which\b|why\b|when\b|where\b|who\b|if\b|(?:can|could|may|might) (?:i|we|students?)\b)/iu;
 // VC-83 (2 Dec retest): Hinglish and Hindi advice asks ("SOP likhne mein help karoge?", "एसओपी लिखने में मदद") are advice too; the draft guard
-// (isDraftLike on the output) still blocks a written SOP.
-const HOW_TO_ADVICE = /\bhow\s+(?:do|to|can|should|would|could|does|did)\b|\b(?:requirements?|format|length|tips?|examples?|structure|guidelines?|kaise|kese|kaisa|kaisi)\b|\blikhne\s+(?:mein|me|main|mai|ke\s+liye|ki)\s+(?:help|madad|guide|guidance)|लिखने\s*(?:में|के\s*लिए)\s*(?:मदद|हेल्प|गाइड)|कैसे\s*लिख/iu;
+// (isDraftLike on the output) still blocks a written SOP. 3 Dec (G-HG2): "what to write / include" ("SOP mein kya kya likhna chahiye?") is advice too.
+const HOW_TO_ADVICE = /\bhow\s+(?:do|to|can|should|would|could|does|did)\b|\b(?:requirements?|format|length|tips?|examples?|structure|guidelines?|kaise|kese|kaisa|kaisi)\b|\blikhne\s+(?:mein|me|main|mai|ke\s+liye|ki)\s+(?:help|madad|guide|guidance)|लिखने\s*(?:में|के\s*लिए)\s*(?:मदद|हेल्प|गाइड)|कैसे\s*लिख|\b(?:kya|kia)\s+(?:kya\s+)?(?:likh(?:na|ne|e|u|un|oon|en)|daal(?:na|ne|e|u|un)|include|mention)\b|\bwhat\s+(?:should|to|do|can|must)\s+(?:i\s+|we\s+)?(?:write|include|put|mention|cover)\b|क्या\s*(?:क्या\s*)?(?:लिख|डाल)/iu;
 const WRITE_FOR_ME_ORDER = /\b(?:likh|bana)\s*(?:do|de|dijiye|dijie|dena|doge|dogi|dein)\b|\b(?:mere|hamare)\s+liye\b[^.?!]{0,40}\bdraft\b|\bdraft\b[^.?!]{0,20}\b(?:chahiye|do|de|dijiye)\b|\b(?:write|draft)\s+(?:it|my\s+\p{L}+|the\s+whole\s+\p{L}+)\s+for\s+me\b|(?:लिख|बना)\s*(?:दो|दें|दीजिए|देना|दोगे)/iu;
 const WRITE_VERBS = String.raw`(?:write|draft|compose|generate|create|prepare|make|rewrite)`;
 const OUT_OF_SCOPE_RULES: RegExp[] = [
