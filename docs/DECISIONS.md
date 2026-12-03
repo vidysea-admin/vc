@@ -2092,3 +2092,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2629/2674 pass, 0 fail (45 skip); api 1195/1195; two review cycles with two blind reviewers each; pushed 4a014d3e..408bbf5e. Record: qa/gates/shortlist-fallback-and-wellbeing-facts-push.md.
 **Links:** T-SI-7, T-SI-8, T-SI-4, D-151, D-193
 **Changes-authorized:** none
+
+## D-195 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released 639093da to vidysea main under D-151: tension plus a plain study question gets an ask-first reply (what is the tension about, helpline last; still flagged, escalated, no model call); every other concern or crisis turn keeps the full fixed message. "Compare my shortlist" reads the signed-in student's own Vidysea shortlist when no ranking is connected.
+**Why:** Umesh, live on 3 Dec: "bahut tension hai, UK jaana hai" got only the crisis message ("phle clearly puch loo instead of directly giving solution"); "compare my shortlist" answered that it did not have the shortlist.
+**Result:** Engine 2633/2678 pass, 0 fail (45 skip); api 1195/1195; two review cycles with two blind reviewers each; pushed 408bbf5e..639093da. Record: qa/gates/ask-first-and-compare-shortlist-push.md.
+**Links:** T-SI-4, T-SF-5, D-110, D-151, D-194
+**Changes-authorized:** none
