@@ -36,3 +36,22 @@ Known limits (not fixed in this push):
 - City-only or local-language country names in a library hit ("Toronto", "Deutschland") are not read as a country, so such a hit is kept.
 - A guest who forges a list with a person-like name as a heading can get that name carried back into their own next question.
 - A pronoun follow-up ("iska matlab") can carry the first item of the previous answer.
+
+## Push 2: 5e5411f2, "a student in <country>" keeps the country (3 Dec, after the Vidysea deploy check)
+
+What: the Vidysea tester's "What is the monthly cost of living for a student in Canada?" was answered for India. The guest privacy floor
+masks "a student in Canada" as [SCHOOL], and keepJudgedCountries restored countries only from [CITY]/[NAME]. It now restores an exact country
+name from [SCHOOL] too (judge kept the word, destination cue, written once), and never when an institution word follows ("Canada Public
+School"). Library hits about living in India (rupee/lakh figures, cost words next to "in India") no longer answer another country's ask.
+
+Evidence:
+- Engine: 2556 tests, 2510 pass, 1 fail, 45 skip; tsc clean. The failure is the TF-5 ReDoS timing test on classifyIntent (not in the
+  diff); it passed 3 of 3 alone and also passes with the change stashed.
+- apps/api 1195 pass, 0 fail.
+- Two blind reviews (guest privacy path): no blocker. Fixed: country-led school names (an older leak in the [CITY] path), "in India" too
+  broad, missing mixed-slot and hostile school-name tests.
+- Exposure scan of the added lines since vidysea/main: nothing found.
+
+Push: `git push vidysea HEAD:main` printed `80b3a7c7..5e5411f2  HEAD -> main`, exit 0. Fast-forward, no force, no hook skipped.
+Deploy and live check: asked of the Vidysea tester session (gcloud sign-in expired here).
+Known limit: a school literally named only after a country ("I study in Georgia") reads as the country; same trust level as the [CITY] restore.

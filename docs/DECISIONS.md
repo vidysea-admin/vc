@@ -2047,3 +2047,12 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 - Known limits: city-only or local-language country names not read; forged guest list heads can return to the same guest; pronoun follow-ups may carry the first item.
 **Links:** VC-80, VC-81, PL-51, VC-83, D-188, D-151, D-120
 **Changes-authorized:** none
+
+## D-190 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released 5e5411f2 under D-151: keepJudgedCountries also restores an exact country name from a [SCHOOL] slot (never before an institution word), and hitFitsDestination drops India-local cost hits for another one-country ask.
+**Why:** Vidysea deploy check on 80b3a7c7: "monthly cost of living for a student in Canada" reached the model as "a student in [SCHOOL]" and was answered for India.
+**Result:**
+- Engine 2510 pass / 1 timing fail unrelated (3/3 alone) / 45 skip, tsc clean; api 1195/1195; two blind reviews, no blocker.
+- Record: qa/gates/country-decline-followup-push.md (Push 2).
+**Links:** VC-81, D-189, D-151, D-120
+**Changes-authorized:** none
