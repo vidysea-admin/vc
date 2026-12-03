@@ -2085,3 +2085,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2622/2667 pass, 0 fail (45 skip); api 1195/1195; three review rounds; pushed eb0479f8..4a014d3e. Record: qa/gates/hindi-distress-and-shortlist-push.md.
 **Links:** T-SF-1, T-SI-4, D-151, D-192
 **Changes-authorized:** none
+
+## D-194 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released 408bbf5e to vidysea main under D-151: a failed shortlist read on the live sites answers with the shortlist page (English, Hinglish, Hindi); add/remove asks with no matching step get the change line and the page link; wellbeing, mood and mental-health content is never proposed as a profile fact (T-SI-7, T-SI-8).
+**Why:** Vidysea signed-in retest: "show my shortlist" got a bare "can't see your data" (T-SI-7), and the save card offered the student's stress as a profile fact (T-SI-8).
+**Result:** Engine 2629/2674 pass, 0 fail (45 skip); api 1195/1195; two review cycles with two blind reviewers each; pushed 4a014d3e..408bbf5e. Record: qa/gates/shortlist-fallback-and-wellbeing-facts-push.md.
+**Links:** T-SI-7, T-SI-8, T-SI-4, D-151, D-193
+**Changes-authorized:** none
