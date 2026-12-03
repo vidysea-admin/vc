@@ -2067,3 +2067,14 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 - Known limits: the Hindi word for exam is not masked; on a 360x421 window the open card shows only its header until folded or scrolled; two older real-browser widget failures (footer geometry, light parity) stay open.
 **Links:** VC-81, G-HI1, T-SI-1, D-190, D-151, D-120
 **Changes-authorized:** none
+
+## D-192 | 2026-12-03 | type: decision | status: ACTIVE
+**What:** Released 6e4269e2..eb0479f8 to vendor main under D-151. The guest privacy judge gets one second identical attempt when the first has not answered after 3.5 s, inside the same 7 s limit (never more than two calls; the first verdict wins; a rejected mask from either attempt is a refusal; outright failures are not retried at this level). The gate log carries judgeAttempts. The Vidysea and no-partner sign-in and reword replies follow the question's language, except on a distress turn, where they stay English with the English check-in and helpline lines.
+**Why:** Vidysea B03 and PathLynks PL-54: a harmless guest question got the sign-in reply. The cause was one slow judge call reaching the limit, not a wrong verdict (32 real calls: all "general", median 2.7 s, p95 4.1 s, max 4.6 s). Raising the limit again (2 s, 4.5 s, 7 s so far) only makes every blocked turn slower; a second attempt removes the single slow call without a longer wait. A Hindi speaker also got that reply in English.
+**Result:**
+- Engine 2585 tests: 2539 pass, 45 skip, 1 fail (a new test that found a real gap, fixed; the four affected files then 458 pass, 0 fail). apps/api 1195/1195. tsc clean.
+- Two blind reviews in two cycles on the privacy path; no blocker, findings fixed and tested.
+- Exposure scan clean; push fast-forward, exit 0. Record: qa/gates/judge-second-attempt-push.md.
+- Known limits: the faster attempt wins on disagreement; the follow-up context judge is one call; some Hinglish is read as English by the offline language check; new Hindi and Hinglish texts not yet read by a Hindi speaker; added judge cost not yet measured.
+**Links:** B03, PL-54, D-191, D-164, D-151, D-120
+**Changes-authorized:** none
