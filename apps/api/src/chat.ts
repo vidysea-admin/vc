@@ -113,6 +113,7 @@ import {
   TELE_MANAS_LINE,
   crisisGuard,
   rankOptions,
+  stressSignal,
   runStudentTurn,
   type OptionDataPort,
   type RankFactInput,
@@ -1099,7 +1100,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             await abandon(); return fail(409, "memory_changed");
           }
           const action = confirmationAnswer(text);
-          if (!action) memoryReply = memoryQuestion(prompt);
+          // Review 3 Dec (T-SF-6): stress text sent with the card reference is answered by the graph (check-in and helpline), never by a bare re-ask.
+          if (!action) { if (!stressSignal(text)) memoryReply = memoryQuestion(prompt); }
           else {
             try { await decideProfileFact(db, { studentId: ctx.studentId, factId: prompt.factId, action,
               value: prompt.value, candidateId: prompt.candidateId, expectedVersion: prompt.expectedVersion }, { now }); }
@@ -1223,7 +1225,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // A turn that stores no text (an unconsented minor, an over-long message) never reaches the option port; a turn with no student text cannot pick rank_options.
       if (result.selectedTool === "rank_options" && persistText && thread.textStored && memory !== undefined) response = await withRanking(who, response);
 
-      if (!crisis && persistText && thread.textStored && memory !== undefined) {
+      // 3 Dec retest (T-SF-6): a stress turn carries no memory question or confirmation card; the pending change waits for the next ordinary answer.
+      if (!crisis && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
         const prompt = await currentMemoryPrompt(who, threadId);
         if (prompt) {
           const question = memoryQuestion(prompt);
@@ -1459,7 +1462,13 @@ export async function loadStudentMemoryContext(db:Db,input:{studentId:string;thr
  const stored=policy.longTermEnabled&&policy.maxFacts>0?(await listProfileFacts(db,{studentId:input.studentId,status:"confirmed",limit:policy.maxFacts})).filter(f=>canonicalPreferenceKey(f.key)!==null):[];
  const knownNames=(input.liveFacts??[]).filter(f=>/name/i.test(f.key)).map(f=>f.value);
  const live=(input.liveFacts??[]).filter(f=>f.source==="pathlynks"||f.source==="vidysea");
- const facts:ProfileFact[]=policy.longTermEnabled?[...stored.map(f=>({key:f.key,value:f.value,source:"student-confirmed" as const})),...live.filter(l=>!stored.some(f=>publicFactKey(f.key)===publicFactKey(l.key)))].filter(f=>isEligibleMemoryFact(f.key)).slice(0,policy.maxFacts).map(f=>({...f,key:redactPii(publicFactKey(f.key),{knownNames}).text,value:redactPii(f.value,{knownNames}).text})):[];
+ const merged:ProfileFact[]=policy.longTermEnabled?[...stored.map(f=>({key:f.key,value:f.value,source:"student-confirmed" as const})),...live.filter(l=>!stored.some(f=>publicFactKey(f.key)===publicFactKey(l.key)))].filter(f=>isEligibleMemoryFact(f.key)):[];
+ // Review 3 Dec (T-SI-4): the site's own shortlist is always kept inside maxFacts (it answers "compare my shortlist"), and its programme and
+ // university names are not name-masked ("Jain University" for a student named Jain); emails and phone numbers are still masked.
+ const shortlist=merged.find(f=>f.source==="vidysea"&&f.key==="shortlist");
+ let kept=merged.slice(0,policy.maxFacts);
+ if(shortlist&&policy.maxFacts>0&&!kept.includes(shortlist))kept=[...kept.slice(0,policy.maxFacts-1),shortlist];
+ const facts:ProfileFact[]=kept.map(f=>({...f,key:redactPii(publicFactKey(f.key),{knownNames}).text,value:redactPii(f.value,f===shortlist?{}:{knownNames}).text}));
  if(revision!==await readStudentMemoryRevision(db,input.studentId))return {messages:[],facts:[],revision:await readStudentMemoryRevision(db,input.studentId)};
  await assertStudentNotFenced(db,input.studentId);return {messages:rows.map(r=>({role:r.role,text:r.text})),facts,revision};
 }

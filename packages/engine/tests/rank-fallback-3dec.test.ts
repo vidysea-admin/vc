@@ -366,3 +366,34 @@ test("compare my shortlist: Hinglish/Hindi add, remove, where and how asks are n
     { mode: "anonymous", text: "compare my shortlist" } as never);
   assert.equal(reads, 0, "a guest never triggers the shortlist read");
 });
+
+// 3 Dec retest (vidysea-92, T-SI-4 at 09:49): Vidysea dev has no database reader; the signed-in student's shortlist arrives as the live profile fact
+// "shortlist" (source vidysea, rows "programme (at: university, ...)" joined with "; "). Compare reads that fact; with none, the shortlist page is named.
+test("compare my shortlist with no Vidysea reader: the live profile shortlist fact is listed; no fact names the page; a student-typed or PathLynks fact is not trusted", async () => {
+  const ask = (text: string, facts: { key: string; value: string; source: string }[], kb = fakeKb()) => runStudentTurn(
+    { kb, provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynksTimeoutMs: 100, rankable: false, navCatalogue: async () => HUB } as unknown as StudentGraphDeps,
+    { mode: "authenticated", auth: DEV, threadId: "th-1", turnId: "tu-1", text, memory: { messages: [], facts, revision: "r1" } } as never);
+  const shortlist = { key: "shortlist", value: "MSc Physics (at: Synthetic University, fit: good); MSc Data Science (at: Example Institute); +3 more", source: "vidysea" };
+  for (const [text, head] of [["compare my shortlist", "Your shortlisted programmes on Vidysea:"], ["meri shortlist compare karo", "Vidysea par aapki shortlist:"], ["मेरी शॉर्टलिस्ट की तुलना करो", "Vidysea पर आपकी शॉर्टलिस्ट:"]] as const) {
+    const kb = fakeKb();
+    const out = await ask(text, [shortlist], kb);
+    assert.ok(out.response.message.startsWith(`${head}\n- MSc Physics at Synthetic University\n- MSc Data Science at Example Institute`), `${text}: ${out.response.message}`);
+    assert.doesNotMatch(out.response.message, /\+3 more|do not have your shortlist|share/i);
+    assert.ok(kb.calls.some((c) => c.tool === "search_kb"), `${text}: answered with the rows`);
+  }
+  for (const facts of [[], [{ ...shortlist, source: "student-confirmed" }], [{ ...shortlist, source: "pathlynks" }]]) {
+    const out = await ask("compare my shortlist", facts);
+    assert.ok(out.response.message.includes(DEV_LINK), `page named: ${out.response.message}`);
+    assert.doesNotMatch(out.response.message, /MSc Physics|do not have your shortlist|please share/i);
+  }
+});
+
+// Review 3 Dec: rows with brackets in the programme name, commas in the university name, or cut short by the site's length cap.
+test("compare my shortlist from the live fact: brackets, commas and a cut row are parsed", async () => {
+  const value = "BSc (Hons) Computer Science (at: University of Leeds, fit: good); MS CS (at: University of California, Berkeley, decision: shortlisted, fit: reach); MBA (Executive); MSc (at: Imperial College London (ICL), fit: good); B.Tech (at: Indian Institute of Technology (IIT) Delhi); MSc Data Science (at: Example Institute, decision: shortl...";
+  const out = await runStudentTurn(
+    { kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynksTimeoutMs: 100, rankable: false, navCatalogue: async () => HUB } as unknown as StudentGraphDeps,
+    { mode: "authenticated", auth: DEV, threadId: "th-1", turnId: "tu-1", text: "compare my shortlist", memory: { messages: [], facts: [{ key: "shortlist", value, source: "vidysea" }], revision: "r1" } } as never);
+  assert.ok(out.response.message.startsWith("Your shortlisted programmes on Vidysea:\n- BSc (Hons) Computer Science at University of Leeds\n- MS CS at University of California, Berkeley\n- MBA (Executive)\n- MSc at Imperial College London (ICL)\n- B.Tech at Indian Institute of Technology (IIT) Delhi\n- MSc Data Science at Example Institute\n"), out.response.message);
+  assert.doesNotMatch(out.response.message, /\(at:|decision:|shortl\.\.\./);
+});

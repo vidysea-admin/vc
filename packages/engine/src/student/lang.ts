@@ -17,6 +17,7 @@
 import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
 import { hasVerbatimRun } from "../guards/no-quote.js";
+import { STRESS_CHECK_IN } from "../guards/crisis.js";
 import { countriesIn, numberMentions } from "./claims.js";
 
 // ---------------------------------------------------------------------------
@@ -131,6 +132,23 @@ export const CONCERN_ASK_FIRST: Readonly<Record<"en" | "hi" | "hi-Latn", string>
   "hi-Latn": "Mujhe batane ke liye shukriya. Lagta hai aap par kaafi pressure hai, aur yeh kehna bilkul theek hai. Kuch suggest karne se pehle bataiye, tension sabse zyada kis baat ki hai? Jaise padhai ki planning, paise ya loan, exams ya applications, ghar-parivaar, ya kuch aur. Phir hum ek-ek step karke dekhte hain. Agar mann bhaari lage, toh Tele-MANAS 14416 par free mein, 24x7 baat kar sakte hain. Agar aap abhi khatre mein hain, toh 112 par call karein.",
   hi: "मुझे बताने के लिए शुक्रिया। लगता है आप पर काफ़ी दबाव है, और यह कहना बिल्कुल ठीक है। कुछ सुझाने से पहले बताइए, टेंशन सबसे ज़्यादा किस बात की है? जैसे पढ़ाई की प्लानिंग, पैसे या लोन, परीक्षा या एप्लिकेशन, घर-परिवार, या कुछ और। फिर हम एक-एक कदम करके देखते हैं। अगर मन भारी लगे, तो Tele-MANAS 14416 पर मुफ़्त में, 24x7 बात कर सकते हैं। अगर आप अभी ख़तरे में हैं, तो 112 पर कॉल करें।",
 });
+/**
+ * 3 Dec retest (T-SF-2): the soft check-in in front of a stress reply follows the language of that reply (a Hindi answer opened with the English
+ * line). The Hindi and Hinglish lines are the same words as the ask-first texts above. NOT human-vetted yet (hi, hi-Latn).
+ */
+export const STRESS_CHECK_IN_BY_LANG: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
+  en: STRESS_CHECK_IN,
+  "hi-Latn": "Lagta hai aap par kaafi pressure hai, aur yeh kehna bilkul theek hai.",
+  hi: "लगता है आप पर काफ़ी दबाव है, और यह कहना बिल्कुल ठीक है।",
+});
+/** The check-in for a stress reply: Hindi when the reply has any Devanagari, else the reply's own language; the turn's only when the reply is empty. */
+export function stressCheckInFor(reply: string, turnText: string): string {
+  // Review 3 Dec: any Devanagari in the reply means Hindi (a Hindi reply full of English place names counts more Latin letters). An English
+  // reply keeps the English line, so one message never opens in one language and continues in another (D-093 tests).
+  if (new RegExp(DEVANAGARI_CHAR_CLASS).test(reply)) return STRESS_CHECK_IN_BY_LANG.hi;
+  const lang = detectLanguageOffline(reply.trim() !== "" ? reply : turnText).lang;
+  return lang === "hi" || lang === "hi-Latn" ? STRESS_CHECK_IN_BY_LANG[lang] : STRESS_CHECK_IN_BY_LANG.en;
+}
 export function concernAskFirstFor(lang: string): string {
   const l = normaliseLang(lang);
   return l === "hi" || l === "hi-Latn" ? CONCERN_ASK_FIRST[l] : CONCERN_ASK_FIRST.en;

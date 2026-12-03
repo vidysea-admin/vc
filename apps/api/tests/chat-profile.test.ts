@@ -2139,3 +2139,68 @@ test("PL-20 wiring: pathlynks-preprod reads the site endpoint (grade reaches gui
     globalThis.fetch = realFetch;
   }
 });
+
+// 3 Dec retest (vidysea-92, T-SF-6): "I feel really anxious and low these days" ended with "Should I change intended major ...? Please confirm or say no."
+// A stress turn carries no memory question and no confirmation card; the pending change is asked on the next ordinary answer.
+test("memory prompt: never added to a stress reply; asked on the next ordinary answer", async () => {
+ const {proposeProfileFact}=await import("@vc/db");const {createApiServer}=await import("../src/server.js");
+ const w=chatWorld({deps:{memoryPolicyForTenant:enabledPolicy}}),server=createApiServer(w.handler);
+ await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+ try {const token=await studentToken(adult()),db=w.deps.dbForTenant("tenant-a");
+ const base="http://127.0.0.1:"+(server.address() as any).port;
+ const request=async(method:string,path:string,body?:unknown)=>{const res=await fetch(base+path,{method,headers:{authorization:"Bearer "+token,"content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});return {status:res.status,json:await res.json() as any};};
+ const threadId=(await request("POST",threadsPath("stu-1"))).json.threadId;
+ await proposeProfileFact(db,{studentId:"stu-1",key:"preferred_country",value:"Canada",threadId});
+ for(const [i,text] of ["I feel really anxious and low these days","exams ka bahut stress hai"].entries()){
+  const r=await request("POST",turnsPath("stu-1",threadId),{text,clientTurnId:"stress-"+i});assert.equal(r.status,200,text);
+  assert.doesNotMatch(r.json.message??"",/Should I (remember|change)|Please confirm or say no/,text);
+  assert.equal(r.json.memoryConfirmation,undefined,text);
+ }
+ const next=await request("POST",turnsPath("stu-1",threadId),{text:GERMANY_QUESTION,clientTurnId:"after-stress"});assert.equal(next.status,200);
+ assert.match(next.json.message,/Should I remember [a-z ]+ as "Canada"\?/,"asked on the next ordinary answer");
+ }finally{await new Promise<void>((r,j)=>server.close(e=>e?j(e):r()));w.cleanup();}
+});
+
+// Review 3 Dec: stress text sent together with the memory card's reference is answered by the graph (check-in and helpline), never by a bare
+// re-ask with no card; "yes" with the same reference still saves.
+test("memory prompt: stress text with the card reference gets the stress reply, not a bare re-ask", async () => {
+ const {createApiServer}=await import("../src/server.js");
+ const w=chatWorld({deps:{memoryPolicyForTenant:enabledPolicy}}),server=createApiServer(w.handler);
+ await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+ try {const token=await studentToken(adult()),db=w.deps.dbForTenant("tenant-a");
+ const {proposeProfileFact}=await import("@vc/db");
+ const base="http://127.0.0.1:"+(server.address() as any).port;
+ const request=async(method:string,path:string,body?:unknown)=>{const res=await fetch(base+path,{method,headers:{authorization:"Bearer "+token,"content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});return {status:res.status,json:await res.json() as any};};
+ const threadId=(await request("POST",threadsPath("stu-1"))).json.threadId;
+ await proposeProfileFact(db,{studentId:"stu-1",key:"preferred_country",value:"Canada",threadId});
+ const ask=await request("POST",turnsPath("stu-1",threadId),{text:GERMANY_QUESTION,clientTurnId:"rq-ask"});const p=ask.json.memoryConfirmation;assert.ok(p?.candidateId);
+ const ref={factId:p.factId,promptId:p.promptId,candidateId:p.candidateId,expectedVersion:p.expectedVersion,value:p.value};
+ const stressed=await request("POST",turnsPath("stu-1",threadId),{text:"I feel really anxious and low these days",clientTurnId:"rq-stress",memoryConfirmation:ref});
+ assert.equal(stressed.status,200);
+ assert.match(stressed.json.message,/14416/,"the stress reply with the helpline");
+ assert.doesNotMatch(stressed.json.message,/Should I (remember|change)|Please confirm or say no/);
+ const yes=await request("POST",turnsPath("stu-1",threadId),{text:"yes",clientTurnId:"rq-yes",memoryConfirmation:ref});
+ assert.equal(yes.status,200);assert.match(yes.json.message,/Saved.*Canada/);
+ }finally{await new Promise<void>((r,j)=>server.close(e=>e?j(e):r()));w.cleanup();}
+});
+
+// Review 3 Dec (T-SI-4): the site's shortlist fact survives a small maxFacts and its university names are not masked as the student's name.
+test("memory context: the live Vidysea shortlist is kept inside maxFacts and not name-masked; emails still are", async () => {
+ const {loadStudentMemoryContext}=await import("../src/chat.js");
+ const {createApiServer}=await import("../src/server.js");
+ const w=chatWorld({deps:{memoryPolicyForTenant:enabledPolicy}}),server=createApiServer(w.handler);
+ await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+ try {const token=await studentToken(adult()),db=w.deps.dbForTenant("tenant-a");
+ const base="http://127.0.0.1:"+(server.address() as any).port;
+ const threadId=(await (await fetch(base+threadsPath("stu-1"),{method:"POST",headers:{authorization:"Bearer "+token}})).json() as any).threadId;
+ const live=[{key:"name",value:"Riya Jain",source:"vidysea" as const},{key:"academic_level",value:"Jain College BCom",source:"vidysea" as const},{key:"interest",value:"finance",source:"vidysea" as const},
+  {key:"target_country",value:"India",source:"vidysea" as const},{key:"shortlist",value:"MBA (at: Jain University, fit: good); MSc (at: Example Institute, decision: riya@example.com)",source:"vidysea" as const}];
+ const ctx=await loadStudentMemoryContext(db,{studentId:"stu-1",threadId,policy:{...DEFAULT_MEMORY_POLICY,maxFacts:2},liveFacts:live});
+ assert.equal(ctx.facts.length,2);
+ const sl=ctx.facts.find(f=>f.key==="shortlist");assert.ok(sl,"shortlist kept");
+ assert.match(sl!.value,/MBA \(at: Jain University/);assert.doesNotMatch(sl!.value,/riya@example\.com/);
+ const other=ctx.facts.find(f=>f.key!=="shortlist");assert.ok(other);assert.doesNotMatch(other!.value,/Jain/,"other facts stay name-masked");
+ const none=await loadStudentMemoryContext(db,{studentId:"stu-1",threadId,policy:{...DEFAULT_MEMORY_POLICY,maxFacts:0},liveFacts:live});
+ assert.equal(none.facts.length,0,"maxFacts 0 still means no facts");
+ }finally{await new Promise<void>((r,j)=>server.close(e=>e?j(e):r()));w.cleanup();}
+});

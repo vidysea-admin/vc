@@ -46,7 +46,7 @@ import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
 import { QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, type Claim, type Source, type TurnResponse } from "@vc/schemas";
 import { liveScriptReason } from "../cards/verifier.js";
-import { STRESS_CHECK_IN, concernStudyAsk, crisisGuard, stressSignal, type CrisisLevel } from "../guards/crisis.js";
+import { concernStudyAsk, crisisGuard, stressSignal, type CrisisLevel } from "../guards/crisis.js";
 import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safetyScreen, type SafetyScreenVerdict, type Severity } from "../guards/concern-classifier.js";
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
@@ -87,6 +87,7 @@ import {
   STUDENT_CRISIS_MESSAGE,
   TELE_MANAS_LINE,
   concernAskFirstFor,
+  stressCheckInFor,
   crisisMessageFor,
   detectLanguageOffline,
   exploreOptionsFrame,
@@ -3053,10 +3054,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const gloss = detectScript(input.text) === "devanagari" && !message.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
       // Review (3 Dec): a reply too long for the note is shortened to make room (as the LK5 line below does), so the helpline is never dropped.
       // The room is reserved for the full helpline, and whether the body still holds 14416 is read after the cut.
-      const room = STUDENT_MESSAGE_MAX - STRESS_CHECK_IN.length - TELE_MANAS_LINE.length - HELPLINE_GLOSS.length - 3;
+      // T-SF-2 (3 Dec retest): the check-in follows the language of the reply under it.
+      const checkIn = stressCheckInFor(message, input.text);
+      const room = STUDENT_MESSAGE_MAX - checkIn.length - TELE_MANAS_LINE.length - HELPLINE_GLOSS.length - 3;
       const body = message.length > room ? message.slice(0, room) : message;
       const helpline = [body.includes("14416") ? "" : TELE_MANAS_LINE, gloss].filter((part) => part !== "").join(" ");
-      response = { ...response, message: [STRESS_CHECK_IN, body, helpline].filter((part) => part !== "").join(" ") };
+      response = { ...response, message: [checkIn, body, helpline].filter((part) => part !== "").join(" ") };
     }
     // LK5 (D-105 Q1): a reply to a student writing a language outside the allow-list is English, so it always carries the English+Hindi
     // helpline line. The crisis messages already carry the Hindi gloss; an existing English helpline line only gets the gloss added.
@@ -3537,10 +3540,28 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    */
   async function compareShortlist(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult | undefined> {
     const port = deps.vidysea;
-    if (input.mode !== "authenticated" || !port || !OWN_SHORTLIST_RE.test(input.text) || namesAnotherStudent(input.text, input.auth.studentId)) return undefined;
+    if (input.mode !== "authenticated" || !OWN_SHORTLIST_RE.test(input.text) || namesAnotherStudent(input.text, input.auth.studentId)) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let out: { ok: boolean; rows?: Record<string, unknown>[] } | undefined;
-    try {
+    if (!port) {
+      // 3 Dec retest (T-SI-4): Vidysea dev has no database reader. The shortlist comes as the live profile fact "shortlist" from the site's own
+      // signed profile (source vidysea; rows "programme (at: university, ...)" joined by "; "). A chat or student-typed fact is never read as the
+      // shortlist. No such fact on a Vidysea site gives the shortlist page; any other site keeps today's library answer.
+      const fact = input.memory?.facts.find((f) => f.source === "vidysea" && f.key === "shortlist");
+      if (!fact && !pageForDataTool("vidysea_shortlisted_programmes", input.auth.tenantId)) return undefined;
+      const rows = (fact?.value ?? "").split("; ").map((part) => part.trim()).filter((part) => part !== "" && !/^\+\d+ more$|^more not shown$/.test(part))
+        .map((part) => {
+          // Review 3 Dec: the details are the last " (label: ...)" group, which may be cut short by the site's length cap (no ")"). A programme
+          // or university name may hold its own brackets ("Imperial College London (ICL)") and a university name commas, so "at:" runs up
+          // to the next ", decision:" / ", fit:".
+          const i = /^(?:at|decision|fit):/.test(part) ? 0 : ([...part.matchAll(/\s\((?=(?:at|decision|fit):)/g)].pop()?.index ?? -1);
+          const head = i >= 0 ? part.slice(0, i) : part;
+          const details = i >= 0 ? part.slice(i).replace(/^\s?\(/, "").replace(/\)$/, "") : "";
+          const at = /(?:^|,\s*)at:\s*(.*?)(?=,\s*(?:decision|fit):|$)/.exec(details)?.[1]?.trim();
+          return { programme_name: head.trim(), ...(at ? { university_name: at } : {}) };
+        }).filter((row) => row.programme_name !== "" || row.university_name !== undefined);
+      out = fact ? { ok: true, rows } : { ok: false };
+    } else try {
       out = await Promise.race([
         port.getShortlistedProgrammes(input.auth.studentId),
         new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS); }),

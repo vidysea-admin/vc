@@ -25,7 +25,7 @@ import {
   type CrisisFlagRecord,
   type StudentGraphDeps,
 } from "../src/student/graph.js";
-import { CRISIS_MESSAGES, TELE_MANAS_LINE, crisisMessageFor, detectLanguageOffline } from "../src/student/lang.js";
+import { CRISIS_MESSAGES, STRESS_CHECK_IN_BY_LANG, TELE_MANAS_LINE, crisisMessageFor, detectLanguageOffline, stressCheckInFor } from "../src/student/lang.js";
 import { STRESS_CHECK_IN } from "../src/guards/crisis.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -434,4 +434,30 @@ test("D-093 3A: stress after an earlier flag in the thread shows the helpline li
 test("D-093 3A: the soft note passes the crisis forbidden-phrase list (no secrecy, no therapy claim, no counsellor promise)", async () => {
   const out = await runStudentTurn(deps(), { mode: "authenticated", auth: AUTH, threadId: "th-s4", turnId: "tu-s4", text: `bahut stress. ${TUITION_Q}` });
   for (const p of CRISIS_FORBIDDEN_PATTERNS) assert.doesNotMatch(out.response.message ?? "", p, `${p}`);
+});
+
+// 3 Dec retest (vidysea-92, T-SF-2): a Hindi or Hinglish stress reply opened with the English "That sounds like a lot of pressure ...".
+// The check-in now follows the language of the reply under it (its script and Hinglish markers); an English reply keeps the English line.
+test("T-SF-2: the stress check-in follows the reply's language", () => {
+  assert.equal(stressCheckInFor("जर्मनी में सरकारी विश्वविद्यालयों में ट्यूशन फ़ीस नहीं होती।", "exam ka pressure hai"), STRESS_CHECK_IN_BY_LANG.hi);
+  assert.equal(stressCheckInFor("Germany ki public universities mein tuition fee nahi hoti, bas semester fee lagti hai.", "bahut stress hai"), STRESS_CHECK_IN_BY_LANG["hi-Latn"]);
+  assert.equal(stressCheckInFor("Public universities in Germany charge no tuition.", "बहुत तनाव है"), STRESS_CHECK_IN);
+  assert.equal(stressCheckInFor("", "बहुत दबाव है"), STRESS_CHECK_IN_BY_LANG.hi, "no body: the turn's language");
+  assert.equal(STRESS_CHECK_IN_BY_LANG.en, STRESS_CHECK_IN);
+  for (const line of Object.values(STRESS_CHECK_IN_BY_LANG)) assert.doesNotMatch(line, /14416|112/);
+});
+
+// Review 3 Dec: a Hindi reply full of English place names is still Hindi; and the graph itself opens a Hindi or Hinglish stress reply with that
+// language's check-in, with the helpline line kept exactly once (a Devanagari turn adds its Hindi gloss, D-105).
+test("T-SF-2: mixed-script and Hinglish replies; the graph uses the localized check-in", async () => {
+  assert.equal(stressCheckInFor("Germany में TU Munich और RWTH Aachen में MS in Computer Science की fees बहुत कम है।", "बहुत दबाव है"), STRESS_CHECK_IN_BY_LANG.hi);
+  assert.equal(stressCheckInFor("Public universities in Germany charge no tuition.", "bahut stress hai yaar"), STRESS_CHECK_IN, "English body, English line");
+  for (const [text, followUp, line] of [["bahut stress hai yaar. Germany mein padhai ka kharcha kitna hai?", "Aap kaunse shehar soch rahe ho, aur budget kya hai?", STRESS_CHECK_IN_BY_LANG["hi-Latn"]],
+    ["मुझे बहुत तनाव है। जर्मनी में पढ़ाई का खर्च कितना है?", "आप किन शहरों के बारे में सोच रहे हैं?", STRESS_CHECK_IN_BY_LANG.hi]] as const) {
+    const provider = studentProvider({ kbAnswer: { claims: [{ text: "Public universities in Germany charge no tuition for most programmes.", kind: "fact", sourceIds: ["t-sem-1"] }], followUp } });
+    const out = await runStudentTurn(deps({ provider }), { mode: "authenticated", auth: AUTH, threadId: "th-l", turnId: "tu-l", text });
+    const message = out.response.message ?? "";
+    assert.ok(message.startsWith(line), `${text}: ${message}`);
+    assert.equal(message.split(TELE_MANAS_LINE).length - 1, 1, `${text}: one helpline line: ${message}`);
+  }
 });
