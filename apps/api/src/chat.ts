@@ -1452,6 +1452,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
 
 export {readStudentMemoryRevision};
 /** Server-only shared text/voice memory read. Caller must establish consent and resolve fresh policy. */
+const SITE_LIST_FACT_KEYS:ReadonlySet<string>=new Set(["shortlist","applications","journey_plans","visa_applications","favourites","saved_scholarships"]);
 export async function loadStudentMemoryContext(db:Db,input:{studentId:string;threadId:string;turnId?:string;before?:string;policy:MemoryPolicy;liveFacts?:readonly ProfileFact[]}){
  await assertStudentNotFenced(db,input.studentId);
  const policy=parseMemoryPolicy(input.policy)??NO_MEMORY_POLICY;
@@ -1462,13 +1463,16 @@ export async function loadStudentMemoryContext(db:Db,input:{studentId:string;thr
  const stored=policy.longTermEnabled&&policy.maxFacts>0?(await listProfileFacts(db,{studentId:input.studentId,status:"confirmed",limit:policy.maxFacts})).filter(f=>canonicalPreferenceKey(f.key)!==null):[];
  const knownNames=(input.liveFacts??[]).filter(f=>/name/i.test(f.key)).map(f=>f.value);
  const live=(input.liveFacts??[]).filter(f=>f.source==="pathlynks"||f.source==="vidysea");
- const merged:ProfileFact[]=policy.longTermEnabled?[...stored.map(f=>({key:f.key,value:f.value,source:"student-confirmed" as const})),...live.filter(l=>!stored.some(f=>publicFactKey(f.key)===publicFactKey(l.key)))].filter(f=>isEligibleMemoryFact(f.key)):[];
+ // 3 Dec (review): a chat-learned fact named like a site list ("applications") never hides the site's own live list.
+ const shadowed=(k:string)=>SITE_LIST_FACT_KEYS.has(publicFactKey(k))&&live.some(l=>l.source==="vidysea"&&publicFactKey(l.key)===publicFactKey(k));
+ const merged:ProfileFact[]=policy.longTermEnabled?[...stored.filter(f=>!shadowed(f.key)).map(f=>({key:f.key,value:f.value,source:"student-confirmed" as const})),...live.filter(l=>!stored.some(f=>!shadowed(f.key)&&publicFactKey(f.key)===publicFactKey(l.key)))].filter(f=>isEligibleMemoryFact(f.key)):[];
  // Review 3 Dec (T-SI-4): the site's own shortlist is always kept inside maxFacts (it answers "compare my shortlist"), and its programme and
  // university names are not name-masked ("Jain University" for a student named Jain); emails and phone numbers are still masked.
- const shortlist=merged.find(f=>f.source==="vidysea"&&f.key==="shortlist");
- let kept=merged.slice(0,policy.maxFacts);
- if(shortlist&&policy.maxFacts>0&&!kept.includes(shortlist))kept=[...kept.slice(0,policy.maxFacts-1),shortlist];
- const facts:ProfileFact[]=kept.map(f=>({...f,key:redactPii(publicFactKey(f.key),{knownNames}).text,value:redactPii(f.value,f===shortlist?{}:{knownNames}).text}));
+ // 3 Dec (T-SI-9): the same for the site's other lists (applications, journey maps, visa, favourites, saved scholarships), which answer "my applications".
+ const siteLists=merged.filter(f=>f.source==="vidysea"&&SITE_LIST_FACT_KEYS.has(f.key)).slice(0,Math.max(0,policy.maxFacts));
+ const others=merged.filter(f=>!siteLists.includes(f)).slice(0,Math.max(0,policy.maxFacts-siteLists.length));
+ const kept=merged.filter(f=>siteLists.includes(f)||others.includes(f));
+ const facts:ProfileFact[]=kept.map(f=>({...f,key:redactPii(publicFactKey(f.key),{knownNames}).text,value:redactPii(f.value,siteLists.includes(f)?{}:{knownNames}).text}));
  if(revision!==await readStudentMemoryRevision(db,input.studentId))return {messages:[],facts:[],revision:await readStudentMemoryRevision(db,input.studentId)};
  await assertStudentNotFenced(db,input.studentId);return {messages:rows.map(r=>({role:r.role,text:r.text})),facts,revision};
 }

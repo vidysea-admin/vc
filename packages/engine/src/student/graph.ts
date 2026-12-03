@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { fitToolLines, toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
+import { fitToolLines, toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -115,7 +115,7 @@ import {
   wrongScriptForHiLatn,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -582,6 +582,40 @@ function nativeListMessage(cfg: (typeof NATIVE_LIST_TOOLS)[NativeListTool], rows
   const shownLines = lines.slice(0, PATHLYNKS_MAX_ROWS_SHOWN).map((l, i) => `${i + 1}. ${l}`);
   const more = truncated ? [`...and at least ${rows.length - shownLines.length + 1} more.`] : lines.length > shownLines.length ? [`...and ${lines.length - shownLines.length} more.`] : [];
   return [cfg.title, ...shownLines, ...more].join("\n");
+}
+
+// 3 Dec (Umesh: "I cannot check your individual application status here ... isko tho pta honaa chaiyee"; Vidysea T-SI-9): a site with no database reader
+// still sends these lists in the student's own signed profile (live facts, source "vidysea", partners.ts vidyseaProfileFacts). Only those facts are read:
+// a fact the student typed or a PathLynks fact never becomes a Vidysea list. Titles not human-vetted.
+const NATIVE_LIST_FACT: Record<NativeListTool, { key: string; title: Record<"en" | "hi-Latn" | "hi", string> }> = {
+  vidysea_applications: { key: "applications", title: { en: "Your applications on Vidysea:", "hi-Latn": "Vidysea par aapke applications:", hi: "Vidysea पर आपके आवेदन:" } },
+  vidysea_journey_maps: { key: "journey_plans", title: { en: "Your journey maps on Vidysea:", "hi-Latn": "Vidysea par aapke journey maps:", hi: "Vidysea पर आपके जर्नी मैप:" } },
+  vidysea_visa: { key: "visa_applications", title: { en: "Your visa applications on Vidysea:", "hi-Latn": "Vidysea par aapke visa applications:", hi: "Vidysea पर आपके वीज़ा आवेदन:" } },
+  vidysea_favourites: { key: "favourites", title: { en: "Your favourites on Vidysea:", "hi-Latn": "Vidysea par aapke favourites:", hi: "Vidysea पर आपके पसंदीदा:" } },
+  vidysea_saved_scholarships: { key: "saved_scholarships", title: { en: "Your saved scholarships on Vidysea:", "hi-Latn": "Vidysea par aapki saved scholarships:", hi: "Vidysea पर आपकी सेव की गई स्कॉलरशिप:" } },
+};
+const FACT_LIST_MAX_ROWS = 10;
+/**
+ * The rows of a profile list fact ("head (label: v, label: v); head; +N more"), each as "head — label: v, label: v". Control characters are dropped and a row
+ * is capped; a "+N more" tail and rows past the cap are counted, a "more not shown" tail is dropped. Undefined when no row is left.
+ */
+function factListRows(value: string): { rows: string[]; more: number } | undefined {
+  const parts = value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").split(/;\s+/).map((p) => p.trim()).filter((p) => p !== "");
+  let more = 0;
+  const rows: string[] = [];
+  for (const part of parts) {
+    const extra = /^\+(\d{1,5})\s+more\.?$/i.exec(part);
+    if (extra) { more += Number(extra[1]); continue; }
+    if (/^more not shown\.?$/i.test(part)) continue;
+    const i = [...part.matchAll(/\s\((?=[a-z][a-z ]{0,19}:\s)/g)].pop()?.index ?? -1;
+    const head = (i >= 0 ? part.slice(0, i) : part).trim();
+    const details = i >= 0 ? part.slice(i).trim().replace(/^\(/, "").replace(/\)$/, "").trim() : "";
+    const cap = (x: string, n: number): string => { const cps = Array.from(x); return cps.length > n ? `${cps.slice(0, n).join("")}...` : x; };
+    const row = head && details ? `${cap(head, 140)} — ${cap(details, 120)}` : cap(head || details, 200);
+    if (row !== "") rows.push(row);
+  }
+  if (rows.length === 0) return undefined;
+  return { rows: rows.slice(0, FACT_LIST_MAX_ROWS), more: more + Math.max(0, rows.length - FACT_LIST_MAX_ROWS) };
 }
 
 /** The next step of the progress summary: the first stage the student has not started, from a fixed table (the model phrases nothing). */
@@ -3340,6 +3374,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 2 Dec (PathLynks r20, Vidysea S1): a signed-in student on a partner tenant asking WHERE a platform tool is gets the tool's page from the
       // closed catalog (fixed text, no sign-in note). Runs after the crisis node; the tenant is the verified one, never the text.
       if (input.mode === "authenticated" && platformOfPartner(input.auth.tenantId)) {
+        // 3 Dec (C-S1): "What is Vidysea?" from a signed-in student on a Vidysea site gets the same fixed overview a guest gets (site help, no student data).
+        const overview = platformOfPartner(input.auth.tenantId) === "vidysea" ? vidyseaOverviewGuidance(textForMatching(input.text)) : undefined;
+        if (overview) {
+          return { ...langState, result: { response: { ...emptyResponse(input, "ok", siteHelpInScript(overview.message, overview.sources, langState.replyLang)), sources: overview.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
+        }
         const located = toolLocation(input.text, input.auth.tenantId);
         if (located) {
           const shown = renderToolLocation(located, langState.replyLang ?? "en", true);
@@ -3361,7 +3400,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (isPathlynksTool(s.tool) || s.tool?.startsWith("vidysea_")) {
         // Senior review: with no Vidysea port the Vidysea-only tools must not answer "can't see your Vidysea data". The generic progress asks go to Career Quest when
         // the Pathlynks port can read it; everything else goes to the knowledge base, exactly like a search_kb turn.
-        if (!deps.vidysea && VIDYSEA_ONLY_TOOLS.has(s.tool as string)) {
+        // 3 Dec (T-SI-9): a signed-in student on a Vidysea site asking for one of their lists gets it from the signed profile, or its page.
+        const listFromProfile = isNativeListTool(s.tool) && s.input.mode === "authenticated" && platformOfPartner(s.input.auth.tenantId) === "vidysea";
+        if (!deps.vidysea && VIDYSEA_ONLY_TOOLS.has(s.tool as string) && !listFromProfile) {
           if (s.tool === "vidysea_progress" && deps.pathlynks?.getQuestProfile) return { result: await pathlynksTool(s.input, "pathlynks_quest_progress") };
           return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
         }
@@ -3610,7 +3651,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (isQuestTool(tool) && deps.vidysea) return done(QUEST_ON_VIDYSEA_TEXT);
     if (!isPathlynksTool(tool)) {
       const port = deps.vidysea;
-      if (!port) return cantRead();
+      if (!port) {
+        // 3 Dec (T-SI-9): no reader on this site; the list the site sent in the signed profile, then its page. Never a guess.
+        const factCfg = isNativeListTool(tool) ? NATIVE_LIST_FACT[tool] : undefined;
+        const fact = factCfg ? input.memory?.facts.find((f) => f.source === "vidysea" && f.key === factCfg.key) : undefined;
+        const list = fact ? factListRows(fact.value) : undefined;
+        if (!factCfg || !list) return cantRead();
+        const lang = dataPageLang(input.text);
+        const moreLine = list.more > 0 ? [{ en: `...and ${list.more} more.`, "hi-Latn": `...aur ${list.more} aur hain.`, hi: `...और ${list.more} और हैं।` }[lang]] : [];
+        const page = pageForDataTool(tool, input.auth.tenantId);
+        const link = page ? renderDataPageLink(page, lang) : undefined;
+        const message = [factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine, ...(link ? ["", link.line] : [])].join("\n").slice(0, PATHLYNKS_MESSAGE_MAX);
+        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [] };
+      }
       let nativeTimer: ReturnType<typeof setTimeout> | undefined;
       try {
         // tool-first T4: the per-table lists and the progress summary (owner-bound reads with the verified id only).

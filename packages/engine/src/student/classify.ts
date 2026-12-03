@@ -1923,7 +1923,7 @@ const SERVICE_ASK_RULES: RegExp[] = [
   // "what services do you offer", "what are your services", "what services does vidysea provide"
   new RegExp(String.raw`${SVC_LEAD}(?:(?:what|which)\s+(?:all\s+)?(?:services|products)\s+(?:(?:do|does|can)\s+(?:you|u|vidysea|pathlynks|your\s+team)\s+(?:offer|provide|have)|(?:are|is)\s+(?:available|offered|provided)(?:\s+(?:here|with\s+you|with\s+vidysea|on\s+vidysea|at\s+vidysea|on\s+(?:this|the)\s+(?:platform|site|website|portal)))?)|(?:what\s+(?:are|is)\s+)?(?:your|vidysea'?s?)\s+services|(?:tell\s+me\s+about\s+)?(?:your|vidysea'?s?)\s+services)${SVC_TAIL}`, "i"),
   // "where is the journey map", "show me the journey map"
-  new RegExp(String.raw`${SVC_LEAD}(?:where\s+(?:is|can\s+i\s+(?:find|see)|do\s+i\s+(?:find|see))|show\s+me|open)\s+(?:the\s+|my\s+)?journey\s+map\s*[?.!]*\s*$`, "i"),
+  new RegExp(String.raw`${SVC_LEAD}(?:where(?:['’]s|\s+(?:is|can\s+i\s+(?:find|see)|do\s+i\s+(?:find|see)))|show\s+me|open)\s+(?:the\s+|my\s+)?journey\s+map\s*[?.!]*\s*$`, "i"),
   // Hinglish: "loan madad milegi?", "visa me madad chahiye", "kya aap scholarship mein help karte ho"
   new RegExp(String.raw`${SVC_LEAD}(?:kya\s+)?(?:(?:aap|aap\s+log|tum|vidysea|aapki\s+team)\s+)?(?:(?:mujhe|mere\s+liye|meri|mera)\s+)?${SVC_NOUN}\s+(?:(?:me|mein|mai|ke\s+liye|ki|ka|ke)\s+)?${HINGLISH_ASK}${HINGLISH_END}\s*[?.!]*\s*$`, "i"),
 ];
@@ -1946,11 +1946,24 @@ const T_TOPICS: [StudentIntentTool, { one: string; many: string; hinglish: strin
   ["pathlynks_goals", { one: String.raw`goals?`, many: String.raw`goals`, hinglish: String.raw`goals?` }],
   ["pathlynks_year_plan", { one: String.raw`(?:year(?:ly)?\s+plan|activities)`, many: String.raw`activities`, hinglish: String.raw`(?:year\s+plan|activities)` }],
 ];
+// 3 Dec (T-SI-9, review): the bare own-list asks ("my applications", "my saved scholarships", "where’s my journey map"). "my" is required. The page
+// recipes still win for "my scholarships" / "where are my favourites" (TF-5, T4): with no list sent, the page steps help more than "can't read".
+// "where is / where's my favourites" and "where is / where's my journey map" stay with the page (recipe / service rule, both spellings);
+// the plural "where are my journey maps" still reads the list.
+const WHERE_GOES_TO_PAGE: ReadonlySet<StudentIntentTool> = new Set<StudentIntentTool>(["vidysea_favourites"]);
+function ownListBareRules(tool: StudentIntentTool, t: { one: string }): [StudentIntentTool, RegExp][] {
+  const rules: [StudentIntentTool, RegExp][] = [[tool, new RegExp(`${T_LEAD}(?:${T_VIEW})?my\\s+${t.one}(?:\\s+(?:list|page))?${T_TAIL}`, "i")]];
+  if (!WHERE_GOES_TO_PAGE.has(tool)) rules.push([tool, new RegExp(`${T_LEAD}where(?:'s|\\s+is|\\s+are)\\s+my\\s+${t.one}(?:\\s+${T_STATE})?${T_TAIL}`, "i")]);
+  return rules;
+}
+
 const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
   ...T_TOPICS.flatMap(([tool, t]): [StudentIntentTool, RegExp][] => [
     [tool, new RegExp(`${T_LEAD}${T_VIEW}my\\s+${t.one}(?:\\s+${T_STATE})?(?:\\s+(?:going|looking))?${T_TAIL}`, "i")],
     [tool, new RegExp(`${T_LEAD}my\\s+${t.one}\\s+${T_STATE}${T_TAIL}`, "i")],
-    [tool, new RegExp(`${T_LEAD}(?:status|progress|summary)\\s+of\\s+my\\s+${t.one}${T_TAIL}`, "i")],
+    [tool, new RegExp(`${T_LEAD}(?:${T_VIEW})?(?:the\\s+)?(?:status|progress|summary)\\s+of\\s+(?:all\\s+)?my\\s+${t.one}${T_TAIL}`, "i")],
+    // 3 Dec (T-SI-9): "my applications", "where is my application", "where are my journey maps". "my" is still required.
+    ...ownListBareRules(tool, t),
     [tool, new RegExp(`${T_LEAD}(?:how\\s+many|which|what)\\s+${t.many}\\s+(?:do\\s+i\\s+have|have\\s+i\\s+(?:saved|started|made|created|submitted|added)|did\\s+i\\s+(?:save|start|make|create|submit|add))(?:\\s+so\\s+far)?${T_TAIL}`, "i")],
     [tool, new RegExp(`${T_LEAD}(?:mer[ei]|mera)\\s+${t.hinglish}\\s+(?:ka\\s+|ki\\s+|ke\\s+)?(?:status|progress)(?:\\s+(?:dikhao|dikhaiye|batao|bataiye|kya\\s+hai))?${T_TAIL}`, "i")],
     // route-fix-1: "mera visa kahan tak pahuncha", "mere scholarships dikhao". "mera/meri/mere" is still required, so a KB-shaped worry stays with the KB.
@@ -1977,6 +1990,8 @@ const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:my\\s+)?next\\s+steps?${T_TAIL}`, "i")],
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:ab\\s+)?aage\\s+kya\\s+(?:karu|karun|karoon|karna\\s+hai)${T_TAIL}`, "i")],
   ["vidysea_progress", new RegExp(`${T_LEAD}(?:mera|meri)\\s+(?:progress|status)\\s+(?:dikhao|dikhaiye|batao|bataiye|kya\\s+hai)${T_TAIL}`, "i")],
+  // 3 Dec (T-SI-9): "मेरे आवेदन की स्थिति क्या है", "मेरे आवेदन दिखाओ", "मेरी एप्लीकेशन का स्टेटस क्या है". "मेरे/मेरा/मेरी" is required.
+  ["vidysea_applications", /^\s*(?:मेरे|मेरा|मेरी)\s+(?:आवेदनों|आवेदन|एप्लीकेशंस|एप्लिकेशंस|एप्लीकेशन|एप्लिकेशन)(?:\s+(?:की|का|के))?(?:\s+(?:स्थिति|स्टेटस|प्रगति))?(?:\s+(?:क्या\s+है|दिखाओ|बताओ|बताइए|दिखाइए))?[\s?.!।]*$/],
   ["vidysea_progress", /^\s*(?:मेरी|मेरा)\s+(?:प्रगति|प्रोग्रेस)(?:\s+(?:दिखाओ|बताओ|क्या\s+है))?[\s?.!।]*$/],
 ];
 
@@ -2101,7 +2116,8 @@ function wantsDirectAnswer(t: string): boolean {
 }
 
 export function classifyIntent(text: string): StudentIntentTool {
-  const t = (text ?? "").normalize("NFC");
+  // 3 Dec (review): a phone keyboard types the curly apostrophe ("what’s my visa"); it is read as the straight one, so both route the same way.
+  const t = (text ?? "").normalize("NFC").replace(/[\u2018\u2019]/g, "'");
   if (isDraftingRequest(t) || FEEDBACK.test(t) && (DOC_EN.test(t) || /\bdraft\b/i.test(t))) return "coach_draft_feedback";
   // T-070: "just tell me" (and its Hindi / Hinglish forms) turns the two explore rules off; every other rule is unchanged, so the turn gets today's answer.
   const direct = wantsDirectAnswer(t);

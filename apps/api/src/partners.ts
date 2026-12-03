@@ -1383,6 +1383,8 @@ function vidyseaProfileFacts(o: Row, uuid: string, source: "pathlynks" | "vidyse
   list("journey_plans", "journeyMaps", (r) => rowText(r, ["program_name"], [["university_name", "at"], ["country_name", "in"], ["offer_status", "offer"]]));
   list("visa_applications", "visaApplications", (r) => rowText(r, ["country", "visa_type"], [["status", "status"], ["interview_date", "interview"]]));
   list("saved_scholarships", "savedScholarships", (r) => rowText(r, ["name"], [["provider", "by"], ["status", "status"], ["deadline", "deadline"]]));
+  // 3 Dec (review): favourites is a list students ask for, so it is added before the optional facts and the 20-fact cap cannot drop it.
+  list("favourites", "favourites", (r) => rowText(r, ["item_type"], [["item_name", "item"], ["university_name", "at"]]));
   const snap = o.pathlynksSnapshot as Row | null;
   if (snap) {
     add("career_choice", scalarText(snap.selected_career_name));
@@ -1391,7 +1393,6 @@ function vidyseaProfileFacts(o: Row, uuid: string, source: "pathlynks" | "vidyse
   }
   const ai = o.aiProfileAssessment as Row | null;
   if (ai) add("profile_assessment", rowText(ai, [], [["academic_strength", "academics"], ["english_proficiency", "English"], ["work_experience", "work"], ["financial_capability", "finances"]]));
-  list("favourites", "favourites", (r) => rowText(r, ["item_type"], [["item_name", "item"], ["university_name", "at"]]));
   return facts;
 }
 

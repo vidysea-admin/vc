@@ -279,6 +279,15 @@ const LOCATION_TOOLS: readonly { noun: string; vidysea?: string; pathlynks?: str
   { noun: String.raw`(?:career\s+)?roadmap`, pathlynks: "my_roadmap" },
   { noun: String.raw`(?:my|career)\s+matches`, pathlynks: "my_matches" },
   { noun: String.raw`subject\s+selection`, pathlynks: "subject_selection" },
+  // 3 Dec (Vidysea N5): "Where is the scholarship finder?" got "I don't know that page yet". Vidysea tools asked for by their own name.
+  { noun: String.raw`scholarship\s+finder`, vidysea: "scholarship_finder" },
+  { noun: String.raw`ai\s+university\s+finder`, vidysea: "ai_finder" },
+  { noun: String.raw`university\s+finder`, vidysea: "university_finder" },
+  { noun: String.raw`college\s+compare`, vidysea: "college_compare" },
+  { noun: String.raw`course\s+compare`, vidysea: "course_compare" },
+  { noun: String.raw`cost\s+calculator`, vidysea: "cost_calculator" },
+  { noun: String.raw`loan\s+estimator`, vidysea: "loan_estimator" },
+  { noun: String.raw`visa\s+readiness(?:\s+check(?:er)?)?`, vidysea: "visa_readiness" },
   // 2 Dec (Vidysea S1): the shortlist page, asked for as "my shortlist" or "my saved universities / programmes".
   // Review B: only the student's own list ("my ..."), and only when it ends the ask, so "my saved universities' fees" or "shortlist of top
   // colleges" stay with the normal route.
@@ -302,6 +311,14 @@ const locationRes = (noun: string): RegExp[] => [
 ];
 // "saved" is a negative except as part of the shortlist noun ("my saved universities"), which names a page, not a data ask.
 const LOCATION_NEGATIVE = /\b(?:got|change|edit|update|delet(?:e|ed|ing)|remov(?:e|ed|ing)|goals?|results?|scores?|marks?|answers?|reports?|saved(?!\s+(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?)\b)|previous|history|progress|status|attempt(?:ed)?|completed|finished)\b|\broadmap\s+(?:to|for)\b|\b(?:matches|shortlist)\s+of\b|\b(?:friend|brother|sister|cousin|classmate|someone|somebody|other\s+students?)(?:'s)?\b/iu;
+// 3 Dec (Vidysea T-TC-1, S9): Hindi location asks, each anchored at both ends with fixed alternations. Not human-vetted.
+const HI_WHERE = String.raw`(?:कहाँ|कहां)`;
+const HI_CAN = String.raw`(?:कर\s+(?:सकता|सकती|सकते)\s+(?:हूँ|हूं|हैं)|करूँ|करूं|करें|करना\s+है)`;
+const HINDI_LOCATION: readonly { re: RegExp; vidysea?: string; pathlynks?: string }[] = [
+  { re: new RegExp(String.raw`^\s*(?:मैं\s+)?(?:विश्वविद्यालयों|यूनिवर्सिटीज़|यूनिवर्सिटीज|यूनिवर्सिटी|कॉलेजों|कॉलेज)\s+(?:की\s+)?(?:तुलना|कम्पेयर|कंपेयर)\s+${HI_WHERE}\s+${HI_CAN}[\s?.!।]*$`, "u"), vidysea: "college_compare" },
+  { re: new RegExp(String.raw`^\s*(?:मेरी|मेरा)\s+(?:शॉर्टलिस्ट|शार्टलिस्ट|शोर्टलिस्ट)\s+${HI_WHERE}\s+(?:है|मिलेगी|देखूं|देखूँ)[\s?.!।]*$`, "u"), vidysea: "shortlist" },
+  { re: new RegExp(String.raw`^\s*(?:स्कॉलरशिप|स्कालरशिप)\s+(?:फाइंडर|फ़ाइंडर)\s+${HI_WHERE}\s+(?:है|मिलेगा)[\s?.!।]*$`, "u"), vidysea: "scholarship_finder" },
+];
 /** The catalog tool a tool-location ask names on this site, or undefined (then the normal route runs). */
 export function toolLocation(text: string, partner: string | undefined): CatalogTool | undefined {
   const platform = platformOfPartner(partner);
@@ -310,6 +327,10 @@ export function toolLocation(text: string, partner: string | undefined): Catalog
   for (const e of LOCATION_TOOLS) {
     const id = e[platform];
     if (id && locationRes(e.noun).some((re) => re.test(t))) return catalogTool(id);
+  }
+  for (const e of HINDI_LOCATION) {
+    const id = e[platform];
+    if (id && e.re.test(t)) return catalogTool(id);
   }
   for (const e of TOOL_FOR_JOB) {
     const id = e[platform];
@@ -320,7 +341,11 @@ export function toolLocation(text: string, partner: string | undefined): Catalog
 
 // 2 Dec (PathLynks r20): the page that shows a data tool's records, for a signed-in student whose site VC cannot read yet.
 // 3 Dec (Vidysea T-SI-7): a shortlist read that fails answers with the shortlist page, never a bare "can't see your data".
-const DATA_TOOL_PAGE: Readonly<Record<string, string>> = Object.freeze({ pathlynks_career_fit: "my_matches", vidysea_shortlisted_programmes: "shortlist" });
+// 3 Dec (T-SI-9): the other Vidysea lists name their own pages too (favourites has no page of its own).
+const DATA_TOOL_PAGE: Readonly<Record<string, string>> = Object.freeze({
+  pathlynks_career_fit: "my_matches", vidysea_shortlisted_programmes: "shortlist", vidysea_applications: "applications", vidysea_journey_maps: "journey_map",
+  vidysea_visa: "visa", vidysea_saved_scholarships: "scholarships",
+});
 /** The catalog page for a data tool on this partner's platform, or undefined (unknown tool, other platform, page without a widget). */
 export function pageForDataTool(tool: string, partner: string | undefined): CatalogTool | undefined {
   const platform = platformOfPartner(partner);
@@ -335,6 +360,12 @@ const CANT_READ: Readonly<Record<CatalogPlatform, Readonly<Record<Lang, string>>
 export function renderDataPage(t: CatalogTool, lang: Lang): { message: string; sources: Source[] } {
   const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
   return { message: `${CANT_READ[t.platform][lang]}\n${t.label}: ${purpose} ${toolUrl(t)}`, sources: [toolSource(t)] };
+}
+
+/** The one page line (label, purpose, link) under a list read from the site's own profile, with its source. */
+export function renderDataPageLink(t: CatalogTool, lang: Lang): { line: string; sources: Source[] } {
+  const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
+  return { line: `${t.label}: ${purpose} ${toolUrl(t)}`, sources: [toolSource(t)] };
 }
 
 /** Fixed reply for a location ask. A tool whose page has no widget yet is named with its sign-in note but never linked. `signedIn` drops the note. */

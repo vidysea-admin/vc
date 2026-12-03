@@ -328,7 +328,7 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
     id: "favourites",
     pattern: anyOf(
       String.raw`${V_LEAD}where\s+(?:do|can)\s+i\s+(?:see|find|view|check|open)\s+(?:my\s+)?(?:favou?rites?|(?:favou?rite|hearted)\s+(?:universities|colleges?|courses?|programmes?|programs?))${V_TAIL}`,
-      String.raw`${V_LEAD}where\s+(?:are|is)\s+my\s+(?:favou?rites?|favou?rite\s+(?:universities|colleges?|courses?|programmes?|programs?))${V_TAIL}`,
+      String.raw`${V_LEAD}where(?:\s+(?:are|is)|['’]s)\s+my\s+(?:favou?rites?|favou?rite\s+(?:universities|colleges?|courses?|programmes?|programs?))${V_TAIL}`,
       String.raw`${V_LEAD}${V_HOW}(?:add|save|mark|heart)\s+(?:an?\s+|the\s+|this\s+)?(?:${V_PROG}\s+)?(?:to|as|in)\s+(?:my\s+)?favou?rites?${V_TAIL}`,
       String.raw`${V_LEAD}(?:open\s+|show\s+me\s+)?my\s+favou?rites?${V_TAIL}`,
     ),
@@ -639,6 +639,8 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
       String.raw`${V_LEAD}${V_ASK}(?:convert|change|calculate|translate|work\s+out)\s+(?:my\s+|the\s+)?${V_GRADE_NUM}(?:(?:cgpa|gpa|grades?|percentage|percent|marks)\s+(?:to|into)\s+${V_GRADE_TARGET}|cgpa|gpa)${V_ON}${V_TAIL}`,
       String.raw`${V_LEAD}${V_CAN}${V_OPEN}(?:gpa|cgpa|grade|grades|percentage|marks)\s+(?:calculator|converter|conversion)(?:\s+tool)?${V_TAIL}`,
       String.raw`${V_LEAD}(?:(?:mera|meri|mere|apna|apni)\s+)?${V_GRADE_NUM}(?:cgpa|gpa|percentage|marks)\s+(?:ko\s+)?(?:percentage|percent|gpa|cgpa|4\.0)\s+(?:me|mein)\s+(?:convert\s+(?:karo|karna\s+hai|kaise\s+kare|kaise\s+karu)|badlo|badalna\s+hai|batao)${V_TAIL}`,
+      // 3 Dec (T-TC-2): Devanagari, "CGPA को प्रतिशत में कैसे बदलें?". The grade word and the target are both required; no unbounded quantifier.
+      String.raw`^\s*(?:(?:मेरा|मेरी|मेरे|अपना|अपनी)\s+)?(?:\d{1,2}(?:\.\d{1,2})?\s*)?(?:cgpa|gpa|सीजीपीए|जीपीए|ग्रेड|अंक|मार्क्स|प्रतिशत)\s+(?:को\s+)?(?:प्रतिशत|परसेंटेज|पर्सेंटेज|percentage|gpa|cgpa|जीपीए|सीजीपीए|4\.0)\s+में\s+(?:कैसे\s+(?:बदलें|बदलूं|बदलूँ|बदले|बदलते\s+हैं|कन्वर्ट\s+करें|निकालें)|बदलो|बदलें|बदलना\s+है|बताओ|कन्वर्ट\s+करो)[\s?.!।]*$`,
     ),
     label: "GPA Calculator",
     purpose: "Convert any GPA scale to 4.0 and see the equivalent in your target countries.",
@@ -1495,7 +1497,8 @@ export function careerLibraryAnswer(ask: { terms: string; study: boolean }, rows
 export const VIDYSEA_PREPROD = "https://dev-new.vidysea.com";
 const vidyseaAbout: Source = { id: "vidysea-about", kind: "web", title: "About Vidysea", url: VIDYSEA_PREPROD + "/about" };
 const vidyseaOverview = new RegExp(V_LEAD + siteOverviewAsk("vidysea", VIDYSEA_GOALS) + V_TAIL, "iu");
-const vidyseaHindiOverview = /^\s*(?:यह\s+)?vidysea\s+प्लेट[फ़फ]ॉर्म\s+क्या\s+करता\s+है(?:\s+और\s+छात्र\s+इससे\s+क्या\s+कर\s+सकते\s+हैं)?[\s?।]*$/iu;
+// 3 Dec (C-S1): "Vidysea क्या है?" is the same ask as "what is Vidysea".
+const vidyseaHindiOverview = /^\s*(?:(?:यह\s+)?vidysea\s+प्लेट[फ़फ]ॉर्म\s+क्या\s+करता\s+है(?:\s+और\s+छात्र\s+इससे\s+क्या\s+कर\s+सकते\s+हैं)?|vidysea\s+(?:क्या\s+(?:है|करता\s+है)|के\s+बारे\s+में\s+बताओ))[\s?।]*$/iu;
 const vidyseaGuestPages = [
   ["University Finder", "/search", String.raw`university\s+finder`, "Search universities and programmes and filter the results."],
   ["College Compare", "/college-compare", String.raw`college\s+compare`, "Compare colleges side by side."],
@@ -1680,19 +1683,24 @@ function vidyseaCrossSiteHelp(t: string): { message: string; sources: Source[] }
   return { message: VIDYSEA_CROSS_OVERVIEW, sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source] };
 }
 
+/** The fixed Vidysea overview ("what is Vidysea"), for a guest or a signed-in student on a Vidysea site. Site help only, no student data. */
+export function vidyseaOverviewGuidance(text: string): { message: string; sources: Source[] } | undefined {
+  if (text.length > INTENT_MAX_CHARS) return undefined;
+  const hindiOverview = vidyseaHindiOverview.test(text);
+  if (!hindiOverview && !vidyseaOverview.test(text)) return undefined;
+  return {
+    message: hindiOverview
+      ? "Vidysea छात्रों को पढ़ाई के विकल्प खोजने में मदद करता है। University Finder में विश्वविद्यालय और कोर्स खोजें, या College Compare में कॉलेजों की तुलना करें।"
+      : "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or College Compare to compare colleges side by side.",
+    sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
+  };
+}
 export function vidyseaPublicGuidance(text: string): { message: string; sources: Source[] } | undefined {
   if (text.length > INTENT_MAX_CHARS) return undefined;
   const cross = pathlynksCrossGuidance(text);
   if (cross) return cross;
-  const hindiOverview = vidyseaHindiOverview.test(text);
-  if (hindiOverview || vidyseaOverview.test(text)) {
-    return {
-      message: hindiOverview
-        ? "Vidysea छात्रों को पढ़ाई के विकल्प खोजने में मदद करता है। University Finder में विश्वविद्यालय और कोर्स खोजें, या College Compare में कॉलेजों की तुलना करें।"
-        : "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or College Compare to compare colleges side by side.",
-      sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
-    };
-  }
+  const overview = vidyseaOverviewGuidance(text);
+  if (overview) return overview;
   if (vidyseaCounsellorAsk.test(text)) return { message: COUNSELLOR_MESSAGE, sources: COUNSELLOR_SOURCES };
   if (VC_SELF_ASK.test(text)) return vidyseaVcSelf();
   const pricing = vidyseaPricingGuidance(text);

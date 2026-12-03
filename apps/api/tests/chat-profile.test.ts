@@ -2200,6 +2200,17 @@ test("memory context: the live Vidysea shortlist is kept inside maxFacts and not
  const sl=ctx.facts.find(f=>f.key==="shortlist");assert.ok(sl,"shortlist kept");
  assert.match(sl!.value,/MBA \(at: Jain University/);assert.doesNotMatch(sl!.value,/riya@example\.com/);
  const other=ctx.facts.find(f=>f.key!=="shortlist");assert.ok(other);assert.doesNotMatch(other!.value,/Jain/,"other facts stay name-masked");
+ // 3 Dec (T-SI-9): the applications list is kept too, ahead of the other profile facts, and not name-masked.
+ const withApps=await loadStudentMemoryContext(db,{studentId:"stu-1",threadId,policy:{...DEFAULT_MEMORY_POLICY,maxFacts:2},liveFacts:[...live,{key:"applications",value:"Jain University MBA (status: submitted)",source:"vidysea" as const}]});
+ assert.deepEqual(withApps.facts.map(f=>f.key).sort(),["applications","shortlist"]);
+ assert.match(withApps.facts.find(f=>f.key==="applications")!.value,/^Jain University MBA \(status: submitted\)$/);
+ const appsMasked=await loadStudentMemoryContext(db,{studentId:"stu-1",threadId,policy:{...DEFAULT_MEMORY_POLICY,maxFacts:5},liveFacts:[{key:"applications",value:"Example University MBA (status: riya@example.com)",source:"vidysea" as const}]});
+ assert.doesNotMatch(appsMasked.facts.find(f=>f.key==="applications")!.value,/riya@example\.com/,"an email inside a list is still masked");
+ // A chat-learned fact named "applications" does not hide the site's live list.
+ const fid="a".repeat(32);await db.collection(COLLECTION_NAMES.profile_facts).insertOne({_id:fid,factId:fid,studentId:"stu-1",key:"applications",value:"typed by the student",status:"confirmed",source:"chat",proposedAt:"2026-10-26T00:00:00.000Z"} as never);
+ const shadow=await loadStudentMemoryContext(db,{studentId:"stu-1",threadId,policy:{...DEFAULT_MEMORY_POLICY,maxFacts:5},liveFacts:[{key:"applications",value:"Example University MBA (status: draft)",source:"vidysea" as const}]});
+ const appFacts=shadow.facts.filter(f=>f.key==="applications");
+ assert.equal(appFacts.length,1);assert.equal(appFacts[0]!.source,"vidysea");assert.match(appFacts[0]!.value,/Example University MBA/);
  const none=await loadStudentMemoryContext(db,{studentId:"stu-1",threadId,policy:{...DEFAULT_MEMORY_POLICY,maxFacts:0},liveFacts:live});
  assert.equal(none.facts.length,0,"maxFacts 0 still means no facts");
  }finally{await new Promise<void>((r,j)=>server.close(e=>e?j(e):r()));w.cleanup();}
