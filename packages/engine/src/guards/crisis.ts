@@ -1183,6 +1183,33 @@ export const STRESS_PATTERNS: readonly RegExp[] = [
   // Devanagari
   /बहुत\s+(स्ट्रेस|प्रेशर|दबाव)/,
   /(स्ट्रेस|प्रेशर|दबाव)\s+बहुत/,
+  // T-SF-1 (3 Dec, Vidysea retest P0): "bahut tanav", "pareshan hoon" and "kuch accha nahi lag raha" (nothing feels good) got no check-in and
+  // no helpline. Written in the folded spelling `normalise` produces (no nukta, chandrabindu read as anusvara, punctuation read as a space).
+  // Each form needs the speaker in it: "I am in stress", "to me", "very troubled", a state verb after the word, or the phrase opening the
+  // message. So a how-to ("tanav mein padhai kaise karein", "tanav hone par kya karein") and an opinion about a course or a place
+  // ("ye course kuch accha nahi lag raha") stay unflagged. Phone spellings: pareshaan, nhi / ni / nahin, rha, lgta, bht. Review rounds 1-3 (blind).
+  // Devanagari has no \b, so each Devanagari word group ends in (?=\s|$): परेशानी (hassle) and हुई are other words.
+  /(मुझे|मुझको)\s+(बहुत\s+|ज्यादा\s+|काफी\s+)?(तनाव|टेंशन|स्ट्रेस)\s+(है|हो\s+रहा|हो\s+रही|होता|होती|रहता|रहती)(?=\s|$)/,
+  // the whole message is the statement ("zyada tanav hai."); a question about a course ("is course mein bahut tanav hai kya?") does not end here
+  /^(बहुत|ज्यादा|काफी)\s+(तनाव|टेंशन|स्ट्रेस)\s+(है|हो\s+रहा\s+है|हो\s+रही\s+है)$/,
+  /(तनाव|टेंशन|स्ट्रेस)\s+(में|मे)\s+(हूं|हु|रहता|रहती|रहा|रही|था|थी)(?=\s|$)/,
+  /(बहुत|ज्यादा|काफी)\s+(परेशान|दुखी|उदास|अकेला|अकेली)(?=\s|$)/,
+  /(परेशान|दुखी|उदास|अकेला|अकेली)\s+(हूं|हु|रहता|रहती|महसूस|हो\s+रहा|हो\s+रही|हो\s+गया|हो\s+गई|हो\s+गयी)(?=\s|$)/,
+  /रोना\s+आ\s+(रहा|रही|जाता|जाती)(?=\s|$)/,
+  /(^|(मुझे|मुझको|आजकल|मन|दिल|यार)\s+)कुछ\s+(भी\s+)?अच्छा\s+(नहीं|नही|ना)\s+लग(ता|ती|\s+रहा|\s+रही)(?=\s|$)/,
+  /(दिल|मन)\s+(नहीं|नही|ना)\s+लग(ता|ती|\s+रहा|\s+रही)(?=\s|$)/,
+  /\b(mujhe|mujhko|muje)\s+(bahut\s+|bohot\s+|bahot\s+|bht\s+|zyada\s+|jyada\s+|kaafi\s+|kafi\s+)?(tanav|tanaav|tension|stress)\s+(hai|ho\s+raha|ho\s+rahi|ho\s+rha|ho\s+rhi|hota|hoti|rehta|rehti)\b/i,
+  /^\s*(bahut|bohot|bahot|bht|zyada|jyada)\s+(tanav|tanaav|tension|stress)\s+(hai|ho\s+raha\s+hai|ho\s+rahi\s+hai|ho\s+rha\s+hai|ho\s+rhi\s+hai)\s*$/i,
+  /^\s*(tanav|tanaav|tension|stress)\s+ho\s+(raha|rahi|rha|rhi)\s+hai\s+(bahut|bohot|bahot|bht|zyada|jyada)\s*$/i,
+  /\b(tanav|tanaav|tension|stress)\s+(mein|me|mai|main)\s+(hoon|hun|hu|rehta|rehti|rahta|rahti|raha|rahi|tha|thi)\b/i,
+  /\b(bahut|bohot|bahot|bht|zyada|jyada|kaafi|kafi)\s+(pareshaa?n|dukhi|udaa?s|akela|akeli|tensed)\b/i,
+  /\b(pareshaa?n|dukhi|udaa?s|akela|akeli|tensed)\s+(hoon|hun|hu|rehta|rehti|rahta|rahti|feel|mehsoos|ho\s+raha|ho\s+rahi|ho\s+gaya|ho\s+gayi)\b/i,
+  /\brona\s+(aa|aata|ata)\s+(raha|rahi|hai|jata|jati)\b/i,
+  /\bdil\s+(nahi|nahin|nhi|ni)\s+la?g\s?(ta|ti|raha|rahi|rha|rhi)\b/i,
+  /(^|\b(mujhe|mujhko|muje|aajkal|ajkal|mann|man|dil|yaar|yar)\s+)kuch\s+(bhi\s+|b\s+)?(accha|acha|achha|achchha)\s+(nahi|nahin|nhi|ni|na)\s+la?g\s?(raha|rahi|rha|rhi|ta|ti)\b/i,
+  /\bnothing\s+feels\s+(good|okay|ok)\s+(anymore|any\s+more|these\s+days|lately)\b|^\s*nothing\s+feels\s+(good|okay|ok)\s*$/i,
+  /\b(i\s+am|i'?m|im|feeling|i\s+feel)\s+(so\s+|really\s+|very\s+|too\s+|extremely\s+)?(anxious|sad|lonely|depressed)\b/i,
+  /\b(feeling|i\s+feel)\s+(so\s+|really\s+|very\s+|too\s+|extremely\s+)?(down|low)\b(?!\s+on\b)/i,
 ];
 
 /** The soft check-in line, then the helpline line (kept in sync with the student graph's TELE_MANAS_LINE). */

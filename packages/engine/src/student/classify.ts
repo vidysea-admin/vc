@@ -2060,7 +2060,8 @@ const INTENT_RULES: [StudentIntentTool, RegExp][] = [
   ...SERVICE_ASK_RULES.map((re): [StudentIntentTool, RegExp] => ["navigate_steps", re]),
   ["navigate_steps", /\btake me to\b|\bnavigate (me )?to\b|\b(which|what) (page|screen|section|menu)\b|\b(where|how)\b.{0,30}\b(i|we)\b.{0,20}\b(find|see|get to|go to|open|view|access|reach)\b.{0,60}\b(page|section|menu|tab|screen|button|dashboard|settings|link|site|website|app|portal|pathlynks)\b|\bwhere (do|can|would) i (see|find|view|check|access) my (saved|compare|compared|assessment|profile|results?|shortlist|reports?)\b|\bwhere is the (\w+ ){0,2}(page|section|tab|menu|screen|button)\b/i],
   ["vidysea_profile_assessment", /\b(?:vidysea\b.{0,25}\b(?:profile )?assessment|(?:my|saved)\s+(?:ai )?profile\s+(?:assessment|classification))\b/i],
-  ["vidysea_shortlisted_programmes", /\b(?:saved|shortlisted|bookmarked)\s+(?:programmes?|programs?|courses?|universities)\b/i],
+  // 3 Dec (T-SI-4): "show my shortlist" asks for the rows, not for a ranking. Compare / rank asks about the shortlist stay with rank_options below.
+  ["vidysea_shortlisted_programmes", /\b(?:saved|shortlisted|bookmarked)\s+(?:programmes?|programs?|courses?|universities)\b|\b(?:(?:show|see|view|list|check|display)\s+(?:me\s+)?my\s+shortlist|what(?:['’]s|\s+is)\s+(?:(?:in|on)\s+)?my\s+shortlist|meri\s+shortlist\s+(?:dikhao|dikha\s+do|dikhaiye|batao|bata\s+do))\b(?![^?.!\n]*\b(?:compare|comparison|rank|ranked|ranking|vs|versus|best|cheapest|cheaper|better|fees?|costs?|sasti|sasta|tulna)\b)/i],
   ...OWN_PROGRESS_RULES,
   ["vidysea_profile", /\bvidysea\b.{0,20}\b(profile|details|account|info)\b/i],
   ["pathlynks_saved_careers", /\b(saved|shortlisted|bookmarked|favou?rited?)\s+(careers?|pathways?)\b|\bcareers?\b.{0,30}\b(i|we|he|she|they|student\s+[\w-]+)\b.{0,15}\b(sav(e|ed)|shortlist(ed)?|bookmark(ed)?|favou?rite[d]?)\b|\b(i|we)\b.{0,15}\b(saved|shortlisted|bookmarked)\b.{0,20}\bcareers?\b/i],

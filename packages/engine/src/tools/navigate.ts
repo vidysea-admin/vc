@@ -114,6 +114,39 @@ const V_DOCS = String.raw`(?:documents?|docs|certificates|transcripts|marksheets
 const V_DEV = String.raw`[ऀ-ॿ]`;
 const V_DEV_END = String.raw`[\s?.!।]*$`;
 const anyOf = (...parts: string[]): RegExp => new RegExp(parts.map((p) => `(?:${p})`).join("|"), "i");
+// 3 Dec (T-SI-4): a request to change the shortlist from the chat. Anchored at both ends like every recipe; the name slot is one to six bounded words, each
+// followed by a space, so a long input fails after six steps. Hinglish: "isko meri shortlist mein add karo", "shortlist me X daal do", "X ko shortlist se hatao".
+// Review (3 Dec): accented Latin letters (U+00C0-U+024F: "München", "Universität") and brackets / commas ("Univ. of Toronto (Canada),") are name
+// letters too. Written as \u escapes so the recipes keep their plain "i" flag.
+const V_ITEM_W = String.raw`[a-z0-9À-ɏ("“'][a-z0-9À-ɏ'.&(),"“”’-]*`;
+const V_ITEM = String.raw`(?:${V_ITEM_W}\s+){1,10}`;
+const V_ITEM0 = String.raw`(?:${V_ITEM_W}\s+){0,10}`;
+const V_MY_LIST = String.raw`(?:(?:meri|apni|my)\s+)?shortlist`;
+const V_KARO = String.raw`(?:\s+(?:karo|kar\s+do|kardo|karna|do|dijiye|kijiye|dena))?`;
+const V_ADD_HI = String.raw`(?:add|daal|dal|jod|save|rakh)${V_KARO}`;
+const SHORTLIST_ADD_PARTS = [
+  String.raw`${V_LEAD}${V_CAN}(?:add|put|save)\s+${V_ITEM}(?:to|in|into|on)\s+(?:my|the)\s+shortlist${V_TAIL}`,
+  String.raw`${V_LEAD}${V_ITEM}${V_MY_LIST}\s+(?:mein|me|mai|main|par|pe)\s+${V_ADD_HI}${V_TAIL}`,
+  String.raw`${V_LEAD}${V_MY_LIST}\s+(?:mein|me|mai|main|par|pe)\s+${V_ITEM0}${V_ADD_HI}${V_TAIL}`,
+];
+const V_HI_REMOVE = String.raw`(?:hatao|hatado|hata|nikalo|nikal|remove|delete)${V_KARO}`;
+const SHORTLIST_REMOVE_PARTS = [
+  String.raw`${V_LEAD}${V_CAN}(?:remove|delete|drop)\s+${V_ITEM}(?:from|off)\s+(?:my|the)\s+shortlist${V_TAIL}`,
+  String.raw`${V_LEAD}${V_ITEM}${V_MY_LIST}\s+se\s+${V_HI_REMOVE}${V_TAIL}`,
+  String.raw`${V_LEAD}${V_MY_LIST}\s+se\s+${V_ITEM}${V_HI_REMOVE}${V_TAIL}`,
+];
+// Review (3 Dec): "how do I / can I add X to my shortlist" asks how to do it, so it gets the steps without the "can't change" line.
+const SHORTLIST_HOWTO_PARTS = [
+  String.raw`${V_LEAD}(?:${V_HOW}|can\s+i\s+)(?:add|put|save)\s+${V_ITEM}(?:to|in|into|on)\s+(?:my|the)\s+shortlist${V_TAIL}`,
+];
+const SHORTLIST_ADD_RE = anyOf(...SHORTLIST_ADD_PARTS);
+const SHORTLIST_REMOVE_RE = anyOf(...SHORTLIST_REMOVE_PARTS);
+/** Whether the text asks the chat to add to or remove from the shortlist (same match window and normalisation as the recipes). */
+export function shortlistChangeAsk(text: unknown): "add" | "remove" | undefined {
+  if (typeof text !== "string") return undefined;
+  const bounded = text.slice(0, 500).normalize("NFKC");
+  return SHORTLIST_ADD_RE.test(bounded) ? "add" : SHORTLIST_REMOVE_RE.test(bounded) ? "remove" : undefined;
+}
 // tool-first refresh (28 Nov 2026) fragments. Same rules: every pattern is anchored, repeated groups start with a literal word, free-word slots are capped.
 const V_SLOTS = String.raw`(?:${V_SLOT}){0,2}`;
 /** "open the", "where is the", "how do I use the" ... in front of a tool name. */
@@ -195,6 +228,11 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
       String.raw`${V_LEAD}${V_HOW}shortlist\s+(?:a\s+|an\s+|the\s+|my\s+)?${V_PROG}${V_ON}${V_TAIL}`,
       String.raw`${V_LEAD}where\s+(?:(?:do|can|will|would)\s+i\s+(?:see|find|view|check|open)|(?:are|is))\s+my\s+shortlist(?:ed)?(?:\s+(?:programmes?|programs?|courses?|universities|colleges?))?${V_TAIL}`,
       String.raw`${V_LEAD}(?:open|take\s+me\s+to)\s+my\s+shortlist(?:ed)?(?:\s+(?:programmes?|programs?|courses?|universities|colleges?))?${V_TAIL}`,
+      // 3 Dec (T-SI-4): "add X to my shortlist" / "remove X from my shortlist" and their Hinglish forms. The chat can not change the shortlist, so the
+      // student gets the page and the steps (the graph adds one line saying so). The name slot is matched, never captured or echoed.
+      ...SHORTLIST_ADD_PARTS,
+      ...SHORTLIST_REMOVE_PARTS,
+      ...SHORTLIST_HOWTO_PARTS,
     ),
     label: "Shortlisted",
     purpose: "Your saved programmes, with counsellor verification and priority.",

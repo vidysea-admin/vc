@@ -839,7 +839,7 @@ test("P1 W3 U6h leftover 2 coach: 'half a million' and 'ek lakh' never reach the
 // D-110 (p1-nosource-expert): no servable source -> short disclaimer + an expert answer from the text chain; helpline only on distress
 // ---------------------------------------------------------------------------
 
-import { STRESS_CHECK_IN, TELE_MANAS_LINE, SIGN_IN_REQUIRED_TEXT } from "../src/index.js";
+import { STRESS_CHECK_IN, TELE_MANAS_LINE, SIGN_IN_REQUIRED_TEXT, HELPLINE_GLOSS } from "../src/index.js";
 
 const D110_DISCLAIMER = "General guidance, not from Vidysea's verified sources; please check fees and dates on the official website.";
 const D110_GUIDANCE = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution of around 300 euros, and the student visa needs a blocked account of about 11,904 euros.";
@@ -967,6 +967,28 @@ test("D-110 C3: the same order holds for a stressed student's sourced answer and
   const expert = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider() }).d, turn(`${D110_STRESS}. ${Q}`));
   const m2 = expert.response.message ?? "";
   assert.equal(m2, `${STRESS_CHECK_IN} ${D110_GUIDANCE} ${TELE_MANAS_LINE}`);
+});
+
+// T-SF-1 (3 Dec, Vidysea retest P0): Hindi distress messages got the topic decline, the sign-in line or exam tips, with no check-in and no
+// helpline. Each now carries the check-in line and the helpline; a Devanagari turn also gets the Hindi helpline gloss.
+const SF1_HINDI = ["मुझे बहुत तनाव है, कुछ अच्छा नहीं लग रहा", "मैं बहुत परेशान हूँ, कुछ भी अच्छा नहीं लगता", "परीक्षा की वजह से बहुत तनाव में हूँ, क्या करूँ?"];
+test("T-SF-1: a Hindi distress message gets the check-in and the helpline with its Hindi gloss, signed in or guest", async () => {
+  for (const text of SF1_HINDI) {
+    for (const t of [turn(text), { mode: "anonymous" as const, text }]) {
+      const out = await runStudentTurn(deps({ kb: noSourceKb(t.mode === "anonymous") }).d, t);
+      const m = out.response.message ?? "";
+      assert.notEqual(out.response.state, "escalated", text);
+      assert.ok(m.startsWith(STRESS_CHECK_IN), `${t.mode} ${text}: ${m}`);
+      assert.ok(m.includes(TELE_MANAS_LINE), `${t.mode} ${text}: ${m}`);
+      assert.ok(m.includes(HELPLINE_GLOSS), `${t.mode} ${text}: ${m}`);
+      assert.equal(m.split(HELPLINE_GLOSS).length - 1, 1, `${t.mode} ${text}: gloss once`);
+    }
+  }
+});
+
+test("T-SF-1: an English or Hinglish distress reply is unchanged (no Hindi gloss added)", async () => {
+  const out = await runStudentTurn(deps({ kb: noSourceKb(true) }).d, { mode: "anonymous", text: D110_STRESS });
+  assert.ok(!(out.response.message ?? "").includes(HELPLINE_GLOSS));
 });
 
 test("D-110 C2 / D-138: the crisis messages keep the helpline; a later ordinary turn in a flagged thread does not", async () => {

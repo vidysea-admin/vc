@@ -662,6 +662,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           ? { grounding: deps.groundingBudget ? deps.groundingBudget.bind(deps.graph.grounding, () => groundingThread.getStore() ?? "unknown") : deps.graph.grounding }
           : {}),
         ...(deps.now ? { now: deps.now } : {}),
+        // 3 Dec (T-SI-4): with no ranking connected the graph answers a compare ask from the library instead of the placeholder line.
+        rankable: deps.ranking !== undefined,
         ...(deps.pathlynksTenantId !== undefined && tenantId === deps.pathlynksTenantId
           ? {
               ...(deps.pathlynks ? { pathlynks: deps.pathlynks } : {}),

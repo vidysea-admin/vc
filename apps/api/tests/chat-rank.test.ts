@@ -324,7 +324,7 @@ test("U6w item 4: a throwing option port, option-list callback or weights callba
   }
 });
 
-test("U6w item 4: an ordinary (non-ranking) question never touches the ranking port, and a rank question with no ranking wired behaves as before", async () => {
+test("U6w item 4: an ordinary (non-ranking) question never touches the ranking port, and a rank question with no ranking wired is answered from the library, never with the placeholder line (3 Dec, T-SI-4)", async () => {
   const ctx = rankWorld();
   const plain = chatWorld();
   try {
@@ -339,8 +339,14 @@ test("U6w item 4: an ordinary (non-ranking) question never touches the ranking p
     const th = await newThread(plain, pt, "syn-a");
     const r = await call(plain, "POST", turnsPath("syn-a", th), { token: pt, body: { text: RANK_TEXT } });
     assert.equal(r.status, 200);
-    assert.deepEqual(r.json.claims, []);
     assert.equal(r.json.rankingProfile, undefined);
+    assert.doesNotMatch(r.json.message, /Let me compare those options/);
+    assert.ok(r.json.claims.length > 0, "the library answer, with its claims, is the reply");
+    for (const text of ["Which of these takes the longest to arrange?", "Compare these two for me"]) {
+      const again = await call(plain, "POST", turnsPath("syn-a", th), { token: pt, body: { text } });
+      assert.equal(again.status, 200, text);
+      assert.doesNotMatch(again.json.message, /Let me compare those options/, text);
+    }
   } finally {
     ctx.w.cleanup();
     plain.cleanup();

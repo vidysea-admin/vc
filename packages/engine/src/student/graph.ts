@@ -79,6 +79,7 @@ import {
   GROUNDED_GUIDANCE_PROMPT,
   HELPLINE_GLOSS,
   HELPLINE_LINE_EN_HI,
+  detectScript,
   LANG_DETECT_TIMEOUT_MS,
   NO_SOURCED_ANSWER_TEXT,
   PROVIDER_APOLOGY_TEXT,
@@ -112,7 +113,7 @@ import {
   wrongScriptForHiLatn,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -208,6 +209,12 @@ const COACH_FALLBACK =
   "What moment or experience made you choose this field? Which project or achievement are you proudest of, and what " +
   "exactly did you do in it? What do you want to do after this course, and how does this programme get you there? " +
   "Send me your answers or your own draft and I'll give feedback on structure and clarity.";
+
+/**
+ * 3 Dec (T-SI-4): the first line of the reply to "add X to my shortlist" / "remove X from my shortlist". The chat reads the shortlist and never
+ * changes it (D-123), so the student is told so and given the page. No claim about what the page offers beyond holding the shortlist.
+ */
+export const SHORTLIST_CHAT_CHANGE_TEXT = "I can't change your shortlist from the chat yet. Your shortlist is on this page:";
 
 const TOOL_MESSAGES: Record<Exclude<StudentToolName, "search_kb" | "ask_knowledge_base" | "get_session" | "coach_draft_feedback" | "explore" | PathlynksToolName | VidyseaToolName | "navigate_steps">, string> = {
   kb_source_detail: "Here is where my last answer came from.",
@@ -977,6 +984,12 @@ export interface StudentGraphDeps {
    * for Vidysea, and sign-in whenever the deterministic floor found an identifier). No-partner and other partners never call it.
    */
   guestPrivacyJudge?: { provider: LlmProvider; timeoutMs?: number; hedgeMs?: number };
+  /**
+   * 3 Dec (T-SI-4): whether the caller replaces the `rank_options` placeholder with a real ranking. `false` (the API with no ranking connected) =
+   * a compare / "which of these" ask is answered from the knowledge base like a `search_kb` turn, so the placeholder is never the whole reply.
+   * Absent or `true` = the placeholder, as before.
+   */
+  rankable?: boolean;
 }
 
 /** Review 8: the text a tool or off-topic ask is matched on: markup tags, emoji and invisible characters become spaces. Never used for the privacy check. */
@@ -3026,8 +3039,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // The fixed crisis message (state "escalated") is never touched.
     if (response.state !== "escalated" && stressSignal(input.text)) {
       const message = response.message ?? "";
-      const withNote = [STRESS_CHECK_IN, message, message.includes("14416") ? "" : TELE_MANAS_LINE].filter((part) => part !== "").join(" ");
-      if (withNote.length <= STUDENT_MESSAGE_MAX) response = { ...response, message: withNote };
+      // T-SF-1 (3 Dec): a Devanagari turn also gets the Hindi helpline gloss (the vetted LK5 line), so a Hindi reader can use the number.
+      const gloss = detectScript(input.text) === "devanagari" && !message.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
+      // Review (3 Dec): a reply too long for the note is shortened to make room (as the LK5 line below does), so the helpline is never dropped.
+      // The room is reserved for the full helpline, and whether the body still holds 14416 is read after the cut.
+      const room = STUDENT_MESSAGE_MAX - STRESS_CHECK_IN.length - TELE_MANAS_LINE.length - HELPLINE_GLOSS.length - 3;
+      const body = message.length > room ? message.slice(0, room) : message;
+      const helpline = [body.includes("14416") ? "" : TELE_MANAS_LINE, gloss].filter((part) => part !== "").join(" ");
+      response = { ...response, message: [STRESS_CHECK_IN, body, helpline].filter((part) => part !== "").join(" ") };
     }
     // LK5 (D-105 Q1): a reply to a student writing a language outside the allow-list is English, so it always carries the English+Hindi
     // helpline line. The crisis messages already carry the Hindi gloss; an existing English helpline line only gets the gloss added.
@@ -3336,6 +3355,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return { result: await timedStage("site_data", () => pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName)) };
       }
       if (s.tool === "navigate_steps") return { result: await navigateTool(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
+      // 3 Dec (T-SI-4): with no ranking behind it the placeholder line would be the whole reply. The ask goes to the knowledge base instead.
+      if (s.tool === "rank_options" && deps.rankable === false) {
+        return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
+      }
       const tool = s.tool as keyof typeof TOOL_MESSAGES;
       return { result: { response: emptyResponse(s.input, "ok", TOOL_MESSAGES[tool]), selectedTool: tool, claimSourceKinds: [] } };
     })
@@ -3755,6 +3778,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (unmatched && !EXPLICIT_PAGE_REQUEST_RE.test(input.text)) return answerFromKb(input, priorFlag, lang, screen);
       return done(NAVIGATE_UNKNOWN_TEXT);
     }
+    // 3 Dec (T-SI-4): an ask to change the shortlist gets the honest line first. "Remove" gets the page only: the steps describe adding.
+    const change = routes.length === 1 && routes[0]!.endsWith("section=shortlisted") ? shortlistChangeAsk(input.text) : undefined;
+    if (change === "remove") return done(`${SHORTLIST_CHAT_CHANGE_TEXT}\n${steps[0]}`);
+    if (change === "add") return done(`${SHORTLIST_CHAT_CHANGE_TEXT}\n${steps.join("\n")}`);
     return done(steps.join("\n"));
   }
 
