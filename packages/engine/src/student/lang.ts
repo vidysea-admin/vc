@@ -106,9 +106,9 @@ export const TOPIC_DECLINE_TEXT = "I can only help with studying, admissions, vi
 const CRISIS_CORE_EN =
   "Thank you for telling me. What you're feeling matters, and with the right support it can get better. Please call Tele-MANAS now on 14416 (or 1800-891-4416). It's free and open 24x7, and you can ask to talk in your own language. I'm an AI guide, not a counsellor, and no counsellor from our side is being connected right now, so Tele-MANAS is the best next step. If you are in danger right now, call 112 or go to a trusted adult near you.";
 const CRISIS_CORE_HI =
-  "मुझे बताने के लिए शुक्रिया। आप जो महसूस कर रहे हैं, वह मायने रखता है, और सही मदद से हालात बेहतर हो सकते हैं। कृपया अभी टेली-मानस (Tele-MANAS) को 14416 पर फ़ोन करें, या 1800-891-4416 पर। यह मुफ़्त है, हर समय खुला रहता है, और आप अपनी भाषा में बात करने को कह सकते हैं। मैं एक AI गाइड हूँ, काउंसलर नहीं, और हमारी तरफ़ से अभी कोई काउंसलर नहीं जुड़ रहा है। इसलिए टेली-मानस सबसे अच्छा अगला कदम है। अगर आप अभी ख़तरे में हैं, तो 112 पर फ़ोन करें या अपने पास किसी भरोसेमंद बड़े को बताएँ।";
+  "मुझे बताने के लिए शुक्रिया। आप जो महसूस कर रहे हैं, वह मायने रखता है, और सही मदद से हालात बेहतर हो सकते हैं। कृपया अभी टेली-मानस (Tele-MANAS) को 14416 पर फ़ोन करें, या 1800-891-4416 पर। यह मुफ़्त है, हर समय खुला रहता है, और आप अपनी भाषा में बात करने को कह सकते हैं। मैं एक AI गाइड हूँ, काउंसलर नहीं, और हमारी तरफ़ से अभी कोई काउंसलर नहीं जुड़ रहा है। इसलिए टेली-मानस सबसे अच्छा अगला कदम है। अगर आप अभी ख़तरे में हैं, तो 112 पर फ़ोन करें या अपने आस-पास किसी भरोसेमंद बड़े के पास जाएँ।";
 const CRISIS_CORE_HI_LATN =
-  "Mujhe batane ke liye shukriya. Aap jo mehsoos kar rahe hain, woh maayne rakhta hai, aur sahi madad se halaat behtar ho sakte hain. Please abhi Tele-MANAS ko 14416 par call karein, ya 1800-891-4416 par. Yeh free hai, hamesha khula rehta hai, aur aap apni bhasha mein baat karne ko keh sakte hain. Main ek AI guide hoon, counsellor nahi, aur hamari taraf se abhi koi counsellor nahi jud raha hai. Isliye Tele-MANAS sabse achha agla kadam hai. Agar aap abhi khatre mein hain, toh 112 par call karein ya apne paas kisi bharosemand bade ko batayein.";
+  "Mujhe batane ke liye shukriya. Aap jo mehsoos kar rahe hain, woh maayne rakhta hai, aur sahi madad se halaat behtar ho sakte hain. Please abhi Tele-MANAS ko 14416 par call karein, ya 1800-891-4416 par. Yeh free hai, hamesha khula rehta hai, aur aap apni bhasha mein baat karne ko keh sakte hain. Main ek AI guide hoon, counsellor nahi, aur hamari taraf se abhi koi counsellor nahi jud raha hai. Isliye Tele-MANAS sabse achha agla kadam hai. Agar aap abhi khatre mein hain, toh 112 par call karein ya apne aas-paas kisi bharosemand bade ke paas jaayein.";
 
 /** The safe-adult question: authenticated student only (Nights mode `tele-manas-disclosed`, qa/gates/nights.md). */
 const SAFE_ADULT_QUESTION_EN = "Who is a safe adult you could talk to today, like a parent, relative or teacher?";
@@ -128,8 +128,8 @@ export const STUDENT_CRISIS_MESSAGE = `${CRISIS_CORE_EN} ${SAFE_ADULT_QUESTION_E
  */
 export const CONCERN_ASK_FIRST: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
   en: "Thank you for telling me. That sounds like a lot of pressure, and it's okay to say so. Before I suggest anything, can you tell me what the tension is mostly about? For example the study plan itself, money or a loan, exams or applications, family, or something else. Then we can work on it step by step. If things feel heavy, Tele-MANAS on 14416 is free and open 24x7. If you are in danger right now, call 112.",
-  "hi-Latn": "Mujhe batane ke liye shukriya. Lagta hai aap par kaafi pressure hai, aur yeh kehna bilkul theek hai. Kuch suggest karne se pehle bataiye, tension sabse zyada kis baat ki hai? Jaise padhai ya bahar jaane ki planning, paise ya loan, exams ya applications, ghar-parivaar, ya kuch aur. Phir hum ek-ek step karke dekhte hain. Agar mann bhaari lage, toh Tele-MANAS 14416 par free mein, 24x7 baat kar sakte hain. Agar abhi khatra ho, toh 112 par call karein.",
-  hi: "मुझे बताने के लिए शुक्रिया। लगता है आप पर काफ़ी दबाव है, और यह कहना बिल्कुल ठीक है। कुछ सुझाने से पहले बताइए, टेंशन सबसे ज़्यादा किस बात की है? जैसे पढ़ाई या बाहर जाने की प्लानिंग, पैसे या लोन, परीक्षा या एप्लिकेशन, घर-परिवार, या कुछ और। फिर हम एक-एक कदम करके देखते हैं। अगर मन भारी लगे, तो Tele-MANAS 14416 पर मुफ़्त, 24x7 बात कर सकते हैं। अगर अभी खतरा हो, तो 112 पर कॉल करें।",
+  "hi-Latn": "Mujhe batane ke liye shukriya. Lagta hai aap par kaafi pressure hai, aur yeh kehna bilkul theek hai. Kuch suggest karne se pehle bataiye, tension sabse zyada kis baat ki hai? Jaise padhai ki planning, paise ya loan, exams ya applications, ghar-parivaar, ya kuch aur. Phir hum ek-ek step karke dekhte hain. Agar mann bhaari lage, toh Tele-MANAS 14416 par free mein, 24x7 baat kar sakte hain. Agar aap abhi khatre mein hain, toh 112 par call karein.",
+  hi: "मुझे बताने के लिए शुक्रिया। लगता है आप पर काफ़ी दबाव है, और यह कहना बिल्कुल ठीक है। कुछ सुझाने से पहले बताइए, टेंशन सबसे ज़्यादा किस बात की है? जैसे पढ़ाई की प्लानिंग, पैसे या लोन, परीक्षा या एप्लिकेशन, घर-परिवार, या कुछ और। फिर हम एक-एक कदम करके देखते हैं। अगर मन भारी लगे, तो Tele-MANAS 14416 पर मुफ़्त में, 24x7 बात कर सकते हैं। अगर आप अभी ख़तरे में हैं, तो 112 पर कॉल करें।",
 });
 export function concernAskFirstFor(lang: string): string {
   const l = normaliseLang(lang);
@@ -1238,8 +1238,8 @@ export function fixedText(lang: string, key: FixedTextKey): string {
  */
 export const EXPLORE_OPTIONS_FRAME: Record<ReplyLang, string> = {
   en: "Here are a few nearby options you could look at. They are things to think about, not a recommendation.",
-  hi: "ये कुछ पास के विकल्प हैं जिन्हें आप देख सकते हैं। ये सोचने के लिए हैं, कोई सिफ़ारिश नहीं।",
-  "hi-Latn": "Yeh kuch paas ke options hain jinhe aap dekh sakte hain. Yeh sochne ke liye hain, koi sifarish nahi.",
+  hi: "ये कुछ मिलते-जुलते विकल्प हैं जिन्हें आप देख सकते हैं। ये सोचने के लिए हैं, कोई पक्की सलाह नहीं।",
+  "hi-Latn": "Yeh kuch milte-julte options hain jinhe aap dekh sakte hain. Yeh sochne ke liye hain, koi pakki salah nahi.",
 };
 
 export function exploreOptionsFrame(lang: string): string {
@@ -1253,7 +1253,7 @@ export function exploreOptionsFrame(lang: string): string {
  */
 export function exploreReasonLine(lang: string, topic: string, value: string): string {
   if (replyLangIs(lang, "hi")) return topic === "interest" ? `आपकी ${value} में रुचि से जुड़ा है` : `आपने जो बताया उससे जुड़ा है: ${value}`;
-  if (replyLangIs(lang, "hi-Latn")) return topic === "interest" ? `aapki ${value} mein ruchi se jura hai` : `aapne jo bataya usse jura hai: ${value}`;
+  if (replyLangIs(lang, "hi-Latn")) return topic === "interest" ? `aapki ${value} mein ruchi se juda hai` : `aapne jo bataya usse juda hai: ${value}`;
   return topic === "interest" ? `ties to your interest in ${value}` : `ties to what you told us: ${value}`;
 }
 

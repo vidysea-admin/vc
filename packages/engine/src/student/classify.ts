@@ -316,7 +316,7 @@ const QUESTION_DEVANAGARI = /(क्या|कैसे|कितना|कि�
 /** Hindi small-talk replies (NOT human-vetted yet). The help line's last sentence is removed for a signed-in student (graph route node). */
 export const SMALL_TALK_HI = Object.freeze({
   hello: "नमस्ते! मैं करियर, कोर्स और पढ़ाई के विकल्प समझने में आपकी मदद कर सकता हूँ। आप क्या जानना चाहेंगे?",
-  thanks: "आपका स्वागत है! आगे आप क्या जानना चाहेंगे?",
+  thanks: "कोई बात नहीं! आगे आप क्या जानना चाहेंगे?",
   help: "मैं करियर, कोर्स और पढ़ाई के विकल्प समझने में आपकी मदद कर सकता हूँ, और बता सकता हूँ कि इस साइट का इस्तेमाल कैसे करें। सामान्य सवालों के लिए साइन इन ज़रूरी नहीं है।",
 });
 /** Exact public small-talk only. Caller must retain crisis/consent/privacy guards before using the reply. */

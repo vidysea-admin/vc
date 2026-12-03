@@ -2502,7 +2502,7 @@ test("T-070 R3: the model's reason text never reaches the student - code builds 
 test("T-070 R3: the code-made reason follows the reply language; a fact value that is long, holds a link, a bracket or a question mark yields NO reason (the name still shows)", async () => {
   const hinglish = await exRun("main engineering karna chahta hoon", exDraft({ question: "Engineering hi kyun, kya wajah hai?", options: [{ name: "Public health", reason: "anything", reasonFactKey: "interest" }, { name: "Physiotherapy" }, { name: "Radiography" }] }), { memory: EX_FACTS, over: { detectLanguage: async () => ({ lang: "hi-Latn", script: "latin", confidence: 0.9, source: "model" as const }) } });
   assert.equal(hinglish.out.selectedTool, "explore");
-  assert.ok(hinglish.out.response.message!.includes("- Public health (aapki helping people mein ruchi se jura hai)"), hinglish.out.response.message);
+  assert.ok(hinglish.out.response.message!.includes("- Public health (aapki helping people mein ruchi se juda hai)"), hinglish.out.response.message);
   const hindi = await exRun("मैं नर्सिंग करना चाहता हूँ", exDraft({ question: "आप नर्सिंग क्यों करना चाहते हैं?", options: [{ name: "जन स्वास्थ्य", reason: "anything", reasonFactKey: "interest" }, { name: "फिजियोथेरेपी" }, { name: "रेडियोग्राफी" }] }), { memory: EX_FACTS, over: { detectLanguage: async () => ({ lang: "hi", script: "devanagari", confidence: 0.9, source: "model" as const }) } });
   assert.equal(hindi.out.selectedTool, "explore");
   assert.ok(hindi.out.response.message!.includes("- जन स्वास्थ्य (आपकी helping people में रुचि से जुड़ा है)"), hindi.out.response.message);
