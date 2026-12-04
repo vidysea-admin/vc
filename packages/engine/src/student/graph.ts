@@ -86,6 +86,8 @@ import {
   SIGN_IN_REQUIRED_TEXT,
   STUDENT_CRISIS_MESSAGE,
   TELE_MANAS_LINE,
+  STRESS_CHECK_IN_BY_LANG,
+  teleManasLineFor,
   concernAskFirstFor,
   stressCheckInFor,
   stressOpenAskFor,
@@ -1840,13 +1842,22 @@ function listReference(raw: string): boolean {
 }
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || namedFollowUpKind(text) !== undefined);
+  (context?.length ?? 0) > 0 && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || namedFollowUpKind(text) !== undefined);
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
   // Only a short ask about how long the thing lasts or who can get it counts, and the acronym "IT" never does.
   if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 12 || !PRONOUN_ASK_RE.test(text)) return false;
   return PRONOUN_REF_RE.test(text) && countriesIn(text).length === 0 && pathlynksTopicWords(text, { withExcluded: true }).length === 0 && followUpTopicWords(text).length === 0;
+}
+/** PL-53 (4 Dec): a short pronoun ask about cost, fees or pay ("How much does it cost?") points at the last question's thing. */
+// Review (2 Dec): "how much does it pay?" alone stays a new question, so a bare "how much" / "pay" does not count; a cost or fee word must be there.
+const PRONOUN_COST_ASK_RE = /\b(?:cost|costs|fees?|price|salary|kharcha)\b/iu;
+function pronounCostFollowUp(text: string): boolean {
+  if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 8 || !PRONOUN_COST_ASK_RE.test(text)) return false;
+  // The cost words themselves are fixed topic words; any other topic word ("visa", "ielts") makes it a question of its own.
+  return PRONOUN_REF_RE.test(text) && countriesIn(text).length === 0 && pathlynksTopicWords(text, { withExcluded: true }).length === 0 &&
+    followUpTopicWords(text).every((w) => /^(?:cost|costs|fee|fees|tuition|salary|salaries)$/u.test(w));
 }
 const titleCase = (c: string): string => /^(?:uk|usa|uae|us)$/i.test(c) ? c.toUpperCase() : c.replace(/\b\p{L}/gu, (m) => m.toUpperCase());
 /**
@@ -2201,10 +2212,15 @@ function carryNamedItems(current: string, context: readonly GuestContextTurn[], 
   const base = current.replace(/\b(of|among)\s+them\b/iu, "$1 these options").trimEnd();
   const cap = (add: string) => (add.length <= NAMED_ADDED_MAX + 3 ? add : undefined);
   if (kind === "pick") {
+    // PL-53 (4 Dec): "that one" / "isme" after a question that asked for no options ("How do I become an architect?") points at that question's
+    // topic, not at a word of the answer ("(about Physics)"); nothing is picked here and the guest carry of the question itself applies.
+    if (/^\s*how\s+(?:do|can|to|should|does)\b|\bkaise\b|कैसे/iu.test(last.q)) return undefined;
     const item = pickedItem(last.a, redact);
     return item ? cap(`${base} (about ${item})`) : undefined;
   }
-  const pair = questionPair(last.q, redact, guest);
+  // PL-53 (4 Dec): "kaun sa better hai?" after "Engineering vs medical" carried nothing for a guest: two plain subject words were left to the
+  // closed list rule, which only reads "which of those" wording. A pair ask carries them here.
+  const pair = questionPair(last.q, redact, guest && kind !== "pair");
   if (pair) return cap(`${base} (comparing ${pair[0]} and ${pair[1]})`);
   if (kind === "pair") return undefined;
   const items = answerNamedItems(last.a, redact, last.q);
@@ -2242,8 +2258,32 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     if (named) return named;
   }
   const out = resolveFixedFollowUp(fixed, context);
-  if (out === fixed && kind === "pick") return carryNamedItems(fixed, context, kind, redact, true) ?? typed;
-  return out === fixed ? typed : out;
+  if (out !== fixed) return out;
+  if (kind === "pick") {
+    const picked = carryNamedItems(fixed, context, kind, redact, true);
+    if (picked) return picked;
+  }
+  // PL-53 (r21-r27, 5 of 12): a follow-up the closed carries could not resolve ("Aur fees kitni lagti hai?", "isme salary kitni milti hai?")
+  // went to the model bare. It now carries the earlier question itself: that question already passed the guest judge as general and was
+  // masked (guestContext), so it is no more than the student's own masked question; it passes the same redactor as a carried item.
+  // Earlier reviews stand: a list or pair ask that found no list stays bare, and so does a pronoun ask the closed carry declined.
+  if (kind === "pick" || pronounCostFollowUp(fixed) || (kind === undefined && FOLLOW_UP_RE.test(fixed) && countriesIn(fixed).length === 0)) {
+    return carryPreviousQuestion(fixed, context, redact) ?? typed;
+  }
+  return typed;
+}
+const PREV_Q_CARRY_MAX = 160;
+/** Instruction-like text never rides along with a carried question (the judge already cleared it; this is the floor). */
+const CARRY_BAD_RE = /ignor|instruct|prompt|system|disregard|overrid|reveal|bypass|jailbreak|pretend|https?:|www\.|@/iu;
+function carryPreviousQuestion(current: string, context: readonly GuestContextTurn[], redact: ((s: string) => string) | undefined): string | undefined {
+  // Only an answered turn is carried (an unanswered one carries nothing, as for lists).
+  const last = namedSourceTurn(context);
+  if (!last) return undefined;
+  let q = last.q.normalize("NFKC").replace(/\s+/gu, " ").trim();
+  if (redact) q = redact(q).replace(/\s+/gu, " ").trim();
+  if (q === "" || CARRY_BAD_RE.test(q) || q.toLowerCase() === current.trim().toLowerCase()) return undefined;
+  if (q.length > PREV_Q_CARRY_MAX) q = `${q.slice(0, PREV_Q_CARRY_MAX).replace(/\s+\S*$/u, "")}...`;
+  return `${current.trimEnd()} (follow-up to: "${q.replace(/"/gu, "'")}")`;
 }
 function resolveFixedFollowUp(current: string, context: readonly GuestContextTurn[]): string {
   let out = current;
@@ -2432,6 +2472,41 @@ export function withoutSignInSentences(message: string): string {
   // Codex review: a message with nothing removed comes back byte-identical. Review 2: untouched lines are never trimmed; only lines
   // emptied by the filter are removed, and the message ends where its last kept line ends.
   return changed ? out.replace(/\s+$/u, "") : message;
+}
+/**
+ * PL-61 / PL-43 (PathLynks r19-r27): the model claimed platform features that do not exist ("our platform's built-in comparison tools",
+ * "explore these assessments right here", "हमारे प्लेटफॉर्म पर ... टूल्स"). The engine adds the real tool lines from the catalog, so a model
+ * sentence that claims or points to a feature of this platform is dropped. "Right here in India" and other platforms in general stay.
+ */
+const PLATFORM_CLAIM =
+  /\b(?:our|this)\s+(?:platform|site|website|app|portal)\b|\bright\s+here\b(?!\s+in\b)|\bbuilt[-\s]in\b[^.!?।]*\b(?:tools?|features?|tests?|assessments?)\b|\bhamare\s+(?:platform|site|website|app|portal)\b|\b(?:is|iss)\s+(?:platform|site|website|app|portal)\s+(?:par|pe|mein|me)\b|(?:हमारे|इस)\s+(?:प्लेटफॉर्म|प्लेटफ़ॉर्म|प्लैटफ़ॉर्म|वेबसाइट|साइट|पोर्टल)/iu;
+export function withoutPlatformClaims(message: string): string {
+  let changed = false;
+  const out = message
+    .split("\n")
+    .map((line) => {
+      const parts = line.split(/(?<=[.!?।])\s+/u);
+      const kept = parts.filter((p) => !PLATFORM_CLAIM.test(p));
+      if (kept.length === parts.length) return line;
+      changed = true;
+      return kept.length > 0 ? kept.join(" ") : null;
+    })
+    .filter((l): l is string => l !== null)
+    .join("\n");
+  return changed ? out.trim() : message;
+}
+/**
+ * PathLynks r29 nit (4 Dec): on a stress turn VC puts its own check-in in front of the answer, so a model opener that does the same job
+ * ("Take a deep breath!", "Don't worry,", "Tension mat lo!") is dropped. Only a short opener at the very start; the answer is kept.
+ */
+const CALMING_OPENER =
+  /^(?:(?:okay|ok|hey|hi|first|firstly|first of all)[,!.]?\s+)?(?:take\s+a\s+(?:deep\s+)?breath|breathe(?:\s+in)?|relax|don['’]?t\s+worry|do\s+not\s+worry|no\s+worries|stay\s+calm|calm\s+down|it['’]?s\s+(?:okay|ok|alright)|tension\s+(?:mat|na)\s+lo|chinta\s+(?:mat|na)\s+karo|chinta\s+na\s+karein|ghabrao\s+mat|ghabraiye\s+mat|घबराओ\s+मत|घबराइए\s+मत|घबराएं\s+नहीं|चिंता\s+(?:मत|न)\s+(?:करो|करें)|टेंशन\s+(?:मत|न)\s+(?:लो|लें)|गहरी\s+सांस\s+लें)[^.!?।,]{0,40}[.!?।,]+\s*/iu;
+function withoutCalmingOpener(message: string): string {
+  const m = CALMING_OPENER.exec(message);
+  if (m === null) return message;
+  const rest = message.slice(m[0].length);
+  if (rest.trim() === "") return message;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 /** 2 Dec: the fixed "I don't have a sourced answer for this yet." line never stands in front of (or inside) an answer that has sources; removed wherever it appears. */
 function withoutNoSourceText(message: string): string {
@@ -3111,23 +3186,28 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (!stressTurn && response.state !== "escalated" && response.message && stressCopingAsk(typed)) {
       const asked = stressReplyBody(response.message, typed);
       if (asked !== response.message || askFirstOnly) {
-        const gloss = detectScript(typed) === "devanagari" && !asked.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
-        const room = STUDENT_MESSAGE_MAX - TELE_MANAS_LINE.length - HELPLINE_GLOSS.length - 2;
+        const devanagari = detectScript(typed) === "devanagari";
+        const gloss = devanagari && !asked.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
+        // r29 nit: the helpline sentence follows the turn's language (Hinglish line under a Hinglish question).
+        const line = teleManasLineFor(devanagari ? "hi" : detectLanguageOffline(typed).lang);
+        const room = STUDENT_MESSAGE_MAX - line.length - HELPLINE_GLOSS.length - 2;
         const body = asked.length > room ? asked.slice(0, room) : asked;
-        response = { ...response, message: [body, body.includes("14416") ? "" : TELE_MANAS_LINE, gloss].filter((part) => part !== "").join(" ") };
+        response = { ...response, message: [body, body.includes("14416") ? "" : line, gloss].filter((part) => part !== "").join(" ") };
       }
     }
     if (stressTurn) {
-      const message = response.message ?? "";
+      // r29 nit (4 Dec): VC's check-in goes in front, so the model's own calming opener ("Take a deep breath!") is dropped.
+      const message = withoutCalmingOpener(response.message ?? "");
       // T-SF-1 (3 Dec): a Devanagari turn also gets the Hindi helpline gloss (the vetted LK5 line), so a Hindi reader can use the number.
       const gloss = detectScript(typed) === "devanagari" && !message.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
       // Review (3 Dec): a reply too long for the note is shortened to make room (as the LK5 line below does), so the helpline is never dropped.
       // The room is reserved for the full helpline, and whether the body still holds 14416 is read after the cut.
-      // T-SF-2 (3 Dec retest): the check-in follows the language of the reply under it.
+      // T-SF-2 (3 Dec retest): the check-in follows the language of the reply under it; r29 nit: so does the helpline sentence.
       const checkIn = stressCheckInFor(message, typed);
-      const room = STUDENT_MESSAGE_MAX - checkIn.length - TELE_MANAS_LINE.length - HELPLINE_GLOSS.length - 3;
+      const line = teleManasLineFor(checkIn === STRESS_CHECK_IN_BY_LANG["hi-Latn"] ? "hi-Latn" : "en");
+      const room = STUDENT_MESSAGE_MAX - checkIn.length - line.length - HELPLINE_GLOSS.length - 3;
       const body = message.length > room ? message.slice(0, room) : message;
-      const helpline = [body.includes("14416") ? "" : TELE_MANAS_LINE, gloss].filter((part) => part !== "").join(" ");
+      const helpline = [body.includes("14416") ? "" : line, gloss].filter((part) => part !== "").join(" ");
       response = { ...response, message: [checkIn, body, helpline].filter((part) => part !== "").join(" ") };
     }
     // LK5 (D-105 Q1): a reply to a student writing a language outside the allow-list is English, so it always carries the English+Hindi
@@ -4104,7 +4184,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // S13 fix-b: a deterministic floor, whatever the model or injected text said: no promised outcome is ever shown.
     if (promisesOutcome(whole)) return undefined;
     if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(whole, prompt))) return undefined;
-    const answer = withoutNoSourceText(noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim());
+    // PL-61/PL-43: a sentence claiming a feature of this platform is dropped; the engine adds the real tool lines.
+    const answer = withoutPlatformClaims(withoutNoSourceText(noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim()));
     if (answer === "") return undefined;
     // Owner direction (29 Nov 2026): the answer starts directly; where it comes from is shown by the source chips, not an opening disclaimer
     // (D-165 supersedes the D-110 disclaimer line). `replyLang` is kept in the signature for callers; it no longer changes the text.

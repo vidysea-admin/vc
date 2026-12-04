@@ -839,7 +839,7 @@ test("P1 W3 U6h leftover 2 coach: 'half a million' and 'ek lakh' never reach the
 // D-110 (p1-nosource-expert): no servable source -> short disclaimer + an expert answer from the text chain; helpline only on distress
 // ---------------------------------------------------------------------------
 
-import { STRESS_CHECK_IN, TELE_MANAS_LINE, SIGN_IN_REQUIRED_TEXT, HELPLINE_GLOSS } from "../src/index.js";
+import { STRESS_CHECK_IN, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, SIGN_IN_REQUIRED_TEXT, HELPLINE_GLOSS } from "../src/index.js";
 import { STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK } from "../src/student/lang.js";
 
 const D110_DISCLAIMER = "General guidance, not from Vidysea's verified sources; please check fees and dates on the official website.";
@@ -956,7 +956,7 @@ test("D-110 C2/C3: a distress reply keeps the helpline and orders it empathy lin
   // PL-58 r29 (4 Dec): a guest distress turn with no question gets the ask-first question in place of the sign-in sentence; the order
   // (empathy line, body, helpline) is unchanged.
   assert.equal(out.response.state, "ok");
-  assert.equal(out.response.message, `${STRESS_CHECK_IN_BY_LANG["hi-Latn"]} ${STRESS_OPEN_ASK["hi-Latn"]} ${TELE_MANAS_LINE}`);
+  assert.equal(out.response.message, `${STRESS_CHECK_IN_BY_LANG["hi-Latn"]} ${STRESS_OPEN_ASK["hi-Latn"]} ${TELE_MANAS_LINE_HI_LATN}`);
 });
 
 test("D-110 C3: the same order holds for a stressed student's sourced answer and no-source expert answer; the helpline appears once, last", async () => {

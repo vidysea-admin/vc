@@ -37,6 +37,15 @@ export const TELE_MANAS_LINE = "If things feel heavy, Tele-MANAS on 14416 is fre
 export const HELPLINE_GLOSS = "(Tele-MANAS: 14416, मुफ़्त, 24x7)";
 export const HELPLINE_LINE_EN_HI = `${TELE_MANAS_LINE} ${HELPLINE_GLOSS}`;
 /**
+ * PL-58 r29 nit (4 Dec): the helpline sentence under a Hinglish stress reply, in Hinglish. Built from the approved Hinglish crisis wording
+ * ("Tele-MANAS ko 14416 par call karein", "Yeh free hai, hamesha khula rehta hai"); the opening clause is new. Not human-vetted.
+ */
+export const TELE_MANAS_LINE_HI_LATN = "Agar sab bahut bhaari lag raha ho, to Tele-MANAS ko 14416 par call kar sakte hain. Yeh free hai, hamesha khula rehta hai.";
+/** The helpline sentence for a stress reply: Hinglish for a Hinglish reply, else the English line (a Hindi turn adds HELPLINE_GLOSS itself). */
+export function teleManasLineFor(lang: string): string {
+  return lang === "hi-Latn" ? TELE_MANAS_LINE_HI_LATN : TELE_MANAS_LINE;
+}
+/**
  * D-110 (Umesh, 2026-10-21): the helpline sentence is no longer part of the anonymous non-answer texts. It is added by the student graph's
  * `finish` only when the turn carries a distress or concern signal (ordinary stress language, a flagged thread, or a reply outside the
  * language allow-list), after the empathy line and the sign-in or help sentence. These two names stay exported for existing importers.
@@ -777,9 +786,13 @@ export const SCRIPT_MIRROR_LINES = [
   "Q (Roman Hinglish): Data scientist banne ke liye kya padhna padega?",
   "A (Roman Hinglish): Data scientist banne ke liye aam taur par maths ya computer science mein degree aur statistics aur programming seekhni padti hai.",
 ].join("\n");
-/** Unit B (2 Dec): the platform has its own tools for these jobs, so a general answer never sends the student to other counselling or application-help sites. */
+/**
+ * Unit B (2 Dec): a general answer never sends the student to other counselling or application-help sites. PL-61/PL-43 (r26-r27): the old
+ * wording told the model "this platform has its own tools", and it then claimed tools that do not exist ("our platform's built-in comparison
+ * tools" on PathLynks). The engine adds the real tool lines from the catalog itself, so the model never names or promises a platform feature.
+ */
 export const PRODUCT_FIRST_LINE =
-  "This platform has its own tools for finding, comparing and applying to universities, funding, tests, visas and careers, so do not send the student to other counselling, admission-consultant or application-help websites or services; official bodies (embassies, DAAD, uni-assist, exam boards) may be named.";
+  "Do not send the student to other counselling, admission-consultant or application-help websites or services; official bodies (embassies, DAAD, uni-assist, exam boards) may be named. Never say that this platform, site or app has a tool, page, test or feature, and never tell the student to use or explore one here: the right links are added after your answer.";
 export const GENERAL_GUIDANCE_PROMPT = [
   "You are the Virtual Counsellor, an experienced career and study counsellor for Indian school and college students (careers, streams, courses, entrance exams and colleges, in India and abroad), answering a student's general question. No verified source was found for it, so answer from your own expert knowledge, the way a good counsellor would, and do not say the figures come from Vidysea. If the question asks who you are or what you can do, say you are the Virtual Counsellor, an AI guide that helps students explore careers, streams, courses and colleges; never call yourself a study-abroad counsellor.",
   `${TOPIC_SCOPE_LINE}: reply {"answer": "", "inScope": false}.`,

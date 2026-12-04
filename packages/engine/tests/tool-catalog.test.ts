@@ -100,7 +100,7 @@ test("signed-in route: the existing classifier's tool names map to closed intent
 });
 
 test("general guidance prompts carry the fixed 'do not send to outside sites' sentence", () => {
-  assert.match(PRODUCT_FIRST_LINE, /do not send the student to other counselling, admission-consultant or application-help/);
+  assert.match(PRODUCT_FIRST_LINE, /do not send the student to other counselling, admission-consultant or application-help/i);
   assert.match(PRODUCT_FIRST_LINE, /embassies, DAAD, uni-assist, exam boards/);
   assert.ok(GENERAL_GUIDANCE_PROMPT.includes(PRODUCT_FIRST_LINE));
   assert.ok(GROUNDED_GUIDANCE_PROMPT.includes(PRODUCT_FIRST_LINE));

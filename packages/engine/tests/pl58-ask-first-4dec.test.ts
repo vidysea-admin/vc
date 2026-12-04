@@ -7,7 +7,9 @@ import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvi
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { stressWithoutStudyAsk } from "../src/guards/crisis.js";
 import { maskGuestIdentifiers } from "../src/student/classify.js";
-import { STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK, TELE_MANAS_LINE, HELPLINE_GLOSS, detectLanguageOffline } from "../src/student/lang.js";
+import { STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, HELPLINE_GLOSS, detectLanguageOffline } from "../src/student/lang.js";
+// 4 Dec (c): a Hinglish stress reply ends with the Hinglish Tele-MANAS line; either line counts as the one helpline.
+const ANY_HELPLINE = new RegExp([TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN].map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "u");
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const TIPS = "Exam ki tension se neend nahi aana ekdum common hai, deep breathing karo. Sab theek ho jayega, zyada stress mat lo!";
@@ -59,7 +61,7 @@ test("PL-58 r28: a guest distress turn gets the check-in, the one ask-first ques
       const m = r.message ?? "";
       assert.ok(m.includes(ask), `${partner} ${text}: ${m}`);
       assert.doesNotMatch(m, /Sab theek|deep breathing|Career Library|career-library|sign in/iu, `${partner} ${text}: ${m}`);
-      assert.equal(m.split(TELE_MANAS_LINE).length - 1, 1, `${partner} ${text}: helpline once: ${m}`);
+      assert.equal(m.split(ANY_HELPLINE).length - 1, 1, `${partner} ${text}: helpline once: ${m}`);
       assert.equal(m.split(HELPLINE_GLOSS).length - 1, /\p{Script=Devanagari}/u.test(text) ? 1 : 0, `${partner} ${text}: gloss on Devanagari only`);
       assert.deepEqual([r.claims, r.sources], [[], []]);
     }
@@ -70,7 +72,7 @@ test("PL-58 r28: the Hinglish coping ask gets the ask-first question and the hel
   const r = await guest("exam stress kaise kam karein?", TIPS);
   const m = r.message ?? "";
   assert.ok(m.startsWith(STRESS_OPEN_ASK["hi-Latn"]), m);
-  assert.equal(m.split(TELE_MANAS_LINE).length - 1, 1, m);
+  assert.equal(m.split(ANY_HELPLINE).length - 1, 1, m);
   assert.doesNotMatch(m, /Sab theek|deep breathing|Career Library/u, m);
 });
 
@@ -81,7 +83,7 @@ test("PL-58 r28: a stress turn with a study question keeps its answer, with the 
     assert.ok(m.includes("semester contribution"), `${partner}: ${m}`);
     assert.ok(!m.includes(STRESS_OPEN_ASK.en), `${partner}: ${m}`);
     assert.ok(m.startsWith(STRESS_CHECK_IN_BY_LANG.en), `${partner}: ${m}`);
-    assert.equal(m.split(TELE_MANAS_LINE).length - 1, 1, `${partner}: ${m}`);
+    assert.equal(m.split(ANY_HELPLINE).length - 1, 1, `${partner}: ${m}`);
   }
 });
 
@@ -101,7 +103,7 @@ test("PL-58 r28 review: a guest distress turn with more detail gets the ask-firs
   for (const t of ["I am so stressed, nothing is going right", "मैं बहुत परेशान हूँ, रात को सो नहीं पाता"]) {
     const m = (await guest(t, TIPS)).message ?? "";
     assert.doesNotMatch(m, /Sab theek|deep breathing|Career Library|sign in/iu, m);
-    assert.equal(m.split(TELE_MANAS_LINE).length - 1, 1, m);
+    assert.equal(m.split(ANY_HELPLINE).length - 1, 1, m);
   }
 });
 
@@ -137,7 +139,7 @@ test("PL-58 r29: a guest stress turn with no question is answered with no model,
     };
     const r = (await runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner } as never)).response;
     assert.equal(r.state, "ok", text);
-    assert.equal((r.message ?? "").split(TELE_MANAS_LINE).length - 1, 1, r.message);
+    assert.equal((r.message ?? "").split(ANY_HELPLINE).length - 1, 1, r.message);
     assert.deepEqual([r.claims, r.sources, r.ui], [[], [], undefined]);
   }
   assert.deepEqual([calls, kb.calls], [[], []]);

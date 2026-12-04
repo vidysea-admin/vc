@@ -52,6 +52,7 @@ export {
   rewriteToEnglishQuery,
   STRESS_CHECK_IN_BY_LANG,
   STRESS_OPEN_ASK,
+  TELE_MANAS_LINE_HI_LATN,
   type CrisisCatalog,
   type CrisisEntry,
   type DetectedLanguage,
