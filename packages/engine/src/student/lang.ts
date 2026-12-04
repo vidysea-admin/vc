@@ -726,7 +726,7 @@ export function isOutOfScopeReply(text: string): boolean {
   // Review (4 Dec): mid-text only the token's own forms count (upper case, an underscore, or Devanagari), never plain prose such as
   // "Mock tests are out of scope for NEET prep." or "the layout of scope".
   return OUT_OF_SCOPE_REPLY_RE.test(t) || (t.length <= 120 &&
-    /(?<![\p{L}\p{M}\p{N}])(?:OUT[\s_-]*OF[\s_-]*SCOPE|(?:आउट|ऑउट)[\s_-]*(?:OF|ऑफ़|ऑफ|आफ)[\s_-]*(?:SCOPE|स्कोप))(?![\p{L}\p{N}])|_OF_SCOPE/u.test(t));
+    /(?<![\p{L}\p{M}\p{N}])(?:OUT[\s_-]*OF[\s_-]*SCOPE|(?:आउट|ऑउट)[\s_-]*(?:OF|ऑफ़|ऑफ|आफ)[\s_-]*(?:SCOPE|स्कोप))(?![\p{L}\p{N}])/u.test(t)) || (t.length <= 120 && /\bout_of_scope\b|_of_scope/iu.test(t));
 }
 /** T-057: one line both prompts carry; a platform service reaches the student only through the navigate_steps tool result. */
 const SERVICE_NAMING_LINE = "Name a Vidysea service only if a tool returned it; never invent a service or a link.";

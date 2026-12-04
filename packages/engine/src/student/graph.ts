@@ -3452,6 +3452,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             ? await earlyJudge
             : deps.guestPrivacyJudge && guestJudgePrompt !== undefined
               ? await timedStage("judge", () => judgeGuestQuestionHedged(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs, deps.guestPrivacyJudge!.hedgeMs))
+                .catch(() => ({ verdict: undefined, reason: "error" as const, attempts: 1 as const }))
               : { verdict: undefined, reason: "not_configured" as const, attempts: undefined };
           judgeMs = earlyJudge ? judgeOwnMs : Date.now() - lateStart;
           judgeReason = judgedWithReason.reason;

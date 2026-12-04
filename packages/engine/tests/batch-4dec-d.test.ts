@@ -140,7 +140,7 @@ test("review 4 Dec: plain prose that mentions 'out of scope' is not a decline; t
   for (const t of ["Mock tests are out of scope for NEET prep.", "about the layout of scope", "Sorry, that is out of scope here, but loans help."]) {
     assert.ok(!isOutOfScopeReply(t), t);
   }
-  for (const t of ["Sorry: OUT_OF_SCOPE", "माफ़ कीजिए, आउट_OF_SCOPE"]) assert.ok(isOutOfScopeReply(t), t);
+  for (const t of ["Sorry: OUT_OF_SCOPE", "माफ़ कीजिए, आउट_OF_SCOPE", "Sorry: out_of_scope", "Sorry, Out_Of_Scope"]) assert.ok(isOutOfScopeReply(t), t);
 });
 
 test("review 4 Dec: 'Can you tell how much it costs?' after a career question is downgraded too", async () => {
