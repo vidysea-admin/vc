@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, guestSignInCopy, judgeGuestQuestionHedged, judgeGuestQuestionWithReason, runStudentTurn, signInCopy, type GuestGateEvent, type StudentGraphDeps } from "../src/student/graph.js";
-import { ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, STRESS_CHECK_IN_BY_LANG } from "../src/student/lang.js";
+import { ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Step = { after: number; out?: unknown; fail?: boolean; deaf?: boolean } | "hang";
@@ -244,11 +244,13 @@ test("a distress turn keeps one language: the sign-in sentence follows the turn'
   }
   // PathLynks keeps its own rule (30 Nov review J).
   assert.equal(guestSignInCopy({ text: stressed, publicPartner: "pathlynks-preprod" }, true, "hi-Latn"), signInCopy("pathlynks-preprod", true, "hi-Latn"));
-  // Through the graph, with no verdict from the judge: Hinglish check-in, Hinglish sign-in sentence, helpline; no English sign-in text, no Devanagari.
+  // Through the graph, with no verdict from the judge: PL-58 r29, the distress turn with no question is decided before the judge, so it is the
+  // Hinglish check-in, the Hinglish ask-first question and the helpline; no sign-in text in any language, no Devanagari.
   const { out } = await vidyseaGuest(stressed, scripted(["hang", "hang"]).provider, DEAD);
-  assert.equal(out.response.state, "sign_in_required");
+  assert.equal(out.response.state, "ok");
   const msg = out.response.message ?? "";
-  assert.ok(msg.includes(signInCopy("vidysea-dev", true, "hi-Latn")) || msg.includes(signInCopy("vidysea-dev", false, "hi-Latn")), msg);
+  assert.ok(msg.includes(STRESS_OPEN_ASK["hi-Latn"]), msg);
+  assert.ok(!msg.includes(signInCopy("vidysea-dev", true, "hi-Latn")) && !msg.includes(signInCopy("vidysea-dev", false, "hi-Latn")), msg);
   assert.ok(msg.startsWith(STRESS_CHECK_IN_BY_LANG["hi-Latn"]), msg);
   assert.ok(!msg.includes(ANONYMOUS_SIGN_IN_TEXT) && !msg.includes(ANONYMOUS_REPHRASE_TEXT), msg);
   assert.match(msg, /14416/);

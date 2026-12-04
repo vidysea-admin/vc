@@ -124,3 +124,54 @@ test("PL-58 r28: \"I am stressed\" keeps its stress lines even though the guest 
   assert.ok(maskGuestIdentifiers("I am tired Rohan here").masked.includes("[NAME]"));
   assert.ok(!maskGuestIdentifiers("I am tired Rohan here").masked.includes("Rohan"));
 });
+
+test("PL-58 r29: a guest stress turn with no question is answered with no model, judge or search call, state ok", async () => {
+  const calls: string[] = [];
+  const throwing: LlmProvider = { kind: "mock", model: "no-call", generate: async (req) => { calls.push(String(req.skillName)); throw new Error("model called"); } };
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const grounded = new MockGroundedAnswerer(async () => { calls.push("grounding"); throw new Error("grounding called"); });
+  for (const [text, partner] of [["pareshan hoon", "pathlynks-preprod"], ["I am so stressed, nothing is going right", "vidysea-dev"], ["मुझे बहुत तनाव है", "pathlynks-preprod"]] as const) {
+    const d: StudentGraphDeps = {
+      kb, provider: throwing, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+      recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: grounded, guestPrivacyJudge: { provider: throwing },
+    };
+    const r = (await runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner } as never)).response;
+    assert.equal(r.state, "ok", text);
+    assert.equal((r.message ?? "").split(TELE_MANAS_LINE).length - 1, 1, r.message);
+    assert.deepEqual([r.claims, r.sources, r.ui], [[], [], undefined]);
+  }
+  assert.deepEqual([calls, kb.calls], [[], []]);
+});
+
+test("PL-58 r29 review: a stress turn with a site or own-data question stays on the normal path; own details without a question go early", async () => {
+  for (const text of ["I am stressed, show my report", "stress ho raha hai mera result dikhao"]) {
+    assert.equal(stressWithoutStudyAsk(text), false, text);
+  }
+  const early = await guest("I am stressed, my name is Rohan Sharma", TIPS);
+  assert.equal(early.state, "ok");
+  assert.ok((early.message ?? "").includes(STRESS_OPEN_ASK.en), early.message);
+  assert.ok(!(early.message ?? "").includes("Rohan"), "the fixed reply never echoes the text");
+});
+
+test("PL-58 r29 review: a safety-screen 'possible' verdict still turns the early stress reply into the crisis reply", async () => {
+  const screen = new MockProvider({ responses: { "concern-classifier": { severity: "high", likelyBenign: false, rationale: "test" } as never } });
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const d: StudentGraphDeps = {
+    kb, provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined, guestPrivacyJudge: { provider: clearingJudge() },
+    safetyScreen: { provider: screen, anonymous: true },
+  };
+  const r = (await runStudentTurn(d, { mode: "anonymous", text: "pareshan hoon", publicPartner: "pathlynks-preprod" } as never)).response;
+  assert.equal(r.state, "escalated");
+  assert.ok(!(r.message ?? "").includes(STRESS_OPEN_ASK["hi-Latn"]), r.message);
+  assert.equal(screen.calls.length, 1);
+});
+
+test("PL-58 r29 safety review: a stressed guest who asks VC to do something keeps the normal path (tool and sign-in lines)", () => {
+  for (const text of ["I am stressed, write my SOP", "I'm stressed. Sign me up", "stressed hoon, mera SOP review karo", "I am stressed, draft my LOR", "I am anxious, open the scholarship finder"]) {
+    assert.equal(stressWithoutStudyAsk(text), false, text);
+  }
+  for (const text of ["I am stressed, make it stop", "pareshan hoon, help me", "I am so stressed, please help me"]) {
+    assert.equal(stressWithoutStudyAsk(text), true, text);
+  }
+});

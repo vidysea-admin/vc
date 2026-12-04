@@ -3104,7 +3104,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const askFirstOnly = input.mode === "anonymous" && (response.state === "ok" || response.state === "no_sourced_answer") && stressWithoutStudyAsk(typed);
     if (askFirstOnly) {
       const { answerBasis: _basis, ...rest } = response;
-      response = { ...rest, message: stressOpenAskFor(typed), claims: [], sources: [] };
+      response = { ...rest, state: "ok", message: stressOpenAskFor(typed), claims: [], sources: [] };
     }
     if (stressTurn && response.message) response = { ...response, message: stressReplyBody(response.message, typed) };
     // PL-58: a stress-coping how-to ("तनाव कम करने के तरीके") that got no answer gets the same question and the helpline (no check-in: it states no distress).
@@ -3213,6 +3213,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const outside = knownLang !== undefined && isOutsideAllowList({ lang: knownLang.detected }, replyLangs);
           const done = finish(input, crisis, outside);
           return { ...done, detectedLang: lang, ...(knownLang ? { replyLang: knownLang.reply } : {}) };
+        };
+      }
+      // PL-58 r29 (4 Dec): a guest stress or coping turn with no question beside it gets the fixed ask-first reply in finish whatever the model
+      // says, so it is decided here, before the language model, the privacy judge, search and the answer model (r29: 9.6-25.5 s for a fixed text).
+      // The safety screen above still runs and finish still waits for it; the text goes to no other model.
+      if (input.mode === "anonymous" && stressWithoutStudyAsk(input.text)) {
+        const offline = detectLanguageOffline(input.text);
+        knownLang = { detected: offline.lang, reply: resolveReplyLang(offline, replyLangs, input.text) };
+        await count("answered");
+        return {
+          detectedLang: offline.lang,
+          replyLang: knownLang.reply,
+          ...(screen ? { screen } : {}),
+          result: { response: emptyResponse(input, "ok", stressOpenAskFor(input.text)), claimSourceKinds: [], noToolReply: true },
         };
       }
       const detected = await timedStage("lang", () => detectLanguage(input.text));

@@ -11,7 +11,7 @@ import { ANONYMOUS_COUNTER_KINDS, DEFAULT_LIMITS } from "@vc/schemas";
 import { ANONYMOUS_COUNTER_FIELDS, COLLECTION_NAMES, VC_DB_NAME } from "@vc/db";
 import { createFakeMongoClient } from "@vc/db/testing";
 import { addPartner, createMongoPartnerStore, createPartnerRegistry } from "../src/partners.js";
-import { ANONYMOUS_CRISIS_MESSAGE, ANONYMOUS_NO_ANSWER_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, CRISIS_MESSAGES, TELE_MANAS_LINE, crisisGuard } from "@vc/engine";
+import { ANONYMOUS_CRISIS_MESSAGE, ANONYMOUS_NO_ANSWER_TEXT, ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_REPHRASE_TEXT_HI, ANONYMOUS_REPHRASE_TEXT_HI_LATN, ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_SIGN_IN_TEXT_HI, ANONYMOUS_SIGN_IN_TEXT_HI_LATN, CRISIS_MESSAGES, STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK, TELE_MANAS_LINE, crisisGuard } from "@vc/engine";
 import {
   AnonymousForbiddenWriteError,
   AnonymousRateLimiter,
@@ -687,9 +687,11 @@ test("U7 repair D (API), superseded by D-110: the sign-in and no-answer replies 
     assert.doesNotMatch(none.json.message, /14416|Tele-MANAS/);
     // D-110 C2/C3: a distress signal keeps the helpline, in the order empathy line, sign-in sentence, helpline.
     const stressed = await ask(w, "Mujhe bahut stress hai, kuch accha nahi lag raha", { ip: "198.51.100.62" });
-    assert.equal(stressed.json.state, "sign_in_required");
-    // PL-58 (3 Dec): a Hinglish distress turn gets the Hinglish check-in and sign-in sentence; the order is unchanged.
-    assert.equal(stressed.json.message, `Lagta hai aap par kaafi pressure hai, aur yeh kehna bilkul theek hai. ${ANONYMOUS_SIGN_IN_TEXT_HI_LATN} ${TELE_MANAS_LINE}`);
+    // PL-58 r29 (4 Dec): a guest distress turn with no question gets the fixed Hinglish check-in, the one ask-first question and the helpline,
+    // decided before any model call; no sign-in sentence (D-203 brief: no footer on these turns).
+    assert.equal(stressed.json.state, "ok");
+    assert.equal(stressed.json.message, `${STRESS_CHECK_IN_BY_LANG["hi-Latn"]} ${STRESS_OPEN_ASK["hi-Latn"]} ${TELE_MANAS_LINE}`);
+    assert.ok(!stressed.json.message.includes(ANONYMOUS_SIGN_IN_TEXT_HI_LATN), stressed.json.message);
   } finally {
     w.cleanup();
   }

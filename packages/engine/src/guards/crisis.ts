@@ -1322,10 +1322,10 @@ export function stressWithoutStudyAsk(text: string): boolean {
 }
 /** A clause that opens as an English question or request ("can you compare ...", "show me scholarships", "Tell me about MBA"). */
 const STRESS_SIDE_QUESTION_START_RE =
-  /^(?:(?:please|pls|plz|kindly|also|and|so|then|now)\s+)?(?:what|which|how|where|when|who|whom|whose|why|should|shall|can|could|would|will|is|are|do|does|did|compare|show|tell|give|list|suggest|recommend|explain|find|name)\b/iu;
-/** A Hinglish or Hindi question word anywhere in the clause ("MBBS ke liye kaunsa college", "fee kitni hai", "कौन सा कोर्स"). */
+  /^(?:(?:please|pls|plz|kindly|also|and|so|then|now)\s+)?(?:what|which|how|where|when|who|whom|whose|why|should|shall|can|could|would|will|is|are|do|does|did|compare|show|tell|give|list|suggest|recommend|explain|find|name|write|draft|review|edit|proofread|open|book|sign|shortlist|apply|save)\b/iu;
+/** A Hinglish or Hindi question or request word anywhere in the clause; a request to do something keeps the normal path (PL-58 r29 safety review) ("MBBS ke liye kaunsa college", "fee kitni hai", "कौन सा कोर्स"). */
 const STRESS_SIDE_QUESTION_WORD_RE =
-  /(?:^|\s)(?:kaun|kaunsa|kaunsi|kaunse|konsa|konsi|kitna|kitni|kitne|kahan|kahaan|kab|batao|bataiye|bataye|bata\s+do|कौन|कौनसा|कौनसी|कितना|कितनी|कितने|कहाँ|कहां|कब|बताओ|बताइए|बताएं)(?=\s|$)/iu;
+  /(?:^|\s)(?:kaun|kaunsa|kaunsi|kaunse|konsa|konsi|kitna|kitni|kitne|kahan|kahaan|kab|batao|bataiye|bataye|bata\s+do|likho|likh\s+do|banao|bana\s+do|kholo|khol\s+do|review\s+karo|check\s+karo|कौन|कौनसा|कौनसी|कितना|कितनी|कितने|कहाँ|कहां|कब|बताओ|बताइए|बताएं)(?=\s|$)/iu;
 /** A plea for help with no question of its own ("Please help", "what should I do", "क्या करूँ", "madad karo"). */
 const STRESS_PLEA_RE =
   /^(?:(?:please|pls|plz|kindly)\s+)?(?:help(?:\s+me)?(?:\s+please)?|what\s+(?:should|do|can|shall)\s+i\s+do(?:\s+now)?|i\s+(?:don['’]?t|do\s+not|dont)\s+know\s+what\s+to\s+do(?:\s+now)?|what\s+to\s+do|why\s+(?:is\s+this\s+happening(?:\s+to\s+me)?|me)|(?:kuch\s+)?samajh\s+nahi\s+aa\s+raha(?:\s+kya\s+(?:karu|karun|karoon))?|(?:कुछ\s+)?समझ\s+नहीं\s+आ\s+रहा|(?:ab\s+)?(?:kya|kyaa)\s+(?:karu|karun|karoon|karoo|kru|karna\s+chahiye)|(?:meri\s+)?(?:madad|help)\s+(?:karo|kariye|kijiye|kar\s+do)(?:\s+(?:please|plz))?|(?:अब\s+)?क्या\s+(?:करूँ|करूं|करू|करना\s+चाहिए)|(?:मेरी\s+)?मदद\s+(?:करो|करें|कीजिए))$/iu;

@@ -953,9 +953,10 @@ test("D-110 C2: the helpline sentence is not appended to non-distress replies (s
 
 test("D-110 C2/C3: a distress reply keeps the helpline and orders it empathy line, then the sign-in sentence, then the helpline (anonymous sign-in)", async () => {
   const out = await runStudentTurn(deps({ kb: noSourceKb(true) }).d, { mode: "anonymous", text: D110_STRESS });
-  assert.equal(out.response.state, "sign_in_required");
-  // PL-58 (3 Dec): a Hinglish distress turn gets the Hinglish check-in and sign-in sentence; the order is unchanged.
-  assert.equal(out.response.message, `${STRESS_CHECK_IN_BY_LANG["hi-Latn"]} ${signInCopy(undefined, true, "hi-Latn")} ${TELE_MANAS_LINE}`);
+  // PL-58 r29 (4 Dec): a guest distress turn with no question gets the ask-first question in place of the sign-in sentence; the order
+  // (empathy line, body, helpline) is unchanged.
+  assert.equal(out.response.state, "ok");
+  assert.equal(out.response.message, `${STRESS_CHECK_IN_BY_LANG["hi-Latn"]} ${STRESS_OPEN_ASK["hi-Latn"]} ${TELE_MANAS_LINE}`);
 });
 
 test("D-110 C3: the same order holds for a stressed student's sourced answer and no-source expert answer; the helpline appears once, last", async () => {
@@ -982,8 +983,8 @@ test("T-SF-1: a Hindi distress message gets the check-in and the helpline with i
       assert.notEqual(out.response.state, "escalated", text);
       // PL-58 (3 Dec): the no-answer body under a Hindi distress turn is now the Hindi ask-first question, so the check-in above it is Hindi too.
       assert.ok(m.startsWith(STRESS_CHECK_IN_BY_LANG.hi), `${t.mode} ${text}: ${m}`);
-      // A signed-in turn gets the ask-first question; a guest gets the Hindi sign-in sentence (no English line either way).
-      assert.ok(t.mode === "anonymous" ? m.includes(signInCopy(undefined, true, "hi")) || m.includes(signInCopy(undefined, false, "hi")) : m.includes(STRESS_OPEN_ASK.hi), `${t.mode} ${text}: ${m}`);
+      // PL-58 r29: signed in or guest, the turn gets the Hindi ask-first question (no English line either way).
+      assert.ok(m.includes(STRESS_OPEN_ASK.hi), `${t.mode} ${text}: ${m}`);
       assert.ok(!m.includes(STRESS_CHECK_IN), `${t.mode} ${text}: no English check-in: ${m}`);
       assert.ok(m.includes(TELE_MANAS_LINE), `${t.mode} ${text}: ${m}`);
       assert.ok(m.includes(HELPLINE_GLOSS), `${t.mode} ${text}: ${m}`);
