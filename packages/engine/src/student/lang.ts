@@ -153,6 +153,26 @@ export function concernAskFirstFor(lang: string): string {
   const l = normaliseLang(lang);
   return l === "hi" || l === "hi-Latn" ? CONCERN_ASK_FIRST[l] : CONCERN_ASK_FIRST.en;
 }
+/**
+ * PL-58 (vidyax r27) + T-SF-4 (vidysea-92), 3 Dec: a distress turn ("मैं बहुत परेशान हूँ, कुछ अच्छा नहीं लग रहा") got the Hindi check-in and then the English
+ * topic decline; a stress-coping how-to got only the no-answer line. Under such a turn that body becomes one ask-first question in the turn's
+ * language (Umesh 3 Dec: ask first, then help), from the same words as CONCERN_ASK_FIRST. No helpline here: the caller adds it once.
+ * NOT human-vetted yet (hi, hi-Latn).
+ */
+export const STRESS_OPEN_ASK: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
+  en: "Before I suggest anything, can you tell me what is worrying you most? For example studies or exams, money, family, or something else. Then we can work on it step by step.",
+  "hi-Latn": "Kuch suggest karne se pehle bataiye, sabse zyada kis baat ki chinta hai? Jaise padhai ya exams, paise, ghar-parivaar, ya kuch aur. Phir hum ek-ek step karke dekhte hain.",
+  hi: "कुछ सुझाने से पहले बताइए, सबसे ज़्यादा किस बात की चिंता है? जैसे पढ़ाई या परीक्षा, पैसे, घर-परिवार, या कुछ और। फिर हम एक-एक कदम करके देखते हैं।",
+});
+/** The body of a reply under a distress or stress-coping turn: a leading decline or no-answer line becomes STRESS_OPEN_ASK; anything else is kept. */
+export function stressReplyBody(body: string, turnText: string): string {
+  const trimmed = body.trimStart();
+  const lead = [TOPIC_DECLINE_TEXT, NO_SOURCED_ANSWER_TEXT].find((t) => trimmed.startsWith(t));
+  if (lead === undefined) return body;
+  const lang = new RegExp(DEVANAGARI_CHAR_CLASS).test(turnText) ? "hi" : detectLanguageOffline(turnText).lang;
+  const ask = lang === "hi" || lang === "hi-Latn" ? STRESS_OPEN_ASK[lang] : STRESS_OPEN_ASK.en;
+  return `${ask}${trimmed.slice(lead.length)}`;
+}
 
 /** Anonymous mode: the same hand-off, no identity questions. */
 export const ANONYMOUS_CRISIS_MESSAGE = `${CRISIS_CORE_EN} ${CRISIS_CLOSE_EN}`;
@@ -252,6 +272,8 @@ export const HINGLISH_MARKERS: ReadonlySet<string> = new Set([
   "sahi", "rahega", "rahegi", "baad", "alawa", "hoga", "hogi", "karu", "karun", "karke",
   // 30 Nov review J: the PathLynks guest whitelist reuses this list; these were the unknown words of ordinary Hinglish asks.
   "liya", "aage", "taiyari", "shuru",
+  // PL-58 (3 Dec): "exam ki tension se neend nahi aati" and "tension kam karne ke tarike" came out English.
+  "ki", "aati", "aata", "karne", "tarike", "tarika", "neend", "nind",
 ]);
 
 function hinglishMarkerCount(text: string): number {

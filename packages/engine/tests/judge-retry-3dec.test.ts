@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, guestSignInCopy, judgeGuestQuestionHedged, judgeGuestQuestionWithReason, runStudentTurn, signInCopy, type GuestGateEvent, type StudentGraphDeps } from "../src/student/graph.js";
-import { ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT } from "../src/student/lang.js";
+import { ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, STRESS_CHECK_IN_BY_LANG } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Step = { after: number; out?: unknown; fail?: boolean; deaf?: boolean } | "hang";
@@ -235,22 +235,24 @@ test("the Vidysea sign-in and reword texts exist in English, Roman Hinglish and 
   }
 });
 
-test("a distress turn keeps one language: outside PathLynks the sign-in sentence stays English between the English check-in and helpline lines", async () => {
+test("a distress turn keeps one language: the sign-in sentence follows the turn's language on every site, and so does the check-in (PL-58)", async () => {
   const stressed = "Mujhe bahut stress hai, kuch accha nahi lag raha";
   for (const publicPartner of ["vidysea-dev", undefined] as const) {
-    assert.equal(guestSignInCopy({ text: stressed, publicPartner }, true, "hi-Latn"), ANONYMOUS_SIGN_IN_TEXT, String(publicPartner));
-    assert.equal(guestSignInCopy({ text: stressed, publicPartner }, false, "hi"), ANONYMOUS_REPHRASE_TEXT, String(publicPartner));
+    assert.equal(guestSignInCopy({ text: stressed, publicPartner }, true, "hi-Latn"), signInCopy(publicPartner, true, "hi-Latn"), String(publicPartner));
+    assert.equal(guestSignInCopy({ text: stressed, publicPartner }, false, "hi"), signInCopy(publicPartner, false, "hi"), String(publicPartner));
     assert.equal(guestSignInCopy({ text: "main kaunsa course loon?", publicPartner }, false, "hi-Latn"), signInCopy(publicPartner, false, "hi-Latn"), String(publicPartner));
   }
   // PathLynks keeps its own rule (30 Nov review J).
   assert.equal(guestSignInCopy({ text: stressed, publicPartner: "pathlynks-preprod" }, true, "hi-Latn"), signInCopy("pathlynks-preprod", true, "hi-Latn"));
-  // Through the graph, with no verdict from the judge: check-in line, English sign-in sentence, helpline; no Roman Hinglish or Devanagari sentence.
+  // Through the graph, with no verdict from the judge: Hinglish check-in, Hinglish sign-in sentence, helpline; no English sign-in text, no Devanagari.
   const { out } = await vidyseaGuest(stressed, scripted(["hang", "hang"]).provider, DEAD);
   assert.equal(out.response.state, "sign_in_required");
   const msg = out.response.message ?? "";
-  assert.ok(msg.includes(ANONYMOUS_SIGN_IN_TEXT) || msg.includes(ANONYMOUS_REPHRASE_TEXT), msg);
+  assert.ok(msg.includes(signInCopy("vidysea-dev", true, "hi-Latn")) || msg.includes(signInCopy("vidysea-dev", false, "hi-Latn")), msg);
+  assert.ok(msg.startsWith(STRESS_CHECK_IN_BY_LANG["hi-Latn"]), msg);
+  assert.ok(!msg.includes(ANONYMOUS_SIGN_IN_TEXT) && !msg.includes(ANONYMOUS_REPHRASE_TEXT), msg);
   assert.match(msg, /14416/);
-  assert.doesNotMatch(msg, /Sign in ke bina|\p{Script=Devanagari}/u);
+  assert.doesNotMatch(msg, /\p{Script=Devanagari}/u);
 });
 
 test("the second attempt gets only the time that is left, and a call cancelled before it starts gives no verdict", async () => {
@@ -280,10 +282,10 @@ test("every example question shown in a sign-in reply passes the guest gate's ow
   for (const e of examples) assert.equal(classifyQuestion(e).class, "generic", e);
 });
 
-test("a distress turn with an own-data ask is one language too (outside PathLynks)", async () => {
+test("a distress turn with an own-data ask follows the turn's language too (PL-58)", async () => {
   const { GUEST_OWN_DATA_SIGN_IN_TEXT } = await import("../src/student/graph.js");
   const stressed = "Mujhe bahut stress hai, mere marks dikhao";
-  for (const publicPartner of ["vidysea-dev", undefined] as const) assert.equal(guestSignInCopy({ text: stressed, publicPartner }, false, "hi-Latn", true), GUEST_OWN_DATA_SIGN_IN_TEXT.en, String(publicPartner));
+  for (const publicPartner of ["vidysea-dev", undefined] as const) assert.equal(guestSignInCopy({ text: stressed, publicPartner }, false, "hi-Latn", true), GUEST_OWN_DATA_SIGN_IN_TEXT["hi-Latn"], String(publicPartner));
   assert.equal(guestSignInCopy({ text: "mere marks dikhao", publicPartner: "vidysea-dev" }, false, "hi-Latn", true), GUEST_OWN_DATA_SIGN_IN_TEXT["hi-Latn"]);
   assert.equal(guestSignInCopy({ text: stressed, publicPartner: "pathlynks-preprod" }, false, "hi-Latn", true), GUEST_OWN_DATA_SIGN_IN_TEXT["hi-Latn"]);
 });

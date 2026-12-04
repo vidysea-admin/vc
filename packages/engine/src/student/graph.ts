@@ -46,7 +46,7 @@ import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
 import { QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, type Claim, type Source, type TurnResponse } from "@vc/schemas";
 import { liveScriptReason } from "../cards/verifier.js";
-import { concernStudyAsk, crisisGuard, stressSignal, type CrisisLevel } from "../guards/crisis.js";
+import { concernStudyAsk, crisisGuard, stressCopingAsk, stressSignal, type CrisisLevel } from "../guards/crisis.js";
 import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safetyScreen, type SafetyScreenVerdict, type Severity } from "../guards/concern-classifier.js";
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
@@ -88,6 +88,7 @@ import {
   TELE_MANAS_LINE,
   concernAskFirstFor,
   stressCheckInFor,
+  stressReplyBody,
   crisisMessageFor,
   detectLanguageOffline,
   exploreOptionsFrame,
@@ -1601,9 +1602,9 @@ export function signInCopy(partner: string | undefined, gaveDetail: boolean, rep
  * the distress reply reads exactly as it did before 3 Dec. PathLynks keeps its own rule (30 Nov review J).
  */
 export function guestSignInCopy(input: { text: string; publicPartner?: string | undefined }, gaveDetail: boolean, replyLang: ReplyLang = "en", ownData = false): string {
-  const lang: ReplyLang = input.publicPartner !== "pathlynks-preprod" && stressSignal(input.text) ? "en" : replyLang;
-  // Review (3 Dec): the own-data line ("sign in to see your saved ...") follows the same rule, so a distress turn is never half Hindi.
-  return ownData ? guestOwnDataSignInText(input.text, lang) : signInCopy(input.publicPartner, gaveDetail, lang);
+  // PL-58 / T-SF-4 (3 Dec): a distress turn used to be forced to English here, to match the English-only check-in. The check-in now follows the
+  // reply's language (T-SF-2), so the sign-in and own-data lines follow the turn's language on every site and the reply stays one language.
+  return ownData ? guestOwnDataSignInText(input.text, replyLang) : signInCopy(input.publicPartner, gaveDetail, replyLang);
 }
 /**
  * 30 Nov unit 2 (invite-off): the sign_in_required reply when the host turned sign-in invitations off. It never mentions signing in; it asks for
@@ -3089,7 +3090,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // ONLY on a distress or concern signal (this one, or an uncovered language below): ordinary replies carry none, including a later
     // ordinary turn in a flagged thread (D-138: the helpline shows on the crisis turn only; that thread keeps the stricter crisis rules).
     // The fixed crisis message (state "escalated") is never touched.
-    if (response.state !== "escalated" && stressSignal(input.text)) {
+    // PL-58 / T-SF-4 (3 Dec): under a distress turn, a decline or no-answer body becomes the ask-first question in the turn's language.
+    const stressTurn = response.state !== "escalated" && stressSignal(input.text);
+    if (stressTurn && response.message) response = { ...response, message: stressReplyBody(response.message, input.text) };
+    // PL-58: a stress-coping how-to ("तनाव कम करने के तरीके") that got no answer gets the same question and the helpline (no check-in: it states no distress).
+    if (!stressTurn && response.state !== "escalated" && response.message && stressCopingAsk(input.text)) {
+      const asked = stressReplyBody(response.message, input.text);
+      if (asked !== response.message) {
+        const gloss = detectScript(input.text) === "devanagari" && !asked.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
+        const room = STUDENT_MESSAGE_MAX - TELE_MANAS_LINE.length - HELPLINE_GLOSS.length - 2;
+        const body = asked.length > room ? asked.slice(0, room) : asked;
+        response = { ...response, message: [body, body.includes("14416") ? "" : TELE_MANAS_LINE, gloss].filter((part) => part !== "").join(" ") };
+      }
+    }
+    if (stressTurn) {
       const message = response.message ?? "";
       // T-SF-1 (3 Dec): a Devanagari turn also gets the Hindi helpline gloss (the vetted LK5 line), so a Hindi reader can use the number.
       const gloss = detectScript(input.text) === "devanagari" && !message.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";

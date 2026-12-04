@@ -1210,7 +1210,36 @@ export const STRESS_PATTERNS: readonly RegExp[] = [
   /\bnothing\s+feels\s+(good|okay|ok)\s+(anymore|any\s+more|these\s+days|lately)\b|^\s*nothing\s+feels\s+(good|okay|ok)\s*$/i,
   /\b(i\s+am|i'?m|im|feeling|i\s+feel)\s+(so\s+|really\s+|very\s+|too\s+|extremely\s+)?(anxious|sad|lonely|depressed)\b/i,
   /\b(feeling|i\s+feel)\s+(so\s+|really\s+|very\s+|too\s+|extremely\s+)?(down|low)\b(?!\s+on\b)/i,
+  // PL-58 (vidyax r27, 3 Dec): "exam ki tension se neend nahi aati" (cannot sleep from exam tension) got no helpline. Losing sleep is a distress
+  // statement in any frame; the soft tier only adds the check-in and Tele-MANAS.
+  /\b(neend|nind|neendh)\s+(nahi|nahin|nhi|ni|na)\s+(aati|ati|aata|aa\s+rahi|aa\s+rhi|aa\s+raha|aayi|aai)\b/i,
+  /(नींद|निंद|नीद)\s+(नहीं|नही|ना)\s+(आती|आता|आ\s+रही|आ\s+रहा|आई|आयी)(?=\s|$)/,
+  /\b(i\s+)?(can'?t|cannot|can\s+not|couldn'?t|could\s+not|unable\s+to)\s+sleep\b/i,
 ];
+
+/**
+ * PL-58 (vidyax r27, 3 Dec): "तनाव कम करने के तरीके" (ways to reduce stress) is a student-life how-to, not a distress statement, so it is not a
+ * stress signal (a how-to stays unflagged, see above). When it gets no answer, the student graph gives the ask-first question and the helpline
+ * instead of the bare no-answer line. Needs a stress word next to a reduce/manage verb or noun; fees, courses and software stay out.
+ */
+const STRESS_COPING_RES: readonly RegExp[] = [
+  /\b(reduce|reducing|manage|managing|handle|handling|deal\s+with|dealing\s+with|cope\s+with|coping\s+with|relieve|relieving|overcome|control|beat|avoid)\s+(my\s+|the\s+|exam\s+|study\s+|academic\s+)?(stress|anxiety|tension|pressure)\b/i,
+  /\b(stress|anxiety|tension)\s+(management|relief)\b/i,
+  /\b(tension|tanav|tanaav|stress|pressure|chinta)\s+(kam|dur|door|khatam)\s+(karne|kaise|kare|karein|karen|karu|karun|karoon|kar)\b/i,
+  /\b(tension|tanav|tanaav|stress)\s+(se\s+)?kaise\s+(bache|bachein|bachu|niklein|nikle|nipte|nipatein)\b/i,
+  /\b(tension|tanav|tanaav|stress|pressure)\s+kaise\s+(kam|dur|door|khatam)\b/i,
+  /(तनाव|टेंशन|स्ट्रेस|दबाव)\s+कैसे\s+(कम|दूर)(?=\s|$)/,
+  /(तनाव|टेंशन|स्ट्रेस|दबाव|चिंता)\s+(कम|दूर|ख़त्म|खत्म)\s+(करने|कैसे|करें|करूं|करूँ|कर)(?=\s|$)/,
+  /(तनाव|टेंशन|स्ट्रेस)\s+(से\s+)?कैसे\s+(बचें|बचूं|बचूँ|निकलें|निपटें)(?=\s|$|\?)/,
+];
+/** Review (3 Dec): a course, a degree or a product named in the turn makes it a study or shopping question ("stress management course"). */
+const STRESS_COPING_NOT =
+  /\b(course|courses|degree|degrees|college|colleges|program|programs|programme|programmes|diploma|engineering|vessel|vessels|ball|balls|rod|rods|cooker|group|groups|testing)\b|(कोर्स|डिग्री|कॉलेज)/i;
+export function stressCopingAsk(text: string): boolean {
+  if (!text) return false;
+  const t = text.normalize("NFKC").replace(/\s+/g, " ").slice(0, 2000);
+  return !STRESS_COPING_NOT.test(t) && STRESS_COPING_RES.some((re) => re.test(t));
+}
 
 /** The soft check-in line, then the helpline line (kept in sync with the student graph's TELE_MANAS_LINE). */
 export const STRESS_CHECK_IN = "That sounds like a lot of pressure, and it's okay to say so.";

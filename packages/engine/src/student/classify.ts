@@ -700,7 +700,11 @@ const PL_COMMON_WORDS = "you your visa visas product products app tool tools fea
 const PL_DEVANAGARI_WORDS = "मुझे मैं मेरे मेरा मेरी है हैं क्या के की का को से में बाद लिए कौन कौनसा कौनसी सा सी सही रहेगा रहेगी पसंद करूँ करूं करना करने आगे लिया " +
   "हूँ हूं पढ़ना पढ़नी पढ़ाई पड़ेगा पड़ेगी बनने बनना बनूं बनूँ विकल्प अलावा करता करती करते चाहिए और या कैसे कितना अच्छा बेहतर अब भी एक वालों वाले " +
   "डॉक्टर इंजीनियर इंजीनियरिंग करियर कोर्स डेटा साइंटिस्ट ड्राइंग गणित विज्ञान जीव बायोलॉजी केमिस्ट्री फिजिक्स कॉमर्स आर्ट्स कला संगीत खेल " +
-  "पायलट वकील शिक्षक नर्स डिज़ाइन डिजाइन कंप्यूटर कोडिंग प्रोग्रामिंग नीट जेईई परीक्षा तैयारी कॉलेज स्ट्रीम विषय नौकरी काम क्षेत्र भविष्य";
+  "पायलट वकील शिक्षक नर्स डिज़ाइन डिजाइन कंप्यूटर कोडिंग प्रोग्रामिंग नीट जेईई परीक्षा तैयारी कॉलेज स्ट्रीम विषय नौकरी काम क्षेत्र भविष्य " +
+  // PL-54 (vidyax r27, 3 Dec): when the judge times out, "आर्किटेक्ट बनने के लिए कौन से विषय पढ़ने चाहिए?" must not fall to sign-in. Study verb forms and
+  // common career nouns only; none is a given name (PL_NAME_WORDS still wins).
+  "पढ़ने पढ़ें पढ़ूँ पढ़ूं पढ़नी चाहिए आर्किटेक्ट आर्किटेक्चर वैज्ञानिक प्रोफेसर डिज़ाइनर डिजाइनर अकाउंटेंट पत्रकार सीए " +
+  "padhne padhni padhen padhein padhu padhun";
 /**
  * Review J: words that are also common given names or surnames never enter the whitelist, even when they are ordinary words ("I hope",
  * "mark"). Planned exception (plAuxNameOk): "will" and "may" are allowed lower case, or capitalised as the first word of a sentence when the
@@ -713,12 +717,14 @@ const PL_NAME_WORDS = new Set(("rose grace hope joy faith will mark bill sunny k
   "iyer das jain mehta joshi").split(" "));
 const PL_AUX_NAME_WORDS = new Set(["will", "may"]);
 const PL_AUX_NEXT = new Set(["i", "we", "you", "my", "a", "the", "it", "this"]);
+/** Review A (3 Dec): Hinglish markers kept for language detection only; a sleep word is a health disclosure, never a general-ask word. */
+const PL_HEALTH_MARKERS = new Set(["neend", "nind"]);
 const PL_ALLOWED: ReadonlySet<string> = new Set(
   [PL_FRAME_WORDS, PL_HINGLISH_WORDS, PL_SAFE_WORDS, PL_COMMON_WORDS, PL_DEVANAGARI_WORDS, [...HINGLISH_MARKERS].join(" ")]
     .join(" ")
     .normalize("NFKC")
     .split(/\s+/)
-    .filter((w) => w !== "" && !PL_NAME_WORDS.has(w)),
+    .filter((w) => w !== "" && !PL_NAME_WORDS.has(w) && !PL_HEALTH_MARKERS.has(w)),
 );
 /** Stated marks, class and score phrases (owner-approved): removed before the word check. Any other digit is not general. */
 const PL_MARKS_CLASS: RegExp[] = [

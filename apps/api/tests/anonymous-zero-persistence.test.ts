@@ -688,7 +688,8 @@ test("U7 repair D (API), superseded by D-110: the sign-in and no-answer replies 
     // D-110 C2/C3: a distress signal keeps the helpline, in the order empathy line, sign-in sentence, helpline.
     const stressed = await ask(w, "Mujhe bahut stress hai, kuch accha nahi lag raha", { ip: "198.51.100.62" });
     assert.equal(stressed.json.state, "sign_in_required");
-    assert.equal(stressed.json.message, `That sounds like a lot of pressure, and it's okay to say so. ${ANONYMOUS_SIGN_IN_TEXT} ${TELE_MANAS_LINE}`);
+    // PL-58 (3 Dec): a Hinglish distress turn gets the Hinglish check-in and sign-in sentence; the order is unchanged.
+    assert.equal(stressed.json.message, `Lagta hai aap par kaafi pressure hai, aur yeh kehna bilkul theek hai. ${ANONYMOUS_SIGN_IN_TEXT_HI_LATN} ${TELE_MANAS_LINE}`);
   } finally {
     w.cleanup();
   }

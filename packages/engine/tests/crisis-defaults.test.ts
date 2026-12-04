@@ -25,8 +25,8 @@ import {
   type CrisisFlagRecord,
   type StudentGraphDeps,
 } from "../src/student/graph.js";
-import { CRISIS_MESSAGES, STRESS_CHECK_IN_BY_LANG, TELE_MANAS_LINE, crisisMessageFor, detectLanguageOffline, stressCheckInFor } from "../src/student/lang.js";
-import { STRESS_CHECK_IN } from "../src/guards/crisis.js";
+import { CRISIS_MESSAGES, NO_SOURCED_ANSWER_TEXT, STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK, TELE_MANAS_LINE, TOPIC_DECLINE_TEXT, crisisMessageFor, detectLanguageOffline, stressCheckInFor, stressReplyBody } from "../src/student/lang.js";
+import { STRESS_CHECK_IN, stressCopingAsk, stressSignal } from "../src/guards/crisis.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 /** LK10: the crisis message is language-aware (Devanagari -> hi, Latin Hinglish -> hi-Latn, else en); the expected text follows the turn text. */
@@ -418,7 +418,7 @@ test("D-093 3A: a stress phrase alone (no question) still runs the normal turn a
     const anon = await runStudentTurn(a, { mode: "anonymous", text: stress });
     assert.notEqual(anon.response.state, "escalated", stress);
     assert.equal(count14416(anon.response.message), 1, `${stress}: anonymous reply, one helpline line`);
-    assert.match(anon.response.message ?? "", /lot of pressure/);
+    assert.match(anon.response.message ?? "", /lot of pressure|kaafi pressure/, "the check-in in the turn's language (PL-58)");
     assert.ok((a.provider as MockProvider).calls.every((c) => c.skillName === "kb-general-guidance"), "D-110: the only model call on a no-answer turn is the guidance attempt (it fails here, so the fixed text)");
   }
 });
@@ -458,6 +458,40 @@ test("T-SF-2: mixed-script and Hinglish replies; the graph uses the localized ch
     const out = await runStudentTurn(deps({ provider }), { mode: "authenticated", auth: AUTH, threadId: "th-l", turnId: "tu-l", text });
     const message = out.response.message ?? "";
     assert.ok(message.startsWith(line), `${text}: ${message}`);
+    assert.equal(message.split(TELE_MANAS_LINE).length - 1, 1, `${text}: one helpline line: ${message}`);
+  }
+});
+
+// vidyax r27 (PL-58) + vidysea-92 (T-SF-4), 3 Dec: "मैं बहुत परेशान हूँ, कुछ अच्छा नहीं लग रहा" got the Hindi check-in and then the English "I can only help
+// with studying ..." decline; "exam ki tension se neend nahi aati" got no helpline; "तनाव कम करने के तरीके" got only "I don't have a sourced answer".
+// A distress turn whose body is the decline or the no-answer line now gets one ask-first question in the turn's language (fixed text, no model
+// call), the helpline stays; a stress-coping how-to with no answer gets the same question and the helpline; losing sleep to stress is stress.
+test("PL-58 / T-SF-4: the decline or no-answer body under a distress turn becomes the ask-first question in the turn's language", () => {
+  assert.equal(stressReplyBody(TOPIC_DECLINE_TEXT, "मैं बहुत परेशान हूँ, कुछ अच्छा नहीं लग रहा"), STRESS_OPEN_ASK.hi);
+  assert.equal(stressReplyBody(NO_SOURCED_ANSWER_TEXT, "bahut pareshan hoon, kuch accha nahi lag raha"), STRESS_OPEN_ASK["hi-Latn"]);
+  assert.equal(stressReplyBody(TOPIC_DECLINE_TEXT, "I am so stressed"), STRESS_OPEN_ASK.en);
+  assert.equal(stressReplyBody(`${NO_SOURCED_ANSWER_TEXT} Career Library free hai: /career-library`, "bahut stress hai"), `${STRESS_OPEN_ASK["hi-Latn"]} Career Library free hai: /career-library`, "the rest of the body is kept");
+  const answer = "Public universities in Germany charge no tuition.";
+  assert.equal(stressReplyBody(answer, "bahut stress hai"), answer, "a real answer is never replaced");
+  for (const line of Object.values(STRESS_OPEN_ASK)) { assert.doesNotMatch(line, /14416|112/); assert.ok(line.includes("?") || line.includes("?")); }
+});
+
+test("PL-58: losing sleep to stress is stress; a stress-coping how-to is recognised; ordinary study asks are neither", () => {
+  for (const t of ["exam ki tension se neend nahi aati", "neend nahi aa rahi exam ki wajah se", "नींद नहीं आती, परीक्षा का डर है", "I can't sleep because of exams", "I can not sleep before exams", "निंद नहीं आती"]) assert.equal(stressSignal(t), true, t);
+  for (const t of ["तनाव कम करने के तरीके", "tension kam karne ke tarike", "stress kaise kam karein", "How do I reduce exam stress?", "ways to manage stress"]) assert.equal(stressCopingAsk(t), true, t);
+  for (const t of ["How do I reduce my tuition fees?", "kam fees wale college", "Which universities have low stress courses?", "What is stress testing in software?", "stress management course in India", "stress relief courses", "tension kam karne wali engineering", "pressure kaise kam kare cooker me"]) {
+    assert.equal(stressCopingAsk(t), false, t);
+  }
+  assert.equal(stressSignal("Which universities in Germany are good for MS?"), false);
+});
+
+test("PL-58 / T-SF-4: the graph replaces the no-answer body of a Hindi distress turn and of a coping how-to; helpline once", async () => {
+  const empty = studentProvider({ kbAnswer: { claims: [], followUp: "" } });
+  for (const [text, ask] of [["मैं बहुत परेशान हूँ, कुछ अच्छा नहीं लग रहा", STRESS_OPEN_ASK.hi], ["तनाव कम करने के तरीके", STRESS_OPEN_ASK.hi], ["exam ki tension se neend nahi aati", STRESS_OPEN_ASK["hi-Latn"]]] as const) {
+    const out = await runStudentTurn(deps({ provider: empty }), { mode: "authenticated", auth: AUTH, threadId: "th-s", turnId: "tu-s", text });
+    const message = out.response.message ?? "";
+    assert.ok(message.includes(ask), `${text}: ${message}`);
+    assert.doesNotMatch(message, /I can only help with studying|I don't have a sourced answer/, `${text}: ${message}`);
     assert.equal(message.split(TELE_MANAS_LINE).length - 1, 1, `${text}: one helpline line: ${message}`);
   }
 });
