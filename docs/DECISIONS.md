@@ -2169,3 +2169,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2697 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews (privacy, safety), no blocker, findings fixed with tests. Pushed e1003e0b..f9d5fa3b. Record: qa/gates/batch-4dec-c-push.md.
 **Links:** D-151, D-020, D-182, D-204
 **Changes-authorized:** none
+
+## D-206 | 2026-12-04 | type: decision | status: ACTIVE
+**What:** Released bfee29bf to vidysea main under D-151. (1) N1: the out-of-scope token in any form, including half-transliterated Hindi, is read as a decline and never shown; prose mentioning "out of scope" stays an answer. (2) F3: a carry-shaped guest follow-up after a non-site question, which does not name the site, turns a site_help verdict into general (mask guard kept), so "How much does it cost?" answers about the earlier question; site-named cost asks and follow-ups to a site question keep the site answer. (3) F12: a bare Hinglish cost ask (kitna/kitni/kitne, at most 5 words) carries the earlier answered guest question. (4) Speed: the guest privacy judge and context judges start in parallel with language detection, except for saved-data asks and fixed-reply turns; a guest web retry is capped at 6 s.
+**Why:** Vidysea tester retest of f9d5fa3b: raw token shown in Hindi, site pricing for a career cost follow-up, Hinglish cost ask losing the topic, 7-25 s answers.
+**Result:** Engine 2710 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews plus a second round, no blocker, findings fixed with tests. Pushed f9d5fa3b..bfee29bf. Record: qa/gates/batch-4dec-d-push.md.
+**Links:** D-151, D-182, D-205
+**Changes-authorized:** none
