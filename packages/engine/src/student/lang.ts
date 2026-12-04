@@ -717,7 +717,14 @@ const TOPIC_SCOPE_LINE =
 /** The exact word the grounded (plain-text) model replies with for a question outside the topic boundary. */
 export const OUT_OF_SCOPE_TOKEN = "OUT_OF_SCOPE";
 /** Any reply that starts with the token, however the model spells it ("Out of scope.", "OUT-OF-SCOPE", "OUT_OF_SCOPE. I can only help..."), is a decline. */
-const OUT_OF_SCOPE_REPLY_RE = /^[^\p{L}\p{N}]*out[\s_-]*of[\s_-]*scope(?![\p{L}\p{N}])/iu;
+// Vidysea retest f9d5fa3b (4 Dec, N1): a Hindi turn got the token half-transliterated ("आउट_OF_SCOPE") and it was shown as the answer.
+// Each word may come in Latin or Devanagari letters.
+const OUT_OF_SCOPE_REPLY_RE = /^[^\p{L}\p{N}]*(?:out|आउट|ऑउट)[\s_-]*(?:of|ऑफ़|ऑफ|आफ)[\s_-]*(?:scope|स्कोप)(?![\p{L}\p{N}])/iu;
+/** A short reply that holds the token anywhere ("Sorry: OUT_OF_SCOPE") is a decline too; never shown to a student. */
+export function isOutOfScopeReply(text: string): boolean {
+  const t = text.trim();
+  return OUT_OF_SCOPE_REPLY_RE.test(t) || (t.length <= 120 && /(?:out|आउट|ऑउट)[\s_-]*(?:of|ऑफ़|ऑफ|आफ)[\s_-]*(?:scope|स्कोप)|_OF_SCOPE/iu.test(t));
+}
 /** T-057: one line both prompts carry; a platform service reaches the student only through the navigate_steps tool result. */
 const SERVICE_NAMING_LINE = "Name a Vidysea service only if a tool returned it; never invent a service or a link.";
 /** 29 Nov review pass: short study-abroad terms read in their study-abroad sense (an APS question was answered as the German school-leaving certificate). */
@@ -922,7 +929,7 @@ export async function groundedGuidance(
     // Citation marks such as [1] or [2, 3] point at nothing here (the links are listed separately), so they are dropped.
     const text = typeof settled.out.text === "string" ? settled.out.text.replace(/\s*\[\d+(?:\s*[,\u2013-]\s*\d+)*\]/gu, "").trim() : "";
     if (text === "") return undefined;
-    if (OUT_OF_SCOPE_REPLY_RE.test(text)) return { kind: "declined" };
+    if (isOutOfScopeReply(text)) return { kind: "declined" };
     return { kind: "answer", text, sources: Array.isArray(settled.out.sources) ? settled.out.sources : [] };
   } finally {
     if (timer) clearTimeout(timer);

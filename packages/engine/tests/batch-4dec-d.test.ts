@@ -1,0 +1,137 @@
+// Batch 4 Dec (d), from the Vidysea retest of f9d5fa3b: N1 (a half-transliterated "आउट_OF_SCOPE" token shown as the answer), F3 (a cost
+// follow-up after a career question answered with Vidysea's package prices) and F12 (a bare Hinglish cost ask lost the earlier question).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { GUEST_PRIVACY_JUDGE_SKILL, resolveGuestFollowUp, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { isOutOfScopeReply } from "../src/student/lang.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+function judge(verdict: "general" | "site_help"): LlmProvider {
+  return {
+    kind: "mock",
+    model: "judge-fake",
+    generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+      assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
+      const delimited = (req.input as { question: string }).question;
+      const question = delimited.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
+      return { verdict, masked: question, reason: verdict === "site_help" ? "site_question" : "career_question" } as T;
+    },
+  };
+}
+
+async function guest(text: string, answer: string, opts: { partner?: "pathlynks-preprod" | "vidysea-dev"; verdict?: "general" | "site_help";
+  context?: Array<{ q: string; a: string }> } = {}) {
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer } as never } });
+  const grounded = new MockGroundedAnswerer(async () => ({ text: answer, sources: [] }));
+  const d: StudentGraphDeps = {
+    kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined,
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never, grounding: grounded,
+    guestPrivacyJudge: { provider: judge(opts.verdict ?? "general") },
+  };
+  const input = { mode: "anonymous", text, publicPartner: opts.partner ?? "vidysea-dev", ...(opts.context ? { context: opts.context } : {}) };
+  const response = (await runStudentTurn(d, input as never)).response;
+  const sent = JSON.stringify([...provider.calls.map((c) => c.input), ...grounded.calls.map((c) => c)]);
+  return { response, sent };
+}
+
+const ARCHI = { q: "How do I become an architect?", a: "Take Physics and Maths in 11th and 12th, clear NATA or JEE Paper 2, then a five-year B.Arch." };
+const PILOT = { q: "How do I become a pilot?", a: "Take Physics and Maths in 12th, pass the DGCA medical, then train at a flying school for a CPL." };
+const PRICING_RE = /package|plan|subscription|credits|₹|\bINR\b/i;
+
+test("N1: the out-of-scope token in any half-transliterated form is read as a decline", () => {
+  for (const t of ["OUT_OF_SCOPE", "out of scope", "आउट_OF_SCOPE", "आउट ऑफ़ स्कोप", "ऑउट_ऑफ_स्कोप", " आउट-OF-SCOPE.", "OUT_OF_SCOPE: not a study question"]) {
+    assert.ok(isOutOfScopeReply(t), t);
+  }
+  for (const t of ["Studying abroad is out of reach for some, but loans help.", "Scope of law in India is good.", "MBBS ke baad scope achha hai."]) {
+    assert.ok(!isOutOfScopeReply(t), t);
+  }
+});
+
+test("N1: a model answer that is only the token never reaches the student (Hindi and English)", async () => {
+  for (const [q, a] of [["मुझे क्रिकेट के बारे में बताओ", "आउट_OF_SCOPE"], ["Tell me a joke about cricket", "OUT_OF_SCOPE"]] as const) {
+    const { response } = await guest(q, a);
+    assert.doesNotMatch(response.message ?? "", /SCOPE|स्कोप|आउट/u, `${q} -> ${response.message}`);
+  }
+});
+
+test("F12: a bare Hinglish cost ask after a career question carries that question", () => {
+  for (const q of ["kitna kharcha aayega?", "kitni fees lagegi?", "kitne paise lagenge?"]) {
+    const out = resolveGuestFollowUp(q, [PILOT]);
+    assert.ok(out.startsWith(q) && out.includes("How do I become a pilot?"), `${q} -> ${out}`);
+  }
+  // A Hinglish cost ask that names its own topic stays a question of its own.
+  for (const q of ["Germany me kitna kharcha aayega?", "IELTS ki fees kitni hai?", "Vidysea kitne ka hai?"]) {
+    assert.ok(!resolveGuestFollowUp(q, [PILOT]).includes("pilot"), q);
+  }
+});
+
+test("F12 end to end: the model question for 'kitna kharcha aayega?' holds the pilot question", async () => {
+  const { sent } = await guest("kitna kharcha aayega?", "Pilot training costs about 40 to 50 lakh rupees.", { context: [PILOT] });
+  assert.match(sent, /pilot/i, sent.slice(0, 600));
+});
+
+test("F3: a site_help verdict on a cost follow-up is downgraded; the answer is about the earlier question, not the site's prices", async () => {
+  const ANSWER = "A five-year B.Arch costs about 5 to 20 lakh rupees depending on the college.";
+  for (const q of ["How much does it cost?", "kitna kharcha aayega?", "what about the fees?"]) {
+    const { response, sent } = await guest(q, ANSWER, { verdict: "site_help", context: [ARCHI] });
+    const m = response.message ?? "";
+    assert.ok(m.includes("B.Arch"), `${q} -> ${m}`);
+    assert.doesNotMatch(m, PRICING_RE, `${q} -> ${m}`);
+    assert.match(sent, /architect/i, `${q}: ${sent.slice(0, 600)}`);
+  }
+});
+
+test("F3: a cost question that names the site keeps the site answer, with or without earlier turns", async () => {
+  for (const q of ["How much does Vidysea cost?", "Vidysea kitne ka hai?"]) {
+    for (const context of [undefined, [ARCHI]]) {
+      const { response } = await guest(q, "unused model answer", { verdict: "site_help", ...(context ? { context } : {}) });
+      assert.doesNotMatch(response.message ?? "", /unused model answer/, `${q} -> ${response.message}`);
+    }
+  }
+});
+
+test("F3: without earlier turns a site_help verdict is unchanged by the follow-up rule", async () => {
+  const { response } = await guest("How much does it cost?", "unused model answer", { verdict: "site_help" });
+  assert.doesNotMatch(response.message ?? "", /unused model answer/, response.message);
+});
+
+test("speed: the guest privacy judge starts while the language model is still working, not after it", async () => {
+  const { detectLanguageOffline } = await import("../src/student/lang.js");
+  let judgeAt = 0;
+  let langDoneAt = 0;
+  const base = judge("general");
+  const timedJudge: LlmProvider = { ...base, generate: async (req) => { judgeAt = judgeAt || Date.now(); return base.generate(req); } };
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: "Architecture needs Physics and Maths." } as never } });
+  const d: StudentGraphDeps = {
+    kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined,
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async () => ({ text: "Architecture needs Physics and Maths.", sources: [] })),
+    guestPrivacyJudge: { provider: timedJudge },
+    detectLanguage: async (text: string) => { await new Promise((r) => setTimeout(r, 300)); langDoneAt = Date.now(); return detectLanguageOffline(text); },
+  };
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+    judgeAt = 0;
+    const r = (await runStudentTurn(d, { mode: "anonymous", text: "How do I become an architect?", publicPartner: partner } as never)).response;
+    assert.ok(judgeAt > 0 && judgeAt < langDoneAt, `${partner}: judge ${judgeAt} lang ${langDoneAt}`);
+    assert.match(r.message ?? "", /Physics/, r.message);
+  }
+});
+
+test("speed: a judge that throws is the same fail-closed path as before, never an unhandled rejection", async () => {
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: "SECRET MODEL ANSWER" } as never } });
+  const broken: LlmProvider = { kind: "mock", model: "judge-fake", generate: async () => { throw new Error("judge down"); } };
+  const d: StudentGraphDeps = {
+    kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined,
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async () => ({ text: "SECRET MODEL ANSWER", sources: [] })), guestPrivacyJudge: { provider: broken },
+  };
+  const r = (await runStudentTurn(d, { mode: "anonymous", text: "My name is Riya Sharma, which college is best for me?", publicPartner: "vidysea-dev" } as never)).response;
+  assert.doesNotMatch(r.message ?? "", /SECRET MODEL ANSWER/, r.message);
+});

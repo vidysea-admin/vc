@@ -88,6 +88,7 @@ import {
   TELE_MANAS_LINE,
   STRESS_CHECK_IN_BY_LANG,
   teleManasLineFor,
+  isOutOfScopeReply,
   concernAskFirstFor,
   stressCheckInFor,
   stressOpenAskFor,
@@ -198,6 +199,8 @@ const WEB_QUESTION_MAX_CHARS = 1000;
 const WEB_SOURCES_MAX = 5;
 /** The grounded call gets at most this long, so a grounded timeout plus the model-only fallback stays near half a minute. */
 const GROUNDED_TIMEOUT_MAX_MS = 12_000;
+/** Speed (Vidysea retest f9d5fa3b, 4 Dec): a guest's corrective web retry may add at most this much to the turn. */
+export const GUEST_WEB_RETRY_MAX_MS = 6_000;
 /** T-057 r2: time kept back from the turn budget for finish and persistence; a fallback call never runs into it. */
 const TURN_BUDGET_MARGIN_MS = 1_000;
 /** T-057 r2: the model-only (general) call is skipped when less than this much of the turn budget is left. */
@@ -1852,13 +1855,29 @@ function pronounFollowUp(text: string): boolean {
 }
 /** PL-53 (4 Dec): a short pronoun ask about cost, fees or pay ("How much does it cost?") points at the last question's thing. */
 // Review (2 Dec): "how much does it pay?" alone stays a new question, so a bare "how much" / "pay" does not count; a cost or fee word must be there.
-const PRONOUN_COST_ASK_RE = /\b(?:cost|costs|fees?|price|salary|kharcha)\b/iu;
+const PRONOUN_COST_ASK_RE = /\b(?:cost|costs|fees?|price|salary|kharcha|paise|paisa)\b/iu;
 function pronounCostFollowUp(text: string): boolean {
   if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 8 || !PRONOUN_COST_ASK_RE.test(text)) return false;
+  // Vidysea retest f9d5fa3b (4 Dec, F12): "kitna kharcha aayega?" after "How do I become a pilot?" has no pronoun but is plainly
+  // about the earlier question; a bare Hinglish cost ask of at most 5 words counts too.
+  const bareHinglishCost = text.trim().split(/\s+/u).length <= 5 && /\bkit(?:na|ni|ne)\b/iu.test(text);
   // The cost words themselves are fixed topic words; any other topic word ("visa", "ielts") makes it a question of its own.
-  return PRONOUN_REF_RE.test(text) && countriesIn(text).length === 0 && pathlynksTopicWords(text, { withExcluded: true }).length === 0 &&
-    followUpTopicWords(text).every((w) => /^(?:cost|costs|fee|fees|tuition|salary|salaries)$/u.test(w));
+  const costWord = (w: string) => /^(?:cost|costs|fee|fees|tuition|salary|salaries|kharcha)$/u.test(w);
+  return (PRONOUN_REF_RE.test(text) || bareHinglishCost) && countriesIn(text).length === 0 &&
+    pathlynksTopicWords(text, { withExcluded: true }).every(costWord) && followUpTopicWords(text).every(costWord);
 }
+
+// A turn shaped as a follow-up to the guest's previous question: a pick ("the second one"), a pronoun or bare Hinglish cost ask, or a
+// leading "aur / and / what about" ask about a fixed study topic.
+function guestCarryShape(text: string): boolean {
+  const kind = namedFollowUpKind(text);
+  if (kind === "pick" || pronounCostFollowUp(text)) return true;
+  return kind === undefined && /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(text) && countriesIn(text).length === 0 &&
+    text.trim().split(/\s+/u).length <= 8 && followUpTopicWords(text).length > 0;
+}
+
+// The turn names the site itself, so a site_help verdict stands even when it is shaped as a follow-up ("How much does Vidysea cost?").
+const SITE_NAMED_RE = /\b(?:vidysea|pathlynks|this\s+(?:site|website|platform|app|portal)|you|your|aap(?:ka|ki|ke)?)\b/iu;
 const titleCase = (c: string): string => /^(?:uk|usa|uae|us)$/i.test(c) ? c.toUpperCase() : c.replace(/\b\p{L}/gu, (m) => m.toUpperCase());
 /**
  * Scorecard 1 Dec (FU-6): fixed study-abroad topic words a country follow-up may carry from the previous question
@@ -2269,9 +2288,7 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
   // Earlier reviews stand: a list or pair ask that found no list stays bare, and so does a pronoun ask the closed carry declined.
   // Review (4 Dec): only a leading "aur / and / what about" ask about a fixed study topic ("Aur fees kitni lagti hai?") counts; "Also, what is
   // UCAT?", "And you?" and "uska kya matlab hai" are questions of their own.
-  const leadFollowUp = kind === undefined && /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(fixed) && countriesIn(fixed).length === 0 &&
-    fixed.trim().split(/\s+/u).length <= 8 && followUpTopicWords(fixed).length > 0;
-  if (kind === "pick" || pronounCostFollowUp(fixed) || leadFollowUp) {
+  if (guestCarryShape(fixed)) {
     return carryPreviousQuestion(fixed, context, redact) ?? typed;
   }
   return typed;
@@ -3315,6 +3332,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           result: { response: emptyResponse(input, "ok", stressOpenAskFor(input.text)), claimSourceKinds: [], noToolReply: true },
         };
       }
+      // Speed (Vidysea retest f9d5fa3b, 4 Dec: 7-25 s per answer): the guest privacy judge and the context judges no longer wait for the
+      // language model; they start here, in parallel with it, on the same raw text they already read below. A turn answered before the judge
+      // (site guidance, a sign-in tool, an off-topic ask) leaves the call unread; nothing it returns is used.
+      // A saved-data ask is gated below before any model sees it (F-HI4 contract), so it never starts the judge early.
+      const judgedGuest = input.mode === "anonymous" && (input.publicPartner === "pathlynks-preprod" || input.publicPartner === "vidysea-dev") &&
+        !isSavedDataAsk(input.text);
+      const judgeStart = Date.now();
+      const earlyJudge = judgedGuest && deps.guestPrivacyJudge && guestJudgePrompt !== undefined
+        ? timedStage("judge", () => judgeGuestQuestionHedged(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs, deps.guestPrivacyJudge!.hedgeMs))
+          .catch(() => ({ verdict: undefined, reason: "error" as const, attempts: 1 as const }))
+        : undefined;
+      const earlyContext = judgedGuest && needsGuestContext(input.text, input.context) ? guestContext(input.context).catch(() => []) : undefined;
       const detected = await timedStage("lang", () => detectLanguage(input.text));
       knownLang = { detected: detected.lang, reply: resolveReplyLang(detected, replyLangs, input.text) };
       const langState = { detectedLang: detected.lang, replyLang: resolveReplyLang(detected, replyLangs, input.text), ...(screen ? { screen } : {}) };
@@ -3404,10 +3433,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // The judge is the ONLY call after this point that sees the raw question, the same as the language detector and the safety screen
           // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
           // Unit 3 (a): each context q is judged ALONE (never with the current question), in parallel with it; only a "general" q survives.
-          const clearedContext = needsGuestContext(input.text, input.context) ? guestContext(input.context) : Promise.resolve([]);
-          const judgeStart = Date.now();
-          const judgedWithReason = deps.guestPrivacyJudge && guestJudgePrompt !== undefined
-            ? await timedStage("judge", () => judgeGuestQuestionHedged(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs, deps.guestPrivacyJudge!.hedgeMs))
+          const clearedContext: Promise<GuestContextTurn[]> = earlyContext ?? Promise.resolve([]);
+          const judgedWithReason = earlyJudge
+            ? await earlyJudge
             : { verdict: undefined, reason: "not_configured" as const, attempts: undefined };
           judgeMs = Date.now() - judgeStart;
           judgeReason = judgedWithReason.reason;
@@ -3415,7 +3443,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           let judged = judgedWithReason.verdict;
           // FU-5 live 1 Dec (rev 00039): site_help with no site cue in the question is a misjudged general ask. It is downgraded only when its
           // mask passes the same guard as a "general" verdict (placeholders only); otherwise it is the fail-closed fallback below.
-          if (judged?.verdict === "site_help" && !siteHelpCue(input.text, input.publicPage)) {
+          // Vidysea retest f9d5fa3b (4 Dec, F3): "How do I become an architect?" then "How much does it cost?" got Vidysea's package prices.
+          // A follow-up-shaped turn with earlier turns, which does not name the site, is about the earlier question, not the site.
+          const carryFollowUp = (input.context?.length ?? 0) > 0 && guestCarryShape(fixListTypos(input.text)) && !SITE_NAMED_RE.test(input.text);
+          if (judged?.verdict === "site_help" && (!siteHelpCue(input.text, input.publicPage) || carryFollowUp)) {
             judged = judged.masked !== "" && maskedOnlyReplaces(input.text, judged.masked) ? { ...judged, verdict: "general" } : undefined;
             if (!judged) judgeReason = "mask_guard";
           }
@@ -4192,7 +4223,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if ([GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT].some((prompt) => hasVerbatimRun(whole, prompt))) return undefined;
     // PL-61/PL-43: a sentence claiming a feature of this platform is dropped; the engine adds the real tool lines.
     const answer = withoutPlatformClaims(withoutNoSourceText(noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim()));
-    if (answer === "") return undefined;
+    if (answer === "" || isOutOfScopeReply(answer)) return undefined;
     // Owner direction (29 Nov 2026): the answer starts directly; where it comes from is shown by the source chips, not an opening disclaimer
     // (D-165 supersedes the D-110 disclaimer line). `replyLang` is kept in the signature for callers; it no longer changes the text.
     void replyLang;
@@ -4236,7 +4267,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const correction = grounded?.kind === "answer" ? missed(grounded.text) : undefined;
       const retryBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
       if (correction !== undefined && retryBudgetMs >= GROUNDED_MIN_CALL_MS) {
-        const again = await timedStage("web_retry", () => groundedGuidance(grounding, { question: `${webQ} ${correction}`, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, retryBudgetMs)));
+        // Speed (4 Dec): a guest retry waits at most GUEST_WEB_RETRY_MAX_MS; the first answer stays when it runs out.
+        const retryCapMs = input.mode === "anonymous" ? GUEST_WEB_RETRY_MAX_MS : GROUNDED_TIMEOUT_MAX_MS;
+        const again = await timedStage("web_retry", () => groundedGuidance(grounding, { question: `${webQ} ${correction}`, replyLang }, Math.min(timeoutMs, retryCapMs, retryBudgetMs)));
         // Review (1 Dec): the retry replaces the first answer only when it also passes the guard, so a valid first answer is never lost.
         // Review C (00047): nor by an off-topic retry; the final answer is screened again below.
         if (again?.kind === "answer" && missed(again.text) === undefined && !offTopicGrounding(again, input.text) &&
