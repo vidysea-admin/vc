@@ -2155,3 +2155,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2682 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews over two cycles, no blocker; the masker leak, answer loss and distress-detail misses were fixed with tests. Pushed c7cabcb9..ff3f0d2c. Record: qa/gates/stress-ask-first-guest-push.md.
 **Links:** D-151, D-020, D-202
 **Changes-authorized:** none
+
+## D-204 | 2026-12-04 | type: decision | status: ACTIVE
+**What:** Released e1003e0b to vidysea main under D-151. A guest stress or coping turn with no question beside it is answered in the route node before any model, judge or search call, with the D-203 fixed reply and offline language detection; the crisis node and the safety screen still run first and still escalate. A stressed guest who asks VC to do something (write, review, open, sign, likho, banao ...) keeps the normal path. These turns now count "answered" with state ok (some counted sign_in_required before); intended, a fixed reply is an answer.
+**Why:** PathLynks tester r29 on ff3f0d2c: PL-58 correct 17/17, but the fixed reply took 9.6 to 25.5 s because the turn ran the full model chain before being replaced.
+**Result:** Engine 2686 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews (privacy, safety), no blocker, findings fixed with tests. Pushed ff3f0d2c..e1003e0b. Record: qa/gates/stress-early-guest-push.md.
+**Links:** D-151, D-020, D-203
+**Changes-authorized:** none
