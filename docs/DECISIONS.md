@@ -2162,3 +2162,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2686 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews (privacy, safety), no blocker, findings fixed with tests. Pushed ff3f0d2c..e1003e0b. Record: qa/gates/stress-early-guest-push.md.
 **Links:** D-151, D-020, D-203
 **Changes-authorized:** none
+
+## D-205 | 2026-12-04 | type: decision | status: ACTIVE
+**What:** Released f9d5fa3b to vidysea main under D-151. (1) PL-61/PL-43: the product-first prompt line now forbids claiming any platform tool, page or feature, and a deterministic filter drops answer sentences that still claim one. (2) PL-53: guest follow-ups keep the earlier question: a pair ask carries a two-option comparison; a pick after a how-to question no longer picks a word from the answer; an unresolved pick, a short pronoun cost ask or a leading "aur/and/what about" ask with a fixed study-topic word carries the earlier answered guest question (already judged and masked, redacted, max 160 chars, instruction-like text refused). List and pair asks that find no list stay bare. (3) A bare calming opener before VC's stress check-in is dropped; a Hinglish stress reply ends with a Hinglish Tele-MANAS line (not human-vetted).
+**Why:** PathLynks tester runs r21-r29: false "use our tool here" claims, follow-ups losing the topic (5 of 12), and the r29 nits on stress replies.
+**Result:** Engine 2697 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews (privacy, safety), no blocker, findings fixed with tests. Pushed e1003e0b..f9d5fa3b. Record: qa/gates/batch-4dec-c-push.md.
+**Links:** D-151, D-020, D-182, D-204
+**Changes-authorized:** none
