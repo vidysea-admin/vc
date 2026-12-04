@@ -4085,6 +4085,29 @@ test("PL-03 guest context: a web answer is carried to the next turn; a no-answer
   assert.deepEqual(bodies[2].context, [...bodies[1].context, { q: "Tell me about xyzzy", a: "" }], "the no-answer turn carries its question only");
   q.h.destroy();
 });
+// Vidysea retest of 1017ecc5 (4 Dec, F12 in the browser, run 2): "How do I become a pilot?" was answered from the model's own knowledge (state
+// no_sourced_answer, answerBasis model_knowledge, no sources), so the widget kept it with an empty answer and the server carried nothing for
+// "kitni fees lagegi?". A model-knowledge answer is an answer: it is carried with its text. The plain no-answer note still is not.
+test("F12 browser: a model-knowledge answer (no sources) is carried with its text; a no-answer note still is not", async () => {
+  const bodies = [];
+  const replies = [
+    { state: "no_sourced_answer", message: "Complete 10+2 with physics and maths, clear the DGCA medical, then train at a flying school.", claims: [], sources: [], answerBasis: "model_knowledge" },
+    { state: "no_sourced_answer", message: "Pilot training costs about 40 to 50 lakh rupees.", claims: [], sources: [], answerBasis: "model_knowledge" },
+    { state: "no_sourced_answer", message: "I don't have a sourced answer for this yet.", claims: [], sources: [] },
+    { state: "ok", message: "Fine.", claims: [], sources: [] },
+  ];
+  let i = 0;
+  const q = setup({}, { fetch: async (url, init) => { bodies.push(JSON.parse(init.body)); return resp(200, replies[Math.min(i++, replies.length - 1)]); } });
+  q.h.open();
+  await sendText(q, "How do I become a pilot?");
+  await sendText(q, "kitni fees lagegi?");
+  await sendText(q, "Tell me about xyzzy");
+  await sendText(q, "aur kitna time lagega?");
+  assert.deepEqual(bodies[1].context, [{ q: "How do I become a pilot?", a: "Complete 10+2 with physics and maths, clear the DGCA medical, then train at a flying school." }]);
+  assert.deepEqual(bodies[2].context, [...bodies[1].context, { q: "kitni fees lagegi?", a: "Pilot training costs about 40 to 50 lakh rupees." }]);
+  assert.deepEqual(bodies[3].context, [{ q: "kitni fees lagegi?", a: "Pilot training costs about 40 to 50 lakh rupees." }, { q: "Tell me about xyzzy", a: "" }], "the note is still not carried");
+  q.h.destroy();
+});
 test("guest context: a refused turn (sign_in_required) is never carried, not even its question, and earlier context stays", async () => {
   const bodies = [];
   const replies = [
