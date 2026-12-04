@@ -1877,7 +1877,8 @@ function guestCarryShape(text: string): boolean {
 }
 
 // The turn names the site itself, so a site_help verdict stands even when it is shaped as a follow-up ("How much does Vidysea cost?").
-const SITE_NAMED_RE = /\b(?:vidysea|pathlynks|this\s+(?:site|website|platform|app|portal)|you|your|aap(?:ka|ki|ke)?)\b/iu;
+// Review (4 Dec): a bare "you" is not the site ("Can you tell how much it costs?"); "your" and "aapka" are ("How much are your plans?").
+const SITE_NAMED_RE = /\b(?:vidysea|pathlynks|this\s+(?:site|website|platform|app|portal)|your|aap(?:ka|ki|ke))\b/iu;
 const titleCase = (c: string): string => /^(?:uk|usa|uae|us)$/i.test(c) ? c.toUpperCase() : c.replace(/\b\p{L}/gu, (m) => m.toUpperCase());
 /**
  * Scorecard 1 Dec (FU-6): fixed study-abroad topic words a country follow-up may carry from the previous question
@@ -3336,12 +3337,22 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // language model; they start here, in parallel with it, on the same raw text they already read below. A turn answered before the judge
       // (site guidance, a sign-in tool, an off-topic ask) leaves the call unread; nothing it returns is used.
       // A saved-data ask is gated below before any model sees it (F-HI4 contract), so it never starts the judge early.
+      // Review (4 Dec): nor does a turn one of the fixed exits below answers (site guidance, a sign-in tool or SOP ask, an off-topic ask, a tool
+      // location), so those turns make no judge call, as before. Only the catalogue-backed public recipe (publicNav) can still leave one unread.
+      const matchText = textForMatching(input.text);
+      const fixedExit = input.mode === "anonymous" && ((input.publicPartner === "pathlynks-preprod" ? pathlynksPublicGuidance(input.text, input.publicPage) !== undefined
+        : input.publicPartner === "vidysea-dev" && vidyseaPublicGuidance(input.text) !== undefined) ||
+        isSignInToolAsk(matchText) || /\b(?:sops?|statement\s+of\s+purpose|personal\s+statement)\b/i.test(matchText) ||
+        isOutOfScopeQuestion(matchText) || isOffTopicQuestion(matchText) ||
+        (maskGuestIdentifiers(input.text).spans.length === 0 && toolLocation(input.text, input.publicPartner) !== undefined));
       const judgedGuest = input.mode === "anonymous" && (input.publicPartner === "pathlynks-preprod" || input.publicPartner === "vidysea-dev") &&
-        !isSavedDataAsk(input.text);
+        !isSavedDataAsk(input.text) && !fixedExit;
       const judgeStart = Date.now();
+      let judgeOwnMs = 0;
       const earlyJudge = judgedGuest && deps.guestPrivacyJudge && guestJudgePrompt !== undefined
         ? timedStage("judge", () => judgeGuestQuestionHedged(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs, deps.guestPrivacyJudge!.hedgeMs))
           .catch(() => ({ verdict: undefined, reason: "error" as const, attempts: 1 as const }))
+          .finally(() => { judgeOwnMs = Date.now() - judgeStart; })
         : undefined;
       const earlyContext = judgedGuest && needsGuestContext(input.text, input.context) ? guestContext(input.context).catch(() => []) : undefined;
       const detected = await timedStage("lang", () => detectLanguage(input.text));
@@ -3433,11 +3444,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // The judge is the ONLY call after this point that sees the raw question, the same as the language detector and the safety screen
           // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
           // Unit 3 (a): each context q is judged ALONE (never with the current question), in parallel with it; only a "general" q survives.
-          const clearedContext: Promise<GuestContextTurn[]> = earlyContext ?? Promise.resolve([]);
+          // A turn whose fixed-exit check matched but which was not answered by a fixed exit starts its judges here, as before this change.
+          const clearedContext: Promise<GuestContextTurn[]> = earlyContext ??
+            (needsGuestContext(input.text, input.context) ? guestContext(input.context) : Promise.resolve([]));
+          const lateStart = Date.now();
           const judgedWithReason = earlyJudge
             ? await earlyJudge
-            : { verdict: undefined, reason: "not_configured" as const, attempts: undefined };
-          judgeMs = Date.now() - judgeStart;
+            : deps.guestPrivacyJudge && guestJudgePrompt !== undefined
+              ? await timedStage("judge", () => judgeGuestQuestionHedged(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs, deps.guestPrivacyJudge!.hedgeMs))
+              : { verdict: undefined, reason: "not_configured" as const, attempts: undefined };
+          judgeMs = earlyJudge ? judgeOwnMs : Date.now() - lateStart;
           judgeReason = judgedWithReason.reason;
           judgeAttempts = judgedWithReason.attempts;
           let judged = judgedWithReason.verdict;
@@ -3445,7 +3461,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // mask passes the same guard as a "general" verdict (placeholders only); otherwise it is the fail-closed fallback below.
           // Vidysea retest f9d5fa3b (4 Dec, F3): "How do I become an architect?" then "How much does it cost?" got Vidysea's package prices.
           // A follow-up-shaped turn with earlier turns, which does not name the site, is about the earlier question, not the site.
-          const carryFollowUp = (input.context?.length ?? 0) > 0 && guestCarryShape(fixListTypos(input.text)) && !SITE_NAMED_RE.test(input.text);
+          // Review (4 Dec): after a question about the site itself ("How do I sign up on Vidysea?") the follow-up is about the site; the verdict stands.
+          const lastQ = input.context?.at(-1)?.q ?? "";
+          const carryFollowUp = lastQ !== "" && guestCarryShape(fixListTypos(input.text)) && !SITE_NAMED_RE.test(input.text) &&
+            !SITE_NAMED_RE.test(lastQ) && !siteHelpCue(lastQ, input.publicPage);
           if (judged?.verdict === "site_help" && (!siteHelpCue(input.text, input.publicPage) || carryFollowUp)) {
             judged = judged.masked !== "" && maskedOnlyReplaces(input.text, judged.masked) ? { ...judged, verdict: "general" } : undefined;
             if (!judged) judgeReason = "mask_guard";

@@ -135,3 +135,39 @@ test("speed: a judge that throws is the same fail-closed path as before, never a
   const r = (await runStudentTurn(d, { mode: "anonymous", text: "My name is Riya Sharma, which college is best for me?", publicPartner: "vidysea-dev" } as never)).response;
   assert.doesNotMatch(r.message ?? "", /SECRET MODEL ANSWER/, r.message);
 });
+
+test("review 4 Dec: plain prose that mentions 'out of scope' is not a decline; the token mid-text still is", () => {
+  for (const t of ["Mock tests are out of scope for NEET prep.", "about the layout of scope", "Sorry, that is out of scope here, but loans help."]) {
+    assert.ok(!isOutOfScopeReply(t), t);
+  }
+  for (const t of ["Sorry: OUT_OF_SCOPE", "माफ़ कीजिए, आउट_OF_SCOPE"]) assert.ok(isOutOfScopeReply(t), t);
+});
+
+test("review 4 Dec: 'Can you tell how much it costs?' after a career question is downgraded too", async () => {
+  const { response } = await guest("Can you tell how much it costs?", "A five-year B.Arch costs about 5 to 20 lakh rupees.", { verdict: "site_help", context: [ARCHI] });
+  assert.ok((response.message ?? "").includes("B.Arch"), response.message);
+});
+
+test("review 4 Dec: after a question about the site itself, a cost follow-up keeps the site answer", async () => {
+  const { response } = await guest("How much does it cost?", "unused model answer",
+    { verdict: "site_help", context: [{ q: "How do I sign up on Vidysea?", a: "Open the sign-up page and enter your email." }] });
+  assert.doesNotMatch(response.message ?? "", /unused model answer/, response.message);
+});
+
+test("review 4 Dec: a guest turn a fixed exit answers makes no judge call", async () => {
+  let calls = 0;
+  const base = judge("general");
+  const counted: LlmProvider = { ...base, generate: async (req) => { calls++; return base.generate(req); } };
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const d: StudentGraphDeps = {
+    kb, provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined,
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async () => ({ text: "x", sources: [] })), guestPrivacyJudge: { provider: counted },
+  };
+  for (const text of ["Write a poem about the moon", "Tell me a joke"]) {
+    calls = 0;
+    await runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev", context: [ARCHI] } as never);
+    assert.equal(calls, 0, `${text}: ${calls}`);
+  }
+});

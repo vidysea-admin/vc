@@ -723,7 +723,10 @@ const OUT_OF_SCOPE_REPLY_RE = /^[^\p{L}\p{N}]*(?:out|आउट|ऑउट)[\s_-]*
 /** A short reply that holds the token anywhere ("Sorry: OUT_OF_SCOPE") is a decline too; never shown to a student. */
 export function isOutOfScopeReply(text: string): boolean {
   const t = text.trim();
-  return OUT_OF_SCOPE_REPLY_RE.test(t) || (t.length <= 120 && /(?:out|आउट|ऑउट)[\s_-]*(?:of|ऑफ़|ऑफ|आफ)[\s_-]*(?:scope|स्कोप)|_OF_SCOPE/iu.test(t));
+  // Review (4 Dec): mid-text only the token's own forms count (upper case, an underscore, or Devanagari), never plain prose such as
+  // "Mock tests are out of scope for NEET prep." or "the layout of scope".
+  return OUT_OF_SCOPE_REPLY_RE.test(t) || (t.length <= 120 &&
+    /(?<![\p{L}\p{M}\p{N}])(?:OUT[\s_-]*OF[\s_-]*SCOPE|(?:आउट|ऑउट)[\s_-]*(?:OF|ऑफ़|ऑफ|आफ)[\s_-]*(?:SCOPE|स्कोप))(?![\p{L}\p{N}])|_OF_SCOPE/u.test(t));
 }
 /** T-057: one line both prompts carry; a platform service reaches the student only through the navigate_steps tool result. */
 const SERVICE_NAMING_LINE = "Name a Vidysea service only if a tool returned it; never invent a service or a link.";
