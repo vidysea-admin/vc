@@ -2267,7 +2267,11 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
   // went to the model bare. It now carries the earlier question itself: that question already passed the guest judge as general and was
   // masked (guestContext), so it is no more than the student's own masked question; it passes the same redactor as a carried item.
   // Earlier reviews stand: a list or pair ask that found no list stays bare, and so does a pronoun ask the closed carry declined.
-  if (kind === "pick" || pronounCostFollowUp(fixed) || (kind === undefined && FOLLOW_UP_RE.test(fixed) && countriesIn(fixed).length === 0)) {
+  // Review (4 Dec): only a leading "aur / and / what about" ask about a fixed study topic ("Aur fees kitni lagti hai?") counts; "Also, what is
+  // UCAT?", "And you?" and "uska kya matlab hai" are questions of their own.
+  const leadFollowUp = kind === undefined && /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(fixed) && countriesIn(fixed).length === 0 &&
+    fixed.trim().split(/\s+/u).length <= 8 && followUpTopicWords(fixed).length > 0;
+  if (kind === "pick" || pronounCostFollowUp(fixed) || leadFollowUp) {
     return carryPreviousQuestion(fixed, context, redact) ?? typed;
   }
   return typed;
@@ -2278,7 +2282,8 @@ const CARRY_BAD_RE = /ignor|instruct|prompt|system|disregard|overrid|reveal|bypa
 function carryPreviousQuestion(current: string, context: readonly GuestContextTurn[], redact: ((s: string) => string) | undefined): string | undefined {
   // Only an answered turn is carried (an unanswered one carries nothing, as for lists).
   const last = namedSourceTurn(context);
-  if (!last) return undefined;
+  // Review (4 Dec): an earlier turn that was itself a bare follow-up ("Aur fees kitni?") names no topic; carrying it helps nothing.
+  if (!last || /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(last.q) || pronounCostFollowUp(last.q)) return undefined;
   let q = last.q.normalize("NFKC").replace(/\s+/gu, " ").trim();
   if (redact) q = redact(q).replace(/\s+/gu, " ").trim();
   if (q === "" || CARRY_BAD_RE.test(q) || q.toLowerCase() === current.trim().toLowerCase()) return undefined;
@@ -2499,9 +2504,10 @@ export function withoutPlatformClaims(message: string): string {
  * PathLynks r29 nit (4 Dec): on a stress turn VC puts its own check-in in front of the answer, so a model opener that does the same job
  * ("Take a deep breath!", "Don't worry,", "Tension mat lo!") is dropped. Only a short opener at the very start; the answer is kept.
  */
+// Review (4 Dec): only a bare opener goes; "Relaxation techniques help" or "It's okay to take a gap year." is advice and stays.
 const CALMING_OPENER =
-  /^(?:(?:okay|ok|hey|hi|first|firstly|first of all)[,!.]?\s+)?(?:take\s+a\s+(?:deep\s+)?breath|breathe(?:\s+in)?|relax|don['’]?t\s+worry|do\s+not\s+worry|no\s+worries|stay\s+calm|calm\s+down|it['’]?s\s+(?:okay|ok|alright)|tension\s+(?:mat|na)\s+lo|chinta\s+(?:mat|na)\s+karo|chinta\s+na\s+karein|ghabrao\s+mat|ghabraiye\s+mat|घबराओ\s+मत|घबराइए\s+मत|घबराएं\s+नहीं|चिंता\s+(?:मत|न)\s+(?:करो|करें)|टेंशन\s+(?:मत|न)\s+(?:लो|लें)|गहरी\s+सांस\s+लें)[^.!?।,]{0,40}[.!?।,]+\s*/iu;
-function withoutCalmingOpener(message: string): string {
+  /^(?:(?:okay|ok|hey|hi|first|firstly|first of all)[,!.]?\s+)?(?:take\s+a\s+(?:deep\s+)?breath|breathe(?:\s+in)?|relax|don['’]?t\s+worry|do\s+not\s+worry|no\s+worries|stay\s+calm|calm\s+down|it['’]?s\s+(?:okay|ok|alright)|tension\s+(?:mat|na)\s+lo|chinta\s+(?:mat|na)\s+karo|chinta\s+na\s+karein|ghabrao\s+mat|ghabraiye\s+mat|घबराओ\s+मत|घबराइए\s+मत|घबराएं\s+नहीं|चिंता\s+(?:मत|न)\s+(?:करो|करें)|टेंशन\s+(?:मत|न)\s+(?:लो|लें)|गहरी\s+सांस\s+लें)(?![\p{L}\p{M}])(?:\s+(?:first|now|please|yaar|for\s+a\s+(?:moment|second)))?\s*[.!?।,]+\s*/iu;
+export function withoutCalmingOpener(message: string): string {
   const m = CALMING_OPENER.exec(message);
   if (m === null) return message;
   const rest = message.slice(m[0].length);

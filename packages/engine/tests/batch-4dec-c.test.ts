@@ -160,3 +160,12 @@ test("PL-53 end to end: the model question for a guest follow-up holds the earli
     assert.match(sent, /architect/i, `${partner}: ${sent.slice(0, 600)}`);
   }
 });
+
+test("review 4 Dec: advice that starts like an opener stays; a new question after 'also' or 'and' is not tied to the earlier one", async () => {
+  const { withoutCalmingOpener } = await import("../src/student/graph.js");
+  for (const m of ["Relaxation techniques like yoga help. Try them.", "It's okay to take a gap year. Many students do."]) assert.equal(withoutCalmingOpener(m), m);
+  assert.equal(withoutCalmingOpener("Take a deep breath first. Then list your exams."), "Then list your exams.");
+  const ctx = [{ q: "How do I become an architect?", a: "Take Physics and Maths in 11th, then NATA and a B.Arch." }];
+  for (const q of ["Also, what is UCAT?", "And you?", "What about me?"]) assert.equal(resolveGuestFollowUp(q, ctx), q, q);
+  assert.equal(resolveGuestFollowUp("Aur fees?", [{ q: "Aur fees kitni?", a: "x" }]), "Aur fees?");
+});
