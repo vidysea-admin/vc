@@ -2183,3 +2183,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2724 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews, no blocker, findings fixed with tests. Pushed bfee29bf..1017ecc5. Record: qa/gates/batch-4dec-e-push.md.
 **Links:** D-151, D-206
 **Changes-authorized:** none
+
+## D-208 | 2026-12-04 | type: decision | status: ACTIVE
+**What:** Released 35004223 to vidysea main under D-151. The anonymous "no_source" guest safety screen is timed as the closed stage "screen", with no behaviour change (same judge-masked text, one call, verdict before any web or model call). An early start of that screen beside the privacy judge was built and rejected: it sent the raw guest text instead of the judge-masked text to the screen provider, which can be a separate vendor, on every partner guest turn. A later speed step may start the screen early only on already-masked text, or use a faster screen model.
+**Why:** Speed scores 1 on nearly every scorecard row; the live stage log of rev 00084/00085 shows about 5 s per guest turn outside every timed stage, most likely this untimed screen.
+**Result:** Engine 2731 pass 0 fail 45 skip, API 1208/1208, type check clean; two blind reviews on the early-start version (privacy widening found, so dropped), one on the final diff (clean). Pushed 1017ecc5..35004223. Record: qa/gates/batch-4dec-f-push.md.
+**Links:** D-151, D-207
+**Changes-authorized:** none
