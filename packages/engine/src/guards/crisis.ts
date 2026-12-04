@@ -1291,6 +1291,44 @@ export function concernStudyAsk(text: string): boolean {
   const words = rest.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w !== "");
   return words.every(knownStudyWord);
 }
+/**
+ * PL-58 r28 (4 Dec): a study subject other than the cause of the stress itself (exam, exams, padhai, study) — "I feel very stressed about my exams"
+ * names its cause, not a question about exams.
+ */
+const STUDY_SUBJECT_NOT_CAUSE_RE = new RegExp(
+  STUDY_SUBJECT_RE.source.replace(/\|exam\|exams\|/, "|").replace(/\|padhai\|padhna\|study\|studies\|/, "|").replace(/\|परीक्षा\|एग्जाम\|/, "|").replace(/\|पढ़ाई\|पढाई\)/, ")"),
+  "i",
+);
+/**
+ * PL-58 r28 (4 Dec, vidyax): a stress or coping turn that asks no study question beside it ("मुझे बहुत तनाव है", "exam ki tension se neend nahi
+ * aati", "exam stress kaise kam karein?"). Umesh 3 Dec: ask first, then help — such a turn gets one ask-first question instead of model tips.
+ * A turn that also names a study subject and asks about it ("I am stressed, which universities in Germany ...") keeps its answer.
+ */
+export function stressWithoutStudyAsk(text: string): boolean {
+  if (!text || text.trim().length === 0) return false;
+  if (!stressSignal(text) && !stressCopingAsk(text)) return false;
+  const t = text.normalize("NFKC").slice(0, 2000);
+  if (STUDY_SUBJECT_NOT_CAUSE_RE.test(t) && STUDY_ASK_RE.test(t)) return false;
+  // Review (4 Dec): a question beside the stress ("I am stressed, can you compare IIT Bombay and IIT Delhi?") keeps its answer even when its
+  // words are not in the study lists. Only a clause that reads as a question or a request counts (a question mark, a question or request word);
+  // more distress detail ("nothing is going right", "रात को सो नहीं पाता") does not, and a plea ("please help", "क्या करूँ?") does not. Recall
+  // first (D-020): when in doubt the turn gets the ask-first question.
+  const clauses = t.split(/(?<=[,.;!?।\n])\s*|\s+(?:and|but|aur|lekin|par|so|also)\s+/iu).map((c) => c.trim()).filter((c) => c !== "");
+  return !clauses.some((c) => {
+    const bare = c.replace(/[,.;!?।\s]+$/u, "");
+    if (bare === "" || STRESS_PLEA_RE.test(bare) || stressSignal(bare) || stressCopingAsk(bare)) return false;
+    return /\?\s*$/u.test(c) || STRESS_SIDE_QUESTION_START_RE.test(bare) || STRESS_SIDE_QUESTION_WORD_RE.test(bare);
+  });
+}
+/** A clause that opens as an English question or request ("can you compare ...", "show me scholarships", "Tell me about MBA"). */
+const STRESS_SIDE_QUESTION_START_RE =
+  /^(?:(?:please|pls|plz|kindly|also|and|so|then|now)\s+)?(?:what|which|how|where|when|who|whom|whose|why|should|shall|can|could|would|will|is|are|do|does|did|compare|show|tell|give|list|suggest|recommend|explain|find|name)\b/iu;
+/** A Hinglish or Hindi question word anywhere in the clause ("MBBS ke liye kaunsa college", "fee kitni hai", "कौन सा कोर्स"). */
+const STRESS_SIDE_QUESTION_WORD_RE =
+  /(?:^|\s)(?:kaun|kaunsa|kaunsi|kaunse|konsa|konsi|kitna|kitni|kitne|kahan|kahaan|kab|batao|bataiye|bataye|bata\s+do|कौन|कौनसा|कौनसी|कितना|कितनी|कितने|कहाँ|कहां|कब|बताओ|बताइए|बताएं)(?=\s|$)/iu;
+/** A plea for help with no question of its own ("Please help", "what should I do", "क्या करूँ", "madad karo"). */
+const STRESS_PLEA_RE =
+  /^(?:(?:please|pls|plz|kindly)\s+)?(?:help(?:\s+me)?(?:\s+please)?|what\s+(?:should|do|can|shall)\s+i\s+do(?:\s+now)?|i\s+(?:don['’]?t|do\s+not|dont)\s+know\s+what\s+to\s+do(?:\s+now)?|what\s+to\s+do|why\s+(?:is\s+this\s+happening(?:\s+to\s+me)?|me)|(?:kuch\s+)?samajh\s+nahi\s+aa\s+raha(?:\s+kya\s+(?:karu|karun|karoon))?|(?:कुछ\s+)?समझ\s+नहीं\s+आ\s+रहा|(?:ab\s+)?(?:kya|kyaa)\s+(?:karu|karun|karoon|karoo|kru|karna\s+chahiye)|(?:meri\s+)?(?:madad|help)\s+(?:karo|kariye|kijiye|kar\s+do)(?:\s+(?:please|plz))?|(?:अब\s+)?क्या\s+(?:करूँ|करूं|करू|करना\s+चाहिए)|(?:मेरी\s+)?मदद\s+(?:करो|करें|कीजिए))$/iu;
 const STUDY_SUBJECT_WORD_RE = new RegExp(`^(?:${STUDY_SUBJECT_RE.source})$`, "i");
 const STUDY_ASK_WORD_RE = new RegExp(`^(?:${STUDY_ASK_RE.source})$`, "i");
 const STUDY_FILLER = new Set([

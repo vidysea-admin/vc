@@ -46,7 +46,7 @@ import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
 import { QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, type Claim, type Source, type TurnResponse } from "@vc/schemas";
 import { liveScriptReason } from "../cards/verifier.js";
-import { concernStudyAsk, crisisGuard, stressCopingAsk, stressSignal, type CrisisLevel } from "../guards/crisis.js";
+import { concernStudyAsk, crisisGuard, stressCopingAsk, stressSignal, stressWithoutStudyAsk, type CrisisLevel } from "../guards/crisis.js";
 import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safetyScreen, type SafetyScreenVerdict, type Severity } from "../guards/concern-classifier.js";
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
@@ -88,6 +88,7 @@ import {
   TELE_MANAS_LINE,
   concernAskFirstFor,
   stressCheckInFor,
+  stressOpenAskFor,
   stressReplyBody,
   crisisMessageFor,
   detectLanguageOffline,
@@ -2892,6 +2893,8 @@ export const StudentTurnState = Annotation.Root({
   guestNoTool: last<boolean | undefined>(),
   /** Second owner decision, 30 Nov: the turn's input text is the judge's masked question; finish scrubs any placeholder from the reply. */
   guestMasked: last<boolean | undefined>(),
+  /** PL-58 r28: the text as typed (after validation), read only by the stress lines in finish; never sent anywhere. */
+  typedText: last<string | undefined>(),
 });
 type State = typeof StudentTurnState.State;
 
@@ -3079,7 +3082,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   const screenPrompt = screenCfg ? loadSkill(deps.skillsDir, CONCERN_CLASSIFIER_SKILL) : "";
   const screenOn = (mode: StudentTurnInput["mode"]) => Boolean(screenCfg) && (mode === "authenticated" ? screenCfg!.authenticated ?? true : screenCfg!.anonymous === true);
 
-  const finish = (input: StudentTurnInput, result: StudentTurnResult, outsideAllowList: boolean): StudentTurnResult => {
+  const finish = (input: StudentTurnInput, result: StudentTurnResult, outsideAllowList: boolean, typedText?: string): StudentTurnResult => {
+    // PL-58 r28 (4 Dec): stress is read from what the student typed. A guest question is masked before the model sees it, and the masker
+    // reads "I am stressed" as a name ("I am [NAME]"), which hid the stress signal. The typed text stays inside the engine.
+    const typed = typedText ?? input.text;
     let response = result.response;
     // Browser pass 29 Nov: the chat window writes text as plain text, so model markdown showed as "**Abitur**" and "*   item". Emphasis marks
     // and heading marks are removed and list stars become bullets; the fixed crisis message is never touched.
@@ -3091,13 +3097,21 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // ordinary turn in a flagged thread (D-138: the helpline shows on the crisis turn only; that thread keeps the stricter crisis rules).
     // The fixed crisis message (state "escalated") is never touched.
     // PL-58 / T-SF-4 (3 Dec): under a distress turn, a decline or no-answer body becomes the ask-first question in the turn's language.
-    const stressTurn = response.state !== "escalated" && stressSignal(input.text);
-    if (stressTurn && response.message) response = { ...response, message: stressReplyBody(response.message, input.text) };
+    const stressTurn = response.state !== "escalated" && stressSignal(typed);
+    // PL-58 r28 (4 Dec): a stress or coping turn with no study question beside it got model tips ("Sab theek ho jayega"). Its whole answer
+    // (tool and sign-in footer lines too: stress replies carry no tool) becomes the one ask-first question. A sign-in reply is kept. Guests only
+    // (review 4 Dec): a signed-in answer is built from the student's own records and is kept, with the check-in and the helpline.
+    const askFirstOnly = input.mode === "anonymous" && (response.state === "ok" || response.state === "no_sourced_answer") && stressWithoutStudyAsk(typed);
+    if (askFirstOnly) {
+      const { answerBasis: _basis, ...rest } = response;
+      response = { ...rest, message: stressOpenAskFor(typed), claims: [], sources: [] };
+    }
+    if (stressTurn && response.message) response = { ...response, message: stressReplyBody(response.message, typed) };
     // PL-58: a stress-coping how-to ("तनाव कम करने के तरीके") that got no answer gets the same question and the helpline (no check-in: it states no distress).
-    if (!stressTurn && response.state !== "escalated" && response.message && stressCopingAsk(input.text)) {
-      const asked = stressReplyBody(response.message, input.text);
-      if (asked !== response.message) {
-        const gloss = detectScript(input.text) === "devanagari" && !asked.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
+    if (!stressTurn && response.state !== "escalated" && response.message && stressCopingAsk(typed)) {
+      const asked = stressReplyBody(response.message, typed);
+      if (asked !== response.message || askFirstOnly) {
+        const gloss = detectScript(typed) === "devanagari" && !asked.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
         const room = STUDENT_MESSAGE_MAX - TELE_MANAS_LINE.length - HELPLINE_GLOSS.length - 2;
         const body = asked.length > room ? asked.slice(0, room) : asked;
         response = { ...response, message: [body, body.includes("14416") ? "" : TELE_MANAS_LINE, gloss].filter((part) => part !== "").join(" ") };
@@ -3106,11 +3120,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (stressTurn) {
       const message = response.message ?? "";
       // T-SF-1 (3 Dec): a Devanagari turn also gets the Hindi helpline gloss (the vetted LK5 line), so a Hindi reader can use the number.
-      const gloss = detectScript(input.text) === "devanagari" && !message.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
+      const gloss = detectScript(typed) === "devanagari" && !message.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
       // Review (3 Dec): a reply too long for the note is shortened to make room (as the LK5 line below does), so the helpline is never dropped.
       // The room is reserved for the full helpline, and whether the body still holds 14416 is read after the cut.
       // T-SF-2 (3 Dec retest): the check-in follows the language of the reply under it.
-      const checkIn = stressCheckInFor(message, input.text);
+      const checkIn = stressCheckInFor(message, typed);
       const room = STUDENT_MESSAGE_MAX - checkIn.length - TELE_MANAS_LINE.length - HELPLINE_GLOSS.length - 3;
       const body = message.length > room ? message.slice(0, room) : message;
       const helpline = [body.includes("14416") ? "" : TELE_MANAS_LINE, gloss].filter((part) => part !== "").join(" ");
@@ -3131,10 +3145,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     .addNode(STUDENT_NODES.gate, (s: State) => {
       const raw = s.raw !== undefined ? s.raw : s.input;
       const parsed = StudentTurnInputSchema.safeParse(raw);
-      if (parsed.success) return { input: parsed.data };
+      if (parsed.success) return { input: parsed.data, typedText: parsed.data.text };
       // Repair R7: crisis first, before validation (an over-long crisis message is still a crisis).
       const salvaged = salvageCrisisInput(raw);
-      if (salvaged) return { input: salvaged.input, salvagedLevel: salvaged.level };
+      if (salvaged) return { input: salvaged.input, salvagedLevel: salvaged.level, typedText: salvaged.input.text };
       throw invalidInputError(raw);
     })
     .addNode(STUDENT_NODES.crisis, async (s: State) => {
@@ -3471,7 +3485,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 2 Dec (owner): a general study ask on the Vidysea key gets one fixed line that names Vidysea's own tool (University Finder, College Compare,
       // Course Compare, Career Library), and the tool joins the sources. Closed vocabulary on the masked text; never on crisis, sign-in or error replies.
       // Gated on the reply KIND, not on state alone: the out-of-scope decline (`noToolReply`), sign-in, crisis, stress and error replies carry no tool.
-      if (s.input.mode === "anonymous" && !noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.input.text)) {
+      if (s.input.mode === "anonymous" && !noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
         const noTool = s.guestNoTool ?? catalogToolGuard(s.input.text);
         const chosen = s.guestTools !== undefined ? (noTool ? [] : toolsForSite(s.guestTools, s.input.publicPartner)) : undefined;
         // Review 2 Dec: an empty pick (judge said none, or the ids were for the other site) falls back to the old word-pattern promo unless the
@@ -3504,7 +3518,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // grounding link or a catalog tool) is an answered turn: state "ok", no claims, answerBasis kept, counted answered, no gap. Decided here because the
       // tool sources are added above. A refusal, decline, crisis, sign-in or failure never has `guidanceAnswer`, so it stays no_sourced_answer.
       if (guidanceAnswer) {
-        const linked = result.response.state === "no_sourced_answer" && !stressSignal(s.input.text) && result.response.sources.some((x) => typeof x.url === "string" && /^https?:\/\//i.test(x.url));
+        const linked = result.response.state === "no_sourced_answer" && !stressSignal(s.typedText ?? s.input.text) && result.response.sources.some((x) => typeof x.url === "string" && /^https?:\/\//i.test(x.url));
         if (linked) {
           const message = withoutNoSourceText(result.response.message ?? "");
           result = { ...result, response: { ...result.response, state: "ok", ...(message === "" ? {} : { message }) } };
@@ -3514,11 +3528,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
       }
       const outside =s.detectedLang !== undefined && isOutsideAllowList({ lang: s.detectedLang }, replyLangs);
-      let done = finish(s.input, result, outside);
+      let done = finish(s.input, result, outside, s.typedText);
       // Unit C1 (3 Dec): the catalog tools the reply already names come as cards with an Open button (A2UI). Only on an answered or no-source
       // reply; never on crisis, concern, sign-in or error replies, a stress turn, or a reply that carries the helpline.
       const r = done.response;
-      if ((r.state === "ok" || r.state === "no_sourced_answer") && !stressSignal(s.input.text) && !/14416|Tele-MANAS/.test(r.message ?? "") && verdict?.verdict !== "possible") {
+      if ((r.state === "ok" || r.state === "no_sourced_answer") && !stressSignal(s.typedText ?? s.input.text) && !/14416|Tele-MANAS/.test(r.message ?? "") && verdict?.verdict !== "possible") {
         const guest = s.input.mode === "anonymous";
         // Review 3 Dec: a host that turned sign-in invitations off gets no card for a signed-in tool (the card's note and link would bring the invitation back).
         const tools = toolsInSources(r.sources).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in"));

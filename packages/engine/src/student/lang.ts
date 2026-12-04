@@ -169,9 +169,12 @@ export function stressReplyBody(body: string, turnText: string): string {
   const trimmed = body.trimStart();
   const lead = [TOPIC_DECLINE_TEXT, NO_SOURCED_ANSWER_TEXT].find((t) => trimmed.startsWith(t));
   if (lead === undefined) return body;
+  return `${stressOpenAskFor(turnText)}${trimmed.slice(lead.length)}`;
+}
+/** STRESS_OPEN_ASK in the turn's language (Devanagari = Hindi, Roman Hinglish = hi-Latn, else English). */
+export function stressOpenAskFor(turnText: string): string {
   const lang = new RegExp(DEVANAGARI_CHAR_CLASS).test(turnText) ? "hi" : detectLanguageOffline(turnText).lang;
-  const ask = lang === "hi" || lang === "hi-Latn" ? STRESS_OPEN_ASK[lang] : STRESS_OPEN_ASK.en;
-  return `${ask}${trimmed.slice(lead.length)}`;
+  return lang === "hi" || lang === "hi-Latn" ? STRESS_OPEN_ASK[lang] : STRESS_OPEN_ASK.en;
 }
 
 /** Anonymous mode: the same hand-off, no identity questions. */
@@ -274,6 +277,8 @@ export const HINGLISH_MARKERS: ReadonlySet<string> = new Set([
   "liya", "aage", "taiyari", "shuru",
   // PL-58 (3 Dec): "exam ki tension se neend nahi aati" and "tension kam karne ke tarike" came out English.
   "ki", "aati", "aata", "karne", "tarike", "tarika", "neend", "nind",
+  // PL-58 r28 (4 Dec): "pareshan hoon" came out English, so its footer was English under a Hinglish body.
+  "pareshan", "pareshaan", "accha", "acha",
 ]);
 
 function hinglishMarkerCount(text: string): number {
