@@ -2141,3 +2141,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2668 pass 0 fail 45 skip, API 1208/1208, type checks clean; four blind reviews over two cycles, no blocker, should-fix items fixed with tests. Pushed 44a84021..e7668fdd. Record: qa/gates/finder-link-site-help-followup-push.md.
 **Links:** D-151, D-199, D-200
 **Changes-authorized:** none
+
+## D-202 | 2026-12-04 | type: decision | status: ACTIVE
+**What:** Released c7cabcb9 to vidysea main under D-151. The guest judge-down whitelist gains Hindi study verbs and career nouns (sleep words excluded). Under a distress or stress-coping turn, a topic-decline or no-answer reply becomes one ask-first question in the turn's language with Tele-MANAS once; sleep phrases are stress signals. A guest's sign-in line on a distress turn follows the turn's language; this supersedes the 3 Dec rule that forced it to English on Vidysea.
+**Why:** PathLynks tester r27 (PL-54, PL-58) and Vidysea retest (T-SF-4): Hindi general asks were blocked when the judge timed out, and Hindi stress messages got English refusals.
+**Result:** Engine 2673 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews, no blocker, should-fix items fixed with tests. Pushed e7668fdd..c7cabcb9. Record: qa/gates/hindi-fallback-stress-reply-push.md.
+**Links:** D-151, D-201
+**Changes-authorized:** none
