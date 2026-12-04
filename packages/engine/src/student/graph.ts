@@ -1856,7 +1856,21 @@ function pronounFollowUp(text: string): boolean {
 /** PL-53 (4 Dec): a short pronoun ask about cost, fees or pay ("How much does it cost?") points at the last question's thing. */
 // Review (2 Dec): "how much does it pay?" alone stays a new question, so a bare "how much" / "pay" does not count; a cost or fee word must be there.
 const PRONOUN_COST_ASK_RE = /\b(?:cost|costs|fees?|price|salary|kharcha|paise|paisa)\b/iu;
+// Vidysea retest bfee29bf (4 Dec, G6): "कितना खर्चा आएगा?" after "मैं पायलट बनना चाहता हूँ" lost the pilot question; \b never matches Devanagari.
+// Only a bare Hindi cost ask counts: every word comes from this closed list, at least one "how much" word and one cost word.
+const hiWord = (w: string): string => w.normalize("NFC").replace(/़/gu, "");
+const HI_HOW_MUCH = new Set(["कितना", "कितनी", "कितने"].map(hiWord));
+const HI_COST = new Set(["खर्चा", "खर्च", "ख़र्चा", "ख़र्च", "फीस", "फ़ीस", "सैलरी", "वेतन", "पैसे", "पैसा", "लागत", "कमाई"].map(hiWord));
+const HI_COST_FILLER = new Set(["आएगा", "आएगी", "आयेगा", "लगेगा", "लगेगी", "लगेंगे", "होगा", "होगी", "होंगे", "है", "हैं", "मिलेगा", "मिलेगी",
+  "मिलती", "मिलता", "लगता", "लगती", "इसमें", "इसका", "इसकी", "इसके", "उसमें", "उसका", "उसकी", "उसके", "इसमे", "उसमे", "और", "तो", "का", "की", "के", "में", "मे"].map(hiWord));
+function hindiCostFollowUp(text: string): boolean {
+  const words = text.replace(/[?？।!.,]/gu, " ").trim().split(/\s+/u).filter(Boolean).map(hiWord);
+  if (words.length === 0 || words.length > 6) return false;
+  return words.some((w) => HI_HOW_MUCH.has(w)) && words.some((w) => HI_COST.has(w)) &&
+    words.every((w) => HI_HOW_MUCH.has(w) || HI_COST.has(w) || HI_COST_FILLER.has(w));
+}
 function pronounCostFollowUp(text: string): boolean {
+  if (hindiCostFollowUp(text)) return true;
   if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 8 || !PRONOUN_COST_ASK_RE.test(text)) return false;
   // Vidysea retest f9d5fa3b (4 Dec, F12): "kitna kharcha aayega?" after "How do I become a pilot?" has no pronoun but is plainly
   // about the earlier question; a bare Hinglish cost ask of at most 5 words counts too.
@@ -2948,7 +2962,8 @@ export interface StudentTurnProbe {
   stage?: (name: TurnStage, ms: number) => void;
 }
 /** The steps a run reports through `StudentTurnProbe.stage`. Closed list: a log line built from it holds no student text. */
-export const TURN_STAGES = ["lang", "judge", "rewrite", "kb_search", "kb_ask", "kb_answer", "screen_wait", "web", "web_retry", "model", "library", "site_data"] as const;
+// "context" (4 Dec): the wait for the context judges after the question's own judge, which was not timed and hid several seconds.
+export const TURN_STAGES = ["lang", "judge", "rewrite", "kb_search", "kb_ask", "kb_answer", "screen_wait", "web", "web_retry", "model", "library", "site_data", "context"] as const;
 export type TurnStage = (typeof TURN_STAGES)[number];
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
 /** Runs one step and reports its duration to the run's probe (when it listens). The step's result and errors pass through unchanged. */
@@ -3048,7 +3063,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       turns.slice(-GUEST_CONTEXT_MAX_TURNS).map(async (turn): Promise<GuestContextTurn | undefined> => {
         if (crisisGuard(turn.q).level !== "none" || isSavedDataAsk(turn.q)) return undefined;
         const floor = maskGuestIdentifiers(turn.q);
-        const verdict = await judgeGuestQuestion(judge.provider, guestJudgePrompt, turn.q, judge.timeoutMs);
+        // Vidysea retest bfee29bf (4 Dec, F12 intermittent): one stalled context judge call held the turn up to its timeout and then dropped the
+        // earlier question, so the follow-up was answered bare. It now uses the same hedged call as the question's own judge.
+        const verdict = (await judgeGuestQuestionHedged(judge.provider, guestJudgePrompt, turn.q, judge.timeoutMs, judge.hedgeMs)
+          .catch(() => ({ verdict: undefined }))).verdict;
         // vidyax retest 3 Dec: a question about the platform's own tool ("Is there a career quiz I can take?") is often judged site_help, which
         // dropped the turn in 2 of 3 identical runs. site_help resolves a follow-up too, under the same mask guard as the FU-5 downgrade above.
         const usable = verdict?.verdict === "general" || (verdict?.verdict === "site_help" && verdict.masked !== "" && maskedOnlyReplaces(turn.q, verdict.masked));
@@ -3486,7 +3504,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const ownMasked = restoreListPronoun(input.text, keepJudgedCountries(input.text, judged.masked, finalGuestMask(judged.masked, floor.spans, floor.masked)));
             // VC-80: the item names carried from the previous answer pass the same redactors as the question (PathLynks guests: the model-question set).
             const redactItem = (s: string) => (pathlynksGuest ? guestModelQuestion(s, deps.speakers) : redactPersonalIdentifiers(s, deps.speakers, []));
-            const masked = resolveGuestFollowUp(ownMasked, await clearedContext, redactItem).slice(0, MAX_STUDENT_TEXT);
+            const masked = resolveGuestFollowUp(ownMasked, await timedStage("context", () => clearedContext), redactItem).slice(0, MAX_STUDENT_TEXT);
             // vidysea-53 P2 (00042): "Which of these is the cheapest?" with nothing to point at asks what to compare (fixed text, no model call).
             // 00050a: an ordinal ("the second one", "doosra wala") that resolved nothing asks which one is meant, never the topic decline.
             if (masked === ownMasked && (bareListReference(masked) || ordinalReference(masked))) {

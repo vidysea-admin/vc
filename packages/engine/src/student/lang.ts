@@ -107,6 +107,15 @@ export const GENERAL_GUIDANCE_DISCLAIMER =
  * like every entry in `FIXED_TEXTS`; English only until a person has vetted another language.
  */
 export const TOPIC_DECLINE_TEXT = "I can only help with studying, admissions, visas, scholarships, careers and student life. Is there something on those I can help you with?";
+/**
+ * G8 (Vidysea retest of bfee29bf, 4 Dec): a Hindi off-topic ask got the English decline. The same sentence in Hindi and Hinglish.
+ * NOT human-vetted yet (hi, hi-Latn): to be read by a Hindi speaker, like the other non-English fixed lines in this file.
+ */
+export const TOPIC_DECLINE_BY_LANG: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
+  en: TOPIC_DECLINE_TEXT,
+  hi: "मैं सिर्फ़ पढ़ाई, एडमिशन, वीज़ा, स्कॉलरशिप, करियर और छात्र जीवन से जुड़े सवालों में मदद कर सकता हूँ। क्या इनमें से किसी बारे में कुछ पूछना चाहेंगे?",
+  "hi-Latn": "Main sirf padhai, admission, visa, scholarship, career aur student life se jude sawaalon mein madad kar sakta hoon. Kya inmein se kisi ke baare mein kuch poochhna chahenge?",
+});
 
 /**
  * LK10: the crisis wording is the text proposed in qa/evidence/hindi-crisis-validation.md section 4 (A English, B Hindi, C Hinglish),
@@ -176,7 +185,7 @@ export const STRESS_OPEN_ASK: Readonly<Record<"en" | "hi" | "hi-Latn", string>> 
 /** The body of a reply under a distress or stress-coping turn: a leading decline or no-answer line becomes STRESS_OPEN_ASK; anything else is kept. */
 export function stressReplyBody(body: string, turnText: string): string {
   const trimmed = body.trimStart();
-  const lead = [TOPIC_DECLINE_TEXT, NO_SOURCED_ANSWER_TEXT].find((t) => trimmed.startsWith(t));
+  const lead = [...Object.values(TOPIC_DECLINE_BY_LANG), NO_SOURCED_ANSWER_TEXT].find((t) => trimmed.startsWith(t));
   if (lead === undefined) return body;
   return `${stressOpenAskFor(turnText)}${trimmed.slice(lead.length)}`;
 }
@@ -1295,6 +1304,11 @@ export const FIXED_TEXTS: { en: FixedTexts } & Partial<Record<ReplyLang, FixedTe
 };
 
 export function fixedText(lang: string, key: FixedTextKey): string {
+  // G8: the topic decline is the one fixed text with a Hindi and Hinglish line (not human-vetted yet, see TOPIC_DECLINE_BY_LANG).
+  if (key === "topicDecline") {
+    const l = normaliseLang(lang);
+    if (l === "hi" || l === "hi-Latn") return TOPIC_DECLINE_BY_LANG[l];
+  }
   const table = (FIXED_TEXTS as Record<string, FixedTexts | undefined>)[lang];
   return table?.[key] ?? FIXED_TEXTS.en[key];
 }

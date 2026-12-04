@@ -1010,7 +1010,7 @@ test("D-110 C2 / D-138: the crisis messages keep the helpline; a later ordinary 
 // ---------------------------------------------------------------------------
 
 import { MockGroundedAnswerer, type GroundedAnswer } from "@vc/providers";
-import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, TOPIC_DECLINE_TEXT, wrongScriptForHiLatn } from "../src/student/lang.js";
+import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, TOPIC_DECLINE_BY_LANG, TOPIC_DECLINE_TEXT, wrongScriptForHiLatn } from "../src/student/lang.js";
 
 const GROUNDED_TEXT = "Most German public universities charge no tuition, but expect a semester contribution of around 300 euros, and the student visa needs a blocked account of about 11,904 euros.";
 const GROUNDED_SRC = [
@@ -1671,7 +1671,8 @@ for (const withGrounding of [true, false]) {
       const provider = guidanceProvider({ answer: "Here is a poem about spring." });
       const { d } = deps({ kb: noSourceKb(), provider, ...(withGrounding ? { grounding: grounded } : {}) });
       const out = await runStudentTurn(d, turn(q));
-      assert.equal(out.response.message, TOPIC_DECLINE_TEXT, q);
+      // Batch 4 Dec (e), G8: a Devanagari ask now gets the Hindi decline (TOPIC_DECLINE_BY_LANG.hi); still no model call.
+      assert.equal(out.response.message, /[ऀ-ॿ]/u.test(q) ? TOPIC_DECLINE_BY_LANG.hi : TOPIC_DECLINE_TEXT, q);
       assert.deepEqual(out.response.sources, [], q);
       assert.equal(grounded.calls.length, 0, q);
       assert.equal(guidanceCalls(provider).length, 0, q);

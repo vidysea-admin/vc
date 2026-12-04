@@ -362,12 +362,27 @@ const TOPIC_ANCHOR = /\b(?:stud(?:y|ies|ying|ent|ents)|universit(?:y|ies)|colleg
  * shape (no personal marker, number or PII) that has no study or careers word at all is off-topic: the caller gives the topic decline.
  */
 const OFF_TOPIC_SIGNAL = /\b(?:write|compose|make|create|generate|tell|sing|recite)\s+(?:me\s+|us\s+)?(?:a\s+|an\s+|some\s+|the\s+|one\s+)?(?:short\s+|funny\s+|small\s+|new\s+|good\s+|nice\s+|love\s+)?(?:poems?|story|stories|songs?|jokes?|raps?|lyrics|haikus?|limericks?|riddles?|shayari|kavita|recipes?)\b|\b(?:jokes?|poems?|poetry|shayari|recipes?|lyrics|horoscope|astrology|weather|cricket|football|ipl|movies?|films?|netflix|web\s+series|songs?|bitcoin|crypto(?:currency)?|stock\s+market|share\s+market|stocks|phones?|smartphones?|laptops?|dating|girlfriend|boyfriend)\b|^\s*(?:what\s+is\s+|what's\s+|calculate\s+|solve\s+)?\d+(?:\.\d+)?\s*(?:[-+*/x×÷^]\s*\d+(?:\.\d+)?\s*)+[?=]?\s*$|\bwho\s+(?:won|will\s+win|is\s+(?:the\s+)?(?:president|prime\s+minister|pm|cm|captain))\b/i;
+/**
+ * G8 (Vidysea retest of bfee29bf, 4 Dec): "मुझे क्रिकेट के बारे में बताओ" went to the model (10.4 s) and came back with the English decline. The
+ * same off-topic words in Devanagari and Roman Hindi, matched as whole words (nukta removed first) so "क्रिकेटर बनना" or "क्रिकेट में करियर" is
+ * never caught: a study or careers word (TOPIC_ANCHOR) still wins.
+ */
+const OFF_TOPIC_SIGNAL_HI = /(?<![\p{L}\p{M}])(?:क्रिकेट|फुटबॉल|आईपीएल|फिल्म|फिल्में|मूवी|गाना|गाने|गीत|चुटकुला|चुटकुले|जोक|कविता|शायरी|मौसम|राशिफल|कुंडली|शेयर\s+बाजार|बिटकॉइन|क्रिप्टो|रेसिपी|गर्लफ्रेंड|बॉयफ्रेंड)(?![\p{L}\p{M}])|\b(?:chutkul[ae]|gaan[ae]|mausam|rashifal)\b/iu;
+/** "मुझे … बताओ / सुनाओ": the first person is only the asker of a tell-me request, not a personal fact. */
+const TELL_ME_REQUEST = /(?<![\p{L}\p{M}])(?:बताओ|बताइए|बताइये|बताएं|बताएँ|बतायें|सुनाओ|सुनाइए|सुनाइये|लिखो|लिखिए)(?![\p{L}\p{M}])|\b(?:batao|bataiye|bataao|sunao|sunaiye|likho|likhiye)\b/iu;
+const OTHER_FIRST_PERSON = /(?<![\p{L}\p{M}])(?:मैं|मैंने|मेरा|मेरी|मेरे|हम|हमने|हमारा|हमारी|हमारे)(?![\p{L}\p{M}])|\b(?:main|maine|mera|meri|mere|hum|humne|hamara|hamari|hamare|humara|humari|humare)\b/iu;
 export function isOffTopicQuestion(text: string): boolean {
   const n = (text ?? "").normalize("NFKC");
-  if (!OFF_TOPIC_SIGNAL.test(n) || TOPIC_ANCHOR.test(n)) return false;
+  const hindiSignal = OFF_TOPIC_SIGNAL_HI.test(n.replace(/़/gu, ""));
+  // Review 4 Dec (batch e): a saved-data ask ("मेरी सेव की हुई फिल्म बताओ") keeps its sign-in line, never the topic decline.
+  if (!(OFF_TOPIC_SIGNAL.test(n) || hindiSignal) || TOPIC_ANCHOR.test(n) || isSavedDataAsk(n)) return false;
   const c = classifyQuestion(text);
+  // Review 4 Dec (batch e): only "मुझे / mujhe" as the asker; any other first-person word ("मेरी सेविंग…", "mera") is a personal fact.
+  const tellMe = TELL_ME_REQUEST.test(n) && !OTHER_FIRST_PERSON.test(n);
   // Only a refusal for shape or vocabulary (or a number or advice word with no study word at all, "best phone under 20000"); a personal marker keeps the sign-in text.
-  if (c.class !== "generic" && !c.reasons.every((r) => r === "unknown_words" || r === "ambiguous" || r === "advice_request" || r === "own_numbers")) return false;
+  // G8: "मुझे / mujhe" in front of a tell-me request is the asker, not a personal detail.
+  if (c.class !== "generic" && !c.reasons.every((r) => r === "unknown_words" || r === "ambiguous" || r === "advice_request" || r === "own_numbers" ||
+    (tellMe && (r === "first_person_devanagari" || r === "first_person_hinglish")))) return false;
   // A language outside English and Hindi keeps the sign-in text (with the helpline line the reply path adds).
   if (/[^\p{Script=Latin}\p{Script=Devanagari}\p{Script=Common}\p{Script=Inherited}]/u.test(text ?? "")) return false;
   return true;
