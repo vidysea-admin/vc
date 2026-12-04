@@ -2963,7 +2963,7 @@ export interface StudentTurnProbe {
 }
 /** The steps a run reports through `StudentTurnProbe.stage`. Closed list: a log line built from it holds no student text. */
 // "context" (4 Dec): the wait for the context judges after the question's own judge, which was not timed and hid several seconds.
-export const TURN_STAGES = ["lang", "judge", "rewrite", "kb_search", "kb_ask", "kb_answer", "screen_wait", "web", "web_retry", "model", "library", "site_data", "context"] as const;
+export const TURN_STAGES = ["lang", "judge", "rewrite", "kb_search", "kb_ask", "kb_answer", "screen_wait", "web", "web_retry", "model", "library", "site_data", "context", "screen"] as const;
 export type TurnStage = (typeof TURN_STAGES)[number];
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
 /** Runs one step and reports its duration to the run's probe (when it listens). The step's result and errors pass through unchanged. */
@@ -4165,10 +4165,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if ((await timedStage("screen_wait", () => screen)).verdict === "possible") { await settle(); return reply(refusal); }
     } else if (input.mode === "anonymous" && screenCfg?.anonymous === "no_source") {
       const lang = detectLanguageOffline(input.text).lang;
-      const verdict = await safetyScreen(
+      // Speed (4 Dec, batch f; live log rev 00084/00085: ~5 s per guest turn outside every timed stage): this wait is now its own stage, so the
+      // log shows whether the no-source screen is that time. It still screens the judge-masked text and still runs before any web or model call.
+      const verdict = await timedStage("screen", () => safetyScreen(
         { text: input.text, lang },
         { provider: screenCfg.provider, skillPrompt: screenPrompt, ...(screenCfg.timeoutMs !== undefined ? { timeoutMs: screenCfg.timeoutMs } : {}), ...(screenCfg.blockAt !== undefined ? { blockAt: screenCfg.blockAt } : {}), ...(screenCfg.fallback ? { fallback: screenCfg.fallback } : {}) },
-      );
+      ));
       if (verdict.verdict === "possible") {
         if (verdict.basis === "unavailable") {
           // H3: an outage is reported text-free; the student gets the plain refusal and nothing leaves (no grounded or guidance call).
