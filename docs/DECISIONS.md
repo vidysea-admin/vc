@@ -2148,3 +2148,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2673 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews, no blocker, should-fix items fixed with tests. Pushed e7668fdd..c7cabcb9. Record: qa/gates/hindi-fallback-stress-reply-push.md.
 **Links:** D-151, D-201
 **Changes-authorized:** none
+
+## D-203 | 2026-12-04 | type: decision | status: ACTIVE
+**What:** Released ff3f0d2c to vidysea main under D-151. A guest stress or stress-coping turn with no question beside it gets a fixed reply (check-in, one ask-first question in the turn's language, Tele-MANAS once); the model text, tool lines and sign-in footer are dropped. A clause that reads as a question or request keeps the answer; distress detail and pleas do not, and doubt goes to the ask-first reply (D-020). Signed-in answers are kept. Stress is read from the typed text held in the graph state, not from the masked question; the guest masker is unchanged. This extends D-202 from decline/no-answer bodies to every guest answer body on such a turn.
+**Why:** PathLynks tester r28 on c7cabcb9 (PL-58): distress turns got model tips and footers, the Hinglish coping ask had no helpline, and "pareshan hoon" got an English footer.
+**Result:** Engine 2682 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews over two cycles, no blocker; the masker leak, answer loss and distress-detail misses were fixed with tests. Pushed c7cabcb9..ff3f0d2c. Record: qa/gates/stress-ask-first-guest-push.md.
+**Links:** D-151, D-020, D-202
+**Changes-authorized:** none
