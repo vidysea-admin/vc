@@ -2176,3 +2176,10 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Result:** Engine 2710 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews plus a second round, no blocker, findings fixed with tests. Pushed f9d5fa3b..bfee29bf. Record: qa/gates/batch-4dec-d-push.md.
 **Links:** D-151, D-182, D-205
 **Changes-authorized:** none
+
+## D-207 | 2026-12-04 | type: decision | status: ACTIVE
+**What:** Released 1017ecc5 to vidysea main under D-151. (1) G6: a bare Hindi cost ask after a career question carries that question; a Hindi cost ask naming its own topic does not. (2) F12 intermittent: the context privacy judge uses the hedged judge call (fail-closed unchanged) and its wait is timed as a "context" stage. (3) G8: Hindi and Hinglish off-topic asks are declined by rule with no judge or model call, using a Hindi / Hinglish topic decline (TOPIC_DECLINE_BY_LANG, not human-vetted); study and career asks with the same words, saved-data asks and asks with other first-person facts keep their path. The H4 test now expects the Hindi decline for Devanagari asks (still no model call).
+**Why:** Vidysea tester retest of bfee29bf: Hindi cost follow-up lost the pilot question, F12 still intermittent, Hindi off-topic ask got the English decline after 10.4 s.
+**Result:** Engine 2724 pass 0 fail 45 skip, API 1208/1208, type checks clean; two blind reviews, no blocker, findings fixed with tests. Pushed bfee29bf..1017ecc5. Record: qa/gates/batch-4dec-e-push.md.
+**Links:** D-151, D-206
+**Changes-authorized:** none
