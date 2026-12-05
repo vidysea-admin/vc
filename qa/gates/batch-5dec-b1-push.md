@@ -26,7 +26,8 @@ Verified:
 - Engine 2752 pass, 0 fail, 45 skip; API 1212/1212; type checks clean in both.
 - Exposure scan of the added lines (f38b6942..HEAD): no address, key or connection string.
 
-Push: (filled after the push)
+Push: `git push vidysea HEAD:main` -> `f38b6942..92ac3083  HEAD -> main` (company GitHub account, this call only).
+This line was added after the push, in a local commit.
 
 Known limits: a Devanagari stress turn answered in English carries only the English helpline line; "Karo na Karo,
 what is the GRE score" reads as Hinglish; the stress detector misses "तनाव है", "pressure है", "tension ho rahi hai"
