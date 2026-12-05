@@ -986,6 +986,20 @@ test('S12 sessions: empty account creates a server thread; listed-thread failure
   await sendText(q,'New account question');assert.ok(f.calls.some(c=>c.url.endsWith('/threads/owned-new/turns')));
   const before=f.calls.length;assert.equal(await q.h.selectThread('someone-else'),false);assert.equal(f.calls.length,before);q.h.destroy();
 });
+// SS-1 (vidysea-69, f38b6942 retest, 5 Dec): a signed-in thread of 864 turns reopened on old turns after the site search moved the page.
+// The API returns every turn oldest first; the widget kept the first 200 (the oldest), so the newest answer was never drawn.
+test('SS-1: a thread longer than 200 turns shows its newest 200, ending with the latest answer',async()=>{
+  const at=(i)=>new Date(Date.UTC(2026,11,1,0,0,i)).toISOString();
+  const turns=[];for(let i=0;i<864;i++)turns.push({turnId:'t'+i,role:i%2?'assistant':'user',text:'turn '+i,at:at(i)});
+  const f=authFetch((url)=>url===AUTH_BASE+'/threads/owned-1'?resp(200,{threadId:'owned-1',turns}):null);
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+  const texts=q.h.history().map(m=>m.text);
+  assert.equal(texts.length,200,'at most 200 turns drawn');
+  assert.equal(texts.at(-1),'turn 863','the latest answer is last');
+  assert.equal(texts[0],'turn 664','the oldest drawn turn is the 200th from the end');
+  assert.ok(!texts.includes('turn 0'),'the oldest turns are not drawn');
+  q.h.destroy();
+});
 // 30 Nov: a signed-in student whose host sends no age (so VC treats them as a minor without guardian consent) gets 403 consent_required on the
 // thread list, the profile and the decision routes; thread create, open and turns still work. The widget says so calmly and still chats.
 const CONSENT_NOTE=/Your past chats and saved memory need a parent or guardian's consent on this site\. Until your parent or guardian gives consent here, I can't answer your questions\./;
@@ -4481,6 +4495,47 @@ test("5 Dec site search: on another page the chat is marked to reopen and the pa
   assert.deepEqual(page.loc.assigned, [DE_URL]);
   assert.deepEqual(page.hist.pushed, []);
   assert.ok(tab.store.has("vc-reopen"), "the reopen marker is set before the page changes");
+  assert.match(tab.store.get("vc-reopen"), /^\d+s$/, "SS-2: the time and an 's' (the chat opened the search), no text");
+  q.h.destroy();
+});
+
+// SS-2 (vidysea-69, f38b6942 retest): after a move to another page the "Opened on the site" line was missing, guest and signed-in.
+const DE_SEARCH = "?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany";
+function searchLanding(search) { const p = sitePage("/search"); p.loc.search = search; return p; }
+test("SS-2: a guest landing on the search the chat opened sees the line under the newest answer; Hindi answer gets the Hindi line", async () => {
+  for (const [a, re] of [["Germany has many public universities.", /Opened on the site: Bachelor engineering programmes in Germany/], ["जर्मनी में कई सरकारी विश्वविद्यालय हैं।", /साइट पर खोला: Bachelor engineering programmes in Germany/]]) {
+    const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()) + "s");
+    const page = searchLanding(DE_SEARCH);
+    const q = siteSetup(page, async (url) => (url.endsWith("/history") ? resp(200, { turns: [{ q: "i want btech from germany", a, state: "ok" }] }) : okReply("x")), tab);
+    await tick(20);
+    assert.equal(q.panel.hidden, false);
+    assert.match(q.log.textContent, re, a);
+    assert.equal(q.log.findAll((n) => hasCls(n, "opened")).length, 1, "once");
+    assert.deepEqual(page.loc.assigned, [], "nothing moves again"); assert.deepEqual(page.hist.pushed, []);
+    q.h.destroy();
+  }
+});
+test("SS-2: no line for a plain reopen (an Open link), a page other than /search, or a q that is not plain words", async () => {
+  for (const [marker, path, search] of [["", "/search", DE_SEARCH], ["s", "/course/1", DE_SEARCH], ["s", "/search", "?q=%3Cimg%20src%3Dx%3E"], ["s", "/search", ""], ["s", "/search", "?q=" + "a".repeat(121)]]) {
+    const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()) + marker);
+    const page = sitePage(path); page.loc.search = search;
+    const q = siteSetup(page, async (url) => (url.endsWith("/history") ? resp(200, { turns: [{ q: "hi", a: "Hello.", state: "ok" }] }) : okReply("x")), tab);
+    await tick(20);
+    assert.equal(q.panel.hidden, false, marker + path + search);
+    assert.doesNotMatch(q.log.textContent, /Opened on the site|साइट पर खोला/, marker + path + search);
+    q.h.destroy();
+  }
+});
+test("SS-2: a signed-in student landing on the search sees the line under the newest answer of the thread", async () => {
+  const tab = tabSession(); tab.store.set("vc-reopen", String(Date.now()) + "s");
+  const page = searchLanding(DE_SEARCH);
+  const f = authFetch();
+  const q = setup(AUTH_CFG({ authenticated: { basePath: AUTH_BASE, getHeaders: async () => ({ Authorization: "t" }) } }), { fetch: f, sessionStorage: tab.storage, location: page.loc, history: page.hist });
+  q.doc.querySelectorAll = () => [];
+  await q.h.ready; await tick(20);
+  const later = q.log.findAll((n) => hasCls(n, "bot")).at(-1);
+  assert.match(later.textContent, /^Later/);
+  assert.match(later.textContent, /Opened on the site: Bachelor engineering programmes in Germany/);
   q.h.destroy();
 });
 

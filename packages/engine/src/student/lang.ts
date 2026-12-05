@@ -342,9 +342,13 @@ function hasStrongHinglishMarker(text: string): boolean {
 }
 /** Hindi postpositions, counted only as the second Hindi word above ("cricket ka score batao"); never a signal on their own. */
 const HINDI_POSTPOSITIONS: ReadonlySet<string> = new Set(["ka", "ki", "ke", "ko", "se", "mein", "par"]);
-const HINGLISH_STRONG_IF_NOT_ENGLISH: ReadonlySet<string> = new Set(["karo", "batao", "sunao", "kitna", "kitni", "kitne", "lagega", "lagegi", "lagenge", "chahiye", "nahi", "aayega"]);
+const HINGLISH_STRONG_IF_NOT_ENGLISH: ReadonlySet<string> = new Set(["karo", "batao", "sunao", "kitna", "kitni", "kitne", "lagega", "lagegi", "lagenge", "chahiye", "nahi", "aayega",
+  // PL-63 (vidyax r31, 5 Dec): "aaj cricket match kaun jeeta?" had one marker (kaun). Review: Aaj, Jeeta and Jeeti are also names and titles
+  // ("I met Jeeta and Jeeti today", "Aaj Tak"), so they sit in this tier, not in HINGLISH_MARKERS (which also keeps them off the guest whitelist).
+  "aaj", "jeeta", "jeeti", "jeete", "kisne"]);
 const ENGLISH_FUNCTION_WORDS: ReadonlySet<string> = new Set(["i", "a", "an", "the", "is", "are", "was", "do", "does", "not", "what", "how", "which", "of", "to", "for", "in", "on", "my", "you", "it", "this", "that", "and", "or", "with",
-  "me", "about", "tell", "can", "will", "be", "have", "from", "at", "please", "good", "asks", "studies"]);
+  "me", "about", "tell", "can", "will", "be", "have", "from", "at", "please", "good", "asks", "studies",
+  "he", "she", "his", "her", "they", "we", "who"]);
 
 /** `hinglish`, `hi-latn`, `en-IN`, `HI_in` -> the canonical tag this module uses. */
 function normaliseLang(raw: string): string {

@@ -734,7 +734,7 @@ const PL_AUX_NAME_WORDS = new Set(["will", "may"]);
 const PL_AUX_NEXT = new Set(["i", "we", "you", "my", "a", "the", "it", "this"]);
 /** Review A (3 Dec): Hinglish markers kept for language detection only; a sleep word is a health disclosure, never a general-ask word. */
 const PL_HEALTH_MARKERS = new Set(["neend", "nind"]);
-const B1_NEW_MARKERS: ReadonlySet<string> = new Set(["na", "sunao", "aayega", "aayegi", "lagega", "lagegi", "lagenge"]);
+const B1_NEW_MARKERS: ReadonlySet<string> = new Set(["na", "sunao", "aayega", "aayegi", "lagega", "lagegi", "lagenge", "aaj", "jeeta", "jeeti", "jeete", "kisne"]);
 const PL_ALLOWED: ReadonlySet<string> = new Set(
   [PL_FRAME_WORDS, PL_HINGLISH_WORDS, PL_SAFE_WORDS, PL_COMMON_WORDS, PL_DEVANAGARI_WORDS, [...HINGLISH_MARKERS].join(" ")]
     .join(" ")

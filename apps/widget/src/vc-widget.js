@@ -1439,12 +1439,33 @@
         try { win.history.pushState(null, "", u.pathname + u.search); done = true; } catch (e) { done = false; }
       } else if (typeof loc.assign === "function" && !pageHasTypedText() && (auth || peekGuestChatId(win))) {
         // A guest's turns come back on the new page only through the guest chat id; without it (or without the reopen marker) the page stays.
-        if (tabWrite(win, REOPEN_KEY, String(Date.now()))) {
+        // SS-2 (5 Dec): an "s" after the time says the chat itself opened the search, so the new page redraws the "Opened on the site" line (no text stored).
+        if (tabWrite(win, REOPEN_KEY, String(Date.now()) + "s")) {
           try { loc.assign(u.href); done = true; } catch (e) { done = false; tabRemove(win, REOPEN_KEY); }
         }
       }
       if (done && bubbleEl) bubbleEl.appendChild(el(doc, "p", "uitext caption opened", (/[ऀ-ॿ]/.test(message || "") ? "साइट पर खोला: " : "Opened on the site: ") + h.label));
       return done;
+    }
+    // SS-2 (vidysea-69, 5 Dec): after the chat moved the page to /search, the line was drawn on the page that was left and lost. On the new page the
+    // line is drawn again under the newest reply, from this page's own address (q holds only the closed-list label VC built). Plain words only.
+    function showOpenedHere() {
+      if (destroyed) return false;
+      var path = "", search = "";
+      try { path = String((win.location || {}).pathname || ""); search = String((win.location || {}).search || ""); } catch (e) { return false; }
+      if (path !== "/search") return false;
+      var q = "";
+      try { q = String(new URLSearchParams(search).get("q") || "").trim(); } catch (e) { return false; }
+      if (!q || q.length > 120 || !/^[A-Za-z0-9 .&,'-]+$/.test(q)) return false;
+      for (var i = hist.length - 1; i >= 0; i--) {
+        var h = hist[i];
+        if (h.cls === "me") return false; // the newest line is a question: no reply to put it under
+        if (h.cls === "bot" || h.cls === "note") {
+          h.node.appendChild(el(doc, "p", "uitext caption opened", (/[ऀ-ॿ]/.test(h.text || "") ? "साइट पर खोला: " : "Opened on the site: ") + q));
+          return true;
+        }
+      }
+      return false;
     }
     var COUNT_FROM = 3800, countBand = 0;
     function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
@@ -1705,10 +1726,12 @@
       if (!r.ok || !r.body || r.body.threadId !== id || !Array.isArray(r.body.turns)) {
         selectedThread = ''; setBusy(false); status.textContent = 'History unavailable. Select a chat to retry.'; setSheets(true, false); return false;
       }
-      r.body.turns.slice(0,200).filter(function (t) {
+      // SS-1 (5 Dec): keep the NEWEST 200 shown turns. The API returns every turn oldest first, so slicing before the sort drew
+      // only the oldest 200 and a long thread reopened without its latest answer.
+      r.body.turns.filter(function (t) {
         return t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string' && t.text &&
           t.status !== 'pending' && t.publicationState !== 'pending' && t.published !== false;
-      }).sort(function (a,b) { return String(a.at).localeCompare(String(b.at)); }).forEach(function (t) {
+      }).sort(function (a,b) { return String(a.at).localeCompare(String(b.at)); }).slice(-200).forEach(function (t) {
         if (t.role === 'user') add('me',t.text.slice(0,8000));
         else showReply(normalizeReply({state:'ok',message:t.text,claims:t.claims,sources:t.sources,profileFactsUsed:t.profileFactsUsed,answerBasis:t.answerBasis}));
       });
@@ -2153,14 +2176,19 @@
     // and shows only when nothing came back); a signed-in chat loads its own newest thread below, as on every mount.
     var reopenAt = tabRead(win, REOPEN_KEY);
     if (reopenAt !== null) tabRemove(win, REOPEN_KEY);
-    var reopenAge = /^\d{1,16}$/.test(reopenAt || "") ? Date.now() - Number(reopenAt) : -1;
+    var reopenM = /^(\d{1,16})(s?)$/.exec(reopenAt || "");
+    var reopenAge = reopenM ? Date.now() - Number(reopenM[1]) : -1;
     var reopen = reopenAge >= 0 && reopenAge <= REOPEN_MAX_MS;
+    var reopenSearch = reopen && !!reopenM && reopenM[2] === "s"; // SS-2: the chat itself opened the site search
     if (reopen && !page && !dead) {
       if (auth) reveal(false);
       else {
         greeted = true;
         reveal(false);
-        restoreGuest().then(function (n) { if (!destroyed && !n && !hist.length) { greeted = false; reveal(false); } }, function () { /* never thrown: restoreGuest catches */ });
+        restoreGuest().then(function (n) {
+          if (!destroyed && !n && !hist.length) { greeted = false; reveal(false); }
+          else if (n && reopenSearch) showOpenedHere();
+        }, function () { /* never thrown: restoreGuest catches */ });
       }
     }
     refreshControls();
@@ -2172,7 +2200,10 @@
       setBusy(false);
       if (!loaded && listConsent) { showConsentNote(); return false; } // no thread yet: the first Send starts one
       if (!loaded) { status.textContent = 'Could not load your chats. Please refresh or start a new chat.'; setSheets(true, false); return false; }
-      return ownedThreads.length ? selectThread(ownedThreads[0].threadId) : newThread();
+      if (!ownedThreads.length) return newThread();
+      var shown = await selectThread(ownedThreads[0].threadId);
+      if (shown && reopenSearch && !page) showOpenedHere(); // SS-2: after the newest turns are drawn (SS-1)
+      return shown;
     })();
     return {
       host: host, open: open, close: shut, attachVoice: attachVoice, setMode: setMode, voiceFailed: voiceFailed,

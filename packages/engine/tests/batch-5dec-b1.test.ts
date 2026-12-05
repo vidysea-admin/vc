@@ -150,5 +150,13 @@ test("B1-3 review: first-person forms and self-descriptions are never impersonal
     assert.equal(isImpersonalGeneralAsk(q), true, q);
   }
   // The 5 Dec language markers stay off the PathLynks whitelist.
-  for (const q of ["ek joke sunao na", "result kab aayega batao", "kitni fees lagegi?"]) assert.equal(isPathlynksGeneralAsk(q), false, q);
+  for (const q of ["ek joke sunao na", "result kab aayega batao", "kitni fees lagegi?", "aaj kaun jeeta", "kisne jeeta"]) assert.equal(isPathlynksGeneralAsk(q), false, q);
+});
+
+// PL-63 (vidyax r31, 5 Dec): "aaj cricket match kaun jeeta?" got the English decline on PathLynks; "kaun" was its only Hindi word.
+test("PL-63: a Roman Hinglish who-won ask is Hinglish offline and gets the Hinglish decline", async () => {
+  for (const q of ["aaj cricket match kaun jeeta?", "kal ka match kisne jeeta", "aaj kaun jeeti"]) assert.equal(detectLanguageOffline(q).lang, "hi-Latn", q);
+  for (const q of ["Who won the match today?", "Is Aaj Tak a news channel?", "I met Jeeta and Jeeti today", "Aaj Tak and Kaun Banega Crorepati are shows", "Jeeta Singh, kaun is he?", "Tell me about Aaj Na Jaana"]) assert.equal(detectLanguageOffline(q).lang, "en", q);
+  const out = await guest("aaj cricket match kaun jeeta?");
+  assert.match(out.response.message ?? "", /^Main sirf padhai/u, out.response.message ?? "");
 });
