@@ -20,7 +20,8 @@ Verified:
 - Widget 340 pass, 0 fail, 9 skip; engine 2753 pass, 0 fail, 45 skip; API 1212/1212; type checks clean.
 - Exposure scan of the added lines (57cbf30e..HEAD): no address, key or connection string.
 
-Push: (filled after the push)
+Push: `git push vidysea HEAD:main` -> `92ac3083..73acc77a  HEAD -> main` (company GitHub account, this call only).
+This line was added after the push, in a local commit.
 
 Known limits: the caption sits under the newest reply on the page (the one that moved it, in practice); a
 country label with a non-ASCII letter would show no caption. Not in this push: SS-3 (answer links still point at
