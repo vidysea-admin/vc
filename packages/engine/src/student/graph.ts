@@ -120,7 +120,7 @@ import {
   wrongScriptForHiLatn,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, siteSearchFor, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -1038,6 +1038,11 @@ export interface StudentGraphDeps {
    * Absent or `true` = the placeholder, as before.
    */
   rankable?: boolean;
+  /**
+   * 5 Dec 2026 (Umesh): the partner ids (guest `publicPartner` or signed-in tenant) whose programme-search asks also open the site's own search
+   * (`hostAction` plus a search card, see `siteSearchFor`). Only a Vidysea partner can use it. Absent or empty = off.
+   */
+  siteSearchTenants?: readonly string[];
 }
 
 /** Review 8: the text a tool or off-topic ask is matched on: markup tags, emoji and invisible characters become spaces. Never used for the privacy check. */
@@ -3708,8 +3713,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // The cards speak the language the reply text was written in (a data-page line can be English for a Hinglish ask): the purpose line the text carries decides.
         const msg = r.message ?? "";
         const cardLang = (["hi", "hi-Latn", "en"] as const).find((l) => tools.some((t) => msg.includes(l === "hi" ? t.purposeHi : l === "hi-Latn" ? t.purposeHiLatn : t.purpose))) ?? s.replyLang ?? "en";
-        const ui = toolCardsUi(tools, cardLang, guest);
-        if (ui) done = { ...done, response: TurnResponseSchema.parse({ ...r, ui }) };
+        // 5 Dec (Umesh: "search krna chaiyee frontend mai"): a programme-search ask on a Vidysea partner that has it switched on also opens the
+        // site's own search. The address holds closed-list words only (level, field, one country); never on a decline or a fixed-reply kind.
+        const partner = s.input.mode === "anonymous" ? s.input.publicPartner : s.input.auth.tenantId;
+        const search = !noToolReply && partner !== undefined && platformOfPartner(partner) === "vidysea" && (deps.siteSearchTenants ?? []).includes(partner)
+          ? siteSearchFor(s.input.text, singleDestination(s.input.text))
+          : undefined;
+        const ui = toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search);
+        if (ui || search) done = { ...done, response: TurnResponseSchema.parse({ ...r, ...(ui ? { ui } : {}), ...(search ? { hostAction: { type: "open", url: search.url, label: search.label } } : {}) }) };
       }
       return { result: { ...done, ...(s.detectedLang ? { detectedLang: s.detectedLang } : {}), ...(s.replyLang ? { replyLang: s.replyLang } : {}) } };
     })

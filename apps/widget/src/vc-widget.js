@@ -450,6 +450,15 @@
   var UI_ID = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function keysOnly(o, allowed) { return Object.keys(o).every(function (k) { return allowed.indexOf(k) >= 0; }); }
+  // 5 Dec 2026 (Umesh: whatever the student does in VC must happen on the site too): the one page action a reply may carry, "open" with an https
+  // address and a short label, or null. Where it may run (this page's own site, the /search path) is decided at run time (runHostAction).
+  function normalizeHostAction(h) {
+    if (!h || typeof h !== "object" || Array.isArray(h)) return null;
+    var keys = Object.keys(h);
+    if (keys.length !== 3 || h.type !== "open" || typeof h.url !== "string" || typeof h.label !== "string") return null;
+    if (!/^https:\/\/[^\s<>"'\\]+$/.test(h.url) || h.url.length > 600 || !h.label || h.label.length > 200) return null;
+    return { url: h.url, label: h.label };
+  }
   function normalizeUi(ui) {
     if (!Array.isArray(ui) || ui.length !== 2) return null;
     var c = ui[0], u = ui[1];
@@ -550,7 +559,8 @@
       // 30 Nov "help, then tell": exactly true only; any other value (a string, a number, a missing field) is no suggestion
       signInSuggested: b.signInSuggested === true,
       // Unit C1: cards and buttons, or null when absent or outside the closed shape
-      ui: b.ui === undefined ? null : normalizeUi(b.ui)
+      ui: b.ui === undefined ? null : normalizeUi(b.ui),
+      hostAction: normalizeHostAction(b.hostAction)
     };
   }
 
@@ -1390,6 +1400,51 @@
         bubbleEl.appendChild(chipRow("used", "From your profile", r.profile.map(function (f) { return chip(f.key + ": " + f.value + (f.from ? " · " + f.from : "")); })));
       }
       log.scrollTop = log.scrollHeight;
+      return bubbleEl;
+    }
+    // 5 Dec 2026 (Umesh: "search krna chaiyee frontend mai"): a live reply's page action opens the site's own search. Only this page's own site and
+    // its /search path. On the search page the address changes with no reload (the page re-runs its search); on another page the chat is marked to
+    // reopen and the page goes there, unless the visitor has typed into a form on the page (then the card's Open button stays for them to press).
+    // Any non-empty text field or text editor on the page counts as the visitor's work (a React-controlled field keeps value == defaultValue, so a
+    // "changed since load" test would miss it). A prefilled field also stops the page change: the safe side, the card's Open button stays.
+    // Not covered: fields inside the site's own shadow roots or iframes (document.querySelectorAll does not reach them).
+    function pageHasTypedText() {
+      try {
+        if (!doc.querySelectorAll) return false;
+        var f = doc.querySelectorAll("input, textarea, [contenteditable]");
+        for (var i = 0; i < f.length; i++) {
+          var n = f[i], tag = String(n.tagName || "").toLowerCase();
+          if (tag !== "input" && tag !== "textarea") {
+            var ce = String((n.getAttribute && n.getAttribute("contenteditable")) || "").toLowerCase();
+            if (ce !== "false" && String(n.textContent || "").trim() !== "") return true;
+            continue;
+          }
+          var t = String(n.type || "").toLowerCase();
+          if (t === "hidden" || t === "submit" || t === "button" || t === "reset" || t === "checkbox" || t === "radio" || t === "file" || t === "range" || t === "color" || t === "image") continue;
+          if (typeof n.value === "string" && n.value.trim() !== "") return true;
+        }
+      } catch (e) { return true; }
+      return false;
+    }
+    function runHostAction(h, bubbleEl, message) {
+      if (destroyed || panel.hidden) return false; // review (5 Dec): a reply that lands after the chat was closed never moves the page
+      var u;
+      try { u = new URL(h.url); } catch (e) { return false; }
+      if (u.protocol !== "https:" || !pageOrigin || u.origin !== pageOrigin || u.username !== "" || u.password !== "" || u.pathname !== "/search") return false;
+      var loc = win.location || {};
+      var here = "";
+      try { here = String(loc.pathname || ""); } catch (e) { here = ""; }
+      var done = false;
+      if (here === "/search" && win.history && typeof win.history.pushState === "function") {
+        try { win.history.pushState(null, "", u.pathname + u.search); done = true; } catch (e) { done = false; }
+      } else if (typeof loc.assign === "function" && !pageHasTypedText() && (auth || peekGuestChatId(win))) {
+        // A guest's turns come back on the new page only through the guest chat id; without it (or without the reopen marker) the page stays.
+        if (tabWrite(win, REOPEN_KEY, String(Date.now()))) {
+          try { loc.assign(u.href); done = true; } catch (e) { done = false; tabRemove(win, REOPEN_KEY); }
+        }
+      }
+      if (done && bubbleEl) bubbleEl.appendChild(el(doc, "p", "uitext caption opened", (/[ऀ-ॿ]/.test(message || "") ? "साइट पर खोला: " : "Opened on the site: ") + h.label));
+      return done;
     }
     var COUNT_FROM = 3800, countBand = 0;
     function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
@@ -1718,7 +1773,9 @@
       if (carryId && r.ok && r.body && (r.body.guestChatCarried === true || r.body.guestChatNone === true)) dropGuestChatId(win);
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
-        showReply(normalizeReply(r.body)); pendingTurn = null;
+        var signedReply = normalizeReply(r.body), signedEl = showReply(signedReply); pendingTurn = null;
+        // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
+        if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) runHostAction(signedReply.hostAction, signedEl, signedReply.message);
       } else {
         restoreDraft(text);
         if (r.status === 409 && r.body && r.body.error === 'turn_in_progress') {
@@ -1771,7 +1828,7 @@
       try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, guestTurns.slice(), guestChatId(win)); } finally { if (ctl) controllers.delete(ctl); if (!destroyed) setBusy(false); }
       if (destroyed) return;
       if (r.kind === "reply") {
-        showReply(r);
+        var shownEl = showReply(r);
         // Unit 3: memory only (never localStorage or sessionStorage; gone on reload). An answered turn is kept; a crisis turn clears it.
         if (r.state === "escalated") { guestTurns = []; tabWrite(win, NO_RESTORE_KEY, "1"); }
         // PL-03 (vidyax R4, 1 Dec): a web answer (no_sourced_answer with linked web sources, shown as an answer) is context too.
@@ -1780,6 +1837,8 @@
         // vidysea-cb (1 Dec): an unanswered turn still names the topic a follow-up points at ("How long is it valid for?"), so its question is kept with an empty answer; the note is not.
         // Two blind reviews: at most one unanswered turn is kept (the newest), so unanswered turns never push an answered list out of the window.
         else if (r.state === "no_sourced_answer") { guestTurns = guestTurns.filter(function (t) { return t.a !== ""; }); guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: "" }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
+        // 5 Dec: the page action runs once, for this live reply only (never for a reply drawn from history), after the context above is kept.
+        if ((r.state === "ok" || r.state === "no_sourced_answer") && r.hostAction) runHostAction(r.hostAction, shownEl, r.message);
       }
       else if (r.kind === "unavailable") {
         restoreDraft(text);

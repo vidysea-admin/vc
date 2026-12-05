@@ -81,6 +81,7 @@ import {
   createMongoAnonymousCounter,
   createMongoGuestChatLog,
   createMongoGuestChatLogClaimer,
+  siteSearchTenantsFromEnv,
   withAnonymousRoutes,
   type AnonymousApiDeps,
   type AnonymousCounterWriter,
@@ -863,6 +864,7 @@ export async function startApi(
             ? { safetyScreen: { provider: screenBaseProvider, scope: "no_source" as const, ...anonymousScreenTimeout, ...(screenFallback ? { fallback: screenFallback } : {}) } }
             : {}),
         ...(grounding ? { grounding, ...(groundingBudget ? { groundingBudget } : {}) } : {}),
+        siteSearchTenants: siteSearchTenantsFromEnv(env),
         counter:
           a.counter ??
           {
@@ -972,6 +974,7 @@ export async function startApi(
         ...(httpSetup && textChain ? { detectLanguage: createModelLanguageDetector(httpSetup.studentProvider) } : {}),
         replyLangs: parseReplyLangs(env.VC_REPLY_LANGS),
         ...(grounding ? { grounding } : {}),
+        siteSearchTenants: siteSearchTenantsFromEnv(env),
         ...(chatScreenOption === false
           ? {}
           : { safetyScreen: { ...(screenFallback ? { fallback: screenFallback } : {}), ...(chatScreenOption ?? {}), provider: chatScreenOption?.provider ?? screenBaseProvider!, authenticated: true, anonymous: false } }),

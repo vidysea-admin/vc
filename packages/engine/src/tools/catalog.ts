@@ -4,7 +4,7 @@
  * entry reads its label, purpose, auth and link from an existing recipe (see tests/tool-catalog.test.ts).
  */
 import { A2UI_BASIC_CATALOG_V09, A2UI_VERSION, UiSurfaceSchema, type Source, type UiComponent, type UiSurface } from "@vc/schemas";
-import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink } from "./navigate.js";
+import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, type SiteSearch } from "./navigate.js";
 
 export const CATALOG_INTENTS = ["find", "compare", "apply", "fund", "test-prep", "visa", "career", "stream"] as const;
 export type CatalogIntent = (typeof CATALOG_INTENTS)[number];
@@ -223,6 +223,8 @@ export function renderToolLines(tools: readonly CatalogTool[], lang: Lang): stri
 
 // ---- Unit C1 (3 Dec, Umesh: "naa button aa rha hai, naa koi google library ui"): the tools a reply names, as A2UI cards with an Open button ----
 const OPEN: Readonly<Record<Lang, string>> = Object.freeze({ en: "Open", "hi-Latn": "Kholein", hi: "खोलें" });
+/** 5 Dec: the title of the site search card (its text is the closed-list query). */
+const SEARCH_TITLE: Readonly<Record<Lang, string>> = Object.freeze({ en: "Search on Vidysea", "hi-Latn": "Vidysea par search", hi: "Vidysea पर खोजें" });
 const CATALOG_SOURCE_PREFIX = "catalog-";
 // The guest word-pattern fallback (navigate.ts guestToolPromo) names its tool with a "vidysea-public-<path>" source; the same page is the same tool.
 const PUBLIC_SOURCE_PREFIX = "vidysea-public-";
@@ -246,18 +248,24 @@ export function toolsInSources(sources: readonly Source[]): CatalogTool[] {
  * "(after sign-in)") and an Open button whose only action is `vc_open` with the catalog's own page address. Fixed catalog text, never model
  * text; validated before it is returned (undefined when there is no tool or the surface would not validate).
  */
-export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean): UiSurface | undefined {
-  if (tools.length === 0) return undefined;
+export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean, search?: SiteSearch): UiSurface | undefined {
   const purpose = (t: CatalogTool) => (lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose);
-  const components: UiComponent[] = [{ id: "root", component: "Column", children: tools.map((_, i) => `card${i}`) }];
-  tools.forEach((t, i) => {
-    const note = guest && t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : "";
+  // 5 Dec: the site search card comes first; a plain search-page tool card would open the same page with the generic query, so it is dropped.
+  const cards = [
+    ...(search ? [{ title: SEARCH_TITLE[lang], text: search.label, url: search.url }] : []),
+    ...tools
+      .filter((t) => !(search && t.platform === "vidysea" && t.link.split("?")[0] === "/search"))
+      .map((t) => ({ title: t.label, text: purpose(t) + (guest && t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""), url: toolUrl(t) })),
+  ];
+  if (cards.length === 0) return undefined;
+  const components: UiComponent[] = [{ id: "root", component: "Column", children: cards.map((_, i) => `card${i}`) }];
+  cards.forEach((c, i) => {
     components.push(
       { id: `card${i}`, component: "Card", child: `col${i}` },
       { id: `col${i}`, component: "Column", children: [`title${i}`, `text${i}`, `open${i}`] },
-      { id: `title${i}`, component: "Text", text: t.label.slice(0, 300), variant: "h5" },
-      { id: `text${i}`, component: "Text", text: (purpose(t) + note).slice(0, 300), variant: "body" },
-      { id: `open${i}`, component: "Button", child: `openlabel${i}`, variant: "primary", action: { event: { name: "vc_open", context: { url: toolUrl(t) } } } },
+      { id: `title${i}`, component: "Text", text: c.title.slice(0, 300), variant: "h5" },
+      { id: `text${i}`, component: "Text", text: c.text.slice(0, 300), variant: "body" },
+      { id: `open${i}`, component: "Button", child: `openlabel${i}`, variant: "primary", action: { event: { name: "vc_open", context: { url: c.url } } } },
       { id: `openlabel${i}`, component: "Text", text: OPEN[lang] },
     );
   });

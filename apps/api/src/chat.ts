@@ -350,7 +350,7 @@ export interface ChatApiDeps {
    * P1 LK7 (D-105): the language and safety parts of the student graph's deps, passed through unchanged to every variant of the graph
    * (the model language detector, the reply-language allow-list, the LK5 safety screen). Absent = the offline script test and no screen.
    */
-  graph?: Pick<StudentGraphDeps, "detectLanguage" | "replyLangs" | "safetyScreen" | "grounding">;
+  graph?: Pick<StudentGraphDeps, "detectLanguage" | "replyLangs" | "safetyScreen" | "grounding" | "siteSearchTenants">;
   /** H6: per-thread and per-day cap on grounded calls (and the spend guard); over a cap the turn falls back to the model-only guidance. Absent = uncapped. */
   groundingBudget?: GroundingBudget;
   now?: () => Date;
@@ -659,6 +659,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         ...(deps.graph?.detectLanguage ? { detectLanguage: deps.graph.detectLanguage } : {}),
         ...(deps.graph?.replyLangs ? { replyLangs: deps.graph.replyLangs } : {}),
         ...(deps.graph?.safetyScreen ? { safetyScreen: deps.graph.safetyScreen } : {}),
+        ...(deps.graph?.siteSearchTenants ? { siteSearchTenants: deps.graph.siteSearchTenants } : {}),
         ...(deps.graph?.grounding
           ? { grounding: deps.groundingBudget ? deps.groundingBudget.bind(deps.graph.grounding, () => groundingThread.getStore() ?? "unknown") : deps.graph.grounding }
           : {}),
@@ -1251,8 +1252,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let storedResponse: TurnResponse | undefined;
       if (leaseToken !== undefined) {
         // Unit C1 review: the cards (ui) are not stored. They are rebuilt from the catalog on a live turn, and a stored copy would make a later
-        // tightening of the card schema fail the replay of old turns.
-        const { ui: _ui, ...storable } = response;
+        // tightening of the card schema fail the replay of old turns. 5 Dec: the page action is not stored either; it runs on the live reply only.
+        const { ui: _ui, hostAction: _hostAction, ...storable } = response;
         storedResponse = TurnResponseSchema.parse({
           ...storable,
           ...(response.message !== undefined ? { message: redact(response.message) } : {}),

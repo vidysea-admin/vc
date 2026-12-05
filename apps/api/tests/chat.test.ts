@@ -1108,3 +1108,21 @@ test("C1: a signed-in Vidysea student's 'where is my shortlist' reply has cards;
     w.cleanup();
   }
 });
+
+// 5 Dec site search (privacy review): the live signed-in reply carries hostAction; the stored turn (history, replay) never does.
+test("5 Dec site search: a signed-in Vidysea 'i want btech from germany' reply carries hostAction; the stored turn has none", async () => {
+  const w = chatWorld({ deps: { graph: { siteSearchTenants: ["vidysea-dev"] } } });
+  try {
+    const token = await studentToken(adult("stu-1", "vidysea-dev"));
+    const threadId = await newThread(w, token);
+    const res = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "i want btech from germany", clientTurnId: "ss-1" } });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.hostAction?.url, "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany");
+    const stored = w.fakeDb.collection<{ role: string; response?: Record<string, unknown> }>(COLLECTION_NAMES.chat_turns).all().filter((r) => r.role === "assistant");
+    assert.equal(stored.length, 1);
+    assert.ok(stored[0]!.response && !("hostAction" in stored[0]!.response), "stored copy holds no hostAction");
+    assert.doesNotMatch(JSON.stringify(w.fakeDb.collection(COLLECTION_NAMES.chat_turns).all()), /dev-new\.vidysea\.com\/search/);
+  } finally {
+    w.cleanup();
+  }
+});

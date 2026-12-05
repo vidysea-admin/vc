@@ -1390,3 +1390,26 @@ test("C1: a Vidysea guest's tool-location ask comes back with a tool card whose 
   assert.deepEqual(urls, catalogUrls);
   assert.ok(urls.every((u) => u.startsWith("https://")));
 });
+
+// 5 Dec site search (privacy review): the guest route passes the engine's hostAction through to the widget, and only for a listed partner.
+test("5 Dec site search: a Vidysea guest's 'i want btech from germany' reply carries hostAction; switch off = none; nothing stored", async () => {
+  for (const tenants of [["vidysea-dev"], [] as string[]]) {
+    const fake = createFakeMongoClient();
+    const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+    const pepper = "synthetic-fixture-pepper-for-site-search";
+    const origin = "https://dev-new.vidysea.com";
+    const partner = await addPartner(store, { id: "vidysea-dev", name: "Vidysea dev", origins: [origin] }, { pepper });
+    const judge = lazyGuestJudge();
+    const w = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), guestPrivacyJudge: { provider: judge.provider as never }, siteSearchTenants: tenants } });
+    try {
+      const res = await w.handler(anonRequest({ text: "i want btech from germany" }, { ip: "198.51.100.61", headers: { "x-vc-key": partner.keys.pub, origin } }));
+      assert.equal(res.status, 200);
+      const body = JSON.parse(res.body);
+      if (tenants.length) assert.equal(body.hostAction?.url, "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany");
+      else assert.equal("hostAction" in body, false);
+      for (const name of Object.keys(nonEmptyCollections(w.fakeDb))) {
+        assert.doesNotMatch(JSON.stringify(w.fakeDb.collection(name).all()), /vidysea\.com\/search/, name);
+      }
+    } finally { w.cleanup(); }
+  }
+});

@@ -117,6 +117,8 @@ function setup(cfgOver, opts) {
   const win = makeWin(opts.vw || 1280, opts.vh || 800);
   if (opts.sessionStorage) win.sessionStorage = opts.sessionStorage; // D-177: set before the mount, as a real tab's is
   if (opts.origin) win.location = { origin: opts.origin }; // 1 Dec: the host page origin (page buttons, same-site pop-out)
+  if (opts.location) win.location = opts.location; // 5 Dec: a full fake location (origin, pathname, assign) for the site search
+  if (opts.history) win.history = opts.history;
   const fetchImpl = opts.fetch || (async () => okReply("Hello from VC."));
   const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, profilePollMs: opts.profilePollMs, nudgeMs: opts.nudgeMs || [0, 0] });
   const shadow = h.host.shadowRoot;
@@ -4441,4 +4443,179 @@ test("3 Dec reopen (review B): a restored sign-in prompt or a turn with no state
   const turn = JSON.parse(calls.find((c) => c.url.endsWith("/turns")).init.body);
   assert.ok(!turn.context || turn.context.length === 0, "no context from a stateless or sign-in turn");
   q.h.destroy();
+});
+
+// ---- 5 Dec 2026: the site's own search opens from the chat (hostAction) ------------------------------------------------
+// Umesh, signed in on dev-new: "i want btech from germany" gave only text; the site's own search must open. A read-only search opens by
+// itself (his answer of 5 Dec); only this page's own site and its /search path; never for a reply drawn from history.
+const SITE = "https://dev-new.vidysea.com";
+const DE_URL = SITE + "/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany";
+const DE_ACT = { type: "open", url: DE_URL, label: "Bachelor engineering programmes in Germany" };
+const actReply = (act, over) => resp(200, Object.assign({ state: "ok", message: "Germany has many public universities.", claims: [], sources: [], hostAction: act }, over || {}));
+function sitePage(pathname, fields) {
+  const loc = { origin: SITE, pathname, assigned: [], assign(u) { this.assigned.push(u); } };
+  const hist = { pushed: [], pushState(s, t, u) { this.pushed.push(u); } };
+  return { loc, hist, fields: fields || [] };
+}
+function siteSetup(page, fetchImpl, tab, cfg) {
+  const q = setup(cfg || {}, { fetch: fetchImpl, location: page.loc, history: page.hist, sessionStorage: tab && tab.storage });
+  q.doc.querySelectorAll = () => page.fields;
+  return q;
+}
+
+test("5 Dec site search: on the search page the address changes with no page change, and the answer says what was opened", async () => {
+  const page = sitePage("/search");
+  const q = siteSetup(page, async () => actReply(DE_ACT));
+  q.h.open(); await sendText(q, "i want btech from germany");
+  assert.deepEqual(page.hist.pushed, ["/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany"]);
+  assert.deepEqual(page.loc.assigned, [], "no page change on the search page");
+  assert.match(q.log.textContent, /Germany has many public universities/);
+  assert.match(q.log.textContent, /Opened on the site: Bachelor engineering programmes in Germany/);
+  q.h.destroy();
+});
+
+test("5 Dec site search: on another page the chat is marked to reopen and the page goes to the search", async () => {
+  const page = sitePage("/"); const tab = tabSession();
+  const q = siteSetup(page, async () => actReply(DE_ACT), tab);
+  q.h.open(); await sendText(q, "i want btech from germany");
+  assert.deepEqual(page.loc.assigned, [DE_URL]);
+  assert.deepEqual(page.hist.pushed, []);
+  assert.ok(tab.store.has("vc-reopen"), "the reopen marker is set before the page changes");
+  q.h.destroy();
+});
+
+test("5 Dec site search: text typed into a form on the page keeps the page; the reply is shown, nothing opens", async () => {
+  // a React-controlled field keeps defaultValue equal to what was typed
+  const page = sitePage("/profile", [{ tagName: "INPUT", type: "text", value: "my half-typed SOP", defaultValue: "my half-typed SOP" }]);
+  const tab = tabSession();
+  const q = siteSetup(page, async () => actReply(DE_ACT), tab);
+  q.h.open(); await sendText(q, "i want btech from germany");
+  assert.deepEqual(page.loc.assigned, []);
+  assert.equal(tab.store.has("vc-reopen"), false);
+  assert.doesNotMatch(q.log.textContent, /Opened on the site/);
+  assert.match(q.log.textContent, /Germany has many public universities/);
+  q.h.destroy();
+});
+
+test("5 Dec site search: an empty field, a hidden field, a checkbox or an empty editor does not count as typed text", async () => {
+  const page = sitePage("/", [{ tagName: "INPUT", type: "text", value: "  ", defaultValue: "" }, { tagName: "INPUT", type: "hidden", value: "csrf", defaultValue: "" },
+    { tagName: "INPUT", type: "checkbox", value: "on", defaultValue: "" }, { tagName: "DIV", getAttribute: () => "true", textContent: "" }]);
+  const q = siteSetup(page, async () => actReply(DE_ACT), tabSession());
+  q.h.open(); await sendText(q, "i want btech from germany");
+  assert.deepEqual(page.loc.assigned, [DE_URL]);
+  q.h.destroy();
+});
+
+test("5 Dec site search: another site, another path, plain http or a lookalike host is ignored", async () => {
+  for (const url of ["https://evil.example/search?q=x", SITE + "/student/settings?x=1", "http://dev-new.vidysea.com/search?q=x", "https://dev-new.vidysea.com.evil.example/search?q=x", SITE + "/search/../admin"]) {
+    for (const where of ["/", "/search"]) {
+      const page = sitePage(where);
+      const q = siteSetup(page, async () => actReply({ type: "open", url, label: "x" }), tabSession());
+      q.h.open(); await sendText(q, "i want btech from germany");
+      assert.deepEqual(page.loc.assigned, [], url + " on " + where);
+      assert.deepEqual(page.hist.pushed, [], url + " on " + where);
+      assert.doesNotMatch(q.log.textContent, /Opened on the site/);
+      q.h.destroy();
+    }
+  }
+});
+
+test("5 Dec site search: a crisis reply or an error never opens anything, even if it carried an action", async () => {
+  const page = sitePage("/");
+  const q = siteSetup(page, async () => actReply(DE_ACT, { state: "escalated", message: "Please call 14416." }), tabSession());
+  q.h.open(); await sendText(q, "i want btech from germany");
+  assert.deepEqual(page.loc.assigned, []);
+  q.h.destroy();
+});
+
+test("5 Dec site search: a Hindi question gets the Hindi line", async () => {
+  const page = sitePage("/search");
+  const q = siteSetup(page, async () => actReply(DE_ACT, { message: "जर्मनी में कई सरकारी विश्वविद्यालय हैं।" }));
+  q.h.open(); await sendText(q, "मुझे जर्मनी से बीटेक करना है");
+  assert.match(q.log.textContent, /साइट पर खोला: Bachelor engineering programmes in Germany/);
+  q.h.destroy();
+});
+
+test("5 Dec site search: normalizeReply keeps only {type open, https url, label}", () => {
+  const base = { state: "ok", message: "m", claims: [], sources: [] };
+  assert.deepEqual(W.normalizeReply(Object.assign({}, base, { hostAction: DE_ACT })).hostAction, { url: DE_URL, label: DE_ACT.label });
+  for (const bad of [null, "x", [], { type: "click", url: DE_URL, label: "l" }, { type: "open", url: "javascript:alert(1)", label: "l" },
+    { type: "open", url: DE_URL, label: "" }, { type: "open", url: DE_URL, label: "l", extra: 1 }, { type: "open", url: SITE + "/search?q=a b", label: "l" },
+    { type: "open", url: SITE + "/search?q=\"><script>", label: "l" }, { type: "open", url: DE_URL, label: "x".repeat(201) }]) {
+    assert.equal(W.normalizeReply(Object.assign({}, base, { hostAction: bad })).hostAction, null, JSON.stringify(bad));
+  }
+  assert.equal(W.normalizeReply(base).hostAction, null);
+});
+
+test("5 Dec site search: signed-in, a fresh reply opens the search; the thread history loaded on open never does", async () => {
+  const page = sitePage("/search");
+  const f = authFetch(async (url, init) => {
+    if (url === AUTH_BASE + "/threads/owned-1" ) return resp(200, { threadId: "owned-1", turns: [{ turnId: "a", role: "assistant", text: "Old answer", at: "2026-12-05T10:00:00Z", hostAction: DE_ACT }] });
+    if (url.endsWith("/owned-1/turns")) return resp(200, { state: "ok", message: "Signed-in answer", claims: [], sources: [], profileFactsUsed: [], hostAction: DE_ACT });
+    return null;
+  });
+  const q = siteSetup(page, f, tabSession(), AUTH_CFG({ authenticated: { basePath: AUTH_BASE, getHeaders: async () => ({ Authorization: "t" }) } }));
+  await q.h.ready; q.h.open(); await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(page.hist.pushed, [], "history loaded on open runs nothing");
+  await sendText(q, "i want btech from germany"); await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(page.hist.pushed, ["/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany"]);
+  assert.match(q.log.textContent, /Opened on the site/);
+  q.h.destroy();
+});
+
+test("5 Dec site search (review): text in a page editor (contenteditable) keeps the page", async () => {
+  const page = sitePage("/", [{ tagName: "DIV", getAttribute: () => "true", textContent: "my essay draft" }]);
+  const q = siteSetup(page, async () => actReply(DE_ACT), tabSession());
+  q.h.open(); await sendText(q, "i want btech from germany");
+  assert.deepEqual(page.loc.assigned, []);
+  q.h.destroy();
+});
+
+test("5 Dec site search (review): a reply that lands after the chat was closed never moves the page", async () => {
+  const page = sitePage("/search"); let release;
+  const q = siteSetup(page, () => new Promise((r) => { release = () => r(actReply(DE_ACT)); }));
+  q.h.open(); q.input.value = "i want btech from germany"; q.input.fire("keydown", { key: "Enter", shiftKey: false, isComposing: false });
+  await new Promise((r) => setTimeout(r, 5));
+  q.close.fire("click"); release(); await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(page.hist.pushed, []);
+  q.h.destroy();
+});
+
+test("5 Dec site search (review): with no tab storage (reopen marker cannot be kept) or no guest chat id, the page stays", async () => {
+  const noStore = sitePage("/");
+  const a = siteSetup(noStore, async () => actReply(DE_ACT)); // no sessionStorage at all
+  a.h.open(); await sendText(a, "i want btech from germany");
+  assert.deepEqual(noStore.loc.assigned, []);
+  a.h.destroy();
+  const failing = sitePage("/");
+  const tab = { storage: { getItem: () => null, setItem: () => { throw new Error("QuotaExceeded"); }, removeItem: () => {} } };
+  const b = siteSetup(failing, async () => actReply(DE_ACT), tab);
+  b.h.open(); await sendText(b, "i want btech from germany");
+  assert.deepEqual(failing.loc.assigned, []);
+  b.h.destroy();
+});
+
+test("5 Dec site search (review): a page change that throws leaves no reopen marker behind", async () => {
+  const page = sitePage("/"); page.loc.assign = () => { throw new Error("blocked"); };
+  const tab = tabSession();
+  const q = siteSetup(page, async () => actReply(DE_ACT), tab);
+  q.h.open(); await sendText(q, "i want btech from germany");
+  assert.equal(tab.store.has("vc-reopen"), false);
+  assert.doesNotMatch(q.log.textContent, /Opened on the site/);
+  q.h.destroy();
+});
+
+test("5 Dec site search (review): a sign-in reply, or an address with a user name or another port, never opens", async () => {
+  const p1 = sitePage("/search");
+  const a = siteSetup(p1, async () => actReply(DE_ACT, { state: "sign_in_required", message: "Please sign in." }));
+  a.h.open(); await sendText(a, "i want btech from germany");
+  assert.deepEqual(p1.hist.pushed, []);
+  a.h.destroy();
+  for (const url of ["https://user@dev-new.vidysea.com/search?q=x", "https://dev-new.vidysea.com:8443/search?q=x"]) {
+    const p = sitePage("/search");
+    const q = siteSetup(p, async () => actReply({ type: "open", url, label: "x" }));
+    q.h.open(); await sendText(q, "i want btech from germany");
+    assert.deepEqual(p.hist.pushed, [], url);
+    q.h.destroy();
+  }
 });

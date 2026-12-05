@@ -177,6 +177,15 @@ export function guestLogTenantsFromEnv(env: Record<string, string | undefined>):
   return new Set((env[GUEST_LOG_TENANTS_ENV] ?? "").split(",").map((t) => t.trim()).filter((t) => t !== ""));
 }
 
+/** 5 Dec (Umesh: the site search opens from the chat): the partners whose programme-search asks also open the site's own search. */
+export const SITE_SEARCH_TENANTS_ENV = "VC_SITE_SEARCH_TENANTS";
+/** Unset = the Vidysea dev site only (Umesh's decision of 5 Dec); set = exactly that comma-separated list, so an empty value turns it off everywhere. */
+export function siteSearchTenantsFromEnv(env: Record<string, string | undefined>): readonly string[] {
+  const raw = env[SITE_SEARCH_TENANTS_ENV];
+  if (raw === undefined) return ["vidysea-dev"];
+  return raw.split(",").map((t) => t.trim()).filter((t) => t !== "");
+}
+
 /** What the route hands the writer; the row gets its `seq` (and `_id`) from the writer, never from the client. */
 export interface GuestChatLogEntry {
   chatId: string;
@@ -609,6 +618,8 @@ export interface AnonymousApiDeps {
   grounding?: GroundedAnswerer;
   /** H6: per-client and per-day cap on grounded calls (and the spend guard). Over a cap the turn falls back to the model-only guidance. Absent = uncapped. */
   groundingBudget?: GroundingBudget;
+  /** 5 Dec: partners whose programme-search asks also open the site's own search (StudentGraphDeps.siteSearchTenants, from VC_SITE_SEARCH_TENANTS). */
+  siteSearchTenants?: readonly string[];
   config?: Partial<StudentGraphConfig>;
   /** Per-deployment override of the D-088 limits (only `anonymousRequestsPerMinute` is read). */
   limits?: Parameters<typeof resolveLimits>[0];
@@ -746,6 +757,7 @@ export function buildAnonymousGraphDeps(deps: AnonymousApiDeps, onForbidden?: (p
     ...(deps.grounding ? { grounding: deps.groundingBudget ? deps.groundingBudget.bind(deps.grounding, () => groundingClient.getStore() ?? "unknown") : deps.grounding } : {}),
     ...(deps.careerLibrary ? { careerLibrary: { search: (terms: string) => deps.careerLibrary!.search(terms), categories: () => deps.careerLibrary!.categories() } } : {}),
     ...(deps.guestPrivacyJudge ? { guestPrivacyJudge: deps.guestPrivacyJudge } : {}),
+    ...(deps.siteSearchTenants ? { siteSearchTenants: deps.siteSearchTenants } : {}),
     recordGap: forbidden("recordGap"),
     logFlag: forbidden("logFlag"),
     escalate: forbidden("escalate"),
@@ -971,7 +983,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         throw err;
       }
       const r = result.response;
-      const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}), ...(r.signInSuggested === true ? { signInSuggested: true as const } : {}), ...(r.ui !== undefined ? { ui: r.ui } : {}) });
+      const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}), ...(r.signInSuggested === true ? { signInSuggested: true as const } : {}), ...(r.ui !== undefined ? { ui: r.ui } : {}), ...(r.hostAction !== undefined ? { hostAction: r.hostAction } : {}) });
       if (!parsed.success) throw new TypeError("AnonymousResponseInvalid");
       const safeLog = (line: AnonymousLogLine) => {
         try {

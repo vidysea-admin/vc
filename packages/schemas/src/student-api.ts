@@ -168,6 +168,14 @@ export const TurnRequestSchema = z
   })
   .strict();
 
+/**
+ * 5 Dec 2026 (Umesh: whatever the student does in VC must happen on the site too): one page action for the widget to run on a live reply.
+ * Only "open" of the partner site's own search page; the server builds the address from closed lists (study level, field, country), never
+ * the student's text. The widget accepts it only for its own page's site and the /search path.
+ */
+export const HostActionSchema = z.object({ type: z.literal("open"), url: z.string().url().max(600).regex(/^https:\/\//), label: z.string().min(1).max(200) }).strict();
+export type HostAction = z.infer<typeof HostActionSchema>;
+
 export const TurnResponseSchema = z
   .object({
     turnId: z.string().min(1).max(128).optional(),
@@ -197,6 +205,8 @@ export const TurnResponseSchema = z
     guestChatNone: z.literal(true).optional(),
     /** Unit C1 (3 Dec): cards and buttons as A2UI v0.9 messages (basic catalog only; buttons raise vc_open / vc_ask). Built by the server, never the model. */
     ui: UiSurfaceSchema.optional(),
+    /** 5 Dec: opens the site's own search beside the chat (HostActionSchema). Never stored; absent on crisis, sign-in, helpline and error replies. */
+    hostAction: HostActionSchema.optional(),
   })
   .strict();
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;
@@ -274,6 +284,8 @@ export const AnonymousTurnResponseSchema = z
     signInSuggested: z.literal(true).optional(),
     /** Unit C1 (3 Dec): cards and buttons, as on the signed-in reply. */
     ui: UiSurfaceSchema.optional(),
+    /** 5 Dec: opens the site's own search beside the chat (HostActionSchema). Never stored; absent on crisis, sign-in, helpline and error replies. */
+    hostAction: HostActionSchema.optional(),
   })
   .strict();
 

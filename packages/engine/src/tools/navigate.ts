@@ -1933,3 +1933,130 @@ export function navigateSteps(catalogue: NavCatalogue | null | undefined, intent
   });
   return { steps, routes: routes.map(openPath) };
 }
+
+// ---- 5 Dec 2026 (Umesh: "search krna chaiyee frontend mai ... tabhi tho pta chlega ki frontend se ho rhi hai values search") ----
+// A programme-search ask ("i want btech from germany") also opens the Vidysea site's own search. The address is built ONLY from closed lists:
+// a study level, a field and the one destination country the caller found (singleDestination). The student's text only SELECTS entries; a
+// name, a number or any other word in the question can never reach the address. Verified on dev-new (5 Dec, read-only): `/search?q=<text>&
+// countries=<Country>` sets the Location filter and lists that country's programmes; the country names are the site's own Location list.
+export interface SiteSearch {
+  /** Full https address of the site's search page. */
+  readonly url: string;
+  /** The closed-list query, also shown in the chat ("Bachelor engineering programmes in Germany"). */
+  readonly label: string;
+}
+type StudyLevel = "Bachelor" | "Master" | "Doctorate";
+const B = "(?<![\\p{L}\\p{M}\\p{N}])";
+const A = "(?![\\p{L}\\p{M}\\p{N}])";
+const wordRe = (alts: string): RegExp => new RegExp(`${B}(?:${alts})${A}`, "iu");
+// [pattern, level, field the degree itself names]. Matched on the text with letter dots dropped ("B.Tech" -> "btech", "Ph.D" -> "phd").
+const LEVEL_WORDS: readonly (readonly [RegExp, StudyLevel, string?])[] = [
+  // "B.E." is left out: with its dots dropped it is the word "be".
+  [wordRe("b ?tech|beng|बीटेक|बी टेक|बी\\.टेक"), "Bachelor", "engineering"],
+  [wordRe("m ?tech|meng|एमटेक|एम टेक|एम\\.टेक"), "Master", "engineering"],
+  [wordRe("bca"), "Bachelor", "computer applications"],
+  [wordRe("mca"), "Master", "computer applications"],
+  [wordRe("bba"), "Bachelor", "business"],
+  [wordRe("mba|एमबीए"), "Master", "business"],
+  [wordRe("mbbs|एमबीबीएस"), "Bachelor", "medicine"],
+  [wordRe("bds"), "Bachelor", "dentistry"],
+  [wordRe("llb"), "Bachelor", "law"],
+  [wordRe("llm"), "Master", "law"],
+  [wordRe("b ?com"), "Bachelor", "commerce"],
+  [wordRe("m ?com"), "Master", "commerce"],
+  [wordRe("b ?des"), "Bachelor", "design"],
+  [wordRe("m ?des"), "Master", "design"],
+  [wordRe("b ?arch"), "Bachelor", "architecture"],
+  [wordRe("b ?pharm|m ?pharm"), "Bachelor", "pharmacy"],
+  [wordRe("b ?sc|bachelors?|bachelor's|undergraduate|undergrad|बैचलर|बैचलर्स|स्नातक"), "Bachelor"],
+  [wordRe("m ?sc|masters?|master's|postgraduate|post[- ]graduate|मास्टर|मास्टर्स|एमएससी|परास्नातक"), "Master"],
+  [wordRe("phd|doctorate|doctoral|पीएचडी"), "Doctorate"],
+];
+// Field words, longest first: a matched span is blanked, so "mechanical engineering" is one field, not also "engineering".
+const FIELD_WORDS: readonly (readonly [RegExp, string])[] = [
+  [wordRe("computer science(?: (?:and|&) engineering)?|cse|कंप्यूटर साइंस|कम्प्यूटर साइंस"), "computer science"],
+  [wordRe("data science|data analytics"), "data science"],
+  [wordRe("artificial intelligence"), "artificial intelligence"],
+  [wordRe("machine learning"), "machine learning"],
+  [wordRe("cyber ?security"), "cyber security"],
+  [wordRe("software engineering"), "software engineering"],
+  [wordRe("mechanical engineering"), "mechanical engineering"],
+  [wordRe("civil engineering"), "civil engineering"],
+  [wordRe("electrical(?: and electronics)? engineering"), "electrical engineering"],
+  [wordRe("electronics(?: and communication)?(?: engineering)?"), "electronics engineering"],
+  [wordRe("aerospace(?: engineering)?|aeronautical(?: engineering)?"), "aerospace engineering"],
+  [wordRe("chemical engineering"), "chemical engineering"],
+  [wordRe("biomedical engineering"), "biomedical engineering"],
+  [wordRe("information technology"), "information technology"],
+  [wordRe("business analytics"), "business analytics"],
+  [wordRe("hotel management|hospitality"), "hospitality"],
+  [wordRe("mass communication|journalism"), "journalism"],
+  [wordRe("public health"), "public health"],
+  [wordRe("fine arts?"), "fine arts"],
+  [wordRe("engineering|इंजीनियरिंग|इंजिनियरिंग"), "engineering"],
+  [wordRe("business|बिज़नेस|बिजनेस"), "business"],
+  [wordRe("management"), "management"],
+  [wordRe("finance"), "finance"],
+  [wordRe("accounting|accountancy"), "accounting"],
+  [wordRe("economics"), "economics"],
+  [wordRe("marketing"), "marketing"],
+  [wordRe("medicine|medical|मेडिकल|मेडिसिन"), "medicine"],
+  [wordRe("nursing|नर्सिंग"), "nursing"],
+  [wordRe("pharmacy"), "pharmacy"],
+  [wordRe("dentistry|dental"), "dentistry"],
+  [wordRe("law|कानून"), "law"],
+  [wordRe("psychology|मनोविज्ञान"), "psychology"],
+  [wordRe("design|डिज़ाइन|डिजाइन"), "design"],
+  [wordRe("architecture"), "architecture"],
+  [wordRe("biotechnology|biotech"), "biotechnology"],
+  [wordRe("physics"), "physics"],
+  [wordRe("chemistry"), "chemistry"],
+  [wordRe("mathematics|maths?"), "mathematics"],
+  [wordRe("biology"), "biology"],
+  [wordRe("fashion"), "fashion"],
+  [wordRe("agriculture"), "agriculture"],
+  [wordRe("education"), "education"],
+  [wordRe("commerce"), "commerce"],
+];
+// Asks about something other than which programmes exist: a visa, a loan, an exam, a document, a job, a comparison. No search is opened.
+const NOT_A_PROGRAMME_SEARCH = wordRe(
+  "visas?|loans?|ielts|toefl|pte|gre|gmat|duolingo|sop|lor|scholarships?|jobs?|salary|salaries|part[- ]?time|accommodation|hostels?|work permit|" +
+  "vs\\.?|versus|compare|comparison|difference|वीज़ा|वीजा|लोन|नौकरी|स्कॉलरशिप|छात्रवृत्ति",
+);
+const SITE_COUNTRY: Readonly<Record<string, string>> = Object.freeze({ usa: "United States", us: "United States", uk: "United Kingdom", uae: "United Arab Emirates", korea: "South Korea" });
+const siteCountryName = (canon: string): string => SITE_COUNTRY[canon] ?? canon.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase());
+
+/**
+ * The Vidysea search for a programme-search ask, or undefined. Needs the one destination country (`country`, canonical, from the caller's
+ * closed country list) and a study level or a field. Two different levels, or a visa / loan / exam / job / comparison ask, give undefined.
+ */
+export function siteSearchFor(text: string, country: string | undefined): SiteSearch | undefined {
+  if (country === undefined || country === "india") return undefined;
+  let t = text.normalize("NFC").toLowerCase().replace(/(?<=\p{L})\.(?=\s?\p{L})/gu, "").replace(/\s+/gu, " ");
+  // "Ph.D" -> "phd" above; "M.S." / "MS" is read as a master's only before a study word, never the honorific.
+  if (/(?<![\p{L}\p{N}])MS(?![\p{L}\p{N}])/u.test(text) || /(?<![\p{L}\p{N}])ms (?:in|from|abroad|degree|course|program|programme)(?![\p{L}\p{N}])/u.test(t)) t += " masters";
+  if (NOT_A_PROGRAMME_SEARCH.test(t)) return undefined;
+  const levels = new Set<StudyLevel>();
+  const implied = new Set<string>();
+  for (const [re, level, field] of LEVEL_WORDS) {
+    if (!re.test(t)) continue;
+    levels.add(level);
+    if (field) implied.add(field);
+  }
+  if (levels.size > 1) return undefined;
+  const fields: string[] = [];
+  let rest = t;
+  for (const [re, field] of FIELD_WORDS) {
+    const g = new RegExp(re.source, "giu");
+    if (!g.test(rest)) continue;
+    rest = rest.replace(g, " ");
+    if (!fields.includes(field)) fields.push(field);
+  }
+  const field = fields.length === 1 ? fields[0] : fields.length === 0 && implied.size === 1 ? [...implied][0] : undefined;
+  const level = levels.size === 1 ? [...levels][0] : undefined;
+  if (level === undefined && field === undefined) return undefined;
+  const place = siteCountryName(country);
+  const head = [level, field].filter((x) => x !== undefined).join(" ");
+  const label = `${head.charAt(0).toUpperCase()}${head.slice(1)} programmes in ${place}`;
+  return { url: `${VIDYSEA_PREPROD}/search?q=${encodeURIComponent(label)}&countries=${encodeURIComponent(place)}`, label };
+}
