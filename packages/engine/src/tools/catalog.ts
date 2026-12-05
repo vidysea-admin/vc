@@ -151,6 +151,52 @@ export function toolsForSite(ids: readonly string[], partner: string | undefined
   return out;
 }
 
+/**
+ * B2-5 (5 Dec, scorecard fix order): links by intent, decided in code. 19 of 54 non-stress guest answers carried a link because only the judge
+ * model picked tools (none on a timeout or a "none" pick). A closed word table per intent, English, Roman Hinglish and Devanagari, read on NFD
+ * lower-case text; first matching rows win, at most two tools, current site only. The caller keeps every existing exclusion (crisis, stress,
+ * sign-in, decline, visa/application fee, small talk).
+ */
+// Pattern and text are both NFC, so a nukta letter (ज़, ढ़, फ़) matches however it was typed.
+const W = (s: string) => new RegExp(s.normalize("NFC"), "iu");
+const INTENT_RULES: readonly { readonly test: RegExp; readonly vidysea: readonly string[]; readonly pathlynks: readonly string[] }[] = [
+  // Career choice: Discover quiz first, then the Career Library.
+  { test: W(String.raw`\bcareers?\b|\bnaukri\b|\bjob\s+options?\b|\bkya\s+ban(?:u|oon|na)\b|\bwhat\s+should\s+i\s+become\b|\b(?:become|be)\s+an?\s+(?!better\b|good\b|happier\b|nicer\b|person\b|stronger\b|happy\b|free\b|alone\b|honest\b)[a-z]|\bafter\s+(?:12th|class\s+12|10th|graduation)\b|\b(?:12th|10th|graduation)\s+ke\s+baad\b|(?:12वीं|10वीं|बारहवीं)\s*के\s*बाद|\bconfused\s+about\s+(?:my\s+)?(?:future|career|options)\b|\bjobs?\s+(?:kaise|options|after|pays?)\b|\bwhich\s+jobs?\b|\bban(?:na|ne|u|oon)\s+(?:hai|ke|ka|kaise)\b|बनना|बनने|\bwhich\s+(?:field|stream)\b|\bstream\s+(?:after|choice|selection|for|lu|lun|lena|chun|choose)\b|\bkaise\s+ban(?:e|en|u|oon|na)\b|\bsalar(?:y|ies)\s+(?:kitni|kya|of|for|in|after|milti|hoti|range|package)\b|\b(?:how\s+much|average|starting|kitni)\s+salary\b|\bwhat\s+does\s+an?\s+[a-z]+(?:\s+[a-z]+)?\s+do\b|करियर|कैरियर|नौकरी|क्या\s*बन|कैसे\s*बन|सैलरी|वेतन`), vidysea: ["vidysea_discover", "vidysea_career_library"], pathlynks: [] },
+  // A field against a field ("engineering vs medical") is a career or stream choice, not a college comparison.
+  { test: W(String.raw`(?=[\s\S]*(?:\bvs\.?\b|\bversus\b|\bor\b|\bya\b|\bbetter\b|\bkaun\s*sa\b|या|बेहतर))(?=[\s\S]*\b(?:engineering|medical|medicine|commerce|arts|science|humanities|law|design|business|management|finance|psychology)\b[\s\S]*\b(?:engineering|medical|medicine|commerce|arts|science|humanities|law|design|business|management|finance|psychology)\b)`), vidysea: ["vidysea_discover", "course_compare"], pathlynks: [] },
+  // English and admission tests.
+  { test: W(String.raw`\b(?:ielts|toefl|pte|duolingo|gre|gmat|ucat|lsat|mcat)\b|\b(?:sat|act)\s+(?:score|scores|exam|test|prep|preparation|kya|क्या)|\bsat\s*(?:or|vs|\/)\s*act\b|आईईएलटीएस|टोफेल|जीआरई`), vidysea: ["test_requirements"], pathlynks: [] },
+  // Course or college choice between options.
+  { test: W(String.raw`(?=[\s\S]*(?:\bcompare\b|\bvs\.?\b|\bversus\b|\bbetter\b|\bdifference\s+between\b|\btulna\b|\bbehtar\b|तुलना|बेहतर))(?=[\s\S]*(?:\bcourses?\b|\bprogram(?:me)?s?\b|\bdegrees?\b|\bbranch\b|\b(?:b\.?tech|m\.?tech|bsc|msc|bba|bca|mba|ms|be|ba|bcom)\b|कोर्स))`), vidysea: ["course_compare"], pathlynks: [] },
+  { test: W(String.raw`\bcompare\b|\bvs\.?\b|\bversus\b|\bdifference\s+between\b|\btulna\b|तुलना`), vidysea: ["college_compare"], pathlynks: [] },
+  // Visa (a visa/application FEE ask never reaches here: the caller's topic guard drops it).
+  { test: W(String.raw`\bvisas?\b|वीज़?ा|वीजा`), vidysea: ["visa_readiness"], pathlynks: [] },
+  // Money: scholarships, loans and EMIs, then study cost.
+  { test: W(String.raw`\bscholarships?\b|\bfunding\b|छात्रवृत्ति|स्कॉलरशिप`), vidysea: ["scholarship_finder", "loan_estimator"], pathlynks: [] },
+  { test: W(String.raw`\bloans?\b|\bemi\b|लोन|ऋण`), vidysea: ["loan_estimator", "cost_calculator"], pathlynks: [] },
+  { test: W(String.raw`\bfees?\b|\bcosts?\b|\btuition\b|\bexpenses?\b|\bbudget\s+(?:for|of|is|hai|kitna|mein|me)\b|\b(?:low|my|tight|limited)\s+budget\b|\bkharch[ae]?\b|\bpais[ae]\s+(?:kitn[ae]|lag|chahiye)|\b(?:kitn[ae]|study\s+ke\s+liye)\s+pais[ae]\b|पैस[ाे]|\bliving\s+(?:cost|expenses?)\b|फ़?ीस|खर्च|लागत`), vidysea: ["cost_calculator", "loan_estimator"], pathlynks: [] },
+  // Finding where to study.
+  { test: W(String.raw`\bmbbs\b|\bneet\b|एमबीबीएस`), vidysea: ["mbbs_guide"], pathlynks: [] },
+  { test: W(String.raw`\buniversit(?:y|ies)\b|\bcolleges?\b|\bcourses?\b(?!\s+of\b)|\bprogram(?:me)?s?\b|\b(?:masters?|bachelors?)\s+(?:in|degree|abroad|from|program|programme|course|karna|kaise)\b|\b(?:do|doing|pursue|for)\s+(?:a\s+)?(?:masters?|bachelors?)\b|\ba\s+(?:masters|master's|bachelors|bachelor's)\b|\bnursing\b|\bcountry\s+to\s+study\b|\bcheapest\s+(?:country|countries|university|universities|college|colleges)\b|\bvidh?esh\b|\b(?:mba|btech|b\.tech|mtech|bsc|msc|phd)\b|\bms\s+(?:in|abroad|course|program|from|karna|kaise|degree)\b|\bstudy\s+(?:in|abroad)\b|\babroad\b|\bpadhai\b|\badmissions?\s+(?:in|for|process|kaise|abroad)\b|\b(?:get|take|apply\s+for)\s+admission\b|यूनिवर्सिटी|विश्वविद्यालय|मास्टर्स|मास्टर|बैचलर्स|बीटेक|एमबीए|कॉलेज|कोर्स|पढ़ाई|पढाई|विदेश|दाखिला|एडमिशन`), vidysea: ["ai_finder", "university_finder"], pathlynks: [] },
+];
+const PLATFORM_PRICE = /\bhow\s+much\s+(?:does|is|do|will)\s+(?:the\s+)?(?:vidysea|pathlynks)(?:\s+(?:cost|charge|subscription))?|\b(?:is|are)\s+(?:the\s+)?(?:vidysea|pathlynks)(?:\s+(?:tools|app|subscription))?\s+free\b|\b(?:cost|price|pricing|fees?|charges?|subscription)\s+(?:of\s+)?(?:the\s+)?(?:vidysea|pathlynks)(?:\s+subscription)?|\b(?:vidysea|pathlynks)(?:\s+(?:ka|ki|ke))?\s+(?:price|pricing|subscription|charges?|fees?|cost)\b|\b(?:vidysea|pathlynks)\s+(?:free|kitn[ae])\b(?:\s+(?:hai|ka|ki|ke))*/giu;
+/** Contract: the caller applies the topic guard (`catalogToolGuard` in graph.ts: visa/application fee, small talk) and the reply-kind
+ *  exclusions (crisis, stress, decline, sign-in, a "possible" verdict) BEFORE calling; this table alone would match "visa fee". */
+export function intentToolsFor(text: string, partner: string | undefined): CatalogTool[] {
+  const platform = platformOfPartner(partner);
+  if (!platform) return [];
+  const t0 = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase();
+  // "How much does Vidysea cost?" / "Is Vidysea free?" ask about the platform itself: that phrase is removed and the rest of the ask is read,
+  // so "Is Vidysea free to find universities in Canada?" still gets the finders and the price ask alone gets nothing.
+  const t = t0.replace(PLATFORM_PRICE, " ");
+  const ids: string[] = [];
+  for (const rule of INTENT_RULES) {
+    if (ids.length >= 2) break;
+    if (rule.test.test(t)) for (const id of rule[platform]) if (!ids.includes(id)) ids.push(id);
+  }
+  return toolsForSite(ids, partner);
+}
+
 /** No-model route: the closed intent an existing classifier tool name stands for (signed-in turns have no judge). */
 const CLASSIFIER_INTENT: Readonly<Record<string, CatalogIntent>> = Object.freeze({
   vidysea_applications: "apply", vidysea_journey_maps: "apply", vidysea_shortlisted_programmes: "find",

@@ -191,14 +191,16 @@ test("review 2 Dec: study cost, tuition and exam-score asks DO get the judge's t
   }
 });
 
-test("review 2 Dec: an empty pick (judge said none, or only other-site ids) falls back to exactly the old promo", async () => {
+// B2-5 (5 Dec) replaced "an empty pick falls back to the old promo": the closed intent table now picks in code first, so the study ask still
+// carries its tools as fixed lines (the old promo only named the same search page).
+test("B2-5: an empty pick (judge said none, or only other-site ids) gets the intent table's tools, not the old promo", async () => {
   const q = "Which German universities are cheapest?";
-  const expected = guestToolPromo("vidysea-dev", q, "en");
-  assert.ok(expected);
+  const promo = guestToolPromo("vidysea-dev", q, "en")!;
   for (const ids of [[], ["career_library", "discover"]]) {
     const r = await turn(q, "vidysea-dev", judge(withTools(ids)));
-    assert.ok(r.msg.endsWith("\n\n" + expected.line), r.msg);
-    assert.ok(!r.sources.some((s) => s.id.startsWith("catalog-")));
+    assert.deepEqual(r.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id), ["catalog-ai_finder", "catalog-university_finder"], r.msg);
+    for (const id of ["ai_finder", "university_finder"]) assert.ok(r.msg.includes(toolUrl(catalogTool(id)!)), `${id}\n${r.msg}`);
+    assert.ok(!r.msg.includes(promo.line), "no duplicate promo line");
   }
 });
 
@@ -233,16 +235,15 @@ test("e2e tenants: PathLynks gets only PathLynks tools, Vidysea only Vidysea too
   assert.ok(!vd.msg.includes(PATHLYNKS_PREPROD));
 });
 
-test("e2e fallback: no tool verdict (judge down, or verdict without tools) gives exactly the old guestToolPromo", async () => {
+test("B2-5 fallback: no tool verdict (judge down, or verdict without tools) gets the intent table's tools", async () => {
   const q = "Which German universities are cheapest?";
-  const expected = guestToolPromo("vidysea-dev", q, "en");
-  assert.ok(expected);
   for (const j of [judge(() => new Error("down")), judge(withTools(undefined)), judge(withTools("not a list"))]) {
     const r = await turn(q, "vidysea-dev", j);
-    assert.ok(r.msg.endsWith("\n\n" + expected.line), r.msg);
-    assert.ok(r.sources.some((s) => s.id === expected.source.id));
-    assert.ok(!r.sources.some((s) => s.id.startsWith("catalog-")));
+    assert.deepEqual(r.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id), ["catalog-ai_finder", "catalog-university_finder"], r.msg);
   }
+  // A judge pick, when it names valid tools, still wins over the table.
+  const picked = await turn(q, "vidysea-dev", judge(withTools(["applications"])));
+  assert.deepEqual(picked.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id), ["catalog-applications"]);
 });
 
 // ---- Unit B fix round (2 Dec): tester findings 1-6 ----

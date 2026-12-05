@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { fitToolLines, toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
+import { fitToolLines, intentToolsFor, toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -3673,7 +3673,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // Gated on the reply KIND, not on state alone: the out-of-scope decline (`noToolReply`), sign-in, crisis, stress and error replies carry no tool.
       if (s.input.mode === "anonymous" && !noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
         const noTool = s.guestNoTool ?? catalogToolGuard(s.input.text);
-        const chosen = s.guestTools !== undefined ? (noTool ? [] : toolsForSite(s.guestTools, s.input.publicPartner)) : undefined;
+        // B2-5 (5 Dec): the judge's valid pick stays first; when it names none, times out or is down, the closed intent table (career, course
+        // choice, cost, tests, visa, finder) picks in code, so a study answer no longer goes out without its tool. The old promo is the last resort.
+        const judged = s.guestTools !== undefined && !noTool ? toolsForSite(s.guestTools, s.input.publicPartner) : [];
+        const intent = judged.length > 0 || noTool ? [] : intentToolsFor(s.input.text, s.input.publicPartner);
+        const chosen = judged.length > 0 ? judged : intent.length > 0 ? intent : s.guestTools !== undefined ? [] : undefined;
         // Review 2 Dec: an empty pick (judge said none, or the ids were for the other site) falls back to the old word-pattern promo unless the
         // topic guard says this ask never carries a tool.
         if (chosen !== undefined && chosen.length > 0) {

@@ -3847,7 +3847,9 @@ test("judge: the Vidysea live failures at bedb5d09 are answered (must-answer)", 
     assert.notEqual(out.response.state, "sign_in_required", text);
     assert.equal(calls.judge, 1, text);
     assert.ok(calls.kb >= 1, text);
-    assert.equal(out.response.signInSuggested, undefined, "Vidysea keeps its reply shape (no PathLynks invite)");
+    // B2-5: a Vidysea tool line may now add Vidysea's own sign-in note; the PathLynks invite must still never appear.
+    assert.doesNotMatch(out.response.message ?? "", INVITE_END_ANY, "Vidysea keeps its reply shape (no PathLynks invite)");
+    if (out.response.signInSuggested) assert.ok(out.response.sources.some((x) => x.id.startsWith("catalog-")), "a sign-in note on Vidysea comes only with a catalog tool line");
   }
 });
 test("judge: every answered PathLynks guest reply ends with the invite, including web-only and no-sourced-answer replies", async () => {
