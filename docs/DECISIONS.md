@@ -2206,3 +2206,11 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Links:** D-151, D-209
 **Approved-by:** none
 **Changes-authorized:** none
+
+## D-211 | 2026-12-05 | type: decision | status: ACTIVE
+**What:** Retest fixes after the site-search release (f38b6942) and batch 1 (92ac3083). (1) SS-1: the chat box draws the NEWEST 200 turns of a signed-in thread (it drew the oldest 200, because the API returns turns oldest first and the cut came before the sort), so a long thread reopens on its latest answer. (2) SS-2: when the chat itself moved the page to the site search, the reopen marker carries an "s" after the time (still no text stored); on the new /search page the "Opened on the site" line is drawn again under the newest reply from the page's own q (plain words only, at most 120 characters). (3) PL-63: aaj, jeeta, jeeti, jeete and kisne count as Hindi words only when the turn does not read as English (the Karo/Kitna tier); he, she, his, her, they, we and who join the English function words. They stay off the guest whitelist.
+**Why:** Vidysea tester retest of f38b6942 (5 Dec): SS-1 (P1) signed-in chat reopened on old turns of an 864-turn thread; SS-2 (P2) the line was missing after a move to another page. PathLynks tester r31: "aaj cricket match kaun jeeta?" got the English decline (PL-63).
+**Result:** Widget 340 pass, 0 fail, 9 skip; engine and API suites green (counts in the push record). One blind sonnet review per change: widget no blocker (nits only, SS-2 tests mutation-proven); PL-63 should-fix (names Jeeta/Jeeti/Aaj Tak flipped English to Hinglish) fixed with negative tests. Not done: SS-3 (answer links still point at the generic search; the source of the link on live is not yet found), SS-4 (375 px panel covers results).
+**Links:** D-151, D-209, D-210
+**Approved-by:** none
+**Changes-authorized:** none
