@@ -4,6 +4,7 @@
  * entry reads its label, purpose, auth and link from an existing recipe (see tests/tool-catalog.test.ts).
  */
 import { A2UI_BASIC_CATALOG_V09, A2UI_VERSION, UiSurfaceSchema, type Source, type UiComponent, type UiSurface } from "@vc/schemas";
+import { crisisGuard } from "../guards/crisis.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, type SiteSearch } from "./navigate.js";
 
 export const CATALOG_INTENTS = ["find", "compare", "apply", "fund", "test-prep", "visa", "career", "stream"] as const;
@@ -195,6 +196,26 @@ export function intentToolsFor(text: string, partner: string | undefined): Catal
     if (rule.test.test(t)) for (const id of rule[platform]) if (!ids.includes(id)) ids.push(id);
   }
   return toolsForSite(ids, partner);
+}
+
+/**
+ * B2-1 step 1 (6 Dec 2026): the provisional line a guest sees within about a second, while the full answer is still being written. Code only:
+ * one fixed sentence per reply language plus the tools `intentToolsFor` already picked. It never holds the student's words, and a stress,
+ * distress or crisis-shaped text gets none (the real reply, with its helpline, is the only answer to those).
+ * Hindi and Hinglish sentences: not yet vetted by a Hindi speaker.
+ */
+const LEAD_TEXT: Readonly<Record<Lang, string>> = Object.freeze({
+  en: "Working on your answer. Meanwhile, this may help:",
+  "hi-Latn": "Aapka jawab taiyaar ho raha hai. Tab tak yeh kaam aa sakta hai:",
+  hi: "आपका जवाब तैयार हो रहा है। तब तक यह काम आ सकता है:",
+});
+export function leadFor(text: string, partner: string | undefined, lang: Lang): { text: string; tools: CatalogTool[] } | undefined {
+  const raw = (text ?? "").slice(0, 2000);
+  if (crisisGuard(raw).level !== "none") return undefined;
+  if (DISTRESS.test(raw.normalize("NFC").toLowerCase().replace(/़/gu, ""))) return undefined;
+  const tools = intentToolsFor(raw, partner);
+  if (tools.length === 0) return undefined;
+  return { text: LEAD_TEXT[lang] ?? LEAD_TEXT.en, tools };
 }
 
 // ---- B2-3 (5 Dec 2026): curated figures for drift-prone facts ----

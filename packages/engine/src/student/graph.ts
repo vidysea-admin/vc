@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor,toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
+import { leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor,toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2974,6 +2974,13 @@ export interface StudentTurnProbe {
    * `TURN_STAGES` and whole milliseconds; never with text. A step can be reported more than once (a retry). A throwing callback is ignored.
    */
   stage?: (name: TurnStage, ms: number) => void;
+  /**
+   * B2-1 step 1 (6 Dec): set by the API for a guest that asked for a stream. Called at most once per run, only for an anonymous turn that reaches
+   * the library answer (crisis and sign-in redirects never do), with a line written by code (never a model, never the student's words) and the
+   * tools chosen by intent. The final response is unchanged. A throwing callback is ignored. It travels here, not in the turn input, because
+   * the input schema is strict and the input is stored nowhere else.
+   */
+  onLead?: (lead: { text: string; tools: { label: string; url: string }[] }) => void;
 }
 /** The steps a run reports through `StudentTurnProbe.stage`. Closed list: a log line built from it holds no student text. */
 // "context" (4 Dec): the wait for the context judges after the question's own judge, which was not timed and hid several seconds.
@@ -2984,6 +2991,8 @@ type FirstWeb = GuidanceOutcome | undefined | "skip";
 /** B2-2: work a guest turn starts before its library search ends. */
 interface EarlyGuestWork { noSource?: Promise<SafetyScreenVerdict>; web?: Promise<FirstWeb> }
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
+/** B2-1 step 1: the runs that already sent their one lead line. */
+const leadSent = new WeakSet<StudentTurnProbe>();
 /** Runs one step and reports its duration to the run's probe (when it listens). The step's result and errors pass through unchanged. */
 async function timedStage<T>(name: TurnStage, step: () => Promise<T>): Promise<T> {
   const report = turnProbeScope.getStore()?.stage;
@@ -4534,8 +4543,23 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return restricted.texts.some((t) => hasVerbatimRun(message, t)) ? undefined : message;
   }
 
+  /** B2-1 step 1: the provisional lead line for a guest turn, once per run (the probe holds the once-flag). Never throws. */
+  function emitLead(input: StudentTurnInput, replyLang: ReplyLang): void {
+    const probe = turnProbeScope.getStore();
+    if (!probe?.onLead || leadSent.has(probe) || input.mode !== "anonymous" || isOutOfScopeQuestion(input.text)) return;
+    try {
+      const lead = leadFor(input.text, input.publicPartner, replyLang);
+      if (!lead) return;
+      leadSent.add(probe);
+      probe.onLead({ text: lead.text, tools: lead.tools.map((t) => ({ label: t.label, url: toolUrl(t) })) });
+    } catch {
+      // a failing lead never breaks the turn
+    }
+  }
+
   async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
     const authenticated = input.mode === "authenticated";
+    emitLead(input, lang.reply);
     const early = earlyGuestWork(input, lang.reply, lang.judged === true, screen);
     // Anonymous: structurally search-only, whatever the port offers (A15c, B24.6).
     const searchKb = deps.kb.searchKb.bind(deps.kb);

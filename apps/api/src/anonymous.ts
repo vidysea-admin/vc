@@ -57,7 +57,7 @@ import type { GroundedAnswerer, GroundingBudget, LlmProvider } from "@vc/provide
 import type { TurnUsageSink } from "./chat.js";
 import { GATE_APPROVER_ENV, assertGoLive } from "./go-live-gate.js";
 import { PartnerRegistryUnavailableError, partnerKeyFromRequest, singleHeader, type PartnerRegistry } from "./partners.js";
-import { BodyTooLargeError, respond, type ApiHandler, type ApiRequest, type ApiRoute } from "./server.js";
+import { BodyTooLargeError, respond, type ApiHandler, type ApiRequest, type ApiResponse, type ApiRoute } from "./server.js";
 
 export const ANONYMOUS_PATH = "/v1/public/chat/turns";
 /**
@@ -868,7 +868,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
     return respond(200, { turns: turns.slice(-GUEST_CHAT_HISTORY_MAX).map(historyTurnOut) }, noStore);
   };
 
-  return async (req) => {
+  const handle = async (req: ApiRequest, onLead?: (lead: { text: string; tools: { label: string; url: string }[] }) => void): Promise<ApiResponse> => {
     let partnerId: string | undefined;
     try {
       let target: URL;
@@ -946,6 +946,8 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         stage: (name, ms) => {
           if ((TURN_STAGES as readonly string[]).includes(name) && Number.isFinite(ms)) stages[name] = (stages[name] ?? 0) + Math.max(0, Math.round(ms));
         },
+        // B2-1 step 1: only a streaming guest turn asks for the lead line; it is never stored or logged here.
+        ...(onLead !== undefined && !historyRead ? { onLead } : {}),
       };
       let result;
       let usageMeter: { inputTokens: number; outputTokens: number; costUsd: number } | undefined;
@@ -1107,6 +1109,52 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       return fail(500, "internal");
     }
   };
+
+  // B2-1 step 1 (6 Dec): a guest that sends `Accept: text/event-stream` may get the provisional lead line first. If no lead fires before the turn
+  // ends, the answer is the plain JSON response, byte for byte as without the header. If one fires, the reply is a stream: `event: lead`, then
+  // `event: turn` with exactly the JSON body the plain response would have had (or `event: error` for a non-200 result). The lead is never stored.
+  return async (req) => {
+    if (!acceptsEventStream(req)) return handle(req);
+    let leadSeen: { text: string; tools: { label: string; url: string }[] } | undefined;
+    let wake!: () => void;
+    const leadFired = new Promise<void>((resolve) => { wake = resolve; });
+    const done = handle(req, (lead) => { if (leadSeen === undefined) { leadSeen = lead; wake(); } });
+    const first = await Promise.race([done.then(() => "done" as const), leadFired.then(() => "lead" as const)]);
+    if (first === "done" || leadSeen === undefined) return done;
+    const lead = leadSeen;
+    return {
+      status: 200,
+      headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-accel-buffering": "no" },
+      body: "",
+      stream: (async function* () {
+        yield sseEvent("lead", JSON.stringify(lead));
+        let res: ApiResponse;
+        try {
+          res = await done;
+        } catch {
+          res = respond(500, { error: "internal", helpline: TELE_MANAS_LINE });
+        }
+        if (res.status === 200) {
+          yield sseEvent("turn", res.body);
+        } else {
+          let body: unknown = res.body;
+          try { body = JSON.parse(res.body); } catch { /* keep the raw text */ }
+          yield sseEvent("error", JSON.stringify({ status: res.status, body }));
+        }
+      })(),
+    };
+  };
+}
+
+/** One server-sent event; `data` is one line of JSON (JSON.stringify never emits a raw newline). */
+function sseEvent(event: string, data: string): string {
+  return `event: ${event}\ndata: ${data}\n\n`;
+}
+
+/** B2-1: true when the request's Accept header lists text/event-stream. */
+function acceptsEventStream(req: ApiRequest): boolean {
+  const a = singleHeader(req.headers, "accept");
+  return typeof a === "string" && /(?:^|,)\s*text\/event-stream\s*(?:;|,|$)/iu.test(a);
 }
 
 /** Routes the one anonymous path to `anonymous` (when built) and everything else to the authenticated handler untouched. */

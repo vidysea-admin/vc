@@ -122,6 +122,11 @@ export interface ApiResponse {
   status: number;
   headers: Record<string, string>;
   body: string;
+  /**
+   * B2-1: an optional server-sent-events body. When set, the adapter sends the status and headers, writes each chunk as it arrives, then ends;
+   * `body` is ignored. Only the guest chat turn route sets it, and only for a request that sent `Accept: text/event-stream`.
+   */
+  stream?: AsyncIterable<string>;
 }
 
 export type ApiLogLine =
@@ -1213,7 +1218,23 @@ export function createApiServer(handler: ApiHandler, options: { onUpgrade?: ApiU
     handler(apiReq).then(
       (out) => {
         res.writeHead(out.status, out.headers);
-        res.end(out.body);
+        if (out.stream === undefined) {
+          res.end(out.body);
+          return;
+        }
+        // B2-1: flush the head now, then each event as it is produced. A dropped client or a failing stream just ends the response.
+        res.flushHeaders();
+        void (async () => {
+          try {
+            for await (const chunk of out.stream!) {
+              if (res.destroyed) break;
+              res.write(chunk);
+            }
+          } catch {
+            // the stream already told the client what it could; end below
+          }
+          res.end();
+        })();
       },
       () => {
         res.writeHead(500, BASE_HEADERS);

@@ -42,6 +42,19 @@ const errors = {
 const json = (schema: object) => ({ content: { "application/json": { schema } } });
 const ok = (description: string, schema: object = { type: "object" }) => ({ description, ...json(schema) });
 
+/**
+ * B2-1 step 1 (6 Dec): the guest turn's 200 may also be a server-sent stream, only when the request sends `Accept: text/event-stream` and a lead line
+ * was ready before the answer. Events: `lead` ({text, tools:[{label,url}]}, written by code, never stored), then `turn` (exactly the JSON body of the plain
+ * 200) or `error` ({status, body}). With no lead the answer is the plain JSON.
+ */
+const okTurn = (description: string, schema: object) => ({
+  description,
+  content: {
+    "application/json": { schema },
+    "text/event-stream": { schema: { type: "string", description: "Events `lead` (provisional line and platform tool links), then `turn` (the same JSON as the application/json body) or `error` ({status, body}). Sent only when the request asks for text/event-stream and a lead line was ready; otherwise the answer is application/json." } },
+  },
+});
+
 export const OPENAPI_DOCUMENT = {
   openapi: "3.1.0",
   info: {
@@ -736,7 +749,7 @@ export const STUDENT_API_DRAFT = {
         security: [],
         requestBody: { required: true, ...json(ref("AnonymousTurnRequest")) },
         responses: {
-          "200": ok("The answer", ref("AnonymousTurnResponse")),
+          "200": okTurn("The answer", ref("AnonymousTurnResponse")),
           "400": { description: "Malformed body, unknown field or over-long text", ...json(ref("AnonymousError")) },
           "405": { description: "Only POST is served", headers: { Allow: { schema: { type: "string" } } }, ...json(ref("AnonymousError")) },
           "413": { description: "Body larger than 64 KiB", ...json(ref("AnonymousError")) },
@@ -910,7 +923,7 @@ export const PARTNER_OPENAPI = {
         parameters: [originParam],
         requestBody: { required: true, ...json(ref("AnonymousTurnRequest")) },
         responses: {
-          "200": ok("The answer", ref("AnonymousTurnResponse")),
+          "200": okTurn("The answer", ref("AnonymousTurnResponse")),
           "400": pr("PublicBadRequest"),
           "401": pr("PublicUnauthorized"),
           "405": pr("PublicMethod"),

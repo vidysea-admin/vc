@@ -565,9 +565,58 @@
   }
 
   // One chat turn. Never throws. kind: reply | unavailable | rate | error | network.
-  async function send(cfg, text, fetchImpl, signal, pagePath, context, chatId) {
+  // B2-1 step 1 (6 Dec): the lead line a guest sees while the answer is written (a short sentence made by code, plus at most two platform tool links).
+  // Checked here, never trusted: text only, links https only. Returns {text, tools:[{label, href}]} or null.
+  function normalizeLead(d) {
+    if (!d || typeof d !== "object" || typeof d.text !== "string" || !d.text || d.text.length > 300) return null;
+    var tools = [];
+    (Array.isArray(d.tools) ? d.tools : []).slice(0, 6).forEach(function (t) {
+      if (tools.length >= 2 || !t || typeof t !== "object" || typeof t.label !== "string" || !t.label || typeof t.url !== "string") return;
+      var href = sanitizeUrl(t.url);
+      if (!href || !/^https:/.test(href)) return;
+      tools.push({ label: t.label.slice(0, 80), href: href });
+    });
+    return { text: d.text, tools: tools };
+  }
+  // Server-sent events: blocks split by a blank line; each has an "event:" line and "data:" lines. Returns {events, rest} (rest = an unfinished block).
+  function parseSse(buf) {
+    var blocks = buf.replace(/\r\n?/g, "\n").split("\n\n");
+    var rest = blocks.pop();
+    var events = [];
+    blocks.forEach(function (b) {
+      var name = "message", data = [];
+      b.split("\n").forEach(function (line) {
+        if (line.indexOf("event:") === 0) name = line.slice(6).trim();
+        else if (line.indexOf("data:") === 0) data.push(line.slice(5).replace(/^ /, ""));
+      });
+      if (!data.length) return;
+      try { events.push({ name: name, data: JSON.parse(data.join("\n")) }); } catch (e) { /* an unreadable event is skipped */ }
+    });
+    return { events: events, rest: rest };
+  }
+  // Reads the stream; calls onEvent for each event as it arrives (falls back to reading the whole text when the body is not a stream).
+  async function readSse(res, onEvent) {
+    if (res.body && typeof res.body.getReader === "function" && typeof TextDecoder === "function") {
+      var reader = res.body.getReader(), dec = new TextDecoder("utf-8"), buf = "";
+      for (;;) {
+        var chunk = await reader.read();
+        if (chunk.done) break;
+        buf += dec.decode(chunk.value, { stream: true });
+        var got = parseSse(buf);
+        buf = got.rest;
+        got.events.forEach(onEvent);
+      }
+      buf += dec.decode();
+      parseSse(buf + "\n\n").events.forEach(onEvent);
+      return;
+    }
+    parseSse((await res.text()) + "\n\n").events.forEach(onEvent);
+  }
+
+  async function send(cfg, text, fetchImpl, signal, pagePath, context, chatId, onLead) {
     if (cfg && cfg.mode === "token") return { kind: "unavailable" }; // signed-in direct mode never uses the anonymous route
     var req = buildRequest(cfg, text, pagePath, context, chatId);
+    req.init.headers["Accept"] = "text/event-stream, application/json";
     var f = fetchImpl || (root.fetch && root.fetch.bind(root));
     var ctl = typeof AbortController === "function" ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, 130000) : null;
@@ -583,13 +632,29 @@
       if (timer) clearTimeout(timer);
       if (signal) signal.removeEventListener("abort", cancel);
     }
-    if (res.status === 401 || res.status === 403) return { kind: "unavailable" };
-    if (res.status === 429) return { kind: "rate", wait: parseRetryAfter(res.headers && res.headers.get("retry-after")) };
+    var status = res.status, ok = res.ok, streamed = false;
     var body = null;
-    try { body = await res.json(); } catch (e) { /* non-JSON body */ }
-    if (!res.ok || !body || typeof body !== "object") {
+    var ctype = res.headers && typeof res.headers.get === "function" ? String(res.headers.get("content-type") || "") : "";
+    if (status === 200 && /^text\/event-stream/i.test(ctype)) {
+      // The lead shows at once; the turn (or an error) ends the stream. A stream that ends with neither is a failed turn.
+      streamed = true; ok = false; status = 502;
+      try {
+        await readSse(res, function (ev) {
+          if (!ev || !ev.data) return;
+          if (ev.name === "lead") { var l = normalizeLead(ev.data); if (l && typeof onLead === "function") { try { onLead(l); } catch (e) { /* a failing lead never breaks the turn */ } } }
+          else if (ev.name === "turn") { status = 200; ok = true; body = ev.data; }
+          else if (ev.name === "error" && typeof ev.data.status === "number") { status = ev.data.status; ok = false; body = ev.data.body; }
+        });
+      } catch (e) {
+        if (status === 502 && !body) return { kind: "network" };
+      }
+    }
+    if (status === 401 || status === 403) return { kind: "unavailable" };
+    if (status === 429) return { kind: "rate", wait: parseRetryAfter(!streamed && res.headers && res.headers.get ? res.headers.get("retry-after") : null) };
+    if (!streamed) { try { body = await res.json(); } catch (e) { /* non-JSON body */ } }
+    if (!ok || !body || typeof body !== "object") {
       var helpline = body && typeof body.helpline === "string" ? body.helpline.slice(0, 300) : "";
-      return { kind: "error", status: res.status, helpline: helpline };
+      return { kind: "error", status: status, helpline: helpline };
     }
     var r = normalizeReply(body);
     r.kind = "reply";
@@ -795,6 +860,7 @@
       ".used .chip{background:var(--used-bg);border-color:var(--used-line)}",
       ".typing{align-self:flex-start;display:flex;align-items:center;gap:5px;padding:9px 14px;background:var(--card);border:1px solid var(--line);border-radius:16px;border-bottom-left-radius:4px;font-size:.82rem;color:var(--muted)}",
       ".typing[hidden]{display:none}",
+      ".m.lead{opacity:.9}.m.lead .leadtext{margin:0 0 6px}.m.lead .uibtn{display:block;margin:4px 0}",
       ".typing i{flex:none;width:7px;height:7px;border-radius:50%;background:#3cb2fb;animation:b 1.2s infinite ease-in-out}",
       ".typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}",
       ".tt{margin-left:4px}",
@@ -1351,6 +1417,20 @@
       wrap.appendChild(uiNode(ui));
       bubbleEl.appendChild(wrap);
     }
+    // B2-1 step 1: the provisional lead line, drawn before the typing card, and taken out again when the answer (or an error) arrives. It is not kept
+    // in the history. Links: https only (normalizeLead); this site's own pages open in the same tab, any other site in a new tab, as every button does.
+    function addLead(lead) {
+      if (destroyed) return null;
+      var d = el(doc, "div", "m bot lead");
+      d.appendChild(el(doc, "p", "leadtext", lead.text));
+      lead.tools.forEach(function (t) { d.appendChild(uiNode({ t: "Button", label: t.label, open: t.href, primary: false })); });
+      log.insertBefore(d, typing);
+      log.scrollTop = log.scrollHeight;
+      return d;
+    }
+    function removeLead(node) {
+      if (node && node.parentNode) node.parentNode.removeChild(node);
+    }
     function showReply(r) {
       var m = r.message;
       var pages = { text: m, buttons: [] };
@@ -1848,7 +1928,8 @@
       var ctl = typeof AbortController === "function" ? new AbortController() : null;
       if (ctl) controllers.add(ctl);
       guestAsked = true;
-      try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, guestTurns.slice(), guestChatId(win)); } finally { if (ctl) controllers.delete(ctl); if (!destroyed) setBusy(false); }
+      var leadEl = null;
+      try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, guestTurns.slice(), guestChatId(win), function (lead) { if (!leadEl) leadEl = addLead(lead); }); } finally { if (ctl) controllers.delete(ctl); removeLead(leadEl); if (!destroyed) setBusy(false); }
       if (destroyed) return;
       if (r.kind === "reply") {
         var shownEl = showReply(r);
