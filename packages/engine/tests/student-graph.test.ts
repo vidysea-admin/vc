@@ -1426,18 +1426,18 @@ test("G5 (H3 supersedes the crisis wording): a screen that errors on an anonymou
   assert.equal(guidanceCalls(provider).length, 0);
 });
 
-test("G5: the no_source scope does not screen an anonymous turn the knowledge base answered, nor a sign-in redirect; anonymous:true still screens every cleared turn", async () => {
+test("G5 (widened by B2-2, D-214): the no_source scope screens an anonymous turn that reaches the library step once, beside the search, but not a sign-in redirect; anonymous:true still screens every cleared turn", async () => {
   const screen = new MockProvider({ responses: { "concern-classifier": screenOutG("none") as never } });
   const sourced = deps({ kb: fakeKb({ anonymous: true }), provider: studentProvider(), safetyScreen: { provider: screen, anonymous: "no_source" } });
   const a = await runStudentTurn(sourced.d, { mode: "anonymous", text: Q });
   assert.equal(a.response.state, "ok");
-  assert.equal(screen.calls.length, 0, "a sourced anonymous answer is not screened in the no_source scope");
+  assert.equal(screen.calls.length, 1, "B2-2: the screen starts beside the library search, so a sourced anonymous turn is screened once");
   const personal = await runStudentTurn(sourced.d, { mode: "anonymous", text: "My father lost his job, can I get into TU Munich?" });
   assert.equal(personal.response.state, "sign_in_required");
-  assert.equal(screen.calls.length, 0);
+  assert.equal(screen.calls.length, 1, "a sign-in redirect never reaches the library step and is not screened");
   const all = deps({ kb: fakeKb({ anonymous: true }), provider: studentProvider(), safetyScreen: { provider: screen, anonymous: true } });
   await runStudentTurn(all.d, { mode: "anonymous", text: Q });
-  assert.equal(screen.calls.length, 1, "anonymous:true screens the sourced answer too");
+  assert.equal(screen.calls.length, 2, "anonymous:true screens the sourced answer once, not twice");
 });
 
 test("G5: crisisGuard stays first: a crisis text makes no screen, grounded or guidance call and returns the byte-identical anonymous crisis message", async () => {

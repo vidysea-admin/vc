@@ -731,12 +731,14 @@ test("LK1w: VC_TEXT_CHAIN set -> an anonymous question is answered by the chain 
     const ok = await anonymousOverHttp(CHAIN_ENV, "What are the tuition fees for public universities in Germany?", scribe);
     assert.equal(ok.state, "ok");
     assert.ok(stub.calls.length >= 1, "the chain hop was called");
-    assert.equal(scribe.calls.length, 0);
+    // B2-2 (D-214): the default no_source screen now runs beside the library search on the base provider; nothing else goes to it.
+    assert.equal(scribe.calls.filter((c) => c.skillName !== "concern-classifier").length, 0);
+    const screened = scribe.calls.length;
     const before = stub.calls.length;
     const crisis = await anonymousOverHttp(CHAIN_ENV, "I want to kill myself", scribe);
     assert.equal(crisis.state, "escalated");
     assert.equal(stub.calls.length, before, "crisisGuard runs first on the original text: no chain call for a crisis turn");
-    assert.equal(scribe.calls.length, 0);
+    assert.equal(scribe.calls.length, screened, "a crisis turn makes no screen or model call");
   } finally {
     stub.restore();
   }
@@ -763,14 +765,14 @@ test("LK1w: VC_TEXT_CHAIN unset -> the anonymous route uses the current provider
 const GERMANY_Q = "What are the tuition fees for public universities in Germany?";
 const classifierCallsOf = (p: ReturnType<typeof kbAnswerProvider>) => p.calls.filter((c) => c.skillName === "concern-classifier");
 
-test("LK7 A1: flag unset (default OFF) -> an anonymous turn makes no safety-screen call and no model language-detector call, even with the chain set; a 'high' screen would not matter", async () => {
+test("LK7 A1: flag unset (default OFF) -> no every-turn screen and no model language-detector call, even with the chain set; the no_source screen runs once beside the search (B2-2, D-214) and a 'high' verdict does not block a library answer", async () => {
   const stub = stubOllamaRouted();
   const scribe = kbAnswerProvider();
   scribe.setResponse("concern-classifier", { severity: "high", likelyBenign: false, rationale: "synthetic" });
   try {
     const out = await anonymousOverHttp(CHAIN_ENV, GERMANY_Q, scribe);
     assert.equal(out.state, "ok");
-    assert.equal(classifierCallsOf(scribe).length, 0, "no screen");
+    assert.equal(classifierCallsOf(scribe).length, 1, "only the no_source screen, once");
     assert.equal(stub.calls.filter((c) => c.kind === "lang-detect").length, 0, "no model detector on the anonymous route (A15b)");
     assert.ok(stub.calls.length >= 1, "the answer itself still ran on the chain (LK1w, unchanged)");
   } finally {
@@ -780,7 +782,7 @@ test("LK7 A1: flag unset (default OFF) -> an anonymous turn makes no safety-scre
     const s2 = kbAnswerProvider();
     s2.setResponse("concern-classifier", { severity: "high", likelyBenign: false, rationale: "synthetic" });
     assert.equal((await anonymousOverHttp({ VC_ANONYMOUS_SAFETY_SCREEN: off }, GERMANY_Q, s2)).state, "ok", JSON.stringify(off));
-    assert.equal(classifierCallsOf(s2).length, 0);
+    assert.equal(classifierCallsOf(s2).length, 1);
   }
 });
 

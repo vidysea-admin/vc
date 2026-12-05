@@ -113,6 +113,7 @@ import {
   rewriteToEnglishQuery,
   type CrisisCatalog,
   type DetectedLanguage,
+  type GuidanceOutcome,
   type LanguageDetector,
   type ReplyLang,
   DEVANAGARI_CHAR_CLASS,
@@ -976,8 +977,9 @@ export interface StudentGraphDeps {
    * answer; nothing is released until it returns; "possible" (severity at or above `blockAt`, default the escalation line), an error,
    * a timeout or invalid output is the fixed crisis message. Absent = no screen. `authenticated` defaults to ON, `anonymous` to OFF
    * (contract A15b/B24.6 say no model sees anonymous text to classify; that question is with Umesh).
-   * p1-nosource-grounded G5: anonymous "no_source" screens an anonymous turn ONLY when it reaches the no-source reply, and BEFORE the grounded / guidance
-   * call (a "possible" verdict or an outage is the fixed crisis message and nothing leaves for a model or the web); true screens every cleared turn.
+   * p1-nosource-grounded G5, widened by B2-2 (D-214, Umesh 6 Dec): anonymous "no_source" screens every anonymous turn that reaches the library step,
+   * beside the library search, and always BEFORE the grounded / guidance call (a "possible" verdict or an outage is the fixed crisis message and
+   * nothing leaves for a model or the web). The verdict gates only the no-source reply; true screens every cleared turn.
    */
   safetyScreen?: { provider: LlmProvider; timeoutMs?: number; blockAt?: Severity; authenticated?: boolean; anonymous?: boolean | "no_source"; fallback?: { provider: LlmProvider; timeoutMs?: number } };
   /**
@@ -2977,6 +2979,10 @@ export interface StudentTurnProbe {
 // "context" (4 Dec): the wait for the context judges after the question's own judge, which was not timed and hid several seconds.
 export const TURN_STAGES = ["lang", "judge", "rewrite", "kb_search", "kb_ask", "kb_answer", "screen_wait", "web", "web_retry", "model", "library", "site_data", "context", "screen"] as const;
 export type TurnStage = (typeof TURN_STAGES)[number];
+/** B2-2: the first web call of a no-source answer, started early; "skip" = no call (no grounding, no budget, a "possible" screen). */
+type FirstWeb = GuidanceOutcome | undefined | "skip";
+/** B2-2: work a guest turn starts before its library search ends. */
+interface EarlyGuestWork { noSource?: Promise<SafetyScreenVerdict>; web?: Promise<FirstWeb> }
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
 /** Runs one step and reports its duration to the run's probe (when it listens). The step's result and errors pass through unchanged. */
 async function timedStage<T>(name: TurnStage, step: () => Promise<T>): Promise<T> {
@@ -4194,7 +4200,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * grounding links (if any) are `sources` entries of kind `web`. A failure, a timeout or an output the guards refuse is the fixed refusal text,
    * so the turn never errors.
    */
-  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false): Promise<StudentTurnResult> {
+  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork): Promise<StudentTurnResult> {
     // 2 Dec: the gap (or no_answer) is written here for every reply except a general guidance answer, whose write `finish` makes or skips.
     const settle = () => recordNoAnswer(input, searchFailed);
     const refusal = input.mode === "authenticated" ? NO_SOURCED_ANSWER_TEXT : ANONYMOUS_NO_ANSWER_TEXT;
@@ -4213,10 +4219,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const lang = detectLanguageOffline(input.text).lang;
       // Speed (4 Dec, batch f; live log rev 00084/00085: ~5 s per guest turn outside every timed stage): this wait is now its own stage, so the
       // log shows whether the no-source screen is that time. It still screens the judge-masked text and still runs before any web or model call.
-      const verdict = await timedStage("screen", () => safetyScreen(
-        { text: input.text, lang },
-        { provider: screenCfg.provider, skillPrompt: screenPrompt, ...(screenCfg.timeoutMs !== undefined ? { timeoutMs: screenCfg.timeoutMs } : {}), ...(screenCfg.blockAt !== undefined ? { blockAt: screenCfg.blockAt } : {}), ...(screenCfg.fallback ? { fallback: screenCfg.fallback } : {}) },
-      ));
+      // B2-2 (5 Dec): the library step usually started this screen already (same text, same settings); its stage was reported there.
+      const verdict = await (early?.noSource ?? noSourceScreen(input.text));
       if (verdict.verdict === "possible") {
         if (verdict.basis === "unavailable") {
           // H3: an outage is reported text-free; the student gets the plain refusal and nothing leaves (no grounded or guidance call).
@@ -4228,7 +4232,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return crisisResult(input, undefined, lang, true);
       }
     }
-    const guidance = await expertGuidance(input, priorFlag, replyLang, judged);
+    const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web);
     if (guidance === "declined") { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
     if (guidance) return { ...reply(guidance.message, guidance.sources, guidance.modelKnowledge === true), guidanceAnswer: { searchFailed } };
     await settle();
@@ -4322,13 +4326,60 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return message;
   }
 
+  /** Answer-quality batch (2 Dec): a judge-masked PathLynks guest question goes to the web as its redacted text (guestModelQuestion), as the
+   * model-only path already sends it; only a turn with no judge verdict is rebuilt from topic tokens. */
+  function firstWebQuestion(input: StudentTurnInput, judged: boolean): string {
+    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text);
+  }
+  /** The first grounded web call of a no-source answer, or "skip" when there is no grounding or too little of the turn budget is left. Never throws. */
+  function startFirstWeb(input: StudentTurnInput, replyLang: ReplyLang, judged: boolean): Promise<FirstWeb> {
+    const grounding = deps.grounding;
+    const remaining = turnRemainingMs();
+    const groundedBudgetMs = remaining - TURN_BUDGET_MARGIN_MS;
+    if (!grounding || groundedBudgetMs < GROUNDED_MIN_CALL_MS) return Promise.resolve("skip");
+    const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
+    return timedStage("web", () => groundedGuidance(grounding, { question: firstWebQuestion(input, judged), replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs)));
+  }
+  /** What is left of the overall turn budget (T-057 r2), or infinity when the turn has no deadline. */
+  function turnRemainingMs(): number {
+    try {
+      const v = turnProbeScope.getStore()?.remainingMs?.();
+      return typeof v === "number" && Number.isFinite(v) ? v : Number.POSITIVE_INFINITY;
+    } catch {
+      return Number.POSITIVE_INFINITY;
+    }
+  }
+  /** G5: the no-source safety screen of an anonymous turn, on the (judge-masked) text it is given, as its own timed stage. */
+  function noSourceScreen(text: string): Promise<SafetyScreenVerdict> {
+    const cfg = screenCfg!;
+    return timedStage("screen", () => safetyScreen(
+      { text, lang: detectLanguageOffline(text).lang },
+      { provider: cfg.provider, skillPrompt: screenPrompt, ...(cfg.timeoutMs !== undefined ? { timeoutMs: cfg.timeoutMs } : {}), ...(cfg.blockAt !== undefined ? { blockAt: cfg.blockAt } : {}), ...(cfg.fallback ? { fallback: cfg.fallback } : {}) },
+    ));
+  }
+  /**
+   * B2-2 (5 Dec, scorecard speed): a guest turn no longer waits for the library search before its safety screen and its first web call.
+   * The no-source screen starts here, on the same text it screened before. The first web call starts as soon as a screen (this one, or the
+   * one the route started for every guest turn) clears, unless the ask is off-topic. It is the same call the no-source path would make; when
+   * the library answers instead, its result is not used. Nothing leaves for the web before a screen has cleared.
+   */
+  function earlyGuestWork(input: StudentTurnInput, replyLang: ReplyLang, judged: boolean, screen?: Promise<SafetyScreenVerdict>): EarlyGuestWork {
+    if (input.mode !== "anonymous" || isOutOfScopeQuestion(input.text)) return {};
+    const noSource = !screen && screenCfg?.anonymous === "no_source" ? noSourceScreen(input.text) : undefined;
+    const gate = screen ?? noSource;
+    noSource?.catch(() => undefined);
+    if (!gate || !deps.grounding) return { ...(noSource ? { noSource } : {}) };
+    const web = gate.then((v) => (v.verdict === "possible" ? "skip" as const : startFirstWeb(input, replyLang, judged)), () => "skip" as const);
+    return { ...(noSource ? { noSource } : {}), web };
+  }
+
   /**
    * The disclaimer plus the guarded expert answer (and its web sources), "declined" when a model judged the question outside the topic boundary, or
    * undefined for "show the refusal". Grounded first when `deps.grounding` is set; any failure there falls through to the model-only text chain
    * (D-110), unchanged. A grounded decline gets the model-only second opinion (PL-51).The model safety screen still runs on the student's text in `finish`, and a "possible" verdict
    * replaces this reply with the fixed crisis message.
    */
-  async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, judged = false): Promise<{ message: string; sources: Source[]; modelKnowledge?: true } | "declined" | undefined> {
+  async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, judged = false, firstWeb?: Promise<FirstWeb>): Promise<{ message: string; sources: Source[]; modelKnowledge?: true } | "declined" | undefined> {
     const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
     // T-057 r2: the fallbacks see what is left of the overall turn budget, so they stop before the deadline instead of after it.
     const remainingFn = turnProbeScope.getStore()?.remainingMs;
@@ -4340,13 +4391,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return Number.POSITIVE_INFINITY;
       }
     };
-    const groundedBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
-    if (deps.grounding && groundedBudgetMs >= GROUNDED_MIN_CALL_MS) {
-      // Answer-quality batch (2 Dec): a judge-masked PathLynks guest question goes to the web as its redacted text (guestModelQuestion), as the
-      // model-only path below already sends it; only a turn with no judge verdict is rebuilt from topic tokens.
-      const webQ = (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text);
+    // B2-2 (5 Dec): the first web call may already be running (started by the library step once the screen cleared); it is the same call.
+    const first = await (firstWeb ?? startFirstWeb(input, replyLang, judged));
+    if (deps.grounding && first !== "skip") {
+      const webQ = firstWebQuestion(input, judged);
       const grounding = deps.grounding;
-      let grounded = await timedStage("web", () => groundedGuidance(grounding, { question: webQ, replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs)));
+      let grounded = first;
       // vidyax fix batch 1 (T-1..T-3): an answer that misses the ask (no option named first; dollars for India) is asked again ONCE with a
       // fixed correction (closed vocabulary only), when the turn budget still allows; the first answer stays when the retry fails or misses too.
       // vidyax r11x (1 Dec): a Roman Hinglish ask answered in Devanagari is asked again once with the fixed script rule.
@@ -4486,6 +4536,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
   async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
     const authenticated = input.mode === "authenticated";
+    const early = earlyGuestWork(input, lang.reply, lang.judged === true, screen);
     // Anonymous: structurally search-only, whatever the port offers (A15c, B24.6).
     const searchKb = deps.kb.searchKb.bind(deps.kb);
     const askKb = authenticated ? deps.kb.askKnowledgeBase?.bind(deps.kb) : undefined;
@@ -4539,18 +4590,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
     let ask: AskToolOutput | undefined;
     if (hits.length === 0) {
-      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true);
+      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early);
       try {
         ask = await timedStage("kb_ask", () => askKb(publicQuestion));
       } catch {
-        return noAnswer(input, priorFlag, lang.reply, screen, true, lang.judged === true);
+        return noAnswer(input, priorFlag, lang.reply, screen, true, lang.judged === true, early);
       }
       // Serve rule re-checked on the engine side (U6h P4): answered, verdict "correct", insufficient_coverage
       // false, internal sources, no web. Anything the engine cannot confirm is the fixed no-answer.
-      if (!isServedAsk(ask)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
+      if (!isServedAsk(ask)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
       // Review A (3 Dec): the signed-in /ask answer gets the same destination check as the search hits.
       const askDest = singleDestination(input.text);
-      if (askDest !== undefined && !hitFitsDestination(ask.answer, askDest)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
+      if (askDest !== undefined && !hitFitsDestination(ask.answer, askDest)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
     }
 
     // U6h M3: names and phones are redacted from WhatsApp/unknown hit text and from the /ask answer BEFORE they are
@@ -4586,7 +4637,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     });
     // D-092: anonymous mode never shows an unverified claim; authenticated mode flags it (spec item 4).
     const allShown = authenticated ? guarded.claims : guarded.claims.filter((c) => c.status !== "unverified");
-    if (!allShown.some((c) => c.status !== "unverified")) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
+    if (!allShown.some((c) => c.status !== "unverified")) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
     // Owner, 28 Nov 2026 (WhatsApp-length replies): at most CHAT_MAX_SENTENCES claims, verified ones first, in the model's order otherwise.
     const shown = [...allShown.filter((c) => c.status !== "unverified"), ...allShown.filter((c) => c.status === "unverified")].slice(0, CHAT_MAX_SENTENCES);
 
@@ -4594,15 +4645,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const followUp = authenticated ? safeFollowUp(draft.followUp, guarded.restricted) : undefined;
     let message = [...shown.map((c) => (c.status === "unverified" ? `${c.text} (unverified)` : c.text)), ...(followUp ? [followUp] : [])].join(" ");
     // Repair R2a: the FINAL message is checked against every restricted text of the turn (fail closed).
-    if (guarded.restricted.texts.some((t) => hasVerbatimRun(message, t))) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
+    if (guarded.restricted.texts.some((t) => hasVerbatimRun(message, t))) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
     message = noQuoteGuard(message, deps.speakers, guarded.restricted.labels).text;
     // S13 fix-b: the same promised-outcome floor for KB-sourced text (an injected "visa guaranteed" must not pass); fail closed to the fixed no-answer.
-    if (promisesOutcome(message)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
+    if (promisesOutcome(message)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
     const englishViolatesCrisisRules = authenticated && priorFlag && violatesCrisisRules(message);
     const localized = localizedMessage(draft, shown, followUp, guarded.restricted, lang.reply);
     message = localized !== undefined && !promisesOutcome(localized) ? localized : message;
     // B1-2 (H8, 5 Dec): a Hindi KB answer with letters of another script is not shown; the no-answer path takes over.
-    if (lang.reply === "hi" && foreignScriptForHi(message)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
+    if (lang.reply === "hi" && foreignScriptForHi(message)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
     // Repair 1 (M2): the forbidden-pattern check also runs on the text actually shown, i.e. after the localized swap.
     if (authenticated && priorFlag && (englishViolatesCrisisRules || violatesCrisisRules(message))) {
       return { response: emptyResponse(input, "ok", STUDENT_CRISIS_MESSAGE), selectedTool: "search_kb", claimSourceKinds: [] };

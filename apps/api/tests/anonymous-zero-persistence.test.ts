@@ -936,7 +936,7 @@ test("G2 (API): a grounding failure falls back to the D-110 model-only answer, n
   }
 });
 
-test("G5 (API): scope no_source -> a 'possible' screen verdict on a no-source anonymous turn is the fixed crisis answer with zero grounded calls and zero guidance calls; counters no_answer then crisis; a sourced turn is not screened", async () => {
+test("G5 (API): scope no_source -> a 'possible' screen verdict on a no-source anonymous turn is the fixed crisis answer with zero grounded calls and zero guidance calls; counters no_answer then crisis; a sourced turn is screened once beside the search (B2-2, D-214) and still answered", async () => {
   const provider = kbAnswerProvider();
   provider.setResponse("concern-classifier", { severity: "high", likelyBenign: false, rationale: "synthetic" });
   provider.setResponse("kb-general-guidance", { answer: "should never be asked" });
@@ -957,8 +957,8 @@ test("G5 (API): scope no_source -> a 'possible' screen verdict on a no-source an
   const sourced = anonWorld({ provider: clear, deps: { safetyScreen: { provider: clear, scope: "no_source" } } });
   try {
     const res = await ask(sourced, GENERIC);
-    assert.equal(res.json.state, "ok");
-    assert.equal(clear.calls.filter((c) => c.skillName === "concern-classifier").length, 0, "a sourced answer is not screened under no_source scope");
+    assert.equal(res.json.state, "ok", "the no_source screen gates only the no-source reply; a library answer is still shown");
+    assert.equal(clear.calls.filter((c) => c.skillName === "concern-classifier").length, 1, "B2-2: screened once, beside the library search");
   } finally {
     sourced.cleanup();
   }
