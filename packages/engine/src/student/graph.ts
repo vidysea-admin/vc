@@ -4543,24 +4543,38 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return restricted.texts.some((t) => hasVerbatimRun(message, t)) ? undefined : message;
   }
 
-  /** B2-1 step 1: the provisional lead line for a guest turn, once per run (the probe holds the once-flag). Never throws. */
-  function emitLead(input: StudentTurnInput, replyLang: ReplyLang): void {
+  /**
+   * B2-1 step 1: the provisional lead line for a guest turn, once per run (the probe holds the once-flag). Never throws.
+   * When a safety screen runs on the turn (the route's every-turn screen or the B2-2 early no-source screen), the lead waits for it and is sent only
+   * when the verdict is not "possible": a turn the model screen turns into the crisis message never shows a lead first. An outage sends no lead.
+   */
+  function emitLead(input: StudentTurnInput, replyLang: ReplyLang, gate?: Promise<SafetyScreenVerdict>): void {
     const probe = turnProbeScope.getStore();
     if (!probe?.onLead || leadSent.has(probe) || input.mode !== "anonymous" || isOutOfScopeQuestion(input.text)) return;
+    let lead: ReturnType<typeof leadFor>;
     try {
-      const lead = leadFor(input.text, input.publicPartner, replyLang);
-      if (!lead) return;
-      leadSent.add(probe);
-      probe.onLead({ text: lead.text, tools: lead.tools.map((t) => ({ label: t.label, url: toolUrl(t) })) });
+      lead = leadFor(input.text, input.publicPartner, replyLang);
     } catch {
-      // a failing lead never breaks the turn
+      return;
     }
+    if (!lead) return;
+    const ready = lead;
+    leadSent.add(probe);
+    const send = () => {
+      try {
+        probe.onLead?.({ text: ready.text, tools: ready.tools.map((t) => ({ label: t.label, url: toolUrl(t) })) });
+      } catch {
+        // a failing lead never breaks the turn
+      }
+    };
+    if (!gate) return send();
+    gate.then((v) => { if (v.verdict !== "possible") send(); }, () => undefined);
   }
 
   async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
     const authenticated = input.mode === "authenticated";
-    emitLead(input, lang.reply);
     const early = earlyGuestWork(input, lang.reply, lang.judged === true, screen);
+    emitLead(input, lang.reply, screen ?? early.noSource);
     // Anonymous: structurally search-only, whatever the port offers (A15c, B24.6).
     const searchKb = deps.kb.searchKb.bind(deps.kb);
     const askKb = authenticated ? deps.kb.askKnowledgeBase?.bind(deps.kb) : undefined;

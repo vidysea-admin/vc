@@ -10,7 +10,7 @@ import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } fro
 type Lead = { text: string; tools: { label: string; url: string }[] };
 const WEB_TEXT = "Public universities in Canada charge tuition to international students; budget for rent as well.";
 
-function world(opts: { partner?: "vidysea-dev" | "pathlynks-preprod"; verdict?: string } = {}) {
+function world(opts: { partner?: "vidysea-dev" | "pathlynks-preprod"; verdict?: string; screen?: "none" | "critical" | "throw"; screenScope?: "no_source" | "every" } = {}) {
   const judge: LlmProvider = {
     kind: "mock", model: "judge-fake",
     generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
@@ -25,6 +25,22 @@ function world(opts: { partner?: "vidysea-dev" | "pathlynks-preprod"; verdict?: 
     kb, provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS,
     now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
     grounding, guestPrivacyJudge: { provider: judge },
+    ...(opts.screen
+      ? {
+          safetyScreen: {
+            provider: {
+              kind: "mock", model: "screen-fake",
+              generate: async <T,>(): Promise<T> => {
+                await new Promise((r) => setTimeout(r, 30));
+                if (opts.screen === "throw") throw new Error("screen down");
+                return { severity: opts.screen, likelyBenign: opts.screen === "none", rationale: "test" } as T;
+              },
+            } as LlmProvider,
+            anonymous: opts.screenScope === "every" ? true : "no_source",
+            timeoutMs: 5_000,
+          },
+        }
+      : {}),
   } as StudentGraphDeps;
   const run = async (text: string, probe: StudentTurnProbe = {}) => {
     const leads: Lead[] = [];
@@ -120,4 +136,21 @@ test("B2-1: no lead for a personal ask that is sent to sign in", async () => {
   const r = await w.run("What is my application status for my loan?");
   assert.equal(r.leads.length, 0, JSON.stringify(r.leads));
   assert.equal(r.out.response.signInSuggested === true || /sign/i.test(r.out.response.message ?? ""), true, r.out.response.message);
+});
+
+test("B2-1: the lead waits for the safety screen: sent when it clears, never when it says possible or is down (both screen modes)", async () => {
+  for (const screenScope of ["no_source", "every"] as const) {
+    const clear = await world({ screen: "none", screenScope }).run("What is the EMI on an education loan?");
+    assert.equal(clear.leads.length, 1, `${screenScope}: a cleared screen sends the lead`);
+    const flagged = await world({ screen: "critical", screenScope }).run("mai bahut akela feel karta hoon, education loan ki EMI kitni hogi?");
+    assert.equal(flagged.leads.length, 0, `${screenScope}: a "possible" verdict sends no lead`);
+    const down = await world({ screen: "throw", screenScope }).run("What is the EMI on an education loan?");
+    assert.equal(down.leads.length, 0, `${screenScope}: a screen outage sends no lead`);
+  }
+});
+
+test("B2-1: distress words the review found (Hinglish, Hindi, English) send no lead even before any screen", () => {
+  for (const t of ["mai bahut udaas hoon, loan emi", "मैं बहुत उदास हूँ, लोन EMI", "I feel like a failure, loan EMI", "life is meaningless, loan emi", "sab khatam ho gaya, loan emi", "I can't take it anymore, education loan EMI"]) {
+    assert.equal(leadFor(t, "vidysea-dev", "en"), undefined, t);
+  }
 });

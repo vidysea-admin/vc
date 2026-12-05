@@ -595,11 +595,17 @@
     return { events: events, rest: rest };
   }
   // Reads the stream; calls onEvent for each event as it arrives (falls back to reading the whole text when the body is not a stream).
-  async function readSse(res, onEvent) {
+  // signal: the turn's abort signal; an abort (user close, the 130 s ceiling) cancels the read, so a turn that hangs after its lead still ends.
+  async function readSse(res, onEvent, signal) {
     if (res.body && typeof res.body.getReader === "function" && typeof TextDecoder === "function") {
       var reader = res.body.getReader(), dec = new TextDecoder("utf-8"), buf = "";
+      if (signal) {
+        if (signal.aborted) { try { reader.cancel(); } catch (e) { /* already closed */ } throw new Error("aborted"); }
+        signal.addEventListener("abort", function () { try { reader.cancel(); } catch (e) { /* already closed */ } }, { once: true });
+      }
       for (;;) {
         var chunk = await reader.read();
+        if (signal && signal.aborted) throw new Error("aborted"); // a cancelled read reports done; an abort is still a dropped turn
         if (chunk.done) break;
         buf += dec.decode(chunk.value, { stream: true });
         var got = parseSse(buf);
@@ -623,14 +629,21 @@
     if (ctl) req.init.signal = ctl.signal;
     var cancel = function () { if (ctl) ctl.abort(); };
     if (signal) { if (signal.aborted) cancel(); else signal.addEventListener("abort", cancel, {once:true}); }
+    // The 130 s ceiling and the caller's abort cover the whole turn, including reading a stream after its lead.
+    try {
+      return await sendBody(f, req, onLead, ctl);
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", cancel);
+    }
+  }
+
+  async function sendBody(f, req, onLead, ctl) {
     var res;
     try {
       res = await f(req.url, req.init);
     } catch (e) {
       return { kind: "network" };
-    } finally {
-      if (timer) clearTimeout(timer);
-      if (signal) signal.removeEventListener("abort", cancel);
     }
     var status = res.status, ok = res.ok, streamed = false;
     var body = null;
@@ -644,9 +657,9 @@
           if (ev.name === "lead") { var l = normalizeLead(ev.data); if (l && typeof onLead === "function") { try { onLead(l); } catch (e) { /* a failing lead never breaks the turn */ } } }
           else if (ev.name === "turn") { status = 200; ok = true; body = ev.data; }
           else if (ev.name === "error" && typeof ev.data.status === "number") { status = ev.data.status; ok = false; body = ev.data.body; }
-        });
+        }, ctl ? ctl.signal : null);
       } catch (e) {
-        if (status === 502 && !body) return { kind: "network" };
+        if (!body) return { kind: "network" };
       }
     }
     if (status === 401 || status === 403) return { kind: "unavailable" };

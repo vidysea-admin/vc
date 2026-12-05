@@ -240,3 +240,34 @@ test("B2-1 widget: a non-https tool url in a lead is not rendered as a link", as
   ctl.close();
   await tick();
 });
+
+test("B2-1 widget: a turn that hangs after its lead still ends when the caller aborts (close, timeout); the read is cancelled", async () => {
+  let cancelled = false;
+  const stream = new ReadableStream({ start(c) { c.enqueue(enc.encode(sseEvent("lead", LEAD))); }, cancel() { cancelled = true; } });
+  const abort = new AbortController();
+  const leads = [];
+  const p = W.send({ mode: "key", key: "pk_test", turnUrl: "https://vc.example.test/v1/public/chat/turns" }, "loan emi", async () => sseResponse(stream), abort.signal, "/", undefined, undefined, (l) => leads.push(l));
+  await tick();
+  assert.equal(leads.length, 1, "the lead arrived");
+  abort.abort();
+  const out = await Promise.race([p, tick(500).then(() => "hung")]);
+  assert.notEqual(out, "hung", "the turn ends after the abort");
+  assert.equal(out.kind, "network");
+  assert.equal(cancelled, true, "the stream read was cancelled");
+});
+
+test("B2-1 widget: a stream that ends after its lead with no turn and no error is a failed turn (502), not a reply", async () => {
+  const stream = new ReadableStream({ start(c) { c.enqueue(enc.encode(sseEvent("lead", LEAD))); c.close(); } });
+  const out = await W.send({ mode: "key", key: "pk_test", turnUrl: "https://vc.example.test/v1/public/chat/turns" }, "loan emi", async () => sseResponse(stream), undefined, "/");
+  assert.equal(out.kind, "error");
+  assert.equal(out.status, 502);
+});
+
+test("B2-1 widget: CRLF line ends and a data field split over two lines are read", async () => {
+  const raw = "event: lead\r\ndata: {\"text\":\"Working on your answer.\",\r\ndata: \"tools\":[]}\r\n\r\n" + sseEvent("turn", TURN).replace(/\n/g, "\r\n");
+  const leads = [];
+  const out = await W.send({ mode: "key", key: "pk_test", turnUrl: "https://vc.example.test/v1/public/chat/turns" }, "loan emi", async () => ({ status: 200, ok: true, headers: { get: (k) => (String(k).toLowerCase() === "content-type" ? "text/event-stream" : null) }, text: async () => raw }), undefined, "/", undefined, undefined, (l) => leads.push(l));
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0].text, "Working on your answer.");
+  assert.equal(out.kind, "reply");
+});
