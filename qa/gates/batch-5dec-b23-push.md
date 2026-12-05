@@ -6,6 +6,9 @@ Asked for: scorecard fix order of 5 Dec, item B2-3. F9 and H4 gave different Ger
 
 ## Push: 91a7adcf..HEAD (401a1c8c, 6e533134, D-213 entry, this record)
 
+Push: `git push vidysea HEAD:main` -> `91a7adcf..824cf102  HEAD -> main` (company GitHub account, this call only). This line was
+added after the push, in a local commit.
+
 What:
 - 6e533134, B2-3: one curated table in code, holding two rows. Each has an official https source and was checked on 5 Dec 2026:
   - Germany blocked account: €11,904 for the first year, at most €992 released a month;
