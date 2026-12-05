@@ -2276,3 +2276,11 @@ Known limits:
 **Links:** D-151, D-212
 **Approved-by:** none
 **Changes-authorized:** none
+
+## D-214 | 2026-12-06 | type: decision | status: ACTIVE
+**What:** B2-2, fewer steps in a row on a guest turn (scorecard fix order of 5 Dec). On a guest turn that reaches the library step, the safety screen now starts beside the library search, on the same judge-masked text as before. The first Google-grounded web call starts the moment a screen clears, while the search may still run. If the library answers, the web result is dropped and the library answer is shown. This widens G5 (p1-nosource-grounded) and the D-211 note: under the default "no_source" scope every guest turn that reaches the library step is screened once (before, only turns with no library answer), and guest text reaches the web search even when the library answers. Unchanged: nothing leaves for the web before a screen clears; a "possible" verdict, a screen outage or an off-topic ask makes no web call; crisis turns and sign-in redirects never reach this step; the screen verdict still gates only the no-source reply.
+**Why:** Speed is the lowest mark on nearly every scorecard row (live guest median 7469 ms, p90 10553 ms on 824cf102). The library search, the screen and the web call ran one after another.
+**Result:** see the push record qa/gates/batch-5dec-b22-push.md and the live re-measure.
+**Links:** scorecard fix order 2026-12-05 item B2-2; D-211; D-151; tests packages/engine/tests/batch-5dec-b22.test.ts; G5 tests in student-graph.test.ts, anonymous-zero-persistence.test.ts, anonymous-route.test.ts (LK1w, LK7 A1) updated to the wider rule.
+**Approved-by:** Umesh (6 Dec 2026, chat: chose "Full parallel" after being told it doubles Gemini web calls per answered guest question and sends library-answered questions to Google).
+**Changes-authorized:** packages/engine/src/student/graph.ts; the tests named above.
