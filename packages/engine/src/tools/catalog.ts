@@ -197,6 +197,80 @@ export function intentToolsFor(text: string, partner: string | undefined): Catal
   return toolsForSite(ids, partner);
 }
 
+// ---- B2-3 (5 Dec 2026): curated figures for drift-prone facts ----
+// The same build gave the Germany blocked account as 11,904 euros (F9) and about 11,200 (H4). A figure that students act on comes from this
+// table only: an official https source, the date it was read there, and one fixed line per reply language. The model is told the figure
+// (figureHint) and the reply carries the fixed line. Re-check every row against its source before its asOf is a year old.
+// Hindi and Hinglish lines: not yet vetted by a Hindi speaker.
+export interface CuratedFigure {
+  readonly id: string;
+  readonly asOf: string;
+  readonly source: { readonly title: string; readonly url: string };
+  /** The figure in plain English for the model hint (no link). */
+  readonly fact: string;
+  readonly lines: Readonly<Record<Lang, string>>;
+}
+// Review 5 Dec: bare "funds", "expenses" and "maintenance" matched "scholarship funds" and "building maintenance"; they now need a funds context.
+const MONEY_ASK = W(String.raw`\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट|\bproof\s+of\s+(?:funds|finance|financial)|\bfinancial\s+(?:proof|requirements?)|\b(?:funds?|money|balance)\s+(?:needed|required|to\s+show|for\s+(?:the\s+)?(?:student\s+)?visa)|\bhow\s+(?:much|many)\s+(?:funds?|money)|\bmaintenance\s+funds?|\bvisa\s+funds?|\bbank\s+(?:balance|statement)|\bliving\s+(?:cost|costs|expenses)|\bcost\s+of\s+(?:living|studying|study)|\bcosts?\s+to\s+(?:study|live)|\bhow\s+much\s+(?:does|will|would)\s+it\s+cost|\btotal\s+cost|\bexpensive\b|\bbudget\s+(?:for|to|of|is|hai|kitna|mein|me)\b|\b(?:my|tight|limited|total)\s+budget\b|\bkharch(?:a|aa|e)?\b|खर्च|\bpais[ae]\b|पैस[ाे]|\brehne\s+ka\b|रहने\s*का`);
+// A tuition or fee ask with no living-cost word is about the course, not the funds rule.
+const TUITION_ONLY = W(String.raw`\btuition\b|ट्यूशन|\bfees?\b|फीस`);
+const LIVING = W(String.raw`\bliving\b|\blive\b|\brehne\b|रहने|\bblocked\b|\bsperrkonto\b|ब्लॉक्ड|\bvisa\b|वीजा|\bfunds?\b|\bmaintenance\b|\bbank\b`);
+// Text is read with the Devanagari nukta removed (ख़र्चा = खर्चा, वीज़ा = वीजा), so the patterns are written without it.
+const VISA_FEE = W(String.raw`\bvisa\s+(?:fee|fees|charges?)\b|\bvisa\s+(?:ki|ka|ke)\s+(?:fee|fees)\b|वीजा\s*(?:की|का|के)\s*फीस`);
+// Review 5 Dec: distress words the stress check misses ("dar lag raha", "घबराहट") never get a figure; the safety screen still runs.
+// Cycle 2: "stressed", "thak gaya", "sab bekaar", "want to die", "jeene ka mann nahi" also missed the stress check.
+const DISTRESS = W(String.raw`\b(?:scared|anxious|anxiety|panic|depressed|hopeless|stress|stressed|tension|overwhelmed|suicid\w*|ghabra\w*|ro\s+rah[ai]|bekaa?r|pareshaan|pareshan)\b|\bthak\s+(?:gaya|gayi|gai|chuka|chuki)\b|\bkhatam\s+kar|\b(?:want|wanna|going)\s+to\s+die\b|\bkill\s+myself\b|\bend\s+(?:my|it)\b|\bjeene\s+ka\s+mann?\b|\bmann?\s+nahi\s+lag|\bmar\s+ja|तनाव|परेशान|बेकार|थक\s*गय|जीने\s*का\s*मन|मन\s*नहीं\s*लग|खत्म\s*कर|\bdar\s+lag|डर\s*लग|घबरा|मर\s*जा|रो\s*रह|आत्महत्या`);
+const GERMANY = W(String.raw`\bgermany\b|\bdeutschland\b|\bjarman[iy]\b|\bberlin\b|\bmunich\b|जर्मनी|बर्लिन|म्यूनिख|\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट`);
+// Cycle 2: a blocked account or Sperrkonto ask that names another country ("Austria blocked account") is not the German rule.
+const OTHER_COUNTRY = W(String.raw`\b(?:austria|canada|usa|u\.s\.a?|america|australia|france|ireland|netherlands|italy|spain|new\s+zealand|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया|कनाडा|अमेरिका|ऑस्ट्रेलिया|फ्रांस`);
+const UK = W(String.raw`\buk\b|\bu\.k\.|\bunited\s+kingdom\b|\bbritain\b|\bengland\b|\blondon\b|\bscotland\b|\bwales\b|यूके|ब्रिटेन|इंग्लैंड|लंदन|यूनाइटेड\s*किंगडम`);
+const DE_URL = "https://india.diplo.de/in-en/service/2756350-2756350";
+const UK_URL = "https://www.gov.uk/student-visa/money";
+export const FIGURES: readonly CuratedFigure[] = Object.freeze([
+  Object.freeze({
+    id: "de_blocked_account", asOf: "2026-12-05",
+    source: Object.freeze({ title: "German Missions in India: student visa", url: DE_URL }),
+    fact: "for a German student visa, the German Missions in India accept a blocked account (Sperrkonto) of €11,904 for the first year, with at most €992 released per month, as one proof of funds; a formal obligation letter from a sponsor in Germany or a German or EU scholarship can be used instead",
+    lines: Object.freeze({
+      en: `Official figure (German Missions in India, checked 5 Dec 2026): one accepted proof of funds for a German student visa is a blocked account (Sperrkonto) of €11,904 for the first year, with at most €992 released each month; a sponsor's formal obligation letter or a scholarship can be used instead. ${DE_URL}`,
+      "hi-Latn": `Official figure (German Missions in India, 5 Dec 2026 ko check kiya): Germany student visa ke liye funds dikhane ka ek tareeka pehle saal ka €11,904 ka blocked account (Sperrkonto) hai, jisme se har mahine zyada se zyada €992 milte hain; iski jagah Germany mein rehne wale sponsor ka formal obligation letter ya scholarship bhi chal sakti hai. ${DE_URL}`,
+      hi: `आधिकारिक आँकड़ा (भारत में जर्मन मिशन, 5 दिसंबर 2026 को जाँचा): जर्मनी के स्टूडेंट वीज़ा के लिए पैसे दिखाने का एक तरीका पहले साल के लिए €11,904 का ब्लॉक्ड अकाउंट (Sperrkonto) है, जिसमें से हर महीने ज़्यादा से ज़्यादा €992 निकाले जा सकते हैं; इसकी जगह जर्मनी में रहने वाले स्पॉन्सर का औपचारिक दायित्व पत्र या स्कॉलरशिप भी दी जा सकती है। ${DE_URL}`,
+    }),
+  }),
+  Object.freeze({
+    id: "uk_living_funds", asOf: "2026-12-05",
+    source: Object.freeze({ title: "GOV.UK: Student visa, money you need", url: UK_URL }),
+    fact: "for a UK Student visa, GOV.UK sets the money to support yourself at £1,570 a month for a course in London or £1,203 a month outside London, for up to 9 months, held for at least 28 days in a row; the course fee for one academic year is needed on top",
+    lines: Object.freeze({
+      en: `Official figure (GOV.UK, checked 5 Dec 2026): for a UK Student visa you show living money of £1,570 a month for a course in London or £1,203 a month outside London, for up to 9 months, held for at least 28 days in a row; the course fee is counted on top. ${UK_URL}`,
+      "hi-Latn": `Official figure (GOV.UK, 5 Dec 2026 ko check kiya): UK Student visa ke liye rehne ka kharcha dikhana hota hai: London ke course par har mahine £1,570 aur London ke bahar har mahine £1,203, zyada se zyada 9 mahine ke liye, kam se kam 28 din lagatar account mein; course fee iske upar alag se. ${UK_URL}`,
+      hi: `आधिकारिक आँकड़ा (GOV.UK, 5 दिसंबर 2026 को जाँचा): यूके स्टूडेंट वीज़ा के लिए रहने का खर्च दिखाना होता है: लंदन के कोर्स पर हर महीने £1,570 और लंदन के बाहर हर महीने £1,203, ज़्यादा से ज़्यादा 9 महीने के लिए, कम से कम 28 दिन लगातार खाते में; कोर्स की फीस इसके ऊपर अलग से। ${UK_URL}`,
+    }),
+  }),
+]);
+/** The one curated figure a money ask about Germany or the UK needs, or undefined (other places, both places, the visa fee, no money word).
+ *  Contract: the caller applies the reply-kind exclusions (crisis, stress, decline, sign-in, a "possible" verdict). */
+export function figureFor(text: string): CuratedFigure | undefined {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  if (!MONEY_ASK.test(t) || VISA_FEE.test(t) || DISTRESS.test(t)) return undefined;
+  if (TUITION_ONLY.test(t) && !LIVING.test(t)) return undefined;
+  const de = GERMANY.test(t);
+  const uk = UK.test(t);
+  if (de === uk || OTHER_COUNTRY.test(t)) return undefined;
+  return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : "uk_living_funds"));
+}
+export function figureLine(f: CuratedFigure, lang: Lang): string {
+  return f.lines[lang];
+}
+export function figureSource(f: CuratedFigure): Source {
+  return { id: `figure-${f.id}`, kind: "web", title: f.source.title, url: f.source.url };
+}
+/** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
+export function figureHint(text: string): string {
+  const f = figureFor(text);
+  return f ? ` Official figure to use: ${f.fact} (checked ${f.asOf}). Use exactly this figure and give no other amount for it.` : "";
+}
+
 /** No-model route: the closed intent an existing classifier tool name stands for (signed-in turns have no judge). */
 const CLASSIFIER_INTENT: Readonly<Record<string, CatalogIntent>> = Object.freeze({
   vidysea_applications: "apply", vidysea_journey_maps: "apply", vidysea_shortlisted_programmes: "find",

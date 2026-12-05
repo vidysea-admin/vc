@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { fitToolLines, intentToolsFor, toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
+import { figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor,toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2017,6 +2017,11 @@ function openingOf(answer: string): string {
 }
 /** The fixed instruction added to a comparison's model and web question, so the first sentence names the pick. Closed vocabulary only. */
 export function guidanceHint(question: string): string {
+  // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
+  // use the table's amount instead of their own.
+  return placeHint(question) + figureHint(question);
+}
+function placeHint(question: string): string {
   if (comparisonOptions(question).length > 0) return " Start with one sentence that names which one of these options it is, then explain briefly.";
   // 00050a: a list of names (universities) is carried as its closed frame only; the hint keeps the answer inside that frame.
   const frame = comparisonFrame(question);
@@ -3659,6 +3664,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // crisis, sign-in or error reply.
       if (s.guestMasked && typeof result.response.message === "string") {
         result = { ...result, response: { ...result.response, message: scrubGuestPlaceholders(result.response.message) } };
+      }
+      // B2-3 (5 Dec): a money ask about Germany or the UK gets the curated figure as a fixed line, with its official source, guest and
+      // signed-in alike, on both sites (a fact, not a site tool). Never on a decline, crisis, stress, helpline or sign-in reply.
+      if (!noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/14416|Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
+        const fig = figureFor(s.input.text);
+        const message = (result.response.message ?? "").trimEnd();
+        const line = fig ? figureLine(fig, s.replyLang ?? "en") : "";
+        // Review 5 Dec: room is also kept for the guest invite added next, whose trim would otherwise cut the figure line from the end.
+        const inviteRoom = s.guestInvite ? guestInviteLines(s.replyLang ?? "en").join("\n").length + 4 : 0;
+        if (fig && !message.includes(fig.source.url) && message.length + 2 + line.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
+          const src = figureSource(fig);
+          const sources = result.response.sources.some((x) => x.id === src.id) ? result.response.sources : [...result.response.sources, src];
+          result = { ...result, response: { ...result.response, message: (message === "" ? "" : message + "\n\n") + line, sources } };
+        }
       }
       const inviteOff = s.input.mode === "anonymous" && s.input.invite === false;
       if (s.guestInvite && !inviteOff && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {
