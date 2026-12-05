@@ -6,7 +6,8 @@ Asked for: scorecard fix order of 5 Dec, item B2-2. Live guest median 7469 ms, p
 
 ## Push: 824cf102..HEAD (0bc8f6d5, e759f1d6, D-214 entry, this record)
 
-Push: pending.
+Push: `git push vidysea HEAD:main` -> `824cf102..1bcd4c42  HEAD -> main` (company GitHub account, this call only). This line was
+added after the push, in a local commit.
 
 What:
 - e759f1d6, B2-2: on a guest turn that reaches the library step, the safety screen starts with the library search, and the first
