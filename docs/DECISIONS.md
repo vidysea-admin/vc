@@ -2214,3 +2214,32 @@ Umesh approved the plan "end-to-end route to live, local first" (plan file check
 **Links:** D-151, D-209, D-210
 **Approved-by:** none
 **Changes-authorized:** none
+
+## D-212 | 2026-12-05 | type: decision | status: ACTIVE
+**What:** B2-5, links by intent for Vidysea guest answers. A closed word table in code (packages/engine/src/tools/catalog.ts, `intentToolsFor`) picks at most two Vidysea tools by what the guest asked, in English, Roman Hinglish and Hindi:
+- career or "what after 12th": Career Discovery quiz and Career Library;
+- field against field: Discover and Course Compare;
+- course choice: Course Compare;
+- English and admission tests: test requirements;
+- visa: visa readiness;
+- scholarships, loans and costs: their calculators;
+- MBBS: the MBBS guide;
+- finding a university or course: the two finders.
+
+Order of choice:
+1. The guest judge's valid pick.
+2. The table, when the judge names none, times out or is down.
+3. The old promo line.
+
+Excluded as before:
+- crisis, stress and helpline replies;
+- the off-topic decline and sign-in replies;
+- visa/application fee asks and small talk;
+- a "possible" verdict.
+
+The platform's own price phrase ("How much does Vidysea cost?", "Is Vidysea free?") is removed before the table reads the ask. PathLynks is unchanged: its table entries are empty, so its approved guest replies keep their exact text.
+**Why:** Scorecard fix order of 5 Dec (Ease row, item B2-5): only 19 of 54 non-stress guest answers carried a link, because only the judge model picked tools. On the 92ac3083 retest questions, 14 of 67 turns carried a Vidysea link.
+**Result:** On the same 67 questions, 61 now carry a link. The other 6 are four off-topic declines, one stress turn and "what is CUET". Engine 2761 pass, 0 fail, 45 skip; API 1212/1212; type checks clean. Two blind sonnet reviews found no blocker. Their false positives ("I act in plays", "Ms Sharma", "course of antibiotics", "a master of chess") and missed asks ("I want to be a doctor", "12th ke baad kya karu", "paise kitne lagenge") are now tests. The graph tests fail with the wiring removed. Two older tests changed their rule from "empty pick gives the old promo" to "empty pick gives the table's tools". The Vidysea reply-shape check now forbids the PathLynks invite, and allows a sign-in note only with a catalog tool line.
+**Links:** D-151, D-210, D-211
+**Approved-by:** none
+**Changes-authorized:** none
