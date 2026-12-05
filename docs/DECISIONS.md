@@ -2243,3 +2243,36 @@ The platform's own price phrase ("How much does Vidysea cost?", "Is Vidysea free
 **Links:** D-151, D-210, D-211
 **Approved-by:** none
 **Changes-authorized:** none
+
+## D-213 | 2026-12-05 | type: decision | status: ACTIVE
+**What:** B2-3, a figure table for money facts that drift. A curated table in code (packages/engine/src/tools/catalog.ts, `FIGURES`, `figureFor`) holds two rows. Each row has an official https source and the date it was checked (5 Dec 2026):
+- the Germany blocked account: â‚¬11,904 for the first year, at most â‚¬992 released a month (German missions in India);
+- UK student-visa living money: Â£1,570 a month in London, Â£1,203 outside, for up to 9 months, held 28 days in a row (gov.uk).
+
+When a student asks about living costs or the funds to show for exactly one of these countries (in English, Roman Hinglish or Hindi), two things happen:
+- the question sent to the model and the web carries the figure, with the instruction to use exactly it;
+- the reply ends with a fixed line in the reply's language, carrying the figure and its link, and the source goes into Sources.
+
+No figure is added on:
+- crisis, helpline or stress replies, or distress words in the ask;
+- a "possible" screen verdict;
+- the off-topic decline;
+- visa-fee or tuition-only asks;
+- asks naming both countries or neither;
+- a reply that would not fit the message limit with the guest invite.
+
+The figure is a fact, not a site tool, so PathLynks turns get it too.
+**Why:** Scorecard fix order of 5 Dec (item B2-3). On build 6e4269e2, F9 gave â‚¬11,904 and the Hindi follow-up H4 ("à¤œà¤°à¥à¤®à¤¨à¥€ à¤®à¥‡à¤‚ à¤•à¤¿à¤¤à¤¨à¤¾ à¤–à¤°à¥à¤šà¤¾ à¤†à¤à¤—à¤¾?") gave about 11,200 for the same blocked account. The model was choosing the number.
+**Result:**
+- English and Hindi Germany cost asks both carry â‚¬11,904 once, with the source.
+- Engine 2771 pass, 0 fail, 45 skip; API 1212/1212; type checks clean.
+- Two blind sonnet reviews found no blocker. Their missed asks and false positives are now tests, among them nukta spellings, "expenses of applying", tuition-only, visa fee and distress. Their wording finding is fixed: the lines name the alternative proofs of funds for Germany, and the 28 days and the course fee for the UK. A cycle-2 review checked the fixes. It found no blocker, and its two should-fix gaps are now tests: more distress phrases ("stressed", "thak gaya", "want to die", "jeene ka mann nahi") and asks naming another country ("Austria blocked account").
+- The graph tests fail with the wiring removed.
+
+Known limits:
+- The pilot CPL cost, MBBS private fees and common salaries are not in the table: they have no single official source, and Umesh is to pick trusted ones.
+- The Hindi lines are not yet read by a Hindi speaker.
+- As with tool links, a figure source turns a "no sourced answer" turn into "ok".
+**Links:** D-151, D-212
+**Approved-by:** none
+**Changes-authorized:** none
