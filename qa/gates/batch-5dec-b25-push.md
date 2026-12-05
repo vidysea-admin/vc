@@ -6,6 +6,9 @@ Asked for: scorecard fix order of 5 Dec, Ease row (80% or more of non-stress gue
 
 ## Push: 73acc77a..HEAD (20276c7b, f0d54492, D-212 entry, this record)
 
+Push: `git push vidysea HEAD:main` -> `73acc77a..91a7adcf  HEAD -> main` (company GitHub account, this call only). This line was
+added after the push, in a local commit.
+
 What:
 - f0d54492, B2-5: a Vidysea guest answer gets at most two of the site's own tools, picked by the question's intent:
   - career → Career Discovery quiz and Career Library;
