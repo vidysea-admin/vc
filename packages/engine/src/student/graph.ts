@@ -118,8 +118,10 @@ import {
   DEVANAGARI_CHAR_CLASS,
   HI_LATN_SCRIPT_RULE,
   wrongScriptForHiLatn,
+  foreignScriptForHi,
+  HI_SCRIPT_RULE,
 } from "./lang.js";
-import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, siteSearchFor, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
@@ -3044,7 +3046,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const guard = new Promise<undefined>((resolve) => {
         timer = setTimeout(() => resolve(undefined), LANG_DETECT_TIMEOUT_MS + 500);
       });
-      return (await Promise.race([deps.detectLanguage(text), guard])) ?? detectLanguageOffline(text);
+      const model = (await Promise.race([deps.detectLanguage(text), guard])) ?? detectLanguageOffline(text);
+      // B1-5 (5 Dec): the model detector calls short Roman Hinglish asks English ("koi acchi movie suggest karo", "kitni fees lagegi?"); the offline
+      // word check, which only says Hinglish on words that are never English, wins for a Latin-script turn the model called English.
+      if (model.lang.trim().toLowerCase().startsWith("en") && !/\p{Script=Devanagari}/u.test(text)) {
+        const offline = detectLanguageOffline(text);
+        if (offline.lang === "hi-Latn") return offline;
+      }
+      return model;
     } catch {
       return detectLanguageOffline(text);
     } finally {
@@ -3234,7 +3243,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const asked = stressReplyBody(response.message, typed);
       if (asked !== response.message || askFirstOnly) {
         const devanagari = detectScript(typed) === "devanagari";
-        const gloss = devanagari && !asked.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
+        // B2-4 (5 Dec): a Devanagari turn gets the Hindi helpline sentence, which already holds 14416, so no English line and no gloss.
+        const gloss = "";
         // r29 nit: the helpline sentence follows the turn's language (Hinglish line under a Hinglish question).
         const line = teleManasLineFor(devanagari ? "hi" : detectLanguageOffline(typed).lang);
         const room = STUDENT_MESSAGE_MAX - line.length - HELPLINE_GLOSS.length - 2;
@@ -3245,13 +3255,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (stressTurn) {
       // r29 nit (4 Dec): VC's check-in goes in front, so the model's own calming opener ("Take a deep breath!") is dropped.
       const message = withoutCalmingOpener(response.message ?? "");
-      // T-SF-1 (3 Dec): a Devanagari turn also gets the Hindi helpline gloss (the vetted LK5 line), so a Hindi reader can use the number.
-      const gloss = detectScript(typed) === "devanagari" && !message.includes(HELPLINE_GLOSS) ? HELPLINE_GLOSS : "";
+      // T-SF-1 (3 Dec) gave a Devanagari turn the Hindi gloss beside the English line; B2-4 (5 Dec): it now gets one Hindi sentence instead.
+      const gloss = "";
       // Review (3 Dec): a reply too long for the note is shortened to make room (as the LK5 line below does), so the helpline is never dropped.
       // The room is reserved for the full helpline, and whether the body still holds 14416 is read after the cut.
       // T-SF-2 (3 Dec retest): the check-in follows the language of the reply under it; r29 nit: so does the helpline sentence.
       const checkIn = stressCheckInFor(message, typed);
-      const line = teleManasLineFor(checkIn === STRESS_CHECK_IN_BY_LANG["hi-Latn"] ? "hi-Latn" : "en");
+      const line = teleManasLineFor(checkIn === STRESS_CHECK_IN_BY_LANG["hi-Latn"] ? "hi-Latn" : checkIn === STRESS_CHECK_IN_BY_LANG["hi"] ? "hi" : "en");
       const room = STUDENT_MESSAGE_MAX - checkIn.length - line.length - HELPLINE_GLOSS.length - 3;
       const body = message.length > room ? message.slice(0, room) : message;
       const helpline = [body.includes("14416") ? "" : line, gloss].filter((part) => part !== "").join(" ");
@@ -3542,7 +3552,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             gateLog("fallback", "sign_in");
             return guestSignIn(floor.spans.length === 0);
           }
-          gateLog("fallback", (pathlynksGuest ? isPathlynksGeneralAsk(input.text) : asClassified.class === "generic" || isScoreOnlyAsk(input.text)) ? "answer" : "sign_in");
+          gateLog("fallback", (pathlynksGuest ? isPathlynksGeneralAsk(input.text) : asClassified.class === "generic" || isScoreOnlyAsk(input.text) || (input.publicPartner === "vidysea-dev" && isImpersonalGeneralAsk(input.text))) ? "answer" : "sign_in");
         }
         // Reviews G and H, 30 Nov: fail-closed. Not general = any word off the whitelist, a hard-blocked detail or a stored-data ask; a score-only
         // ask passes the same gate for this partner. Review I: the gate runs on EVERY PathLynks guest turn that would reach the knowledge base,
@@ -3561,7 +3571,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return { ...langState, tool: "search_kb" as const, guestInvite: true };
         }
         // Owner direction 29 Nov: a score ask ("I have 60% in 12th, which college?") is answered in general; nothing is stored on this path.
-        if (asClassified.class !== "generic" && !isScoreOnlyAsk(input.text)) {
+        // B1-3 (5 Dec): a Vidysea ask with no personal marker at all (isImpersonalGeneralAsk) is general here too, so a judge timeout on
+        // "kitni fees lagegi?" no longer turns a general question into the sign-in reply.
+        if (asClassified.class !== "generic" && !isScoreOnlyAsk(input.text) && !(input.publicPartner === "vidysea-dev" && isImpersonalGeneralAsk(input.text))) {
           // Owner decision 30 Nov ("help, then tell"): a PathLynks guest's general career ask is answered from the Career Library rows only (no model,
           // no web), then told the library is free and invited to sign in. Any own detail, a failed or empty search keeps the sign-in reply below.
           const library = input.publicPartner === "pathlynks-preprod" && deps.careerLibrary ? await careerLibraryReply(input.text) : undefined;
@@ -4275,6 +4287,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // PL-61/PL-43: a sentence claiming a feature of this platform is dropped; the engine adds the real tool lines.
     const answer = withoutPlatformClaims(withoutNoSourceText(noQuoteGuard(redactPersonalIdentifiers(raw, deps.speakers, []), deps.speakers).text.trim()));
     if (answer === "" || isOutOfScopeReply(answer)) return undefined;
+    // B1-2 (H8, 5 Dec): a Hindi reply is never shown with letters of another script; the caller retries once or falls back.
+    if (replyLang === "hi" && foreignScriptForHi(answer)) return undefined;
     // Owner direction (29 Nov 2026): the answer starts directly; where it comes from is shown by the source chips, not an opening disclaimer
     // (D-165 supersedes the D-110 disclaimer line). `replyLang` is kept in the signature for callers; it no longer changes the text.
     void replyLang;
@@ -4313,7 +4327,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // vidyax fix batch 1 (T-1..T-3): an answer that misses the ask (no option named first; dollars for India) is asked again ONCE with a
       // fixed correction (closed vocabulary only), when the turn budget still allows; the first answer stays when the retry fails or misses too.
       // vidyax r11x (1 Dec): a Roman Hinglish ask answered in Devanagari is asked again once with the fixed script rule.
-      const scriptFix = (text: string): string | undefined => (replyLang === "hi-Latn" && wrongScriptForHiLatn(text) ? HI_LATN_SCRIPT_RULE : undefined);
+      // B1-2 (H8, 5 Dec): a Hindi reply with letters of another script is asked again once with the Devanagari rule.
+      const scriptFix = (text: string): string | undefined => (replyLang === "hi-Latn" && wrongScriptForHiLatn(text) ? HI_LATN_SCRIPT_RULE
+        : replyLang === "hi" && foreignScriptForHi(text) ? HI_SCRIPT_RULE : undefined);
       const missed = (text: string): string | undefined => [guidanceCorrection(input.text, text), scriptFix(text)].filter((c) => c !== undefined).join(" ") || undefined;
       const correction = grounded?.kind === "answer" ? missed(grounded.text) : undefined;
       const retryBudgetMs = left() - TURN_BUDGET_MARGIN_MS;
@@ -4359,8 +4375,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
     // Review (1 Dec): the model-only path gets the same fixed comparison hint (closed vocabulary), so T-2/T-3 hold when grounding is down.
-    const plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text) + guidanceHint(input.text), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
+    let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text) + guidanceHint(input.text), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
     if (plain?.kind === "declined") return "declined";
+    // B1-2 (H8, 5 Dec): a Hindi model answer in another script is asked again once with the Devanagari rule, when time allows.
+    if (plain?.kind === "answer" && replyLang === "hi" && foreignScriptForHi(plain.text) && left() - TURN_BUDGET_MARGIN_MS >= GROUNDED_MIN_CALL_MS) {
+      const again = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text) + guidanceHint(input.text) + " " + HI_SCRIPT_RULE, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
+      if (again?.kind === "answer" && !foreignScriptForHi(again.text)) plain = again;
+    }
     if (plain?.kind === "answer") {
       const message = guardedGuidance(plain.text, input, priorFlag, replyLang);
       // Source trail step 5: the model's own knowledge, no relevant source found; the widget says so in the sources area.
@@ -4557,6 +4578,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const englishViolatesCrisisRules = authenticated && priorFlag && violatesCrisisRules(message);
     const localized = localizedMessage(draft, shown, followUp, guarded.restricted, lang.reply);
     message = localized !== undefined && !promisesOutcome(localized) ? localized : message;
+    // B1-2 (H8, 5 Dec): a Hindi KB answer with letters of another script is not shown; the no-answer path takes over.
+    if (lang.reply === "hi" && foreignScriptForHi(message)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true);
     // Repair 1 (M2): the forbidden-pattern check also runs on the text actually shown, i.e. after the localized swap.
     if (authenticated && priorFlag && (englishViolatesCrisisRules || violatesCrisisRules(message))) {
       return { response: emptyResponse(input, "ok", STUDENT_CRISIS_MESSAGE), selectedTool: "search_kb", claimSourceKinds: [] };

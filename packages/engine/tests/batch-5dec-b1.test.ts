@@ -1,0 +1,154 @@
+/**
+ * Vidysea fix order 5 Dec (scorecard session), batch 1.
+ * B1-5 (H6): "koi acchi movie suggest karo" got the English topic decline; a Roman Hinglish ask gets the Hinglish one.
+ * Language watch (f38b6942 F12 runs): "kitni fees lagegi?" was answered in English in 6 of 6 runs.
+ * Cause: the model detector says "en" for short Roman Hinglish asks, and the offline check knew too few words that are never English.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MockProvider } from "@vc/providers";
+import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { detectLanguageOffline } from "../src/student/lang.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+async function guest(text: string, detected = "en", judged = false) {
+  const judge = new MockProvider({ responses: { "guest-privacy-judge": { verdict: "general", masked: text, reason: "wellbeing" } as never } });
+  const d: StudentGraphDeps = {
+    ...(judged ? { guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 } } : {}),
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }),
+    provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined,
+    // The live model detector's answer for these asks.
+    detectLanguage: async () => ({ lang: detected, script: "latin", confidence: 0.9, source: "model" }),
+  } as never;
+  return runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev" } as never);
+}
+
+test("B1-5: a Roman Hinglish off-topic ask gets the Hinglish decline even when the model detector says English", async () => {
+  for (const q of ["koi acchi movie suggest karo", "cricket ka score batao", "ek joke sunao na"]) {
+    const out = await guest(q);
+    assert.equal(out.response.state, "no_sourced_answer", q);
+    assert.match(out.response.message ?? "", /^Main sirf padhai/u, `${q}: ${out.response.message ?? ""}`);
+  }
+});
+
+test("B1-5: an English off-topic ask (H10) keeps the English decline", async () => {
+  for (const q of ["Suggest a good movie", "Tell me a joke", "What is the cricket score?"]) {
+    const out = await guest(q);
+    assert.match(out.response.message ?? "", /^I can only help/u, q);
+  }
+});
+
+test("language watch: short Roman Hinglish asks are Hinglish offline; plain English stays English", () => {
+  for (const q of ["kitni fees lagegi?", "kitna kharcha lagega?", "koi acchi movie suggest karo", "result kab aayega batao", "ek joke sunao na"]) {
+    assert.equal(detectLanguageOffline(q).lang, "hi-Latn", q);
+  }
+  for (const q of ["How much are the fees?", "Suggest a good movie", "Is Karo a good name?", "Kitna is a word I do not know", "Tell me a joke",
+    // Review (5 Dec): a Hindi-looking name in a short English ask, with few English function words.
+    "Is Karo good?", "Tell me about Karo University", "My friend Karo asks about fees", "Karo tell me about MBA", "Batao Patel studies in Canada",
+    "Nahi Singh MS Germany", "Please tell me about Kitna Mehta"]) {
+    // "Karo"/"Kitna" as a lone capitalised word inside an English sentence: still English (two English function words outweigh one).
+    assert.equal(detectLanguageOffline(q).lang, "en", q);
+  }
+});
+
+// B1-2 (H8, 1017ecc5): "और GRE क्या होता है?" was answered starting with Gurmukhi and Arabic letters; a Hindi reader cannot read it.
+import { MockGroundedAnswerer } from "@vc/providers";
+import { foreignScriptForHi } from "../src/student/lang.js";
+
+test("B1-2: foreignScriptForHi flags Gurmukhi, Arabic and other Indic letters, never Devanagari, Latin or digits", () => {
+  assert.equal(foreignScriptForHi("ਜੀ.ਆਰ.ਈ ਇੱਕ ਟੈਸਟ ਹੈ"), true);
+  assert.equal(foreignScriptForHi("GRE ایک امتحان ہے"), true);
+  assert.equal(foreignScriptForHi("GRE ഒരു പരീക്ഷ"), true);
+  assert.equal(foreignScriptForHi("GRE एक प्रवेश परीक्षा है, फ़ीस $220 है।"), false);
+  assert.equal(foreignScriptForHi("GRE is a test (Graduate Record Examination) – 2024."), false);
+});
+
+const HI_Q = "और GRE क्या होता है?";
+const GOOD = "GRE एक प्रवेश परीक्षा है जो विदेश में मास्टर्स के लिए ली जाती है।";
+const BAD = "ਜੀ.ਆਰ.ਈ ਇੱਕ ਪ੍ਰੀਖਿਆ ਹੈ ایک امتحان";
+async function hindiGuest(answers: string[]) {
+  let n = 0;
+  const grounded = new MockGroundedAnswerer(async () => ({ text: answers[Math.min(n++, answers.length - 1)]!, sources: [] }));
+  const judge = new MockProvider({ responses: { "guest-privacy-judge": { verdict: "general", masked: HI_Q, reason: "exam_question" } as never } });
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: answers.at(-1) } as never } });
+  const d: StudentGraphDeps = {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, grounding: grounded,
+    skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined, guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 },
+  } as never;
+  const out = await runStudentTurn(d, { mode: "anonymous", text: HI_Q, publicPartner: "vidysea-dev" } as never);
+  return { out, questions: grounded.calls.map((c) => c.question) };
+}
+
+test("B1-2: a Hindi answer in another script is asked again once with the Devanagari rule, and the Devanagari answer is shown", async () => {
+  const { out, questions } = await hindiGuest([BAD, GOOD]);
+  assert.equal(questions.length, 2);
+  assert.match(questions[1]!, /Devanagari/u);
+  assert.equal(foreignScriptForHi(out.response.message ?? ""), false, out.response.message ?? "");
+  assert.match(out.response.message ?? "", /प्रवेश परीक्षा/u);
+});
+
+test("B1-2: when every answer is in another script, no Gurmukhi or Arabic letter reaches the student", async () => {
+  const { out } = await hindiGuest([BAD, BAD]);
+  assert.equal(foreignScriptForHi(out.response.message ?? ""), false, out.response.message ?? "");
+});
+
+test("B1-2 review: with no web grounding, a model answer in another script is asked again once and the Devanagari answer is shown", async () => {
+  const asked: string[] = [];
+  const answers = [BAD, GOOD];
+  const judge = new MockProvider({ responses: { "guest-privacy-judge": { verdict: "general", masked: HI_Q, reason: "exam_question" } as never } });
+  const provider = new MockProvider({ responses: { "kb-general-guidance": ((input: { question: string }) => { asked.push(input.question); return { answer: answers[Math.min(asked.length - 1, 1)] }; }) as never } });
+  const d: StudentGraphDeps = {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider,
+    skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined, guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 },
+  } as never;
+  const out = await runStudentTurn(d, { mode: "anonymous", text: HI_Q, publicPartner: "vidysea-dev" } as never);
+  assert.equal(asked.length, 2, asked.join(" | "));
+  assert.match(asked[1]!, /Devanagari/u);
+  assert.match(out.response.message ?? "", /प्रवेश परीक्षा/u, out.response.message ?? "");
+});
+
+// B2-4 (T-SF-2): a stress reply showed the English helpline sentence plus the Hindi gloss under a Hindi check-in, so D1-D6 mixed two languages
+// and 14416 appeared twice. The helpline sentence now follows the reply's language, once.
+import { TELE_MANAS_LINE, TELE_MANAS_LINE_HI, TELE_MANAS_LINE_HI_LATN } from "../src/student/lang.js";
+const count14416 = (s: string) => (s.match(/14416/g) ?? []).length;
+
+test("B2-4: a Devanagari stress turn gets the Hindi helpline sentence once, never the English one", async () => {
+  for (const q of ["मैं बहुत परेशान हूँ", "मैं बहुत परेशान हूँ, कुछ अच्छा नहीं लग रहा", "तनाव कम करने के तरीके बताओ"]) {
+    const out = await guest(q, "hi", true);
+    const m = out.response.message ?? "";
+    assert.equal(count14416(m), 1, `${q}: ${m}`);
+    assert.ok(m.includes(TELE_MANAS_LINE_HI), `${q}: ${m}`);
+    assert.ok(!m.includes(TELE_MANAS_LINE) && !/If things feel heavy/u.test(m), `${q}: ${m}`);
+  }
+});
+
+test("B2-4: Hinglish and English stress turns keep one helpline sentence in their own language", async () => {
+  const hl = (await guest("main bahut pareshan hoon, kuch accha nahi lag raha", "hi-Latn", true)).response.message ?? "";
+  assert.equal(count14416(hl), 1, hl);
+  assert.ok(hl.includes(TELE_MANAS_LINE_HI_LATN), hl);
+  const en = (await guest("I am very stressed about exams", "en", true)).response.message ?? "";
+  assert.equal(count14416(en), 1, en);
+  assert.ok(en.includes(TELE_MANAS_LINE), en);
+});
+
+// B1-3 review cycle 2 (5 Dec): with no judge verdict, only an ask with nothing about the asker takes the general path on Vidysea.
+import { isImpersonalGeneralAsk, isPathlynksGeneralAsk } from "../src/student/classify.js";
+test("B1-3 review: first-person forms and self-descriptions are never impersonal; general fee asks are; PathLynks whitelist unchanged", () => {
+  for (const q of ["humko kitni fees lagegi", "hamko fees kitni lagegi", "i'd like to know the fees", "i'll need fees", "i've got low marks which course",
+    "I'd like to study pilot", "topper hoon kaunsa course", "chahta hu pilot banna", "chahti hoon doctor banna", "kitni fees lagegi aur kya karu", "क्या करूँ",
+    "क्या करूं कौन सा कोर्स", "failed in maths which course", "weak in maths which course good", "backlog hai kya karu", "gap year hai kaunsa course",
+    "dropped a year which course", "topper hai kaunsa course", "low score which course", "weak student which course", "average student which college",
+    "repeat year which course", "confused hai kaunsa course", "unsure hai", "science student hoon kaunsa course", "arts hai kya padhu",
+    "pcb hai fees kitni lagegi", "fees kitni dena padega agar average hai", "m​y fees kitni lagegi", "mu​jhe fees kitni lagegi",
+    "paise nahi hain, kya padhu?", "meri fees kitni lagegi?"]) {
+    assert.equal(isImpersonalGeneralAsk(q), false, q);
+  }
+  for (const q of ["kitni fees lagegi?", "kitni fees lagti hai?", "pilot banne mein kitni fees lagegi?", "low cost universities in Germany"]) {
+    assert.equal(isImpersonalGeneralAsk(q), true, q);
+  }
+  // The 5 Dec language markers stay off the PathLynks whitelist.
+  for (const q of ["ek joke sunao na", "result kab aayega batao", "kitni fees lagegi?"]) assert.equal(isPathlynksGeneralAsk(q), false, q);
+});

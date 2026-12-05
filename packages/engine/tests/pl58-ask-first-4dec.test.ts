@@ -7,9 +7,9 @@ import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvi
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { stressWithoutStudyAsk } from "../src/guards/crisis.js";
 import { maskGuestIdentifiers } from "../src/student/classify.js";
-import { STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, HELPLINE_GLOSS, detectLanguageOffline } from "../src/student/lang.js";
+import { STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, TELE_MANAS_LINE_HI, HELPLINE_GLOSS, detectLanguageOffline } from "../src/student/lang.js";
 // 4 Dec (c): a Hinglish stress reply ends with the Hinglish Tele-MANAS line; either line counts as the one helpline.
-const ANY_HELPLINE = new RegExp([TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN].map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "u");
+const ANY_HELPLINE = new RegExp([TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, TELE_MANAS_LINE_HI].map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "u");
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const TIPS = "Exam ki tension se neend nahi aana ekdum common hai, deep breathing karo. Sab theek ho jayega, zyada stress mat lo!";
@@ -62,7 +62,9 @@ test("PL-58 r28: a guest distress turn gets the check-in, the one ask-first ques
       assert.ok(m.includes(ask), `${partner} ${text}: ${m}`);
       assert.doesNotMatch(m, /Sab theek|deep breathing|Career Library|career-library|sign in/iu, `${partner} ${text}: ${m}`);
       assert.equal(m.split(ANY_HELPLINE).length - 1, 1, `${partner} ${text}: helpline once: ${m}`);
-      assert.equal(m.split(HELPLINE_GLOSS).length - 1, /\p{Script=Devanagari}/u.test(text) ? 1 : 0, `${partner} ${text}: gloss on Devanagari only`);
+      // B2-4 (5 Dec): a Devanagari turn gets the Hindi helpline sentence instead of the English line plus the gloss.
+      assert.equal(m.split(HELPLINE_GLOSS).length - 1, 0, `${partner} ${text}: no gloss`);
+      assert.equal(m.includes(TELE_MANAS_LINE_HI), /\p{Script=Devanagari}/u.test(text), `${partner} ${text}: Hindi line on Devanagari only`);
       assert.deepEqual([r.claims, r.sources], [[], []]);
     }
   }

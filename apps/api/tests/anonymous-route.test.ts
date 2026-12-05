@@ -1112,12 +1112,13 @@ test("PathLynks guest career asks: Career Library facts plus signInSuggested; ow
       assert.equal(own.json.state, "sign_in_required", text);
       assert.equal("signInSuggested" in own.json, false, text);
     }
-    const vid = await ask(w, Q5, { ...vOpts, ip: "203.0.113.62" });
-    assert.equal(vid.json.state, "sign_in_required", "Vidysea: no change");
-    assert.equal("signInSuggested" in vid.json, false);
-    assert.deepEqual(terms, ["categories"], "no fetch for own details or another partner");
     assert.equal(w.provider.calls.length, 0);
     assert.equal(w.kb.calls.length, 0);
+    const vid = await ask(w, Q5, { ...vOpts, ip: "203.0.113.62" });
+    // B1-3 (5 Dec): with no judge verdict a Vidysea guest's impersonal general ask takes the general path (was the sign-in reply).
+    assert.notEqual(vid.json.state, "sign_in_required", "Vidysea: general path");
+    assert.equal("signInSuggested" in vid.json, false);
+    assert.deepEqual(terms, ["categories"], "no fetch for own details or another partner");
     reply = async () => { throw new Error("down"); };
     const down = await ask(w, Q5, { ...opts, ip: "203.0.113.63" });
     // Changed on purpose (owner rule 1, 30 Nov): a library failure falls back to the knowledge-base answer plus the invitation, not the sign-in reply.

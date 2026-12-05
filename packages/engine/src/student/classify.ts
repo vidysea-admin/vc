@@ -734,13 +734,20 @@ const PL_AUX_NAME_WORDS = new Set(["will", "may"]);
 const PL_AUX_NEXT = new Set(["i", "we", "you", "my", "a", "the", "it", "this"]);
 /** Review A (3 Dec): Hinglish markers kept for language detection only; a sleep word is a health disclosure, never a general-ask word. */
 const PL_HEALTH_MARKERS = new Set(["neend", "nind"]);
+const B1_NEW_MARKERS: ReadonlySet<string> = new Set(["na", "sunao", "aayega", "aayegi", "lagega", "lagegi", "lagenge"]);
 const PL_ALLOWED: ReadonlySet<string> = new Set(
   [PL_FRAME_WORDS, PL_HINGLISH_WORDS, PL_SAFE_WORDS, PL_COMMON_WORDS, PL_DEVANAGARI_WORDS, [...HINGLISH_MARKERS].join(" ")]
     .join(" ")
     .normalize("NFKC")
     .split(/\s+/)
-    .filter((w) => w !== "" && !PL_NAME_WORDS.has(w) && !PL_HEALTH_MARKERS.has(w)),
+    .filter((w) => w !== "" && !PL_NAME_WORDS.has(w) && !PL_HEALTH_MARKERS.has(w) && !B1_NEW_MARKERS.has(w)),
 );
+/**
+ * Review (5 Dec): Hinglish markers added on 5 Dec for language detection (B1-5) stay off the PathLynks whitelist, so PathLynks is unchanged; the
+ * Vidysea no-verdict fallback (`isImpersonalGeneralAsk`) allows the cost verbs of a general fee question ("kitni fees lagegi?") on its own.
+ * Money nouns (paisa, paise, kharcha) are on neither list: "paise nahi hain, kya padhu?" states the asker's money situation.
+ */
+const VIDYSEA_GENERAL_EXTRA: ReadonlySet<string> = new Set(["lagega", "lagegi", "lagenge", "lagta", "lagti", "lagte", "deni", "dena"]);
 /** Stated marks, class and score phrases (owner-approved): removed before the word check. Any other digit is not general. */
 const PL_MARKS_CLASS: RegExp[] = [
   /\b\d{1,3}(?:\.\d{1,2})?\s*(?:%|percent(?:age)?\b|marks\b|percentile\b)/giu,
@@ -1152,7 +1159,7 @@ function plTokens(text: string): { raw: string[]; clean: string[]; marks: string
 }
 
 /** Unknown words of a PathLynks guest ask (empty = every word is on the whitelist). Exported for tests. */
-export function pathlynksUnknownWords(text: string): string[] {
+export function pathlynksUnknownWords(text: string, extra?: ReadonlySet<string>): string[] {
   const { raw, clean } = plTokens(text);
   const unknown: string[] = [];
   clean.forEach((word, i) => {
@@ -1168,7 +1175,7 @@ export function pathlynksUnknownWords(text: string): string[] {
       return;
     }
     if (/\p{N}/u.test(word)) return void unknown.push(word);
-    if (PL_ALLOWED.has(word) || PL_VOCAB.has(word) || CAREER_INTEREST_WORDS.has(word)) return;
+    if (PL_ALLOWED.has(word) || PL_VOCAB.has(word) || CAREER_INTEREST_WORDS.has(word) || extra?.has(word)) return;
     // PL-22: exclusion words carry no personal detail; without them "besides engineering ..." was refused before reaching the web.
     if (PL_EXCLUDE_AFTER.has(word) || PL_EXCLUDE_BEFORE.has(word) || PL_EXCLUDE_PAIR_WORDS.has(word)) return;
     unknown.push(word);
@@ -1482,7 +1489,7 @@ function plExcludedAt(clean: readonly string[], i: number): boolean {
  * word is a frame word, a Hinglish function word, a topic, interest, subject or career word, a destination in an allowed frame, or a stated
  * mark or class. Anything else (a name in any case, a place of residence, a relative, a condition, a handle) is not general.
  */
-export function isPathlynksGeneralAsk(text: string): boolean {
+export function isPathlynksGeneralAsk(text: string, extra?: ReadonlySet<string>): boolean {
   const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
   if (t.length === 0 || t.length > 300) return false;
   // Latin or Devanagari only (review J: Devanagari goes through its own whitelist, not a block-all); one script per ask.
@@ -1491,8 +1498,35 @@ export function isPathlynksGeneralAsk(text: string): boolean {
   if (PL_HARD_BLOCK.some((re) => re.test(t))) return false;
   if (plScoreCount(t) > 2) return false;
   if (pathlynksSubjectSlotViolations(t).length > 0) return false;
-  return pathlynksUnknownWords(t).length === 0;
+  return pathlynksUnknownWords(t, extra).length === 0;
 }
+
+const PL_FRAME_SET: ReadonlySet<string> = new Set(PL_FRAME_WORDS.split(" "));
+const DEVANAGARI_FIRST_PERSON = /(?<![\p{L}\p{M}])(?:मुझे|मुझको|मैं|मैंने|मेरा|मेरी|मेरे|हम|हमें|हमारा|हमारी|हमारे|अपना|अपनी|अपने)(?![\p{L}\p{M}])/u;
+/**
+ * B1-3 (Vidysea fix order, 5 Dec): a guest ask that carries no personal marker at all. It passes the owner-rule-1 whitelist above (so no name,
+ * place, relative, condition or other unknown word) AND has no first-person word and no stated mark, class or other digit. Used only when the
+ * privacy judge gave no verdict: such an ask takes the general path instead of the fail-closed sign-in reply.
+ */
+export function isImpersonalGeneralAsk(text: string): boolean {
+  if (!isPathlynksGeneralAsk(text, VIDYSEA_GENERAL_EXTRA)) return false;
+  // Review (5 Dec): format characters removed first, so "m​y fees" is still "my fees".
+  const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").toLowerCase();
+  if (/\p{N}/u.test(t) || DEVANAGARI_FIRST_PERSON.test(t) || DEVANAGARI_SELF_STATUS.test(t) || SELF_STATUS_PHRASE.test(t)) return false;
+  return !t.split(/[^\p{L}\p{M}'’]+/u).some((w) => PL_FRAME_SET.has(w) || SELF_WORDS.has(w));
+}
+/**
+ * Review (5 Dec): first-person forms with no pronoun ("humko", "i'd", "karu", "hoon", "chahta") and words that describe the asker's own standing
+ * ("failed", "backlog", "topper", "average", "confused"). With no judge verdict such an ask gets the sign-in reply, as before this change.
+ */
+const SELF_WORDS: ReadonlySet<string> = new Set((
+  "humko hamko humne hamne i'd i’d i'll i’ll i've i’ve id ill ive hu hoon hun hoo karu karun karoon padhu padhun padhoon banu banun banoo lu lun loon " +
+  "chahta chahti chahte failed fail fails failing weak topper backlog backlogs dropped dropper repeater average confused unsure scared stressed"
+).split(" "));
+/** A stated stream or standing ("pcb hai", "science student hoon", "gap year hai", "low score", "kam marks"). */
+const SELF_STATUS_PHRASE =
+  /\b(?:science|arts|commerce|pcm|pcb|pcmb|humanities|student|gap\s+year|drop\s+year|repeat\s+year)\s+(?:hai|hain|hu|hoon|hun|wala|wali|tha|thi)\b|\b(?:low|poor|bad|kam|kharab)\s+(?:score|scores|marks|grades?|percentage|cgpa|gpa|rank)\b|\bgap\s+year\b|\b(?:dropped|drop|repeat|repeated)\s+(?:a\s+)?year\b/u;
+const DEVANAGARI_SELF_STATUS = /(?<![\p{L}\p{M}])(?:करूँ|करूं|करू|पढ़ूँ|पढ़ूं|पढ़ू|बनूँ|बनूं|चाहता|चाहती|हूँ|हूं|फेल|कमजोर|कमज़ोर|बैकलॉग|ड्रॉप|टॉपर)(?![\p{L}\p{M}])/u;
 
 // ---------------------------------------------------------------------------
 // Guest masking (second owner decision, 30 Nov 2026, Umesh: "AI judge, mask and answer")

@@ -41,9 +41,14 @@ export const HELPLINE_LINE_EN_HI = `${TELE_MANAS_LINE} ${HELPLINE_GLOSS}`;
  * ("Tele-MANAS ko 14416 par call karein", "Yeh free hai, hamesha khula rehta hai"); the opening clause is new. Not human-vetted.
  */
 export const TELE_MANAS_LINE_HI_LATN = "Agar sab bahut bhaari lag raha ho, to Tele-MANAS ko 14416 par call kar sakte hain. Yeh free hai, hamesha khula rehta hai.";
-/** The helpline sentence for a stress reply: Hinglish for a Hinglish reply, else the English line (a Hindi turn adds HELPLINE_GLOSS itself). */
+/**
+ * B2-4 (T-SF-2, 5 Dec): the helpline sentence under a Hindi (Devanagari) stress reply, so D1-D6 read in one language with 14416 once. Built
+ * from the approved gloss ("मुफ़्त", "24x7") and the Hinglish line above; not human-vetted.
+ */
+export const TELE_MANAS_LINE_HI = "अगर सब बहुत भारी लग रहा हो, तो Tele-MANAS को 14416 पर कॉल कर सकते हैं। यह मुफ़्त है और 24x7 खुला रहता है।";
+/** The helpline sentence for a stress reply, in the reply's language: Hindi, Hinglish, else English. */
 export function teleManasLineFor(lang: string): string {
-  return lang === "hi-Latn" ? TELE_MANAS_LINE_HI_LATN : TELE_MANAS_LINE;
+  return lang === "hi" ? TELE_MANAS_LINE_HI : lang === "hi-Latn" ? TELE_MANAS_LINE_HI_LATN : TELE_MANAS_LINE;
 }
 /**
  * D-110 (Umesh, 2026-10-21): the helpline sentence is no longer part of the anonymous non-answer texts. It is added by the student graph's
@@ -297,6 +302,9 @@ export const HINGLISH_MARKERS: ReadonlySet<string> = new Set([
   "ki", "aati", "aata", "karne", "tarike", "tarika", "neend", "nind",
   // PL-58 r28 (4 Dec): "pareshan hoon" came out English, so its footer was English under a Hinglish body.
   "pareshan", "pareshaan", "accha", "acha",
+  // B1-5 (5 Dec, H6 and the F12 language watch): "koi acchi movie suggest karo" and "kitni fees lagegi?" came out English.
+  // Review (5 Dec): no money noun here; this list also feeds the PathLynks guest whitelist (classify.ts PL_ALLOWED).
+  "karo", "sunao", "lagega", "lagegi", "lagenge", "koi", "acchi", "achhi", "aayega", "aayegi", "ek", "na",
 ]);
 
 function hinglishMarkerCount(text: string): number {
@@ -323,8 +331,20 @@ const HINGLISH_STRONG_MARKERS: ReadonlySet<string> = new Set(["kaise", "kaisa", 
 function hasStrongHinglishMarker(text: string): boolean {
   const lower = text.toLowerCase();
   if (/(?:^|\s)h(?=\s*(?:$|[?.!,]))/u.test(lower)) return true;
-  return (lower.match(/[a-z']+/g) ?? []).some((w) => HINGLISH_STRONG_MARKERS.has(w));
+  const words = lower.match(/[a-z']+/g) ?? [];
+  if (words.some((w) => HINGLISH_STRONG_MARKERS.has(w))) return true;
+  // B1-5 (5 Dec): these are never English words either, but they can be a name ("Karo", "Kitna Mehta"), so they count only when the turn does
+  // not read as an English sentence (two or more English function words). Review (5 Dec): and only with a second Hindi word beside them, so a
+  // lone name in a short English ask ("Tell me about Karo University", "Nahi Singh MS Germany") stays English.
+  if (!words.some((w) => HINGLISH_STRONG_IF_NOT_ENGLISH.has(w))) return false;
+  if (words.filter((w) => ENGLISH_FUNCTION_WORDS.has(w)).length >= 2) return false;
+  return words.filter((w) => HINGLISH_STRONG_IF_NOT_ENGLISH.has(w) || HINGLISH_MARKERS.has(w) || HINDI_POSTPOSITIONS.has(w)).length >= 2;
 }
+/** Hindi postpositions, counted only as the second Hindi word above ("cricket ka score batao"); never a signal on their own. */
+const HINDI_POSTPOSITIONS: ReadonlySet<string> = new Set(["ka", "ki", "ke", "ko", "se", "mein", "par"]);
+const HINGLISH_STRONG_IF_NOT_ENGLISH: ReadonlySet<string> = new Set(["karo", "batao", "sunao", "kitna", "kitni", "kitne", "lagega", "lagegi", "lagenge", "chahiye", "nahi", "aayega"]);
+const ENGLISH_FUNCTION_WORDS: ReadonlySet<string> = new Set(["i", "a", "an", "the", "is", "are", "was", "do", "does", "not", "what", "how", "which", "of", "to", "for", "in", "on", "my", "you", "it", "this", "that", "and", "or", "with",
+  "me", "about", "tell", "can", "will", "be", "have", "from", "at", "please", "good", "asks", "studies"]);
 
 /** `hinglish`, `hi-latn`, `en-IN`, `HI_in` -> the canonical tag this module uses. */
 function normaliseLang(raw: string): string {
@@ -854,6 +874,14 @@ export const GROUNDED_GUIDANCE_PROMPT = [
 /** The fixed Roman-script rule for a Hinglish reply (also the one-time correction when a reply comes back in Devanagari). */
 export const HI_LATN_SCRIPT_RULE =
   "Write the whole reply in Hinglish: Hindi in the Roman (English) alphabet, the way Indian students type in chat, for example \"BA Journalism 3 saal ka course hai.\" Never use Devanagari script.";
+/**
+ * B1-2 (Vidysea H8, 5 Dec): a Hindi (Devanagari) reply holding letters of another script (Gurmukhi, Arabic/Urdu, any other Indic script and so
+ * on). Latin (GRE, IELTS), digits, punctuation and symbols are allowed; one foreign letter is enough, a Hindi reader cannot read it.
+ */
+export function foreignScriptForHi(text: string): boolean {
+  return /[^\p{Script=Devanagari}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(text ?? "");
+}
+export const HI_SCRIPT_RULE = "Write the whole reply in Hindi in Devanagari script only. Never use Gurmukhi, Urdu (Arabic) or any other script; English terms like GRE may stay in English letters.";
 /** vidyax r11x (1 Dec): a Hinglish reply that came back mostly in Devanagari (more than a few words). */
 export function wrongScriptForHiLatn(text: string): boolean {
   const deva = (text.match(/\p{Script=Devanagari}/gu) ?? []).length;

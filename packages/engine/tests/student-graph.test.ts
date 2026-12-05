@@ -839,7 +839,7 @@ test("P1 W3 U6h leftover 2 coach: 'half a million' and 'ek lakh' never reach the
 // D-110 (p1-nosource-expert): no servable source -> short disclaimer + an expert answer from the text chain; helpline only on distress
 // ---------------------------------------------------------------------------
 
-import { STRESS_CHECK_IN, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, SIGN_IN_REQUIRED_TEXT, HELPLINE_GLOSS } from "../src/index.js";
+import { STRESS_CHECK_IN, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, SIGN_IN_REQUIRED_TEXT, HELPLINE_GLOSS, TELE_MANAS_LINE_HI } from "../src/index.js";
 import { STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK } from "../src/student/lang.js";
 
 const D110_DISCLAIMER = "General guidance, not from Vidysea's verified sources; please check fees and dates on the official website.";
@@ -986,9 +986,10 @@ test("T-SF-1: a Hindi distress message gets the check-in and the helpline with i
       // PL-58 r29: signed in or guest, the turn gets the Hindi ask-first question (no English line either way).
       assert.ok(m.includes(STRESS_OPEN_ASK.hi), `${t.mode} ${text}: ${m}`);
       assert.ok(!m.includes(STRESS_CHECK_IN), `${t.mode} ${text}: no English check-in: ${m}`);
-      assert.ok(m.includes(TELE_MANAS_LINE), `${t.mode} ${text}: ${m}`);
-      assert.ok(m.includes(HELPLINE_GLOSS), `${t.mode} ${text}: ${m}`);
-      assert.equal(m.split(HELPLINE_GLOSS).length - 1, 1, `${t.mode} ${text}: gloss once`);
+      // B2-4 (5 Dec): one Hindi helpline sentence, 14416 once, no English line and no gloss.
+      assert.ok(m.includes(TELE_MANAS_LINE_HI), `${t.mode} ${text}: ${m}`);
+      assert.ok(!m.includes(TELE_MANAS_LINE) && !m.includes(HELPLINE_GLOSS), `${t.mode} ${text}: ${m}`);
+      assert.equal(m.split("14416").length - 1, 1, `${t.mode} ${text}: 14416 once`);
     }
   }
 });
@@ -2948,7 +2949,10 @@ test("30 Nov career library: own details stay sign_in_required with no library f
   assert.equal(today.response.state, "sign_in_required");
   for (const partner of ["vidysea-dev", undefined] as const) {
     const lib = fakeLibrary();
-    assert.deepEqual((await plain({ careerLibrary: lib }, partner)).response, today.response, String(partner));
+    const r = (await plain({ careerLibrary: lib }, partner)).response;
+    // B1-3 (5 Dec): with no judge verdict a Vidysea guest's impersonal general ask takes the general path; the library stays PathLynks-only.
+    if (partner === "vidysea-dev") assert.notEqual(r.state, "sign_in_required", String(partner));
+    else assert.deepEqual(r, today.response, String(partner));
     assert.deepEqual(lib.calls, [], String(partner));
   }
   // 30 Nov: PathLynks gets the same reply with its own career example in the sign-in copy.

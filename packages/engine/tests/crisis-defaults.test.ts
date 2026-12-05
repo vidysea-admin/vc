@@ -25,9 +25,9 @@ import {
   type CrisisFlagRecord,
   type StudentGraphDeps,
 } from "../src/student/graph.js";
-import { CRISIS_MESSAGES, NO_SOURCED_ANSWER_TEXT, STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, TOPIC_DECLINE_TEXT, crisisMessageFor, detectLanguageOffline, stressCheckInFor, stressReplyBody } from "../src/student/lang.js";
+import { CRISIS_MESSAGES, NO_SOURCED_ANSWER_TEXT, STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, TELE_MANAS_LINE_HI, TOPIC_DECLINE_TEXT, crisisMessageFor, detectLanguageOffline, stressCheckInFor, stressReplyBody } from "../src/student/lang.js";
 // 4 Dec (c): a Hinglish stress reply ends with the Hinglish Tele-MANAS line; either line counts as the one helpline.
-const ANY_HELPLINE = new RegExp([TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN].map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "u");
+const ANY_HELPLINE = new RegExp([TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, TELE_MANAS_LINE_HI].map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "u");
 import { STRESS_CHECK_IN, stressCopingAsk, stressSignal } from "../src/guards/crisis.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 

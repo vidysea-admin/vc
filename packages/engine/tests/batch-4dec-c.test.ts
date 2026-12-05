@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, resolveGuestFollowUp, runStudentTurn, withoutPlatformClaims, type StudentGraphDeps } from "../src/student/graph.js";
-import { PRODUCT_FIRST_LINE, STRESS_CHECK_IN_BY_LANG, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, HELPLINE_GLOSS } from "../src/student/lang.js";
+import { PRODUCT_FIRST_LINE, STRESS_CHECK_IN_BY_LANG, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, TELE_MANAS_LINE_HI } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 function clearingJudge(): LlmProvider {
@@ -102,7 +102,9 @@ test("r29 nit: a Hinglish stress reply ends with the Hinglish Tele-MANAS line; E
   const en = await guest("I feel very stressed about my exams", "unused");
   assert.ok((en.message ?? "").endsWith(TELE_MANAS_LINE), en.message);
   const hi = await guest("मुझे बहुत तनाव है", "unused");
-  assert.ok((hi.message ?? "").endsWith(`${TELE_MANAS_LINE} ${HELPLINE_GLOSS}`), hi.message);
+  // B2-4 (5 Dec): the Hindi turn ends with the one Hindi helpline sentence (was the English line plus the gloss).
+  assert.ok((hi.message ?? "").endsWith(TELE_MANAS_LINE_HI), hi.message);
+  assert.equal((hi.message ?? "").split("14416").length - 1, 1, hi.message);
   assert.match(TELE_MANAS_LINE_HI_LATN, /14416/);
   assert.doesNotMatch(TELE_MANAS_LINE_HI_LATN, /[\u0900-\u097F]/);
 });

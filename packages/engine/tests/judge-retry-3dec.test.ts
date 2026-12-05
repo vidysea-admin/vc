@@ -214,6 +214,29 @@ test("B03: with no verdict from either attempt the sign-in reply stands, in the 
   assert.ok([ANONYMOUS_SIGN_IN_TEXT, ANONYMOUS_REPHRASE_TEXT].includes(en.out.response.message ?? ""), en.out.response.message ?? "");
 });
 
+// B1-3 (Vidysea fix order 5 Dec; 1017ecc5 375 run 3 q2): "kitni fees lagegi?" got the sign-in reply after a 7.0 s judge timeout. A question
+// with no personal marker (no first-person word, no name, number, place or family word: every word on the fixed whitelist) takes the general path
+// when the judge gives no verdict. Anything with a personal marker keeps the fail-closed sign-in reply.
+test("B1-3: with no judge verdict, an impersonal Hinglish cost question is answered, never the sign-in reply", async () => {
+  for (const q of ["kitni fees lagegi?", "kitni fees lagti hai?", "pilot banne mein kitni fees lagegi?"]) {
+    const r = await vidyseaGuest(q, scripted(["hang", "hang"]).provider, DEAD);
+    assert.notEqual(r.out.response.state, "sign_in_required", `${q}: ${r.out.response.message ?? ""}`);
+    assert.deepEqual(r.gate.map((e) => [e.label, e.reason, e.decision]), [["fallback", "timeout", "answer"]], q);
+  }
+});
+
+test("B1-3: with no judge verdict, a question with a personal marker still gets the sign-in reply and nothing goes out", async () => {
+  for (const q of ["meri fees kitni lagegi?", "mujhe kitni fees deni hogi?", "Rahul ki fees kitni lagegi?", "mere papa ki salary kam hai, kitni fees lagegi?",
+    "my fees kitni lagegi?", "I am stressed, which universities in Germany are good for MS?", "kitni fees lagegi, 85% hai",
+    // Review (5 Dec): money hardship with no first-person word, and first-person words the whitelist allows but this check must not.
+    "paise nahi hain, kya padhu?", "bahut kam paisa hai kaunsa course", "kya padhu main?", "kitni fees lagti hai hum?",
+    "मुझे कितनी फीस देनी होगी?"]) {
+    const r = await vidyseaGuest(q, scripted(["hang", "hang"]).provider, DEAD);
+    assert.equal(r.out.response.state, "sign_in_required", q);
+    assert.deepEqual(r.outbound, [], q);
+  }
+});
+
 test("the Vidysea sign-in and reword texts exist in English, Roman Hinglish and Devanagari", () => {
   for (const partner of ["vidysea-dev", undefined]) {
     assert.equal(signInCopy(partner, true, "en"), ANONYMOUS_SIGN_IN_TEXT);
