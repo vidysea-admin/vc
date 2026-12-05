@@ -6,7 +6,8 @@ Asked for: scorecard fix order of 5 Dec, item B2-1. Speed is timed to the first 
 
 ## Push: 1bcd4c42..HEAD (9c4a9a38, 9735e01f, 6435dec1, D-215 entry, this record)
 
-Push: pending.
+Push: `git push vidysea HEAD:main` -> `1bcd4c42..ae3a1bd7  HEAD -> main` (company GitHub account, this call only). This line was
+added after the push, in a local commit.
 
 What:
 - 9735e01f: on a guest turn that reaches the library step, when an intent tool fits (B2-5), the engine reports a short line written by
