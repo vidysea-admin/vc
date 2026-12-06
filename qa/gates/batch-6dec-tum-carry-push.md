@@ -6,7 +6,8 @@ Answered: standing release order D-151 (validated features). Asked for: Umesh, 6
 
 ## Push: 553da3c4..HEAD (d5f60c4f, 5259a409, this record)
 
-Push: (added after the push)
+Push: `git push vidysea HEAD:main` -> `553da3c4..07792b79  HEAD -> main` (company GitHub account, this call only). This line was
+added after the push, in a local commit.
 
 What:
 - 5259a409 (engine): "Which of them is the cheapest?" after an answer naming "RWTH Aachen, TUM and Toronto" dropped Toronto, and after
