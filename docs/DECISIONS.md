@@ -2292,3 +2292,10 @@ Known limits:
 **Links:** scorecard fix order 2026-12-05 item B2-1; B2-5 (intent links); D-214; D-151; tests packages/engine/tests/batch-6dec-b21.test.ts, apps/api/tests/anonymous-lead-sse.test.ts, apps/widget/tests/lead.test.js.
 **Approved-by:** Umesh (6 Dec 2026, chat: chose "Lead line now, sentences next").
 **Changes-authorized:** packages/engine/src/tools/catalog.ts; packages/engine/src/student/graph.ts; apps/api/src/anonymous.ts; apps/api/src/server.ts; apps/api/src/openapi.ts; apps/widget/src/vc-widget.js; the tests named above.
+
+## D-216 | 2026-12-06 | type: decision | status: ACTIVE
+**What:** Released d0d4f89a and e05cb9dc to vidysea main under D-151. (1) PL-56: the PathLynks column of the intent table is no longer empty: career and stream asks (and field-vs-field asks) carry PathLynks' own Career Discovery quiz and Career Library. This replaces "PathLynks tool lines only from the judge pick"; Vidysea tools still never appear on PathLynks. (2) PL-57: a closed list of "what should I do first" follow-ups takes the tools of the earlier question (not after a stress or visa-fee question). Tool lines sit above the guest invite, a page already named is not repeated. (3) PL-41: the "what can you do" answer comes whole in Hindi or Hinglish (not human-vetted). (4) SS-4: on a phone the search the chat opened stays visible; the chat stays closed with a note above its button.
+**Why:** PathLynks guest retest on e2613cb1 (no tool link on career asks and their follow-ups; English body under a Hindi lead) and the Vidysea 375 px retest (the reopened chat covered the results). Umesh's 6 Dec priority list.
+**Result:** Engine 2800 pass 0 fail 45 skip, API 1217/1217, widget 357 pass 0 fail 9 skip, type checks clean; two blind reviews on the engine change and one on the widget change, no blocker, findings fixed with tests. Record: qa/gates/batch-6dec-pl-tools-ss4-push.md. The 6 Dec first-visit "known limit" was a memory-starved test browser, not a site fault.
+**Links:** D-151, D-182, D-185, D-215
+**Changes-authorized:** none
