@@ -2306,3 +2306,10 @@ Known limits:
 **Result:** Engine 2801 pass 0 fail 45 skip, API 1217/1217, type check clean; two blind reviews, no blocker, false positives fixed with tests. Live check of abd624b1: PL-56, PL-57, PL-41 pass. SS-4 not checked live: the dev site's search page stays blank in the test browser even without the chat. Record: qa/gates/batch-6dec-pl29-push.md.
 **Links:** D-151, D-216
 **Changes-authorized:** none
+
+## D-218 | 2026-12-06 | type: decision | status: ACTIVE
+**What:** Released 5259a409 to vidysea main under D-151. A follow-up carry may hold TUM (only when it stands in a list), RWTH Aachen, ETH Zurich and "TU <city>" for eight named cities. The own-detail cue no longer reads a listed "TUM" as the Hinglish pronoun "tum"; a pronoun "TUM" still protects the names after it. KIT, LMU, bare ETH and bare TU stay out under the D-217 rule (no common word, ticker, surname or region).
+**Why:** The carry dropped Toronto after "RWTH Aachen, TUM and Toronto" and carried the topic instead of the names after "TUM, RWTH and ...".
+**Result:** Engine 2801 pass 0 fail 45 skip, API 1217/1217, type check clean; two blind reviews, no blocker, minors fixed with tests. Live PL-29 on 553da3c4: 3 of 3. Known limit kept: the PathLynks guest topic-only library query drops the country when names are carried. Record: qa/gates/batch-6dec-tum-carry-push.md.
+**Links:** D-151, D-217
+**Changes-authorized:** none
