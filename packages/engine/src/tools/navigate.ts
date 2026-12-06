@@ -1967,7 +1967,8 @@ const LEVEL_WORDS: readonly (readonly [RegExp, StudyLevel, string?])[] = [
   [wordRe("b ?des"), "Bachelor", "design"],
   [wordRe("m ?des"), "Master", "design"],
   [wordRe("b ?arch"), "Bachelor", "architecture"],
-  [wordRe("b ?pharm|m ?pharm"), "Bachelor", "pharmacy"],
+  [wordRe("b ?pharm"), "Bachelor", "pharmacy"],
+  [wordRe("m ?pharm"), "Master", "pharmacy"],
   [wordRe("b ?sc|bachelors?|bachelor's|undergraduate|undergrad|बैचलर|बैचलर्स|स्नातक"), "Bachelor"],
   [wordRe("m ?sc|masters?|master's|postgraduate|post[- ]graduate|मास्टर|मास्टर्स|एमएससी|परास्नातक"), "Master"],
   [wordRe("phd|doctorate|doctoral|पीएचडी"), "Doctorate"],
@@ -2058,5 +2059,7 @@ export function siteSearchFor(text: string, country: string | undefined): SiteSe
   const place = siteCountryName(country);
   const head = [level, field].filter((x) => x !== undefined).join(" ");
   const label = `${head.charAt(0).toUpperCase()}${head.slice(1)} programmes in ${place}`;
-  return { url: `${VIDYSEA_PREPROD}/search?q=${encodeURIComponent(label)}&countries=${encodeURIComponent(place)}`, label };
+  // The level also sets the site's own "Program type" filter (degree_level: Bachelor | Master | Doctorate, checked live on dev-new 6 Dec).
+  const degree = level === undefined ? "" : `&degree_level=${level}`;
+  return { url: `${VIDYSEA_PREPROD}/search?q=${encodeURIComponent(label)}&countries=${encodeURIComponent(place)}${degree}`, label };
 }

@@ -1319,8 +1319,9 @@
     // Review 1 Dec: only a source on THIS page's own host counts, so a web source (scribd.com/signin) can never label a button for a host page.
     var pageHost = "";
     try { pageHost = pageOrigin ? new URL(pageOrigin).host : ""; } catch (e) { pageHost = ""; }
-    function pageButtons(m, sources) {
-      var found = [];
+    function pageButtons(m, sources, carded) {
+      var found = [], removed = false;
+      carded = carded || [];
       if (!pageHost) return { text: m, buttons: found };
       var text = String(m || "").replace(/ ?\(((?:https?:\/\/[^\s()]+)|(?:\/[^\s()]*))\)/g, function (whole, ref) {
         if (found.length >= 4) return whole;
@@ -1333,10 +1334,40 @@
           if (h === ref || path === ref) hit = { title: sources[i].title, path: path };
         }
         if (!hit || !signInPathOk(hit.path)) return whole;
+        if (carded.indexOf(hit.path) >= 0) { removed = true; return ""; }
         if (!found.some(function (f) { return f.path === hit.path; })) found.push(hit);
         return "";
       });
-      return { text: found.length ? text.replace(/^\s+/, "") : text, buttons: found };
+      // 6 Dec live (Umesh): tool lines printed bare addresses ("University Finder: ... https://dev-new.vidysea.com/search?q=universities").
+      // A bare https address of a reply source on this page's own host leaves the text the same way and becomes the same button. A
+      // trailing full stop or comma stays in the text. Any other address (another site, not a source, past the cap) stays text.
+      // A page a card under the answer already opens (carded) leaves the text too, but gets no button and takes no button slot.
+      text = text.replace(/(^|[ \t])(https:\/\/[^\s()<>"']+?)(?=[.,;:!?]?(?:\s|$))/gm, function (whole, lead, ref) {
+        var want;
+        try { want = new URL(ref); } catch (e) { return whole; }
+        if (want.host !== pageHost || want.hash || want.username || want.password) return whole;
+        var path = want.pathname + want.search, hit = null;
+        for (var i = 0; i < sources.length && !hit; i += 1) {
+          var h = sources[i].href;
+          if (!h) continue;
+          try { var u = new URL(h); if (u.host === pageHost && !u.hash && u.pathname + u.search === path) hit = { title: sources[i].title, path: path }; } catch (e) { continue; }
+        }
+        if (!hit || !signInPathOk(hit.path)) return whole;
+        if (carded.indexOf(hit.path) >= 0 || found.some(function (f) { return f.path === hit.path; })) { removed = true; return ""; }
+        if (found.length >= 4) return whole;
+        found.push(hit);
+        return "";
+      });
+      return { text: found.length || removed ? text.replace(/^\s+/, "") : text, buttons: found };
+    }
+    function uiOpenPaths(ui) { // the paths on this page's host that the reply's card buttons open
+      var out = [];
+      (function walk(n) {
+        if (!n || typeof n !== "object") return;
+        if (n.open) { try { var u = new URL(n.open); if (u.host === pageHost) out.push(u.pathname + u.search); } catch (e) { /* not a page here */ } }
+        (n.kids || []).forEach(walk);
+      })(ui);
+      return out;
     }
     function addPageButtons(bubbleEl, buttons) {
       if (!buttons.length) return;
@@ -1447,7 +1478,10 @@
     function showReply(r) {
       var m = r.message;
       var pages = { text: m, buttons: [] };
-      if (r.state === "ok" || r.state === "no_sourced_answer") { pages = pageButtons(m, r.sources); m = pages.text; }
+      if (r.state === "ok" || r.state === "no_sourced_answer") {
+        // a page a card under the answer already opens gets no second button (its bare address still leaves the text)
+        pages = pageButtons(m, r.sources, uiOpenPaths(r.ui)); m = pages.text;
+      }
       if (r.state === "escalated") {
         add("crisis", (m || "It sounds like you may be going through a hard time.") + "\n" + HELP);
         return;

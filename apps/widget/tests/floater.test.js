@@ -4010,6 +4010,53 @@ test("1 Dec page buttons, hostile: another site's source, a script source, a fra
   assert.equal(noOrigin.btns.length, 0, "no page origin, no button");
 });
 
+// 6 Dec live (Umesh): a tool line printed its bare address in the text. A bare own-site address that is a reply source leaves the text and
+// becomes the same button as a bracketed one; everything else stays text.
+const VD_ORIGIN = "https://dev-new.vidysea.com";
+test("6 Dec bare address: an own-site source address leaves the text and becomes a button with the source's name", async () => {
+  const { btns, bot } = await pageTurn(pageReply(
+    "University Finder: Search universities by country. " + VD_ORIGIN + "/search?q=universities\nAI University Finder: Get a matched list " + VD_ORIGIN + "/ai-university-finder-study-abroad. Sign in to use it.",
+    [{ id: "a", title: "University Finder", url: VD_ORIGIN + "/search?q=universities" }, { id: "b", title: "AI University Finder", url: VD_ORIGIN + "/ai-university-finder-study-abroad" }],
+  ), VD_ORIGIN);
+  assert.deepEqual(btns.map((b) => [b.href, b.textContent]), [["/search?q=universities", "University Finder"], ["/ai-university-finder-study-abroad", "AI University Finder"]]);
+  assert.ok(bot.textContent.indexOf("https://") < 0, bot.textContent);
+  assert.ok(bot.textContent.indexOf("by country.\nAI University Finder: Get a matched list. Sign in to use it.") >= 0, JSON.stringify(bot.textContent));
+});
+
+test("6 Dec bare address, hostile: another host, a non-source, a fragment, http or no page origin stays text", async () => {
+  const msg = "See https://evil.test/x and " + VD_ORIGIN + "/admin and " + VD_ORIGIN + "/search#top and http://dev-new.vidysea.com/search now.";
+  const src = [{ id: "a", title: "Evil", url: "https://evil.test/x" }, { id: "b", title: "Search", url: VD_ORIGIN + "/search#top" }, { id: "c", title: "Plain", url: "http://dev-new.vidysea.com/search" }];
+  const r = await pageTurn(pageReply(msg, src), VD_ORIGIN);
+  assert.equal(r.btns.length, 0);
+  assert.ok(r.bot.textContent.indexOf(msg) === 0, r.bot.textContent);
+  const none = await pageTurn(pageReply("Open " + VD_ORIGIN + "/search", [{ id: "a", title: "Search", url: VD_ORIGIN + "/search" }]));
+  assert.equal(none.btns.length, 0, "no page origin, no button");
+  // review 6 Dec: userinfo that puts another host behind this one, and a lookalike host, stay text even when a source has the same path
+  const sneaky = "Go https://dev-new.vidysea.com@evil.test/search and https://dev-new.vidysea.com.evil.test/search now.";
+  const s = await pageTurn(pageReply(sneaky, [{ id: "a", title: "Search", url: VD_ORIGIN + "/search" }]), VD_ORIGIN);
+  assert.equal(s.btns.length, 0);
+  assert.ok(s.bot.textContent.indexOf(sneaky) === 0, s.bot.textContent);
+});
+
+test("6 Dec bare address: an address at the start of a line works; past 4 buttons it stays text; a carded page takes no slot", async () => {
+  const src = ["a", "b", "c", "d", "e"].map((k) => ({ id: k, title: "Page " + k, url: VD_ORIGIN + "/" + k }));
+  const msg = "Tools:\n" + VD_ORIGIN + "/a\n" + ["b", "c", "d", "e"].map((k) => "Page " + k + ": " + VD_ORIGIN + "/" + k).join("\n");
+  const reply = { ...pageReply(msg, src), ui: c1Surface(VD_ORIGIN + "/c") };
+  const { btns, bot } = await pageTurn(reply, VD_ORIGIN);
+  assert.deepEqual(btns.map((b) => b.href), ["/a", "/b", "/d", "/e"], "the carded /c gets no button and no slot");
+  assert.ok(bot.textContent.indexOf("https://") < 0, JSON.stringify(bot.textContent));
+  const many = await pageTurn(pageReply(["a", "b", "c", "d", "e"].map((k) => "P " + VD_ORIGIN + "/" + k).join("\n"), src), VD_ORIGIN);
+  assert.equal(many.btns.length, 4);
+  assert.ok(many.bot.textContent.indexOf(VD_ORIGIN + "/e") >= 0, "the fifth stays text");
+});
+
+test("6 Dec bare address: a page a card already opens gets no second button, but its address still leaves the text", async () => {
+  const reply = { ...pageReply("University Search: Find universities. " + VD_ORIGIN + "/search", [{ id: "a", title: "University Search", url: VD_ORIGIN + "/search" }]), ui: c1Surface(VD_ORIGIN + "/search") };
+  const { btns, bot } = await pageTurn(reply, VD_ORIGIN);
+  assert.equal(btns.length, 0);
+  assert.ok(bot.textContent.indexOf("https://") < 0 && bot.textContent.indexOf("Find universities.") >= 0, bot.textContent);
+});
+
 test("1 Dec pop-out: a proxy on the page's own origin keeps the pop-out; key mode on the same origin does not", () => {
   const sameProxy = KEY_CFG({ mode: "proxy", key: "", turnUrl: "https://pathlynks.example/api/vc" });
   assert.equal(W.popoutUrl(sameProxy, "https://pathlynks.example"), "https://pathlynks.example/vc-popout?site=acme");

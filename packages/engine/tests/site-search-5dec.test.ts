@@ -9,7 +9,7 @@ import { singleDestination } from "../src/student/graph.js";
 import { siteSearchFor } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
-const DE = "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany";
+const DE = "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor";
 const find = (text: string) => siteSearchFor(text, singleDestination(text));
 
 test("site search: 'i want btech from germany' gives the Bachelor engineering search in Germany", () => {
@@ -27,7 +27,17 @@ test("site search: level, field and the site's own country names", () => {
   assert.equal(find("mechanical engineering universities in Germany")?.label, "Mechanical engineering programmes in Germany");
   assert.equal(find("btech in computer science from Germany")?.label, "Bachelor computer science programmes in Germany", "the field named wins over the degree's own");
   assert.equal(find("MBBS abroad in Russia")?.label, "Bachelor medicine programmes in Russia");
-  assert.equal(find("bachelor in New Zealand")?.url, "https://dev-new.vidysea.com/search?q=Bachelor%20programmes%20in%20New%20Zealand&countries=New%20Zealand");
+  assert.equal(find("bachelor in New Zealand")?.url, "https://dev-new.vidysea.com/search?q=Bachelor%20programmes%20in%20New%20Zealand&countries=New%20Zealand&degree_level=Bachelor");
+});
+
+test("site search: the level also sets the site's Program type filter (degree_level); no level, no filter", () => {
+  assert.match(find("masters in computer science in Canada")!.url, /&degree_level=Master$/);
+  assert.match(find("PhD in physics in Australia")!.url, /&degree_level=Doctorate$/);
+  // review 6 Dec: M.Pharm is a master's; it shared the Bachelor row and would have set the Bachelor filter
+  assert.equal(find("m pharm in Canada")?.label, "Master pharmacy programmes in Canada");
+  assert.match(find("M.Pharm from Canada")!.url, /&degree_level=Master$/);
+  assert.match(find("B.Pharm in Canada")!.url, /&degree_level=Bachelor$/);
+  assert.equal(find("mechanical engineering universities in Germany")?.url, "https://dev-new.vidysea.com/search?q=Mechanical%20engineering%20programmes%20in%20Germany&countries=Germany");
 });
 
 test("site search: no search without a country, without a level or field, for India, two places or two levels", () => {

@@ -1117,7 +1117,7 @@ test("5 Dec site search: a signed-in Vidysea 'i want btech from germany' reply c
     const threadId = await newThread(w, token);
     const res = await call(w, "POST", turnsPath("stu-1", threadId), { token, body: { text: "i want btech from germany", clientTurnId: "ss-1" } });
     assert.equal(res.status, 200);
-    assert.equal(res.json.hostAction?.url, "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany");
+    assert.equal(res.json.hostAction?.url, "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor");
     const stored = w.fakeDb.collection<{ role: string; response?: Record<string, unknown> }>(COLLECTION_NAMES.chat_turns).all().filter((r) => r.role === "assistant");
     assert.equal(stored.length, 1);
     assert.ok(stored[0]!.response && !("hostAction" in stored[0]!.response), "stored copy holds no hostAction");

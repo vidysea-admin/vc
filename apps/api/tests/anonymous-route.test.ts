@@ -1408,7 +1408,7 @@ test("5 Dec site search: a Vidysea guest's 'i want btech from germany' reply car
       const res = await w.handler(anonRequest({ text: "i want btech from germany" }, { ip: "198.51.100.61", headers: { "x-vc-key": partner.keys.pub, origin } }));
       assert.equal(res.status, 200);
       const body = JSON.parse(res.body);
-      if (tenants.length) assert.equal(body.hostAction?.url, "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany");
+      if (tenants.length) assert.equal(body.hostAction?.url, "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor");
       else assert.equal("hostAction" in body, false);
       for (const name of Object.keys(nonEmptyCollections(w.fakeDb))) {
         assert.doesNotMatch(JSON.stringify(w.fakeDb.collection(name).all()), /vidysea\.com\/search/, name);
