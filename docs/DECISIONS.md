@@ -2299,3 +2299,10 @@ Known limits:
 **Result:** Engine 2800 pass 0 fail 45 skip, API 1217/1217, widget 357 pass 0 fail 9 skip, type checks clean; two blind reviews on the engine change and one on the widget change, no blocker, findings fixed with tests. Record: qa/gates/batch-6dec-pl-tools-ss4-push.md. The 6 Dec first-visit "known limit" was a memory-starved test browser, not a site fault.
 **Links:** D-151, D-182, D-185, D-215
 **Changes-authorized:** none
+
+## D-217 | 2026-12-06 | type: decision | status: ACTIVE
+**What:** Released 45d6d5d0 to vidysea main under D-151 (PL-29). The fixed short-name list that a guest or signed-in follow-up may carry ("which of them is cheapest?") gains Wharton, INSEAD, EPFL, RWTH, HKUST and Tsinghua. Rule kept for future additions: a short name enters only when it is not also a common ticker, surname or region (ETH, Cornell, Purdue, Kellogg, Northwestern stay out); a full name with University/School/Institute is already caught by the pattern.
+**Why:** PathLynks guest retest on e2613cb1: "Stanford, Harvard, and Wharton" carried two of three options.
+**Result:** Engine 2801 pass 0 fail 45 skip, API 1217/1217, type check clean; two blind reviews, no blocker, false positives fixed with tests. Live check of abd624b1: PL-56, PL-57, PL-41 pass. SS-4 not checked live: the dev site's search page stays blank in the test browser even without the chat. Record: qa/gates/batch-6dec-pl29-push.md.
+**Links:** D-151, D-216
+**Changes-authorized:** none
