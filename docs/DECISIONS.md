@@ -2313,3 +2313,10 @@ Known limits:
 **Result:** Engine 2801 pass 0 fail 45 skip, API 1217/1217, type check clean; two blind reviews, no blocker, minors fixed with tests. Live PL-29 on 553da3c4: 3 of 3. Known limit kept: the PathLynks guest topic-only library query drops the country when names are carried. Record: qa/gates/batch-6dec-tum-carry-push.md.
 **Links:** D-151, D-217
 **Changes-authorized:** none
+
+## D-219 | 2026-12-06 | type: decision | status: ACTIVE
+**What:** Released 36390999 to vidysea main under D-151 (pushed 07792b79..d7c0b128). "Also / And / aur, what is <ACRONYM>?" is a new question when the acronym appears in no earlier question or answer: no earlier country or question is added, and no context-judge call runs. Same-topic follow-ups, and an acronym the earlier answer brought in, keep their carry.
+**Why:** Vidysea retest F7: "Also, what is UCAT?" after a Canada IELTS question was answered as UCAT for studying in Canada.
+**Result:** Engine 2803 pass 0 fail 45 skip, API 1217/1217, type check clean; one fresh review, no blocker. Known limits: a lowercase acronym still carries the country; the live TUM carry stays generic when the answer lists "TUM, RWTH Aachen, and KIT" (cause open; not the redactors). Record: qa/gates/batch-6dec-f7-push.md.
+**Links:** D-151, D-218
+**Changes-authorized:** none
