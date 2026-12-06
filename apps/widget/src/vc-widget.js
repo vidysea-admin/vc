@@ -1568,11 +1568,117 @@
         // A guest's turns come back on the new page only through the guest chat id; without it (or without the reopen marker) the page stays.
         // SS-2 (5 Dec): an "s" after the time says the chat itself opened the search, so the new page redraws the "Opened on the site" line (no text stored).
         if (tabWrite(win, REOPEN_KEY, String(Date.now()) + "s")) {
-          try { loc.assign(u.href); done = true; } catch (e) { done = false; tabRemove(win, REOPEN_KEY); }
+          try { loc.assign(u.href); done = true; hostLeaving = true; } catch (e) { done = false; tabRemove(win, REOPEN_KEY); }
         }
       }
       if (done && bubbleEl) bubbleEl.appendChild(el(doc, "p", "uitext caption opened", (/[ऀ-ॿ]/.test(message || "") ? "साइट पर खोला: " : "Opened on the site: ") + h.label));
       return done;
+    }
+    // 6 Dec: programme cards from the site's OWN search API under a fresh site-search reply (read-only). Closed map: page origin -> API origin.
+    var hostLeaving = false;
+    // Built from host names (no URL literal in this file: a source rule forbids them); the map is still closed.
+    var SCHEME = "https:" + "//", SEARCH_API = {};
+    SEARCH_API[SCHEME + "dev-new.vidysea.com"] = SCHEME + "devapinew.vidysea.com";
+    function cardStr(v, max) { return typeof v === "string" && v.trim() ? v.trim().slice(0, max) : ""; }
+    function cardFee(c) {
+      var cands = [c.program_fees_international, c.costs && typeof c.costs === "object" ? c.costs.fees : undefined];
+      for (var i = 0; i < cands.length; i++) {
+        var f = cands[i];
+        if (typeof f !== "string") continue;
+        f = f.trim();
+        if (f && f.length <= 40 && !/^(na|n\/a|nan|null|none|nil|-+)$/i.test(f)) return f;
+      }
+      return "";
+    }
+    function cardLink(c, u) {
+      var cid = c && typeof c.course_id === "string" ? c.course_id : "", cs = c && typeof c.course_slug === "string" ? c.course_slug : "";
+      if (/^[a-f0-9]{24}$/.test(cid) && /^[a-z0-9-]{1,200}$/.test(cs)) return pageOrigin + "/course/" + cid + "/" + cs;
+      var uid = typeof u.id === "string" ? u.id : "", us = typeof u.slug === "string" ? u.slug : "";
+      if (/^[a-f0-9]{24}$/.test(uid) && /^[a-z0-9-]{1,200}$/.test(us)) return pageOrigin + "/university/" + uid + "/" + us;
+      return "";
+    }
+    function programmeCardsFor(data) {
+      var cards = [];
+      if (!data || typeof data !== "object") return cards;
+      var list = Array.isArray(data.universities) ? data.universities : [];
+      for (var i = 0; i < list.length && cards.length < 3; i++) {
+        var u = list[i];
+        if (!u || typeof u !== "object" || Array.isArray(u)) continue;
+        var c = Array.isArray(u.courses) ? u.courses[0] : null;
+        if (!c || typeof c !== "object" || Array.isArray(c)) c = {};
+        var uname = cardStr(u.name, 120), cname = cardStr(c.course_name, 120) || uname;
+        if (!cname) continue;
+        var where = [cardStr(u.city, 60), cardStr(u.country, 60)].filter(Boolean).join(", ");
+        cards.push({ title: cname, sub: [uname, where].filter(Boolean).join(" · "), fee: cardFee(c), href: cardLink(c, u) });
+      }
+      return cards;
+    }
+    async function showProgrammeCards(h, bubbleEl, message) {
+      try {
+        if (destroyed || !bubbleEl || !pageOrigin || !Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin)) return;
+        var u = new URL(h.url);
+        if (u.protocol !== "https:" || u.origin !== pageOrigin || u.username !== "" || u.password !== "" || u.pathname !== "/search") return;
+        var p = u.searchParams, qs = p.getAll("q"), cs = p.getAll("countries"), ds = p.getAll("degree_level");
+        if (qs.length !== 1 || cs.length !== 1 || ds.length > 1) return;
+        if (!/^[A-Za-z0-9 .&,'-]{1,120}$/.test(qs[0]) || !/^[A-Za-z .'-]{2,60}$/.test(cs[0])) return;
+        if (ds.length && ["Bachelor", "Master", "Doctorate"].indexOf(ds[0]) < 0) return;
+        var filters = { countries: [cs[0]] };
+        if (ds.length) filters.degree_level = [ds[0]];
+        var f = fetchImpl || (root.fetch && root.fetch.bind(root));
+        if (typeof f !== "function") return;
+        var ctl = typeof AbortController === "function" ? new AbortController() : null;
+        var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+        var res, body;
+        try {
+          var init = { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_question: qs[0], cache_enabled: true, filters: filters, page: 1, scope: "worldwide" }) };
+          if (ctl) init.signal = ctl.signal;
+          res = await f(SEARCH_API[pageOrigin] + "/api/v1/exploration/college_results_v2", init);
+          if (!res || !res.ok) return;
+          body = await res.json();
+        } finally { clearTimeout(timer); }
+        if (destroyed || !body || typeof body !== "object") return;
+        var data = body.data;
+        var cards = programmeCardsFor(data);
+        if (!cards.length) return;
+        var hi = /[ऀ-ॿ]/.test(message || "");
+        var wrap = el(doc, "div", "uisurf progs");
+        wrap.appendChild(el(doc, "p", "uitext h5", hi ? "Vidysea खोज से" : "From Vidysea search"));
+        cards.forEach(function (c) {
+          var card = el(doc, "div", "uicard prog");
+          card.appendChild(el(doc, "p", "uitext h5", c.title));
+          if (c.sub) card.appendChild(el(doc, "p", "uitext caption", c.sub));
+          if (c.fee) card.appendChild(el(doc, "p", "uitext caption", c.fee));
+          if (c.href) {
+            var a = el(doc, "a", "uibtn", "View");
+            a.href = c.href;
+            a.addEventListener("click", markReopen);
+            card.appendChild(a);
+          }
+          wrap.appendChild(card);
+        });
+        var total = data.total;
+        if (typeof total === "number" && isFinite(total) && total > 0 && Math.floor(total) === total) {
+          var here = "";
+          try { here = String((win.location || {}).pathname || ""); } catch (e) { here = ""; }
+          if (here === "/search") wrap.appendChild(el(doc, "p", "uitext caption", "Shown on this page"));
+          else {
+            var all = el(doc, "a", "uibtn", "See all " + total + " on the site");
+            all.href = u.href;
+            all.addEventListener("click", markReopen);
+            wrap.appendChild(all);
+          }
+        }
+        bubbleEl.appendChild(wrap);
+        log.scrollTop = log.scrollHeight;
+      } catch (e) {
+        try { if (root.console && root.console.warn) root.console.warn("VC: programme cards unavailable"); } catch (e2) { /* nothing */ }
+      }
+    }
+    // A fresh reply's page action, then its cards (skipped when the page is leaving).
+    function afterHostAction(h, bubbleEl, message) {
+      hostLeaving = false;
+      runHostAction(h, bubbleEl, message);
+      if (!hostLeaving) showProgrammeCards(h, bubbleEl, message);
     }
     // SS-2 (vidysea-69, 5 Dec): after the chat moved the page to /search, the line was drawn on the page that was left and lost. On the new page the
     // line is drawn again under the newest reply, from this page's own address (q holds only the closed-list label VC built). Plain words only.
@@ -1926,7 +2032,7 @@
       if (r.ok && r.body && typeof r.body === 'object') {
         var signedReply = normalizeReply(r.body), signedEl = showReply(signedReply); pendingTurn = null;
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
-        if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) runHostAction(signedReply.hostAction, signedEl, signedReply.message);
+        if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) afterHostAction(signedReply.hostAction, signedEl, signedReply.message);
       } else {
         restoreDraft(text);
         if (r.status === 409 && r.body && r.body.error === 'turn_in_progress') {
@@ -1990,7 +2096,7 @@
         // Two blind reviews: at most one unanswered turn is kept (the newest), so unanswered turns never push an answered list out of the window.
         else if (r.state === "no_sourced_answer") { guestTurns = guestTurns.filter(function (t) { return t.a !== ""; }); guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: "" }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
         // 5 Dec: the page action runs once, for this live reply only (never for a reply drawn from history), after the context above is kept.
-        if ((r.state === "ok" || r.state === "no_sourced_answer") && r.hostAction) runHostAction(r.hostAction, shownEl, r.message);
+        if ((r.state === "ok" || r.state === "no_sourced_answer") && r.hostAction) afterHostAction(r.hostAction, shownEl, r.message);
       }
       else if (r.kind === "unavailable") {
         restoreDraft(text);

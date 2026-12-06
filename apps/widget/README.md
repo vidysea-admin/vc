@@ -128,3 +128,7 @@ On the old Ubuntu plan nginx did the same:
     node apps/widget/tests/stub-server.js 5174       # stub API + demo at http://127.0.0.1:5174/demo.html (?mode=proxy for proxy mode)
 
 The stub is a fixture, not the API. Trigger words in a message: `crisis`, `nosource`, `xss`, `ratelimit`, `revoke`, `slow`, `boom`.
+
+## Programme cards under a site-search reply
+
+When a fresh reply carries a valid site-search `hostAction` and the page is `https://dev-new.vidysea.com` (the only origin in the widget's closed page-to-API map), the widget also reads up to 3 programmes from the site's own search API (`POST /api/v1/exploration/college_results_v2`, `credentials: "omit"`, 8 s timeout) and shows them as text-only cards with View links to the site. The query comes only from the `hostAction` URL (never the student's text); any error shows nothing. It is skipped when the page is leaving and for replies replayed from history.
