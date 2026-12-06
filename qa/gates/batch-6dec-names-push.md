@@ -1,6 +1,10 @@
 # Push record: a follow-up over a list of names is answered about those names
 
-Written: before the push. The push line is added after it.
+Push: `git push vidysea HEAD:main` -> `8e2a5314..f73642fa  HEAD -> main` (company GitHub account, this call only). This line and the live result
+were added after the push.
+
+Live (f73642fa, Vidysea dev, guest): 2 of 3 compare the named universities; 1 of 3 ("TUM, RWTH Aachen, and KIT") is still generic. Runs 1
+and 3 disagree on which is cheapest. Parked. PathLynks not run.
 Answered: standing release order D-151 (validated features). Asked for: Umesh, 6 Dec, "ok continue, don't stop".
 
 ## Push: 8e2a5314..HEAD (29920cb1, 23a94bd8, this record)

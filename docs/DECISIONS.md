@@ -2334,3 +2334,10 @@ Known limits:
 **Result:** Engine 2806 pass 0 fail 45 skip; two blind reviews, no blocker. Record: qa/gates/batch-6dec-names-push.md.
 **Links:** D-151, D-220
 **Changes-authorized:** none
+
+## D-222 | 2026-12-07 | type: decision | status: ACTIVE
+**What:** Releasing cb1167eb and 184a75c6 to vidysea main under D-151: the first changing action of D-178, Save on a programme card. A signed-in student on Vidysea dev presses Save and confirms; the student's own browser sends one call to the site's favourites route with the student's own site login. Off unless the page was opened with ?vc_save=1. The widget's "no cookie use" test rule becomes "exactly one read, no write".
+**Why:** D-178 named shortlist first; the site has since removed its Shortlist button from the course page, and Save (favourites) is what it offers there. Off by default because no real signed-in press has been made yet.
+**Result:** Widget 379 pass 0 fail 9 skip; two blind reviews of cb1167eb, no blocker. Not verified: a real press, and the buttons' look in a signed-in window. Record: qa/gates/batch-7dec-save-push.md.
+**Links:** D-151, D-178, D-220, D-221
+**Changes-authorized:** none
