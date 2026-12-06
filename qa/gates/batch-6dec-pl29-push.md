@@ -6,7 +6,8 @@ Answered: standing release order D-151 (validated features). Asked for: Umesh, 6
 
 ## Push: abd624b1..HEAD (65b716bc, 45d6d5d0, this record)
 
-Push: (added after the push)
+Push: `git push vidysea HEAD:main` -> `abd624b1..553da3c4  HEAD -> main` (company GitHub account, this call only). This line was
+added after the push, in a local commit.
 
 What:
 - 45d6d5d0 (engine), PL-29 from the PathLynks guest retest on e2613cb1: "Which of them is the cheapest?" after an answer naming
