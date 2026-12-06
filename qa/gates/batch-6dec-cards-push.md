@@ -6,6 +6,9 @@ Answered: standing release order D-151 (validated features). Asked for: Umesh, 6
 
 ## Push: d7c0b128..HEAD (675f3c5b, d92c0bf5, 4a22a5b9, e96aace1, this record)
 
+Push: `git push vidysea HEAD:main` -> `d7c0b128..8e2a5314  HEAD -> main` (company GitHub account, this call only). This line was
+added after the push, in a local commit.
+
 What (widget, Vidysea dev only):
 - Under a reply that opens the site search, the chat shows up to 3 programmes from that same search, each with a View link. The
   browser asks the site's public search API. Only the closed-list query VC built is sent: no student text, login or cookie.
