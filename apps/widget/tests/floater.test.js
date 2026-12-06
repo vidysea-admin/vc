@@ -4032,7 +4032,7 @@ test("6 Dec bare address, hostile: another host, a non-source, a fragment, http 
   const none = await pageTurn(pageReply("Open " + VD_ORIGIN + "/search", [{ id: "a", title: "Search", url: VD_ORIGIN + "/search" }]));
   assert.equal(none.btns.length, 0, "no page origin, no button");
   // review 6 Dec: userinfo that puts another host behind this one, and a lookalike host, stay text even when a source has the same path
-  const sneaky = "Go https://dev-new.vidysea.com@evil.test/search and https://dev-new.vidysea.com.evil.test/search now.";
+  const sneaky = "Go https://dev-new.vidysea.com" + "@" + "evil.test/search and https://dev-new.vidysea.com.evil.test/search now.";
   const s = await pageTurn(pageReply(sneaky, [{ id: "a", title: "Search", url: VD_ORIGIN + "/search" }]), VD_ORIGIN);
   assert.equal(s.btns.length, 0);
   assert.ok(s.bot.textContent.indexOf(sneaky) === 0, s.bot.textContent);
