@@ -304,3 +304,27 @@ test("F7 review: an acronym the earlier answer brought in keeps the country", ()
   const ctx = [{ q: "What IELTS score do I need for Canada?", a: "Under SDS you need IELTS 6.0 in each band; after study the PGWP lets you work." }];
   for (const q of ["And what is SDS?", "Also, what is PGWP?"]) assert.match(resolveGuestFollowUp(q, ctx), /\(for studying in Canada\)$/u, q);
 });
+
+// 6 Dec (TUM, live): "Which of these is the cheapest?" after "TUM, RWTH Aachen and KIT" reached the model with the names but no instruction,
+// so it answered about German public universities in general. The hint is fixed text: no carried name, real or typed, is ever copied into it.
+test("6 Dec: a carried list of names gets a fixed hint to pick among them, with no name in it", () => {
+  const hint = guidanceHint("Which of these options is the cheapest? (among TUM, RWTH Aachen in Germany)");
+  assert.match(hint, /options in the brackets/u);
+  assert.doesNotMatch(hint, /TUM|RWTH/u);
+  const typed = guidanceHint("Which is cheapest? (among John Smith, Ravi Kumar)");
+  assert.equal(typed, hint, "the same fixed text whatever the names are");
+  const resolved = resolveGuestFollowUp("Which of these is the cheapest?", [{ q: "Best engineering universities in Germany?", a: "Top choices are TUM, RWTH Aachen, and KIT." }], (s) => s);
+  assert.ok(guidanceHint(resolved).startsWith(hint), resolved);
+});
+test("6 Dec: no name-list hint on a question that compares nothing, a one-name list, the country frame or a closed-word list", () => {
+  for (const q of ["What are the fees? (among TUM, RWTH Aachen in Germany)", "Which is cheapest? (among TUM)", "Which is best? (among the countries USA, Germany)", "Which is cheapest (among TUM, KIT) please", "Which pays better? (among law design)"]) {
+    assert.doesNotMatch(guidanceHint(q), /options in the brackets/u, q);
+  }
+});
+test("6 Dec e2e: the web question carries the names and the hint on both sites", async () => {
+  const ctx: GuestContextTurn[] = [{ q: "Best engineering universities in Germany?", a: "Top choices are TUM, RWTH Aachen, and KIT." }];
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+    const r = await guestTurn("Which of these is the cheapest?", partner, ctx);
+    assert.ok(r.web.some((w) => /\(among TUM/u.test(w) && /options in the brackets/u.test(w)), `${partner}: ${r.web.join(" | ")}`);
+  }
+});

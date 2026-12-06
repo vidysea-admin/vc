@@ -2041,6 +2041,12 @@ function placeHint(question: string): string {
   // 00050a: a list of names (universities) is carried as its closed frame only; the hint keeps the answer inside that frame.
   const frame = comparisonFrame(question);
   if (frame) return ` Answer only about ${frame.noun} in ${frame.country}; start with one sentence that names which one of them it is, then explain briefly.`;
+  // 6 Dec (TUM, live): a list of carried names ("(among TUM, RWTH Aachen in Germany)") had no hint, so the answer was about the country in general.
+  // A guest can type the frame, so the hint is fixed text and copies no name.
+  const names = /\(among (?!the countries )([^(),]+(?:,[^(),]+)+)\)\s*$/u.exec(question);
+  if (names && LIST_REF_ASK_RE.test(question.slice(0, names.index))) {
+    return " Compare only the options in the brackets, by name; start with one sentence that names which one it is, or says they are about equal, then explain briefly.";
+  }
   // VC-81 (2 Dec retest): "What IELTS band do I need for Australia?" came back as "most study destinations", and a UK visa answer named the
   // US I-20. One named country outside India: the answer is about that country's own rules, costs and documents. A typed "(among ...)" frame
   // is ignored (00050a hostile test).
