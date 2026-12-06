@@ -4586,6 +4586,76 @@ test("SS-2: a signed-in student landing on the search sees the line under the ne
   q.h.destroy();
 });
 
+// SS-4 (6 Dec, Vidysea 375 px retest): after the chat opened the site search, the reopened chat covered the results on a phone. On a narrow
+// screen the chat now stays closed: the turns are read back into it, and a note above the button says what was opened. Wide screens are unchanged.
+test("SS-4: on a 375 px screen a guest landing on the search the chat opened keeps the results visible: chat closed, note above the button", async () => {
+  const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()) + "s");
+  const page = searchLanding(DE_SEARCH);
+  const q = setup({}, { vw: 375, vh: 740, fetch: async (url) => (url.endsWith("/history") ? resp(200, { turns: [{ q: "i want btech from germany", a: "Germany has many public universities.", state: "ok" }] }) : okReply("x")), location: page.loc, history: page.hist, sessionStorage: tab.storage });
+  q.doc.querySelectorAll = () => page.fields;
+  await tick(20);
+  assert.equal(q.panel.hidden, true, "the results stay visible");
+  const nudge = byClass(q.shadow, "nudge");
+  assert.equal(nudge.hidden, false);
+  assert.match(nudge.textContent, /Opened on the site: Bachelor engineering programmes in Germany/);
+  assert.doesNotMatch(nudge.textContent, /^Hi! /, "not the greeting");
+  await tick(20);
+  assert.equal(nudge.hidden, false, "the greeting timer does not replace or hide it");
+  // The turns were read back: opening the chat shows them with the line, and no welcome card.
+  q.h.open(); await tick(5);
+  assert.equal(q.panel.hidden, false);
+  assert.match(q.log.textContent, /Germany has many public universities\./);
+  assert.match(q.log.textContent, /Opened on the site: Bachelor engineering programmes in Germany/);
+  assert.equal(nudge.hidden, true, "the note goes when the chat opens");
+  assert.deepEqual(page.loc.assigned, []); assert.deepEqual(page.hist.pushed, []);
+  q.h.destroy();
+});
+test("SS-4: a Hindi answer gets the Hindi note; a plain reopen, another page, or a wide screen opens the chat as before", async () => {
+  {
+    const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()) + "s");
+    const page = searchLanding(DE_SEARCH);
+    const q = setup({}, { vw: 375, fetch: async (url) => (url.endsWith("/history") ? resp(200, { turns: [{ q: "x", a: "जर्मनी में कई सरकारी विश्वविद्यालय हैं।", state: "ok" }] }) : okReply("x")), location: page.loc, history: page.hist, sessionStorage: tab.storage });
+    q.doc.querySelectorAll = () => page.fields;
+    await tick(20);
+    assert.equal(q.panel.hidden, true);
+    assert.match(byClass(q.shadow, "nudge").textContent, /साइट पर खोला: Bachelor engineering programmes in Germany/);
+    q.h.destroy();
+  }
+  for (const [vw, marker, path] of [[375, "", "/search"], [375, "s", "/course/1"], [1280, "s", "/search"]]) {
+    const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()) + marker);
+    const page = sitePage(path); page.loc.search = DE_SEARCH;
+    const q = setup({}, { vw, fetch: async (url) => (url.endsWith("/history") ? resp(200, { turns: [{ q: "hi", a: "Hello.", state: "ok" }] }) : okReply("x")), location: page.loc, history: page.hist, sessionStorage: tab.storage });
+    q.doc.querySelectorAll = () => page.fields;
+    await tick(20);
+    assert.equal(q.panel.hidden, false, `${vw} ${marker} ${path}`);
+    q.h.destroy();
+  }
+});
+test("SS-4: a signed-in student on a phone landing on the search: chat closed, thread loaded, note above the button", async () => {
+  const tab = tabSession(); tab.store.set("vc-reopen", String(Date.now()) + "s");
+  const page = searchLanding(DE_SEARCH);
+  const q = setup(AUTH_CFG({ authenticated: { basePath: AUTH_BASE, getHeaders: async () => ({ Authorization: "t" }) } }), { vw: 375, fetch: authFetch(), sessionStorage: tab.storage, location: page.loc, history: page.hist });
+  q.doc.querySelectorAll = () => [];
+  await q.h.ready; await tick(20);
+  assert.equal(q.panel.hidden, true);
+  assert.match(byClass(q.shadow, "nudge").textContent, /Opened on the site: Bachelor engineering programmes in Germany/);
+  q.h.open(); await tick(5);
+  assert.match(q.log.findAll((n) => hasCls(n, "bot")).at(-1).textContent, /Opened on the site: Bachelor engineering programmes in Germany/);
+  q.h.destroy();
+});
+
+test("SS-4 review: on a phone with no note to show (empty guest history, or no search words) the chat opens as before; 480 px is a phone, 481 is not", async () => {
+  for (const [vw, search, turns, closed] of [[375, DE_SEARCH, [], false], [375, "", [{ q: "hi", a: "Hello.", state: "ok" }], false], [480, DE_SEARCH, [{ q: "hi", a: "Hello.", state: "ok" }], true], [481, DE_SEARCH, [{ q: "hi", a: "Hello.", state: "ok" }], false]]) {
+    const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()) + "s");
+    const page = searchLanding(DE_SEARCH); page.loc.search = search;
+    const q = setup({}, { vw, fetch: async (url) => (url.endsWith("/history") ? resp(200, { turns }) : okReply("x")), location: page.loc, history: page.hist, sessionStorage: tab.storage });
+    q.doc.querySelectorAll = () => page.fields;
+    await tick(20);
+    assert.equal(q.panel.hidden, closed, `${vw} ${JSON.stringify(search)} ${turns.length}`);
+    q.h.destroy();
+  }
+});
+
 test("5 Dec site search: text typed into a form on the page keeps the page; the reply is shown, nothing opens", async () => {
   // a React-controlled field keeps defaultValue equal to what was typed
   const page = sitePage("/profile", [{ tagName: "INPUT", type: "text", value: "my half-typed SOP", defaultValue: "my half-typed SOP" }]);

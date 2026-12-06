@@ -1235,7 +1235,7 @@
     panel.setAttribute("data-mode", "chat");
     wrap.appendChild(panel);
     // 1 Dec (Umesh): the greeting. A button that opens the chat, plus a dismiss button; floating layout only, never with data-vc-greet="false".
-    var nudge = null, nudgeTimers = [];
+    var nudge = null, nudgeTimers = [], openedNote = false;
     if (!page && cfg.greet !== false) {
       nudge = el(doc, "div", "nudge"); nudge.hidden = true;
       var nudgeOpen = el(doc, "button", "nudge-open", NUDGE_TEXT); nudgeOpen.type = "button";
@@ -1588,8 +1588,9 @@
         var h = hist[i];
         if (h.cls === "me") return false; // the newest line is a question: no reply to put it under
         if (h.cls === "bot" || h.cls === "note") {
-          h.node.appendChild(el(doc, "p", "uitext caption opened", (/[ऀ-ॿ]/.test(h.text || "") ? "साइट पर खोला: " : "Opened on the site: ") + q));
-          return true;
+          var line = (/[ऀ-ॿ]/.test(h.text || "") ? "साइट पर खोला: " : "Opened on the site: ") + q;
+          h.node.appendChild(el(doc, "p", "uitext caption opened", line));
+          return line; // SS-4: the same line is the note above the button on a narrow screen
         }
       }
       return false;
@@ -2233,7 +2234,7 @@
       listen(nudgeX, "click", hideNudge);
       var nudgeMs = (env && Array.isArray(env.nudgeMs)) ? env.nudgeMs : [1500, 8000]; // [show after, then hide after]
       nudgeTimers.push(setTimeout(function () {
-        if (destroyed || !panel.hidden) return;
+        if (destroyed || !panel.hidden || openedNote) return; // SS-4: the "Opened on the site" note is never replaced by the greeting
         nudge.hidden = false;
         nudgeTimers.push(setTimeout(hideNudge, nudgeMs[1]));
       }, nudgeMs[0]));
@@ -2308,14 +2309,29 @@
     var reopenAge = reopenM ? Date.now() - Number(reopenM[1]) : -1;
     var reopen = reopenAge >= 0 && reopenAge <= REOPEN_MAX_MS;
     var reopenSearch = reopen && !!reopenM && reopenM[2] === "s"; // SS-2: the chat itself opened the site search
+    // SS-4 (6 Dec): on a phone the open chat covers the results the chat just opened. There the chat stays closed (its turns are still read back)
+    // and the "Opened on the site" line shows as a note above the button; tapping the button or the note opens the chat. Needs the note element.
+    var onSearch = false;
+    try { onSearch = String((win.location || {}).pathname || "") === "/search"; } catch (e) { onSearch = false; }
+    var keepClosed = reopenSearch && onSearch && !page && !!nudge && vp().w > 0 && vp().w <= 480;
+    function showOpenedNote(line) {
+      if (destroyed || !panel.hidden) return;
+      // Review (6 Dec): no note to show (no label, or the newest line is a question): open the chat as before, never leave nothing.
+      if (!line || !nudge) { reveal(false); return; }
+      openedNote = true;
+      nudgeTimers.splice(0).forEach(function (t) { clearTimeout(t); });
+      nudgeOpen.textContent = line;
+      nudgeOpen.setAttribute("aria-label", line + ". " + (/[ऀ-ॿ]/.test(line) ? "चैट खोलें" : "Open chat"));
+      nudge.hidden = false;
+    }
     if (reopen && !page && !dead) {
-      if (auth) reveal(false);
+      if (auth) { if (!keepClosed) reveal(false); }
       else {
         greeted = true;
-        reveal(false);
+        if (!keepClosed) reveal(false);
         restoreGuest().then(function (n) {
           if (!destroyed && !n && !hist.length) { greeted = false; reveal(false); }
-          else if (n && reopenSearch) showOpenedHere();
+          else if (n && reopenSearch) { var line = showOpenedHere(); if (keepClosed) showOpenedNote(line); }
         }, function () { /* never thrown: restoreGuest catches */ });
       }
     }
@@ -2326,11 +2342,12 @@
       var loaded = await refreshThreads();
       if (destroyed) return false;
       setBusy(false);
+      if (!loaded && keepClosed) reveal(false);
       if (!loaded && listConsent) { showConsentNote(); return false; } // no thread yet: the first Send starts one
       if (!loaded) { status.textContent = 'Could not load your chats. Please refresh or start a new chat.'; setSheets(true, false); return false; }
-      if (!ownedThreads.length) return newThread();
+      if (!ownedThreads.length) { if (keepClosed) reveal(false); return newThread(); }
       var shown = await selectThread(ownedThreads[0].threadId);
-      if (shown && reopenSearch && !page) showOpenedHere(); // SS-2: after the newest turns are drawn (SS-1)
+      if (shown && reopenSearch && !page) { var line = showOpenedHere(); if (keepClosed) showOpenedNote(line); } else if (keepClosed) reveal(false); // SS-2: after the newest turns are drawn (SS-1)
       return shown;
     })();
     return {
