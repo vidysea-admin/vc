@@ -6,7 +6,8 @@ browser; every ask opens the right platform page; Hindi), and "keep improving wi
 
 ## Push: e2613cb1..HEAD (f9400300, d0d4f89a, e05cb9dc, this record)
 
-Push: (added after the push)
+Push: `git push vidysea HEAD:main` -> `e2613cb1..abd624b1  HEAD -> main` (company GitHub account, this call only). This line was
+added after the push, in a local commit.
 
 What:
 - d0d4f89a (engine), from the PathLynks guest retest on e2613cb1:
