@@ -2320,3 +2320,10 @@ Known limits:
 **Result:** Engine 2803 pass 0 fail 45 skip, API 1217/1217, type check clean; one fresh review, no blocker. Known limits: a lowercase acronym still carries the country; the live TUM carry stays generic when the answer lists "TUM, RWTH Aachen, and KIT" (cause open; not the redactors). Record: qa/gates/batch-6dec-f7-push.md.
 **Links:** D-151, D-218
 **Changes-authorized:** none
+
+## D-220 | 2026-12-06 | type: decision | status: ACTIVE
+**What:** Releasing d92c0bf5, 4a22a5b9 and e96aace1 to vidysea main under D-151. On Vidysea dev, a reply that opens the site search also shows up to 3 programmes from the site's public search API, read by the student's browser. Only the closed-list query is sent; no student text, login or cookie. Cards carry no fee.
+**Why:** VC's text could name other programmes than the site lists. Reading from the browser removes the wait for the backend team to allow VC's server. Fees are left out because the search data gives no period and its fee fields disagree.
+**Result:** Widget 367 pass 0 fail 9 skip; one fresh review, no blocker; real-browser pass at 1280 and 375 px. SS-4 passes at 375 px; F7 live 3 of 3. Limit: no cards when the chat moves the page to the search. Record: qa/gates/batch-6dec-cards-push.md.
+**Links:** D-151, D-219
+**Changes-authorized:** none
