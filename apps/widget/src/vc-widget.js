@@ -899,6 +899,7 @@
       // Unit C1: cards and buttons (A2UI). Wrap on a narrow screen; a card never wider than the bubble.
       ".uisurf{display:flex;flex-direction:column;gap:8px;margin-top:8px;max-width:100%}.uicol{display:flex;flex-direction:column;gap:6px}.uirow{display:flex;flex-wrap:wrap;gap:6px}",
       ".uicard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--ink);overflow-wrap:anywhere}.uitext{margin:0;font-size:13px;line-height:1.4}.uitext.h5{font-weight:700;font-size:14px}.uitext.caption{font-size:12px;opacity:.8}",
+      ".saverow{margin-top:6px}.savebtns{display:flex;flex-wrap:wrap;gap:8px}.savebtns .uibtn{min-height:40px}",
       ".uibtn{align-self:flex-start;display:inline-block;padding:6px 14px;min-height:32px;box-sizing:border-box;border-radius:999px;border:1px solid var(--c);background:transparent;color:inherit;font:inherit;font-weight:700;font-size:13px;text-decoration:none;cursor:pointer}.uibtn.primary{background:var(--c);color:var(--ct)}",
       ".signin{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none}",
       ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
@@ -1603,7 +1604,8 @@
         if (uname) item.university_name = uname;
         return item;
       }
-      return uid && uname ? { item_type: "university", item_id: uid, item_name: uname } : null;
+      // A card titled with a course never saves the university instead.
+      return uid && uname && cname === uname ? { item_type: "university", item_id: uid, item_name: uname } : null;
     }
     // Read at the confirm press only, used for that one call and never kept. Two different logins at once, or anything but a token, is no login.
     function siteLogin() {
@@ -1633,36 +1635,38 @@
     }
     function addSave(card, item, hi) {
       function button(label, fn) { var b = el(doc, "button", "uibtn", label); b.setAttribute("type", "button"); b.addEventListener("click", fn); return b; }
-      var row = el(doc, "div", "saverow");
-      card.appendChild(row);
-      function clear() { while (row.children.length) row.removeChild(row.children[0]); }
-      function line(text) { clear(); var p = el(doc, "p", "uitext caption", text); p.setAttribute("role", "status"); row.appendChild(p); }
-      function start() {
-        clear();
-        row.appendChild(button(hi ? "सेव करें" : "Save", confirm));
+      // The status line stays in place (a screen reader announces a change of text, not a new node); only the buttons are rebuilt.
+      var row = el(doc, "div", "saverow"), say = el(doc, "p", "uitext caption", ""), btns = el(doc, "div", "savebtns");
+      say.setAttribute("role", "status");
+      row.appendChild(say); row.appendChild(btns); card.appendChild(row);
+      function show(text, list, focus) {
+        say.textContent = text;
+        while (btns.children.length) btns.removeChild(btns.children[0]);
+        list.forEach(function (b) { btns.appendChild(b); });
+        if (focus && list.length) { try { list[0].focus(); } catch (e) { /* nothing */ } }
       }
+      function saveBtn() { return button(hi ? "सेव करें" : "Save", confirm); }
+      function cancel() { show("", [saveBtn()], true); }
       function confirm() {
-        line(hi ? "“" + item.item_name + "” को Vidysea के पसंदीदा में सेव करें?" : 'Save "' + item.item_name + '" to your favourites on Vidysea?');
-        row.appendChild(button(hi ? "हाँ, सेव करें" : "Yes, save", run));
-        row.appendChild(button(hi ? "रहने दें" : "Cancel", start));
+        show(hi ? "“" + item.item_name + "” को Vidysea के पसंदीदा में सेव करें?" : 'Save "' + item.item_name + '" to your favourites on Vidysea?',
+          [button(hi ? "हाँ, सेव करें" : "Yes, save", run), button(hi ? "रहने दें" : "Cancel", cancel)], true);
       }
       var busy = false;
       async function run() {
         if (busy || destroyed) return;
         busy = true;
-        line(hi ? "सेव हो रहा है..." : "Saving...");
+        show(hi ? "सेव हो रहा है..." : "Saving...", []);
         var status = await sendSave(item);
         busy = false;
         if (destroyed) return;
-        if (status >= 200 && status < 300) line(hi ? "पसंदीदा में सेव हो गया।" : "Saved to your favourites.");
-        else if (status === 409) line(hi ? "यह पहले से पसंदीदा में है।" : "Already in your favourites.");
-        else {
-          line(status === 401 ? (hi ? "साइट पर साइन इन करके फिर कोशिश करें।" : "Sign in on the site, then try again.")
-            : (hi ? "यहाँ सेव नहीं हो सका। View से पेज खोलकर वहाँ सेव करें।" : "Could not save here. Open View and save it on the page."));
-          row.appendChild(button(hi ? "सेव करें" : "Save", confirm));
-        }
+        if (status >= 200 && status < 300) show(hi ? "पसंदीदा में सेव हो गया।" : "Saved to your favourites.", []);
+        else if (status === 409) show(hi ? "यह पहले से पसंदीदा में है।" : "Already in your favourites.", []);
+        else if (status === 401) show(hi ? "साइट पर साइन इन करके फिर कोशिश करें।" : "Sign in on the site, then try again.", [saveBtn()]);
+        // No answer, or the site failed: the save may have gone through.
+        else if (status === 0 || status >= 500) show(hi ? "साइट से जवाब नहीं आया। अपने पसंदीदा में देख लें कि सेव हुआ या नहीं।" : "The site did not answer. Check your favourites to see if it was saved.", [saveBtn()]);
+        else show(hi ? "यहाँ सेव नहीं हो सका। View से पेज खोलकर वहाँ सेव करें।" : "Could not save here. Open View and save it on the page.", [saveBtn()]);
       }
-      start();
+      show("", [saveBtn()]);
     }
     function programmeCardsFor(data) {
       var cards = [];

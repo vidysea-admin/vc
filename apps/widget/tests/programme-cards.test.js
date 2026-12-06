@@ -20,7 +20,7 @@ class FakeEl {
   attachShadow() { this.shadowRoot = new FakeEl("#shadow", this.ownerDocument); return this.shadowRoot; }
   addEventListener(t, fn) { (this.handlers[t] = this.handlers[t] || []).push(fn); }
   removeEventListener() {}
-  focus() {}
+  focus() { if (this.ownerDocument) this.ownerDocument.lastFocus = this; }
   setPointerCapture() {} releasePointerCapture() {} hasPointerCapture() { return true; }
   get textContent() { return this._text + this.children.map((c) => c.textContent).join(""); }
   set textContent(v) { this.children = []; this._text = String(v); }
@@ -312,14 +312,40 @@ test("save: no login, two different logins or a malformed one sends nothing and 
   }
 });
 test("save: each answer of the site gets its own plain line; a failure never says saved", async () => {
-  const cases = [[200, /Saved to your favourites/], [409, /Already in your favourites/], [401, /Sign in on the site/], [403, /Could not save here/], [500, /Could not save here/], [422, /Could not save here/]];
+  const cases = [[200, /Saved to your favourites/], [409, /Already in your favourites/], [401, /Sign in on the site/], [403, /Could not save here/], [500, /did not answer/], [422, /Could not save here/]];
   for (const [status, re] of cases) {
     const q = savePage({ fav: () => resp(status, {}) }); await q.ask(); await q.press("Save"); await q.press("Yes, save");
     assert.match(q.log.textContent, re, String(status));
     if (status >= 400) assert.doesNotMatch(q.log.textContent, /Saved to/);
   }
   const q = savePage({ fav: () => { throw new Error("offline"); } }); await q.ask(); await q.press("Save"); await q.press("Yes, save");
-  assert.match(q.log.textContent, /Could not save here/);
+  assert.match(q.log.textContent, /did not answer.*Check your favourites/);
+  assert.doesNotMatch(q.log.textContent, /Saved to/);
+});
+test("save: the keyboard focus follows the buttons and one status line keeps its place", async () => {
+  const q = savePage(); await q.ask();
+  const status = () => allCls(q.log, "saverow").map((r) => r.find((n) => n.getAttribute("role") === "status"));
+  const before = status(); assert.equal(before.length, 1);
+  await q.press("Save"); assert.equal(q.doc.lastFocus, q.btn("Yes, save"));
+  await q.press("Cancel"); assert.equal(q.doc.lastFocus, q.btn("Save"));
+  await q.press("Save"); await q.press("Yes, save");
+  assert.deepEqual(status(), before, "the same node"); assert.equal(before[0].textContent, "Saved to your favourites.");
+});
+test("save: a site that never answers is given up after 10 s and says so; a window closed meanwhile shows nothing", async () => {
+  const real = global.setTimeout;
+  global.setTimeout = (fn, ms, ...a) => real(fn, ms === 10000 ? 5 : ms, ...a);
+  try {
+    let signal; const hang = (u, init) => { signal = init.signal; return new Promise(() => {}); };
+    const q = savePage({ fav: hang }); await q.ask(); await q.press("Save"); await q.press("Yes, save"); await tick(30);
+    assert.equal(signal.aborted, true); assert.match(q.log.textContent, /did not answer/);
+    const d = savePage({ fav: hang }); await d.ask(); await d.press("Save");
+    const log = d.log; d.btn("Yes, save").fire("click"); d.h.destroy(); await tick(30);
+    assert.doesNotMatch(log.textContent, /did not answer/);
+  } finally { global.setTimeout = real; }
+});
+test("save: a card titled with a course that has no valid id offers no Save for the university", async () => {
+  const q = savePage({ unis: [uni(1, { courses: [{ course_id: "x", course_slug: "s", course_name: "MBA" }] })] }); await q.ask();
+  assert.equal(q.btn("Save"), null);
 });
 test("save: the site login reaches no VC call, no console line and no text in the chat", async () => {
   const said = []; const old = console.warn; console.warn = (...a) => said.push(a.join(" "));
