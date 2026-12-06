@@ -29,10 +29,10 @@ test("B2-5: course choice, field choice, costs, tests, visa, scholarships and fi
   }
 });
 
-test("B2-5: no tool for off-topic text, the platform's own price, or on an unknown site; PathLynks is unchanged", () => {
+test("B2-5: no tool for off-topic text, the platform's own price, or on an unknown site; PathLynks gets only its own tools", () => {
   for (const q of ["koi acchi movie suggest karo", "Give me a recipe for pasta", "ek joke sunao yaar", "hello", "How much does Vidysea cost?"]) assert.deepEqual(ids(q), [], q);
   assert.deepEqual(ids("How do I become a pilot?", "someone-else"), []);
-  assert.deepEqual(ids("How do I become a pilot?", "pathlynks-preprod"), [], "PathLynks keeps its approved guest reply (judge pick only) for now");
+  assert.deepEqual(ids("How do I become a pilot?", "pathlynks-preprod"), ["discover", "career_library"], "6 Dec (PL-56): PathLynks career asks carry its own tools");
   assert.deepEqual(ids("kitni fees lagegi?", "pathlynks-preprod"), []);
   assert.ok(ids("I am Ravi, how do I become a pilot? ".repeat(400)).length <= 2, "at most two tools, long text bounded");
 });

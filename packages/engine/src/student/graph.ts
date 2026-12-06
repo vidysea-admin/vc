@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor,toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, withoutToolLines } from "../tools/catalog.js";
+import { leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -123,7 +123,7 @@ import {
   HI_SCRIPT_RULE,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, siteSearchFor, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, siteSearchFor, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -1572,7 +1572,8 @@ export const SITE_HELP_LEAD: Readonly<Record<Exclude<ReplyLang, "en">, string>> 
 });
 export function siteHelpInScript(message: string, sources: readonly Source[], replyLang: ReplyLang | undefined): string {
   if (!replyLang || replyLang === "en" || sources.length === 0) return message;
-  return `${SITE_HELP_LEAD[replyLang]} ${message}`;
+  // 6 Dec (PL-41): the "what can you do" answer has a whole translation, so no English body follows a Hindi lead line.
+  return vcSelfInLang(message, replyLang) ?? `${SITE_HELP_LEAD[replyLang]} ${message}`;
 }
 /** VC-72 / PL-33 (00049): a search engine's results or a site's own search listing, which answers nothing by itself. */
 export function isSearchResultsUrl(u: URL): boolean {
@@ -3032,6 +3033,8 @@ export const StudentTurnState = Annotation.Root({
   guestTools: last<string[] | undefined>(),
   // Topic guard taken on the unmasked question (the masker can turn a word such as वीज़ा into [NAME]); only the boolean is kept.
   guestNoTool: last<boolean | undefined>(),
+  // 6 Dec (PL-57): intent tool ids picked while the earlier turns were still known (closed catalog ids only).
+  guestCarryTools: last<readonly string[] | undefined>(),
   /** Second owner decision, 30 Nov: the turn's input text is the judge's masked question; finish scrubs any placeholder from the reply. */
   guestMasked: last<boolean | undefined>(),
   /** PL-58 r28: the text as typed (after validation), read only by the stress lines in finish; never sent anywhere. */
@@ -3549,7 +3552,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             }
             const { context: _context, ...withoutContext } = input;
             const maskedInput = { ...withoutContext, text: masked };
-            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool: catalogToolGuard(input.text) };
+            // 6 Dec (PL-57): the earlier turns are dropped below, so the intent tools are picked here. A bare next-step follow-up ("Okay, what should
+            // I do first?") takes the earlier question's tools, unless that question was a stress turn or one the topic guard keeps tool-free. Only
+            // closed catalog ids cross into the state; no earlier text does.
+            const priorQ = input.context?.at(-1)?.q;
+            const carryCtx = priorQ !== undefined && !stressSignal(priorQ) && !catalogToolGuard(priorQ) ? input.context : undefined;
+            const guestCarryTools = intentToolsForTurn(masked, input.publicPartner, carryCtx).map((t) => t.id);
+            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool: catalogToolGuard(input.text), guestCarryTools };
             if (classifyQuestion(masked).class !== "generic") {
               const library = deps.careerLibrary ? await careerLibraryReply(masked) : undefined;
               if (library) {
@@ -3560,7 +3569,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                 };
               }
             }
-            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: true, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool: catalogToolGuard(input.text) };
+            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: true, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool: catalogToolGuard(input.text), guestCarryTools };
           }
           // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
           // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
@@ -3710,21 +3719,32 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // B2-5 (5 Dec): the judge's valid pick stays first; when it names none, times out or is down, the closed intent table (career, course
         // choice, cost, tests, visa, finder) picks in code, so a study answer no longer goes out without its tool. The old promo is the last resort.
         const judged = s.guestTools !== undefined && !noTool ? toolsForSite(s.guestTools, s.input.publicPartner) : [];
-        const intent = judged.length > 0 || noTool ? [] : intentToolsFor(s.input.text, s.input.publicPartner);
+        // 6 Dec (PL-57): the intent pick made before the earlier turns were dropped (guestCarryTools) is used when present.
+        const intent = judged.length > 0 || noTool ? [] : s.guestCarryTools !== undefined ? toolsForSite(s.guestCarryTools, s.input.publicPartner) : intentToolsFor(s.input.text, s.input.publicPartner);
         const chosen = judged.length > 0 ? judged : intent.length > 0 ? intent : s.guestTools !== undefined ? [] : undefined;
         // Review 2 Dec: an empty pick (judge said none, or the ids were for the other site) falls back to the old word-pattern promo unless the
         // topic guard says this ask never carries a tool.
         if (chosen !== undefined && chosen.length > 0) {
           // Unit B: the judge's own tool verdict (possibly none). Fixed lines from the catalog; a signed-in-only tool adds the existing sign-in line.
-          const message = (result.response.message ?? "").trimEnd();
+          const full = (result.response.message ?? "").trimEnd();
           const lang = s.replyLang ?? "en";
+          // 6 Dec (PL-56): a PathLynks guest reply may already end with the sign-in invite ("Career Library is free to use: /career-library").
+          // Tool lines go above that invite, and a tool whose page the reply already names (full link or site path) is not named again.
+          const [freeLine, signInLine] = guestInviteLines(lang);
+          // The invite follows the answer after one or two line breaks (the Career Library answer uses one); either way it stays last.
+          const invite = `${freeLine}\n${signInLine}`;
+          const hasInvite = !inviteOff && full.endsWith(`\n${invite}`);
+          const tail = hasInvite ? `\n\n${invite}` : "";
+          const message = hasInvite ? full.slice(0, full.length - invite.length).trimEnd() : full;
+          const missing = chosen.filter((t) => !toolNamedIn(full, t));
           // The real answer is never shortened to fit a tool: drop the second tool, then the first, and only then show the answer alone.
-          if (!chosen.every((t) => message.includes(toolSource(t).url ?? ""))) {
-            const fit = fitToolLines(message, chosen, lang, guestInviteLines(lang)[1], STUDENT_MESSAGE_MAX - 400);
+          if (missing.length > 0) {
+            // Review B nit (6 Dec): the invite tail already ends with the sign-in line, so the tool lines must not add a second one.
+            const fit = fitToolLines(hasInvite ? `${message}\n${signInLine}` : message, missing, lang, signInLine, STUDENT_MESSAGE_MAX - 400 - tail.length + (hasInvite ? signInLine.length + 1 : 0));
             if (fit) {
               const have = new Set(result.response.sources.map((x) => x.id));
               const sources = [...result.response.sources, ...fit.picked.map(toolSource).filter((x) => !have.has(x.id))];
-              result = { ...result, response: { ...result.response, message: message + "\n\n" + fit.extra, sources, ...(fit.signIn ? { signInSuggested: true } : {}) } };
+              result = { ...result, response: { ...result.response, message: message + "\n\n" + fit.extra + tail, sources, ...(fit.signIn ? { signInSuggested: true } : {}) } };
             }
           }
         } else if (!noTool) {

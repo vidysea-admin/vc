@@ -1640,6 +1640,30 @@ function vidyseaVcSelf(): { message: string; sources: Source[] } {
 }
 
 /**
+ * 6 Dec (PL-41): the "what can you do" answer, whole, in Hindi (Devanagari) or Hinglish (Latin), with the same page links. Names
+ * (PathLynks, Vidysea, Career Library, University Finder ...) and links stay as written. Fixed text, not human-vetted yet.
+ * Returns undefined for any other message, which then keeps the lead-line path.
+ */
+const VIDYSEA_SELF_RE = /^I'm the Virtual Counsellor on Vidysea, .* in University Finder \((https:\/\/[^\s)]+)\) or compare colleges in College Compare \((https:\/\/[^\s)]+)\)\. Sign in for advice on your own case\. You make the decisions\.$/u;
+export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | undefined {
+  if (message === PATHLYNKS_VC_SELF) {
+    return lang === "hi"
+      ? "मैं PathLynks पर Virtual Counsellor हूँ, करियर के लिए एक AI गाइड। मैं करियर और स्ट्रीम चुनने में मदद कर सकता हूँ, बता सकता हूँ कि किसी करियर में क्या काम होता है और उसके लिए क्या पढ़ना होता है, और कोर्स और प्रवेश परीक्षाओं के सामान्य सवालों के जवाब दे सकता हूँ, अंग्रेज़ी, हिंदी या हिंग्लिश में। Career Library (/career-library) में करियर देखिए या Career Discovery quiz (/discover) आज़माइए। अपने मामले पर सलाह के लिए साइन इन करें। फ़ैसले आप ही लेते हैं।"
+      : "Main PathLynks par Virtual Counsellor hoon, career ke liye ek AI guide. Main careers aur streams chunne mein madad kar sakta hoon, bata sakta hoon ki kisi career mein kya kaam hota hai aur uske liye kya padhna hota hai, aur courses aur entrance exams ke general sawaalon ke jawab de sakta hoon, English, Hindi ya Hinglish mein. Career Library (/career-library) mein careers dekhiye ya Career Discovery quiz (/discover) try kijiye. Apne case par salah ke liye sign in karein. Faisle aap hi lete hain.";
+  }
+  const v = VIDYSEA_SELF_RE.exec(message);
+  if (v) {
+    const [, finder, compare] = v;
+    // Review B nit (6 Dec): only the site's own links are carried into the translated text.
+    if (!finder!.startsWith(`${VIDYSEA_PREPROD}/`) || !compare!.startsWith(`${VIDYSEA_PREPROD}/`)) return undefined;
+    return lang === "hi"
+      ? `मैं Vidysea पर Virtual Counsellor हूँ, पढ़ाई और करियर के लिए एक AI गाइड। मैं करियर और कोर्स चुनने में मदद कर सकता हूँ, और भारत और विदेश की यूनिवर्सिटी, एडमिशन, IELTS जैसी परीक्षाओं, वीज़ा, स्कॉलरशिप और खर्च के सवालों के जवाब दे सकता हूँ। University Finder (${finder}) में यूनिवर्सिटी और प्रोग्राम खोजिए या College Compare (${compare}) में कॉलेजों की तुलना कीजिए। अपने मामले पर सलाह के लिए साइन इन करें। फ़ैसले आप ही लेते हैं।`
+      : `Main Vidysea par Virtual Counsellor hoon, padhai aur career ke liye ek AI guide. Main career aur course chunne mein madad kar sakta hoon, aur India aur abroad ki universities, admissions, IELTS jaise exams, visa, scholarships aur kharche ke sawaalon ke jawab de sakta hoon. University Finder (${finder}) mein universities aur programmes dhoondhiye ya College Compare (${compare}) mein colleges compare kijiye. Apne case par salah ke liye sign in karein. Faisle aap hi lete hain.`;
+  }
+  return undefined;
+}
+
+/**
  * 00050 cross-site guest help (unified-history design §7, Umesh 30 Nov: one VC across both sites). Each site's widget answers the other site's
  * public questions with that site's fixed text and FULL links (a relative path would open on the wrong site). Only when the question names the
  * other site and not its own: both sites have a Career Library and a discovery quiz, so "career library" alone stays the home site's page.

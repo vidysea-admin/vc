@@ -162,9 +162,9 @@ export function toolsForSite(ids: readonly string[], partner: string | undefined
 const W = (s: string) => new RegExp(s.normalize("NFC"), "iu");
 const INTENT_RULES: readonly { readonly test: RegExp; readonly vidysea: readonly string[]; readonly pathlynks: readonly string[] }[] = [
   // Career choice: Discover quiz first, then the Career Library.
-  { test: W(String.raw`\bcareers?\b|\bnaukri\b|\bjob\s+options?\b|\bkya\s+ban(?:u|oon|na)\b|\bwhat\s+should\s+i\s+become\b|\b(?:become|be)\s+an?\s+(?!better\b|good\b|happier\b|nicer\b|person\b|stronger\b|happy\b|free\b|alone\b|honest\b)[a-z]|\bafter\s+(?:12th|class\s+12|10th|graduation)\b|\b(?:12th|10th|graduation)\s+ke\s+baad\b|(?:12वीं|10वीं|बारहवीं)\s*के\s*बाद|\bconfused\s+about\s+(?:my\s+)?(?:future|career|options)\b|\bjobs?\s+(?:kaise|options|after|pays?)\b|\bwhich\s+jobs?\b|\bban(?:na|ne|u|oon)\s+(?:hai|ke|ka|kaise)\b|बनना|बनने|\bwhich\s+(?:field|stream)\b|\bstream\s+(?:after|choice|selection|for|lu|lun|lena|chun|choose)\b|\bkaise\s+ban(?:e|en|u|oon|na)\b|\bsalar(?:y|ies)\s+(?:kitni|kya|of|for|in|after|milti|hoti|range|package)\b|\b(?:how\s+much|average|starting|kitni)\s+salary\b|\bwhat\s+does\s+an?\s+[a-z]+(?:\s+[a-z]+)?\s+do\b|करियर|कैरियर|नौकरी|क्या\s*बन|कैसे\s*बन|सैलरी|वेतन`), vidysea: ["vidysea_discover", "vidysea_career_library"], pathlynks: [] },
+  { test: W(String.raw`\bcareers?\b|\bnaukri\b|\bjob\s+options?\b|\bkya\s+ban(?:u|oon|na)\b|\bwhat\s+should\s+i\s+become\b|\b(?:become|be)\s+an?\s+(?!better\b|good\b|happier\b|nicer\b|person\b|stronger\b|happy\b|free\b|alone\b|honest\b)[a-z]|\bafter\s+(?:12th|class\s+12|10th|graduation)\b|\b(?:12th|10th|graduation)\s+ke\s+baad\b|(?:12वीं|10वीं|बारहवीं)\s*के\s*बाद|\bconfused\s+about\s+(?:my\s+)?(?:future|career|options)\b|\bjobs?\s+(?:kaise|options|after|pays?)\b|\bwhich\s+jobs?\b|\bban(?:na|ne|u|oon)\s+(?:hai|ke|ka|kaise)\b|बनना|बनने|\bwhich\s+(?:field|stream)\b|\bstream\s+(?:after|choice|selection|for|lu|lun|lena|chun|choose)\b|\bkaise\s+ban(?:e|en|u|oon|na)\b|\bsalar(?:y|ies)\s+(?:kitni|kya|of|for|in|after|milti|hoti|range|package)\b|\b(?:how\s+much|average|starting|kitni)\s+salary\b|\bwhat\s+does\s+an?\s+[a-z]+(?:\s+[a-z]+)?\s+do\b|करियर|कैरियर|नौकरी|क्या\s*बन|कैसे\s*बन|सैलरी|वेतन`), vidysea: ["vidysea_discover", "vidysea_career_library"], pathlynks: ["discover", "career_library"] },
   // A field against a field ("engineering vs medical") is a career or stream choice, not a college comparison.
-  { test: W(String.raw`(?=[\s\S]*(?:\bvs\.?\b|\bversus\b|\bor\b|\bya\b|\bbetter\b|\bkaun\s*sa\b|या|बेहतर))(?=[\s\S]*\b(?:engineering|medical|medicine|commerce|arts|science|humanities|law|design|business|management|finance|psychology)\b[\s\S]*\b(?:engineering|medical|medicine|commerce|arts|science|humanities|law|design|business|management|finance|psychology)\b)`), vidysea: ["vidysea_discover", "course_compare"], pathlynks: [] },
+  { test: W(String.raw`(?=[\s\S]*(?:\bvs\.?\b|\bversus\b|\bor\b|\bya\b|\bbetter\b|\bkaun\s*sa\b|या|बेहतर))(?=[\s\S]*\b(?:engineering|medical|medicine|commerce|arts|science|humanities|law|design|business|management|finance|psychology)\b[\s\S]*\b(?:engineering|medical|medicine|commerce|arts|science|humanities|law|design|business|management|finance|psychology)\b)`), vidysea: ["vidysea_discover", "course_compare"], pathlynks: ["discover", "career_library"] },
   // English and admission tests.
   { test: W(String.raw`\b(?:ielts|toefl|pte|duolingo|gre|gmat|ucat|lsat|mcat)\b|\b(?:sat|act)\s+(?:score|scores|exam|test|prep|preparation|kya|क्या)|\bsat\s*(?:or|vs|\/)\s*act\b|आईईएलटीएस|टोफेल|जीआरई`), vidysea: ["test_requirements"], pathlynks: [] },
   // Course or college choice between options.
@@ -196,6 +196,18 @@ export function intentToolsFor(text: string, partner: string | undefined): Catal
     if (rule.test.test(t)) for (const id of rule[platform]) if (!ids.includes(id)) ids.push(id);
   }
   return toolsForSite(ids, partner);
+}
+
+// 6 Dec (PL-57): "Okay, what should I do first?" after a career question names no intent of its own. A closed list of next-step phrases
+// (English, Roman Hinglish, Devanagari) takes the tools of the earlier question instead. Only tool ids cross; nothing of the earlier text is shown.
+const NEXT_STEP_RE = new RegExp(String.raw`^\s*(?:(?:ok(?:ay)?|so|then|fine|alright|theek\s+hai|accha|achha|to|toh|तो|ठीक\s*है|अच्छा)[\s,.!]+)?(?:what\s+(?:should|do|can)\s+i\s+do\s+(?:first|next|now)|what\s+(?:next|now|is\s+the\s+first\s+step|first)|where\s+(?:do|should|can)\s+i\s+start|how\s+(?:do|should)\s+i\s+(?:start|begin)|(?:the\s+)?first\s+step|(?:ab\s+)?(?:pehle|pahle|sabse\s+pehle|aage)\s+kya\s+(?:karu|karun|karoon|karna\s+(?:hai|chahiye)|kare|karein)|(?:shuru(?:aat)?\s+)?kaha(?:n|an)?\s+se\s+shuru(?:aat)?\s+(?:karu|karun|karoon|kare|karein)|(?:अब\s*)?(?:पहले|सबसे\s*पहले|आगे)\s*क्या\s*(?:करूँ|करूं|करना\s*(?:है|चाहिए)|करें)|(?:शुरुआत|शुरू)\s*कहा[ँं]?\s*से\s*(?:करूँ|करूं|करें))\s*[?.!]*\s*$`.normalize("NFC"), "iu");
+/** The intent tools for a turn; a bare next-step follow-up reads the last earlier question instead (same table, same site). */
+export function intentToolsForTurn(text: string, partner: string | undefined, context?: readonly { readonly q: string }[]): CatalogTool[] {
+  const own = intentToolsFor(text, partner);
+  if (own.length > 0) return own;
+  const lastQ = context?.at(-1)?.q ?? "";
+  if (lastQ === "" || !NEXT_STEP_RE.test((text ?? "").slice(0, 200).normalize("NFC"))) return [];
+  return intentToolsFor(lastQ, partner);
 }
 
 /**
@@ -290,6 +302,16 @@ export function figureSource(f: CuratedFigure): Source {
 export function figureHint(text: string): string {
   const f = figureFor(text);
   return f ? ` Official figure to use: ${f.fact} (checked ${f.asOf}). Use exactly this figure and give no other amount for it.` : "";
+}
+
+/** 6 Dec (PL-56): the reply already names this tool's page, as its full link or as the bare site path ("free to use: /career-library"). */
+export function toolNamedIn(text: string, t: CatalogTool): boolean {
+  const url = toolUrl(t);
+  if (text.includes(url)) return true;
+  const path = new URL(url).pathname;
+  if (path === "/" || path === "") return false;
+  const esc = path.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return new RegExp(`(?:^|[\\s(:])${esc}(?=$|[\\s).,?!;:।])`, "mu").test(text);
 }
 
 /** No-model route: the closed intent an existing classifier tool name stands for (signed-in turns have no judge). */

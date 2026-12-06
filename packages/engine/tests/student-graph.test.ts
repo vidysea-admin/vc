@@ -3747,7 +3747,7 @@ test("1 Dec live: a question about the Virtual Counsellor itself gets the fixed 
     for (const q of ["what all you can do", "Who are you?", "aap kya kar sakte ho"]) {
       const t = await judgedTurn(q, general, partner);
       assert.equal(t.out.response.state, "ok", `${partner}: ${q}`);
-      assert.match(t.out.response.message, new RegExp(`Virtual Counsellor on ${name}`), `${partner}: ${q}`);
+      assert.match(t.out.response.message, new RegExp(`Virtual Counsellor on ${name}|${name} par Virtual Counsellor`), `${partner}: ${q}`);
       assert.doesNotMatch(t.out.response.message, /study abroad counsellor|study-abroad counsellor/i);
       assert.equal(t.calls.kb + t.calls.model + t.calls.web, 0, `${partner}: ${q}`);
     }

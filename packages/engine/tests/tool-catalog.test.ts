@@ -227,7 +227,9 @@ test("e2e: crisis-shaped and stress turns carry no tool", async () => {
 test("e2e tenants: PathLynks gets only PathLynks tools, Vidysea only Vidysea tools", async () => {
   const q = "which career is good for me after class 12";
   const pl = await turn(q, "pathlynks-preprod", judge(withTools(["career_library", "university_finder", "discover"])));
-  assert.deepEqual(pl.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id), ["catalog-career_library", "catalog-discover"]);
+  // 6 Dec (PL-56): the sign-in invite already names the Career Library, so only the quiz is added, above the invite.
+  assert.deepEqual(pl.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id), ["catalog-discover"]);
+  assert.equal(pl.msg.match(/career-library/gu)?.length, 1);
   assert.ok(pl.msg.includes("You can also use these on PathLynks:"));
   assert.ok(!pl.msg.includes(VIDYSEA_PREPROD));
   const vd = await turn(q, "vidysea-dev", judge(withTools(["career_library", "vidysea_career_library", "vidysea_discover"])));
