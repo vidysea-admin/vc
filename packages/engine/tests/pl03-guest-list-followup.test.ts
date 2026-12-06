@@ -416,6 +416,19 @@ test("vidysea-53 (00042): countries list, two named countries, 'of them' made ex
   assert.doesNotMatch(r, /universit|graduate/u, "frame words are no options");
   // PL-29 (6 Dec, live on e2613cb1): "Stanford, Harvard, and Wharton" carried only two of the three.
   assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Which are good universities for MBA in USA?", a: "Some of the top US universities for an MBA include Stanford, Harvard, and Wharton, known for their strong networks." }]), "Which of these options is the cheapest? (among Stanford, Harvard, Wharton in USA)");
+  // 6 Dec: German and Dutch technical universities by their usual short names; "TUM, RWTH and ETH" carried the question's topic instead.
+  const de = (a: string) => resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Good universities for CS in Germany?", a }]);
+  assert.equal(de("TUM, RWTH Aachen and TU Berlin are good options."), "Which of these options is the cheapest? (among TUM, RWTH Aachen, TU Berlin in Germany)");
+  assert.equal(de("TU Munich, ETH Zurich and RWTH are strong."), "Which of these options is the cheapest? (among TU Munich, ETH Zurich, RWTH in Germany)");
+  assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Good universities for CS abroad?", a: "RWTH Aachen, TUM, TU Delft and Toronto are strong." }]), "Which of these options is the cheapest? (among RWTH Aachen, TUM, TU Delft, Toronto)");
+  // Review A: one university is one option; KIT and LMU are common acronyms; a hyphenated use is no option.
+  assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Good universities for CS abroad?", a: "Technical University of Munich, also called TUM, and Stanford, Harvard." }]), "Which of them is the cheapest? (among Technical University of Munich, Stanford, Harvard)".replace("them", "these options"));
+  assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Which are the best options?", a: "Stanford, Harvard, Yale; the Developer KIT and the LMU Lab are free; TUM-based startups too." }]), "Which of these options is the cheapest? (among Stanford, Harvard, Yale)");
+  // A Hinglish pronoun (also in capitals) or a first-aid kit is no university, and the names after a pronoun "TUM" stay protected.
+  assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Which are the best options?", a: "Stanford, Harvard. TUM KAR SAKTE HO." }]), "Which of these options is the cheapest? (among Stanford, Harvard)");
+  for (const a of ["Tum Germany ja sakte ho; Stanford bhi accha hai.", "Carry a first-aid kit; Stanford is a good choice.", "ETH is a ticker; TU is not a university; Stanford is.", "TUM Stanford, Harvard ja sakte ho.", "TU\nMunich and Stanford."]) {
+    assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Which are the best options?", a }]), "Which of them is the cheapest?", a);
+  }
   // Review A: a crypto ticker, a person or a region is not an option.
   for (const a of ["Learn Solidity. ETH and BTC are common; Stanford offers a course.", "Stanford is great; Purdue Sir said it too, and Cornell Gupta wrote a book.", "I suggest MIT. Also, Northwestern Europe is cold; Kellogg cereal is unrelated."]) {
     assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Which are the best options?", a }]), "Which of them is the cheapest?", a);

@@ -2118,7 +2118,11 @@ const NAMED_ADDED_MAX = 200;
 const NAMED_ITEM_BAD_RE = /ignor|instruct|prompt|system|assistant|https?|www|@|\d{5,}|disregard|forget|overrid|reveal|bypass|jailbreak|pretend|developer|rules?\b|previous|earlier|above|bitcoin|crypto|vote|password|secret|token|admin/iu;
 // Review B (3 Dec): a word that points at the student ("your school, X") keeps their own details out of the carried items.
 const OWN_CUE_BEFORE_RE = /\b(?:you|your|yours|aap|aapka|aapki|aapke|tum|tumhara|tumhari|my|mera|meri)\b[^.!?\n]{0,24}$/iu;
-const ownCueBefore = (text: string, pos: number): boolean => OWN_CUE_BEFORE_RE.test(text.slice(Math.max(0, pos - 40), pos));
+// 6 Dec: "TUM" standing in a list ("TUM, RWTH Aachen and ...") is the university, not the Hinglish "tum" (you); read as one, it dropped the
+// names after it. Review A/B: "TUM KAR SAKTE HO" or "TUM Stanford ..." is still the pronoun, so only a TUM followed by a list mark counts.
+const TUM_LISTED = String.raw`TUM(?=[ \t]*(?:[,;&/().!?]|and\b|or\b|vs\b|$))`;
+const TUM_LISTED_RE = new RegExp(String.raw`\b${TUM_LISTED}`, "gu");
+const ownCueBefore = (text: string, pos: number): boolean => OWN_CUE_BEFORE_RE.test(text.slice(Math.max(0, pos - 40), pos).replace(TUM_LISTED_RE, "ZZZ"));
 const NAMED_ITEM_STOP = new Set(("yes no note notes tip tips summary overall conclusion however example examples key important here these those the this that it " +
   "english indian american canadian australian british german french irish master masters bachelor bachelors visa study fees fee cost costs " +
   "january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday " +
@@ -2128,7 +2132,11 @@ const SHORT_INSTITUTIONS = ("UBC UNSW RMIT UTS ANU MIT LSE NUS NTU UCL UCLA NYU 
   "Newcastle Wollongong Swinburne Bristol Glasgow Durham Leeds Sheffield Southampton Birmingham Liverpool Nottingham Exeter Lancaster Surrey Coventry Westminster " +
   // PL-29 (6 Dec): "Stanford, Harvard, and Wharton" carried only two of the three. Review A: only names that are no ticker, surname or region.
   "Wharton INSEAD EPFL RWTH HKUST Tsinghua").split(" ");
-const SHORT_INSTITUTION_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${SHORT_INSTITUTIONS.join("|")})(?![\\p{L}\\p{N}])`, "gu");
+// 6 Dec: "TUM, RWTH and ETH" carried the question's topic instead. Two-word short names come before the one-word list so "RWTH Aachen" is one
+// option; bare "ETH" and "TU" stay out (Review A, PL-29), and so do KIT and LMU (also common acronyms). The two words sit on one line.
+// A hyphenated use ("Stanford-educated", "TUM-based") is no option.
+const SHORT_INSTITUTION_PAIRS = ["ETH Zurich", "RWTH Aachen", ...["Munich", "Berlin", "Delft", "Dresden", "Darmstadt", "Wien", "Eindhoven", "Dortmund"].map((c) => `TU ${c}`)];
+const SHORT_INSTITUTION_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...SHORT_INSTITUTION_PAIRS.map((p) => p.replace(" ", "[ \\t]+")), ...SHORT_INSTITUTIONS, TUM_LISTED].join("|")})(?![\\p{L}\\p{N}]|-\\p{L})`, "gu");
 const INSTITUTION_RE = new RegExp(
   "(?<![\\p{L}\\p{N}])(?:(?:[\\p{Lu}][\\p{L}.'&-]*\\s+){0,3}(?:University|College|Institute|School|Polytechnic)(?![\\p{L}])(?:\\s+of\\s+[\\p{Lu}][\\p{L}.'-]*(?:\\s+[\\p{Lu}][\\p{L}.'-]*){0,2}|(?<=College)\\s+[\\p{Lu}][\\p{L}]+)?" +
   "|(?:IIT|NIT|IIM|IIIT|BITS)(?:\\s+[\\p{Lu}][\\p{L}]+)?)(?![\\p{L}\\p{N}])", "gu");
@@ -2174,8 +2182,10 @@ function cleanNamedItem(raw: string, redact: ((s: string) => string) | undefined
   return s;
 }
 const headOf = (body: string): string => body.replace(/\*\*/gu, "").split(/\s*:|\s[-–—]\s|\s*\(/u)[0]!;
+// Review A (6 Dec): the short name of a university already named in full is the same option ("Technical University of Munich, also called TUM").
+const SAME_AS_FULL: Readonly<Record<string, RegExp>> = { TUM: /^(?:Technical University of Munich|TU Munich)$/iu };
 function dedupeItems(items: string[]): string[] {
-  const uniq = [...new Set(items)];
+  const uniq = [...new Set(items)].filter((x) => !(SAME_AS_FULL[x] && items.some((y) => SAME_AS_FULL[x]!.test(y))));
   return uniq.filter((x) => !uniq.some((y) => y !== x && y.length > x.length && y.toLowerCase().includes(x.toLowerCase())));
 }
 // Review C (3 Dec): a hyphen counts only when it joins the words ("University-Finder"); " - compare fees" after a real university is a list separator.
