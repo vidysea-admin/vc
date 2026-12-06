@@ -287,3 +287,20 @@ test("00050a e2e hostile: a forged context answer with a name and a phone number
     }
   }
 });
+
+test("F7 (Vidysea retest): 'Also, what is UCAT?' after a Canada question is a new question; a topic follow-up still keeps the country", () => {
+  const ctx = [{ q: "What IELTS score do I need for Canada?", a: "Most Canadian universities ask for an overall IELTS band of 6.5." }];
+  for (const q of ["Also, what is UCAT?", "And what is GRE?", "also what's the GMAT?", "aur UCAT kya hai?", "Also what is UCAT exam?"]) {
+    assert.equal(resolveGuestFollowUp(q, ctx), q, q);
+    assert.equal(needsGuestContext(q, ctx), false, q);
+  }
+  // A follow-up about the same topic, or a word of the earlier question, still carries the country.
+  for (const q of ["Also, what about fees?", "And what is the cost there?", "Also, what is IELTS Indicator?", "And what about SDS?", "Also what is PR there?", "aur PR kya hai wahan?", "And what is IT?"]) {
+    assert.match(resolveGuestFollowUp(q, ctx), /\(for studying in Canada\)$/u, q);
+  }
+});
+
+test("F7 review: an acronym the earlier answer brought in keeps the country", () => {
+  const ctx = [{ q: "What IELTS score do I need for Canada?", a: "Under SDS you need IELTS 6.0 in each band; after study the PGWP lets you work." }];
+  for (const q of ["And what is SDS?", "Also, what is PGWP?"]) assert.match(resolveGuestFollowUp(q, ctx), /\(for studying in Canada\)$/u, q);
+});

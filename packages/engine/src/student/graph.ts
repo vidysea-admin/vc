@@ -1853,9 +1853,21 @@ function listReference(raw: string): boolean {
   if (WHICH_ONE_RE.test(text) && !LIST_REF_RE.test(text.replace(WHICH_ONE_RE, " ")) && (!LIST_REF_ASK_RE.test(text) || countriesIn(text).length > 0)) return false;
   return true;
 }
+// F7 (Vidysea retest, 3 Dec): "Also, what is UCAT?" after a Canada IELTS question was answered about Canada. "Also / and / aur" before a
+// "what is <ACRONYM>" ask opens a new question when that acronym was not in the earlier questions; a topic follow-up keeps its carry.
+// Case-sensitive only for the acronym itself: the lead words may be capitalised ("Also, What is UCAT?").
+const NEW_TERM_ASK_RE = /^\s*(?:[Aa]nd|[Aa]lso|[Aa]ur)\b[\s,]*(?:(?:[Ww]hat\s+(?:is|are)|[Ww]hat['\u2019]s)\s+(?:[Tt]he\s+|[Aa]n?\s+)?([A-Z]{2,8})(?:\s+(?:exam|test))?|([A-Z]{2,8})(?:\s+(?:exam|test))?\s+kya\s+(?:hai|hota\s+hai|h))\s*[?.!]*\s*$/u;
+function newTermAsk(text: string, context: readonly GuestContextTurn[] | undefined): boolean {
+  const m = NEW_TERM_ASK_RE.exec(text);
+  const term = m?.[1] ?? m?.[2];
+  if (!term || term === "IT") return false;
+  // Review (6 Dec): an acronym the earlier answer brought in ("SDS", "PGWP" in a Canada answer) is the same topic, so the carry stays.
+  const named = new RegExp(`(?<![\\p{L}\\p{N}])${term}(?![\\p{L}\\p{N}])`, "iu");
+  return !(context ?? []).some((t) => named.test(t.q) || named.test(t.a));
+}
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || namedFollowUpKind(text) !== undefined);
+  (context?.length ?? 0) > 0 && !newTermAsk(text, context) && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || namedFollowUpKind(text) !== undefined);
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -2308,7 +2320,7 @@ export function resolveSignedInFollowUp(text: string, messages: ReadonlyArray<{ 
   return turns.length === 0 ? text : carryNamedItems(text, turns.slice(-6), kind, redact, false) ?? text;
 }
 export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestContextTurn[], redact?: (s: string) => string): string {
-  if (rawContext.length === 0) return typed;
+  if (rawContext.length === 0 || newTermAsk(typed, rawContext)) return typed;
   // Vidysea scorecard (3 Dec): the appended tool lines are not part of the answer; "AI University Finder" was carried as an option.
   const context = rawContext.map((t) => ({ ...t, a: withoutToolLines(t.a) }));
   // 00050a: a typo of the leading "which" or of the list pronoun is read as the word; the question comes back exactly as typed unless it resolved.
@@ -2454,7 +2466,7 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
   }
   // Review A: one carry per question; a list reference already carried its topics. Review r3: a bare country follow-up needs no leading "and".
   if (countriesIn(current).length > 0) return out === current ? countryFollowUpTopic(out, current, context) : out;
-  if (!FOLLOW_UP_RE.test(current)) return out;
+  if (!FOLLOW_UP_RE.test(current) || newTermAsk(current, context)) return out;
   for (let i = context.length - 1; i >= 0; i--) {
     const turn = context[i]!;
     const countries = countriesIn(turn.q).length > 0 ? countriesIn(turn.q) : countriesIn(turn.a);
