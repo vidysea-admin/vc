@@ -111,3 +111,10 @@ test("review B nit: a sign-in-only tool with the invite on gives one sign-in sen
   assert.match(m, /scholarship/iu, m);
   assert.equal(m.match(/sign in/giu)?.length ?? 0, 1, m);
 });
+
+test("live shape on abd624b1 (invite off): the Hindi self ask comes whole in Hindi, and the first-step follow-up after a long career answer names the quiz", async () => {
+  const self = await plGuest("नमस्ते, आप क्या कर सकते हैं?");
+  assert.doesNotMatch(self.message ?? "", /I'm the Virtual Counsellor/u, self.message);
+  const follow = await plGuest("Okay, what should I do first?", [{ q: "I have no clarity about my career", a: "It is totally normal to feel confused about your career at first. You can start by exploring your favorite subjects, talking to a counsellor, or taking an aptitude test to find what fits your interests best.\n\nYou can also use these on PathLynks:\nCareer Discovery Quiz: Answer five quick questions to see the career areas that fit how you like to work. https://preprodpathlynks.vidysea.com/discover" }]);
+  assert.match(follow.message ?? "", /\/discover/u, follow.message);
+});

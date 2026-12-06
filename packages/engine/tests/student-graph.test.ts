@@ -4452,7 +4452,7 @@ test("vidysea-53 (00042): 'them' in a list slot is never sent as [NAME], whether
   const ctx = { context: [{ q: "Top universities for an MBA in the USA?", a: "Harvard Business School and Wharton rank highly for an MBA." }] };
   const { outbound } = await judgedTurn("Which of them is the cheapest?", judge, "vidysea-dev", { input: ctx });
   assert.ok(!outbound.some((o) => o.includes("[NAME]")), outbound.join(" | "));
-  assert.ok(outbound.some((o) => /of these options is the cheapest\? \(among [a-z ]*mba/u.test(o)), outbound.join(" | "));
+  assert.ok(outbound.some((o) => /of these options is the cheapest\? \(among Harvard Business School, Wharton in USA\)/u.test(o)), outbound.join(" | "));
 });
 
 // ---------------------------------------------------------------------------

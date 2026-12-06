@@ -2125,7 +2125,9 @@ const NAMED_ITEM_STOP = new Set(("yes no note notes tip tips summary overall con
   "answer short long pros cons option options step steps university universities college colleges institute school polytechnic").split(" "));
 const SHORT_INSTITUTIONS = ("UBC UNSW RMIT UTS ANU MIT LSE NUS NTU UCL UCLA NYU CMU KAIST Monash Toronto McGill Melbourne Sydney Oxford Cambridge Waterloo Alberta Auckland " +
   "Otago Deakin Griffith Adelaide Queensland Imperial Edinburgh Manchester Warwick Stanford Harvard Yale Princeton Caltech Berkeley Concordia Dalhousie Curtin Macquarie " +
-  "Newcastle Wollongong Swinburne Bristol Glasgow Durham Leeds Sheffield Southampton Birmingham Liverpool Nottingham Exeter Lancaster Surrey Coventry Westminster").split(" ");
+  "Newcastle Wollongong Swinburne Bristol Glasgow Durham Leeds Sheffield Southampton Birmingham Liverpool Nottingham Exeter Lancaster Surrey Coventry Westminster " +
+  // PL-29 (6 Dec): "Stanford, Harvard, and Wharton" carried only two of the three. Review A: only names that are no ticker, surname or region.
+  "Wharton INSEAD EPFL RWTH HKUST Tsinghua").split(" ");
 const SHORT_INSTITUTION_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${SHORT_INSTITUTIONS.join("|")})(?![\\p{L}\\p{N}])`, "gu");
 const INSTITUTION_RE = new RegExp(
   "(?<![\\p{L}\\p{N}])(?:(?:[\\p{Lu}][\\p{L}.'&-]*\\s+){0,3}(?:University|College|Institute|School|Polytechnic)(?![\\p{L}])(?:\\s+of\\s+[\\p{Lu}][\\p{L}.'-]*(?:\\s+[\\p{Lu}][\\p{L}.'-]*){0,2}|(?<=College)\\s+[\\p{Lu}][\\p{L}]+)?" +

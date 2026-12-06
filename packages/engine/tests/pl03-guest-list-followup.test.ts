@@ -412,8 +412,14 @@ test("vidysea-53 (00042): countries list, two named countries, 'of them' made ex
   assert.doesNotMatch(resolveGuestFollowUp("Which of those is the cheapest?", [{ q: "Top law universities in the UK and Canada?", a: "Oxford and Toronto are strong for law." }]), /comparing/);
   const mba = [{ q: "Top universities for an MBA in the USA?", a: "Harvard Business School, Stanford Graduate School of Business and Wharton rank highly for an MBA." }];
   const r = resolveGuestFollowUp("Which of them is the cheapest?", mba);
-  assert.match(r, /^Which of these options is the cheapest\? \(among Harvard Business School, Stanford Graduate School of Business in USA\)$/u, r);
+  assert.match(r, /^Which of these options is the cheapest\? \(among Harvard Business School, Stanford Graduate School of Business, Wharton in USA\)$/u, r);
   assert.doesNotMatch(r, /universit|graduate/u, "frame words are no options");
+  // PL-29 (6 Dec, live on e2613cb1): "Stanford, Harvard, and Wharton" carried only two of the three.
+  assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Which are good universities for MBA in USA?", a: "Some of the top US universities for an MBA include Stanford, Harvard, and Wharton, known for their strong networks." }]), "Which of these options is the cheapest? (among Stanford, Harvard, Wharton in USA)");
+  // Review A: a crypto ticker, a person or a region is not an option.
+  for (const a of ["Learn Solidity. ETH and BTC are common; Stanford offers a course.", "Stanford is great; Purdue Sir said it too, and Cornell Gupta wrote a book.", "I suggest MIT. Also, Northwestern Europe is cold; Kellogg cereal is unrelated."]) {
+    assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Which are the best options?", a }]), "Which of them is the cheapest?", a);
+  }
   // A pronoun that resolved nothing is left as typed.
   assert.equal(resolveGuestFollowUp("Which of them is the cheapest?", [{ q: "Visa for UK?", a: "" }]), "Which of them is the cheapest?");
   for (const q of ["Which of these is the cheapest?", "which one is cheaper?", "inme se sabse sasta kaunsa?"]) assert.equal(bareListReference(q), true, q);
