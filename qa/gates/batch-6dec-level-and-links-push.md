@@ -7,6 +7,9 @@ of the Chrome findings.
 
 ## Push: ae3a1bd7..HEAD (8c37a8c1, 853a49a0, 3b5ed89b, this record)
 
+Push: `git push vidysea HEAD:main` -> `ae3a1bd7..e2613cb1  HEAD -> main` (company GitHub account, this call only). This line was
+added after the push, in a local commit.
+
 What:
 - 853a49a0:
   - The Vidysea search link built from closed lists now also sets the site's own "Program type" filter: `&degree_level=Bachelor`,
