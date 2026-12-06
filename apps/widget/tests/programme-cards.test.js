@@ -95,6 +95,8 @@ test("valid hostAction on dev-new: one fetch with the exact URL and body, 3 card
   assert.equal(c.init.method, "POST");
   assert.equal(c.init.credentials, "omit");
   assert.equal(c.init.headers["Content-Type"], "application/json");
+  assert.equal(c.init.redirect, "error", "a redirect to another host is refused");
+  assert.equal(c.init.cache, "no-store");
   assert.ok(!Object.keys(c.init.headers).some((k) => /authorization/i.test(k)));
   assert.ok(!JSON.stringify(c.init).includes("i want btech"), "the student's own text is never sent");
   assert.equal(q.doc.cookieRead, undefined);
@@ -225,4 +227,15 @@ test("when the page is leaving (location.assign), no search fetch; a page that s
   assert.equal(s.calls.length, 1);
   assert.equal(cardsOf(s).length, 3);
   s.h.destroy();
+});
+
+test("review 6 Dec: a search answer that lands after the chat was closed adds no cards", async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const q = setup({ search: async () => { await gate; return resp(200, searchBody([uni(1)])); } });
+  q.h.open(); await send(q, "i want btech from germany");
+  assert.equal(q.calls.length, 1);
+  byClass(q.shadow, "panel").hidden = true;
+  release(); await tick(30);
+  noCards(q);
 });

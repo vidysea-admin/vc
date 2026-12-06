@@ -1615,7 +1615,7 @@
     }
     async function showProgrammeCards(h, bubbleEl, message) {
       try {
-        if (destroyed || !bubbleEl || !pageOrigin || !Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin)) return;
+        if (destroyed || panel.hidden || !bubbleEl || !pageOrigin || !Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin)) return;
         var u = new URL(h.url);
         if (u.protocol !== "https:" || u.origin !== pageOrigin || u.username !== "" || u.password !== "" || u.pathname !== "/search") return;
         var p = u.searchParams, qs = p.getAll("q"), cs = p.getAll("countries"), ds = p.getAll("degree_level");
@@ -1627,16 +1627,20 @@
         var f = fetchImpl || (root.fetch && root.fetch.bind(root));
         if (typeof f !== "function") return;
         var ctl = typeof AbortController === "function" ? new AbortController() : null;
-        var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+        var giveUp = null, late = new Promise(function (resolve) { giveUp = resolve; });
+        var timer = setTimeout(function () { if (ctl) ctl.abort(); giveUp(null); }, 8000);
         var res, body;
         try {
           var init = { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_question: qs[0], cache_enabled: true, filters: filters, page: 1, scope: "worldwide" }) };
           if (ctl) init.signal = ctl.signal;
-          res = await f(SEARCH_API[pageOrigin] + "/api/v1/exploration/college_results_v2", init);
+          // Review 6 Dec: a redirect to another host would carry the query there; refuse it, as the other widget calls do.
+          init.redirect = "error"; init.cache = "no-store";
+          // Without AbortController the 8 s limit still holds: the request loses a race against a timer.
+          res = await Promise.race([f(SEARCH_API[pageOrigin] + "/api/v1/exploration/college_results_v2", init), late]);
           if (!res || !res.ok) return;
           body = await res.json();
         } finally { clearTimeout(timer); }
-        if (destroyed || !body || typeof body !== "object") return;
+        if (destroyed || panel.hidden || !body || typeof body !== "object") return;
         var data = body.data;
         var cards = programmeCardsFor(data);
         if (!cards.length) return;
