@@ -1580,21 +1580,12 @@
     var SCHEME = "https:" + "//", SEARCH_API = {};
     SEARCH_API[SCHEME + "dev-new.vidysea.com"] = SCHEME + "devapinew.vidysea.com";
     function cardStr(v, max) { return typeof v === "string" && v.trim() ? v.trim().slice(0, max) : ""; }
-    function cardFee(c) {
-      var cands = [c.program_fees_international, c.costs && typeof c.costs === "object" ? c.costs.fees : undefined];
-      for (var i = 0; i < cands.length; i++) {
-        var f = cands[i];
-        if (typeof f !== "string") continue;
-        f = f.trim();
-        if (f && f.length <= 40 && !/^(na|n\/a|nan|null|none|nil|-+)$/i.test(f)) return f;
-      }
-      return "";
-    }
+    // No fee on a card: the search data gives no period and its fee fields disagree (one course: 500, 1500 and 586.4 EUR; seen 6 Dec). The View page has it.
     function cardLink(c, u) {
       var cid = c && typeof c.course_id === "string" ? c.course_id : "", cs = c && typeof c.course_slug === "string" ? c.course_slug : "";
-      if (/^[a-f0-9]{24}$/.test(cid) && /^[a-z0-9-]{1,200}$/.test(cs)) return pageOrigin + "/course/" + cid + "/" + cs;
+      if (/^[a-f0-9]{24}$/.test(cid) && /^[A-Za-z0-9-]{1,200}$/.test(cs)) return pageOrigin + "/course/" + cid + "/" + cs;
       var uid = typeof u.id === "string" ? u.id : "", us = typeof u.slug === "string" ? u.slug : "";
-      if (/^[a-f0-9]{24}$/.test(uid) && /^[a-z0-9-]{1,200}$/.test(us)) return pageOrigin + "/university/" + uid + "/" + us;
+      if (/^[a-f0-9]{24}$/.test(uid) && /^[A-Za-z0-9-]{1,200}$/.test(us)) return pageOrigin + "/university/" + uid + "/" + us;
       return "";
     }
     function programmeCardsFor(data) {
@@ -1609,7 +1600,7 @@
         var uname = cardStr(u.name, 120), cname = cardStr(c.course_name, 120) || uname;
         if (!cname) continue;
         var where = [cardStr(u.city, 60), cardStr(u.country, 60)].filter(Boolean).join(", ");
-        cards.push({ title: cname, sub: [uname, where].filter(Boolean).join(" · "), fee: cardFee(c), href: cardLink(c, u) });
+        cards.push({ title: cname, sub: [uname, where].filter(Boolean).join(" · "), href: cardLink(c, u) });
       }
       return cards;
     }
@@ -1651,7 +1642,6 @@
           var card = el(doc, "div", "uicard prog");
           card.appendChild(el(doc, "p", "uitext h5", c.title));
           if (c.sub) card.appendChild(el(doc, "p", "uitext caption", c.sub));
-          if (c.fee) card.appendChild(el(doc, "p", "uitext caption", c.fee));
           if (c.href) {
             var a = el(doc, "a", "uibtn", "View");
             a.href = c.href;

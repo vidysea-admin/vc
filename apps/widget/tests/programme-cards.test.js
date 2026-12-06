@@ -105,7 +105,7 @@ test("valid hostAction on dev-new: one fetch with the exact URL and body, 3 card
   assert.match(q.log.textContent, /From Vidysea search/);
   assert.match(cards[0].textContent, /BEng Course 1/);
   assert.match(cards[0].textContent, /University 1 · Berlin, Germany/);
-  assert.match(cards[0].textContent, /9000 EUR/);
+  assert.ok(!/EUR|9000/.test(cards[0].textContent), "no fee on a card");
   assert.doesNotMatch(q.log.textContent, /University 4/);
   const a = linksOf(cards[0])[0];
   assert.equal(a.textContent, "View");
@@ -172,16 +172,19 @@ test("hostile response values: plain text, no link, fee omitted", async () => {
   q.h.destroy();
 });
 
-test("fee falls back to costs.fees; NA and empty fees are omitted; university link when the course has no slug", async () => {
-  const a = uni(1, { courses: [{ course_id: H24("b"), course_slug: "", course_name: "C1", program_fees_international: "NA", costs: { fees: "0 EUR" } }] });
-  const b = uni(2, { courses: [{ course_id: H24("b"), course_slug: "c2", course_name: "C2", program_fees_international: "", costs: { fees: "n/a" } }] });
-  const q = setup({ search: () => resp(200, searchBody([a, b], 2)) });
-  q.h.open(); await send(q, "hi");
+test("real values from the live search (6 Dec): slugs with capitals link, no fee is shown, an empty course slug links the university", async () => {
+  const a = uni(1, { slug: "German-Sport-University-Cologne-Cologne", courses: [{ course_id: H24("b"), course_slug: "", course_name: "C1", program_fees_international: "0", costs: { fees: "0 EUR" } }] });
+  const b = uni(2, { courses: [{ course_id: H24("c"), course_slug: "Nrnberg-Bachelor-of-Engineering", course_name: "C2", program_fees_international: "500", costs: { fees: "586.4 EUR" } }] });
+  const c = uni(3, { courses: [{ course_id: H24("d"), course_slug: "", course_name: "C3", program_fees_international: "NA", costs: { fees: "NA NA" } }] });
+  const q = setup({ search: () => resp(200, searchBody([a, b, c])) });
+  q.h.open(); await send(q, "i want btech from germany");
   const cards = cardsOf(q);
-  assert.match(cards[0].textContent, /0 EUR/);
-  assert.equal(linksOf(cards[0])[0].href, SITE + "/university/" + H24("a") + "/uni-1");
-  assert.doesNotMatch(cards[1].textContent, /n\/a|NA/i);
-  q.h.destroy();
+  assert.deepEqual(cards.map((x) => linksOf(x)[0].href), [
+    SITE + "/university/" + H24("a") + "/German-Sport-University-Cologne-Cologne",
+    SITE + "/course/" + H24("c") + "/Nrnberg-Bachelor-of-Engineering",
+    SITE + "/university/" + H24("a") + "/uni-3",
+  ]);
+  for (const x of cards) assert.ok(!/EUR|NA|500|586/.test(x.textContent), x.textContent);
 });
 
 test("fetch rejects / 500 / non-JSON / empty universities / junk: no cards and the chat still works", async () => {
