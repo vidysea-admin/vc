@@ -3332,6 +3332,7 @@ test("T-073 rules: the source has no matchMedia, no url(), no URL literal but th
   const code = stripComments(WIDGET_SRC());
   assert.doesNotMatch(code, /matchMedia/);
   assert.doesNotMatch(code, /localStorage|indexedDB|document\.cookie/);
+  assert.equal((code.match(/cookie/gi) || []).length, 1, "D-178: one read of the site login, for a confirmed Save");
   // D-177: sessionStorage appears exactly once, in the helper that holds the random guest chat id, and its only key is "vc-guest-chat".
   assert.equal((code.match(/sessionStorage/g) || []).length, 1);
   assert.equal((code.match(/getItem\(|setItem\(|removeItem\(/g) || []).length, 3);

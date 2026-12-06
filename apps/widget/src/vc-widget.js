@@ -7,10 +7,11 @@
  * The panel floats: drag it by the header, resize it from the bottom-right corner, or pop it out into its own window.
  * Look: Vidysea navy by default (data-vc-color overrides the header and buttons; the launcher is the Vidysea logo on white); font stacks only, so nothing is fetched.
  * Safety: model text is only ever written with textContent; links are limited to http/https; no conversation text is stored
- * (no localStorage, cookies or IndexedDB); the conversation lives in memory only. The one exception is a random chat id (no text) in this tab's
+ * (no localStorage or IndexedDB); the conversation lives in memory only. The one exception is a random chat id (no text) in this tab's
  * sessionStorage under the key "vc-guest-chat", so a guest chat can follow the visitor into the account on sign-in (D-177). A second key, "vc-reopen", holds
  * a time stamp (no text) for at most 2 minutes: an Open on a card that loads a page of the same site leaves it, and the next page's chat box opens by itself.
  * A third, "vc-guest-crisis", holds "1" once a crisis reply was shown in the tab: the chat is then never read back in that tab.
+ * Nothing is written to cookies. One cookie is read, at one moment: the dev site's own login, when a signed-in student confirms Save on a programme card (D-178).
  */
 (function (root) {
   "use strict";
@@ -1588,6 +1589,81 @@
       if (/^[a-f0-9]{24}$/.test(uid) && /^[A-Za-z0-9-]{1,200}$/.test(us)) return pageOrigin + "/university/" + uid + "/" + us;
       return "";
     }
+    // D-178: Save on a programme card. The student presses Save, then confirms; only then does this browser send ONE call to the site's own favourites
+    // route, with the student's own site login, as the site's script does. VC's server never sees the login. Signed-in windows on the dev site only, and
+    // off unless the page was opened with ?vc_save=1, until the first real press has been checked.
+    var saveOn = false;
+    try { saveOn = authValid && Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin) && new URLSearchParams(win.location.search || "").get("vc_save") === "1"; } catch (e) { saveOn = false; }
+    // The closed fields of the call, from the search data: ids are 24 hex characters, names are the card's own short text.
+    function saveItem(c, u, cname, uname) {
+      var hex = /^[a-f0-9]{24}$/, cid = typeof c.course_id === "string" && hex.test(c.course_id) ? c.course_id : "", uid = typeof u.id === "string" && hex.test(u.id) ? u.id : "";
+      if (cid) {
+        var item = { item_type: "course", item_id: cid, item_name: cname };
+        if (uid) item.university_id = uid;
+        if (uname) item.university_name = uname;
+        return item;
+      }
+      return uid && uname ? { item_type: "university", item_id: uid, item_name: uname } : null;
+    }
+    // Read at the confirm press only, used for that one call and never kept. Two different logins at once, or anything but a token, is no login.
+    function siteLogin() {
+      var found = [];
+      try {
+        String(doc.cookie || "").split(";").forEach(function (part) {
+          var v = part.trim();
+          if (v.indexOf("access_token=") === 0) { v = v.slice(13); if (v && found.indexOf(v) < 0) found.push(v); }
+        });
+      } catch (e) { return ""; }
+      return found.length === 1 && found[0].length <= 8192 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(found[0]) ? found[0] : "";
+    }
+    // The site's status code, 0 for no answer, 401 when there is no usable login.
+    async function sendSave(item) {
+      var timer = null;
+      try {
+        var f = fetchImpl || (root.fetch && root.fetch.bind(root)), login = siteLogin();
+        if (!login) return 401;
+        var ctl = typeof AbortController === "function" ? new AbortController() : null;
+        var late = new Promise(function (resolve) { timer = setTimeout(function () { if (ctl) ctl.abort(); resolve(null); }, 10000); });
+        var init = { method: "POST", credentials: "omit", redirect: "error", cache: "no-store", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Bearer " + login }, body: JSON.stringify(item) };
+        if (ctl) init.signal = ctl.signal;
+        var res = await Promise.race([f(SEARCH_API[pageOrigin] + "/api/v1/student/favourites/", init), late]);
+        return res && typeof res.status === "number" ? res.status : 0;
+      } catch (e) { return 0; } // the error is dropped: it may name the request
+      finally { if (timer) clearTimeout(timer); }
+    }
+    function addSave(card, item, hi) {
+      function button(label, fn) { var b = el(doc, "button", "uibtn", label); b.setAttribute("type", "button"); b.addEventListener("click", fn); return b; }
+      var row = el(doc, "div", "saverow");
+      card.appendChild(row);
+      function clear() { while (row.children.length) row.removeChild(row.children[0]); }
+      function line(text) { clear(); var p = el(doc, "p", "uitext caption", text); p.setAttribute("role", "status"); row.appendChild(p); }
+      function start() {
+        clear();
+        row.appendChild(button(hi ? "सेव करें" : "Save", confirm));
+      }
+      function confirm() {
+        line(hi ? "“" + item.item_name + "” को Vidysea के पसंदीदा में सेव करें?" : 'Save "' + item.item_name + '" to your favourites on Vidysea?');
+        row.appendChild(button(hi ? "हाँ, सेव करें" : "Yes, save", run));
+        row.appendChild(button(hi ? "रहने दें" : "Cancel", start));
+      }
+      var busy = false;
+      async function run() {
+        if (busy || destroyed) return;
+        busy = true;
+        line(hi ? "सेव हो रहा है..." : "Saving...");
+        var status = await sendSave(item);
+        busy = false;
+        if (destroyed) return;
+        if (status >= 200 && status < 300) line(hi ? "पसंदीदा में सेव हो गया।" : "Saved to your favourites.");
+        else if (status === 409) line(hi ? "यह पहले से पसंदीदा में है।" : "Already in your favourites.");
+        else {
+          line(status === 401 ? (hi ? "साइट पर साइन इन करके फिर कोशिश करें।" : "Sign in on the site, then try again.")
+            : (hi ? "यहाँ सेव नहीं हो सका। View से पेज खोलकर वहाँ सेव करें।" : "Could not save here. Open View and save it on the page."));
+          row.appendChild(button(hi ? "सेव करें" : "Save", confirm));
+        }
+      }
+      start();
+    }
     function programmeCardsFor(data) {
       var cards = [];
       if (!data || typeof data !== "object") return cards;
@@ -1600,7 +1676,7 @@
         var uname = cardStr(u.name, 120), cname = cardStr(c.course_name, 120) || uname;
         if (!cname) continue;
         var where = [cardStr(u.city, 60), cardStr(u.country, 60)].filter(Boolean).join(", ");
-        cards.push({ title: cname, sub: [uname, where].filter(Boolean).join(" · "), href: cardLink(c, u) });
+        cards.push({ title: cname, sub: [uname, where].filter(Boolean).join(" · "), href: cardLink(c, u), save: saveItem(c, u, cname, uname) });
       }
       return cards;
     }
@@ -1648,6 +1724,7 @@
             a.addEventListener("click", markReopen);
             card.appendChild(a);
           }
+          if (saveOn && c.save) addSave(card, c.save, hi);
           wrap.appendChild(card);
         });
         var total = data.total;

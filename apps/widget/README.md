@@ -43,7 +43,7 @@ Floater (v1.1.0): the panel is a floating window.
 - Resize it from the bottom-right corner. Minimum 300 x 380, never larger than the viewport. The grip is pointer-only; at its default size the panel is fully usable from the keyboard.
 - Header `Chat | Voice` toggle: shown only when voice is usable (`data-vc-voice="on"` plus a key or explicit proxy mint path). Both modes share one in-memory history (one log). Switching back to Chat ends a running voice call. If the voice add-on does not load, the toggle disappears.
 - Pop-out button: opens `<api or host origin>/vc-popout?site=<id>` in a new window with `noopener,noreferrer`. The URL holds the site id only: no key, no token, no chat text. The chat so far is not handed over (nothing is stored and `noopener` leaves no channel), so the pop-out window starts a fresh conversation. Serving `/vc-popout` is not part of this file.
-- Still no `localStorage`, `sessionStorage`, IndexedDB or cookie use; geometry lives in memory only and resets on reload.
+- Still no `localStorage`, `sessionStorage`, IndexedDB or cookie writes; geometry lives in memory only and resets on reload.
 
 Layout (v1.2.0): the same features in a card layout. No API change, no new attribute, no new feature.
 
@@ -132,3 +132,6 @@ The stub is a fixture, not the API. Trigger words in a message: `crisis`, `nosou
 ## Programme cards under a site-search reply
 
 When a fresh reply carries a valid site-search `hostAction` and the page is `https://dev-new.vidysea.com` (the only origin in the widget's closed page-to-API map), the widget also reads up to 3 programmes from the site's own search API (`POST /api/v1/exploration/college_results_v2`, `credentials: "omit"`, 8 s timeout) and shows them as text-only cards with View links to the site. The query comes only from the `hostAction` URL (never the student's text); any error shows nothing. It is skipped when the page is leaving and for replies replayed from history.
+
+
+Save on a programme card (D-178, Vidysea dev, signed-in only): Save, then a confirm, then one call from the student's own browser to the site's favourites route with the student's own site login. The login (the site's `access_token` cookie) is read at the confirm press only, is never stored and never goes to VC. It is off unless the page was opened with `?vc_save=1`, until the first real press has been checked.

@@ -35,7 +35,7 @@ class FakeEl {
 }
 function makeDoc() {
   const doc = { activeElement: null, readyState: "complete", createElement(tag) { return new FakeEl(tag, doc); }, createElementNS(ns, tag) { const e = new FakeEl(tag, doc); e.ns = ns; return e; }, createTextNode(t) { return { nodeType: 3, textContent: String(t), children: [], parentNode: null }; } };
-  Object.defineProperty(doc, "cookie", { get() { doc.cookieRead = true; return ""; }, set() { doc.cookieRead = true; } });
+  Object.defineProperty(doc, "cookie", { configurable: true, get() { doc.cookieRead = true; return ""; }, set() { doc.cookieRead = true; } });
   doc.documentElement = new FakeEl("html", doc); doc.documentElement.lang = "en";
   doc.body = new FakeEl("body", doc); doc.documentElement.appendChild(doc.body);
   doc.querySelectorAll = () => [];
@@ -241,4 +241,101 @@ test("review 6 Dec: a search answer that lands after the chat was closed adds no
   byClass(q.shadow, "panel").hidden = true;
   release(); await tick(30);
   noCards(q);
+});
+
+// ---- Save from a programme card (D-178): the student's own browser, the student's own site login, a confirm and a press. Off unless the page was
+// opened with ?vc_save=1 on the dev site, until the first real press is checked.
+const FAV = "https://devapinew.vidysea.com/api/v1/student/favourites/";
+const JWT = "aaaa.bbbb.cccc";
+function savePage(o) {
+  o = Object.assign({ search: "?vc_save=1", cookie: "theme=x; access_token=" + JWT, signed: true, origin: SITE, fav: () => resp(201, { id: "x" }), unis: [uni(1)] }, o || {});
+  const doc = makeDoc(), all = [], favCalls = [];
+  let cookie = o.cookie, reads = 0;
+  Object.defineProperty(doc, "cookie", { configurable: true, get() { reads += 1; return cookie; }, set() { throw new Error("cookie write"); } });
+  const win = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {}, open() { return null; }, resizeTo() {}, history: { pushState() {} },
+    location: { origin: o.origin, pathname: "/search", search: o.search, assign() {} } };
+  const fetchImpl = async (u, init) => {
+    all.push({ u: String(u), init });
+    if (String(u).indexOf("/student/favourites") >= 0) { favCalls.push({ url: u, init }); return o.fav(u, init); }
+    if (String(u).indexOf("/api/v1/exploration/") >= 0) return resp(200, searchBody(o.unis));
+    if (u === "/student/vc-token") return resp(200, { token: "site.tok.A", expiresAt: new Date(Date.now() + 600000).toISOString(), studentId: "stu-1" });
+    if (String(u).endsWith("/profile")) return resp(200, { memory: { items: [] } });
+    if (String(u).endsWith("/threads")) return init && init.method === "POST" ? resp(201, { threadId: "owned-1" }) : resp(200, { threads: [] });
+    return resp(200, { state: "ok", message: o.message || "Germany has many public universities.", claims: [], sources: [], hostAction: act(DE_URL) });
+  };
+  const base = { ok: true, errors: [], title: "Career Counsellor", color: "#1f5fbf", voice: false, warnings: [], theme: "light", layout: "float" };
+  const cfg = o.signed
+    ? Object.assign(base, { mode: "token", key: "", turnUrl: "", tokenUrl: "/student/vc-token", apiBase: "https://vc.example.org", voiceProxy: "", site: "" })
+    : Object.assign(base, { mode: "key", key: "vck_pub_acme_SECRETSECRETSECRET", turnUrl: "https://vc.example.org/v1/public/chat/turns", site: "acme" });
+  const h = W.mount(cfg, doc, fetchImpl, { win, nudgeMs: [0, 0], profilePollMs: [] });
+  const shadow = h.host.shadowRoot;
+  const q = { h, doc, win, all, favCalls, shadow, log: byClass(shadow, "log"), input: shadow.find((n) => n.tagName === "TEXTAREA"), reads: () => reads, setCookie: (v) => { cookie = v; } };
+  q.btn = (label) => q.log.find((n) => n.tagName === "BUTTON" && n.textContent === label && !n.hidden);
+  q.press = async (label) => { const b = q.btn(label); assert.ok(b, "button " + label); b.fire("click"); await tick(20); };
+  q.ask = async () => { h.open(); await tick(30); await send(q, "i want btech from germany"); await tick(30); };
+  return q;
+}
+test("save: Save asks first, and only the confirm press sends one call with exactly the closed fields and the site login", async () => {
+  const q = savePage(); await q.ask();
+  assert.ok(q.btn("Save")); assert.equal(q.reads(), 0, "the login is not read to draw a card");
+  await q.press("Save");
+  assert.equal(q.favCalls.length, 0); assert.equal(q.reads(), 0);
+  assert.match(q.log.textContent, /Save "BEng Course 1" to your favourites on Vidysea\?/);
+  await q.press("Yes, save");
+  assert.equal(q.favCalls.length, 1);
+  const { url: u, init } = q.favCalls[0];
+  assert.equal(u, FAV); assert.equal(init.method, "POST"); assert.equal(init.headers.Authorization, "Bearer " + JWT);
+  assert.equal(init.credentials, "omit"); assert.equal(init.redirect, "error"); assert.equal(init.cache, "no-store");
+  assert.deepEqual(JSON.parse(init.body), { item_type: "course", item_id: H24("b"), item_name: "BEng Course 1", university_id: H24("a"), university_name: "University 1" });
+  assert.match(q.log.textContent, /Saved to your favourites/);
+  assert.equal(q.btn("Save"), null); assert.equal(q.btn("Yes, save"), null);
+});
+test("save: Cancel sends nothing and brings Save back", async () => {
+  const q = savePage(); await q.ask(); await q.press("Save"); await q.press("Cancel");
+  assert.equal(q.favCalls.length, 0); assert.equal(q.reads(), 0); assert.ok(q.btn("Save"));
+});
+test("save: two fast presses on the confirm send one call", async () => {
+  const q = savePage(); await q.ask(); await q.press("Save");
+  const b = q.btn("Yes, save"); b.fire("click"); b.fire("click"); await tick(20);
+  assert.equal(q.favCalls.length, 1);
+});
+test("save: no Save button for a guest, without the switch, or on another site; the login is never read", async () => {
+  for (const o of [{ signed: false }, { search: "" }, { search: "?vc_save=0" }, { origin: "https://evil.example" }]) {
+    const q = savePage(o); await q.ask();
+    assert.equal(q.btn("Save"), null, JSON.stringify(o)); assert.equal(q.reads(), 0);
+  }
+});
+test("save: no login, two different logins or a malformed one sends nothing and asks to sign in", async () => {
+  for (const cookie of ["", "access_token=", "access_token=" + JWT + "; access_token=dddd.eeee.ffff", "access_token=not a token", "access_token=a.b.c\nX", "xaccess_token=" + JWT]) {
+    const q = savePage({ cookie }); await q.ask(); await q.press("Save"); await q.press("Yes, save");
+    assert.equal(q.favCalls.length, 0, JSON.stringify(cookie)); assert.match(q.log.textContent, /Sign in on the site/);
+  }
+});
+test("save: each answer of the site gets its own plain line; a failure never says saved", async () => {
+  const cases = [[200, /Saved to your favourites/], [409, /Already in your favourites/], [401, /Sign in on the site/], [403, /Could not save here/], [500, /Could not save here/], [422, /Could not save here/]];
+  for (const [status, re] of cases) {
+    const q = savePage({ fav: () => resp(status, {}) }); await q.ask(); await q.press("Save"); await q.press("Yes, save");
+    assert.match(q.log.textContent, re, String(status));
+    if (status >= 400) assert.doesNotMatch(q.log.textContent, /Saved to/);
+  }
+  const q = savePage({ fav: () => { throw new Error("offline"); } }); await q.ask(); await q.press("Save"); await q.press("Yes, save");
+  assert.match(q.log.textContent, /Could not save here/);
+});
+test("save: the site login reaches no VC call, no console line and no text in the chat", async () => {
+  const said = []; const old = console.warn; console.warn = (...a) => said.push(a.join(" "));
+  try {
+    const q = savePage({ fav: () => { throw new Error("bad " + JWT); } }); await q.ask(); await q.press("Save"); await q.press("Yes, save"); await send(q, "thanks");
+    for (const c of q.all) if (c.u !== FAV) assert.equal(JSON.stringify(c).indexOf(JWT), -1, c.u);
+    assert.equal(q.shadow.textContent.indexOf(JWT), -1); assert.equal(said.join("|").indexOf(JWT), -1);
+  } finally { console.warn = old; }
+});
+test("save: a card with no valid id has no Save; a university-only card saves the university", async () => {
+  const q = savePage({ unis: [uni(1, { id: "x", courses: [{ course_id: "../x", course_slug: "s", course_name: "Bad" }] })] }); await q.ask();
+  assert.equal(q.btn("Save"), null);
+  const p = savePage({ unis: [uni(2, { courses: [] })] }); await p.ask(); await p.press("Save"); await p.press("Yes, save");
+  assert.deepEqual(JSON.parse(p.favCalls[0].init.body), { item_type: "university", item_id: H24("a"), item_name: "University 2" });
+});
+test("save: the lines are in Hindi under a Hindi reply", async () => {
+  const q = savePage({ message: "जर्मनी में कई विश्वविद्यालय हैं।" }); await q.ask(); await q.press("सेव करें"); await q.press("हाँ, सेव करें");
+  assert.match(q.log.textContent, /पसंदीदा में सेव हो गया/);
 });

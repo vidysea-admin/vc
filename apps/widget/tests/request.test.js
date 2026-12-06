@@ -200,8 +200,11 @@ test("the source never uses storage, cookies, eval or HTML injection", () => {
   const raw = fs.readFileSync(path.join(__dirname, "..", "src", "vc-widget.js"), "utf8");
   // Code only: comments may name the banned APIs (to say they are not used).
   const src = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
-  // D-177: sessionStorage is allowed exactly once (the random guest chat id helper); localStorage, IndexedDB and cookies stay banned.
+  // D-177: sessionStorage is allowed exactly once (the random guest chat id helper); localStorage and IndexedDB stay banned.
   assert.equal((src.match(/sessionStorage/g) || []).length, 1);
+  // D-178: exactly one cookie read (the site login, for a Save the student confirms); no cookie is ever written.
+  assert.equal((src.match(/cookie/gi) || []).length, 1);
+  assert.equal((src.match(/String\(doc\.cookie \|\| ""\)/g) || []).length, 1);
   const banned = [/localStorage/, /indexedDB/, /document\.cookie/, /innerHTML/, /outerHTML/, /insertAdjacentHTML/, /\beval\s*\(/, /new\s+Function/, /document\.write/, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/];
   for (const re of banned) assert.equal(re.test(src), false, String(re));
 });
