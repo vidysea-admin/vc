@@ -2327,3 +2327,10 @@ Known limits:
 **Result:** Widget 367 pass 0 fail 9 skip; one fresh review, no blocker; real-browser pass at 1280 and 375 px. SS-4 passes at 375 px; F7 live 3 of 3. Limit: no cards when the chat moves the page to the search. Record: qa/gates/batch-6dec-cards-push.md.
 **Links:** D-151, D-219
 **Changes-authorized:** none
+
+## D-221 | 2026-12-06 | type: decision | status: ACTIVE
+**What:** Releasing 23a94bd8 to vidysea main under D-151. A guest follow-up that picks among carried names ("Which of these is the cheapest?" after a list of universities) gets one fixed instruction to compare only those names and say which one it is.
+**Why:** The names already reached the model, but with no instruction, so the live answer was about the country in general. The text is fixed because a guest can type the bracketed list; no name is copied into it.
+**Result:** Engine 2806 pass 0 fail 45 skip; two blind reviews, no blocker. Record: qa/gates/batch-6dec-names-push.md.
+**Links:** D-151, D-220
+**Changes-authorized:** none
