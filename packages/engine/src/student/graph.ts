@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, blockedAccountHint, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2053,7 +2053,9 @@ function placeHint(question: string): string {
   const dest = singleDestination(question);
   if (dest !== undefined) {
     const c = titleCase(dest);
-    return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.`;
+    // 7 Dec (live): "i want btech from germany" names no money, so figureHint is silent, and the model volunteered an old blocked-account amount.
+    const funds = dest === "germany" ? blockedAccountHint(question) : "";
+    return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.${funds}`;
   }
   return "";
 }
@@ -2736,6 +2738,8 @@ export interface StudentTurnResult {
   noSourceReply?: boolean;
   /** Unit B (internal, removed in `finish`): this reply kind never carries platform tool lines, promo or catalog sources (the out-of-scope decline). */
   noToolReply?: boolean;
+  /** 7 Dec: the site page this reply opens (the widget moves there by itself). Set only by the fixed open replies; never part of the released result. */
+  openPage?: CatalogTool;
   /** 2 Dec (internal, removed in `finish`): a general web / model answer from `noAnswer`. Its gap or no_answer write is deferred to `finish`, which decides (once the tool lines and sources are final) between "ok" (a linked source: answered) and the gap. */
   guidanceAnswer?: { searchFailed: boolean };
   /** LK4: the language detected for this turn (a crisis turn: the offline script result). */
@@ -3512,6 +3516,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               // logging never changes the reply
             }
           };
+          // 7 Dec: "open my applications" asks for a page, not for saved data: the page's name and link, fixed text, no model call.
+          const toOpen = floor.spans.length === 0 ? pageToOpen(input.text, input.publicPartner) : undefined;
+          if (toOpen) {
+            gateLog("no_judge", "answer");
+            await count("answered");
+            const shown = renderToolLocation(toOpen, langState.replyLang ?? "en");
+            return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && toOpen.widgetMounted !== false ? { openPage: toOpen } : {}) } };
+          }
           if (isSavedDataAsk(input.text)) {
             gateLog("no_judge", "sign_in");
             return guestSignIn(floor.spans.length === 0 && !isStoreOrChangeAsk(input.text));
@@ -3524,7 +3536,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               gateLog("no_judge", "answer");
               await count("answered");
               const shown = renderToolLocation(located, langState.replyLang ?? "en");
-              return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
+              return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
             }
           }
           // The judge is the ONLY call after this point that sees the raw question, the same as the language detector and the safety screen
@@ -3659,10 +3671,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (overview) {
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", siteHelpInScript(overview.message, overview.sources, langState.replyLang)), sources: overview.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
         }
+        // 7 Dec (Umesh): a subject or stream choice on PathLynks opens Subject Selection; the student's own matches read the data tool.
+        const subjects = subjectChoicePage(input.text, input.auth.tenantId);
+        if (subjects) {
+          const shown = renderSubjectChoice(subjects, langState.replyLang ?? "en");
+          return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, openPage: subjects } };
+        }
+        if (isOwnMatchesAsk(input.text, input.auth.tenantId)) return { ...langState, tool: "pathlynks_career_fit" as const, priorFlag: await readPriorFlag(input) };
         const located = toolLocation(input.text, input.auth.tenantId);
         if (located) {
           const shown = renderToolLocation(located, langState.replyLang ?? "en", true);
-          return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
+          return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
       }
       // VC-80: a signed-in follow-up ("Which has better placements?", "isme salary kitni milti hai?") names the items of the previous answer in the
@@ -3700,7 +3719,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
-      const { noSourceReply, noToolReply, guidanceAnswer, ...held } = s.result;
+      const { noSourceReply, noToolReply, guidanceAnswer, openPage, ...held } = s.result;
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
@@ -3820,7 +3839,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           ? siteSearchFor(s.input.text, singleDestination(s.input.text))
           : undefined;
         const ui = toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search);
-        if (ui || search) done = { ...done, response: TurnResponseSchema.parse({ ...r, ...(ui ? { ui } : {}), ...(search ? { hostAction: { type: "open", url: search.url, label: search.label } } : {}) }) };
+        // A guest is only moved to a page that needs no sign-in, and nobody to the other site (its card opens it in a new tab).
+        const page = openPage && openPage.platform === platformOfPartner(partner) && !(guest && openPage.auth === "signed-in") ? { url: toolUrl(openPage), label: openPage.label } : undefined;
+        const action = search ? { url: search.url, label: search.label } : page;
+        if (ui || action) done = { ...done, response: TurnResponseSchema.parse({ ...r, ...(ui ? { ui } : {}), ...(action ? { hostAction: { type: "open", ...action } } : {}) }) };
       }
       return { result: { ...done, ...(s.detectedLang ? { detectedLang: s.detectedLang } : {}), ...(s.replyLang ? { replyLang: s.replyLang } : {}) } };
     })
@@ -4062,7 +4084,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const port = deps.pathlynks;
     if (!port) {
       // 2 Dec (PathLynks r20): no reader for this partner tenant yet; point to the page that shows the records instead of a bare "can't see".
-      const page = pageForDataTool(tool, input.auth.tenantId);
+      const page = pageForDataTool(tool === "pathlynks_saved_careers" && /\bcompare\b/i.test(input.text) ? "pathlynks_compare" : tool, input.auth.tenantId);
       if (!page) return done(PATHLYNKS_UNAVAILABLE_TEXT);
       // This tool has no detected reply language: Devanagari text gets the Hindi line, everything else English.
       const shown = renderDataPage(page, new RegExp(DEVANAGARI_CHAR_CLASS, "u").test(input.text) ? "hi" : "en");

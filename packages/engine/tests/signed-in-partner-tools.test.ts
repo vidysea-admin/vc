@@ -8,7 +8,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PATHLYNKS_UNAVAILABLE_TEXT, STUDENT_CRISIS_MESSAGE, runStudentTurn, type PathlynksPort, type StudentGraphDeps } from "../src/student/graph.js";
 import { NAVIGATE_UNKNOWN_TEXT } from "../src/tools/navigate.js";
-import { renderToolLocation, catalogTool, toolLocation } from "../src/tools/catalog.js";
+import { readFileSync } from "node:fs";
+import { isCompareUniversitiesAsk, pageToOpen, openablePages, renderToolLocation, catalogTool, subjectChoicePage, toolLocation } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const PL = { role: "student" as const, studentId: "stu-pl", tenantId: "pathlynks-preprod" };
@@ -165,4 +166,108 @@ test("signed-in turn: 'How do I get to subject selection?' links the page; the r
   const b = await runStudentTurn(deps(), turn("Mera career roadmap kahan milega?", PL));
   assert.match(b.response.message, /My Roadmap/);
   assert.doesNotMatch(b.response.message, /\/my-roadmap/);
+});
+
+// 7 Dec (visible-browser check): every page of the platform opens by name, guest and signed-in.
+test("open asks name every platform page; general asks with the same words keep the normal route", async () => {
+  const { pageToOpen, toolCardsUi, toolsInSources } = await import("../src/tools/catalog.ts");
+  const V = "vidysea-dev", P = "pathlynks-preprod";
+  const yes: readonly (readonly [string, string, string])[] = [
+    [V, "open my applications", "applications"], [V, "take me to my documents", "documents"], [V, "open my journey map", "journey_map"],
+    [V, "open test requirements", "test_requirements"], [V, "open the MBBS guide", "mbbs_guide"], [V, "open my shortlist", "shortlist"],
+    [V, "mere documents kahan hain?", "documents"], [V, "open my visa page", "visa"], [V, "go to the scholarships page", "scholarships"],
+    [V, "open the SOP checker", "page_sop"], [V, "open the gpa calculator", "page_gpa"], [V, "open my favourites", "page_favourites"],
+    [P, "take me to my dashboard", "page_dashboard"], [P, "open my profile", "page_profile"], [P, "open my assessments", "page_assessments"],
+    [P, "open my report", "page_report"], [P, "open my quest plan", "page_quest"], [P, "mere saved careers kahan hain", "page_saved_careers"],
+  ];
+  for (const [site, text, id] of yes) {
+    const t = pageToOpen(text, site);
+    assert.equal(t?.id, id, text);
+    const shown = renderToolLocation(t!, "en", true);
+    const cards = toolsInSources(shown.sources);
+    assert.deepEqual(cards.map((c) => c.id), [id], text);
+    assert.ok(toolCardsUi(cards, "en", false), text);
+  }
+  for (const [site, text] of [[V, "how to find scholarships"], [V, "how do I get to visa interview stage"], [V, "open university"], [V, "how can I find documents needed for Germany"],
+    [V, "what is in my documents"], [V, "open my friend's documents"], [V, "open my documents and delete them"], [V, "open my dashboard settings and change my name"],
+    [P, "open my applications"], [P, "show my report"], [P, "how do I find my career"], [P, "Rahul ka profile kahan hai"], ["other", "open my documents"],
+    [V, "open my documents" + " ".repeat(290) + "I feel low"]] as const) assert.equal(pageToOpen(text, site), undefined, text);
+});
+
+test("open asks: the page pages are never in the judge's list", async () => {
+  const { parseJudgeTools, catalogTool: c } = await import("../src/tools/catalog.ts");
+  assert.deepEqual(parseJudgeTools(["page_profile", "page_sop"]), []);
+  assert.equal(c("page_profile"), undefined);
+});
+
+test("signed-in and guest turns: 'open my documents' / 'open my profile' give the page, not saved-data copy", async () => {
+  const a = await runStudentTurn(deps(), turn("open my profile", PL));
+  assert.equal(a.response.state, "ok");
+  assert.match(a.response.message, /\/profile/);
+  assert.ok(a.response.ui, "Open card");
+});
+
+// 7 Dec (Umesh, live PathLynks): a subject choice opens Subject Selection; an "open X" ask opens X; own-data asks name the page that shows them.
+const PL_SITE = "https://preprodpathlynks.vidysea.com";
+test("signed-in PathLynks: a bare subject or stream choice opens Subject Selection (English, Hinglish, Hindi), no model call", async () => {
+  for (const q of ["Which subjects should I choose in class 11?", "Which subject should I choose and why, in class 11th?", "what stream should I take after 10th", "help me choose my subjects",
+    "11th me kaun se subjects lu?", "mujhe class 11 mein kaunsa stream lena chahiye", "kaun se subjects choose karu", "ग्यारहवीं में कौन से विषय लेने चाहिए?", "मुझे 11वीं में कौन सा विषय चुनना चाहिए"]) {
+    let calls = 0;
+    const base = studentProvider();
+    const out = await runStudentTurn(deps({ kb: { ...fakeKb(), search: async () => { calls += 1; return []; } } as never, provider: base }), turn(q, PL));
+    assert.deepEqual(out.response.hostAction, { type: "open", url: PL_SITE + "/subject-selection", label: "Subject Selection" }, q);
+    assert.ok(out.response.sources.some((s) => s.id === "catalog-subject_selection"), q);
+    assert.ok(out.response.ui, q);
+    assert.equal(calls, 0, q);
+  }
+});
+test("a subject question that carries a goal, marks or another person keeps its own answer; Vidysea is unchanged", () => {
+  for (const q of ["Which subjects should I choose to become a doctor?", "which stream should I take with 60% marks", "which subjects should my brother choose", "I hate my subjects, which should I choose and I feel like dying", "what subjects are there in class 11"])
+    assert.equal(subjectChoicePage(q, "pathlynks-preprod"), undefined, q);
+  assert.equal(subjectChoicePage("Which subjects should I choose?", "vidysea-dev"), undefined);
+});
+test("an 'open' ask carries the page action; 'where is' only names the page", async () => {
+  const open = await runStudentTurn(deps(), turn("open my report", PL));
+  assert.equal(open.response.hostAction?.url, PL_SITE + "/my-report");
+  const hl = await runStudentTurn(deps(), turn("career quest kholo", PL));
+  assert.equal(hl.response.hostAction?.url, PL_SITE + "/career-quest");
+  const where = await runStudentTurn(deps(), turn("Where can I see my career matches?", PL));
+  assert.equal(where.response.hostAction, undefined);
+  const road = await runStudentTurn(deps(), turn("open my roadmap", PL)); // 404 until there is a combined report
+  assert.equal(road.response.hostAction, undefined);
+  const vs = await runStudentTurn(deps(), turn("take me to my documents", VS));
+  assert.match(vs.response.hostAction?.url ?? "", /dev-new\.vidysea\.com\/student\//);
+});
+test("signed-in PathLynks with no data reader: every own-data ask names its page, never the bare unavailable line", async () => {
+  for (const [q, path] of [["What are my top career matches?", "/my-matches"], ["show my assessment results", "/my-assessments"], ["what are my saved careers?", "/favorite"], ["How far am I in Career Quest?", "/career-quest"], ["Compare my saved careers", "/career-compare"]] as const) {
+    const out = await runStudentTurn(deps(), turn(q, PL));
+    assert.notEqual(out.response.message, PATHLYNKS_UNAVAILABLE_TEXT, q);
+    assert.ok(out.response.message?.includes(PL_SITE + path), `${q}: ${out.response.message}`);
+  }
+});
+test("the widget's list of pages it may open equals the catalog", () => {
+  const src = readFileSync(new URL("../../../apps/widget/src/vc-widget.js", import.meta.url), "utf8");
+  const m = /var OPEN_PAGES = (\[[^\]]*\]);/.exec(src);
+  assert.ok(m);
+  assert.deepEqual(JSON.parse(m[1]!), openablePages());
+});
+
+test("7 Dec: an ask to compare universities gives College Compare on both sites; Vidysea opens it, PathLynks shows its button", async () => {
+  for (const q of ["Where can I compare universities?", "compare universities", "I want to compare two colleges", "universities compare karni hai", "colleges kahan compare karu", "यूनिवर्सिटी की तुलना कहाँ करें?"]) {
+    const v = await runStudentTurn(deps(), turn(q, VS));
+    assert.match(v.response.message ?? "", /\/college-compare/, q);
+    assert.match(v.response.hostAction?.url ?? "", /dev-new\.vidysea\.com\/college-compare$/, q);
+    const p = await runStudentTurn(deps(), turn(q, PL));
+    assert.match(p.response.message ?? "", /\/college-compare/, q);
+    assert.equal(p.response.hostAction, undefined, q);
+    assert.ok(JSON.stringify(p.response.ui ?? null).includes("/college-compare"), q);
+  }
+  for (const q of ["Compare universities in Germany and France", "compare TUM and RWTH", "How should I compare universities abroad?", "compare universities for my sister", "compare careers"]) assert.equal(isCompareUniversitiesAsk(q), false, q);
+});
+test("7 Dec: bare Hinglish and Hindi open commands open the page; a negated one does not", async () => {
+  for (const [q, path] of [["profile kholo", "/profile"], ["report khol do", "/my-report"], ["मेरी रिपोर्ट खोलो", "/my-report"], ["प्रोफाइल खोलो", "/profile"]] as const) {
+    const out = await runStudentTurn(deps(), turn(q, PL));
+    assert.equal(out.response.hostAction?.url, PL_SITE + path, q);
+  }
+  for (const q of ["profile mat kholo", "Rahul ka profile kholo", "मेरी रिपोर्ट मत खोलो"]) assert.equal(pageToOpen(q, PL), undefined, q);
 });

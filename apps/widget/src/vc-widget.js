@@ -453,6 +453,50 @@
   function keysOnly(o, allowed) { return Object.keys(o).every(function (k) { return allowed.indexOf(k) >= 0; }); }
   // 5 Dec 2026 (Umesh: whatever the student does in VC must happen on the site too): the one page action a reply may carry, "open" with an https
   // address and a short label, or null. Where it may run (this page's own site, the /search path) is decided at run time (runHostAction).
+  // The pages a reply may open by itself: the link of every entry in the engine's tool catalog (an engine test compares the two lists).
+  var OPEN_PAGES = [
+    "/ai-university-finder-study-abroad",
+    "/career-compare",
+    "/career-library",
+    "/career-quest",
+    "/college-compare",
+    "/course-compare",
+    "/dashboard",
+    "/discover",
+    "/favorite",
+    "/mbbs/student",
+    "/my-academics",
+    "/my-assessments",
+    "/my-matches",
+    "/my-report",
+    "/packages",
+    "/profile",
+    "/resource-library",
+    "/search?q=universities",
+    "/student/applications/journey/offers",
+    "/student/journey-details?section=applications",
+    "/student/journey-details?section=documents",
+    "/student/journey-details?section=favourites",
+    "/student/journey-details?section=journey",
+    "/student/journey-details?section=scholarships",
+    "/student/journey-details?section=shortlisted",
+    "/student/journey-details?section=testreq",
+    "/student/journey-details?section=tools",
+    "/student/journey-details?section=visa",
+    "/student/sop-architect",
+    "/student/test-score",
+    "/student/tools/cost_calculator",
+    "/student/tools/doc_quality_checker",
+    "/student/tools/document_checklist",
+    "/student/tools/gpa_calculator",
+    "/student/tools/loan_estimator",
+    "/student/tools/offer_comparison",
+    "/student/tools/predeparture_checklist",
+    "/student/tools/profile_strength",
+    "/student/tools/scholarship_finder",
+    "/student/tools/visa_readiness",
+    "/subject-selection"
+  ];
   function normalizeHostAction(h) {
     if (!h || typeof h !== "object" || Array.isArray(h)) return null;
     var keys = Object.keys(h);
@@ -1559,17 +1603,21 @@
       if (destroyed || panel.hidden) return false; // review (5 Dec): a reply that lands after the chat was closed never moves the page
       var u;
       try { u = new URL(h.url); } catch (e) { return false; }
-      if (u.protocol !== "https:" || !pageOrigin || u.origin !== pageOrigin || u.username !== "" || u.password !== "" || u.pathname !== "/search") return false;
+      if (u.protocol !== "https:" || !pageOrigin || u.origin !== pageOrigin || u.username !== "" || u.password !== "") return false;
+      // 7 Dec (Umesh: the tool must open): besides the search, only the pages of VC's own catalog, exact path and query, no hash.
+      var isSearch = u.pathname === "/search";
+      if (!isSearch && (u.hash !== "" || OPEN_PAGES.indexOf(u.pathname + u.search) < 0)) return false;
       var loc = win.location || {};
       var here = "";
       try { here = String(loc.pathname || ""); } catch (e) { here = ""; }
       var done = false;
-      if (here === "/search" && win.history && typeof win.history.pushState === "function") {
+      if (!isSearch && here + String(loc.search || "") === u.pathname + u.search) return false; // the student is already on that page
+      if (isSearch && here === "/search" && win.history && typeof win.history.pushState === "function") {
         try { win.history.pushState(null, "", u.pathname + u.search); done = true; } catch (e) { done = false; }
       } else if (typeof loc.assign === "function" && !pageHasTypedText() && (auth || peekGuestChatId(win))) {
         // A guest's turns come back on the new page only through the guest chat id; without it (or without the reopen marker) the page stays.
         // SS-2 (5 Dec): an "s" after the time says the chat itself opened the search, so the new page redraws the "Opened on the site" line (no text stored).
-        if (tabWrite(win, REOPEN_KEY, String(Date.now()) + "s")) {
+        if (tabWrite(win, REOPEN_KEY, String(Date.now()) + (isSearch ? "s" : ""))) {
           try { loc.assign(u.href); done = true; hostLeaving = true; } catch (e) { done = false; tabRemove(win, REOPEN_KEY); }
         }
       }

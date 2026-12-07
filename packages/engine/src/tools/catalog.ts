@@ -115,6 +115,36 @@ function build(): readonly CatalogTool[] {
 export const TOOL_CATALOG: readonly CatalogTool[] = build();
 const BY_ID: ReadonlyMap<string, CatalogTool> = new Map(TOOL_CATALOG.map((t) => [t.id, t]));
 
+// ---- 7 Dec (Umesh: the whole platform must open from the chat): pages a student can ask to OPEN by name, on top of the judge's catalog ----
+// Visible-browser check: "open my applications / documents / journey map" got the saved-data sign-in copy, and "open test requirements" a web
+// answer about the Open University. These entries are not in TOOL_CATALOG, so the judge never sees or names them; they answer a pure
+// navigation ask only (navRes: the whole message is "open / take me to / how do I get to X" or "X kahan hai") and hold no student data.
+// Hindi and Hinglish purposes: not yet vetted by a Hindi speaker. [id, platform, auth, link, label, purpose, Hinglish, Hindi]
+const PAGE_SPEC: readonly (readonly [string, CatalogPlatform, "guest" | "signed-in", string, string, string, string, string])[] = [
+  ["page_favourites", "vidysea", "signed-in", "/student/journey-details?section=favourites", "Favourites", "The universities and courses you have hearted.", "Aapki pasand ki universities aur courses.", "आपकी पसंद की यूनिवर्सिटी और कोर्स।"],
+  ["page_tools", "vidysea", "signed-in", "/student/journey-details?section=tools", "Tools Library", "AI helpers such as the SOP checker, GPA calculator, cost calculator and loan estimator.", "SOP checker, GPA calculator, cost calculator aur loan estimator jaise AI tools.", "SOP चेकर, GPA कैलकुलेटर, कॉस्ट कैलकुलेटर और लोन एस्टिमेटर जैसे AI टूल।"],
+  ["page_gpa", "vidysea", "signed-in", "/student/tools/gpa_calculator", "GPA Calculator", "Convert any GPA scale to 4.0 and see the equivalent in your target countries.", "Kisi bhi GPA scale ko 4.0 mein badlein aur apne target desh ka equivalent dekhein.", "किसी भी GPA स्केल को 4.0 में बदलें और अपने लक्ष्य देश का समकक्ष देखें।"],
+  ["page_offers", "vidysea", "signed-in", "/student/applications/journey/offers", "Offers", "The admission offers from your applications, in one place.", "Aapki applications ke admission offers, ek jagah.", "आपके आवेदनों के एडमिशन ऑफर, एक जगह।"],
+  ["page_test_scores", "vidysea", "signed-in", "/student/test-score", "Test Scores", "Your test attempts and score reports.", "Aapke test attempts aur score reports.", "आपके टेस्ट और स्कोर रिपोर्ट।"],
+  ["page_offer_comparison", "vidysea", "signed-in", "/student/tools/offer_comparison", "Offer Comparison", "Rank 2 to 6 admission offers against your own priorities.", "2 se 6 admission offers ko apni priorities ke hisab se rank karein.", "2 से 6 एडमिशन ऑफर को अपनी प्राथमिकताओं के हिसाब से रैंक करें।"],
+  ["page_document_checklist", "vidysea", "signed-in", "/student/tools/document_checklist", "Document Checklist", "Get a list of the documents you need, specific to your country and nationality.", "Apne desh aur nationality ke hisab se zaroori documents ki list paayein.", "अपने देश और राष्ट्रीयता के हिसाब से ज़रूरी दस्तावेज़ों की सूची पाएं।"],
+  ["page_doc_quality", "vidysea", "signed-in", "/student/tools/doc_quality_checker", "Doc Quality Checker", "Check the quality and authenticity of a document you upload.", "Upload kiye document ki quality aur authenticity check karein.", "अपलोड किए दस्तावेज़ की गुणवत्ता और प्रामाणिकता जांचें।"],
+  ["page_predeparture", "vidysea", "signed-in", "/student/tools/predeparture_checklist", "Pre-Departure Checklist", "Get a personal checklist for forex, SIM, insurance, accommodation, packing and arrival.", "Forex, SIM, insurance, rehne, packing aur arrival ki personal checklist paayein.", "फॉरेक्स, SIM, बीमा, रहने, पैकिंग और पहुंचने की निजी चेकलिस्ट पाएं।"],
+  ["page_sop", "vidysea", "signed-in", "/student/sop-architect", "SOP Checker", "Get AI feedback on your Statement of Purpose.", "Apne Statement of Purpose par AI feedback paayein.", "अपने स्टेटमेंट ऑफ पर्पस पर AI फीडबैक पाएं।"],
+  ["page_packages", "vidysea", "guest", "/packages", "Packages", "Vidysea's counselling packages with what each includes and its price.", "Vidysea ke counselling packages, unmein kya milta hai aur price.", "Vidysea के काउंसलिंग पैकेज, उनमें क्या मिलता है और कीमत।"],
+  ["page_dashboard", "pathlynks", "signed-in", "/dashboard", "Dashboard", "Your PathLynks home page.", "Aapka PathLynks home page.", "आपका PathLynks होम पेज।"],
+  ["page_profile", "pathlynks", "signed-in", "/profile", "My Profile", "Your PathLynks profile details.", "Aapki PathLynks profile ki details.", "आपकी PathLynks प्रोफ़ाइल की जानकारी।"],
+  ["page_assessments", "pathlynks", "signed-in", "/my-assessments", "My Assessments", "The assessments you can take and the ones you have finished.", "Jo assessments aap de sakte hain aur jo aapne poore kiye hain.", "जो असेसमेंट आप दे सकते हैं और जो आपने पूरे किए हैं।"],
+  ["page_report", "pathlynks", "signed-in", "/my-report", "My Report", "Your assessment reports.", "Aapki assessment reports.", "आपकी असेसमेंट रिपोर्ट।"],
+  ["page_quest", "pathlynks", "signed-in", "/career-quest", "Career Quest", "Your step-by-step career plan: know yourself, build your profile, pick a career and a university.", "Aapka step-by-step career plan: khud ko jaanein, profile banayein, career aur university chunein.", "आपकी कदम-दर-कदम करियर योजना: खुद को जानें, प्रोफ़ाइल बनाएं, करियर और यूनिवर्सिटी चुनें।"],
+  ["page_saved_careers", "pathlynks", "signed-in", "/favorite", "Favourites", "The careers you have saved.", "Aapke save kiye hue careers.", "आपके सेव किए हुए करियर।"],
+  ["page_career_compare", "pathlynks", "signed-in", "/career-compare", "Career Compare", "Put careers side by side.", "Careers ko saath-saath rakhkar dekhein.", "करियर को साथ-साथ रखकर देखें।"],
+  ["page_academics", "pathlynks", "signed-in", "/my-academics", "My Academics", "Your academic record on PathLynks.", "PathLynks par aapka academic record.", "PathLynks पर आपका शैक्षणिक रिकॉर्ड।"],
+  ["page_resources", "pathlynks", "signed-in", "/resource-library", "Resource Library", "The resources shared with you.", "Aapke saath share kiye gaye resources.", "आपके साथ साझा किए गए संसाधन।"],
+];
+const PAGES: ReadonlyMap<string, CatalogTool> = new Map(PAGE_SPEC.map(([id, platform, auth, link, label, purpose, purposeHiLatn, purposeHi]) =>
+  [id, Object.freeze({ id, platform, auth, link, label, purpose, purposeHiLatn, purposeHi, intents: Object.freeze([]) as readonly CatalogIntent[], recipe: "" }) as CatalogTool]));
+
 /** Only a known id resolves; anything else (including "__proto__" or a number) is undefined. */
 export function catalogTool(id: unknown): CatalogTool | undefined {
   return typeof id === "string" ? BY_ID.get(id) : undefined;
@@ -292,6 +322,12 @@ export function figureFor(text: string): CuratedFigure | undefined {
   if (de === uk || OTHER_COUNTRY.test(t)) return undefined;
   return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : "uk_living_funds"));
 }
+/** 7 Dec: the table's blocked-account figure for a Germany question that asks no amount; silent for a tuition-only ask or where figureHint speaks. */
+export function blockedAccountHint(text: string): string {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/़/gu, "");
+  if (figureFor(text) !== undefined || (TUITION_ONLY.test(t) && !LIVING.test(t))) return "";
+  return ` If you mention the blocked account, the amount is ${/€[\d,]+/u.exec(FIGURES[0]!.fact)![0]} for the first year; give no other amount for it.`;
+}
 export function figureLine(f: CuratedFigure, lang: Lang): string {
   return f.lines[lang];
 }
@@ -400,7 +436,7 @@ export function toolsInSources(sources: readonly Source[]): CatalogTool[] {
   for (const s of sources) {
     if (out.length >= 3) break;
     let t: CatalogTool | undefined;
-    if (s.id.startsWith(CATALOG_SOURCE_PREFIX)) t = BY_ID.get(s.id.slice(CATALOG_SOURCE_PREFIX.length));
+    if (s.id.startsWith(CATALOG_SOURCE_PREFIX)) { const id = s.id.slice(CATALOG_SOURCE_PREFIX.length); t = BY_ID.get(id) ?? PAGES.get(id); }
     else if (s.id.startsWith(PUBLIC_SOURCE_PREFIX)) t = TOOL_CATALOG.find((c) => c.platform === "vidysea" && toolUrl(c) === s.url);
     if (t && t.widgetMounted !== false && s.url === toolUrl(t) && !out.includes(t)) out.push(t);
   }
@@ -484,10 +520,11 @@ const locationRes = (noun: string): RegExp[] => [
 // The whole message must be the ask, so "a roadmap for data science" or "Rahul ka roadmap" never matches.
 const NAV_LEAD = String.raw`^\s*(?:(?:hi|hello|hey|ok|okay|so|and)[,!.\s]+)?(?:(?:please|pls|plz)\s+)?`;
 const NAV_TAIL = String.raw`(?:\s+(?:please|pls|plz|bhai|yaar|sir|mam))?[\s?.!]*$`;
+const HL_OPEN = String.raw`(?:khol(?:o|iye|\s+do|\s+dijiye)|open\s+kar(?:o|iye|\s+do))`;
 const NAV_PAGE = String.raw`(?:\s+(?:page|tool|section))?(?:\s+(?:on|in)\s+(?:pathlynks|vidysea|this\s+(?:site|website|platform)))?`;
 const navRes = (noun: string, hinglish: string = noun): RegExp[] => [
   new RegExp(String.raw`${NAV_LEAD}(?:how\s+(?:(?:do|can)\s+i|to)\s+(?:get\s+to|go\s+to|reach|find|open|access)|(?:(?:can|could)\s+you\s+)?(?:take\s+me\s+to|open|go\s+to)|i\s+want\s+to\s+(?:open|go\s+to))\s+${DET}${noun}${NAV_PAGE}${NAV_TAIL}`, "iu"),
-  new RegExp(String.raw`${NAV_LEAD}(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${hinglish}(?:\s+(?:ka\s+|wala\s+)?page)?\s+(?:kahan|kaha|kidhar)(?:\s+(?:par|pe))?\s+(?:hai|hain|milega|milegi|milenge)${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${hinglish}(?:\s+(?:ka\s+|wala\s+)?page)?\s+(?:(?:kahan|kaha|kidhar)(?:\s+(?:par|pe))?\s+(?:hai|hain|milega|milegi|milenge)|${HL_OPEN})${NAV_TAIL}`, "iu"),
 ];
 // "saved" is a negative except as part of the shortlist noun ("my saved universities"), which names a page, not a data ask.
 const LOCATION_NEGATIVE = /\b(?:got|change|edit|update|delet(?:e|ed|ing)|remov(?:e|ed|ing)|goals?|results?|scores?|marks?|answers?|reports?|saved(?!\s+(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?)\b)|previous|history|progress|status|attempt(?:ed)?|completed|finished)\b|\broadmap\s+(?:to|for)\b|\b(?:matches|shortlist)\s+of\b|\b(?:friend|brother|sister|cousin|classmate|someone|somebody|other\s+students?)(?:'s)?\b/iu;
@@ -499,10 +536,143 @@ const HINDI_LOCATION: readonly { re: RegExp; vidysea?: string; pathlynks?: strin
   { re: new RegExp(String.raw`^\s*(?:मेरी|मेरा)\s+(?:शॉर्टलिस्ट|शार्टलिस्ट|शोर्टलिस्ट)\s+${HI_WHERE}\s+(?:है|मिलेगी|देखूं|देखूँ)[\s?.!।]*$`, "u"), vidysea: "shortlist" },
   { re: new RegExp(String.raw`^\s*(?:स्कॉलरशिप|स्कालरशिप)\s+(?:फाइंडर|फ़ाइंडर)\s+${HI_WHERE}\s+(?:है|मिलेगा)[\s?.!।]*$`, "u"), vidysea: "scholarship_finder" },
 ];
+// A word that is also a general topic ("scholarships", "documents") names the page only as the student's own ("my documents") or with "page".
+const OWN = (n: string): string => String.raw`(?:(?<=\bmy\s+)(?:${n})|(?:${n})(?=\s+(?:page|section)\b))`;
+const OWN_HL = (n: string): string => String.raw`(?<=\b(?:mera|meri|mere|apna|apni|apne|my)\s+)(?:${n})`;
+const both = (n: string): readonly [string, string] => [OWN(n), OWN_HL(n)];
+/** [English noun, Hinglish noun, Vidysea id, PathLynks id]: pure navigation asks only (navRes). */
+const OPEN_PAGES: readonly (readonly [string, string, string | undefined, string | undefined])[] = [
+  [OWN("shortlist"), "(?!)", "shortlist", undefined],
+  [...both("applications?"), "applications", undefined],
+  [...both("documents?"), "documents", undefined],
+  [...both("visa"), "visa", undefined],
+  [...both("scholarships?"), "scholarships", undefined],
+  [...both("offers"), "page_offers", undefined],
+  [...both("test\\s+scores?"), "page_test_scores", undefined],
+  [...both("favou?rites?"), "page_favourites", "page_saved_careers"],
+  [...both("saved\\s+careers?"), undefined, "page_saved_careers"],
+  ["journey\\s+map", "journey\\s+map", "journey_map", undefined],
+  ["test\\s+requirements?", "test\\s+requirements?", "test_requirements", undefined],
+  ["profile\\s+strength", "profile\\s+strength", "profile_strength", undefined],
+  ["mbbs\\s+(?:guide|page)|neet\\s+(?:college\\s+)?predictor", "mbbs\\s+guide|neet\\s+(?:college\\s+)?predictor", "mbbs_guide", undefined],
+  ["tools?\\s+library", "tools?\\s+library", "page_tools", undefined],
+  ["gpa\\s+calculator", "gpa\\s+calculator", "page_gpa", undefined],
+  ["offer\\s+comparison", "offer\\s+comparison", "page_offer_comparison", undefined],
+  ["documents?\\s+checklist", "documents?\\s+checklist", "page_document_checklist", undefined],
+  ["doc(?:ument)?\\s+quality\\s+checker", "doc(?:ument)?\\s+quality\\s+checker", "page_doc_quality", undefined],
+  ["pre-?\\s*departure\\s+checklist", "pre-?\\s*departure\\s+checklist", "page_predeparture", undefined],
+  ["sop\\s+(?:checker|architect)", "sop\\s+(?:checker|architect)", "page_sop", undefined],
+  [OWN("packages?"), "(?!)", "page_packages", undefined],
+  ["dashboard", "dashboard", undefined, "page_dashboard"],
+  [...both("profile"), undefined, "page_profile"],
+  [...both("assessments?"), undefined, "page_assessments"],
+  [...both("(?:assessment\\s+)?reports?"), undefined, "page_report"],
+  ["career\\s+quest|" + OWN("quest(?:\\s+plan)?"), "career\\s+quest", undefined, "page_quest"],
+  ["career\\s+compare", "career\\s+compare", undefined, "page_career_compare"],
+  [...both("academics"), undefined, "page_academics"],
+  ["resource\\s+library|" + OWN("resources"), "resource\\s+library|" + OWN_HL("resources"), undefined, "page_resources"],
+];
+const OPEN_PAGE_RES = OPEN_PAGES.map(([en, hl, vidysea, pathlynks]) => ({ res: navRes(`(?:${en})`, `(?:${hl})`), vidysea, pathlynks }));
+// "profile kholo", "मेरी रिपोर्ट खोलो": the open word itself makes a bare page name plain (a negation between them never matches).
+const HI_OPEN = String.raw`(?:खोलो|खोलिए|खोलिये|खोल\s+(?:दो|दीजिए|दीजिये)|ओपन\s+(?:करो|कीजिए|कर\s+दो))`;
+const BARE_OPEN: readonly (readonly [string, string, string | undefined, string | undefined])[] = [
+  ["profile", "प्रोफाइल|प्रोफ़ाइल", undefined, "page_profile"],
+  ["reports?", "रिपोर्ट", undefined, "page_report"],
+  ["assessments?", "असेसमेंट|असेसमेंट्स", undefined, "page_assessments"],
+  ["matches", "मैच|मैचेस", undefined, "my_matches"],
+  ["dashboard", "डैशबोर्ड", undefined, "page_dashboard"],
+  ["subject\\s+selection", "सब्जेक्ट\\s+सिलेक्शन", undefined, "subject_selection"],
+  ["career\\s+library", "करियर\\s+लाइब्रेरी", "vidysea_career_library", "career_library"],
+  ["shortlist", "शॉर्टलिस्ट", "shortlist", undefined],
+  ["applications?", "एप्लीकेशन|एप्लिकेशन", "applications", undefined],
+  ["documents?", "डॉक्यूमेंट|डॉक्यूमेंट्स|दस्तावेज़|दस्तावेज", "documents", undefined],
+];
+const BARE_OPEN_RES = BARE_OPEN.map(([hl, hi, vidysea, pathlynks]) => ({
+  res: [
+    new RegExp(String.raw`${NAV_LEAD}(?:(?:mera|meri|mere|apna|apni|apne|my)\s+)?(?:${hl})(?:\s+(?:ka\s+|wala\s+)?page)?\s+${HL_OPEN}${NAV_TAIL}`, "iu"),
+    new RegExp(String.raw`^\s*(?:(?:मेरा|मेरी|मेरे|अपना|अपनी|अपने)\s+)?(?:${hi})(?:\s+पेज)?\s+${HI_OPEN}[\s?.!।]*$`, "u"),
+  ],
+  vidysea,
+  pathlynks,
+}));
+// 7 Dec (Umesh): "Where can I compare universities?" is the platform's own College Compare (it lives on Vidysea, for both sites). Anchored: named
+// universities, a country or any other detail keeps its own answer.
+const CMP_UNI = String.raw`(?:(?:two|three|2|3|different|some|multiple|the|my)\s+)?(?:universit(?:y|ies)|colleges?)(?:\s+(?:and|or)\s+(?:universit(?:y|ies)|colleges?))?`;
+const COMPARE_UNIS: readonly RegExp[] = [
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:where|how)\s+(?:can|do|could)\s+i\s+|where\s+to\s+|how\s+to\s+|(?:can|could)\s+(?:i|you)\s+|i\s+(?:want|need)\s+to\s+|help\s+me\s+(?:to\s+)?)?compare\s+${CMP_UNI}(?:\s+(?:here|side\s+by\s+side|for\s+me|on\s+(?:vidysea|pathlynks|this\s+(?:site|website|platform))))?${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:is\s+there\s+(?:a|any)\s+|open\s+(?:the\s+)?|where\s+is\s+(?:the\s+)?)(?:tool\s+to\s+compare\s+${CMP_UNI}|(?:university|college)\s+compar(?:e|ison)(?:\s+(?:tool|page))?)${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:mujhe|main|mai)\s+)?(?:(?:do|teen|2|3)\s+)?(?:universit(?:y|ies)|colleges?)\s+(?:ko\s+)?(?:(?:kahan|kaha|kaise)\s+)?compare\s+(?:(?:kahan|kaha|kaise)\s+)?(?:karu|karun|karoon|karna\s+hai|karni\s+hai|karo|kare|karein|kar\s+sakta\s+hoon|kar\s+sakte\s+hain|kar\s+do)${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`^\s*(?:मुझे\s+|मैं\s+)?(?:विश्वविद्यालयों|यूनिवर्सिटीज़|यूनिवर्सिटीज|यूनिवर्सिटी|कॉलेजों|कॉलेज)\s+(?:की\s+|को\s+)?(?:तुलना|कम्पेयर|कंपेयर)\s+(?:${HI_WHERE}\s+)?(?:${HI_CAN}|करो|कर\s+दो|करनी\s+है)[\s?.!।]*$`, "u"),
+];
+/** True for a bare ask to compare universities or colleges. */
+export function isCompareUniversitiesAsk(text: string): boolean {
+  const t = (text ?? "").normalize("NFC");
+  return t.length <= 200 && COMPARE_UNIS.some((re) => re.test(t));
+}
+/** The page a pure navigation ask names on this site. The whole message is the ask, so it never carries a question or a detail of the student's. */
+export function pageToOpen(text: string, partner: string | undefined): CatalogTool | undefined {
+  const platform = platformOfPartner(partner);
+  const t = text ?? "";
+  if (!platform || t.length > 300) return undefined;
+  if (isCompareUniversitiesAsk(t)) return catalogTool("college_compare");
+  const id = [...OPEN_PAGE_RES, ...BARE_OPEN_RES].find((e) => e[platform] !== undefined && e.res.some((re) => re.test(t)))?.[platform];
+  return id === undefined ? undefined : catalogTool(id) ?? PAGES.get(id);
+}
+// 7 Dec (Umesh, live PathLynks): an ask to OPEN a page opens it; "where is ..." and "how do I get to ..." only name it.
+const OPEN_VERB = new RegExp(String.raw`${NAV_LEAD}(?:(?:(?:can|could)\s+you\s+)?(?:take\s+me\s+to|open|go\s+to)|i\s+want\s+to\s+(?:open|go\s+to))\s|\s${HL_OPEN}${NAV_TAIL}`, "iu");
+const HI_OPEN_VERB = new RegExp(String.raw`\s${HI_OPEN}[\s?.!।]*$`, "u");
+/** True when the message tells VC to open the page (`toolLocation` decides which). */
+export function isOpenCommand(text: string): boolean {
+  const t = text ?? "";
+  return t.length <= 300 && (OPEN_VERB.test(t) || HI_OPEN_VERB.test(t) || isCompareUniversitiesAsk(t));
+}
+// 7 Dec (Umesh): "Which subjects should I choose in class 11?" from a signed-in PathLynks student opens Subject Selection instead of general advice.
+// Anchored at both ends: an ask that adds a goal, marks or any other words ("... to become a doctor", "... I got 60%") keeps its own answer.
+const SUBJ = String.raw`(?:subjects?(?:\s+combination)?|streams?)`;
+const CLASS_11 = String.raw`(?:(?:class|grade|std\.?|standard)\s*(?:10|11|12)(?:th)?|(?:10|11|12)(?:th|vi|vin)?(?:\s+(?:class|grade|std|standard))?)`;
+const SUBJ_TAIL = String.raw`(?:[\s,]+(?:(?:in|for|after)\s+(?:my\s+)?${CLASS_11}|and\s+why|on\s+pathlynks|next\s+year))*`;
+const HL_WHICH = String.raw`(?:kaun\s*s[aei]|kons[aei])`;
+const HL_TAKE = String.raw`(?:(?:choose|select|pick)\s+)?(?:lu|lun|loon|loo|lena|lene|leni|karu|karun|karoon|karna|karne|chunu|chunna|chunne)(?:\s+chahiye)?`;
+const HL_CLASS = String.raw`(?:${CLASS_11}\s+(?:me|mein|mai|ke\s+liye|ke\s+baad)\s+)?`;
+const HI_CLASS = String.raw`(?:(?:कक्षा\s*(?:10|11|12)|(?:10|11|12)वीं|दसवीं|ग्यारहवीं|बारहवीं)\s*(?:कक्षा\s+)?(?:में|के\s+लिए|के\s+बाद)\s+)?`;
+const SUBJECT_CHOICE: readonly RegExp[] = [
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:can\s+you\s+)?tell\s+me\s+)?(?:which|what)\s+${SUBJ}\s+(?:(?:should|shall|do|can|must|would)\s+i\s+(?:choose|take|pick|select|opt\s+for|go\s+for)|(?:is|are)\s+(?:best|right|good)\s+for\s+me)${SUBJ_TAIL}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+you\s+)?(?:help\s+me\s+(?:to\s+)?|how\s+(?:do|should|can)\s+i\s+|i\s+want\s+to\s+)(?:choose|select|pick|decide)\s+(?:my\s+|the\s+|right\s+)*${SUBJ}${SUBJ_TAIL}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:mujhe\s+|main\s+|mai\s+)?${HL_CLASS}(?:mujhe\s+|main\s+|mai\s+)?${HL_WHICH}\s+${SUBJ}\s+${HL_CLASS}${HL_TAKE}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`^\s*(?:मुझे\s+|मैं\s+)?${HI_CLASS}(?:मुझे\s+|मैं\s+)?कौन\s*(?:सा|से|सी)\s+(?:विषय|सब्जेक्ट|स्ट्रीम)\s+(?:लूँ|लूं|चुनूँ|चुनूं|(?:लेना|लेने|लेनी|चुनना|चुनने|चुननी)\s+चाहिए)[\s?.!।]*$`, "u"),
+];
+/** Subject Selection for a bare subject or stream choice on PathLynks, else undefined. */
+export function subjectChoicePage(text: string, partner: string | undefined): CatalogTool | undefined {
+  const t = (text ?? "").normalize("NFC");
+  return platformOfPartner(partner) === "pathlynks" && t.length <= 200 && SUBJECT_CHOICE.some((re) => re.test(t)) ? catalogTool("subject_selection") : undefined;
+}
+// Not human-vetted (Hindi, Hinglish).
+const SUBJECT_CHOICE_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: 'Subject Selection on PathLynks is made for this. Choose "Start with Subject Selection", pick the subjects you enjoy, and see which careers they lead to. Then tell me the two or three you like most, and we can weigh them together.',
+  "hi-Latn": 'Iske liye PathLynks par Subject Selection hai. "Start with Subject Selection" chuniye, apni pasand ke subjects select kijiye aur dekhiye ve kin careers tak le jaate hain. Phir apne do-teen pasandeeda subjects mujhe bataiye, hum saath mein sochenge.',
+  hi: 'इसके लिए PathLynks पर Subject Selection है। "Start with Subject Selection" चुनिए, अपनी पसंद के विषय चुनिए और देखिए वे किन करियर तक ले जाते हैं। फिर अपने दो-तीन पसंदीदा विषय मुझे बताइए, हम साथ में सोचेंगे।',
+});
+export function renderSubjectChoice(t: CatalogTool, lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
+  return { message: `${SUBJECT_CHOICE_TEXT[lang]}\n${t.label}: ${toolUrl(t)}`, sources: [toolSource(t)] };
+}
+// "What are my top career matches?": the student's own results, anchored, so "career matches for a biology student" keeps its answer.
+const OWN_MATCHES = [
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:what|which)\s+are|show(?:\s+me)?|tell\s+me|see)\s+my\s+(?:(?:top|best)\s+)?(?:career\s+)?matches${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:mere|meri)\s+(?:top\s+)?(?:career\s+)?matches\s+(?:kya|kaun\s*s[ae]|dikhao|batao)(?:\s+(?:hai|hain))?${NAV_TAIL}`, "iu"),
+];
+export function isOwnMatchesAsk(text: string, partner: string | undefined): boolean {
+  return platformOfPartner(partner) === "pathlynks" && (text ?? "").length <= 200 && OWN_MATCHES.some((re) => re.test(text ?? ""));
+}
+/** Every page VC may open (path and query), for the widget's own closed list. */
+export function openablePages(): string[] {
+  return [...new Set([...TOOL_CATALOG, ...PAGES.values()].filter((t) => t.widgetMounted !== false).map((t) => t.link))].sort();
+}
 /** The catalog tool a tool-location ask names on this site, or undefined (then the normal route runs). */
 export function toolLocation(text: string, partner: string | undefined): CatalogTool | undefined {
   const platform = platformOfPartner(partner);
   const t = text ?? "";
+  const page = pageToOpen(t, partner);
+  if (page) return page;
   // Review (7 Dec): a longer message is never read by its first part alone.
   if (!platform || t.length > 300 || LOCATION_NEGATIVE.test(t)) return undefined;
   for (const e of LOCATION_TOOLS) {
@@ -526,11 +696,14 @@ export function toolLocation(text: string, partner: string | undefined): Catalog
 const DATA_TOOL_PAGE: Readonly<Record<string, string>> = Object.freeze({
   pathlynks_career_fit: "my_matches", vidysea_shortlisted_programmes: "shortlist", vidysea_applications: "applications", vidysea_journey_maps: "journey_map",
   vidysea_visa: "visa", vidysea_saved_scholarships: "scholarships",
+  pathlynks_profile: "page_profile", pathlynks_saved_careers: "page_saved_careers", pathlynks_compare: "page_career_compare", pathlynks_assessment: "page_assessments",
+  pathlynks_report: "page_report", pathlynks_quest_progress: "page_quest", pathlynks_goals: "page_quest", pathlynks_year_plan: "page_quest",
 });
 /** The catalog page for a data tool on this partner's platform, or undefined (unknown tool, other platform, page without a widget). */
 export function pageForDataTool(tool: string, partner: string | undefined): CatalogTool | undefined {
   const platform = platformOfPartner(partner);
-  const t = catalogTool(Object.prototype.hasOwnProperty.call(DATA_TOOL_PAGE, tool) ? DATA_TOOL_PAGE[tool] : undefined);
+  const id = Object.prototype.hasOwnProperty.call(DATA_TOOL_PAGE, tool) ? DATA_TOOL_PAGE[tool] : undefined;
+  const t = id === undefined ? undefined : catalogTool(id) ?? PAGES.get(id);
   return t && platform && t.platform === platform && t.widgetMounted !== false ? t : undefined;
 }
 const CANT_READ: Readonly<Record<CatalogPlatform, Readonly<Record<Lang, string>>>> = Object.freeze({

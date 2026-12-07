@@ -244,3 +244,31 @@ test("live 2 Dec rev 00061 (VC-81) end to end: a Vidysea guest's country reaches
     assert.ok(sent.includes(country) && !sent.includes("[CITY]"), `${text} -> ${sent.slice(0, 300)}`);
   }
 });
+
+test("7 Dec: a guest's 'open my applications' gives the page with an Open card, before any model; 'show my report' stays gated", async () => {
+  let judged = 0;
+  const grounded = new MockGroundedAnswerer(async () => ({ text: "x", sources: [] }));
+  const d: StudentGraphDeps = {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: new MockProvider({ responses: {} }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+    hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: grounded,
+    guestPrivacyJudge: { provider: fakeJudge((q) => { judged++; return { verdict: "general", masked: q, reason: "career_question" }; }) },
+  };
+  const ask = (text: string, publicPartner: string) => runStudentTurn(d, { mode: "anonymous", text, publicPartner } as never);
+  for (const [text, site, path] of [["open my applications", "vidysea-dev", "section=applications"], ["open test requirements", "vidysea-dev", "/student/"], ["open my profile", "pathlynks-preprod", "/profile"]] as const) {
+    const out = await ask(text, site);
+    assert.equal(out.response.state, "ok", text);
+    assert.ok(out.response.message?.includes(path), out.response.message);
+    assert.match(out.response.message ?? "", /after sign-in/u);
+    assert.ok(out.response.ui, text);
+  }
+  assert.equal((await ask("show my report", "pathlynks-preprod")).response.state, "sign_in_required");
+  assert.equal(judged, 0);
+  assert.equal(grounded.calls.length, 0);
+});
+
+test("7 Dec: a Germany question without an amount tells the model the official blocked-account figure", async () => {
+  const { guidanceHint } = await import("../src/student/graph.js");
+  assert.match(guidanceHint("i want btech from germany"), /€11,904 for the first year/u);
+  assert.doesNotMatch(guidanceHint("i want btech from canada"), /blocked account/u);
+  assert.doesNotMatch(guidanceHint("What are the tuition fees for public universities in Germany?"), /blocked account/u);
+});

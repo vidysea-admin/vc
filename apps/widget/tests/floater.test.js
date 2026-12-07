@@ -4792,3 +4792,30 @@ test("5 Dec site search (review): a sign-in reply, or an address with a user nam
     q.h.destroy();
   }
 });
+
+// 7 Dec (Umesh): a reply may also open a page of VC's own catalog (Subject Selection, My Report, ...): exact path and query on this site only.
+test("7 Dec open page: a catalog page opens with the reopen marker (no search 's'); the page the student is on, or a form with text, stays", async () => {
+  const act = { type: "open", url: SITE + "/subject-selection", label: "Subject Selection" };
+  const page = sitePage("/dashboard"); const tab = tabSession();
+  const q = siteSetup(page, async () => actReply(act), tab);
+  q.h.open(); await sendText(q, "which subjects should i choose");
+  assert.deepEqual(page.loc.assigned, [act.url]);
+  assert.match(tab.store.get("vc-reopen"), /^\d+$/);
+  assert.match(q.log.textContent, /Opened on the site: Subject Selection/);
+  q.h.destroy();
+  for (const p of [sitePage("/subject-selection"), sitePage("/dashboard", [{ tagName: "INPUT", type: "text", value: "half typed", defaultValue: "" }])]) {
+    const q2 = siteSetup(p, async () => actReply(act), tabSession());
+    q2.h.open(); await sendText(q2, "which subjects should i choose");
+    assert.deepEqual(p.loc.assigned, []);
+    q2.h.destroy();
+  }
+});
+test("7 Dec open page: a page outside the list, an added query or a hash never opens", async () => {
+  for (const path of ["/settings", "/subject-selection?x=1", "/subject-selection#x", "/my-report/../settings", "/student/journey-details?section=admin"]) {
+    const page = sitePage("/dashboard");
+    const q = siteSetup(page, async () => actReply({ type: "open", url: SITE + path, label: "x" }), tabSession());
+    q.h.open(); await sendText(q, "open it");
+    assert.deepEqual(page.loc.assigned, [], path);
+    q.h.destroy();
+  }
+});
