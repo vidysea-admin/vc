@@ -19,3 +19,6 @@ Not verified: a real press, and the buttons in a signed-in window. Both need a s
 
 To check (signed in on the dev site): open /search?q=universities&vc_save=1, ask the chat "i want btech from germany", press Save and
 Yes, save on a card, then open Favourites. Expected: the programme is there.
+
+Pushed: f73642fa..91c5f155 to vidysea main.
+Live, 7 Dec 07:44: the served widget contains Save, /ready 200.
