@@ -2098,7 +2098,7 @@ export function siteSearchFor(text: string, country: string | undefined): SiteSe
 
 // ---- 7 Dec (Umesh: the tool's output is the AI's input): the site's own search result, read before the answer is written ----
 export const SITE_SEARCH_API = "https://devapinew.vidysea.com/api/v1/exploration/college_results_v2";
-export const SITE_SEARCH_TIMEOUT_MS = 2_500; // a slow search may not hold today's answer longer than this
+export const SITE_SEARCH_TIMEOUT_MS = 4_000; // a slow search may not hold today's answer longer than this
 const SITE_SEARCH_MAX_BYTES = 2 * 1024 * 1024;
 const SITE_SEARCH_ROWS = 8;
 export interface SiteSearchClient {

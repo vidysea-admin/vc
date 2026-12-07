@@ -1919,8 +1919,10 @@ function hindiCostFollowUp(text: string): boolean {
   return words.some((w) => HI_HOW_MUCH.has(w)) && words.some((w) => HI_COST.has(w)) &&
     words.every((w) => HI_HOW_MUCH.has(w) || HI_COST.has(w) || HI_COST_FILLER.has(w));
 }
+// 7 Dec: "what is the salary?" with nothing else named is about the earlier question too.
+const BARE_COST_ASK_RE = /^\s*what(?:['\u2019]s|\s+is|\s+are|\s+will\s+be)\s+the\s+(?:salary|fees?|costs?|price)\s*[?.!]*\s*$/iu;
 function pronounCostFollowUp(text: string): boolean {
-  if (hindiCostFollowUp(text)) return true;
+  if (hindiCostFollowUp(text) || BARE_COST_ASK_RE.test(text)) return true;
   if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 8 || !PRONOUN_COST_ASK_RE.test(text)) return false;
   // Vidysea retest f9d5fa3b (4 Dec, F12): "kitna kharcha aayega?" after "How do I become a pilot?" has no pronoun but is plainly
   // about the earlier question; a bare Hinglish cost ask of at most 5 words counts too.
@@ -2344,7 +2346,6 @@ function carryNamedItems(current: string, context: readonly GuestContextTurn[], 
 /** Signed-in turns: the same named-item carry, with the previous turns read from the stored conversation (user message, then its assistant reply). */
 export function resolveSignedInFollowUp(text: string, messages: ReadonlyArray<{ role: "user" | "assistant"; text: string }>, redact?: (s: string) => string): string {
   const kind = namedFollowUpKind(text);
-  if (!kind) return text;
   const turns: GuestContextTurn[] = [];
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i]!;
@@ -2353,7 +2354,58 @@ export function resolveSignedInFollowUp(text: string, messages: ReadonlyArray<{ 
     if (next?.role === "assistant") { turns.push({ q: m.text.slice(0, GUEST_CONTEXT_Q_MAX), a: withoutToolLines(next.text).slice(0, GUEST_CONTEXT_A_MAX * 3) }); i++; }
     else if (m.text !== text) turns.push({ q: m.text.slice(0, GUEST_CONTEXT_Q_MAX), a: "" });
   }
-  return turns.length === 0 ? text : carryNamedItems(text, turns.slice(-6), kind, redact, false) ?? text;
+  if (turns.length === 0) return text;
+  const named = kind ? carryNamedItems(text, turns.slice(-6), kind, redact, false) : undefined;
+  return named ?? carrySignedInTopic(text, turns);
+}
+/** "I am from Nepal", "I live in Canada", "as an Indian student", "main Nepal se hoon", "मैं नेपाल से हूँ". "btech from Germany" is a destination and stays. */
+const HOME_PHRASE_RES = [
+  /\b(?:(?:am|i'm|im|we're|are|come|comes|belong|basically|originally|student|citizen|resident)\s+(?:from|of|to)|(?:live|lives|living|reside|residing|born|based|settled)\s+in|^\s*from)\s+(?:the\s+)?(\p{L}+(?:\s+\p{L}+)?)/giu,
+  /\b(?:i\s+am|i'm|im|as)\s+(?:an?\s+)?(\p{L}+)(?=\s+(?:student|citizen|national|resident)\b)/giu,
+  /(\p{L}+)\s+se\s+(?:hoon|hun|hu|hoo|hain?|belong)(?!\p{L})/giu,
+  /(\p{L}+)\s+(?:mein|me|main)\s+r[ae]h[tnr][a-z]*(?!\p{L})/giu,
+  /([\p{L}\p{M}]+)\s+(?:से\s+(?:हूँ|हूं|हु|हैं|है)|में\s+रह[\p{L}\p{M}]*)/gu,
+];
+function withoutHomeCountry(text: string): string {
+  return HOME_PHRASE_RES.reduce((s, re) => s.replace(re, (whole: string, place: string) => {
+    const [first = "", ...rest] = place.split(/\s+/u);
+    return countriesInLocalized(first).length > 0 ? ` ${rest.join(" ")}` : countriesInLocalized(place).length > 0 ? " " : whole;
+  }), text);
+}
+const SIGNED_IN_CARRY = "(about the earlier question: ";
+/** A follow-up that carries an earlier question is not a programme search of its own: that search ran on its own turn. */
+const carriesEarlierQuestion = (text: string): boolean => text.includes('(follow-up to: "') || text.includes(SIGNED_IN_CARRY);
+/** "meri fees kitni hai?" asks for the student's own record. */
+const OWN_POSSESSIVE_RE = /\b(?:my|mera|meri|mere)\b|मेर[ाीे]/iu;
+/**
+ * 7 Dec (vidysea-d4): a signed-in "kitni fees lagegi?" after a pilot question reached the web search with no topic; it now takes the guest's carries.
+ * No judge reads a signed-in history, so nothing from a crisis, stress or helpline turn, or from before one, is carried, and only
+ * allow-listed words cross. Only a plain study question carries: never an own-data ask or one about the site.
+ */
+function carrySignedInTopic(text: string, turns: readonly GuestContextTurn[]): string {
+  if (OWN_POSSESSIVE_RE.test(text) || classifyIntent(text) !== "search_kb" || isSavedDataAsk(text) || guestOwnDataAsk(text) || SITE_NAMED_RE.test(text)) return text;
+  let from = turns.length;
+  while (from > 0) {
+    const t = turns[from - 1]!;
+    if (crisisGuard(t.q).level !== "none" || stressSignal(t.q) || /14416|Tele-MANAS/iu.test(t.a)) break;
+    // "show my shortlist" names no topic, and an older one is stale after it.
+    const kind = classifyIntent(t.q);
+    if (isSavedDataAsk(t.q) || guestOwnDataAsk(t.q) || isPathlynksTool(kind) || kind.startsWith("vidysea_") || kind === "navigate_steps") break;
+    from--;
+  }
+  // A turn that was itself a bare follow-up names no topic, so the question before it is the one carried.
+  // Privacy re-review (7 Dec): where the student is from is never the destination, and never crosses.
+  const context = turns.slice(from).map((t) => ({ q: withoutHomeCountry(t.q), a: withoutHomeCountry(t.a) })).filter((t) => t.a !== "" && !guestCarryShape(t.q) && publicSmallTalkReply(t.q) === undefined)
+    // A country written in Devanagari is read by its Latin name too (closed list), so "वहाँ" finds it.
+    .map((t) => { const c = countriesInLocalized(t.q); return c.length === 1 && countriesIn(t.q).length === 0 && !guestCarryShape(text) ? { ...t, q: `${t.q} ${titleCase(c[0]!)}` } : t; }).slice(-6);
+  if (context.length === 0) return text;
+  if (!guestCarryShape(text)) return resolveFixedFollowUp(text, context);
+  // Privacy review (7 Dec): never the earlier question's own words (health, family, home town, a missed crisis phrase); only allow-listed
+  // career and subject words and one country name cross.
+  const q = context[context.length - 1]!.q;
+  const where = countriesInLocalized(q);
+  const about = [pathlynksSubjectWords(q).slice(0, FOLLOW_UP_TOPIC_MAX).join(" "), where.length === 1 ? `studying in ${titleCase(where[0]!)}` : ""].filter((x) => x !== "").join(", ");
+  return about === "" ? text : `${text.trimEnd()} ${SIGNED_IN_CARRY}${about})`;
 }
 export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestContextTurn[], redact?: (s: string) => string): string {
   if (rawContext.length === 0 || newTermAsk(typed, rawContext)) return typed;
@@ -3866,6 +3918,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // site's own search. The address holds closed-list words only (level, field, one country); never on a decline or a fixed-reply kind.
         const partner = s.input.mode === "anonymous" ? s.input.publicPartner : s.input.auth.tenantId;
         const search = !noToolReply && partner !== undefined && platformOfPartner(partner) === "vidysea" && (deps.siteSearchTenants ?? []).includes(partner)
+          && !carriesEarlierQuestion(s.input.text)
           ? siteSearchFor(s.input.text, singleDestination(s.input.text))
           : undefined;
         const ui = toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search);
@@ -4681,7 +4734,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const site = deps.siteSearch;
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
     if (!site || partner === undefined || platformOfPartner(partner) !== "vidysea" || !(deps.siteSearchTenants ?? []).includes(partner)) return undefined;
-    if (stressSignal(input.text) || isOutOfScopeQuestion(input.text) || !isProgrammeListAsk(input.text)) return undefined;
+    if (stressSignal(input.text) || isOutOfScopeQuestion(input.text) || !isProgrammeListAsk(input.text) || carriesEarlierQuestion(input.text)) return undefined;
     const search = siteSearchFor(input.text, singleDestination(input.text));
     if (!search) return undefined;
     const reading = timedStage("site_search", async () => parseSiteSearch(await site.search(search))).catch(() => undefined);
@@ -4719,8 +4772,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
   }
 
-  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
-    const fromSite = await siteSearchAnswer(input, priorFlag, lang, screen);
+  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>, siteTried = false): Promise<StudentTurnResult> {
+    const fromSite = siteTried ? undefined : await siteSearchAnswer(input, priorFlag, lang, screen);
     if (fromSite) return fromSite;
     const authenticated = input.mode === "authenticated";
     const early = earlyGuestWork(input, lang.reply, lang.judged === true, screen);
@@ -4896,10 +4949,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * an anonymous input never gets here (the route node sets no `explore` tool for it, and this refuses it again), and a crisis turn was answered before routing.
    */
   async function explore(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
-    const fallback = () => answerFromKb(input, priorFlag, lang, screen);
+    let siteTried = false; // one site search per turn
+    const fallback = () => answerFromKb(input, priorFlag, lang, screen, siteTried);
     if (input.mode !== "authenticated") return fallback();
     const rule = exploreRule(input.text);
     if (!rule) return fallback();
+    // 7 Dec: "मुझे कनाडा से मास्टर्स करना है" is a programme search first; the sounding board offered it other countries.
+    const fromSite = await siteSearchAnswer(input, priorFlag, lang, screen);
+    if (fromSite) return fromSite;
+    siteTried = true;
     const remainingFn = turnProbeScope.getStore()?.remainingMs;
     let left = Number.POSITIVE_INFINITY;
     try {

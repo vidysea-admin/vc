@@ -2362,3 +2362,10 @@ Known limits:
 **Result:** Engine 2833 pass 0 fail 45 skip, API 1217/1217, type checks clean; review findings fixed, the last privacy fix covered by tests but not re-reviewed. Record: qa/gates/batch-7dec-links-push.md.
 **Links:** D-151, D-223, D-224
 **Changes-authorized:** none
+
+## D-226 | 2026-12-07 | type: decision | status: ACTIVE
+**What:** Releasing the signed-in follow-up unit to vidysea main under D-151. A bare signed-in follow-up ("what is the salary?", "kitni fees lagegi?") keeps the earlier question's topic as closed-list subject words plus at most one destination country; the student's sentence and home country never cross. The walk back stops at crisis, stress, helpline and own-data turns. A signed-in programme wish tries the site search before the sounding board, once per turn; the site search timeout is 4 s (was 2.5 s).
+**Why:** Vidysea tester, 7 Dec: signed-in follow-ups reached web search with no topic, and signed-in programme wishes failed. The timeout raise is a guess; that failure was not reproduced.
+**Result:** API 1217/1217. Engine 2841 pass, 3 fail, 45 skip on a loaded laptop; two failing files pass alone on rerun, and the third (B2-2, a wall-clock limit) failed once alone, then passed 3 of 3, with the same times on the committed code. Type check clean. Two privacy review cycles; the last fix (home country) is tested but not re-reviewed. A follow-up naming a new country still opens that country's search, by design. Record: qa/gates/batch-7dec-followup-push.md.
+**Links:** D-151, D-209, D-224, D-225
+**Changes-authorized:** none
