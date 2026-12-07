@@ -1263,7 +1263,7 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
           void res.body?.cancel().catch(() => undefined);
           throw new Error(`partner profile: status ${res.status}`);
         }
-        text = await readCapped(res, cfg.shape === "vidysea" ? VIDYSEA_PROFILE_BODY_MAX : PROFILE_BODY_MAX);
+        text = await readCapped(res, cfg.shape === "vidysea" ? VIDYSEA_PROFILE_BODY_MAX : PATHLYNKS_WIDE_BODY_MAX);
       } finally {
         clearTimeout(timer);
       }
@@ -1274,13 +1274,18 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
       if (cfg.shape === "vidysea") facts = vidyseaProfileFacts(o, uuid, cfg.source);
       else {
         const keys = Object.keys(o).sort().join(",");
-        if (keys !== "grade,name,studentId,verifiedAdult") throw new Error("partner profile: unexpected fields");
+        // 7 Dec: the 4-key body (name + grade, at most 4 KiB) or the wider body with the student's own results (exactly PATHLYNKS_WIDE_KEYS).
+        const wide = keys === PATHLYNKS_WIDE_KEYS;
+        if (keys !== "grade,name,studentId,verifiedAdult" && !wide) throw new Error("partner profile: unexpected fields");
+        if (!wide && Buffer.byteLength(text, "utf8") > PROFILE_BODY_MAX) throw new Error("partner profile: body too large");
         if (o.studentId !== uuid || typeof o.name !== "string" || typeof o.grade !== "string" || typeof o.verifiedAdult !== "boolean") throw new Error("partner profile: bad shape");
+        if (wide && Array.from(o.name).length > 200) throw new Error("partner profile: bad shape"); // code points, as the site caps
         facts = [];
         for (const k of ["name", "grade"] as const) {
           const val = (o[k] as string).trim().slice(0, 1000);
           if (val) facts.push({ key: k, value: val, source: cfg.source });
         }
+        if (wide) facts.push(...pathlynksOwnDataFacts(o, cfg.source));
       }
       if (cacheMs > 0) {
         if (cache.size >= PROFILE_CACHE_MAX) cache.delete(cache.keys().next().value as string);
@@ -1343,8 +1348,9 @@ function joinBounded(parts: string[], more: number, siteCut: boolean): string {
   }
   const hidden = more + parts.length - shown;
   if (!out) return "";
+  // Review 7 Dec: a list the site already cut keeps both tails, so the reader knows the count is a floor.
   if (hidden > 0) out += `; +${hidden} more`;
-  else if (siteCut) out += "; more not shown";
+  if (siteCut) out += "; more not shown";
   return out;
 }
 
@@ -1395,6 +1401,47 @@ function vidyseaProfileFacts(o: Row, uuid: string, source: "pathlynks" | "vidyse
   }
   const ai = o.aiProfileAssessment as Row | null;
   if (ai) add("profile_assessment", rowText(ai, [], [["academic_strength", "academics"], ["english_proficiency", "English"], ["work_experience", "work"], ["financial_capability", "finances"]]));
+  return facts;
+}
+
+// ---------------------------------------------------------------------------
+// 7 Dec (Umesh: "pathlynks change bhi kar"): the PathLynks profile may also carry the student's own results, read by the site from its own tables for
+// this student only. Strict on keys and container types, lenient on value types; every list becomes one bounded fact. The site cuts each list and
+// names a cut list in `truncated`. Fact keys never carry the word name (only "name" may).
+// ---------------------------------------------------------------------------
+const PATHLYNKS_WIDE_BODY_MAX = 16_384;
+const PATHLYNKS_WIDE_LISTS = ["careerMatches", "savedCareers", "compareList", "chosenSubjects"] as const;
+const PATHLYNKS_WIDE_KEYS = ["studentId", "name", "grade", "verifiedAdult", ...PATHLYNKS_WIDE_LISTS, "assessments", "truncated"].sort().join(",");
+
+function pathlynksOwnDataFacts(o: Row, source: "pathlynks" | "vidysea"): { key: string; value: string; source: "pathlynks" | "vidysea" }[] {
+  const isObj = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
+  for (const k of PATHLYNKS_WIDE_LISTS) if (!Array.isArray(o[k])) throw new Error("partner profile: bad shape");
+  if (o.assessments !== null && !isObj(o.assessments)) throw new Error("partner profile: bad shape");
+  if (!Array.isArray(o.truncated) || !o.truncated.every((t) => typeof t === "string")) throw new Error("partner profile: bad shape");
+  const cut = new Set(o.truncated as string[]);
+  const facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] = [];
+  const add = (key: string, value: string) => { const v = value.trim().slice(0, FACT_MAX); if (v) facts.push({ key, value: v, source }); };
+  const names = (k: (typeof PATHLYNKS_WIDE_LISTS)[number]) => (o[k] as unknown[]).map(scalarText).filter(Boolean);
+  const bounded = (k: (typeof PATHLYNKS_WIDE_LISTS)[number], parts: string[]) => joinBounded(parts.slice(0, LIST_ITEMS_MAX), Math.max(0, parts.length - LIST_ITEMS_MAX), cut.has(k));
+  const matches = rowsOf(o.careerMatches).map((r) => {
+    const careers = Array.isArray(r.careers) ? r.careers.map(scalarText).filter(Boolean).slice(0, 5).join(", ") : "";
+    const head = scalarText(r.category);
+    const fit = scalarText(r.fit);
+    const d = [fit ? `fit: ${fit}` : "", careers ? `careers: ${careers}` : ""].filter(Boolean).join(", ");
+    return head && d ? `${head} (${d})` : head;
+  }).filter(Boolean);
+  add("career_matches", bounded("careerMatches", matches));
+  add("saved_careers", bounded("savedCareers", names("savedCareers")));
+  add("compare_list", bounded("compareList", names("compareList")));
+  const a = o.assessments as Row | null;
+  if (a && typeof a.completed === "number" && typeof a.total === "number" && Number.isInteger(a.completed) && Number.isInteger(a.total) && a.total > 0 && a.completed >= 0 && a.completed <= a.total) {
+    // The site counts the assessments the student has started (latest attempt each), not the number assigned.
+    const open = a.total - a.completed;
+    const done = `${a.completed} ${a.completed === 1 ? "assessment" : "assessments"} completed`;
+    add("assessment_status", open === 0 ? done : `${done}, ${open} started and not finished`);
+  }
+  const subjects = names("chosenSubjects");
+  if (subjects.length > 0) add("chosen_subjects", subjects.slice(0, 20).join(", ") + (cut.has("chosenSubjects") ? ", more not shown" : ""));
   return facts;
 }
 

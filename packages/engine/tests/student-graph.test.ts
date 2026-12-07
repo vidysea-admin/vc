@@ -840,7 +840,7 @@ test("P1 W3 U6h leftover 2 coach: 'half a million' and 'ek lakh' never reach the
 // ---------------------------------------------------------------------------
 
 import { STRESS_CHECK_IN, TELE_MANAS_LINE, TELE_MANAS_LINE_HI_LATN, SIGN_IN_REQUIRED_TEXT, HELPLINE_GLOSS, TELE_MANAS_LINE_HI } from "../src/index.js";
-import { STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK } from "../src/student/lang.js";
+import { STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK, STRESS_SIDE_ASK } from "../src/student/lang.js";
 
 const D110_DISCLAIMER = "General guidance, not from Vidysea's verified sources; please check fees and dates on the official website.";
 const D110_GUIDANCE = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution of around 300 euros, and the student visa needs a blocked account of about 11,904 euros.";
@@ -969,7 +969,8 @@ test("D-110 C3: the same order holds for a stressed student's sourced answer and
   assert.equal(m1.split("14416").length - 1, 1);
   const expert = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider() }).d, turn(`${D110_STRESS}. ${Q}`));
   const m2 = expert.response.message ?? "";
-  assert.equal(m2, `${STRESS_CHECK_IN} ${D110_GUIDANCE} ${TELE_MANAS_LINE}`);
+  // 7 Dec (Umesh): an answered stress turn also asks what the stress is about, right after the check-in.
+  assert.equal(m2, `${STRESS_CHECK_IN} ${STRESS_SIDE_ASK.en} ${D110_GUIDANCE} ${TELE_MANAS_LINE}`);
 });
 
 // T-SF-1 (3 Dec, Vidysea retest P0): Hindi distress messages got the topic decline, the sign-in line or exam tips, with no check-in and no

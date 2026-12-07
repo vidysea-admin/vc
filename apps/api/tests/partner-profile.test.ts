@@ -282,3 +282,80 @@ test("Vidysea dev config: VC_VIDYSEA_DEV_PROFILE_URL (with the shared key) gives
   assert.ok((await m.get("vidysea-dev")!.facts(SID)).some((x) => x.key === "shortlist"));
   assert.deepEqual((await m.get("pathlynks-preprod")!.facts(SID)).map((x) => x.key), ["name", "grade"]);
 });
+
+// ---------------------------------------------------------------------------
+// 7 Dec (Umesh: "pathlynks change bhi kar"): the PathLynks profile may also carry the student's own results, so VC can use them in answers.
+// The old 4-key body stays valid (VC is released before the site change). The new body has exactly 10 keys; every list is bounded.
+// ---------------------------------------------------------------------------
+const wide = (o: Record<string, unknown> = {}) => body({
+  studentId: UUID, name: "Asha Rao", grade: "10", verifiedAdult: false,
+  careerMatches: [{ category: "Healthcare", fit: 82, careers: ["Doctor", "Nurse"] }, { category: "Design", fit: 64, careers: [] }],
+  savedCareers: ["Doctor", "Physiotherapist"],
+  compareList: ["Doctor", "Pharmacist"],
+  assessments: { completed: 3, total: 5 },
+  chosenSubjects: ["Physics", "Chemistry", "Biology"],
+  truncated: [],
+  ...o,
+});
+
+test("PL-own-data: the wider PathLynks body becomes bounded facts (matches, saved careers, compare list, assessments, subjects); no key but name carries the word name", async () => {
+  const { f } = fakeFetch(() => new Response(wide(), { status: 200 }));
+  const facts = await reader(f).facts(SID);
+  const get = (k: string) => facts.find((x) => x.key === k)?.value;
+  assert.equal(get("name"), "Asha Rao");
+  assert.equal(get("grade"), "10");
+  assert.equal(get("career_matches"), "Healthcare (fit: 82, careers: Doctor, Nurse); Design (fit: 64)");
+  assert.equal(get("saved_careers"), "Doctor; Physiotherapist");
+  assert.equal(get("compare_list"), "Doctor; Pharmacist");
+  assert.equal(get("assessment_status"), "3 assessments completed, 2 started and not finished");
+  assert.equal(get("chosen_subjects"), "Physics, Chemistry, Biology");
+  assert.ok(facts.every((x) => x.source === "pathlynks"));
+  assert.deepEqual(facts.filter((x) => /name/i.test(x.key)).map((x) => x.key), ["name"]);
+});
+
+test("PL-own-data: empty lists and null assessments give no fact; a site-cut list says so; a huge list is bounded; the old 4-key body still works", async () => {
+  const { f } = fakeFetch(() => new Response(wide({ careerMatches: [], savedCareers: [], compareList: [], assessments: null, chosenSubjects: [] }), { status: 200 }));
+  assert.deepEqual((await reader(f).facts(SID)).map((x) => x.key), ["name", "grade"]);
+  const many = Array.from({ length: 40 }, (_, i) => `Career ${i}`);
+  const cut = fakeFetch(() => new Response(wide({ savedCareers: many, truncated: ["compareList"] }), { status: 200 }));
+  const facts = await reader(cut.f).facts(SID);
+  const saved = facts.find((x) => x.key === "saved_careers")!.value;
+  assert.match(saved, /; \+\d+ more$/);
+  assert.ok(saved.length <= 1000);
+  assert.match(facts.find((x) => x.key === "compare_list")!.value, /; more not shown$/);
+  const old = fakeFetch(() => new Response(ok(), { status: 200 }));
+  assert.deepEqual((await reader(old.f).facts(SID)).map((x) => x.key), ["name", "grade"]);
+});
+
+test("PL-own-data review 7 Dec: a list the site already cut keeps both tails; a long non-Latin name within 200 letters is read; empty subjects marked cut give no fact; all done reads plainly", async () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => `Career ${i}`);
+  const r1 = fakeFetch(() => new Response(wide({ savedCareers: twenty, chosenSubjects: [], truncated: ["savedCareers", "chosenSubjects"], assessments: { completed: 4, total: 4 } }), { status: 200 }));
+  const facts = await reader(r1.f).facts(SID);
+  assert.match(facts.find((x) => x.key === "saved_careers")!.value, /; \+8 more; more not shown$/);
+  assert.equal(facts.some((x) => x.key === "chosen_subjects"), false);
+  assert.equal(facts.find((x) => x.key === "assessment_status")!.value, "4 assessments completed");
+  const astral = "\u{1D400}".repeat(150); // 150 letters, 300 UTF-16 units
+  const r2 = fakeFetch(() => new Response(wide({ name: astral }), { status: 200 }));
+  assert.equal((await reader(r2.f).facts(SID)).find((x) => x.key === "name")!.value, astral);
+});
+
+test("PL-own-data hostile: a missing, extra or mistyped key, another student, raw JSON in a string, line breaks or an oversize body refuse or are cleaned", async () => {
+  const refuse: Array<[string, string]> = [
+    ["missing key", (() => { const o = JSON.parse(wide()) as Record<string, unknown>; delete o.chosenSubjects; return body(o); })()],
+    ["extra key", wide({ email: "x" })],
+    ["list not array", wide({ savedCareers: "Doctor" })],
+    ["assessments not object", wide({ assessments: [3, 5] })],
+    ["truncated not strings", wide({ truncated: [1] })],
+    ["other student", wide({ studentId: "11111111-1111-4111-8111-111111111111" })],
+    ["oversize name", wide({ name: "x".repeat(500) })],
+    ["oversize body", wide({ savedCareers: Array.from({ length: 4000 }, () => "y".repeat(10)) })],
+  ];
+  for (const [label, text] of refuse) {
+    const { f } = fakeFetch(() => new Response(text, { status: 200 }));
+    await assert.rejects(reader(f).facts(SID), label);
+  }
+  const { f } = fakeFetch(() => new Response(wide({ savedCareers: ['{"a":1}', "Doc\ntor", 7, null, { x: 1 }], careerMatches: [{ category: "Health\u0000care", fit: "high", careers: "Doctor" }] }), { status: 200 }));
+  const facts = await reader(f).facts(SID);
+  assert.equal(facts.find((x) => x.key === "saved_careers")!.value, "Doc tor; 7");
+  assert.equal(facts.find((x) => x.key === "career_matches")!.value, "Health care (fit: high)");
+});

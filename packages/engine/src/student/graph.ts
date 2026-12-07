@@ -87,6 +87,8 @@ import {
   STUDENT_CRISIS_MESSAGE,
   TELE_MANAS_LINE,
   STRESS_CHECK_IN_BY_LANG,
+  STRESS_OPEN_ASK,
+  STRESS_SIDE_ASK,
   teleManasLineFor,
   isOutOfScopeReply,
   concernAskFirstFor,
@@ -604,19 +606,35 @@ const NATIVE_LIST_FACT: Record<NativeListTool, { key: string; title: Record<"en"
   vidysea_favourites: { key: "favourites", title: { en: "Your favourites on Vidysea:", "hi-Latn": "Vidysea par aapke favourites:", hi: "Vidysea पर आपके पसंदीदा:" } },
   vidysea_saved_scholarships: { key: "saved_scholarships", title: { en: "Your saved scholarships on Vidysea:", "hi-Latn": "Vidysea par aapki saved scholarships:", hi: "Vidysea पर आपकी सेव की गई स्कॉलरशिप:" } },
 };
+// 7 Dec: the PathLynks lists the site sends in its own signed profile (apps/api partners.ts pathlynksOwnDataFacts). Hindi and Hinglish not human-vetted.
+const PATHLYNKS_LIST_FACT = {
+  pathlynks_career_fit: { key: "career_matches", title: { en: "Your top career matches on PathLynks:", "hi-Latn": "PathLynks par aapke top career matches:", hi: "PathLynks पर आपके सबसे मेल खाते करियर:" } },
+  pathlynks_saved_careers: { key: "saved_careers", title: { en: "Your saved careers on PathLynks:", "hi-Latn": "PathLynks par aapke saved careers:", hi: "PathLynks पर आपके सेव किए गए करियर:" } },
+  pathlynks_compare: { key: "compare_list", title: { en: "Your compare list on PathLynks:", "hi-Latn": "PathLynks par aapki compare list:", hi: "PathLynks पर आपकी तुलना सूची:" } },
+  pathlynks_assessment: { key: "assessment_status", title: { en: "Your PathLynks assessments:", "hi-Latn": "Aapke PathLynks assessments:", hi: "आपके PathLynks असेसमेंट:" } },
+} as const satisfies Partial<Record<PathlynksToolName, { key: string; title: Record<"en" | "hi-Latn" | "hi", string> }>>;
 const FACT_LIST_MAX_ROWS = 10;
+/** The "...and N more" line under a fact list; "at least" when the site cut the list. Hindi and Hinglish not human-vetted. */
+function factListMoreLine(list: { more: number; atLeast: boolean }, lang: "en" | "hi-Latn" | "hi"): string[] {
+  if (list.more <= 0) return list.atLeast ? [{ en: "...and more.", "hi-Latn": "...aur bhi hain.", hi: "...और भी हैं।" }[lang]] : [];
+  const n = list.more;
+  return [list.atLeast
+    ? { en: `...and at least ${n} more.`, "hi-Latn": `...aur kam se kam ${n} aur hain.`, hi: `...और कम से कम ${n} और हैं।` }[lang]
+    : { en: `...and ${n} more.`, "hi-Latn": `...aur ${n} aur hain.`, hi: `...और ${n} और हैं।` }[lang]];
+}
 /**
  * The rows of a profile list fact ("head (label: v, label: v); head; +N more"), each as "head — label: v, label: v". Control characters are dropped and a row
  * is capped; a "+N more" tail and rows past the cap are counted, a "more not shown" tail is dropped. Undefined when no row is left.
  */
-function factListRows(value: string): { rows: string[]; more: number } | undefined {
+function factListRows(value: string): { rows: string[]; more: number; atLeast: boolean } | undefined {
   const parts = value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").split(/;\s+/).map((p) => p.trim()).filter((p) => p !== "");
   let more = 0;
+  let siteCut = false;
   const rows: string[] = [];
   for (const part of parts) {
     const extra = /^\+(\d{1,5})\s+more\.?$/i.exec(part);
     if (extra) { more += Number(extra[1]); continue; }
-    if (/^more not shown\.?$/i.test(part)) continue;
+    if (/^more not shown\.?$/i.test(part)) { siteCut = true; continue; }
     const i = [...part.matchAll(/\s\((?=[a-z][a-z ]{0,19}:\s)/g)].pop()?.index ?? -1;
     const head = (i >= 0 ? part.slice(0, i) : part).trim();
     const details = i >= 0 ? part.slice(i).trim().replace(/^\(/, "").replace(/\)$/, "").trim() : "";
@@ -625,7 +643,8 @@ function factListRows(value: string): { rows: string[]; more: number } | undefin
     if (row !== "") rows.push(row);
   }
   if (rows.length === 0) return undefined;
-  return { rows: rows.slice(0, FACT_LIST_MAX_ROWS), more: more + Math.max(0, rows.length - FACT_LIST_MAX_ROWS) };
+  // Review 7 Dec: a list the site already cut has more rows than counted here, so the count is a floor ("at least").
+  return { rows: rows.slice(0, FACT_LIST_MAX_ROWS), more: more + Math.max(0, rows.length - FACT_LIST_MAX_ROWS), atLeast: siteCut };
 }
 
 /** The next step of the progress summary: the first stage the student has not started, from a fixed table (the model phrases nothing). */
@@ -2319,7 +2338,10 @@ function questionPair(q: string, redact: ((s: string) => string) | undefined, gu
   const b = cleanNamedItem(cutTail(parts[1]!), redact, true);
   if (!a || !b || a.toLowerCase() === b.toLowerCase() || /^(?:i|we|you|it|this|that|which|what|how|is|are)\b/iu.test(a)) return undefined;
   // Guests: two plain subject words ("commerce or arts") are already carried by the closed-vocabulary list rule.
-  if (guest && pathlynksSubjectWords(a).length > 0 && pathlynksSubjectWords(b).length > 0) return undefined;
+  // 7 Dec: only two single lowercase words; "UX design or digital marketing" and "BBA vs B.Com" lost their options to the list rule.
+  const plainWord = (x: string) => !/\s/u.test(x) && x === x.toLowerCase();
+  // A question that names a country keeps the list rule, which carries the place ("MBA or a Masters in data science in Canada").
+  if (guest && ((plainWord(a) && plainWord(b)) || countriesInLocalized(q).length > 0) && pathlynksSubjectWords(a).length > 0 && pathlynksSubjectWords(b).length > 0) return undefined;
   const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   return [up(a), up(b)];
 }
@@ -3425,11 +3447,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // The room is reserved for the full helpline, and whether the body still holds 14416 is read after the cut.
       // T-SF-2 (3 Dec retest): the check-in follows the language of the reply under it; r29 nit: so does the helpline sentence.
       const checkIn = stressCheckInFor(message, typed);
-      const line = teleManasLineFor(checkIn === STRESS_CHECK_IN_BY_LANG["hi-Latn"] ? "hi-Latn" : checkIn === STRESS_CHECK_IN_BY_LANG["hi"] ? "hi" : "en");
-      const room = STUDENT_MESSAGE_MAX - checkIn.length - line.length - HELPLINE_GLOSS.length - 3;
+      const lang = checkIn === STRESS_CHECK_IN_BY_LANG["hi-Latn"] ? "hi-Latn" : checkIn === STRESS_CHECK_IN_BY_LANG["hi"] ? "hi" : "en";
+      const line = teleManasLineFor(lang);
+      // 7 Dec (Umesh: "ask for the stress and also give the course info"): a reply that answers the question also asks what the
+      // stress is about, right after the check-in. A reply that is already the open ask (nothing else to answer) gets no second ask.
+      const alreadyAsks = Object.values(STRESS_OPEN_ASK).some((ask) => message.includes(ask));
+      const sideAsk = alreadyAsks || message.trim() === "" ? "" : STRESS_SIDE_ASK[lang];
+      const room = STUDENT_MESSAGE_MAX - checkIn.length - sideAsk.length - line.length - HELPLINE_GLOSS.length - 4;
       const body = message.length > room ? message.slice(0, room) : message;
       const helpline = [body.includes("14416") ? "" : line, gloss].filter((part) => part !== "").join(" ");
-      response = { ...response, message: [checkIn, body, helpline].filter((part) => part !== "").join(" ") };
+      response = { ...response, message: [checkIn, sideAsk, body, helpline].filter((part) => part !== "").join(" ") };
     }
     // LK5 (D-105 Q1): a reply to a student writing a language outside the allow-list is English, so it always carries the English+Hindi
     // helpline line. The crisis messages already carry the Hindi gloss; an existing English helpline line only gets the gloss added.
@@ -4105,7 +4132,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const list = fact ? factListRows(fact.value) : undefined;
         if (!factCfg || !list) return cantRead();
         const lang = dataPageLang(input.text);
-        const moreLine = list.more > 0 ? [{ en: `...and ${list.more} more.`, "hi-Latn": `...aur ${list.more} aur hain.`, hi: `...और ${list.more} और हैं।` }[lang]] : [];
+        const moreLine = factListMoreLine(list, lang);
         const page = pageForDataTool(tool, input.auth.tenantId);
         const link = page ? renderDataPageLink(page, lang) : undefined;
         const message = [factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine, ...(link ? ["", link.line] : [])].join("\n").slice(0, PATHLYNKS_MESSAGE_MAX);
@@ -4194,7 +4221,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const port = deps.pathlynks;
     if (!port) {
       // 2 Dec (PathLynks r20): no reader for this partner tenant yet; point to the page that shows the records instead of a bare "can't see".
-      const page = pageForDataTool(tool === "pathlynks_saved_careers" && /\bcompare\b/i.test(input.text) ? "pathlynks_compare" : tool, input.auth.tenantId);
+      const pageTool = tool === "pathlynks_saved_careers" && /\bcompare\b/i.test(input.text) ? "pathlynks_compare" : tool;
+      const page = pageForDataTool(pageTool, input.auth.tenantId);
+      // 7 Dec: the site's own signed profile may carry the student's results (source pathlynks); they are shown with the page line. Never a guess:
+      // a chat or student-typed fact is never read here, and a tool with no such fact keeps the page reply below.
+      const factCfg = platformOfPartner(input.auth.tenantId) === "pathlynks" && Object.prototype.hasOwnProperty.call(PATHLYNKS_LIST_FACT, pageTool) ?PATHLYNKS_LIST_FACT[pageTool as keyof typeof PATHLYNKS_LIST_FACT] : undefined;
+      const fact = factCfg ? input.memory?.facts.find((f) => f.source === "pathlynks" && f.key === factCfg.key) : undefined;
+      const list = fact ? factListRows(fact.value) : undefined;
+      if (factCfg && list) {
+        const lang = dataPageLang(input.text);
+        const moreLine = factListMoreLine(list, lang);
+        const link = page ? renderDataPageLink(page, lang) : undefined;
+        const message = [factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine, ...(link ? ["", link.line] : [])].join("\n").slice(0, PATHLYNKS_MESSAGE_MAX);
+        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [] };
+      }
       if (!page) return done(PATHLYNKS_UNAVAILABLE_TEXT);
       // This tool has no detected reply language: Devanagari text gets the Hindi line, everything else English.
       const shown = renderDataPage(page, new RegExp(DEVANAGARI_CHAR_CLASS, "u").test(input.text) ? "hi" : "en");

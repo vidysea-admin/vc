@@ -194,6 +194,15 @@ export function stressReplyBody(body: string, turnText: string): string {
   if (lead === undefined) return body;
   return `${stressOpenAskFor(turnText)}${trimmed.slice(lead.length)}`;
 }
+/**
+ * 7 Dec (Umesh): "ask for the stress and also give the course info". A stress turn that also asks a study question gets this short question
+ * right after the check-in, then the answer, then the helpline. Same words as STRESS_OPEN_ASK. NOT human-vetted yet (hi, hi-Latn).
+ */
+export const STRESS_SIDE_ASK: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
+  en: "What is worrying you most right now: studies or exams, money, family, or something else? Tell me whenever you like.",
+  "hi-Latn": "Abhi sabse zyada kis baat ki chinta hai: padhai ya exams, paise, ghar-parivaar, ya kuch aur? Jab chahein bataiye.",
+  hi: "अभी सबसे ज़्यादा किस बात की चिंता है: पढ़ाई या परीक्षा, पैसे, घर-परिवार, या कुछ और? जब चाहें बताइए।",
+});
 /** STRESS_OPEN_ASK in the turn's language (Devanagari = Hindi, Roman Hinglish = hi-Latn, else English). */
 export function stressOpenAskFor(turnText: string): string {
   const lang = new RegExp(DEVANAGARI_CHAR_CLASS).test(turnText) ? "hi" : detectLanguageOffline(turnText).lang;

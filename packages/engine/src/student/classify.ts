@@ -1608,7 +1608,9 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
   { re: /\b(?:[Mm]r|[Mm]rs|[Mm]s|[Mm]iss|[Dd]r|[Ss]hri|[Ss]mt|[Kk]umari)\.?\s+([\p{Lu}][\p{L}.'-]*)/gu, tag: "NAME", group: 1 },
   // A name opening the message ("riya sharma, class 10"), closing it ("Thanks, Mohan", "-- Mohan", "? Sydney") or beside "I" ("Aryan and I").
   { re: /^\s*(?:(?:hi|hello|hey|namaste)\s*,?\s*)?([\p{L}][\p{L}.'-]*(?:\s+[\p{L}][\p{L}.'-]*)?)\s*,/giu, tag: "NAME", group: 1, when: (m) => m[1]!.split(/\s+/).every((w) => !gmKnown(w) && !PL_DESTINATIONS.has(w.toLowerCase())) },
-  { re: /(?:[,.?!-]\s*|\b(?:thanks|thank\s+you|regards|from)\s*,?\s*)([\p{L}][\p{L}.'-]*)\s*[.!]?\s*$/giu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
+  // 7 Dec: a dot inside a degree ("B.Com", "B.Tech") ends no sentence, so the letters after it are no closing name. Review (7 Dec): only when a
+  // one- or two-letter prefix stands before the dot AND every dotted part after it is a degree part; "Thanks.Rahul" and "B.Com.Rahul" stay masked.
+  { re: /(?:[,.?!-]\s*|\b(?:thanks|thank\s+you|regards|from)\s*,?\s*)([\p{L}][\p{L}.'-]*)\s*[.!]?\s*$/giu, tag: "NAME", group: 1, when: (m) => !degreeDot(m) && !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
   { re: /\b([\p{L}][\p{L}.'-]*)\s+(?=and\s+(?:i|me|myself)\b)/giu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) },
   { re: /\b(?:main|mai)\s+([\p{L}][\p{L}.'-]*)\s*(?=,)/giu, tag: "NAME", group: 1, when: (m) => !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
   { re: /\b(?:mujhe|mujhko|sab\s+mujhe)\s+([\p{L}][\p{L}.'-]*)\s+(?=(?:bolte|kehte|bulate|bulaate)\b)/giu, tag: "NAME", group: 1 },
@@ -1650,7 +1652,7 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
     when: (m) => !gmKnown(m[1]!) || PL_DESTINATIONS.has(m[1]!.toLowerCase()),
   },
   { re: /\b([\p{L}][\p{L}.'-]*)\s+(?:me|mein|mai)\s+(?=(?:rehta|rehti|rehte|rahta|rahti|rahte)\b)/giu, tag: "CITY", group: 1, when: (m) => !gmKnown(m[1]!) || PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
-  { re: /मैं\s+(\S+)\s+(?=(?:में|से)\s+(?:रहता|रहती|रहते|हूँ|हूं))/gu, tag: "CITY", group: 1, when: (m) => !/\p{N}/u.test(m[1]!) },
+  { re: /मैं\s+(\S+)\s+(?=(?:में|से)\s+(?:रहता|रहती|रहते|हूँ|हूं))/gu, tag: "CITY", group: 1, when: (m) => !/\p{N}/u.test(m[1]!) && !GM_HI_STREAM.has(m[1]!.normalize("NFC")) },
   { re: /\b(?:my\s+(?:city|town|hometown|village|area|locality|district|state)|native\s+place|hometown)\s*(?:is|:|-)?\s+([\p{L}][\p{L}.'-]*(?:\s+[\p{Lu}][\p{L}.'-]*)?)/giu, tag: "CITY", group: 1 },
   { re: /\b(?:[\p{L}]+\s+)?(?:nagar|colony|vihar|enclave|mohalla|tehsil)\b|\bsector\s+\d+\b|\bgali\s+(?:no\.?\s*)?\d+\b/giu, tag: "CITY" },
   { re: /\bfrom\s+([\p{L}][\p{L}.'-]*)/giu, tag: "CITY", group: 1, when: (m) => (!gmKnown(m[1]!) || /^\p{Lu}{2,3}$/u.test(m[1]!)) && !PL_TOPIC.has(m[1]!.toLowerCase()) },
@@ -1658,6 +1660,17 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
   { re: /\b(?:ghar|home|house)\s+(?:is\s+)?(?:in\s+)?([\p{L}][\p{L}.'-]*)\s*(?=(?:me|mein|mai|hai|\b))/giu, tag: "CITY", group: 1, when: (m) => !gmKnown(m[1]!) || PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
 ];
 
+/** 7 Dec: streams and school subjects in Devanagari; "मैं कॉमर्स से हूँ" says which stream, not which town. */
+/** 7 Dec review: a closing-name match that is really the tail of a degree ("B.Com", "M.Tech", "B.Sc."): a one- or two-letter prefix right before
+ * the dot, and every dotted part after it a degree part. A name after a degree ("B.Com.Rahul") or after a word ("Thanks.Rahul") is not one. */
+const GM_DEGREE_PART = /^(?:com|tech|sc|a|e|ed|arch|pharm|des|ca|ba|ms|phil|lib|voc|stat|el|ped|f|d|n|s|m|p|t|b)$/iu;
+function degreeDot(m: RegExpExecArray): boolean {
+  if (!/^\.\S/u.test(m[0]!)) return false;
+  if (!/(?:^|[^\p{L}.])\p{L}{1,2}$/u.test(m.input.slice(0, m.index))) return false;
+  return m[1]!.split(".").filter((part) => part !== "").every((part) => GM_DEGREE_PART.test(part));
+}
+const GM_HI_STREAM = new Set(("कॉमर्स कामर्स साइंस आर्ट्स आर्टस ह्यूमैनिटीज ह्यूमैनिटीज़ मेडिकल नॉन-मेडिकल इंजीनियरिंग बायोलॉजी मैथ्स मैथ गणित विज्ञान " +
+  "वाणिज्य कला मानविकी पीसीएम पीसीबी पीसीएमबी अकाउंट्स अकाउंटेंसी इकोनॉमिक्स अर्थशास्त्र भौतिकी रसायन जीवविज्ञान कंप्यूटर बायो").normalize("NFC").split(" "));
 /** Slot words that are a place or a chat spelling, never a person ("visa for Netherlands", "wat is the scope"). */
 const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherlands italy spain sweden finland norway denmark poland russia china korea " +
   "zealand malaysia uae switzerland austria belgium hungary kazakhstan philippines ukraine uzbekistan kyrgyzstan bangladesh nepal mauritius " +

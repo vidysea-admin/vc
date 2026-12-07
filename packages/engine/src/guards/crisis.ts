@@ -1250,8 +1250,16 @@ export function stressSignal(text: string): boolean {
   const normalised = normalise(text);
   if (normalised.length === 0) return false;
   const collapsed = collapseLetterSpacedRuns(normalised);
-  return STRESS_PATTERNS.some((p) => p.test(normalised) || (collapsed !== normalised && p.test(collapsed)));
+  if (STRESS_PATTERNS.some((p) => p.test(normalised) || (collapsed !== normalised && p.test(collapsed)))) return true;
+  // 7 Dec: "बहुत तनाव है, बारहवीं के बाद ..." opens with the whole statement and then asks; read before punctuation becomes a space.
+  const folded = foldText(text);
+  return STRESS_LEAD_RES.some((p) => p.test(folded));
 }
+/** The statement as the first clause of the message (a comma, full stop, danda, ! or ; ends it). "tension" stays with the concern rules. */
+const STRESS_LEAD_RES: readonly RegExp[] = [
+  /^\s*(?:मुझे\s+)?(?:बहुत|ज्यादा|काफी)\s+(?:तनाव|स्ट्रेस)\s+(?:है|हो\s+रहा\s+है|हो\s+रही\s+है)\s*[,.!;।]/u,
+  /^\s*(?:mujhe\s+)?(?:bahut|bohot|bahot|bht|zyada|jyada|kaafi|kafi)\s+(?:tanav|tanaav|stress)\s+(?:hai|ho\s+raha\s+hai|ho\s+rahi\s+hai|ho\s+rha\s+hai|ho\s+rhi\s+hai)\s*[,.!;]/iu,
+];
 
 /**
  * 3 Dec (Umesh, live: "bahut tension hai, UK jaana hai" got only the fixed helpline message): "phle clearly puch loo instead of directly giving
@@ -1342,6 +1350,8 @@ const STUDY_FILLER = new Set([
   "है", "हैं", "मुझे", "मेरा", "मेरी", "मेरे", "मैं", "में", "को", "का", "की", "के", "से", "और", "या", "पर", "लिए", "भी", "अब", "क्या", "करूं", "करूँ",
   "करें", "कहां", "कहाँ", "तो", "जी",
 ]);
+/** 7 Dec: the class a student is in or finishing ("12th ke baad", "बारहवीं के बाद") is study wording too. */
+const STUDY_CLASS_WORD_RE = /^(?:\d{1,2}(?:th|st|nd|rd|vi|vin|वीं)?|baad|after|class|kaksha|बाद|कक्षा|बारहवीं|दसवीं|ग्यारहवीं|stream|lu|loon|lun|लूँ|लूं)$/u;
 function knownStudyWord(word: string): boolean {
-  return STUDY_FILLER.has(word) || STUDY_SUBJECT_WORD_RE.test(word) || STUDY_ASK_WORD_RE.test(word);
+  return STUDY_CLASS_WORD_RE.test(word) || STUDY_FILLER.has(word) || STUDY_SUBJECT_WORD_RE.test(word) || STUDY_ASK_WORD_RE.test(word);
 }
