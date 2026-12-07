@@ -2341,3 +2341,10 @@ Known limits:
 **Result:** Widget 379 pass 0 fail 9 skip; two blind reviews of cb1167eb, no blocker. Not verified: a real press, and the buttons' look in a signed-in window. Record: qa/gates/batch-7dec-save-push.md.
 **Links:** D-151, D-178, D-220, D-221
 **Changes-authorized:** none
+
+## D-223 | 2026-12-07 | type: decision | status: ACTIVE
+**What:** Releasing the "chat opens the platform's own page" unit to vidysea main under D-151. A read-only page of the current site, from a closed list, opens by itself on an open command, on a class-11 subject-choice question (PathLynks, Subject Selection) and on "where can I compare universities" (Vidysea, College Compare). A page of the other site is only an Open card. A guest is never moved to a page that needs sign-in. Extends D-209 from search to pages.
+**Why:** Umesh, 7 Dec: the subject question must open our own Subject Selection tool, and the compare question must open our own compare screen, instead of general advice.
+**Result:** Engine 2821 pass 0 fail 45 skip, API 1217/1217, widget 381 pass 0 fail, type checks clean; two fresh reviews, no blocker or major. Record: qa/gates/batch-7dec-open-page-push.md.
+**Links:** D-151, D-209, D-222
+**Changes-authorized:** none
