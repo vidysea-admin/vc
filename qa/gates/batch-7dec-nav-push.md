@@ -21,3 +21,7 @@ Not verified before the push: a signed-in window; the live server (checked after
 Known limit: My Roadmap is named without a link (its page is a 404 until the student has a combined report).
 
 Undo: revert the two engine commits and push.
+
+Pushed: 91c5f155..904709ee to vidysea main.
+Live, 7 Dec 08:32, guest, both sites: 9 of 9 as intended (7 pages in 0.1 to 0.3 s; 2 near misses keep a normal answer). Signed-in not tested.
+Seen: the PathLynks guest reply for the roadmap describes the page but does not name it.
