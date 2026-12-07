@@ -135,3 +135,20 @@ test("VA17: no sink, nothing recorded; and an anonymous voice session's row omit
   assert.ok(!("studentKey" in rows[0]!), "anonymous: no student key at all");
   assert.equal(rows[0]!.latencyMs, 42_000);
 });
+
+test("7 Dec speed: a signed-in turn's row carries its step times as named whole numbers and nothing else", async () => {
+  const u = usageWorld();
+  try {
+    const res = await turn(u.w, "stu-usage-9", `what is the tuition in Germany ${CANARY}`, 9);
+    assert.equal(res.status, 200, res.body);
+    const stages = u.rows()[0]!.stages as Record<string, unknown>;
+    assert.ok(Object.hasOwn(stages, "kb_search"), JSON.stringify(u.rows()));
+    for (const [k, v] of Object.entries(stages)) {
+      assert.match(k, /^[a-z_]+$/);
+      assert.ok(Number.isInteger(v) && (v as number) >= 0, k);
+    }
+    assert.ok(!JSON.stringify(u.rows()).includes(CANARY));
+  } finally {
+    u.w.cleanup();
+  }
+});

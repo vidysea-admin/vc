@@ -570,3 +570,13 @@ test("H4: a guest usage row carries expiresAt 90 days after its time; a chat row
   assert.equal(guest.expiresAt.toISOString(), "2026-12-30T00:00:00.000Z");
   assert.equal("expiresAt" in rows.find((r) => r.mode !== "guest")!, false);
 });
+
+test("7 Dec speed: usage.record keeps step times (step name: whole ms) and refuses text in a name or a value", async () => {
+  const { store, fakeDb } = newStore();
+  await store.usage.record(usage({ stages: { kb_search: 812, web: 1400 } }) as never);
+  const rows = fakeDb.collection<Record<string, unknown>>("turn_usage");
+  assert.deepEqual(rows.all()[0]!.stages, { kb_search: 812, web: 1400 });
+  for (const bad of [{ "a student sentence": 1 }, { web: "text" }, { web: -1 }, { web: 1.5 }, { "a.b": 1 }, { $set: 1 }, [], "x", Object.fromEntries(Array.from({ length: 33 }, (_, i) => ["s" + "a".repeat(1 + (i % 20)) + "_".repeat(Math.floor(i / 20)), 1]))])
+    await assert.rejects(store.usage.record(usage({ stages: bad }) as never), AdminStoreError, JSON.stringify(bad));
+  assert.equal(rows.size(), 1);
+});

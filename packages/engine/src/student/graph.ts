@@ -3103,7 +3103,7 @@ export const TURN_STAGES = ["lang", "judge", "rewrite", "kb_search", "kb_ask", "
 export type TurnStage = (typeof TURN_STAGES)[number];
 /** B2-2: the first web call of a no-source answer, started early; "skip" = no call (no grounding, no budget, a "possible" screen). */
 type FirstWeb = GuidanceOutcome | undefined | "skip";
-/** B2-2: work a guest turn starts before its library search ends. */
+/** B2-2: work a turn starts before its library search ends (guests 5 Dec, signed-in 7 Dec). */
 interface EarlyGuestWork { noSource?: Promise<SafetyScreenVerdict>; web?: Promise<FirstWeb> }
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
 /** B2-1 step 1: the runs that already sent their one lead line. */
@@ -4042,7 +4042,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       .map((r) => [text(r.programme_name), text(r.university_name)].filter((part) => part !== "").join(" at "))
       .filter((name) => name !== "");
     if (names.length === 0) return pathlynksTool(input, tool);
-    const answer = await answerFromKb({ ...input, text: `${input.text}\nMy shortlisted programmes: ${names.join("; ")}.` }, priorFlag, lang, screen);
+    const answer = await answerFromKb({ ...input, text: `${input.text}\nMy shortlisted programmes: ${names.join("; ")}.` }, priorFlag, lang, screen, false, false);
     if (answer.response.state !== "ok" && answer.response.state !== "no_sourced_answer") return answer;
     const head = { hi: "Vidysea पर आपकी शॉर्टलिस्ट:", "hi-Latn": "Vidysea par aapki shortlist:", en: "Your shortlisted programmes on Vidysea:" }[dataPageLang(input.text)];
     const message = `${head}\n${names.map((name) => `- ${name}`).join("\n")}\n\n${answer.response.message ?? ""}`.trim().slice(0, STUDENT_MESSAGE_MAX);
@@ -4528,12 +4528,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * the library answers instead, its result is not used. Nothing leaves for the web before a screen has cleared.
    */
   function earlyGuestWork(input: StudentTurnInput, replyLang: ReplyLang, judged: boolean, screen?: Promise<SafetyScreenVerdict>): EarlyGuestWork {
-    if (input.mode !== "anonymous" || isOutOfScopeQuestion(input.text)) return {};
+    if (isOutOfScopeQuestion(input.text)) return {};
+    // 7 Dec (speed): a signed-in turn does the same, only behind the screen the route started for it; with no screen nothing starts early.
+    if (input.mode === "authenticated" && !screen) return {};
     const noSource = !screen && screenCfg?.anonymous === "no_source" ? noSourceScreen(input.text) : undefined;
     const gate = screen ?? noSource;
     noSource?.catch(() => undefined);
     if (!gate || !deps.grounding) return { ...(noSource ? { noSource } : {}) };
     const web = gate.then((v) => (v.verdict === "possible" ? "skip" as const : startFirstWeb(input, replyLang, judged)), () => "skip" as const);
+    web.catch(() => undefined); // read only when the library has no answer
     return { ...(noSource ? { noSource } : {}), web };
   }
 
@@ -4772,11 +4775,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
   }
 
-  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>, siteTried = false): Promise<StudentTurnResult> {
+  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
     const fromSite = siteTried ? undefined : await siteSearchAnswer(input, priorFlag, lang, screen);
     if (fromSite) return fromSite;
     const authenticated = input.mode === "authenticated";
-    const early = earlyGuestWork(input, lang.reply, lang.judged === true, screen);
+    // Review (7 Dec): a text with the saved shortlist added goes to the web only when the library has no answer, never early.
+    const early: EarlyGuestWork = earlyWeb ? earlyGuestWork(input, lang.reply, lang.judged === true, screen) : {};
     emitLead(input, lang.reply, screen ?? early.noSource);
     // Anonymous: structurally search-only, whatever the port offers (A15c, B24.6).
     const searchKb = deps.kb.searchKb.bind(deps.kb);

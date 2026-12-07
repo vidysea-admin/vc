@@ -45,7 +45,10 @@ function world(opts: { kbMs: number; screenMs: number; webMs: number; severity?:
   const run = (text: string) => runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev" } as never);
   const at = (ev: string) => events.find((e) => e.ev === ev)?.t;
   const count = (ev: string) => events.filter((e) => e.ev === ev).length;
-  return { run, events, at, count, grounding };
+  const runSignedIn = (text: string, screened = true, over: Record<string, unknown> = {}, tenantId = "pathlynks-preprod") => runStudentTurn(
+    screened ? { ...d, ...over, safetyScreen: { provider: screen, authenticated: true, timeoutMs: 5_000 } } as StudentGraphDeps : { ...d, safetyScreen: undefined } as StudentGraphDeps,
+    { mode: "authenticated", auth: { role: "student", studentId: "stu-A", tenantId }, threadId: "t", turnId: "u", text } as never);
+  return { run, runSignedIn, events, at, count, grounding };
 }
 
 test("B2-2: the screen runs beside the library search, and the web call starts before the search ends, never before the screen clears", async () => {
@@ -101,4 +104,58 @@ test("B2-2: when the library answers, the library answer is shown and the early 
   // Approved cost (D-214): the early web call ran and its result was dropped; the screen ran once.
   assert.equal(w.grounding.calls.length, 1);
   assert.equal(w.count("screen_start"), 1);
+});
+
+// 7 Dec (speed): a signed-in turn starts its web call beside the library search too (live: 7 to 11 s, every step in a row).
+const Q = "What is the tuition for public universities in Canada?";
+test("signed-in: the web call starts before the library search ends, after the screen clears, and runs once", async () => {
+  const w = world({ kbMs: 700, screenMs: 200, webMs: 300 });
+  const out = await w.runSignedIn(Q);
+  assert.ok((out.response.message ?? "").includes("Public universities in Canada"), out.response.message);
+  assert.ok(w.at("web_start")! >= w.at("screen_end")!, JSON.stringify(w.events));
+  assert.ok(w.at("web_start")! < w.at("kb_end")!, JSON.stringify(w.events));
+  assert.equal(w.grounding.calls.length, 1);
+  assert.equal(w.count("screen_start"), 1);
+});
+
+test("signed-in: a \"possible\" verdict, a screen that is down, or an off-topic ask sends nothing to the web", async () => {
+  for (const o of [{ severity: "critical" }, { screenThrows: true }]) {
+    const w = world({ kbMs: 200, screenMs: 50, webMs: 50, ...o });
+    const out = await w.runSignedIn(Q);
+    assert.equal(w.grounding.calls.length, 0, JSON.stringify(w.events));
+    assert.ok(!(out.response.message ?? "").includes("Public universities in Canada"));
+  }
+  const w = world({ kbMs: 100, screenMs: 20, webMs: 20 });
+  await w.runSignedIn("write my SOP for Canada");
+  assert.equal(w.grounding.calls.length, 0, JSON.stringify(w.events));
+});
+
+test("signed-in: with no screen nothing starts early", async () => {
+  const w = world({ kbMs: 300, screenMs: 0, webMs: 50 });
+  await w.runSignedIn(Q, false);
+  assert.ok(w.at("web_start")! >= w.at("kb_end")!, JSON.stringify(w.events));
+});
+
+test("signed-in: the early web question has the student's own identifiers removed", async () => {
+  const w = world({ kbMs: 200, screenMs: 20, webMs: 20 });
+  await w.runSignedIn("My phone is 9876543210. " + Q);
+  for (const c of w.grounding.calls) assert.ok(!JSON.stringify(c).includes("9876543210"), JSON.stringify(c));
+});
+
+test("signed-in: when the library answers, its answer is shown and the web text is not", async () => {
+  const w = world({ kbMs: 300, screenMs: 20, webMs: 20, hits: [HIT_SEMINAR] });
+  const out = await w.runSignedIn("Do public universities in Germany charge tuition?");
+  assert.equal(out.response.state, "ok", out.response.message);
+  assert.ok(!(out.response.message ?? "").includes("Public universities in Canada"));
+  assert.ok(!out.response.sources.some((x) => x.url === "https://www.canada.ca/x"));
+});
+
+test("signed-in: a shortlist compare the library answers never sends the saved programme names to the web", async () => {
+  const w = world({ kbMs: 200, screenMs: 10, webMs: 10, hits: [HIT_SEMINAR] });
+  const empty = async () => ({ ok: true, rows: [] });
+  const vidysea = { getStudentProfile: empty, getProfileAssessment: empty, getShortlistedProgrammes: async () => ({ ok: true, rows: [{ programme_name: "MSc Physics", university_name: "Synthetic University" }] }) };
+  const out = await w.runSignedIn("compare my shortlist", true, { vidysea, rankable: false }, "vidysea-dev");
+  assert.ok((out.response.message ?? "").includes("MSc Physics at Synthetic University"), out.response.message);
+  assert.equal(out.response.state, "ok");
+  assert.equal(w.grounding.calls.length, 0, JSON.stringify(w.events));
 });

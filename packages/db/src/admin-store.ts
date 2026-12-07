@@ -6,7 +6,7 @@
  *   sources           {_id = source id, siteId, kind, config (non-secret), secretEnc? {iv,tag,ct}, lastSync?}
  *   source_artifacts  {_id, sourceId, kind: schema_map | nav_catalogue, data, builtAt}
  *   audit_log         {_id, at, actorId, action, target, ok}   append-only: the surface has no update or delete
- *   turn_usage        {_id, at, siteId, studentKey (HMAC), mode, tokens, costUsd, latencyMs, guardrail?, answered}
+ *   turn_usage        {_id, at, siteId, studentKey (HMAC), mode, tokens, costUsd, latencyMs, guardrail?, answered, stages? (step name: ms)}
  *                     NO message text, reply text, claims, snippets, profile facts or raw student id
  *
  * Invariants this file enforces (each has a test in tests/admin-store.test.ts):
@@ -130,6 +130,8 @@ export interface TurnUsageDoc {
   latencyMs: number;
   guardrail?: string;
   answered: boolean;
+  /** 7 Dec (speed): how long each named step of the turn took, whole ms. Step names and numbers only. */
+  stages?: Record<string, number>;
   /** H4: set by the store on a guest row only (90 days after `at`); the planned partial expiry index removes the row then. */
   expiresAt?: Date;
 }
@@ -163,6 +165,7 @@ const SITE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const SOURCE_ID = /^[a-z0-9][a-z0-9_-]{1,63}$/;
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const STUDENT_KEY = /^[0-9a-f]{64}$/;
+const STAGE_NAME = /^[a-z][a-z_]{0,23}$/;
 const GUARDRAIL_NAME = /^[A-Za-z0-9_.:-]{1,64}$/;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
@@ -195,6 +198,13 @@ function nonNegInt(value: unknown, what: string): number {
 function nonNegNumber(value: unknown, what: string): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return invalid(`${what} must be a non-negative number`);
   return value;
+}
+function stageTimes(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  const entries = Object.entries(plainObject(value, "stages"));
+  if (entries.length > 32) invalid("stages has too many steps");
+  for (const [k, v] of entries) out[pattern(k, STAGE_NAME, "stages step name")] = nonNegInt(v, "stages time");
+  return out;
 }
 function isoTime(value: unknown, what: string): string {
   if (typeof value !== "string" && !(value instanceof Date)) return invalid(`${what} must be a date`);
@@ -450,7 +460,7 @@ export function createAdminStore(db: Db, options: AdminStoreOptions = {}): Admin
 
     usage: {
       async record(input) {
-        onlyKeys(plainObject(input, "turn usage"), ["at", "siteId", "studentKey", "mode", "inputTokens", "outputTokens", "costUsd", "latencyMs", "guardrail", "answered"], "turn usage");
+        onlyKeys(plainObject(input, "turn usage"), ["at", "siteId", "studentKey", "mode", "inputTokens", "outputTokens", "costUsd", "latencyMs", "guardrail", "answered", "stages"], "turn usage");
         if (typeof input.answered !== "boolean") invalid("answered must be a boolean");
         const doc: TurnUsageDoc = {
           _id: randomUUID(),
@@ -464,6 +474,7 @@ export function createAdminStore(db: Db, options: AdminStoreOptions = {}): Admin
           latencyMs: nonNegNumber(input.latencyMs, "latencyMs"),
           ...(input.guardrail === undefined ? {} : { guardrail: pattern(input.guardrail, GUARDRAIL_NAME, "guardrail (a rule name, not text)") }),
           answered: input.answered,
+          ...(input.stages === undefined ? {} : { stages: stageTimes(input.stages) }),
         };
         if (doc.mode === "guest") doc.expiresAt = new Date(Date.parse(doc.at) + GUEST_USAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000);
         await usageC().insertOne(doc as never);

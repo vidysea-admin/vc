@@ -1085,7 +1085,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
               withDeadline(
                 (async () => {
                   if (!charge(usageBudgetState, deps.usageBudget ?? GUEST_USAGE_BUDGET)) return;
-                  await usage.record({ siteId: tenantKey, mode: "guest", latencyMs: Math.max(0, Date.now() - turnStart), answered: parsed.data.state === "ok", ...(parsed.data.state === "escalated" ? { guardrail: "crisis" } : {}) }, meter);
+                  await usage.record({ siteId: tenantKey, mode: "guest", latencyMs: Math.max(0, Date.now() - turnStart), answered: parsed.data.state === "ok", ...(parsed.data.state === "escalated" ? { guardrail: "crisis" } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) }, meter);
                 })(),
                 deadlineMs,
               ).catch(() => safeLog({ level: "error", event: "anonymous_usage_failed", ts: new Date().toISOString() })),

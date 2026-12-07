@@ -2369,3 +2369,10 @@ Known limits:
 **Result:** API 1217/1217. Engine 2841 pass, 3 fail, 45 skip on a loaded laptop; two failing files pass alone on rerun, and the third (B2-2, a wall-clock limit) failed once alone, then passed 3 of 3, with the same times on the committed code. Type check clean. Two privacy review cycles; the last fix (home country) is tested but not re-reviewed. A follow-up naming a new country still opens that country's search, by design. Record: qa/gates/batch-7dec-followup-push.md.
 **Links:** D-151, D-209, D-224, D-225
 **Changes-authorized:** none
+
+## D-227 | 2026-12-07 | type: decision | status: ACTIVE
+**What:** A signed-in turn starts its first web call beside the library search, once its safety screen has cleared, as guest turns do since D-214. A shortlist comparison (saved programme names added to the text) does not start early. The text-free turn_usage row also keeps step times (step name and whole ms) for chat and guest turns.
+**Why:** Signed-in answers on PathLynks took 7 to 11 s on a6d4a554. In the code the library search, library ask, answer draft and web call ran one after another. Which step dominates live is not measured yet; the step times are there to show it.
+**Result:** Built and tested, not yet measured live. Two blind reviews: no blocker; fixed the shortlist case and an uncaught early promise (those two fixes were not re-reviewed). Cost accepted: a redacted question also goes to the web on turns the library ends up answering, so the 500-per-day web cap is used faster.
+**Links:** D-214, D-226; packages/engine/src/student/graph.ts, packages/db/src/admin-store.ts, packages/engine/tests/batch-5dec-b22.test.ts
+**Changes-authorized:** none

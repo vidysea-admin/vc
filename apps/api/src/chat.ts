@@ -111,6 +111,7 @@ import {
   PROVIDER_APOLOGY_TEXT,
   StudentInputInvalidError,
   TELE_MANAS_LINE,
+  TURN_STAGES,
   crisisGuard,
   rankOptions,
   stressSignal,
@@ -122,6 +123,7 @@ import {
   type StudentGraphDeps,
   type StudentTurnProbe,
   type StudentKbPort,
+  type TurnStage,
 } from "@vc/engine";
 import { emitEngineeringAlert, type EngineeringAlert, type GroundingBudget, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { AnonymousRateLimiter, type GuestChatLogClaimer } from "./anonymous.js";
@@ -292,7 +294,7 @@ export interface UsageMeter {
  */
 export interface TurnUsageSink {
   scope<T>(fn: (meter: UsageMeter) => Promise<T>): Promise<T>;
-  record(entry: { siteId: string; studentId?: string; mode: "chat" | "voice" | "guest"; latencyMs: number; answered: boolean; guardrail?: string }, meter: UsageMeter): Promise<void>;
+  record(entry: { siteId: string; studentId?: string; mode: "chat" | "voice" | "guest"; latencyMs: number; answered: boolean; guardrail?: string; stages?: Record<string, number> }, meter: UsageMeter): Promise<void>;
 }
 
 export interface ChatApiDeps {
@@ -1140,7 +1142,14 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const turnStartedMs = nowMs();
       // T-057 r2: the graph run's channel to this deadline. `remainingMs` is real elapsed time (the deadline is a real timer, whatever `nowMs` says).
       const deadlineStartedAt = Date.now();
-      const probe: StudentTurnProbe = { remainingMs: () => turnDeadlineMs - (Date.now() - deadlineStartedAt) };
+      // 7 Dec (speed): how long each step took (closed step names, whole ms), kept in the text-free usage row only.
+      const stages: Partial<Record<TurnStage, number>> = {};
+      const probe: StudentTurnProbe = {
+        remainingMs: () => turnDeadlineMs - (Date.now() - deadlineStartedAt),
+        stage: (name, ms) => {
+          if ((TURN_STAGES as readonly string[]).includes(name) && Number.isFinite(ms)) stages[name] = (stages[name] ?? 0) + Math.max(0, Math.round(ms));
+        },
+      };
       const meter: UsageMeter = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
       try {
         const runGraph = () =>
@@ -1305,7 +1314,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if (deps.usage) {
           const guardrail = response.state === "escalated" ? "crisis" : response.state === "concern" ? "concern" : undefined;
           await deps.usage
-            .record({ siteId: ctx.tenantId, studentId: ctx.studentId, mode: "chat", latencyMs: Math.max(0, nowMs() - turnStartedMs), answered: response.state === "ok", ...(guardrail ? { guardrail } : {}) }, meter)
+            .record({ siteId: ctx.tenantId, studentId: ctx.studentId, mode: "chat", latencyMs: Math.max(0, nowMs() - turnStartedMs), answered: response.state === "ok", ...(guardrail ? { guardrail } : {}), ...(Object.keys(stages).length > 0 ? { stages: { ...stages } } : {}) }, meter)
             .catch(() => logEvent("chat_usage_write_failed"));
         }
         if (redactors.gapPending === true) await incrementGapCount(db, { kind: "no_sourced_answer" }, { now: nowDate() }).catch(() => logEvent("chat_write_failed", { write: "gap" }));

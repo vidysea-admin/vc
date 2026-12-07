@@ -654,7 +654,8 @@ test("D-181 a guest turn writes one text-free turn_usage row with mode guest, wi
       assert.equal(typeof row.costUsd, "number");
       assert.equal(typeof row.latencyMs, "number");
       assert.equal(row.answered, r.json.state === "ok");
-      assert.deepEqual(Object.keys(row).sort(), ["_id", "answered", "at", "costUsd", "expiresAt", "inputTokens", "latencyMs", "mode", "outputTokens", "siteId"]);
+      assert.deepEqual(Object.keys(row).sort(), ["_id", "answered", "at", "costUsd", "expiresAt", "inputTokens", "latencyMs", "mode", "outputTokens", "siteId", "stages"]);
+      for (const [k, v] of Object.entries(row.stages as Record<string, unknown>)) assert.ok(/^[a-z_]+$/.test(k) && Number.isInteger(v), k);
       const text = JSON.stringify(rows);
       for (const bad of [CHAT_ID, "Germany", "198.51.100.88", QUESTION]) assert.equal(text.includes(bad), false, bad);
     } finally { u.w.cleanup(); }

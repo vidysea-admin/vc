@@ -1087,6 +1087,7 @@ export function createUsageSink(
         latencyMs: entry.latencyMs,
         answered: entry.answered,
         ...(entry.guardrail === undefined ? {} : { guardrail: entry.guardrail }),
+        ...(entry.stages === undefined ? {} : { stages: entry.stages }),
       });
     },
   };
