@@ -19,3 +19,8 @@ Not verified before the push: a real browser on the live site. The own-data list
 (not merged by VC) is deployed by their team; until then the old reply shape keeps today's behaviour.
 
 Undo: git revert 650d7741 and push.
+
+## Live
+
+- Cloud Build check on 650d7741: completed, success, 2026-12-07T18:36:03Z (00:06:03 IST); /ready answers ready.
+- PathLynks backend PR (VC never merges it): navnit-007/vidyaksh-backend#933, base pre_production_school_mgt_service, commit f46d6ee.
