@@ -15,3 +15,6 @@ Verified:
 Not verified before the push: a real browser on the live sites (done after the deploy).
 
 Undo: revert the unit's commit and push.
+
+After the deploy (7 Dec, live): PathLynks subject question moves the page to Subject Selection. Vidysea compare gives the right reply and
+Open card, but from /search the page did not move (the search box counted as typed text); fixed in D-224.

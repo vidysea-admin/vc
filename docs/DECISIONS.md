@@ -2348,3 +2348,10 @@ Known limits:
 **Result:** Engine 2821 pass 0 fail 45 skip, API 1217/1217, widget 381 pass 0 fail, type checks clean; two fresh reviews, no blocker or major. Record: qa/gates/batch-7dec-open-page-push.md.
 **Links:** D-151, D-209, D-222
 **Changes-authorized:** none
+
+## D-224 | 2026-12-07 | type: decision | status: ACTIVE
+**What:** Releasing the sync unit to vidysea main under D-151. On Vidysea a "which programmes" ask calls the site's own public search with closed-list words only (level, field, country), and the answer is written from that result, so the chat and the opened page agree. Model wording that names another university, an unlisted number, a fee or a link becomes a fixed line. No result within 2.5 s, or a safety screen that does not clear, keeps the earlier path. "Dashboard" on Vidysea is /student/journey-details. The site's search box showing the address's own words no longer blocks a page move.
+**Why:** Umesh, 7 Dec: the tool opens, and its output is the AI's input for the final answer; the old dashboard is dead and shows zeros.
+**Result:** Engine 2827 pass 45 skip, one load-sensitive timing failure that passes alone; API 1217/1217; widget 383/383; type checks clean; reviews' findings fixed. Filling the search from the signed-in student's saved data is not built yet. Record: qa/gates/batch-7dec-sync-push.md.
+**Links:** D-151, D-209, D-220, D-223
+**Changes-authorized:** none
