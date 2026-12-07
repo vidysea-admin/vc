@@ -12,6 +12,7 @@ What (widget, Vidysea dev, signed-in, only when the page was opened with ?vc_sav
 Verified:
 - Widget suite: 379 pass, 0 fail, 9 skip. Engine and API code unchanged since f73642fa.
 - Two blind sonnet reviews of cb1167eb (security, correctness), no blocker. 184a75c6 fixes their findings and was not reviewed again.
+- Real browser on the dev site with this widget swapped in, guest, ?vc_save=1, 1280 and 375 px: 3 cards, no Save, no sideways overflow.
 - Exposure scan of the added lines: no address, key or connection string.
 
 Not verified: a real press, and the buttons in a signed-in window. Both need a signed-in student.
