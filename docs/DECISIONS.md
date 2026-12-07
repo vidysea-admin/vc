@@ -2384,3 +2384,11 @@ Known limits:
 **Result:** Engine 2854 pass, 2 fail (both timing tests, pass alone), 45 skip; API 1218 pass, 0 fail; type check clean. Two blind reviews, no blocker; the fixes made after them have tests and were not reviewed again. Known gap: countries outside the country list (Sri Lanka, Hong Kong, South Africa) stay masked in front of a visa.
 **Links:** PL-53, PL-74, D-226
 **Changes-authorized:** none
+
+## D-229 | 2026-12-08 | type: decision | status: ACTIVE
+**What:** (1) A stress line together with a study question gets one reply: the check-in, one question about the stress, the course answer and Tele-MANAS 14416 (English, Hinglish, Hindi). (2) A name glued to a closing word by a dot ("Thanks.Rahul") is masked; degree spellings stay. (3) VC accepts a wider PathLynks profile reply carrying the student's own career matches, saved careers, compare list, assessment counts and chosen subjects, and lists them for "my saved careers / matches / compare list / assessments" on PathLynks only, from source pathlynks only. The old 4-key reply stays valid. The matching PathLynks backend change goes up as a PR on their repo; VC never merges it.
+**Why:** Umesh, 7 Dec: "ask fro the stress and also give the course info" and "yes go for it, pathlynks change bhi kar". Scorecard rows on PathLynks own-data asks answered only with a page link.
+**Result:** API 1221/1221; engine 2864 pass, 4 timing-only fails under memory pressure (equal on 7554b3d2). Two blind reviews per path; own-data reviewed twice. Known gaps: the concern-level "tension" reply still asks first without the course answer; Hindi and Hinglish texts are not human-vetted; a site label containing "; " splits into two rows.
+**Links:** D-151, D-228; packages/engine/src/student/graph.ts, apps/api/src/partners.ts, qa/gates/batch-7dec-owndata-push.md
+**Changes-authorized:** none
+**Approved-by:** Umesh
