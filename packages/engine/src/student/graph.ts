@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, blockedAccountHint, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, blockedAccountHint, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -123,7 +123,7 @@ import {
   HI_SCRIPT_RULE,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, fitsSiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, siteSearchFor, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, fitsSiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -1536,6 +1536,29 @@ export async function judgeGuestQuestionHedged(provider: LlmProvider, skillPromp
   });
 }
 /** The closing invitation in the reply language (review H low): English, Roman Hinglish or Devanagari Hindi. */
+const WISH_LEAD = /^(?:hi|hello|hey)?[,\s]*(?:i\s+(?:want|wish|would\s+like|am\s+looking)(?:\s+(?:to|for))?(?:\s+(?:do|study|pursue|get))?|mujhe)\s+(?:an?\s+)?/iu;
+const WISH_JOINERS: ReadonlySet<string> = new Set(["a", "an", "the", "in", "from", "for", "at", "se", "degree", "degrees", "course", "courses", "programme", "programmes", "program", "programs", "abroad"]);
+const WISH_TAIL = /\s+(?:karna|karni|chahiye|chaiye)(?:\s+hai)?[\s.!?]*$/iu;
+/**
+ * 7 Dec (live, Vidysea guest): "i want btech from germany" got the sign-in reply when the privacy judge timed out, because "i want" alone made it
+ * personal. With no verdict, a wish for a programme is general when the rest of it is general to the classifier (which refuses a name, a number, a
+ * relative or any word it does not know) and the site's own search can be built from it (one destination plus a level or field).
+ */
+export function isProgrammeWish(text: string): boolean {
+  const t = text.normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/gu, " ").trim();
+  // Plain words only: a symbol can glue a home town to the country ("germany_kanpur", "germany/kanpur").
+  if (t.length > 120 || !/^[\p{L}\p{M} .,!?'’]*$/u.test(t) || !WISH_LEAD.test(t)) return false;
+  let rest = t.replace(WISH_LEAD, "").replace(WISH_TAIL, "");
+  // "me" is "in" only in the Hinglish form, never in "for me".
+  if (/^mujhe/iu.test(t)) rest = rest.replace(/ (?:me|mein) /giu, " in ");
+  if (classifyQuestion(rest).class !== "generic" || siteSearchFor(rest, singleDestination(rest)) === undefined) return false;
+  // Review A (7 Dec): nothing but the programme and ONE destination. "from germany kanpur" names a home town the floor does not know, so any word
+  // left besides the country is refused: the country must be the shortest text that still names it.
+  const place = withoutProgrammeWords(rest).replace(/[.,!?]/gu, " ").split(/\s+/u).filter((w) => w !== "" && !WISH_JOINERS.has(w));
+  // The words are lower case here, and "US" is only a country in capitals, so both forms are read.
+  const names = (words: string[]): boolean => [words.join(" "), words.join(" ").toUpperCase()].some((w) => singleDestination(w) !== undefined);
+  return names(place) && (place.length === 1 || place.every((_, i) => !names(place.filter((__, k) => k !== i))));
+}
 export function guestInviteLines(replyLang: ReplyLang): readonly [string, string] {
   if (replyLang === "hi-Latn") return ["Career Library free hai: /career-library", "Aapke hisaab se guidance ke liye sign in karein."];
   if (replyLang === "hi") return ["करियर लाइब्रेरी मुफ़्त है: /career-library", "आपके लिए सही सलाह के लिए साइन इन करें।"];
@@ -3624,11 +3647,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // PL-31 / VC-63 (00048): when the judge gives no verdict, an identifier or an own-data ask ("mere marks dikhao", "show me my results")
           // always gets the sign-in reply; only an ask the deterministic rules call general fails open (PathLynks: the whitelist below;
           // Vidysea: classifyQuestion, unchanged by owner decision 30 Nov).
-          if (floor.spans.length > 0 || guestOwnDataAsk(input.text)) {
+          // 7 Dec: the floor reads the country in "btech from germany" as a home city; in a programme wish that one span is the destination.
+          const destinationOnly = input.publicPartner === "vidysea-dev" && floor.spans.every((x) => x.tag === "CITY" && singleDestination(x.text) !== undefined) && isProgrammeWish(input.text);
+          if ((floor.spans.length > 0 && !destinationOnly) || guestOwnDataAsk(input.text)) {
             gateLog("fallback", "sign_in");
             return guestSignIn(floor.spans.length === 0);
           }
-          gateLog("fallback", (pathlynksGuest ? isPathlynksGeneralAsk(input.text) : asClassified.class === "generic" || isScoreOnlyAsk(input.text) || (input.publicPartner === "vidysea-dev" && isImpersonalGeneralAsk(input.text))) ? "answer" : "sign_in");
+          gateLog("fallback", (pathlynksGuest ? isPathlynksGeneralAsk(input.text) : asClassified.class === "generic" || isScoreOnlyAsk(input.text) || (input.publicPartner === "vidysea-dev" && (isImpersonalGeneralAsk(input.text) || isProgrammeWish(input.text)))) ? "answer" : "sign_in");
         }
         // Reviews G and H, 30 Nov: fail-closed. Not general = any word off the whitelist, a hard-blocked detail or a stored-data ask; a score-only
         // ask passes the same gate for this partner. Review I: the gate runs on EVERY PathLynks guest turn that would reach the knowledge base,
@@ -3649,7 +3674,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Owner direction 29 Nov: a score ask ("I have 60% in 12th, which college?") is answered in general; nothing is stored on this path.
         // B1-3 (5 Dec): a Vidysea ask with no personal marker at all (isImpersonalGeneralAsk) is general here too, so a judge timeout on
         // "kitni fees lagegi?" no longer turns a general question into the sign-in reply.
-        if (asClassified.class !== "generic" && !isScoreOnlyAsk(input.text) && !(input.publicPartner === "vidysea-dev" && isImpersonalGeneralAsk(input.text))) {
+        if (asClassified.class !== "generic" && !isScoreOnlyAsk(input.text) && !(input.publicPartner === "vidysea-dev" && (isImpersonalGeneralAsk(input.text) || isProgrammeWish(input.text)))) {
           // Owner decision 30 Nov ("help, then tell"): a PathLynks guest's general career ask is answered from the Career Library rows only (no model,
           // no web), then told the library is free and invited to sign in. Any own detail, a failed or empty search keeps the sign-in reply below.
           const library = input.publicPartner === "pathlynks-preprod" && deps.careerLibrary ? await careerLibraryReply(input.text) : undefined;
@@ -3845,7 +3870,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           : undefined;
         const ui = toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search);
         // A guest is only moved to a page that needs no sign-in, and nobody to the other site (its card opens it in a new tab).
-        const page = openPage && openPage.platform === platformOfPartner(partner) && !(guest && openPage.auth === "signed-in") ? { url: toolUrl(openPage), label: openPage.label } : undefined;
+        const page = openPage && toolSite(openPage) === platformOfPartner(partner) && !(guest && openPage.auth === "signed-in") ? { url: toolUrl(openPage), label: openPage.label } : undefined;
         const action = search ? { url: search.url, label: search.label } : page;
         if (ui || action) done = { ...done, response: TurnResponseSchema.parse({ ...r, ...(ui ? { ui } : {}), ...(action ? { hostAction: { type: "open", ...action } } : {}) }) };
       }

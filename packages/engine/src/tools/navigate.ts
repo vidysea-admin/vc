@@ -1519,9 +1519,11 @@ const vidyseaGuestPages = [
   ["Career Discovery Quiz", "/discover", String.raw`career\s+discovery\s+quiz`, "Explore career areas with the discovery quiz."],
   ["Know Your Chances", "/ai-university-finder-study-abroad", String.raw`know\s+your\s+chances`, "Explore the university finder and its admissions guidance."],
 ] as const;
+// 7 Dec: the career pages are PathLynks pages; on Vidysea both addresses show a 404 page (with status 200).
+const guestPageUrl = (path: string): string => (path === "/career-library" || path === "/discover" ? PATHLYNKS_PREPROD : VIDYSEA_PREPROD) + openPath(path);
 const vidyseaPublicTools = vidyseaGuestPages.map(([title, path, topic, description]) => ({
-  source: { id: "vidysea-public-" + path.slice(1), kind: "web" as const, title, url: VIDYSEA_PREPROD + openPath(path) },
-  message: title + " (" + VIDYSEA_PREPROD + openPath(path) + "). " + description,
+  source: { id: "vidysea-public-" + path.slice(1), kind: "web" as const, title, url: guestPageUrl(path) },
+  message: title + " (" + guestPageUrl(path) + "). " + description,
   ask: new RegExp(
     V_LEAD +
       String.raw`(?:where\s+(?:is|can\s+i\s+(?:use|find|open))|how\s+(?:can|do)\s+i\s+(?:open|find|use)|(?:open|find|show\s+me))\s+(?:(?:the|your|vidysea)\s+)?` +
@@ -2051,6 +2053,12 @@ const NOT_A_PROGRAMME_SEARCH = wordRe(
 const SITE_COUNTRY: Readonly<Record<string, string>> = Object.freeze({ usa: "United States", us: "United States", uk: "United Kingdom", uae: "United Arab Emirates", korea: "South Korea" });
 const siteCountryName = (canon: string): string => SITE_COUNTRY[canon] ?? canon.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase());
 
+/** The text with every study level and field word of the closed lists blanked: what is left is the place and the joining words. */
+export function withoutProgrammeWords(text: string): string {
+  let t = text.normalize("NFC").toLowerCase().replace(/(?<=\p{L})\.(?=\s?\p{L})/gu, "").replace(/\s+/gu, " ");
+  for (const [re] of [...FIELD_WORDS, ...LEVEL_WORDS]) t = t.replace(new RegExp(re.source, "giu"), " ");
+  return t.replace(/\s+/gu, " ").trim();
+}
 /**
  * The Vidysea search for a programme-search ask, or undefined. Needs the one destination country (`country`, canonical, from the caller's
  * closed country list) and a study level or a field. Two different levels, or a visa / loan / exam / job / comparison ask, give undefined.

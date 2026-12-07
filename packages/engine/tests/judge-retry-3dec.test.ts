@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { GUEST_PRIVACY_JUDGE_SKILL, guestSignInCopy, judgeGuestQuestionHedged, judgeGuestQuestionWithReason, runStudentTurn, signInCopy, type GuestGateEvent, type StudentGraphDeps } from "../src/student/graph.js";
+import { GUEST_PRIVACY_JUDGE_SKILL, guestSignInCopy, isProgrammeWish, judgeGuestQuestionHedged, judgeGuestQuestionWithReason, runStudentTurn, signInCopy, type GuestGateEvent, type StudentGraphDeps } from "../src/student/graph.js";
 import { ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, STRESS_CHECK_IN_BY_LANG, STRESS_OPEN_ASK } from "../src/student/lang.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -313,4 +313,25 @@ test("a distress turn with an own-data ask follows the turn's language too (PL-5
   for (const publicPartner of ["vidysea-dev", undefined] as const) assert.equal(guestSignInCopy({ text: stressed, publicPartner }, false, "hi-Latn", true), GUEST_OWN_DATA_SIGN_IN_TEXT["hi-Latn"], String(publicPartner));
   assert.equal(guestSignInCopy({ text: "mere marks dikhao", publicPartner: "vidysea-dev" }, false, "hi-Latn", true), GUEST_OWN_DATA_SIGN_IN_TEXT["hi-Latn"]);
   assert.equal(guestSignInCopy({ text: stressed, publicPartner: "pathlynks-preprod" }, false, "hi-Latn", true), GUEST_OWN_DATA_SIGN_IN_TEXT["hi-Latn"]);
+});
+
+// 7 Dec (live): with no judge verdict, "i want btech from germany" got the sign-in reply.
+test("7 Dec: a plain programme wish is general without a verdict; any own detail still is not", () => {
+  for (const q of ["i want btech from germany", "I want to do masters in canada", "i would like to study mba in uk", "mujhe germany se btech karna hai", "mujhe canada me masters karna hai", "i want to study computer science in new zealand", "i want a masters degree in data science from ireland"]) assert.equal(isProgrammeWish(q), true, q);
+  for (const q of ["i want btech from germany for my son", "i want btech in germany aarav", "i want btech in germany with diabetes", "i want btech in germany, call 9876543210", "i want to do masters in canada, i have 60 percent",
+    "i want my marks", "i want btech from germany for me in delhi", "i want btech from germany kanpur", "i want btech from germany in kanpur", ...[..."_/|@#~+=&*·-:;.,'’"].map((c) => `i want btech from germany${c}kanpur`), "i want mba in uk_london", "mujhe germany_kanpur se btech karna hai", "i want btech from germany at kanpur", "i want btech in germany delhi", "i want btech in kanpur germany", "i want masters in US kanpur", "i want masters in canada toronto", "i want mba in uk london", "i want btech from germany iit delhi", "i want btech from germany manipal", "mujhe kanpur se germany me btech karna hai", "mujhe delhi germany se btech karna hai", "mujhe kanpur me germany btech karna hai", "i want to die in germany", "i want rahul's btech result from germany", "btech from germany", "i want help"]) assert.equal(isProgrammeWish(q), false, q);
+});
+test("7 Dec end to end: a judge timeout on a programme wish is answered on Vidysea; with an own detail it is still the sign-in reply and nothing goes out", async () => {
+  const ok = await vidyseaGuest("i want btech from germany", scripted(["hang", "hang"]).provider, DEAD);
+  assert.notEqual(ok.out.response.state, "sign_in_required", ok.out.response.message ?? "");
+  assert.deepEqual(ok.gate.map((e) => [e.label, e.reason, e.decision]), [["fallback", "timeout", "answer"]]);
+  for (const q of ["i want btech from germany from delhi", "i want masters in canada from pune", "i want btech from germany kanpur", "mujhe kanpur se germany me btech karna hai"]) {
+    const r = await vidyseaGuest(q, scripted(["hang", "hang"]).provider, DEAD);
+    assert.deepEqual(r.gate.map((e) => e.decision), ["sign_in"], q);
+  }
+  const own = await vidyseaGuest("i want btech from germany for my son aarav", scripted(["hang", "hang"]).provider, DEAD);
+  assert.equal(own.out.response.state, "sign_in_required");
+  assert.deepEqual(own.gate.map((e) => e.decision), ["sign_in"]);
+  // Parallel general reads may start early, but the detail itself never leaves.
+  assert.doesNotMatch(own.outbound.join(" "), /aarav|my son/i);
 });

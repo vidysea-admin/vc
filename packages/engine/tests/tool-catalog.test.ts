@@ -234,7 +234,17 @@ test("e2e tenants: PathLynks gets only PathLynks tools, Vidysea only Vidysea too
   assert.ok(!pl.msg.includes(VIDYSEA_PREPROD));
   const vd = await turn(q, "vidysea-dev", judge(withTools(["career_library", "vidysea_career_library", "vidysea_discover"])));
   assert.deepEqual(vd.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.id), ["catalog-vidysea_career_library", "catalog-vidysea_discover"]);
-  assert.ok(!vd.msg.includes(PATHLYNKS_PREPROD));
+  // 7 Dec: Vidysea has no career library or quiz page (a 404 page with status 200), so both link to PathLynks.
+  assert.ok(vd.msg.includes(PATHLYNKS_PREPROD + "/career-library"));
+  assert.ok(!/dev-new\.vidysea\.com\/(?:career-library|discover)/.test(vd.msg + JSON.stringify(vd.sources)));
+});
+
+test("7 Dec: on Vidysea 'career library kholo' names the PathLynks page and never moves the Vidysea page to it", async () => {
+  for (const q of ["career library kholo", "open the career library"]) {
+    const r = await turn(q, "vidysea-dev", judge(withTools([])));
+    assert.equal(r.out.response.hostAction, undefined, q);
+    assert.ok(r.msg.includes(PATHLYNKS_PREPROD + "/career-library"), r.msg);
+  }
 });
 
 test("B2-5 fallback: no tool verdict (judge down, or verdict without tools) gets the intent table's tools", async () => {
@@ -394,8 +404,10 @@ test("fix 10: a tool-location ask reaches the catalog, with the judge down as we
   // not a location ask: own results still need a sign-in
   const own = await turn("show me my career quiz results", "pathlynks-preprod", judge(() => new Error("down")));
   assert.equal(own.out.response.state, "sign_in_required", own.msg);
-  // Hinglish lead and no roadmap on Vidysea
-  assert.equal(toolLocation("Where can I see my career roadmap?", "vidysea-dev"), undefined);
+  // 7 Dec: the roadmap on Vidysea is the journey map; the EMI calculator is the loan estimator
+  assert.equal(toolLocation("Where can I see my career roadmap?", "vidysea-dev")?.id, "journey_map");
+  assert.equal(toolLocation("my roadmap kahan hai", "vidysea-dev")?.id, "journey_map");
+  assert.equal(toolLocation("take me to the EMI calculator", "vidysea-dev")?.id, "loan_estimator");
 });
 
 test("review fix 1: toolLocation fires only when the tool noun is the object of a where / without-sign-in / is-it-free frame", async () => {

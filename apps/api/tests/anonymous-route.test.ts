@@ -97,7 +97,7 @@ test("PathLynks guest guidance uses the verified partner, covers public routes a
       assert.equal(r.status, 200, text);
       assert.equal(r.json.state, "ok", text);
       assert.match(r.json.message, expected, text);
-      assert.ok(r.json.sources.some((source: { url?: string }) => source.url === origin + path), text);
+      assert.ok(r.json.sources.some((source: { url?: string }) => source.url === ((path as string).startsWith("http") ? path : origin + path)), text);
       assert.equal(r.json.threadId, undefined);
     }
     const question = "What is this page for?";
@@ -192,14 +192,14 @@ test("Vidysea guest answers the observed public questions only for its verified 
       ["Where is the University Finder on Vidysea? Give the exact page link.", "/search?q=universities"],
       ["How do I open College Compare on Vidysea? Give the page link.", "/college-compare"],
       ["Where can I use Vidysea Course Compare? Give the page link.", "/course-compare"],
-      ["Where is the Career Library? Give the page link.", "/career-library"],
-      ["Where is your career discovery quiz? Share the exact page.", "/discover"],
+      ["Where is the Career Library? Give the page link.", "https://preprodpathlynks.vidysea.com/career-library"],
+      ["Where is your career discovery quiz? Share the exact page.", "https://preprodpathlynks.vidysea.com/discover"],
       ["Where is Know Your Chances on Vidysea? Share the page link.", "/ai-university-finder-study-abroad"],
     ] as const) {
       const result = await ask(w, question, opts);
       assert.equal(result.status, 200, question);
       assert.equal(result.json.state, "ok", question);
-      assert.ok(result.json.sources.some((source: { url?: string }) => source.url === origin + path), question);
+      assert.ok(result.json.sources.some((source: { url?: string }) => source.url === ((path as string).startsWith("http") ? path : origin + path)), question);
       assert.equal(result.json.threadId, undefined, question);
     }
     // 30 Nov live pass: refused as personal on the live service before this fix.

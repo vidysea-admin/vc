@@ -17,3 +17,10 @@ Verified:
 Not verified before the push: the search call from the live server, and a real browser on the live site (done after the deploy).
 
 Undo: revert the unit's commit and push.
+
+Live check after the deploy (8c1d0326, Vidysea dev, guest, real browser, 7 Dec):
+- "i want btech from germany": answered from the site's own search (196 programmes) with the search card, 9.7 s. An earlier try got the
+  sign-in refusal (consistent with a privacy-judge timeout; the live log was not read).
+- "masters in computer science in canada": 47 results and the page moved to the matching search, 14.7 s.
+- "Where can I compare universities?": page moved to /college-compare, 4.8 s.
+- "open my dashboard" as a guest: no reply captured; to recheck.

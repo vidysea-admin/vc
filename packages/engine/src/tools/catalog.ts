@@ -287,8 +287,12 @@ const VISA_FEE = W(String.raw`\bvisa\s+(?:fee|fees|charges?)\b|\bvisa\s+(?:ki|ka
 const DISTRESS = W(String.raw`\b(?:scared|anxious|anxiety|panic|depressed|hopeless|stress|stressed|tension|overwhelmed|suicid\w*|ghabra\w*|ro\s+rah[ai]|bekaa?r|pareshaan|pareshan)\b|\bthak\s+(?:gaya|gayi|gai|chuka|chuki)\b|\bkhatam\s+kar|\b(?:want|wanna|going)\s+to\s+die\b|\bkill\s+myself\b|\bend\s+(?:my|it)\b|\bjeene\s+ka\s+mann?\b|\bmann?\s+nahi\s+lag|\bmar\s+ja|तनाव|परेशान|बेकार|थक\s*गय|जीने\s*का\s*मन|मन\s*नहीं\s*लग|खत्म\s*कर|\budaa?s\b|\bfeel\s+like\s+a\s+failure\b|\bsab\s+khatam\b|\bmeaningless\b|\bcan'?t\s+take\s+(?:it|this)\b|\bpointless\b|उदास|सब\s*खत्म|\bdar\s+lag|डर\s*लग|घबरा|मर\s*जा|रो\s*रह|आत्महत्या`);
 const GERMANY = W(String.raw`\bgermany\b|\bdeutschland\b|\bjarman[iy]\b|\bberlin\b|\bmunich\b|जर्मनी|बर्लिन|म्यूनिख|\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट`);
 // Cycle 2: a blocked account or Sperrkonto ask that names another country ("Austria blocked account") is not the German rule.
-const OTHER_COUNTRY = W(String.raw`\b(?:austria|canada|usa|u\.s\.a?|america|australia|france|ireland|netherlands|italy|spain|new\s+zealand|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया|कनाडा|अमेरिका|ऑस्ट्रेलिया|फ्रांस`);
+const OTHER_COUNTRY = W(String.raw`\b(?:austria|usa|u\.s\.a?|america|australia|france|ireland|netherlands|italy|spain|new\s+zealand|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया|अमेरिका|ऑस्ट्रेलिया|फ्रांस`);
 const UK = W(String.raw`\buk\b|\bu\.k\.|\bunited\s+kingdom\b|\bbritain\b|\bengland\b|\blondon\b|\bscotland\b|\bwales\b|यूके|ब्रिटेन|इंग्लैंड|लंदन|यूनाइटेड\s*किंगडम`);
+// 7 Dec: the Canadian figure is for every province except Quebec, which sets its own.
+const CANADA = W(String.raw`\bcanada\b|\bkanada\b|\bcanadian\b|\btoronto\b|\bvancouver\b|कनाडा|कैनेडा|टोरंटो`);
+const QUEBEC = W(String.raw`\bqu[eé]bec\b|\bmontr[eé]al\b|क्यूब[ेै]क|मॉन्ट्रियल`);
+const CA_URL = "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/get-documents/financial-support.html";
 const DE_URL = "https://india.diplo.de/in-en/service/2756350-2756350";
 const UK_URL = "https://www.gov.uk/student-visa/money";
 export const FIGURES: readonly CuratedFigure[] = Object.freeze([
@@ -312,17 +316,28 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
       hi: `आधिकारिक आँकड़ा (GOV.UK, 5 दिसंबर 2026 को जाँचा): यूके स्टूडेंट वीज़ा के लिए रहने का खर्च दिखाना होता है: लंदन के कोर्स पर हर महीने £1,570 और लंदन के बाहर हर महीने £1,203, ज़्यादा से ज़्यादा 9 महीने के लिए, कम से कम 28 दिन लगातार खाते में; कोर्स की फीस इसके ऊपर अलग से। ${UK_URL}`,
     }),
   }),
+  Object.freeze({
+    id: "ca_living_funds", asOf: "2026-12-07",
+    source: Object.freeze({ title: "Canada.ca: proof of financial support", url: CA_URL }),
+    fact: "for a Canadian study permit applied for on or after 1 September 2026, one student outside Quebec shows CAN$23,448 a year for living expenses; tuition and travel are needed on top, and Quebec sets its own amount",
+    lines: Object.freeze({
+      en: `Official figure (Canada.ca, checked 7 Dec 2026): for a Canadian study permit, one student outside Quebec shows CAN$23,448 a year for living expenses (applications from 1 September 2026); tuition and travel are counted on top. ${CA_URL}`,
+      "hi-Latn": `Official figure (Canada.ca, 7 Dec 2026 ko check kiya): Canada study permit ke liye Quebec ke bahar ek student ko rehne ke kharche ke liye saal ke CAN$23,448 dikhane hote hain (1 September 2026 se ki gayi applications par); tuition aur travel iske upar alag se. ${CA_URL}`,
+      hi: `आधिकारिक आँकड़ा (Canada.ca, 7 दिसंबर 2026 को जाँचा): कनाडा के स्टडी परमिट के लिए क्यूबेक के बाहर एक छात्र को रहने के खर्च के लिए साल के CAN$23,448 दिखाने होते हैं (1 सितंबर 2026 से किए गए आवेदनों पर); ट्यूशन और यात्रा का खर्च इसके ऊपर अलग से। ${CA_URL}`,
+    }),
+  }),
 ]);
-/** The one curated figure a money ask about Germany or the UK needs, or undefined (other places, both places, the visa fee, no money word).
+/** The one curated figure a money ask about Germany, the UK or Canada needs, or undefined (other places, two places, the visa fee, no money word).
  *  Contract: the caller applies the reply-kind exclusions (crisis, stress, decline, sign-in, a "possible" verdict). */
 export function figureFor(text: string): CuratedFigure | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
-  if (!MONEY_ASK.test(t) || VISA_FEE.test(t) || DISTRESS.test(t)) return undefined;
+  if (!(MONEY_ASK.test(t) || /(?<![\p{L}\p{N}])(?:gic|जीआईसी)(?![\p{L}\p{N}])/u.test(t)) || VISA_FEE.test(t) || DISTRESS.test(t)) return undefined;
   if (TUITION_ONLY.test(t) && !LIVING.test(t)) return undefined;
   const de = GERMANY.test(t);
   const uk = UK.test(t);
-  if (de === uk || OTHER_COUNTRY.test(t)) return undefined;
-  return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : "uk_living_funds"));
+  const ca = CANADA.test(t);
+  if (Number(de) + Number(uk) + Number(ca) !== 1 || OTHER_COUNTRY.test(t) || (ca && QUEBEC.test(t))) return undefined;
+  return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : "ca_living_funds"));
 }
 /** 7 Dec: the table's blocked-account figure for a Germany question that asks no amount; silent for a tuition-only ask or where figureHint speaks. */
 export function blockedAccountHint(text: string): string {
@@ -367,8 +382,12 @@ export function toolsForClassifierTool(tool: string | undefined, partner: string
   return [...all.filter((t) => t.auth === first), ...all.filter((t) => t.auth !== first)].slice(0, 2);
 }
 
+// 7 Dec: Vidysea has no /career-library or /discover page (both show a 404 page behind a 200 status); the working pages are on PathLynks.
+const ON_PATHLYNKS: ReadonlySet<string> = new Set(["vidysea_career_library", "vidysea_discover"]);
+/** The site this tool's page is on; a page of the other site is an Open card, never a page move. */
+export const toolSite = (t: CatalogTool): CatalogPlatform => (ON_PATHLYNKS.has(t.id) ? "pathlynks" : t.platform);
 export function toolUrl(t: CatalogTool): string {
-  return (t.platform === "vidysea" ? VIDYSEA_PREPROD : PATHLYNKS_PREPROD) + t.link;
+  return (toolSite(t) === "vidysea" ? VIDYSEA_PREPROD : PATHLYNKS_PREPROD) + t.link;
 }
 export function toolSource(t: CatalogTool): Source {
   return { id: `catalog-${t.id}`, kind: "web", title: t.label, url: toolUrl(t) };
@@ -417,9 +436,11 @@ const AFTER_SIGN_IN: Readonly<Record<Lang, string>> = Object.freeze({ en: "(afte
 /** Fixed lines from the catalog: a lead in the reply language, then "label: purpose url" per tool (purpose in the reply language; a signed-in tool ends with "(after sign-in)"). Never model text. */
 export function renderToolLines(tools: readonly CatalogTool[], lang: Lang): string | undefined {
   if (tools.length === 0) return undefined;
-  const head = HEAD[tools[0]!.platform][lang];
+  // 7 Dec: the site named is the one the links open (the career library and quiz of a Vidysea turn are PathLynks pages).
+  const site = toolSite(tools[0]!);
+  const head = HEAD[site][lang];
   const purpose = (t: CatalogTool) => (lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose);
-  return [head, ...tools.map((t) => `${t.label}: ${purpose(t)} ${toolUrl(t)}${t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""}`)].join("\n");
+  return [head, ...tools.map((t) => `${t.label}: ${purpose(t)} ${toolUrl(t)}${t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""}${toolSite(t) === site ? "" : toolSite(t) === "pathlynks" ? " (PathLynks)" : " (Vidysea)"}`)].join("\n");
 }
 
 // ---- Unit C1 (3 Dec, Umesh: "naa button aa rha hai, naa koi google library ui"): the tools a reply names, as A2UI cards with an Open button ----
@@ -485,7 +506,7 @@ export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: bo
 const LOCATION_TOOLS: readonly { noun: string; hinglish?: string; vidysea?: string; pathlynks?: string }[] = [
   { noun: String.raw`(?:career|discovery)\s+(?:discovery\s+)?quiz`, vidysea: "vidysea_discover", pathlynks: "discover" },
   { noun: String.raw`career\s+library`, vidysea: "vidysea_career_library", pathlynks: "career_library" },
-  { noun: String.raw`(?:career\s+)?roadmap`, pathlynks: "my_roadmap" },
+  { noun: String.raw`(?:career\s+)?roadmap`, hinglish: String.raw`(?:my\s+)?(?:career\s+)?roadmap`, vidysea: "journey_map", pathlynks: "my_roadmap" },
   { noun: String.raw`(?:my|career)\s+matches`, hinglish: String.raw`(?:(?:my|career)\s+|(?<=\b(?:mere|apne)\s+))matches`, pathlynks: "my_matches" },
   { noun: String.raw`subject\s+selection`, pathlynks: "subject_selection" },
   // 3 Dec (Vidysea N5): "Where is the scholarship finder?" got "I don't know that page yet". Vidysea tools asked for by their own name.
@@ -495,7 +516,7 @@ const LOCATION_TOOLS: readonly { noun: string; hinglish?: string; vidysea?: stri
   { noun: String.raw`college\s+compare`, vidysea: "college_compare" },
   { noun: String.raw`course\s+compare`, vidysea: "course_compare" },
   { noun: String.raw`cost\s+calculator`, vidysea: "cost_calculator" },
-  { noun: String.raw`loan\s+estimator`, vidysea: "loan_estimator" },
+  { noun: String.raw`(?:loan\s+estimator|(?:loan\s+)?emi\s+calculator|loan\s+calculator)`, vidysea: "loan_estimator" },
   { noun: String.raw`visa\s+readiness(?:\s+check(?:er)?)?`, vidysea: "visa_readiness" },
   // 2 Dec (Vidysea S1): the shortlist page, asked for as "my shortlist" or "my saved universities / programmes".
   // Review B: only the student's own list ("my ..."), and only when it ends the ask, so "my saved universities' fees" or "shortlist of top
@@ -554,6 +575,8 @@ const OPEN_PAGES: readonly (readonly [string, string, string | undefined, string
   [...both("favou?rites?"), "page_favourites", "page_saved_careers"],
   [...both("saved\\s+careers?"), undefined, "page_saved_careers"],
   ["journey\\s+map", "journey\\s+map", "journey_map", undefined],
+  ["(?:education\\s+)?(?:loan\\s+(?:estimator|calculator)|(?:loan\\s+)?emi\\s+calculator)", "(?:loan\\s+)?(?:emi\\s+)?calculator(?<=(?:loan|emi)\\s+calculator)", "loan_estimator", undefined],
+  ["roadmap", "(?:my\\s+)?roadmap", "journey_map", undefined],
   ["test\\s+requirements?", "test\\s+requirements?", "test_requirements", undefined],
   ["profile\\s+strength", "profile\\s+strength", "profile_strength", undefined],
   ["mbbs\\s+(?:guide|page)|neet\\s+(?:college\\s+)?predictor", "mbbs\\s+guide|neet\\s+(?:college\\s+)?predictor", "mbbs_guide", undefined],
@@ -726,7 +749,7 @@ export function renderDataPageLink(t: CatalogTool, lang: Lang): { line: string; 
 
 /** Fixed reply for a location ask. A tool whose page has no widget yet is named with its sign-in note but never linked. `signedIn` drops the note. */
 export function renderToolLocation(t: CatalogTool, lang: Lang, signedIn = false): { message: string; sources: Source[] } {
-  const site = t.platform === "vidysea" ? "Vidysea" : "PathLynks";
+  const site = toolSite(t) === "vidysea" ? "Vidysea" : "PathLynks";
   const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
   const note = t.auth === "signed-in" && !signedIn ? " " + AFTER_SIGN_IN[lang] : "";
   const lead = t.auth === "guest" && !signedIn

@@ -986,7 +986,7 @@ test("30 Nov unit 4: Vidysea pricing, plans, packages, cost, credits and contact
   }
   // Judge site_help with free phrasing: pricing named -> the pricing pages; the existing pages still join.
   const free = vidyseaSiteHelp("Where can I see Vidysea pricing and the career library on this website?");
-  assert.ok(urls(free).includes(VS + "/packages") && urls(free).includes(VS + "/career-library"), urls(free).join(" "));
+  assert.ok(urls(free).includes(VS + "/packages") && urls(free).includes("https://preprodpathlynks.vidysea.com/career-library"), urls(free).join(" "));
   // University tuition fees and study costs are general questions, never Vidysea pricing.
   for (const q of ["Germany fees", "What are the fees in Germany?", "How much does it cost to study in Germany?", "What is the tuition fee at TU Munich?", "What is the annual tuition fee for a BTech at IIT Bombay?", "Canada mein padhai ka kharcha kitna hai?", "What does a masters in the UK cost?"]) {
     assert.equal(vidyseaPublicGuidance(q), undefined, q);
@@ -1090,8 +1090,8 @@ test("00050 cross-site: named other site gets its public answer with full links;
     assert.match(g.message, re, q);
     assert.ok(g.sources.every((s) => s.url?.startsWith(VS)), q);
   }
-  // Unnamed: "career library" alone is the home site's own page on both sites.
-  assert.ok(vidyseaPublicGuidance("Where is the career library?")?.sources.every((s) => s.url?.startsWith(VS)));
+  // 7 Dec: Vidysea has no career library page (404), so both sites answer with the PathLynks one.
+  assert.ok(vidyseaPublicGuidance("Where is the career library?")?.sources.every((s) => s.url === "https://preprodpathlynks.vidysea.com/career-library"));
   assert.ok(pathlynksPublicGuidance("Open Career Library")?.sources.every((s) => s.id.startsWith("pathlynks-")));
   // Hostile: an own detail or a second ask is never a match; naming both sites is not a cross answer.
   for (const q of ["What is PathLynks? My phone is 9876543210", "What is PathLynks? I am Rahul from Kanpur", "Where is the career library on PathLynks for my son who failed?"]) assert.equal(vidyseaPublicGuidance(q), undefined, q);

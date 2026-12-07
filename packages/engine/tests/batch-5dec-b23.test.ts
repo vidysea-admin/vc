@@ -33,7 +33,7 @@ test("B2-3: UK money asks get the UKVI living-funds figure", () => {
 });
 
 test("B2-3: no figure for other countries, two countries, the visa fee, tuition-only or non-money asks", () => {
-  for (const q of ["cost of living in Canada", "Germany vs UK, which is cheaper to live in?", "Germany visa fee kitni hai", "जर्मनी वीज़ा की फीस कितनी है", "How do I apply to universities in Germany?", "How do I become a pilot?", "Germany tuition fees for MS", "Is London a good city?", "hello"]) {
+  for (const q of ["cost of living in Australia", "cost of living in Montreal, Canada", "Canada tuition fees", "Germany vs UK, which is cheaper to live in?", "Germany visa fee kitni hai", "जर्मनी वीज़ा की फीस कितनी है", "How do I apply to universities in Germany?", "How do I become a pilot?", "Germany tuition fees for MS", "Is London a good city?", "hello"]) {
     assert.equal(figureFor(q), undefined, q);
   }
 });
@@ -133,4 +133,13 @@ test("B2-3 review graph: a \"possible\" screen verdict, and a reply carrying the
   assert.ok(!helpline.response.sources.some((x) => x.url === DE_URL));
   const ok = await guest()(q);
   assert.match(ok.response.message ?? "", /11,904/u, "control: the same ask with a clean screen and plain answer gets the figure");
+});
+
+test("7 Dec: a money ask about Canada gets the Canada.ca figure (not Quebec)", () => {
+  for (const q of ["cost of living in Canada", "Canada GIC kitna hai", "कनाडा में रहने का खर्च", "Canada student visa proof of funds", "Canadian proof of funds"]) assert.equal(figureFor(q)?.id, "ca_living_funds", q);
+  for (const lang of ["en", "hi", "hi-Latn"] as const) assert.match(figureLine(figureFor("cost of living in Canada")!, lang), /CAN\$23,448[\s\S]*https:\/\/www\.canada\.ca\//);
+});
+
+test("7 Dec review: accented Quebec and a GIC ask with no Canada get no Canada figure", () => {
+  for (const q of ["Québec proof of funds Canada", "cost of living in Montréal Canada", "क्यूबैक कनाडा खर्च", "GIC rate of return on investment", "how much is gic"]) assert.equal(figureFor(q), undefined, q);
 });

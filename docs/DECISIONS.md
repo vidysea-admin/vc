@@ -2355,3 +2355,10 @@ Known limits:
 **Result:** Engine 2827 pass 45 skip, one load-sensitive timing failure that passes alone; API 1217/1217; widget 383/383; type checks clean; reviews' findings fixed. Filling the search from the signed-in student's saved data is not built yet. Record: qa/gates/batch-7dec-sync-push.md.
 **Links:** D-151, D-209, D-220, D-223
 **Changes-authorized:** none
+
+## D-225 | 2026-12-07 | type: decision | status: ACTIVE
+**What:** Releasing the links unit to vidysea main under D-151. Career Library and the career quiz link to PathLynks (their Vidysea pages are 404); tool lines name the site the link opens; EMI and loan-calculator asks go to the Vidysea loan estimator, roadmap asks to the journey map; Canada proof-of-funds figure added with its source. On Vidysea, when the privacy judge gives no verdict, a guest's plain programme wish (closed-list programme words and one destination country, no symbols, nothing else) is answered instead of the sign-in reply.
+**Why:** Live check, 7 Dec: "i want btech from germany" was refused on one try, and two public tool links opened 404 pages.
+**Result:** Engine 2833 pass 0 fail 45 skip, API 1217/1217, type checks clean; review findings fixed, the last privacy fix covered by tests but not re-reviewed. Record: qa/gates/batch-7dec-links-push.md.
+**Links:** D-151, D-223, D-224
+**Changes-authorized:** none

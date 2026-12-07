@@ -22,7 +22,7 @@ test("tool promo: a Vidysea guest who wants to look at universities or programme
 test("tool promo: compare asks go to College Compare / Course Compare, career asks to Career Library", () => {
   assert.equal(guestToolPromo("vidysea-dev", "Where can I compare two colleges?", "en")?.source.url, `${BASE}/college-compare`);
   assert.equal(guestToolPromo("vidysea-dev", "How do I compare MBA courses?", "en")?.source.url, `${BASE}/course-compare`);
-  assert.equal(guestToolPromo("vidysea-dev", "Which careers can I explore after 12th?", "en")?.source.url, `${BASE}/career-library`);
+  assert.equal(guestToolPromo("vidysea-dev", "Which careers can I explore after 12th?", "en")?.source.url, "https://preprodpathlynks.vidysea.com/career-library");
 });
 
 test("tool promo: Hinglish and Hindi asks get the line in their own script, links stay full", () => {
