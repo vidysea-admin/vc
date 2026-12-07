@@ -444,7 +444,7 @@ export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: bo
 // A deterministic route that runs before the guest judge: the student asks WHERE a platform tool is, not for stored data, so the reply is the
 // tool itself (fixed text), never the sign-in gate or site-help copy. Narrow on purpose: a tool noun plus a "where / can I / how do I" frame,
 // and no own-results words.
-const LOCATION_TOOLS: readonly { noun: string; vidysea?: string; pathlynks?: string }[] = [
+const LOCATION_TOOLS: readonly { noun: string; hinglish?: string; vidysea?: string; pathlynks?: string }[] = [
   { noun: String.raw`(?:career|discovery)\s+(?:discovery\s+)?quiz`, vidysea: "vidysea_discover", pathlynks: "discover" },
   { noun: String.raw`career\s+library`, vidysea: "vidysea_career_library", pathlynks: "career_library" },
   { noun: String.raw`(?:career\s+)?roadmap`, pathlynks: "my_roadmap" },
@@ -462,7 +462,7 @@ const LOCATION_TOOLS: readonly { noun: string; vidysea?: string; pathlynks?: str
   // 2 Dec (Vidysea S1): the shortlist page, asked for as "my shortlist" or "my saved universities / programmes".
   // Review B: only the student's own list ("my ..."), and only when it ends the ask, so "my saved universities' fees" or "shortlist of top
   // colleges" stay with the normal route.
-  { noun: String.raw`(?<=\bmy\s)(?:shortlist|saved\s+(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?))(?=(?:\s+(?:page|list|on\s+vidysea))?\s*[?.!]*\s*$)`, vidysea: "shortlist" },
+  { noun: String.raw`(?<=\bmy\s)(?:shortlist|saved\s+(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?))(?=(?:\s+(?:page|list|on\s+vidysea))?\s*[?.!]*\s*$)`, hinglish: "shortlist", vidysea: "shortlist" },
 ];
 // 2 Dec (PathLynks r20): "is there a tool (on PathLynks) to help me select my subjects?" names the tool by its job, not its label.
 const TOOL_FOR_JOB: readonly { job: string; pathlynks?: string; vidysea?: string }[] = [
@@ -479,6 +479,15 @@ const locationRes = (noun: string): RegExp[] => [
   new RegExp(String.raw`\b${noun}\b[^?.!]{0,40}\bwithout\s+(?:sign(?:ing)?|log(?:ging)?)\s*(?:up|in)\b`, "iu"),
   new RegExp(String.raw`\bis\s+${DET}${noun}\s+(?:free|available|open)\b`, "iu"),
   new RegExp(String.raw`\bcan\s+i\s+(?:take|use|try|open)\s+${DET}${noun}\b\s*[?.!]?\s*$`, "iu"),
+];
+// 7 Dec (PathLynks r26s): navigation asks, anchored at both ends: "how do I get to / take me to / open <noun>" and Hinglish "<noun> kahan hai".
+// The whole message must be the ask, so "a roadmap for data science" or "Rahul ka roadmap" never matches.
+const NAV_LEAD = String.raw`^\s*(?:(?:hi|hello|hey|ok|okay|so|and)[,!.\s]+)?(?:(?:please|pls|plz)\s+)?`;
+const NAV_TAIL = String.raw`(?:\s+(?:please|pls|plz|bhai|yaar|sir|mam))?[\s?.!]*$`;
+const NAV_PAGE = String.raw`(?:\s+(?:page|tool|section))?(?:\s+(?:on|in)\s+(?:pathlynks|vidysea|this\s+(?:site|website|platform)))?`;
+const navRes = (noun: string, hinglish: string = noun): RegExp[] => [
+  new RegExp(String.raw`${NAV_LEAD}(?:how\s+(?:do|can)\s+i\s+(?:get\s+to|go\s+to|reach|find|open|access)|(?:(?:can|could)\s+you\s+)?(?:take\s+me\s+to|open|go\s+to)|i\s+want\s+to\s+(?:open|go\s+to))\s+${DET}${noun}${NAV_PAGE}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${hinglish}(?:\s+(?:ka\s+|wala\s+)?page)?\s+(?:kahan|kaha|kidhar)(?:\s+(?:par|pe))?\s+(?:hai|hain|milega|milegi|milenge)${NAV_TAIL}`, "iu"),
 ];
 // "saved" is a negative except as part of the shortlist noun ("my saved universities"), which names a page, not a data ask.
 const LOCATION_NEGATIVE = /\b(?:got|change|edit|update|delet(?:e|ed|ing)|remov(?:e|ed|ing)|goals?|results?|scores?|marks?|answers?|reports?|saved(?!\s+(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?)\b)|previous|history|progress|status|attempt(?:ed)?|completed|finished)\b|\broadmap\s+(?:to|for)\b|\b(?:matches|shortlist)\s+of\b|\b(?:friend|brother|sister|cousin|classmate|someone|somebody|other\s+students?)(?:'s)?\b/iu;
@@ -497,7 +506,7 @@ export function toolLocation(text: string, partner: string | undefined): Catalog
   if (!platform || LOCATION_NEGATIVE.test(t)) return undefined;
   for (const e of LOCATION_TOOLS) {
     const id = e[platform];
-    if (id && locationRes(e.noun).some((re) => re.test(t))) return catalogTool(id);
+    if (id && [...locationRes(e.noun), ...navRes(e.noun, e.hinglish)].some((re) => re.test(t))) return catalogTool(id);
   }
   for (const e of HINDI_LOCATION) {
     const id = e[platform];

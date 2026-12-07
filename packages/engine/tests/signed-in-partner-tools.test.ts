@@ -116,3 +116,45 @@ test("renderToolLocation signed-in variant drops the sign-in note in all three l
     assert.match(signed, /\/my-matches/);
   }
 });
+
+// 7 Dec (PathLynks r26s, signed-in): "How do I get to subject selection?" got "log into your school portal"; the Hinglish roadmap ask was vague.
+test("navigation asks (get to / take me to / open, Hinglish kahan) name the platform's own page", () => {
+  const yes: readonly (readonly [string, string, string])[] = [
+    ["pathlynks-preprod", "How do I get to subject selection?", "subject_selection"],
+    ["pathlynks-preprod", "Please take me to the subject selection page on PathLynks", "subject_selection"],
+    ["pathlynks-preprod", "open my matches", "my_matches"],
+    ["pathlynks-preprod", "Mera career roadmap kahan milega?", "my_roadmap"],
+    ["pathlynks-preprod", "career library kahan hai", "career_library"],
+    ["pathlynks-preprod", "subject selection ka page kahan hai?", "subject_selection"],
+    ["vidysea-dev", "How can I get to the scholarship finder?", "scholarship_finder"],
+    ["vidysea-dev", "take me to the loan estimator", "loan_estimator"],
+    ["vidysea-dev", "cost calculator kaha milega bhai", "cost_calculator"],
+    ["vidysea-dev", "meri shortlist kahan hai?", "shortlist"],
+    ["vidysea-dev", "go to my shortlist", "shortlist"],
+  ];
+  for (const [site, text, id] of yes) assert.equal(toolLocation(text, site)?.id, id, text);
+});
+
+test("navigation asks: near misses keep the normal route", () => {
+  const no: readonly (readonly [string, string])[] = [
+    ["pathlynks-preprod", "How do I get to a career roadmap for data science?"],
+    ["pathlynks-preprod", "data science ka roadmap kahan milega?"],
+    ["pathlynks-preprod", "How do I find my career matches results?"],
+    ["pathlynks-preprod", "Rahul ka career roadmap kahan milega?"],
+    ["pathlynks-preprod", "take me to the scholarship finder"],
+    ["vidysea-dev", "take me to my friend's shortlist"],
+    ["vidysea-dev", "open the scholarship finder and apply for me"],
+    ["vidysea-dev", "scholarship kahan milegi?"],
+    ["vidysea-dev", "How do I get to Germany?"],
+  ];
+  for (const [site, text] of no) assert.equal(toolLocation(text, site), undefined, text);
+});
+
+test("signed-in turn: 'How do I get to subject selection?' links the page; the roadmap (no widget page) is named without a link", async () => {
+  const a = await runStudentTurn(deps(), turn("How do I get to subject selection?", PL));
+  assert.equal(a.response.state, "ok");
+  assert.match(a.response.message, /\/subject-selection/);
+  const b = await runStudentTurn(deps(), turn("Mera career roadmap kahan milega?", PL));
+  assert.match(b.response.message, /My Roadmap/);
+  assert.doesNotMatch(b.response.message, /\/my-roadmap/);
+});
