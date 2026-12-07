@@ -123,6 +123,8 @@ test("navigation asks (get to / take me to / open, Hinglish kahan) name the plat
     ["pathlynks-preprod", "How do I get to subject selection?", "subject_selection"],
     ["pathlynks-preprod", "Please take me to the subject selection page on PathLynks", "subject_selection"],
     ["pathlynks-preprod", "open my matches", "my_matches"],
+    ["pathlynks-preprod", "how to get to subject selection", "subject_selection"],
+    ["pathlynks-preprod", "mere matches kahan hain", "my_matches"],
     ["pathlynks-preprod", "Mera career roadmap kahan milega?", "my_roadmap"],
     ["pathlynks-preprod", "career library kahan hai", "career_library"],
     ["pathlynks-preprod", "subject selection ka page kahan hai?", "subject_selection"],
@@ -146,6 +148,12 @@ test("navigation asks: near misses keep the normal route", () => {
     ["vidysea-dev", "open the scholarship finder and apply for me"],
     ["vidysea-dev", "scholarship kahan milegi?"],
     ["vidysea-dev", "How do I get to Germany?"],
+    ["pathlynks-preprod", "matches kahan hain"],
+    ["pathlynks-preprod", "open my matches and show me the top 3"],
+    ["pathlynks-preprod", "career quiz kahan hai aur kitna time lagega"],
+    // A message longer than the cut never matches on its first part.
+    ["pathlynks-preprod", "open roadmap" + " ".repeat(290) + "my cousin Asha feels low"],
+    ["pathlynks-preprod", "where is the career library?" + " ".repeat(290) + "my cousin Asha feels low"],
   ];
   for (const [site, text] of no) assert.equal(toolLocation(text, site), undefined, text);
 });

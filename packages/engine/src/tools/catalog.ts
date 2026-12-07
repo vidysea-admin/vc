@@ -448,7 +448,7 @@ const LOCATION_TOOLS: readonly { noun: string; hinglish?: string; vidysea?: stri
   { noun: String.raw`(?:career|discovery)\s+(?:discovery\s+)?quiz`, vidysea: "vidysea_discover", pathlynks: "discover" },
   { noun: String.raw`career\s+library`, vidysea: "vidysea_career_library", pathlynks: "career_library" },
   { noun: String.raw`(?:career\s+)?roadmap`, pathlynks: "my_roadmap" },
-  { noun: String.raw`(?:my|career)\s+matches`, pathlynks: "my_matches" },
+  { noun: String.raw`(?:my|career)\s+matches`, hinglish: String.raw`(?:(?:my|career)\s+|(?<=\b(?:mere|apne)\s+))matches`, pathlynks: "my_matches" },
   { noun: String.raw`subject\s+selection`, pathlynks: "subject_selection" },
   // 3 Dec (Vidysea N5): "Where is the scholarship finder?" got "I don't know that page yet". Vidysea tools asked for by their own name.
   { noun: String.raw`scholarship\s+finder`, vidysea: "scholarship_finder" },
@@ -486,7 +486,7 @@ const NAV_LEAD = String.raw`^\s*(?:(?:hi|hello|hey|ok|okay|so|and)[,!.\s]+)?(?:(
 const NAV_TAIL = String.raw`(?:\s+(?:please|pls|plz|bhai|yaar|sir|mam))?[\s?.!]*$`;
 const NAV_PAGE = String.raw`(?:\s+(?:page|tool|section))?(?:\s+(?:on|in)\s+(?:pathlynks|vidysea|this\s+(?:site|website|platform)))?`;
 const navRes = (noun: string, hinglish: string = noun): RegExp[] => [
-  new RegExp(String.raw`${NAV_LEAD}(?:how\s+(?:do|can)\s+i\s+(?:get\s+to|go\s+to|reach|find|open|access)|(?:(?:can|could)\s+you\s+)?(?:take\s+me\s+to|open|go\s+to)|i\s+want\s+to\s+(?:open|go\s+to))\s+${DET}${noun}${NAV_PAGE}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:how\s+(?:(?:do|can)\s+i|to)\s+(?:get\s+to|go\s+to|reach|find|open|access)|(?:(?:can|could)\s+you\s+)?(?:take\s+me\s+to|open|go\s+to)|i\s+want\s+to\s+(?:open|go\s+to))\s+${DET}${noun}${NAV_PAGE}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${hinglish}(?:\s+(?:ka\s+|wala\s+)?page)?\s+(?:kahan|kaha|kidhar)(?:\s+(?:par|pe))?\s+(?:hai|hain|milega|milegi|milenge)${NAV_TAIL}`, "iu"),
 ];
 // "saved" is a negative except as part of the shortlist noun ("my saved universities"), which names a page, not a data ask.
@@ -502,8 +502,9 @@ const HINDI_LOCATION: readonly { re: RegExp; vidysea?: string; pathlynks?: strin
 /** The catalog tool a tool-location ask names on this site, or undefined (then the normal route runs). */
 export function toolLocation(text: string, partner: string | undefined): CatalogTool | undefined {
   const platform = platformOfPartner(partner);
-  const t = (text ?? "").slice(0, 300);
-  if (!platform || LOCATION_NEGATIVE.test(t)) return undefined;
+  const t = text ?? "";
+  // Review (7 Dec): a longer message is never read by its first part alone.
+  if (!platform || t.length > 300 || LOCATION_NEGATIVE.test(t)) return undefined;
   for (const e of LOCATION_TOOLS) {
     const id = e[platform];
     if (id && [...locationRes(e.noun), ...navRes(e.noun, e.hinglish)].some((re) => re.test(t))) return catalogTool(id);
