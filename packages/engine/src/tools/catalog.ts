@@ -665,6 +665,9 @@ const SUBJECT_CHOICE: readonly RegExp[] = [
   new RegExp(String.raw`${NAV_LEAD}(?:(?:can|could)\s+you\s+)?(?:help\s+me\s+(?:to\s+)?|how\s+(?:do|should|can)\s+i\s+|i\s+want\s+to\s+)(?:choose|select|pick|decide)\s+(?:my\s+|the\s+|right\s+)*${SUBJ}${SUBJ_TAIL}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:mujhe\s+|main\s+|mai\s+)?${HL_CLASS}(?:mujhe\s+|main\s+|mai\s+)?${HL_WHICH}\s+${SUBJ}\s+${HL_CLASS}${HL_TAKE}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`^\s*(?:मुझे\s+|मैं\s+)?${HI_CLASS}(?:मुझे\s+|मैं\s+)?कौन\s*(?:सा|से|सी)\s+(?:विषय|सब्जेक्ट|स्ट्रीम)\s+(?:लूँ|लूं|चुनूँ|चुनूं|(?:लेना|लेने|लेनी|चुनना|चुनने|चुननी)\s+चाहिए)[\s?.!।]*$`, "u"),
+  new RegExp(String.raw`${NAV_LEAD}where\s+(?:can|do|should|shall|could)\s+i\s+(?:choose|select|pick)\s+(?:my\s+|the\s+)*${SUBJ}${SUBJ_TAIL}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:mujhe|main|mai)\s+)?(?:(?:mere|apne)\s+)?${SUBJ}\s+(?:(?:kahan|kaha|kahaan|kidhar)\s+(?:(?:choose|select|pick)\s+)?(?:karu|karun|karoon|karein|kare|chunu|chunun|chunoon|kar\s+sakta\s+hoon|kar\s+sakti\s+hoon|chun\s+sakta\s+hoon|chun\s+sakti\s+hoon))${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`^\s*(?:मैं\s+|मुझे\s+)?(?:(?:अपने|अपना|मेरे)\s+)?(?:विषय|सब्जेक्ट|स्ट्रीम)\s+(?:कहाँ|कहां)\s+(?:चुनूँ|चुनूं|चुन\s+सकता\s+हूँ|चुन\s+सकती\s+हूँ|चुन\s+सकता\s+हूं|चुन\s+सकती\s+हूं|चुनने\s+हैं|चुनना\s+है)[\s?.!।]*$`, "u"),
 ];
 /** Subject Selection for a bare subject or stream choice on PathLynks, else undefined. */
 export function subjectChoicePage(text: string, partner: string | undefined): CatalogTool | undefined {

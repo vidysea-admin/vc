@@ -211,7 +211,9 @@ test("signed-in and guest turns: 'open my documents' / 'open my profile' give th
 const PL_SITE = "https://preprodpathlynks.vidysea.com";
 test("signed-in PathLynks: a bare subject or stream choice opens Subject Selection (English, Hinglish, Hindi), no model call", async () => {
   for (const q of ["Which subjects should I choose in class 11?", "Which subject should I choose and why, in class 11th?", "what stream should I take after 10th", "help me choose my subjects",
-    "11th me kaun se subjects lu?", "mujhe class 11 mein kaunsa stream lena chahiye", "kaun se subjects choose karu", "ग्यारहवीं में कौन से विषय लेने चाहिए?", "मुझे 11वीं में कौन सा विषय चुनना चाहिए"]) {
+    "11th me kaun se subjects lu?", "mujhe class 11 mein kaunsa stream lena chahiye", "kaun se subjects choose karu", "ग्यारहवीं में कौन से विषय लेने चाहिए?", "मुझे 11वीं में कौन सा विषय चुनना चाहिए",
+    "Where can I choose my subjects?", "where do I select subjects", "Where can I choose my subjects on PathLynks?", "where can i choose my stream", "where do i pick my subjects for class 11",
+    "subjects kahan choose karu", "subject kaha select karun?", "stream kahan chunu", "विषय कहाँ चुनूँ?", "विषय कहां चुनूं", "मैं अपने विषय कहाँ चुन सकता हूँ"]) {
     let calls = 0;
     const base = studentProvider();
     const out = await runStudentTurn(deps({ kb: { ...fakeKb(), search: async () => { calls += 1; return []; } } as never, provider: base }), turn(q, PL));
@@ -222,7 +224,8 @@ test("signed-in PathLynks: a bare subject or stream choice opens Subject Selecti
   }
 });
 test("a subject question that carries a goal, marks or another person keeps its own answer; Vidysea is unchanged", () => {
-  for (const q of ["Which subjects should I choose to become a doctor?", "which stream should I take with 60% marks", "which subjects should my brother choose", "I hate my subjects, which should I choose and I feel like dying", "what subjects are there in class 11"])
+  for (const q of ["Which subjects should I choose to become a doctor?", "which stream should I take with 60% marks", "which subjects should my brother choose", "I hate my subjects, which should I choose and I feel like dying", "what subjects are there in class 11",
+    "where can I choose subjects to become a doctor", "where can my brother choose subjects", "where can I choose my college", "subjects kahan milenge", "where can I choose my subjects and I want to die"])
     assert.equal(subjectChoicePage(q, "pathlynks-preprod"), undefined, q);
   assert.equal(subjectChoicePage("Which subjects should I choose?", "vidysea-dev"), undefined);
 });
