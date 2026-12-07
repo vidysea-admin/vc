@@ -18,3 +18,11 @@ Verified:
 Not verified before the push: a real browser on the live site (done after the deploy).
 
 Undo: revert the unit's commit and push.
+
+## Also in this push
+
+- D-227 (11d71616): library and web search run together on signed-in turns; step times are stored in `turn_usage`. Two blind reviews, no
+  blocker; their two fixes were not reviewed again.
+- D-228: comparison, "where can I study it?" and "cheapest way?" follow-ups; a two-word country survives the mask.
+
+Verified on the final code: engine 2854 pass, 2 fail, 45 skip (both timing tests, pass alone); API 1218 pass, 0 fail; engine type check clean.

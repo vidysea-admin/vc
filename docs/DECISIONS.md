@@ -2376,3 +2376,11 @@ Known limits:
 **Result:** Built and tested, not yet measured live. Two blind reviews: no blocker; fixed the shortlist case and an uncaught early promise (those two fixes were not re-reviewed). Cost accepted: a redacted question also goes to the web on turns the library ends up answering, so the 500-per-day web cap is used faster.
 **Links:** D-214, D-226; packages/engine/src/student/graph.ts, packages/db/src/admin-store.ts, packages/engine/tests/batch-5dec-b22.test.ts
 **Changes-authorized:** none
+
+## D-228 | 2026-12-07 | type: decision | status: ACTIVE
+
+**What:** Guest and signed-in follow-ups keep more topics: "Which has better placements?" carries the two compared options; "Where can I study it?" and "cheapest way?" (English, Hinglish, Hindi) carry the earlier question, over a bare follow-up in between. A two-word country in front of a visa ("New Zealand student visa") is put back after the privacy mask, when the judge kept it. A stress turn or greeting is never carried.
+**Why:** vidyax r34, PL-53 and PL-74. The mask read "Zealand student" as a school, so the model was asked about "New [SCHOOL] student visa".
+**Result:** Engine 2854 pass, 2 fail (both timing tests, pass alone), 45 skip; API 1218 pass, 0 fail; type check clean. Two blind reviews, no blocker; the fixes made after them have tests and were not reviewed again. Known gap: countries outside the country list (Sri Lanka, Hong Kong, South Africa) stay masked in front of a visa.
+**Links:** PL-53, PL-74, D-226
+**Changes-authorized:** none

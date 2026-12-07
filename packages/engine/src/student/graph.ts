@@ -1329,6 +1329,10 @@ export function restoreMaskedCountries(question: string, masked: string, opts: {
     // A country typed in Devanagari comes back in the student's own spelling (it is exactly a known spelling of that country, nothing else).
     // Review C: not India, whose Hindi name भारत is also a first name; that one still comes back as the English word.
     if (country) return country === "dubai" || (opts.keep && !opts.keep(s.hid)) ? ph : country !== "india" && /\p{Script=Devanagari}/u.test(s.hid.join("")) ? s.hid.join(" ") : titleCase(country);
+    // PL-74 (7 Dec): the floor hid only "Zealand" of "New Zealand student visa" and the model was asked about "New [SCHOOL]". The hidden word comes
+    // back in front of a visa when it and the visible word before it are together one country.
+    const joined = visaCue && s.hid.length === 1 && s.before !== undefined ? exactCountryName(`${s.before} ${s.hid[0]!}`) : undefined;
+    if (joined) return opts.keep && !opts.keep(s.hid) ? ph : titleCase(s.hid[0]!);
     // "Australian student visa": the nationality word in front of a visa names the country. Review A (3 Dec): the same words are surnames
     // ("Mary German student visa"), so it comes back only at the start of the sentence or after a plain function word, never after a name.
     if (visaCue && s.hid.length === 1 && COUNTRY_DEMONYM.has(s.hid[0]!) && (s.before === undefined || DEMONYM_BEFORE.has(s.before))) return opts.keep && !opts.keep(s.hid) ? ph : s.hid[0]!.charAt(0).toUpperCase() + s.hid[0]!.slice(1);
@@ -1921,8 +1925,17 @@ function hindiCostFollowUp(text: string): boolean {
 }
 // 7 Dec: "what is the salary?" with nothing else named is about the earlier question too.
 const BARE_COST_ASK_RE = /^\s*what(?:['\u2019]s|\s+is|\s+are|\s+will\s+be)\s+the\s+(?:salary|fees?|costs?|price)\s*[?.!]*\s*$/iu;
+// PL-53 (7 Dec, r34): "Where can I study it?" and "cheapest way?" after an animation question went out bare. Whole-message shapes only.
+// The acronym "IT" is a subject.
+const BARE_WHERE_WAY_RES = [
+  /^\s*(?:(?:and|so|but|ok|okay)[\s,]+)?where\s+(?:can|could|should|do|to)\s+(?:(?:i|we)\s+)?(?:study|learn|do|pursue)\s+(?:it|this|that)(?:\s+(?:from|in\s+india|abroad))?\s*[?.!]*\s*$/iu,
+  /^\s*(?:(?:and|so|but|ok|okay)[\s,]+)?(?:what(?:['\u2019]s|\s+is)\s+)?(?:the\s+)?cheapest\s+way(?:\s+to\s+(?:study|learn|do|pursue)\s+(?:it|this|that))?\s*[?.!]*\s*$/iu,
+  /^\s*(?:(?:aur|to|toh)\s+)?(?:(?:ise|isko|ye|yeh|iski\s+padhai)\s+)?(?:main\s+|hum\s+)?kaha+n?\s+(?:se\s+)?(?:(?:ise|isko|ye|yeh)\s+)?(?:kar|padh|seekh|sikh)\s+sak(?:te|ta|ti)\s+h(?:ain?|oon|un|u|o)\s*[?.!]*\s*$/iu,
+  /^\s*(?:(?:और|तो)\s+)?(?:(?:इसे|इसको|यह|ये|इसकी\s+पढ़ाई)\s+)?(?:मैं\s+|हम\s+)?कहा(?:ँ|ं)\s+(?:से\s+)?(?:(?:इसे|इसको|यह|ये)\s+)?(?:कर|पढ़|सीख)\s+सक(?:ते|ता|ती)\s+(?:हैं|है|हूँ|हूं)\s*[?।.!]*\s*$/u,
+].map((re) => new RegExp(re.source.normalize("NFC"), re.flags));
+const bareWhereOrWay = (text: string): boolean => !/\bIT\b/u.test(text) && BARE_WHERE_WAY_RES.some((re) => re.test(text.normalize("NFC")));
 function pronounCostFollowUp(text: string): boolean {
-  if (hindiCostFollowUp(text) || BARE_COST_ASK_RE.test(text)) return true;
+  if (hindiCostFollowUp(text) || BARE_COST_ASK_RE.test(text) || bareWhereOrWay(text)) return true;
   if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 8 || !PRONOUN_COST_ASK_RE.test(text)) return false;
   // Vidysea retest f9d5fa3b (4 Dec, F12): "kitna kharcha aayega?" after "How do I become a pilot?" has no pronoun but is plainly
   // about the earlier question; a bare Hinglish cost ask of at most 5 words counts too.
@@ -2296,7 +2309,9 @@ function pickedItem(answer: string, redact: ((s: string) => string) | undefined)
 /** The two options a comparison question named ("Compare University of Melbourne and Monash for engineering", "Toronto vs UBC"). */
 function questionPair(q: string, redact: ((s: string) => string) | undefined, guest: boolean): [string, string] | undefined {
   if (!PAIR_CUE_RE.test(q) || q.trim().split(/\s+/u).length > 16) return undefined;
-  const t = q.replace(/[?.!।]+\s*$/u, "").replace(/^\s*(?:please\s+)?(?:compare|difference\s+between|difference\s+of|between)\s+/iu, "");
+  const t = q.replace(/[?.!।]+\s*$/u, "").replace(/:\s+(?:which|what|kaun\w*)\b.*$/iu, "")
+    .replace(/^\s*which\s+(?:one\s+)?is\s+better\s*[,:]?\s+(?:between\s+)?/iu, "")
+    .replace(/^\s*(?:please\s+)?(?:compare|(?:what(?:['\u2019]s|\s+is)\s+)?(?:the\s+)?difference\s+(?:between|of)|between)\s+/iu, "");
   const parts = t.split(/\s+(?:vs\.?|versus|and|aur|or|ya|&)\s+/iu);
   if (parts.length !== 2) return undefined;
   const cutTail = (s: string) => s.split(/\s+(?:mein|me|mai|for|in|ke|ki|ka|kya|which|kaun\w*|is|are|ko|to|at|from|when|how|with|after|before|baad)\b/iu)[0]!;
@@ -2317,7 +2332,7 @@ function namedSourceTurn(context: readonly GuestContextTurn[]): GuestContextTurn
   const turn = context[at];
   return turn && turn.a !== "" ? turn : undefined;
 }
-function carryNamedItems(current: string, context: readonly GuestContextTurn[], kind: NamedKind, redact: ((s: string) => string) | undefined, guest: boolean): string | undefined {
+function carryNamedItems(current: string, context: readonly GuestContextTurn[], kind: NamedKind, redact: ((s: string) => string) | undefined, guest: boolean, pairOnly = false): string | undefined {
   const last = namedSourceTurn(context);
   if (!last) return undefined;
   const base = current.replace(/\b(of|among)\s+them\b/iu, "$1 these options").trimEnd();
@@ -2330,10 +2345,10 @@ function carryNamedItems(current: string, context: readonly GuestContextTurn[], 
     return item ? cap(`${base} (about ${item})`) : undefined;
   }
   // PL-53 (4 Dec): "kaun sa better hai?" after "Engineering vs medical" carried nothing for a guest: two plain subject words were left to the
-  // closed list rule, which only reads "which of those" wording. A pair ask carries them here.
-  const pair = questionPair(last.q, redact, guest && kind !== "pair");
+  // closed list rule, which only reads "which of those" wording. A pair ask carries them here, and so does "Which has better placements?".
+  const pair = questionPair(last.q, redact, guest && kind !== "pair" && !pairOnly && listReference(current));
   if (pair) return cap(`${base} (comparing ${pair[0]} and ${pair[1]})`);
-  if (kind === "pair") return undefined;
+  if (kind === "pair" || pairOnly) return undefined;
   const items = answerNamedItems(last.a, redact, last.q);
   if (items.length < 2) return undefined;
   const ownCountry = countriesIn(current).length > 0 || OWN_PLACE_RE.test(current);
@@ -2419,6 +2434,12 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     if (named) return named;
   }
   const out = resolveFixedFollowUp(fixed, context);
+  if (kind === "list") {
+    // Review (7 Dec): "Which one has better placements?" after "BBA vs B.Com" took a word of the answer ("among management"). The list rule
+    // stands when it kept an option the student named; otherwise the two compared options are carried.
+    const pair = carryNamedItems(fixed, context, kind, redact, true, true);
+    if (pair && !pathlynksSubjectWords(pair.slice(fixed.trimEnd().length)).some((w) => out.slice(fixed.trimEnd().length).includes(w))) return pair;
+  }
   if (out !== fixed) return out;
   if (kind === "pick") {
     const picked = carryNamedItems(fixed, context, kind, redact, true);
@@ -2439,10 +2460,16 @@ const PREV_Q_CARRY_MAX = 160;
 /** Instruction-like text never rides along with a carried question (the judge already cleared it; this is the floor). */
 const CARRY_BAD_RE = /ignor|instruct|prompt|system|disregard|overrid|reveal|bypass|jailbreak|pretend|https?:|www\.|@/iu;
 function carryPreviousQuestion(current: string, context: readonly GuestContextTurn[], redact: ((s: string) => string) | undefined): string | undefined {
+  // 7 Dec: a bare follow-up in between ("Where can I study it?") names no topic, so the question before it is the one carried.
+  const bare = (q: string) => pronounCostFollowUp(q) && pathlynksSubjectWords(q).every((w) => FOLLOW_UP_TOPIC.has(w));
+  let end = context.length;
+  while (end > 1 && bare(context[end - 1]!.q)) end--;
   // Only an answered turn is carried (an unanswered one carries nothing, as for lists).
-  const last = namedSourceTurn(context);
+  const last = namedSourceTurn(context.slice(0, end));
   // Review (4 Dec): an earlier turn that was itself a bare follow-up ("Aur fees kitni?") names no topic; carrying it helps nothing.
-  if (!last || /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(last.q) || pronounCostFollowUp(last.q)) return undefined;
+  // Privacy review (7 Dec): a stress turn is never carried, nor a greeting.
+  // Privacy review (7 Dec): a stress turn is never carried, nor a greeting.
+  if (!last || stressSignal(last.q) || publicSmallTalkReply(last.q) !== undefined || /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(last.q) || pronounCostFollowUp(last.q)) return undefined;
   let q = last.q.normalize("NFKC").replace(/\s+/gu, " ").trim();
   if (redact) q = redact(q).replace(/\s+/gu, " ").trim();
   if (q === "" || CARRY_BAD_RE.test(q) || q.toLowerCase() === current.trim().toLowerCase()) return undefined;
