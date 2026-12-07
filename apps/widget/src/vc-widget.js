@@ -474,6 +474,7 @@
     "/resource-library",
     "/search?q=universities",
     "/student/applications/journey/offers",
+    "/student/journey-details",
     "/student/journey-details?section=applications",
     "/student/journey-details?section=documents",
     "/student/journey-details?section=favourites",
@@ -1585,6 +1586,9 @@
       try {
         if (!doc.querySelectorAll) return false;
         var f = doc.querySelectorAll("input, textarea, [contenteditable]");
+        // 7 Dec: the site's search box holding the words already in the page's own address (?q=) is not unsaved text.
+        var shown = "";
+        try { if (win.location.pathname === "/search") shown = String(new URLSearchParams(win.location.search || "").get("q") || "").trim(); } catch (e) { shown = ""; }
         for (var i = 0; i < f.length; i++) {
           var n = f[i], tag = String(n.tagName || "").toLowerCase();
           if (tag !== "input" && tag !== "textarea") {
@@ -1594,7 +1598,7 @@
           }
           var t = String(n.type || "").toLowerCase();
           if (t === "hidden" || t === "submit" || t === "button" || t === "reset" || t === "checkbox" || t === "radio" || t === "file" || t === "range" || t === "color" || t === "image") continue;
-          if (typeof n.value === "string" && n.value.trim() !== "") return true;
+          if (typeof n.value === "string" && n.value.trim() !== "" && n.value.trim() !== shown) return true;
         }
       } catch (e) { return true; }
       return false;

@@ -123,7 +123,7 @@ import {
   HI_SCRIPT_RULE,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, siteSearchFor, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, fitsSiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, siteSearchFor, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -1047,6 +1047,11 @@ export interface StudentGraphDeps {
    * (`hostAction` plus a search card, see `siteSearchFor`). Only a Vidysea partner can use it. Absent or empty = off.
    */
   siteSearchTenants?: readonly string[];
+  /**
+   * 7 Dec (Umesh: the tool's output is the AI's input): the site's own search (`createSiteSearchClient`). A "which programmes" ask on a partner in
+   * `siteSearchTenants` is answered from its result, so the chat and the page it opens agree. It gets closed-list words only. Absent = off.
+   */
+  siteSearch?: SiteSearchClient;
 }
 
 /** Review 8: the text a tool or off-topic ask is matched on: markup tags, emoji and invisible characters become spaces. Never used for the privacy check. */
@@ -3019,7 +3024,7 @@ export interface StudentTurnProbe {
 }
 /** The steps a run reports through `StudentTurnProbe.stage`. Closed list: a log line built from it holds no student text. */
 // "context" (4 Dec): the wait for the context judges after the question's own judge, which was not timed and hid several seconds.
-export const TURN_STAGES = ["lang", "judge", "rewrite", "kb_search", "kb_ask", "kb_answer", "screen_wait", "web", "web_retry", "model", "library", "site_data", "context", "screen"] as const;
+export const TURN_STAGES = ["lang", "judge", "rewrite", "kb_search", "kb_ask", "kb_answer", "screen_wait", "web", "web_retry", "model", "library", "site_data", "context", "screen", "site_search"] as const;
 export type TurnStage = (typeof TURN_STAGES)[number];
 /** B2-2: the first web call of a no-source answer, started early; "skip" = no call (no grounding, no budget, a "possible" screen). */
 type FirstWeb = GuidanceOutcome | undefined | "skip";
@@ -4643,7 +4648,55 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     gate.then((v) => { if (v.verdict !== "possible") send(); }, () => undefined);
   }
 
+  /**
+   * 7 Dec: the answer to a programme search, written from the site's own result. Undefined = the turn goes on as before (no search, no result, a safety
+   * screen that did not clear). Only closed-list words go to the site; the model gets the question after the screen, as on every no-source turn.
+   */
+  async function siteSearchAnswer(input: StudentTurnInput, priorFlag: boolean, lang: { reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult | undefined> {
+    const site = deps.siteSearch;
+    const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
+    if (!site || partner === undefined || platformOfPartner(partner) !== "vidysea" || !(deps.siteSearchTenants ?? []).includes(partner)) return undefined;
+    if (stressSignal(input.text) || isOutOfScopeQuestion(input.text) || !isProgrammeListAsk(input.text)) return undefined;
+    const search = siteSearchFor(input.text, singleDestination(input.text));
+    if (!search) return undefined;
+    const reading = timedStage("site_search", async () => parseSiteSearch(await site.search(search))).catch(() => undefined);
+    const gate = screen ?? (input.mode === "anonymous" && screenCfg?.anonymous === "no_source" ? noSourceScreen(input.text) : undefined);
+    if (gate) {
+      const cleared = await timedStage("screen_wait", () => gate).then((v) => v.verdict !== "possible", () => false);
+      if (!cleared) return undefined;
+    }
+    const found = await reading;
+    if (!found) return undefined;
+    const fixed = siteSearchText(search, found, replyLangIs(lang.reply, "hi") ? "hi" : replyLangIs(lang.reply, "hi-Latn") ? "hi-Latn" : "en");
+    // The fixed line is the guest's first text; the checked answer replaces it.
+    const probe = turnProbeScope.getStore();
+    if (probe?.onLead && !leadSent.has(probe) && input.mode === "anonymous") {
+      leadSent.add(probe);
+      try { probe.onLead({ text: fixed, tools: [] }); } catch { /* a failing lead never breaks the turn */ }
+    }
+    const evidence = siteSearchEvidence(search, found);
+    // An unjudged guest's own words stay out of the model call: the search's closed-list label stands in.
+    const ask = input.mode === "authenticated" || lang.judged === true ? input.text : search.label;
+    const budget = Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
+    const out = budget >= GROUNDED_MIN_CALL_MS
+      ? await timedStage("model", () => generalGuidance(deps.provider, {
+          question: ask + " The student sees the Vidysea search results in publicEvidence. Say how many there are, name two or three of them with the university and city written exactly as listed, and ask one short question that narrows the list. Name no other university and give no fee or other figure.",
+          replyLang: lang.reply, ...memoryData(input), groundedEvidence: evidence,
+        }, budget)).catch(() => undefined)
+      : undefined;
+    const written = out?.kind === "answer" && fitsSiteSearch(out.text, found, evidence) ? guardedGuidance(out.text, input, priorFlag, lang.reply) : undefined;
+    return {
+      response: { ...emptyResponse(input, "no_sourced_answer", written !== undefined && fitsSiteSearch(written, found, evidence) ? written : fixed), sources: [{ id: "vidysea-search", kind: "web", title: `Vidysea search: ${search.label}`, url: search.url }], answerBasis: "web" },
+      selectedTool: "search_kb",
+      claimSourceKinds: [],
+      noSourceReply: true,
+      guidanceAnswer: { searchFailed: false },
+    };
+  }
+
   async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
+    const fromSite = await siteSearchAnswer(input, priorFlag, lang, screen);
+    if (fromSite) return fromSite;
     const authenticated = input.mode === "authenticated";
     const early = earlyGuestWork(input, lang.reply, lang.judged === true, screen);
     emitLead(input, lang.reply, screen ?? early.noSource);

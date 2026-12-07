@@ -620,6 +620,8 @@ export interface AnonymousApiDeps {
   groundingBudget?: GroundingBudget;
   /** 5 Dec: partners whose programme-search asks also open the site's own search (StudentGraphDeps.siteSearchTenants, from VC_SITE_SEARCH_TENANTS). */
   siteSearchTenants?: readonly string[];
+  /** 7 Dec: the site's own search, read before a programme-search answer (StudentGraphDeps.siteSearch). Absent = off. */
+  siteSearch?: StudentGraphDeps["siteSearch"];
   config?: Partial<StudentGraphConfig>;
   /** Per-deployment override of the D-088 limits (only `anonymousRequestsPerMinute` is read). */
   limits?: Parameters<typeof resolveLimits>[0];
@@ -758,6 +760,7 @@ export function buildAnonymousGraphDeps(deps: AnonymousApiDeps, onForbidden?: (p
     ...(deps.careerLibrary ? { careerLibrary: { search: (terms: string) => deps.careerLibrary!.search(terms), categories: () => deps.careerLibrary!.categories() } } : {}),
     ...(deps.guestPrivacyJudge ? { guestPrivacyJudge: deps.guestPrivacyJudge } : {}),
     ...(deps.siteSearchTenants ? { siteSearchTenants: deps.siteSearchTenants } : {}),
+    ...(deps.siteSearch ? { siteSearch: deps.siteSearch } : {}),
     recordGap: forbidden("recordGap"),
     logFlag: forbidden("logFlag"),
     escalate: forbidden("escalate"),

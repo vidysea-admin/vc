@@ -2087,3 +2087,105 @@ export function siteSearchFor(text: string, country: string | undefined): SiteSe
   const degree = level === undefined ? "" : `&degree_level=${level}`;
   return { url: `${VIDYSEA_PREPROD}/search?q=${encodeURIComponent(label)}&countries=${encodeURIComponent(place)}${degree}`, label };
 }
+
+// ---- 7 Dec (Umesh: the tool's output is the AI's input): the site's own search result, read before the answer is written ----
+export const SITE_SEARCH_API = "https://devapinew.vidysea.com/api/v1/exploration/college_results_v2";
+export const SITE_SEARCH_TIMEOUT_MS = 2_500; // a slow search may not hold today's answer longer than this
+const SITE_SEARCH_MAX_BYTES = 2 * 1024 * 1024;
+const SITE_SEARCH_ROWS = 8;
+export interface SiteSearchClient {
+  /** The raw reply of the site's public search for a search `siteSearchFor` built. Throws on any failure. */
+  search(search: SiteSearch): Promise<unknown>;
+}
+/** Sends the closed-list words of the search address only (q, country, level); no student text, login or cookie. The address is fixed. */
+export function createSiteSearchClient(opts: { fetch?: typeof fetch; timeoutMs?: number } = {}): SiteSearchClient {
+  const doFetch = opts.fetch ?? fetch;
+  return {
+    async search(search: SiteSearch): Promise<unknown> {
+      const p = new URL(search.url).searchParams;
+      const level = p.get("degree_level");
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? SITE_SEARCH_TIMEOUT_MS);
+      try {
+        const res = await doFetch(SITE_SEARCH_API, {
+          method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, redirect: "error", credentials: "omit", signal: ctrl.signal,
+          body: JSON.stringify({ user_question: p.get("q"), cache_enabled: true, filters: { countries: [p.get("countries")], ...(level ? { degree_level: [level] } : {}) }, page: 1, scope: "worldwide" }),
+        });
+        if (!res.ok) throw new Error("site search status " + res.status);
+        if (Number(res.headers.get("content-length") ?? "0") > SITE_SEARCH_MAX_BYTES) throw new Error("site search response too large");
+        const body = await res.text();
+        if (body.length > SITE_SEARCH_MAX_BYTES) throw new Error("site search response too large");
+        return JSON.parse(body) as unknown;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}
+export interface SiteProgramme { programme: string; university: string; city?: string; duration?: string }
+export interface SiteSearchResult { total: number; rows: SiteProgramme[] }
+/** The total and the first rows, in the page's own order. No fee: the search data gives no period and its fee fields disagree (D-220). */
+export function parseSiteSearch(body: unknown): SiteSearchResult | undefined {
+  const data = (body as { data?: unknown } | null | undefined)?.data as { total?: unknown; universities?: unknown } | null | undefined;
+  if (!data || typeof data !== "object" || !Array.isArray(data.universities)) return undefined;
+  const rows: SiteProgramme[] = [];
+  for (const u of data.universities as unknown[]) {
+    if (rows.length >= SITE_SEARCH_ROWS) break;
+    if (!u || typeof u !== "object") continue;
+    const uni = u as { name?: unknown; city?: unknown; courses?: unknown };
+    const c = (Array.isArray(uni.courses) ? uni.courses[0] : undefined) as { course_name?: unknown; standardDuration?: unknown } | null | undefined;
+    const university = cleanLibraryText(uni.name, 120);
+    const programme = cleanLibraryText(c?.course_name, 120);
+    if (!university || !programme) continue;
+    const city = cleanLibraryText(uni.city, 60);
+    const years = typeof c?.standardDuration === "string" ? /^(\d(?:\.\d)?) ?Year/i.exec(c.standardDuration)?.[1] : undefined;
+    rows.push({ programme, university, ...(city ? { city } : {}), ...(years ? { duration: `${years} ${years === "1" ? "year" : "years"}` } : {}) });
+  }
+  const total = data.total;
+  if (rows.length === 0 || typeof total !== "number" || !Number.isSafeInteger(total) || total < rows.length) return undefined;
+  return { total, rows };
+}
+/** A programme-search ask that wants to know something other than "which programmes" (fees, eligibility, how, deadlines): the list cannot answer it. */
+const SEARCH_DETAIL_ASK = /(?<![\p{L}\p{N}])(?:fees?|costs?|tuition|price|cheap(?:est)?|afford\w*|expensive|budget|living|eligib\w*|requirements?|required|needed|do i need|need to|deadlines?|intakes?|documents?|how|when|why|worth|should|safe|rank\w*|difficult|admission|cut-?offs?|blocked account|duration|stay[- ]?back|pr|c?gpa|percent\w*|marks?|profile|weak|is it good|paise|lag(?:ega|egi|enge)|kya chahiye|kaise|kab|kyu[n]?|kitn[aei]|kharch\w*|sast[aei]|yogyata)(?![\p{L}\p{N}])|फीस|फ़ीस|शुल्क|खर्च|ख़र्च|कैसे|कितन|योग्यता|दस्तावेज|सस्त|क्यों|कब/iu;
+export const isProgrammeListAsk = (text: string): boolean => !SEARCH_DETAIL_ASK.test(text.normalize("NFC"));
+/** The search result as fixed text: the count and the first three programmes. */
+export function siteSearchText(search: SiteSearch, found: SiteSearchResult, lang: "en" | "hi" | "hi-Latn"): string {
+  const first = found.rows.slice(0, 3).map((r) => `${r.programme}, ${r.university}${r.city && !r.university.includes(r.city) ? ` (${r.city})` : ""}`).join("; ");
+  if (lang === "hi") return `Vidysea खोज में ${found.total} विकल्प मिले: ${search.label}। सूची में सबसे पहले ये हैं: ${first}। इन्हें शहर या विषय के हिसाब से छोटा करना चाहेंगे?`;
+  if (lang === "hi-Latn") return `Vidysea search mein ${found.total} options mile: ${search.label}. List mein sabse pehle ye hain: ${first}. Inhe city ya subject ke hisaab se chhota karna chahenge?`;
+  return `Vidysea search lists ${found.total} results: ${search.label}. The first ones are ${first}. Would you like to narrow them by city or subject?`;
+}
+/** What the model may use: the count and the rows, one per line. */
+export function siteSearchEvidence(search: SiteSearch, found: SiteSearchResult): string {
+  return [`Vidysea search: ${search.label}. Total: ${found.total}. First results, in page order:`, ...found.rows.map((r) => `- ${r.programme} | ${r.university}${r.city ? ` | ${r.city}` : ""}${r.duration ? ` | ${r.duration}` : ""}`)].join("\n");
+}
+// Capitalised words that are never a university: sentence openers, study words, places.
+const PLAIN_CAPITALS = new Set(("there the these this that they here two three some several many among first of for from in on at to and or also both each you your would do does are is which what if it as with we can could let "
+  + "search results options programmes courses other others one another include includes examples please tell choose want like yes great good sure "
+  + "aap aapko aapke kya kaunsa kaunsi kaun inmein inme isme mein vidysea par yahan yeh ye list sabse pehle teen kuch jaise agar "
+  + "bachelor bachelors master masters phd mba bba btech mtech bsc msc ms ba ma engineering mechanical civil electrical computer science data business management law medicine design arts cs ai english german hindi ielts toefl "
+  + "india germany canada australia uk usa us ireland france europe italy spain netherlands").split(" "));
+/** Review 7 Dec: any other capitalised word that is not in the evidence reads as another name ("ETH Zurich", "Harvard", "TU Berlin"), at a sentence
+ *  start too. The cost of a false alarm is the fixed line. */
+function strayName(text: string, ev: string): boolean {
+  const known = new Set(ev.match(/\p{L}+/gu) ?? []);
+  for (const m of text.matchAll(/\p{Lu}\p{L}+/gu)) {
+    const w = m[0], before = text.slice(0, m.index);
+    if (/\p{L}$/u.test(before) || known.has(w.toLowerCase()) || PLAIN_CAPITALS.has(w.toLowerCase())) continue;
+    return true;
+  }
+  return false;
+}
+/** The model's wording is kept only when it names a listed university, names no other one, and every number in it is in the evidence. */
+export function fitsSiteSearch(answer: string, found: SiteSearchResult, evidence: string): boolean {
+  const norm = (s: string) => s.normalize("NFC").toLowerCase();
+  const a = norm(answer);
+  const ev = norm(evidence);
+  if (!found.rows.some((r) => a.includes(norm(r.university)))) return false;
+  const allowed = new Set(ev.match(/\p{N}+/gu) ?? []);
+  if ((a.match(/\p{N}+/gu) ?? []).some((n) => !allowed.has(n))) return false;
+  if (/[€$£₹]|(?<!\p{L})(?:euros?|dollars?|pounds?|rupees?|lakhs?|crores?|free tuition|tuition[- ]free)(?!\p{L})/iu.test(answer)) return false;
+  let rest = answer;
+  for (const r of [...found.rows].sort((x, y) => y.university.length - x.university.length)) rest = rest.split(r.university).join(" ");
+  return !/(?<!\p{L})(?:Universit(?:y|ies) of \p{Lu}|Uni \p{Lu}|(?:\p{Lu}[\p{L}-]+ )+(?:University|Universität|Hochschule|Institute|College)(?!\p{L}))/u.test(rest) && !/https?:|www\.|\w\.(?:com|org|net|de|in|edu)\b/iu.test(rest) && !strayName(rest, ev);
+}

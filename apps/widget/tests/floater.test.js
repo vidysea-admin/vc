@@ -4819,3 +4819,23 @@ test("7 Dec open page: a page outside the list, an added query or a hash never o
     q.h.destroy();
   }
 });
+test("7 Dec open page: the site's search box showing the address's own words does not hold the page; other text, or the same text elsewhere, does", async () => {
+  const act = { type: "open", url: SITE + "/college-compare", label: "College Compare" };
+  const box = (value) => [{ tagName: "INPUT", type: "text", value, defaultValue: "" }];
+  for (const [path, value, moves] of [["/search", "Bachelor in Germany", true], ["/search", "half typed", false], ["/dashboard", "Bachelor in Germany", false]]) {
+    const p = sitePage(path, box(value));
+    p.loc.search = "?q=Bachelor%20in%20Germany&countries=Germany";
+    const q = siteSetup(p, async () => actReply(act), tabSession());
+    q.h.open(); await sendText(q, "where can i compare universities");
+    assert.deepEqual(p.loc.assigned, moves ? [act.url] : [], path + " " + value);
+    q.h.destroy();
+  }
+});
+test("7 Dec open page: the real Vidysea dashboard opens", async () => {
+  const act = { type: "open", url: SITE + "/student/journey-details", label: "Dashboard" };
+  const p = sitePage("/search");
+  const q = siteSetup(p, async () => actReply(act), tabSession());
+  q.h.open(); await sendText(q, "open my dashboard");
+  assert.deepEqual(p.loc.assigned, [act.url]);
+  q.h.destroy();
+});

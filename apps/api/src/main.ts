@@ -24,7 +24,7 @@ import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SpeakersFileSchema, createCareerLibraryClient, type SpeakersFile } from "@vc/engine";
+import { SpeakersFileSchema, createCareerLibraryClient, createSiteSearchClient, type SpeakersFile } from "@vc/engine";
 import { GeminiLiveProvider, type GeminiLiveConnector } from "@vc/providers";
 import { KB_DB_NAME, connectFromEnv, openKbReadOnlyDb, type MongoClientFactory } from "@vc/db";
 import {
@@ -421,6 +421,8 @@ export function buildLauncherParts(env: Env, deps: LauncherDeps): { http: HttpOp
       : createKnowledgeBaseClient({ baseUrl: present(env, "VC_KB_BASE_URL")!, apiKey: present(env, "VC_KB_API_KEY")!, ...kbTimeout });
     http.chat = { kb: createStudentKbPort({ client }), speakers };
   }
+  // 7 Dec: the site's public search, read before a programme-search answer (one fixed https address; closed-list words only).
+  if (anonymous || chat) http.siteSearch = createSiteSearchClient();
   if (voice) http.voice = { speakers, ...voiceConfig(env, deps) };
   return { http, close };
 }

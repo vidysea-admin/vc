@@ -418,6 +418,8 @@ export function createChainSpendGuard(options: ChainSpendGuardOptions): ChainSpe
  * so importing or starting this package never opens a port by accident.
  */
 export interface StartApiHttpOptions {
+  /** 7 Dec: the Vidysea site's public search (the launcher builds it); read before a programme-search answer. Absent = off. */
+  siteSearch?: AnonymousApiDeps["siteSearch"];
   /** Default: VC_API_PORT, else DEFAULT_API_PORT. 0 picks a free port (tests). */
   port?: number;
   /** Default 127.0.0.1: a public bind is a deployment decision, made explicitly. */
@@ -865,6 +867,7 @@ export async function startApi(
             : {}),
         ...(grounding ? { grounding, ...(groundingBudget ? { groundingBudget } : {}) } : {}),
         siteSearchTenants: siteSearchTenantsFromEnv(env),
+        ...(http?.siteSearch ? { siteSearch: http.siteSearch } : {}),
         counter:
           a.counter ??
           {
@@ -975,6 +978,7 @@ export async function startApi(
         replyLangs: parseReplyLangs(env.VC_REPLY_LANGS),
         ...(grounding ? { grounding } : {}),
         siteSearchTenants: siteSearchTenantsFromEnv(env),
+        ...(http?.siteSearch ? { siteSearch: http.siteSearch } : {}),
         ...(chatScreenOption === false
           ? {}
           : { safetyScreen: { ...(screenFallback ? { fallback: screenFallback } : {}), ...(chatScreenOption ?? {}), provider: chatScreenOption?.provider ?? screenBaseProvider!, authenticated: true, anonymous: false } }),

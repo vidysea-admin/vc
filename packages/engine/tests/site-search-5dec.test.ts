@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { singleDestination } from "../src/student/graph.js";
-import { siteSearchFor } from "../src/tools/navigate.js";
+import { SITE_SEARCH_API, createSiteSearchClient, parseSiteSearch, siteSearchFor } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const DE = "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor";
@@ -124,4 +124,94 @@ test("signed-in on Vidysea: the same ask carries the same action; another tenant
   assert.equal(dev.response.hostAction?.url, DE);
   assert.equal((await ask("pathlynks-preprod")).response.hostAction, undefined);
   assert.equal((await ask("vidysea-dev", { siteSearchTenants: undefined })).response.hostAction, undefined);
+});
+
+// ---- 7 Dec (Umesh: the tool's output is the AI's input): the answer is written from the site's own search result ----
+const API_BODY = { data: { total: 196, universities: [
+  { name: "Esslingen University of Applied Sciences", city: "Esslingen", courses: [{ course_name: "Bachelor of Engineering in Mechatronics", standardDuration: "3.5 Year(s)", costs: { fees: "1748.1 EUR" } }] },
+  { name: "Freiberg University of Mining and Technology", city: "Freiberg", courses: [{ course_name: "Bachelor of Engineering in Environmental Engineering" }] },
+] } };
+const GOOD = "Vidysea shows 196 options. Two of them are Bachelor of Engineering in Mechatronics at Esslingen University of Applied Sciences and Environmental Engineering at Freiberg University of Mining and Technology. Which branch do you prefer?";
+function synced(answer: string, body: unknown = API_BODY, over: Partial<StudentGraphDeps> = {}) {
+  const seen = { searches: [] as string[], kb: 0, web: 0, evidence: [] as string[], questions: [] as string[] };
+  const provider: LlmProvider = { kind: "mock", model: "m", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    const i = req.input as { publicEvidence?: string; question: string };
+    if (req.skillName === "kb-general-guidance") { seen.evidence.push(i.publicEvidence ?? ""); seen.questions.push(i.question); }
+    return { answer, inScope: true } as T;
+  } };
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const search = kb.searchKb.bind(kb);
+  kb.searchKb = async (q) => { seen.kb++; return search(q); };
+  const ask = guestWorld({
+    provider, kb, siteSearch: { search: async (s) => { seen.searches.push(s.url); if (body instanceof Error) throw body; return body; } },
+    grounding: new MockGroundedAnswerer(async () => { seen.web++; return { text: ANSWER, sources: [] }; }), ...over,
+  });
+  return { ask, seen };
+}
+
+test("7 Dec sync: the site is searched first, its result is the model's evidence, and the reply, source and page are the same search", async () => {
+  const { ask, seen } = synced(GOOD);
+  const out = await ask("i want btech from germany");
+  assert.deepEqual(seen.searches, [DE]);
+  assert.match(seen.evidence[0]!, /Total: 196[\s\S]*Mechatronics \| Esslingen University of Applied Sciences/);
+  assert.doesNotMatch(seen.evidence[0]!, /1748|EUR/, "no fee: the search data's fees disagree");
+  assert.equal(seen.kb + seen.web, 0, "no library or web answer beside it");
+  assert.match(out.response.message ?? "", /Vidysea shows 196/);
+  assert.equal(out.response.state, "ok");
+  assert.ok(out.response.sources.some((s) => s.url === DE));
+  assert.equal(out.response.hostAction?.url, DE);
+});
+
+test("7 Dec sync: a model text that leaves the list (other university, a fee, another number, no listed name) is replaced by the fixed line", async () => {
+  for (const bad of ["Try TUM and RWTH Aachen in Germany.", GOOD + " You need 11208 in a blocked account.", GOOD + " Fees are a few thousand euros.", GOOD + " Also see the Technical University of Munich.", GOOD + " Or the University of Stuttgart.", GOOD + " You could also try ETH Zurich.", GOOD + " TU Berlin has it too.", GOOD + " Many like Harvard.", GOOD + " Harvard is also strong.", GOOD + " See example.com for more.", "There are many options."]) {
+    const out = await synced(bad).ask("i want btech from germany");
+    assert.match(out.response.message ?? "", /^Vidysea search lists 196 results: Bachelor engineering programmes in Germany\. The first ones are Bachelor of Engineering in Mechatronics, Esslingen/, bad);
+    assert.doesNotMatch(out.response.message ?? "", /11208|euros|TUM|Munich|Stuttgart|Zurich|Berlin|Harvard|example/, bad);
+  }
+});
+
+test("7 Dec sync: ordinary wording with listed names only is kept; a plain 'I need' ask is still a list ask", async () => {
+  for (const ok of [GOOD + " Do you prefer Bachelor or Master?", GOOD + " Would CS or Mechanical suit you?", "Vidysea par 196 options hain. Jaise Esslingen University of Applied Sciences. Aap kaunsa subject chahte hain?"]) {
+    assert.doesNotMatch((await synced(ok).ask("i want btech from germany")).response.message ?? "", /^Vidysea search lists/, ok);
+  }
+  const { ask, seen } = synced(GOOD); await ask("i need btech from germany"); assert.deepEqual(seen.searches, [DE]);
+});
+
+test("7 Dec sync: a failed, empty or malformed search changes nothing about today's answer", async () => {
+  for (const body of [new Error("down"), {}, null, { data: { total: 0, universities: [] } }, { data: { total: "9", universities: API_BODY.data.universities } }]) {
+    const { ask, seen } = synced(ANSWER, body);
+    const out = await ask("i want btech from germany");
+    assert.match(out.response.message ?? "", /low fees/);
+    assert.ok(seen.kb > 0);
+  }
+});
+
+test("7 Dec sync: a fee, eligibility or how-to ask keeps its own answer; PathLynks and a switched-off tenant never search", async () => {
+  for (const q of ["what are the fees for btech in germany", "eligibility for btech in germany", "how to apply for btech in germany", "germany me btech ka kharcha kitna hai", "btech in germany, my cgpa is 6", "btech germany course duration", "btech germany ke liye kya chahiye", "जर्मनी में बीटेक की फीस"]) {
+    const { ask, seen } = synced(GOOD); await ask(q); assert.deepEqual(seen.searches, [], q);
+  }
+  const p = synced(GOOD); await p.ask("i want btech from germany", "pathlynks-preprod"); assert.deepEqual(p.seen.searches, []);
+  const off = synced(GOOD, API_BODY, { siteSearchTenants: [] }); await off.ask("i want btech from germany"); assert.deepEqual(off.seen.searches, []);
+});
+
+test("7 Dec sync: a 'possible' safety verdict sends nothing to the model and shows no search", async () => {
+  const worried: LlmProvider = { kind: "mock", model: "screen", generate: async <T,>(): Promise<T> => ({ severity: "high", likelyBenign: false, rationale: "test" }) as T };
+  const { ask, seen } = synced(GOOD, API_BODY, { safetyScreen: { provider: worried, anonymous: "no_source", timeoutMs: 2_000 } });
+  const out = await ask("i want btech from germany");
+  assert.deepEqual(seen.evidence, []);
+  assert.equal(out.response.hostAction, undefined);
+  assert.doesNotMatch(out.response.message ?? "", /196/);
+});
+
+test("7 Dec sync: the client posts closed words to one fixed address, with no login, and refuses a bad status or an oversized reply", async () => {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const reply = (status: number, text: string) => (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(text, { status }); }) as unknown as typeof fetch;
+  const s = find("i am Ravi 9876543210, btech from germany")!;
+  const got = await createSiteSearchClient({ fetch: reply(200, JSON.stringify(API_BODY)) }).search(s);
+  assert.equal(parseSiteSearch(got)?.total, 196);
+  assert.equal(calls[0]!.url, SITE_SEARCH_API);
+  assert.equal(calls[0]!.init.redirect, "error");
+  assert.deepEqual(JSON.parse(String(calls[0]!.init.body)), { user_question: "Bachelor engineering programmes in Germany", cache_enabled: true, filters: { countries: ["Germany"], degree_level: ["Bachelor"] }, page: 1, scope: "worldwide" });
+  await assert.rejects(createSiteSearchClient({ fetch: reply(500, "{}") }).search(s));
+  await assert.rejects(createSiteSearchClient({ fetch: reply(200, "x".repeat(2 * 1024 * 1024 + 1)) }).search(s));
 });
