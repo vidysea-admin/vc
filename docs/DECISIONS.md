@@ -2399,3 +2399,17 @@ Known limits:
 **Result:** signed-in-partner-tools 22/22, student-graph 307/307, tool tests green, type check clean; one fresh review, no blocker. Live on a8dfacac at 07:02:52 IST. Hindi and Hinglish wording not human-vetted.
 **Links:** D-151, D-229; packages/engine/src/tools/catalog.ts, qa/gates/batch-8dec-subject-where-push.md
 **Changes-authorized:** none
+
+## D-231 | 2026-12-08 | type: decision | status: ACTIVE
+
+**What:** The guest safety screen and the guest privacy judge may run on Gemini Flash (gemini-2.5-flash) with the old model as backup, behind two settings: `VC_SAFETY_SCREEN_PRIMARY=gemini` and `VC_GUEST_JUDGE_PRIMARY=gemini` (unset = unchanged). The screen gets a 5 s limit and the old screen model as fallback; the judge hedges to the old model after 2 s and asks it at once when Gemini fails, but never retries a mask the code refused. The escalation classifier stays on its model. With both switched on, the raw guest question (before masking) goes to Google Gemini for the judge, as it already did for the screen fallback.
+
+**Why:** Speed is 1 of 5 on nearly every scorecard row. Live guest answers take p50 7-8 s; the screen alone is p50 4.4 s, p90 12 s on GLM. Measured 8 Dec on 220 screen rows: gemini-2.5-flash p50 840 ms, p90 951 ms, risky caught 126/138 (today 120/138), every miss caught by the deterministic crisis guard earlier in the turn. Judge, 40 synthetic cases: 40/40 correct, 0 leaks, p50 840 ms (today 2977 ms). Expected guest answers about 3 s instead of 8 s.
+
+**Result:** Code released in `3aee575a` (vidysea main). The live settings are switched on by Umesh in the Cloud Run service; after that the stage times are re-read from the logs.
+
+**Links:** qa/gates/batch-8dec-fast-guard-push.md; packages/engine/tests/judge-fallback-8dec.test.ts; packages/engine/tests/fixtures/guest-judge-eval.jsonl; D-151; D-122
+
+**Changes-authorized:** apps/api/src/index.ts; packages/engine/src/student/graph.ts; their tests
+
+**Approved-by:** Umesh (8 Dec 2026, chat answer "Yes, move both (Recommended)")
