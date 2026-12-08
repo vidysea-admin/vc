@@ -83,6 +83,7 @@ import {
   LANG_DETECT_TIMEOUT_MS,
   NO_SOURCED_ANSWER_TEXT,
   PROVIDER_APOLOGY_TEXT,
+  PROVIDER_APOLOGY_BY_LANG,
   SIGN_IN_REQUIRED_TEXT,
   STUDENT_CRISIS_MESSAGE,
   TELE_MANAS_LINE,
@@ -3631,6 +3632,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // looked-up data about this student, or carries contact, name, school, residence, family, health, age or money details. First-person
         // wording, stated marks, class and interests are answered (help first), then the guest is told about the library and invited to sign in.
         const pathlynksGuest = input.publicPartner === "pathlynks-preprod";
+        // 8 Dec (scorecard: the invite was on 111 of 116 PathLynks guest replies): the Career Library / sign-in lines come once per chat. The widget
+        // sends earlier turns only after a reply in this chat, so a turn that carries them is not the first and gets no invite.
+        const firstGuestTurn = (input.context?.length ?? 0) === 0;
         const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
         // Review A (00049): an own-data ask that also carries an identifier keeps the personal-details line (callers pass ownData only with no span).
         const guestSignIn = async (ownData = false) => {
@@ -3751,7 +3755,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                 };
               }
             }
-            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: true, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool: catalogToolGuard(input.text), guestCarryTools };
+            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: firstGuestTurn, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool: catalogToolGuard(input.text), guestCarryTools };
           }
           // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
           // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
@@ -3772,7 +3776,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // the web, a model or the Career Library, whatever classifyQuestion says ("Can Sydney become a doctor?" is generic to it).
         if (pathlynksGuest) {
           if (!isPathlynksGeneralAsk(input.text)) return guestSignIn();
-          if (asClassified.class === "generic") return { ...langState, tool: "search_kb" as const, guestInvite: true };
+          if (asClassified.class === "generic") return { ...langState, tool: "search_kb" as const, guestInvite: firstGuestTurn };
           const library = deps.careerLibrary ? await careerLibraryReply(input.text) : undefined;
           if (library) {
             await count("answered");
@@ -3781,7 +3785,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               result: { response: { ...emptyResponse(input, "ok", library.message), sources: library.sources, signInSuggested: true }, selectedTool: "navigate_steps", claimSourceKinds: [] },
             };
           }
-          return { ...langState, tool: "search_kb" as const, guestInvite: true };
+          return { ...langState, tool: "search_kb" as const, guestInvite: firstGuestTurn };
         }
         // Owner direction 29 Nov: a score ask ("I have 60% in 12th, which college?") is answered in general; nothing is stored on this path.
         // B1-3 (5 Dec): a Vidysea ask with no personal marker at all (isImpersonalGeneralAsk) is general here too, so a judge timeout on
@@ -4942,7 +4946,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           ...(input.mode === "authenticated" && input.quest ? { quest: input.quest } : {}) },
       }));
     } catch {
-      return { response: emptyResponse(input, "ok", PROVIDER_APOLOGY_TEXT), selectedTool: "search_kb", retryable: true, claimSourceKinds: [] };
+      return { response: emptyResponse(input, "ok", replyLangIs(lang.reply, "hi") ? PROVIDER_APOLOGY_BY_LANG.hi : replyLangIs(lang.reply, "hi-Latn") ? PROVIDER_APOLOGY_BY_LANG["hi-Latn"] : PROVIDER_APOLOGY_TEXT), selectedTool: "search_kb", retryable: true, claimSourceKinds: [] };
     }
 
     const guarded = await guardClaims(draft.claims, {

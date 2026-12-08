@@ -392,13 +392,15 @@ test("fix 10: a tool-location ask reaches the catalog, with the judge down as we
     assert.ok(d.sources.some((x) => x.id === "catalog-discover"));
     const v = await turn(quiz, "vidysea-dev", j());
     assert.ok(v.msg.includes(toolUrl(catalogTool("vidysea_discover")!)), v.msg);
-    // roadmap on PathLynks: the page has no widget yet, so the reply names where it is and the sign-in note, with no link or source
+    // roadmap on PathLynks: the page has no widget yet (404 until the combined report), so the reply names where it is with the sign-in note,
+    // never links /my-roadmap, and (8 Dec, PL-68) says when it opens and links My Matches instead
     const r = await turn(road, "pathlynks-preprod", j());
     assert.equal(r.out.response.state, "ok", r.msg);
     assert.match(r.msg, /My Roadmap/);
     assert.match(r.msg, /\(after sign-in\)/);
-    assert.ok(!r.msg.includes("preprodpathlynks"), r.msg);
-    assert.equal(toolIds(r).length, 0);
+    assert.ok(!r.msg.includes("/my-roadmap"), r.msg);
+    assert.ok(r.msg.includes(toolUrl(catalogTool("my_matches")!)), r.msg);
+    assert.deepEqual(toolIds(r), ["catalog-my_matches"]);
     assert.ok(!/saved (?:grades|results)|can't look up/i.test(r.msg), r.msg);
   }
   // not a location ask: own results still need a sign-in
@@ -587,4 +589,23 @@ test("C1 gate: a host with sign-in invitations off gets no card for a signed-in 
   assert.ok(!urls.includes(toolUrl(app)), "invitations off: no card for the signed-in tool");
   assert.ok(!uiComps(off.ui ?? [null, { updateComponents: { components: [] } }]).some((c) => (c.text ?? "").includes("(after sign-in)")));
   if (off.sources.some((s) => s.url === toolUrl(uf))) assert.ok(urls.includes(toolUrl(uf)), "a guest tool keeps its card");
+});
+
+test("8 Dec (scorecard: invite on 111 of 116 replies): the Career Library / sign-in lines come once per guest chat, on the first reply only", async () => {
+  const [free, signIn] = guestInviteLines("en");
+  const run = async (context?: { q: string; a: string }[]) => {
+    const j = judge(withTools(["discover"]));
+    const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+    const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: GUIDANCE } as never } });
+    const d: StudentGraphDeps = { kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined, grounding: new MockGroundedAnswerer(async () => ({ text: GUIDANCE, sources: [] })), guestPrivacyJudge: { provider: j.provider } };
+    return (await runStudentTurn(d, { mode: "anonymous", text: "how much does it cost to study in Germany", publicPartner: "pathlynks-preprod", ...(context ? { context } : {}) } as never)).response;
+  };
+  const first = await run();
+  assert.ok((first.message ?? "").includes(free) && (first.message ?? "").includes(signIn), "first reply carries the invite");
+  assert.equal(first.signInSuggested, true);
+  const later = await run([{ q: "hi", a: "Hello! Ask me about studying abroad." }]);
+  assert.ok(!(later.message ?? "").includes(free), "a later reply in the same chat has no Career Library line");
+  assert.ok(!(later.message ?? "").includes(signIn), "a later reply in the same chat has no sign-in line");
+  assert.ok((later.message ?? "").includes("semester contribution"), "the answer itself is kept");
+  assert.ok(later.sources.some((s) => s.id === "catalog-discover"), "tool lines still come on later replies");
 });

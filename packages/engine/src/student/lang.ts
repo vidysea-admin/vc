@@ -27,6 +27,12 @@ import { countriesIn, numberMentions } from "./claims.js";
 /** Same text as mcp/university-kb NO_SOURCED_ANSWER_TEXT (a test keeps them equal). */
 export const NO_SOURCED_ANSWER_TEXT = "I don't have a sourced answer for this yet.";
 export const PROVIDER_APOLOGY_TEXT = "Sorry, I couldn't put an answer together just now. Please try again.";
+/** 8 Dec (PathLynks r34s): the apology in the turn's language. The Hindi and Hinglish lines are NOT human-vetted yet (like TOPIC_DECLINE_BY_LANG). */
+export const PROVIDER_APOLOGY_BY_LANG: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
+  en: PROVIDER_APOLOGY_TEXT,
+  hi: "माफ़ कीजिए, मैं अभी जवाब तैयार नहीं कर पाया। कृपया फिर से पूछें।",
+  "hi-Latn": "Maaf kijiye, main abhi jawab taiyaar nahi kar paaya. Please dobara poochhiye.",
+});
 export const SIGN_IN_REQUIRED_TEXT =
   "This sounds like a question about your own situation. Please sign in so I can help with it properly.";
 export const TELE_MANAS_LINE = "If things feel heavy, Tele-MANAS on 14416 is free and open 24x7.";

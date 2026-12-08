@@ -750,6 +750,14 @@ export function renderDataPageLink(t: CatalogTool, lang: Lang): { line: string; 
   return { line: `${t.label}: ${purpose} ${toolUrl(t)}`, sources: [toolSource(t)] };
 }
 
+// Pages that stay locked until a step is done: the fixed line saying when they open, and the page to use meanwhile (a catalog id).
+const LOCKED_UNTIL: Readonly<Record<string, { line: Readonly<Record<Lang, string>>; alt: string }>> = Object.freeze({
+  my_roadmap: {
+    line: { en: "If it is not open for you yet, it opens after your combined report is ready. Until then, see your career matches here:", "hi-Latn": "Agar yeh abhi nahi khul raha, toh aapki combined report taiyaar hone ke baad khulega. Tab tak apne career matches yahan dekhein:", hi: "अगर यह अभी नहीं खुल रहा, तो आपकी कंबाइंड रिपोर्ट तैयार होने के बाद खुलेगा। तब तक अपने करियर मैच यहाँ देखें:" },
+    alt: "my_matches",
+  },
+});
+
 /** Fixed reply for a location ask. A tool whose page has no widget yet is named with its sign-in note but never linked. `signedIn` drops the note. */
 export function renderToolLocation(t: CatalogTool, lang: Lang, signedIn = false): { message: string; sources: Source[] } {
   const site = toolSite(t) === "vidysea" ? "Vidysea" : "PathLynks";
@@ -758,6 +766,13 @@ export function renderToolLocation(t: CatalogTool, lang: Lang, signedIn = false)
   const lead = t.auth === "guest" && !signedIn
     ?{ en: `You can open ${t.label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${t.label} bina sign-in kiye khol sakte hain.`, hi: `आप ${site} पर ${t.label} बिना साइन-इन किए खोल सकते हैं।` }[lang]
     : { en: `${t.label} is in your ${site} account${note}.`, "hi-Latn": `${t.label} aapke ${site} account mein hai${note}.`, hi: `${t.label} आपके ${site} अकाउंट में है${note}।` }[lang];
+  // 8 Dec (PL-68): My Roadmap ends at /404 until the combined report exists, so the reply says when it opens and links a page that does open.
+  const locked = LOCKED_UNTIL[t.id];
+  const alt = locked ? catalogTool(locked.alt) : undefined;
+  if (t.widgetMounted === false && locked && alt) {
+    const altPurpose = lang === "hi" ? alt.purposeHi : lang === "hi-Latn" ? alt.purposeHiLatn : alt.purpose;
+    return { message: `${lead}\n${locked.line[lang]}\n${alt.label}: ${altPurpose} ${toolUrl(alt)}${alt.auth === "signed-in" && !signedIn ? " " + AFTER_SIGN_IN[lang] : ""}`, sources: [toolSource(alt)] };
+  }
   if (t.widgetMounted === false) return { message: `${lead}\n${purpose}`, sources: [] };
   return { message: `${lead}\n${t.label}: ${purpose} ${toolUrl(t)}${note}`, sources: [toolSource(t)] };
 }

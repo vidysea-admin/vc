@@ -274,3 +274,22 @@ test("7 Dec: bare Hinglish and Hindi open commands open the page; a negated one 
   }
   for (const q of ["profile mat kholo", "Rahul ka profile kholo", "मेरी रिपोर्ट मत खोलो"]) assert.equal(pageToOpen(q, PL), undefined, q);
 });
+
+// 8 Dec (PL-68): /my-roadmap ends at /404 until the student's combined report exists. A roadmap ask says so in the turn's language and points to
+// My Matches (a page that opens), guest and signed-in; the roadmap itself is still never linked.
+test("PL-68: a roadmap ask says My Roadmap opens after the combined report and links My Matches instead", async () => {
+  const matches = catalogTool("my_matches")!;
+  for (const [lang, re] of [["en", /opens after your combined report/], ["hi-Latn", /combined report.*ke baad/i], ["hi", /रिपोर्ट/]] as const) {
+    const shown = renderToolLocation(catalogTool("my_roadmap")!, lang, true);
+    assert.match(shown.message, re, lang);
+    assert.ok(shown.message.includes(matches.link.startsWith("http") ? matches.link : "/my-matches"), `${lang}: My Matches linked`);
+    assert.doesNotMatch(shown.message, /\/my-roadmap/);
+    assert.ok(shown.sources.some((s) => s.id === "catalog-my_matches"), `${lang}: My Matches in sources`);
+  }
+  // review 8 Dec: a guest sees the sign-in note on the My Matches line too (it needs an account); a signed-in student does not
+  assert.match(renderToolLocation(catalogTool("my_roadmap")!, "en").message, /\/my-matches \(after sign-in\)$/);
+  assert.doesNotMatch(renderToolLocation(catalogTool("my_roadmap")!, "en", true).message, /after sign-in/);
+  const b = await runStudentTurn(deps(), turn("Where can I see my career roadmap?", PL));
+  assert.match(b.response.message, /opens after your combined report/);
+  assert.doesNotMatch(b.response.message, /\/my-roadmap/);
+});

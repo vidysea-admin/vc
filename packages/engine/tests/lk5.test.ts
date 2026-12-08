@@ -226,7 +226,8 @@ test("K1 repair: an English turn whose model emits localized empty or null still
 test("K1 repair: text, kind and sourceIds stay strict (an empty English text is still the provider apology)", async () => {
   const a = build({}, answer({}, { text: "" }));
   const out = await runStudentTurn(a.d, authTurn(HI_Q));
-  assert.ok(out.response.message!.includes("Sorry, I couldn't"), out.response.message);
+  // 8 Dec: on this Hindi turn the apology is the Hindi one (PROVIDER_APOLOGY_BY_LANG).
+  assert.ok(out.response.message!.includes("माफ़ कीजिए, मैं अभी जवाब तैयार नहीं कर पाया"), out.response.message);
 });
 
 // ---- repair cycle 1 (M1): the localized claim passes the same number, country and link guards as the English claim ----
@@ -865,4 +866,22 @@ test("B3 (LK5b): a 2000-char unbroken Devanagari claim is classified fast (DOMAI
   // a dot variant still triggers the host scan
   assert.equal(isFactualSentence("देखें शिक्षा。भारत"), true);
   assert.equal(isFactualSentence("see daad.de"), true);
+});
+
+// 8 Dec (PathLynks r34s: "मुझे कौन सी परीक्षा देनी चाहिए?" got the English apology): the provider apology follows the turn's language.
+test("8 Dec: the provider apology is in Hindi for a Hindi turn and in Hinglish for a Hinglish turn; English stays English", async () => {
+  const { PROVIDER_APOLOGY_BY_LANG, PROVIDER_APOLOGY_TEXT } = await import("../src/student/lang.js");
+  assert.equal(PROVIDER_APOLOGY_BY_LANG.en, PROVIDER_APOLOGY_TEXT);
+  assert.match(PROVIDER_APOLOGY_BY_LANG.hi, /[ऀ-ॿ]/);
+  assert.doesNotMatch(PROVIDER_APOLOGY_BY_LANG["hi-Latn"], /[ऀ-ॿ]/);
+  const failing = (base: LlmProvider): LlmProvider => ({ ...base, generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    if (req.skillName === "kb-answer") throw new Error("provider down");
+    return base.generate(req);
+  } });
+  const hiRun = build();
+  const hiOut = await runStudentTurn({ ...hiRun.d, provider: failing(hiRun.d.provider) }, authTurn(HI_Q));
+  assert.equal(hiOut.response.message, PROVIDER_APOLOGY_BY_LANG.hi);
+  const enRun = build({ detectLanguage: undefined });
+  const enOut = await runStudentTurn({ ...enRun.d, provider: failing(enRun.d.provider) }, authTurn("What are the fees at public universities in Germany?"));
+  assert.equal(enOut.response.message, PROVIDER_APOLOGY_TEXT);
 });
