@@ -1389,8 +1389,12 @@
       // A bare https address of a reply source on this page's own host leaves the text the same way and becomes the same button. A
       // trailing full stop or comma stays in the text. Any other address (another site, not a source, past the cap) stays text.
       // A page a card under the answer already opens (carded) leaves the text too, but gets no button and takes no button slot.
-      text = text.replace(/(^|[ \t])(https:\/\/[^\s()<>"']+?)(?=[.,;:!?]?(?:\s|$))/gm, function (whole, lead, ref) {
-        var want;
+      // 8 Dec live (dev-new, c8): "are described at <address>." read "described at." once the address became a button. When the address is
+      // the object of a word like "at", "on" or "visit", the page's name (the source title, as on its button) takes its place in the text.
+      var needsObject = /(?:^|[^A-Za-z0-9_])(?:at|on|to|via|visit|see|from)[ \t]*$/i;
+      function inPlace(lead, before, title) { var name = String(title || "").trim().slice(0, 60); return name && needsObject.test(before + lead) ? lead + name : ""; }
+      text = text.replace(/(^|[ \t])(https:\/\/[^\s()<>"']+?)(?=[.,;:!?]?(?:\s|$))/gm, function (whole, lead, ref, offset, all) {
+        var before = all.slice(0, offset), want;
         try { want = new URL(ref); } catch (e) { return whole; }
         if (want.host !== pageHost || want.hash || want.username || want.password) return whole;
         var path = want.pathname + want.search, hit = null;
@@ -1400,10 +1404,10 @@
           try { var u = new URL(h); if (u.host === pageHost && !u.hash && u.pathname + u.search === path) hit = { title: sources[i].title, path: path }; } catch (e) { continue; }
         }
         if (!hit || !signInPathOk(hit.path)) return whole;
-        if (carded.indexOf(hit.path) >= 0 || found.some(function (f) { return f.path === hit.path; })) { removed = true; return ""; }
+        if (carded.indexOf(hit.path) >= 0 || found.some(function (f) { return f.path === hit.path; })) { removed = true; return inPlace(lead, before, hit.title); }
         if (found.length >= 4) return whole;
         found.push(hit);
-        return "";
+        return inPlace(lead, before, hit.title);
       });
       return { text: found.length || removed ? text.replace(/^\s+/, "") : text, buttons: found };
     }
