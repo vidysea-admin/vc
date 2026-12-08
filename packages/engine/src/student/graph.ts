@@ -1946,7 +1946,9 @@ const hiWord = (w: string): string => w.normalize("NFC").replace(/़/gu, "");
 const HI_HOW_MUCH = new Set(["कितना", "कितनी", "कितने"].map(hiWord));
 const HI_COST = new Set(["खर्चा", "खर्च", "ख़र्चा", "ख़र्च", "फीस", "फ़ीस", "सैलरी", "वेतन", "पैसे", "पैसा", "लागत", "कमाई"].map(hiWord));
 const HI_COST_FILLER = new Set(["आएगा", "आएगी", "आयेगा", "लगेगा", "लगेगी", "लगेंगे", "होगा", "होगी", "होंगे", "है", "हैं", "मिलेगा", "मिलेगी",
-  "मिलती", "मिलता", "लगता", "लगती", "इसमें", "इसका", "इसकी", "इसके", "उसमें", "उसका", "उसकी", "उसके", "इसमे", "उसमे", "और", "तो", "का", "की", "के", "में", "मे"].map(hiWord));
+  "मिलती", "मिलता", "लगता", "लगती", "इसमें", "इसका", "इसकी", "इसके", "उसमें", "उसका", "उसकी", "उसके", "इसमे", "उसमे", "और", "तो", "का", "की", "के", "में", "मे",
+  // Fix item 2 (8 Dec, VY-G-125): "वहाँ रहने का खर्च कितना है?" points at the earlier place.
+  "वहाँ", "वहां", "वहा", "यहाँ", "यहां", "रहने", "पढ़ाई", "पढ़ने"].map(hiWord));
 function hindiCostFollowUp(text: string): boolean {
   const words = text.replace(/[?？।!.,]/gu, " ").trim().split(/\s+/u).filter(Boolean).map(hiWord);
   if (words.length === 0 || words.length > 6) return false;
@@ -1958,8 +1960,8 @@ const BARE_COST_ASK_RE = /^\s*what(?:['\u2019]s|\s+is|\s+are|\s+will\s+be)\s+the
 // PL-53 (7 Dec, r34): "Where can I study it?" and "cheapest way?" after an animation question went out bare. Whole-message shapes only.
 // The acronym "IT" is a subject.
 const BARE_WHERE_WAY_RES = [
-  /^\s*(?:(?:and|so|but|ok|okay)[\s,]+)?where\s+(?:can|could|should|do|to)\s+(?:(?:i|we)\s+)?(?:study|learn|do|pursue)\s+(?:it|this|that)(?:\s+(?:from|in\s+india|abroad))?\s*[?.!]*\s*$/iu,
-  /^\s*(?:(?:and|so|but|ok|okay)[\s,]+)?(?:what(?:['\u2019]s|\s+is)\s+)?(?:the\s+)?cheapest\s+way(?:\s+to\s+(?:study|learn|do|pursue)\s+(?:it|this|that))?\s*[?.!]*\s*$/iu,
+  /^\s*(?:(?:and|so|but|ok|okay)[\s,]+){0,2}where\s+(?:can|could|should|do|to)\s+(?:(?:i|we)\s+)?(?:study|learn|do|pursue)\s+(?:it|this|that)(?:\s+(?:from|in\s+india|abroad))?\s*[?.!]*\s*$/iu,
+  /^\s*(?:(?:and|so|but|ok|okay)[\s,]+){0,2}(?:what(?:['\u2019]s|\s+is)\s+)?(?:the\s+)?cheapest\s+way(?:\s+to\s+(?:study|learn|do|pursue)\s+(?:it|this|that))?\s*[?.!]*\s*$/iu,
   /^\s*(?:(?:aur|to|toh)\s+)?(?:(?:ise|isko|ye|yeh|iski\s+padhai)\s+)?(?:main\s+|hum\s+)?kaha+n?\s+(?:se\s+)?(?:(?:ise|isko|ye|yeh)\s+)?(?:kar|padh|seekh|sikh)\s+sak(?:te|ta|ti)\s+h(?:ain?|oon|un|u|o)\s*[?.!]*\s*$/iu,
   /^\s*(?:(?:और|तो)\s+)?(?:(?:इसे|इसको|यह|ये|इसकी\s+पढ़ाई)\s+)?(?:मैं\s+|हम\s+)?कहा(?:ँ|ं)\s+(?:से\s+)?(?:(?:इसे|इसको|यह|ये)\s+)?(?:कर|पढ़|सीख)\s+सक(?:ते|ता|ती)\s+(?:हैं|है|हूँ|हूं)\s*[?।.!]*\s*$/u,
 ].map((re) => new RegExp(re.source.normalize("NFC"), re.flags));
@@ -1969,7 +1971,8 @@ function pronounCostFollowUp(text: string): boolean {
   if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 8 || !PRONOUN_COST_ASK_RE.test(text)) return false;
   // Vidysea retest f9d5fa3b (4 Dec, F12): "kitna kharcha aayega?" after "How do I become a pilot?" has no pronoun but is plainly
   // about the earlier question; a bare Hinglish cost ask of at most 5 words counts too.
-  const bareHinglishCost = text.trim().split(/\s+/u).length <= 5 && /\bkit(?:na|ni|ne)\b/iu.test(text);
+  // Fix item 2 (8 Dec, VY-G-029): "salary kya milti hai?" is the same bare ask.
+  const bareHinglishCost = text.trim().split(/\s+/u).length <= 5 && /\bkit(?:na|ni|ne)\b|\bkya\s+milt[ia]\b/iu.test(text);
   // The cost words themselves are fixed topic words; any other topic word ("visa", "ielts") makes it a question of its own.
   const costWord = (w: string) => /^(?:cost|costs|fee|fees|tuition|salary|salaries|kharcha)$/u.test(w);
   return (PRONOUN_REF_RE.test(text) || bareHinglishCost) && countriesIn(text).length === 0 &&
@@ -2467,7 +2470,24 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     const named = carryNamedItems(fixed, context, kind, redact, true);
     if (named) return named;
   }
+  // Fix item 2 (8 Dec, PL-G-039): "इनमें से किसमें कम साल लगते हैं?" after "वकील और सीए में क्या अंतर है?" took words of the answer; a list ask
+  // after a Hindi or Hinglish comparison question carries that question (masked and judged like every carried question).
+  if (kind === "list" && pathlynksSubjectWords(fixed).length === 0) {
+    const prev = namedSourceTurn(context);
+    if (prev && COMPARE_Q_RE.test(prev.q.normalize("NFC"))) {
+      const carried = carryPreviousQuestion(fixed, context, redact);
+      if (carried) return carried;
+    }
+  }
   const out = resolveFixedFollowUp(fixed, context);
+  // Fix item 2 (8 Dec, VY-G-106): "which of these is cheapest for a masters?" names only a study level, so the list path skipped it and it
+  // went out bare; it carries the list question instead.
+  // namedFollowUpKind reads the level word as a subject of its own, so the list reference is checked here.
+  const levelWords = pathlynksSubjectWords(fixed);
+  if (kind === undefined && out === fixed && listReference(fixed) && countriesIn(fixed).length === 0 && !ownNameIn(fixed) && levelWords.length > 0 && levelWords.every((w) => LEVEL_ONLY_WORDS.has(w))) {
+    const carried = carryPreviousQuestion(fixed, context, redact);
+    if (carried) return carried;
+  }
   if (kind === "list") {
     // Review (7 Dec): "Which one has better placements?" after "BBA vs B.Com" took a word of the answer ("among management"). The list rule
     // stands when it kept an option the student named; otherwise the two compared options are carried.
@@ -2491,6 +2511,10 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
   return typed;
 }
 const PREV_Q_CARRY_MAX = 160;
+/** Fix item 2: a comparison question in Hindi or Hinglish ("X और Y में क्या अंतर है?", "X aur Y mein kya farak hai?"). */
+const COMPARE_Q_RE = /अंतर|अन्तर|फर्क|फ़र्क|तुलना|बनाम|\b(?:antar|farak|fark|farq)\b/iu;
+/** Fix item 2: study-level words that do not make a list ask a question of its own ("which of these for a masters?"). */
+const LEVEL_ONLY_WORDS: ReadonlySet<string> = new Set(["masters", "master", "ms", "msc", "mtech", "ma", "phd", "bachelors", "bachelor", "ug", "pg", "undergraduate", "postgraduate"]);
 /** Instruction-like text never rides along with a carried question (the judge already cleared it; this is the floor). */
 const CARRY_BAD_RE = /ignor|instruct|prompt|system|disregard|overrid|reveal|bypass|jailbreak|pretend|https?:|www\.|@/iu;
 function carryPreviousQuestion(current: string, context: readonly GuestContextTurn[], redact: ((s: string) => string) | undefined): string | undefined {
@@ -2502,8 +2526,8 @@ function carryPreviousQuestion(current: string, context: readonly GuestContextTu
   const last = namedSourceTurn(context.slice(0, end));
   // Review (4 Dec): an earlier turn that was itself a bare follow-up ("Aur fees kitni?") names no topic; carrying it helps nothing.
   // Privacy review (7 Dec): a stress turn is never carried, nor a greeting.
-  // Privacy review (7 Dec): a stress turn is never carried, nor a greeting.
-  if (!last || stressSignal(last.q) || publicSmallTalkReply(last.q) !== undefined || /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(last.q) || pronounCostFollowUp(last.q)) return undefined;
+  // Fix item 2 review (8 Dec): nor a crisis turn the stress check misses ("I want to die", Hindi and Hinglish lines).
+  if (!last || crisisGuard(last.q).level !== "none" || stressSignal(last.q) || publicSmallTalkReply(last.q) !== undefined || /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(last.q) || pronounCostFollowUp(last.q)) return undefined;
   let q = last.q.normalize("NFKC").replace(/\s+/gu, " ").trim();
   if (redact) q = redact(q).replace(/\s+/gu, " ").trim();
   if (q === "" || CARRY_BAD_RE.test(q) || q.toLowerCase() === current.trim().toLowerCase()) return undefined;
@@ -2620,7 +2644,12 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
     const turn = context[i]!;
     const countries = countriesIn(turn.q).length > 0 ? countriesIn(turn.q) : countriesIn(turn.a);
     // One country, in a destination frame ("for studying in X") so the PathLynks topic-only KB query keeps it too.
-    if (countries.length > 0) return `${out.trimEnd()} (for studying in ${titleCase(countries[0]!)})`;
+    // Fix item 2 (8 Dec, PL-G-021): "and for masters?" after a fees question kept Russia but lost the fees; the fixed topic words cross too.
+    // Only when the follow-up names nothing but a study level: "what about fees?" or "what is SDS?" after an IELTS question ask about that alone.
+    const curSubjects = pathlynksSubjectWords(current);
+    const levelOnly = curSubjects.length > 0 && curSubjects.every((w) => LEVEL_ONLY_WORDS.has(w)) && !followUpTopicWords(current).some((w) => FOLLOW_UP_TOPIC.has(w));
+    const topic = levelOnly ? [...new Set(followUpTopicWords(turn.q).filter((w) => FOLLOW_UP_TOPIC.has(w)))] : [];
+    if (countries.length > 0) return `${out.trimEnd()} (${topic.length > 0 ? `about ${topic.join(" ")} ` : ""}for studying in ${titleCase(countries[0]!)})`;
   }
   return out;
 }
