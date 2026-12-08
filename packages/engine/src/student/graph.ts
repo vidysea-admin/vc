@@ -126,6 +126,10 @@ import {
   HI_SCRIPT_RULE,
 } from "./lang.js";
 import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION } from "../tools/navigate.js";
+const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
+/** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
+export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
 import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, fitsSiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
@@ -3990,6 +3994,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const page = openPage && toolSite(openPage) === platformOfPartner(partner) && !(guest && openPage.auth === "signed-in") ? { url: toolUrl(openPage), label: openPage.label } : undefined;
         const action = search ? { url: search.url, label: search.label } : page;
         if (ui || action) done = { ...done, response: TurnResponseSchema.parse({ ...r, ...(ui ? { ui } : {}), ...(action ? { hostAction: { type: "open", ...action } } : {}) }) };
+      }
+      // 8 Dec (PL-70, Umesh: option c): a PathLynks reply never links the Vidysea dev site. Every Vidysea link (text, sources, cards) points to
+      // the production site, which serves the same pages. The Vidysea dev widget keeps its own site's links.
+      const replyPartner = s.input.mode === "anonymous" ? s.input.publicPartner : s.input.auth.tenantId;
+      if (replyPartner !== undefined && platformOfPartner(replyPartner) === "pathlynks" && JSON.stringify(done.response).includes(VIDYSEA_PREPROD)) {
+        // Review 8 Dec: a bare origin ("…vidysea.com." or "…vidysea.com?x") is rewritten too; a longer host ("…vidysea.com.evil") is not.
+        done = { ...done, response: TurnResponseSchema.parse(JSON.parse(withProductionVidyseaLinks(JSON.stringify(done.response)))) };
       }
       return { result: { ...done, ...(s.detectedLang ? { detectedLang: s.detectedLang } : {}), ...(s.replyLang ? { replyLang: s.replyLang } : {}) } };
     })

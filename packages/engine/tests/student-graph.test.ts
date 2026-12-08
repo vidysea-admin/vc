@@ -3921,7 +3921,8 @@ test("30 Nov unit 4: a vidysea-dev guest pricing ask is site help (/packages, /c
     assert.doesNotMatch(out.response.message ?? "", /\/packages|\/contact/, "pricing");
     const named = await judgedTurn("How much does Vidysea cost?", judge, "pathlynks-preprod");
     const nu = named.out.response.sources.map((s) => s.url ?? "");
-    assert.ok(nu.length > 0 && nu.every((x) => x.startsWith("https://dev-new.vidysea.com/")), `named: ${nu.join(" ")}`);
+    // 8 Dec (PL-70, Umesh: option c): on PathLynks these are Vidysea's production links, never the dev site.
+    assert.ok(nu.length > 0 && nu.every((x) => x.startsWith("https://www.vidysea.com/")), `named: ${nu.join(" ")}`);
     assert.doesNotMatch(named.out.response.message ?? "", /\(\/(packages|contact)/, "named: no relative link");
   }
   const fees = await judgedTurn("Germany fees", lazyJudge(), "vidysea-dev");

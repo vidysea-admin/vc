@@ -124,7 +124,7 @@ test("PathLynks guest guidance uses the verified partner, covers public routes a
     for (const text of ["What does Vidysea help students with?", "What is Vidysea?"]) {
       const crossSite = await ask(w, text, { ...pageRequest, ip: "203.0.113.31" });
       assert.equal(crossSite.json.state, "ok", text);
-      assert.ok(crossSite.json.sources.length > 0 && crossSite.json.sources.every((source: { url?: string }) => source.url?.startsWith("https://dev-new.vidysea.com/")), text);
+      assert.ok(crossSite.json.sources.length > 0 && crossSite.json.sources.every((source: { url?: string }) => source.url?.startsWith("https://www.vidysea.com/")), text); // 8 Dec (PL-70): production links on PathLynks
     }
     assert.equal(w.kb.calls.length, 0, "cross-site guidance does not retrieve");
     assert.equal(w.provider.calls.length, 0, "cross-site guidance does not call a model");

@@ -264,6 +264,9 @@ test("7 Dec: an ask to compare universities gives College Compare on both sites;
     assert.match(p.response.message ?? "", /\/college-compare/, q);
     assert.equal(p.response.hostAction, undefined, q);
     assert.ok(JSON.stringify(p.response.ui ?? null).includes("/college-compare"), q);
+    // 8 Dec (PL-70): on PathLynks the text, sources and the card link Vidysea's production site, never the dev site.
+    assert.ok(JSON.stringify(p.response.ui ?? null).includes("https://www.vidysea.com/college-compare"), q);
+    assert.ok(!JSON.stringify(p.response).includes("dev-new.vidysea.com"), q);
   }
   for (const q of ["Compare universities in Germany and France", "compare TUM and RWTH", "How should I compare universities abroad?", "compare universities for my sister", "compare careers"]) assert.equal(isCompareUniversitiesAsk(q), false, q);
 });

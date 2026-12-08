@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { GUEST_PRIVACY_JUDGE_SKILL, catalogToolGuard, guestInviteLines, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { GUEST_PRIVACY_JUDGE_SKILL, catalogToolGuard, guestInviteLines, runStudentTurn, withProductionVidyseaLinks, type StudentGraphDeps } from "../src/student/graph.js";
 import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, PRODUCT_FIRST_LINE } from "../src/student/lang.js";
 import { CATALOG_INTENTS, TOOL_CATALOG, catalogTool, fitToolLines, renderToolLines, toolLocation, parseJudgeTools, toolUrl, toolsForClassifierTool, toolsForSite } from "../src/tools/catalog.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, guestToolPromo, recipeLink } from "../src/tools/navigate.js";
@@ -608,4 +608,19 @@ test("8 Dec (scorecard: invite on 111 of 116 replies): the Career Library / sign
   assert.ok(!(later.message ?? "").includes(signIn), "a later reply in the same chat has no sign-in line");
   assert.ok((later.message ?? "").includes("semester contribution"), "the answer itself is kept");
   assert.ok(later.sources.some((s) => s.id === "catalog-discover"), "tool lines still come on later replies");
+});
+
+test("8 Dec (PL-70, Umesh: option c): a PathLynks reply links Vidysea's production site, never the dev site; Vidysea dev replies are unchanged", async () => {
+  const pl = await turn("how do I compare two universities", "pathlynks-preprod", judge(withTools(["college_compare"])));
+  const text = JSON.stringify(pl.out.response);
+  assert.ok(!text.includes("dev-new.vidysea.com"), "no dev link anywhere in the PathLynks reply (text, sources, cards)");
+  assert.ok(pl.msg.includes("https://www.vidysea.com/college-compare"), pl.msg);
+  assert.ok(pl.sources.some((s) => s.url === "https://www.vidysea.com/college-compare"));
+  const plCross = await turn("Vidysea kya hai?", "pathlynks-preprod", judge(withTools([])));
+  assert.ok(!JSON.stringify(plCross.out.response).includes("dev-new.vidysea.com"), plCross.msg);
+  const vy = await turn("how do I compare two universities", "vidysea-dev", judge(withTools(["college_compare"])));
+  assert.ok(vy.msg.includes(`${VIDYSEA_PREPROD}/college-compare`), "the Vidysea dev widget keeps its own site's links");
+  // Review 8 Dec: a bare dev origin is rewritten too; a longer look-alike host is left alone.
+  assert.equal(withProductionVidyseaLinks("See https://dev-new.vidysea.com. Or https://dev-new.vidysea.com?x=1, https://dev-new.vidysea.com/search and https://dev-new.vidysea.com.evil/x"),
+    "See https://www.vidysea.com. Or https://www.vidysea.com?x=1, https://www.vidysea.com/search and https://dev-new.vidysea.com.evil/x");
 });

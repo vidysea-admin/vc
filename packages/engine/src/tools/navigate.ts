@@ -1507,6 +1507,8 @@ export function careerLibraryAnswer(ask: { terms: string; study: boolean }, rows
 }
 
 export const VIDYSEA_PREPROD = "https://dev-new.vidysea.com";
+/** 8 Dec (PL-70, Umesh: option c): the Vidysea site a PathLynks reply links to (same pages as the dev site, checked 8 Dec). */
+export const VIDYSEA_PRODUCTION = "https://www.vidysea.com";
 const vidyseaAbout: Source = { id: "vidysea-about", kind: "web", title: "About Vidysea", url: VIDYSEA_PREPROD + "/about" };
 const vidyseaOverview = new RegExp(V_LEAD + siteOverviewAsk("vidysea", VIDYSEA_GOALS) + V_TAIL, "iu");
 // 3 Dec (C-S1): "Vidysea क्या है?" is the same ask as "what is Vidysea".
