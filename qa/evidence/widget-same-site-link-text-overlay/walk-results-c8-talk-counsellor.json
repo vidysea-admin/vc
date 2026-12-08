@@ -1,0 +1,29 @@
+[
+  {
+    "id": "c8-talk-counsellor",
+    "site": "vy",
+    "fix": "fix 4 links",
+    "turns": [
+      {
+        "ask": "How do I talk to a counsellor?",
+        "lead": [],
+        "firstAnswerMs": 344,
+        "doneMs": 4411,
+        "shown": "\nHow do I talk to a counsellor?\nVidysea's study-abroad counsellors are described at Counselling for study abroad.\nTo talk to one, reach the team through the contact page; packages with counselling are on Packages & Pricing.\nContact Vidysea\nCounselling for study abroad\nPackages & Pricing\nSources (3)"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"How do I talk to a counsellor?\",\"chatId\":\"P0VoBa4e86c963rYaScfCOox\"}"
+      },
+      {
+        "url": "/v1/public/chat/turns",
+        "status": 200,
+        "ct": "application/json; charset=utf-8",
+        "body": "{\"state\":\"ok\",\"message\":\"Vidysea's study-abroad counsellors are described at https://dev-new.vidysea.com/services/counselling-for-study-abroad.\\nTo talk to one, reach the team through the contact page (https://dev-new.vidysea.com/contact); packages with counselling are on https://dev-new.vidysea.com/packages.\",\"claims\":[],\"sources\":[{\"id\":\"vidysea-counselling\",\"kind\":\"web\",\"title\":\"Counselling for study abroad\",\"url\":\"https://dev-new.vidysea.com/services/counselling-for-study-abroad\"},{\"id\":\"vidysea-contact\",\"kind\":\"web\",\"title\":\"Contact Vidysea\",\"url\":\"https://dev-new.vidysea.com/contact\"},{\"id\":\"vidysea-packages\",\"kind\":\"web\",\"title\":\"Packages & Pricing\",\"url\":\"https://dev-new.vidysea.com/packages\"}]}"
+      }
+    ]
+  }
+]
