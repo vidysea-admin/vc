@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { PATHLYNKS_UNAVAILABLE_TEXT, STUDENT_CRISIS_MESSAGE, runStudentTurn, type PathlynksPort, type StudentGraphDeps } from "../src/student/graph.js";
 import { NAVIGATE_UNKNOWN_TEXT } from "../src/tools/navigate.js";
 import { readFileSync } from "node:fs";
-import { isCompareUniversitiesAsk, pageToOpen, openablePages, renderToolLocation, catalogTool, subjectChoicePage, toolLocation } from "../src/tools/catalog.js";
+import { isCompareUniversitiesAsk, pageToOpen, openablePages, renderToolLocation, catalogTool, subjectChoicePage, toolLocation, consentStatusAsk, renderConsentStatus } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 const PL = { role: "student" as const, studentId: "stu-pl", tenantId: "pathlynks-preprod" };
@@ -295,4 +295,39 @@ test("PL-68: a roadmap ask says My Roadmap opens after the combined report and l
   const b = await runStudentTurn(deps(), turn("Where can I see my career roadmap?", PL));
   assert.match(b.response.message, /opens after your combined report/);
   assert.doesNotMatch(b.response.message, /\/my-roadmap/);
+});
+
+// 8 Dec (PL-S-016, score 0.0): "Has my parent approved my consent?" on the PathLynks dashboard got the off-topic decline. VC cannot see the
+// consent status (PathLynks owns it); the fixed reply says so, points to the Parent consent card on the Dashboard and says what to do next.
+test("consent status: the student's own parent-consent asks are read on PathLynks only (English, Hinglish, Hindi)", () => {
+  for (const q of [
+    "Has my parent approved my consent?", "has my parent given consent?", "Is my parental consent done?", "why is my parent consent pending?",
+    "what does action needed on parent consent mean", "parent consent status", "mere parents ne consent diya kya?", "meri consent pending kyu hai",
+    "क्या मेरे माता-पिता ने सहमति दे दी है?", "मेरी कंसेंट अभी बाकी है क्या?",
+    "did my parents give consent", "Has my guardian consented?", "Did my parent sign the consent form", "parent consent kab milega", "क्या मेरे पापा ने कंसेंट दिया?",
+  ]) assert.equal(consentStatusAsk(q, "pathlynks-preprod"), true, q);
+  for (const q of [
+    "Do I need parental consent to study abroad at 17?", "Is parental consent required for a student visa?", "my parents don't approve of engineering",
+    "my parents gave consent, which country is best for MBBS?", "what is informed consent in medicine", "Consent form for my school trip, has it been approved?", "my teacher gave me consent to leave early", "Has my parent approved my consent?".repeat(5),
+  ]) assert.equal(consentStatusAsk(q, "pathlynks-preprod"), false, q);
+  assert.equal(consentStatusAsk("Has my parent approved my consent?", "vidysea-dev"), false);
+  assert.equal(consentStatusAsk("Has my parent approved my consent?", undefined), false);
+});
+
+test("signed-in on pathlynks-preprod: 'Has my parent approved my consent?' gets the Parent consent card pointer, not the topic decline", async () => {
+  const out = await runStudentTurn(deps(), turn("Has my parent approved my consent?", PL));
+  assert.equal(out.response.state, "ok");
+  assert.doesNotMatch(out.response.message, /I can only help with/i);
+  assert.match(out.response.message, /can't see/i);
+  assert.match(out.response.message, /Parent consent/);
+  assert.match(out.response.message, /Action needed/);
+  assert.match(out.response.message, /\/dashboard/);
+  assert.ok(out.response.sources.some((s) => s.id === "catalog-page_dashboard"));
+  const stressed = await runStudentTurn(deps(), turn("I'm so stressed, my parent consent is pending", PL));
+  assert.doesNotMatch(stressed.response.message, /Parent consent card/);
+  const hi = renderConsentStatus("hi");
+  const hl = renderConsentStatus("hi-Latn");
+  assert.match(hi.message, /Parent consent/);
+  assert.match(hl.message, /Parent consent/);
+  assert.notEqual(hi.message, hl.message);
 });

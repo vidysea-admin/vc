@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, figureForReply, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, figureForReply, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -3857,6 +3857,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const overview = platformOfPartner(input.auth.tenantId) === "vidysea" ? vidyseaOverviewGuidance(textForMatching(input.text)) : undefined;
         if (overview) {
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", siteHelpInScript(overview.message, overview.sources, langState.replyLang)), sources: overview.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
+        }
+        // 8 Dec (PL-S-016): the student's own parent-consent status is PathLynks' record; VC says it cannot see it and points to the Dashboard card.
+        if (consentStatusAsk(input.text, input.auth.tenantId) && !stressSignal(input.text)) {
+          const shown = renderConsentStatus(langState.replyLang ?? "en");
+          return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
         }
         // 7 Dec (Umesh): a subject or stream choice on PathLynks opens Subject Selection; the student's own matches read the data tool.
         const subjects = subjectChoicePage(input.text, input.auth.tenantId);

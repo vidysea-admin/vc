@@ -752,6 +752,27 @@ const SUBJECT_CHOICE_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = O
 export function renderSubjectChoice(t: CatalogTool, lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
   return { message: `${SUBJECT_CHOICE_TEXT[lang]}\n${t.label}: ${toolUrl(t)}`, sources: [toolSource(t)] };
 }
+// 8 Dec (PL-S-016): "Has my parent approved my consent?" got the off-topic decline. PathLynks owns parent consent and VC cannot read its
+// status, so the reply says that, points to the Parent consent card on the Dashboard and says what to do. Asks about consent in general
+// ("Do I need parental consent to study abroad?") or that carry a study topic keep their normal route.
+const CONSENT_WORD = /\bconsent(?:ed|s)?\b|कंसेंट|सहमति/iu;
+const CONSENT_STATUS = /\b(?:approv\w*|give|given|gave|consented|done|pending|status|accepted|received|completed?|action\s+needed|sign|signed|kab|milega|ho\s+gay[ai]|ho\s+chuk[ai]|mil\s+gay[ai]|diya|de\s+di(?:ya)?|kya\s+hua|baa?ki|kyu|kyon|kyun)\b|(?<![\p{L}\p{M}])(?:दी|दिया|दे\s+दी|हो\s+गई|मिल\s+गई|बाकी|स्थिति|मंज़ूर|मंजूर)(?![\p{L}\p{M}])/iu;
+const CONSENT_WHO = /\b(?:parents?|parental|guardian|mummy|papa|mom|dad|mother|father)\b|\b(?:my|meri|mera|mere)\s+consent\b|माता|पिता|पापा|मम्मी|अभिभावक|मेरी\s+(?:कंसेंट|सहमति)/iu;
+const CONSENT_OTHER_TOPIC = /\b(?:countr(?:y|ies)|universit(?:y|ies)|colleges?|visa|abroad|courses?|careers?|mbbs|engineering|medicine|medical|study|studies|admission|exam|neet|jee)\b|विदेश|वीज़ा|वीजा|कॉलेज/iu;
+export function consentStatusAsk(text: string, partner: string | undefined): boolean {
+  const t = (text ?? "").normalize("NFC");
+  return platformOfPartner(partner) === "pathlynks" && t.length <= 120 && CONSENT_WORD.test(t) && CONSENT_STATUS.test(t) && CONSENT_WHO.test(t) && !CONSENT_OTHER_TOPIC.test(t);
+}
+// Not human-vetted (Hindi, Hinglish).
+const CONSENT_STATUS_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = Object.freeze({
+  en: 'I can\'t see your consent status from this chat; PathLynks keeps it. Open your Dashboard and look at the Parent consent card. If it says "Action needed", your parent\'s approval is still pending: the card shows the next step, or you can ask your parent to complete it. You can keep asking me about subjects, careers and studies meanwhile.',
+  "hi-Latn": 'Main is chat se aapka consent status nahi dekh sakta; yeh PathLynks rakhta hai. Apna Dashboard kholiye aur Parent consent card dekhiye. Agar usmein "Action needed" likha hai, to aapke parent ki approval abhi baaki hai: card mein agla step dikhta hai, ya aap apne parent se ise poora karne ko keh sakte hain. Tab tak aap mujhse subjects, careers aur padhai ke baare mein poochte rahiye.',
+  hi: 'मैं इस चैट से आपका कंसेंट स्टेटस नहीं देख सकता; यह PathLynks रखता है। अपना Dashboard खोलिए और Parent consent कार्ड देखिए। अगर उसमें "Action needed" लिखा है, तो आपके माता-पिता की मंज़ूरी अभी बाकी है: कार्ड में अगला कदम दिखता है, या आप अपने माता-पिता से इसे पूरा करने को कह सकते हैं। तब तक आप मुझसे विषय, करियर और पढ़ाई के बारे में पूछते रहिए।',
+});
+export function renderConsentStatus(lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
+  const dashboard = PAGES.get("page_dashboard")!;
+  return { message: `${CONSENT_STATUS_TEXT[lang]}\n${dashboard.label}: ${toolUrl(dashboard)}`, sources: [toolSource(dashboard)] };
+}
 // "What are my top career matches?": the student's own results, anchored, so "career matches for a biology student" keeps its answer.
 const OWN_MATCHES = [
   new RegExp(String.raw`${NAV_LEAD}(?:(?:what|which)\s+are|show(?:\s+me)?|tell\s+me|see)\s+my\s+(?:(?:top|best)\s+)?(?:career\s+)?matches${NAV_TAIL}`, "iu"),
