@@ -4672,3 +4672,49 @@ test("3 Dec follow-up review C: a site_help context turn carries only its masked
   const empty = () => fakeJudge((t: string) => (t.includes("quiz") ? { verdict: "site_help", masked: "", reason: "tool" } : { verdict: "general", masked: t, reason: "x" }));
   assert.doesNotMatch(kbArgs((await judgedTurn("How long does it take?", empty(), "vidysea-dev", { input: { context: ctx } })).outbound), /quiz/);
 });
+
+// 8 Dec (PL-S-001/005/006/011, VY-S-025): a signed-in student with saved facts asked a "for me" question ("Which country do I want to study
+// in?", "plan my next 3 months", "मेरी प्रोफ़ाइल के हिसाब से कौन सा देश") and got a generic web answer: the grounded web call never sees the
+// student's facts. Such an ask with saved facts now goes to the model path that gets the memory; other questions keep the web answer first.
+import { isProfileAsk } from "../src/student/graph.js";
+const PROFILE_MEMORY = { messages: [], facts: [{ key: "target_country", value: "Canada", source: "student-confirmed" }, { key: "career_goal", value: "doctor", source: "student-confirmed" }], revision: "r1" };
+test("profile asks: first-person choice and plan questions are read; factual questions are not", () => {
+  for (const q of ["Which country do I want to study in?", "Can you help me plan my next 3 months?", "What should I do after 12th?", "Which of those is best for me?",
+    "मेरी प्रोफ़ाइल के हिसाब से पढ़ाई के लिए कौन सा देश अच्छा रहेगा?", "mere liye kaunsa course sahi hai?", "What are my options after class 12?", "Which course suits my profile?", "Which country is better for my career goal?", "Help me choose a course", "Where should I apply?", "mujhe konsa course lena chahiye", "मुझे कौन सा देश चुनना चाहिए", "mera profile ke hisaab se kaun sa course", "Mere target country ke liye kya karna chahiye", "What is my saved target country?", "What did I choose earlier?", "Give me a roadmap", "I am confused what to do next"])
+    assert.equal(isProfileAsk(q), true, q);
+  for (const q of [Q, "How do I apply for a German student visa?", "Can I study in Germany without IELTS?", "What is the NEET cutoff for AIIMS?", "What does a data scientist do?", "How much does it cost for me to study in UK", "What is the fee for me as an Indian student?", "Should I take IELTS or PTE for Australia?", "Which universities in Canada do I need to apply to for MBA?", "Germany mein visa ke hisab se kya documents chahiye", "mujhe kya documents chahiye for UK visa", "मुझे क्या documents चाहिए visa के लिए", "मैं क्या IELTS दे सकता हूँ", "के हिसाब से fees kitni hai", "what are the requirements for my course", "Will I get a scholarship for my course?", "How many universities are there in my country", "What is the capital of my country", "Can I get admission in my target country with 70%", "for me, write my SOP"])
+    assert.equal(isProfileAsk(q), false, q);
+});
+test("profile asks with saved facts skip the web-first answer and reach the model with the memory; with no facts the web answers first", async () => {
+  const grounded = new MockGroundedAnswerer(groundedOk());
+  const provider = guidanceProvider({ answer: "Since Canada is your saved target country, start with its study permit steps." });
+  const { d } = deps({ kb: noSourceKb(), provider, grounding: grounded });
+  const out = await runStudentTurn(d, { ...turn("Which country do I want to study in?"), memory: PROFILE_MEMORY });
+  assert.equal(grounded.calls.length, 0, "no web call for a profile ask with saved facts");
+  assert.equal(guidanceCalls(provider).length, 1);
+  assert.deepEqual((guidanceCalls(provider)[0]!.input as { memory?: { facts: unknown[] } }).memory?.facts, PROFILE_MEMORY.facts);
+  assert.match(out.response.message ?? "", /Canada/);
+  const bare = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()) });
+  const noFacts = await runStudentTurn(bare.d, { ...turn("Which country do I want to study in?"), memory: { messages: [], facts: [], revision: "r1" } });
+  assert.equal(noFacts.response.message, GROUNDED_TEXT);
+  const factual = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk()) });
+  const visa = await runStudentTurn(factual.d, { ...turn(Q), memory: PROFILE_MEMORY });
+  assert.equal(visa.response.message, GROUNDED_TEXT, "a factual question keeps the web answer");
+});
+test("the guidance prompt tells the model to start from saved facts for the student's own choice", () => {
+  assert.match(GENERAL_GUIDANCE_PROMPT, /saved/i);
+  assert.doesNotMatch(GENERAL_GUIDANCE_PROMPT, /Do not assess the student's own marks, chances or profile/);
+});
+
+test("a profile ask whose model answer fails or declines still gets the web answer; with no grounding it is the refusal as before", async () => {
+  for (const answer of [{ answer: "", inScope: false }, { notJson: true }]) {
+    const grounded = new MockGroundedAnswerer(groundedOk());
+    const provider = guidanceProvider(answer);
+    const { d } = deps({ kb: noSourceKb(), provider, grounding: grounded });
+    const out = await runStudentTurn(d, { ...turn("Which country do I want to study in?"), memory: PROFILE_MEMORY });
+    assert.equal(guidanceCalls(provider).length >= 1, true);
+    assert.equal(grounded.calls.length, 1, "one web call after the model path failed");
+    assert.equal(out.response.message, GROUNDED_TEXT);
+    assert.doesNotMatch(JSON.stringify(grounded.calls), /Canada|doctor/, "the web call never carries the saved facts");
+  }
+});
