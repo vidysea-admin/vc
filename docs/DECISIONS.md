@@ -2425,3 +2425,15 @@ Known limits:
 **Links:** qa/gates/batch-8dec-cheap-fixes-push.md; qa/testsets/vc-testset-v1/; packages/engine/tests/tool-catalog.test.ts; packages/engine/tests/signed-in-partner-tools.test.ts; packages/engine/tests/lk5.test.ts; D-151; D-231
 
 **Changes-authorized:** packages/engine/src/student/graph.ts; packages/engine/src/student/lang.ts; packages/engine/src/tools/catalog.ts; their tests
+
+## D-233 | 2026-12-08 | type: decision | status: ACTIVE
+
+**What:** A VC reply on PathLynks (guest or signed-in) never links the Vidysea dev site. Every Vidysea dev address in the reply (text, sources, cards) becomes the production site https://www.vidysea.com, at the engine's finish node. Replies on the Vidysea dev widget keep their own site's links. Also released: test set v2 (the 12 doubtful v1 rules rewritten with reasons, v1 unchanged).
+
+**Why:** PL-70: PathLynks replies pointed to dev-new.vidysea.com (PL-G-054, PL-S-010). Umesh chose option (c), production College Compare, relayed by the goal-41 session. The production pages were checked live (200): /college-compare, /search, /about, /packages, /contact, /services/counselling-for-study-abroad.
+
+**Result:** Released to vidysea main under D-151. Engine full suite 2883 pass, 0 fail, 45 skip; api anonymous-route 53/53; one reviewer, should-fix items fixed (bare origin, signed-in case, card check).
+
+**Links:** qa/gates/batch-8dec-pl70-push.md; packages/engine/tests/tool-catalog.test.ts; packages/engine/tests/signed-in-partner-tools.test.ts; qa/testsets/vc-testset-v2/; D-151; D-232
+
+**Changes-authorized:** packages/engine/src/student/graph.ts; packages/engine/src/tools/navigate.ts; their tests; apps/api/tests/anonymous-route.test.ts
