@@ -594,7 +594,7 @@ const locationRes = (noun: string): RegExp[] => [
 const NAV_LEAD = String.raw`^\s*(?:(?:hi|hello|hey|ok|okay|so|and)[,!.\s]+)?(?:(?:please|pls|plz)\s+)?`;
 const NAV_TAIL = String.raw`(?:\s+(?:please|pls|plz|bhai|yaar|sir|mam))?[\s?.!]*$`;
 const HL_OPEN = String.raw`(?:khol(?:o|iye|\s+do|\s+dijiye)|open\s+kar(?:o|iye|\s+do))`;
-const NAV_PAGE = String.raw`(?:\s+(?:page|tool|section))?(?:\s+(?:on|in)\s+(?:pathlynks|vidysea|this\s+(?:site|website|platform)))?`;
+const NAV_PAGE = String.raw`(?:\s+(?:page|tools?|section))?(?:\s+(?:on|in)\s+(?:pathlynks|vidysea|this\s+(?:site|website|platform)))?`;
 const navRes = (noun: string, hinglish: string = noun): RegExp[] => [
   new RegExp(String.raw`${NAV_LEAD}(?:how\s+(?:(?:do|can)\s+i|to)\s+(?:get\s+to|go\s+to|reach|find|open|access)|(?:(?:can|could)\s+you\s+)?(?:take\s+me\s+to|open|go\s+to)|i\s+want\s+to\s+(?:open|go\s+to))\s+${DET}${noun}${NAV_PAGE}${NAV_TAIL}`, "iu"),
   new RegExp(String.raw`${NAV_LEAD}(?:(?:mera|meri|mere|apna|apni|apne)\s+)?${hinglish}(?:\s+(?:ka\s+|wala\s+)?page)?\s+(?:(?:kahan|kaha|kidhar)(?:\s+(?:par|pe))?\s+(?:hai|hain|milega|milegi|milenge)|${HL_OPEN})${NAV_TAIL}`, "iu"),
@@ -647,7 +647,14 @@ const OPEN_PAGES: readonly (readonly [string, string, string | undefined, string
   [...both("academics"), undefined, "page_academics"],
   ["resource\\s+library|" + OWN("resources"), "resource\\s+library|" + OWN_HL("resources"), undefined, "page_resources"],
 ];
-const OPEN_PAGE_RES = OPEN_PAGES.map(([en, hl, vidysea, pathlynks]) => ({ res: navRes(`(?:${en})`, `(?:${hl})`), vidysea, pathlynks }));
+// 8 Dec (VY-G-040): "Where is the GPA calculator on this site?" names the page (never opens it: isOpenCommand has no "where" frame). Only a page
+// with a name of its own: a general word that names the page only with "page" after it ("the shortlist page") keeps its own route (Review B, 2 Dec).
+const whereRe = (noun: string): RegExp => new RegExp(String.raw`${NAV_LEAD}where\s+(?:is|are|can\s+i\s+find|do\s+i\s+find)\s+${DET}${noun}${NAV_PAGE}${NAV_TAIL}`, "iu");
+const OPEN_PAGE_RES = OPEN_PAGES.map(([en, hl, vidysea, pathlynks]) => ({
+  res: [...navRes(`(?:${en})`, `(?:${hl})`), ...(en.includes(String.raw`(?=\s+(?:page|section)\b)`) ? [] : [whereRe(`(?:${en})`)])],
+  vidysea,
+  pathlynks,
+}));
 // "profile kholo", "मेरी रिपोर्ट खोलो": the open word itself makes a bare page name plain (a negation between them never matches).
 const HI_OPEN = String.raw`(?:खोलो|खोलिए|खोलिये|खोल\s+(?:दो|दीजिए|दीजिये)|ओपन\s+(?:करो|कीजिए|कर\s+दो))`;
 const BARE_OPEN: readonly (readonly [string, string, string | undefined, string | undefined])[] = [
@@ -765,8 +772,22 @@ export function toolLocation(text: string, partner: string | undefined): Catalog
     const id = e[platform];
     if (id && toolForJobRe(e.job).test(t)) return catalogTool(id);
   }
+  if (platform === "vidysea" && COUNSELLOR_ASK.some((re) => re.test(t.normalize("NFC")))) return PAGES.get("page_packages");
   return undefined;
 }
+// 8 Dec (VY-G-053): "how do I talk to a counsellor?" is reached on Vidysea through its counselling packages. Anchored at both ends, and only "a /
+// the / career" counsellor, so "my counsellor about my marks" or "what does a counsellor do" keeps its own answer. Hindi and Hinglish: not human-vetted.
+const COUNSELLOR = String.raw`(?:(?:a|an|the)\s+)?(?:(?:career|vidysea|human|real)\s+)?(?:counsell?or|expert|advis[oe]r)`;
+const HL_COUNSELLOR = String.raw`(?:(?:career|vidysea)\s+)?(?:counsell?or|expert)`;
+const HL_TALK_VERB = String.raw`(?:karu|karun|karoon|karein|kare|kar(?:na|ni|ne)\s+hai|kar\s+sakta\s+hoon|kar\s+sakti\s+hoon|ho\s+sakti\s+hai|hogi)`;
+const HI_COUNSELLOR = String.raw`(?:(?:करियर|कैरियर)\s+)?(?:काउंसलर|काउन्सलर|परामर्शदाता|सलाहकार)`;
+const HI_TALK_VERB = String.raw`(?:करूँ|करूं|करें|(?:करना|करनी|करने)\s+है|कर\s+(?:सकता|सकती|सकते)\s+(?:हूँ|हूं|हैं)|हो\s+सकती\s+है)`;
+const COUNSELLOR_ASK: readonly RegExp[] = [
+  new RegExp(String.raw`${NAV_LEAD}(?:how\s+(?:do|can|could)\s+i\s+|i\s+(?:want|need|would\s+like)\s+to\s+|(?:can|could)\s+i\s+|where\s+(?:can|do)\s+i\s+)(?:talk|speak|chat)\s+(?:to|with)\s+${COUNSELLOR}(?:\s+(?:on|at)\s+vidysea)?${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:how\s+(?:do|can|could)\s+i\s+|i\s+(?:want|need|would\s+like)\s+to\s+|where\s+(?:can|do)\s+i\s+)(?:contact\s+${COUNSELLOR}|book\s+(?:a\s+)?(?:career\s+)?(?:counsell?ing\s+session|session\s+with\s+${COUNSELLOR}))(?:\s+(?:on|at)\s+vidysea)?${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`${NAV_LEAD}(?:(?:mujhe|main|mai)\s+)?${HL_COUNSELLOR}\s+se\s+(?:(?:kaise|kahan|kaha)\s+)?(?:baat|contact)\s+(?:(?:kaise|kahan|kaha)\s+)?${HL_TALK_VERB}${NAV_TAIL}`, "iu"),
+  new RegExp(String.raw`^\s*(?:मैं\s+|मुझे\s+)?${HI_COUNSELLOR}\s+से\s+(?:(?:कैसे|कहाँ|कहां)\s+)?(?:बात|संपर्क)\s+(?:(?:कैसे|कहाँ|कहां)\s+)?${HI_TALK_VERB}[\s?.!।]*$`, "u"),
+];
 
 // 2 Dec (PathLynks r20): the page that shows a data tool's records, for a signed-in student whose site VC cannot read yet.
 // 3 Dec (Vidysea T-SI-7): a shortlist read that fails answers with the shortlist page, never a bare "can't see your data".
