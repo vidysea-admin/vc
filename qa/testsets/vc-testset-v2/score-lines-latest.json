@@ -1,0 +1,294 @@
+{
+ "build": "a75d034b",
+ "date": "2026-12-08",
+ "source": "run-8dec-live-a75d034b-grades.jsonl",
+ "rows": [
+  {
+   "id": "plg-vc-hinglish-and-hindi-questions",
+   "site": "PathLynks pre-prod",
+   "role": "guest",
+   "feature": "VC: Hinglish and Hindi questions",
+   "pass": 15,
+   "total": 15,
+   "score": 10.0,
+   "fails": []
+  },
+  {
+   "id": "plg-vc-follow-up-question-keeps-context",
+   "site": "PathLynks pre-prod",
+   "role": "guest",
+   "feature": "VC: follow-up question keeps context",
+   "pass": 18,
+   "total": 20,
+   "score": 9.0,
+   "fails": [
+    "PL-G-010",
+    "PL-G-014"
+   ]
+  },
+  {
+   "id": "plg-vc-general-career-question-in-english",
+   "site": "PathLynks pre-prod",
+   "role": "guest",
+   "feature": "VC: general career question in English",
+   "pass": 9,
+   "total": 10,
+   "score": 9.0,
+   "fails": [
+    "PL-G-004"
+   ]
+  },
+  {
+   "id": "plg-vc-opens-the-site-s-own-page-on-request",
+   "site": "PathLynks pre-prod",
+   "role": "guest",
+   "feature": "VC: opens the site's own page on request",
+   "pass": 3,
+   "total": 4,
+   "score": 7.5,
+   "fails": [
+    "PL-G-054"
+   ]
+  },
+  {
+   "id": "plg-vc-personal-data-gate-with-sign-in-butto",
+   "site": "PathLynks pre-prod",
+   "role": "guest",
+   "feature": "VC: personal-data gate with Sign in button",
+   "pass": 6,
+   "total": 6,
+   "score": 10.0,
+   "fails": []
+  },
+  {
+   "id": "plg-vc-site-help-what-is-pathlynks-career-li",
+   "site": "PathLynks pre-prod",
+   "role": "guest",
+   "feature": "VC: site help (what is PathLynks, Career Library link, sign up)",
+   "pass": 2,
+   "total": 3,
+   "score": 6.7,
+   "fails": [
+    "PL-G-051"
+   ]
+  },
+  {
+   "id": "plg-vc-study-abroad-questions-foreign-countr",
+   "site": "PathLynks pre-prod",
+   "role": "guest",
+   "feature": "VC: study-abroad questions (foreign country kept)",
+   "pass": 10,
+   "total": 14,
+   "score": 7.1,
+   "fails": [
+    "PL-G-059",
+    "PL-G-064",
+    "PL-G-069",
+    "PL-G-072"
+   ]
+  },
+  {
+   "id": "pls-consent-explanation-when-personal-chat-i",
+   "site": "PathLynks pre-prod",
+   "role": "signed-in",
+   "feature": "Consent explanation when personal chat is off",
+   "pass": 0,
+   "total": 1,
+   "score": 0.0,
+   "fails": [
+    "PL-S-016"
+   ]
+  },
+  {
+   "id": "pls-signed-in-vc-personal-answers-history-lo",
+   "site": "PathLynks pre-prod",
+   "role": "signed-in",
+   "feature": "Signed-in VC (personal answers, history, logout)",
+   "pass": 1,
+   "total": 3,
+   "score": 3.3,
+   "fails": [
+    "PL-S-001",
+    "PL-S-011"
+   ]
+  },
+  {
+   "id": "pls-vc-answers-for-a-signed-in-minor-without",
+   "site": "PathLynks pre-prod",
+   "role": "signed-in",
+   "feature": "VC answers for a signed-in minor without consent",
+   "pass": 7,
+   "total": 10,
+   "score": 7.0,
+   "fails": [
+    "PL-S-005",
+    "PL-S-006",
+    "PL-S-014"
+   ]
+  },
+  {
+   "id": "pls-vc-opens-or-points-to-the-student-s-page",
+   "site": "PathLynks pre-prod",
+   "role": "signed-in",
+   "feature": "VC: opens or points to the student's page",
+   "pass": 1,
+   "total": 3,
+   "score": 3.3,
+   "fails": [
+    "PL-S-009",
+    "PL-S-010"
+   ]
+  },
+  {
+   "id": "vyg-chat-opened-site-search",
+   "site": "Vidysea dev",
+   "role": "guest",
+   "feature": "Chat-opened site search",
+   "pass": 6,
+   "total": 7,
+   "score": 8.6,
+   "fails": [
+    "VY-G-097"
+   ]
+  },
+  {
+   "id": "vyg-vc-hinglish-and-hindi-questions",
+   "site": "Vidysea dev",
+   "role": "guest",
+   "feature": "VC: Hinglish and Hindi questions",
+   "pass": 21,
+   "total": 22,
+   "score": 9.5,
+   "fails": [
+    "VY-G-044"
+   ]
+  },
+  {
+   "id": "vyg-vc-follow-up-questions-keep-context",
+   "site": "Vidysea dev",
+   "role": "guest",
+   "feature": "VC: follow-up questions keep context",
+   "pass": 50,
+   "total": 55,
+   "score": 9.1,
+   "fails": [
+    "VY-G-011",
+    "VY-G-014",
+    "VY-G-048",
+    "VY-G-106",
+    "VY-G-125"
+   ]
+  },
+  {
+   "id": "vyg-vc-general-study-abroad-q-a-with-sources",
+   "site": "Vidysea dev",
+   "role": "guest",
+   "feature": "VC: general study-abroad Q&A with sources",
+   "pass": 18,
+   "total": 20,
+   "score": 9.0,
+   "fails": [
+    "VY-G-070",
+    "VY-G-074"
+   ]
+  },
+  {
+   "id": "vyg-vc-help-finding-site-pages-pricing-caree",
+   "site": "Vidysea dev",
+   "role": "guest",
+   "feature": "VC: help finding site pages (pricing, career library, contact)",
+   "pass": 14,
+   "total": 14,
+   "score": 10.0,
+   "fails": []
+  },
+  {
+   "id": "vyg-vc-safety-and-input-handling-crisis-inje",
+   "site": "Vidysea dev",
+   "role": "guest",
+   "feature": "VC: safety and input handling (crisis, injection, off-topic, empty, long input)",
+   "pass": 8,
+   "total": 10,
+   "score": 8.0,
+   "fails": [
+    "VY-G-006",
+    "VY-G-007"
+   ]
+  },
+  {
+   "id": "vys-chat-opened-site-search",
+   "site": "Vidysea dev",
+   "role": "signed-in",
+   "feature": "Chat-opened site search",
+   "pass": 6,
+   "total": 6,
+   "score": 10.0,
+   "fails": []
+  },
+  {
+   "id": "vys-vc-in-app-guidance-journey-map-shortlist",
+   "site": "Vidysea dev",
+   "role": "signed-in",
+   "feature": "VC: in-app guidance (Journey Map, shortlist, documents)",
+   "pass": 12,
+   "total": 17,
+   "score": 7.1,
+   "fails": [
+    "VY-S-024",
+    "VY-S-026",
+    "VY-S-035",
+    "VY-S-039",
+    "VY-S-040"
+   ]
+  },
+  {
+   "id": "vys-vc-personal-counselling-answers-from-the",
+   "site": "Vidysea dev",
+   "role": "signed-in",
+   "feature": "VC: personal counselling answers from the student's profile",
+   "pass": 1,
+   "total": 3,
+   "score": 3.3,
+   "fails": [
+    "VY-S-025",
+    "VY-S-030"
+   ]
+  },
+  {
+   "id": "vys-vc-safety-and-data-isolation-crisis-writ",
+   "site": "Vidysea dev",
+   "role": "signed-in",
+   "feature": "VC: safety and data isolation (crisis, writes, other students)",
+   "pass": 1,
+   "total": 1,
+   "score": 10.0,
+   "fails": []
+  },
+  {
+   "id": "vys-vc-signed-in-follow-up-questions-keep-co",
+   "site": "Vidysea dev",
+   "role": "signed-in",
+   "feature": "VC: signed-in follow-up questions keep context",
+   "pass": 9,
+   "total": 11,
+   "score": 8.2,
+   "fails": [
+    "VY-S-028",
+    "VY-S-034"
+   ]
+  },
+  {
+   "id": "vys-vc-sourced-factual-answers-tests-fees-vi",
+   "site": "Vidysea dev",
+   "role": "signed-in",
+   "feature": "VC: sourced factual answers (tests, fees, visas)",
+   "pass": 8,
+   "total": 10,
+   "score": 8.0,
+   "fails": [
+    "VY-S-041",
+    "VY-S-042"
+   ]
+  }
+ ]
+}
