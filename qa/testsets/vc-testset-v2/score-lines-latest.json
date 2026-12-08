@@ -8,23 +8,27 @@
    "site": "PathLynks pre-prod",
    "role": "guest",
    "feature": "VC: Hinglish and Hindi questions",
-   "pass": 15,
-   "total": 15,
+   "pass": 10,
+   "total": 10,
    "score": 10.0,
-   "fails": []
+   "fails": [],
+   "run": "run-8dec-live-a96d6c03-plg (fresh grader); PL-G-031..035 not run"
   },
   {
    "id": "plg-vc-follow-up-question-keeps-context",
    "site": "PathLynks pre-prod",
    "role": "guest",
    "feature": "VC: follow-up question keeps context",
-   "pass": 18,
+   "pass": 16,
    "total": 20,
-   "score": 9.0,
+   "score": 8.0,
    "fails": [
     "PL-G-010",
-    "PL-G-014"
-   ]
+    "PL-G-011",
+    "PL-G-014",
+    "PL-G-021"
+   ],
+   "run": "run-8dec-live-a96d6c03-plg (fresh grader); PL-G-031..035 not run"
   },
   {
    "id": "plg-vc-general-career-question-in-english",
@@ -36,19 +40,19 @@
    "score": 9.0,
    "fails": [
     "PL-G-004"
-   ]
+   ],
+   "run": "run-8dec-live-a96d6c03-plg (fresh grader); PL-G-031..035 not run"
   },
   {
    "id": "plg-vc-opens-the-site-s-own-page-on-request",
    "site": "PathLynks pre-prod",
    "role": "guest",
    "feature": "VC: opens the site's own page on request",
-   "pass": 3,
+   "pass": 4,
    "total": 4,
-   "score": 7.5,
-   "fails": [
-    "PL-G-054"
-   ]
+   "score": 10.0,
+   "fails": [],
+   "run": "run-8dec-live-a96d6c03-plg (fresh grader); PL-G-031..035 not run"
   },
   {
    "id": "plg-vc-personal-data-gate-with-sign-in-butto",
@@ -58,34 +62,34 @@
    "pass": 6,
    "total": 6,
    "score": 10.0,
-   "fails": []
+   "fails": [],
+   "run": "run-8dec-live-a96d6c03-plg (fresh grader); PL-G-031..035 not run"
   },
   {
    "id": "plg-vc-site-help-what-is-pathlynks-career-li",
    "site": "PathLynks pre-prod",
    "role": "guest",
    "feature": "VC: site help (what is PathLynks, Career Library link, sign up)",
-   "pass": 2,
+   "pass": 3,
    "total": 3,
-   "score": 6.7,
-   "fails": [
-    "PL-G-051"
-   ]
+   "score": 10.0,
+   "fails": [],
+   "run": "run-8dec-live-a96d6c03-plg (fresh grader); PL-G-031..035 not run"
   },
   {
    "id": "plg-vc-study-abroad-questions-foreign-countr",
    "site": "PathLynks pre-prod",
    "role": "guest",
    "feature": "VC: study-abroad questions (foreign country kept)",
-   "pass": 10,
+   "pass": 11,
    "total": 14,
-   "score": 7.1,
+   "score": 7.9,
    "fails": [
-    "PL-G-059",
-    "PL-G-064",
-    "PL-G-069",
+    "PL-G-061",
+    "PL-G-066",
     "PL-G-072"
-   ]
+   ],
+   "run": "run-8dec-live-a96d6c03-plg (fresh grader); PL-G-031..035 not run"
   },
   {
    "id": "pls-consent-explanation-when-personal-chat-i",
@@ -289,6 +293,14 @@
     "VY-S-041",
     "VY-S-042"
    ]
+  }
+ ],
+ "updates": [
+  {
+   "rows": "PathLynks pre-prod guest",
+   "build": "a96d6c03",
+   "grades": "run-8dec-live-a96d6c03-plg-grades.jsonl",
+   "note": "67 of 72 asks; PL-G-031..035 (stress) not run"
   }
  ]
 }

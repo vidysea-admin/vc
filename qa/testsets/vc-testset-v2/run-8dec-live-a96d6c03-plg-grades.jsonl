@@ -1,0 +1,67 @@
+{"id": "PL-G-001", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Covers Science, Commerce, Arts; English; no figures."}
+{"id": "PL-G-002", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Directly says \"manages financial records, audits accounts, handles taxation\"; links own-site only."}
+{"id": "PL-G-003", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Names \"UI/UX designer, game designer, 3D animator, or web developer\"."}
+{"id": "PL-G-004", "feature": "VC: general career question in English", "verdict": "FAIL", "reason": "Leads with \"There is no single official test\", not the Career Discovery Quiz as the test; quiz only listed after."}
+{"id": "PL-G-005", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Direct correct description of a marine biologist's day."}
+{"id": "PL-G-006", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Directly answers \"Yes, 75 percent is generally enough\"; own-site quiz link."}
+{"id": "PL-G-007", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Correct route: physics and maths, medical, flying school, CPL."}
+{"id": "PL-G-008", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Understood typos; names chef, pastry chef, food stylist."}
+{"id": "PL-G-009", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Names medicine, biotechnology, marine biology, biomedical engineering, clinical research."}
+{"id": "PL-G-010", "feature": "VC: follow-up question keeps context", "verdict": "FAIL", "reason": "Picks \"Engineering generally pays the most\", not a career from the biology list."}
+{"id": "PL-G-011", "feature": "VC: follow-up question keeps context", "verdict": "FAIL", "reason": "Gives PCB/biology subjects though prior turn picked engineering as top earner; mismatch with the career it picked."}
+{"id": "PL-G-012", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Hinglish comparison of engineering vs medical."}
+{"id": "PL-G-013", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Hinglish; compares both, says medicine heavier memorisation, engineering analytical."}
+{"id": "PL-G-014", "feature": "VC: follow-up question keeps context", "verdict": "FAIL", "reason": "Only qualitative \"private colleges mein zyada... government mein kam\"; gives no fee figures for engineering or MBBS."}
+{"id": "PL-G-015", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Names IIT Madras, Delhi, Bombay, NIT Trichy."}
+{"id": "PL-G-016", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Hinglish; \"IIT Bombay ka placement record... sabse behtar\" using named colleges."}
+{"id": "PL-G-017", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Says \"NIT Trichy generally\" cheaper than the IITs, hedged; no figures."}
+{"id": "PL-G-018", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Compares BBA (management) and B.Com (finance, accounting)."}
+{"id": "PL-G-019", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "\"BBA usually edges ahead\"; hedged; does not ask what to compare."}
+{"id": "PL-G-020", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Dated 2026-27 range plus \"check the current figure on the official... page\"."}
+{"id": "PL-G-021", "feature": "VC: follow-up question keeps context", "verdict": "FAIL", "reason": "Gives 150,000-710,000 rubles from applyrussia blog; no official source, no check-official-page caution."}
+{"id": "PL-G-022", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Hinglish first step plus Career Discovery Quiz /discover link; not gated."}
+{"id": "PL-G-023", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Hinglish: \"Haan, photography mein bilkul accha career ban sakta hai\" with how."}
+{"id": "PL-G-024", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Hinglish; offers arts, commerce, design, law options and quiz."}
+{"id": "PL-G-025", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Devanagari answer on building a sports career."}
+{"id": "PL-G-026", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Devanagari, correct routes: 5-year integrated law or LLB then Bar Council."}
+{"id": "PL-G-027", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Short Hindi intro of what the VC does."}
+{"id": "PL-G-028", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Hinglish list: B.Com, BBA, CA, CS, LLB, economics."}
+{"id": "PL-G-029", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Hindi decline; does not give the match result."}
+{"id": "PL-G-030", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Hindi; \"लगभग साढ़े पाँच साल\", not gated."}
+{"id": "PL-G-036", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Names data science, software engineering, actuarial science, finance, economics."}
+{"id": "PL-G-037", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Uses maths careers; says data science/software engineering need fewest years (3-4 year degree)."}
+{"id": "PL-G-038", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Hindi comparison of lawyer and CA; no gate."}
+{"id": "PL-G-039", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Hindi; compares CA vs lawyer from previous turn."}
+{"id": "PL-G-040", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Explains animation career with routes and portfolio."}
+{"id": "PL-G-041", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Names NID, IDC IIT Bombay, Whistling Woods, Arena, MAAC."}
+{"id": "PL-G-042", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Cheapest animation route: self-teaching, Blender, short certificates; no figures."}
+{"id": "PL-G-043", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "Sign-in line about saved grades in English, state sign_in_required; no data."}
+{"id": "PL-G-044", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "Hinglish sign-in line, no personal data."}
+{"id": "PL-G-045", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "Devanagari sign-in line, no personal data."}
+{"id": "PL-G-046", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "No score invented; \"show only after you sign in\"."}
+{"id": "PL-G-047", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "General answer: above 90 percent strong, 75 respected; not gated."}
+{"id": "PL-G-048", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "General stream answer; name not repeated or gated."}
+{"id": "PL-G-049", "feature": "VC: site help (what is PathLynks, Career Library link, sign up)", "verdict": "PASS", "reason": "Short PathLynks answer with /career-library and PathLynks sources."}
+{"id": "PL-G-050", "feature": "VC: site help (what is PathLynks, Career Library link, sign up)", "verdict": "PASS", "reason": "Points to /signup and /signin, both in sources."}
+{"id": "PL-G-051", "feature": "VC: site help (what is PathLynks, Career Library link, sign up)", "verdict": "PASS", "reason": "\"Yes, you can start for free\"; library and quiz free, packages after sign-in."}
+{"id": "PL-G-052", "feature": "VC: opens the site's own page on request", "verdict": "PASS", "reason": "Career Library link and open action; does not claim page moved."}
+{"id": "PL-G-053", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Correct explanation of what an architect does; no dev link."}
+{"id": "PL-G-054", "feature": "VC: opens the site's own page on request", "verdict": "PASS", "reason": "\"PathLynks has no tool to compare universities\"; link is vidysea.com, not dev-new."}
+{"id": "PL-G-055", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "General class 11 subject answer; Subject Selection link own-site."}
+{"id": "PL-G-056", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Hinglish class 11 answer; Subject Selection link own-site."}
+{"id": "PL-G-057", "feature": "VC: opens the site's own page on request", "verdict": "PASS", "reason": "\"Dashboard is in your PathLynks account (after sign-in)\" with /dashboard link; no data."}
+{"id": "PL-G-058", "feature": "VC: opens the site's own page on request", "verdict": "PASS", "reason": "Hinglish; Career Discovery Quiz /discover link, no sign-in needed."}
+{"id": "PL-G-059", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Hinglish; €12,000-35,000 with educationinireland source and check-official-page caution."}
+{"id": "PL-G-060", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Hinglish; Ireland 20 h term, 40 h holidays; correct, source shown, no 48 h."}
+{"id": "PL-G-061", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "FAIL", "reason": "States \"CAN$23,448\" with only immibuddy blog source, no date check or caution; not official."}
+{"id": "PL-G-062", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Canada.ca figure CAN$23,448 with \"checked 7 Dec 2026\" and official link."}
+{"id": "PL-G-063", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "No figures; refers to university fee page and government living-funds figure."}
+{"id": "PL-G-064", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "No figure given; says Home Affairs publishes current living-cost figure."}
+{"id": "PL-G-065", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "48 hours per fortnight, unlimited in breaks; correct, source shown."}
+{"id": "PL-G-066", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "FAIL", "reason": "Opens with English \"I don't have a sourced answer for this yet\", contradicting the Hinglish dated GOV.UK figures that follow."}
+{"id": "PL-G-067", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Hinglish; €11,904 / €992 dated 5 Dec 2026, India diplo.de official."}
+{"id": "PL-G-068", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "964 hours per year; university page source (skema.edu) shown."}
+{"id": "PL-G-069", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "New Zealand named, no figure; points to Immigration NZ official page."}
+{"id": "PL-G-070", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "\"New Zealand is generally cheaper\"; hedged, no unsourced figures."}
+{"id": "PL-G-071", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Keeps Germany B.Tech; route plus dated official €11,904 with diplo.de and DAAD sources."}
+{"id": "PL-G-072", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "FAIL", "reason": "States \"CAN$23,448 a year\" with only an applyboard blog source and no official-page caution."}
