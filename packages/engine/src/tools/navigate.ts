@@ -1223,6 +1223,25 @@ const questMessage = "Career Quest is the student journey for discovering your s
 const signUpMessage = "Create a PathLynks account on the sign-up page (/signup). If you already have an account, sign in (/signin). You can browse Career Library as a guest.";
 const signInMessage = "Sign in to your PathLynks student account on the sign-in page (/signin). New to PathLynks? Create an account (/signup).";
 const overviewMessage = "PathLynks is Vidysea's career discovery platform. Browse careers in Career Library (/career-library) or try the public Career Discovery quiz (/discover). Sign in to use Career Quest.";
+// score-pl-guest-8 (8 Dec, PL-G-051): "Is PathLynks free?" got the overview twice and no answer on cost. Read from the PathLynks frontend
+// (production_frontend RetailPlanBadge.jsx, PackagesModal.jsx, paymentService.js): a self-signup student starts on the "Free Plan"; paid packages
+// with counselling sessions are listed under "View packages" on the dashboard, and the price is per student (counsellor codes), so no figure is
+// ever stated. The site must be named ("PathLynks", "this site"); a bare "is it free?" can follow a tuition question and keeps its own route.
+const PL_SITE_ANY = String.raw`(?:${PATHLYNKS_SITE}|पाथ\s*लिंक्स)`;
+const PL_PRICE_SITE = String.raw`(?:${PL_SITE_ANY}|${SITE_THING})`;
+// Review (8 Dec): the loose site-help check needs the site named too; "pricing of MBA in Canada" or a bare "is it free?" is not the site's price.
+const PL_SITE_NAMED = new RegExp(String.raw`${PL_SITE_ANY}|\bthis\s+(?:product|website|site|platform|app)\b|\byeh?\s+(?:site|website|platform|app)\b|यह\s+(?:साइट|प्लेटफ़ॉर्म|प्लेटफॉर्म|ऐप)`, "iu");
+const pathlynksPriceAsk = new RegExp(V_LEAD + String.raw`(?:` + [
+  String.raw`(?:is|are)\s+${PL_PRICE_SITE}\s+(?:free|paid)(?:\s+(?:to\s+use|or\s+paid|for\s+students))?`,
+  String.raw`(?:do\s+i\s+have\s+to\s+pay\s+(?:for|to\s+use)|does\s+it\s+cost\s+(?:money|anything)\s+to\s+use)\s+${PL_PRICE_SITE}`,
+  String.raw`does\s+${PL_PRICE_SITE}\s+cost(?:\s+(?:money|anything))?`,
+  String.raw`how\s+much\s+(?:does|is)\s+${PL_PRICE_SITE}(?:\s+cost)?`,
+  String.raw`${PATHLYNKS_SITE}(?:['’]s)?\s+(?:pricing|prices?|plans?|packages?|fees?|charges?|cost)`,
+  String.raw`(?:kya\s+)?(?:${PL_SITE_ANY}|yeh?\s+(?:site|website|platform|app))\s+(?:free|paid|muft)\s+(?:hai|he)`,
+  String.raw`(?:${PL_SITE_ANY}|yeh?\s+(?:site|website|platform|app))\s+(?:ka|ki|ke)\s+(?:kitna|kitne)\s+(?:paise|paisa|charge|fees?)\s+(?:hai|hain|lagte\s+hain|lagta\s+hai)`,
+  String.raw`(?:क्या\s+)?(?:${PL_SITE_ANY}|यह\s+(?:साइट|प्लेटफ़ॉर्म|प्लेटफॉर्म|ऐप))\s+(?:मुफ़्त|मुफ्त|फ्री)\s+है`,
+].join("|") + ")" + V_TAIL, "iu");
+const pricingMessagePl = "Yes, you can start for free. Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account. If you sign up yourself, your account starts on the Free Plan. Paid packages, which add counselling sessions, are listed under View packages on your dashboard after you sign in (/signin); the price shown there is the one that applies to you.";
 export const PATHLYNKS_PUBLIC_PAGE_IDS = ["home", "about", "library", "discovery", "signin", "signup"] as const;
 type PathLynksPublicPageId = typeof PATHLYNKS_PUBLIC_PAGE_IDS[number];
 const pathlynksPageGuidance: Record<PathLynksPublicPageId, { message: string; sources: Source[] }> = {
@@ -1251,6 +1270,7 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
   if (pathlynksSignUpAsk.test(text)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
   if (pathlynksSignInAsk.test(text)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
   if (pathlynksCareersAsk.test(text)) return { message: libraryMessage, sources: [pathlynksLibrary] };
+  if (pathlynksPriceAsk.test(text.normalize("NFC"))) return { message: pricingMessagePl, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksSignIn] };
   if (pathlynksOverview.test(text)) return {
     message: overviewMessage,
     sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery],
@@ -1807,7 +1827,12 @@ export function pathlynksSiteHelp(text: string, page?: PathLynksPublicPageId): {
   if (/discover|quiz/iu.test(t)) parts.push({ message: discoveryMessage, sources: [pathlynksDiscovery] });
   if (/career[\s-]*quest|\bquest\b/iu.test(t)) parts.push({ message: questMessage, sources: [pathlynksSignIn] });
   if (parts.length === 0 && !page && VC_SELF_LOOSE.test(t)) return { message: PATHLYNKS_VC_SELF, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksAbout] };
-  if (parts.length === 0) return { message: page ? overviewMessage + " " + pathlynksPageGuidance[page].message : overviewMessage, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] };
+  // PL-G-051: a price word in a site_help question gets the fixed cost answer (the judge already said the question is about the site).
+  if (parts.length === 0 && PL_SITE_NAMED.test(t) && /\bfree\b|\bpaid\b|\bpricing\b|\bsubscriptions?\b|\bmuft\b|मुफ़्त|मुफ्त|फ्री/iu.test(t)) {
+    return { message: pricingMessagePl, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksSignIn] };
+  }
+  // PL-G-051: the home and About page lines already hold the overview, so it is never said twice.
+  if (parts.length === 0) return { message: page === "home" || page === "about" ? pathlynksPageGuidance[page].message : page ? overviewMessage + " " + pathlynksPageGuidance[page].message : overviewMessage, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] };
   return { message: parts.map((p) => p.message).join(" "), sources: parts.flatMap((p) => p.sources) };
 }
 

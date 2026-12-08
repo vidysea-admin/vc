@@ -1,0 +1,73 @@
+// score-pl-guest-8 (8 Dec, run-8dec-live-a75d034b grades): the two weakest PathLynks guest site-help rows.
+// PL-G-051 "Is PathLynks free?" got the overview twice and no yes/no on cost.
+// PL-G-054 "Where can I compare universities?" pointed to Vidysea's College Compare without saying PathLynks has none of its own.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { pathlynksPublicGuidance, pathlynksSiteHelp } from "../src/tools/navigate.js";
+import { renderToolLocation, toolLocation } from "../src/tools/catalog.js";
+
+const P = "pathlynks-preprod";
+const V = "vidysea-dev";
+
+test("PL-G-051: a PathLynks cost ask gets a clear yes with what is free and what is paid", () => {
+  for (const q of ["Is PathLynks free?", "is pathlynks free to use", "Is this site free?", "Does PathLynks cost money?", "How much does PathLynks cost?", "PathLynks pricing", "Kya PathLynks free hai?", "yeh platform free hai?", "क्या PathLynks मुफ़्त है?", "क्या पाथलिंक्स फ्री है?"]) {
+    const r = pathlynksPublicGuidance(q, "home"); // the exact pattern alone, not the loose site-help check
+    assert.ok(r, q);
+    assert.match(r.message, /^Yes, you can start for free\./, q);
+    assert.match(r.message, /Career Library \(\/career-library\)/, q);
+    assert.match(r.message, /Career Discovery quiz \(\/discover\)/, q);
+    assert.match(r.message, /Free Plan/, q);
+    assert.match(r.message, /View packages/, q);
+    assert.doesNotMatch(r.message, /[₹$]|\d/, q); // prices differ per student: none is ever stated
+  }
+});
+
+test("PL-G-051: other questions keep their own answer", () => {
+  for (const q of ["What is PathLynks?", "Is Career Library free?", "How do I sign up?"]) {
+    const r = pathlynksPublicGuidance(q, "home") ?? pathlynksSiteHelp(q, "home");
+    assert.doesNotMatch(r.message, /^Yes, you can start for free/, q);
+  }
+  // site help with a planning or fee word is not the site's price
+  for (const q of ["Can this platform help me plan my career?", "Does this site show university fees?"]) {
+    assert.doesNotMatch(pathlynksSiteHelp(q, "home").message, /^Yes, you can start for free/, q);
+  }
+  // a tuition or study-cost question is never the site's price
+  assert.equal(pathlynksPublicGuidance("Is MBBS free in Germany?", "home"), undefined);
+  assert.equal(pathlynksPublicGuidance("How much does MBBS cost?", "home"), undefined);
+});
+
+test("PL-G-051 review: the loose site-help check answers the site's price only when the site is named", () => {
+  for (const q of ["what is the pricing of MBA in canada", "Is MBBS free in Germany?", "free courses for design", "paid internship options", "is it free?", "yeh free hai?", "PathLynks plans for my career?"]) {
+    assert.doesNotMatch(pathlynksSiteHelp(q, "home").message, /^Yes, you can start for free/, q);
+  }
+  for (const q of ["is this platform free or do I pay later?", "is pathlynks really completely free for students", "pathlynks subscription kitne ka hai"]) {
+    assert.match(pathlynksSiteHelp(q, "home").message, /^Yes, you can start for free/, q);
+  }
+});
+
+test("PL-G-051: site help on the home page never repeats the overview", () => {
+  for (const page of ["home", "about"] as const) {
+    const r = pathlynksSiteHelp("tell me something about this platform please", page);
+    const n = r.message.split("PathLynks is Vidysea's career discovery platform").length - 1;
+    assert.equal(n, 1, page + ": " + r.message);
+  }
+});
+
+test("PL-G-054: compare universities on PathLynks says PathLynks has none and names Vidysea's College Compare", () => {
+  for (const [lang, re] of [["en", /^PathLynks has no tool to compare universities\./], ["hi-Latn", /^PathLynks mein universities compare karne ka tool nahi hai\./], ["hi", /^PathLynks में यूनिवर्सिटी की तुलना का टूल नहीं है।/]] as const) {
+    const t = toolLocation("Where can I compare universities?", P);
+    assert.equal(t?.id, "college_compare");
+    const shown = renderToolLocation(t!, lang, false, "pathlynks");
+    assert.match(shown.message, re, lang);
+    assert.match(shown.message, /College Compare/, lang);
+    assert.match(shown.message, /Vidysea/, lang);
+  }
+});
+
+test("PL-G-054: the same ask on Vidysea is unchanged", () => {
+  const t = toolLocation("Where can I compare universities?", V)!;
+  const a = renderToolLocation(t, "en", false, "vidysea");
+  const b = renderToolLocation(t, "en");
+  assert.equal(a.message, b.message);
+  assert.doesNotMatch(a.message, /has no tool/);
+});

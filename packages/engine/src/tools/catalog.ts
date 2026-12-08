@@ -863,7 +863,20 @@ const LOCKED_UNTIL: Readonly<Record<string, { line: Readonly<Record<Lang, string
 });
 
 /** Fixed reply for a location ask. A tool whose page has no widget yet is named with its sign-in note but never linked. `signedIn` drops the note. */
-export function renderToolLocation(t: CatalogTool, lang: Lang, signedIn = false): { message: string; sources: Source[] } {
+// score-pl-guest-8 (8 Dec, PL-G-054): "Where can I compare universities?" on PathLynks named Vidysea's College Compare but never said PathLynks has
+// no such tool, so it read as a wrong link. A tool that lives on the other site now starts with that one fixed line. Only college_compare is asked
+// for from PathLynks today; any other cross-site tool gets the generic line. Hindi and Hinglish: not human-vetted.
+const NONE_HERE: Readonly<Record<string, Readonly<Record<Lang, string>>>> = Object.freeze({
+  college_compare: Object.freeze({ en: "PathLynks has no tool to compare universities.", "hi-Latn": "PathLynks mein universities compare karne ka tool nahi hai.", hi: "PathLynks में यूनिवर्सिटी की तुलना का टूल नहीं है।" }),
+});
+const noneHere = (t: CatalogTool, from: string, lang: Lang): string => NONE_HERE[t.id]?.[lang] ?? (
+  { en: `${from} has no ${t.label} of its own.`, "hi-Latn": `${from} mein ${t.label} nahi hai.`, hi: `${from} में ${t.label} नहीं है।` }[lang]);
+export function renderToolLocation(t: CatalogTool, lang: Lang, signedIn = false, from?: "vidysea" | "pathlynks"): { message: string; sources: Source[] } {
+  const shown = renderToolLocationHere(t, lang, signedIn);
+  if (from === undefined || from === toolSite(t)) return shown;
+  return { ...shown, message: `${noneHere(t, from === "vidysea" ? "Vidysea" : "PathLynks", lang)} ${shown.message}` };
+}
+function renderToolLocationHere(t: CatalogTool, lang: Lang, signedIn: boolean): { message: string; sources: Source[] } {
   const site = toolSite(t) === "vidysea" ? "Vidysea" : "PathLynks";
   const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
   const note = t.auth === "signed-in" && !signedIn ? " " + AFTER_SIGN_IN[lang] : "";

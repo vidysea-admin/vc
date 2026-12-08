@@ -3719,7 +3719,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (toOpen) {
             gateLog("no_judge", "answer");
             await count("answered");
-            const shown = renderToolLocation(toOpen, langState.replyLang ?? "en");
+            const shown = renderToolLocation(toOpen, langState.replyLang ?? "en", false, platformOfPartner(input.publicPartner));
             return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && toOpen.widgetMounted !== false ? { openPage: toOpen } : {}) } };
           }
           if (isSavedDataAsk(input.text)) {
@@ -3733,7 +3733,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             if (located) {
               gateLog("no_judge", "answer");
               await count("answered");
-              const shown = renderToolLocation(located, langState.replyLang ?? "en");
+              const shown = renderToolLocation(located, langState.replyLang ?? "en", false, platformOfPartner(input.publicPartner));
               return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
             }
           }
@@ -3885,7 +3885,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (isOwnMatchesAsk(input.text, input.auth.tenantId)) return { ...langState, tool: "pathlynks_career_fit" as const, priorFlag: await readPriorFlag(input) };
         const located = toolLocation(input.text, input.auth.tenantId);
         if (located) {
-          const shown = renderToolLocation(located, langState.replyLang ?? "en", true);
+          const shown = renderToolLocation(located, langState.replyLang ?? "en", true, platformOfPartner(input.auth.tenantId));
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
       }
