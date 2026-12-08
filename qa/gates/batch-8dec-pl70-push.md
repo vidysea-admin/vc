@@ -8,4 +8,6 @@
 - Live guest run on 744cbc6c (before): run-8dec-live-744cbc6c-guest.jsonl; the PathLynks part finished before this push.
 
 ## Live
-- To be filled after the push.
+- Cloud Build check on a35cc9a3: success, 2026-12-08T09:06:31Z (14:36 IST). `/ready` answered {"status":"ready"}.
+- Live guest run, 213 asks with the vidysea-dev and pathlynks-preprod page keys: `qa/testsets/vc-testset-v1/run-8dec-live-a35cc9a3-guest.jsonl`. All HTTP 200. PathLynks 72: 43 ok, 24 no_sourced_answer, 4 sign_in_required, 1 escalated. Vidysea 141: 124 ok, 15 no_sourced_answer, 1 sign_in_required, 1 escalated.
+- PL-70 check: 0 of 72 PathLynks replies carry a dev-new.vidysea.com link.

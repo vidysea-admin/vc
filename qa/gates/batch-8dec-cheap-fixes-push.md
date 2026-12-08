@@ -11,4 +11,5 @@
 - Exposure scan `vidysea/main..HEAD`: no hits.
 
 ## Live
-- To be filled after the push: Cloud Build check and `/ready`.
+- Cloud Build check on 744cbc6c: success, 2026-12-08T07:12:12Z (12:42 IST). `/ready` answered {"status":"ready"}.
+- The first live guest run on this build (213 asks) used the page keys of the partners "vidysea" and "pathlynks" by mistake, not vidysea-dev / pathlynks-preprod. Those partners skip the guest privacy judge, so 113 replies were the sign-in text. That file is kept as `qa/testsets/vc-testset-v1/run-8dec-live-744cbc6c-guest-PROD-PARTNER-KEYS.jsonl` and is not a score of this build. The graded run is on a35cc9a3 (see batch-8dec-pl70-push.md).
