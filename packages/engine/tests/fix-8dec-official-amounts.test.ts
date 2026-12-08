@@ -123,6 +123,22 @@ test("PL-G-069 graph: the same amount from the official page with its year is sh
   assert.match(out.response.message ?? "", /NZD 20,000/);
 });
 
+test("PL-G-064 live (8 Dec, rev 00117): an official, undated two-sentence amount answer keeps the fixed line after the chat-length cut", async () => {
+  const text = "For an Australian student visa (Subclass 500), you must show proof of AUD 29,710 for 12 months of living costs, plus your first year of tuition fees and travel costs. Alternatively, you can show a personal annual income of AUD 87,856 if applying alone.";
+  const out = await guest(text, [{ url: REDIRECT, title: "immi.homeaffairs.gov.au" }])("How much money must I show for an Australian student visa?");
+  const m = out.response.message ?? "";
+  assert.match(m, /29,710/, m);
+  assert.match(m, /check the current figure on the official university, embassy or government page/, m);
+});
+
+test("PL-G-069 graph: a blog amount removed from a long answer still shows the fixed line", async () => {
+  const out = await guest("You need to show NZD $20,000 per year for living costs. You also need a confirmed offer. Health insurance is required. Plan early.",
+    [{ url: REDIRECT, title: "iegc.nz" }])("New Zealand student visa funds requirement?");
+  const m = out.response.message ?? "";
+  assert.doesNotMatch(m, /20,000/, m);
+  assert.match(m, /check the current figure on the official university, embassy or government page/, m);
+});
+
 test("PL-G-064 graph: an answer that is only a blog amount falls back to the model answer, which states no amount", async () => {
   const out = await guest("It is AUD 29,710.", [{ url: REDIRECT, title: "migrationblog.com.au" }])("How much money must I show for an Australian student visa?");
   const m = out.response.message ?? "";

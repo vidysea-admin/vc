@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, figureForReply, withoutUnsourcedAmounts, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, figureForReply, amountCheckLine, withoutUnsourcedAmounts, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -4780,7 +4780,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // score-pl-guest-8 (8 Dec, PL-G-059/064/069): a money amount stays only when an official page is shown or the curated figure gave it; an
         // answer that was only amounts falls through to the model-only path. It runs before the reflection line, so that question stays last.
         const kept = amountsChecked(grounded.text, grounded.sources);
-        const message = kept === undefined ? undefined : guardedGuidance(kept, input, priorFlag, replyLang, reflection);
+        // PL-G-064 live (8 Dec, rev 00117): the chat-length cut keeps two sentences, so the fixed amount line rides in the suffix, not the text.
+        const amountLine = amountCheckLine(replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en");
+        const lineAdded = kept !== undefined && kept !== grounded.text && kept.endsWith(amountLine);
+        const body = kept !== undefined && lineAdded ? kept.slice(0, -amountLine.length).trimEnd() : kept;
+        const message = body === undefined ? undefined
+          : guardedGuidance(body, input, priorFlag, replyLang, (lineAdded ? `${String.fromCharCode(10).repeat(2)}${amountLine}` : "") + reflection);
         if (message !== undefined) {
           const sources = webSources(grounded.sources);
           // Step 5 also covers a web answer that came back with no usable source: nothing is shown, so the note says so.

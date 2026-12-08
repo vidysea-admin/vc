@@ -921,6 +921,10 @@ const AMOUNT_LINE: Readonly<Record<Lang, string>> = Object.freeze({
   "hi-Latn": "Rakam har saal badalti hai, isliye current figure official university, embassy ya government page par check karein.",
   hi: "रकम हर साल बदलती है, इसलिए मौजूदा आंकड़ा आधिकारिक यूनिवर्सिटी, दूतावास या सरकारी पेज पर देखें।",
 });
+/** The fixed "check the current figure" line, so the caller can keep it past the chat-length cut (PL-G-064 live, 8 Dec). */
+export function amountCheckLine(lang: Lang): string {
+  return AMOUNT_LINE[lang];
+}
 const digitsOf = (s: string): string[] => (s.match(/\d[\d,.]*\d|\d/g) ?? []).map((d) => d.replace(/[,.]/g, ""));
 /**
  * The web answer with every sentence that states a money amount removed, unless a shown source is official and the answer names the year,
