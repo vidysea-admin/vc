@@ -2392,3 +2392,10 @@ Known limits:
 **Links:** D-151, D-228; packages/engine/src/student/graph.ts, apps/api/src/partners.ts, qa/gates/batch-7dec-owndata-push.md
 **Changes-authorized:** none
 **Approved-by:** Umesh
+
+## D-230 | 2026-12-08 | type: decision | status: ACTIVE
+**What:** On PathLynks, a signed-in student asking WHERE to choose subjects or stream ("Where can I choose my subjects?", "subjects kahan choose karu", "à¤µà¤¿à¤·à¤¯ à¤•à¤¹à¤¾à¤ à¤šà¥à¤¨à¥‚à¤") gets the Subject Selection page opened with the fixed reply, like the existing "which subjects should I choose" asks. Asks with a goal, marks, another person, crisis wording or an info question keep their own answer; Vidysea is unchanged.
+**Why:** Umesh, 7 Dec: "yes go ahead, subject selection fix kar". Before this, every "where" wording got a model answer and no page.
+**Result:** signed-in-partner-tools 22/22, student-graph 307/307, tool tests green, type check clean; one fresh review, no blocker. Live on a8dfacac at 07:02:52 IST. Hindi and Hinglish wording not human-vetted.
+**Links:** D-151, D-229; packages/engine/src/tools/catalog.ts, qa/gates/batch-8dec-subject-where-push.md
+**Changes-authorized:** none
