@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, blockedAccountHint, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, figureForReply, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2127,7 +2127,8 @@ function placeHint(question: string): string {
   if (dest !== undefined) {
     const c = titleCase(dest);
     // 7 Dec (live): "i want btech from germany" names no money, so figureHint is silent, and the model volunteered an old blocked-account amount.
-    const funds = dest === "germany" ? blockedAccountHint(question) : "";
+    // 8 Dec (fix item 1): the same for the UK and Canada (a Hindi Canada visa reply volunteered an old GIC amount).
+    const funds = fundsHint(dest, question);
     return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.${funds}`;
   }
   return "";
@@ -3891,8 +3892,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // B2-3 (5 Dec): a money ask about Germany or the UK gets the curated figure as a fixed line, with its official source, guest and
       // signed-in alike, on both sites (a fact, not a site tool). Never on a decline, crisis, stress, helpline or sign-in reply.
       if (!noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/14416|Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
-        const fig = figureFor(s.input.text);
         const message = (result.response.message ?? "").trimEnd();
+        // 8 Dec (fix item 1): also when the question asked no amount but the reply names one for that place (PL-G-061, PL-G-071).
+        const fig = figureForReply(s.input.text, message);
         const line = fig ? figureLine(fig, s.replyLang ?? "en") : "";
         // Review 5 Dec: room is also kept for the guest invite added next, whose trim would otherwise cut the figure line from the end.
         const inviteRoom = s.guestInvite ? guestInviteLines(s.replyLang ?? "en").join("\n").length + 4 : 0;

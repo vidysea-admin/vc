@@ -339,11 +339,59 @@ export function figureFor(text: string): CuratedFigure | undefined {
   if (Number(de) + Number(uk) + Number(ca) !== 1 || OTHER_COUNTRY.test(t) || (ca && QUEBEC.test(t))) return undefined;
   return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : "ca_living_funds"));
 }
-/** 7 Dec: the table's blocked-account figure for a Germany question that asks no amount; silent for a tuition-only ask or where figureHint speaks. */
-export function blockedAccountHint(text: string): string {
+/** The fixed topic words each curated figure answers, for the "if you mention it" hint. */
+const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
+  de_blocked_account: "the German blocked account (Sperrkonto) or proof of funds",
+  uk_living_funds: "the money needed for a UK Student visa or living costs",
+  ca_living_funds: "Canadian proof of funds, living costs or the GIC",
+});
+const DEST_FIGURE: Readonly<Record<string, string>> = Object.freeze({ germany: "de_blocked_account", uk: "uk_living_funds", "united kingdom": "uk_living_funds", canada: "ca_living_funds" });
+/**
+ * 7 Dec / 8 Dec (fix item 1): the table's figure for a question about Germany, the UK or Canada that asks no amount ("i want btech from germany",
+ * a Hindi Canada visa ask). The model volunteered old amounts there (Germany, a Canada GIC of 20,635). Silent for a tuition-only ask, a
+ * distress ask, Quebec, or where figureHint already speaks. `dest` is singleDestination's canonical name.
+ */
+export function fundsHint(dest: string, text: string): string {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/़/gu, "");
-  if (figureFor(text) !== undefined || (TUITION_ONLY.test(t) && !LIVING.test(t))) return "";
-  return ` If you mention the blocked account, the amount is ${/€[\d,]+/u.exec(FIGURES[0]!.fact)![0]} for the first year; give no other amount for it.`;
+  const f = FIGURES.find((x) => x.id === DEST_FIGURE[dest]);
+  if (!f || figureFor(text) !== undefined || (TUITION_ONLY.test(t) && !LIVING.test(t)) || DISTRESS.test(t) || QUEBEC.test(t)) return "";
+  return ` Official figure to use, only if you mention ${FIGURE_TOPIC[f.id]}: ${f.fact} (checked ${f.asOf}); give no other amount for it.`;
+}
+/** Kept for callers of the 7 Dec name: the Germany case of fundsHint. */
+export function blockedAccountHint(text: string): string {
+  return fundsHint("germany", text);
+}
+// A reply that names the funds rule itself (the model volunteered a figure the question did not ask for). Bare "funds" and "maintenance" are
+// not enough (review 8 Dec: "scholarship funds of €934", "salary £60,000; maintenance funds"), and the amount must sit next to the topic word.
+const REPLY_FUNDS_TOPIC = /\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट|\bgic\b|जीआईसी|\bproof\s+of\s+(?:funds|finance|financial\s+support)|\bfinancial\s+support\b|\bliving\s+(?:costs?|expenses|money|funds)\b|\bmaintenance\s+funds\b|रहने\s*(?:का|के)\s*खर्च|\brehne\s+ka\s+kharch|\bshow\s+funds\b|फंड्स?\s*दिखा/giu;
+const REPLY_AMOUNT = /(?:€|£|₹|\$|\bcad\b|\bcan\$|\bc\$|\beur\b|\bgbp\b|\brs\.?)\s*\d|\d[\d,.]*\s*(?:€|£|euros?\b|eur\b|gbp\b|cad\b|usd\b|inr\b|यूरो|pounds?\b|पाउंड|dollars?\b|डॉलर|कैनेडियन|lakh\b|lakhs\b|लाख|rupees?\b|rupaye\b|रुपये)/giu;
+// A loan, scholarship, salary or job question is about that money, not the visa funds rule.
+const OTHER_MONEY_ASK = W(String.raw`\bloans?\b|लोन|\bscholarships?\b|स्कॉलरशिप|छात्रवृत्ति|\bsalar(?:y|ies)\b|सैलरी|वेतन|\bjobs?\b|\bpart[\s-]?time\b|\bwages?\b|\bstipend\b|\bearn\w*\b|\bkamai\b|कमाई|\bnaukri\b|नौकरी`);
+const OTHER_AMOUNT_LEAD = W(String.raw`\bsalar(?:y|ies)\b|सैलरी|वेतन|\bwages?\b|\bearn\w*\b|\bper\s+hour\b|\btuition\b|ट्यूशन|\bfees?\b|फीस|\bscholarships?\b|\bstipend\b|\bloans?\b|लोन|\bsemester\b`);
+/** True when an amount sits within 60 characters of a funds-rule word in the reply. */
+function fundsAmountNear(r: string): boolean {
+  const topics = [...r.matchAll(REPLY_FUNDS_TOPIC)].map((m) => [m.index, m.index + m[0].length] as const);
+  if (topics.length === 0) return false;
+  // An amount that a salary, wage, fee, tuition, scholarship or loan word introduces is that money, even beside a funds word.
+  const own = (i: number) => OTHER_AMOUNT_LEAD.test(r.slice(Math.max(0, i - 30), i));
+  return [...r.matchAll(REPLY_AMOUNT)].some((a) => !own(a.index) && topics.some(([s, e]) => a.index - e <= 60 && s - (a.index + a[0].length) <= 60));
+}
+/**
+ * 8 Dec (fix item 1, PL-G-061/PL-G-071): the curated figure a reply needs when the question asks no amount but the reply names a funds amount
+ * anyway, for the one curated place the question names. The finish node then appends the official line and its source. Same exclusions as
+ * figureFor, plus loan, scholarship, salary and job questions.
+ */
+export function figureForReply(question: string, reply: string): CuratedFigure | undefined {
+  const asked = figureFor(question);
+  if (asked) return asked;
+  const q = (question ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/़/gu, "");
+  const r = (reply ?? "").slice(0, 4000).normalize("NFC").toLowerCase().replace(/़/gu, "");
+  if (VISA_FEE.test(q) || DISTRESS.test(q) || OTHER_MONEY_ASK.test(q) || (TUITION_ONLY.test(q) && !LIVING.test(q)) || OTHER_COUNTRY.test(q) || QUEBEC.test(q)) return undefined;
+  const de = GERMANY.test(q);
+  const uk = UK.test(q);
+  const ca = CANADA.test(q);
+  if (Number(de) + Number(uk) + Number(ca) !== 1 || !fundsAmountNear(r)) return undefined;
+  return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : "ca_living_funds"));
 }
 export function figureLine(f: CuratedFigure, lang: Lang): string {
   return f.lines[lang];

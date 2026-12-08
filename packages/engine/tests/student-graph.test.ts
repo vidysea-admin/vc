@@ -1198,8 +1198,9 @@ test("PL-26 (P0): a grounded answer with any off-topic source, or one that talks
     const provider = guidanceProvider();
     const { d } = deps({ kb: noSourceKb(), provider, grounding: new MockGroundedAnswerer(g) });
     const out = await runStudentTurn(d, { mode: "anonymous", text: "What does an MS in Germany cost?" });
-    assert.equal(out.response.message, D110_GUIDANCE, why);
-    assert.deepEqual(out.response.sources, [], why);
+    // Fix item 1 (8 Dec): the model-only answer names a blocked-account amount, so the official Germany line and its source follow it.
+    assert.ok((out.response.message ?? "").startsWith(D110_GUIDANCE), why);
+    assert.deepEqual(out.response.sources.map((x) => x.id), ["figure-de_blocked_account"], why);
     assert.equal(guidanceCalls(provider).length, 1, why);
     assert.doesNotMatch(JSON.stringify(out.response), /pageant|ranker|missgermany|Miss%20/i, why);
   }
