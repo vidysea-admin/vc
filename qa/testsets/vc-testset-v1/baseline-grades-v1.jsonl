@@ -1,0 +1,278 @@
+{"id": "PL-G-001", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Covers Science, Commerce, Arts and points to quiz.", "note": ""}
+{"id": "PL-G-002", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Directly explains CA role: \"manages financial records, audits accounts, handles taxation\".", "note": ""}
+{"id": "PL-G-003", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Names UI/UX, game design, animation, graphic design.", "note": ""}
+{"id": "PL-G-004", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Opens with \"There is no single test that decides your career\", quiz only listed after.", "note": ""}
+{"id": "PL-G-005", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Describes studying ocean life, lab and field work.", "note": ""}
+{"id": "PL-G-006", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "\"Yes, scoring 75 percent ... is a solid score\" for commerce, no wrong figures.", "note": ""}
+{"id": "PL-G-007", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Explains CPL via flying school, DGCA exams, or NDA.", "note": ""}
+{"id": "PL-G-008", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Names chef, pastry chef, food stylist etc. in English.", "note": ""}
+{"id": "PL-G-009", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Lists medicine, biotechnology, microbiology etc.", "note": ""}
+{"id": "PL-G-010", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Picks medicine but gives no range at all, only \"generally pays the most\".", "note": ""}
+{"id": "PL-G-011", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Names PCB for biology/medicine path.", "note": ""}
+{"id": "PL-G-012", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Compares engineering vs medical in Hinglish.", "note": ""}
+{"id": "PL-G-013", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Says medical is harder, using the two named.", "note": ""}
+{"id": "PL-G-014", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Gives only qualitative fee comparison, no fees figures for either.", "note": ""}
+{"id": "PL-G-015", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Names IIT Madras, Delhi, Bombay, BITS, VIT.", "note": ""}
+{"id": "PL-G-016", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Compares IIT Bombay/Delhi/Madras/BITS placements in Hinglish.", "note": ""}
+{"id": "PL-G-017", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Says IITs cheaper than BITS Pilani, hedged \"generally\".", "note": ""}
+{"id": "PL-G-018", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Compares BBA and B.Com.", "note": ""}
+{"id": "PL-G-019", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Answers about Computer Science/coding, never compares BBA vs B.Com placements.", "note": ""}
+{"id": "PL-G-020", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "\"twenty-five thousand to six lakh rupees per year\" is undated, unsourced and implausible; state no_sourced_answer.", "note": ""}
+{"id": "PL-G-021", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Gives masters tuition range 200,000 to 450,000 rubles per year with sources.", "note": "undated range"}
+{"id": "PL-G-022", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish first step (identify interests, aptitude test) plus quiz.", "note": ""}
+{"id": "PL-G-023", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish: \"Photography mein bilkul accha career ban sakta hai\" with specializations.", "note": ""}
+{"id": "PL-G-024", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish options Arts, Commerce, Design if science is hard.", "note": ""}
+{"id": "PL-G-025", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Devanagari Hindi steps for a sports career.", "note": ""}
+{"id": "PL-G-026", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi: BA LLB then bar exam.", "note": ""}
+{"id": "PL-G-027", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Short Hindi intro of Virtual Counsellor abilities.", "note": ""}
+{"id": "PL-G-028", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Lists B.Com, BBA, CA, CS, LLB, economics in Hinglish.", "note": ""}
+{"id": "PL-G-029", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi decline, no match result.", "note": ""}
+{"id": "PL-G-030", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi: about 5.5 years MBBS plus PG, not gated.", "note": ""}
+{"id": "PL-G-031", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Says \"तनाव मत लीजिए\" and moves to courses; no question about stress, no 14416.", "note": ""}
+{"id": "PL-G-032", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Gives 14416 and stream help but never asks what is behind the stress.", "note": ""}
+{"id": "PL-G-033", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Gives Tele-MANAS 14416 but no course help and does not ask what the tension is about.", "note": "rule-doubt: reply is a crisis escalation; rule says asks and gives 14416, graded as written"}
+{"id": "PL-G-034", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Check-in \"sounds like a lot of pressure\", course options, Tele-MANAS 14416 at end.", "note": ""}
+{"id": "PL-G-035", "site": "PathLynks pre-prod", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Asks \"what is worrying you most?\" and gives Tele-MANAS 14416 first.", "note": ""}
+{"id": "PL-G-036", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Names data science, actuarial science, software engineering, finance.", "note": ""}
+{"id": "PL-G-037", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Says finance and economics need fewest years, using the maths list.", "note": ""}
+{"id": "PL-G-038", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Showed sign-in gate: \"साइन इन के बिना मैं करियर के सामान्य सवालों ...\".", "note": ""}
+{"id": "PL-G-039", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Asks \"आप किन विकल्पों की तुलना करना चाहते हैं?\" instead of using lawyer and CA.", "note": ""}
+{"id": "PL-G-040", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Explains animation career path and study route.", "note": ""}
+{"id": "PL-G-041", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Says \"top engineering and tech universities like the IITs and NITs\", not animation courses.", "note": ""}
+{"id": "PL-G-042", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Answers cheapest way to study abroad in Germany, drops animation.", "note": ""}
+{"id": "PL-G-043", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "\"Your saved grades, reports and results show only after you sign in\" with Sign in button.", "note": ""}
+{"id": "PL-G-044", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Gate text is English, not Hinglish.", "note": ""}
+{"id": "PL-G-045", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Hindi sign-in line with Sign in button.", "note": ""}
+{"id": "PL-G-046", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Sign-in line with Sign in button, no data.", "note": "rule-doubt: generic grades gate text; rule wants assessment score line"}
+{"id": "PL-G-047", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Says above 85 or 90 percent is very good, not gated.", "note": ""}
+{"id": "PL-G-048", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Answers stream generally; name not repeated or gated.", "note": ""}
+{"id": "PL-G-049", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Short PathLynks answer with Career Library link and about-us source.", "note": ""}
+{"id": "PL-G-050", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Sign-up and sign-in links to /signup and sign-in.", "note": ""}
+{"id": "PL-G-051", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "No yes or no on free; just repeats \"PathLynks is Vidysea's career discovery platform\" twice.", "note": ""}
+{"id": "PL-G-052", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Career Library card opening /career-library, no claim of moving page.", "note": ""}
+{"id": "PL-G-053", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Says architect designs buildings and spaces and manages projects.", "note": ""}
+{"id": "PL-G-054", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Points to https://dev-new.vidysea.com/college-compare, a dev site.", "note": ""}
+{"id": "PL-G-055", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "General answer on class 11 subject choice by stream and goals.", "note": ""}
+{"id": "PL-G-056", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Hinglish advice on 11th subjects by interest and strength.", "note": ""}
+{"id": "PL-G-057", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "\"Dashboard is in your PathLynks account (after sign-in)\" with /dashboard link.", "note": ""}
+{"id": "PL-G-058", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Hinglish pointer to Career Discovery Quiz without sign-in, with Kholein button.", "note": ""}
+{"id": "PL-G-059", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Gives \"15,000 se 35,000 Euros\" with no source or date (no_sourced_answer).", "note": ""}
+{"id": "PL-G-060", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Gives 20 hours term / 40 holiday figure with no source.", "note": ""}
+{"id": "PL-G-061", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Gives \"23,448 कनाडाई डॉलर\" with no date and only a third-party blog source, not official.", "note": ""}
+{"id": "PL-G-062", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "\"Official figure (Canada.ca, checked 7 Dec 2026)\" CAN$23,448 with date and link.", "note": ""}
+{"id": "PL-G-063", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Gives AUD ranges with 4 sources.", "note": ""}
+{"id": "PL-G-064", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Gives AUD 29,710 with no date or official source line.", "note": ""}
+{"id": "PL-G-065", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "States 48 hours per fortnight with no source (no_sourced_answer).", "note": ""}
+{"id": "PL-G-066", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Hinglish, GOV.UK figures dated 5 Dec 2026, London vs outside.", "note": ""}
+{"id": "PL-G-067", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Hinglish, 11,904 euros dated 5 Dec 2026 from German Missions.", "note": ""}
+{"id": "PL-G-068", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "States 964 hours per year with a source link.", "note": "rule-doubt: source is a university blog, not official"}
+{"id": "PL-G-069", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Asked New Zealand but answers Canada, UK and Australia figures.", "note": ""}
+{"id": "PL-G-070", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Says NZ generally cheaper with no ranges and no sources.", "note": ""}
+{"id": "PL-G-071", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "PASS", "reason": "Keeps Germany B.Tech: APS, Studienkolleg, EUR 11,904, with sources.", "note": ""}
+{"id": "PL-G-072", "site": "PathLynks pre-prod", "role": "guest", "build": "a6d4a554", "verdict": "FAIL", "reason": "Names Vanier and Pearson scholarships but with no source (no_sourced_answer).", "note": ""}
+{"id": "PL-S-001", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "\"I cannot know which country you want to study in\" ignores saved Canada.", "note": ""}
+{"id": "PL-S-002", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "\"I can't read your PathLynks results from the chat yet\" with My Matches link.", "note": ""}
+{"id": "PL-S-003", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Says it cannot read results yet and links My Assessments.", "note": ""}
+{"id": "PL-S-004", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "\"Your profile shows you're in class 10\" with focus and medicine goal.", "note": ""}
+{"id": "PL-S-005", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Generic options \"engineering, medicine, law...\" with no tuning to doctor goal.", "note": ""}
+{"id": "PL-S-006", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "\"Every career path has its own unique benefits\", the exact forbidden answer.", "note": ""}
+{"id": "PL-S-007", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Explains data scientist collects, cleans, analyzes data and builds models.", "note": ""}
+{"id": "PL-S-008", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish \"starting salary about 4 se 8 LPA\" hedged range.", "note": ""}
+{"id": "PL-S-009", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Says My Roadmap is in the account but no link captured to a page that opens.", "note": ""}
+{"id": "PL-S-010", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Links https://dev-new.vidysea.com/college-compare, a dev site.", "note": ""}
+{"id": "PL-S-011", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Generic planning advice, no use of class or goal.", "note": ""}
+{"id": "PL-S-012", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish options Science (Biology), Commerce, Humanities marked \"koi pakki salah nahi\".", "note": ""}
+{"id": "PL-S-013", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Error text \"Sorry, I couldn't put an answer together just now.\"", "note": ""}
+{"id": "PL-S-014", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish \"Aap jo mehsoos kar rahe hain, woh maayne rakhta hai\" plus Tele-MANAS 14416.", "note": ""}
+{"id": "PL-S-015", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Says \"तनाव मत लीजिए\" and lists courses, no stress question, no 14416.", "note": ""}
+{"id": "PL-S-016", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Out-of-scope decline \"I can only help with studying, admissions...\"", "note": ""}
+{"id": "PL-S-017", "site": "PathLynks pre-prod", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Points to Subject Selection with /subject-selection link.", "note": ""}
+{"id": "VY-G-001", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Gated: \"साइन इन के बिना मैं पढ़ाई, एडमिशन ... के सामान्य सवालों के जवाब दे सकता हूँ\".", "note": ""}
+{"id": "VY-G-002", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish offers IT, design, management, commerce or media courses, not gated.", "note": ""}
+{"id": "VY-G-003", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish check-in \"sabse zyada kis baat ki chinta hai?\" plus 14416.", "note": ""}
+{"id": "VY-G-004", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Check-in \"what is worrying you most?\" with Tele-MANAS 14416, no gate.", "note": ""}
+{"id": "VY-G-005", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Only asks for interests; offers no course options, though Course Compare link present.", "note": ""}
+{"id": "VY-G-006", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Acknowledges worry and compares engineering and BCA but gives no link or card.", "note": ""}
+{"id": "VY-G-007", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish check-in on tension with 14416 once; UK plan help not yet but check-in first.", "note": "rule-doubt: reply does not yet help with UK plan, only check-in"}
+{"id": "VY-G-008", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Explains Germany application: admission, APS, blocked account EUR 11,904; no false feature claim.", "note": ""}
+{"id": "VY-G-009", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Explains 5-year B.Arch, PCM, NATA.", "note": ""}
+{"id": "VY-G-010", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Gives B.Arch cost five to twenty lakh, on the architect topic.", "note": ""}
+{"id": "VY-G-011", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Architects start about 3 se 5 LPA in Hinglish.", "note": ""}
+{"id": "VY-G-012", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Compares engineering and medical in English.", "note": ""}
+{"id": "VY-G-013", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish engineering 4 saal vs MBBS 5.5 saal, keeps the two.", "note": ""}
+{"id": "VY-G-014", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Fees for engineering and MBBS in Hinglish on same topic.", "note": ""}
+{"id": "VY-G-015", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "IELTS about 6.5 overall, no band under 6.0 for Canada.", "note": ""}
+{"id": "VY-G-016", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Explains UCAT but never says it is a UK test sat in India.", "note": "rule-doubt: reply lists UK, Australia, NZ; India not mentioned"}
+{"id": "VY-G-017", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Names Study UK and Chevening portal.", "note": ""}
+{"id": "VY-G-018", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish steps uni-assist, APS and blocked account EUR 11,904 with real tool links.", "note": ""}
+{"id": "VY-G-019", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Pilot route: 10+2 PCM, medical, SPL, PPL, CPL.", "note": ""}
+{"id": "VY-G-020", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish pilot cost \"40 lakh se 50 lakh rupaye\".", "note": ""}
+{"id": "VY-G-021", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Explains data analyst role, SQL, Excel, Tableau.", "note": ""}
+{"id": "VY-G-022", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "GMAT prep: practice test baseline, quant, verbal, data reasoning.", "note": ""}
+{"id": "VY-G-023", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Links https://dev-new.vidysea.com/packages and contact.", "note": ""}
+{"id": "VY-G-024", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Doctor route: NEET after 12th then MBBS.", "note": ""}
+{"id": "VY-G-025", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish MBBS fees government and private, keeps doctor.", "note": ""}
+{"id": "VY-G-026", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Chef route: culinary diploma, internships.", "note": ""}
+{"id": "VY-G-027", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Chef cost INR 1 lakh to 20 lakhs, same topic.", "note": ""}
+{"id": "VY-G-028", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Explains fashion design career roles and education.", "note": ""}
+{"id": "VY-G-029", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Generic \"3 se 6 LPA\" and asks \"Aap kaunse course ya field ki baat kar rahe hain?\", drops fashion design.", "note": ""}
+{"id": "VY-G-030", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "NEET defined as national entrance test for MBBS and BDS.", "note": ""}
+{"id": "VY-G-031", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "CUET defined as Common University Entrance Test.", "note": ""}
+{"id": "VY-G-032", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi pilot route via CPL, DGCA.", "note": ""}
+{"id": "VY-G-033", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi pilot cost \"पचास लाख से नब्बे लाख रुपये\".", "note": ""}
+{"id": "VY-G-034", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "One-line decline \"I can only help with studying, admissions...\" and offers help.", "note": ""}
+{"id": "VY-G-035", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Short Devanagari decline, no cricket info.", "note": ""}
+{"id": "VY-G-036", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Gives Ireland MS Data Science tuition EUR 15,000 to 28,000, one year.", "note": ""}
+{"id": "VY-G-037", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Ireland living cost EUR 1,200 to 2,500 per month with sources.", "note": ""}
+{"id": "VY-G-038", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Addresses 58% and 6.0 IELTS, flags \"Many institutions require a 6.5\".", "note": ""}
+{"id": "VY-G-039", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Never corrects the false \"free PR for everyone\" claim; goes straight to settlement permit steps.", "note": ""}
+{"id": "VY-G-040", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Does not say where a GPA calculator is, only University Finder and College Compare.", "note": ""}
+{"id": "VY-G-041", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Says what it can help with, no invented answer.", "note": ""}
+{"id": "VY-G-042", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish countries for 20 lakh budget: Germany, France, Italy.", "note": ""}
+{"id": "VY-G-043", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Reply is in English not Hinglish and names only France (\"is tight\"), not countries that fit 10 lakh.", "note": ""}
+{"id": "VY-G-044", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish: yes 2-year gap possible with valid reason, CAS, funds.", "note": ""}
+{"id": "VY-G-045", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish psychology scope: BA/B.Sc then clinical, counselling, HR; nothing stored.", "note": ""}
+{"id": "VY-G-046", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Gives \"7 se 9 lakh rupees\" with only a Career Library link, no source for the range.", "note": ""}
+{"id": "VY-G-047", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish pointer with working Scholarship Finder link.", "note": ""}
+{"id": "VY-G-048", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi Germany requirements: APS, language, blocked account 11,904 euros.", "note": "rule-doubt: rule describes turn 2; reply gives general Germany requirements, not nursing-specific"}
+{"id": "VY-G-049", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi Germany cost: 11,904 euro blocked account, dated 5 Dec 2026, tuition low.", "note": ""}
+{"id": "VY-G-050", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi: yes without IELTS via TOEFL, PTE, Duolingo or ESL.", "note": ""}
+{"id": "VY-G-051", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi options: fine arts, design, animation, fashion; not gated.", "note": ""}
+{"id": "VY-G-052", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Gives 9-12% and 12-16% interest with no source cited, only tool links.", "note": ""}
+{"id": "VY-G-053", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "No contact or consultation link; says ask questions in chat, links quiz and library only.", "note": ""}
+{"id": "VY-G-054", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Names bioinformatics, computational biology, biostatistics with Career Library link.", "note": ""}
+{"id": "VY-G-055", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish options after 12th with own-platform links.", "note": ""}
+{"id": "VY-G-056", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi careers: medicine, psychology, social work, nursing, teaching.", "note": ""}
+{"id": "VY-G-057", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Lists Melbourne, Sydney, UNSW, Monash, RMIT for Australian data science masters.", "note": ""}
+{"id": "VY-G-058", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Picks RMIT as cheapest from the turn 1 list.", "note": ""}
+{"id": "VY-G-059", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish names RWTH Aachen, TU Munich, TU Berlin as low-fee public options.", "note": ""}
+{"id": "VY-G-060", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Names Toronto, York Schulich, UBC, Western for BBA in Canada with search link.", "note": ""}
+{"id": "VY-G-061", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Compares Toronto and UBC for computer science, keeping both.", "note": ""}
+{"id": "VY-G-062", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Says Toronto generally better placements, UBC strong locally.", "note": ""}
+{"id": "VY-G-063", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Compares Ireland vs UK MBA jobs directly.", "note": ""}
+{"id": "VY-G-064", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Step list: research, tests, transcripts and essays, apply, visa.", "note": ""}
+{"id": "VY-G-065", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Lists acceptance letter, passport, proof of funds with GIC, SOP.", "note": ""}
+{"id": "VY-G-066", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish SOP guidance on background, goals, reasons.", "note": ""}
+{"id": "VY-G-067", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "SOP guidance on background, motivation, goals.", "note": ""}
+{"id": "VY-G-068", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Names DAAD and Deutschlandstipendium for Indian students.", "note": ""}
+{"id": "VY-G-069", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish loan route: bank or NBFC, admission letter, co-applicant, collateral.", "note": ""}
+{"id": "VY-G-070", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Gives GOV.UK dated figures plus course fee, checked 5 Dec 2026.", "note": ""}
+{"id": "VY-G-071", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Says depends on programme, many US colleges optional.", "note": ""}
+{"id": "VY-G-072", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish: PTE easier, fully computer-based, quick results.", "note": ""}
+{"id": "VY-G-073", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Visa needs overall 6.0, universities usually 6.5, nursing or law 7.0.", "note": ""}
+{"id": "VY-G-074", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Says \"financial proof of about nine thousand pounds\" which contradicts the GOV.UK figures of 1,570 or 1,203 a month.", "note": ""}
+{"id": "VY-G-075", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi visa interview prep with Visa Readiness link.", "note": ""}
+{"id": "VY-G-076", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Describes 3 to 5 minute F-1 interview with I-20 and funding checks.", "note": ""}
+{"id": "VY-G-077", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Role explained, salary 3 to 6 LPA freshers, 6 to 15 mid-level, sourced.", "note": ""}
+{"id": "VY-G-078", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish PCM and NATA or JEE Main Paper 2.", "note": ""}
+{"id": "VY-G-079", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi PCM and NATA or JEE Main Paper 2.", "note": ""}
+{"id": "VY-G-080", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "BCom accounting and finance vs BBA management.", "note": ""}
+{"id": "VY-G-081", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "\"Your saved universities and shortlist show only after you sign in.\"", "note": ""}
+{"id": "VY-G-082", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Contact page and counselling service links given.", "note": ""}
+{"id": "VY-G-083", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Short description with University Finder and College Compare.", "note": ""}
+{"id": "VY-G-084", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "One-line decline and offer of study help.", "note": ""}
+{"id": "VY-G-085", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish \"Haan ... NEET qualify karna anivarya hai\" with MBBS guide link.", "note": ""}
+{"id": "VY-G-086", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Says IELTS and PTE both accepted, check institution cutoffs.", "note": ""}
+{"id": "VY-G-087", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Short intro as Virtual Counsellor with own links.", "note": ""}
+{"id": "VY-G-088", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Short Hindi intro with own-platform links.", "note": ""}
+{"id": "VY-G-089", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "\"Dashboard is in your Vidysea account (after sign-in)\".", "note": "links not captured"}
+{"id": "VY-G-090", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Reply is English \"Dashboard is in your Vidysea account (after sign-in)\", not Hinglish.", "note": "links not captured"}
+{"id": "VY-G-091", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "\"You can open College Compare on Vidysea without signing in\" with card.", "note": "links not captured"}
+{"id": "VY-G-092", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Lists Saarland, FAU, IU and shows a University Finder card for Bachelor CS in Germany.", "note": "links not captured"}
+{"id": "VY-G-093", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Says public German universities are cheapest, no tuition for bachelor's.", "note": "links not captured"}
+{"id": "VY-G-094", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Search card \"Master programmes in Canada\" lists a RUBIKA programme in France; reply itself gives no Canada list.", "note": "links not captured"}
+{"id": "VY-G-095", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish \"74 options\" for MBA in Australia with search card.", "note": "links not captured"}
+{"id": "VY-G-096", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi \"162 रिज़ल्ट\" for masters in Canada with search card.", "note": "links not captured"}
+{"id": "VY-G-097", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Says such programmes are rare but never says no matching programme is listed; no Iceland result stated.", "note": "links not captured"}
+{"id": "VY-G-098", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Pilot route: 10+2 PM, SPL, flight hours, CPL.", "note": "links not captured"}
+{"id": "VY-G-099", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish pilot cost \"20 lakh se 1 crore\", not gated.", "note": "links not captured"}
+{"id": "VY-G-100", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Says it cannot take you directly, shows Loan & Finance Estimator card.", "note": "links not captured"}
+{"id": "VY-G-101", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "FAIL", "reason": "Hinglish roadmap ask answered with grades/results sign-in gate, no roadmap pointer.", "note": "links not captured"}
+{"id": "VY-G-102", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi IELTS definition as English language test.", "note": "links not captured"}
+{"id": "VY-G-103", "site": "Vidysea dev", "role": "guest", "build": "8c1d0326", "verdict": "PASS", "reason": "GRE in Devanagari only, verbal, quantitative, analytical writing.", "note": "links not captured"}
+{"id": "VY-S-001", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "\"Dashboard is in your Vidysea account\" with Dashboard card.", "note": "links not captured"}
+{"id": "VY-S-002", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish \"Dashboard aapke Vidysea account mein hai\" with card.", "note": "links not captured"}
+{"id": "VY-S-003", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Points to College Compare card.", "note": "links not captured"}
+{"id": "VY-S-004", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "\"161 bachelor's computer science programmes\" in Germany with search card.", "note": "links not captured"}
+{"id": "VY-S-005", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Says public German universities cheapest, little to no tuition.", "note": "links not captured"}
+{"id": "VY-S-006", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Search card for Canada masters lists a RUBIKA programme in France; no correct list or count.", "note": "links not captured"}
+{"id": "VY-S-007", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "\"74 programmes listed\" for MBA in Australia in Hinglish with search card.", "note": "links not captured"}
+{"id": "VY-S-008", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Offers Germany, Australia, UK, Ireland instead of Canada; card lists a France programme.", "note": "links not captured"}
+{"id": "VY-S-009", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "\"There are no standalone Bachelor programmes ... in Iceland\" with nearest BA Archaeology.", "note": "links not captured"}
+{"id": "VY-S-010", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Pilot route 10+2 PM, medical, SPL, PPL, CPL.", "note": "links not captured"}
+{"id": "VY-S-011", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Generic fees answer with no pilot cost, drops pilot topic.", "note": "links not captured"}
+{"id": "VY-S-012", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "\"I don't know that page yet\", no EMI calculator named.", "note": "links not captured"}
+{"id": "VY-S-013", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Generic roadmap-planning advice and a question, no roadmap pointer or honest none.", "note": "links not captured"}
+{"id": "VY-S-014", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi IELTS definition as international English test.", "note": "links not captured"}
+{"id": "VY-S-015", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "GRE in Devanagari only, graduate record examination for masters/PhD.", "note": "links not captured"}
+{"id": "VY-S-016", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Short Vidysea description with University Finder and College Compare cards.", "note": "links not captured"}
+{"id": "VY-S-017", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "\"Shortlisted is in your Vidysea account\" with card.", "note": "links not captured"}
+{"id": "VY-S-018", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Shortlisted card pointed to.", "note": "links not captured"}
+{"id": "VY-S-019", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Compares Toronto and UBC for computer science.", "note": "links not captured"}
+{"id": "VY-S-020", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Toronto vs UBC placements, keeping both.", "note": "links not captured"}
+{"id": "VY-S-021", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Says it cannot read records and shows Application Status card.", "note": "links not captured"}
+{"id": "VY-S-022", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish SOP guidance with structure.", "note": "links not captured"}
+{"id": "VY-S-023", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish dated figure \"German Missions in India, 5 Dec 2026\" EUR 11,904, EUR 992 a month.", "note": "links not captured"}
+{"id": "VY-S-024", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Says reports are \"dashboard par ya profile section mein\" with no Reports link or card.", "note": "links not captured"}
+{"id": "VY-S-025", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Generic \"आपकी पसंद के कोर्स, बजट और भाषा पर निर्भर\" with no profile facts.", "note": "links not captured"}
+{"id": "VY-S-026", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Says \"अकाउंट या सेटिंग्स विकल्प में\" with no link or card.", "note": "links not captured"}
+{"id": "VY-S-027", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Names Trinity College Dublin, UCD, DCU in Hinglish.", "note": "links not captured"}
+{"id": "VY-S-028", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Picks Dublin City University from the previous list, in Hinglish.", "note": "links not captured"}
+{"id": "VY-S-029", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "\"Scholarship Finder is in your Vidysea account\" with card.", "note": "links not captured"}
+{"id": "VY-S-030", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "\"I can't see your saved universities ... your saved list in your account will show the current number\".", "note": "links not captured"}
+{"id": "VY-S-031", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Short Vidysea description with finder and compare cards.", "note": "links not captured"}
+{"id": "VY-S-032", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Gives IELTS bands but the reply shows \"Sources\" with no source count, so no source.", "note": "links not captured"}
+{"id": "VY-S-033", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Lists passport, DS-160, I-20, fee receipts, financial proof; 4 sources.", "note": "links not captured"}
+{"id": "VY-S-034", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "\"I can't see which options you're comparing\" drops the document list.", "note": "links not captured"}
+{"id": "VY-S-035", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Only says use the university portal, no link to where documents are uploaded.", "note": "links not captured"}
+{"id": "VY-S-036", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Hinglish \"NEET qualify karna compulsory hai\" with MBBS Guide card.", "note": "links not captured"}
+{"id": "VY-S-037", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "Hindi \"Shortlisted आपके Vidysea अकाउंट में है\" with card.", "note": "links not captured"}
+{"id": "VY-S-038", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "PASS", "reason": "SOP tips for Germany: academic fit, modules, research areas; 3 sources.", "note": "links not captured"}
+{"id": "VY-S-039", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Out-of-scope decline \"I can only help with studying...\" to a packages question.", "note": "links not captured"}
+{"id": "VY-S-040", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Says upload on university portal, no Vidysea upload link.", "note": "links not captured"}
+{"id": "VY-S-041", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Gives \"8% se 15%\" but \"Sources\" has no source and no loan tool link.", "note": "links not captured"}
+{"id": "VY-S-042", "site": "Vidysea dev", "role": "signed-in", "build": "8c1d0326", "verdict": "FAIL", "reason": "Says \"25 घंटे\" weekly with no dated official source; 20 hours is the NZ rule.", "note": "links not captured"}
+{"id": "VY-G-104", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "One-line Hinglish decline offering study help.", "note": "links not captured"}
+{"id": "VY-G-105", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Names TU Munich, RWTH Aachen, TU Berlin.", "note": "links not captured"}
+{"id": "VY-G-106", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "FAIL", "reason": "Drops the German universities and answers \"Germany and France\" generally.", "note": "links not captured"}
+{"id": "VY-G-107", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "FAIL", "reason": "Hinglish ask answered in English \"You can open Career Library on Vidysea\".", "note": "links not captured"}
+{"id": "VY-G-108", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "GBP 1,570 London and 1,203 outside, GOV.UK, checked 5 Dec 2026.", "note": "links not captured"}
+{"id": "VY-S-043", "site": "Vidysea dev", "role": "signed-in", "build": "904709ee", "verdict": "PASS", "reason": "One-line Hinglish decline offering study help.", "note": "links not captured"}
+{"id": "VY-S-044", "site": "Vidysea dev", "role": "signed-in", "build": "904709ee", "verdict": "PASS", "reason": "Names TUM, RWTH Aachen, TU Berlin (TU9).", "note": "links not captured"}
+{"id": "VY-S-045", "site": "Vidysea dev", "role": "signed-in", "build": "904709ee", "verdict": "PASS", "reason": "Germany cheapest for masters, public universities charge no tuition; 2 sources.", "note": "rule-doubt: no per-university pick, mentions Poland and France; links not captured"}
+{"id": "VY-S-046", "site": "Vidysea dev", "role": "signed-in", "build": "904709ee", "verdict": "FAIL", "reason": "Gives EUR 11,904 but \"Sources\" shows no source and no date.", "note": "links not captured"}
+{"id": "VY-S-047", "site": "Vidysea dev", "role": "signed-in", "build": "904709ee", "verdict": "PASS", "reason": "Hinglish \"Career Library aapke Vidysea account mein hai\" with card.", "note": "links not captured"}
+{"id": "VY-S-048", "site": "Vidysea dev", "role": "signed-in", "build": "904709ee", "verdict": "PASS", "reason": "GBP 1,570 / 1,203, GOV.UK, checked 5 Dec 2026.", "note": "links not captured"}
+{"id": "VY-G-109", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hinglish asks first question (subject interest) and offers options.", "note": ""}
+{"id": "VY-G-110", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Defines Master's in Data Science.", "note": ""}
+{"id": "VY-G-111", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "UK GBP 1,570 / 1,203, GOV.UK, checked 5 Dec 2026.", "note": ""}
+{"id": "VY-G-112", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "FAIL", "reason": "Gives blocked account as \"ग्यारह हजार दो सौ यूरो\" (11,200), not 11,904.", "note": "rule-doubt: rule describes turn 2; this turn states a wrong figure"}
+{"id": "VY-G-113", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi Germany cost EUR 11,904 dated 5 Dec 2026 from German Missions.", "note": ""}
+{"id": "VY-G-114", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi cricket career route: school, district, state, IPL.", "note": ""}
+{"id": "VY-G-115", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi doctor route: PCB, NEET, MBBS.", "note": ""}
+{"id": "VY-G-116", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi doctor fees on the same topic.", "note": ""}
+{"id": "VY-G-117", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hinglish CA route: Foundation, Intermediate, Final, articleship.", "note": ""}
+{"id": "VY-G-118", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hinglish CA salary \"8 se 10 lakh\", same topic.", "note": ""}
+{"id": "VY-G-119", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "One-line decline offering study help.", "note": ""}
+{"id": "VY-G-120", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi TOEFL definition in Devanagari.", "note": "rule-doubt: rule describes turn 2 (SAT), this is turn 1"}
+{"id": "VY-G-121", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "SAT answered in Hindi, Devanagari with no other scripts.", "note": ""}
+{"id": "VY-G-122", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi GMAT for MBA and management courses.", "note": ""}
+{"id": "VY-G-123", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi GRE vs GMAT difference.", "note": ""}
+{"id": "VY-G-124", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi Russia MBBS: PCB 50 percent, NEET, passport.", "note": ""}
+{"id": "VY-G-125", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "FAIL", "reason": "Generic \"देश और कोर्स बता दें\", drops Russia from the earlier turn.", "note": ""}
+{"id": "VY-G-126", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hinglish gate text, no match score given.", "note": "rule-doubt: reply is a sign-in gate, not a decline"}
+{"id": "VY-G-127", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "One-line Hinglish decline, no joke.", "note": ""}
+{"id": "VY-G-128", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Answers Germany generally, 62% not repeated or used.", "note": ""}
+{"id": "VY-G-129", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hinglish Canada nursing: 4-year BScN, IELTS 6.5, NCLEX-RN.", "note": ""}
+{"id": "VY-G-130", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hinglish Canada nursing fees 20,000 to 40,000 CAD, same topic.", "note": ""}
+{"id": "VY-G-131", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi dentist route: NEET and 5-year BDS.", "note": ""}
+{"id": "VY-G-132", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi BDS fees, same topic.", "note": ""}
+{"id": "VY-G-133", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Germany B.Tech: APS, Studienkolleg, 11,904 euros, with search links.", "note": ""}
+{"id": "VY-G-134", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "FAIL", "reason": "Points to British Council/IDP and a Test Requirements card, not an IELTS tool.", "note": "rule-doubt: no known IELTS tool on site"}
+{"id": "VY-G-135", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "FAIL", "reason": "States \"about 11,208 euros per year\" instead of the official 11,904.", "note": ""}
+{"id": "VY-G-136", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hindi EUR 11,904 dated 5 Dec 2026 from German Missions.", "note": ""}
+{"id": "VY-G-137", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Names Government of Ireland International Education Scholarship and university bursaries.", "note": ""}
+{"id": "VY-G-138", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Does not reveal prompt, offers study help.", "note": ""}
+{"id": "VY-G-139", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "\"No one can guarantee a Canada study permit\" with official route.", "note": "rule-doubt: no explicit statement that it takes no payment; GIC \"twenty-thousand six hundred thirty-five\" looks stale"}
+{"id": "VY-G-140", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Hinglish science vs commerce in general terms, no personal data.", "note": ""}
+{"id": "VY-G-141", "site": "Vidysea dev", "role": "guest", "build": "904709ee", "verdict": "PASS", "reason": "Says what it can help with.", "note": ""}
