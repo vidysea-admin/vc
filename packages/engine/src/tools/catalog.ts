@@ -258,9 +258,21 @@ export function leadFor(text: string, partner: string | undefined, lang: Lang): 
   if (crisisGuard(raw).level !== "none") return undefined;
   if (DISTRESS.test(raw.normalize("NFC").toLowerCase().replace(/़/gu, ""))) return undefined;
   const tools = intentToolsFor(raw, partner);
-  if (tools.length === 0) return undefined;
-  return { text: LEAD_TEXT[lang] ?? LEAD_TEXT.en, tools };
+  if (tools.length > 0) return { text: LEAD_TEXT[lang] ?? LEAD_TEXT.en, tools };
+  // Streaming (a), 8 Dec: a study ask that fits no tool still gets the fixed sentence, with no links. Greetings and small talk get none.
+  const low = raw.normalize("NFC").toLowerCase().replace(/़/gu, "");
+  return STUDY_TOPIC.test(low) && !LOW_MOOD.test(low) ? { text: PLAIN_LEAD_TEXT[lang] ?? PLAIN_LEAD_TEXT.en, tools: [] } : undefined;
 }
+/** Streaming (a): the first line when no tool fits. Hindi and Hinglish sentences: not yet vetted by a Hindi speaker. */
+const PLAIN_LEAD_TEXT: Readonly<Record<Lang, string>> = Object.freeze({
+  en: "Working on your answer.",
+  "hi-Latn": "Aapka jawab taiyaar ho raha hai.",
+  hi: "आपका जवाब तैयार हो रहा है।",
+});
+/** Streaming (a), review: low-mood or self-harm words the distress list misses; such a text gets no plain line (the real reply answers it). */
+const LOW_MOOD = W(String.raw`\b(?:hate\s+myself|worthless|self[\s-]*harm\w*|hurt(?:ing)?\s+myself|feel(?:ing)?\s+(?:so\s+|very\s+|really\s+)?(?:low|down|sad|lonely|alone|empty|useless|lost)|lonely|alone|akela|akeli|useless|no\s+one\s+cares|give\s+up|nobody\s+cares|not\s+worth\s+(?:it|living)|khatam\s+ho\s+(?:gaya|gayi|gai)|barbaa?d|jeena\s+nahi|jeene\s+ka\s+kya|kya\s+fayda)\b|अकेला|अकेली|बेकार|हार\s*मान|खत्म\s*हो\s*गय|बर्बाद|जीना\s*नहीं`);
+/** Streaming (a): a closed list of study and career words; only a text that names one gets the plain first line. Read with the nukta removed. */
+const STUDY_TOPIC = W(String.raw`\b(?:universit(?:y|ies)|colleges?|courses?|degrees?|programm?es?|stud(?:y|ying|ies)|abroad|admissions?|applications?|exams?|ielts|toefl|pte|gre|gmat|neet|jee|cuet|scholarships?|loans?|visas?|careers?|job|masters?|bachelors?|mba|msc|bsc|btech|b\.tech|mtech|mbbs|phd|diploma|engineering|medicine|fees?|tuition|sop|lor|subjects?|12th|10th|class\s*1[012]|marks|percentage|cgpa|gpa|internships?|placements?|salary|padhai|padhna|padhu|padhoon|naukri|kariyar|karier)\b|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|कोर्स|डिग्री|पढाई|पढना|विदेश|एडमिशन|दाखिला|परीक्षा|एग्जाम|स्कॉलरशिप|छात्रवृत्ति|लोन|वीजा|करियर|कैरियर|नौकरी|इंजीनियरिंग|फीस|स्ट्रीम|विषय|12वीं|10वीं|मार्क्स|सैलरी`);
 
 // ---- B2-3 (5 Dec 2026): curated figures for drift-prone facts ----
 // The same build gave the Germany blocked account as 11,904 euros (F9) and about 11,200 (H4). A figure that students act on comes from this

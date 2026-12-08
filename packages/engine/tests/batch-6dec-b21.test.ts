@@ -63,7 +63,8 @@ test("B2-1: leadFor is pure: tools by intent, none for distress or no intent", (
   assert.equal(leadFor("I am so stressed about my loan", "vidysea-dev", "en"), undefined);
   assert.equal(leadFor("I want to kill myself, what loan", "vidysea-dev", "en"), undefined);
   assert.equal(leadFor("hello there", "vidysea-dev", "en"), undefined);
-  assert.equal(leadFor("What is the EMI on a loan?", undefined, "en"), undefined);
+  // Streaming (a), 8 Dec: with no partner there are no tools, but a study ask still gets the plain fixed line.
+  assert.deepEqual(leadFor("What is the EMI on a loan?", undefined, "en"), { text: "Working on your answer.", tools: [] });
   assert.notEqual(leadFor("loan", "vidysea-dev", "hi")!.text, leadFor("loan", "vidysea-dev", "en")!.text);
   assert.notEqual(leadFor("loan", "vidysea-dev", "hi-Latn")!.text, leadFor("loan", "vidysea-dev", "en")!.text);
 });
@@ -113,7 +114,7 @@ test("B2-1: no lead for crisis, stress, a sign-in redirect, an off-topic ask or 
   }
 });
 
-test("B2-1: no lead without a partner (no tools to pick)", async () => {
+test("B2-1 + streaming (a): without a partner and with no safety screen there is no lead (no tools, and the plain line needs a screen)", async () => {
   const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
   const d = { kb, provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined } as StudentGraphDeps;
   const leads: Lead[] = [];

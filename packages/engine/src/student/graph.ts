@@ -4834,14 +4834,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    */
   function emitLead(input: StudentTurnInput, replyLang: ReplyLang, gate?: Promise<SafetyScreenVerdict>): void {
     const probe = turnProbeScope.getStore();
-    if (!probe?.onLead || leadSent.has(probe) || input.mode !== "anonymous" || isOutOfScopeQuestion(input.text)) return;
+    // Streaming (a) review: a stress-shaped text gets no lead, whatever the screen later says.
+    if (!probe?.onLead || leadSent.has(probe) || input.mode !== "anonymous" || isOutOfScopeQuestion(input.text) || stressSignal(input.text)) return;
     let lead: ReturnType<typeof leadFor>;
     try {
       lead = leadFor(input.text, input.publicPartner, replyLang);
     } catch {
       return;
     }
-    if (!lead) return;
+    // Streaming (a) review: the plain line (no tool fits) is sent only behind a safety screen; with no screen on the turn it is not sent.
+    if (!lead || (lead.tools.length === 0 && !gate)) return;
     const ready = lead;
     leadSent.add(probe);
     const send = () => {
