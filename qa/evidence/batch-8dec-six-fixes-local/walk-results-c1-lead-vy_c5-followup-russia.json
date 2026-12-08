@@ -1,0 +1,86 @@
+[
+  {
+    "id": "c1-lead-vy",
+    "site": "vy",
+    "fix": "streaming (a)",
+    "turns": [
+      {
+        "ask": "Which subjects are needed for engineering?",
+        "lead": [
+          {
+            "ev": "shown",
+            "t": 5218,
+            "text": "Working on your answer."
+          },
+          {
+            "ev": "removed",
+            "t": 6049
+          }
+        ],
+        "firstAnswerMs": 5839,
+        "doneMs": 9257,
+        "shown": "\nWhich subjects are needed for engineering?\nFor engineering, you typically need Physics, Chemistry, and Mathematics in your 12th grade. Mathematics and Physics are compulsory for almost all engineering entrance exams and degree courses.\nSources"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"Which subjects are needed for engineering?\",\"chatId\":\"BIIBt3DuWwd7RLANUoFfIRM7\"}"
+      }
+    ]
+  },
+  {
+    "id": "c5-followup-russia",
+    "site": "pl",
+    "fix": "fix 2 follow-ups",
+    "turns": [
+      {
+        "ask": "What are the fees for studying in Russia?",
+        "lead": [
+          {
+            "ev": "shown",
+            "t": 8269,
+            "text": "Working on your answer."
+          },
+          {
+            "ev": "removed",
+            "t": 10402
+          }
+        ],
+        "firstAnswerMs": 8590,
+        "doneMs": 13520,
+        "shown": "\nWhat are the fees for studying in Russia?\nTuition fees in Russia typically range from RUB 122,000 to RUB 880,000 (about ₹1.37 lakh to ₹9.86 lakh) per year for undergraduate and specialist programs. Medical and engineering degrees vary by university, with total course packages often ranging from ₹20 lakh to ₹45 lakh.\n\nCareer Library is free to use: /career-library\nFor guidance that fits you personally, sign in.\nSources (1)"
+      },
+      {
+        "ask": "and for masters?",
+        "lead": [
+          {
+            "ev": "shown",
+            "t": 8074,
+            "text": "Working on your answer."
+          },
+          {
+            "ev": "removed",
+            "t": 10407
+          }
+        ],
+        "firstAnswerMs": 8329,
+        "doneMs": 13644,
+        "shown": "\nand for masters?\nFor a master's degree in Russia, annual tuition fees for international students typically range from about 150,000 to 500,000 rubles, though top universities or English-taught programmes can cost more. You can also apply for Russian government scholarships that cover tuition fully.\nSources (1)"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"What are the fees for studying in Russia?\",\"chatId\":\"BPl6ysN--2EUOEAwKykgJicA\"}"
+      },
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"and for masters?\",\"context\":[{\"q\":\"What are the fees for studying in Russia?\",\"a\":\"Tuition fees in Russia typically range from RUB 122,000 to RUB 880,000 (about ₹1.37 lakh to ₹9.86 lakh) per year for undergraduate and specialist programs. Medical and engineering degrees vary by university, with total course packages often ranging from ₹20 lakh to ₹45 lakh.\\n\\nCareer Library is free to use: /career-library\\nFor guidance that fits you personally, sign in.\"}],\"chatId\":\"BPl6ysN--2EUOEAwKykgJicA\"}"
+      }
+    ]
+  }
+]

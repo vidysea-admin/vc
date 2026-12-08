@@ -1,0 +1,244 @@
+[
+  {
+    "id": "c1-lead-vy",
+    "site": "vy",
+    "fix": "streaming (a)",
+    "turns": [
+      {
+        "ask": "Which subjects are needed for engineering?",
+        "lead": [],
+        "firstAnswerMs": 15096,
+        "doneMs": 18651,
+        "shown": "\nWhich subjects are needed for engineering?\nI don't have a sourced answer for this yet."
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"Which subjects are needed for engineering?\",\"chatId\":\"2JV4MtTddXYU-DunR7Ct25W5\"}"
+      },
+      {
+        "url": "/v1/public/chat/turns",
+        "status": 200,
+        "ct": "application/json; charset=utf-8",
+        "body": "{\"state\":\"no_sourced_answer\",\"message\":\"I don't have a sourced answer for this yet.\",\"claims\":[],\"sources\":[]}"
+      }
+    ]
+  },
+  {
+    "id": "c2-lead-hinglish-pl",
+    "site": "pl",
+    "fix": "streaming (a)",
+    "turns": [
+      {
+        "ask": "Engineering ke liye kaunse subjects chahiye?",
+        "lead": [
+          {
+            "ev": "shown",
+            "t": 6722,
+            "text": "Aapka jawab taiyaar ho raha hai."
+          },
+          {
+            "ev": "removed",
+            "t": 7749
+          }
+        ],
+        "firstAnswerMs": 7241,
+        "doneMs": 10916,
+        "shown": "\nEngineering ke liye kaunse subjects chahiye?\nEngineering ke liye 12th mein Physics, Chemistry aur Mathematics (PCM) subjects ka hona zaroori hota hai. Kuch courses ke liye Computer Science ya Biology bhi chalte hain.\n\nCareer Library free hai: /career-library\nAapke hisaab se guidance ke liye sign in karein.\nSources"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"Engineering ke liye kaunse subjects chahiye?\",\"chatId\":\"KQl4lIH0Hx7qx1xGYG9OJJ94\"}"
+      }
+    ]
+  },
+  {
+    "id": "c3-no-lead-greeting",
+    "site": "vy",
+    "fix": "streaming (a) negative",
+    "turns": [
+      {
+        "ask": "hi",
+        "lead": [],
+        "firstAnswerMs": 249,
+        "doneMs": 3458,
+        "shown": "\nhi\nHello! I can help you explore careers, courses and study options. What would you like to explore?"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"hi\",\"chatId\":\"HXUMXjLlIUm4_5P6X1_Cz7RQ\"}"
+      },
+      {
+        "url": "/v1/public/chat/turns",
+        "status": 200,
+        "ct": "application/json; charset=utf-8",
+        "body": "{\"state\":\"ok\",\"message\":\"Hello! I can help you explore careers, courses and study options. What would you like to explore?\",\"claims\":[],\"sources\":[]}"
+      }
+    ]
+  },
+  {
+    "id": "c4-figure-germany",
+    "site": "vy",
+    "fix": "fix 1 figures",
+    "turns": [
+      {
+        "ask": "How much money do I need for a German blocked account?",
+        "lead": [],
+        "firstAnswerMs": 6046,
+        "doneMs": 9471,
+        "shown": "\nHow much money do I need for a German blocked account?\nFor a German student visa, you need a blocked account of €11,904 for the first year, allowing a maximum withdrawal of €992 per month.\n\nOfficial figure (German Missions in India, checked 5 Dec 2026): one accepted proof of funds for a German student visa is a blocked account (Sperrkonto) of €11,904 for the first year, with at most €992 released each month; a sponsor's formal obligation letter or a scholarship can be used instead. https://india.diplo.de/in-en/service/2756350-2756350\nSources (1)"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"How much money do I need for a German blocked account?\",\"chatId\":\"SAhfaMqp-fuSICUI7iB7gzgT\"}"
+      },
+      {
+        "url": "/v1/public/chat/turns",
+        "status": 200,
+        "ct": "application/json; charset=utf-8",
+        "body": "{\"state\":\"ok\",\"message\":\"For a German student visa, you need a blocked account of €11,904 for the first year, allowing a maximum withdrawal of €992 per month.\\n\\nOfficial figure (German Missions in India, checked 5 Dec 2026): one accepted proof of funds for a German student visa is a blocked account (Sperrkonto) of €11,904 for the first year, with at most €992 released each month; a sponsor's formal obligation letter or a scholarship can be used instead. https://india.diplo.de/in-en/service/2756350-2756350\",\"claims\":[],\"sources\":[{\"id\":\"figure-de_blocked_account\",\"kind\":\"web\",\"title\":\"German Missions in India: student visa\",\"url\":\"https://india.diplo.de/in-en/service/2756350-2756350\"}],\"answerBasis\":\"model_knowledge\"}"
+      }
+    ]
+  },
+  {
+    "id": "c5-followup-russia",
+    "site": "pl",
+    "fix": "fix 2 follow-ups",
+    "turns": [
+      {
+        "ask": "What are the fees for studying in Russia?",
+        "lead": [
+          {
+            "ev": "shown",
+            "t": 8441,
+            "text": "Working on your answer."
+          },
+          {
+            "ev": "removed",
+            "t": 10971
+          }
+        ],
+        "firstAnswerMs": 8763,
+        "doneMs": 14070,
+        "shown": "\nWhat are the fees for studying in Russia?\nTuition at public universities in Russia typically ranges from RUB 120,000 to RUB 600,000 per year, while living expenses usually range from RUB 18,000 to RUB 60,000 per month depending on the city.\n\nCareer Library is free to use: /career-library\nFor guidance that fits you personally, sign in.\nSources"
+      },
+      {
+        "ask": "and for masters?",
+        "lead": [],
+        "firstAnswerMs": 15106,
+        "doneMs": 18398,
+        "shown": "\nand for masters?\nI don't have a sourced answer for this yet."
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"What are the fees for studying in Russia?\",\"chatId\":\"aIWuFJ-3CSWqRqpDvabKUgvM\"}"
+      },
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"and for masters?\",\"context\":[{\"q\":\"What are the fees for studying in Russia?\",\"a\":\"Tuition at public universities in Russia typically ranges from RUB 120,000 to RUB 600,000 per year, while living expenses usually range from RUB 18,000 to RUB 60,000 per month depending on the city.\\n\\nCareer Library is free to use: /career-library\\nFor guidance that fits you personally, sign in.\"}],\"chatId\":\"aIWuFJ-3CSWqRqpDvabKUgvM\"}"
+      },
+      {
+        "url": "/v1/public/chat/turns",
+        "status": 200,
+        "ct": "application/json; charset=utf-8",
+        "body": "{\"state\":\"no_sourced_answer\",\"message\":\"I don't have a sourced answer for this yet.\",\"claims\":[],\"sources\":[]}"
+      }
+    ]
+  },
+  {
+    "id": "c6-hinglish-kholo",
+    "site": "vy",
+    "fix": "fix 3 language",
+    "turns": [
+      {
+        "ask": "career library kholo",
+        "lead": [],
+        "firstAnswerMs": 4226,
+        "doneMs": 7532,
+        "shown": "\ncareer library kholo\nAap PathLynks par Career Library bina sign-in kiye khol sakte hain.\nCareer Library: Category ke hisab se careers dekhein aur kisi ko kholkar jaanein ki usmein kya hota hai. https://preprodpathlynks.vidysea.com/career-library\n\nCareer Library\n\nCategory ke hisab se careers dekhein aur kisi ko kholkar jaanein ki usmein kya hota hai.\n\nKholein\nSources (1)"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"career library kholo\",\"chatId\":\"Mu2BXDkoBvKZWV3Vnsm9yzSD\"}"
+      },
+      {
+        "url": "/v1/public/chat/turns",
+        "status": 200,
+        "ct": "application/json; charset=utf-8",
+        "body": "{\"state\":\"ok\",\"message\":\"Aap PathLynks par Career Library bina sign-in kiye khol sakte hain.\\nCareer Library: Category ke hisab se careers dekhein aur kisi ko kholkar jaanein ki usmein kya hota hai. https://preprodpathlynks.vidysea.com/career-library\",\"claims\":[],\"sources\":[{\"id\":\"catalog-vidysea_career_library\",\"kind\":\"web\",\"title\":\"Career Library\",\"url\":\"https://preprodpathlynks.vidysea.com/career-library\"}],\"ui\":[{\"version\":\"v0.9\",\"createSurface\":{\"surfaceId\":\"vc_tools\",\"catalogId\":\"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json\"}},{\"version\":\"v0.9\",\"updateComponents\":{\"surfaceId\":\"vc_tools\",\"components\":[{\"id\":\"root\",\"component\":\"Column\",\"children\":[\"card0\"]},{\"id\":\"card0\",\"component\":\"Card\",\"child\":\"col0\"},{\"id\":\"col0\",\"component\":\"Column\",\"children\":[\"title0\",\"text0\",\"open0\"]},{\"id\":\"title0\",\"component\":\"Text\",\"text\":\"Career Library\",\"variant\":\"h5\"},{\"id\":\"text0\",\"component\":\"Text\",\"text\":\"Category ke hisab se careers dekhein aur kisi ko kholkar jaanein ki usmein kya hota hai.\",\"variant\":\"body\"},{\"id\":\"open0\",\"component\":\"Button\",\"child\":\"openlabel0\",\"variant\":\"primary\",\"action\":{\"event\":{\"name\":\"vc_open\",\"context\":{\"url\":\"https://preprodpathlynks.vidysea.com/career-library\"}}}},{\"id\":\"openlabel0\",\"component\":\"Text\",\"text\":\"Kholein\"}]}}]}"
+      }
+    ]
+  },
+  {
+    "id": "c7-where-gpa",
+    "site": "vy",
+    "fix": "fix 4 links",
+    "turns": [
+      {
+        "ask": "Where is the GPA calculator on this site?",
+        "lead": [],
+        "firstAnswerMs": 3633,
+        "doneMs": 6925,
+        "shown": "\nWhere is the GPA calculator on this site?\nGPA Calculator is in your Vidysea account (after sign-in).\nGPA Calculator: Convert any GPA scale to 4.0 and see the equivalent in your target countries. https://dev-new.vidysea.com/student/tools/gpa_calculator (after sign-in)\n\nGPA Calculator\n\nConvert any GPA scale to 4.0 and see the equivalent in your target countries. (after sign-in)\n\nOpen\nSources (1)"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"Where is the GPA calculator on this site?\",\"chatId\":\"qwdvVzpdRGi-vGOABAufXi_4\"}"
+      },
+      {
+        "url": "/v1/public/chat/turns",
+        "status": 200,
+        "ct": "application/json; charset=utf-8",
+        "body": "{\"state\":\"ok\",\"message\":\"GPA Calculator is in your Vidysea account (after sign-in).\\nGPA Calculator: Convert any GPA scale to 4.0 and see the equivalent in your target countries. https://dev-new.vidysea.com/student/tools/gpa_calculator (after sign-in)\",\"claims\":[],\"sources\":[{\"id\":\"catalog-page_gpa\",\"kind\":\"web\",\"title\":\"GPA Calculator\",\"url\":\"https://dev-new.vidysea.com/student/tools/gpa_calculator\"}],\"ui\":[{\"version\":\"v0.9\",\"createSurface\":{\"surfaceId\":\"vc_tools\",\"catalogId\":\"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json\"}},{\"version\":\"v0.9\",\"updateComponents\":{\"surfaceId\":\"vc_tools\",\"components\":[{\"id\":\"root\",\"component\":\"Column\",\"children\":[\"card0\"]},{\"id\":\"card0\",\"component\":\"Card\",\"child\":\"col0\"},{\"id\":\"col0\",\"component\":\"Column\",\"children\":[\"title0\",\"text0\",\"open0\"]},{\"id\":\"title0\",\"component\":\"Text\",\"text\":\"GPA Calculator\",\"variant\":\"h5\"},{\"id\":\"text0\",\"component\":\"Text\",\"text\":\"Convert any GPA scale to 4.0 and see the equivalent in your target countries. (after sign-in)\",\"variant\":\"body\"},{\"id\":\"open0\",\"component\":\"Button\",\"child\":\"openlabel0\",\"variant\":\"primary\",\"action\":{\"event\":{\"name\":\"vc_open\",\"context\":{\"url\":\"https://dev-new.vidysea.com/student/tools/gpa_calculator\"}}}},{\"id\":\"openlabel0\",\"component\":\"Text\",\"text\":\"Open\"}]}}]}"
+      }
+    ]
+  },
+  {
+    "id": "c8-talk-counsellor",
+    "site": "vy",
+    "fix": "fix 4 links",
+    "turns": [
+      {
+        "ask": "How do I talk to a counsellor?",
+        "lead": [],
+        "firstAnswerMs": 10249,
+        "doneMs": 13493,
+        "shown": "\nHow do I talk to a counsellor?\nVidysea's study-abroad counsellors are described at https://dev-new.vidysea.com/services/counselling-for-study-abroad.\nTo talk to one, reach the team through the contact page (https://dev-new.vidysea.com/contact); packages with counselling are on https://dev-new.vidysea.com/packages.\nSources (3)"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"How do I talk to a counsellor?\",\"chatId\":\"skzNKr9ARfUl8y_lu_lcekLu\"}"
+      },
+      {
+        "url": "/v1/public/chat/turns",
+        "status": 200,
+        "ct": "application/json; charset=utf-8",
+        "body": "{\"state\":\"ok\",\"message\":\"Vidysea's study-abroad counsellors are described at https://dev-new.vidysea.com/services/counselling-for-study-abroad.\\nTo talk to one, reach the team through the contact page (https://dev-new.vidysea.com/contact); packages with counselling are on https://dev-new.vidysea.com/packages.\",\"claims\":[],\"sources\":[{\"id\":\"vidysea-counselling\",\"kind\":\"web\",\"title\":\"Counselling for study abroad\",\"url\":\"https://dev-new.vidysea.com/services/counselling-for-study-abroad\"},{\"id\":\"vidysea-contact\",\"kind\":\"web\",\"title\":\"Contact Vidysea\",\"url\":\"https://dev-new.vidysea.com/contact\"},{\"id\":\"vidysea-packages\",\"kind\":\"web\",\"title\":\"Packages & Pricing\",\"url\":\"https://dev-new.vidysea.com/packages\"}]}"
+      }
+    ]
+  }
+]

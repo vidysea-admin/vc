@@ -1,4 +1,4 @@
-# Release note: batch-8dec six fixes (waiting for Umesh's release yes)
+# Release note: batch-8dec six fixes (dev path, option A)
 
 Written 2026-12-08T17:02+05:30. Branch `batch-4dec-d`, worktree `D:/vc/.worktrees/batch-4dec-d`.
 Nothing here is pushed. `git log vidysea/main..HEAD` shows 7 local commits: 6 code commits and 1 records-only commit.
@@ -20,27 +20,37 @@ Undo for the whole batch, newest first: `git revert --no-edit a769fb9c 024b2b15 
 
 Not in this batch: the two Cloud Run settings for the fast safety screen. Those are a separate step that Umesh runs himself, written down in `qa/gates/d231-fast-guard-settings-steps.md`. The batch works with or without them.
 
-## Release steps (about 10 minutes once Umesh says yes)
+## Release path: dev only, not live (option A, Umesh via goal-41, 8 Dec)
+
+The one Cloud Run service `vidysea-prod-vc` serves both dev sites (dev-new.vidysea.com, preprodpathlynks.vidysea.com)
+and has no separate dev service or trigger. "Dev only" is therefore made true by the partner keys: the two keys that
+allowed the production sites were narrowed to localhost before the push (`qa/gates/partner-keys-narrow-8dec.md`, with
+the traffic check and the one-step undo). Neither production site loads the widget today.
 
 Run from `D:/vc/.worktrees/batch-4dec-d`.
 
-1. **Check the range is still a fast-forward.**
-   `git fetch vidysea && git log --oneline HEAD..vidysea/main` must print nothing.
-2. **Exposure scan of the range.**
-   `git diff vidysea/main..HEAD` is checked for email addresses outside the 3 safe domains and for key patterns. Expected: 0 and 0.
-   Never commit `packages/providers/tests/provider-vendors.test.ts` (untracked, not part of the batch).
-3. **Push, unpiped.** `git push vidysea HEAD:main`. Read the whole output. Never pipe it to `tail` or `head`.
-4. **Push record.** Write `qa/gates/batch-8dec-six-fixes-push.md` in the usual format (Pushed, Carries, What, Evidence, Reviews, Exposure scan, Live) and commit it.
-5. **Build check.** The Cloud Build trigger on vidysea/main deploys the image to `vidysea-prod-vc` (asia-south1). Wait about 3 minutes. Then check that the newest revision is serving:
-   `gcloud run revisions list --service vidysea-prod-vc --region asia-south1 --project vidysea-prod --limit 3`
-   (If gcloud is not signed in on the laptop, use step 6 as the proof.)
-6. **Live check.** `curl -s https://vidysea-prod-vc-5z2zofynhq-el.a.run.app/ready` must answer ready. Then ask 4 guest questions with the pre-prod page keys (vidysea-dev and pathlynks-preprod) and read the body, not just the status:
-   - "Which subjects are needed for engineering?" streams the line "Working on your answer." first;
+1. **Local visible-browser validation.** Done: all 6 fixes pass on a local build of HEAD, guest only, with both
+   pre-prod page keys. Screenshots and results: `qa/evidence/batch-8dec-six-fixes-local/`.
+2. **Narrow the production-origin keys.** Done (17:44 IST), see the key record above.
+3. **Fast-forward check.** `git fetch vidysea` then `git log --oneline HEAD..vidysea/main` must print nothing.
+4. **Exposure scan** of `git diff vidysea/main..HEAD`, screenshots included: 0 addresses outside the 3 safe domains,
+   0 key patterns. Never commit `packages/providers/tests/provider-vendors.test.ts`.
+5. **Push, unpiped.** `git push vidysea HEAD:main`, no hook bypass. Read the whole output.
+6. **Push record** `qa/gates/batch-8dec-six-fixes-push.md` (Pushed, Carries, What, Evidence, Reviews, Exposure scan, Live).
+7. **Build check.** About 3 minutes after the push: newest revision serving (`gcloud run revisions list --service
+   vidysea-prod-vc --region asia-south1 --project vidysea-prod --limit 3`, read-only) and `/ready` on the service.
+8. **Visible-browser check on dev-new.vidysea.com and preprodpathlynks.vidysea.com**, guest only: no sign-in, no forms,
+   no OTP, SMS or mail, no real student data, a handful of questions:
+   - "Which subjects are needed for engineering?" shows "Working on your answer." first;
    - "How much money do I need for a German blocked account?" ends with the official Germany line and source;
    - "Where is the GPA calculator on this site?" names GPA Calculator (Vidysea);
    - "career library kholo" gets a Hinglish reply.
-   No crisis-text probes on live.
-7. **Decision entry** D-234 via `scripts/append_decision.ps1` (released under D-151 with UMESH-SAYS; links to this note and the push record).
-8. **Retest request** to the Vidysea and PathLynks tester sessions for a `/product-scorecard` guest retest.
+   No crisis-text probes.
+9. **Decision entry** D-234 via `scripts/append_decision.ps1`; **UPDATE** to goal-41 with build, revision and screenshots.
 
-If step 6 fails: revert the commit that caused it (table above), push, and re-run step 6.
+If step 8 fails: revert the commit that caused it (table above), push, re-run step 8.
+
+**Option B (not taken):** keep the production keys open and push the batch live on both production sites. That needs
+Umesh's live yes, which he has not given ("live nahi karna").
+
+The Cloud Run settings (`qa/gates/d231-fast-guard-settings-steps.md`) stay Umesh's; nothing in this path changes them.

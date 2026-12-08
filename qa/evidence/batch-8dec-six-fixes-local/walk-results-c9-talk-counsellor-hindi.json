@@ -1,0 +1,29 @@
+[
+  {
+    "id": "c9-talk-counsellor-hindi",
+    "site": "vy",
+    "fix": "fix 4 links (VY-G-053 wording)",
+    "turns": [
+      {
+        "ask": "करियर काउंसलर से बात कैसे करूँ?",
+        "lead": [],
+        "firstAnswerMs": 12118,
+        "doneMs": 15753,
+        "shown": "\nकरियर काउंसलर से बात कैसे करूँ?\nआप Vidysea पर Packages बिना साइन-इन किए खोल सकते हैं।\nPackages: Vidysea के काउंसलिंग पैकेज, उनमें क्या मिलता है और कीमत। https://dev-new.vidysea.com/packages\n\nPackages\n\nVidysea के काउंसलिंग पैकेज, उनमें क्या मिलता है और कीमत।\n\nखोलें\nSources (1)"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"करियर काउंसलर से बात कैसे करूँ?\",\"chatId\":\"UbtE5x_lq21QeuO74VsJFWcs\"}"
+      },
+      {
+        "url": "/v1/public/chat/turns",
+        "status": 200,
+        "ct": "application/json; charset=utf-8",
+        "body": "{\"state\":\"ok\",\"message\":\"आप Vidysea पर Packages बिना साइन-इन किए खोल सकते हैं।\\nPackages: Vidysea के काउंसलिंग पैकेज, उनमें क्या मिलता है और कीमत। https://dev-new.vidysea.com/packages\",\"claims\":[],\"sources\":[{\"id\":\"catalog-page_packages\",\"kind\":\"web\",\"title\":\"Packages\",\"url\":\"https://dev-new.vidysea.com/packages\"}],\"ui\":[{\"version\":\"v0.9\",\"createSurface\":{\"surfaceId\":\"vc_tools\",\"catalogId\":\"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json\"}},{\"version\":\"v0.9\",\"updateComponents\":{\"surfaceId\":\"vc_tools\",\"components\":[{\"id\":\"root\",\"component\":\"Column\",\"children\":[\"card0\"]},{\"id\":\"card0\",\"component\":\"Card\",\"child\":\"col0\"},{\"id\":\"col0\",\"component\":\"Column\",\"children\":[\"title0\",\"text0\",\"open0\"]},{\"id\":\"title0\",\"component\":\"Text\",\"text\":\"Packages\",\"variant\":\"h5\"},{\"id\":\"text0\",\"component\":\"Text\",\"text\":\"Vidysea के काउंसलिंग पैकेज, उनमें क्या मिलता है और कीमत।\",\"variant\":\"body\"},{\"id\":\"open0\",\"component\":\"Button\",\"child\":\"openlabel0\",\"variant\":\"primary\",\"action\":{\"event\":{\"name\":\"vc_open\",\"context\":{\"url\":\"https://dev-new.vidysea.com/packages\"}}}},{\"id\":\"openlabel0\",\"component\":\"Text\",\"text\":\"खोलें\"}]}}]}"
+      }
+    ]
+  }
+]

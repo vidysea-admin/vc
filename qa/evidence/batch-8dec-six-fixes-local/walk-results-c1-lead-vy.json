@@ -1,0 +1,33 @@
+[
+  {
+    "id": "c1-lead-vy",
+    "site": "vy",
+    "fix": "streaming (a)",
+    "turns": [
+      {
+        "ask": "Which subjects are needed for engineering?",
+        "lead": [
+          {
+            "ev": "shown",
+            "t": 4867,
+            "text": "Working on your answer."
+          },
+          {
+            "ev": "removed",
+            "t": 7122
+          }
+        ],
+        "firstAnswerMs": 5465,
+        "doneMs": 10274,
+        "shown": "\nWhich subjects are needed for engineering?\nTo study engineering, you typically need to pass Class 12 with Physics and Mathematics as compulsory subjects, along with Chemistry, Computer Science, or Biology as an additional subject.\nSources (3)"
+      }
+    ],
+    "responses": [
+      {
+        "req": "/v1/public/chat/turns",
+        "accept": "text/event-stream, application/json",
+        "body": "{\"text\":\"Which subjects are needed for engineering?\",\"chatId\":\"tBiu3RUWN-t_0qOXalErRe35\"}"
+      }
+    ]
+  }
+]
