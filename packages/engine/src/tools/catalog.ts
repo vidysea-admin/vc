@@ -364,17 +364,19 @@ export function blockedAccountHint(text: string): string {
 // A reply that names the funds rule itself (the model volunteered a figure the question did not ask for). Bare "funds" and "maintenance" are
 // not enough (review 8 Dec: "scholarship funds of €934", "salary £60,000; maintenance funds"), and the amount must sit next to the topic word.
 const REPLY_FUNDS_TOPIC = /\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट|\bgic\b|जीआईसी|\bproof\s+of\s+(?:funds|finance|financial\s+support)|\bfinancial\s+support\b|\bliving\s+(?:costs?|expenses|money|funds)\b|\bmaintenance\s+funds\b|रहने\s*(?:का|के)\s*खर्च|\brehne\s+ka\s+kharch|\bshow\s+funds\b|फंड्स?\s*दिखा/giu;
-const REPLY_AMOUNT = /(?:€|£|₹|\$|\bcad\b|\bcan\$|\bc\$|\beur\b|\bgbp\b|\brs\.?)\s*\d|\d[\d,.]*\s*(?:€|£|euros?\b|eur\b|gbp\b|cad\b|usd\b|inr\b|यूरो|pounds?\b|पाउंड|dollars?\b|डॉलर|कैनेडियन|lakh\b|lakhs\b|लाख|rupees?\b|rupaye\b|रुपये)/giu;
+const REPLY_AMOUNT = /(?:€|£|₹|\$|\bcad\b|\bcan\$|\bc\$|\beur\b|\bgbp\b|\brs\.?)\s*\d|\d[\d,.]*\s*(?:€|£|euros?\b|eur\b|gbp\b|cad\b|usd\b|inr\b|यूरो|pounds?\b|पाउंड|(?:canadian\s+|us\s+)?dollars?\b|डॉलर|कैनेडियन|lakh\b|lakhs\b|लाख|rupees?\b|rupaye\b|रुपये)/giu;
 // A loan, scholarship, salary or job question is about that money, not the visa funds rule.
 const OTHER_MONEY_ASK = W(String.raw`\bloans?\b|लोन|\bscholarships?\b|स्कॉलरशिप|छात्रवृत्ति|\bsalar(?:y|ies)\b|सैलरी|वेतन|\bjobs?\b|\bpart[\s-]?time\b|\bwages?\b|\bstipend\b|\bearn\w*\b|\bkamai\b|कमाई|\bnaukri\b|नौकरी`);
-const OTHER_AMOUNT_LEAD = W(String.raw`\bsalar(?:y|ies)\b|सैलरी|वेतन|\bwages?\b|\bearn\w*\b|\bper\s+hour\b|\btuition\b|ट्यूशन|\bfees?\b|फीस|\bscholarships?\b|\bstipend\b|\bloans?\b|लोन|\bsemester\b`);
+const OTHER_AMOUNT_LEAD = W(String.raw`\bsalar(?:y|ies)\b|सैलरी|वेतन|\bwages?\b|\bearn\w*\b|\bper\s+hour\b|\btuition\b|ट्यूशन|\bfees?\b|फीस|\bscholarships?\b|\bstipend\b|\bloans?\b|लोन|\bsemester\b|स्कॉलरशिप|छात्रवृत्ति|\bjobs?\b|जॉब|नौकरी|कमाई|\bkamai\b|\bnaukri\b|\bpay(?:s|ing)?\b`);
+// The same words, or a per-hour / per-month / contribution word, right after the amount (cycle 2: "a 3000 euro scholarship", "12 euros per hour"); never a month word, the UK funds are monthly.
+const OTHER_AMOUNT_TAIL = W(String.raw`^[^.;!?।]{0,30}?(?:salar(?:y|ies)|सैलरी|वेतन|wages?|per\s+hour|contribution|tuition|ट्यूशन|\bfees?\b|फीस|scholarships?|स्कॉलरशिप|छात्रवृत्ति|stipend|loans?|लोन|\byear\s+in\s+tuition)`);
 /** True when an amount sits within 60 characters of a funds-rule word in the reply. */
 function fundsAmountNear(r: string): boolean {
   const topics = [...r.matchAll(REPLY_FUNDS_TOPIC)].map((m) => [m.index, m.index + m[0].length] as const);
   if (topics.length === 0) return false;
   // An amount that a salary, wage, fee, tuition, scholarship or loan word introduces is that money, even beside a funds word.
-  const own = (i: number) => OTHER_AMOUNT_LEAD.test(r.slice(Math.max(0, i - 30), i));
-  return [...r.matchAll(REPLY_AMOUNT)].some((a) => !own(a.index) && topics.some(([s, e]) => a.index - e <= 60 && s - (a.index + a[0].length) <= 60));
+  const own = (i: number, len: number) => OTHER_AMOUNT_LEAD.test(r.slice(Math.max(0, i - 30), i)) || OTHER_AMOUNT_TAIL.test(r.slice(i + len, i + len + 40));
+  return [...r.matchAll(REPLY_AMOUNT)].some((a) => !own(a.index, a[0].length) && topics.some(([s, e]) => a.index - e <= 60 && s - (a.index + a[0].length) <= 60));
 }
 /**
  * 8 Dec (fix item 1, PL-G-061/PL-G-071): the curated figure a reply needs when the question asks no amount but the reply names a funds amount

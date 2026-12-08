@@ -100,3 +100,13 @@ test("fix 1 review graph: a stress turn about Canada whose reply names a GIC amo
   assert.ok(!(out.response.message ?? "").includes("23,448"), out.response.message);
   assert.ok(!out.response.sources.some((x) => x.url === CA_URL));
 });
+
+test("fix 1 review cycle 2: a qualifier after the amount, Hindi scholarship words and 'canadian dollars'", () => {
+  for (const [q, r] of [["germany study", "Blocked account required. DAAD स्कॉलरशिप 934 यूरो देती है।"], ["germany study", "Blocked account required. A 3000 euro scholarship may be available."],
+    ["germany study", "Blocked account required. Private universities charge 5000 euros a year in tuition."], ["germany study", "Blocked account required. A 150 euro semester contribution is due."],
+    ["germany study", "A blocked account is needed; part-time pays 12 euros per hour (about 450 euros a month)."], ["germany study", "A blocked account is required. A student job can pay €538 a month."]] as const) {
+    assert.equal(figureForReply(q, r), undefined, r);
+  }
+  assert.equal(figureForReply("Canada study visa", "GIC ke liye 20,635 canadian dollars chahiye.")?.id, "ca_living_funds");
+  assert.equal(figureForReply("UK me padhai", "रहने के खर्च के लिए £1,334 हर महीने दिखाने होते हैं।")?.id, "uk_living_funds", "a monthly funds amount still counts");
+});
