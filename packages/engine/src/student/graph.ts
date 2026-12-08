@@ -1981,9 +1981,11 @@ function pronounCostFollowUp(text: string): boolean {
 
 // A turn shaped as a follow-up to the guest's previous question: a pick ("the second one"), a pronoun or bare Hinglish cost ask, or a
 // leading "aur / and / what about" ask about a fixed study topic.
+/** Fix item 3 (8 Dec, VY-G-043): a leading "aur / and / what about" with only a budget amount ("aur 10 lakh me?", "and with 5 lakh?"). */
+const BUDGET_FOLLOW_UP_RE = /^\s*(?:and|aur|what\s+about|how\s+about)\s+(?:(?:in|with|for|under|within)\s+)?(?:rs\.?\s*|₹\s*|inr\s*)?\d+(?:\.\d+)?\s*(?:lakhs?|lacs?|k|crores?|cr)\b(?:\s+(?:me|mein|main|ka|ke|tak|budget))?[\s?.!]*$/iu;
 function guestCarryShape(text: string): boolean {
   const kind = namedFollowUpKind(text);
-  if (kind === "pick" || pronounCostFollowUp(text)) return true;
+  if (kind === "pick" || pronounCostFollowUp(text) || BUDGET_FOLLOW_UP_RE.test(text)) return true;
   return kind === undefined && /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(text) && countriesIn(text).length === 0 &&
     text.trim().split(/\s+/u).length <= 8 && followUpTopicWords(text).length > 0;
 }
@@ -2642,7 +2644,12 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
   if (!FOLLOW_UP_RE.test(current) || newTermAsk(current, context)) return out;
   for (let i = context.length - 1; i >= 0; i--) {
     const turn = context[i]!;
-    const countries = countriesIn(turn.q).length > 0 ? countriesIn(turn.q) : countriesIn(turn.a);
+    // Fix item 3 (8 Dec, VY-G-043): an answer listing several countries lends none ("aur 10 lakh me?" after "kis desh me...?" took France);
+    // the question is carried later instead.
+    const fromAnswer = countriesIn(turn.a);
+    // Review (8 Dec): and the search stops there, so an older turn's country is never lent past it.
+    if (countriesIn(turn.q).length === 0 && fromAnswer.length > 1) return out;
+    const countries = countriesIn(turn.q).length > 0 ? countriesIn(turn.q) : fromAnswer;
     // One country, in a destination frame ("for studying in X") so the PathLynks topic-only KB query keeps it too.
     // Fix item 2 (8 Dec, PL-G-021): "and for masters?" after a fees question kept Russia but lost the fees; the fixed topic words cross too.
     // Only when the follow-up names nothing but a study level: "what about fees?" or "what is SDS?" after an IELTS question ask about that alone.

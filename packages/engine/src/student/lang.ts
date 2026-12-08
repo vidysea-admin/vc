@@ -342,12 +342,16 @@ export function detectLanguageOffline(text: string): DetectedLanguage {
 }
 
 /** Review L: markers strong enough on their own in a Latin-script turn (rarely, if ever, an English word). */
-const HINGLISH_STRONG_MARKERS: ReadonlySet<string> = new Set(["kaise", "kaisa", "kya", "hai", "bane", "banu", "karu"]);
+// Fix item 3 (8 Dec, VY-G-090/107, PL-G-044): "career library kholo", "mere marks dikhao" read as English; these open/show verbs are never English.
+const HINGLISH_STRONG_MARKERS: ReadonlySet<string> = new Set(["kaise", "kaisa", "kya", "hai", "bane", "banu", "karu", "kholo", "kholiye", "kholna", "kholdo", "dikhao", "dikhaiye", "dikhana", "dikhado"]);
 function hasStrongHinglishMarker(text: string): boolean {
   const lower = text.toLowerCase();
   if (/(?:^|\s)h(?=\s*(?:$|[?.!,]))/u.test(lower)) return true;
   const words = lower.match(/[a-z']+/g) ?? [];
   if (words.some((w) => HINGLISH_STRONG_MARKERS.has(w))) return true;
+  // Fix item 3 (8 Dec, VY-G-043): a leading "aur" with a money amount ("aur 10 lakh me?") is a Hinglish budget follow-up. Review: "aur" with a
+  // bare "me" was too wide ("Aur hurt me" read as Hinglish), so only this shape counts.
+  if (/^\s*aur\s+(?:rs\.?\s*|inr\s*)?\d+(?:\.\d+)?\s*(?:lakhs?|lacs?|k|crores?|cr)\b/u.test(lower)) return true;
   // B1-5 (5 Dec): these are never English words either, but they can be a name ("Karo", "Kitna Mehta"), so they count only when the turn does
   // not read as an English sentence (two or more English function words). Review (5 Dec): and only with a second Hindi word beside them, so a
   // lone name in a short English ask ("Tell me about Karo University", "Nahi Singh MS Germany") stays English.
