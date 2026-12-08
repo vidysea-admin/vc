@@ -2413,3 +2413,15 @@ Known limits:
 **Changes-authorized:** apps/api/src/index.ts; packages/engine/src/student/graph.ts; their tests
 
 **Approved-by:** Umesh (8 Dec 2026, chat answer "Yes, move both (Recommended)")
+
+## D-232 | 2026-12-08 | type: decision | status: ACTIVE
+
+**What:** Three small answer fixes from the frozen test set v1 (rules d83ebaa4). (1) A PathLynks guest gets the Career Library / sign-in invite on the first reply of a chat only, not on every reply. (2) "My Roadmap" on PathLynks, which is not open until the combined report is ready, now gets one honest line ("If it is not open for you yet, it opens after your combined report is ready") and the My Matches link instead of a link that 404s; a guest's My Matches line carries "(after sign-in)" (PL-68). (3) The provider apology comes in the turn's language (Hindi, Hinglish, English). Hindi and Hinglish lines are not human-vetted yet.
+
+**Why:** Baseline grading on v1 (41e2e6b2, separate grader): the invite was on 111 of 116 PathLynks guest replies, the roadmap link opened a 404, and Hindi turns got the English apology. Cheap fixes asked for through the goal-41 session on Umesh's behalf.
+
+**Result:** Released to vidysea main under D-151 with the test set records (d83ebaa4, 41e2e6b2) and the D-231 records (da032fd3). Engine full suite 2882 pass, 0 fail, 45 skip; two blind reviews, should-fix items fixed.
+
+**Links:** qa/gates/batch-8dec-cheap-fixes-push.md; qa/testsets/vc-testset-v1/; packages/engine/tests/tool-catalog.test.ts; packages/engine/tests/signed-in-partner-tools.test.ts; packages/engine/tests/lk5.test.ts; D-151; D-231
+
+**Changes-authorized:** packages/engine/src/student/graph.ts; packages/engine/src/student/lang.ts; packages/engine/src/tools/catalog.ts; their tests
