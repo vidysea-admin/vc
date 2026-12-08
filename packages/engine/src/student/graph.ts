@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, figureForReply, amountCheckLine, withoutUnsourcedAmounts, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, figureForReply, figuresNamedIn, isOfficialSource, amountCheckLine, withoutUnsourcedAmounts, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2112,7 +2112,29 @@ function openingOf(answer: string): string {
 export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
-  return placeHint(question) + figureHint(question);
+  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question);
+}
+// score-pl-guest-9 (8 Dec, PL-G-004): "Is there a test that tells me which career suits me?" opened with "There is no single test"; the
+// site's own Career Discovery Quiz (both sites have it) is the answer to lead with. Fixed text, no digits (the amount guard reads this hint).
+// Review (8 Dec): "field" dropped and exam names excluded, so "Which test for a career in law, like CLAT?" is not sent to the site's quiz.
+const CAREER_TEST_ASK = /\b(?:test|quiz|assessment)\b[^.?!]{0,60}\b(?:careers?|stream|kariyar)\b|\b(?:careers?|aptitude|stream|kariyar)\s+(?:test|quiz|assessment)\b|(?:करियर|कैरियर)\s*(?:(?:का|की)\s*)?(?:टेस्ट|क्विज़?)/iu;
+const EXAM_NAMED = /\b(?:neet|jee|clat|cuet|cat|nda|sat|gre|gmat|ielts|toefl|pte|duolingo|upsc|ssc|entrance|exams?)\b|परीक्षा/iu;
+function careerTestHint(question: string): string {
+  return CAREER_TEST_ASK.test(question) && !EXAM_NAMED.test(question)
+    ? " Start with one sentence saying yes: the site's own Career Discovery Quiz is a short test for this, then explain briefly; do not open with 'there is no single test'."
+    : "";
+}
+// score-pl-guest-9 (8 Dec, PL-G-010/014): a pay or fees follow-up ("Which of those pays the most in India?", "Aur fees kitni lagti hai?") came
+// back with no range at all. Only without a foreign destination, whose own hint asks for that country's figures.
+// Review (8 Dec): "pay" only as earnings ("pays the most", "pay is good") and "package" only as salary, so "How do I pay for the quiz?" stays out.
+const MONEY_ASK = /\b(?:salar(?:y|ies)|pays?\s+(?:the\s+)?(?:most|more|best|well|less|least)|(?:the\s+)?pay\s+(?:is|in|of|scale)|paid|earn(?:s|ing)?|fees?|kharch[ae]?)\b|\b(?:salary\s+package|package\s+(?:kitna|kya|of|in))\b|\bcosts?\b|सैलरी|वेतन|फीस|खर्च/iu;
+// Review (8 Dec): an ask about a site tool's price ("Does the career quiz cost anything?") gets no range, so no fee is invented for it.
+const SITE_TOOL_ASK = /\b(?:quiz|career\s+quest|tool|app|software|website|site|platform|pathlynks|vidysea)\b/iu;
+function rupeeRangeHint(question: string): string {
+  return MONEY_ASK.test(question) && !SITE_TOOL_ASK.test(question) && comparisonFrame(question) === undefined
+    && [...countriesInLocalized(question), ...shortPlaces(question)].every((c) => c === "india")
+    ? " Where the answer is about pay or fees, give a hedged typical range in Indian rupees for each option named, and say it varies by college, city and experience."
+    : "";
 }
 function placeHint(question: string): string {
   if (comparisonOptions(question).length > 0) return " Start with one sentence that names which one of these options it is, then explain briefly.";
@@ -3979,8 +4001,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (fig && !message.includes(fig.source.url) && message.length + 2 + line.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
           const src = figureSource(fig);
           const sources = result.response.sources.some((x) => x.id === src.id) ? result.response.sources : [...result.response.sources, src];
-          result = { ...result, response: { ...result.response, message: (message === "" ? "" : message + "\n\n") + line, sources } };
+          // PL-G-066 (8 Dec): the English no-source line does not stand above the official figure; the state (D-110) is unchanged.
+          const body = withoutNoSourceText(message);
+          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + line, sources } };
         }
+        // PL-G-061 / PL-G-072 (8 Dec): a curated figure the reply repeats (from the model hint) shows its official source, not only a blog.
+        // Only on a web answer (every source a web page) with no official page shown: a model-only answer keeps its no-source state (D-110),
+        // and a library answer keeps its own sources.
+        const webOnly = result.response.sources.length > 0 && result.response.sources.every((x) => x.kind === "web");
+        const named = !webOnly || result.response.sources.some(isOfficialSource) ? [] : figuresNamedIn(result.response.message ?? "").map(figureSource).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
+        if (named.length > 0) result = { ...result, response: { ...result.response, sources: [...result.response.sources, ...named] } };
       }
       const inviteOff = s.input.mode === "anonymous" && s.input.invite === false;
       if (s.guestInvite && !inviteOff && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {

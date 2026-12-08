@@ -413,6 +413,28 @@ export function figureLine(f: CuratedFigure, lang: Lang): string {
 export function figureSource(f: CuratedFigure): Source {
   return { id: `figure-${f.id}`, kind: "web", title: f.source.title, url: f.source.url };
 }
+const FIGURE_CURRENCY: Readonly<Record<string, RegExp>> = Object.freeze({
+  de_blocked_account: /€|\beur(?:os?)?\b|यूरो/iu,
+  uk_living_funds: /£|\bgbp\b|\bpounds?\b|पाउंड/iu,
+  ca_living_funds: /\b(?:can|ca|c)\$|\bcad\b|canadian\s+dollars?|कनाडाई\s+डॉलर/iu,
+});
+const latinDigits = (s: string): string => s.replace(/[०-९]/gu, (d) => String(d.charCodeAt(0) - 0x0966));
+/**
+ * PL-G-061 / PL-G-072 (8 Dec): the curated figures whose own amount (4 or more digits, e.g. CAN$23,448) the reply states as money. The model
+ * repeats the fact from the hint while the web search shows only a blog, so the caller adds the figure's official source.
+ */
+export function figuresNamedIn(text: string): CuratedFigure[] {
+  const t = latinDigits((text ?? "").slice(0, 8000).normalize("NFC"));
+  if (!hasMoneyAmount(t)) return [];
+  const sentences = t.split(/(?<=[.!?।;])\s+|\n+/u).filter(hasMoneyAmount);
+  // Review (8 Dec): a number as written, with no decimal part ("£12.03" is not £1,203), next to the figure's own currency ("$1,570" is not UK).
+  const whole = (s: string): string[] => (s.match(/(?<![\d.,])\d{1,3}(?:,\d{3})+(?![.,]?\d)|(?<![\d.,])\d{4,}(?![.,]?\d)/g) ?? []).map((d) => d.replace(/,/g, ""));
+  return FIGURES.filter((f) => {
+    const cur = FIGURE_CURRENCY[f.id];
+    const own = new Set(digitsOf(f.fact).filter((d) => d.length >= 4 && !/^20[2-3]\d$/.test(d)));
+    return cur !== undefined && sentences.some((s) => cur.test(s) && whole(s).some((d) => own.has(d)));
+  });
+}
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
 export function figureHint(text: string): string {
   const f = figureFor(text);
@@ -898,8 +920,9 @@ function renderToolLocationHere(t: CatalogTool, lang: Lang, signedIn: boolean): 
 // score-pl-guest-8 (8 Dec, PL-G-059/064/069): the grounded prompt already says "an amount only from an official source, with its year" (fix 1),
 // and the model still gave blog amounts with no date. The engine now enforces it on the web answer. Money only (salaries, fees, funds, costs).
 // ---------------------------------------------------------------------------
-const CUR_BEFORE = String.raw`(?:[€$£₹¥]|\b(?:rs\.?|inr|usd|us\$|eur|gbp|aud|a\$|nzd|nz\$|cad|can\$|ca\$|c\$|sgd|s\$|chf|sek|dkk|nok|jpy|krw|myr|rm|aed|cny|hkd)\s*\$?)\s*[\d०-९]`;
-const CUR_AFTER = String.raw`[\d०-९][\d०-९,.]*\s*(?:k|m|thousand|million|billion|hazaar|hazar|हजार|हज़ार|lakhs?|lacs?|crores?|लाख|करोड़?)?\s*(?:(?:us|canadian|australian|new\s+zealand|singapore|hong\s+kong)\s+)?(?:euros?|dollars?|pounds?|rupees?|rupaye|rupay|eur|usd|gbp|aud|nzd|cad|inr|sgd|chf|yen|yuan|ringgit|dirhams?|यूरो|डॉलर|पाउंड|रुपये|रुपए|रुपया)(?![\p{L}])|[\d०-९][\d०-९,.]*\s*(?:lakhs?|lacs?|crores?|लाख|करोड़?)(?![\p{L}])(?!\s+(?:students?|people|log|bachche|applicants?|indians?|jobs?|seats?|candidates?|छात्र|लोग|बच्चे|आवेदक|सीटें))`;
+// PL-G-021 (8 Dec): roubles too (₽, RUB, rubles, roubles), so a consultancy's Russia fee no longer slips past the guard.
+const CUR_BEFORE = String.raw`(?:[€$£₹¥₽]|\b(?:rs\.?|inr|usd|us\$|eur|gbp|aud|a\$|nzd|nz\$|cad|can\$|ca\$|c\$|sgd|s\$|chf|sek|dkk|nok|jpy|krw|myr|rm|aed|cny|hkd|rub)\s*\$?)\s*[\d०-९]`;
+const CUR_AFTER = String.raw`[\d०-९][\d०-९,.]*\s*(?:k|m|thousand|million|billion|hazaar|hazar|हजार|हज़ार|lakhs?|lacs?|crores?|लाख|करोड़?)?\s*(?:(?:us|canadian|australian|new\s+zealand|singapore|hong\s+kong)\s+)?(?:euros?|dollars?|pounds?|rupees?|rupaye|rupay|eur|usd|gbp|aud|nzd|cad|inr|sgd|chf|yen|yuan|ringgit|dirhams?|rubles?|roubles?|rub|₽|руб(?:лей|ля|ль)?|रूबल|यूरो|डॉलर|पाउंड|रुपये|रुपए|रुपया)(?![\p{L}])|[\d०-९][\d०-९,.]*\s*(?:lakhs?|lacs?|crores?|लाख|करोड़?)(?![\p{L}])(?!\s+(?:students?|people|log|bachche|applicants?|indians?|jobs?|seats?|candidates?|छात्र|लोग|बच्चे|आवेदक|सीटें))`;
 const MONEY_AMOUNT = new RegExp(`${CUR_BEFORE}|${CUR_AFTER}`, "iu");
 /** True when the text states a money amount (a currency sign or code next to a number, or a number with a currency word). */
 export function hasMoneyAmount(text: string): boolean {
