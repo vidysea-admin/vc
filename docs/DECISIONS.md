@@ -2437,3 +2437,17 @@ Known limits:
 **Links:** qa/gates/batch-8dec-pl70-push.md; packages/engine/tests/tool-catalog.test.ts; packages/engine/tests/signed-in-partner-tools.test.ts; qa/testsets/vc-testset-v2/; D-151; D-232
 
 **Changes-authorized:** packages/engine/src/student/graph.ts; packages/engine/src/tools/navigate.ts; their tests; apps/api/tests/anonymous-route.test.ts
+
+## D-234 | 2026-12-08 | type: decision | status: ACTIVE
+
+**What:** Batch-8dec six fixes (fix 1 figures with official dated source, fix 2 guest follow-ups, fix 3 Hinglish replies, fix 4 page links, streaming lead line for every guest study answer) released to vidysea main as 8c6fa536, on the dev path only (option A): the two production-origin partner keys (vidysea, pathlynks) were narrowed to localhost first, so only dev-new.vidysea.com and preprodpathlynks.vidysea.com use the build. Standing rule from Umesh (via goal-41): validate in a visible local browser, push with a written rollback, then validate on dev-new in a visible browser; VC is not taken live.
+
+**Why:** Scorecard rows (speed, completeness, language) need these fixes on the dev sites the testers use; Umesh said VC goes to dev only, not live. A read-only check showed no real traffic on the production keys (neither production site loads the widget).
+
+**Result:** Local headed validation 9/9; Cloud Build 7f359cbb-a126-4ff8-bbe8-277ee720c99c success; dev-new and preprodpathlynks headed guest check 6/6 pass. Follow-up: on the site's own origin the widget cuts same-site links out of the text ("described at.").
+
+**Links:** qa/gates/batch-8dec-six-fixes-push.md; qa/gates/batch-8dec-six-fixes-release-note.md; qa/gates/partner-keys-narrow-8dec.md; qa/evidence/batch-8dec-six-fixes-local/; qa/evidence/batch-8dec-six-fixes-devnew/; D-151; D-231; D-233
+
+**Approved-by:** Umesh (relayed UMESH-SAYS via goal-41, 8 Dec: option A and the default push rule)
+
+**Changes-authorized:** none (release record; partner allowedOrigins changed through updatePartner, undo in the key record)
