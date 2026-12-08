@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, figureForReply, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, figureForReply, withoutUnsourcedAmounts, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2185,6 +2185,29 @@ function comparisonFrame(question: string): { noun: string; country: string } | 
  * vidyax fix batch 1 (1 Dec): the fixed correction for a guidance answer that misses the ask, or undefined when it is fine.
  * T-2/T-3: a comparison over a carried list whose first sentence names none of the options. T-1: an India cost ask answered in dollars only.
  */
+// score-pl-guest-8 (8 Dec, PL-G-072): a scholarship is named when a run of capitalised words ends in Scholarship, Award, Fellowship, Grant,
+// Bursary or Scheme and at least one of those words is not a generic one ("Merit Scholarships", "University Scholarships" name nothing).
+// Review cycle 2: a word with a full stop is only an initial ("Lester B. Pearson"), so "Canada. Scholarships are ..." is no run; the noun may be
+// lower case ("Aga Khan Foundation scholarship") or Hindi after a Latin name ("Vanier स्कॉलरशिप").
+const SCHOLARSHIP_NAME_RE = /((?:\b(?:[A-Z]\.|[A-Z][\p{L}\d'’-]*|of|for|the|and|&)\s+){1,8})(?:[Ss]cholarships?|[Aa]wards?|[Ff]ellowships?|[Gg]rants?|[Bb]ursar(?:y|ies)|Scheme|स्कॉलरशिप|छात्रवृत्ति|फेलोशिप)(?![\p{L}])/gu;
+const SCHOLARSHIP_GENERIC = new Set(("the a an of for and & some many various several other these those such any all most each " +
+  "merit need need-based merit-based government governments university universities college colleges institute institutes international " +
+  "external private public partial full entrance national provincial federal foreign indian canadian student students graduate " +
+  "undergraduate postgraduate doctoral research study country countries their its your our check see look apply i you we they there " +
+  "scholarship scholarships award awards fellowship fellowships grant grants bursary bursaries scheme aid financial funding " +
+  // Review cycle 2: a country or region alone names no scholarship ("Canada Scholarships", "Government of Canada Scholarships").
+  "canada canadian india uk usa us america germany german australia australian ireland irish new zealand france french europe european " +
+  "singapore dubai uae japan netherlands dutch sweden italy spain british").split(" "));
+export function namesAScholarship(text: string): boolean {
+  for (const m of text.matchAll(SCHOLARSHIP_NAME_RE)) {
+    const words = m[1]!.trim().split(/\s+/u).filter((w) => /^[A-Z]/u.test(w));
+    if (words.some((w) => !SCHOLARSHIP_GENERIC.has(w.toLowerCase().replace(/[.'’]+$/u, "")))) return true;
+  }
+  return false;
+}
+const SCHOLARSHIP_ASK_RE = /\bscholarships?\b|स्कॉलरशिप|छात्रवृत्ति/iu;
+const SCHOLARSHIP_NAME_RULE = "Name two or three specific scholarships that fit this ask, each by its official name and the body that gives it, taken from the sources.";
+
 export function guidanceCorrection(question: string, answer: string): string | undefined {
   const opts = comparisonOptions(question);
   if (opts.length > 0) {
@@ -2202,6 +2225,7 @@ export function guidanceCorrection(question: string, answer: string): string | u
     && /\$|\bUSD\b|\bdollars?\b/iu.test(answer) && !/₹|\bINR\b|\bRs\.?(?=\s|\d)|\brupees?\b|\blakhs?\b|\blacs?\b|\blpa\b|\bcrores?\b|\d\s?L\b|लाख|रुपय|करोड़/iu.test(answer)) {
     return "Give every amount in Indian rupees (₹), for India.";
   }
+  if (SCHOLARSHIP_ASK_RE.test(question) && !namesAScholarship(answer)) return SCHOLARSHIP_NAME_RULE;
   return undefined;
 }
 
@@ -4703,6 +4727,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
     };
     // B2-2 (5 Dec): the first web call may already be running (started by the library step once the screen cleared); it is the same call.
+    // Skipped when the finish node appends the curated official figure for this ask.
+    const amountsChecked = (text: string, from: readonly { title?: string | undefined; url?: string | undefined }[]): string | undefined =>
+      figureForReply(input.text, text) !== undefined ? text
+        : withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", guidanceHint(input.text));
     const first = await (firstWeb ?? startFirstWeb(input, replyLang, judged));
     if (deps.grounding && first !== "skip") {
       const webQ = firstWebQuestion(input, judged);
@@ -4749,7 +4777,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             ? "\n\nAapki confirmed interests ke hisaab se, inmein se kis option ko aage explore karna chahenge?"
             : "\n\nConsidering your confirmed interests, which of these options would you like to explore further?"
           : "";
-        const message = guardedGuidance(grounded.text, input, priorFlag, replyLang, reflection);
+        // score-pl-guest-8 (8 Dec, PL-G-059/064/069): a money amount stays only when an official page is shown or the curated figure gave it; an
+        // answer that was only amounts falls through to the model-only path. It runs before the reflection line, so that question stays last.
+        const kept = amountsChecked(grounded.text, grounded.sources);
+        const message = kept === undefined ? undefined : guardedGuidance(kept, input, priorFlag, replyLang, reflection);
         if (message !== undefined) {
           const sources = webSources(grounded.sources);
           // Step 5 also covers a web answer that came back with no usable source: nothing is shown, so the note says so.

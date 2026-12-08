@@ -893,3 +893,77 @@ function renderToolLocationHere(t: CatalogTool, lang: Lang, signedIn: boolean): 
   if (t.widgetMounted === false) return { message: `${lead}\n${purpose}`, sources: [] };
   return { message: `${lead}\n${t.label}: ${purpose} ${toolUrl(t)}${note}`, sources: [toolSource(t)] };
 }
+
+// ---------------------------------------------------------------------------
+// score-pl-guest-8 (8 Dec, PL-G-059/064/069): the grounded prompt already says "an amount only from an official source, with its year" (fix 1),
+// and the model still gave blog amounts with no date. The engine now enforces it on the web answer. Money only (salaries, fees, funds, costs).
+// ---------------------------------------------------------------------------
+const CUR_BEFORE = String.raw`(?:[€$£₹¥]|\b(?:rs\.?|inr|usd|us\$|eur|gbp|aud|a\$|nzd|nz\$|cad|can\$|ca\$|c\$|sgd|s\$|chf|sek|dkk|nok|jpy|krw|myr|rm|aed|cny|hkd)\s*\$?)\s*[\d०-९]`;
+const CUR_AFTER = String.raw`[\d०-९][\d०-९,.]*\s*(?:k|m|thousand|million|billion|hazaar|hazar|हजार|हज़ार|lakhs?|lacs?|crores?|लाख|करोड़?)?\s*(?:(?:us|canadian|australian|new\s+zealand|singapore|hong\s+kong)\s+)?(?:euros?|dollars?|pounds?|rupees?|rupaye|rupay|eur|usd|gbp|aud|nzd|cad|inr|sgd|chf|yen|yuan|ringgit|dirhams?|यूरो|डॉलर|पाउंड|रुपये|रुपए|रुपया)(?![\p{L}])|[\d०-९][\d०-९,.]*\s*(?:lakhs?|lacs?|crores?|लाख|करोड़?)(?![\p{L}])(?!\s+(?:students?|people|log|bachche|applicants?|indians?|jobs?|seats?|candidates?|छात्र|लोग|बच्चे|आवेदक|सीटें))`;
+const MONEY_AMOUNT = new RegExp(`${CUR_BEFORE}|${CUR_AFTER}`, "iu");
+/** True when the text states a money amount (a currency sign or code next to a number, or a number with a currency word). */
+export function hasMoneyAmount(text: string): boolean {
+  return MONEY_AMOUNT.test((text ?? "").normalize("NFC"));
+}
+// Government, embassy, university and official study bodies. A grounding link is a redirect, so the shown domain (the title) is what is checked.
+const OFFICIAL_HOST = /(?:^|\.)(?:gov|govt|gouv|gob|go|gv)(?:\.[a-z]{2})?$|\.(?:gov|govt|gouv|gob)\.[a-z]{2}$|(?:^|\.)(?:edu|ac)\.[a-z]{2}$|\.edu$|(?:^|\.)(?:canada\.ca|europa\.eu|daad\.de|study-in-germany\.de|diplo\.de|auswaertiges-amt\.de|make-it-in-germany\.com|ukcisa\.org\.uk|irishimmigration\.ie|citizensinformation\.ie|educationinireland\.com|hea\.ie|tcd\.ie|ucd\.ie|dcu\.ie|ucc\.ie|ul\.ie|universityofgalway\.ie|maynoothuniversity\.ie|tudublin\.ie|campusfrance\.org|studyinholland\.nl|nuffic\.nl|studyinnewzealand\.govt\.nz|studyaustralia\.gov\.au|ets\.org|ielts\.org|britishcouncil\.(?:org|in)|nta\.ac\.in|uni-assist\.de|gc\.ca|ind\.nl|service-public\.fr|bmbf\.de|tum\.de|lmu\.de|rwth-aachen\.de|kit\.edu|fu-berlin\.de|hu-berlin\.de|uni-heidelberg\.de|studyinsweden\.se|studyinireland\.ie|studyinjapan\.go\.jp|study-in-germany\.de|gov\.ie|cic\.gc\.ca)$|(?:^|\.)uni-[a-z-]+\.de$|(?:^|\.)tu-[a-z-]+\.de$/i;
+/** True when the source's shown domain (title) or link host is a government, embassy, university or official study body. */
+export function isOfficialSource(s: { title?: string | undefined; url?: string | undefined }): boolean {
+  const hosts: string[] = [];
+  const t = (s.title ?? "").trim().toLowerCase();
+  if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(t)) hosts.push(t.replace(/^www\./, ""));
+  try { if (s.url) hosts.push(new URL(s.url).hostname.toLowerCase().replace(/^www\./, "")); } catch { /* not a link */ }
+  return hosts.some((h) => OFFICIAL_HOST.test(h));
+}
+const YEAR = /\b20[2-3]\d\b|२०[२-३][०-९]/u;
+const AMOUNT_LINE: Readonly<Record<Lang, string>> = Object.freeze({
+  en: "Amounts change every year, so check the current figure on the official university, embassy or government page.",
+  "hi-Latn": "Rakam har saal badalti hai, isliye current figure official university, embassy ya government page par check karein.",
+  hi: "रकम हर साल बदलती है, इसलिए मौजूदा आंकड़ा आधिकारिक यूनिवर्सिटी, दूतावास या सरकारी पेज पर देखें।",
+});
+const digitsOf = (s: string): string[] => (s.match(/\d[\d,.]*\d|\d/g) ?? []).map((d) => d.replace(/[,.]/g, ""));
+/**
+ * The web answer with every sentence that states a money amount removed, unless a shown source is official and the answer names the year,
+ * or every number in that sentence came from the question's official-figure hint. The fixed line is added once when something was removed.
+ * Undefined when less than a short answer is left (the caller then uses the model-only answer, which states no amounts).
+ */
+export function withoutUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string): string | undefined {
+  if (!hasMoneyAmount(text)) return text;
+  // Review (8 Dec): an official page shown keeps its amounts; with no year named, the fixed line tells the student to check the current figure there.
+  if (sources.some(isOfficialSource)) return YEAR.test(text) ? text : `${text}
+
+${AMOUNT_LINE[lang]}`;
+  const allowed = new Set(digitsOf(hint));
+  let removed = false;
+  const lines = text.split("\n").map((line) => {
+    // Review (8 Dec): "Rs. 4,50,000" and "approx. €900" are one sentence, so a full stop after those words never splits.
+    const parts = line.split(/(?<=[.!?।])(?<!\b(?:Rs|rs|RS|approx|Approx|vs|e\.g|i\.e|St|Dr|No|no)\.)(?<!^\s*\d+[.)])\s+/u);
+    const marker = /^\s*(?:[-*•]|\d+[.)])\s+/u.exec(line)?.[0] ?? "";
+    const kept = parts.filter((p) => {
+      if (!hasMoneyAmount(p)) return true;
+      const ds = digitsOf(p).filter((d) => d.length >= 2);
+      if (ds.length > 0 && ds.every((d) => allowed.has(d))) return true;
+      removed = true;
+      return false;
+    });
+    const joined = kept.join(" ");
+    // A line emptied by the guard is null, so a heading over it can go too; a bullet whose first sentence went keeps its list marker.
+    if (joined.trim() === "" && line.trim() !== "") return null;
+    if (marker !== "" && joined.trim() === marker.trim()) return null;
+    return marker !== "" && !joined.startsWith(marker) ? marker + joined.trimStart() : joined;
+  });
+  if (!removed) return text;
+  // A heading line ("**Costs:**", "## Fees") whose list or text under it was all removed goes too.
+  const isHead = (l: string): boolean => /^\s*(?:#{1,6}\s+.*|\*\*[^*]+\*\*:?|[^.!?।]{1,60}:)\s*$/u.test(l);
+  const isItem = (l: string): boolean => /^\s+\S|^\s*(?:[-*•]|\d+[.)])\s+/u.test(l);
+  const orphan = (i: number): boolean => {
+    const after = lines.slice(i + 1).filter((x) => x === null || x.trim() !== "");
+    if (after[0] !== null) return after.length === 0 || isHead(after[0]!);
+    const next = after.find((x) => x !== null);
+    return next === undefined || isHead(next) || !isItem(next);
+  };
+  const pruned = lines.filter((l, i): l is string => l !== null && !(isHead(l) && orphan(i)));
+  const body = pruned.filter((l, i, all) => l.trim() !== "" || (i > 0 && all[i - 1]!.trim() !== "")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (body.replace(/[\s*•-]/g, "").length < 40) return undefined;
+  return `${body}\n\n${AMOUNT_LINE[lang]}`;
+}

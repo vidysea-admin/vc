@@ -1014,7 +1014,10 @@ test("D-110 C2 / D-138: the crisis messages keep the helpline; a later ordinary 
 import { MockGroundedAnswerer, type GroundedAnswer } from "@vc/providers";
 import { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, TOPIC_DECLINE_BY_LANG, TOPIC_DECLINE_TEXT, wrongScriptForHiLatn } from "../src/student/lang.js";
 
-const GROUNDED_TEXT = "Most German public universities charge no tuition, but expect a semester contribution of around 300 euros, and the student visa needs a blocked account of about 11,904 euros.";
+// 8 Dec (score-pl-guest-8): a grounded amount now needs an official page and a year to stand alone, so the fixture names the year.
+const GROUNDED_TEXT = "Most German public universities charge no tuition, but expect a semester contribution of around 300 euros, and for 2026 the student visa needs a blocked account of about 11,904 euros.";
+// The same answer with no amount, for tests whose sources are not official pages (an amount there is removed, 8 Dec).
+const NO_AMOUNT_TEXT = "Most German public universities charge no tuition; each one lists its semester contribution and the visa funds rule on its own pages.";
 const GROUNDED_SRC = [
   { title: "daad.de", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA" },
   { title: "Make it in Germany", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/BBB" },
@@ -1123,7 +1126,7 @@ test("G1: grounding sources are re-checked (https only, no userinfo, unique, at 
     { title: "g", url: "https://g.example.test/x" },
     { title: "h", url: "https://h.example.test/x" },
   ];
-  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk({ sources: many })) });
+  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk({ sources: many, text: NO_AMOUNT_TEXT })) });
   const out = await runStudentTurn(d, turn());
   assert.deepEqual(out.response.sources.map((s) => s.url), ["https://a.example.test/x", "https://d.example.test/x", "https://e.example.test/x", "https://f.example.test/x", "https://g.example.test/x"]);
   assert.ok(out.response.sources.every((s) => s.kind === "web"));
@@ -2860,8 +2863,8 @@ test("step-5 note: a KB answer, the fixed refusal and a topic decline carry no m
 });
 
 test("step-5 note: a web answer that comes back with no usable source is marked too (nothing would be shown)", async () => {
-  const out = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk({ sources: [] })) }).d, turn());
-  assert.equal(out.response.message, GROUNDED_TEXT);
+  const out = await runStudentTurn(deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: new MockGroundedAnswerer(groundedOk({ sources: [], text: NO_AMOUNT_TEXT })) }).d, turn());
+  assert.equal(out.response.message, NO_AMOUNT_TEXT);
   assert.deepEqual(out.response.sources, []);
   assert.equal(out.response.answerBasis, "model_knowledge");
 });
