@@ -1054,7 +1054,7 @@ export interface StudentGraphDeps {
    * (default `GUEST_JUDGE_TIMEOUT_MS`), an error or unparsable output = the fail-closed fallback (whitelist for PathLynks, today's classifier
    * for Vidysea, and sign-in whenever the deterministic floor found an identifier). No-partner and other partners never call it.
    */
-  guestPrivacyJudge?: { provider: LlmProvider; timeoutMs?: number; hedgeMs?: number };
+  guestPrivacyJudge?: { provider: LlmProvider; timeoutMs?: number; hedgeMs?: number; /** 8 Dec (speed): the model asked when `provider` fails or is slow (the hedge attempt). */ backup?: LlmProvider };
   /**
    * 3 Dec (T-SI-4): whether the caller replaces the `rank_options` placeholder with a real ranking. `false` (the API with no ranking connected) =
    * a compare / "which of these" ask is answered from the knowledge base like a `search_kb` turn, so the placeholder is never the whole reply.
@@ -1521,7 +1521,7 @@ export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillP
  * Known and accepted (reviews, 3 Dec): when two attempts are in flight and would disagree, the faster one wins; per sample that is the same
  * non-determinism as one call. `attempts` (1 or 2) goes to the gate log so a slow-judge turn can be told from a single timeout.
  */
-export async function judgeGuestQuestionHedged(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS, hedgeMs: number = GUEST_JUDGE_HEDGE_MS): Promise<{ verdict?: GuestJudgeVerdict; reason: GuestJudgeReason; attempts: 1 | 2 }> {
+export async function judgeGuestQuestionHedged(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS, hedgeMs: number = GUEST_JUDGE_HEDGE_MS, backup?: LlmProvider): Promise<{ verdict?: GuestJudgeVerdict; reason: GuestJudgeReason; attempts: 1 | 2 }> {
   type Outcome = { verdict?: GuestJudgeVerdict; reason: GuestJudgeReason };
   const wait = Number.isFinite(hedgeMs) && hedgeMs >= 0 ? hedgeMs : GUEST_JUDGE_HEDGE_MS;
   const started = Date.now();
@@ -1532,11 +1532,17 @@ export async function judgeGuestQuestionHedged(provider: LlmProvider, skillPromp
   const waited = new Promise<"hedge">((resolve) => { mark = setTimeout(() => resolve("hedge"), wait); });
   const early = await Promise.race([first, waited]);
   if (mark) clearTimeout(mark);
-  if (early !== "hedge") return { ...early, attempts: 1 };
+  const refused = (out: Outcome) => out.reason === "mask_guard" || out.reason === "empty_mask";
+  // 8 Dec (speed): with a backup model, a primary that failed outright (no verdict, not a code refusal) hands over at once.
+  if (early !== "hedge") {
+    const leftNow = timeoutMs - (Date.now() - started);
+    if (!backup || early.verdict || refused(early) || leftNow < 100) return { ...early, attempts: 1 };
+    return { ...(await judgeGuestQuestionWithReason(backup, skillPrompt, question, leftNow)), attempts: 2 };
+  }
   const left = timeoutMs - (Date.now() - started);
   if (left < 100) return { ...(await first), attempts: 1 };
-  const second = judgeGuestQuestionWithReason(provider, skillPrompt, question, left, stopSecond.signal);
-  const refused = (out: Outcome) => out.reason === "mask_guard" || out.reason === "empty_mask";
+  // 8 Dec (speed): the hedge's second attempt goes to the backup model when there is one.
+  const second = judgeGuestQuestionWithReason(backup ?? provider, skillPrompt, question, left, stopSecond.signal);
   return await new Promise<Outcome & { attempts: 2 }>((resolve) => {
     let firstOut: Outcome | undefined;
     let done = false;
@@ -3265,7 +3271,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const floor = maskGuestIdentifiers(turn.q);
         // Vidysea retest bfee29bf (4 Dec, F12 intermittent): one stalled context judge call held the turn up to its timeout and then dropped the
         // earlier question, so the follow-up was answered bare. It now uses the same hedged call as the question's own judge.
-        const verdict = (await judgeGuestQuestionHedged(judge.provider, guestJudgePrompt, turn.q, judge.timeoutMs, judge.hedgeMs)
+        const verdict = (await judgeGuestQuestionHedged(judge.provider, guestJudgePrompt, turn.q, judge.timeoutMs, judge.hedgeMs, judge.backup)
           .catch(() => ({ verdict: undefined }))).verdict;
         // vidyax retest 3 Dec: a question about the platform's own tool ("Is there a career quiz I can take?") is often judged site_help, which
         // dropped the turn in 2 of 3 identical runs. site_help resolves a follow-up too, under the same mask guard as the FU-5 downgrade above.
@@ -3574,7 +3580,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const judgeStart = Date.now();
       let judgeOwnMs = 0;
       const earlyJudge = judgedGuest && deps.guestPrivacyJudge && guestJudgePrompt !== undefined
-        ? timedStage("judge", () => judgeGuestQuestionHedged(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs, deps.guestPrivacyJudge!.hedgeMs))
+        ? timedStage("judge", () => judgeGuestQuestionHedged(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs, deps.guestPrivacyJudge!.hedgeMs, deps.guestPrivacyJudge!.backup))
           .catch(() => ({ verdict: undefined, reason: "error" as const, attempts: 1 as const }))
           .finally(() => { judgeOwnMs = Date.now() - judgeStart; })
         : undefined;
@@ -3683,7 +3689,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const judgedWithReason = earlyJudge
             ? await earlyJudge
             : deps.guestPrivacyJudge && guestJudgePrompt !== undefined
-              ? await timedStage("judge", () => judgeGuestQuestionHedged(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs, deps.guestPrivacyJudge!.hedgeMs))
+              ? await timedStage("judge", () => judgeGuestQuestionHedged(deps.guestPrivacyJudge!.provider, guestJudgePrompt, input.text, deps.guestPrivacyJudge!.timeoutMs, deps.guestPrivacyJudge!.hedgeMs, deps.guestPrivacyJudge!.backup))
                 .catch(() => ({ verdict: undefined, reason: "error" as const, attempts: 1 as const }))
               : { verdict: undefined, reason: "not_configured" as const, attempts: undefined };
           judgeMs = earlyJudge ? judgeOwnMs : Date.now() - lateStart;

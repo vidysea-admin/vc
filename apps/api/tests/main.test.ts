@@ -1282,3 +1282,33 @@ test("VC_SAFETY_SCREEN_FALLBACK: unset = none; gemini = a Gemini provider on the
   assert.throws(() => safetyScreenFallbackFromEnv({ VC_SAFETY_SCREEN_FALLBACK: "gemni", GEMINI_API_KEY: "k" }), /must be "gemini" or unset/);
   assert.throws(() => safetyScreenFallbackFromEnv({ VC_SAFETY_SCREEN_FALLBACK: "gemini" }), /needs GEMINI_API_KEY/);
 });
+
+// 8 Dec (speed, Umesh: "Yes, move both"): the guest safety screen and the privacy judge on Gemini Flash, the old model as their backup.
+import { fastGuardWiring, FAST_GUARD_DEFAULT_MODEL, FAST_GUARD_TIMEOUT_MS, FAST_GUARD_JUDGE_HEDGE_MS } from "../src/index.js";
+test("VC_SAFETY_SCREEN_PRIMARY / VC_GUEST_JUDGE_PRIMARY: unset = unchanged; gemini = Gemini first with the old model as backup; typo or no key = startup error", () => {
+  const slow = { screen: { kind: "litellm", model: "glm-slow" } as never, screenTimeoutMs: 9000, judge: { kind: "litellm", model: "glm-router" } as never };
+  assert.deepEqual(fastGuardWiring({}, {}, slow), {});
+  assert.deepEqual(fastGuardWiring({ VC_SAFETY_SCREEN_PRIMARY: " ", VC_GUEST_JUDGE_PRIMARY: "" }, {}, slow), {});
+  const both = fastGuardWiring({ VC_SAFETY_SCREEN_PRIMARY: "gemini", VC_GUEST_JUDGE_PRIMARY: "gemini", GEMINI_API_KEY: "test-key-not-real" }, {}, slow);
+  assert.equal(both.screen!.provider.kind, "gemini");
+  assert.equal(both.screen!.provider.model, FAST_GUARD_DEFAULT_MODEL);
+  assert.equal(FAST_GUARD_DEFAULT_MODEL, "gemini-2.5-flash", "the model the 8 Dec evals measured");
+  assert.equal(both.screen!.timeoutMs, FAST_GUARD_TIMEOUT_MS);
+  assert.equal(both.screen!.fallback.provider, slow.screen, "the old screen model is the backup");
+  assert.equal(both.screen!.fallback.timeoutMs, 9000, "the backup keeps its own (longer) limit");
+  assert.equal(both.judge!.provider.kind, "gemini");
+  assert.equal(both.judge!.backup, slow.judge);
+  assert.equal(both.judge!.hedgeMs, FAST_GUARD_JUDGE_HEDGE_MS);
+  const screenOnly = fastGuardWiring({ VC_SAFETY_SCREEN_PRIMARY: "gemini", GEMINI_API_KEY: "k" }, {}, slow);
+  assert.ok(screenOnly.screen && !screenOnly.judge);
+  const judgeOnly = fastGuardWiring({ VC_GUEST_JUDGE_PRIMARY: "gemini", GEMINI_API_KEY: "k", VC_FAST_GUARD_MODEL: "gemini-z" }, {}, slow);
+  assert.ok(judgeOnly.judge && !judgeOnly.screen);
+  assert.equal(judgeOnly.judge!.provider.model, "gemini-z");
+  assert.throws(() => fastGuardWiring({ VC_SAFETY_SCREEN_PRIMARY: "gemni", GEMINI_API_KEY: "k" }, {}, slow), /VC_SAFETY_SCREEN_PRIMARY must be "gemini" or unset/);
+  assert.throws(() => fastGuardWiring({ VC_GUEST_JUDGE_PRIMARY: "gemini" }, {}, slow), /VC_GUEST_JUDGE_PRIMARY=gemini needs GEMINI_API_KEY/);
+  // a rules (no-model) setup stays exactly as it was, but a typo still stops the start
+  const rules = { kind: "rules", model: "rules" } as never;
+  assert.deepEqual(fastGuardWiring({ VC_SAFETY_SCREEN_PRIMARY: "gemini", VC_GUEST_JUDGE_PRIMARY: "gemini", GEMINI_API_KEY: "k" }, {}, { screen: rules, screenTimeoutMs: 9000, judge: rules }), {});
+  assert.deepEqual(fastGuardWiring({ VC_SAFETY_SCREEN_PRIMARY: "gemini", GEMINI_API_KEY: "k" }, {}, { screenTimeoutMs: 0 }), {});
+  assert.throws(() => fastGuardWiring({ VC_GUEST_JUDGE_PRIMARY: "glm" }, {}, { screenTimeoutMs: 0 }), /VC_GUEST_JUDGE_PRIMARY must be "gemini" or unset/);
+});

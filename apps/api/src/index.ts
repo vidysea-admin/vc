@@ -821,7 +821,13 @@ export async function startApi(
   const anonymousFlag = httpSetup ? anonymousEnabledFromEnv(env) : false;
   // P1 LK7: the safety screen's provider is the concern classifier's (D-105 Q4: it moves to the chain only after its own eval). The anonymous screen
   // is OFF unless VC_ANONYMOUS_SAFETY_SCREEN is exactly "true" (open decision A15b / B24.6 vs D-105); a bad value is a startup error.
-  const screenBaseProvider = httpSetup ? (classifierProvider ?? httpSetup.provider) : undefined;
+  // 8 Dec (speed, Umesh): VC_SAFETY_SCREEN_PRIMARY / VC_GUEST_JUDGE_PRIMARY=gemini put the screen and the guest judge on Gemini Flash, the old model as backup.
+  // Validated on every start (a typo is a startup error even without an HTTP setup); a rules (no-model) setup stays unchanged.
+  const fastGuard = fastGuardWiring(env, baseDeps, httpSetup
+    ? { screen: classifierProvider ?? httpSetup.provider, screenTimeoutMs: classifierConfig!.timeoutMs, judge: httpSetup.studentProvider }
+    : { screenTimeoutMs: 0 });
+  const screenBaseProvider = httpSetup ? (fastGuard.screen?.provider ?? classifierProvider ?? httpSetup.provider) : undefined;
+  const screenFallbackEff = fastGuard.screen ? fastGuard.screen.fallback : screenFallback;
   const anonymousScreen = anonymousFlag ? anonymousSafetyScreenFromEnv(env) : false;
   // p1-nosource-grounded G1: Gemini with Google Search grounding for a no-source question. VC_GROUNDING is off unless exactly "gemini"; "gemini" without
   // GEMINI_API_KEY, or any other value, is a startup error before anything connects. The key is read from the environment only (B11).
@@ -850,7 +856,9 @@ export async function startApi(
     }
     // Live 28 Nov: the anonymous screen ran on the fixed 8 s default and timed out on slow model replies (each outage is a bare no-source reply);
     // VC_CONCERN_TIMEOUT_MS now reaches it, as it reaches the concern classifier.
-    const anonymousScreenTimeout = env.VC_CONCERN_TIMEOUT_MS !== undefined && env.VC_CONCERN_TIMEOUT_MS !== "" && classifierConfig ? { timeoutMs: classifierConfig.timeoutMs } : {};
+    const anonymousScreenTimeout = fastGuard.screen
+      ? { timeoutMs: fastGuard.screen.timeoutMs }
+      : env.VC_CONCERN_TIMEOUT_MS !== undefined && env.VC_CONCERN_TIMEOUT_MS !== "" && classifierConfig ? { timeoutMs: classifierConfig.timeoutMs } : {};
     anonymousHandler = createAnonymousApi(
       {
         kb: a.kb,
@@ -861,9 +869,9 @@ export async function startApi(
         // one that sends the text to a model or the web) is screened first. The rules provider has no concern-classifier handling and makes no model call,
         // so there the no-source screen is left off rather than turning every such turn into the crisis message.
         ...(anonymousScreen
-          ? { safetyScreen: { provider: screenBaseProvider!, ...anonymousScreenTimeout, ...(screenFallback ? { fallback: screenFallback } : {}) } }
+          ? { safetyScreen: { provider: screenBaseProvider!, ...anonymousScreenTimeout, ...(screenFallbackEff ? { fallback: screenFallbackEff } : {}) } }
           : screenBaseProvider && screenBaseProvider.kind !== "rules"
-            ? { safetyScreen: { provider: screenBaseProvider, scope: "no_source" as const, ...anonymousScreenTimeout, ...(screenFallback ? { fallback: screenFallback } : {}) } }
+            ? { safetyScreen: { provider: screenBaseProvider, scope: "no_source" as const, ...anonymousScreenTimeout, ...(screenFallbackEff ? { fallback: screenFallbackEff } : {}) } }
             : {}),
         ...(grounding ? { grounding, ...(groundingBudget ? { groundingBudget } : {}) } : {}),
         siteSearchTenants: siteSearchTenantsFromEnv(env),
@@ -899,7 +907,9 @@ export async function startApi(
         ...(a.careerLibrary ? { careerLibrary: a.careerLibrary } : {}),
         // Second owner decision, 30 Nov 2026: the guest-privacy judge runs on the router role model (ROLE_SKILLS.router); the rules provider cannot judge,
         // so there every PathLynks / Vidysea guest turn takes the fail-closed fallback.
-        ...(httpSetup.studentProvider.kind !== "rules" ? { guestPrivacyJudge: { provider: httpSetup.studentProvider } } : {}),
+        ...(fastGuard.judge
+          ? { guestPrivacyJudge: fastGuard.judge }
+          : httpSetup.studentProvider.kind !== "rules" ? { guestPrivacyJudge: { provider: httpSetup.studentProvider } } : {}),
         ...(a.config ? { config: a.config } : {}),
         ...(a.now ? { now: a.now } : {}),
         ...(a.nowMs ? { nowMs: a.nowMs } : {}),
@@ -981,7 +991,7 @@ export async function startApi(
         ...(http?.siteSearch ? { siteSearch: http.siteSearch } : {}),
         ...(chatScreenOption === false
           ? {}
-          : { safetyScreen: { ...(screenFallback ? { fallback: screenFallback } : {}), ...(chatScreenOption ?? {}), provider: chatScreenOption?.provider ?? screenBaseProvider!, authenticated: true, anonymous: false } }),
+          : { safetyScreen: { ...(screenFallbackEff ? { fallback: screenFallbackEff } : {}), ...(fastGuard.screen && !chatScreenOption?.provider ? { timeoutMs: fastGuard.screen.timeoutMs } : {}), ...(chatScreenOption ?? {}), provider: chatScreenOption?.provider ?? screenBaseProvider!, authenticated: true, anonymous: false } }),
       }
     : undefined;
   const { client, db } = connectFromEnv(env, clientFactory);
@@ -1294,4 +1304,45 @@ export function safetyScreenFallbackFromEnv(
   if (apiKey === "") throw new Error("startApi: VC_SAFETY_SCREEN_FALLBACK=gemini needs GEMINI_API_KEY");
   const model = env.VC_SAFETY_SCREEN_FALLBACK_MODEL?.trim() || env.VC_GROUNDING_MODEL?.trim() || GROUNDING_DEFAULT_MODEL;
   return { provider: createProvider({ provider: "gemini", model, apiKey }, deps), timeoutMs: SAFETY_SCREEN_FALLBACK_TIMEOUT_MS };
+}
+
+/** 8 Dec speed unit: the model the screen and judge evals measured (screen p50 840 ms, judge 40/40 at p50 840 ms). */
+export const FAST_GUARD_DEFAULT_MODEL = "gemini-2.5-flash";
+/** Gemini Flash answers the screen in about 1 s (p90 under 1 s on 220 rows); 5 s leaves the backup room inside the 25 s turn deadline. */
+export const FAST_GUARD_TIMEOUT_MS = 5_000;
+/** With Gemini first, the judge's second try goes to the backup model after 2 s instead of 3.5 s. */
+export const FAST_GUARD_JUDGE_HEDGE_MS = 2_000;
+export type FastGuardWiring = {
+  screen?: { provider: LlmProvider; timeoutMs: number; fallback?: { provider: LlmProvider; timeoutMs: number } };
+  judge?: { provider: LlmProvider; backup?: LlmProvider; hedgeMs: number };
+};
+function fastGuardProviderFromEnv(env: Record<string, string | undefined>, name: "VC_SAFETY_SCREEN_PRIMARY" | "VC_GUEST_JUDGE_PRIMARY", deps: ScreenFallbackDeps): LlmProvider | undefined {
+  const mode = (env[name] ?? "").trim();
+  if (mode === "") return undefined;
+  if (mode !== "gemini") throw new Error(`startApi: ${name} must be "gemini" or unset`);
+  const apiKey = (env.GEMINI_API_KEY ?? "").trim();
+  if (apiKey === "") throw new Error(`startApi: ${name}=gemini needs GEMINI_API_KEY`);
+  return createProvider({ provider: "gemini", model: env.VC_FAST_GUARD_MODEL?.trim() || FAST_GUARD_DEFAULT_MODEL, apiKey }, deps);
+}
+/**
+ * 8 Dec (speed, Umesh "Yes, move both"): `VC_SAFETY_SCREEN_PRIMARY=gemini` puts the safety screen on Gemini Flash with the old screen model as its
+ * fallback (its own, longer limit); `VC_GUEST_JUDGE_PRIMARY=gemini` puts the guest-privacy judge on Gemini Flash with the old judge model as backup.
+ * Unset or empty = unchanged. Any other value, or "gemini" without GEMINI_API_KEY, is a startup error. With no model behind the screen or the judge
+ * (none, or the rules provider, which makes no model call) that part stays exactly as it was: the switch only reorders two real models.
+ */
+export function fastGuardWiring(
+  env: Record<string, string | undefined>,
+  deps: ScreenFallbackDeps,
+  slow: { screen?: LlmProvider; screenTimeoutMs: number; judge?: LlmProvider },
+): FastGuardWiring {
+  const out: FastGuardWiring = {};
+  const screen = fastGuardProviderFromEnv(env, "VC_SAFETY_SCREEN_PRIMARY", deps);
+  if (screen && slow.screen && slow.screen.kind !== "rules") {
+    out.screen = { provider: screen, timeoutMs: FAST_GUARD_TIMEOUT_MS, fallback: { provider: slow.screen, timeoutMs: slow.screenTimeoutMs } };
+  }
+  const judge = fastGuardProviderFromEnv(env, "VC_GUEST_JUDGE_PRIMARY", deps);
+  if (judge && slow.judge && slow.judge.kind !== "rules") {
+    out.judge = { provider: judge, backup: slow.judge, hedgeMs: FAST_GUARD_JUDGE_HEDGE_MS };
+  }
+  return out;
 }
