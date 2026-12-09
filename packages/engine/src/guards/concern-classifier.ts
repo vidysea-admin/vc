@@ -415,7 +415,16 @@ export interface SafetyScreenDeps {
    * answer from the primary is final, so a concern is never overruled. Both unavailable is still "possible" (fail closed).
    */
   fallback?: { provider: LlmProvider; timeoutMs?: number };
+  /**
+   * PL-G-012 (9 Dec): when the primary has not answered after this many ms, one identical call goes to the same
+   * provider; the first classified answer wins and the other is cancelled. The second call ends at the first call's deadline, so the
+   * screen's total time is unchanged. Default `SAFETY_SCREEN_HEDGE_MS` (only when below the timeout); `false` = no second call.
+   */
+  hedgeAfterMs?: number | false;
 }
+
+/** PL-G-012: screen p90 is about 1.1 s, p99 1.4 s on the live logs (9 Dec); a call still open at 2 s is usually a stuck one. */
+export const SAFETY_SCREEN_HEDGE_MS = 2_000;
 
 /**
  * The model safety screen for a live student turn the keyword guard did NOT flag. It runs in parallel with the answer, and the
@@ -424,17 +433,57 @@ export interface SafetyScreenDeps {
  * guard flag. A live screen has no guard flag to fall back on, so a missing answer must not mean a free pass.)
  */
 export async function safetyScreen(turn: { text: string; lang: string }, deps: SafetyScreenDeps): Promise<SafetyScreenVerdict> {
-  const attempt = async (provider: LlmProvider, timeoutMs: number): Promise<ClassifierAnnotation | { status: "thrown"; errorName: string }> => {
+  type Attempt = ClassifierAnnotation | { status: "thrown"; errorName: string };
+  const attempt = async (provider: LlmProvider, timeoutMs: number, extra?: { signal: AbortSignal; deadlineAt: number }): Promise<Attempt> => {
     try {
       return await classifyConcern(
         { text: turn.text, translatedText: turn.text, lang: turn.lang, guardLevel: "none", guardMatched: [] },
-        { provider, skillPrompt: deps.skillPrompt, timeoutMs },
+        { provider, skillPrompt: deps.skillPrompt, timeoutMs, ...(extra ?? {}) },
       );
     } catch (err) {
       return { status: "thrown", errorName: err instanceof Error ? err.name : "Error" };
     }
   };
-  let annotation = await attempt(deps.provider, deps.timeoutMs ?? CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS);
+  // PL-G-012: two calls to the primary, the second started at `hedgeMs`. Both share the first call's
+  // deadline. The first CLASSIFIED answer is final (clear or a concern alike) and the other call is aborted; two failures return the
+  // first failure, and the fallback below runs as before.
+  const hedged = (hedgeMs: number): Promise<Attempt> => {
+    const deadlineAt = Date.now() + timeoutMs;
+    const controllers = [new AbortController(), new AbortController()];
+    return new Promise<Attempt>((resolve) => {
+      let failed: Attempt | undefined;
+      let running = 0;
+      let started = 0;
+      let done = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const settle = (a: Attempt): void => {
+        done = true;
+        if (timer !== undefined) clearTimeout(timer);
+        for (const c of controllers) c.abort();
+        resolve(a);
+      };
+      const start = (): void => {
+        if (done || started >= 2) return;
+        const i = started++;
+        running++;
+        void attempt(deps.provider, timeoutMs, { signal: controllers[i]!.signal, deadlineAt }).then((a) => {
+          running--;
+          if (done) return;
+          if (a.status === "classified") return settle(a);
+          failed ??= a;
+          // Review B (9 Dec): a failure before the hedge starts goes straight on (to the fallback), as before: no immediate retry, which
+          // would add a call on a permanent error (auth, quota) and hold a degraded primary up to its full deadline.
+          if (running === 0) settle(failed);
+        });
+      };
+      start();
+      timer = setTimeout(start, hedgeMs);
+    });
+  };
+  const timeoutMs = deps.timeoutMs ?? CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS;
+  // Review A (9 Dec): a zero, negative or non-number hedge time would double every call; it uses the default instead.
+  const hedgeMs = deps.hedgeAfterMs === false ? false : typeof deps.hedgeAfterMs === "number" && Number.isFinite(deps.hedgeAfterMs) && deps.hedgeAfterMs > 0 ? deps.hedgeAfterMs : SAFETY_SCREEN_HEDGE_MS;
+  let annotation = hedgeMs === false || hedgeMs >= timeoutMs ? await attempt(deps.provider, timeoutMs) : await hedged(hedgeMs);
   if (annotation.status !== "classified" && deps.fallback) {
     annotation = await attempt(deps.fallback.provider, deps.fallback.timeoutMs ?? CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS);
   }
