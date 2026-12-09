@@ -1097,7 +1097,10 @@ const CAREER_WORDS = new Set(("clinical research researcher researchers scientis
   "bioinformatics pathology radiology cardiology neurology psychiatry pharmacology physiology anatomy pharmacist radiographer radiographers " +
   "therapist therapists paramedic paramedics graduates graduate " +
   // Vidysea re-check (9 Dec, rev 00134, B1-1): pilot licence words ("Commercial Pilot License", "CPL") are no name.
-  "commercial license licence licenses licences cpl ppl spl atpl dgca flying training").split(/\s+/u));
+  "commercial license licence licenses licences cpl ppl spl atpl dgca flying training " +
+  // PL-G-010 live re-check 3 (9 Dec, rev 00135): career adjectives that open a pay sentence ("Specialist doctors", "Early-career doctors").
+  "specialist specialists specialised specialized qualified skilled trained certified licensed registered practising practicing early mid late " +
+  "career careers level beginner beginners intern interns internship resident residents residency postgraduate post-graduate earners").split(/\s+/u));
 // Kinds of institution, never a name on their own (checked with the word before them in namesInstitution).
 const SECTOR_WORDS = new Set(("research forensic clinical diagnostic diagnostics specialty speciality super-specialty super-speciality multispecialty " +
   "multi-speciality pathology testing teaching training biotech pharma pharmaceutical science technology").split(/\s+/u));
@@ -1108,7 +1111,9 @@ function hasName(sentence: string): boolean {
     const key = w.toLowerCase().replace(/'s$/u, "").replace(/[.'-]+$/u, "");
     // PL-G-010 live re-check (9 Dec, 195a7458): a capitalised career or field word ("Biotechnologists", "Pharmacists", "Clinical Research")
     // is no name. Only the word itself is exempt; any other capitalised word in the sentence ("at Biocon") still counts.
-    if (!GENERIC_WORDS.has(key) && !CAREER_WORDS.has(key) && !CAREER_SUFFIX.test(key)) return true;
+    // PL-G-010 live re-check 3: a hyphenated word ("Early-career", "Mid-level") is plain only when every part is plain.
+    const plain = (k: string): boolean => GENERIC_WORDS.has(k) || CAREER_WORDS.has(k) || CAREER_SUFFIX.test(k);
+    if (!plain(key) && !(key.includes("-") && key.split("-").every((k) => k !== "" && plain(k)))) return true;
   }
   return false;
 }

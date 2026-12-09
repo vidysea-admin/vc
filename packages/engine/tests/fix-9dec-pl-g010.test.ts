@@ -131,3 +131,19 @@ test("B1-1 re-check: a pilot licence name is no name, so the training-cost range
   }
   assert.equal(isGenericRupeeRange("CPL training at Redbird Flight Academy costs ₹35 lakh to ₹50 lakh."), false);
 });
+
+// PL-G-010 live re-check 3 (9 Dec, rev 00135): the range sentence opened with a capitalised career adjective ("Specialist doctors ...",
+// "Early-career doctors ..."), which counted as a name, so the reply kept only the check line.
+test("PL-G-010 re-check 3: a capitalised career adjective (also hyphenated) opening the sentence is no name", () => {
+  for (const s of ["Specialist doctors can earn ₹20 lakh to ₹50 lakh or more per year in private hospitals.",
+    "Early-career doctors usually earn between ₹8–15 LPA, rising to ₹25–50 LPA for specialists.",
+    "Qualified physiotherapists usually earn ₹3 lakh to ₹6 lakh a year.", "Mid-career specialists can earn ₹25 lakh to ₹40 lakh a year."]) {
+    assert.equal(isGenericRupeeRange(s), true, s);
+    const out = withoutUnsourcedAmounts(`${LEAD} ${s}`, [], "en", HINT) ?? "";
+    assert.ok(out.includes(s), `${s}\n-> ${out}`);
+  }
+  // A name at the start, or a hyphenated name with one plain part, is still a name.
+  for (const s of ["Apollo doctors can earn ₹20 lakh to ₹50 lakh a year.", "Narayana-specialist doctors earn ₹20 lakh to ₹50 lakh a year.", "Specialist doctors at Medanta earn ₹20 lakh to ₹50 lakh a year."]) {
+    assert.equal(isGenericRupeeRange(s), false, s);
+  }
+});

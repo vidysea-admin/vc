@@ -91,7 +91,15 @@ test("PL-G-066 graph: the official UK figure line never stands under the English
   const m = out.response.message ?? "";
   assert.match(m, /£1,570/, m);
   assert.ok(!m.includes(NO_SOURCED_ANSWER_TEXT), m);
-  assert.equal(out.response.state, "no_sourced_answer", "D-110: the state stays; only the line goes");
+  // B1-4 (9 Dec, live rev 00134): no model text is left, so the reply is only the official dated figure with its GOV.UK page: answered ("ok").
+  assert.equal(out.response.state, "ok", "the reply is only the official figure");
+  assert.ok(out.response.sources.some((s) => /gov\.uk\/student-visa\/money/.test(s.url ?? "")), JSON.stringify(out.response.sources));
+});
+
+test("B1-4: a refused reply with no official figure keeps no_sourced_answer", async () => {
+  const out = await guest9("", [], "")("Do students get jobs in the UK after studying there?");
+  assert.doesNotMatch(out.response.message ?? "", /£1,570/u);
+  assert.equal(out.response.state, "no_sourced_answer");
 });
 
 test("review (8 Dec): figure matching ignores decimals and other currencies; ₽ after the number is money; exam and tool asks get no hint", () => {

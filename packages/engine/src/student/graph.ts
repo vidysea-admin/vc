@@ -4115,7 +4115,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const sources = result.response.sources.some((x) => x.id === src.id) ? result.response.sources : [...result.response.sources, src];
           // PL-G-066 (8 Dec): the English no-source line does not stand above the official figure; the state (D-110) is unchanged.
           const body = withoutNoSourceText(message);
-          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + line, sources } };
+          // B1-4 (9 Dec, live rev 00134, Vidysea G10 turn 2): when no model text is left (the reply was only the no-source line), the reply IS
+          // the official, dated figure with its official page: an answered turn ("ok"), not a no-source one. D-110 is about model-knowledge
+          // text, and none remains. A reply that keeps model text keeps its state. The no_answer count / gap already written by noAnswer stays:
+          // it measures library and model coverage (neither answered), and the curated line is no answer from either (review, 9 Dec).
+          const onlyOfficial = body === "" && result.response.state === "no_sourced_answer" && isOfficialSource(src);
+          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + line, sources, ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
         // PL-G-061 / PL-G-072 (8 Dec): a curated figure the reply repeats (from the model hint) shows its official source, not only a blog.
         // Only on a web answer (every source a web page) with no official page shown: a model-only answer keeps its no-source state (D-110),
