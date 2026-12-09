@@ -2039,6 +2039,13 @@ const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
     [tool, new RegExp(`${T_LEAD}(?:mer[ei]|mera)\\s+${t.hinglish}\\s+(?:dikhao|dikhaiye|batao|bataiye)${T_TAIL}`, "i")],
   ]),
   ["vidysea_applications", new RegExp(`${T_LEAD}(?:did|have)\\s+i\\s+(?:apply|applied|submit|submitted)\\s+(?:to\\s+|for\\s+)?(?:any|anything|anywhere)(?:\\s+(?:yet|so\\s+far))?${T_TAIL}`, "i")],
+  // 9 Dec (VY-S-030): "How many universities have I saved?" is the student's own favourites count (the Vidysea Favourites page holds saved universities).
+  // A save verb and "I" are required, so "how many universities are there in Germany" / "should I apply to" stay with the KB. Fixed alternations only.
+  ["vidysea_favourites", new RegExp(`${T_LEAD}(?:tell\\s+(?:me\\s+)?)?(?:how\\s+many|(?:the\\s+)?number\\s+of)\\s+(?:(?:saved|favou?rite|bookmarked)\\s+(?:universities|colleges|unis)\\s+do\\s+i\\s+have|favou?rites\\s+(?:do\\s+i\\s+have|have\\s+i\\s+(?:saved|got))|(?:universities|colleges|unis)\\s+(?:have\\s+i\\s+(?:saved|favou?rited|bookmarked|liked)|i\\s+(?:have\\s+)?(?:saved|favou?rited|bookmarked|liked)|did\\s+i\\s+(?:save|favou?rite|bookmark|like)|do\\s+i\\s+have\\s+(?:saved|in\\s+(?:my\\s+)?favou?rites)|(?:are|r)\\s+(?:there\\s+)?in\\s+my\\s+favou?rites))(?:\\s+(?:so\\s+far|in\\s+total|till\\s+now))?(?:\\s+(?:on|in)\\s+vidysea)?(?:\\s+(?:so\\s+far|in\\s+total|till\\s+now))?${T_TAIL}`, "i")],
+  ["vidysea_favourites", new RegExp(`${T_LEAD}(?:mere|meri)\\s+favou?rites\\s+(?:(?:mein|me)\\s+)?kitn[ie]\\s+(?:(?:universities|university|colleges|college)\\s+)?(?:hain|hai|h)${T_TAIL}`, "i")],
+  ["vidysea_favourites", new RegExp(`${T_LEAD}(?:maine\\s+)?kitn[ie]\\s+(?:universities|university|colleges|college)\\s+(?:save|favou?rite|bookmark)\\s+(?:ki|kiye|kari|kar\\s+li|kar\\s+rakhi)(?:\\s+(?:hain|hai|h))?(?:\\s+maine)?${T_TAIL}`, "i")],
+  // Review cycle 2: कॉलेज and विश्वविद्यालय are masculine ("कितने ... सेव किए"); a polite word may close the ask.
+  ["vidysea_favourites", /^\s*(?:मैंने\s+)?कितन[ीे]\s+(?:यूनिवर्सिटीज़?|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज)\s+(?:सेव|सहेज|फ़ेवरेट|फेवरेट)\s*(?:की|कीं|किए|किये|कर\s+रखी|कर\s+रखे|कर\s+ली|कर\s+लिए)?(?:\s+(?:हैं|है))?(?:\s+मैंने)?(?:\s*,?\s*(?:please|pls|प्लीज़?|कृपया))?[\s?.!।]*$/iu],
   // D-134 Hinglish / Devanagari without "status": "mere goals dikhao", "mere activities batao", "meri target university kya hai".
   ["pathlynks_goals", new RegExp(`${T_LEAD}(?:mer[ei]|mera)\\s+goals?\\s+(?:dikhao|dikhaiye|batao|bataiye|kya\\s+hain?)${T_TAIL}`, "i")],
   ["pathlynks_goals", /^\s*(?:मेरे|मेरा|मेरी)\s+(?:गोल्स?|लक्ष्य)(?:\s+(?:दिखाओ|बताओ|क्या\s+(?:है|हैं)))?[\s?.!।]*$/],

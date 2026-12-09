@@ -408,8 +408,8 @@ const isRow = (v: unknown): v is Record<string, unknown> => typeof v === "object
 /** The student's own shortlist named in the ask (English, Roman Hindi, Hindi). */
 const OWN_SHORTLIST_RE = /\bmy\s+short\s?list(?:ed)?\b|\bmeri\s+short\s?list\b|मेरी\s+(?:शॉर्ट|शार्ट|शोर्ट)\s?लिस्ट/i;
 /** The line language for a data-page reply: Devanagari text gets Hindi, Roman Hindi ("meri shortlist dikhao") Hinglish, the rest English. */
-const dataPageLang = (text: string): "hi" | "hi-Latn" | "en" =>
-  new RegExp(DEVANAGARI_CHAR_CLASS, "u").test(text) ? "hi" : /\b(?:meri|mera|mere|dikhao|dikha\s+do|batao|bata\s+do|dikhaiye|karo|kar\s+do)\b/i.test(text) ? "hi-Latn" : "en";
+export const dataPageLang = (text: string): "hi" | "hi-Latn" | "en" =>
+  new RegExp(DEVANAGARI_CHAR_CLASS, "u").test(text) ? "hi" : /\b(?:meri|mera|mere|dikhao|dikha\s+do|batao|bata\s+do|dikhaiye|karo|kar\s+do|kitn[ie])\b/i.test(text) ? "hi-Latn" : "en";
 const fitText = (v: unknown): string | undefined => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   return Number.isFinite(n) ? String(Math.round(n * 10) / 10) : undefined;
@@ -593,12 +593,12 @@ const NATIVE_LIST_TOOLS: Record<NativeListTool, { read: (p: NativePort, id: stri
 const isNativeListTool = (t: unknown): t is NativeListTool => typeof t === "string" && Object.prototype.hasOwnProperty.call(NATIVE_LIST_TOOLS, t);
 
 /** A list of rows as numbered lines, or undefined when rows exist but none can be shown (treated as "can't see", never as an empty list). */
-function nativeListMessage(cfg: (typeof NATIVE_LIST_TOOLS)[NativeListTool], rows: ReadonlyArray<unknown>, truncated: boolean): string | undefined {
+function nativeListMessage(cfg: (typeof NATIVE_LIST_TOOLS)[NativeListTool], rows: ReadonlyArray<unknown>, truncated: boolean, title: string = cfg.title): string | undefined {
   const lines = rows.map(cfg.line).filter((l): l is string => l !== undefined);
   if (lines.length === 0) return undefined;
   const shownLines = lines.slice(0, PATHLYNKS_MAX_ROWS_SHOWN).map((l, i) => `${i + 1}. ${l}`);
   const more = truncated ? [`...and at least ${rows.length - shownLines.length + 1} more.`] : lines.length > shownLines.length ? [`...and ${lines.length - shownLines.length} more.`] : [];
-  return [cfg.title, ...shownLines, ...more].join("\n");
+  return [title, ...shownLines, ...more].join("\n");
 }
 
 // 3 Dec (Umesh: "I cannot check your individual application status here ... isko tho pta honaa chaiyee"; Vidysea T-SI-9): a site with no database reader
@@ -619,6 +619,27 @@ const PATHLYNKS_LIST_FACT = {
   pathlynks_assessment: { key: "assessment_status", title: { en: "Your PathLynks assessments:", "hi-Latn": "Aapke PathLynks assessments:", hi: "आपके PathLynks असेसमेंट:" } },
 } as const satisfies Partial<Record<PathlynksToolName, { key: string; title: Record<"en" | "hi-Latn" | "hi", string> }>>;
 const FACT_LIST_MAX_ROWS = 10;
+// 9 Dec (VY-S-030): "How many universities have I saved?" leads with the count of the list read; "at least" when the list was cut. Never a guessed number.
+// Only the favourites list has a count line so far. Hindi and Hinglish not human-vetted.
+// The favourites list holds universities and programmes, so a question that names universities also gets how many of the favourites are universities,
+// but only when every row's type is known (no cut list, no dropped row). Otherwise the line keeps the honest "favourites" wording.
+const COUNT_ASK = /\bhow\s+many\b|\bnumber\s+of\b|\bkitn[ie]\b|कितन[ीे]/iu;
+const UNI_ASK = /universit|college|\bunis?\b|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज/iu;
+const UNI_TYPE = /^(?:universit(?:y|ies)|colleges?)$/i;
+const NON_UNI_TYPE = /^(?:programmes?|programs?|courses?|scholarships?)$/i;
+/** How many of the rows are universities, or undefined when any row's type is missing or not one of the known types (review cycle 2). */
+function universityCount(types: ReadonlyArray<string | undefined>): number | undefined {
+  const t = types.map((x) => x?.trim() ?? "");
+  return t.every((x) => UNI_TYPE.test(x) || NON_UNI_TYPE.test(x)) ? t.filter((x) => UNI_TYPE.test(x)).length : undefined;
+}
+function listCountLine(tool: NativeListTool, text: string, n: number, atLeast: boolean, lang: "en" | "hi-Latn" | "hi", uniCount?: number): string[] {
+  const t = text.normalize("NFC");
+  if (tool !== "vidysea_favourites" || n <= 0 || !COUNT_ASK.test(t)) return [];
+  const c = atLeast ? { en: `at least ${n}`, "hi-Latn": `kam se kam ${n}`, hi: `कम से कम ${n}` }[lang] : String(n);
+  const u = !atLeast && uniCount !== undefined && UNI_ASK.test(t) ? uniCount : undefined;
+  const uni = u === undefined ? { en: "", "hi-Latn": "", hi: "" } : { en: `, ${u} of them universities`, "hi-Latn": `, jinmein ${u} universities hain`, hi: `, जिनमें ${u} यूनिवर्सिटी हैं` };
+  return [{ en: `You have ${c} favourites saved on Vidysea${uni.en}.`, "hi-Latn": `Vidysea par aapke ${c} favourites saved hain${uni["hi-Latn"]}.`, hi: `Vidysea पर आपके ${c} पसंदीदा सेव हैं${uni.hi}।` }[lang]];
+}
 /** The "...and N more" line under a fact list; "at least" when the site cut the list. Hindi and Hinglish not human-vetted. */
 function factListMoreLine(list: { more: number; atLeast: boolean }, lang: "en" | "hi-Latn" | "hi"): string[] {
   if (list.more <= 0) return list.atLeast ? [{ en: "...and more.", "hi-Latn": "...aur bhi hain.", hi: "...और भी हैं।" }[lang]] : [];
@@ -4341,7 +4362,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const moreLine = factListMoreLine(list, lang);
         const page = pageForDataTool(tool, input.auth.tenantId);
         const link = page ? renderDataPageLink(page, lang) : undefined;
-        const message = [factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine, ...(link ? ["", link.line] : [])].join("\n").slice(0, PATHLYNKS_MESSAGE_MAX);
+        const factUni = list.more === 0 && !list.atLeast ? universityCount(list.rows.map((r) => (r.includes(" — ") ? r.split(" — ")[0] : undefined))) : undefined;
+        const countLine = isNativeListTool(tool) ? listCountLine(tool, input.text, list.rows.length + list.more, list.atLeast, lang, factUni) : [];
+        const message = [...countLine, factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine, ...(link ? ["", link.line] : [])].join("\n").slice(0, PATHLYNKS_MESSAGE_MAX);
         return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [] };
       }
       let nativeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -4364,8 +4387,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               const guide = await toolGuidance(cfg.recipe, cfg.ask);
               return done((guide ? `${cfg.empty} Here is how to start:\n${guide}` : cfg.empty).slice(0, PATHLYNKS_MESSAGE_MAX));
             }
-            const text = nativeListMessage(cfg, out.rows, out.truncated === true);
-            return done((text ?? unavailable).slice(0, PATHLYNKS_MESSAGE_MAX));
+            // 9 Dec (VY-S-030 review): the title in the student's language; the count is of the rows shown (a row with no name is not shown), "at least" when cut.
+            const listLang = dataPageLang(input.text);
+            const text = nativeListMessage(cfg, out.rows, out.truncated === true, NATIVE_LIST_FACT[tool].title[listLang]);
+            const named = out.rows.filter((r) => cfg.line(r) !== undefined);
+            const cut = out.truncated === true || named.length < out.rows.length;
+            const dbUni = !cut && tool === "vidysea_favourites" ? universityCount(named.map((r) => allowedFields(r, PATHLYNKS_ALLOWED_COLUMNS.vidysea_favourites).get("itemtype"))) : undefined;
+            const countLine = text ? listCountLine(tool, input.text, named.length, cut, listLang, dbUni) : [];
+            return done((text ? [...countLine, text].join("\n") : unavailable).slice(0, PATHLYNKS_MESSAGE_MAX));
           }
           const [sl, jm, ap, vi, fv, sc] = await Promise.all([
             guarded(() => port.getShortlistedProgrammes(studentId)), guarded(() => port.getJourneyMaps?.(studentId)), guarded(() => port.getApplications?.(studentId)),

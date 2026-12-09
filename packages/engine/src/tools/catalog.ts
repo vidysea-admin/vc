@@ -856,10 +856,10 @@ const COUNSELLOR_ASK: readonly RegExp[] = [
 
 // 2 Dec (PathLynks r20): the page that shows a data tool's records, for a signed-in student whose site VC cannot read yet.
 // 3 Dec (Vidysea T-SI-7): a shortlist read that fails answers with the shortlist page, never a bare "can't see your data".
-// 3 Dec (T-SI-9): the other Vidysea lists name their own pages too (favourites has no page of its own).
+// 3 Dec (T-SI-9): the other Vidysea lists name their own pages too. 9 Dec (VY-S-030): favourites names its dashboard section (page_favourites).
 const DATA_TOOL_PAGE: Readonly<Record<string, string>> = Object.freeze({
   pathlynks_career_fit: "my_matches", vidysea_shortlisted_programmes: "shortlist", vidysea_applications: "applications", vidysea_journey_maps: "journey_map",
-  vidysea_visa: "visa", vidysea_saved_scholarships: "scholarships",
+  vidysea_visa: "visa", vidysea_saved_scholarships: "scholarships", vidysea_favourites: "page_favourites",
   pathlynks_profile: "page_profile", pathlynks_saved_careers: "page_saved_careers", pathlynks_compare: "page_career_compare", pathlynks_assessment: "page_assessments",
   pathlynks_report: "page_report", pathlynks_quest_progress: "page_quest", pathlynks_goals: "page_quest", pathlynks_year_plan: "page_quest",
 });
