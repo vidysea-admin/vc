@@ -2175,7 +2175,7 @@ function amountGuardHint(question: string, answer: string): string {
 // Review A, round 2 (9 Dec): MBBS-abroad countries the closed country list does not hold, and "abroad" itself, also turn the range off.
 const ABROAD_WORDS = /\b(?:abroad|overseas|videsh|uzbekistan|kyrgyzstan|kyrgyz|kazakhstan|tajikistan|turkmenistan|armenia|azerbaijan|belarus|moldova|bosnia|serbia|montenegro|latvia|lithuania|estonia)\b|विदेश|उज़्बेकिस्तान|उज्बेकिस्तान|किर्गिस्तान|कज़ाखस्तान|कजाकिस्तान|ताजिकिस्तान|आर्मेनिया|बेलारूस/iu;
 // PL-G-021 review (9 Dec): only a fee or cost ask gets the fees-only hint; pay asks and asks that also want documents keep the general hint.
-const FEE_COST_ASK = /(?<![\p{L}\p{N}])(?:fees?|costs?|tuition|kharch[ae]?|फीस|खर्च[ाे]?)(?![\p{L}\p{N}])/iu;
+const FEE_COST_ASK = /(?<![\p{L}\p{N}])(?:fees?|costs?|tuition|kharch[ae]?|cheap(?:er|est)?|sast[aie]|फीस|खर्च[ाे]?|सस्त[ाीे])(?![\p{L}\p{N}])/iu;
 // VY-G-125 (9 Dec): "वहाँ रहने का खर्च कितना है?" (living cost) got the fee hint and the model called the question unclear.
 const LIVING_ASK = /(?<![\p{L}\p{N}])(?:living|rehne|rehna|रहने|रहना)(?![\p{L}\p{N}])/iu;
 const TUITION_WORD = /(?<![\p{L}\p{N}])(?:fees?|tuition|फीस|ट्यूशन)(?![\p{L}\p{N}])/iu;
@@ -2202,11 +2202,18 @@ function placeHint(question: string): string {
     const funds = fundsHint(dest, question);
     // PL-G-021 (9 Dec, live): "and for masters? (about fees for studying in Russia)" was answered with entry documents, because this hint asked
     // for "requirements, figures and documents". A money ask stays on fees and costs.
-    if (FEE_COST_ASK.test(question) && LIVING_ASK.test(question) && !TUITION_WORD.test(question) && !DOCS_ASK.test(question) && !SITE_TOOL_ASK.test(question)) {
+    // VY-G-049 (9 Dec, live on 00140): 'इसमें कितना खर्च आएगा? (follow-up to: "... क्या योग्यता चाहिए?")' took the documents hint because the
+    // carried question names eligibility. When the student's own words ask the cost, only their own words can ask for documents.
+    const own = question.split(' (follow-up to: "')[0]!;
+    const wantsDocs = FEE_COST_ASK.test(own) ? DOCS_ASK.test(own) : DOCS_ASK.test(question);
+    if (FEE_COST_ASK.test(question) && LIVING_ASK.test(question) && !TUITION_WORD.test(question) && !wantsDocs && !SITE_TOOL_ASK.test(question)) {
       return ` Answer specifically about the cost of living in ${c} for a student: rent, food and transport, what they depend on (city, kind of housing) and where official figures are published. Do not list entry requirements or documents.${funds}`;
     }
-    if (FEE_COST_ASK.test(question) && !DOCS_ASK.test(question) && !SITE_TOOL_ASK.test(question)) {
-      return ` Answer specifically for ${c}, about fees and costs in ${c} only: say what the fee depends on and where the official figure is published; if you give a figure, name its academic year and the university's own page. Do not list entry requirements or documents.${funds}${workHint(question)}`;
+    if (FEE_COST_ASK.test(question) && !wantsDocs && !SITE_TOOL_ASK.test(question)) {
+      // VY-G-049: where a visa-funds figure rides along (Germany, the UK, Canada), the cost of the course comes first; the funds are a
+      // separate visa requirement. Fixed text, no digits.
+      const order = funds !== "" || figureFor(question) !== undefined ? " Lead with the tuition or semester fee for the course; visa proof-of-funds money is a separate requirement, so mention it after that and briefly." : "";
+      return ` Answer specifically for ${c}, about fees and costs in ${c} only: say what the fee depends on and where the official figure is published; if you give a figure, name its academic year and the university's own page. Do not list entry requirements or documents.${order}${funds}${workHint(question)}`;
     }
     // PL-G-060 (9 Dec): a work-while-studying ask gets the official hours rule (Ireland, Australia, UK, Canada), not a blog's figure.
     return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.${funds}${workHint(question)}`;
