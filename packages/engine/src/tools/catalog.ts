@@ -1048,10 +1048,13 @@ const digitsOf = (s: string): string[] => (s.match(/\d[\d,.]*\d|\d/g) ?? []).map
 // RANGE passes; a single exact amount, a named institution's fee and any foreign currency never do. Fixed text, no digits.
 export const RUPEE_RANGE_HINT =
   " Where the answer is about pay or fees, give a hedged typical range in Indian rupees for each option named, as two figures joined by 'to' (never one exact figure, and never a named college's, university's or company's own fee), and say it varies by college, city and experience. For this question only, such a rupee range is allowed in place of the rule against stating amounts; no other amount is.";
-const R_END = String.raw`(₹\s*|\b(?:rs\.?|inr)\s*)?([\d०-९](?:[\d०-९,]*[\d०-९])?(?:\.[\d०-९]+)?)(?:\s*(k|lpa|lakhs?|lacs?|crores?|cr|hazaa?r|हजार|हज़ार|लाख|करोड़?)(?![\p{L}\p{M}]))?`;
-const RUPEE_RANGE = new RegExp(`${R_END}\\s*(?:to|–|—|-|se|से)\\s*${R_END}(?:\\s*(?:tak|तक)(?![\\p{L}\\p{M}]))?(\\s*(?:rupees?|rupaye|rupay|inr|रुपये|रुपए)(?![\\p{L}\\p{M}]))?`, "giu");
+const R_END = String.raw`(₹\s*|\b(?:rs\.?|inr)\s*)?([\d०-९](?:[\d०-९,]*[\d०-९])?(?:\.[\d०-९]+)?)(?:\s*(k|l|lpa|lakhs?|lacs?|crores?|cr|hazaa?r|हजार|हज़ार|लाख|करोड़?)(?![\p{L}\p{M}]))?`;
+// PL-G-010 (9 Dec): a per-period word may follow the first end ("₹1 lakh per month to ₹3 lakh per month").
+const R_PERIOD = String.raw`(?:\s*(?:per|a|an|\/)\s*(?:month|year|annum|yr|mo)(?![\p{L}\p{M}]))?`;
+// PL-G-010 (9 Dec): "between ₹6 lakh and ₹20 lakh" and "₹6 aur ₹20 lakh ke beech" are ranges too; the joiner is captured so "and" counts only there.
+const RUPEE_RANGE = new RegExp(`${R_END}${R_PERIOD}\\s*(to|–|—|-|se|से|and|aur|और)\\s*${R_END}(?:\\s*(?:tak|तक)(?![\\p{L}\\p{M}]))?(\\s*(?:rupees?|rupaye|rupay|inr|रुपये|रुपए)(?![\\p{L}\\p{M}]))?`, "giu");
 const RUPEE_MARK = /₹|\b(?:rs\.?|inr|rupees?|rupaye|rupay|lpa|lakhs?|lacs?|crores?)\b|लाख|करोड़?|रुपये|रुपए/iu;
-const RUPEE_UNIT = /^(?:lpa|lakhs?|lacs?|crores?|cr|लाख|करोड़?)$/iu;
+const RUPEE_UNIT = /^(?:l|lpa|lakhs?|lacs?|crores?|cr|लाख|करोड़?)$/iu;
 // Review A (9 Dec): more foreign currencies, in Latin and Devanagari spelling.
 const FOREIGN_MONEY = /[€$£¥₽฿₩₺]|\b(?:usd|eur|gbp|aud|nzd|cad|sgd|chf|sek|dkk|nok|jpy|krw|myr|rm|aed|cny|rmb|hkd|rub|thb|pln|sar|zar|bdt|php|euros?|dollars?|pounds?|yen|yuan|renminbi|ringgit|dirhams?|rubles?|roubles?|baht|zloty|złoty|riyals?|rand|taka|pesos?|kroner|kronor|krona|lira|francs?|tenge|kzt|soms?|uzs|kgs|lari|hryvnias?|uah|manats?|drams?|forints?|huf|koruna|czk|ron|bgn|kyats?|rupiah|idr|dong|vnd|rufiyaa|mvr|npr|lkr|pkr|mur)\b|\b(?:nepal(?:i|ese)|sri\s+lankan|pakistani|mauritian)\s+rupees?|руб|यूरो|डॉलर|पाउंड|रूबल|दिरहम|रिंगिट|येन|युआन|रियाल|बाट|टका|टेंगे|नेपाली\s+रुपये/iu;
 // Review A (9 Dec): named institutions and employers in any case and in Devanagari; one anywhere in the answer turns the range exception off.
@@ -1071,7 +1074,7 @@ const GENERIC_WORDS = new Set(("the a an in at for on of to and or but so also w
   "fees fee costs cost salaries salary pay pays package packages starting start average annual annually yearly monthly total tuition hostel " +
   "government govt private public state central deemed top tier tier-1 tier-2 tier-3 freshers fresher entry entry-level mid-level senior junior experienced " +
   "depending depends varies vary overall note please check remember keep expect here there then now range ranges between " +
-  "india indian rupees rupee rs inr lpa lakh lakhs crore crores " +
+  "india indian rupees rupee rs inr lpa l lakh lakhs crore crores " +
   "aur ya lekin mein me ki ka ke fees aapki aap yeh ye woh wo sarkari achhe aam aamtaur zyada kam shuru shuruaati kamai tak se hoti hai hain lagti lagta karib lagbhag takriban " +
   "engineering medicine medical mbbs bds bams bhms nursing pharmacy b.pharm law llb commerce bcom b.com mcom arts ba ma science bsc b.sc msc btech b.tech be b.e mtech m.tech " +
   "mba bba bca mca ca cs cma cfa design architecture b.arch hotel management journalism mass communication psychology economics data computer it ai ml software " +
@@ -1108,9 +1111,17 @@ const numValue = (n: string): number => Number(n.replace(/[०-९]/gu, (d) => S
 // Review A (9 Dec): "Year 1 – ₹1,20,000" and "Option 1 - ₹3,50,000" are labels next to one amount, not ranges.
 const LABEL_BEFORE = /(?:year|yr|option|sem(?:ester)?|class|grade|phase|step|level|tier|part|saal|no\.?|#)\s*$/iu;
 /** A range whose two ends are both money (the first may borrow the second's unit only when it is bare), marked as rupees, low before high. */
-function isRupeeRange(m: RegExpMatchArray, before: string): boolean {
-  const [, pre1, n1, u1, pre2, n2, u2, word] = m;
+function isRupeeRange(m: RegExpMatchArray, before: string, after: string): boolean {
+  const [, pre1, n1, u1, join, pre2, n2, u2, word] = m;
   if (LABEL_BEFORE.test(before)) return false;
+  // PL-G-010: "₹6 lakh and ₹20 lakh" is two amounts unless "between ... and" or "... ke beech" makes it one range.
+  if (/^(?:and|aur|और)$/iu.test(join ?? "")) {
+    if (!/\bbetween\s*$/iu.test(before) && !/^\s*(?:ke|के)\s*(?:beech|bich|बीच)/u.test(after)) return false;
+    // Review A (9 Dec): "Between 3 and ₹20 lakh of students" is a count, not a range; the first end must carry its own rupee sign or unit.
+    if (pre1 === undefined && u1 === undefined) return false;
+  }
+  // A bare "L" (lakh) counts only beside a rupee sign or Rs/INR ("₹6L–₹20L"), never "6L to 20L" on its own.
+  if ([u1, u2].some((u) => u !== undefined && /^l$/iu.test(u)) && pre1 === undefined && pre2 === undefined) return false;
   if (pre2 === undefined && u2 === undefined && word === undefined) return false;
   if (pre1 === undefined && u1 === undefined && u2 === undefined) return false;
   const rupee = pre1 !== undefined || pre2 !== undefined || word !== undefined || [u1, u2].some((u) => u !== undefined && RUPEE_UNIT.test(u));
@@ -1132,14 +1143,15 @@ export function isGenericRupeeRange(sentence: string): boolean {
   let rest = "";
   let at = 0;
   for (const m of s.matchAll(RUPEE_RANGE)) {
-    if (!isRupeeRange(m, s.slice(0, m.index))) continue;
+    if (!isRupeeRange(m, s.slice(0, m.index), s.slice(m.index! + m[0].length))) continue;
     found = true;
     rest += `${s.slice(at, m.index)} `;
     at = m.index! + m[0].length;
   }
   rest += s.slice(at);
   // Review A (9 Dec): nothing money-like may be left outside the ranges: no amount, no rupee word, no long or grouped number.
-  return found && !hasMoneyAmount(rest) && !RUPEE_MARK.test(rest) && !/[\d०-९]{3,}|[\d०-९],[\d०-९]/u.test(rest);
+  // Review B (9 Dec): a bare "30L" left outside the range ("₹6L–₹20L, up to 30L") is a second amount, so the sentence is not generic.
+  return found && !hasMoneyAmount(rest) && !RUPEE_MARK.test(rest) && !/[\d०-९]{3,}|[\d०-९],[\d०-९]|[\d०-९]\s*l(?![\p{L}\p{M}])/iu.test(rest);
 }
 /**
  * The web answer with every sentence that states a money amount removed, unless a shown source is official and the answer names the year,

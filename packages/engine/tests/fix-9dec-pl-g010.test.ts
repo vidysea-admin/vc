@@ -1,0 +1,68 @@
+// PL-G-010 (9 Dec, strict grade on eea387a9): "Which of those pays the most in India?" named medicine but showed no range, only the
+// "Amounts change every year" line: the guard had removed the money sentence. A hedged rupee range written "between ₹6 lakh and ₹20 lakh",
+// "₹6L–₹20L" or "₹1 lakh per month to ₹3 lakh per month" was not read as a range. Single and open-ended amounts are still removed.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { guidanceHint } from "../src/student/graph.js";
+import { isGenericRupeeRange, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
+
+const HINT = guidanceHint("Which of those pays the most in India?");
+const LEAD = "Medicine generally pays the most among these options because doctors are in high demand in India.";
+
+test("PL-G-010: 'between X and Y', '₹6L–₹20L' and a per-month range are kept as hedged rupee ranges", () => {
+  for (const s of [
+    "Doctors typically earn between ₹6 lakh and ₹20 lakh a year.",
+    "Doctors typically earn between ₹6 and ₹20 lakh a year, depending on the city.",
+    "Doctors earn ₹6L–₹20L a year.",
+    "Doctors earn ₹1 lakh per month to ₹3 lakh per month.",
+    "Doctors earn ₹50,000 a month to ₹1.5 lakh a month.",
+    "Doctor aam taur par ₹6 aur ₹20 lakh ke beech kamate hain.",
+    "डॉक्टर आम तौर पर सालाना ₹6 लाख और ₹20 लाख के बीच कमाते हैं।",
+  ]) {
+    assert.equal(isGenericRupeeRange(s), true, s);
+    const out = withoutUnsourcedAmounts(`${LEAD} ${s}`, [], "en", HINT) ?? "";
+    assert.ok(out.includes(s), `${s}\n-> ${out}`);
+  }
+});
+
+test("PL-G-010: two separate amounts, a narrow 'range' and open-ended amounts are still removed", () => {
+  for (const s of [
+    "Doctors earn ₹6 lakh and nurses ₹20 lakh a year.",
+    "Doctors earn ₹6 lakh and ₹20 lakh in two cities.",
+    "Doctors typically earn between ₹6 lakh and ₹6.5 lakh a year.",
+    "Doctors earn ₹20 lakh or more a year.",
+    "Starting pay is ₹6–8 lakh, rising to ₹20 lakh or more.",
+    "Between 2020 and 2026 doctors earned ₹20 lakh a year.",
+  ]) {
+    assert.equal(isGenericRupeeRange(s), false, s);
+    const out = withoutUnsourcedAmounts(`${LEAD} ${s}`, [], "en", HINT) ?? "";
+    assert.ok(!out.includes(s), `${s}\n-> ${out}`);
+  }
+});
+
+test("PL-G-010: a kept 'between' pay range gets the estimate label and the where-to-check line", () => {
+  const out = withoutUnsourcedAmounts(`${LEAD} Doctors typically earn between ₹6 lakh and ₹20 lakh a year.`, [], "en", HINT) ?? "";
+  assert.match(out, /typical estimates, not figures from a cited source/u, out);
+  assert.match(out, /career-library/u, out);
+});
+
+test("PL-G-010 review: 'ke bich' is kept; a bare 30L outside the range, a per-month 'and' pair and a bare 6L to 20L are removed", () => {
+  const kept = "Doctor ₹6 lakh aur ₹20 lakh ke bich kamate hain.";
+  assert.equal(isGenericRupeeRange(kept), true, kept);
+  for (const s of [
+    "Doctors earn ₹6L–₹20L, up to 30L a year.",
+    "Doctors earn ₹6 lakh to ₹20 lakh, sometimes 40L.",
+    "Doctors earn ₹6 lakh per month and ₹20 lakh per month.",
+    "Doctors earn 6L to 20L a year.",
+  ]) {
+    assert.equal(isGenericRupeeRange(s), false, s);
+  }
+  const out = withoutUnsourcedAmounts(`${LEAD} Doctors earn ₹6L–₹20L, up to 30L a year.`, [], "en", HINT) ?? "";
+  assert.ok(!out.includes("30L"), out);
+});
+
+test("PL-G-010 review: a count or year before 'between ... and' does not borrow the rupee unit", () => {
+  for (const s of ["Between 3 and ₹20 lakh of students apply.", "Between 2020 and ₹20 lakh doctors earn.", "Between 2 and 6 lakh students take NEET."]) {
+    assert.equal(isGenericRupeeRange(s), false, s);
+  }
+});
