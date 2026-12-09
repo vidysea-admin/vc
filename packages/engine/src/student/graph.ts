@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -1195,6 +1195,29 @@ export function offTopicGrounding(g: { text: unknown; sources: unknown }, questi
 }
 /** Consultancies, immigration agents and study-abroad aggregators that compete with Vidysea; matched on a domain. */
 export const COMPETITOR_SOURCE = /(?:immigration|immigrate|consultan|overseas|abroad|realty|lawyers?|borderpass|leverageedu|yocket|leapscholar|upgrad|shiksha|collegedunia|careers360|getmyuni|collegedekho|idp\.com|aecc|siecindia|gradright|unischolars|edwise|kcoverseas|globaltree|landmarkglobal|western-overseas|canamerica|globalwings|futurelink|ansari|y-axis|yaxis|visaguide)/i;
+/**
+ * PL-G-069 (10 Dec): "immigration" in immigration.govt.nz (and irishimmigration.ie, on the official list) dropped the official page as a
+ * competitor. A host on the official list is never a competitor; each of the shown domain (title) and the link host is judged on its own,
+ * so an official link host never saves a competitor title domain and the reverse. A title that is plain text (not a domain) is judged with
+ * the link host it came with.
+ */
+// Review A (10 Dec): only a government host or one the official list names overrides the competitor words (isNamedOfficialHost, never an
+// open rule such as uni-*.de or *.ac.xx); an official title vouches only beside the grounding redirect or an official link host; a trailing
+// dot is dropped first.
+const GROUNDING_REDIRECT_HOST = "vertexaisearch.cloud.google.com";
+export function isCompetitorSource(s: { title?: string | undefined; url?: string | undefined }): boolean {
+  const title = (s.title ?? "").trim().toLowerCase().replace(/\.$/, "");
+  let host = "";
+  try { if (s.url) host = new URL(s.url).hostname.toLowerCase().replace(/\.$/, ""); } catch { /* not a link */ }
+  const hostOfficial = host !== "" && isNamedOfficialHost(host);
+  const titleIsDomain = /^[a-z0-9.-]+\.[a-z]{2,}$/.test(title);
+  const titleOfficial = titleIsDomain
+    ? isNamedOfficialHost(title) && (host === "" || host === GROUNDING_REDIRECT_HOST || hostOfficial)
+    : hostOfficial;
+  const titleHit = COMPETITOR_SOURCE.test(title) && !titleOfficial;
+  const hostHit = host !== "" && COMPETITOR_SOURCE.test(host) && !hostOfficial;
+  return titleHit || hostHit;
+}
 export function plainReplyText(text: string): string {
   return text
     .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
@@ -4807,7 +4830,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const title = typeof item.title === "string" ? item.title.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) : "";
       // Browser pass 29 Nov: Vidysea's counsellor never links a rival consultancy or an immigration agent as a source (official, university and
       // reference sites stay). The grounding link is a redirect, so the shown domain (the title) is checked as well as the link host.
-      if (COMPETITOR_SOURCE.test(title) || COMPETITOR_SOURCE.test(u.hostname)) continue;
+      if (isCompetitorSource({ title, url: u.toString() })) continue;
       // VC-72 / PL-33 (00049): a search-results page (google.com/search, coursera.org/courses?query=) is not a source.
       if (isSearchResultsUrl(u)) continue;
       out.push({ id: `web:${out.length + 1}`, kind: "web", title: title || u.hostname, url: u.toString() });

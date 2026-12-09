@@ -108,13 +108,23 @@ function guest(answer: string, sources: { url: string; title: string }[], plain 
   return (text: string, partner = "pathlynks-preprod") => runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner } as never);
 }
 
+// 10 Dec (PL-G-069 unit): New Zealand now has a curated INZ figure (NZD 20,000 a year), so a blog stating that same amount is kept beside the
+// official line, as for Germany, the UK and Canada. A different blog amount is still never shown.
 test("PL-G-069 graph: a New Zealand funds amount from a blog is not shown; the rest of the answer and the fixed line are", async () => {
+  const out = await guest("You need to show NZD $15,000 per year for living costs. You also need a confirmed offer and health insurance for the visa. Apply early.",
+    [{ url: REDIRECT, title: "iegc.nz" }])("New Zealand student visa funds requirement?");
+  const m = out.response.message ?? "";
+  assert.doesNotMatch(m, /15,000/, m);
+  assert.match(m, /confirmed offer and health insurance/, m);
+  assert.match(m, /Immigration New Zealand, checked 10 Dec 2026/, m);
+});
+
+test("PL-G-069 unit (10 Dec): the blog amount equal to the curated INZ figure is shown with the official line", async () => {
   const out = await guest("You need to show NZD $20,000 per year for living costs. You also need a confirmed offer and health insurance for the visa. Apply early.",
     [{ url: REDIRECT, title: "iegc.nz" }])("New Zealand student visa funds requirement?");
   const m = out.response.message ?? "";
-  assert.doesNotMatch(m, /20,000/, m);
-  assert.match(m, /confirmed offer and health insurance/, m);
-  assert.match(m, /official university, embassy or government page/, m);
+  assert.match(m, /NZD \$20,000 per year/, m);
+  assert.match(m, /immigration\.govt\.nz\/process-to-apply/, m);
 });
 
 test("PL-G-069 graph: the same amount from the official page with its year is shown", async () => {
@@ -139,11 +149,12 @@ test("R2 (9 Dec): the same official answer with no year shows no amount; the mod
 });
 
 test("PL-G-069 graph: a blog amount removed from a long answer still shows the fixed line", async () => {
-  const out = await guest("You need to show NZD $20,000 per year for living costs. You also need a confirmed offer. Health insurance is required. Plan early.",
+  // 10 Dec: a blog amount other than the curated INZ figure (see above); the official INZ line is the fixed line now.
+  const out = await guest("You need to show NZD $15,000 per year for living costs. You also need a confirmed offer. Health insurance is required. Plan early.",
     [{ url: REDIRECT, title: "iegc.nz" }])("New Zealand student visa funds requirement?");
   const m = out.response.message ?? "";
-  assert.doesNotMatch(m, /20,000/, m);
-  assert.match(m, /check the current figure on the official university, embassy or government page/, m);
+  assert.doesNotMatch(m, /15,000/, m);
+  assert.match(m, /Official figure \(Immigration New Zealand/, m);
 });
 
 test("PL-G-064 graph: an answer that is only a blog amount falls back to the model answer, which states no amount", async () => {

@@ -307,6 +307,18 @@ const QUEBEC = W(String.raw`\bqu[eé]bec\b|\bmontr[eé]al\b|क्यूब[े�
 const CA_URL = "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/get-documents/financial-support.html";
 const DE_URL = "https://india.diplo.de/in-en/service/2756350-2756350";
 const UK_URL = "https://www.gov.uk/student-visa/money";
+const NZ_URL = "https://www.immigration.govt.nz/process-to-apply/applying-for-a-visa/providing-evidence-and-documents-to-support-your-visa-application/student-fund-requirements";
+// PL-G-069 (10 Dec): New Zealand, read with the nukta removed (न्यूज़ीलैंड = न्यूजीलैंड). Bare "nz" only as a word of its own.
+// Review B (10 Dec): "Newzealand" and "New-Zealand" too.
+const NEW_ZEALAND = W(String.raw`\bnew[\s-]*zealand\b|\bnz\b|\bauckland\b|\bwellington\b|न्यूजीलैंड|न्यूजीलेंड|न्यू\s*जीलैंड`);
+// Review B (10 Dec): the INZ figure is the tertiary rate; a school-age child (years 1 to 13) has another rate on the same page, so a school or
+// child ask gets no NZ figure. Cycle 2: a child word is needed; bare "school" ("high school graduate", "after 12th school") is no school-age ask.
+const SCHOOL_AGE = W(String.raw`\b(?:child|children|kids?|son|daughter|bachch\w*|bachch?a|bacch[aeio]\w*|bache|bacche|beta|beti)\b|\bsecondary\s+school|\bschool\s+(?:visa|student\s+visa)\b|\byears?\s+(?:[1-9]|1[0-3])\b|बच्च|बेटा|बेटी`);
+// Review B (10 Dec): a visitor, tourist, work or partner visa is not the student-visa funds rule (any of the four figures). Cycle 2: only when
+// the text names no student visa or study ("UK student visa funds, post-study work visa later" keeps the figure).
+const NON_STUDENT_VISA = W(String.raw`\b(?:visitor|visit|tourist|holiday|working\s+holiday|work|spouse|partner|dependant|dependent|pr|residence|resident|job\s+seeker)\s+visas?\b|\bpermanent\s+residen\w*|विजिटर|टूरिस्ट`);
+const STUDENT_CUE = W(String.raw`\bstudents?\b|\bstud(?:y|ying|ies)\b|\bblocked\s+account|\bsperrkonto|\bgic\b|\bpadhai\b|\bpadhna\b|स्टूडेंट|पढाई|पढ़ाई|छात्र|ब्लॉक्ड`);
+const nonStudentVisa = (t: string): boolean => NON_STUDENT_VISA.test(t) && !STUDENT_CUE.test(t);
 export const FIGURES: readonly CuratedFigure[] = Object.freeze([
   Object.freeze({
     id: "de_blocked_account", asOf: "2026-12-05",
@@ -338,24 +350,41 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
       hi: `आधिकारिक आँकड़ा (Canada.ca, 7 दिसंबर 2026 को जाँचा): कनाडा के स्टडी परमिट के लिए क्यूबेक के बाहर एक छात्र को रहने के खर्च के लिए साल के CAN$23,448 दिखाने होते हैं (1 सितंबर 2026 से किए गए आवेदनों पर); ट्यूशन और यात्रा का खर्च इसके ऊपर अलग से। ${CA_URL}`,
     }),
   }),
+  // PL-G-069 (10 Dec): read from the public INZ page only (fetched 10 Dec 2026, HTTP 200): "NZD $20,000 for each year, if you are studying for
+  // 1 year or more" and "NZD $1,667 for each month, if your study is shorter than 1 year". No student or session data was sent anywhere.
+  Object.freeze({
+    id: "nz_living_funds", asOf: "2026-12-10",
+    source: Object.freeze({ title: "Immigration New Zealand: student fund requirements", url: NZ_URL }),
+    fact: "for a New Zealand student visa for tertiary, English-language or other non-compulsory study, Immigration New Zealand requires NZD 20,000 a year for living costs for study of 1 year or more, or NZD 1,667 a month for shorter study; tuition and outward travel are needed on top",
+    lines: Object.freeze({
+      en: `Official figure (Immigration New Zealand, checked 10 Dec 2026): for a New Zealand student visa for tertiary or English-language study you show NZD 20,000 a year for living costs if you study for 1 year or more, or NZD 1,667 a month for shorter study; tuition and a ticket out of New Zealand are counted on top. ${NZ_URL}`,
+      "hi-Latn": `Official figure (Immigration New Zealand, 10 Dec 2026 ko check kiya): New Zealand student visa (tertiary ya English-language study) ke liye rehne ke kharche ke liye 1 saal ya usse lambi padhai par har saal NZD 20,000, aur chhoti padhai par har mahine NZD 1,667 dikhane hote hain; tuition aur New Zealand se bahar jaane ka ticket iske upar alag se. ${NZ_URL}`,
+      hi: `आधिकारिक आँकड़ा (Immigration New Zealand, 10 दिसंबर 2026 को जाँचा): न्यूज़ीलैंड के स्टूडेंट वीज़ा (टर्शियरी या इंग्लिश-लैंग्वेज पढ़ाई) के लिए रहने के खर्च के लिए 1 साल या उससे लंबी पढ़ाई पर हर साल NZD 20,000, और छोटी पढ़ाई पर हर महीने NZD 1,667 दिखाने होते हैं; ट्यूशन और न्यूज़ीलैंड से बाहर जाने का टिकट इसके ऊपर अलग से। ${NZ_URL}`,
+    }),
+  }),
 ]);
-/** The one curated figure a money ask about Germany, the UK or Canada needs, or undefined (other places, two places, the visa fee, no money word).
+/** The one curated figure a money ask about Germany, the UK, Canada or New Zealand needs, or undefined (other places, two places, the visa fee, no money word).
  *  Contract: the caller applies the reply-kind exclusions (crisis, stress, decline, sign-in, a "possible" verdict). */
 export function figureFor(text: string): CuratedFigure | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
   if (!(MONEY_ASK.test(t) || /(?<![\p{L}\p{N}])(?:gic|जीआईसी)(?![\p{L}\p{N}])/u.test(t)) || VISA_FEE.test(t) || DISTRESS.test(t)) return undefined;
   if (TUITION_ONLY.test(t) && !LIVING.test(t)) return undefined;
+  if (nonStudentVisa(t)) return undefined;
   const de = GERMANY.test(t);
   const uk = UK.test(t);
   const ca = CANADA.test(t);
-  if (Number(de) + Number(uk) + Number(ca) !== 1 || OTHER_COUNTRY.test(t) || (ca && QUEBEC.test(t))) return undefined;
-  return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : "ca_living_funds"));
+  const nz = NEW_ZEALAND.test(t);
+  // PL-G-069: New Zealand stays in OTHER_COUNTRY for the other three; for its own figure it is taken out before that check.
+  const others = nz ? t.replace(/\bnew[\s-]*zealand\b/gu, " ") : t;
+  if (Number(de) + Number(uk) + Number(ca) + Number(nz) !== 1 || OTHER_COUNTRY.test(others) || (ca && QUEBEC.test(t)) || (nz && SCHOOL_AGE.test(t))) return undefined;
+  return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : ca ? "ca_living_funds" : "nz_living_funds"));
 }
 /** The fixed topic words each curated figure answers, for the "if you mention it" hint. */
 const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
   de_blocked_account: "the German blocked account (Sperrkonto) or proof of funds",
   uk_living_funds: "the money needed for a UK Student visa or living costs",
   ca_living_funds: "Canadian proof of funds, living costs or the GIC",
+  nz_living_funds: "the funds needed for a New Zealand student visa or living costs",
 });
 // Review (9 Dec): exam names only; bare "sat", "act", "band", "score" also mean other things ("i sat 12th", "low neet score, germany?").
 const EXAM_SCORE_ASK = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|ucat|testdaf|goethe)\b|\b(?:sat|act)\s+(?:score|exam|test)\b|आईईएलटीएस|टोफेल/u;
@@ -365,7 +394,7 @@ const EXAM_SCORE_ASK = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|ucat|testdaf|goet
 // "qualification" only as an ask ("what qualifications", "qualified for"), not as the student's own ("after my 12th qualification").
 const RANK_OR_ELIGIBILITY_ASK = /\b(?:best|top|cheap\w*|rank\w*)\b[^.?!]{0,60}\b(?:universit\w+|colleges?|institutes?|schools?)\b|\bwhich\s+(?:\w+\s+){0,2}(?:universit\w+|colleges?|institutes?|schools?)\b|\b(?:universit\w+|colleges?|institutes?)\b[^.?!]{0,40}\b(?:best|top|rank\w*|cheap\w*)\b|\bsabse\s+(?:acch\w*|ach\w*|badhiya|sast\w*|behtar\w*)|\bkaun\s*s[ie]\s+(?:universit\w+|colleges?)|सबसे\s+(?:अच्छ|बढिया|सस्त|बेहतर)|टॉप|कौन\s*स[ीे]\s+(?:यूनिवर्सिट|कॉलेज|विश्वविद्यालय)|\beligib\w*|\bqualif\w*\s+(?:needed|required|for|to|chahiye)\b|\b(?:what|which|kya|kaun)\b[^.?!]{0,30}\bqualif\w*|\byogyata\b|\bpatrata\b|योग्यता|पात्रता/u;
 const COST_WORD = /\bcosts?\b|\bkharch\w*|खर्च|\bpais[ae]\b|पैस[ाे]|\bmoney\b|\bbudget\b|\bexpens\w*/u;
-const DEST_FIGURE: Readonly<Record<string, string>> = Object.freeze({ germany: "de_blocked_account", uk: "uk_living_funds", "united kingdom": "uk_living_funds", canada: "ca_living_funds" });
+const DEST_FIGURE: Readonly<Record<string, string>> = Object.freeze({ germany: "de_blocked_account", uk: "uk_living_funds", "united kingdom": "uk_living_funds", canada: "ca_living_funds", "new zealand": "nz_living_funds" });
 /**
  * 7 Dec / 8 Dec (fix item 1): the table's figure for a question about Germany, the UK or Canada that asks no amount ("i want btech from germany",
  * a Hindi Canada visa ask). The model volunteered old amounts there (Germany, a Canada GIC of 20,635). Silent for a tuition-only ask, a
@@ -375,6 +404,8 @@ export function fundsHint(dest: string, text: string): string {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/़/gu, "");
   const f = FIGURES.find((x) => x.id === DEST_FIGURE[dest]);
   if (!f || figureFor(text) !== undefined || (TUITION_ONLY.test(t) && !LIVING.test(t)) || DISTRESS.test(t) || QUEBEC.test(t)) return "";
+  // Review B (10 Dec): the NZ figure is the tertiary rate, never for a school-age child; no figure for a non-student visa.
+  if ((f.id === "nz_living_funds" && SCHOOL_AGE.test(t)) || nonStudentVisa(t)) return "";
   // PL-G-072 (9 Dec, rescore): "Are there scholarships for Indian students in Canada?" got the living-funds figure and named no scholarship.
   // A loan, scholarship, salary or job ask is about that money; a living, visa or funds word (LIVING) keeps the figure.
   if (OTHER_MONEY_ASK.test(t) && !LIVING.test(t)) return "";
@@ -1096,6 +1127,20 @@ export function isOfficialSource(s: { title?: string | undefined; url?: string |
   try { if (s.url) hosts.push(new URL(s.url).hostname.toLowerCase().replace(/^www\./, "")); } catch { /* not a link */ }
   return hosts.some((h) => OFFICIAL_HOST.test(h));
 }
+// PL-G-069 review A (10 Dec): the open rules of OFFICIAL_HOST (any uni-*.de / tu-*.de, any *.edu.xx / *.ac.xx, go.xx / gv.xx) also match
+// a look-alike agent ("uni-abroad-consultants.de", "abroadconsultants.ac.in", "immigration-consult.go.to"). Only a government host or a
+// host the list names is trusted enough to override the competitor words.
+const GOV_HOST = /(?:^|\.)(?:gov|govt|gouv|gob)(?:\.[a-z]{2})?$|\.(?:gov|govt|gouv|gob)\.[a-z]{2}$/i;
+const OPEN_OFFICIAL = /(?:^|\.)(?:go|gv)(?:\.[a-z]{2})?$|(?:^|\.)(?:edu|ac)\.[a-z]{2}$|\.edu$|(?:^|\.)uni-[a-z-]+\.de$|(?:^|\.)tu-[a-z-]+\.de$/i;
+/** True when a host (no "www.", trailing dot dropped) is official by a government rule or by name on the list, never by an open rule alone. */
+export function isNamedOfficialHost(host: string): boolean {
+  const h = (host ?? "").trim().toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+  if (!OFFICIAL_HOST.test(h)) return false;
+  if (GOV_HOST.test(h)) return true;
+  // The hosts the list names that also fit an open rule.
+  return !OPEN_OFFICIAL.test(h) || NAMED_OPEN.has(h);
+}
+const NAMED_OPEN = new Set(["kit.edu", "studyinjapan.go.jp", "nta.ac.in"]);
 const YEAR = /\b20[2-3]\d\b|२०[२-३][०-९]/u;
 const AMOUNT_LINE: Readonly<Record<Lang, string>> = Object.freeze({
   en: "Amounts change every year, so check the current figure on the official university, embassy or government page.",
