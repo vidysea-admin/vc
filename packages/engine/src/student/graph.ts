@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, figureAmounts, figureForReply, figuresNamedIn, isOfficialSource, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -4101,7 +4101,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (!noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/14416|Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
         const message = (result.response.message ?? "").trimEnd();
         // 8 Dec (fix item 1): also when the question asked no amount but the reply names one for that place (PL-G-061, PL-G-071).
-        const fig = figureForReply(s.input.text, message);
+        // PL-G-061 (9 Dec, live): "जीवनयापन हेतु सालाना CAN$23,448" is not a funds word figureForReply knows, so the amount stood with no check
+        // date. A web answer (every source a web page, none official) that repeats exactly one curated figure's own amount in its own currency
+        // gets that figure's dated line (R2). A model-only answer keeps its no-source state (D-110) and a library answer its own sources.
+        const webOnlyAnswer = result.response.sources.length > 0 && result.response.sources.every((x) => x.kind === "web") && !result.response.sources.some(isOfficialSource);
+        const fig = figureForReply(s.input.text, message) ?? (webOnlyAnswer ? figureRepeatedIn(s.input.text, message) : undefined);
         const line = fig ? figureLine(fig, s.replyLang ?? "en") : "";
         // Review 5 Dec: room is also kept for the guest invite added next, whose trim would otherwise cut the figure line from the end.
         const inviteRoom = s.guestInvite ? guestInviteLines(s.replyLang ?? "en").join("\n").length + 4 : 0;

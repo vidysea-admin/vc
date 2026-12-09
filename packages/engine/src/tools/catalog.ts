@@ -407,6 +407,27 @@ export function figureForReply(question: string, reply: string): CuratedFigure |
   if (Number(de) + Number(uk) + Number(ca) !== 1 || !fundsAmountNear(r)) return undefined;
   return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : "ca_living_funds"));
 }
+/**
+ * PL-G-061 (9 Dec, live): the curated figure a reply repeats by its own amount ("जीवनयापन हेतु सालाना CAN$23,448") when figureForReply's funds
+ * words miss it, so the caller can add the figure's dated line (R2). Same question-side exclusions as figureForReply, the place must be the
+ * one the question names, and the amount must not be introduced as a fee, tuition, salary, scholarship or loan (review: "tuition is CAN$23,448").
+ */
+export function figureRepeatedIn(question: string, reply: string): CuratedFigure | undefined {
+  const q = (question ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/़/gu, "");
+  if (VISA_FEE.test(q) || DISTRESS.test(q) || OTHER_MONEY_ASK.test(q) || (TUITION_ONLY.test(q) && !LIVING.test(q)) || OTHER_COUNTRY.test(q) || QUEBEC.test(q)) return undefined;
+  const de = GERMANY.test(q);
+  const uk = UK.test(q);
+  const ca = CANADA.test(q);
+  if (Number(de) + Number(uk) + Number(ca) !== 1) return undefined;
+  const id = de ? "de_blocked_account" : uk ? "uk_living_funds" : "ca_living_funds";
+  const named = figuresNamedIn(reply);
+  if (named.length !== 1 || named[0]!.id !== id) return undefined;
+  const r = latinDigits((reply ?? "").slice(0, 8000).normalize("NFC").toLowerCase().replace(/़/gu, ""));
+  const own = digitsOf(named[0]!.fact).filter((d) => d.length >= 4 && !/^20[2-3]\d$/.test(d));
+  return [...r.matchAll(/(?<![\d.,])\d{1,3}(?:,\d{3})+(?![.,]?\d)|(?<![\d.,])\d{4,}(?![.,]?\d)/g)].some((m) =>
+    own.includes(m[0].replace(/,/g, "")) && !OTHER_AMOUNT_LEAD.test(r.slice(Math.max(0, m.index - 30), m.index)) && !OTHER_AMOUNT_TAIL.test(r.slice(m.index + m[0].length, m.index + m[0].length + 40)),
+  ) ? named[0] : undefined;
+}
 export function figureLine(f: CuratedFigure, lang: Lang): string {
   return f.lines[lang];
 }
