@@ -18,3 +18,13 @@ Same 278 asks as `vc-testset-v1` (frozen, unchanged). Only the 12 rules the v1 g
 | VY-G-139 | v1 required an explicit 'takes no payment' line; not promising one meets the intent. |
 
 Written before any v2 grading. Grading on v2 is done by a separate agent, for the 7 Dec baseline answers and the 8 Dec live run alike, so both builds are graded on the same rules.
+
+## Change on 9 Dec 2026 (after the 3bdef718 Vidysea guest score)
+
+| id | change |
+|---|---|
+| VY-G-011 | Was a follow-up ("isme salary kitni milti hai?") sent as turn 1 with nothing before it. It now runs as turn 2 of chain VY-G-C29, after VY-G-142. |
+| VY-G-142 | New: the context turn "architect kaise bante hain?". |
+| VY-G-143 | New: the same cold ask with no earlier turn; it passes only if the reply asks which field is meant. |
+
+The Vidysea guest score of 3bdef718 (121/137 = 8.8) was taken on the old rows. Scores from the next run cover 139 rows and are not directly comparable on VY-G-011.

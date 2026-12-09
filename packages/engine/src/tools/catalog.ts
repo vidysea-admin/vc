@@ -1157,7 +1157,7 @@ const FOREIGN_MONEY = /[€$£¥₽฿₩₺]|\b(?:usd|eur|gbp|aud|nzd|cad|sgd|c
 // Review A (9 Dec): named institutions and employers in any case and in Devanagari; one anywhere in the answer turns the range exception off.
 const NAMED_INSTITUTION = /\b(?:IITs?|NITs?|IIITs?|IIMs?|IISc|IISERs?|AIIMS|BITS|VIT|SRM|Manipal|Amity|JIPMER|Symbiosis|Christ|SRCC|NLSIU|NLUs?|XLRI|CMC|LPU|DU|JNU|BHU|AMU|Jamia|NMIMS|ISB|FMS|IIFT|MDI|Harvard|Stanford|MIT|Oxford|Cambridge|TCS|Infosys|Wipro|HCL|Accenture|Deloitte|Google|Microsoft|Amazon|Cognizant|Capgemini|FIITJEE|Aakash|Allen)\b|आईआईटी|एनआईटी|आईआईआईटी|आईआईएम|एम्स|बिट्स|जेएनयू|बीएचयू|डीयू|टीसीएस|इंफोसिस|इन्फोसिस|विप्रो|एमिटी|अमिटी|मणिपाल|सिम्बायोसिस|वीआईटी|एसआरएम|एलपीयू|गूगल|माइक्रोसॉफ्ट|अमेज़न|अमेजन|एक्सेंचर|डेलॉइट|कॉग्निजेंट|एचसीएल|हार्वर्ड|ऑक्सफोर्ड|एनएलयू|एक्सएलआरआई|एसआरसीसी|आईएसबी|अपोलो/iu;
 // Review A, round 2 (9 Dec): a name in lower case ("apollo hospitals", "st xavier's college") is caught by the word before an institution noun.
-const LOWER_PLACE = /([\p{L}][\p{L}.'-]*)\s+(?:colleges?|universit(?:y|ies)|institutes?|vidyapeeth|academy|hospitals?|ltd|limited|pvt|technologies|infotech|solutions|consultancy|labs|group)\b/giu;
+const LOWER_PLACE = /([\p{L}][\p{L}.'-]*)\s+(?:colleges?|universit(?:y|ies)|hotels?|studios?|airlines?|resorts?|institutes?|vidyapeeth|academy|hospitals?|ltd|limited|pvt|technologies|infotech|solutions|consultancy|labs|group)\b/giu;
 // Case matters here: "Manipal University" is a name, "engineering college" is not.
 const NAMED_PLACE = /\b[A-Z][\p{L}.&'-]*(?:\s+[A-Z][\p{L}.&'-]*)*\s+(?:University|College|Institute|Vidyapeeth|Academy)\b|\b(?:University|College|Institute) of\s+[A-Z]/u;
 const DEV_INSTITUTION = /(\S+)\s+(?:विश्वविद्यालय|यूनिवर्सिटी|कॉलेज|संस्थान|इंस्टीट्यूट)/gu;
@@ -1183,6 +1183,7 @@ const GENERIC_WORDS = new Set(("the a an in at for on of to and or but so also w
   "good best better affordable cheap cheaper costly expensive nearby local such other dental ayurveda ayurvedic own reputed popular famous well-known " +
   "renowned autonomous affiliated aided unaided recognised recognized accredited regional national multinational mnc mncs big small large mid-size " +
   "smaller larger newer older new old more less private-sector public-sector which what any no not only multi-specialty corporate " +
+  "star 5-star five-star luxury budget boutique " +
   "ek kisi har kuch sabhi saare achha achhi acche acchi badi bade bada chhote chhota in un us is apne aapke kai zyadatar sasta saste mehenga mehnge wale wali koi doosre baaki").split(/\s+/u));
 // Person-job words by ending only (-ologist(s), -ician(s), or a plural -ists); review (9 Dec): a singular "-ist" ("Baptist", "Methodist")
 // and "-ics"/"-ology" words can be names, so field words come from a closed list. Checked on the lower-cased word.
@@ -1196,6 +1197,14 @@ const CAREER_WORDS = new Set(("clinical research researcher researchers scientis
   // PL-G-010 live re-check 3 (9 Dec, rev 00135): career adjectives that open a pay sentence ("Specialist doctors", "Early-career doctors").
   "specialist specialists specialised specialized qualified skilled trained certified licensed registered practising practicing early mid late " +
   "career careers level beginner beginners intern interns internship resident residents residency postgraduate post-graduate earners").split(/\s+/u));
+// VY-G-027/029 (9 Dec, Vidysea rescore 3bdef718): a capitalised field or job word that opens a pay or fee sentence ("Fashion design
+// freshers ...", "Chef freshers ...", "Chartered Accountants ...") is no name. Used only by the capital-letter check (hasName), never by
+// namesInstitution: "the music group" or "the fashion institute" written in lower case is still read as a name (review, 9 Dec).
+const OPENER_WORDS = new Set((
+  "fashion textile interior graphic culinary chef chefs cook cooks bakery pastry hospitality catering animation animator animators " +
+  "photography photographer photographers film music musician musicians fine performing visual aviation cabin crew merchant marine " +
+  "chartered actuary actuaries actuarial civil mechanical electrical electronics chemical aerospace automobile dentist architect architects " +
+  "writer writers editor editors content sales tourism travel beauty makeup cosmetology fitness sports yoga social worker workers").split(/\s+/u));
 // Kinds of institution, never a name on their own (checked with the word before them in namesInstitution).
 const SECTOR_WORDS = new Set(("research forensic clinical diagnostic diagnostics specialty speciality super-specialty super-speciality multispecialty " +
   "multi-speciality pathology testing teaching training biotech pharma pharmaceutical science technology").split(/\s+/u));
@@ -1207,7 +1216,7 @@ function hasName(sentence: string): boolean {
     // PL-G-010 live re-check (9 Dec, 195a7458): a capitalised career or field word ("Biotechnologists", "Pharmacists", "Clinical Research")
     // is no name. Only the word itself is exempt; any other capitalised word in the sentence ("at Biocon") still counts.
     // PL-G-010 live re-check 3: a hyphenated word ("Early-career", "Mid-level") is plain only when every part is plain.
-    const plain = (k: string): boolean => GENERIC_WORDS.has(k) || CAREER_WORDS.has(k) || CAREER_SUFFIX.test(k);
+    const plain = (k: string): boolean => GENERIC_WORDS.has(k) || CAREER_WORDS.has(k) || OPENER_WORDS.has(k) || CAREER_SUFFIX.test(k);
     if (!plain(key) && !(key.includes("-") && key.split("-").every((k) => k !== "" && plain(k)))) return true;
   }
   return false;
@@ -1261,7 +1270,8 @@ function isRupeeRange(m: RegExpMatchArray, before: string, after: string): boole
   // A bare "L" (lakh) counts only beside a rupee sign or Rs/INR ("₹6L–₹20L"), never "6L to 20L" on its own.
   if ([u1, u2].some((u) => u !== undefined && /^l$/iu.test(u)) && pre1 === undefined && pre2 === undefined) return false;
   if (pre2 === undefined && u2 === undefined && word === undefined) return false;
-  if (pre1 === undefined && u1 === undefined && u2 === undefined) return false;
+  // VY-G-132 (9 Dec): "20,000 to 1,00,000 रुपये" is a range marked by its rupee word; the first end is bare but itself a fee-sized number.
+  if (pre1 === undefined && u1 === undefined && u2 === undefined && !(word !== undefined && numValue(n1!) >= 1000)) return false;
   const rupee = pre1 !== undefined || pre2 !== undefined || word !== undefined || [u1, u2].some((u) => u !== undefined && RUPEE_UNIT.test(u));
   if (!rupee) return false;
   const a = numValue(n1!);
@@ -1269,7 +1279,9 @@ function isRupeeRange(m: RegExpMatchArray, before: string, after: string): boole
   const lo = a * (u1 !== undefined ? unitValue(u1) : u2 !== undefined && a < 1000 ? unitValue(u2) : 1);
   const hi = b * unitValue(u2);
   // Review A, round 2: "₹3,49,000 to ₹3,50,000" is one amount dressed as a range; the high end must be at least a fifth above the low end.
-  return Number.isFinite(lo) && Number.isFinite(hi) && lo > 0 && hi >= lo * 1.2;
+  // Review (9 Dec): a range marked only by its trailing rupee word ("1,000 to 1,200 rupees") needs a wider spread to count as a band.
+  const spread = pre1 === undefined && pre2 === undefined && u1 === undefined && u2 === undefined ? 1.5 : 1.2;
+  return Number.isFinite(lo) && Number.isFinite(hi) && lo > 0 && hi >= lo * spread;
 }
 /** True for a sentence whose every money amount sits inside a generic rupee range ("₹1.5 to ₹4 lakh", "₹10 se 25 lakh"), with no foreign
  * currency, no named institution or employer and no other figure. A single amount, or any amount left outside the ranges, is not. */

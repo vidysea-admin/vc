@@ -1079,9 +1079,17 @@ const PROSE_FOLLOWERS = new Set([
 /** A host of three or more characters, any 2+ letter TLD and a path ("example.study/apply"), whether or not the TLD is in the list. */
 const HOST_WITH_PATH_RE = /(?<![\p{L}\p{N}@._-])[\p{L}\p{N}-]{3,}\.\p{L}{2,}\/\S/u;
 
+/** VY-G-044/074 (9 Dec): "GOV.UK" in capitals, standing alone, is the UK government site's name in prose ("Apply online on GOV.UK"), not a
+ * link. Lower case, a path, a subdomain, "www." or a scheme before it, a port, query or fragment, or a further label after it still make a
+ * link. Review (9 Dec): the name counts only when it reads the same before and after the dot de-obfuscation ("visas[.]GOV.UK",
+ * "visas dot GOV.UK" and "GOV[.]UK" are links). */
+const GOV_UK_NAME_RE = /(?<![\p{L}\p{N}\p{M}.\/\\:@_%-])GOV\.UK(?![\p{L}\p{N}\p{M}\/\\∕⁄⧸@_%-])(?![.:?#=&]\S)/gu;
+const govUkNames = (s: string): number => s.match(GOV_UK_NAME_RE)?.length ?? 0;
+
 function hasBareDomain(text: string): boolean {
   if (HOST_WITH_PATH_RE.test(text)) return true;
-  const t = text.replace(DOT_OBFUSCATION_RE, ".").replace(DOT_WORD_RE, ".").replace(SPACED_DOT_RE, ".").replace(DOT_THEN_SPACE_RE, (m, tld: string) => (tld === tld.toLowerCase() || DOT_THEN_SPACE_NON_LOWER_TLDS.has(tld.toLowerCase()) ? `.${tld}` : m));
+  const plain = text.replace(DOT_OBFUSCATION_RE, ".").replace(DOT_WORD_RE, ".").replace(SPACED_DOT_RE, ".").replace(DOT_THEN_SPACE_RE, (m, tld: string) => (tld === tld.toLowerCase() || DOT_THEN_SPACE_NON_LOWER_TLDS.has(tld.toLowerCase()) ? `.${tld}` : m));
+  const t = govUkNames(text) > 0 && govUkNames(text) === govUkNames(plain) ? plain.replace(GOV_UK_NAME_RE, "GOVUK") : plain;
   for (const m of t.matchAll(BARE_DOMAIN_RE)) {
     const labels = m[1]!.slice(0, -1).split(".");
     const tld = m[2]!;

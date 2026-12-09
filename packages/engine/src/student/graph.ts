@@ -2176,6 +2176,9 @@ function amountGuardHint(question: string, answer: string): string {
 const ABROAD_WORDS = /\b(?:abroad|overseas|videsh|uzbekistan|kyrgyzstan|kyrgyz|kazakhstan|tajikistan|turkmenistan|armenia|azerbaijan|belarus|moldova|bosnia|serbia|montenegro|latvia|lithuania|estonia)\b|विदेश|उज़्बेकिस्तान|उज्बेकिस्तान|किर्गिस्तान|कज़ाखस्तान|कजाकिस्तान|ताजिकिस्तान|आर्मेनिया|बेलारूस/iu;
 // PL-G-021 review (9 Dec): only a fee or cost ask gets the fees-only hint; pay asks and asks that also want documents keep the general hint.
 const FEE_COST_ASK = /(?<![\p{L}\p{N}])(?:fees?|costs?|tuition|kharch[ae]?|फीस|खर्च[ाे]?)(?![\p{L}\p{N}])/iu;
+// VY-G-125 (9 Dec): "वहाँ रहने का खर्च कितना है?" (living cost) got the fee hint and the model called the question unclear.
+const LIVING_ASK = /(?<![\p{L}\p{N}])(?:living|rehne|rehna|रहने|रहना)(?![\p{L}\p{N}])/iu;
+const TUITION_WORD = /(?<![\p{L}\p{N}])(?:fees?|tuition|फीस|ट्यूशन)(?![\p{L}\p{N}])/iu;
 const DOCS_ASK = /(?<![\p{L}\p{N}])(?:documents?|docs|requirements?|requir(?:e|ed)|eligib\p{L}*|admission|apply|visa|kaagaz|dastavez\p{L}*|दस्तावेज़?|योग्यता|वीज़?ा)(?![\p{L}\p{N}])/iu;
 function placeHint(question: string): string {
   if (comparisonOptions(question).length > 0) return " Start with one sentence that names which one of these options it is, then explain briefly.";
@@ -2199,6 +2202,9 @@ function placeHint(question: string): string {
     const funds = fundsHint(dest, question);
     // PL-G-021 (9 Dec, live): "and for masters? (about fees for studying in Russia)" was answered with entry documents, because this hint asked
     // for "requirements, figures and documents". A money ask stays on fees and costs.
+    if (FEE_COST_ASK.test(question) && LIVING_ASK.test(question) && !TUITION_WORD.test(question) && !DOCS_ASK.test(question) && !SITE_TOOL_ASK.test(question)) {
+      return ` Answer specifically about the cost of living in ${c} for a student: rent, food and transport, what they depend on (city, kind of housing) and where official figures are published. Do not list entry requirements or documents.${funds}`;
+    }
     if (FEE_COST_ASK.test(question) && !DOCS_ASK.test(question) && !SITE_TOOL_ASK.test(question)) {
       return ` Answer specifically for ${c}, about fees and costs in ${c} only: say what the fee depends on and where the official figure is published; if you give a figure, name its academic year and the university's own page. Do not list entry requirements or documents.${funds}${workHint(question)}`;
     }
