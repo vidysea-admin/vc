@@ -829,7 +829,7 @@ test("a question the knowledge base cannot answer says so, and adds one text-fre
 // ---------------------------------------------------------------------------
 
 test("G1 (API): a signed-in student's no-source question with grounding on gets the disclaimer plus the grounded answer; web sources are structured; the gap is still counted; only the redacted question reaches the web", async () => {
-  const GROUNDED = "Student hostels in Lisbon commonly cost 400 to 700 euros a month, and residences run by the university are usually cheaper.";
+  const GROUNDED = "Student hostels in Lisbon are a common low-cost choice, and residences run by the university are usually cheaper.";
   const grounding = new MockGroundedAnswerer({ text: GROUNDED, sources: [{ title: "Lisbon housing", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/CCC" }] });
   const sinkRows: { answered?: boolean }[] = [];
   const usage = { record: async (row: { answered?: boolean }) => { sinkRows.push(row); }, scope: async <T>(run: (m: { inputTokens: number; outputTokens: number; costUsd: number }) => Promise<T>) => run({ inputTokens: 0, outputTokens: 0, costUsd: 0 }) };
@@ -856,7 +856,7 @@ test("G1 (API): a signed-in student's no-source question with grounding on gets 
 });
 
 test("H6 (API): the grounded-call cap is per chat thread; the next turn in the same thread falls back to the no-source reply (no crash), a new thread is grounded again", async () => {
-  const GROUNDED = "Student hostels in Lisbon commonly cost 400 to 700 euros a month, and residences run by the university are usually cheaper.";
+  const GROUNDED = "Student hostels in Lisbon are a common low-cost choice, and residences run by the university are usually cheaper.";
   const grounding = new MockGroundedAnswerer({ text: GROUNDED, sources: [] });
   const w = chatWorld({ kb: recordingKb({ status: "ok", hits: [], dropped: 0 }), deps: { graph: { grounding }, groundingBudget: new GroundingBudget({ maxPerSession: 1, maxPerDay: 50 }) } });
   try {

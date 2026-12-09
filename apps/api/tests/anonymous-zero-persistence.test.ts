@@ -891,7 +891,7 @@ test("ISS-350: the anonymous route scans an extra-key crisis body exactly as oft
 // p1-nosource-grounded (G1, G2, G5 over the route)
 // ---------------------------------------------------------------------------
 
-const GROUNDED_TEXT = "Public universities in Germany mostly charge no tuition, but a semester contribution of roughly 300 euros applies.";
+const GROUNDED_TEXT = "Public universities in Germany mostly charge no tuition, but a small semester contribution applies each term.";
 const GROUNDED_SOURCES = [
   { title: "daad.de", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA" },
   { title: "Make it in Germany", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/BBB" },
@@ -912,7 +912,8 @@ test("G1 (API): an anonymous no-source generic question with grounding on gets t
     assert.deepEqual(w.counterCalls, ["answered"]);
     assert.equal(grounding.calls.length, 1);
     // 2 Dec (VC-81): GENERIC names Germany, so only the fixed one-country hint follows the question text.
-    assert.equal(grounding.calls[0]!.question, `${GENERIC} Answer specifically for Germany: give Germany's own requirements, figures and documents, not general or other countries' ones.`);
+    // PL-G-021 (9 Dec): GENERIC asks only about fees, so the hint is the fees-only one.
+    assert.equal(grounding.calls[0]!.question, `${GENERIC} Answer specifically for Germany, about fees and costs in Germany only: say what the fee depends on and where the official figure is published; if you give a figure, name its academic year and the university's own page. Do not list entry requirements or documents.`);
   } finally {
     w.cleanup();
   }

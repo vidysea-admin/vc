@@ -947,7 +947,7 @@ test("H2: the same rules provider WITHOUT grounding still starts (the existing b
 });
 
 const NO_HITS_KB = () => recordingKb({ status: "ok", hits: [], dropped: 0 });
-const GROUNDED_REPLY = { text: "Public universities in Germany mostly charge no tuition, with a semester contribution of about 300 euros.", sources: [] };
+const GROUNDED_REPLY = { text: "Public universities in Germany mostly charge no tuition, with a small semester contribution each term.", sources: [] };
 function capWorld(budget: GroundingBudget, grounded: MockGroundedAnswerer) {
   const provider = kbAnswerProvider();
   provider.setResponse("kb-general-guidance", { answer: "Model-only guidance: German public universities usually charge no tuition fees." });
