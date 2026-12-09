@@ -981,6 +981,45 @@ const AMOUNT_LINE: Readonly<Record<Lang, string>> = Object.freeze({
 export function amountCheckLine(lang: Lang): string {
   return AMOUNT_LINE[lang];
 }
+// 010 amount gap (9 Dec, goal-1b option a): a rupee range the model gave has no page behind it, so it is labelled an estimate. A pay range also
+// gets one fixed page to check (the PathLynks Career Library shows a salary midpoint per career area), labelled as not the figures' source; it
+// is text in the fixed tail, never a Source. A fee range has no fitting fixed page, so it gets the label alone. Hindi lines not human-vetted.
+const ESTIMATE_LINE: Readonly<Record<Lang, string>> = Object.freeze({
+  en: "These rupee ranges are typical estimates, not figures from a cited source.",
+  "hi-Latn": "Yeh rupee ranges aam andaaze hain, kisi cited source ke figures nahi.",
+  hi: "ये रुपये की रेंज सामान्य अनुमान हैं, किसी उद्धृत स्रोत के आंकड़े नहीं।",
+});
+const CAREER_PAY_URL = PATHLYNKS_PREPROD + "/career-library";
+const WHERE_LINE: Readonly<Record<Lang, string>> = Object.freeze({
+  en: `Where to check (not the source of these figures): the Career Library on PathLynks shows a salary midpoint for each career area: ${CAREER_PAY_URL}`,
+  "hi-Latn": `Kahan check karein (yeh in figures ka source nahi hai): PathLynks ki Career Library mein har career area ka salary midpoint dikhta hai: ${CAREER_PAY_URL}`,
+  hi: `कहाँ देखें (यह इन आंकड़ों का स्रोत नहीं है): PathLynks की Career Library में हर करियर क्षेत्र का सैलरी मिडपॉइंट दिखता है: ${CAREER_PAY_URL}`,
+});
+// Review A/B (9 Dec): bare "pay", "paid", "package" and "income" also name fees ("students pay ₹X", "hostel package"), so only salary words
+// count, and a paragraph that names a fee word is never a pay range (it gets the label only).
+const PAY_WORD = /\b(?:salar(?:y|ies)|pays (?:the )?(?:most|more|best|better|well|highest)|earn\w*|lpa|ctc|stipend|compensation|kamai|kamat[ei]|kamaat[ei]|vetan|tankhwah|tankhah|pagar)\b|सैलरी|वेतन|तनख्वाह|तनख़्वाह|आमदनी|कमाई|कमाते|कमाती|कमा सकते/iu;
+const FEE_WORD = /\b(?:fees?|tuition|hostel|charges?|costs?|kharcha)\b|फीस|शुल्क|खर्च/iu;
+// The where-to-check line comes last: it holds a link, which the reply guard refuses in model text, so the caller adds it after the guard.
+const rangeTail = (lang: Lang, pay: boolean): string => [ESTIMATE_LINE[lang], AMOUNT_LINE[lang], ...(pay ? [WHERE_LINE[lang]] : [])].join("\n\n");
+/** The fixed lines that end a guarded answer, split off so the caller keeps them past the chat-length cut: `tail` (estimate label and check
+ * line, no link) goes through the reply guard as its suffix; `where` (the fixed where-to-check line with its link) is added after the guard.
+ * Undefined when the text does not end with the check line (or the check line and the where-to-check line). */
+export function splitAmountTail(text: string, lang: Lang): { body: string; tail: string; where?: string } | undefined {
+  let body = text;
+  let where: string | undefined;
+  if (body.endsWith(WHERE_LINE[lang])) {
+    where = WHERE_LINE[lang];
+    body = body.slice(0, -where.length).trimEnd();
+  }
+  if (!body.endsWith(AMOUNT_LINE[lang])) return undefined;
+  body = body.slice(0, -AMOUNT_LINE[lang].length).trimEnd();
+  const tail = [AMOUNT_LINE[lang]];
+  if (body.endsWith(ESTIMATE_LINE[lang])) {
+    tail.unshift(ESTIMATE_LINE[lang]);
+    body = body.slice(0, -ESTIMATE_LINE[lang].length).trimEnd();
+  }
+  return { body, tail: tail.join("\n\n"), ...(where !== undefined ? { where } : {}) };
+}
 const ONE_DIGIT_MONEY = /(?:[€£$₹]|\b(?:rs\.?|inr|eur|gbp|cad|usd|aud|sgd|chf|nzd))\s*\d(?![\d.]*\d)|(?<![\d.])\d\s*(?:[€£$₹]|(?:euros?|pounds?|dollars?|rupees?|quid|eur|gbp|cad|usd|aud|sgd|chf|nzd)\b)/iu;
 const digitsOf = (s: string): string[] => (s.match(/\d[\d,.]*\d|\d/g) ?? []).map((d) => d.replace(/[,.]/g, ""));
 // score-pl-guest-9 (9 Dec, live on 63b0ec99, goal-00 option a): PL-G-010/014 asked for pay or fees in India and got no range, because this
@@ -1098,6 +1137,7 @@ ${AMOUNT_LINE[lang]}`;
   const rupeeTurn = hint.includes(RUPEE_RANGE_HINT) && !namesInstitution(text.normalize("NFC")) && !FOREIGN_MONEY.test(text.normalize("NFC"));
   let removed = false;
   let ranged = false;
+  let payRanged = false;
   const lines = text.split("\n").map((line) => {
     // Review (8 Dec): "Rs. 4,50,000" and "approx. €900" are one sentence, so a full stop after those words never splits.
     const parts = line.split(/(?<=[.!?।])(?<!\b(?:Rs|rs|RS|approx|Approx|vs|e\.g|i\.e|St|Dr|No|no)\.)(?<!^\s*\d+[.)])\s+/u);
@@ -1110,6 +1150,7 @@ ${AMOUNT_LINE[lang]}`;
         !ONE_DIGIT_MONEY.test(p.replace(/,/g, ""))) return true;
       if (rupeeTurn && isGenericRupeeRange(p)) {
         ranged = true;
+        if (PAY_WORD.test(p) && !FEE_WORD.test(p)) payRanged = true;
         return true;
       }
       removed = true;
@@ -1122,7 +1163,7 @@ ${AMOUNT_LINE[lang]}`;
     return marker !== "" && !joined.startsWith(marker) ? marker + joined.trimStart() : joined;
   });
   // A rupee range that passed still gets the fixed "check the current figure" line.
-  if (!removed) return ranged ? `${text}\n\n${AMOUNT_LINE[lang]}` : text;
+  if (!removed) return ranged ? `${text}\n\n${rangeTail(lang, payRanged)}` : text;
   // A heading line ("**Costs:**", "## Fees") whose list or text under it was all removed goes too.
   const isHead = (l: string): boolean => /^\s*(?:#{1,6}\s+.*|\*\*[^*]+\*\*:?|[^.!?।]{1,60}:)\s*$/u.test(l);
   const isItem = (l: string): boolean => /^\s+\S|^\s*(?:[-*•]|\d+[.)])\s+/u.test(l);
@@ -1135,5 +1176,5 @@ ${AMOUNT_LINE[lang]}`;
   const pruned = lines.filter((l, i): l is string => l !== null && !(isHead(l) && orphan(i)));
   const body = pruned.filter((l, i, all) => l.trim() !== "" || (i > 0 && all[i - 1]!.trim() !== "")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   if (body.replace(/[\s*•-]/g, "").length < 40) return undefined;
-  return `${body}\n\n${AMOUNT_LINE[lang]}`;
+  return `${body}\n\n${ranged ? rangeTail(lang, payRanged) : AMOUNT_LINE[lang]}`;
 }

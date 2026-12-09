@@ -145,3 +145,15 @@ test("PL-G-064 graph: an answer that is only a blog amount falls back to the mod
   assert.doesNotMatch(m, /29,710/, m);
   assert.match(m, /official pages publish the current amounts/, m);
 });
+
+// 010 review (9 Dec): on the grounded path the where-to-check line, which holds a fixed link, is added after the reply guard; Sources keeps only
+// the web pages, and the link is never one of them.
+test("010 graph (grounded): a blog-sourced pay range keeps the estimate label and the where-to-check line, never as a Source", async () => {
+  const out = await guest("Medicine generally pays the most in India. Doctors usually earn ₹6 to ₹20 lakh a year, depending on the city.",
+    [{ url: REDIRECT, title: "shiksha.com" }])("Which career pays the most in India?");
+  const m = out.response.message ?? "";
+  assert.match(m, /typical estimates/u, m);
+  // Order: estimate label, check line, then the where-to-check line (tool lines from the finish node may follow).
+  assert.match(m, /typical estimates[^\n]*\n\nAmounts change every year[^\n]*\n\nWhere to check \(not the source of these figures\)[^\n]*https:\/\/preprodpathlynks\.vidysea\.com\/career-library/u, m);
+  assert.ok(!(out.response.sources ?? []).some(s => s.url.includes("career-library")), JSON.stringify(out.response.sources));
+});

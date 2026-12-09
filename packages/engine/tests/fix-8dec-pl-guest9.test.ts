@@ -321,3 +321,72 @@ test("blog-amount gap review 2: a one-digit or trailing-sign blog amount beside 
     assert.ok(!out.includes(s), out);
   }
 });
+
+// 010 amount gap (9 Dec, goal-1b option a): a model rupee range has no page behind it, so Sources stayed empty. The range is now labelled as an
+// estimate, and a pay range gets one fixed "where to check" page (the PathLynks Career Library, which shows a salary midpoint per career
+// area), labelled as not the source of the figures. It sits in the text tail, never in Sources. A fee range has no fitting fixed page: label only.
+import { splitAmountTail } from "../src/tools/catalog.js";
+import { PATHLYNKS_PREPROD } from "../src/tools/navigate.js";
+const CL = `${PATHLYNKS_PREPROD}/career-library`;
+test("010: a pay range is labelled an estimate and gets the Career Library as 'where to check', after the check line", () => {
+  const hint = guidanceHint("Which of those pays the most in India?");
+  const out = withoutUnsourcedAmounts("Medicine generally pays the most. Doctors usually earn ₹6 to ₹20 lakh a year, depending on the city.", [], "en", hint) ?? "";
+  assert.match(out, /typical estimates, not figures from a cited source/u, out);
+  assert.match(out, /Where to check \(not the source of these figures\)/u, out);
+  assert.ok(out.includes(CL), out);
+  // The link line comes last: the reply guard refuses links in its input, so the caller adds it after the guard.
+  assert.ok(out.endsWith(CL), out);
+  const split = splitAmountTail(out, "en");
+  assert.ok(split, out);
+  assert.ok(split.body.endsWith("depending on the city."), split.body);
+  assert.ok(split.tail.includes("estimates") && split.tail.includes("Amounts change every year") && !split.tail.includes(CL), split.tail);
+  assert.ok(split.where?.includes(CL), String(split.where));
+});
+test("010: a fee range gets the estimate label only, with no filler link", () => {
+  const out = withoutUnsourcedAmounts("It depends on the college. Private engineering colleges usually charge about ₹1.5 to ₹4 lakh a year.", BLOG, "en", guidanceHint(RUPEE_Q)) ?? "";
+  assert.match(out, /typical estimates/u, out);
+  assert.doesNotMatch(out, /Where to check|career-library/u, out);
+});
+test("010 review A/B: fee ranges worded with pay / package get no salary link; live-shaped pay answers and Devanagari salary words do", () => {
+  const hint = guidanceHint(RUPEE_Q);
+  for (const t of [
+    "It depends on the college. Private engineering colleges: students usually pay about ₹1.5 to ₹4 lakh a year.",
+    "It depends on the college. The total package for a private BTech is about ₹1.5 to ₹4 lakh a year.",
+    "It depends on the hostel. The hostel package costs ₹60,000 to ₹1,20,000 a year.",
+    "Doctors earn well, but tuition at private colleges runs ₹10 to ₹25 lakh a year.",
+  ]) {
+    const out = withoutUnsourcedAmounts(t, [], "en", hint) ?? "";
+    assert.doesNotMatch(out, /career-library/u, out);
+  }
+  // Rev 00124 live text (PL-G-011 turn 2): "pays the most" and "compensation" with no fee word.
+  const live = withoutUnsourcedAmounts("Medicine generally pays the most among these options. Medicine typically ranges from ₹8,00,000 to ₹25,00,000 per annum, biotechnology from ₹3,00,000 to ₹10,00,000 per annum, though exact compensation varies by city and experience.", [], "en", guidanceHint("Which of those pays the most in India?")) ?? "";
+  assert.ok(live.endsWith(CL), live);
+  const hi = withoutUnsourcedAmounts("डॉक्टर की तनख्वाह आम तौर पर ₹6 से ₹20 लाख सालाना होती है।", [], "hi", guidanceHint("डॉक्टर की सैलरी कितनी होती है?")) ?? "";
+  assert.ok(hi.includes(CL), hi);
+});
+test("010: no label when no range passed, nor on an official-source answer", () => {
+  const none = withoutUnsourcedAmounts("Fees depend on the college. A private college charges ₹3,50,000 a year.", BLOG, "en", guidanceHint(RUPEE_Q)) ?? "";
+  assert.doesNotMatch(none, /estimates|Where to check/u, none);
+  const official = withoutUnsourcedAmounts("Fees are ₹1.5 to ₹4 lakh a year.", [{ title: "nirfindia.org", url: "https://www.nirfindia.org/" }, { title: "ugc.gov.in", url: "https://www.ugc.gov.in/" }], "en", guidanceHint(RUPEE_Q)) ?? "";
+  assert.doesNotMatch(official, /estimates|Where to check/u, official);
+  assert.equal(splitAmountTail("Plain answer with no tail.", "en"), undefined);
+});
+test("010: Hindi and Hinglish labels", () => {
+  const hint = guidanceHint("doctor ki salary kitni hoti hai?");
+  const hl = withoutUnsourcedAmounts("Doctor aam taur par ₹6 se ₹20 lakh saalana kamate hain.", [], "hi-Latn", hint) ?? "";
+  assert.match(hl, /andaaze/u, hl);
+  assert.match(hl, /Kahan check karein/u, hl);
+  assert.ok(hl.includes(CL), hl);
+  const hi = withoutUnsourcedAmounts("डॉक्टर आम तौर पर ₹6 से ₹20 लाख सालाना कमाते हैं।", [], "hi", guidanceHint("डॉक्टर की सैलरी कितनी होती है?")) ?? "";
+  assert.match(hi, /अनुमान/u, hi);
+  assert.match(hi, /कहाँ देखें/u, hi);
+});
+test("010 graph: a model-only pay answer shows the label and the where-to-check line, and Sources stays empty", async () => {
+  const q = "Aur salary kitni milti hai?";
+  const out = await guest9("", [], "Salary city aur experience par depend karti hai. Doctors aam taur par ₹6 se ₹20 lakh saalana kamate hain.")(q);
+  const m = out.response.message ?? "";
+  assert.match(m, /₹6 se ₹20 lakh/u, m);
+  assert.match(m, /andaaze|typical estimates/u, m);
+  assert.ok(m.includes(CL), m);
+  assert.ok(!(out.response.sources ?? []).some((s: { url?: string }) => (s.url ?? "").includes("career-library")), JSON.stringify(out.response.sources));
+});

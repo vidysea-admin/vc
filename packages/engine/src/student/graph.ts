@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, figureAmounts, figureForReply, figuresNamedIn, isOfficialSource, amountCheckLine, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, figureAmounts, figureForReply, figuresNamedIn, isOfficialSource, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -4885,19 +4885,28 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // answer that was only amounts falls through to the model-only path. It runs before the reflection line, so that question stays last.
         const kept = amountsChecked(grounded.text, grounded.sources);
         // PL-G-064 live (8 Dec, rev 00117): the chat-length cut keeps two sentences, so the fixed amount line rides in the suffix, not the text.
-        const amountLine = amountCheckLine(replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en");
-        const lineAdded = kept !== undefined && kept !== grounded.text && kept.endsWith(amountLine);
-        const body = kept !== undefined && lineAdded ? kept.slice(0, -amountLine.length).trimEnd() : kept;
+        // 010 (9 Dec): the tail also holds the estimate label and the where-to-check line, so they ride past the cut together.
+        const tailSplit = kept !== undefined && kept !== grounded.text ? splitAmountTail(kept, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en") : undefined;
+        const amountLine = tailSplit?.tail ?? "";
+        const lineAdded = tailSplit !== undefined;
+        const body = tailSplit !== undefined ? tailSplit.body : kept;
         // Blog-amount gap review (9 Dec): when the guard dropped the sentence that carried the curated figure (it shared it with a blog
         // amount), the official line is kept here, since the finish node finds the figure only in the text it is given.
         const fig = body === undefined ? undefined : figureForReply(input.text, grounded.text);
         const figLost = fig !== undefined && body !== undefined && figureForReply(input.text, body) === undefined && !body.includes(fig.source.url);
         // The figure line holds its official link, which the guard refuses in model text, so this fixed line is added after the guard.
         const nl2 = String.fromCharCode(10).repeat(2);
+        // 010 (9 Dec): the where-to-check line holds a fixed link, so like the figure line it is added after the guard (never with a figure line,
+        // which already names the official source), and only when an amount is still shown after the chat cut. The reflection question then
+        // follows it, so the question stays last.
+        const whereText = body !== undefined && lineAdded && !figLost && tailSplit?.where !== undefined && hasMoneyAmount(chatLength(body)) ? `${nl2}${tailSplit.where}` : "";
+        const reflectAfter = figLost || whereText !== "";
         const checked = body === undefined ? undefined
-          : guardedGuidance(body, input, priorFlag, replyLang, (lineAdded && !figLost ? `${nl2}${amountLine}` : "") + (figLost ? "" : reflection));
+          : guardedGuidance(body, input, priorFlag, replyLang, (lineAdded && !figLost ? `${nl2}${amountLine}` : "") + (reflectAfter ? "" : reflection));
         const figText = figLost ? `${nl2}${figureLine(fig, replyLang ?? "en")}` : "";
-        const message = checked === undefined || !figLost ? checked
+        const message = checked === undefined ? undefined
+          : whereText !== "" ? (checked.length + whereText.length + reflection.length <= STUDENT_MESSAGE_MAX - 400 ? checked + whereText + reflection : checked + reflection)
+          : !figLost ? checked
           : checked.length + figText.length + reflection.length <= STUDENT_MESSAGE_MAX - 400 ? checked + figText + reflection : undefined;
         if (message !== undefined) {
           const sources = figLost ? [...webSources(grounded.sources), figureSource(fig)] : webSources(grounded.sources);
@@ -4924,18 +4933,25 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // amount guard as a web answer (no sources): the range stays, a single exact amount goes, and the check line rides past the chat cut.
       let text = plain.text;
       let suffix = "";
+      let where = "";
       if (rupeeRangeHint(input.text) !== "") {
         const lang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
-        const line = amountCheckLine(lang);
         const kept = withoutUnsourcedAmounts(text, [], lang, amountGuardHint(input.text, text));
         if (kept === undefined) return webAfter();
-        if (kept !== text && kept.endsWith(line)) {
-          text = kept.slice(0, -line.length).trimEnd();
-          // Review B (9 Dec): the line rides past the chat cut only when an amount is still shown after it.
-          if (hasMoneyAmount(chatLength(text))) suffix = `${String.fromCharCode(10).repeat(2)}${line}`;
+        const split = kept !== text ? splitAmountTail(kept, lang) : undefined;
+        if (split) {
+          text = split.body;
+          // Review B (9 Dec): the line rides past the chat cut only when an amount is still shown after it. 010: the tail holds the estimate
+          // label and the where-to-check line too.
+          if (hasMoneyAmount(chatLength(text))) {
+            suffix = `${String.fromCharCode(10).repeat(2)}${split.tail}`;
+            // The where-to-check line holds a fixed link, which the guard refuses in model text, so it is added after the guard.
+            if (split.where !== undefined) where = `${String.fromCharCode(10).repeat(2)}${split.where}`;
+          }
         }
       }
-      const message = guardedGuidance(text, input, priorFlag, replyLang, suffix);
+      const guarded = guardedGuidance(text, input, priorFlag, replyLang, suffix);
+      const message = guarded !== undefined && where !== "" && guarded.length + where.length <= STUDENT_MESSAGE_MAX - 400 ? guarded + where : guarded;
       // Source trail step 5: the model's own knowledge, no relevant source found; the widget says so in the sources area.
       if (message !== undefined) return { message, sources: [], modelKnowledge: true };
     }
