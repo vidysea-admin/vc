@@ -49,6 +49,53 @@ test("PL-G-010 review: an interest the answer lists as its own option stays", ()
   const out = resolveGuestFollowUp("Which of those pays the most?", [{ q: "Careers if I love medicine?", a: "Options: surgery, nursing, medicine, pharmacy." }]);
   assert.match(among(out), /medicine/u, out);
 });
+// PL-G-011 (9 Dec, live on cc57f144): "What should I study in 11th for that one?" after "Which of those pays the most in India?" (answer: "Medicine
+// generally pays the most…") was carried back to the first biology question, so the answer was about biology in general, not medicine.
+const PAY_A = "Medicine generally pays the most among these options due to clinical practice demands and specialized training requirements. Typical earnings for medicine range from ₹6,00,000 to ₹1,00,00,000 per year, for biotechnology from ₹3,00,000 to ₹15,00,000 per year, and for microbiology from ₹2,50,000 to ₹10,00,000 per year.";
+const PICKED = [...BIO, { q: "Which of those pays the most in India?", a: PAY_A }];
+test("PL-G-011: 'that one' after a 'which of those pays the most' answer is the option that answer picked", () => {
+  for (const q of ["What should I study in 11th for that one?", "What should I study in 11th for it?", "11th me uske liye kya padhu?", "Which entrance exam for that?", "How long does it take to become that?"]) {
+    const out = resolveGuestFollowUp(q, PICKED);
+    assert.match(out, /\(about medicine\)/u, `${q} => ${out}`);
+    assert.doesNotMatch(out, /follow-up to|biology/u, `${q} => ${out}`);
+  }
+});
+test("PL-G-011 controls: no pick, no single winner, or a subject of its own carries nothing new", () => {
+  // The newest turn was not a pick among options.
+  const plain = resolveGuestFollowUp("What should I study in 11th for that one?", BIO);
+  assert.doesNotMatch(plain, /\(about /u, plain);
+  // The pick answer named no single winner in its first sentence.
+  const tie = resolveGuestFollowUp("What should I study in 11th for that one?", [...BIO, { q: "Which of those pays the most in India?", a: "It depends on the college and city; all three can pay well." }]);
+  assert.doesNotMatch(tie, /\(about /u, tie);
+  // A subject of its own is a new question.
+  const own = resolveGuestFollowUp("What should I study in 11th for law?", PICKED);
+  assert.doesNotMatch(own, /\(about medicine\)/u, own);
+  // A list ask still points at the list.
+  const list = resolveGuestFollowUp("Which of those is the easiest?", PICKED);
+  assert.doesNotMatch(list, /\(about medicine\)/u, list);
+  // Small talk is not a question about the pick.
+  const thanks = resolveGuestFollowUp("Thanks, that helps", PICKED);
+  assert.equal(thanks, "Thanks, that helps");
+});
+test("PL-G-011 review: the winner is the one option the pick answer names; two, a negation or none carry nothing", () => {
+  const withA = (a: string) => [...BIO, { q: "Which of those pays the least in India?", a }];
+  const least = resolveGuestFollowUp("What should I study in 11th for that one?", withA("Microbiology usually pays the least of these at the start. Medicine pays the most."));
+  assert.match(least, /\(about microbiology\)/u, least);
+  for (const a of ["Medicine pays the most, but biotechnology is the best for research.", "Not medicine; biotechnology pays the least here.", "It depends on the city. Medicine pays the most."]) {
+    const out = resolveGuestFollowUp("What should I study in 11th for that one?", withA(a));
+    assert.doesNotMatch(out, /\(about /u, `${a} => ${out}`);
+  }
+});
+test("PL-G-011 review: a bare 'it/that' about the answer's claim is not the pick ('Is that true?'); Hindi 'iske liye' is", () => {
+  for (const q of ["Is that true?", "What does that mean?", "Is it worth it?"]) {
+    const out = resolveGuestFollowUp(q, PICKED);
+    assert.doesNotMatch(out, /\(about medicine\)/u, `${q} => ${out}`);
+  }
+  for (const q of ["इसके लिए क्या पढ़ूँ?", "iske liye 11th me kya padhna hai?"]) {
+    const out = resolveGuestFollowUp(q, PICKED);
+    assert.match(out, /\(about medicine\)/u, `${q} => ${out}`);
+  }
+});
 test("PL-G-010 review: a Hinglish stated interest ('biology pasand hai') frames the list too", () => {
   const out = resolveGuestFollowUp("Which of those pays the most in India?", [{ q: "mujhe biology pasand hai, kaunse career?", a: BIO_A }]);
   assert.ok(!/\(among [^)]*\bbiology\b/u.test(out), out);

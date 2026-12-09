@@ -2531,6 +2531,10 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     const named = carryNamedItems(fixed, context, kind, redact, true);
     if (named) return named;
   }
+  if (kind !== "list" && kind !== "pair") {
+    const picked = carryPickedOption(fixed, context);
+    if (picked) return picked;
+  }
   // Fix item 2 (8 Dec, PL-G-039): "इनमें से किसमें कम साल लगते हैं?" after "वकील और सीए में क्या अंतर है?" took words of the answer; a list ask
   // after a Hindi or Hinglish comparison question carries that question (masked and judged like every carried question).
   if (kind === "list" && pathlynksSubjectWords(fixed).length === 0) {
@@ -2570,6 +2574,38 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     return carryPreviousQuestion(fixed, context, redact) ?? typed;
   }
   return typed;
+}
+/**
+ * PL-G-011 (9 Dec, live): "What should I study in 11th for that one?" right after "Which of those pays the most?" (answer: "Medicine generally
+ * pays the most…") was carried back to the first list question, so the answer was about the whole list. A singular reference with no subject
+ * of its own now points at the one option the pick answer names in its first sentence. The option comes only from the closed-vocabulary
+ * options of the earlier list (the same "(among …)" carry the pick question got), never from the answer's free text.
+ */
+const SINGULAR_REF_RE = /\b(?:that\s+one|this\s+one|it|that|wo\s+wala|woh\s+wala|vo\s+wala|uske|uska|uski|usme|usmein|usse|iske|iska|iski|isme|ismein|is\s+wale)\b|उसके|उसका|उसकी|उसमें|इसके|इसका|इसकी|इसमें|वो\s*वाला/iu;
+// Review (9 Dec): a bare "it" or "that" can mean the answer's claim ("Is that true?", "What does that mean?"), so it counts only beside a study
+// or next-step word; "that one", "uske liye" and the like point at the option on their own.
+const BARE_REF_RE = /^(?:it|that)$/iu;
+const PICK_STEP_RE = /\b(?:study|studying|padh\w*|become|ban\w*|prepare|join|choose|pursue|entrance|exam|exams|subjects?|streams?|course|courses|degree|colleges?|11th|12th|class)\b|पढ़|बन|परीक्षा|एग्जाम/iu;
+const QUESTION_SHAPE_RE = /\?\s*$|\b(?:what|which|how|where|when|should|can|kya|kaun\w*|kaise|kitn\w*|kab|kahan)\b|क्या|कैसे|कितन|कौन/iu;
+const PICK_CUE_RE = /\b(?:most|highest|best|cheapest|shortest|quickest|fastest|easiest|lowest|least|top)\b|sabse|सबसे/iu;
+/** Words that ask about the next step for the picked option ("which entrance exam for that?"), not a subject of their own. */
+const PICK_STEP_WORDS: ReadonlySet<string> = new Set(["entrance", "exam", "exams", "subject", "subjects", "stream", "streams", "course", "courses", "degree", "college", "colleges"]);
+function carryPickedOption(current: string, context: readonly GuestContextTurn[]): string | undefined {
+  if (context.length < 2 || !SINGULAR_REF_RE.test(current) || !QUESTION_SHAPE_RE.test(current)) return undefined;
+  const ref = SINGULAR_REF_RE.exec(current)![0];
+  if (BARE_REF_RE.test(ref) && !PICK_STEP_RE.test(current) && !followUpTopicWords(current).length) return undefined;
+  if (listReference(current) || ordinalPosition(current) !== undefined || countriesIn(current).length > 0 || ownNameIn(current)) return undefined;
+  if (publicSmallTalkReply(current) !== undefined || crisisGuard(current).level !== "none" || stressSignal(current)) return undefined;
+  if (!pathlynksSubjectWords(current).every((w) => FOLLOW_UP_TOPIC.has(w) || PICK_STEP_WORDS.has(w))) return undefined;
+  const last = context[context.length - 1]!;
+  if (last.a === "" || !listReference(last.q) || !LIST_REF_ASK_RE.test(last.q) || pathlynksSubjectWords(last.q).length > 0) return undefined;
+  const among = /\(among ([a-z][a-z. ]{0,120}?)(?: in [^)]*)?\)\s*$/u.exec(resolveFixedFollowUp(last.q, context.slice(0, -1)))?.[1];
+  if (!among) return undefined;
+  const options = pathlynksSubjectWords(among);
+  const first = (last.a.split(/(?<=[.!?।])\s/u)[0] ?? "").toLowerCase();
+  if (!PICK_CUE_RE.test(first)) return undefined;
+  const named = options.filter((w) => new RegExp(String.raw`(?<!\p{L})${w.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?!\p{L})`, "u").test(first));
+  return named.length === 1 ? `${current.trimEnd()} (about ${named[0]})` : undefined;
 }
 const PREV_Q_CARRY_MAX = 160;
 /** Fix item 2: a comparison question in Hindi or Hinglish ("X और Y में क्या अंतर है?", "X aur Y mein kya farak hai?"). */
