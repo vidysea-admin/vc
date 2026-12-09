@@ -66,3 +66,34 @@ test("PL-G-010 review: a count or year before 'between ... and' does not borrow 
     assert.equal(isGenericRupeeRange(s), false, s);
   }
 });
+
+// Live re-check (9 Dec, 195a7458, rev 00132-wqs): the range was still dropped. A capitalised career or field word at the start of the
+// sentence ("Biotechnologists", "Pharmacists", "Clinical Research") was read as a name, so the sentence was not a generic range.
+test("PL-G-010 re-check: a capitalised career or field word is not a name, so its range is kept", () => {
+  for (const s of [
+    "Biotechnologists typically earn ₹3 lakh to ₹8 lakh per year.",
+    "Pharmacists earn around ₹3 lakh to ₹5 lakh per year.",
+    "In Clinical Research, freshers earn ₹3 lakh to ₹5 lakh per year.",
+    "Microbiologists and Geneticists earn ₹3 lakh to ₹7 lakh a year.",
+    "Physicians earn ₹8 lakh to ₹25 lakh a year.",
+    "Researchers and Scientists in Bioinformatics earn ₹4 lakh to ₹9 lakh a year.",
+  ]) {
+    assert.equal(isGenericRupeeRange(s), true, s);
+    const out = withoutUnsourcedAmounts(`${LEAD} ${s}`, [], "en", HINT) ?? "";
+    assert.ok(out.includes(s), `${s}\n-> ${out}`);
+  }
+});
+
+test("PL-G-010 re-check: a real name beside a career word still turns the range off", () => {
+  for (const s of [
+    "Biotechnologists at Biocon earn ₹3 lakh to ₹8 lakh per year.",
+    "Pharmacists at Apollo earn ₹3 lakh to ₹5 lakh per year.",
+    "Scientists at Serum Institute earn ₹4 lakh to ₹9 lakh a year.",
+    "Mr Sharma, a Pharmacist, earns ₹3 lakh to ₹5 lakh a year.",
+    // Review (9 Dec): a name that only looks like a job word by its ending is still a name.
+    "Baptist Health pays ₹3 lakh to ₹8 lakh per year.",
+    "Methodist pays ₹3 lakh to ₹8 lakh per year.",
+    "Zomatics pays ₹3 lakh to ₹8 lakh per year.",
+    "Healthcare Lab pays ₹3 lakh to ₹8 lakh per year.",
+  ]) assert.equal(isGenericRupeeRange(s), false, s);
+});

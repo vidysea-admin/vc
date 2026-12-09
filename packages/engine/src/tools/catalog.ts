@@ -1087,12 +1087,21 @@ const GENERIC_WORDS = new Set(("the a an in at for on of to and or but so also w
   "renowned autonomous affiliated aided unaided recognised recognized accredited regional national multinational mnc mncs big small large mid-size " +
   "smaller larger newer older new old more less private-sector public-sector which what any no not only multi-specialty corporate " +
   "ek kisi har kuch sabhi saare achha achhi acche acchi badi bade bada chhote chhota in un us is apne aapke kai zyadatar sasta saste mehenga mehnge wale wali koi doosre baaki").split(/\s+/u));
+// Person-job words by ending only (-ologist(s), -ician(s), or a plural -ists); review (9 Dec): a singular "-ist" ("Baptist", "Methodist")
+// and "-ics"/"-ology" words can be names, so field words come from a closed list. Checked on the lower-cased word.
+const CAREER_SUFFIX = /^[a-z]{4,}(?:ologists?|icians?|ists)$/u;
+const CAREER_WORDS = new Set(("clinical research researcher researchers scientist scientists surgeon surgeons professor professors lecturer lecturers " +
+  "consultant consultants counsellor counsellors counselor counselors dietitian dietitians nutrition forensic genetic genetics biochemistry " +
+  "bioinformatics pathology radiology cardiology neurology psychiatry pharmacology physiology anatomy pharmacist radiographer radiographers " +
+  "therapist therapists paramedic paramedics graduates graduate").split(/\s+/u));
 function hasName(sentence: string): boolean {
   for (const m of sentence.matchAll(/[A-Za-z][A-Za-z.&'-]*/gu)) {
     const w = m[0];
     if (!/^[A-Z]/u.test(w)) continue;
     const key = w.toLowerCase().replace(/'s$/u, "").replace(/[.'-]+$/u, "");
-    if (!GENERIC_WORDS.has(key)) return true;
+    // PL-G-010 live re-check (9 Dec, 195a7458): a capitalised career or field word ("Biotechnologists", "Pharmacists", "Clinical Research")
+    // is no name. Only the word itself is exempt; any other capitalised word in the sentence ("at Biocon") still counts.
+    if (!GENERIC_WORDS.has(key) && !CAREER_WORDS.has(key) && !CAREER_SUFFIX.test(key)) return true;
   }
   return false;
 }
