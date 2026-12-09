@@ -82,6 +82,7 @@ import {
   detectScript,
   LANG_DETECT_TIMEOUT_MS,
   NO_SOURCED_ANSWER_TEXT,
+  NO_SOURCED_ANSWER_BY_LANG,
   PROVIDER_APOLOGY_TEXT,
   PROVIDER_APOLOGY_BY_LANG,
   SIGN_IN_REQUIRED_TEXT,
@@ -2914,8 +2915,10 @@ export function withoutCalmingOpener(message: string): string {
 }
 /** 2 Dec: the fixed "I don't have a sourced answer for this yet." line never stands in front of (or inside) an answer that has sources; removed wherever it appears. */
 function withoutNoSourceText(message: string): string {
-  if (!message.includes(NO_SOURCED_ANSWER_TEXT)) return message;
-  return message.split(NO_SOURCED_ANSWER_TEXT).join("").replace(/[ \t]{2,}/g, " ").trim().replace(/\n{3,}/g, "\n\n");
+  // PL-G-014 (9 Dec): the Hindi and Hinglish lines are removed the same way.
+  const lines = Object.values(NO_SOURCED_ANSWER_BY_LANG).filter((l) => message.includes(l));
+  if (lines.length === 0) return message;
+  return lines.reduce((m, l) => m.split(l).join(""), message).replace(/[ \t]{2,}/g, " ").trim().replace(/\n{3,}/g, "\n\n");
 }
 /** Unit 2: the reply with every sign-in invitation removed (invite:false). Crisis replies are untouched. */
 function withoutInvites(response: TurnResponse, partner: string | undefined, replyLang: ReplyLang): TurnResponse {
@@ -4669,7 +4672,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork): Promise<StudentTurnResult> {
     // 2 Dec: the gap (or no_answer) is written here for every reply except a general guidance answer, whose write `finish` makes or skips.
     const settle = () => recordNoAnswer(input, searchFailed);
-    const refusal = input.mode === "authenticated" ? NO_SOURCED_ANSWER_TEXT : ANONYMOUS_NO_ANSWER_TEXT;
+    // PL-G-014 (9 Dec): a Hindi or Hinglish turn gets the line in its own language; English keeps the exact fixed text.
+    const refusal = replyLangIs(replyLang, "hi") ? NO_SOURCED_ANSWER_BY_LANG.hi : replyLangIs(replyLang, "hi-Latn") ? NO_SOURCED_ANSWER_BY_LANG["hi-Latn"]
+      : input.mode === "authenticated" ? NO_SOURCED_ANSWER_TEXT : ANONYMOUS_NO_ANSWER_TEXT;
     const reply = (message: string, sources: Source[] = [], modelKnowledge = false): StudentTurnResult => ({
       response: { ...emptyResponse(input, "no_sourced_answer", message), sources, ...(modelKnowledge ? { answerBasis: "model_knowledge" as const } : sources.some((s) => s.kind === "web") ? { answerBasis: "web" as const } : {}) },
       selectedTool: "search_kb",

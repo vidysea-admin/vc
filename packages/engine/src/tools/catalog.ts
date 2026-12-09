@@ -1072,10 +1072,13 @@ function hasName(sentence: string): boolean {
   }
   return false;
 }
+// Review B (9 Dec): only a plain word that closes a sentence ("hai.", "है।"); a dotted short form ("p.e.s.", "बी.एम.एस.") is still a name.
+const endsSentence = (w: string): boolean => /[.!?।]$/u.test(w) && !w.replace(/[.!?।]+$/u, "").includes(".");
 function namesInstitution(text: string): boolean {
   if (NAMED_INSTITUTION.test(text) || NAMED_PLACE.test(text)) return true;
-  for (const m of text.matchAll(DEV_INSTITUTION)) if (!DEV_GENERIC.has(m[1]!)) return true;
-  for (const m of text.matchAll(LOWER_PLACE)) if (!GENERIC_WORDS.has(m[1]!.toLowerCase().replace(/'s$/u, ""))) return true;
+  // PL-G-014 (9 Dec): a word that ends its sentence or clause ("hai. College ...", "है। कॉलेज ...") is not the start of a college's name.
+  for (const m of text.matchAll(DEV_INSTITUTION)) if (!endsSentence(m[1]!) && !DEV_GENERIC.has(m[1]!)) return true;
+  for (const m of text.matchAll(LOWER_PLACE)) if (!endsSentence(m[1]!) && !GENERIC_WORDS.has(m[1]!.toLowerCase().replace(/'s$/u, ""))) return true;
   return false;
 }
 const unitValue = (u: string | undefined): number =>

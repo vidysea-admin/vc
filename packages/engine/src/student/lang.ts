@@ -26,6 +26,13 @@ import { countriesIn, numberMentions } from "./claims.js";
 
 /** Same text as mcp/university-kb NO_SOURCED_ANSWER_TEXT (a test keeps them equal). */
 export const NO_SOURCED_ANSWER_TEXT = "I don't have a sourced answer for this yet.";
+/** PL-G-014 (9 Dec): the no-answer line in the turn's language. English stays the exact fixed text; the Hindi and Hinglish lines are NOT
+ * human-vetted yet (like PROVIDER_APOLOGY_BY_LANG). */
+export const NO_SOURCED_ANSWER_BY_LANG: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
+  en: NO_SOURCED_ANSWER_TEXT,
+  hi: "इस सवाल का भरोसेमंद जवाब अभी मेरे पास नहीं है।",
+  "hi-Latn": "Is sawal ka bharosemand jawab abhi mere paas nahi hai.",
+});
 export const PROVIDER_APOLOGY_TEXT = "Sorry, I couldn't put an answer together just now. Please try again.";
 /** 8 Dec (PathLynks r34s): the apology in the turn's language. The Hindi and Hinglish lines are NOT human-vetted yet (like TOPIC_DECLINE_BY_LANG). */
 export const PROVIDER_APOLOGY_BY_LANG: Readonly<Record<"en" | "hi" | "hi-Latn", string>> = Object.freeze({
@@ -196,7 +203,7 @@ export const STRESS_OPEN_ASK: Readonly<Record<"en" | "hi" | "hi-Latn", string>> 
 /** The body of a reply under a distress or stress-coping turn: a leading decline or no-answer line becomes STRESS_OPEN_ASK; anything else is kept. */
 export function stressReplyBody(body: string, turnText: string): string {
   const trimmed = body.trimStart();
-  const lead = [...Object.values(TOPIC_DECLINE_BY_LANG), NO_SOURCED_ANSWER_TEXT].find((t) => trimmed.startsWith(t));
+  const lead = [...Object.values(TOPIC_DECLINE_BY_LANG), ...Object.values(NO_SOURCED_ANSWER_BY_LANG)].find((t) => trimmed.startsWith(t));
   if (lead === undefined) return body;
   return `${stressOpenAskFor(turnText)}${trimmed.slice(lead.length)}`;
 }
