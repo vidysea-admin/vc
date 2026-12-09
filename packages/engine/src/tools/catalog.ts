@@ -381,7 +381,9 @@ const REPLY_AMOUNT = /(?:€|£|₹|\$|\bcad\b|\bcan\$|\bc\$|\beur\b|\bgbp\b|\br
 const OTHER_MONEY_ASK = W(String.raw`\bloans?\b|लोन|\bscholarships?\b|स्कॉलरशिप|छात्रवृत्ति|\bsalar(?:y|ies)\b|सैलरी|वेतन|\bjobs?\b|\bpart[\s-]?time\b|\bwages?\b|\bstipend\b|\bearn\w*\b|\bkamai\b|कमाई|\bnaukri\b|नौकरी`);
 const OTHER_AMOUNT_LEAD = W(String.raw`\bsalar(?:y|ies)\b|सैलरी|वेतन|\bwages?\b|\bearn\w*\b|\bper\s+hour\b|\btuition\b|ट्यूशन|\bfees?\b|फीस|\bscholarships?\b|\bstipend\b|\bloans?\b|लोन|\bsemester\b|स्कॉलरशिप|छात्रवृत्ति|\bjobs?\b|जॉब|नौकरी|कमाई|\bkamai\b|\bnaukri\b|\bpay(?:s|ing)?\b`);
 // The same words, or a per-hour / per-month / contribution word, right after the amount (cycle 2: "a 3000 euro scholarship", "12 euros per hour"); never a month word, the UK funds are monthly.
-const OTHER_AMOUNT_TAIL = W(String.raw`^[^.;!?।]{0,30}?(?:salar(?:y|ies)|सैलरी|वेतन|wages?|per\s+hour|contribution|tuition|ट्यूशन|\bfees?\b|फीस|scholarships?|स्कॉलरशिप|छात्रवृत्ति|stipend|loans?|लोन|\byear\s+in\s+tuition)`);
+// PL-G-061 re-check (9 Dec, rev 00134): a comma also ends the scan, so "CAN$23,448 ..., जिसमें ट्यूशन फीस ... अलग से" (tuition as the extra) is not
+// read as a tuition amount.
+const OTHER_AMOUNT_TAIL = W(String.raw`^[^.,;!?।]{0,30}?(?:salar(?:y|ies)|सैलरी|वेतन|wages?|per\s+hour|contribution|tuition|ट्यूशन|\bfees?\b|फीस|scholarships?|स्कॉलरशिप|छात्रवृत्ति|stipend|loans?|लोन|\byear\s+in\s+tuition)`);
 /** True when an amount sits within 60 characters of a funds-rule word in the reply. */
 function fundsAmountNear(r: string): boolean {
   const topics = [...r.matchAll(REPLY_FUNDS_TOPIC)].map((m) => [m.index, m.index + m[0].length] as const);
@@ -1093,7 +1095,12 @@ const CAREER_SUFFIX = /^[a-z]{4,}(?:ologists?|icians?|ists)$/u;
 const CAREER_WORDS = new Set(("clinical research researcher researchers scientist scientists surgeon surgeons professor professors lecturer lecturers " +
   "consultant consultants counsellor counsellors counselor counselors dietitian dietitians nutrition forensic genetic genetics biochemistry " +
   "bioinformatics pathology radiology cardiology neurology psychiatry pharmacology physiology anatomy pharmacist radiographer radiographers " +
-  "therapist therapists paramedic paramedics graduates graduate").split(/\s+/u));
+  "therapist therapists paramedic paramedics graduates graduate " +
+  // Vidysea re-check (9 Dec, rev 00134, B1-1): pilot licence words ("Commercial Pilot License", "CPL") are no name.
+  "commercial license licence licenses licences cpl ppl spl atpl dgca flying training").split(/\s+/u));
+// Kinds of institution, never a name on their own (checked with the word before them in namesInstitution).
+const SECTOR_WORDS = new Set(("research forensic clinical diagnostic diagnostics specialty speciality super-specialty super-speciality multispecialty " +
+  "multi-speciality pathology testing teaching training biotech pharma pharmaceutical science technology").split(/\s+/u));
 function hasName(sentence: string): boolean {
   for (const m of sentence.matchAll(/[A-Za-z][A-Za-z.&'-]*/gu)) {
     const w = m[0];
@@ -1111,7 +1118,29 @@ function namesInstitution(text: string): boolean {
   if (NAMED_INSTITUTION.test(text) || NAMED_PLACE.test(text)) return true;
   // PL-G-014 (9 Dec): a word that ends its sentence or clause ("hai. College ...", "है। कॉलेज ...") is not the start of a college's name.
   for (const m of text.matchAll(DEV_INSTITUTION)) if (!endsSentence(m[1]!) && !DEV_GENERIC.has(m[1]!)) return true;
-  for (const m of text.matchAll(LOWER_PLACE)) if (!endsSentence(m[1]!) && !GENERIC_WORDS.has(m[1]!.toLowerCase().replace(/'s$/u, ""))) return true;
+  for (const m of text.matchAll(LOWER_PLACE)) {
+    const w = m[1]!.toLowerCase().replace(/'s$/u, "");
+    if (endsSentence(m[1]!) || GENERIC_WORDS.has(w)) continue;
+    // PL-G-010 live re-check 2 (9 Dec, rev 00134): a sector word ("research institutes", "forensic labs", "specialty hospitals") is no name
+    // when the word before it is plain too; "tata memorial research institute" still is.
+    if (SECTOR_WORDS.has(w) || CAREER_WORDS.has(w)) {
+      // Walk back over a chain of plain words ("clinical research institutes"): the first other word is a name
+      // ("tata memorial clinical research institute"), a sentence start or nothing is no name (review, 9 Dec).
+      let end = m.index!;
+      let plain = false;
+      for (let hop = 0; hop < 6; hop++) {
+        const pm = /([\p{L}][\p{L}.'-]*)\W*$/u.exec(text.slice(Math.max(0, end - 40), end));
+        const prev = pm?.[1];
+        if (prev === undefined || endsSentence(prev)) { plain = true; break; }
+        const pw = prev.toLowerCase().replace(/'s$/u, "");
+        if (GENERIC_WORDS.has(pw)) { plain = true; break; }
+        if (!SECTOR_WORDS.has(pw) && !CAREER_WORDS.has(pw)) break;
+        end -= pm![0].length;
+      }
+      if (plain) continue;
+    }
+    return true;
+  }
   return false;
 }
 const unitValue = (u: string | undefined): number =>

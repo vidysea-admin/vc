@@ -88,3 +88,18 @@ test("PL-G-061 re-check: the dated line is added when an official page is among 
   assert.match(m, /7 दिसंबर 2026 को जाँचा/u, m);
   assert.equal((m.match(/7 दिसंबर 2026 को जाँचा/gu) ?? []).length, 1, m);
 });
+
+// Live re-check on 06aaeaf1 (rev 00134, 9 Dec): "...CAN$23,448 दिखाने होते हैं, जिसमें ट्यूशन फीस ... अलग से" names tuition after a comma, as
+// what comes on top; the tail check read it as a tuition amount and skipped the dated line. A comma now ends the tail scan.
+const LIVE_06A = "कनाडा के स्टूडेंट वीज़ा के लिए मुख्य रूप से डेजिग्नेटेड लर्निंग इंस्टीट्यूशन (DLI) का एडमिशन लेटर, प्रोविंशियल अटेस्टेशन लेटर (PAL), पासपोर्ट, फंड्स का प्रमाण और इंग्लिश या फ्रेंच भाषा की परीक्षा का स्कोर चाहिए। इसके अलावा, क्यूबेक के अलावा अन्य प्रांतों के लिए 1 सितंबर 2026 या उसके बाद आवेदन करने पर, एक अकेले छात्र को रहने के खर्च के लिए प्रति वर्ष CAN$23,448 दिखाने होते हैं, जिसमें ट्यूशन फीस और यात्रा का खर्च अलग से शामिल होता है।";
+test("PL-G-061 re-check 2: tuition named after a comma (as extra) does not skip the dated line", async () => {
+  const out = await guest(LIVE_06A, [{ title: "bridgepointlaw.ca", url: "https://bridgepointlaw.ca/canadian-study-permit-guide/" }, WITH_OFFICIAL[1]!])("कनाडा के स्टूडेंट वीज़ा के लिए क्या चाहिए?");
+  const m = out.response.message ?? "";
+  assert.equal((m.match(/7 दिसंबर 2026 को जाँचा/gu) ?? []).length, 1, m);
+});
+
+test("PL-G-061 re-check 2: an amount that is itself tuition is still no funds figure", () => {
+  for (const r of ["Tuition is about CAN$23,448 a year at most colleges.", "You pay CAN$23,448 tuition a year.", "कनाडा में CAN$23,448 ट्यूशन फीस लगती है।"]) {
+    assert.equal(figureRepeatedIn("What do I need for a Canada study visa?", r), undefined, r);
+  }
+});

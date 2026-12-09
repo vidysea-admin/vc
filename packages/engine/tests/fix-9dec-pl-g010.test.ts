@@ -97,3 +97,37 @@ test("PL-G-010 re-check: a real name beside a career word still turns the range 
     "Healthcare Lab pays ₹3 lakh to ₹8 lakh per year.",
   ]) assert.equal(isGenericRupeeRange(s), false, s);
 });
+
+// Live re-check 2 (9 Dec, 06aaeaf1, rev 00134): the range still went. Elsewhere in the answer a sector word before an institution noun
+// ("research institutes", "forensic labs", "specialty hospitals") was read as a named place, which turns the range off for the whole answer.
+test("PL-G-010 re-check 2: a sector word before 'institutes', 'labs' or 'hospitals' is no name", () => {
+  for (const extra of ["Biotechnologists work in research institutes.", "Forensic scientists work in forensic labs.", "Specialists in specialty hospitals earn more.",
+    "Jobs are in clinical labs and diagnostic centres.", "Doctors work in super-specialty hospitals.", "Research labs hire microbiologists.",
+    "Scientists in government research institutes earn steadily."]) {
+    const s = "Doctors earn ₹6 lakh to ₹20 lakh per year.";
+    const out = withoutUnsourcedAmounts(`${LEAD} ${s} ${extra}`, [], "en", HINT) ?? "";
+    assert.ok(out.includes(s), `${extra}\n-> ${out}`);
+  }
+});
+
+test("PL-G-010 re-check 2: a name before the sector word still turns the range off", () => {
+  for (const extra of ["Many work at tata memorial research institute.", "Some join apollo clinical labs.", "Others join fortis specialty hospitals.",
+    // review (9 Dec): a name before a chain of two sector words ("clinical research") is still a name.
+    "Many work at tata memorial clinical research institute.", "Some join apollo clinical research labs.", "Others join fortis clinical diagnostic labs."]) {
+    const s = "Doctors earn ₹6 lakh to ₹20 lakh per year.";
+    const out = withoutUnsourcedAmounts(`${LEAD} ${s} ${extra}`, [], "en", HINT) ?? "";
+    assert.ok(!out.includes(s), `${extra}\n-> ${out}`);
+  }
+});
+
+// Vidysea re-check (9 Dec, rev 00134, B1-1): "How do I become a pilot?" then "kitna kharcha aayega?" got a bare decline; the range named the
+// licence ("Commercial Pilot License", "CPL"), which was read as a name.
+test("B1-1 re-check: a pilot licence name is no name, so the training-cost range stays", () => {
+  const hint = guidanceHint("kitna kharcha aayega?");
+  for (const s of ["Commercial Pilot License training in India costs ₹35 lakh to ₹50 lakh.", "CPL training in India costs ₹35 lakh to ₹50 lakh, depending on the flying school."]) {
+    assert.equal(isGenericRupeeRange(s), true, s);
+    const out = withoutUnsourcedAmounts(`To become a pilot you train at a flying school. ${s}`, [], "hi-Latn", hint, { fragmentOk: true }) ?? "";
+    assert.ok(out.includes(s), `${s}\n-> ${out}`);
+  }
+  assert.equal(isGenericRupeeRange("CPL training at Redbird Flight Academy costs ₹35 lakh to ₹50 lakh."), false);
+});
