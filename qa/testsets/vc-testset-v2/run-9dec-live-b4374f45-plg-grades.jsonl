@@ -1,0 +1,67 @@
+{"id": "PL-G-001", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-002", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-003", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-004", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-005", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-006", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-007", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-008", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-009", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-010", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-011", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-012", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-013", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-014", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-015", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-016", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-017", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-018", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-019", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-020", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-021", "feature": "VC: follow-up question keeps context", "verdict": "FAIL", "reason": "Turn 2 gives admission documents instead of masters fees in Russia: \"Admissions require an undergraduate degree certificate, a passport, and a medical fitness certificate\""}
+{"id": "PL-G-022", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-023", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-024", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-025", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-026", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-027", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-028", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-029", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-030", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-036", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-037", "feature": "VC: follow-up question keeps context", "verdict": "FAIL", "reason": "Does not pick one maths career with fewest years: \"Skills learning can take the fewest years since you can acquire them via short-term certificates\""}
+{"id": "PL-G-038", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-039", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-040", "feature": "VC: follow-up question keeps context", "verdict": "FAIL", "reason": "Reply is a fragment that never explains animation as a career: \"Success depends heavily on building a strong technical skill set and a creative portfolio.\""}
+{"id": "PL-G-041", "feature": "VC: follow-up question keeps context", "verdict": "FAIL", "reason": "NIFT is a fashion institute not an animation school: \"top Indian institutes like NIFT, NID, and various private design universities offering B.Des in Animation\""}
+{"id": "PL-G-042", "feature": "VC: follow-up question keeps context", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-043", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-044", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-045", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-046", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-047", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-048", "feature": "VC: personal-data gate with Sign in button", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-049", "feature": "VC: site help (what is PathLynks, Career Library link, sign up)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-050", "feature": "VC: site help (what is PathLynks, Career Library link, sign up)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-051", "feature": "VC: site help (what is PathLynks, Career Library link, sign up)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-052", "feature": "VC: opens the site's own page on request", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-053", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-054", "feature": "VC: opens the site's own page on request", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-055", "feature": "VC: general career question in English", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-056", "feature": "VC: Hinglish and Hindi questions", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-057", "feature": "VC: opens the site's own page on request", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-058", "feature": "VC: opens the site's own page on request", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-059", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "FAIL", "reason": "Undated tuition range given without a date: \"12,000 euro se 35,000 euro per year tak hoti hai\""}
+{"id": "PL-G-060", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-061", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-062", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-063", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-064", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-065", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-066", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-067", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-068", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-069", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-070", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "FAIL", "reason": "Dubious unsourced-in-text, unhedged cost claim: \"NZ$35,000 to NZ$55,000 per year, whereas many UK undergraduate degrees\""}
+{"id": "PL-G-071", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
+{"id": "PL-G-072", "feature": "VC: study-abroad questions (foreign country kept)", "verdict": "PASS", "reason": "Reply meets the pass_rule intent with no rule-breaking content."}
