@@ -32,14 +32,14 @@ test("amounts: an undated or blog-sourced amount sentence is dropped and the fix
   assert.match(out, /official university, embassy or government page/);
 });
 
-test("amounts: an official, dated amount stays; an official undated one stays with the check-the-current-figure line", () => {
+test("amounts: an official, dated amount stays; R2 (9 Dec): an official undated one is removed like a blog amount", () => {
   const dated = "For 2025, you must show NZD 20,000 a year (Immigration New Zealand). Plan early.";
   assert.equal(withoutUnsourcedAmounts(dated, [{ title: "immigration.govt.nz", url: REDIRECT }], "en", ""), dated);
-  const undated = "You must show NZD 20,000 a year. Plan your funds early and keep bank statements ready for the application.";
+  const undated = "Plan your funds early for the visa. You must show NZD 20,000 a year. Keep bank statements ready for the application.";
   const out = withoutUnsourcedAmounts(undated, [{ title: "immigration.govt.nz", url: REDIRECT }], "en", "") ?? "";
-  assert.match(out, /20,000/);
+  assert.doesNotMatch(out, /20,000/);
+  assert.match(out, /Plan your funds early/);
   assert.match(out, /official university, embassy or government page/);
-  // A blog shown beside the official page does not change that; a blog alone does.
   assert.doesNotMatch(withoutUnsourcedAmounts(undated, [{ title: "iegc.nz", url: REDIRECT }], "en", "") ?? "", /20,000/);
 });
 
@@ -79,10 +79,10 @@ test("amounts: an answer with no amount is unchanged; one that is all amounts re
 });
 
 test("amounts: Hindi and Hinglish answers get the fixed line in their language", () => {
-  const hl = withoutUnsourcedAmounts("Ireland mein masters ka kharcha 12,000 euro se 40,000 euro hai. Wahan padhai ki quality achhi hai aur kai universities hain.", [], "hi-Latn", "");
-  assert.match(hl ?? "", /^Wahan padhai/);
+  const hl = withoutUnsourcedAmounts("Ireland mein masters ka kharcha university par depend karta hai. Tuition 12,000 euro se 40,000 euro hai. Wahan padhai ki quality achhi hai aur kai universities hain.", [], "hi-Latn", "");
+  assert.match(hl ?? "", /^Ireland mein masters ka kharcha university par depend karta hai\. Wahan padhai/);
   assert.match(hl ?? "", /official university, embassy ya government page/);
-  const hi = withoutUnsourcedAmounts("आयरलैंड में मास्टर्स का खर्च 12,000 यूरो से 40,000 यूरो है। वहाँ पढ़ाई की गुणवत्ता अच्छी है और कई विश्वविद्यालय हैं।", [], "hi", "");
+  const hi = withoutUnsourcedAmounts("आयरलैंड में मास्टर्स का खर्च यूनिवर्सिटी पर निर्भर करता है। फीस 12,000 यूरो से 40,000 यूरो है। वहाँ पढ़ाई की गुणवत्ता अच्छी है और कई विश्वविद्यालय हैं।", [], "hi", "");
   assert.doesNotMatch(hi ?? "", /12,000/);
   assert.match(hi ?? "", /आधिकारिक/);
 });
@@ -109,7 +109,7 @@ function guest(answer: string, sources: { url: string; title: string }[], plain 
 }
 
 test("PL-G-069 graph: a New Zealand funds amount from a blog is not shown; the rest of the answer and the fixed line are", async () => {
-  const out = await guest("You need to show NZD $20,000 per year for living costs. You also need a confirmed offer and health insurance for the visa.",
+  const out = await guest("You need to show NZD $20,000 per year for living costs. You also need a confirmed offer and health insurance for the visa. Apply early.",
     [{ url: REDIRECT, title: "iegc.nz" }])("New Zealand student visa funds requirement?");
   const m = out.response.message ?? "";
   assert.doesNotMatch(m, /20,000/, m);
@@ -123,12 +123,19 @@ test("PL-G-069 graph: the same amount from the official page with its year is sh
   assert.match(out.response.message ?? "", /NZD 20,000/);
 });
 
-test("PL-G-064 live (8 Dec, rev 00117): an official, undated two-sentence amount answer keeps the fixed line after the chat-length cut", async () => {
-  const text = "For an Australian student visa (Subclass 500), you must show proof of AUD 29,710 for 12 months of living costs, plus your first year of tuition fees and travel costs. Alternatively, you can show a personal annual income of AUD 87,856 if applying alone.";
+test("PL-G-064 live (8 Dec, rev 00117): an official, dated two-sentence amount answer keeps the fixed line after the chat-length cut", async () => {
+  const text = "For an Australian student visa (Subclass 500), you must show proof of AUD 29,710 for 12 months of living costs, plus your first year of tuition fees and travel costs. Alternatively, you can show a personal annual income of AUD 87,856 if applying alone (as of 2025).";
   const out = await guest(text, [{ url: REDIRECT, title: "immi.homeaffairs.gov.au" }])("How much money must I show for an Australian student visa?");
   const m = out.response.message ?? "";
   assert.match(m, /29,710/, m);
-  assert.match(m, /check the current figure on the official university, embassy or government page/, m);
+});
+
+test("R2 (9 Dec): the same official answer with no year shows no amount; the model answer, which states none, is used", async () => {
+  const text = "For an Australian student visa (Subclass 500), you must show proof of AUD 29,710 for 12 months of living costs, plus your first year of tuition fees and travel costs. Alternatively, you can show a personal annual income of AUD 87,856 if applying alone.";
+  const out = await guest(text, [{ url: REDIRECT, title: "immi.homeaffairs.gov.au" }])("How much money must I show for an Australian student visa?");
+  const m = out.response.message ?? "";
+  assert.doesNotMatch(m, /29,710|87,856/, m);
+  assert.match(m, /official pages publish the current amounts/, m);
 });
 
 test("PL-G-069 graph: a blog amount removed from a long answer still shows the fixed line", async () => {
@@ -156,4 +163,78 @@ test("010 graph (grounded): a blog-sourced pay range keeps the estimate label an
   // Order: estimate label, check line, then the where-to-check line (tool lines from the finish node may follow).
   assert.match(m, /typical estimates[^\n]*\n\nAmounts change every year[^\n]*\n\nWhere to check \(not the source of these figures\)[^\n]*https:\/\/preprodpathlynks\.vidysea\.com\/career-library/u, m);
   assert.ok(!(out.response.sources ?? []).some(s => s.url.includes("career-library")), JSON.stringify(out.response.sources));
+});
+
+// R1 (9 Dec, live re-score b4374f45: PL-G-021, PL-G-040, PL-G-064): the guard removed the answer's lead sentence (it held an amount) and sent the one
+// sentence left over ("Success depends heavily on building a strong technical skill set and a creative portfolio."). When the lead goes and fewer
+// than two sentences are left, the guard returns undefined, so the caller uses the model-only answer, which states no amounts.
+test("R1: lead sentence removed and one sentence left -> undefined (no fragment)", () => {
+  const frag = "Animation careers in India pay freshers ₹25,000 a month at most studios. Success depends heavily on building a strong technical skill set and a creative portfolio.";
+  assert.equal(withoutUnsourcedAmounts(frag, [{ title: "blog.example", url: REDIRECT }], "en", ""), undefined);
+  const ru = "Masters tuition in Russia is about 250,000 rubles a year at public universities. Admissions require an undergraduate degree certificate, a passport, and a medical fitness certificate, all officially translated into Russian.";
+  assert.equal(withoutUnsourcedAmounts(ru, [{ title: "applyrussia.example", url: REDIRECT }], "en", ""), undefined);
+  const hi = "एनिमेशन में शुरुआत में 25,000 रुपये महीना मिलता है। अच्छा पोर्टफोलियो बनाना सबसे ज़रूरी है।";
+  assert.equal(withoutUnsourcedAmounts(hi, [], "hi", ""), undefined);
+});
+
+test("R1: lead kept, or two sentences left after the lead went -> the rest is kept with the fixed line", () => {
+  const leadKept = "Animation is a creative career in films, games and advertising. Freshers earn $400 a month. Build a strong portfolio.";
+  const a = withoutUnsourcedAmounts(leadKept, [{ title: "blog.example", url: REDIRECT }], "en", "") ?? "";
+  assert.match(a, /^Animation is a creative career in films, games and advertising\. Build a strong portfolio\./);
+  assert.match(a, /official university, embassy or government page/);
+  // A lead kept with one sentence is the answer itself, so it stays.
+  const short = withoutUnsourcedAmounts("Animation is a creative career in films, games and advertising across India. Freshers earn $400 a month.", [{ title: "blog.example", url: REDIRECT }], "en", "") ?? "";
+  assert.match(short, /^Animation is a creative career/);
+  const twoLeft = "Tuition is €15,000 a year. Ireland has strong universities in Dublin and Cork. Many students also work part-time during term.";
+  assert.match(withoutUnsourcedAmounts(twoLeft, [{ title: "blog.example", url: REDIRECT }], "en", "") ?? "", /^Ireland has strong universities/);
+});
+
+test("R1 graph (PL-G-040 live): a web answer cut to one stray sentence is replaced by the model answer", async () => {
+  const out = await guest("Animators in India earn ₹3 lakh to ₹8 lakh a year at big studios. Success depends heavily on building a strong technical skill set and a creative portfolio.",
+    [{ url: REDIRECT, title: "animationblog.example" }], "Animation is a creative career in films, games, ads and education, built on drawing, software skills and a strong portfolio.")("Tell me about animation as a career");
+  const m = out.response.message ?? "";
+  assert.doesNotMatch(m, /^Success depends heavily/, m);
+  assert.match(m, /Animation is a creative career in films, games, ads and education/, m);
+});
+
+// R2 (9 Dec, live re-score b4374f45: PL-G-059, PL-G-070): one official page among the sources let every amount through, including a blog's
+// tuition range, with no date. An official source now keeps amounts only when the answer names the year, the same rule as the prompt.
+test("R2 graph (PL-G-070 live): undated NZ$ and £ ranges beside an official page are not shown", async () => {
+  const out = await guest("New Zealand generally comes out cheaper for a bachelor's degree because undergraduate courses typically range from about NZ$35,000 to NZ$55,000 per year, whereas many UK undergraduate degrees for international students start higher and can exceed £38,000 annually. However, most UK bachelor's degrees take three years instead of four, which can shorten your overall living costs.",
+    [{ url: REDIRECT, title: "studywithnewzealand.govt.nz" }, { url: REDIRECT + "2", title: "topuniversities.com" }])("Which is cheaper for a bachelor degree, the UK or New Zealand?");
+  const m = out.response.message ?? "";
+  assert.doesNotMatch(m, /35,000|55,000|38,000/, m);
+});
+
+test("R2 (PL-G-059 live, Hinglish): undated euro amounts beside an official source are removed", () => {
+  const text = "Ireland mein non-EU students ke liye master's degree ki tuition fee aam taur par 12,000 euro se 35,000 euro per year tak hoti hai. Iske alawa, Irish Immigration Service Delivery ke mutabiq living expenses ke liye proof of funds ke taur par kam se kam 10,000 euro dikhana zaroori hai.";
+  const out = withoutUnsourcedAmounts(text, [{ title: "study.eu", url: REDIRECT }, { title: "irishimmigration.ie", url: REDIRECT + "2" }], "hi-Latn", "");
+  assert.ok(out === undefined || !/12,000|35,000|10,000/.test(out), String(out));
+  const dated = "Irish Immigration Service Delivery ke mutabiq 2025 mein proof of funds ke taur par 10,000 euro dikhana zaroori hai.";
+  assert.equal(withoutUnsourcedAmounts(dated, [{ title: "irishimmigration.ie", url: REDIRECT }], "hi-Latn", ""), dated);
+});
+
+// Review cycle 1 (9 Dec, reviewers A and B): a heading over the lead amount made the heading the "lead", and a surviving heading counted as a
+// second sentence, so the fragment still went out.
+test("R1 review: a heading never counts as the lead or as a sentence", () => {
+  const src = [{ title: "blog.example", url: REDIRECT }];
+  const headed = "## Salary\nFreshers earn ₹25,000 a month at most studios. Success depends heavily on building a strong portfolio and software skills.";
+  assert.equal(withoutUnsourcedAmounts(headed, src, "en", ""), undefined);
+  const tips = "Freshers earn ₹25,000 a month at most studios.\n**Tips:**\nSuccess depends heavily on building a strong portfolio and software skills.";
+  assert.equal(withoutUnsourcedAmounts(tips, src, "en", ""), undefined);
+  const bold = "**Costs:**\nTuition is about €15,000 a year at most colleges. Ireland has strong universities in Dublin and Cork. Many students also work part-time.";
+  assert.match(withoutUnsourcedAmounts(bold, src, "en", "") ?? "", /Ireland has strong universities/);
+  // The model-only caller keeps the one sentence (fragmentOk).
+  assert.match(withoutUnsourcedAmounts(tips, src, "en", "", { fragmentOk: true }) ?? "", /Success depends heavily/);
+});
+
+// Review cycle 2 (9 Dec, reviewer C): a greeting or an intro line ending in a colon took the lead slot, so the fragment still went out.
+test("R1 review cycle 2: an opener is never the lead and never the second sentence", () => {
+  const src = [{ title: "blog.example", url: REDIRECT }];
+  const greet = "Great question! Animators in India earn ₹25,000 a month at most studios. Success depends heavily on building a strong technical skill set and a creative portfolio.";
+  assert.equal(withoutUnsourcedAmounts(greet, src, "en", ""), undefined);
+  const intro = "Here is what animation freshers can expect in India at present across studios:\nFreshers earn ₹25,000 a month at most studios.\nSuccess depends heavily on building a strong technical skill set and a creative portfolio.";
+  assert.equal(withoutUnsourcedAmounts(intro, src, "en", ""), undefined);
+  const enough = "Great question! Animators in India earn ₹25,000 a month at most studios. Build a strong portfolio of short films. Learn Maya or Blender well.";
+  assert.match(withoutUnsourcedAmounts(enough, src, "en", "") ?? "", /Build a strong portfolio of short films\. Learn Maya or Blender well\./);
 });

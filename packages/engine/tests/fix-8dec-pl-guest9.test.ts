@@ -390,3 +390,12 @@ test("010 graph: a model-only pay answer shows the label and the where-to-check 
   assert.ok(m.includes(CL), m);
   assert.ok(!(out.response.sources ?? []).some((s: { url?: string }) => (s.url ?? "").includes("career-library")), JSON.stringify(out.response.sources));
 });
+
+// R1 review B (9 Dec): the model-only path has no answer to fall back to, so a lead amount removed with one sentence left keeps that sentence
+// instead of the refusal text.
+test("R1 review: a model-only rupee answer whose lead amount went keeps the rest, never the refusal", async () => {
+  const out = await guest9("", [], "Ek college ki fees ₹3,45,000 saalana hai. Government colleges aam taur par private colleges se kaafi sasti padti hain, isliye dono ki list banao.")(RUPEE_Q);
+  const m = out.response.message ?? "";
+  assert.doesNotMatch(m, /3,45,000/u, m);
+  assert.match(m, /Government colleges aam taur par private colleges se kaafi sasti/u, m);
+});

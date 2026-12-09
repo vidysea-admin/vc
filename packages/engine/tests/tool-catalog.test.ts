@@ -443,9 +443,11 @@ test("review fix 2: the guest off-topic decline carries no tool, promo or catalo
 // 2 Dec (owner: "the answer has sources but it still says it has no source"): an answer that answers AND carries a linked source is an answered turn.
 import { NO_SOURCED_ANSWER_TEXT } from "../src/student/lang.js";
 const WEB = [{ title: "daad.de", url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AAA" }];
+// R2 (9 Dec): an official page keeps an amount only with the year, so the web answer in these state tests names it.
+const GUIDANCE_DATED = "Public universities in Germany usually charge no tuition, but in 2025 most ask for a semester contribution of around 300 euros.";
 
 test("sourced-state: a web-grounded guest answer is ok with answerBasis web, no claims, counted answered (not no_answer)", async () => {
-  const r = await turn("How much does a Germany student visa cost?", "vidysea-dev", judge(withTools([])), undefined, undefined, WEB);
+  const r = await turn("How much does a Germany student visa cost?", "vidysea-dev", judge(withTools([])), undefined, GUIDANCE_DATED, WEB);
   assert.equal(r.out.response.state, "ok");
   assert.equal(r.out.response.answerBasis, "web");
   assert.deepEqual(r.out.response.claims, []);
@@ -493,7 +495,7 @@ test("sourced-state: a crisis reply is never an ok answer and carries no tool", 
 });
 
 test("sourced-state: no reply with linked sources contains the no-source text, even when the model wrote it itself", async () => {
-  const r = await turn("How much does a Germany student visa cost?", "vidysea-dev", judge(withTools(["university_finder"])), undefined, `${NO_SOURCED_ANSWER_TEXT} ${GUIDANCE}`, WEB);
+  const r = await turn("How much does a Germany student visa cost?", "vidysea-dev", judge(withTools(["university_finder"])), undefined, `${NO_SOURCED_ANSWER_TEXT} ${GUIDANCE_DATED}`, WEB);
   assert.equal(r.out.response.state, "ok");
   assert.ok(r.sources.length > 0);
   assert.ok(!r.msg.includes(NO_SOURCED_ANSWER_TEXT), r.msg);

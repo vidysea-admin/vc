@@ -1122,12 +1122,12 @@ export function isGenericRupeeRange(sentence: string): boolean {
  * or every number in that sentence came from the question's official-figure hint. The fixed line is added once when something was removed.
  * Undefined when less than a short answer is left (the caller then uses the model-only answer, which states no amounts).
  */
-export function withoutUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string): string | undefined {
+export function withoutUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string, opts?: { fragmentOk?: boolean }): string | undefined {
   if (!hasMoneyAmount(text)) return text;
-  // Review (8 Dec): an official page shown keeps its amounts; with no year named, the fixed line tells the student to check the current figure there.
-  if (sources.some(isOfficialSource)) return YEAR.test(text) ? text : `${text}
-
-${AMOUNT_LINE[lang]}`;
+  // Review (8 Dec): an official page shown keeps its amounts when the answer names the year. R2 (9 Dec, live re-score b4374f45, PL-G-059/070):
+  // with no year, one official page let every amount through, a blog's tuition range included, so an undated answer is checked sentence by
+  // sentence like any other (the v2 rule: any number comes with a source and a date, else none).
+  if (sources.some(isOfficialSource) && YEAR.test(text)) return text;
   // Review cycle 2 (9 Dec): "~28" marks a context number of a curated figure; it passes only in a sentence with an allowed amount, not as money.
   const context = new Set((hint.match(/~\d+/g) ?? []).map((x) => x.slice(1)));
   const allowed = new Set(digitsOf(hint.replace(/~\d+/g, " ")));
@@ -1138,11 +1138,22 @@ ${AMOUNT_LINE[lang]}`;
   let removed = false;
   let ranged = false;
   let payRanged = false;
+  // R1 (9 Dec, live re-score b4374f45, PL-G-021/040/064): the answer's lead sentence held the amount, and the one sentence left over was sent
+  // alone ("Success depends heavily on ..."). Whether the lead went is tracked, so such a fragment is not an answer (see the end).
+  let leadSeen = false;
+  let leadRemoved = false;
+  // A heading line ("**Costs:**", "## Fees") is never the lead and never counts as a sentence (review cycle 1, 9 Dec).
+  const isHead = (l: string): boolean => /^\s*(?:#{1,6}\s+.*|\*\*[^*]+\*\*:?|[^.!?।]{1,60}:)\s*$/u.test(l);
+  // Review cycle 2 (9 Dec): an opener ("Great question!", "Here is what freshers can expect:") is no lead and no sentence either.
+  const opener = (p: string): boolean => /:\s*$/u.test(p) || (/!\s*$/u.test(p) && p.trim().split(/\s+/u).length <= 4);
   const lines = text.split("\n").map((line) => {
+    const headLine = isHead(line);
     // Review (8 Dec): "Rs. 4,50,000" and "approx. €900" are one sentence, so a full stop after those words never splits.
     const parts = line.split(/(?<=[.!?।])(?<!\b(?:Rs|rs|RS|approx|Approx|vs|e\.g|i\.e|St|Dr|No|no)\.)(?<!^\s*\d+[.)])\s+/u);
     const marker = /^\s*(?:[-*•]|\d+[.)])\s+/u.exec(line)?.[0] ?? "";
     const kept = parts.filter((p) => {
+      const isLead = !leadSeen && !headLine && !opener(p) && /[\p{L}\p{N}]/u.test(p);
+      if (isLead) leadSeen = true;
       if (!hasMoneyAmount(p)) return true;
       const ds = digitsOf(p).filter((d) => d.length >= 2);
       // Review cycle 2 (9 Dec): a one-digit amount ("£9 booking fee") beside an allowed amount no longer rides through on it.
@@ -1154,6 +1165,8 @@ ${AMOUNT_LINE[lang]}`;
         return true;
       }
       removed = true;
+      // A lead that held the curated official figure is not lost: the caller adds that figure's fixed line back (figLost in the graph).
+      if (isLead && !ds.some((d) => allowed.has(d))) leadRemoved = true;
       return false;
     });
     const joined = kept.join(" ");
@@ -1163,9 +1176,9 @@ ${AMOUNT_LINE[lang]}`;
     return marker !== "" && !joined.startsWith(marker) ? marker + joined.trimStart() : joined;
   });
   // A rupee range that passed still gets the fixed "check the current figure" line.
-  if (!removed) return ranged ? `${text}\n\n${rangeTail(lang, payRanged)}` : text;
+  // R2: an undated rupee range beside an official page is not called "not from a cited source"; it keeps the check line only, as before.
+  if (!removed) return ranged ? `${text}\n\n${sources.some(isOfficialSource) ? AMOUNT_LINE[lang] : rangeTail(lang, payRanged)}` : text;
   // A heading line ("**Costs:**", "## Fees") whose list or text under it was all removed goes too.
-  const isHead = (l: string): boolean => /^\s*(?:#{1,6}\s+.*|\*\*[^*]+\*\*:?|[^.!?।]{1,60}:)\s*$/u.test(l);
   const isItem = (l: string): boolean => /^\s+\S|^\s*(?:[-*•]|\d+[.)])\s+/u.test(l);
   const orphan = (i: number): boolean => {
     const after = lines.slice(i + 1).filter((x) => x === null || x.trim() !== "");
@@ -1176,5 +1189,9 @@ ${AMOUNT_LINE[lang]}`;
   const pruned = lines.filter((l, i): l is string => l !== null && !(isHead(l) && orphan(i)));
   const body = pruned.filter((l, i, all) => l.trim() !== "" || (i > 0 && all[i - 1]!.trim() !== "")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   if (body.replace(/[\s*•-]/g, "").length < 40) return undefined;
+  // R1: with the lead gone, fewer than two sentences left is a fragment, not an answer; the caller then uses the model-only answer.
+  // A model-only answer has nothing to fall back to, so its caller passes fragmentOk and keeps the short answer (review B, 9 Dec).
+  if (leadRemoved && opts?.fragmentOk !== true &&
+    body.split("\n").filter((l) => !isHead(l)).join("\n").split(/(?<=[.!?।])\s+|\n+/u).filter((x) => /\p{L}{2}/u.test(x) && !opener(x)).length < 2) return undefined;
   return `${body}\n\n${ranged ? rangeTail(lang, payRanged) : AMOUNT_LINE[lang]}`;
 }

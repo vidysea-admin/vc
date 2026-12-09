@@ -1228,14 +1228,14 @@ test("PL-26 review D (00047): the screen checks the answer actually shown after 
   const bad = [...GROUNDED_SRC, { title: "x", url: "https://en.wikipedia.org/wiki/Miss_India_2024" }];
   // An off-topic first answer replaced by a clean retry: the clean retry is shown.
   let n = 0;
-  const fixed = new MockGroundedAnswerer(async () => (++n === 1 ? groundedOk({ text: "Around $12,000 a year.", sources: bad }) : groundedOk({ text: "Around ₹6 to 8 lakh a year for a fresher." })));
+  const fixed = new MockGroundedAnswerer(async () => (++n === 1 ? groundedOk({ text: "Around $12,000 a year in 2025.", sources: bad }) : groundedOk({ text: "Around ₹6 to 8 lakh a year for a fresher." })));
   const a = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: fixed });
   const outA = await runStudentTurn(a.d, turn(q));
   assert.equal(fixed.calls.length, 2);
   assert.match(outA.response.message ?? "", /₹6 to 8 lakh/);
   // A clean first answer is never replaced by an off-topic retry, and is still shown.
   let m = 0;
-  const worse = new MockGroundedAnswerer(async () => (++m === 1 ? groundedOk({ text: "Around $12,000 a year." }) : groundedOk({ text: "Around ₹6 to 8 lakh a year for a fresher.", sources: bad })));
+  const worse = new MockGroundedAnswerer(async () => (++m === 1 ? groundedOk({ text: "Around $12,000 a year in 2025." }) : groundedOk({ text: "Around ₹6 to 8 lakh a year for a fresher.", sources: bad })));
   const b = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: worse });
   const outB = await runStudentTurn(b.d, turn(q));
   assert.equal(worse.calls.length, 2);
@@ -4408,14 +4408,14 @@ test("vidyax r11x: a Roman Hinglish ask answered in Devanagari is asked again on
 test("vidyax T-1: an India cost answer in dollars is regenerated once with the rupee correction; a second miss keeps the first answer", async () => {
   const q = "What is the average salary of a data scientist in India?";
   let n = 0;
-  const grounded = new MockGroundedAnswerer(async () => (++n === 1 ? groundedOk({ text: "Around $12,000 a year for a fresher." }) : groundedOk({ text: "Around ₹6 to 8 lakh a year for a fresher." })));
+  const grounded = new MockGroundedAnswerer(async () => (++n === 1 ? groundedOk({ text: "Around $12,000 a year for a fresher in 2025." }) : groundedOk({ text: "Around ₹6 to 8 lakh a year for a fresher." })));
   const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: grounded });
   const out = await runStudentTurn(d, turn(q));
   assert.equal(grounded.calls.length, 2);
   assert.match(grounded.calls[1]!.question, /Indian rupees/);
   assert.match(out.response.message ?? "", /₹6 to 8 lakh/);
 
-  const stubborn = new MockGroundedAnswerer(groundedOk({ text: "Around $12,000 a year for a fresher." }));
+  const stubborn = new MockGroundedAnswerer(groundedOk({ text: "Around $12,000 a year for a fresher in 2025." }));
   const s = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: stubborn });
   const kept = await runStudentTurn(s.d, turn(q));
   assert.equal(stubborn.calls.length, 2, "asked again once, never more");
