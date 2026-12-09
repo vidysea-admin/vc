@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2167,7 +2167,9 @@ function amountGuardHint(question: string, answer: string): string {
   // Blog-amount gap review (9 Dec): the figure hint's whole fact text would let its "28 days" pass a "£28" blog amount; only its amounts stay.
   const f = figureFor(question);
   const fh = figureHint(question);
-  const hint = fh === "" || f === undefined ? guidanceHint(question) : guidanceHint(question).replace(fh, ` ${figureAmounts(f)}`);
+  // PL-G-060 (9 Dec): the work rule's hours and dates are not money amounts; they never let an amount pass.
+  const base = guidanceHint(question).replace(workHint(question), "");
+  const hint = fh === "" || f === undefined ? base : base.replace(fh, ` ${figureAmounts(f)}`);
   return countriesInLocalized(answer).some((c) => c !== "india") || ABROAD_WORDS.test(answer) ? hint.replace(RUPEE_RANGE_HINT, "") : hint;
 }
 // Review A, round 2 (9 Dec): MBBS-abroad countries the closed country list does not hold, and "abroad" itself, also turn the range off.
@@ -2198,9 +2200,10 @@ function placeHint(question: string): string {
     // PL-G-021 (9 Dec, live): "and for masters? (about fees for studying in Russia)" was answered with entry documents, because this hint asked
     // for "requirements, figures and documents". A money ask stays on fees and costs.
     if (FEE_COST_ASK.test(question) && !DOCS_ASK.test(question) && !SITE_TOOL_ASK.test(question)) {
-      return ` Answer specifically for ${c}, about fees and costs in ${c} only: say what the fee depends on and where the official figure is published; if you give a figure, name its academic year and the university's own page. Do not list entry requirements or documents.${funds}`;
+      return ` Answer specifically for ${c}, about fees and costs in ${c} only: say what the fee depends on and where the official figure is published; if you give a figure, name its academic year and the university's own page. Do not list entry requirements or documents.${funds}${workHint(question)}`;
     }
-    return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.${funds}`;
+    // PL-G-060 (9 Dec): a work-while-studying ask gets the official hours rule (Ireland, Australia, UK, Canada), not a blog's figure.
+    return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.${funds}${workHint(question)}`;
   }
   return "";
 }
@@ -4128,6 +4131,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const webOnly = result.response.sources.length > 0 && result.response.sources.every((x) => x.kind === "web");
         const named = !webOnly || result.response.sources.some(isOfficialSource) ? [] : figuresNamedIn(result.response.message ?? "").map(figureSource).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
         if (named.length > 0) result = { ...result, response: { ...result.response, sources: [...result.response.sources, ...named] } };
+        // PL-G-060 (9 Dec, rescore): a reply that gives work hours for Ireland, Australia, the UK or Canada (a work-while-studying ask) gets the
+        // official, dated rule and its government page, so a blog is never the only source for the hours. A reply with no hours figure is unchanged.
+        const work = fig ? undefined : workRuleFor(s.input.text);
+        const workMsg = (result.response.message ?? "").trimEnd();
+        if (work && statesWorkHours(workMsg) && !workMsg.includes(work.source.url)) {
+          const wline = workLine(work, s.replyLang ?? "en");
+          if (workMsg.length + 2 + wline.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
+            const wsrc = workSource(work);
+            const wsources = result.response.sources.some((x) => x.id === wsrc.id) ? result.response.sources : [...result.response.sources, wsrc];
+            result = { ...result, response: { ...result.response, message: workMsg + "\n\n" + wline, sources: wsources } };
+          }
+        }
       }
       const inviteOff = s.input.mode === "anonymous" && s.input.invite === false;
       if (s.guestInvite && !inviteOff && (result.response.state === "ok" || result.response.state === "no_sourced_answer")) {

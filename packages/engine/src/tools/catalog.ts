@@ -371,6 +371,9 @@ export function fundsHint(dest: string, text: string): string {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/़/gu, "");
   const f = FIGURES.find((x) => x.id === DEST_FIGURE[dest]);
   if (!f || figureFor(text) !== undefined || (TUITION_ONLY.test(t) && !LIVING.test(t)) || DISTRESS.test(t) || QUEBEC.test(t)) return "";
+  // PL-G-072 (9 Dec, rescore): "Are there scholarships for Indian students in Canada?" got the living-funds figure and named no scholarship.
+  // A loan, scholarship, salary or job ask is about that money; a living, visa or funds word (LIVING) keeps the figure.
+  if (OTHER_MONEY_ASK.test(t) && !LIVING.test(t)) return "";
   // Live 9 Dec (00137, Vidysea F7 t1): "What IELTS score do I need for Canada?" got the funds figure and the grounded answer put it in. An
   // exam or score question names no funds topic; a visa, permit, living or funds word (LIVING) keeps the figure.
   if (EXAM_SCORE_ASK.test(t) && !LIVING.test(t) && !COST_WORD.test(t) && !/\bpermit\b/u.test(t)) return "";
@@ -475,6 +478,91 @@ export function figureAmounts(f: CuratedFigure): string {
   const context = [...new Set(digitsOf(`${f.fact} ${f.asOf}`).filter((d) => d.length >= 2 && !money.includes(d)))].map((d) => `~${d}`);
   return [...money, ...context].join(" ");
 }
+// PL-G-060 (9 Dec, rescore of 3bdef718): "aur wahan kaam kar sakte hain?" (Ireland) gave 20/40 hours from a blog only, and an older answer
+// gave a wrong "48 h a week". The official student work rule per place, checked 9 Dec 2026 on each government page. Germany is not in the
+// table (not checked), so a Germany work ask gets no rule.
+const IE_WORK_URL = "https://www.irishimmigration.ie/coming-to-study-in-ireland/frequently-asked-questions-for-students/";
+const AU_WORK_URL = "https://www.studyaustralia.gov.au/en/plan-your-move/your-guide-to-visas/student-visa-subclass-500";
+const UK_WORK_URL = "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-student";
+const CA_WORK_URL = "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/work/work-off-campus.html";
+export const WORK_RULES: readonly CuratedFigure[] = Object.freeze([
+  Object.freeze({
+    id: "ie_work_hours", asOf: "2026-12-09",
+    source: Object.freeze({ title: "Irish Immigration Service: FAQs for students", url: IE_WORK_URL }),
+    fact: "a non-EEA student with Stamp 2 may work up to 20 hours a week during term, and up to 40 hours a week only in June, July, August and September and from 15 December to 15 January",
+    lines: Object.freeze({
+      en: "Official rule (Irish Immigration Service, checked 9 Dec 2026): a student with Stamp 2 may work up to 20 hours a week during term, and up to 40 hours a week only in June to September and from 15 December to 15 January.",
+      "hi-Latn": "Official rule (Irish Immigration Service, 9 Dec 2026 ko check kiya): Stamp 2 wale student term ke dauraan hafte mein 20 ghante tak kaam kar sakte hain, aur sirf June se September aur 15 December se 15 January tak hafte mein 40 ghante tak.",
+      hi: "आधिकारिक नियम (आयरिश इमिग्रेशन सर्विस, 9 दिसंबर 2026 को जाँचा): Stamp 2 वाले छात्र पढ़ाई के दिनों में हफ्ते में 20 घंटे तक काम कर सकते हैं, और सिर्फ जून से सितंबर और 15 दिसंबर से 15 जनवरी तक हफ्ते में 40 घंटे तक।",
+    }),
+  }),
+  Object.freeze({
+    id: "au_work_hours", asOf: "2026-12-09",
+    source: Object.freeze({ title: "Study Australia: Student visa (subclass 500)", url: AU_WORK_URL }),
+    fact: "a Student visa (subclass 500) holder may work up to 48 hours per fortnight while the course is in session, and unlimited hours during scheduled course breaks",
+    lines: Object.freeze({
+      en: "Official rule (Study Australia, checked 9 Dec 2026): on a Student visa (subclass 500) you may work up to 48 hours per fortnight while your course is in session, and unlimited hours during scheduled course breaks.",
+      "hi-Latn": "Official rule (Study Australia, 9 Dec 2026 ko check kiya): Student visa (subclass 500) par course chalte waqt har do hafte mein 48 ghante tak kaam kar sakte hain, aur course ki tay chhuttiyon mein ghanton ki koi seema nahi.",
+      hi: "आधिकारिक नियम (Study Australia, 9 दिसंबर 2026 को जाँचा): स्टूडेंट वीज़ा (subclass 500) पर कोर्स चलते समय हर दो हफ्ते में 48 घंटे तक काम कर सकते हैं, और कोर्स की तय छुट्टियों में घंटों की कोई सीमा नहीं।",
+    }),
+  }),
+  Object.freeze({
+    id: "uk_work_hours", asOf: "2026-12-09",
+    source: Object.freeze({ title: "GOV.UK: Immigration Rules, Appendix Student", url: UK_WORK_URL }),
+    fact: "on a UK Student visa for a degree-level course a student may work up to 20 hours a week in term time and full time outside term; below degree level the limit is 10 hours a week",
+    lines: Object.freeze({
+      en: "Official rule (GOV.UK, checked 9 Dec 2026): on a Student visa for a degree-level course you may work up to 20 hours a week in term time and full time outside term; below degree level the limit is 10 hours a week.",
+      "hi-Latn": "Official rule (GOV.UK, 9 Dec 2026 ko check kiya): degree level course ke Student visa par term ke dauraan hafte mein 20 ghante tak kaam kar sakte hain aur term ke bahar full time; degree se neeche ke course mein seema hafte mein 10 ghante hai.",
+      hi: "आधिकारिक नियम (GOV.UK, 9 दिसंबर 2026 को जाँचा): डिग्री स्तर के कोर्स के स्टूडेंट वीज़ा पर पढ़ाई के दिनों में हफ्ते में 20 घंटे तक काम कर सकते हैं और छुट्टियों में पूरा समय; डिग्री से नीचे के कोर्स में सीमा हफ्ते में 10 घंटे है।",
+    }),
+  }),
+  Object.freeze({
+    id: "ca_work_hours", asOf: "2026-12-09",
+    source: Object.freeze({ title: "Canada.ca: work off campus as a student", url: CA_WORK_URL }),
+    fact: "an eligible full-time student with a Canadian study permit may work off campus up to 24 hours a week during regular academic terms, and full time during scheduled breaks",
+    lines: Object.freeze({
+      en: "Official rule (Canada.ca, checked 9 Dec 2026): an eligible full-time student with a study permit may work off campus up to 24 hours a week during regular academic terms, and full time during scheduled breaks.",
+      "hi-Latn": "Official rule (Canada.ca, 9 Dec 2026 ko check kiya): study permit wale eligible full-time student regular term ke dauraan campus ke bahar hafte mein 24 ghante tak kaam kar sakte hain, aur tay chhuttiyon mein full time.",
+      hi: "आधिकारिक नियम (Canada.ca, 9 दिसंबर 2026 को जाँचा): स्टडी परमिट वाले योग्य फुल-टाइम छात्र पढ़ाई के दिनों में कैंपस के बाहर हफ्ते में 24 घंटे तक काम कर सकते हैं, और तय छुट्टियों में पूरा समय।",
+    }),
+  }),
+]);
+// A work-while-studying ask. Hindi words are written without the nukta (the text is read with it removed).
+const WORK_ASK = W(String.raw`\bwork(?:ing)?\b|\bpart[\s-]?time\b|\bjobs?\b|\bkaam\b|\bnaukri\b|काम|नौकरी|जॉब|पार्ट[\s-]?टाइम`);
+// Work after the course (post-study visas, permits) is a different rule.
+const AFTER_STUDY = W(String.raw`\bafter\s+(?:my\s+|the\s+|your\s+)?(?:masters?|degree|graduation|graduating|course|studies|study|bachelors?|btech|mbbs|phd|mba)\b|\bpost[\s-]?(?:study|graduation)\b|\bpsw\b|\bpgwp\b|\bgraduate\s+route\b|\bwork\s+(?:permit|visa)\b|\bpadhai\s+ke\s+baad\b|पढाई\s*के\s*बाद|\bafter\s+(?:completing|finishing|i\s+(?:finish|graduate|complete))\b|\bonce\s+i\s+(?:graduate|finish|complete)\b|\bstay\s*back\b|\bsettle\b|\bpr\b`);
+// Review (9 Dec): work experience, a spouse's or dependant's work and Northern Ireland (UK rules) are other questions.
+const NOT_STUDENT_WORK = W(String.raw`\bwork\s+experience\b|\bspouse\b|\bwife\b|\bhusband\b|\bdependants?\b|\bdependents?\b|\bnorthern\s+ireland\b`);
+const IRELAND = W(String.raw`\bireland\b|\birish\b|\bdublin\b|आयरलैंड`);
+const AUSTRALIA = W(String.raw`\baustralia\b|\baustralian\b|\bsydney\b|\bmelbourne\b|ऑस्ट्रेलिया|आस्ट्रेलिया`);
+const NO_WORK_RULE_PLACE = W(String.raw`\b(?:austria|usa|u\.s\.a?|united\s+states|america|france|netherlands|italy|spain|new\s+zealand|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया|अमेरिका|फ्रांस`);
+/** The official student work rule a work-while-studying ask about exactly one of Ireland, Australia, the UK or Canada needs, or undefined. */
+export function workRuleFor(text: string): CuratedFigure | undefined {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  if (!WORK_ASK.test(t) || AFTER_STUDY.test(t) || DISTRESS.test(t) || NOT_STUDENT_WORK.test(t)) return undefined;
+  // Review (9 Dec): "New South Wales" is Australia, not the UK.
+  const u = t.replace(/\bnew\s+south\s+wales\b/gu, "australia");
+  const hits = [IRELAND.test(u), AUSTRALIA.test(u), UK.test(u), CANADA.test(u)];
+  if (hits.filter(Boolean).length !== 1 || GERMANY.test(t) || NO_WORK_RULE_PLACE.test(t)) return undefined;
+  return WORK_RULES[hits.indexOf(true)];
+}
+/** Fixed text for the model and web question: the official work rule, used only if the answer speaks about working while studying. */
+export function workHint(text: string): string {
+  const r = workRuleFor(text);
+  return r ? ` Official rule to use, only if you mention working while studying: ${r.fact} (checked ${r.asOf}); give no other hours figure for it.` : "";
+}
+export function workLine(r: CuratedFigure, lang: Lang): string {
+  return r.lines[lang];
+}
+export function workSource(r: CuratedFigure): Source {
+  return { id: `work-${r.id}`, kind: "web", title: r.source.title, url: r.source.url };
+}
+/** True when the reply gives an hours figure ("20 hours", "20 ghante", "20 घंटे", "48 hrs"). */
+export function statesWorkHours(reply: string): boolean {
+  const r = latinDigits((reply ?? "").slice(0, 8000).normalize("NFC").toLowerCase());
+  return /\d+[\s-]*(?:hours?|hrs?|h)(?![\p{L}])|\d+[\s-]*(?:ghante|ghanton|ghanta|gante)\b|\d+[\s-]*(?:घंटे|घंटों|घंटा|घण्टे)/u.test(r);
+}
+
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
 export function figureHint(text: string): string {
   const f = figureFor(text);
