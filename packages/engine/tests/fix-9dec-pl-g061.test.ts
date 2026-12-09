@@ -73,3 +73,18 @@ test("PL-G-061 review (graph): a scholarship answer repeating the amount gets no
   const out = await guest("Scholarships in Canada vary. Some awards give CAN$23,448 a year as a scholarship to top students.", BLOGS)("Canada scholarship kaise milti hai?");
   assert.ok(!/canada\.ca\/en\/immigration/.test(out.response.message ?? ""), out.response.message);
 });
+
+// Live re-check on 195a7458 (9 Dec): the web answer also showed canada.ca, so the "web sources only, none official" gate skipped the line.
+const LIVE_195 = "कनाडा के स्टूडेंट वीज़ा के लिए आपके पास किसी मान्यता प्राप्त संस्थान का लेटर ऑफ़ एक्सेप्टेंस, प्रोविंशियल अटेस्टेशन लेटर, वैध पासपोर्ट, और ट्यूशन फ़ीस व यात्रा खर्चे के अलावा जीवन-निर्वाह के लिए एक साल के न्यूनतम CAN$23,448 दिखाने होंगे।";
+const WITH_OFFICIAL = [
+  { title: "immibuddy.com", url: "https://immibuddy.com/guides/study-permit-document-checklist" },
+  { title: "canada.ca", url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/get-documents/financial-support.html" },
+];
+
+test("PL-G-061 re-check: the dated line is added when an official page is among the web sources too", async () => {
+  const out = await guest(LIVE_195, WITH_OFFICIAL)("कनाडा के स्टूडेंट वीज़ा के लिए क्या चाहिए?");
+  const m = out.response.message ?? "";
+  assert.match(m, /CAN\$23,448/u, m);
+  assert.match(m, /7 दिसंबर 2026 को जाँचा/u, m);
+  assert.equal((m.match(/7 दिसंबर 2026 को जाँचा/gu) ?? []).length, 1, m);
+});

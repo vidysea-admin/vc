@@ -4102,9 +4102,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const message = (result.response.message ?? "").trimEnd();
         // 8 Dec (fix item 1): also when the question asked no amount but the reply names one for that place (PL-G-061, PL-G-071).
         // PL-G-061 (9 Dec, live): "जीवनयापन हेतु सालाना CAN$23,448" is not a funds word figureForReply knows, so the amount stood with no check
-        // date. A web answer (every source a web page, none official) that repeats exactly one curated figure's own amount in its own currency
+        // date. A web answer (every source a web page, official or not) that repeats exactly one curated figure's own amount in its own currency
         // gets that figure's dated line (R2). A model-only answer keeps its no-source state (D-110) and a library answer its own sources.
-        const webOnlyAnswer = result.response.sources.length > 0 && result.response.sources.every((x) => x.kind === "web") && !result.response.sources.some(isOfficialSource);
+        // Live re-check (9 Dec, 195a7458): an official page among the web sources (canada.ca next to a blog) no longer skips the dated line.
+        const webOnlyAnswer = result.response.sources.length > 0 && result.response.sources.every((x) => x.kind === "web");
         const fig = figureForReply(s.input.text, message) ?? (webOnlyAnswer ? figureRepeatedIn(s.input.text, message) : undefined);
         const line = fig ? figureLine(fig, s.replyLang ?? "en") : "";
         // Review 5 Dec: room is also kept for the guest invite added next, whose trim would otherwise cut the figure line from the end.
