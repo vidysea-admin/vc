@@ -435,6 +435,16 @@ export function figuresNamedIn(text: string): CuratedFigure[] {
     return cur !== undefined && sentences.some((s) => cur.test(s) && whole(s).some((d) => own.has(d)));
   });
 }
+/**
+ * Blog-amount gap review (9 Dec): only the figure's own money amounts (3 or more digits, no year), e.g. "11904 992", for the amount guard's
+ * hint; the whole fact would also let "28" (days), "9" (months) and "2026" pass as amounts.
+ */
+export function figureAmounts(f: CuratedFigure): string {
+  const money = digitsOf(f.fact).filter((d) => d.length >= 3 && !/^20[2-3]\d$/.test(d));
+  // Review cycle 2 (9 Dec): the fact's other numbers ("28 days", "2026") are context: allowed only beside an official amount and never as money.
+  const context = [...new Set(digitsOf(`${f.fact} ${f.asOf}`).filter((d) => d.length >= 2 && !money.includes(d)))].map((d) => `~${d}`);
+  return [...money, ...context].join(" ");
+}
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
 export function figureHint(text: string): string {
   const f = figureFor(text);
@@ -948,6 +958,7 @@ const AMOUNT_LINE: Readonly<Record<Lang, string>> = Object.freeze({
 export function amountCheckLine(lang: Lang): string {
   return AMOUNT_LINE[lang];
 }
+const ONE_DIGIT_MONEY = /(?:[€£$₹]|\b(?:rs\.?|inr|eur|gbp|cad|usd|aud|sgd|chf|nzd))\s*\d(?![\d.]*\d)|(?<![\d.])\d\s*(?:[€£$₹]|(?:euros?|pounds?|dollars?|rupees?|quid|eur|gbp|cad|usd|aud|sgd|chf|nzd)\b)/iu;
 const digitsOf = (s: string): string[] => (s.match(/\d[\d,.]*\d|\d/g) ?? []).map((d) => d.replace(/[,.]/g, ""));
 // score-pl-guest-9 (9 Dec, live on 63b0ec99, goal-00 option a): PL-G-010/014 asked for pay or fees in India and got no range, because this
 // guard removed every unsourced money sentence. On a turn that got this fixed hint (no foreign destination named), a generic Indian rupee
@@ -1055,7 +1066,11 @@ export function withoutUnsourcedAmounts(text: string, sources: readonly { title?
   if (sources.some(isOfficialSource)) return YEAR.test(text) ? text : `${text}
 
 ${AMOUNT_LINE[lang]}`;
-  const allowed = new Set(digitsOf(hint));
+  // Review cycle 2 (9 Dec): "~28" marks a context number of a curated figure; it passes only in a sentence with an allowed amount, not as money.
+  const context = new Set((hint.match(/~\d+/g) ?? []).map((x) => x.slice(1)));
+  const allowed = new Set(digitsOf(hint.replace(/~\d+/g, " ")));
+  const asMoney = (p: string, d: string): boolean =>
+    new RegExp(String.raw`(?:[€£$₹]|\b(?:rs\.?|inr|eur|gbp|cad|usd|aud|sgd|chf|nzd))\s*${d}(?![\d.]*\d)|(?<![\d.])${d}\s*(?:[€£$₹]|(?:euros?|pounds?|dollars?|rupees?|quid|eur|gbp|cad|usd|aud|sgd|chf|nzd)\b)`, "iu").test(p.replace(/,/g, ""));
   // Review A (9 Dec): a named institution or employer anywhere in the answer (another sentence or line) turns the range exception off.
   const rupeeTurn = hint.includes(RUPEE_RANGE_HINT) && !namesInstitution(text.normalize("NFC")) && !FOREIGN_MONEY.test(text.normalize("NFC"));
   let removed = false;
@@ -1067,7 +1082,9 @@ ${AMOUNT_LINE[lang]}`;
     const kept = parts.filter((p) => {
       if (!hasMoneyAmount(p)) return true;
       const ds = digitsOf(p).filter((d) => d.length >= 2);
-      if (ds.length > 0 && ds.every((d) => allowed.has(d))) return true;
+      // Review cycle 2 (9 Dec): a one-digit amount ("£9 booking fee") beside an allowed amount no longer rides through on it.
+      if (ds.length > 0 && ds.every((d) => allowed.has(d) || (context.has(d) && !asMoney(p, d))) && ds.some((d) => allowed.has(d)) &&
+        !ONE_DIGIT_MONEY.test(p.replace(/,/g, ""))) return true;
       if (rupeeTurn && isGenericRupeeRange(p)) {
         ranged = true;
         return true;

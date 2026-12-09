@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, figureForReply, figuresNamedIn, isOfficialSource, amountCheckLine, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, figureAmounts, figureForReply, figuresNamedIn, isOfficialSource, amountCheckLine, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2139,7 +2139,10 @@ function rupeeRangeHint(question: string): string {
 /** The hint the amount guard checks an answer against: the rupee-range hint is dropped when the ANSWER names a country outside India
  * (review B, 9 Dec: "MBBS in Russia costs ₹3 to ₹5 lakh" is a foreign fee, never a generic Indian range). */
 function amountGuardHint(question: string, answer: string): string {
-  const hint = guidanceHint(question);
+  // Blog-amount gap review (9 Dec): the figure hint's whole fact text would let its "28 days" pass a "£28" blog amount; only its amounts stay.
+  const f = figureFor(question);
+  const fh = figureHint(question);
+  const hint = fh === "" || f === undefined ? guidanceHint(question) : guidanceHint(question).replace(fh, ` ${figureAmounts(f)}`);
   return countriesInLocalized(answer).some((c) => c !== "india") || ABROAD_WORDS.test(answer) ? hint.replace(RUPEE_RANGE_HINT, "") : hint;
 }
 // Review A, round 2 (9 Dec): MBBS-abroad countries the closed country list does not hold, and "abroad" itself, also turn the range off.
@@ -4767,8 +4770,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // B2-2 (5 Dec): the first web call may already be running (started by the library step once the screen cleared); it is the same call.
     // Skipped when the finish node appends the curated official figure for this ask.
     const amountsChecked = (text: string, from: readonly { title?: string | undefined; url?: string | undefined }[]): string | undefined =>
-      figureForReply(input.text, text) !== undefined ? text
-        : withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", amountGuardHint(input.text, text));
+      // Blog-amount gap (9 Dec): a reply that matches a curated figure still goes through the guard; only the figure's own amounts pass.
+      withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", `${amountGuardHint(input.text, text)} ${(() => { const f = figureForReply(input.text, text); return f ? figureAmounts(f) : ""; })()}`);
     const first = await (firstWeb ?? startFirstWeb(input, replyLang, judged));
     if (deps.grounding && first !== "skip") {
       const webQ = firstWebQuestion(input, judged);
@@ -4822,10 +4825,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const amountLine = amountCheckLine(replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en");
         const lineAdded = kept !== undefined && kept !== grounded.text && kept.endsWith(amountLine);
         const body = kept !== undefined && lineAdded ? kept.slice(0, -amountLine.length).trimEnd() : kept;
-        const message = body === undefined ? undefined
-          : guardedGuidance(body, input, priorFlag, replyLang, (lineAdded ? `${String.fromCharCode(10).repeat(2)}${amountLine}` : "") + reflection);
+        // Blog-amount gap review (9 Dec): when the guard dropped the sentence that carried the curated figure (it shared it with a blog
+        // amount), the official line is kept here, since the finish node finds the figure only in the text it is given.
+        const fig = body === undefined ? undefined : figureForReply(input.text, grounded.text);
+        const figLost = fig !== undefined && body !== undefined && figureForReply(input.text, body) === undefined && !body.includes(fig.source.url);
+        // The figure line holds its official link, which the guard refuses in model text, so this fixed line is added after the guard.
+        const nl2 = String.fromCharCode(10).repeat(2);
+        const checked = body === undefined ? undefined
+          : guardedGuidance(body, input, priorFlag, replyLang, (lineAdded && !figLost ? `${nl2}${amountLine}` : "") + (figLost ? "" : reflection));
+        const figText = figLost ? `${nl2}${figureLine(fig, replyLang ?? "en")}` : "";
+        const message = checked === undefined || !figLost ? checked
+          : checked.length + figText.length + reflection.length <= STUDENT_MESSAGE_MAX - 400 ? checked + figText + reflection : undefined;
         if (message !== undefined) {
-          const sources = webSources(grounded.sources);
+          const sources = figLost ? [...webSources(grounded.sources), figureSource(fig)] : webSources(grounded.sources);
           // Step 5 also covers a web answer that came back with no usable source: nothing is shown, so the note says so.
           return sources.length > 0 ? { message, sources } : { message, sources, modelKnowledge: true };
         }

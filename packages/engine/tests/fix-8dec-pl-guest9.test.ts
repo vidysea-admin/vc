@@ -38,7 +38,7 @@ test("hints stay silent where they do not belong", () => {
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { NO_SOURCED_ANSWER_TEXT } from "../src/student/lang.js";
-import { figuresNamedIn, hasMoneyAmount, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
+import { figureAmounts, figureFor, figuresNamedIn, hasMoneyAmount, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 const REDIRECT9 = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc";
@@ -266,4 +266,58 @@ test("rupee range review B: a very long sentence is never kept as a range", () =
   const long = `Fees are ₹1 to ₹2 lakh ${"and it depends on many things ".repeat(25)}a year.`;
   const out = withoutUnsourcedAmounts(`It depends on the college. ${long}`, BLOG, "en", guidanceHint(RUPEE_Q)) ?? "";
   assert.ok(!out.includes("₹1 to ₹2 lakh"), out);
+});
+
+// Blog-amount gap (9 Dec, after score-pl-guest-9): when the reply matched a curated official figure, the amount guard was skipped, so a blog's
+// own amounts stood beside the official figure line. The guard now runs; only the curated figure's own digits pass unsourced.
+test("blog-amount gap: a blog amount beside the official Germany figure is removed, the official figure stays", async () => {
+  const out = await guest9("A private university in Germany charges about €12,500 a year in tuition, says one portal. For the student visa you must show €11,904 a year in a blocked account.",
+    BLOG, "Germany needs a blocked account for the student visa.")("How much money do I need in the blocked account for Germany?");
+  const m = out.response.message ?? "";
+  assert.match(m, /11,904/u, m);
+  assert.doesNotMatch(m, /12,500/u, m);
+});
+test("blog-amount gap: the same blog amount on a UK funds turn is removed, £1,570 stays", async () => {
+  const out = await guest9("For a UK student visa you show living funds. Outside London that is £1,023 a month, and in London £1,334. One blog says rent alone is £950 a month.",
+    BLOG, "The UK asks for proof of living funds.")("UK student visa ke liye kitna paisa dikhana padta hai?");
+  const m = out.response.message ?? "";
+  assert.match(m, /£1,570/u, m);
+  assert.doesNotMatch(m, /£950/u, m);
+});
+// Review cycle 1 (9 Dec): the whole fact was the hint, so its "28 days" let a "£28" blog amount pass; and on a turn with no money ask the
+// official figure was lost when the guard dropped the sentence it shared with a blog amount.
+test("blog-amount gap review: a small blog amount that matches a number in the fact text is still removed", async () => {
+  const out = await guest9("Living funds are £1,570 a month in London. A typical student spends about £28 a week on food.",
+    BLOG, "The UK asks for proof of living funds.")("How much money for UK student visa?");
+  const m = out.response.message ?? "";
+  assert.match(m, /£1,570/u, m);
+  assert.doesNotMatch(m, /£28/u, m);
+});
+test("blog-amount gap review: with no money ask, the official figure line stays when its sentence is dropped", async () => {
+  const out = await guest9("The blocked account is €11,904 for the first year, but one blog says €12,500 or €11,904 plus €992. Public universities charge little tuition and are popular.",
+    BLOG, "Germany has many public universities.")("i want to study in Germany, tell me about it");
+  const m = out.response.message ?? "";
+  assert.match(m, /11,904/u, m);
+  assert.doesNotMatch(m, /12,500/u, m);
+  assert.ok(out.response.sources.some((x) => x.id === "figure-de_blocked_account"), JSON.stringify(out.response.sources));
+});
+const UK_FIG = figureFor("How much money for UK student visa?")!;
+test("blog-amount gap review 2: the model's own official sentence with '28 days' or '2026' stays; '£28' as money still goes", () => {
+  const hint = ` ${figureAmounts(UK_FIG)}`;
+  const ok = withoutUnsourcedAmounts("You must show £1,570 a month for a London course, held for at least 28 days in a row. The UK sets £1,203 a month outside London in 2026.", BLOG, "en", hint) ?? "";
+  assert.match(ok, /28 days/u, ok);
+  assert.match(ok, /£1,203 a month outside London in 2026/u, ok);
+  const bad = withoutUnsourcedAmounts("Living funds are £1,570 a month in London, and students spend about £28 a week on food. Rent is 28 pounds a night.", BLOG, "en", hint) ?? "";
+  assert.doesNotMatch(bad, /£28|28 pounds/u, bad);
+  // A context number alone never makes a sentence pass.
+  const alone = withoutUnsourcedAmounts("It costs £2026 to apply. Funds must be held for 28 days.", BLOG, "en", hint) ?? "";
+  assert.doesNotMatch(alone, /£2026/u, alone);
+});
+test("blog-amount gap review 2: a one-digit or trailing-sign blog amount beside the official figure is removed", () => {
+  const hint = ` ${figureAmounts(UK_FIG)}`;
+  for (const s of ["You need £1,570 a month in London plus a £9 booking fee.", "You need £1,570 a month, held for 28 days, and one blog adds 28 £ for the test.",
+    "You need £1,570 a month in London; blogs say 28 quid a day."]) {
+    const out = withoutUnsourcedAmounts(s, BLOG, "en", hint) ?? "";
+    assert.ok(!out.includes(s), out);
+  }
 });
