@@ -47,3 +47,22 @@ test("F7 t1: the non-grounded answer drops the same markers", async () => {
   const a = await generalGuidance(provider, { question: "q", replyLang: "en" }, 2000);
   assert.equal(a && a.kind === "answer" ? a.text : "", "IELTS is set by each college.");
 });
+
+test("F7 t1 follow-up: mixed-case role markers such as [User prompt] are dropped too, ordinary brackets stay", async () => {
+  const { groundedGuidance } = await import("../src/student/lang.js");
+  const answer = async (text: string) => {
+    const r = await groundedGuidance({ answer: async () => ({ text, sources: [] }) } as never, { question: "q", replyLang: "en" }, 2000);
+    return r && r.kind === "answer" ? (r as { text: string }).text : "";
+  };
+  assert.equal(await answer("A blocked account of €11,904 is one proof of funds [User prompt]."), "A blocked account of €11,904 is one proof of funds.");
+  assert.equal(await answer("See [user question] and [System prompt] and [Assistant] and [user-instruction]."), "See and and and.");
+  assert.equal(await answer("Pick a [User] name [Context]."), "Pick a name.");
+  assert.equal(await answer("Ask about the [User Guide] or [Prompt Engineering] course at [Name]."), "Ask about the [User Guide] or [Prompt Engineering] course at [Name].");
+});
+
+test("F7 t1 follow-up: the non-grounded answer drops mixed-case role markers and keeps placeholders", async () => {
+  const { generalGuidance } = await import("../src/student/lang.js");
+  const provider = { generate: async () => ({ answer: "Hi [NAME], take [IELTS] first [User prompt]. Germany ke liye APS chahiye [Context].", inScope: true }) } as never;
+  const a = await generalGuidance(provider, { question: "q", replyLang: "en" }, 2000);
+  assert.equal(a && a.kind === "answer" ? a.text : "", "Hi [NAME], take [IELTS] first. Germany ke liye APS chahiye.");
+});
