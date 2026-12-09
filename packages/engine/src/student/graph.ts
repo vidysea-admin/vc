@@ -1746,7 +1746,8 @@ const OTHER_FIELD_QUALIFIERS = new Set("biomedical forensic environmental clinic
 const STREAM_FRAME_RE = /\b(?:1[02]th|twelfth|tenth|class 1[02])\s+(?:class\s+)?(?:science|commerce|arts|humanities|pcm|pcb)\b|\b(?:science|commerce|arts|humanities|pcm|pcb)\s+(?:ke\s+baad|ke\s+bad|se)\b|\bafter\s+(?:science|commerce|arts|humanities|pcm|pcb)\b/i;
 /** FU-4 review: dotted initials ("B.B.A.", "M.B.A", "B.A.") read as the course word ("BBA", "MBA", "BA"); "B.Com" and "B.Sc" are vocabulary as they are. */
 const undotInitials = (t: string): string => t.replace(/(?<![\p{L}.])((?:\p{L}\.)+\p{L})\.?(?!\p{L})/gu, (_m, g: string) => g.replace(/\./g, ""));
-const LIST_FRAME_WORDS = new Set("university universities college colleges institute institutes graduate research".split(" "));
+// PL-G-037 (9 Dec): "skills" frames a list ("these fields rely on analytical skills"); it is never an option.
+const LIST_FRAME_WORDS = new Set("university universities college colleges institute institutes graduate research skills skill".split(" "));
 /** vidysea-53 P2 (00042): a guest's list reference with nothing to point at gets this ask, not the off-topic decline. */
 export const LIST_REF_CLARIFY_TEXT = "Which options would you like me to compare? Tell me the courses, universities or countries, for example \"an MBA in the UK or Ireland\".";
 /**

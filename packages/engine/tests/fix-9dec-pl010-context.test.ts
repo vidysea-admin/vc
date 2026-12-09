@@ -100,3 +100,21 @@ test("PL-G-010 review: a Hinglish stated interest ('biology pasand hai') frames 
   const out = resolveGuestFollowUp("Which of those pays the most in India?", [{ q: "mujhe biology pasand hai, kaunse career?", a: BIO_A }]);
   assert.ok(!/\(among [^)]*\bbiology\b/u.test(out), out);
 });
+
+// PL-G-037 (9 Dec, live re-score b4374f45): "These fields rely on analytical and problem-solving skills" put "skills" among the options, and the
+// model answered "Skills learning takes the fewest years". "skills" frames a list; it is never one of its options.
+test("PL-G-037: 'skills' in the list answer is not carried as an option", () => {
+  const a = "If you like maths, great career options include data science, software engineering, actuarial science, finance, and economics. These fields rely heavily on analytical and problem-solving skills.";
+  const out = resolveGuestFollowUp("Which of these needs the fewest years of study?", [{ q: "What are good careers for someone who likes maths?", a }]);
+  assert.match(out, /\(among [^)]*data science/u, out);
+  assert.doesNotMatch(out, /\bskills?\b/u, out);
+});
+
+// PL-G-041 (9 Dec, live re-score b4374f45): "where can I study animation?" named NIFT, a fashion institute. Both guidance prompts now name a
+// college only when it is known for that exact field, else the course type. This test proves the prompt wiring only; the model outcome is
+// proved by the next live re-score of PL-G-041.
+test("PL-G-041: both guidance prompts name an institute only for its own field", async () => {
+  const { GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, INSTITUTE_FIELD_LINE } = await import("../src/student/lang.js");
+  for (const p of [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT]) assert.ok(p.includes(INSTITUTE_FIELD_LINE));
+  assert.match(INSTITUTE_FIELD_LINE, /NIFT/u);
+});
