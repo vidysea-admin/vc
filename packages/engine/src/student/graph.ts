@@ -1740,6 +1740,8 @@ const OWN_PLACE_RE = /\b(?:back\s+home|or|ya)\b|\b(?:in|at|near|from|within|arou
 const LIST_REF_ASK_RE = /\b(?:short\w*|quick\w*|fast\w*|eas(?:y|ier|iest)|cheap\w*|best|better|pays?|paid|highest|lowest|most|least|sabse|kam|zyada|jyada|sasta|saste|sasti|aasan|asaan|accha|achha|behtar)\b|सबसे|कम|सस्ता|आसान/iu;
 /** Words a list question frames its items with ("top universities for law"); never carried as an option. */
 const LIST_STREAM_WORDS = new Set("science commerce arts humanities stream streams pcm pcb".split(" "));
+/** PL-G-010 review: qualifiers that turn a field into a different one ("biomedical engineering", "forensic science"); closed list. */
+const OTHER_FIELD_QUALIFIERS = new Set("biomedical forensic environmental clinical genetic molecular behavioural behavioral".split(" "));
 /** FU-4 review: a question that uses a stream as its frame ("after 12th commerce", "12th science ke baad"), not one that offers streams as the choice. */
 const STREAM_FRAME_RE = /\b(?:1[02]th|twelfth|tenth|class 1[02])\s+(?:class\s+)?(?:science|commerce|arts|humanities|pcm|pcb)\b|\b(?:science|commerce|arts|humanities|pcm|pcb)\s+(?:ke\s+baad|ke\s+bad|se)\b|\bafter\s+(?:science|commerce|arts|humanities|pcm|pcb)\b/i;
 /** FU-4 review: dotted initials ("B.B.A.", "M.B.A", "B.A.") read as the course word ("BBA", "MBA", "BA"); "B.Com" and "B.Sc" are vocabulary as they are. */
@@ -2635,7 +2637,32 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
       const rest = ws.filter((w) => !LIST_STREAM_WORDS.has(w));
       return rest.length >= 2 ? rest : ws;
     };
-    const fromAnswer = streamChoice ? askedStreams : unframe(pick(last.a));
+    // PL-G-010 (9 Dec): a field the answer names only inside a qualified option ("biomedical engineering", "forensic science") is not that
+    // option, and the interest the list question states ("careers for someone who likes biology") frames the list; neither is carried.
+    // Review (9 Dec): only a closed list of qualifiers that make a different field ("biomedical engineering" is not engineering); an
+    // engineering branch, "graphic design" or "physical education" keeps its field. An interest is dropped only when the list question offers
+    // no choice ("biology or chemistry", "which is better") and the answer uses the word only to frame ("if you like biology").
+    const lowA = last.a.toLowerCase();
+    const esc = (w: string): string => w.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    const qualifiedOnly = (w: string): boolean => {
+      const at = [...lowA.matchAll(new RegExp(String.raw`(\p{L}+)\s+${esc(w)}(?!\p{L})`, "gu"))];
+      const all = lowA.match(new RegExp(String.raw`(?<!\p{L})${esc(w)}(?!\p{L})`, "gu"))?.length ?? 0;
+      return at.length > 0 && at.length === all && at.every((m) => OTHER_FIELD_QUALIFIERS.has(m[1]!));
+    };
+    const statedInterest = last.q.match(/\b(?:likes?|loves?|enjoys?|interested\s+in|good\s+at|passionate\s+about)\s+([\p{L} ,]{1,60})/iu)?.[1]
+      ?? last.q.match(/([\p{L} ,]{1,40}?)\s+(?:pasand|psand)\b/iu)?.[1] ?? "";
+    const choiceAsk = /\b(?:or|vs\.?|versus|better|compare|between|ya)\b/iu.test(last.q);
+    const framedOnly = (w: string): boolean => {
+      const all = lowA.match(new RegExp(String.raw`(?<!\p{L})${esc(w)}(?!\p{L})`, "gu"))?.length ?? 0;
+      const framed = lowA.match(new RegExp(String.raw`\b(?:likes?|loves?|enjoys?|interested\s+in|passionate\s+about|good\s+at)\s+${esc(w)}(?!\p{L})`, "gu"))?.length ?? 0;
+      return framed === all;
+    };
+    const interests = new Set(choiceAsk ? [] : pathlynksSubjectWords(statedInterest).filter(framedOnly));
+    const options = (ws: string[]): string[] => {
+      const rest = ws.filter((w) => !qualifiedOnly(w) && !interests.has(w));
+      return rest.length >= 2 ? rest : ws;
+    };
+    const fromAnswer = streamChoice ? askedStreams : options(unframe(pick(last.a)));
     // Scorecard 1 Dec late (FU-3): a comparison of 8 broad fields came back as a list; a comparison ask compares at most LIST_REF_COMPARE_MAX.
     const max = LIST_REF_ASK_RE.test(current) ? LIST_REF_COMPARE_MAX : LIST_REF_MAX_WORDS;
     const words = (fromAnswer.length > 0 ? fromAnswer : pick(last.q)).slice(0, max);
