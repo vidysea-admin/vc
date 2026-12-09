@@ -357,6 +357,10 @@ const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
   uk_living_funds: "the money needed for a UK Student visa or living costs",
   ca_living_funds: "Canadian proof of funds, living costs or the GIC",
 });
+// Review (9 Dec): exam names only; bare "sat", "act", "band", "score" also mean other things ("i sat 12th", "low neet score, germany?").
+const EXAM_SCORE_ASK = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|ucat|testdaf|goethe)\b|\b(?:sat|act)\s+(?:score|exam|test)\b|आईईएलटीएस|टोफेल/u;
+// A cost or money word keeps the figure even beside an exam name ("canada me kitne paise chahiye, sat score 1200").
+const COST_WORD = /\bcosts?\b|\bkharch\w*|खर्च|\bpais[ae]\b|पैस[ाे]|\bmoney\b|\bbudget\b|\bexpens\w*/u;
 const DEST_FIGURE: Readonly<Record<string, string>> = Object.freeze({ germany: "de_blocked_account", uk: "uk_living_funds", "united kingdom": "uk_living_funds", canada: "ca_living_funds" });
 /**
  * 7 Dec / 8 Dec (fix item 1): the table's figure for a question about Germany, the UK or Canada that asks no amount ("i want btech from germany",
@@ -367,6 +371,9 @@ export function fundsHint(dest: string, text: string): string {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/़/gu, "");
   const f = FIGURES.find((x) => x.id === DEST_FIGURE[dest]);
   if (!f || figureFor(text) !== undefined || (TUITION_ONLY.test(t) && !LIVING.test(t)) || DISTRESS.test(t) || QUEBEC.test(t)) return "";
+  // Live 9 Dec (00137, Vidysea F7 t1): "What IELTS score do I need for Canada?" got the funds figure and the grounded answer put it in. An
+  // exam or score question names no funds topic; a visa, permit, living or funds word (LIVING) keeps the figure.
+  if (EXAM_SCORE_ASK.test(t) && !LIVING.test(t) && !COST_WORD.test(t) && !/\bpermit\b/u.test(t)) return "";
   return ` Official figure to use, only if you mention ${FIGURE_TOPIC[f.id]}: ${f.fact} (checked ${f.asOf}); give no other amount for it.`;
 }
 /** Kept for callers of the 7 Dec name: the Germany case of fundsHint. */

@@ -953,6 +953,10 @@ const GeneralGuidanceOutputSchema = z.object({ answer: z.string().max(GENERAL_GU
 
 /** What a guidance attempt produced: an answer to be guarded (grounded ones carry their links), a decline, or nothing usable. */
 export type GuidanceOutcome = { kind: "answer"; text: string; sources: GroundedSource[] } | { kind: "declined" };
+// Live 9 Dec (00137, Vidysea F7 t1): a grounded answer carried a literal "[USER_INSTRUCTION]". Prompt scaffolding is dropped from both answer
+// paths: an upper-case tag with an underscore, or a fixed scaffolding word. Bracketed acronyms ("[IELTS]", "[UK VI]") and the masked
+// placeholders ([NAME], [SCHOOL], [CITY], [CONTACT], [ID]) are left alone (review 9 Dec).
+const PROMPT_MARKER_RE = /[^\S\n]*\[(?:[A-Z]+(?:_[A-Z]+)+|SYSTEM(?: NOTE| PROMPT)?|INSTRUCTIONS?|USER|ASSISTANT)\]/gu;
 
 /**
  * One text-chain call that writes the expert answer for a question the knowledge base cannot serve (D-110). It gets the question and the
@@ -985,7 +989,7 @@ export async function generalGuidance(
     const settled = await Promise.race([call, timedOut]);
     if (settled === "timeout") return undefined;
     if (settled.out?.inScope === false) return { kind: "declined" };
-    const answer = typeof settled.out?.answer === "string" ? settled.out.answer.trim() : "";
+    const answer = typeof settled.out?.answer === "string" ? settled.out.answer.replace(PROMPT_MARKER_RE, "").trim() : "";
     return answer ? { kind: "answer", text: answer, sources: [] } : undefined;
   } finally {
     if (timer) clearTimeout(timer);
@@ -1019,7 +1023,7 @@ export async function groundedGuidance(
     const settled = await Promise.race([call, timedOut]);
     if (settled === "timeout" || !settled.out) return undefined;
     // Citation marks such as [1] or [2, 3] point at nothing here (the links are listed separately), so they are dropped.
-    const text = typeof settled.out.text === "string" ? settled.out.text.replace(/\s*\[\d+(?:\s*[,\u2013-]\s*\d+)*\]/gu, "").trim() : "";
+    const text = typeof settled.out.text === "string" ? settled.out.text.replace(/\s*\[\d+(?:\s*[,\u2013-]\s*\d+)*\]/gu, "").replace(PROMPT_MARKER_RE, "").trim() : "";
     if (text === "") return undefined;
     if (isOutOfScopeReply(text)) return { kind: "declined" };
     return { kind: "answer", text, sources: Array.isArray(settled.out.sources) ? settled.out.sources : [] };
