@@ -922,7 +922,7 @@ function renderToolLocationHere(t: CatalogTool, lang: Lang, signedIn: boolean): 
 // ---------------------------------------------------------------------------
 // PL-G-021 (8 Dec): roubles too (₽, RUB, rubles, roubles), so a consultancy's Russia fee no longer slips past the guard.
 const CUR_BEFORE = String.raw`(?:[€$£₹¥₽]|\b(?:rs\.?|inr|usd|us\$|eur|gbp|aud|a\$|nzd|nz\$|cad|can\$|ca\$|c\$|sgd|s\$|chf|sek|dkk|nok|jpy|krw|myr|rm|aed|cny|hkd|rub)\s*\$?)\s*[\d०-९]`;
-const CUR_AFTER = String.raw`[\d०-९][\d०-९,.]*\s*(?:k|m|thousand|million|billion|hazaar|hazar|हजार|हज़ार|lakhs?|lacs?|crores?|लाख|करोड़?)?\s*(?:(?:us|canadian|australian|new\s+zealand|singapore|hong\s+kong)\s+)?(?:euros?|dollars?|pounds?|rupees?|rupaye|rupay|eur|usd|gbp|aud|nzd|cad|inr|sgd|chf|yen|yuan|ringgit|dirhams?|rubles?|roubles?|rub|₽|руб(?:лей|ля|ль)?|रूबल|यूरो|डॉलर|पाउंड|रुपये|रुपए|रुपया)(?![\p{L}])|[\d०-९][\d०-९,.]*\s*(?:lakhs?|lacs?|crores?|लाख|करोड़?)(?![\p{L}])(?!\s+(?:students?|people|log|bachche|applicants?|indians?|jobs?|seats?|candidates?|छात्र|लोग|बच्चे|आवेदक|सीटें))`;
+const CUR_AFTER = String.raw`[\d०-९][\d०-९,.]*\s*(?:k|m|thousand|million|billion|hazaar|hazar|हजार|हज़ार|lakhs?|lacs?|crores?|लाख|करोड़?)?\s*(?:(?:us|canadian|australian|new\s+zealand|singapore|hong\s+kong)\s+)?(?:euros?|dollars?|pounds?|rupees?|rupaye|rupay|eur|usd|gbp|aud|nzd|cad|inr|sgd|chf|yen|yuan|ringgit|dirhams?|rubles?|roubles?|rub|₽|руб(?:лей|ля|ль)?|रूबल|यूरो|डॉलर|पाउंड|रुपये|रुपए|रुपया)(?![\p{L}])|[\d०-९][\d०-९,.]*\s*(?:lakhs?|lacs?|crores?|lpa|लाख|करोड़?)(?![\p{L}])(?!\s+(?:students?|people|log|bachche|applicants?|indians?|jobs?|seats?|candidates?|छात्र|लोग|बच्चे|आवेदक|सीटें))`;
 const MONEY_AMOUNT = new RegExp(`${CUR_BEFORE}|${CUR_AFTER}`, "iu");
 /** True when the text states a money amount (a currency sign or code next to a number, or a number with a currency word). */
 export function hasMoneyAmount(text: string): boolean {
@@ -949,6 +949,101 @@ export function amountCheckLine(lang: Lang): string {
   return AMOUNT_LINE[lang];
 }
 const digitsOf = (s: string): string[] => (s.match(/\d[\d,.]*\d|\d/g) ?? []).map((d) => d.replace(/[,.]/g, ""));
+// score-pl-guest-9 (9 Dec, live on 63b0ec99, goal-00 option a): PL-G-010/014 asked for pay or fees in India and got no range, because this
+// guard removed every unsourced money sentence. On a turn that got this fixed hint (no foreign destination named), a generic Indian rupee
+// RANGE passes; a single exact amount, a named institution's fee and any foreign currency never do. Fixed text, no digits.
+export const RUPEE_RANGE_HINT =
+  " Where the answer is about pay or fees, give a hedged typical range in Indian rupees for each option named, as two figures joined by 'to' (never one exact figure, and never a named college's, university's or company's own fee), and say it varies by college, city and experience. For this question only, such a rupee range is allowed in place of the rule against stating amounts; no other amount is.";
+const R_END = String.raw`(₹\s*|\b(?:rs\.?|inr)\s*)?([\d०-९](?:[\d०-९,]*[\d०-९])?(?:\.[\d०-९]+)?)(?:\s*(k|lpa|lakhs?|lacs?|crores?|cr|hazaa?r|हजार|हज़ार|लाख|करोड़?)(?![\p{L}\p{M}]))?`;
+const RUPEE_RANGE = new RegExp(`${R_END}\\s*(?:to|–|—|-|se|से)\\s*${R_END}(?:\\s*(?:tak|तक)(?![\\p{L}\\p{M}]))?(\\s*(?:rupees?|rupaye|rupay|inr|रुपये|रुपए)(?![\\p{L}\\p{M}]))?`, "giu");
+const RUPEE_MARK = /₹|\b(?:rs\.?|inr|rupees?|rupaye|rupay|lpa|lakhs?|lacs?|crores?)\b|लाख|करोड़?|रुपये|रुपए/iu;
+const RUPEE_UNIT = /^(?:lpa|lakhs?|lacs?|crores?|cr|लाख|करोड़?)$/iu;
+// Review A (9 Dec): more foreign currencies, in Latin and Devanagari spelling.
+const FOREIGN_MONEY = /[€$£¥₽฿₩₺]|\b(?:usd|eur|gbp|aud|nzd|cad|sgd|chf|sek|dkk|nok|jpy|krw|myr|rm|aed|cny|rmb|hkd|rub|thb|pln|sar|zar|bdt|php|euros?|dollars?|pounds?|yen|yuan|renminbi|ringgit|dirhams?|rubles?|roubles?|baht|zloty|złoty|riyals?|rand|taka|pesos?|kroner|kronor|krona|lira|francs?|tenge|kzt|soms?|uzs|kgs|lari|hryvnias?|uah|manats?|drams?|forints?|huf|koruna|czk|ron|bgn|kyats?|rupiah|idr|dong|vnd|rufiyaa|mvr|npr|lkr|pkr|mur)\b|\b(?:nepal(?:i|ese)|sri\s+lankan|pakistani|mauritian)\s+rupees?|руб|यूरो|डॉलर|पाउंड|रूबल|दिरहम|रिंगिट|येन|युआन|रियाल|बाट|टका|टेंगे|नेपाली\s+रुपये/iu;
+// Review A (9 Dec): named institutions and employers in any case and in Devanagari; one anywhere in the answer turns the range exception off.
+const NAMED_INSTITUTION = /\b(?:IITs?|NITs?|IIITs?|IIMs?|IISc|IISERs?|AIIMS|BITS|VIT|SRM|Manipal|Amity|JIPMER|Symbiosis|Christ|SRCC|NLSIU|NLUs?|XLRI|CMC|LPU|DU|JNU|BHU|AMU|Jamia|NMIMS|ISB|FMS|IIFT|MDI|Harvard|Stanford|MIT|Oxford|Cambridge|TCS|Infosys|Wipro|HCL|Accenture|Deloitte|Google|Microsoft|Amazon|Cognizant|Capgemini|FIITJEE|Aakash|Allen)\b|आईआईटी|एनआईटी|आईआईआईटी|आईआईएम|एम्स|बिट्स|जेएनयू|बीएचयू|डीयू|टीसीएस|इंफोसिस|इन्फोसिस|विप्रो|एमिटी|अमिटी|मणिपाल|सिम्बायोसिस|वीआईटी|एसआरएम|एलपीयू|गूगल|माइक्रोसॉफ्ट|अमेज़न|अमेजन|एक्सेंचर|डेलॉइट|कॉग्निजेंट|एचसीएल|हार्वर्ड|ऑक्सफोर्ड|एनएलयू|एक्सएलआरआई|एसआरसीसी|आईएसबी|अपोलो/iu;
+// Review A, round 2 (9 Dec): a name in lower case ("apollo hospitals", "st xavier's college") is caught by the word before an institution noun.
+const LOWER_PLACE = /([\p{L}][\p{L}.'-]*)\s+(?:colleges?|universit(?:y|ies)|institutes?|vidyapeeth|academy|hospitals?|ltd|limited|pvt|technologies|infotech|solutions|consultancy|labs|group)\b/giu;
+// Case matters here: "Manipal University" is a name, "engineering college" is not.
+const NAMED_PLACE = /\b[A-Z][\p{L}.&'-]*(?:\s+[A-Z][\p{L}.&'-]*)*\s+(?:University|College|Institute|Vidyapeeth|Academy)\b|\b(?:University|College|Institute) of\s+[A-Z]/u;
+const DEV_INSTITUTION = /(\S+)\s+(?:विश्वविद्यालय|यूनिवर्सिटी|कॉलेज|संस्थान|इंस्टीट्यूट)/gu;
+const DEV_GENERIC = new Set(["सरकारी", "प्राइवेट", "निजी", "अच्छे", "अच्छी", "अच्छा", "टॉप", "बड़े", "किसी", "हर", "इन", "उन", "सामान्य", "आम", "इंजीनियरिंग", "मेडिकल", "लॉ", "कॉमर्स", "डिग्री", "स्टेट", "राज्य", "केंद्रीय", "डीम्ड", "ज़्यादातर", "ज्यादातर", "कई", "कुछ", "और", "या",
+  "फीस", "की", "के", "का", "में", "से", "पर", "को", "भी", "तो", "अपने", "आपके", "उस", "इस", "वाले", "वाली", "सभी", "अधिकांश", "ज़्यादा", "ज्यादा", "नर्सिंग",
+  "फार्मेसी", "आर्ट्स", "साइंस", "डेंटल", "मैनेजमेंट", "पॉलिटेक्निक", "एक", "दूसरे", "बाकी"]);
+// Review A (9 Dec): a capitalised word that is not a generic study, pay or place word is read as a name (an employer, a college), so the
+// sentence is not a generic range. Lower-case compare; a sentence with a name is removed (the safe side).
+const GENERIC_WORDS = new Set(("the a an in at for on of to and or but so also while with after before per by from as is are it its this that these those they you your we our i " +
+  "most many some few all each every both typical typically usually generally normally mostly roughly about around approx approximately nearly " +
+  "fees fee costs cost salaries salary pay pays package packages starting start average annual annually yearly monthly total tuition hostel " +
+  "government govt private public state central deemed top tier tier-1 tier-2 tier-3 freshers fresher entry entry-level mid-level senior junior experienced " +
+  "depending depends varies vary overall note please check remember keep expect here there then now range ranges between " +
+  "india indian rupees rupee rs inr lpa lakh lakhs crore crores " +
+  "aur ya lekin mein me ki ka ke fees aapki aap yeh ye woh wo sarkari achhe aam aamtaur zyada kam shuru shuruaati kamai tak se hoti hai hain lagti lagta karib lagbhag takriban " +
+  "engineering medicine medical mbbs bds bams bhms nursing pharmacy b.pharm law llb commerce bcom b.com mcom arts ba ma science bsc b.sc msc btech b.tech be b.e mtech m.tech " +
+  "mba bba bca mca ca cs cma cfa design architecture b.arch hotel management journalism mass communication psychology economics data computer it ai ml software " +
+  "developer developers engineer engineers doctor doctors teacher teachers nurse nurses accountant accountants analyst analysts designer designers lawyer lawyers pilot pilots " +
+  "hr marketing finance banking pcb pcm pcmb neet jee cuet clat cat gate nift nid upsc ssc biology physics chemistry maths mathematics english hindi agriculture veterinary " +
+  "dentistry physiotherapy biotechnology microbiology zoology botany allied health sciences diploma polytechnic md ms phd ph.d ug pg class grade std year years " +
+  "option options course courses degree degrees college colleges university universities institute institutes city cities metro metros job jobs role roles field fields " +
+  "delhi mumbai bengaluru bangalore chennai hyderabad pune kolkata " +
+  "good best better affordable cheap cheaper costly expensive nearby local such other dental ayurveda ayurvedic own reputed popular famous well-known " +
+  "renowned autonomous affiliated aided unaided recognised recognized accredited regional national multinational mnc mncs big small large mid-size " +
+  "smaller larger newer older new old more less private-sector public-sector which what any no not only multi-specialty corporate " +
+  "ek kisi har kuch sabhi saare achha achhi acche acchi badi bade bada chhote chhota in un us is apne aapke kai zyadatar sasta saste mehenga mehnge wale wali koi doosre baaki").split(/\s+/u));
+function hasName(sentence: string): boolean {
+  for (const m of sentence.matchAll(/[A-Za-z][A-Za-z.&'-]*/gu)) {
+    const w = m[0];
+    if (!/^[A-Z]/u.test(w)) continue;
+    const key = w.toLowerCase().replace(/'s$/u, "").replace(/[.'-]+$/u, "");
+    if (!GENERIC_WORDS.has(key)) return true;
+  }
+  return false;
+}
+function namesInstitution(text: string): boolean {
+  if (NAMED_INSTITUTION.test(text) || NAMED_PLACE.test(text)) return true;
+  for (const m of text.matchAll(DEV_INSTITUTION)) if (!DEV_GENERIC.has(m[1]!)) return true;
+  for (const m of text.matchAll(LOWER_PLACE)) if (!GENERIC_WORDS.has(m[1]!.toLowerCase().replace(/'s$/u, ""))) return true;
+  return false;
+}
+const unitValue = (u: string | undefined): number =>
+  u === undefined ? 1 : /^(?:k|hazaa?r|हजार|हज़ार)$/iu.test(u) ? 1e3 : /^(?:crores?|cr|करोड़?)$/iu.test(u) ? 1e7 : 1e5;
+const numValue = (n: string): number => Number(n.replace(/[०-९]/gu, (d) => String(d.charCodeAt(0) - 0x966)).replace(/,/g, ""));
+// Review A (9 Dec): "Year 1 – ₹1,20,000" and "Option 1 - ₹3,50,000" are labels next to one amount, not ranges.
+const LABEL_BEFORE = /(?:year|yr|option|sem(?:ester)?|class|grade|phase|step|level|tier|part|saal|no\.?|#)\s*$/iu;
+/** A range whose two ends are both money (the first may borrow the second's unit only when it is bare), marked as rupees, low before high. */
+function isRupeeRange(m: RegExpMatchArray, before: string): boolean {
+  const [, pre1, n1, u1, pre2, n2, u2, word] = m;
+  if (LABEL_BEFORE.test(before)) return false;
+  if (pre2 === undefined && u2 === undefined && word === undefined) return false;
+  if (pre1 === undefined && u1 === undefined && u2 === undefined) return false;
+  const rupee = pre1 !== undefined || pre2 !== undefined || word !== undefined || [u1, u2].some((u) => u !== undefined && RUPEE_UNIT.test(u));
+  if (!rupee) return false;
+  const a = numValue(n1!);
+  const b = numValue(n2!);
+  const lo = a * (u1 !== undefined ? unitValue(u1) : u2 !== undefined && a < 1000 ? unitValue(u2) : 1);
+  const hi = b * unitValue(u2);
+  // Review A, round 2: "₹3,49,000 to ₹3,50,000" is one amount dressed as a range; the high end must be at least a fifth above the low end.
+  return Number.isFinite(lo) && Number.isFinite(hi) && lo > 0 && hi >= lo * 1.2;
+}
+/** True for a sentence whose every money amount sits inside a generic rupee range ("₹1.5 to ₹4 lakh", "₹10 se 25 lakh"), with no foreign
+ * currency, no named institution or employer and no other figure. A single amount, or any amount left outside the ranges, is not. */
+export function isGenericRupeeRange(sentence: string): boolean {
+  const s = sentence.normalize("NFC");
+  // Review B (9 Dec): a very long "sentence" is no generic range and would make the range scan slow, so it is removed as before.
+  if (s.length > 600 || FOREIGN_MONEY.test(s) || namesInstitution(s) || hasName(s)) return false;
+  let found = false;
+  let rest = "";
+  let at = 0;
+  for (const m of s.matchAll(RUPEE_RANGE)) {
+    if (!isRupeeRange(m, s.slice(0, m.index))) continue;
+    found = true;
+    rest += `${s.slice(at, m.index)} `;
+    at = m.index! + m[0].length;
+  }
+  rest += s.slice(at);
+  // Review A (9 Dec): nothing money-like may be left outside the ranges: no amount, no rupee word, no long or grouped number.
+  return found && !hasMoneyAmount(rest) && !RUPEE_MARK.test(rest) && !/[\d०-९]{3,}|[\d०-९],[\d०-९]/u.test(rest);
+}
 /**
  * The web answer with every sentence that states a money amount removed, unless a shown source is official and the answer names the year,
  * or every number in that sentence came from the question's official-figure hint. The fixed line is added once when something was removed.
@@ -961,7 +1056,10 @@ export function withoutUnsourcedAmounts(text: string, sources: readonly { title?
 
 ${AMOUNT_LINE[lang]}`;
   const allowed = new Set(digitsOf(hint));
+  // Review A (9 Dec): a named institution or employer anywhere in the answer (another sentence or line) turns the range exception off.
+  const rupeeTurn = hint.includes(RUPEE_RANGE_HINT) && !namesInstitution(text.normalize("NFC")) && !FOREIGN_MONEY.test(text.normalize("NFC"));
   let removed = false;
+  let ranged = false;
   const lines = text.split("\n").map((line) => {
     // Review (8 Dec): "Rs. 4,50,000" and "approx. €900" are one sentence, so a full stop after those words never splits.
     const parts = line.split(/(?<=[.!?।])(?<!\b(?:Rs|rs|RS|approx|Approx|vs|e\.g|i\.e|St|Dr|No|no)\.)(?<!^\s*\d+[.)])\s+/u);
@@ -970,6 +1068,10 @@ ${AMOUNT_LINE[lang]}`;
       if (!hasMoneyAmount(p)) return true;
       const ds = digitsOf(p).filter((d) => d.length >= 2);
       if (ds.length > 0 && ds.every((d) => allowed.has(d))) return true;
+      if (rupeeTurn && isGenericRupeeRange(p)) {
+        ranged = true;
+        return true;
+      }
       removed = true;
       return false;
     });
@@ -979,7 +1081,8 @@ ${AMOUNT_LINE[lang]}`;
     if (marker !== "" && joined.trim() === marker.trim()) return null;
     return marker !== "" && !joined.startsWith(marker) ? marker + joined.trimStart() : joined;
   });
-  if (!removed) return text;
+  // A rupee range that passed still gets the fixed "check the current figure" line.
+  if (!removed) return ranged ? `${text}\n\n${AMOUNT_LINE[lang]}` : text;
   // A heading line ("**Costs:**", "## Fees") whose list or text under it was all removed goes too.
   const isHead = (l: string): boolean => /^\s*(?:#{1,6}\s+.*|\*\*[^*]+\*\*:?|[^.!?।]{1,60}:)\s*$/u.test(l);
   const isItem = (l: string): boolean => /^\s+\S|^\s*(?:[-*•]|\d+[.)])\s+/u.test(l);

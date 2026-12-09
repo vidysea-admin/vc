@@ -103,3 +103,167 @@ test("review (8 Dec): figure matching ignores decimals and other currencies; ₽
   for (const q of ["How do I pay for the quiz?", "Does the career quiz cost anything?", "Which software package should I learn?"]) assert.doesNotMatch(guidanceHint(q), /Indian rupees/u, q);
   for (const q of ["What is the salary package of a CA?", "Does a pilot's pay scale grow fast?"]) assert.match(guidanceHint(q), /Indian rupees/u, q);
 });
+
+// score-pl-guest-9, third part (9 Dec, live on 63b0ec99): PL-G-010 and PL-G-014 still showed no range. The rupee hint asked for one, but the
+// amount guard removed every unsourced money sentence and the model-only prompt forbade amounts. goal-00 (9 Dec, option a): on a turn that got
+// the rupee hint, a generic Indian rupee range passes; a single exact amount, a named institution's fee and any foreign currency never do.
+const RUPEE_Q = "Aur fees kitni lagti hai?";
+const BLOG = [{ title: "shiksha.com", url: REDIRECT9 }];
+test("rupee range: a generic rupee range passes on a rupee-hint turn, with the check line", () => {
+  const hint = guidanceHint(RUPEE_Q);
+  for (const s of [
+    "Private engineering colleges usually charge about ₹1.5 to ₹4 lakh a year, while government colleges cost less.",
+    "Government MBBS seats typically cost ₹10,000–₹1 lakh a year in total fees.",
+    "Private medical colleges mein fees aam taur par ₹10 se 25 lakh saalana tak hoti hai.",
+    "Freshers usually earn Rs 3 to 6 lakh a year, depending on the city.",
+    "सरकारी कॉलेज में फीस लगभग ₹50,000 से ₹2 लाख सालाना होती है।",
+  ]) {
+    const out = withoutUnsourcedAmounts(`It depends on the college. ${s}`, BLOG, "en", hint) ?? "";
+    assert.ok(out.includes(s), `${s}\n-> ${out}`);
+    assert.match(out, /Amounts change every year/u, s);
+  }
+});
+test("rupee range: single amounts, named institutions, foreign currency and no-hint turns are still removed", () => {
+  const hint = guidanceHint(RUPEE_Q);
+  for (const s of [
+    "A private engineering college charges ₹3,50,000 a year.",
+    "The fee is about 4 lakh rupees a year.",
+    "IIT Bombay charges about ₹2 to ₹2.5 lakh a year.",
+    "Manipal University fees are ₹4 to ₹5 lakh a year.",
+    "In Russia it costs about ₹3 to ₹5 lakh, or $4,000 to $6,000 a year.",
+    "Abroad it is $20,000 to $40,000 a year.",
+    "Fees run ₹2 to ₹5 lakh, and the hostel alone is ₹1,20,000.",
+    "Tuition is €1,500 to €3,000 a semester.",
+  ]) {
+    const out = withoutUnsourcedAmounts(`Fees depend on the college and the seat type you get. ${s}`, BLOG, "en", hint) ?? "";
+    assert.ok(!out.includes(s), `${s}\n-> ${out}`);
+  }
+  const range = "Private engineering colleges usually charge about ₹1.5 to ₹4 lakh a year.";
+  const plain = withoutUnsourcedAmounts(`Fees depend on the college and the seat type you get. ${range}`, BLOG, "en", guidanceHint("What is the scope of BCom in India?")) ?? "";
+  assert.ok(!plain.includes(range), "a turn without the rupee hint keeps today's rule");
+  const abroad = withoutUnsourcedAmounts(`Fees depend on the university and the city you pick. ${range}`, BLOG, "en", guidanceHint("What are the fees for masters in Germany?")) ?? "";
+  assert.ok(!abroad.includes(range), "a foreign-destination turn never gets the rupee allowance");
+});
+test("rupee range: the hint allows a range only and still carries no digits", () => {
+  const h = guidanceHint(RUPEE_Q);
+  assert.match(h, /never one exact figure/u);
+  assert.match(h, /named college/u);
+  assert.equal(/\d/u.test(h), false);
+});
+test("PL-G-014 graph: a model-only fees answer keeps its rupee range and drops a single exact amount", async () => {
+  const ask = guest9("", [], "Fees college par depend karti hai. Government colleges mein aam taur par ₹20,000 se ₹1 lakh saalana, private colleges mein ₹1.5 se 4 lakh tak. Ek college ki fees ₹3,45,000 hai.");
+  const out = await ask(RUPEE_Q);
+  const m = out.response.message ?? "";
+  assert.match(m, /₹20,000 se ₹1 lakh/u, m);
+  assert.doesNotMatch(m, /3,45,000/u, m);
+  assert.match(m, /Rakam har saal badalti hai|Amounts change every year/u, m);
+});
+test("model-only answers on other turns are unchanged by the rupee rule", async () => {
+  const out = await guest9("", [], "BCom opens roles in accounting, banking and finance, and many students add CA or an MBA later.")("What is the scope of BCom in India?");
+  assert.match(out.response.message ?? "", /accounting, banking and finance/u);
+});
+
+// Review A and B (9 Dec, two blind reviews of the first cut): labels next to one amount, a bare second number, foreign currencies with a ₹
+// elsewhere, names in any case or script, a name in another sentence, a foreign country in the answer, leftover figures and flat ranges.
+test("rupee range review: every bypass the reviewers found is removed", () => {
+  const hint = guidanceHint(RUPEE_Q);
+  for (const s of [
+    "Year 1 – ₹1,20,000, Year 2 – ₹1,30,000.",
+    "Option 1 - ₹3,50,000 for the full course.",
+    "The total is ₹3,50,000 - 4 years of study.",
+    "Total ₹4,50,000 se 4 saal ka course.",
+    "Fees are ₹2 to ₹5 lakh, or RM 20,000 to RM 30,000 in Malaysia.",
+    "Fees are ₹2 to ₹5 lakh, or 40,000 to 60,000 baht.",
+    "At iit bombay it is ₹2 to ₹2.5 lakh a year.",
+    "आईआईटी में फीस ₹2 से ₹2.5 लाख सालाना है।",
+    "दिल्ली विश्वविद्यालय में फीस ₹20,000 से ₹50,000 है।",
+    "Fees are mostly 3,50,000 and range ₹2 to ₹5 lakh.",
+    "Fees are ₹5 to ₹5 lakh a year.",
+    "Fees are ₹8 to ₹3 lakh a year.",
+    "TCS pays ₹3.36 to ₹7 LPA to freshers.",
+    "Fees are ₹2 to ₹5 lakh, plus 2 lakh for the hostel.",
+  ]) {
+    const out = withoutUnsourcedAmounts(`Fees depend on the college and the seat type you get. ${s}`, BLOG, "en", hint) ?? "";
+    assert.ok(!out.includes(s), `${s}\n-> ${out}`);
+  }
+  // A name in another sentence switches the range exception off for the whole answer.
+  const two = "Manipal is a popular choice for many students. Fees there are usually ₹4 to ₹5 lakh a year.";
+  const out = withoutUnsourcedAmounts(`Fees depend on the college and the seat type you get. ${two}`, BLOG, "en", hint) ?? "";
+  assert.ok(!out.includes("₹4 to ₹5 lakh"), out);
+});
+test("rupee range review: a range in the third sentence, two ranges in one sentence and Devanagari digits pass", () => {
+  const hint = guidanceHint(RUPEE_Q);
+  const t = "It depends on the college. Seats differ a lot. Private colleges charge ₹1.5 to ₹4 lakh, government ones ₹20,000 to ₹1 lakh a year.";
+  assert.ok((withoutUnsourcedAmounts(t, BLOG, "en", hint) ?? "").includes("₹1.5 to ₹4 lakh, government ones ₹20,000 to ₹1 lakh"));
+  const d = "सरकारी कॉलेज में फीस लगभग २ से ५ लाख रुपये सालाना होती है।";
+  assert.ok((withoutUnsourcedAmounts(`फीस कॉलेज पर निर्भर करती है। ${d}`, BLOG, "hi", hint) ?? "").includes(d));
+});
+const RUSSIA = "MBBS abroad is cheaper for some students. MBBS in Russia costs ₹3 to ₹5 lakh a year in tuition.";
+test("rupee range review (graph): an answer naming a foreign country loses the range allowance", async () => {
+  const out = await guest9("", [], RUSSIA)(RUPEE_Q);
+  assert.doesNotMatch(out.response.message ?? "", /₹3 to ₹5 lakh/u, out.response.message);
+});
+test("rupee range review (graph): a non-rupee turn keeps a model answer with no amount and adds no check line", async () => {
+  const out = await guest9("", [], "BCom opens roles in accounting, banking and finance; fees vary by college.")("What is the scope of BCom in India?");
+  assert.doesNotMatch(out.response.message ?? "", /Amounts change every year|Rakam har saal/u);
+});
+test("rupee range review (graph): when the guard leaves too little, no amount leaks into the reply", async () => {
+  const out = await guest9("", [], "Fees: ₹3,45,000.")(RUPEE_Q);
+  assert.doesNotMatch(out.response.message ?? "", /3,45,000/u, out.response.message);
+});
+test("rupee range review (graph): a Hindi rupee turn keeps the range and adds the Hindi check line", async () => {
+  const out = await guest9("", [], "फीस कॉलेज पर निर्भर करती है। सरकारी कॉलेज में फीस लगभग ₹50,000 से ₹2 लाख सालाना होती है।")("इंजीनियरिंग की फीस कितनी लगती है?");
+  const m = out.response.message ?? "";
+  assert.match(m, /₹50,000 से ₹2 लाख/u, m);
+  assert.match(m, /रकम हर साल बदलती है/u, m);
+});
+test("rupee range review (graph): the check line is not left under an answer whose amount the chat cut removed", async () => {
+  const out = await guest9("", [], "Fees depend on many things. Seat type matters a lot. The city matters too. Hostel adds more. Private colleges charge ₹1.5 to ₹4 lakh a year. Ek college ki fees ₹3,45,000 hai.")(RUPEE_Q);
+  const m = out.response.message ?? "";
+  assert.match(m, /Fees depend on many things/u, m);
+  assert.doesNotMatch(m, /₹/u, m);
+  assert.doesNotMatch(m, /Amounts change every year|Rakam har saal/u, m);
+  // An amount inside the first two sentences keeps the line.
+  const kept = await guest9("", [], "Fees depend on the college. Private colleges charge ₹1.5 to ₹4 lakh a year. The city matters too.")(RUPEE_Q);
+  assert.match(kept.response.message ?? "", /₹1\.5 to ₹4 lakh[\s\S]*(?:Amounts change every year|Rakam har saal)/u, kept.response.message);
+});
+test("rupee range review, round 2: lower-case and Devanagari names, unlisted currencies and near-flat ranges are removed", () => {
+  const hint = guidanceHint(RUPEE_Q);
+  for (const s of [
+    "apollo hospitals pay ₹4 to ₹8 lakh.",
+    "At st xavier's college fees are ₹2 to ₹4 lakh.",
+    "टीसीएस में सैलरी ₹3 से ₹7 लाख है।",
+    "एमिटी में फीस ₹2 से ₹4 लाख है।",
+    "Fees are ₹2 to ₹5 lakh or 2 to 3 million tenge.",
+    "Fees are ₹2 to ₹5 lakh, about 3 to 5 lakh nepali rupees.",
+    "Fees are ₹3,49,000 to ₹3,50,000 a year.",
+  ]) {
+    const out = withoutUnsourcedAmounts(`Fees depend on the college and the seat type you get. ${s}`, BLOG, "en", hint) ?? "";
+    assert.ok(!out.includes(s), `${s}\n-> ${out}`);
+  }
+  assert.ok(hasMoneyAmount("Freshers earn 3 to 6 LPA in most companies."), "LPA is a money amount, so the check line follows it");
+  const ok = "Private colleges charge ₹1.5 to ₹4 lakh a year, while good government colleges cost less.";
+  assert.ok((withoutUnsourcedAmounts(`It depends on the college. ${ok}`, BLOG, "en", hint) ?? "").includes(ok));
+});
+test("rupee range review, round 2 (graph): an answer about kyrgyzstan or studying abroad loses the range allowance", async () => {
+  for (const a of ["MBBS is popular there. in kyrgyzstan it costs ₹3 to ₹4 lakh a year.", "Many students go abroad for MBBS. It costs ₹3 to ₹4 lakh a year."]) {
+    const out = await guest9("", [], a)(RUPEE_Q);
+    assert.doesNotMatch(out.response.message ?? "", /₹3 to ₹4 lakh/u, a);
+  }
+});
+test("rupee range review B (graph): a foreign country in lower case, Hinglish or Devanagari loses the range (only the graph check can catch these)", async () => {
+  for (const a of [
+    "Fees depend on the country. mbbs in russia costs ₹3 to ₹5 lakh a year.",
+    "Fees country par depend karti hai. russia mein mbbs fees ₹3 se 5 lakh saalana hoti hai.",
+    "फीस देश पर निर्भर करती है। रूस में एमबीबीएस की फीस ₹3 से ₹5 लाख सालाना है।",
+    "Fees depend on the country. mbbs in the uk costs about ₹20 to ₹40 lakh a year.",
+  ]) {
+    const out = await guest9("", [], a)(RUPEE_Q);
+    assert.doesNotMatch(out.response.message ?? "", /₹3 to ₹5|₹3 se 5|₹3 से ₹5|₹20 to ₹40/u, a);
+  }
+});
+test("rupee range review B: a very long sentence is never kept as a range", () => {
+  const long = `Fees are ₹1 to ₹2 lakh ${"and it depends on many things ".repeat(25)}a year.`;
+  const out = withoutUnsourcedAmounts(`It depends on the college. ${long}`, BLOG, "en", guidanceHint(RUPEE_Q)) ?? "";
+  assert.ok(!out.includes("₹1 to ₹2 lakh"), out);
+});

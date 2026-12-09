@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, figureForReply, figuresNamedIn, isOfficialSource, amountCheckLine, withoutUnsourcedAmounts, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, fundsHint, figureForReply, figuresNamedIn, isOfficialSource, amountCheckLine, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2133,9 +2133,17 @@ const SITE_TOOL_ASK = /\b(?:quiz|career\s+quest|tool|app|software|website|site|p
 function rupeeRangeHint(question: string): string {
   return MONEY_ASK.test(question) && !SITE_TOOL_ASK.test(question) && comparisonFrame(question) === undefined
     && [...countriesInLocalized(question), ...shortPlaces(question)].every((c) => c === "india")
-    ? " Where the answer is about pay or fees, give a hedged typical range in Indian rupees for each option named, and say it varies by college, city and experience."
+    ? RUPEE_RANGE_HINT
     : "";
 }
+/** The hint the amount guard checks an answer against: the rupee-range hint is dropped when the ANSWER names a country outside India
+ * (review B, 9 Dec: "MBBS in Russia costs ₹3 to ₹5 lakh" is a foreign fee, never a generic Indian range). */
+function amountGuardHint(question: string, answer: string): string {
+  const hint = guidanceHint(question);
+  return countriesInLocalized(answer).some((c) => c !== "india") || ABROAD_WORDS.test(answer) ? hint.replace(RUPEE_RANGE_HINT, "") : hint;
+}
+// Review A, round 2 (9 Dec): MBBS-abroad countries the closed country list does not hold, and "abroad" itself, also turn the range off.
+const ABROAD_WORDS = /\b(?:abroad|overseas|videsh|uzbekistan|kyrgyzstan|kyrgyz|kazakhstan|tajikistan|turkmenistan|armenia|azerbaijan|belarus|moldova|bosnia|serbia|montenegro|latvia|lithuania|estonia)\b|विदेश|उज़्बेकिस्तान|उज्बेकिस्तान|किर्गिस्तान|कज़ाखस्तान|कजाकिस्तान|ताजिकिस्तान|आर्मेनिया|बेलारूस/iu;
 function placeHint(question: string): string {
   if (comparisonOptions(question).length > 0) return " Start with one sentence that names which one of these options it is, then explain briefly.";
   // 00050a: a list of names (universities) is carried as its closed frame only; the hint keeps the answer inside that frame.
@@ -4760,7 +4768,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Skipped when the finish node appends the curated official figure for this ask.
     const amountsChecked = (text: string, from: readonly { title?: string | undefined; url?: string | undefined }[]): string | undefined =>
       figureForReply(input.text, text) !== undefined ? text
-        : withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", guidanceHint(input.text));
+        : withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", amountGuardHint(input.text, text));
     const first = await (firstWeb ?? startFirstWeb(input, replyLang, judged));
     if (deps.grounding && first !== "skip") {
       const webQ = firstWebQuestion(input, judged);
@@ -4837,7 +4845,22 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (again?.kind === "answer" && !foreignScriptForHi(again.text)) plain = again;
     }
     if (plain?.kind === "answer") {
-      const message = guardedGuidance(plain.text, input, priorFlag, replyLang);
+      // score-pl-guest-9 (9 Dec, PL-G-014): on a rupee-hint turn the model may give a generic rupee range, so its answer goes through the same
+      // amount guard as a web answer (no sources): the range stays, a single exact amount goes, and the check line rides past the chat cut.
+      let text = plain.text;
+      let suffix = "";
+      if (rupeeRangeHint(input.text) !== "") {
+        const lang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
+        const line = amountCheckLine(lang);
+        const kept = withoutUnsourcedAmounts(text, [], lang, amountGuardHint(input.text, text));
+        if (kept === undefined) return webAfter();
+        if (kept !== text && kept.endsWith(line)) {
+          text = kept.slice(0, -line.length).trimEnd();
+          // Review B (9 Dec): the line rides past the chat cut only when an amount is still shown after it.
+          if (hasMoneyAmount(chatLength(text))) suffix = `${String.fromCharCode(10).repeat(2)}${line}`;
+        }
+      }
+      const message = guardedGuidance(text, input, priorFlag, replyLang, suffix);
       // Source trail step 5: the model's own knowledge, no relevant source found; the widget says so in the sources area.
       if (message !== undefined) return { message, sources: [], modelKnowledge: true };
     }
