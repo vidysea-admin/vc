@@ -28,3 +28,36 @@ test("VY-G-074: a real address on or beside GOV.UK is still a link", () => {
     assert.equal(hasExplicitLink(`Apply at ${t} today.`), true, t);
   }
 });
+
+test("review 2 (9 Dec): a format or bidi mark, or a box-drawing slash, beside the name still makes a link", () => {
+  for (const c of ["\u200E", "\u200F", "\u202E", "\u2066", "\u00AD", "\u200D", "\u2060", "\u034F"]) {
+    const cp = `U+${c.codePointAt(0)!.toString(16).toUpperCase()}`;
+    assert.equal(hasExplicitLink(`Apply at GOV.UK${c}/visas today.`), true, `${cp} then a path`);
+    assert.equal(hasExplicitLink(`Apply at GOV.UK${c}.com today.`), true, `${cp} then a label`);
+    assert.equal(hasExplicitLink(`Apply at visas.${c}GOV.UK today.`), true, `${cp} after a subdomain dot`);
+  }
+  assert.equal(hasExplicitLink("Apply at GOV.UK\u2571visas today."), true);
+});
+
+test("review 2 (9 Dec): a very long name-only text is checked quickly and stays on the safe side", () => {
+  const long = "GOV.UK ".repeat(20000);
+  const t0 = Date.now();
+  assert.equal(hasExplicitLink(long), true);
+  assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
+  // An answer of normal size keeps the name exception.
+  assert.equal(hasExplicitLink("Check GOV.UK for the rules. ".repeat(100)), false);
+});
+
+test("review 2 (9 Dec): the name exception holds up to 20,000 characters and not one character more", () => {
+  const atCap = "Check GOV.UK first. ".repeat(1000);
+  assert.equal(atCap.length, 20_000);
+  assert.equal(hasExplicitLink(atCap), false);
+  assert.equal(hasExplicitLink(atCap + " "), true);
+});
+
+test("review 3 (9 Dec): a name lost and a name made by the dot de-obfuscation do not cancel out", () => {
+  for (const t of ["-[.]GOV.UK and GOV[.]UK", "_[.]GOV.UK and GOV[.]UK", "Use -[.]GOV.UK or GOV dot UK today.", "On GOV.UK, see also GOV[.]UK", "GOV.UK and www.gov.uk", "GOV.UK or Gov.UK"]) {
+    assert.equal(hasExplicitLink(t), true, t);
+  }
+  assert.equal(hasExplicitLink("Check GOV.UK first. GOV.UK lists the fee, and GOV.UK has the form."), false);
+});

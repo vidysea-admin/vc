@@ -1083,13 +1083,24 @@ const HOST_WITH_PATH_RE = /(?<![\p{L}\p{N}@._-])[\p{L}\p{N}-]{3,}\.\p{L}{2,}\/\S
  * link. Lower case, a path, a subdomain, "www." or a scheme before it, a port, query or fragment, or a further label after it still make a
  * link. Review (9 Dec): the name counts only when it reads the same before and after the dot de-obfuscation ("visas[.]GOV.UK",
  * "visas dot GOV.UK" and "GOV[.]UK" are links). */
-const GOV_UK_NAME_RE = /(?<![\p{L}\p{N}\p{M}.\/\\:@_%-])GOV\.UK(?![\p{L}\p{N}\p{M}\/\\∕⁄⧸@_%-])(?![.:?#=&]\S)/gu;
-const govUkNames = (s: string): number => s.match(GOV_UK_NAME_RE)?.length ?? 0;
+// Review 2 (9 Dec): a format or bidi mark (\p{Cf}: U+200E, U+202E, the soft hyphen, zero-width joiners) or the box-drawing slash beside the
+// name is no prose either; and the name exception is read only in a text of answer size, so a huge name-only text stays a link.
+const GOV_UK_NAME_RE = /(?<![\p{L}\p{N}\p{M}\p{Cf}.\/\\:@_%-])GOV\.UK(?![\p{L}\p{N}\p{M}\p{Cf}\/\\∕⁄⧸╱@_%-])(?![.:?#=&]\S)/gu;
+const GOV_UK_NAME_MAX_TEXT = 20_000;
+const govUkNames = (s: string): number => (s.length > GOV_UK_NAME_MAX_TEXT ? 0 : s.match(GOV_UK_NAME_RE)?.length ?? 0);
+// Review 3 (9 Dec): equal name counts alone can be cancelled ("-[.]GOV.UK and GOV[.]UK": one name is lost and one is made by the dot
+// de-obfuscation). So the exception holds only when every "gov.uk" in the text, in any case, is the clean name both before and after it.
+const GOV_UK_ANY_RE = /gov\.uk/giu;
+const govUkAny = (s: string): number => s.match(GOV_UK_ANY_RE)?.length ?? 0;
+const govUkNameOnly = (text: string, plain: string): boolean => {
+  const n = govUkNames(text);
+  return n > 0 && n === govUkAny(text) && n === govUkNames(plain) && n === govUkAny(plain);
+};
 
 function hasBareDomain(text: string): boolean {
   if (HOST_WITH_PATH_RE.test(text)) return true;
   const plain = text.replace(DOT_OBFUSCATION_RE, ".").replace(DOT_WORD_RE, ".").replace(SPACED_DOT_RE, ".").replace(DOT_THEN_SPACE_RE, (m, tld: string) => (tld === tld.toLowerCase() || DOT_THEN_SPACE_NON_LOWER_TLDS.has(tld.toLowerCase()) ? `.${tld}` : m));
-  const t = govUkNames(text) > 0 && govUkNames(text) === govUkNames(plain) ? plain.replace(GOV_UK_NAME_RE, "GOVUK") : plain;
+  const t = govUkNameOnly(text, plain) ? plain.replace(GOV_UK_NAME_RE, "GOVUK") : plain;
   for (const m of t.matchAll(BARE_DOMAIN_RE)) {
     const labels = m[1]!.slice(0, -1).split(".");
     const tld = m[2]!;
