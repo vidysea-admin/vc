@@ -2172,6 +2172,9 @@ function amountGuardHint(question: string, answer: string): string {
 }
 // Review A, round 2 (9 Dec): MBBS-abroad countries the closed country list does not hold, and "abroad" itself, also turn the range off.
 const ABROAD_WORDS = /\b(?:abroad|overseas|videsh|uzbekistan|kyrgyzstan|kyrgyz|kazakhstan|tajikistan|turkmenistan|armenia|azerbaijan|belarus|moldova|bosnia|serbia|montenegro|latvia|lithuania|estonia)\b|विदेश|उज़्बेकिस्तान|उज्बेकिस्तान|किर्गिस्तान|कज़ाखस्तान|कजाकिस्तान|ताजिकिस्तान|आर्मेनिया|बेलारूस/iu;
+// PL-G-021 review (9 Dec): only a fee or cost ask gets the fees-only hint; pay asks and asks that also want documents keep the general hint.
+const FEE_COST_ASK = /(?<![\p{L}\p{N}])(?:fees?|costs?|tuition|kharch[ae]?|फीस|खर्च[ाे]?)(?![\p{L}\p{N}])/iu;
+const DOCS_ASK = /(?<![\p{L}\p{N}])(?:documents?|docs|requirements?|requir(?:e|ed)|eligib\p{L}*|admission|apply|visa|kaagaz|dastavez\p{L}*|दस्तावेज़?|योग्यता|वीज़?ा)(?![\p{L}\p{N}])/iu;
 function placeHint(question: string): string {
   if (comparisonOptions(question).length > 0) return " Start with one sentence that names which one of these options it is, then explain briefly.";
   // 00050a: a list of names (universities) is carried as its closed frame only; the hint keeps the answer inside that frame.
@@ -2192,6 +2195,11 @@ function placeHint(question: string): string {
     // 7 Dec (live): "i want btech from germany" names no money, so figureHint is silent, and the model volunteered an old blocked-account amount.
     // 8 Dec (fix item 1): the same for the UK and Canada (a Hindi Canada visa reply volunteered an old GIC amount).
     const funds = fundsHint(dest, question);
+    // PL-G-021 (9 Dec, live): "and for masters? (about fees for studying in Russia)" was answered with entry documents, because this hint asked
+    // for "requirements, figures and documents". A money ask stays on fees and costs.
+    if (FEE_COST_ASK.test(question) && !DOCS_ASK.test(question) && !SITE_TOOL_ASK.test(question)) {
+      return ` Answer specifically for ${c}, about fees and costs in ${c} only: say what the fee depends on and where the official figure is published; if you give a figure, name its academic year and the university's own page. Do not list entry requirements or documents.${funds}`;
+    }
     return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.${funds}`;
   }
   return "";
