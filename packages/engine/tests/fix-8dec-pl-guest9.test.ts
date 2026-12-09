@@ -399,11 +399,13 @@ test("010 graph: a model-only pay answer shows the label and the where-to-check 
   assert.ok(!(out.response.sources ?? []).some((s: { url?: string }) => (s.url ?? "").includes("career-library")), JSON.stringify(out.response.sources));
 });
 
-// R1 review B (9 Dec): the model-only path has no answer to fall back to, so a lead amount removed with one sentence left keeps that sentence
-// instead of the refusal text.
-test("R1 review: a model-only rupee answer whose lead amount went keeps the rest, never the refusal", async () => {
+// R1 review B (9 Dec) kept the one sentence left after a model-only lead amount went. 10 Dec (VY-G-033, approved by goal-0a): that rule sent
+// a one-line fragment out marked as answered ("saath mein medical ... alag se judta hai"), which graders failed. A fragment is no answer on
+// the model-only path either, so the turn ends in the honest no-sourced reply, never the fragment and never the removed amount.
+test("R1 review, 10 Dec: a model-only rupee answer whose lead amount went is no answer, not a fragment", async () => {
   const out = await guest9("", [], "Ek college ki fees ₹3,45,000 saalana hai. Government colleges aam taur par private colleges se kaafi sasti padti hain, isliye dono ki list banao.")(RUPEE_Q);
   const m = out.response.message ?? "";
   assert.doesNotMatch(m, /3,45,000/u, m);
-  assert.match(m, /Government colleges aam taur par private colleges se kaafi sasti/u, m);
+  assert.doesNotMatch(m, /Government colleges aam taur par private colleges se kaafi sasti/u, m);
+  assert.equal(out.response.state, "no_sourced_answer", m);
 });

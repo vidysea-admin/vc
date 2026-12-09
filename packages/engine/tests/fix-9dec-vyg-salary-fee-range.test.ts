@@ -42,7 +42,7 @@ test("VY-G-029: the model-only salary answer is kept with the range tail, not dr
   const q = 'salary kya milti hai? (follow-up to: "Career in fashion design?")';
   const hint = guidanceHint(q);
   const text = "Fashion design freshers typically earn about ₹2.5 to 5 lakh a year, and with experience this can rise to roughly ₹8 to 20 lakh or more, though it varies by college, city and experience.";
-  const kept = withoutUnsourcedAmounts(text, [], "en", hint, { fragmentOk: true });
+  const kept = withoutUnsourcedAmounts(text, [], "en", hint);
   assert.ok(kept !== undefined && kept.startsWith(text), String(kept));
 });
 
@@ -50,7 +50,7 @@ test("VY-G-132: the Hindi dental fee answer is kept", () => {
   const q = 'कितनी फीस लगेगी? (follow-up to: "डेंटिस्ट कैसे बनें?")';
   const hint = guidanceHint(q);
   const text = "BDS की फीस सरकारी डेंटल कॉलेज में आम तौर पर लगभग 20,000 to 1,00,000 रुपये प्रति वर्ष और निजी कॉलेज में लगभग 3 लाख to 15 लाख रुपये प्रति वर्ष होती है।";
-  const kept = withoutUnsourcedAmounts(text, [], "hi", hint, { fragmentOk: true });
+  const kept = withoutUnsourcedAmounts(text, [], "hi", hint);
   assert.ok(kept !== undefined && kept.startsWith(text), String(kept));
 });
 

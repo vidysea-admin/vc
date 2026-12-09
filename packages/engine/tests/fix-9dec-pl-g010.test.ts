@@ -126,7 +126,7 @@ test("B1-1 re-check: a pilot licence name is no name, so the training-cost range
   const hint = guidanceHint("kitna kharcha aayega?");
   for (const s of ["Commercial Pilot License training in India costs ₹35 lakh to ₹50 lakh.", "CPL training in India costs ₹35 lakh to ₹50 lakh, depending on the flying school."]) {
     assert.equal(isGenericRupeeRange(s), true, s);
-    const out = withoutUnsourcedAmounts(`To become a pilot you train at a flying school. ${s}`, [], "hi-Latn", hint, { fragmentOk: true }) ?? "";
+    const out = withoutUnsourcedAmounts(`To become a pilot you train at a flying school. ${s}`, [], "hi-Latn", hint) ?? "";
     assert.ok(out.includes(s), `${s}\n-> ${out}`);
   }
   assert.equal(isGenericRupeeRange("CPL training at Redbird Flight Academy costs ₹35 lakh to ₹50 lakh."), false);

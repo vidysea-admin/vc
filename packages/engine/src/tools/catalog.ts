@@ -1156,8 +1156,11 @@ const R_END = String.raw`(₹\s*|\b(?:rs\.?|inr)\s*)?([\d०-९](?:[\d०-९,]
 // PL-G-010 (9 Dec): a per-period word may follow the first end ("₹1 lakh per month to ₹3 lakh per month").
 const R_PERIOD = String.raw`(?:\s*(?:per|a|an|\/)\s*(?:month|year|annum|yr|mo)(?![\p{L}\p{M}]))?`;
 // PL-G-010 (9 Dec): "between ₹6 lakh and ₹20 lakh" and "₹6 aur ₹20 lakh ke beech" are ranges too; the joiner is captured so "and" counts only there.
-const RUPEE_RANGE = new RegExp(`${R_END}${R_PERIOD}\\s*(to|–|—|-|se|से|and|aur|और)\\s*${R_END}(?:\\s*(?:tak|तक)(?![\\p{L}\\p{M}]))?(\\s*(?:rupees?|rupaye|rupay|inr|रुपये|रुपए)(?![\\p{L}\\p{M}]))?`, "giu");
-const RUPEE_MARK = /₹|\b(?:rs\.?|inr|rupees?|rupaye|rupay|lpa|lakhs?|lacs?|crores?)\b|लाख|करोड़?|रुपये|रुपए/iu;
+// VY-G-033 (10 Dec): "35 लाख रुपये से 60 लाख रुपये" carries the rupee word after the first end too (non-capturing, so the groups stay).
+const R_WORD1 = String.raw`(?:\s*(?:rupees?|rupaye|rupay|inr|रुपये|रुपए)(?![\p{L}\p{M}]))?`;
+const RUPEE_RANGE = new RegExp(`${R_END}${R_WORD1}${R_PERIOD}\\s*(to|–|—|-|se|से|and|aur|और)\\s*${R_END}(?:\\s*(?:tak|तक)(?![\\p{L}\\p{M}]))?(\\s*(?:rupees?|rupaye|rupay|inr|रुपये|रुपए)(?![\\p{L}\\p{M}]))?`, "giu");
+// Review A (10 Dec): less common rupee signs and words too; रु / रू only as a word of their own ("शुरू", "शुरुआत" hold the same letters).
+const RUPEE_MARK = /₹|₨|\b(?:rs\.?|inr|rupees?|rupaye|rupay|rupiya|rupiye|lpa|lakhs?|lacs?|crores?)\b|\bre\.?\s*[\d०-९]|लाख|करोड़?|रुपये|रुपए|रुपया|(?<![\p{L}\p{M}])(?:रु|रू)\.?(?![\p{L}\p{M}])/iu;
 const RUPEE_UNIT = /^(?:l|lpa|lakhs?|lacs?|crores?|cr|लाख|करोड़?)$/iu;
 // Review A (9 Dec): more foreign currencies, in Latin and Devanagari spelling.
 const FOREIGN_MONEY = /[€$£¥₽฿₩₺]|\b(?:usd|eur|gbp|aud|nzd|cad|sgd|chf|sek|dkk|nok|jpy|krw|myr|rm|aed|cny|rmb|hkd|rub|thb|pln|sar|zar|bdt|php|euros?|dollars?|pounds?|yen|yuan|renminbi|ringgit|dirhams?|rubles?|roubles?|baht|zloty|złoty|riyals?|rand|taka|pesos?|kroner|kronor|krona|lira|francs?|tenge|kzt|soms?|uzs|kgs|lari|hryvnias?|uah|manats?|drams?|forints?|huf|koruna|czk|ron|bgn|kyats?|rupiah|idr|dong|vnd|rufiyaa|mvr|npr|lkr|pkr|mur)\b|\b(?:nepal(?:i|ese)|sri\s+lankan|pakistani|mauritian)\s+rupees?|руб|यूरो|डॉलर|पाउंड|रूबल|दिरहम|रिंगिट|येन|युआन|रियाल|बाट|टका|टेंगे|नेपाली\s+रुपये/iu;
@@ -1290,6 +1293,8 @@ function isRupeeRange(m: RegExpMatchArray, before: string, after: string): boole
   const spread = pre1 === undefined && pre2 === undefined && u1 === undefined && u2 === undefined ? 1.5 : 1.2;
   return Number.isFinite(lo) && Number.isFinite(hi) && lo > 0 && hi >= lo * spread;
 }
+// Review A (10 Dec): any rupee sign or word before the number (₨, रु, रू, Re., rupiya ...) makes it money, never a time count.
+const DURATION_COUNT = new RegExp(String.raw`(?<![₹₨$€£]\s*|\b(?:rs|inr|re|rup[a-z]{0,6})\.?\s*|(?<![\p{L}\p{M}])(?:रु|रू|रुप[\p{L}\p{M}]{0,5})\.?\s*|[\d०-९,.])(?:(?:[\d०-९]{1,4}|[\d०-९],[\d०-९]{3})\s*(?:hours?|hrs?|घंटे|घंटों|घंटा|ghante|ghanton|ghanta)|[\d०-९]{1,3}\s*(?:days?|weeks?|दिन|दिनों|हफ्ते|हफ़्ते|हफ्तों|सप्ताह|din|dinon|hafte|haftey)|[\d०-९]{1,2}\s*(?:months?|महीने|महीनों|महीना|mahine|mahino|mahina))(?![\p{L}\p{M}\d०-९])`, "giu");
 /** True for a sentence whose every money amount sits inside a generic rupee range ("₹1.5 to ₹4 lakh", "₹10 se 25 lakh"), with no foreign
  * currency, no named institution or employer and no other figure. A single amount, or any amount left outside the ranges, is not. */
 export function isGenericRupeeRange(sentence: string): boolean {
@@ -1306,6 +1311,9 @@ export function isGenericRupeeRange(sentence: string): boolean {
     at = m.index! + m[0].length;
   }
   rest += s.slice(at);
+  // VY-G-033 (10 Dec): a time count beside the range ("200 घंटे की उड़ान", "18 months") is no second amount. Hours up to 4 digits ("1,500"), days and
+  // weeks up to 3, months up to 2 ("15,000 महीने" is money); never one with a rupee sign before it, never a year.
+  rest = rest.replace(DURATION_COUNT, " ");
   // Review A (9 Dec): nothing money-like may be left outside the ranges: no amount, no rupee word, no long or grouped number.
   // Review B (9 Dec): a bare "30L" left outside the range ("₹6L–₹20L, up to 30L") is a second amount, so the sentence is not generic.
   return found && !hasMoneyAmount(rest) && !RUPEE_MARK.test(rest) && !/[\d०-९]{3,}|[\d०-९],[\d०-९]|[\d०-९]\s*l(?![\p{L}\p{M}])/iu.test(rest);
@@ -1315,7 +1323,7 @@ export function isGenericRupeeRange(sentence: string): boolean {
  * or every number in that sentence came from the question's official-figure hint. The fixed line is added once when something was removed.
  * Undefined when less than a short answer is left (the caller then uses the model-only answer, which states no amounts).
  */
-export function withoutUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string, opts?: { fragmentOk?: boolean }): string | undefined {
+export function withoutUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string): string | undefined {
   if (!hasMoneyAmount(text)) return text;
   // Review (8 Dec): an official page shown keeps its amounts when the answer names the year. R2 (9 Dec, live re-score b4374f45, PL-G-059/070):
   // with no year, one official page let every amount through, a blog's tuition range included, so an undated answer is checked sentence by
@@ -1383,8 +1391,9 @@ export function withoutUnsourcedAmounts(text: string, sources: readonly { title?
   const body = pruned.filter((l, i, all) => l.trim() !== "" || (i > 0 && all[i - 1]!.trim() !== "")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   if (body.replace(/[\s*•-]/g, "").length < 40) return undefined;
   // R1: with the lead gone, fewer than two sentences left is a fragment, not an answer; the caller then uses the model-only answer.
-  // A model-only answer has nothing to fall back to, so its caller passes fragmentOk and keeps the short answer (review B, 9 Dec).
-  if (leadRemoved && opts?.fragmentOk !== true &&
+  // VY-G-033 (10 Dec): this holds for a model-only answer too (the fragmentOk exception of review B, 9 Dec, is gone): a one-line fragment
+  // went out as answered. Its caller then goes on to the web step or the no-sourced reply.
+  if (leadRemoved &&
     body.split("\n").filter((l) => !isHead(l)).join("\n").split(/(?<=[.!?।])\s+|\n+/u).filter((x) => /\p{L}{2}/u.test(x) && !opener(x)).length < 2) return undefined;
   return `${body}\n\n${ranged ? rangeTail(lang, payRanged) : AMOUNT_LINE[lang]}`;
 }

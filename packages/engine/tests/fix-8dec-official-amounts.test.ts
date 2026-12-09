@@ -224,8 +224,9 @@ test("R1 review: a heading never counts as the lead or as a sentence", () => {
   assert.equal(withoutUnsourcedAmounts(tips, src, "en", ""), undefined);
   const bold = "**Costs:**\nTuition is about €15,000 a year at most colleges. Ireland has strong universities in Dublin and Cork. Many students also work part-time.";
   assert.match(withoutUnsourcedAmounts(bold, src, "en", "") ?? "", /Ireland has strong universities/);
-  // The model-only caller keeps the one sentence (fragmentOk).
-  assert.match(withoutUnsourcedAmounts(tips, src, "en", "", { fragmentOk: true }) ?? "", /Success depends heavily/);
+  // 10 Dec (VY-G-033): the model-only caller no longer keeps the one sentence. The fragmentOk exception sent a one-line fragment out as
+  // answered, so it was removed; the model-only path now treats a fragment like the web path does (see fix-10dec-rupee-range-keep).
+  assert.equal(withoutUnsourcedAmounts(tips, [], "en", ""), undefined);
 });
 
 // Review cycle 2 (9 Dec, reviewer C): a greeting or an intro line ending in a colon took the lead slot, so the fragment still went out.

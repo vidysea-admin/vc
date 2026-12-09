@@ -5017,7 +5017,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       let where = "";
       if (rupeeRangeHint(input.text) !== "") {
         const lang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
-        const kept = withoutUnsourcedAmounts(text, [], lang, amountGuardHint(input.text, text), { fragmentOk: true });
+        const kept = withoutUnsourcedAmounts(text, [], lang, amountGuardHint(input.text, text));
         if (kept === undefined) return webAfter();
         const split = kept !== text ? splitAmountTail(kept, lang) : undefined;
         if (split) {
