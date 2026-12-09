@@ -1545,7 +1545,10 @@ const vidyseaGuestPages = [
 const guestPageUrl = (path: string): string => (path === "/career-library" || path === "/discover" ? PATHLYNKS_PREPROD : VIDYSEA_PREPROD) + openPath(path);
 const vidyseaPublicTools = vidyseaGuestPages.map(([title, path, topic, description]) => ({
   source: { id: "vidysea-public-" + path.slice(1), kind: "web" as const, title, url: guestPageUrl(path) },
-  message: title + " (" + guestPageUrl(path) + "). " + description,
+  // goal-00 (9 Dec): a career page that lives on PathLynks names it as Vidysea's career discovery site, not as a bare address.
+  message: guestPageUrl(path).startsWith(PATHLYNKS_PREPROD)
+    ? title + " is on Vidysea's career discovery site PathLynks (" + guestPageUrl(path) + "). " + description
+    : title + " (" + guestPageUrl(path) + "). " + description,
   ask: new RegExp(
     V_LEAD +
       String.raw`(?:where\s+(?:is|can\s+i\s+(?:use|find|open))|how\s+(?:can|do)\s+i\s+(?:open|find|use)|(?:open|find|show\s+me))\s+(?:(?:the|your|vidysea)\s+)?` +
@@ -1789,6 +1792,11 @@ const PROMO_LINE: Readonly<Record<"en" | "hi-Latn" | "hi", (title: string, what:
   "hi-Latn": (t, w, u) => `Aap Vidysea ka ${t} bhi use kar sakte hain (${w}): ${u}`,
   hi: (t, w, u) => `आप Vidysea का ${t} भी इस्तेमाल कर सकते हैं (${w}): ${u}`,
 });
+const CAREER_PROMO_LINE: Readonly<Record<"en" | "hi-Latn" | "hi", (title: string, url: string) => string>> = Object.freeze({
+  en: (t, u) => `You can also browse careers by category in ${t}, on Vidysea's career discovery site PathLynks: ${u}`,
+  "hi-Latn": (t, u) => `Aap ${t} mein category ke hisaab se careers dekh sakte hain; yeh Vidysea ki career discovery site PathLynks par hai: ${u}`,
+  hi: (t, u) => `आप ${t} में श्रेणी के हिसाब से करियर देख सकते हैं; यह Vidysea की करियर डिस्कवरी साइट PathLynks पर है: ${u}`,
+});
 export function guestToolPromo(
   partner: string | undefined,
   text: string,
@@ -1806,6 +1814,8 @@ export function guestToolPromo(
   const tool = vidyseaPublicTools[i]!;
   const what = ["search universities and programmes and filter the results", "compare colleges side by side", "compare study programmes side by side", "browse careers by category"][i]!;
   const title = tool.source.title ?? "";
+  // 9 Dec review: the Career Library lives on PathLynks, so it is named as Vidysea's career discovery site, not as a Vidysea page.
+  if (i === 3) return { line: CAREER_PROMO_LINE[replyLang](title, tool.source.url ?? ""), source: tool.source };
   return { line: PROMO_LINE[replyLang](title, what, tool.source.url ?? ""), source: tool.source };
 }
 

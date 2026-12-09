@@ -903,9 +903,32 @@ const NONE_HERE: Readonly<Record<string, Readonly<Record<Lang, string>>>> = Obje
 });
 const noneHere = (t: CatalogTool, from: string, lang: Lang): string => NONE_HERE[t.id]?.[lang] ?? (
   { en: `${from} has no ${t.label} of its own.`, "hi-Latn": `${from} mein ${t.label} nahi hai.`, hi: `${from} में ${t.label} नहीं है।` }[lang]);
+// goal-00 (9 Dec, bucket B): the career pages a Vidysea student asks for live on PathLynks, Vidysea's own career discovery site. The reply says
+// so and never "Vidysea has no Career Library". A signed-in student gets Vidysea's Career Guidance switch (/student/dashboard?explore=career:
+// the site's navbar mints the sign-in and opens PathLynks; SwitchToCareerGuidance.tsx:26-42, vidysea-user-frontend dev). A link only, never a
+// page move. Hindi and Hinglish: not human-vetted.
+export const VIDYSEA_CAREER_SWITCH_URL = VIDYSEA_PREPROD + "/student/dashboard?explore=career";
+const ON_DISCOVERY_SITE: Readonly<Record<Lang, (label: string) => string>> = Object.freeze({
+  en: (l: string) => `${l} is on Vidysea's career discovery site PathLynks.`,
+  "hi-Latn": (l: string) => `${l} Vidysea ki career discovery site PathLynks par hai.`,
+  hi: (l: string) => `${l} Vidysea की करियर डिस्कवरी साइट PathLynks पर है।`,
+});
+const SWITCH_LINE: Readonly<Record<Lang, string>> = Object.freeze({
+  en: "Open it from your Vidysea account with Career Guidance; it takes you to PathLynks already signed in:",
+  "hi-Latn": "Apne Vidysea account se Career Guidance kholein; yeh aapko PathLynks par sign-in ke saath le jaata hai:",
+  hi: "अपने Vidysea अकाउंट से Career Guidance खोलें; यह आपको साइन-इन के साथ PathLynks पर ले जाता है:",
+});
 export function renderToolLocation(t: CatalogTool, lang: Lang, signedIn = false, from?: "vidysea" | "pathlynks"): { message: string; sources: Source[] } {
   const shown = renderToolLocationHere(t, lang, signedIn);
   if (from === undefined || from === toolSite(t)) return shown;
+  if (from === "vidysea" && ON_PATHLYNKS.has(t.id)) {
+    const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
+    if (signedIn) {
+      return { message: `${ON_DISCOVERY_SITE[lang](t.label)} ${SWITCH_LINE[lang]} ${VIDYSEA_CAREER_SWITCH_URL}\n${purpose}`,
+        sources: [{ id: `catalog-${t.id}`, kind: "web", title: "Career Guidance", url: VIDYSEA_CAREER_SWITCH_URL }] };
+    }
+    return { ...shown, message: `${ON_DISCOVERY_SITE[lang](t.label)} ${shown.message}` };
+  }
   return { ...shown, message: `${noneHere(t, from === "vidysea" ? "Vidysea" : "PathLynks", lang)} ${shown.message}` };
 }
 function renderToolLocationHere(t: CatalogTool, lang: Lang, signedIn: boolean): { message: string; sources: Source[] } {
