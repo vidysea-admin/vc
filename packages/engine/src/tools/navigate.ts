@@ -2090,6 +2090,18 @@ const NOT_A_PROGRAMME_SEARCH = wordRe(
 const SITE_COUNTRY: Readonly<Record<string, string>> = Object.freeze({ usa: "United States", us: "United States", uk: "United Kingdom", uae: "United Arab Emirates", korea: "South Korea" });
 const siteCountryName = (canon: string): string => SITE_COUNTRY[canon] ?? canon.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase());
 
+/** VY-G-048 (10 Dec): the one study field the text names from the closed list, or undefined for none or two. Never the student's own words. */
+export function fieldIn(text: string): string | undefined {
+  let rest = text.normalize("NFC").toLowerCase().replace(/\s+/gu, " ");
+  const fields: string[] = [];
+  for (const [re, field] of FIELD_WORDS) {
+    const g = new RegExp(re.source, "giu");
+    if (!g.test(rest)) continue;
+    rest = rest.replace(g, " ");
+    if (!fields.includes(field)) fields.push(field);
+  }
+  return fields.length === 1 ? fields[0] : undefined;
+}
 /** The text with every study level and field word of the closed lists blanked: what is left is the place and the joining words. */
 export function withoutProgrammeWords(text: string): string {
   let t = text.normalize("NFC").toLowerCase().replace(/(?<=\p{L})\.(?=\s?\p{L})/gu, "").replace(/\s+/gu, " ");

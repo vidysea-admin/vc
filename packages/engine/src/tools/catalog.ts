@@ -484,6 +484,47 @@ export function figureLine(f: CuratedFigure, lang: Lang): string {
 export function figureSource(f: CuratedFigure): Source {
   return { id: `figure-${f.id}`, kind: "web", title: f.source.title, url: f.source.url };
 }
+
+// ---- PL-G-072 (10 Dec, unit 3): the official scholarships page per destination, used only when no web source survives ----
+/** One official scholarships page: its link, the scholarship names read on it (checked 10 Dec 2026), and the fixed line per reply language. */
+export interface ScholarshipPage {
+  readonly title: string;
+  readonly url: string;
+  readonly asOf: string;
+  /** Names shown on that page; a scholarship the answer names stays only when it is one of these. */
+  readonly names: readonly string[];
+  readonly lines: Readonly<Record<Lang, string>>;
+}
+const scholarshipPage = (place: string, placeHi: string, body: string, title: string, url: string, names: readonly string[]): ScholarshipPage => ({
+  title, url, asOf: "2026-12-10", names,
+  lines: {
+    en: `Official scholarships page for study in ${place} (${body}, checked 10 Dec 2026): ${url}`,
+    "hi-Latn": `${place} mein padhai ke liye official scholarships page (${body}, 10 Dec 2026 ko check kiya): ${url}`,
+    hi: `${placeHi} में पढ़ाई के लिए आधिकारिक स्कॉलरशिप पेज (${body}, 10 दिसंबर 2026 को जाँचा): ${url}`,
+  },
+});
+/** Each page was read on 10 Dec 2026; the US is left out because its official page could not be read that day. Canonical keys as singleDestination. */
+export const SCHOLARSHIP_PAGES: Readonly<Record<string, ScholarshipPage>> = Object.freeze({
+  canada: scholarshipPage("Canada", "कनाडा", "EduCanada, Government of Canada", "EduCanada: scholarships for international applicants",
+    "https://www.educanada.ca/scholarships-bourses/non_can/index.aspx?lang=eng",
+    ["Emerging Leaders in the Americas Program", "Study in Canada Scholarships", "Scholarships and Educational Exchanges for Development", "Canada-China Scholars' Exchange Program", "Canadian International Development Scholarships 2030", "Organization of American States Academic Scholarships Program"]),
+  uk: scholarshipPage("the UK", "यूके", "Study UK, British Council", "Study UK: scholarships and funding", "https://study-uk.britishcouncil.org/scholarships-funding",
+    ["GREAT Scholarships", "Chevening Scholarships", "Commonwealth Scholarships", "Commonwealth Scholarship and Fellowship Plan", "British Council scholarships for women in STEM", "A.S. Hornby Trust Scholarship", "Charles Wallace Pakistan Trust Scholarships", "Marshall Scholarship", "Marshall Sherfield Fellowships"]),
+  germany: scholarshipPage("Germany", "जर्मनी", "DAAD scholarship database", "DAAD: scholarship database", "https://www2.daad.de/deutschland/stipendium/datenbank/en/21148-scholarship-database/",
+    ["Friedrich Ebert Foundation: Scholarship for International Students", "Helmut-Schmidt-Programme", "Konrad-Adenauer-Stiftung (KAS): Scholarship Programme for International Students", "Universität Hamburg: Merit Scholarships for International Students", "International Scholarship Programme of the Avicenna Studienwerk", "DAAD Scholarship"]),
+  australia: scholarshipPage("Australia", "ऑस्ट्रेलिया", "Study Australia, Australian Government", "Study Australia: scholarships", "https://www.studyaustralia.gov.au/en/plan-your-studies/scholarships",
+    ["Australia Awards Scholarships", "Australia for ASEAN scholarships", "Research Training Program", "Quad Fellowship", "Northcote Postgraduate Scholarship"]),
+  "new zealand": scholarshipPage("New Zealand", "न्यूज़ीलैंड", "Study with New Zealand, New Zealand Government", "Study with New Zealand: scholarships", "https://www.studywithnewzealand.govt.nz/en/study-options/scholarships",
+    ["Manaaki New Zealand Scholarship"]),
+  ireland: scholarshipPage("Ireland", "आयरलैंड", "Higher Education Authority, Government of Ireland", "HEA: Government of Ireland International Education Scholarships", "https://hea.ie/policy/internationalisation/goi-ies/",
+    ["Government of Ireland International Education Scholarship"]),
+  france: scholarshipPage("France", "फ्रांस", "Campus France, French Ministry for Europe and Foreign Affairs", "Campus France: France Excellence Eiffel scholarship program", "https://www.campusfrance.org/en/france-excellence-eiffel-scholarship-program",
+    ["France Excellence Eiffel Scholarship", "Eiffel Excellence Scholarship"]),
+});
+export const SCHOLARSHIP_ASK = W(String.raw`\bscholarships?\b|\bbursar(?:y|ies)\b|\bfellowships?\b|स्कॉलरशिप|स्कालरशिप|छात्रवृत्ति`);
+export function scholarshipSource(p: ScholarshipPage): Source {
+  return { id: `scholarships-${new URL(p.url).hostname}`, kind: "web", title: p.title, url: p.url };
+}
 const FIGURE_CURRENCY: Readonly<Record<string, RegExp>> = Object.freeze({
   de_blocked_account: /€|\beur(?:os?)?\b|यूरो/iu,
   uk_living_funds: /£|\bgbp\b|\bpounds?\b|पाउंड/iu,

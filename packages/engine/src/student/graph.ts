@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, fundsHint, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -131,7 +131,7 @@ import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, fitsSiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, fitsSiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -2239,7 +2239,11 @@ function placeHint(question: string): string {
       return ` Answer specifically for ${c}, about fees and costs in ${c} only: say what the fee depends on and where the official figure is published; if you give a figure, name its academic year and the university's own page. Do not list entry requirements or documents.${order}${funds}${workHint(question)}`;
     }
     // PL-G-060 (9 Dec): a work-while-studying ask gets the official hours rule (Ireland, Australia, UK, Canada), not a blog's figure.
-    return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.${funds}${workHint(question)}`;
+    // VY-G-048 (10 Dec): "जर्मनी में नर्सिंग की पढ़ाई के लिए क्या योग्यता चाहिए?" got general Germany requirements. A field from the closed list
+    // (never the student's words) asks for that field's own requirements.
+    const field = fieldIn(question.split(' (follow-up to: "')[0]!);
+    const fieldPart = field === undefined ? "" : ` The question is about ${field}: give the requirements for ${field} in ${c} specifically, not general study requirements.`;
+    return ` Answer specifically for ${c}: give ${c}'s own requirements, figures and documents, not general or other countries' ones.${fieldPart}${funds}${workHint(question)}`;
   }
   return "";
 }
@@ -2255,6 +2259,26 @@ export function singleDestination(question: string): string | undefined {
   if (all.size !== 1 || /\(among\b/iu.test(question)) return undefined;
   const only = [...all][0]!;
   return only === "india" || only === "georgia" ? undefined : only;
+}
+/**
+ * PL-G-072 (10 Dec, unit 3): the answer to a scholarship ask about one listed destination when no web source survives. No model sentence is
+ * kept (two review cycles showed that no filter can tell an unlisted name in lowercase, Hinglish or Devanagari text from ordinary words): the
+ * answer is a fixed intro, up to three scholarship names read from the official page itself, and the page's fixed line with its link.
+ * Undefined when the ask is not about scholarships or names no single listed country (the turn is then unchanged).
+ */
+export function scholarshipFallback(question: string, replyLang: ReplyLang | undefined): { message: string; sources: Source[] } | undefined {
+  if (!SCHOLARSHIP_ASK.test(question)) return undefined;
+  const dest = singleDestination(question);
+  const page = dest === undefined ? undefined : SCHOLARSHIP_PAGES[dest];
+  if (page === undefined) return undefined;
+  const lang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
+  const names = page.names.slice(0, 3).join("; ");
+  const body = {
+    en: `Scholarships open to international students are listed on the official page below. Those listed there include: ${names}. Check each one's eligibility and deadline on that page.`,
+    "hi-Latn": `International students ke liye scholarships neeche diye official page par listed hain. Wahan listed kuch scholarships: ${names}. Har ek ki eligibility aur deadline wahin check karein.`,
+    hi: `अंतरराष्ट्रीय छात्रों के लिए स्कॉलरशिप नीचे दिए आधिकारिक पेज पर दी गई हैं। वहाँ दी गई कुछ स्कॉलरशिप: ${names}। हर एक की योग्यता और आख़िरी तारीख वहीं देखें।`,
+  }[lang];
+  return { message: `${body}${String.fromCharCode(10).repeat(2)}${page.lines[lang]}`, sources: [scholarshipSource(page)] };
 }
 /** Short country names written in capitals (US, U.S., USA, NZ, UAE, UK, U.K.), canonical. */
 function shortPlaces(text: string): string[] {
@@ -4774,7 +4798,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web);
     if (guidance === "declined") { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
-    if (guidance) return { ...reply(guidance.message, guidance.sources, guidance.modelKnowledge === true), guidanceAnswer: { searchFailed } };
+    if (guidance) {
+      // PL-G-072 (10 Dec): no web source survived; a scholarship ask about one listed country gets the official scholarships page.
+      const sch = guidance.sources.length === 0 ? scholarshipFallback(input.text, replyLang) : undefined;
+      if (sch) return { ...reply(sch.message, sch.sources, false), guidanceAnswer: { searchFailed } };
+      return { ...reply(guidance.message, guidance.sources, guidance.modelKnowledge === true), guidanceAnswer: { searchFailed } };
+    }
     await settle();
     return reply(refusal);
   }
@@ -4959,7 +4988,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const again = await timedStage("web_retry", () => groundedGuidance(grounding, { question: `${webQ} ${correction}`, replyLang }, Math.min(timeoutMs, retryCapMs, retryBudgetMs)));
         // Review (1 Dec): the retry replaces the first answer only when it also passes the guard, so a valid first answer is never lost.
         // Review C (00047): nor by an off-topic retry; the final answer is screened again below.
-        if (again?.kind === "answer" && missed(again.text) === undefined && !offTopicGrounding(again, input.text) &&
+        // PL-G-072 (10 Dec): nor by a retry that lost every usable source while the first answer had one.
+        const lostSources = grounded?.kind === "answer" && webSources(grounded.sources).length > 0 && again?.kind === "answer" && webSources(again.sources).length === 0;
+        if (again?.kind === "answer" && !lostSources && missed(again.text) === undefined && !offTopicGrounding(again, input.text) &&
           guardedGuidance(again.text, input, priorFlag, replyLang) !== undefined) grounded = again;
       }
       // PL-51 / Vidysea 00065 (3 Dec): the grounded model declined in-scope asks ("Which stream should I choose after 10th?", "average monthly rent
