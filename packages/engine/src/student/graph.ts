@@ -4185,8 +4185,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // date. A web answer (every source a web page, official or not) that repeats exactly one curated figure's own amount in its own currency
         // gets that figure's dated line (R2). A model-only answer keeps its no-source state (D-110) and a library answer its own sources.
         // Live re-check (9 Dec, 195a7458): an official page among the web sources (canada.ca next to a blog) no longer skips the dated line.
-        const webOnlyAnswer = result.response.sources.length > 0 && result.response.sources.every((x) => x.kind === "web");
-        const fig = figureForReply(s.input.text, message) ?? (webOnlyAnswer ? figureRepeatedIn(s.input.text, message) : undefined);
+        // Group 1 (10 Dec, live 6c5efd0b): a model-only answer (PL-G-061, no sources) and a tool-sourced one (VY-G-139) repeated CAN$23,448
+        // with no date. Any answer that repeats exactly one curated figure's own amount now gets the dated line; the state is unchanged (D-110).
+        const fig = figureForReply(s.input.text, message) ?? figureRepeatedIn(s.input.text, message);
         const line = fig ? figureLine(fig, s.replyLang ?? "en") : "";
         // Review 5 Dec: room is also kept for the guest invite added next, whose trim would otherwise cut the figure line from the end.
         const inviteRoom = s.guestInvite ? guestInviteLines(s.replyLang ?? "en").join("\n").length + 4 : 0;
@@ -4292,7 +4293,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // grounding link or a catalog tool) is an answered turn: state "ok", no claims, answerBasis kept, counted answered, no gap. Decided here because the
       // tool sources are added above. A refusal, decline, crisis, sign-in or failure never has `guidanceAnswer`, so it stays no_sourced_answer.
       if (guidanceAnswer) {
-        const linked = result.response.state === "no_sourced_answer" && !stressSignal(s.typedText ?? s.input.text) && result.response.sources.some((x) => typeof x.url === "string" && /^https?:\/\//i.test(x.url));
+        const linked = result.response.state === "no_sourced_answer" && !stressSignal(s.typedText ?? s.input.text) && result.response.sources.some((x) => typeof x.url === "string" && /^https?:\/\//i.test(x.url) && !x.id.startsWith("figure-"));
+        // Group 1 review (10 Dec): the curated figure's own page, added by the finish node, does not make model text a sourced answer (D-110).
         if (linked) {
           const message = withoutNoSourceText(result.response.message ?? "");
           result = { ...result, response: { ...result.response, state: "ok", ...(message === "" ? {} : { message }) } };

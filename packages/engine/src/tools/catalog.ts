@@ -578,8 +578,20 @@ export function figureRepeatedIn(question: string, reply: string): CuratedFigure
   const r = latinDigits((reply ?? "").slice(0, 8000).normalize("NFC").toLowerCase().replace(/़/gu, ""));
   const own = digitsOf(named[0]!.fact).filter((d) => d.length >= 4 && !/^20[2-3]\d$/.test(d));
   return [...r.matchAll(/(?<![\d.,])\d{1,3}(?:,\d{3})+(?![.,]?\d)|(?<![\d.,])\d{4,}(?![.,]?\d)/g)].some((m) =>
-    own.includes(m[0].replace(/,/g, "")) && !OTHER_AMOUNT_LEAD.test(r.slice(Math.max(0, m.index - 30), m.index)) && !OTHER_AMOUNT_TAIL.test(r.slice(m.index + m[0].length, m.index + m[0].length + 40)),
+    own.includes(m[0].replace(/,/g, "")) && !OTHER_AMOUNT_LEAD.test(ownLead(r.slice(Math.max(0, m.index - 30), m.index), r.slice(m.index + m[0].length, m.index + m[0].length + 40))) && !OTHER_AMOUNT_TAIL.test(r.slice(m.index + m[0].length, m.index + m[0].length + 40)),
   ) ? named[0] : undefined;
+}
+const LIVING_TAIL = W(String.raw`^(?![^.,;!?।]{0,30}?\b(?:excluding|exclude|not\s+including|without|besides|except|apart\s+from|on\s+top\s+of)\b)[^.,;!?।]{0,30}?(?:\bliving\b|\bupkeep\b|\brehne\b|रहने|जीवन|\bjee?van\b|\bjivan\b|\bmaintenance\b)`);
+/**
+ * Group 1 (10 Dec, VY-G-139): "proof you can pay tuition, travel, and CAN$23,448 a year for living" lists the amount as its own item. The lead
+ * before an amount stops at the last list join (a comma or semicolon, then and / or / plus / और / तथा / aur), so an earlier item's tuition or pay
+ * word does not claim it. A word that introduces the amount directly ("tuition of CAN$23,448") is still read.
+ */
+function ownLead(lead: string, tail: string): string {
+  // Review (10 Dec): only when the amount names living costs itself ("CAN$23,448 a year for living"); "tuition, and CAN$23,448 is the cost" stays tuition.
+  if (!LIVING_TAIL.test(tail)) return lead;
+  const k = lead.search(/(?:[,;]\s*|\s)(?:and|or|plus|&|और|तथा|aur)\s[^,;]*$/u);
+  return k < 0 ? lead : lead.slice(k);
 }
 export function figureLine(f: CuratedFigure, lang: Lang): string {
   return f.lines[lang];
