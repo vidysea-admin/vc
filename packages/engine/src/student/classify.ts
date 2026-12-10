@@ -1532,6 +1532,12 @@ const DEVANAGARI_SELF_STATUS = /(?<![\p{L}\p{M}])(?:करूँ|करूं|�
 // Guest masking (second owner decision, 30 Nov 2026, Umesh: "AI judge, mask and answer")
 // ---------------------------------------------------------------------------
 /** The placeholders a masked guest question may carry. A reply never shows them (see `scrubGuestPlaceholders`). */
+/** True when the in/at/near match is "Northern Ireland" / "Northern Irish" or Belfast (a UK study place, see the CITY rule). */
+function NI_PLACE_AT(m: RegExpExecArray): boolean {
+  const w = m[1]!.toLowerCase();
+  if (w === "belfast") return true;
+  return w === "northern" && /^\s+ir(?:eland|ish)\b/iu.test(m.input.slice(m.index + m[0].length));
+}
 export type GuestMaskTag = "NAME" | "SCHOOL" | "CITY" | "CONTACT" | "ID";
 export const GUEST_PLACEHOLDER_RE = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu;
 /** A masked span: the original text and the placeholder that replaced it. */
@@ -1656,7 +1662,9 @@ const GM_RULES: ReadonlyArray<{ re: RegExp; tag: GuestMaskTag; group?: number; w
   { re: /\b(?:my\s+(?:city|town|hometown|village|area|locality|district|state)|native\s+place|hometown)\s*(?:is|:|-)?\s+([\p{L}][\p{L}.'-]*(?:\s+[\p{Lu}][\p{L}.'-]*)?)/giu, tag: "CITY", group: 1 },
   { re: /\b(?:[\p{L}]+\s+)?(?:nagar|colony|vihar|enclave|mohalla|tehsil)\b|\bsector\s+\d+\b|\bgali\s+(?:no\.?\s*)?\d+\b/giu, tag: "CITY" },
   { re: /\bfrom\s+([\p{L}][\p{L}.'-]*)/giu, tag: "CITY", group: 1, when: (m) => (!gmKnown(m[1]!) || /^\p{Lu}{2,3}$/u.test(m[1]!)) && !PL_TOPIC.has(m[1]!.toLowerCase()) },
-  { re: /\b(?:in|at|near)\s+([\p{Lu}][\p{L}.'-]*)/gu, tag: "CITY", group: 1, when: (m) => !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) && !GM_SLOT_NOT_PERSON.has(m[1]!.toLowerCase()) && !/^\p{Lu}{2,}$/u.test(m[1]!) },
+  // Live 10 Dec (2015bd9d, guest): "study in Northern Ireland" became "[CITY] Ireland", so the answer took the Republic of Ireland's figure.
+  // "Northern Ireland" and Belfast after in/at/near are a study place (the UK), not a home; "I live in Belfast" is still masked by the rule above.
+  { re: /\b(?:in|at|near)\s+([\p{Lu}][\p{L}.'-]*)/gu, tag: "CITY", group: 1, when: (m) => !NI_PLACE_AT(m) && !gmKnown(m[1]!) && !PL_DESTINATIONS.has(m[1]!.toLowerCase()) && !GM_SLOT_NOT_PERSON.has(m[1]!.toLowerCase()) && !/^\p{Lu}{2,}$/u.test(m[1]!) },
   { re: /\b(?:ghar|home|house)\s+(?:is\s+)?(?:in\s+)?([\p{L}][\p{L}.'-]*)\s*(?=(?:me|mein|mai|hai|\b))/giu, tag: "CITY", group: 1, when: (m) => !gmKnown(m[1]!) || PL_DESTINATIONS.has(m[1]!.toLowerCase()) },
 ];
 

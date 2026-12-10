@@ -58,3 +58,12 @@ test("review A (10 Dec): the in-order country reader never splits Northern Irela
   assert.deepEqual(countriesInLocalized("Ireland, can I"), ["ireland"]);
   assert.deepEqual([...countriesInLocalized("I am from Northern Ireland, can I study in Canada")], ["canada"]);
 });
+
+// Live 10 Dec (2015bd9d, guest): the guest mask turned "in Northern Ireland" into "[CITY] Ireland", and the answer used Ireland's ISD figure.
+test("the guest mask keeps 'in Northern Ireland' and 'in Belfast' as the study place; a home is still masked", async () => {
+  const { maskGuestIdentifiers } = await import("../src/student/classify.js");
+  for (const q of ["How much money do I need to show to study in Northern Ireland?", "Is it cheaper to study in Belfast or London?", "Living cost at Northern Irish universities?"]) {
+    assert.doesNotMatch(maskGuestIdentifiers(q).masked, /\[CITY\]/u, q);
+  }
+  assert.match(maskGuestIdentifiers("I live in Belfast, can I study in Germany?").masked, /\[CITY\]/u);
+});
