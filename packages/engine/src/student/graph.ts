@@ -1357,6 +1357,43 @@ const VISA_HOLDER: ReadonlySet<string> = new Set(["student", "students", "study"
 const COUNTRY_DEMONYM: ReadonlySet<string> = new Set("australian canadian american british german irish french dutch italian spanish swiss swedish japanese korean singaporean".split(" "));
 const DEMONYM_BEFORE: ReadonlySet<string> = new Set(("the a an for of about on what whats how is are do does did can will need needs get getting apply applying my our this that with in to " +
   "which when why any new").split(" "));
+// Live 10 Dec (daace156): "Sydney ke rehne ka kharch kitna hai?" lost "Sydney" to the judge's [CITY] and the model answered for "kisi bhi city".
+// A foreign study city from this closed list comes back in a destination slot. Never an Indian city (where a guest may live), never Dubai.
+const STUDY_CITY: ReadonlyMap<string, string> = new Map(("Sydney Melbourne Brisbane Perth Adelaide Canberra Toronto Vancouver Montreal Ottawa Calgary Edmonton " +
+  "Waterloo Halifax London Manchester Birmingham Glasgow Edinburgh Leeds Liverpool Nottingham Sheffield Bristol Coventry Cardiff Belfast Oxford " +
+  "Cambridge Dublin Berlin Munich Frankfurt Hamburg Aachen Stuttgart Paris Lyon Amsterdam Rotterdam Milan Rome Madrid Barcelona Vienna Zurich " +
+  "Stockholm Helsinki Copenhagen Auckland Wellington Christchurch Boston Chicago Seattle Houston Dallas Atlanta Tokyo Seoul")
+  .split(" ").map((c) => [c.toLowerCase(), c] as [string, string])
+  .concat([["new york", "New York"], ["los angeles", "Los Angeles"], ["san francisco", "San Francisco"]]));
+// Typed in Devanagari: comes back in the student's own spelling, as the country path does.
+const STUDY_CITY_HI: ReadonlySet<string> = new Set("सिडनी मेलबर्न मेलबोर्न ब्रिस्बेन पर्थ टोरंटो टोरोंटो वैंकूवर वेंकूवर लंदन बर्लिन म्यूनिख पेरिस डबलिन ऑकलैंड बोस्टन शिकागो".split(" "));
+// Review rounds A, A2, C and D (10 Dec): neither a list of person words nor a bag of allowed words could be closed ("bro is there", "grew
+// up there", Urdu pronouns, then "Sydney me rehne hai" = "I have to live in Sydney" built only from allowed words). So a city comes back only
+// when the WHOLE question, read start to end, is one of these fixed cost / college questions; the Hinglish and Hindi ones must carry a question
+// word (kitna, kaun se, kya). Any other word or order keeps the city masked. "I want to study in Vancouver" stays masked: safe, and the
+// country path still helps.
+const CITY_ASKS: readonly ((c: string) => RegExp)[] = ((): ((c: string) => RegExp)[] => {
+  const enCost = "(?:average |typical |monthly |yearly |annual )?(?:cost of living|living costs?|living expenses|accommodation costs?|accommodation|rent|rents|tuition fees|fees|tuition|cost of studying)";
+  const enLevel = "(?:mba|ms|msc|masters|bachelors|btech|phd|undergraduate|postgraduate|indian students|international students|students)";
+  const kitna = "(?:kitna|kitni|kitne|कितना|कितनी|कितने)";
+  const be = "(?: (?:hai|hain|hoga|lagega|है|हैं|होगा|लगेगा))?";
+  const cost = "(?:kharch|kharcha|kharche|fees|budget|खर्च|खर्चा|खर्चे|फीस|बजट)";
+  const pick = "(?:kaun se|kaunse|konse|कौन से|कौनसे)";
+  const good = "(?: (?:best|top|acche|achhe|सबसे अच्छे|अच्छे))?";
+  return [
+    `(?:(?:what is|whats|what s|how much is|how much are|what are) )?(?:the )?${enCost} (?:in|at) C(?: for ${enLevel})?`,
+    `(?:(?:what are|which are) )?(?:the )?(?:(?:best|top|cheapest|affordable) )?(?:universities|colleges|courses|programs|programmes|scholarships|part time jobs) (?:in|at) C(?: for ${enLevel})?`,
+    `(?:fees|tuition fees|living costs?) (?:for|of) C (?:universities|colleges)`,
+    `C (?:ke|के|me|mein|में) (?:(?:rehne|rahne|padhne|रहने|पढ़ने) (?:ka|ki|का|की) )?${cost} ${kitna}${be}`,
+    `C (?:ke|के) (?:liye|लिए) ${kitna} ${cost}(?: (?:chahiye|lagega|hoga|चाहिए|लगेगा|होगा))?`,
+    `C (?:ke|के|me|mein|में) (?:colleges|universities|कॉलेज|यूनिवर्सिटी) ${pick}${good}(?: (?:hain|hai|हैं|है))?`,
+    `kya C (?:me|mein) part time jobs (?:milti|milte) (?:hain|hai)`,
+  ].map((src) => (c: string) => new RegExp(`^${src.normalize("NFKC").replace("C", c)}$`, "u"));
+})();
+function cityComesBack(src: readonly string[], hid: readonly string[]): boolean {
+  const c = hid.join(" ");
+  return CITY_ASKS.some((ask) => ask(c).test(src.join(" ")));
+}
 export function restoreMaskedCountries(question: string, masked: string, opts: { tags?: readonly ("CITY" | "NAME" | "SCHOOL")[]; keep?: (hidden: readonly string[]) => boolean } = {}): string {
   const tags = opts.tags ?? ["CITY"];
   if (!tags.some((t) => masked.includes(`[${t}]`))) return masked;
@@ -1400,6 +1437,11 @@ export function restoreMaskedCountries(question: string, masked: string, opts: {
     // A country typed in Devanagari comes back in the student's own spelling (it is exactly a known spelling of that country, nothing else).
     // Review C: not India, whose Hindi name भारत is also a first name; that one still comes back as the English word.
     if (country) return country === "dubai" || (opts.keep && !opts.keep(s.hid)) ? ph : country !== "india" && /\p{Script=Devanagari}/u.test(s.hid.join("")) ? s.hid.join(" ") : titleCase(country);
+    if (ph === "[CITY]" && s.hid.length <= 2) {
+      const key = s.hid.join(" ");
+      const city = STUDY_CITY.get(key) ?? (STUDY_CITY_HI.has(key) ? key : undefined);
+      if (city && cityComesBack(src, s.hid)) return opts.keep && !opts.keep(s.hid) ? ph : city;
+    }
     // PL-74 (7 Dec): the floor hid only "Zealand" of "New Zealand student visa" and the model was asked about "New [SCHOOL]". The hidden word comes
     // back in front of a visa when it and the visible word before it are together one country.
     const joined = visaCue && s.hid.length === 1 && s.before !== undefined ? exactCountryName(`${s.before} ${s.hid[0]!}`) : undefined;
