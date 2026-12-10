@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -4859,6 +4859,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (sch) return { ...reply(sch.message, sch.sources, false), guidanceAnswer: { searchFailed } };
       return { ...reply(guidance.message, guidance.sources, guidance.modelKnowledge === true), guidanceAnswer: { searchFailed } };
     }
+    // Live check 10 Dec: a fee ask about a named college whose web range had no official source says so and points to the official page.
+    const fee = namedFeeFallback(input.text, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en");
+    if (fee) return { ...reply(fee.message, fee.sources, false), guidanceAnswer: { searchFailed } };
     await settle();
     return reply(refusal);
   }

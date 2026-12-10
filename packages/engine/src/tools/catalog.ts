@@ -640,6 +640,53 @@ export const SCHOLARSHIP_ASK = W(String.raw`\bscholarships?\b|\bbursar(?:y|ies)\
 export function scholarshipSource(p: ScholarshipPage): Source {
   return { id: `scholarships-${new URL(p.url).hostname}`, kind: "web", title: p.title, url: p.url };
 }
+
+// Live check 10 Dec: "IIT hostel ka kharch kitna hota hai?" ended as "no reliable answer": the web range had no official source, and a named
+// college's own fee is never shown without one. goal-66's rule: say so and point to the official page. JoSAA (the official joint seat
+// allocation site) lists every participating IIT, NIT and IIIT; any other named college gets its own website, with no link.
+export const JOSAA_URL = "https://josaa.nic.in/";
+// Review, 10 Dec: lower-case "nit" is an ordinary word ("nit picking"), so only "iit" and "iiit" count in lower case.
+const JOSAA_NAMED = /^(?:IIITs?|IITs?|NITs?|iiit|iit|आईआईआईटी|आईआईटी|एनआईटी)$/u;
+// Review 2, 10 Dec: JoSAA is the B.Tech/B.Arch route; an M.Tech, PhD, MBA, MSc or MCA ask gets no JoSAA line.
+const PG_ASK = /\b(?:m\.?\s?tech|ph\.?\s?d|mba|m\.?\s?sc|mca|m\.?\s?des|pg|post\s?graduat\w*)\b|(?<![\p{L}\p{M}])(?:एमटेक|पीएचडी|एमबीए|एमएससी)(?![\p{L}\p{M}])/iu;
+const EDU_NAMED = /\b(?:IIITs?|IITs?|NITs?|IIMs?|IISc|IISERs?|AIIMS|BITS|VIT|SRM|Manipal|Amity|JIPMER|Symbiosis|SRCC|NLSIU|NLUs?|XLRI|LPU|JNU|BHU|AMU|Jamia|NMIMS|ISB|IIFT|iiit|iit|iim|aiims)\b|(?<![\p{L}\p{M}])(?:आईआईआईटी|आईआईटी|एनआईटी|आईआईएम|एम्स|बिट्स|जेएनयू|बीएचयू|एमिटी|अमिटी|मणिपाल|वीआईटी|एसआरएम|एलपीयू)/gu;
+const FEE_ASK = /\b(?:fees?|tuition|hostel|mess|charges?|costs?|expenses?|kharch|kharcha|kharche)\b|फीस|शुल्क|खर्च|हॉस्टल/iu;
+// A capitalised word after the name is its campus ("IIT Delhi", "BITS Pilani"), unless it is an ordinary word of the question.
+const NOT_CAMPUS = new Set(["ki", "ka", "ke", "kee", "mein", "me", "mai", "hostel", "fees", "fee", "the", "kitni", "kitna", "kitne", "cost", "costs", "mess", "tuition", "charges", "per", "for", "and", "aur", "se", "ko",
+  "please", "kya", "hai", "hain", "is", "are", "how", "what", "kaise", "batao", "bataiye", "mba", "btech", "mtech", "phd"]);
+// Review, 10 Dec: the reply is about the college's own fee, so an ask about coaching or an exam, life after the college, whether it is worth
+// the cost, or the cost of living in a city (Manipal is a town too) gets no fixed reply and keeps the plain no-answer.
+const NOT_OWN_FEE = /\b(?:jee|neet|gate|cat|coaching|taiyari|tayari|taiyaari|preparation|prep|baad|after|worth|living|rehne|rehna|city|shahar|salary|training|package|placement)\b|(?<![\p{L}\p{M}])(?:कोचिंग|तैयारी|बाद|रहने|शहर|सैलरी|पैकेज)(?![\p{L}\p{M}])/iu;
+const EMPLOYER_OR_COACHING = /\b(?:TCS|Infosys|Wipro|HCL|Accenture|Deloitte|Google|Microsoft|Amazon|Cognizant|Capgemini|FIITJEE|Aakash|Allen|Resonance|Unacademy|Byju'?s|PhysicsWallah)\b/iu;
+const LATIN_NAME: Readonly<Record<string, string>> = { "आईआईआईटी": "IIIT", "आईआईटी": "IIT", "एनआईटी": "NIT", "आईआईएम": "IIM", "एम्स": "AIIMS", "बिट्स": "BITS", "जेएनयू": "JNU", "बीएचयू": "BHU", "एमिटी": "Amity", "अमिटी": "Amity", "मणिपाल": "Manipal", "वीआईटी": "VIT", "एसआरएम": "SRM", "एलपीयू": "LPU" };
+export function namedFeeFallback(question: string, lang: Lang): { message: string; sources: Source[] } | undefined {
+  const q = question.normalize("NFC");
+  if (!FEE_ASK.test(q) || NOT_OWN_FEE.test(q) || EMPLOYER_OR_COACHING.test(q)) return undefined;
+  // Review 2, 10 Dec: a whole-word Devanagari match ("बाद" alone, never inside अहमदाबाद); two different colleges are a comparison, not one fee.
+  const all = [...q.matchAll(EDU_NAMED)];
+  const key = (x: string): string => { const u = (/^[a-z]+$/u.test(x) ? x.toUpperCase() : x).replace(/(?<=\p{Lu}{2,})s$/u, ""); return LATIN_NAME[u] ?? u; };
+  if (new Set(all.map((x) => key(x[0]))).size !== 1) return undefined;
+  const m = all[0]!;
+  // Review, 10 Dec: a campus is one Title-case word ("Delhi"), never an all-caps word ("JEE") or an ordinary word of the question.
+  const campus = /^\s+(\p{Lu}\p{Ll}+)\b/u.exec(q.slice(m.index + m[0].length))?.[1];
+  // A plural ("NITs") and a lower-case name read as the plain name; a Devanagari name in an English or Hinglish reply is written in Latin.
+  const plain = (/^[a-z]+$/u.test(m[0]) ? m[0].toUpperCase() : m[0]).replace(/(?<=\p{Lu}{2,})s$/u, "");
+  const base = lang !== "hi" ? (LATIN_NAME[plain] ?? plain) : plain;
+  const name = campus !== undefined && !NOT_CAMPUS.has(campus.toLowerCase()) ? `${base} ${campus}` : base;
+  const josaa = JOSAA_NAMED.test(m[0]) && !PG_ASK.test(q);
+  const body = {
+    en: `A confirmed figure for ${name}'s fees can't be shown here: it changes by year, course and category, and an amount is only given with its official source. The current fee, with hostel and mess charges, is on the institute's official website, usually in its Fees or Admissions section.`,
+    "hi-Latn": `${name} ki fees ka pakka aankda yahan nahi diya ja sakta: yeh saal, course aur category ke hisaab se badalti hai, aur yahan koi rakam sirf official source ke saath di jaati hai. Abhi ki fees, hostel aur mess charges ke saath, institute ki official website par milegi, aam taur par Fees ya Admissions section mein.`,
+    hi: `${name} की फीस का पक्का आंकड़ा यहाँ नहीं दिया जा सकता: यह साल, कोर्स और कैटेगरी के हिसाब से बदलती है, और यहाँ कोई रकम सिर्फ़ आधिकारिक स्रोत के साथ दी जाती है। अभी की फीस, हॉस्टल और मेस शुल्क के साथ, संस्थान की आधिकारिक वेबसाइट पर मिलेगी, आम तौर पर Fees या Admissions सेक्शन में।`,
+  }[lang];
+  if (!josaa) return { message: body, sources: [] };
+  const line = {
+    en: `JoSAA counselling covers B.Tech and B.Arch seats at the participating IITs, NITs and IIITs; its official site: ${JOSAA_URL}`,
+    "hi-Latn": `Participating IIT, NIT aur IIIT ki B.Tech aur B.Arch seats JoSAA counselling se milti hain; uski official site: ${JOSAA_URL}`,
+    hi: `भाग लेने वाले IIT, NIT और IIIT की B.Tech और B.Arch सीटें JoSAA काउंसलिंग से मिलती हैं; उसकी आधिकारिक साइट: ${JOSAA_URL}`,
+  }[lang];
+  return { message: `${body}${String.fromCharCode(10).repeat(2)}${line}`, sources: [{ id: "josaa", kind: "web", title: "josaa.nic.in", url: JOSAA_URL }] };
+}
 const FIGURE_CURRENCY: Readonly<Record<string, RegExp>> = Object.freeze({
   de_blocked_account: /€|\beur(?:os?)?\b|यूरो/iu,
   uk_living_funds: /£|\bgbp\b|\bpounds?\b|पाउंड/iu,
