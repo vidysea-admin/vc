@@ -1394,6 +1394,13 @@ const ESTIMATE_LINE: Readonly<Record<Lang, string>> = Object.freeze({
   "hi-Latn": "Yeh rupee ranges aam andaaze hain, kisi cited source ke figures nahi.",
   hi: "ये रुपये की रेंज सामान्य अनुमान हैं, किसी उद्धृत स्रोत के आंकड़े नहीं।",
 });
+// 077 (10 Dec, goal-66 ruling i): a range in a web-grounded answer whose Sources list web pages said "not figures from a cited source", which
+// contradicted its own Sources and failed the "no unsourced figures" check. With a web source shown it says where the range comes from instead.
+const WEB_RANGE_LINE: Readonly<Record<Lang, string>> = Object.freeze({
+  en: "These rupee ranges come from the websites listed under Sources, not from official data, and vary by college, city and experience.",
+  "hi-Latn": "Yeh rupee ranges Sources mein di gayi websites se hain, official data se nahi, aur college, city aur experience ke hisaab se badalti hain.",
+  hi: "ये रुपये की रेंज Sources में दी गई वेबसाइटों से हैं, आधिकारिक आंकड़ों से नहीं, और कॉलेज, शहर और अनुभव के हिसाब से बदलती हैं।",
+});
 const CAREER_PAY_URL = PATHLYNKS_PREPROD + "/career-library";
 const WHERE_LINE: Readonly<Record<Lang, string>> = Object.freeze({
   en: `Where to check (not the source of these figures): the Career Library on PathLynks shows a salary midpoint for each career area: ${CAREER_PAY_URL}`,
@@ -1405,7 +1412,7 @@ const WHERE_LINE: Readonly<Record<Lang, string>> = Object.freeze({
 const PAY_WORD = /\b(?:salar(?:y|ies)|pays (?:the )?(?:most|more|best|better|well|highest)|earn\w*|lpa|ctc|stipend|compensation|kamai|kamat[ei]|kamaat[ei]|vetan|tankhwah|tankhah|pagar)\b|सैलरी|वेतन|तनख्वाह|तनख़्वाह|आमदनी|कमाई|कमाते|कमाती|कमा सकते/iu;
 const FEE_WORD = /\b(?:fees?|tuition|hostel|charges?|costs?|kharcha)\b|फीस|शुल्क|खर्च/iu;
 // The where-to-check line comes last: it holds a link, which the reply guard refuses in model text, so the caller adds it after the guard.
-const rangeTail = (lang: Lang, pay: boolean): string => [ESTIMATE_LINE[lang], AMOUNT_LINE[lang], ...(pay ? [WHERE_LINE[lang]] : [])].join("\n\n");
+const rangeTail = (lang: Lang, pay: boolean, web: boolean): string => [(web ? WEB_RANGE_LINE : ESTIMATE_LINE)[lang], AMOUNT_LINE[lang], ...(pay ? [WHERE_LINE[lang]] : [])].join("\n\n");
 /** The fixed lines that end a guarded answer, split off so the caller keeps them past the chat-length cut: `tail` (estimate label and check
  * line, no link) goes through the reply guard as its suffix; `where` (the fixed where-to-check line with its link) is added after the guard.
  * Undefined when the text does not end with the check line (or the check line and the where-to-check line). */
@@ -1419,9 +1426,11 @@ export function splitAmountTail(text: string, lang: Lang): { body: string; tail:
   if (!body.endsWith(AMOUNT_LINE[lang])) return undefined;
   body = body.slice(0, -AMOUNT_LINE[lang].length).trimEnd();
   const tail = [AMOUNT_LINE[lang]];
-  if (body.endsWith(ESTIMATE_LINE[lang])) {
-    tail.unshift(ESTIMATE_LINE[lang]);
-    body = body.slice(0, -ESTIMATE_LINE[lang].length).trimEnd();
+  for (const label of [ESTIMATE_LINE[lang], WEB_RANGE_LINE[lang]]) {
+    if (!body.endsWith(label)) continue;
+    tail.unshift(label);
+    body = body.slice(0, -label.length).trimEnd();
+    break;
   }
   return { body, tail: tail.join("\n\n"), ...(where !== undefined ? { where } : {}) };
 }
@@ -1589,6 +1598,9 @@ function isRupeeRange(m: RegExpMatchArray, before: string, after: string): boole
   // Review A, round 2: "₹3,49,000 to ₹3,50,000" is one amount dressed as a range; the high end must be at least a fifth above the low end.
   // Review (9 Dec): a range marked only by its trailing rupee word ("1,000 to 1,200 rupees") needs a wider spread to count as a band.
   const spread = pre1 === undefined && pre2 === undefined && u1 === undefined && u2 === undefined ? 1.5 : 1.2;
+  // 077 (iii, 10 Dec): "12,00,000 to 30,000,000 rupees" (Western grouping, read as 3 crore) is no typical range; the sentence then meets the
+  // money check like any other amount. A spread cap was tried and dropped: real fee bands span more than 10x (govt vs private MBBS, PL-G-014).
+  if ([n1, n2].some((n) => /^[\d०-९]{1,3}(?:,[\d०-९]{3}){2,}$/u.test(n!))) return false;
   return Number.isFinite(lo) && Number.isFinite(hi) && lo > 0 && hi >= lo * spread;
 }
 // Review A (10 Dec): any rupee sign or word before the number (₨, रु, रू, Re., rupiya ...) makes it money, never a time count.
@@ -1624,8 +1636,8 @@ export function isGenericRupeeRange(sentence: string): boolean {
  * or every number in that sentence came from the question's official-figure hint. The fixed line is added once when something was removed.
  * Undefined when less than a short answer is left (the caller then uses the model-only answer, which states no amounts).
  */
-export function withoutUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string): string | undefined {
-  const out = stripUnsourcedAmounts(text, sources, lang, hint);
+export function withoutUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string, shownWeb?: boolean): string | undefined {
+  const out = stripUnsourcedAmounts(text, sources, lang, hint, shownWeb);
   return out === undefined ? undefined : hindiJoiner(out, lang);
 }
 /** PL-G-021: a sentence that only points back at the amount before it ("These figures ...", "This amount ..."). */
@@ -1637,7 +1649,7 @@ function isBackRef(p: string): boolean {
   if (!BACK_REF.test(p)) return false;
   return BACK_REF_SOURCE.test(p) || p.trim().split(/\s+/u).length <= 6;
 }
-function stripUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string): string | undefined {
+function stripUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string, shownWeb?: boolean): string | undefined {
   if (!hasMoneyAmount(text)) return text;
   // Review (8 Dec): an official page shown keeps its amounts when the answer names the year. R2 (9 Dec, live re-score b4374f45, PL-G-059/070):
   // with no year, one official page let every amount through, a blog's tuition range included, so an undated answer is checked sentence by
@@ -1655,6 +1667,10 @@ function stripUnsourcedAmounts(text: string, sources: readonly { title?: string 
   let removed = false;
   let ranged = false;
   let payRanged = false;
+  // 077 (i): a web page among the shown sources makes the range "from the websites under Sources". Only the caller knows what is shown (a
+  // search-results or consultancy page never is), so the label needs its shownWeb; without it the range keeps the estimate line (review C/D).
+  const official = sources.some(isOfficialSource);
+  const webSourced = shownWeb === true;
   // R1 (9 Dec, live re-score b4374f45, PL-G-021/040/064): the answer's lead sentence held the amount, and the one sentence left over was sent
   // alone ("Success depends heavily on ..."). Whether the lead went is tracked, so such a fragment is not an answer (see the end).
   let leadSeen = false;
@@ -1704,7 +1720,7 @@ function stripUnsourcedAmounts(text: string, sources: readonly { title?: string 
   });
   // A rupee range that passed still gets the fixed "check the current figure" line.
   // R2: an undated rupee range beside an official page is not called "not from a cited source"; it keeps the check line only, as before.
-  if (!removed) return ranged ? `${text}\n\n${sources.some(isOfficialSource) ? AMOUNT_LINE[lang] : rangeTail(lang, payRanged)}` : text;
+  if (!removed) return ranged ? `${text}\n\n${official ? AMOUNT_LINE[lang] : rangeTail(lang, payRanged, webSourced)}` : text;
   // A heading line ("**Costs:**", "## Fees") whose list or text under it was all removed goes too.
   const isItem = (l: string): boolean => /^\s+\S|^\s*(?:[-*•]|\d+[.)])\s+/u.test(l);
   const orphan = (i: number): boolean => {
@@ -1721,7 +1737,8 @@ function stripUnsourcedAmounts(text: string, sources: readonly { title?: string 
   // went out as answered. Its caller then goes on to the web step or the no-sourced reply.
   if (leadRemoved &&
     body.split("\n").filter((l) => !isHead(l)).join("\n").split(/(?<=[.!?।])\s+|\n+/u).filter((x) => /\p{L}{2}/u.test(x) && !opener(x)).length < 2) return undefined;
-  return `${body}\n\n${ranged ? rangeTail(lang, payRanged) : AMOUNT_LINE[lang]}`;
+  // 077 review A/B: beside an official page the range is never called "not from official data"; the check line alone goes, as above.
+  return `${body}\n\n${ranged && !official ? rangeTail(lang, payRanged, webSourced) : AMOUNT_LINE[lang]}`;
 }
 // VY-G-033 / VY-G-116 (10 Dec, live re-score of 90f75a7f): the range hint asks for two figures joined by 'to', and a Devanagari reply kept
 // the English word ("35 लाख to 60 लाख रुपये"). In a Hindi reply the joiner between two numbers is से ("2 से 3 साल" too, review A: deliberate,

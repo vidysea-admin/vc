@@ -247,3 +247,19 @@ test("bucket B (c) review: a guidance reply with no amount and only tool pages i
     assert.doesNotMatch(m, /josaa\.nic\.in|pakka aankda/iu, `${q}: ${m}`);
   }
 });
+
+// goal-66 (10 Dec, live 3d9a7f66): "IIT Bombay ki exact hostel fee kitni hai?" got "IIT ki fees" because the route-level fee reply read the
+// guest-masked question ("IIT [CITY] ..."). Locally the finish block already rebuilds it from the typed question, so this is a guard that a
+// masked campus is named again from the typed text and a masked person's name never is; the live path is still to be traced from the turn log.
+test("077 batch: with the campus masked for a guest, the fee reply still names IIT Bombay; a masked person's name never appears", async () => {
+  // The early no-answer reply would read "IIT [CITY]"; it is skipped on a masked turn and the finish node reads the typed text.
+  const out = await world({ text: "", sources: [] }, "", (q) => q.replace(/\bBombay\b/u, "[CITY]"), true)("IIT Bombay ki exact hostel fee kitni hai?");
+  const m = out.response.message ?? "";
+  assert.match(m, /^IIT Bombay ki fees/u, m);
+  assert.ok(m.includes(JOSAA_URL), m);
+  assert.doesNotMatch(m, /\[CITY\]|\[NAME\]/u, m);
+  const named = await world({ text: "", sources: [] }, "", (q) => q.replace(/\bRahul\b/u, "[NAME]"), true)("IIT Rahul ki hostel fees kitni hai?");
+  const n = named.response.message ?? "";
+  assert.ok(n.includes(JOSAA_URL), n);
+  assert.doesNotMatch(n, /Rahul|\[NAME\]/u, n);
+});

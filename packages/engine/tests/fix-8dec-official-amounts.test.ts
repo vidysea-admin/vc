@@ -170,6 +170,7 @@ test("PL-G-064 graph: an answer that is only a blog amount falls back to the mod
 
 // 010 review (9 Dec): on the grounded path the where-to-check line, which holds a fixed link, is added after the reply guard; Sources keeps only
 // the web pages, and the link is never one of them.
+// 077 review (10 Dec): shiksha.com is a consultancy source and is never shown, so this range keeps the estimate label (no shown web page).
 test("010 graph (grounded): a blog-sourced pay range keeps the estimate label and the where-to-check line, never as a Source", async () => {
   const out = await guest("Medicine generally pays the most in India. Doctors usually earn ₹6 to ₹20 lakh a year, depending on the city.",
     [{ url: REDIRECT, title: "shiksha.com" }])("Which career pays the most in India?");
@@ -178,6 +179,23 @@ test("010 graph (grounded): a blog-sourced pay range keeps the estimate label an
   // Order: estimate label, check line, then the where-to-check line (tool lines from the finish node may follow).
   assert.match(m, /typical estimates[^\n]*\n\nAmounts change every year[^\n]*\n\nWhere to check \(not the source of these figures\)[^\n]*https:\/\/preprodpathlynks\.vidysea\.com\/career-library/u, m);
   assert.ok(!(out.response.sources ?? []).some(s => s.url.includes("career-library")), JSON.stringify(out.response.sources));
+});
+
+// 077 review A/B (10 Dec): a search-results page is never shown as a source, so a range grounded only on one keeps the estimate label.
+test("077 graph: a range whose only citation is a search-results page keeps the estimate label, never 'listed under Sources'", async () => {
+  const out = await guest("Medicine generally pays the most in India. Doctors usually earn ₹6 to ₹20 lakh a year, depending on the city.",
+    [{ url: "https://www.google.com/search?q=doctor+salary", title: "google.com" }])("Which career pays the most in India?");
+  const m = out.response.message ?? "";
+  assert.doesNotMatch(m, /listed under Sources/u, m);
+});
+
+test("077 graph: a range grounded on a web page that is shown gets the 'listed under Sources' label, and that page is a Source", async () => {
+  const out = await guest("Medicine generally pays the most in India. Doctors usually earn ₹6 to ₹20 lakh a year, depending on the city.",
+    [{ url: "https://www.prepinsta.com/doctor-salary", title: "prepinsta.com" }])("Which career pays the most in India?");
+  const m = out.response.message ?? "";
+  assert.match(m, /listed under Sources/u, m);
+  assert.doesNotMatch(m, /typical estimates/u, m);
+  assert.ok((out.response.sources ?? []).some((s) => s.url.includes("prepinsta.com")), JSON.stringify(out.response.sources));
 });
 
 // R1 (9 Dec, live re-score b4374f45: PL-G-021, PL-G-040, PL-G-064): the guard removed the answer's lead sentence (it held an amount) and sent the one

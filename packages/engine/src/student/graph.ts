@@ -4949,7 +4949,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       return { ...reply(guidance.message, guidance.sources, guidance.modelKnowledge === true), guidanceAnswer: { searchFailed } };
     }
     // Live check 10 Dec: a fee ask about a named college whose web range had no official source says so and points to the official page.
-    const fee = namedFeeFallback(input.text, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en");
+    // 077 (10 Dec): on a guest turn whose text holds a mask placeholder ("IIT [CITY]") this early reply is skipped: it would read the masked
+    // text and lose the campus, and its link would stop the finish node's own fee reply, which reads the typed text and keeps the stress check,
+    // the answer state and the counts. A follow-up resolved from context ("and the hostel fee?" after IIT Bombay) has no placeholder and keeps it.
+    const fee = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/u.test(input.text) ? undefined : namedFeeFallback(input.text, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en");
     if (fee) return { ...reply(fee.message, fee.sources, false), guidanceAnswer: { searchFailed } };
     await settle();
     return reply(refusal);
@@ -5112,9 +5115,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
     // B2-2 (5 Dec): the first web call may already be running (started by the library step once the screen cleared); it is the same call.
     // Skipped when the finish node appends the curated official figure for this ask.
-    const amountsChecked = (text: string, from: readonly { title?: string | undefined; url?: string | undefined }[]): string | undefined =>
+    // 077 review A/B: the range label says "listed under Sources" only when a web source survives the filters that decide what is shown.
+    const amountsChecked = (text: string, from: readonly GroundedSource[]): string | undefined =>
       // Blog-amount gap (9 Dec): a reply that matches a curated figure still goes through the guard; only the figure's own amounts pass.
-      withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", `${amountGuardHint(input.text, text)} ${(() => { const f = figureForReply(input.text, text); return f ? figureAmounts(f) : ""; })()}`);
+      withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", `${amountGuardHint(input.text, text)} ${(() => { const f = figureForReply(input.text, text); return f ? figureAmounts(f) : ""; })()}`, webSources(from).length > 0);
     const first = await (firstWeb ?? startFirstWeb(input, replyLang, judged));
     if (deps.grounding && first !== "skip") {
       const webQ = firstWebQuestion(input, judged);
