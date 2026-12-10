@@ -350,7 +350,12 @@ export function detectLanguageOffline(text: string): DetectedLanguage {
 
 /** Review L: markers strong enough on their own in a Latin-script turn (rarely, if ever, an English word). */
 // Fix item 3 (8 Dec, VY-G-090/107, PL-G-044): "career library kholo", "mere marks dikhao" read as English; these open/show verbs are never English.
-const HINGLISH_STRONG_MARKERS: ReadonlySet<string> = new Set(["kaise", "kaisa", "kya", "hai", "bane", "banu", "karu", "kholo", "kholiye", "kholna", "kholdo", "dikhao", "dikhaiye", "dikhana", "dikhado"]);
+const HINGLISH_STRONG_MARKERS: ReadonlySet<string> = new Set(["kaise", "kaisa", "kya", "hai", "bane", "banu", "karu", "kholo", "kholiye", "kholna", "kholdo", "dikhao", "dikhaiye", "dikhana", "dikhado",
+  // Hinglish row (10 Dec, live 4868dd83): "do lakh me ho jayega?" read as English. Future verb forms are never English words.
+  "jayega", "jayegi", "jayenge", "jaayega", "jaayegi", "jaayenge", "jaega", "jaegi", "jaenge", "chalega", "chalegi", "chalenge",
+  "sakega", "sakegi", "sakenge", "payega", "payegi", "paayega", "paayegi",
+  // Review (10 Dec): spellings students type for the same verbs.
+  "jaaega", "jaaegi", "jaaenge", "paega", "paegi", "paenge", "paaega", "paaegi", "paaenge", "payenge", "paayenge", "milegi", "milenge"]);
 function hasStrongHinglishMarker(text: string): boolean {
   const lower = text.toLowerCase();
   if (/(?:^|\s)h(?=\s*(?:$|[?.!,]))/u.test(lower)) return true;
@@ -371,7 +376,9 @@ const HINDI_POSTPOSITIONS: ReadonlySet<string> = new Set(["ka", "ki", "ke", "ko"
 const HINGLISH_STRONG_IF_NOT_ENGLISH: ReadonlySet<string> = new Set(["karo", "batao", "sunao", "kitna", "kitni", "kitne", "lagega", "lagegi", "lagenge", "chahiye", "nahi", "aayega",
   // PL-63 (vidyax r31, 5 Dec): "aaj cricket match kaun jeeta?" had one marker (kaun). Review: Aaj, Jeeta and Jeeti are also names and titles
   // ("I met Jeeta and Jeeti today", "Aaj Tak"), so they sit in this tier, not in HINGLISH_MARKERS (which also keeps them off the guest whitelist).
-  "aaj", "jeeta", "jeeti", "jeete", "kisne"]);
+  "aaj", "jeeta", "jeeti", "jeete", "kisne",
+  // Review (10 Dec): common Hinglish verbs that can also be a name (Hoga, Sakti), so only beside a second Hindi word.
+  "hoga", "hogi", "honge", "sakta", "sakti", "milega"]);
 const ENGLISH_FUNCTION_WORDS: ReadonlySet<string> = new Set(["i", "a", "an", "the", "is", "are", "was", "do", "does", "not", "what", "how", "which", "of", "to", "for", "in", "on", "my", "you", "it", "this", "that", "and", "or", "with",
   "me", "about", "tell", "can", "will", "be", "have", "from", "at", "please", "good", "asks", "studies",
   "he", "she", "his", "her", "they", "we", "who"]);

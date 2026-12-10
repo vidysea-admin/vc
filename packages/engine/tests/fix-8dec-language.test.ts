@@ -13,6 +13,17 @@ test("PL-G-044, VY-G-090, VY-G-107, VY-G-043: short Roman Hinglish asks are read
   for (const q of ["meri shortlist dikhao", "pricing page kholiye", "aur 5 lakh mein?"]) assert.equal(detectLanguageOffline(q).lang, "hi-Latn", q);
 });
 
+// Hinglish row (10 Dec, live 4868dd83): the Russia MBBS follow-up "do lakh me ho jayega?" was answered in English; no word of it was a marker.
+test("Hinglish future verbs (jayega, chalega, sakega ...) make a short Roman ask Hinglish", () => {
+  for (const q of ["do lakh me ho jayega?", "2 lakh me ho jayega?", "itne me chalega?", "kya admission mil jayegi?", "ye kar sakega?", "kab tak ho jaega?",
+    "kya mil payega?", "ho jaayegi?", "ye sakenge?", "kab tak ho jaaega?", "admission ho paega?", "scholarship milegi?", "itne me ho jayenge?"]) {
+    assert.equal(detectLanguageOffline(q).lang, "hi-Latn", q);
+  }
+  for (const q of ["Do you have a list?", "Is 2 lakh enough?", "I will go to Russia", "Jay is my friend, what should he study?", "I met Hoga Singh yesterday", "Sakti is my sister, what should she study?"]) {
+    assert.equal(detectLanguageOffline(q).lang, "en", q);
+  }
+});
+
 test("fix item 3: English asks stay English", () => {
   for (const q of ["Open my dashboard", "show my marks", "open the career library", "Tell me about me and my options", "and in 10 lakh?", "What can I study with 10 lakh?", "Is Aur a good university?", "Can you show me the fees?"]) {
     assert.equal(detectLanguageOffline(q).lang, "en", q);
