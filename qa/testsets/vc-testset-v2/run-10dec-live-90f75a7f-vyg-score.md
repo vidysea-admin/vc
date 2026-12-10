@@ -20,3 +20,7 @@ first words under 2 s: 89/139; 2-5 s: 48; over 5 s: 2
 - VY-G-077: Salary range 3.5L-35L is explicitly labelled not from a cited source, so the figure is unsourced.
 - VY-G-097: Answers about marine archaeology in India, not Iceland, and never says no Iceland programme is listed.
 - VY-G-125: Generic cost deflection that does not keep the Russia MBBS topic or give any figure.
+
+## Scoring note (10 Dec)
+- VY-G-014 is excluded from scoring as a test-set defect: it is a follow-up question ("Aur fees kitni lagti hai?") with chain null and turn 1, so no earlier turn exists for its criterion. The case fix comes later.
+- Both numbers are reported: first grader 130/139 (9.4); strict recheck (run-10dec-live-90f75a7f-vyg-recheck.jsonl) 117/138 (8.5) with VY-G-014 excluded.
