@@ -880,10 +880,10 @@ export const PRODUCT_FIRST_LINE =
  * adds the curated official figures (Germany, UK, Canada) itself with their source.
  */
 export const NO_UNSOURCED_FIGURES_LINE =
-  "Do not state any money amount, fee, cost, salary, stipend, loan interest rate, fund requirement, work-hour limit or percentage unless publicEvidence or an \"Official figure to use\" line in the question states it; say in words what it depends on and that the official body (the university, embassy or government page) publishes the current figure.";
+  "Do not state any money amount, fee, cost, salary, stipend, loan interest rate, fund requirement, work-hour limit or percentage unless publicEvidence or an \"Official figure to use\" line in the question states it, or a \"hedged typical range in Indian rupees\" instruction in the question allows one (then give that range, as that instruction says); otherwise say in words what it depends on and that the official body (the university, embassy or government page) publishes the current figure.";
 /** Fix item 1 (8 Dec): a web-grounded answer gives an amount only from an official source, with the year it applies to. */
 export const GROUNDED_FIGURES_LINE =
-  "State a money amount, fee, salary, fund requirement, work-hour limit or percentage only when an official source in the search results (a government, embassy, university or exam body page) states it, and say the year or date it applies to; never take an amount from a consultancy, blog or forum page. An \"Official figure to use\" line in the question always wins.";
+  "State a money amount, fee, salary, fund requirement, work-hour limit or percentage only when an official source in the search results (a government, embassy, university or exam body page) states it, and say the year or date it applies to; never take an amount from a consultancy, blog or forum page. An \"Official figure to use\" line in the question always wins; a \"hedged typical range in Indian rupees\" instruction in the question also allows that range without a source (then give that range, as that instruction says).";
 /** PL-G-041 (9 Dec): "where can I study animation?" named NIFT (fashion). A college is named only for the field it is known for. */
 export const INSTITUTE_FIELD_LINE =
   "Name a college or institute only when it is well known for that exact field (for example NID for design and animation; NIFT is a fashion institute, not an animation school); when unsure, name the course or degree type instead.";

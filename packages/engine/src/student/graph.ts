@@ -2182,6 +2182,8 @@ function careerTestHint(question: string): string {
 const MONEY_ASK = /\b(?:salar(?:y|ies)|pays?\s+(?:the\s+)?(?:most|more|best|well|less|least)|(?:the\s+)?pay\s+(?:is|in|of|scale)|paid|earn(?:s|ing)?|fees?|kharch[ae]?)\b|\b(?:salary\s+package|package\s+(?:kitna|kya|of|in))\b|\bcosts?\b|सैलरी|वेतन|फीस|खर्च/iu;
 // Review (8 Dec): an ask about a site tool's price ("Does the career quiz cost anything?") gets no range, so no fee is invented for it.
 const SITE_TOOL_ASK = /\b(?:quiz|career\s+quest|tool|app|software|website|site|platform|pathlynks|vidysea)\b/iu;
+/** PL-G-014 review A: the hint's own key words, or near forms of them, typed by the student. */
+const TYPED_RANGE_KEY = /\bhedged\b|\btypical\s+range\b|\brupees?\s+range\b|\brange\s+in\s+(?:indian\s+)?rupees\b|\binstruction\s+in\s+the\s+question\b/iu;
 function rupeeRangeHint(question: string): string {
   return MONEY_ASK.test(question) && !SITE_TOOL_ASK.test(question) && comparisonFrame(question) === undefined
     && [...countriesInLocalized(question), ...shortPlaces(question)].every((c) => c === "india")
@@ -5087,7 +5089,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       let suffix = "";
       let where = "";
       // PL-G-070 review D (10 Dec): a two-place cost compare also guards the model's own amounts; only the two official figures stay.
-      if (rupeeRangeHint(input.text) !== "" || figuresForCompare(input.text).length === 2) {
+      // PL-G-014 review A (10 Dec): the system rules name the rupee-range hint's words as an exception, so a student who types those words on a
+      // turn with no engine hint must not unlock unsourced amounts: the guard runs then too, and with no hint it keeps no amount.
+      if (rupeeRangeHint(input.text) !== "" || figuresForCompare(input.text).length === 2 || TYPED_RANGE_KEY.test(input.text)) {
         const lang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
         const kept = withoutUnsourcedAmounts(text, [], lang, amountGuardHint(input.text, text));
         if (kept === undefined) return webAfter();
