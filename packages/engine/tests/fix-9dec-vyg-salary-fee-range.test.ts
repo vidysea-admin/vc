@@ -60,8 +60,8 @@ test("VY-G-125: a carried living-cost ask gets a living-cost hint, not a fee hin
     "russia me rehne ka kharcha kitna hai?"]) {
     const h = guidanceHint(q);
     assert.ok(h.includes("cost of living in Russia"), q + " => " + h);
-    assert.ok(!h.includes("what the fee depends on"), q);
+    assert.ok(!h.includes("what the fee depends on") && !h.includes("give the typical published tuition per year"), q);
   }
-  // A fee ask keeps the fee hint.
-  assert.ok(guidanceHint("What are MBBS fees in Russia?").includes("what the fee depends on"));
+  // A fee ask keeps the fee hint (the published-range wording since PL-G-021, 10 Dec).
+  assert.ok(guidanceHint("What are MBBS fees in Russia?").includes("give the typical published tuition per year"));
 });

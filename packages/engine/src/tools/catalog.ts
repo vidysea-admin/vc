@@ -515,6 +515,11 @@ export function fundsHint(dest: string, text: string): string {
   if (RANK_OR_ELIGIBILITY_ASK.test(t) && !LIVING.test(t) && !COST_WORD.test(t) && !fundsCue.test(t)) return "";
   return ` Official figure to use, only if you mention ${FIGURE_TOPIC[f.id]}: ${f.fact} (checked ${f.asOf}); give no other amount for it.`;
 }
+/** PL-G-021 review B (10 Dec): true when the place has a curated official figure (Germany, the UK, Canada ...). */
+export function hasCuratedFigure(dest: string): boolean {
+  // Review B (cycle 2): England, Scotland and Wales are the UK, which has a curated figure.
+  return DEST_FIGURE[dest] !== undefined || /^(?:england|scotland|wales)$/u.test(dest);
+}
 /** Kept for callers of the 7 Dec name: the Germany case of fundsHint. */
 export function blockedAccountHint(text: string): string {
   return fundsHint("germany", text);
@@ -1255,8 +1260,8 @@ function renderToolLocationHere(t: CatalogTool, lang: Lang, signedIn: boolean): 
 // and the model still gave blog amounts with no date. The engine now enforces it on the web answer. Money only (salaries, fees, funds, costs).
 // ---------------------------------------------------------------------------
 // PL-G-021 (8 Dec): roubles too (₽, RUB, rubles, roubles), so a consultancy's Russia fee no longer slips past the guard.
-const CUR_BEFORE = String.raw`(?:[€$£₹¥₽]|\b(?:rs\.?|inr|usd|us\$|eur|gbp|aud|a\$|nzd|nz\$|cad|can\$|ca\$|c\$|sgd|s\$|chf|sek|dkk|nok|jpy|krw|myr|rm|aed|cny|hkd|rub)\s*\$?)\s*[\d०-९]`;
-const CUR_AFTER = String.raw`[\d०-९][\d०-९,.]*\s*(?:k|m|thousand|million|billion|hazaar|hazar|हजार|हज़ार|lakhs?|lacs?|crores?|लाख|करोड़?)?\s*(?:(?:us|canadian|australian|new\s+zealand|singapore|hong\s+kong)\s+)?(?:euros?|dollars?|pounds?|rupees?|rupaye|rupay|eur|usd|gbp|aud|nzd|cad|inr|sgd|chf|yen|yuan|ringgit|dirhams?|rubles?|roubles?|rub|₽|руб(?:лей|ля|ль)?|रूबल|यूरो|डॉलर|पाउंड|रुपये|रुपए|रुपया)(?![\p{L}])|[\d०-९][\d०-९,.]*\s*(?:lakhs?|lacs?|crores?|lpa|लाख|करोड़?)(?![\p{L}])(?!\s+(?:students?|people|log|bachche|applicants?|indians?|jobs?|seats?|candidates?|छात्र|लोग|बच्चे|आवेदक|सीटें))`;
+const CUR_BEFORE = String.raw`(?:[€$£₹¥₽]|\b(?:rs\.?|inr|usd|us\$|eur|gbp|aud|a\$|nzd|nz\$|cad|can\$|ca\$|c\$|sgd|s\$|chf|sek|dkk|nok|jpy|krw|myr|rm|aed|cny|hkd|rub|rur|(?:russian\s+)?(?:rubles?|roubles?))\.?\s*\$?|(?<![\p{L}])(?:руб(?:лей|ля|ль)?|р)\.?\s*)\s*[\d०-९]`;
+const CUR_AFTER = String.raw`[\d०-९][\d०-९,.]*\s*(?:k|m|mln|thousand|million|billion|тыс(?:яч[аи]?|\.)?|млн\.?|миллион(?:ов|а)?|hazaar|hazar|हजार|हज़ार|lakhs?|lacs?|crores?|लाख|करोड़?)?\s*(?:(?:us|canadian|australian|new\s+zealand|singapore|hong\s+kong|russian)\s+)?(?:euros?|dollars?|pounds?|rupees?|rupaye|rupay|eur|usd|gbp|aud|nzd|cad|inr|sgd|chf|yen|yuan|ringgit|dirhams?|rubles?|roubles?|rub|rur|₽|руб(?:лей|ля|ль|\.)?|р\.?|रूबल|यूरो|डॉलर|पाउंड|रुपये|रुपए|रुपया)(?![\p{L}])|[\d०-९][\d०-९,.]*\s*(?:lakhs?|lacs?|crores?|lpa|लाख|करोड़?)(?![\p{L}])(?!\s+(?:students?|people|log|bachche|applicants?|indians?|jobs?|seats?|candidates?|छात्र|लोग|बच्चे|आवेदक|सीटें))`;
 const MONEY_AMOUNT = new RegExp(`${CUR_BEFORE}|${CUR_AFTER}`, "iu");
 /** True when the text states a money amount (a currency sign or code next to a number, or a number with a currency word). */
 export function hasMoneyAmount(text: string): boolean {
@@ -1271,6 +1276,25 @@ export function isOfficialSource(s: { title?: string | undefined; url?: string |
   if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(t)) hosts.push(t.replace(/^www\./, ""));
   try { if (s.url) hosts.push(new URL(s.url).hostname.toLowerCase().replace(/^www\./, "")); } catch { /* not a link */ }
   return hosts.some((h) => OFFICIAL_HOST.test(h));
+}
+// PL-G-021 (10 Dec): Russian universities' own pages and the official Study in Russia portal. Review B: a Russia answer usually lists
+// consultancies beside one university page, and "one official page plus a year keeps every amount" would then pass the consultancy's figures,
+// so these hosts count only when every source shown is official or one of them (see stripUnsourcedAmounts).
+const UNI_PAGE_HOST = /(?:^|\.)(?:studyinrussia\.ru|hse\.ru|itmo\.ru|spbu\.ru|msu\.ru|sechenov\.ru|rudn\.ru|kpfu\.ru|urfu\.ru|tpu\.ru|mipt\.ru|misis\.ru|nsu\.ru|bmstu\.ru|spbstu\.ru|unn\.ru)$/i;
+function sourceHosts(s: { title?: string | undefined; url?: string | undefined }): string[] {
+  const hosts: string[] = [];
+  const t = (s.title ?? "").trim().toLowerCase();
+  if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(t)) hosts.push(t.replace(/^www\./, ""));
+  try { if (s.url) hosts.push(new URL(s.url).hostname.toLowerCase().replace(/^www\./, "")); } catch { /* not a link */ }
+  return hosts;
+}
+/** PL-G-021: true when a source is a listed university page (UNI_PAGE_HOST). */
+export function isUniversityPage(s: { title?: string | undefined; url?: string | undefined }): boolean {
+  // Review B (cycle 2): a host-like title is trusted only when the source has no readable link; a link elsewhere decides on its own host.
+  try {
+    if (s.url) return UNI_PAGE_HOST.test(new URL(s.url).hostname.toLowerCase().replace(/^www\./, ""));
+  } catch { /* not a link: fall back to the title */ }
+  return sourceHosts({ title: s.title }).some((h) => UNI_PAGE_HOST.test(h));
 }
 // PL-G-069 review A (10 Dec): the open rules of OFFICIAL_HOST (any uni-*.de / tu-*.de, any *.edu.xx / *.ac.xx, go.xx / gv.xx) also match
 // a look-alike agent ("uni-abroad-consultants.de", "abroadconsultants.ac.in", "immigration-consult.go.to"). Only a government host or a
@@ -1527,12 +1551,23 @@ export function withoutUnsourcedAmounts(text: string, sources: readonly { title?
   const out = stripUnsourcedAmounts(text, sources, lang, hint);
   return out === undefined ? undefined : hindiJoiner(out, lang);
 }
+/** PL-G-021: a sentence that only points back at the amount before it ("These figures ...", "This amount ..."). */
+const BACK_REF = /^\s*(?:(?:these|those|this|that|such)\s+(?:figures?|amounts?|fees?|costs?|numbers?|rates?|prices?|ranges?|estimates?)\b|(?:ye|yeh|yah|ve|woh?)\s+(?:aankde|aankre|aakde|figures?|amount|rakam|raashi|rashi|fees)\b|(?:ये|यह|वे|वह)\s+(?:आंकड़े|आँकड़े|आंकड़ा|राशि|रकम|फीस))/iu;
+// Reviews A/B (cycle 2): only a pure pointer goes: a short sentence, or one that says where the figures come from. "This fee depends on the
+// course and the city, so ask each university" carries its own content and stays.
+const BACK_REF_SOURCE = /\b(?:come|comes|came|are|is|were|was)\s+(?:directly\s+|mostly\s+|largely\s+)?(?:from|based\s+on|taken\s+from|sourced\s+from|compiled\s+(?:from|by|on)|published\s+(?:by|on))\b|\b(?:se|from)\s+(?:hain|hai|liye|li)\b|से\s+(?:हैं|है|लिए|ली)/iu;
+function isBackRef(p: string): boolean {
+  if (!BACK_REF.test(p)) return false;
+  return BACK_REF_SOURCE.test(p) || p.trim().split(/\s+/u).length <= 6;
+}
 function stripUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string): string | undefined {
   if (!hasMoneyAmount(text)) return text;
   // Review (8 Dec): an official page shown keeps its amounts when the answer names the year. R2 (9 Dec, live re-score b4374f45, PL-G-059/070):
   // with no year, one official page let every amount through, a blog's tuition range included, so an undated answer is checked sentence by
   // sentence like any other (the v2 rule: any number comes with a source and a date, else none).
   if (sources.some(isOfficialSource) && YEAR.test(text)) return text;
+  // PL-G-021 review B (10 Dec): a university page counts only when no other kind of source is shown beside it.
+  if (sources.some(isUniversityPage) && sources.every((x) => isOfficialSource(x) || isUniversityPage(x)) && YEAR.test(text)) return text;
   // Review cycle 2 (9 Dec): "~28" marks a context number of a curated figure; it passes only in a sentence with an allowed amount, not as money.
   const context = new Set((hint.match(/~\d+/g) ?? []).map((x) => x.slice(1)));
   const allowed = new Set(digitsOf(hint.replace(/~\d+/g, " ")));
@@ -1551,6 +1586,8 @@ function stripUnsourcedAmounts(text: string, sources: readonly { title?: string 
   const isHead = (l: string): boolean => /^\s*(?:#{1,6}\s+.*|\*\*[^*]+\*\*:?|[^.!?।]{1,60}:)\s*$/u.test(l);
   // Review cycle 2 (9 Dec): an opener ("Great question!", "Here is what freshers can expect:") is no lead and no sentence either.
   const opener = (p: string): boolean => /:\s*$/u.test(p) || (/!\s*$/u.test(p) && p.trim().split(/\s+/u).length <= 4);
+  // PL-G-021 review A: carried across lines and bullets, so a back-reference on the next line goes too.
+  let prevGone = false;
   const lines = text.split("\n").map((line) => {
     const headLine = isHead(line);
     // Review (8 Dec): "Rs. 4,50,000" and "approx. €900" are one sentence, so a full stop after those words never splits.
@@ -1559,6 +1596,13 @@ function stripUnsourcedAmounts(text: string, sources: readonly { title?: string 
     const kept = parts.filter((p) => {
       const isLead = !leadSeen && !headLine && !opener(p) && /[\p{L}\p{N}]/u.test(p);
       if (isLead) leadSeen = true;
+      // PL-G-021 (10 Dec, local probe): "These figures come directly from ..." right after a removed amount points at nothing, so it goes too.
+      // Review A (cycle 2): an empty line (a paragraph break) keeps the state, so the next paragraph's back-reference still goes.
+      if (p.trim() === "") return true;
+      const after = prevGone;
+      prevGone = false;
+      // Review B: never a sentence with a number (an allowed official figure stays; any other amount meets the money check below).
+      if (after && isBackRef(p.replace(/^\s*(?:[-*•]|\d+[.)])\s+/u, "")) && !/[\d०-९]/u.test(p.replace(/^\s*\d+[.)]\s+/u, ""))) { prevGone = true; return false; }
       if (!hasMoneyAmount(p)) return true;
       const ds = digitsOf(p).filter((d) => d.length >= 2);
       // Review cycle 2 (9 Dec): a one-digit amount ("£9 booking fee") beside an allowed amount no longer rides through on it.
@@ -1570,6 +1614,7 @@ function stripUnsourcedAmounts(text: string, sources: readonly { title?: string 
         return true;
       }
       removed = true;
+      prevGone = true;
       // A lead that held the curated official figure is not lost: the caller adds that figure's fixed line back (figLost in the graph).
       if (isLead && !ds.some((d) => allowed.has(d))) leadRemoved = true;
       return false;

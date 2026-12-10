@@ -53,13 +53,13 @@ test("VY-G-049: a carried cost ask is a cost ask, and study fees lead before the
   assert.ok(h.includes("what the fee depends on"), h);
   assert.ok(h.includes("Lead with the tuition or semester fee"), h);
   assert.ok(!h.includes("requirements, figures and documents"), h);
-  // A place with no curated figure keeps the plain fee hint.
+  // A place with no curated figure gets the published-range fee hint (PL-G-021, 10 Dec), with no funds order.
   const ru = guidanceHint("What are MBBS fees in Russia?");
-  assert.ok(ru.includes("what the fee depends on") && !ru.includes("Lead with the tuition"), ru);
+  assert.ok(ru.includes("give the typical published tuition per year") && !ru.includes("Lead with the tuition"), ru);
   // An ask that itself wants documents keeps the general hint.
   assert.ok(guidanceHint("What documents and fees do I need for Germany?").includes("requirements, figures and documents"));
   // A follow-up whose own words name no cost still reads the carried question (PL-G-021 behaviour kept).
-  assert.ok(guidanceHint('aur masters ke liye? (follow-up to: "Russia me MBBS ki fees kitni hai?")').includes("what the fee depends on"));
+  assert.ok(guidanceHint('aur masters ke liye? (follow-up to: "Russia me MBBS ki fees kitni hai?")').includes("give the typical published tuition per year"));
 });
 
 test("VY-G-106: 'cheapest' is a cost ask", () => {

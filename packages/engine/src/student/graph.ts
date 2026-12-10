@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2161,6 +2161,8 @@ function openingOf(answer: string): string {
   return (end ? line.slice(0, end.index + 1) : line).slice(0, 200);
 }
 /** The fixed instruction added to a comparison's model and web question, so the first sentence names the pick. Closed vocabulary only. */
+/** PL-G-021 (10 Dec): the words of the published-range fee hint; a turn whose hint holds them guards the model-only answer's amounts too. */
+export const FEE_RANGE_MARK = "give the typical published tuition per year";
 export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
@@ -2243,6 +2245,12 @@ function placeHint(question: string): string {
       // VY-G-049: where a visa-funds figure rides along (Germany, the UK, Canada), the cost of the course comes first; the funds are a
       // separate visa requirement. Fixed text, no digits.
       const order = funds !== "" || figureFor(question) !== undefined ? " Lead with the tuition or semester fee for the course; visa proof-of-funds money is a separate requirement, so mention it after that and briefly." : "";
+      // PL-G-021 (10 Dec, live): "say what the fee depends on and where it is published" made the web answer name a page and no amount
+      // ("Master's fees depend on the university ... published on the HSE page"). A place with no curated figure asks for the published yearly
+      // range with its year and page (review B: a place with a curated figure keeps the old wording, so Germany is not asked for tuition it
+      // does not charge). The model-only path guards this ask's amounts too (review A, FEE_RANGE_MARK below).
+      // Review B (cycle 2): a student who asked in rupees keeps the old wording; the range hint asks for the universities' own currency.
+      if (!hasCuratedFigure(dest) && figureFor(question) === undefined && !/\b(?:inr|rupees?|rupaye|rs\.?)(?![\p{L}])|₹|रुपये|रुपए/iu.test(question)) return ` Answer specifically for ${c}, about fees and costs in ${c} only: ${FEE_RANGE_MARK} for this kind of programme as a range, in the currency the universities publish it in, naming its academic year and the university or official page it comes from; then say briefly what it depends on. Do not list entry requirements or documents.${funds}${workHint(question)}`;
       return ` Answer specifically for ${c}, about fees and costs in ${c} only: say what the fee depends on and where the official figure is published; if you give a figure, name its academic year and the university's own page. Do not list entry requirements or documents.${order}${funds}${workHint(question)}`;
     }
     // PL-G-060 (9 Dec): a work-while-studying ask gets the official hours rule (Ireland, Australia, UK, Canada), not a blog's figure.
@@ -5091,7 +5099,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // PL-G-070 review D (10 Dec): a two-place cost compare also guards the model's own amounts; only the two official figures stay.
       // PL-G-014 review A (10 Dec): the system rules name the rupee-range hint's words as an exception, so a student who types those words on a
       // turn with no engine hint must not unlock unsourced amounts: the guard runs then too, and with no hint it keeps no amount.
-      if (rupeeRangeHint(input.text) !== "" || figuresForCompare(input.text).length === 2 || TYPED_RANGE_KEY.test(input.text)) {
+      // PL-G-021 review A (10 Dec): the published-range fee hint asks the model for a foreign-currency range; with no source shown, the guard
+      // removes it on this path.
+      if (rupeeRangeHint(input.text) !== "" || figuresForCompare(input.text).length === 2 || TYPED_RANGE_KEY.test(input.text) ||
+        guidanceHint(input.text).includes(FEE_RANGE_MARK)) {
         const lang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
         const kept = withoutUnsourcedAmounts(text, [], lang, amountGuardHint(input.text, text));
         if (kept === undefined) return webAfter();
