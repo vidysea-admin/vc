@@ -133,7 +133,7 @@ import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -2291,6 +2291,7 @@ const FEE_COST_ASK = /(?<![\p{L}\p{N}])(?:fees?|costs?|tuition|kharch[ae]?|cheap
 const LIVING_ASK = /(?<![\p{L}\p{N}])(?:living|rehne|rehna|रहने|रहना)(?![\p{L}\p{N}])/iu;
 const TUITION_WORD = /(?<![\p{L}\p{N}])(?:fees?|tuition|फीस|ट्यूशन)(?![\p{L}\p{N}])/iu;
 const DOCS_ASK = /(?<![\p{L}\p{N}])(?:documents?|docs|requirements?|requir(?:e|ed)|eligib\p{L}*|admission|apply|visa|kaagaz|dastavez\p{L}*|दस्तावेज़?|योग्यता|वीज़?ा)(?![\p{L}\p{N}])/iu;
+const CHEAPEST_ASK = /(?<![\p{L}\p{N}])(?:cheap(?:er|est)|(?:most |more )?affordable|least expensive|less expensive|lowest (?:fees?|costs?)|sast[aie]|सस्त[ाीे])(?![\p{L}\p{N}])/iu;
 function placeHint(question: string): string {
   if (comparisonOptions(question).length > 0) return " Start with one sentence that names which one of these options it is, then explain briefly.";
   // 00050a: a list of names (universities) is carried as its closed frame only; the hint keeps the answer inside that frame.
@@ -2300,6 +2301,10 @@ function placeHint(question: string): string {
   // A guest can type the frame, so the hint is fixed text and copies no name.
   const names = /\(among (?!the countries )([^(),]+(?:,[^(),]+)+)\)\s*$/u.exec(question);
   if (names && LIST_REF_ASK_RE.test(question.slice(0, names.index))) {
+    // VY-G-058 (10 Dec): "which of these is cheapest?" came back "about equal" with no source; a cost ask names the one usually cheapest.
+    if (CHEAPEST_ASK.test(question.slice(0, names.index))) {
+      return " Compare only the options in the brackets, by name; start with one sentence that names which one is usually the cheapest for an international student, then explain briefly why (tuition and living costs) and say that the exact fees vary by course and year. Do not answer that they are about equal.";
+    }
     return " Compare only the options in the brackets, by name; start with one sentence that names which one it is, or says they are about equal, then explain briefly.";
   }
   // VC-81 (2 Dec retest): "What IELTS band do I need for Australia?" came back as "most study destinations", and a UK visa answer named the
@@ -5387,7 +5392,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     const found = read?.found;
     if (!found) return undefined;
-    const fixed = siteSearchText(search, found, textLang);
+    // VY-G-097 (goal-66, 10 Dec): only the broader subject is listed -> the fixed honest line, no model call (it claimed the narrow field live).
+    const broad = siteSearchBroadMatch(search, found);
+    const fixed = broad ? siteSearchBroadText(search, found, textLang) : siteSearchText(search, found, textLang);
     // The fixed line is the guest's first text; the checked answer replaces it.
     const probe = turnProbeScope.getStore();
     if (probe?.onLead && !leadSent.has(probe) && input.mode === "anonymous") {
@@ -5398,7 +5405,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // An unjudged guest's own words stay out of the model call: the search's closed-list label stands in.
     const ask = input.mode === "authenticated" || lang.judged === true ? input.text : search.label;
     const budget = Math.min(deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS, turnRemainingMs() - TURN_BUDGET_MARGIN_MS);
-    const out = budget >= GROUNDED_MIN_CALL_MS
+    const out = !broad && budget >= GROUNDED_MIN_CALL_MS
       ? await timedStage("model", () => generalGuidance(deps.provider, {
           question: ask + " The student sees the Vidysea search results in publicEvidence. Say how many there are, name two or three of them with the university and city written exactly as listed, and ask one short question that narrows the list. Name no other university and give no fee or other figure.",
           replyLang: lang.reply, ...memoryData(input), groundedEvidence: evidence,

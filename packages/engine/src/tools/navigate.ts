@@ -2228,7 +2228,45 @@ export function siteSearchText(search: SiteSearch, found: SiteSearchResult, lang
   const first = found.rows.slice(0, 3).map((r) => `${r.programme}, ${r.university}${r.city && !r.university.includes(r.city) ? ` (${r.city})` : ""}`).join("; ");
   if (lang === "hi") return `Vidysea खोज में ${found.total} विकल्प मिले: ${search.label}। सूची में सबसे पहले ये हैं: ${first}। इन्हें शहर या विषय के हिसाब से छोटा करना चाहेंगे?`;
   if (lang === "hi-Latn") return `Vidysea search mein ${found.total} options mile: ${search.label}. List mein sabse pehle ye hain: ${first}. Inhe city ya subject ke hisaab se chhota karna chahenge?`;
-  return `Vidysea search lists ${found.total} results: ${search.label}. The first ones are ${first}. Would you like to narrow them by city or subject?`;
+  return `Vidysea search lists ${found.total} ${found.total === 1 ? "result" : "results"}: ${search.label}. The first ones are ${first}. Would you like to narrow them by city or subject?`;
+}
+/** VY-G-097 (goal-66, 10 Dec): the level, field and place read back from a closed-list label ("Bachelor marine archaeology programmes in Iceland"). */
+function labelParts(label: string): { level?: string; field?: string; place: string } | undefined {
+  const m = /^(?:(Bachelor|Master|Doctorate) )?(.*?) ?programmes in (.+)$/u.exec(label);
+  if (!m) return undefined;
+  const field = m[2].toLowerCase();
+  return { ...(m[1] ? { level: m[1] } : {}), ...(field ? { field } : {}), place: m[3] };
+}
+const titleWords = (t: string): string[] => t.normalize("NFC").toLowerCase().replace(/archeolog/gu, "archaeolog").match(/\p{L}+/gu) ?? [];
+// Words that may stand before the bare subject in a programme title ("Bachelor of Arts in Archaeology", "BA Archeology").
+const DEGREE_WORDS = new Set("bachelor bachelors master masters of in arts art science sciences ba bsc bs ma msc ms hons honours honors degree".split(" "));
+// Review 10 Dec: a degree name ("Bachelor of Science", "Bachelor of Engineering") is not a broader subject; it may be the asked course itself.
+const GENERIC_SUBJECTS = new Set("science sciences arts art engineering technology studies management administration business".split(" "));
+/** VY-G-097 (goal-66, 10 Dec): every row the site listed is the bare general subject of a two-or-more-word field ("Archaeology" for "marine
+ *  archaeology") and none names the qualifier, and the rows are the whole list. Anything else (an exact row, an unrelated or foreign-language
+ *  title, a one-word field, more results than were read) is not called broader. */
+export function siteSearchBroadMatch(search: SiteSearch, found: SiteSearchResult): boolean {
+  const words = titleWords(labelParts(search.label)?.field ?? "");
+  if (words.length < 2 || found.total > found.rows.length || found.rows.length === 0) return false;
+  const subject = words[words.length - 1], qualifiers = words.slice(0, -1);
+  if (GENERIC_SUBJECTS.has(subject)) return false;
+  return found.rows.every((r) => {
+    const t = titleWords(r.programme.replace(/\s*\((?:hons?|honou?rs)\)\s*$/iu, ""));
+    return t[t.length - 1] === subject && t.slice(0, -1).every((w) => DEGREE_WORDS.has(w)) && !qualifiers.some((q) => t.includes(q));
+  });
+}
+/** VY-G-097 (goal-66, 10 Dec): the honest line when only the broader subject is listed; the narrow field is never claimed. */
+export function siteSearchBroadText(search: SiteSearch, found: SiteSearchResult, lang: "en" | "hi" | "hi-Latn"): string {
+  const parts = labelParts(search.label);
+  const field = parts?.field ?? search.label, place = parts?.place ?? "";
+  const one = found.total === 1;
+  const first = found.rows.slice(0, 3).map((r) => `${r.programme}, ${r.university}${r.city && !r.university.includes(r.city) ? ` (${r.city})` : ""}`).join("; ");
+  if (lang === "hi") return `Vidysea खोज में ${place} में ${field} का अलग से कोई ${parts?.level ? `${parts.level} ` : ""}प्रोग्राम नहीं मिला। सबसे पास ${one ? "का, थोड़ा व्यापक विकल्प" : "के, थोड़े व्यापक विकल्प"}: ${first}। क्या ${one ? "इसे" : "इनमें से कोई"} देखना चाहेंगे, या पास का कोई और देश या विषय?`;
+  if (lang === "hi-Latn") return `Vidysea search mein ${place} mein ${field} ka alag se koi ${parts?.level ? `${parts.level} ` : ""}programme nahi mila. Sabse kareeb ${one ? "ka, thoda broader option" : "ke, thode broader options"}: ${first}. Kya ${one ? "ise" : "inmein se koi"} dekhna chahenge, ya paas ka koi aur desh ya subject?`;
+  const lead = `Vidysea search lists no ${parts?.level ? `${parts.level} ` : ""}programme specific to ${field} in ${place}.`;
+  return one
+    ? `${lead} The closest listed option is the broader ${first}. Would you like to look at it, or at a nearby country or subject?`
+    : `${lead} The closest listed options are ${found.total} broader programmes; the first ones are ${first}. Would you like to look at one of these, or at a nearby country or subject?`;
 }
 /** What the model may use: the count and the rows, one per line. */
 export function siteSearchEvidence(search: SiteSearch, found: SiteSearchResult): string {

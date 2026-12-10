@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, singleDestination, type StudentGraphDeps } from "../src/student/graph.js";
-import { siteSearchFor } from "../src/tools/navigate.js";
+import { siteSearchBroadMatch, siteSearchBroadText, siteSearchFor, siteSearchText } from "../src/tools/navigate.js";
 import { maskGuestIdentifiers } from "../src/student/classify.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
@@ -20,7 +20,7 @@ const ICELAND = { data: { total: 5, universities: [
 ] } };
 const INVENTED = "Iceland offers a Bachelor in Marine Archaeology at the University of Iceland and Hólar University.";
 
-function world(bodies: Record<string, unknown>) {
+function world(bodies: Record<string, unknown>, answer: string = INVENTED) {
   const seen = { searches: [] as string[], model: 0 };
   const judge: LlmProvider = { kind: "mock", model: "judge", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
     assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
@@ -28,7 +28,7 @@ function world(bodies: Record<string, unknown>) {
     return { verdict: "general", masked: q, reason: "career_question" } as T;
   } };
   const screen: LlmProvider = { kind: "mock", model: "screen", generate: async <T,>(): Promise<T> => ({ severity: "none", likelyBenign: true, rationale: "test" }) as T };
-  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: INVENTED } as never } });
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer } as never } });
   const gen = provider.generate.bind(provider);
   provider.generate = (async (req: GenerateRequest<unknown>) => { seen.model++; return gen(req); }) as typeof provider.generate;
   const d: StudentGraphDeps = {
@@ -92,4 +92,60 @@ test("097: a study subject before 'ka' is never masked as a name; a real name st
     assert.equal(maskGuestIdentifiers(`mujhe Germany me ${sub} ka course dikhao`).masked, `mujhe Germany me ${sub} ka course dikhao`, sub);
   }
   assert.match(maskGuestIdentifiers("Rahul ka course Germany me").masked, /\[NAME\]/);
+});
+
+// goal-66 (10 Dec, live on 274d5ae7): the site now lists one general "Bachelor of Arts in Archaeology" for the marine archaeology ask, and the
+// model wrote "1 bachelor programme in marine archaeology". A broader match is said to be broader; the narrow field is never claimed.
+const ONE_ARCH = { data: { total: 1, universities: [{ name: "University of Iceland", city: "Reykjavík", courses: [{ course_name: "Bachelor of Arts in Archaeology" }] }] } };
+const NARROW_CLAIM = "There is 1 bachelor programme in marine archaeology in Iceland in these results: Bachelor of Arts in Archaeology at University of Iceland, Reykjavík. Are you mainly interested in coastal fieldwork?";
+
+test("097 broad match: only the general subject is listed -> says no marine-archaeology-specific bachelor, names the broader one, never the narrow claim", async () => {
+  const { ask, seen } = world({ [EXACT]: ONE_ARCH }, NARROW_CLAIM);
+  const out = await ask(Q);
+  assert.deepEqual(seen.searches, [EXACT]);
+  const msg = out.response.message ?? "";
+  assert.match(msg, /^Vidysea search lists no Bachelor programme specific to marine archaeology in Iceland\. The closest listed option is the broader Bachelor of Arts in Archaeology, University of Iceland \(Reykjavík\)\./);
+  assert.doesNotMatch(msg, /programmes? in marine archaeology in Iceland in these|1 results/);
+  assert.equal(out.response.hostAction?.url, EXACT);
+});
+
+test("097 broad match rule: qualifier missing but the subject named; an exact or unrelated title is not 'broader'", () => {
+  const search = siteSearchFor(Q, "iceland")!;
+  const rows = (names: string[]) => ({ total: names.length, rows: names.map((programme) => ({ programme, university: "U" })) });
+  assert.equal(siteSearchBroadMatch(search, rows(["Bachelor of Arts in Archaeology"])), true);
+  assert.equal(siteSearchBroadMatch(search, rows(["BA Archeology"])), true, "the other spelling");
+  assert.equal(siteSearchBroadMatch(search, rows(["Bachelor of Arts in Archaeology", "BSc Marine Archaeology"])), false, "one exact row");
+  assert.equal(siteSearchBroadMatch(search, rows(["Bachelor of Science in Biology"])), false, "subject not named: no claim either way");
+  const mech = siteSearchFor("bachelor mechanical engineering in Germany", "germany")!;
+  assert.equal(siteSearchBroadMatch(mech, rows(["B.Eng. Maschinenbau"])), false, "a title in another language is never called broader");
+  const one = siteSearchFor("btech in Germany", "germany")!;
+  assert.equal(siteSearchBroadMatch(one, rows(["Bachelor of Science in Physics"])), false, "a one-word field has no qualifier");
+  assert.equal(siteSearchBroadMatch(search, rows(["Archaeology (Hons)"])), true, "a trailing (Hons) is not the subject");
+  // Review 10 Dec: a degree name is never called a broader subject (it may be the asked course itself).
+  for (const [q, title] of [["bachelor data science in Germany", "Bachelor of Science"], ["bachelor computer science in Germany", "Bachelor of Science"],
+    ["bachelor mechanical engineering in Germany", "Bachelor of Engineering"], ["bachelor civil engineering in Germany", "BSc Engineering"]] as const) {
+    const s = siteSearchFor(q, "germany");
+    assert.ok(s, q);
+    assert.equal(siteSearchBroadMatch(s!, rows([title])), false, `${q} / ${title}`);
+  }
+});
+
+test("097 plural: 'lists 1 result' and 'lists N results'", () => {
+  const search = siteSearchFor("bachelor programmes in Iceland", "iceland")!;
+  const row = { programme: "Bachelor of Arts in Psychology", university: "University of Akureyri" };
+  assert.match(siteSearchText(search, { total: 1, rows: [row] }, "en"), /^Vidysea search lists 1 result: /);
+  assert.match(siteSearchText(search, { total: 5, rows: [row] }, "en"), /^Vidysea search lists 5 results: /);
+});
+
+test("097 broad match in Hindi and Hinglish keeps the honest line", async () => {
+  const q = "mujhe Iceland mein marine archaeology ka bachelor chahiye";
+  const url = siteSearchFor(q, singleDestination(q))?.url;
+  assert.ok(url, q);
+  const { ask } = world({ [url!]: ONE_ARCH }, NARROW_CLAIM);
+  assert.match((await ask(q)).response.message ?? "", /marine archaeology[\s\S]*alag se koi[\s\S]*Archaeology, University of Iceland/);
+  // Devanagari script: the text itself (which reply language a mixed-script question gets is decided elsewhere).
+  const row = { programme: "Bachelor of Arts in Archaeology", university: "University of Iceland", city: "Reykjavík" };
+  const hi = siteSearchBroadText(siteSearchFor(Q, "iceland")!, { total: 1, rows: [row] }, "hi");
+  assert.match(hi, /^Vidysea खोज में Iceland में marine archaeology का अलग से कोई Bachelor प्रोग्राम नहीं मिला।[\s\S]*Archaeology, University of Iceland \(Reykjavík\)/);
+  assert.doesNotMatch(hi, /  /, "no double space");
 });
