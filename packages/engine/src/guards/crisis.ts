@@ -1175,6 +1175,11 @@ export const STRESS_PATTERNS: readonly RegExp[] = [
   /\bpressure\s+(bahut|bohot|bahot|zyada|jyada|kaafi|kafi)\s+(hai|hota|ho|badh)\b/i,
   /\b(bahut|bohot|bahot|zyada|jyada|kaafi|kafi)\s+(stress|pressure)\b/i,
   /\bstress\s+(bahut|bohot|bahot|zyada|jyada)\b/i,
+  // Bucket-B (a), 10 Dec scorecard: "bahut stressed hoon" got no check-in. The English adjective in a Hinglish or Hindi sentence, with an
+  // intensifier in front or a first-person state verb after it ("stressed hoon", "stressed feel", "stressed rehta").
+  /\b(bahut|bohot|bahot|bht|zyada|jyada|kaafi|kafi)\s+(stressed|overwhelmed)\b/i,
+  /\b(stressed|overwhelmed)\s+(out\s+)?(hoon|hun|hu|feel|mehsoos|rehta|rehti|rahta|rahti|ho\s+raha|ho\s+rahi|ho\s+rha|ho\s+rhi|ho\s+gaya|ho\s+gayi|ho\s+gyi)\b/i,
+  /(स्ट्रेस्ड|स्ट्रैस्ड)\s+(हूं|हु|महसूस|रहता|रहती|हो\s+रहा|हो\s+रही|हो\s+गया|हो\s+गई|हो\s+गयी)(?=\s|$)/,
   // English
   /\b(i\s+am|i'?m|im|feeling|feel|so|really|very|too)\s+(so\s+|really\s+|very\s+|too\s+|extremely\s+|super\s+)?(stressed|overwhelmed)\b/i,
   /\b(can'?t|cannot|couldn'?t|unable\s+to)\s+(handle|take|cope\s+with|deal\s+with|bear)\s+(the|this|all\s+this|so\s+much|all\s+the|any\s+more\s+of\s+the)\s+(pressure|stress)\b/i,
