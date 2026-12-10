@@ -60,10 +60,23 @@ test("review A (10 Dec): the in-order country reader never splits Northern Irela
 });
 
 // Live 10 Dec (2015bd9d, guest): the guest mask turned "in Northern Ireland" into "[CITY] Ireland", and the answer used Ireland's ISD figure.
-test("the guest mask keeps 'in Northern Ireland' and 'in Belfast' as the study place; a home is still masked", async () => {
-  const { maskGuestIdentifiers } = await import("../src/student/classify.js");
-  for (const q of ["How much money do I need to show to study in Northern Ireland?", "Is it cheaper to study in Belfast or London?", "Living cost at Northern Irish universities?"]) {
-    assert.doesNotMatch(maskGuestIdentifiers(q).masked, /\[CITY\]/u, q);
+// Privacy reviews (10 Dec): only a study or cost sentence keeps the region readable; Belfast and a home stay masked.
+test("the guest mask keeps 'in Northern Ireland' readable in a study or cost ask, end to end to the UK", async () => {
+  const { maskGuestIdentifiers, finalGuestMask } = await import("../src/student/classify.js");
+  for (const q of ["How much money do I need to show to study in Northern Ireland?", "Living cost at Northern Irish universities?", "Northern Ireland me padhai ka kharcha?"]) {
+    const floor = maskGuestIdentifiers(q);
+    assert.doesNotMatch(floor.masked, /\[CITY\]/u, q);
+    const fin = finalGuestMask(q, floor.spans, floor.masked);
+    assert.equal(singleDestination(fin), "uk", fin);
   }
-  assert.match(maskGuestIdentifiers("I live in Belfast, can I study in Germany?").masked, /\[CITY\]/u);
+  assert.equal(singleDestination("नॉर्दर्न आयरलैंड में पढ़ाई का खर्च?"), "uk");
+});
+
+test("the guest mask still hides a home in Belfast or Northern Ireland", async () => {
+  const { maskGuestIdentifiers } = await import("../src/student/classify.js");
+  for (const q of ["I live in Belfast, can I study in Germany?", "I live near Belfast", "I go to school in Belfast", "my son is in Belfast",
+    "I am in Northern Ireland now", "I live in Northern Ireland"]) {
+    assert.match(maskGuestIdentifiers(q).masked, /\[(?:CITY|SCHOOL)\]/u, q);
+    assert.doesNotMatch(maskGuestIdentifiers(q).masked, /Belfast/u, q);
+  }
 });

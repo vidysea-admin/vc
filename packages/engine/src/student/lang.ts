@@ -538,7 +538,7 @@ const DEVANAGARI_COUNTRY_KEYS: [string, string][] = DEVANAGARI_COUNTRIES.flatMap
 // goal-66 vc-82 item 2 (10 Dec): Northern Ireland (and Belfast) is part of the UK, never Ireland.
 // Review (10 Dec): "Northern Irish" too; "n ireland" needs the dot ("visa n ireland" stays Ireland); a home ("from Belfast") is no
 // destination; Dublin is Ireland (so "Belfast or Dublin" stays two places).
-const NI_SRC = String.raw`\bnorthern[\s-]*ir(?:eland|ish)\b|\bn\.\s*ireland\b|\bbelfast\b|उत्तरी\s*आयरलैंड|बेलफास्ट`;
+const NI_SRC = String.raw`\bnorthern[\s-]*ir(?:eland|ish)\b|\bn\.\s*ireland\b|\bbelfast\b|(?:उत्तरी|नॉर्दर्न|नार्दर्न)\s*आयरलैंड|बेलफास्ट`;
 export const NORTHERN_IRELAND_ALL = new RegExp(NI_SRC, "giu");
 export const FROM_NORTHERN_IRELAND = new RegExp(String.raw`\bfrom\s+(?:${NI_SRC})`, "giu");
 const DUBLIN = /\bdublin\b|डबलिन/iu;
