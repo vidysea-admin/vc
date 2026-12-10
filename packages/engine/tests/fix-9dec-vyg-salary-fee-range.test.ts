@@ -51,7 +51,8 @@ test("VY-G-132: the Hindi dental fee answer is kept", () => {
   const hint = guidanceHint(q);
   const text = "BDS की फीस सरकारी डेंटल कॉलेज में आम तौर पर लगभग 20,000 to 1,00,000 रुपये प्रति वर्ष और निजी कॉलेज में लगभग 3 लाख to 15 लाख रुपये प्रति वर्ष होती है।";
   const kept = withoutUnsourcedAmounts(text, [], "hi", hint);
-  assert.ok(kept !== undefined && kept.startsWith(text), String(kept));
+  // VY-G-033/116 (10 Dec): a Devanagari reply joins the range ends with से, so the kept text is the same answer with से for "to".
+  assert.ok(kept !== undefined && kept.startsWith(text.replace(/ to /g, " से ")), String(kept));
 });
 
 test("VY-G-125: a carried living-cost ask gets a living-cost hint, not a fee hint", () => {

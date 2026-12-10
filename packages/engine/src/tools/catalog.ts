@@ -291,6 +291,7 @@ export interface CuratedFigure {
 const MONEY_ASK = W(String.raw`\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट|\bproof\s+of\s+(?:funds|finance|financial)|\bfinancial\s+(?:proof|requirements?)|\b(?:funds?|money|balance)\s+(?:needed|required|to\s+show|for\s+(?:the\s+)?(?:student\s+)?visa)|\bhow\s+(?:much|many)\s+(?:funds?|money)|\bmaintenance\s+funds?|\bvisa\s+funds?|\bbank\s+(?:balance|statement)|\bliving\s+(?:cost|costs|expenses)|\bcost\s+of\s+(?:living|studying|study)|\bcosts?\s+to\s+(?:study|live)|\bhow\s+much\s+(?:does|will|would)\s+it\s+cost|\btotal\s+cost|\bexpensive\b|\bbudget\s+(?:for|to|of|is|hai|kitna|mein|me)\b|\b(?:my|tight|limited|total)\s+budget\b|\bkharch(?:a|aa|e)?\b|खर्च|\bpais[ae]\b|पैस[ाे]|\brehne\s+ka\b|रहने\s*का`);
 // A tuition or fee ask with no living-cost word is about the course, not the funds rule.
 const TUITION_ONLY = W(String.raw`\btuition\b|ट्यूशन|\bfees?\b|फीस`);
+const LIVING_FUNDS = W(String.raw`\bliving\b|\brehne\b|रहने|\bfunds?\b|\bmaintenance\b|\bbank\b|\bproof\b`);
 const LIVING = W(String.raw`\bliving\b|\blive\b|\brehne\b|रहने|\bblocked\b|\bsperrkonto\b|ब्लॉक्ड|\bvisa\b|वीजा|\bfunds?\b|\bmaintenance\b|\bbank\b`);
 // Text is read with the Devanagari nukta removed (ख़र्चा = खर्चा, वीज़ा = वीजा), so the patterns are written without it.
 const VISA_FEE = W(String.raw`\bvisa\s+(?:fee|fees|charges?)\b|\bvisa\s+(?:ki|ka|ke)\s+(?:fee|fees)\b|वीजा\s*(?:की|का|के)\s*फीस`);
@@ -299,7 +300,7 @@ const VISA_FEE = W(String.raw`\bvisa\s+(?:fee|fees|charges?)\b|\bvisa\s+(?:ki|ka
 const DISTRESS = W(String.raw`\b(?:scared|anxious|anxiety|panic|depressed|hopeless|stress|stressed|tension|overwhelmed|suicid\w*|ghabra\w*|ro\s+rah[ai]|bekaa?r|pareshaan|pareshan)\b|\bthak\s+(?:gaya|gayi|gai|chuka|chuki)\b|\bkhatam\s+kar|\b(?:want|wanna|going)\s+to\s+die\b|\bkill\s+myself\b|\bend\s+(?:my|it)\b|\bjeene\s+ka\s+mann?\b|\bmann?\s+nahi\s+lag|\bmar\s+ja|तनाव|परेशान|बेकार|थक\s*गय|जीने\s*का\s*मन|मन\s*नहीं\s*लग|खत्म\s*कर|\budaa?s\b|\bfeel\s+like\s+a\s+failure\b|\bsab\s+khatam\b|\bmeaningless\b|\bcan'?t\s+take\s+(?:it|this)\b|\bpointless\b|उदास|सब\s*खत्म|\bdar\s+lag|डर\s*लग|घबरा|मर\s*जा|रो\s*रह|आत्महत्या`);
 const GERMANY = W(String.raw`\bgermany\b|\bdeutschland\b|\bjarman[iy]\b|\bberlin\b|\bmunich\b|जर्मनी|बर्लिन|म्यूनिख|\bblocked\s+account|\bsperrkonto|ब्लॉक्ड\s*अकाउंट`);
 // Cycle 2: a blocked account or Sperrkonto ask that names another country ("Austria blocked account") is not the German rule.
-const OTHER_COUNTRY = W(String.raw`\b(?:austria|usa|u\.s\.a?|america|australia|france|ireland|netherlands|italy|spain|new\s+zealand|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया|अमेरिका|ऑस्ट्रेलिया|फ्रांस`);
+const OTHER_COUNTRY = W(String.raw`\b(?:austria|usa|u\.s\.a?|america|australia|france|ireland|netherlands?|holland|italy|spain|new\s+zealand|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया|अमेरिका|ऑस्ट्रेलिया|फ्रांस`);
 const UK = W(String.raw`\buk\b|\bu\.k\.|\bunited\s+kingdom\b|\bbritain\b|\bengland\b|\blondon\b|\bscotland\b|\bwales\b|यूके|ब्रिटेन|इंग्लैंड|लंदन|यूनाइटेड\s*किंगडम`);
 // 7 Dec: the Canadian figure is for every province except Quebec, which sets its own.
 const CANADA = W(String.raw`\bcanada\b|\bkanada\b|\bcanadian\b|\btoronto\b|\bvancouver\b|कनाडा|कैनेडा|टोरंटो`);
@@ -307,13 +308,19 @@ const QUEBEC = W(String.raw`\bqu[eé]bec\b|\bmontr[eé]al\b|क्यूब[े�
 const CA_URL = "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/get-documents/financial-support.html";
 const DE_URL = "https://india.diplo.de/in-en/service/2756350-2756350";
 const UK_URL = "https://www.gov.uk/student-visa/money";
+// VY-G-037 (10 Dec): Immigration Service Delivery, Information on Student Finances (read 10 Dec 2026).
+const IE_URL = "https://www.irishimmigration.ie/coming-to-study-in-ireland/what-are-my-study-options/a-fee-paying-private-primary-or-secondary-school/information-on-student-finances/";
+// Northern Ireland is in the UK, so it is no Ireland ask.
+const IRELAND_FIG = W(String.raw`\bireland\b|\birish\b|\bdublin\b|आयरलैंड|आयरलेंड`);
+// Review A (10 Dec): "N. Ireland" and "northern-ireland" too.
+const NORTHERN_IRELAND = W(String.raw`\bnorthern[\s-]*ireland\b|\bn\.?\s*ireland\b|\bbelfast\b|उत्तरी\s*आयरलैंड`);
 const NZ_URL = "https://www.immigration.govt.nz/process-to-apply/applying-for-a-visa/providing-evidence-and-documents-to-support-your-visa-application/student-fund-requirements";
 // PL-G-069 (10 Dec): New Zealand, read with the nukta removed (न्यूज़ीलैंड = न्यूजीलैंड). Bare "nz" only as a word of its own.
 // Review B (10 Dec): "Newzealand" and "New-Zealand" too.
 const NEW_ZEALAND = W(String.raw`\bnew[\s-]*zealand\b|\bnz\b|\bauckland\b|\bwellington\b|न्यूजीलैंड|न्यूजीलेंड|न्यू\s*जीलैंड`);
 // Review B (10 Dec): the INZ figure is the tertiary rate; a school-age child (years 1 to 13) has another rate on the same page, so a school or
 // child ask gets no NZ figure. Cycle 2: a child word is needed; bare "school" ("high school graduate", "after 12th school") is no school-age ask.
-const SCHOOL_AGE = W(String.raw`\b(?:child|children|kids?|son|daughter|bachch\w*|bachch?a|bacch[aeio]\w*|bache|bacche|beta|beti)\b|\bsecondary\s+school|\bschool\s+(?:visa|student\s+visa)\b|\byears?\s+(?:[1-9]|1[0-3])\b|बच्च|बेटा|बेटी`);
+const SCHOOL_AGE = W(String.raw`\b(?:child|children|kids?|son|daughter|bachch\w*|bachch?a|bacch[aeio]\w*|bache|bacche|beta|beti)\b|\bsecondary\s+school|\bschool\s+(?:visa|student\s+visa)\b|\byears?\s+(?:[1-9]|1[0-3])\b|\bmy\s+(?:[1-9]|1[0-5])[\s-]*(?:years?|yrs?)[\s-]*old\b|\b(?:[1-9]|1[0-5])[\s-]*(?:years?|yrs?)[\s-]*old\s+(?:son|daughter|child|kid|boy|girl)\b|बच्च|बेटा|बेटी`);
 // Review B (10 Dec): a visitor, tourist, work or partner visa is not the student-visa funds rule (any of the four figures). Cycle 2: only when
 // the text names no student visa or study ("UK student visa funds, post-study work visa later" keeps the figure).
 const NON_STUDENT_VISA = W(String.raw`\b(?:visitor|visit|tourist|holiday|working\s+holiday|work|spouse|partner|dependant|dependent|pr|residence|resident|job\s+seeker)\s+visas?\b|\bpermanent\s+residen\w*|विजिटर|टूरिस्ट`);
@@ -362,6 +369,19 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
       hi: `आधिकारिक आँकड़ा (Immigration New Zealand, 10 दिसंबर 2026 को जाँचा): न्यूज़ीलैंड के स्टूडेंट वीज़ा (टर्शियरी या इंग्लिश-लैंग्वेज पढ़ाई) के लिए रहने के खर्च के लिए 1 साल या उससे लंबी पढ़ाई पर हर साल NZD 20,000, और छोटी पढ़ाई पर हर महीने NZD 1,667 दिखाने होते हैं; ट्यूशन और न्यूज़ीलैंड से बाहर जाने का टिकट इसके ऊपर अलग से। ${NZ_URL}`,
     }),
   }),
+  // VY-G-037 (10 Dec): read from the public ISD page only (fetched 10 Dec 2026): "immediate access to at least €10,000 ... the estimated cost of
+  // living in Ireland for a student for one academic year", the same for each later year on top of course fees, and "€833 per month of your
+  // stay or €6,665" for a course under 8 months. No student or session data was sent anywhere.
+  Object.freeze({
+    id: "ie_living_funds", asOf: "2026-12-10",
+    source: Object.freeze({ title: "Immigration Service Delivery (Ireland): information on student finances", url: IE_URL }),
+    fact: "for study in Ireland, Immigration Service Delivery requires a non-EEA student to show immediate access to at least €10,000 for each academic year, which it gives as the estimated cost of living for a student for one academic year, with course fees on top; for a stay of 8 months or less it is €833 a month, at most €6,665",
+    lines: Object.freeze({
+      en: `Official figure (Immigration Service Delivery, Ireland, checked 10 Dec 2026): a non-EEA student shows access to at least €10,000 for each academic year, which ISD gives as the estimated cost of living for a student for one year; course fees are counted on top. For a stay of 8 months or less it is €833 a month (at most €6,665). ${IE_URL}`,
+      "hi-Latn": `Official figure (Immigration Service Delivery, Ireland, 10 Dec 2026 ko check kiya): non-EEA student ko har academic year ke liye kam se kam €10,000 dikhane hote hain, jise ISD ek saal ke liye student ke rehne ka anumaanit kharcha batata hai; course fee iske upar alag se. 8 mahine ya usse kam rehne par har mahine €833 (zyada se zyada €6,665). ${IE_URL}`,
+      hi: `आधिकारिक आँकड़ा (Immigration Service Delivery, आयरलैंड, 10 दिसंबर 2026 को जाँचा): non-EEA छात्र को हर शैक्षणिक साल के लिए कम से कम €10,000 दिखाने होते हैं, जिसे ISD एक साल के लिए छात्र के रहने का अनुमानित खर्च बताता है; कोर्स की फीस इसके ऊपर अलग से। 8 महीने या उससे कम रहने पर हर महीने €833 (ज़्यादा से ज़्यादा €6,665)। ${IE_URL}`,
+    }),
+  }),
 ]);
 /** The one curated figure a money ask about Germany, the UK, Canada or New Zealand needs, or undefined (other places, two places, the visa fee, no money word).
  *  Contract: the caller applies the reply-kind exclusions (crisis, stress, decline, sign-in, a "possible" verdict). */
@@ -374,10 +394,16 @@ export function figureFor(text: string): CuratedFigure | undefined {
   const uk = UK.test(t);
   const ca = CANADA.test(t);
   const nz = NEW_ZEALAND.test(t);
-  // PL-G-069: New Zealand stays in OTHER_COUNTRY for the other three; for its own figure it is taken out before that check.
-  const others = nz ? t.replace(/\bnew[\s-]*zealand\b/gu, " ") : t;
-  if (Number(de) + Number(uk) + Number(ca) + Number(nz) !== 1 || OTHER_COUNTRY.test(others) || (ca && QUEBEC.test(t)) || (nz && SCHOOL_AGE.test(t))) return undefined;
-  return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : ca ? "ca_living_funds" : "nz_living_funds"));
+  // VY-G-037 (10 Dec): Ireland, never Northern Ireland (UK).
+  if (NORTHERN_IRELAND.test(t)) return undefined;
+  const ie = IRELAND_FIG.test(t);
+  // PL-G-069: New Zealand stays in OTHER_COUNTRY for the other three; for its own figure it is taken out before that check. Ireland the same.
+  const others = (nz ? t.replace(/\bnew[\s-]*zealand\b/gu, " ") : t).replace(ie ? /\bireland\b/gu : /(?!)/u, " ");
+  // Review B (10 Dec): an Irish loan, scholarship, salary, part-time, exam or ranking ask is not about the living funds (and the funds line
+  // would replace the Irish work-hours rule, PL-G-060); a living or funds word keeps the figure, "visa" alone does not ("part time on a student visa").
+  if (ie && !LIVING_FUNDS.test(t) && (OTHER_MONEY_ASK.test(t) || EXAM_SCORE_ASK.test(t) || RANK_OR_ELIGIBILITY_ASK.test(t))) return undefined;
+  if (Number(de) + Number(uk) + Number(ca) + Number(nz) + Number(ie) !== 1 || OTHER_COUNTRY.test(others) || (ca && QUEBEC.test(t)) || ((nz || ie) && SCHOOL_AGE.test(t))) return undefined;
+  return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : ca ? "ca_living_funds" : nz ? "nz_living_funds" : "ie_living_funds"));
 }
 /** The fixed topic words each curated figure answers, for the "if you mention it" hint. */
 const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
@@ -385,6 +411,7 @@ const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
   uk_living_funds: "the money needed for a UK Student visa or living costs",
   ca_living_funds: "Canadian proof of funds, living costs or the GIC",
   nz_living_funds: "the funds needed for a New Zealand student visa or living costs",
+  ie_living_funds: "the funds needed for an Irish study visa or a student's living costs in Ireland",
 });
 // Review (9 Dec): exam names only; bare "sat", "act", "band", "score" also mean other things ("i sat 12th", "low neet score, germany?").
 const EXAM_SCORE_ASK = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|ucat|testdaf|goethe)\b|\b(?:sat|act)\s+(?:score|exam|test)\b|आईईएलटीएस|टोफेल/u;
@@ -394,7 +421,7 @@ const EXAM_SCORE_ASK = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|ucat|testdaf|goet
 // "qualification" only as an ask ("what qualifications", "qualified for"), not as the student's own ("after my 12th qualification").
 const RANK_OR_ELIGIBILITY_ASK = /\b(?:best|top|good|great|cheap\w*|rank\w*|a(?:c?ch|chh)(?:i|e|a)|badh?iya|behtar\w*)\b[^.?!]{0,60}\b(?:universit\w+|unis?|colleges?|institutes?|schools?)\b|\bwhich\s+(?:\w+\s+){0,2}(?:universit\w+|unis?|colleges?|institutes?|schools?)\b|\b(?:universit\w+|unis?|colleges?|institutes?)\b[^.?!]{0,40}\b(?:best|top|good|great|rank\w*|cheap\w*|a(?:c?ch|chh)(?:i|e|a)|badh?iya|behtar\w*)\b|(?:अच्छ|बढिया|बेहतर)\S*\s+(?:यूनिवर्सिट|कॉलेज|विश्वविद्यालय)|\bsabse\s+(?:acch\w*|ach\w*|badhiya|sast\w*|behtar\w*)|\bkaun\s*s[ie]\s+(?:universit\w+|unis?|colleges?)|\b(?:universit\w+|unis?|colleges?)\s+kaun\s*s[ie]\b|सबसे\s+(?:अच्छ|बढिया|सस्त|बेहतर)|टॉप|कौन\s*स[ीे]\s+(?:यूनिवर्सिट|कॉलेज|विश्वविद्यालय)|\beligib\w*|\bqualif\w*\s+(?:needed|required|for|to|chahiye)\b|\b(?:what|which|kya|kaun)\b[^.?!]{0,30}\bqualif\w*|\byogyata\b|\bpatrata\b|योग्यता|पात्रता/u;
 const COST_WORD = /\bcosts?\b|\bkharch\w*|खर्च|\bpais[ae]\b|पैस[ाे]|\bmoney\b|\bbudget\b|\bexpens\w*/u;
-const DEST_FIGURE: Readonly<Record<string, string>> = Object.freeze({ germany: "de_blocked_account", uk: "uk_living_funds", "united kingdom": "uk_living_funds", canada: "ca_living_funds", "new zealand": "nz_living_funds" });
+const DEST_FIGURE: Readonly<Record<string, string>> = Object.freeze({ germany: "de_blocked_account", uk: "uk_living_funds", "united kingdom": "uk_living_funds", canada: "ca_living_funds", "new zealand": "nz_living_funds", ireland: "ie_living_funds" });
 /**
  * 7 Dec / 8 Dec (fix item 1): the table's figure for a question about Germany, the UK or Canada that asks no amount ("i want btech from germany",
  * a Hindi Canada visa ask). The model volunteered old amounts there (Germany, a Canada GIC of 20,635). Silent for a tuition-only ask, a
@@ -405,7 +432,9 @@ export function fundsHint(dest: string, text: string): string {
   const f = FIGURES.find((x) => x.id === DEST_FIGURE[dest]);
   if (!f || figureFor(text) !== undefined || (TUITION_ONLY.test(t) && !LIVING.test(t)) || DISTRESS.test(t) || QUEBEC.test(t)) return "";
   // Review B (10 Dec): the NZ figure is the tertiary rate, never for a school-age child; no figure for a non-student visa.
-  if ((f.id === "nz_living_funds" && SCHOOL_AGE.test(t)) || nonStudentVisa(t)) return "";
+  if (((f.id === "nz_living_funds" || f.id === "ie_living_funds") && SCHOOL_AGE.test(t)) || nonStudentVisa(t)) return "";
+  // Review B (10 Dec): Northern Ireland is the UK; singleDestination reads it as "ireland".
+  if (f.id === "ie_living_funds" && NORTHERN_IRELAND.test(t)) return "";
   // PL-G-072 (9 Dec, rescore): "Are there scholarships for Indian students in Canada?" got the living-funds figure and named no scholarship.
   // A loan, scholarship, salary or job ask is about that money; a living, visa or funds word (LIVING) keeps the figure.
   if (OTHER_MONEY_ASK.test(t) && !LIVING.test(t)) return "";
@@ -1413,6 +1442,10 @@ export function isGenericRupeeRange(sentence: string): boolean {
  * Undefined when less than a short answer is left (the caller then uses the model-only answer, which states no amounts).
  */
 export function withoutUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string): string | undefined {
+  const out = stripUnsourcedAmounts(text, sources, lang, hint);
+  return out === undefined ? undefined : hindiJoiner(out, lang);
+}
+function stripUnsourcedAmounts(text: string, sources: readonly { title?: string | undefined; url?: string | undefined }[], lang: Lang, hint: string): string | undefined {
   if (!hasMoneyAmount(text)) return text;
   // Review (8 Dec): an official page shown keeps its amounts when the answer names the year. R2 (9 Dec, live re-score b4374f45, PL-G-059/070):
   // with no year, one official page let every amount through, a blog's tuition range included, so an undated answer is checked sentence by
@@ -1485,4 +1518,11 @@ export function withoutUnsourcedAmounts(text: string, sources: readonly { title?
   if (leadRemoved &&
     body.split("\n").filter((l) => !isHead(l)).join("\n").split(/(?<=[.!?।])\s+|\n+/u).filter((x) => /\p{L}{2}/u.test(x) && !opener(x)).length < 2) return undefined;
   return `${body}\n\n${ranged ? rangeTail(lang, payRanged) : AMOUNT_LINE[lang]}`;
+}
+// VY-G-033 / VY-G-116 (10 Dec, live re-score of 90f75a7f): the range hint asks for two figures joined by 'to', and a Devanagari reply kept
+// the English word ("35 लाख to 60 लाख रुपये"). In a Hindi reply the joiner between two numbers is से ("2 से 3 साल" too, review A: deliberate,
+// it is the Hindi joiner for any number range); "to" before a word is untouched. English and Hinglish keep theirs.
+const HI_RANGE_TO = new RegExp(String.raw`(${R_END}${R_WORD1}${R_PERIOD})\s+to\s+(?=(?:₹|\b(?:rs\.?|inr)\b)?\s*[\d०-९])`, "giu");
+function hindiJoiner(text: string, lang: Lang): string {
+  return lang === "hi" ? text.replace(HI_RANGE_TO, (_m: string, first: string) => `${first} से `) : text;
 }
