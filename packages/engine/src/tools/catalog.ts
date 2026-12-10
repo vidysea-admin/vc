@@ -392,7 +392,7 @@ const EXAM_SCORE_ASK = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|ucat|testdaf|goet
 // A ranking or choice ask about places to study ("best universities", "which colleges") or an eligibility ask. The text is lower case with
 // the nukta removed. Review (9 Dec): "which" counts only right before the place noun ("which course ... with them" is no ranking ask), and
 // "qualification" only as an ask ("what qualifications", "qualified for"), not as the student's own ("after my 12th qualification").
-const RANK_OR_ELIGIBILITY_ASK = /\b(?:best|top|cheap\w*|rank\w*)\b[^.?!]{0,60}\b(?:universit\w+|colleges?|institutes?|schools?)\b|\bwhich\s+(?:\w+\s+){0,2}(?:universit\w+|colleges?|institutes?|schools?)\b|\b(?:universit\w+|colleges?|institutes?)\b[^.?!]{0,40}\b(?:best|top|rank\w*|cheap\w*)\b|\bsabse\s+(?:acch\w*|ach\w*|badhiya|sast\w*|behtar\w*)|\bkaun\s*s[ie]\s+(?:universit\w+|colleges?)|सबसे\s+(?:अच्छ|बढिया|सस्त|बेहतर)|टॉप|कौन\s*स[ीे]\s+(?:यूनिवर्सिट|कॉलेज|विश्वविद्यालय)|\beligib\w*|\bqualif\w*\s+(?:needed|required|for|to|chahiye)\b|\b(?:what|which|kya|kaun)\b[^.?!]{0,30}\bqualif\w*|\byogyata\b|\bpatrata\b|योग्यता|पात्रता/u;
+const RANK_OR_ELIGIBILITY_ASK = /\b(?:best|top|good|great|cheap\w*|rank\w*|a(?:c?ch|chh)(?:i|e|a)|badh?iya|behtar\w*)\b[^.?!]{0,60}\b(?:universit\w+|unis?|colleges?|institutes?|schools?)\b|\bwhich\s+(?:\w+\s+){0,2}(?:universit\w+|unis?|colleges?|institutes?|schools?)\b|\b(?:universit\w+|unis?|colleges?|institutes?)\b[^.?!]{0,40}\b(?:best|top|good|great|rank\w*|cheap\w*|a(?:c?ch|chh)(?:i|e|a)|badh?iya|behtar\w*)\b|(?:अच्छ|बढिया|बेहतर)\S*\s+(?:यूनिवर्सिट|कॉलेज|विश्वविद्यालय)|\bsabse\s+(?:acch\w*|ach\w*|badhiya|sast\w*|behtar\w*)|\bkaun\s*s[ie]\s+(?:universit\w+|unis?|colleges?)|\b(?:universit\w+|unis?|colleges?)\s+kaun\s*s[ie]\b|सबसे\s+(?:अच्छ|बढिया|सस्त|बेहतर)|टॉप|कौन\s*स[ीे]\s+(?:यूनिवर्सिट|कॉलेज|विश्वविद्यालय)|\beligib\w*|\bqualif\w*\s+(?:needed|required|for|to|chahiye)\b|\b(?:what|which|kya|kaun)\b[^.?!]{0,30}\bqualif\w*|\byogyata\b|\bpatrata\b|योग्यता|पात्रता/u;
 const COST_WORD = /\bcosts?\b|\bkharch\w*|खर्च|\bpais[ae]\b|पैस[ाे]|\bmoney\b|\bbudget\b|\bexpens\w*/u;
 const DEST_FIGURE: Readonly<Record<string, string>> = Object.freeze({ germany: "de_blocked_account", uk: "uk_living_funds", "united kingdom": "uk_living_funds", canada: "ca_living_funds", "new zealand": "nz_living_funds" });
 /**
@@ -412,9 +412,12 @@ export function fundsHint(dest: string, text: string): string {
   // Live 9 Dec (00137, Vidysea F7 t1): "What IELTS score do I need for Canada?" got the funds figure and the grounded answer put it in. An
   // exam or score question names no funds topic; a visa, permit, living or funds word (LIVING) keeps the figure.
   if (EXAM_SCORE_ASK.test(t) && !LIVING.test(t) && !COST_WORD.test(t) && !/\bpermit\b/u.test(t)) return "";
+  // 10 Dec follow-up: "best uni(s)", "good / great / acchi universities" count too (the pattern knew only "universit..." and best/top/cheap).
   // VY-G-048/105 (9 Dec, live on 00140): "Which are the best technical universities in Germany?" and a nursing eligibility ask were answered
   // mostly with the blocked-account figure. A ranking, choice or eligibility ask names no funds topic; the same cue words keep the figure.
-  if (RANK_OR_ELIGIBILITY_ASK.test(t) && !LIVING.test(t) && !COST_WORD.test(t) && !/\bpermit\b/u.test(t)) return "";
+  // Review (10 Dec): a funds or visa word beside "good uni" keeps the figure ("student account", "embassy requirement", "11904 euros").
+  const fundsCue = /\bpermit\b|\bembass\w*|\baccount\b|\beuros?\b|\bsavings\b|\bbalance\b|\brequirement\w*|\bproof\b|\bvisa\b|वीजा|दूतावास/u;
+  if (RANK_OR_ELIGIBILITY_ASK.test(t) && !LIVING.test(t) && !COST_WORD.test(t) && !fundsCue.test(t)) return "";
   return ` Official figure to use, only if you mention ${FIGURE_TOPIC[f.id]}: ${f.fact} (checked ${f.asOf}); give no other amount for it.`;
 }
 /** Kept for callers of the 7 Dec name: the Germany case of fundsHint. */
