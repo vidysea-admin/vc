@@ -3189,6 +3189,9 @@ export interface StudentTurnResult {
   openPage?: CatalogTool;
   /** 2 Dec (internal, removed in `finish`): a general web / model answer from `noAnswer`. Its gap or no_answer write is deferred to `finish`, which decides (once the tool lines and sources are final) between "ok" (a linked source: answered) and the gap. */
   guidanceAnswer?: { searchFailed: boolean };
+  /** 10 Dec (internal, removed in `finish`): the plain refusal of a guest no-source screen outage (H3); the turn was never screened, so the
+   * finish node leaves it as it is. */
+  screenOutage?: true;
   /** LK4: the language detected for this turn (a crisis turn: the offline script result). */
   detectedLang?: string;
   /** LK4: the language the reply is written in: the detected language when allow-listed, else en. */
@@ -4181,7 +4184,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
-      const { noSourceReply, noToolReply, guidanceAnswer, openPage, ...held } = s.result;
+      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, ...held } = s.result;
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
@@ -4199,6 +4202,26 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // crisis, sign-in or error reply.
       if (s.guestMasked && typeof result.response.message === "string") {
         result = { ...result, response: { ...result.response, message: scrubGuestPlaceholders(result.response.message) } };
+      }
+      // Live 26c4bad6 (10 Dec, goal-66 bucket B): "IIT ki hostel fees kitni hai?" got a generic rupee range with no source, and with the guest
+      // masker's [NAME] in place of "IIT" the route never saw the college. A fee ask about one named college whose reply still shows an amount
+      // with no linked source, or is only the no-answer line, now gets the fixed official-page reply. It reads the typed question; the reply
+      // names only a college from the closed list (and one Title-case campus word). Never on a decline, crisis, stress, sign-in or screen-outage reply.
+      if (noSourceReply && !noToolReply && !screenOutage && result.response.state === "no_sourced_answer" && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
+        const msg = (result.response.message ?? "").trim();
+        const linked = result.response.sources.some((x) => typeof x.url === "string" && /^https?:\/\//i.test(x.url));
+        const onlyNoAnswer = (Object.values(NO_SOURCED_ANSWER_BY_LANG) as string[]).includes(msg);
+        if (!linked && (onlyNoAnswer || hasMoneyAmount(msg))) {
+          const feeLang = replyLangIs(s.replyLang, "hi") ? "hi" : replyLangIs(s.replyLang, "hi-Latn") ? "hi-Latn" : "en";
+          const fee = namedFeeFallback(s.typedText ?? s.input.text, feeLang);
+          if (fee) {
+            const { answerBasis: _was, ...rest } = result.response;
+            // With the JoSAA link and no guidance answer (the reply was only the no-answer line), the turn is answered, as in B1-4: the
+            // no_answer count / gap noAnswer already wrote stays. A guidance answer is decided by the `guidanceAnswer` block below.
+            const answered = fee.sources.length > 0 && !guidanceAnswer;
+            result = { ...result, response: { ...rest, message: fee.message, sources: fee.sources, ...(fee.sources.length > 0 ? { answerBasis: "web" as const } : {}), ...(answered ? { state: "ok" as const } : {}) } };
+          }
+        }
       }
       // B2-3 (5 Dec): a money ask about Germany or the UK gets the curated figure as a fixed line, with its official source, guest and
       // signed-in alike, on both sites (a fact, not a site tool). Never on a decline, crisis, stress, helpline or sign-in reply.
@@ -4845,7 +4868,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // H3: an outage is reported text-free; the student gets the plain refusal and nothing leaves (no grounded or guidance call).
           report("safety_screen", Object.assign(new Error("safety screen unavailable"), { name: verdict.errorName }));
           await settle();
-          return reply(refusal);
+          return { ...reply(refusal), screenOutage: true };
         }
         await settle();
         return crisisResult(input, undefined, lang, true);

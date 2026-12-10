@@ -71,21 +71,22 @@ test("the name in the reply: campus only as a Title-case word, plural and Devana
     "IIT Delhi ki fees ka pakka aankda yahan nahi diya ja sakta: yeh saal, course aur category ke hisaab se badalti hai, aur yahan koi rakam sirf official source ke saath di jaati hai. Abhi ki fees, hostel aur mess charges ke saath, institute ki official website par milegi, aam taur par Fees ya Admissions section mein.\n\nParticipating IIT, NIT aur IIIT ki B.Tech aur B.Arch seats JoSAA counselling se milti hain; uski official site: https://josaa.nic.in/");
 });
 
-function world(web: { text: string; sources: { url: string; title: string }[] }, modelText: string) {
+function world(web: { text: string; sources: { url: string; title: string }[] }, modelText: string, mask: (q: string) => string = (q) => q, modelDown = false, counts: string[] = [], screenDown = false) {
   const judge: LlmProvider = {
     kind: "mock", model: "judge-fake",
     generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
       assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
       const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
-      return { verdict: "general", masked: q, reason: "study_question", tools: [] } as T;
+      return { verdict: "general", masked: mask(q), reason: "study_question", tools: [] } as T;
     },
   };
   const grounding = new MockGroundedAnswerer(async () => web);
-  const provider = { kind: "mock", model: "m", generate: async <T,>(): Promise<T> => ({ answer: modelText, inScope: true }) as T } as LlmProvider;
+  const provider = { kind: "mock", model: "m", generate: async <T,>(): Promise<T> => { if (modelDown) throw new Error("model down"); return ({ answer: modelText, inScope: true }) as T; } } as LlmProvider;
   const d = {
     kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS,
-    now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async (kind: string) => { counts.push(kind); },
     grounding, guestPrivacyJudge: { provider: judge },
+    ...(screenDown ? { safetyScreen: { provider: { kind: "mock", model: "screen", generate: async () => { throw new Error("screen down"); } }, anonymous: "no_source", timeoutMs: 2_000 } } : {}),
   } as unknown as StudentGraphDeps;
   return (text: string) => runStudentTurn(d, { mode: "anonymous", text, publicPartner: "vidysea-dev" } as never);
 }
@@ -137,4 +138,80 @@ test("review 2: the JoSAA line only for an IIT, NIT or IIIT that the question na
 test("review 2: two different colleges are a comparison and get no fixed reply; the same college twice still does", () => {
   for (const q of ["VIT fees vs IIT fees", "Manipal fees vs NIT", "IIT ya BITS, kiski fees kam hai?"]) assert.equal(namedFeeFallback(q, "en"), undefined, q);
   assert.ok(namedFeeFallback("IIT ki fees aur IIT ka hostel kharch kitna hai?", "hi-Latn"));
+});
+
+// Live 26c4bad6 (10 Dec, 11:45 UTC): "IIT ki hostel fees kitni hai?" was answered with a generic "50,000 to 1,50,000 per year" range and the
+// estimate line, with no source at all. goal-66 (bucket B): when one college is named and the reply still holds an amount but no source, the
+// fixed official-page reply goes out instead. An official sourced amount and a sourced reply with no amount stay (tests above).
+test("follow-up: an unsourced range for one named college is replaced by the official-page reply", async () => {
+  for (const q of ["IIT ki hostel fees kitni hai?", "IIT Bombay hostel fees kitni hai?", "What is the hostel fee at NIT Trichy?"]) {
+    const range = "IIT hostel fees aam taur par ₹50,000 se ₹1,50,000 per year hoti hai, campus aur room type ke hisaab se.";
+    const run = world({ text: range, sources: [] }, range);
+    const out = await run(q);
+    const m = out.response.message ?? "";
+    assert.ok(m.includes(JOSAA_URL), `${q}: ${m}`);
+    assert.doesNotMatch(m.replace(JOSAA_URL, ""), /50,000|1,50,000|₹/u, `${q}: ${m}`);
+    const urls = (out.response.sources ?? []).map((s: { url?: string }) => s.url ?? "");
+    assert.ok(urls.includes(JOSAA_URL), q);
+    // The JoSAA reply with its link is an answered turn (same as the route-level reply).
+    assert.equal(out.response.state, "ok", q);
+    // Only JoSAA and the site's own tool pages; no other web page.
+    assert.deepEqual(urls.filter((u) => u !== JOSAA_URL && !u.startsWith("https://dev-new.vidysea.com/")), [], q);
+  }
+});
+
+test("follow-up: another named college with an unsourced range gets the no-link reply", async () => {
+  const range = "Amity ki fees aam taur par ₹1,50,000 se ₹3,00,000 per year hoti hai.";
+  const out = await world({ text: range, sources: [] }, range)("Amity ki fees kitni hai?");
+  const m = out.response.message ?? "";
+  assert.match(m, /official website/u, m);
+  assert.doesNotMatch(m, /1,50,000|3,00,000|₹/u, m);
+  assert.equal(out.response.state, "no_sourced_answer");
+});
+
+test("follow-up negative: an unsourced range with no named college is not replaced", async () => {
+  const range = "Engineering college hostel fees aam taur par ₹50,000 se ₹1,50,000 per year hoti hai.";
+  const out = await world({ text: range, sources: [] }, range)("Engineering college ki hostel fees kitni hoti hai?");
+  assert.doesNotMatch(out.response.message ?? "", /pakka aankda yahan nahi|official website/u);
+});
+
+// Review (10 Dec): the live cause was the masker turning "IIT" into [NAME]; the check reads the typed question, so it still holds.
+test("follow-up: with IIT masked as [NAME] the JoSAA reply still goes out, with its web source", async () => {
+  const range = "[NAME] hostel fees aam taur par ₹50,000 se ₹1,50,000 per year hoti hai.";
+  const out = await world({ text: range, sources: [] }, range, (q) => q.replace(/\bIIT\b/u, "[NAME]"))("IIT ki hostel fees kitni hai?");
+  const m = out.response.message ?? "";
+  assert.ok(m.includes(JOSAA_URL), m);
+  assert.match(m, /^IIT ki fees/u, m);
+  assert.doesNotMatch(m, /\[NAME\]|50,000/u, m);
+  // An official fixed reply with its link is an answered turn (B1-4 precedent).
+  assert.equal(out.response.state, "ok");
+  assert.equal(out.response.answerBasis, "web");
+});
+
+test("follow-up: a turn that ended in the no-answer line gets the fee reply; an unnamed-college one keeps the line", async () => {
+  const masked = (q: string) => q.replace(/\bIIT\b/u, "[NAME]");
+  const counts: string[] = [];
+  const out = await world({ text: "", sources: [] }, "", masked, true, counts)("IIT ki hostel fees kitni hai?");
+  assert.ok((out.response.message ?? "").includes(JOSAA_URL), out.response.message);
+  // B1-4 precedent: answered state, and the no_answer count noAnswer already wrote stays (no second, "answered" count).
+  assert.equal(out.response.state, "ok");
+  assert.deepEqual(counts.filter((c) => c === "answered" || c === "no_answer"), ["no_answer"]);
+  const plain = await world({ text: "", sources: [] }, "", (q) => q, true)("Engineering college ki hostel fees kitni hoti hai?");
+  assert.doesNotMatch(plain.response.message ?? "", /josaa|pakka aankda/iu);
+});
+
+test("follow-up negative: a stress turn about a named college's fee is never replaced", async () => {
+  const range = "IIT hostel fees aam taur par ₹50,000 se ₹1,50,000 per year hoti hai.";
+  // IIT masked, so the route-level reply cannot fire and only the finish-node check could replace the reply.
+  const out = await world({ text: range, sources: [] }, range, (q) => q.replace(/\bIIT\b/u, "[NAME]"))("I am very stressed, what is the IIT hostel fee?");
+  assert.ok(!(out.response.message ?? "").includes(JOSAA_URL), out.response.message);
+  assert.doesNotMatch(out.response.message ?? "", /confirmed figure|pakka aankda/u);
+});
+
+test("follow-up negative: a guest no-source screen outage keeps its plain refusal (never screened, so never replaced)", async () => {
+  const range = "IIT hostel fees aam taur par ₹50,000 se ₹1,50,000 per year hoti hai.";
+  const out = await world({ text: range, sources: [] }, range, (q) => q, false, [], true)("IIT ki hostel fees kitni hai?");
+  const m = out.response.message ?? "";
+  assert.ok(!m.includes(JOSAA_URL), m);
+  assert.doesNotMatch(m, /pakka aankda|50,000/u, m);
 });
