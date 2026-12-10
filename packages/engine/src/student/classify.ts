@@ -1730,13 +1730,25 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
   // Review (10 Dec): only the inflected "-ने" forms; "रहन", "रहना", "खाना" can be names (Rehan, Khanna) and stay masked.
   "रहने खाने पीने पढ़ने सीखने जाने आने कमाने घूमने करने " +
   // Group 2 (10 Dec, VY-G-043): "20 लाख का बजट" / "20 lakh ka budget": money units and money nouns name no one.
-  "लाख करोड़ करोड हज़ार हजार बजट रुपये रुपए रुपयों पैसे पैसों सैलरी वेतन ट्यूशन हॉस्टल किराया किराए").normalize("NFC").split(" "));
+  "लाख करोड़ करोड हज़ार हजार बजट रुपये रुपए रुपयों पैसे पैसों सैलरी वेतन ट्यूशन हॉस्टल किराया किराए " +
+  // Follow-up row (10 Dec, VY-G-048): "जर्मनी में नर्सिंग की पढ़ाई" hid nursing as a name, so the answer lost the subject. Devanagari
+  // subjects, careers, degrees, exams and destinations in the "X की / का / के" slot name no one. Words that are also given names
+  // (कृषि, भारत, प्रवेश) are left out and stay masked; the stream words (GM_HI_STREAM) are kept. कला (arts)
+  // was already kept by the older Devanagari topic list before this change.
+  "नर्सिंग पायलट एमबीबीएस बीडीएस बीएएमएस बीएचएमएस फार्मेसी आर्किटेक्चर डिज़ाइन डिजाइन फैशन लॉ एलएलबी वकालत मैनेजमेंट होटल एविएशन " +
+  "पत्रकारिता जर्नलिज्म जर्नलिज़्म मेडिसिन डेंटल वेटरनरी एग्रीकल्चर बायोटेक्नोलॉजी साइकोलॉजी मनोविज्ञान अकाउंटिंग बिजनेस एनिमेशन " +
+  "फिजियोथेरेपी डेटा मशीन लर्निंग इंजीनियर डॉक्टर बीटेक एमटेक एमबीए एमएस बीएससी एमएससी बीकॉम बीबीए बीसीए एमसीए पीएचडी नीट जेईई " +
+  "आईईएलटीएस रूस यूक्रेन जॉर्जिया कजाकिस्तान किर्गिस्तान उज़्बेकिस्तान उज्बेकिस्तान फिलीपींस नेपाल बांग्लादेश न्यूज़ीलैंड न्यूजीलैंड " +
+  "जर्मनी कनाडा अमेरिका ऑस्ट्रेलिया आस्ट्रेलिया ब्रिटेन फ्रांस जापान चीन इटली आयरलैंड सिंगापुर दुबई यूके मलेशिया स्पेन स्वीडन पोलैंड " +
+  [...GM_HI_STREAM].join(" ")).normalize("NFC").split(" "));
 /**
  * Group 2 (10 Dec, VY-G-125 / VY-G-043, review): Latin cost and living words that are never a person's name, in any case ("Rehne ka kharcha",
  * "Hostel ki fees"). Names that are also words ("jane", "khana", "rehna") are not here; they stay masked.
  */
 const GM_SLOT_COST_WORD = new Set(("rehne rahne khane peene padhne seekhne kamane ghumne kharch kharcha kharche kharchey hostel tuition living " +
-  "rupaye rupaye rupay rupees rupee rs budget salary fees fee kiraya kiraye").split(" "));
+  "rupaye rupaye rupay rupees rupee rs budget salary fees fee kiraya kiraye " +
+  // Follow-up row (10 Dec): "rent aur food ka kharch", "mess ka kharch" hid the cost item as a name.
+  "rent rents food mess accommodation groceries transport utilities").split(" "));
 /** "रहने-खाने", "आने-जाने": a hyphen pair whose every part is a kept cost or verbal-noun word names no one. */
 function gmKeptPair(word: string): boolean {
   const parts = word.normalize("NFC").split(/[-‐–]/u);
@@ -1758,6 +1770,8 @@ const GM_SLOT_COLLECTIVE_LOWER = new Set(("save saved shortlist logon logo dusro
   "samaj parivar doston chhatron buzurgon people others " +
   // Group 2 (10 Dec, VY-G-125): Hinglish verbal nouns ("wahan rehne ka kharch"), lower case only like the rest of this list.
   "jaane aane karne sehne sehna tak").split(" "));
+/** Follow-up row (10 Dec): "wahan ka kharch kitna hai?" hid "there" as a name, so the earlier place was lost. Place adverbs name no one, any case. */
+const GM_PLACE_ADVERB = new Set("wahan wahaan vahan vahaan waha yahan yahaan yaha".split(" "));
 function gmLowerCollective(text: string, word: string): boolean {
   if (!GM_SLOT_COLLECTIVE_LOWER.has(word.toLowerCase())) return false;
   // Every use of the word in the text is lower case.
@@ -1840,7 +1854,7 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   surnamePass();
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
-    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || GM_SLOT_COST_WORD.has(word.toLowerCase()) || gmAmountUnit(t, word) || gmKeptPair(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || GM_SLOT_COST_WORD.has(word.toLowerCase()) || GM_PLACE_ADVERB.has(word.toLowerCase()) || gmAmountUnit(t, word) || gmKeptPair(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
     const base = GM_VERB_AFTER_NAME.has(word.toLowerCase()); // review G: inflected verbs too ("Can Said become")
     // The slot list may come back lower-cased; look for the capitalised form in the text, not at a sentence start.

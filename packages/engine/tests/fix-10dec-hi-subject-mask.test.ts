@@ -1,0 +1,97 @@
+// Follow-up row (10 Dec, VY-G-048/049): "जर्मनी में नर्सिंग की पढ़ाई के लिए क्या योग्यता चाहिए?" reached the model as
+// "जर्मनी में [NAME] की पढ़ाई ...", so the answer gave general Germany requirements with no nursing point. Every Devanagari subject,
+// degree, exam and destination word in the "X की / का / के" slot was masked as a name. Real names in the same slot stay masked.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { maskGuestIdentifiers } from "../src/student/classify.js";
+
+const KEPT = ("नर्सिंग पायलट एमबीबीएस बीडीएस फार्मेसी आर्किटेक्चर डिज़ाइन डिजाइन फैशन लॉ एलएलबी वकालत मैनेजमेंट होटल एविएशन पत्रकारिता " +
+  "जर्नलिज्म कंप्यूटर साइंस मेडिसिन डेंटल वेटरनरी एग्रीकल्चर बायोटेक्नोलॉजी साइकोलॉजी मनोविज्ञान अकाउंटिंग बिजनेस इकोनॉमिक्स " +
+  "अर्थशास्त्र एनिमेशन फिजियोथेरेपी डेटा इंजीनियरिंग बीटेक एमटेक एमबीए एमएस बीएससी एमएससी बीकॉम बीबीए पीएचडी नीट जेईई " +
+  "रूस यूक्रेन जॉर्जिया कजाकिस्तान किर्गिस्तान फिलीपींस नेपाल बांग्लादेश न्यूज़ीलैंड जर्मनी कनाडा ऑस्ट्रेलिया").split(" ");
+
+test("Hindi subject, degree, exam and country words in the की slot are kept", () => {
+  for (const w of KEPT) {
+    const q = `जर्मनी में ${w} की पढ़ाई के लिए क्या योग्यता चाहिए?`;
+    assert.equal(maskGuestIdentifiers(q).masked, q, w);
+  }
+});
+
+test("the live questions keep their subject", () => {
+  for (const q of ["जर्मनी में नर्सिंग की पढ़ाई के लिए क्या योग्यता चाहिए?", "रूस में एमबीबीएस का खर्च कितना है?", "कनाडा में एमबीए की फीस"]) {
+    assert.equal(maskGuestIdentifiers(q).masked, q, q);
+  }
+});
+
+test("a person's name in the same slot is still masked", () => {
+  for (const [q, name] of [["प्रिया की पढ़ाई के लिए क्या चाहिए?", "प्रिया"], ["राहुल का खर्च कितना है?", "राहुल"], ["नेहा की फीस", "नेहा"]] as const) {
+    const m = maskGuestIdentifiers(q).masked;
+    assert.ok(!m.includes(name) && m.includes("[NAME]"), `${q} -> ${m}`);
+  }
+});
+
+// "wahan ka kharch kitna hai?" after a Russia MBBS question went out as "[NAME] ka kharch", so the place was lost. "there" / "here"
+// adverbs name no one, in any case.
+test("Hinglish place adverbs in the ka slot are kept, in any case", () => {
+  for (const q of ["wahan ka kharch kitna hai?", "Wahan ka kharch kitna hai?", "vahan ki fees?", "yahan ka kharcha", "Waha ki padhai kaisi hai?", "wahaan ke rules"]) {
+    assert.equal(maskGuestIdentifiers(q).masked, q, q);
+  }
+  assert.match(maskGuestIdentifiers("Rahul ka kharch kitna hai?").masked, /\[NAME\]/u);
+});
+
+// "do lakh me ho jayega?" after a Russia MBBS question went out bare, so the answer guessed abroad vs India. A short "will it fit in
+// <amount>?" ask, with the amount in digits or Hinglish number words, carries the earlier question.
+test("a bare budget-fit ask carries the earlier question", async () => {
+  const { resolveGuestFollowUp } = await import("../src/student/graph.js");
+  const ctx = [{ q: "Russia me MBBS karna hai, kya chahiye?", a: "Russia me MBBS ke liye NEET qualify karna zaroori hai." }];
+  for (const t of ["do lakh me ho jayega?", "20 lakh me ho jayega?", "paanch lakh mein hoga?", "kya 10 lakh me ho jayega?", "das lakh tak chalega?"]) {
+    assert.match(resolveGuestFollowUp(t, ctx), /Russia me MBBS/u, t);
+  }
+  // The "aur <amount>" shape (fix 3, 8 Dec) carries the earlier country; number words now count as an amount there too.
+  for (const t of ["aur do lakh me?", "aur paanch lakh mein?"]) assert.match(resolveGuestFollowUp(t, ctx), /Russia/u, t);
+  // A budget ask that names its own topic is a question of its own.
+  for (const t of ["do lakh me kaunsa course ho jayega?", "Canada me 20 lakh me ho jayega?"]) {
+    assert.doesNotMatch(resolveGuestFollowUp(t, ctx), /Russia me MBBS/u, t);
+  }
+});
+
+// "rent aur food ka kharch kitna hai?" and "mess ka kharch kitna?" after a Russia MBBS question went out bare. A cost ask made only of
+// living-cost items and frame words carries the earlier question.
+test("a bare living-cost item ask carries the earlier question", async () => {
+  const { resolveGuestFollowUp } = await import("../src/student/graph.js");
+  const ctx = [{ q: "Russia me MBBS karna hai, kya chahiye?", a: "Russia me MBBS ke liye NEET qualify karna zaroori hai." }];
+  for (const t of ["rent aur food ka kharch kitna hai?", "mess ka kharch kitna?", "hostel aur khane ka kharcha kitna hoga?", "How much is rent and food?", "kiraya kitna hai?"]) {
+    assert.match(resolveGuestFollowUp(t, ctx), /Russia/u, t);
+  }
+  for (const t of ["rent in Canada kitna hai?", "IELTS ka kharch kitna hai?", "Priya ka kharch kitna hai?"]) {
+    assert.doesNotMatch(resolveGuestFollowUp(t, ctx), /Russia me MBBS|for studying in Russia/u, t);
+  }
+});
+
+// Live replay (10 Dec): "food" and "mess" were masked as names before the follow-up check ran, and "do lakh me ho jayega?" never asked
+// for the earlier turns, so both still went out bare.
+test("living-cost items are not masked, and a budget-fit ask asks for the earlier turns", async () => {
+  for (const q of ["rent aur food ka kharch kitna hai?", "mess ka kharch kitna?", "Food ka kharcha?", "accommodation ka kharch"]) {
+    assert.equal(maskGuestIdentifiers(q).masked, q, q);
+  }
+  const { needsGuestContext } = await import("../src/student/graph.js");
+  const ctx = [{ q: "Russia me MBBS karna hai, kya chahiye?", a: "Russia me MBBS ke liye NEET qualify karna zaroori hai." }];
+  for (const t of ["do lakh me ho jayega?", "kya 10 lakh me ho jayega?", "rent aur food ka kharch kitna hai?", "mess ka kharch kitna?"]) {
+    assert.ok(needsGuestContext(t, ctx), t);
+  }
+});
+
+// Review (10 Dec): negatives come back exactly as typed, and a living-cost ask after a question with no place or study topic is a
+// question of its own.
+test("asks that are not follow-ups come back unchanged", async () => {
+  const { resolveGuestFollowUp, needsGuestContext } = await import("../src/student/graph.js");
+  const ctx = [{ q: "Russia me MBBS karna hai, kya chahiye?", a: "Russia me MBBS ke liye NEET qualify karna zaroori hai." }];
+  for (const t of ["rent in Canada kitna hai?", "Priya ka kharch kitna hai?", "Canada me 20 lakh me ho jayega?", "do lakh me MBBS ho jayega?"]) {
+    assert.equal(resolveGuestFollowUp(t, ctx), t, t);
+  }
+  assert.ok(!needsGuestContext("do lakh me MBBS ho jayega?", ctx));
+  const offTopic = [{ q: "What is photosynthesis?", a: "Photosynthesis is how plants make food from light." }];
+  for (const t of ["how much is food", "hostel kitna hai?", "rent aur food ka kharch kitna hai?", "mess ka kharch kitna?"]) {
+    assert.equal(resolveGuestFollowUp(t, offTopic), t, t);
+  }
+});

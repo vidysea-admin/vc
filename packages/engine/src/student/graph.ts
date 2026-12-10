@@ -1981,7 +1981,7 @@ function newTermAsk(text: string, context: readonly GuestContextTurn[] | undefin
 }
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && !newTermAsk(text, context) && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || namedFollowUpKind(text) !== undefined);
+  (context?.length ?? 0) > 0 && !newTermAsk(text, context) && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined);
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -2018,7 +2018,21 @@ const BARE_WHERE_WAY_RES = [
   /^\s*(?:(?:और|तो)\s+)?(?:(?:इसे|इसको|यह|ये|इसकी\s+पढ़ाई)\s+)?(?:मैं\s+|हम\s+)?कहा(?:ँ|ं)\s+(?:से\s+)?(?:(?:इसे|इसको|यह|ये)\s+)?(?:कर|पढ़|सीख)\s+सक(?:ते|ता|ती)\s+(?:हैं|है|हूँ|हूं)\s*[?।.!]*\s*$/u,
 ].map((re) => new RegExp(re.source.normalize("NFC"), re.flags));
 const bareWhereOrWay = (text: string): boolean => !/\bIT\b/u.test(text) && BARE_WHERE_WAY_RES.some((re) => re.test(text.normalize("NFC")));
+// Follow-up row (10 Dec): "rent aur food ka kharch kitna hai?" and "mess ka kharch kitna?" after "Russia me MBBS karna hai" are about
+// living costs there. Every word comes from closed lists: at least one living-cost item, one "how much" word, the rest cost or frame words.
+const LIVING_COST_ITEM = new Set("rent rents kiraya kiraye food khana khane khaana mess hostel hostels accommodation stay rehna rehne rahne travel transport groceries bills utilities".split(" "));
+const LIVING_HOW_MUCH = new Set("kitna kitni kitne how much".split(" "));
+const LIVING_FRAME = new Set("aur and or ya ka ki ke ko me mein main is are will be hai hain hoga hogi hoti hota aata aati aayega aayegi lagta lagti lagega lagegi the a per month mahine monthly kharch kharcha kharche cost costs expense expenses fees fee wahan wahaan vahan".split(" "));
+function livingCostFollowUp(text: string): boolean {
+  const words = text.toLowerCase().replace(/[?.!,]/gu, " ").trim().split(/\s+/u).filter(Boolean);
+  return words.length > 0 && words.length <= 9 && words.some((w) => LIVING_COST_ITEM.has(w)) && words.some((w) => LIVING_HOW_MUCH.has(w)) &&
+    words.every((w) => LIVING_COST_ITEM.has(w) || LIVING_HOW_MUCH.has(w) || LIVING_FRAME.has(w));
+}
 function pronounCostFollowUp(text: string): boolean {
+  if (livingCostFollowUp(text)) return true;
+  return pronounCostFollowUpBase(text);
+}
+function pronounCostFollowUpBase(text: string): boolean {
   if (hindiCostFollowUp(text) || BARE_COST_ASK_RE.test(text) || bareWhereOrWay(text)) return true;
   if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 8 || !PRONOUN_COST_ASK_RE.test(text)) return false;
   // Vidysea retest f9d5fa3b (4 Dec, F12): "kitna kharcha aayega?" after "How do I become a pilot?" has no pronoun but is plainly
@@ -2034,10 +2048,14 @@ function pronounCostFollowUp(text: string): boolean {
 // A turn shaped as a follow-up to the guest's previous question: a pick ("the second one"), a pronoun or bare Hinglish cost ask, or a
 // leading "aur / and / what about" ask about a fixed study topic.
 /** Fix item 3 (8 Dec, VY-G-043): a leading "aur / and / what about" with only a budget amount ("aur 10 lakh me?", "and with 5 lakh?"). */
-const BUDGET_FOLLOW_UP_RE = /^\s*(?:and|aur|what\s+about|how\s+about)\s+(?:(?:in|with|for|under|within)\s+)?(?:rs\.?\s*|₹\s*|inr\s*)?\d+(?:\.\d+)?\s*(?:lakhs?|lacs?|k|crores?|cr)\b(?:\s+(?:me|mein|main|ka|ke|tak|budget))?[\s?.!]*$/iu;
+// Follow-up row (10 Dec): the amount may be Hinglish number words ("aur do lakh me?").
+const BUDGET_AMOUNT = String.raw`(?:rs\.?\s*|₹\s*|inr\s*)?(?:\d+(?:\.\d+)?|ek|do|teen|char|chaar|paanch|panch|chhe|chhah|saat|aath|nau|das|bees|tees|pachees|pachis|pachas|pachaas)\s*(?:lakhs?|lacs?|k|crores?|cr)\b`;
+const BUDGET_FOLLOW_UP_RE = new RegExp(String.raw`^\s*(?:and|aur|what\s+about|how\s+about)\s+(?:(?:in|with|for|under|within)\s+)?${BUDGET_AMOUNT}(?:\s+(?:me|mein|main|ka|ke|tak|budget))?[\s?.!]*$`, "iu");
+/** Follow-up row (10 Dec): "do lakh me ho jayega?" after "Russia me MBBS karna hai" asks whether the earlier plan fits the amount. Whole-message shape only. */
+const BUDGET_FIT_RE = new RegExp(String.raw`^\s*(?:kya\s+)?${BUDGET_AMOUNT}\s+(?:me|mein|main|tak|ke\s+andar)\s+(?:ho\s+ja(?:ye|e|y)ga|ho\s+jaega|hoga|ho\s+sakta\s+hai|chalega|manage\s+ho\s+ja(?:ye|e)ga|possible\s+hai)[\s?.!]*$`, "iu");
 function guestCarryShape(text: string): boolean {
   const kind = namedFollowUpKind(text);
-  if (kind === "pick" || pronounCostFollowUp(text) || BUDGET_FOLLOW_UP_RE.test(text)) return true;
+  if (kind === "pick" || pronounCostFollowUp(text) || BUDGET_FOLLOW_UP_RE.test(text) || BUDGET_FIT_RE.test(text)) return true;
   return kind === undefined && /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(text) && countriesIn(text).length === 0 &&
     text.trim().split(/\s+/u).length <= 8 && followUpTopicWords(text).length > 0;
 }
@@ -2680,6 +2698,12 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
   // Earlier reviews stand: a list or pair ask that found no list stays bare, and so does a pronoun ask the closed carry declined.
   // Review (4 Dec): only a leading "aur / and / what about" ask about a fixed study topic ("Aur fees kitni lagti hai?") counts; "Also, what is
   // UCAT?", "And you?" and "uska kya matlab hai" are questions of their own.
+  // Review (10 Dec): a living-cost ask ("hostel kitna hai?", "how much is food") carries only when the earlier question names a place or a
+  // study topic; after "What is photosynthesis?" it is a question of its own.
+  if (livingCostFollowUp(fixed) && !pronounCostFollowUpBase(fixed)) {
+    const lastQ = context[context.length - 1]?.q ?? "";
+    if (countriesIn(lastQ).length === 0 && pathlynksSubjectWords(lastQ).length === 0) return typed;
+  }
   if (guestCarryShape(fixed)) {
     return carryPreviousQuestion(fixed, context, redact) ?? typed;
   }
