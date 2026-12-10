@@ -1062,6 +1062,8 @@ const PL_TOPIC_TEXT =
   "post-study poststudy pgwp psw permit permits residency immigration graduate pr " +
   // Scorecard 1 Dec late (FR-PL1): biology careers a list answer names, so "which of these has the shortest course?" compares them.
   "biotechnology biotech microbiology genetics biochemistry zoology botany forensic nutrition dietetics physiotherapy bpharm b.pharm " +
+  // PL-G-037 (10 Dec): a maths-careers answer names "actuarial science"; without the word it shrank to "science" and dropped out of the list.
+  "actuarial actuary actuaries " +
   "डॉक्टर इंजीनियर इंजीनियरिंग करियर कोर्स डेटा साइंटिस्ट ड्राइंग गणित विज्ञान जीव बायोलॉजी केमिस्ट्री फिजिक्स कॉमर्स आर्ट्स कला संगीत खेल पायलट वकील शिक्षक " +
   "नर्स डिज़ाइन डिजाइन कंप्यूटर कोडिंग प्रोग्रामिंग नीट जेईई परीक्षा कॉलेज स्ट्रीम विषय नौकरी क्षेत्र";
 const PL_TOPIC: ReadonlySet<string> = new Set([...PL_TOPIC_TEXT.normalize("NFKC").split(/\s+/), ...CAREER_INTEREST_WORDS].filter((w) => w !== "" && !PL_NAME_WORDS.has(w)));
@@ -1351,10 +1353,7 @@ export function pathlynksTopicQuery(text: string, opts: { marks?: boolean } = {}
     out.push(...asks);
   }
   // Review C: a repeated word that completes a fixed field pair stays ("computer science or data science" keeps both "science").
-  const kept: string[] = [];
-  out.forEach((w, i) => {
-    if (!kept.includes(w) || PL_FIELD_PAIRS.has(`${out[i - 1] ?? ""} ${w}`)) kept.push(w);
-  });
+  const kept = keepFieldPairRepeats(out);
   // PL-22 (1 Dec): an exclusion ("engineering ke alawa", "other than engineering") survives as "other than <topic>". Only topic words already
   // allowed above can follow it, so the two fixed words add nothing a name could ride on.
   const ex = [...new Set(excluded)].filter((w) => !kept.includes(w));
@@ -1383,7 +1382,9 @@ export function pathlynksTopicWords(text: string, opts: { withExcluded?: boolean
     if (w === "plmark") return;
     if ((PL_DESTINATIONS.has(w) ? plDestinationOk(clean, i) : PL_TOPIC.has(w)) && (opts.withExcluded || !plExcludedAt(clean, i))) out.push(w);
   });
-  return [...new Set(out)];
+  // PL-G-037 (10 Dec): the same rule as the topic query (review C): a repeated word that completes a fixed field pair stays, so
+  // "data science, actuarial science" keeps both "science" and the list carry keeps both fields.
+  return keepFieldPairRepeats(out);
 }
 /** PL-03 review: generic frame words ("careers", "options") and destinations name no subject of their own. */
 /** FU-6: visa words name one topic, never options to compare ("post-study work permit" is not "post-study vs permit"). */
@@ -1391,8 +1392,38 @@ export function pathlynksTopicWords(text: string, opts: { withExcluded?: boolean
 const PL_FIELD_PAIRS = new Set([
   "computer science", "data science", "machine learning", "artificial intelligence", "hotel management", "mass communication", "political science",
   "fashion design", "civil engineering", "mechanical engineering", "electrical engineering", "chemical engineering", "aerospace engineering",
-  "software engineering", "business management", "data scientist",
+  "software engineering", "business management", "data scientist", "actuarial science",
 ]);
+/**
+ * Review C / PL-G-037 (10 Dec): words in order without repeats, except that a repeated word completing a fixed field pair stays
+ * ("computer science, data science" keeps both "science"). The pair must follow a word that was itself kept, and each pair counts once,
+ * so "data science, data science" stays ["data", "science"] (review 10 Dec: the old check let a repeated pair add a stray "science").
+ */
+function keepFieldPairRepeats(words: readonly string[]): string[] {
+  const kept: string[] = [], pairs = new Set<string>();
+  let prevKept = false;
+  words.forEach((w, i) => {
+    const pair = `${words[i - 1] ?? ""} ${w}`;
+    const isPair = prevKept && PL_FIELD_PAIRS.has(pair);
+    prevKept = !kept.includes(w) || (isPair && !pairs.has(pair));
+    if (prevKept) { kept.push(w); if (isPair) pairs.add(pair); }
+  });
+  return kept;
+}
+/** PL-G-037 (10 Dec): the options of a word list, a fixed two-word field ("actuarial science") as one option, at most `max`, repeats dropped. */
+export function fieldOptionItems(words: readonly string[], max: number): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < words.length && out.length < max; i++) {
+    const pair = `${words[i]} ${words[i + 1] ?? ""}`;
+    const item = PL_FIELD_PAIRS.has(pair) ? (i++, pair) : words[i]!;
+    if (!out.includes(item)) out.push(item);
+  }
+  return out;
+}
+/** PL-G-037 (10 Dec): the first `max` options of a word list as words, a fixed two-word field counting as one option. */
+export function firstFieldOptions(words: readonly string[], max: number): string[] {
+  return fieldOptionItems(words, max).flatMap((o) => o.split(" "));
+}
 const PL_VISA_TOPIC = new Set("visa visas post-study poststudy pgwp psw permit permits residency immigration graduate pr".split(" "));
 const PL_GENERIC_TOPIC = new Set("career careers option options course courses job jobs field fields stream streams subject subjects programme programmes program programs degree degrees scope salary".split(" "));
 /** PL-03 review: the allow-listed subject words of a text (topic words without generic frame words and destinations), excluded ones left out. */

@@ -128,7 +128,7 @@ import {
   foreignScriptForHi,
   HI_SCRIPT_RULE,
 } from "./lang.js";
-import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
@@ -2144,7 +2144,8 @@ function comparisonOptions(question: string): string[] {
   const m = /\(among ([a-z][a-z. ]{0,120}?)(?: in [^)]*)?\)\s*$/u.exec(question);
   if (!m || !LIST_REF_ASK_RE.test(question.slice(0, m.index))) return [];
   // Review (1 Dec, high): a guest can type "(among john smith)" themselves, so only allow-listed subject words ever count as options.
-  const words = [...new Set(pathlynksSubjectWords(m[1]!))].slice(0, LIST_REF_COMPARE_MAX);
+  // PL-G-037 review (10 Dec): options, not words: "data science" is one option and the cap counts options.
+  const words = fieldOptionItems(pathlynksSubjectWords(m[1]!), LIST_REF_COMPARE_MAX);
   // One carried word ("law" after a list of universities) is no set of options to pick from.
   return words.length >= 2 ? words : [];
 }
@@ -2358,7 +2359,7 @@ export function guidanceCorrection(question: string, answer: string): string | u
     const first = openingOf(answer);
     // "B.Com" in the answer is the option "b.com": dots between letters are dropped on both sides before matching.
     const firstPlain = first.replace(/(?<=\p{L})\.(?=\p{L})/gu, "");
-    const named = opts.filter((o) => new RegExp(`\\b${o.replace(/[^a-z0-9]/gu, "")}s?\\b`, "u").test(firstPlain)).length;
+    const named = opts.filter((o) => new RegExp(`\\b${o.split(" ").map((p) => p.replace(/[^a-z0-9]/gu, "")).join("\\s+")}s?\\b`, "iu").test(firstPlain)).length;
     // vidyax FU-3 (00042): "Management courses BBA, MBA, Law aur BA programs mein ..." names options but picks none; from 3+ options a pick names at most 2.
     if (named === 0 || (opts.length >= 3 && named >= 3)) {
       return `Answer only about these options: ${opts.join(", ")}. Start with one sentence that names which one of them it is.`;
@@ -2810,7 +2811,8 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
     const fromAnswer = streamChoice ? askedStreams : options(unframe(pick(last.a)));
     // Scorecard 1 Dec late (FU-3): a comparison of 8 broad fields came back as a list; a comparison ask compares at most LIST_REF_COMPARE_MAX.
     const max = LIST_REF_ASK_RE.test(current) ? LIST_REF_COMPARE_MAX : LIST_REF_MAX_WORDS;
-    const words = (fromAnswer.length > 0 ? fromAnswer : pick(last.q)).slice(0, max);
+    // PL-G-037 (10 Dec): the cap counts options, a two-word field as one, so "data science, actuarial science" leaves room for the rest.
+    const words = firstFieldOptions(fromAnswer.length > 0 ? fromAnswer : pick(last.q), max);
     // vidysea-53 (1 Dec): "Which of these is the cheapest?" after "Which UK universities are good for law?" lost the UK. The list question's
     // country is carried too (closed vocabulary, countriesIn), unless the current question names its own.
     // Only for a comparison ask (cheapest, shortest, best): a plain reference ("Are those courses hard?") keeps the review rule of no stale country.
