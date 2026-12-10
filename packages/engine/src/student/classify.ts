@@ -1750,6 +1750,49 @@ const GM_SLOT_COST_WORD = new Set(("rehne rahne khane peene padhne seekhne kaman
   // Follow-up row (10 Dec): "rent aur food ka kharch", "mess ka kharch" hid the cost item as a name.
   "rent rents food mess accommodation groceries transport utilities").split(" "));
 /** "रहने-खाने", "आने-जाने": a hyphen pair whose every part is a kept cost or verbal-noun word names no one. */
+/**
+ * Name-leak fix (10 Dec, narrowed per Umesh): "Priya ke papa", "रोहन के पापा" sent the name in clear. A word before "ke / के" is a
+ * possessor only when the next word is a family word, so places, institutions, exams and budget words before "ke" ("IIT ke baad",
+ * "Kerala ke marks", "Russia ke colleges") are untouched. Used by the guest mask only.
+ */
+const GM_FAMILY_AFTER_KE: ReadonlySet<string> = new Set(("papa pappa mummy mumma mom dad maa mother father parents pita pitaji mata mataji " +
+  "bhai bhaiya behen behan didi chacha chachi mama mami nana nani dada dadi bua mausi beta beti husband wife " +
+  "पापा मम्मी माँ मां पिता पिताजी माता माताजी भाई भैया बहन दीदी चाचा चाची मामा मामी नाना नानी दादा दादी बुआ मौसी बेटा बेटी पति पत्नी")
+  .normalize("NFC").split(" "));
+/** Words before "ke" that are never the possessor's name: pronouns and the family words themselves ("mere bhai ke papa"). */
+const GM_NOT_POSSESSOR: ReadonlySet<string> = new Set(("mere meri mera tere teri tera uske unke iske inke hamare humare aapke apke tumhare apne " +
+  "ji जी मेरे मेरी तेरे उसके उनके इसके इनके हमारे आपके तुम्हारे अपने").normalize("NFC").split(" "));
+const GM_NAME_WORD_ORDINARY: ReadonlySet<string> = new Set(("rose grace hope joy faith will mark bill sunny april may june dawn rich king august " +
+  "summer amber crystal pearl daisy lily iris violet ivy holly heather olive hazel angel honey max prince princess queen sterling hunter " +
+  "carter miller taylor smith penny lucky").split(" "));
+const GM_ACRONYM_NOT_POSSESSOR: ReadonlySet<string> = new Set(("iit iits nit nits iiit iim iims aiims iisc bits cbse icse isc nios neet jee " +
+  "cuet clat nda upsc ssc gate cat sat gre gmat ielts toefl pte du jnu bhu amu sbi").split(" "));
+const GM_PLACE_NOT_POSSESSOR: ReadonlySet<string> = new Set(("kota jaipur lucknow patna bhopal indore nagpur surat ahmedabad chandigarh noida " +
+  "gurgaon gurugram dehradun ranchi kochi kanpur varanasi agra goa kerala punjab bihar gujarat rajasthan haryana assam odisha karnataka " +
+  "maharashtra bengal jharkhand uttarakhand himachal kashmir telangana andhra russia georgia ukraine nepal china").split(" "));
+function gmPossessorSlots(text: string): string[] {
+  const { raw, clean } = plTokens(text);
+  const out: string[] = [];
+  // The typed form is returned (review, 10 Dec): a Latin possessor is replaced case-sensitively, so "Hope ke papa. I hope to" keeps "hope".
+  const typed = (i: number) => (raw[i] ?? clean[i]!).replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "") || clean[i]!;
+  clean.forEach((w, i) => {
+    if (i === 0 || (w !== "ke" && w !== "के")) return;
+    const x = clean[i - 1]!;
+    const next = (clean[i + 1] ?? "").normalize("NFC").toLowerCase();
+    // A listed given name or surname ("Rahul ke rehne ka kharch") is a possessor before any next word; ordinary-word and month entries
+    // of that list ("June ke exams", "Summer ke baad") are left out.
+    const lx = x.toLowerCase();
+    if (PL_NAME_WORDS.has(lx) && !GM_NAME_WORD_ORDINARY.has(lx)) { out.push(typed(i - 1)); return; }
+    if (!GM_FAMILY_AFTER_KE.has(next)) return;
+    const xn = x.normalize("NFC");
+    // Review (10 Dec, cycle 3): an institution or exam acronym ("IIT ke bhai") or an Indian city or state ("Kerala ke dada") is not a possessor.
+    if (GM_ACRONYM_NOT_POSSESSOR.has(lx) || PL_DESTINATIONS.has(lx) || GM_PLACE_NOT_POSSESSOR.has(lx)) return;
+    if (GM_FAMILY_AFTER_KE.has(xn.toLowerCase()) || GM_NOT_POSSESSOR.has(xn.toLowerCase()) || slotLooseOk(x) || PL_PUNCT.test(x) ||
+      (/\p{Script=Latin}/u.test(x) && gmKnown(x))) return;
+    out.push(typed(i - 1));
+  });
+  return out;
+}
 function gmKeptPair(word: string): boolean {
   const parts = word.normalize("NFC").split(/[-‐–]/u);
   return parts.length > 1 && parts.every((p) => p !== "" && (GM_SLOT_NOT_PERSON.has(p) || GM_SLOT_COST_WORD.has(p.toLowerCase()) || GM_SLOT_COLLECTIVE_LOWER.has(p)));
@@ -1853,7 +1896,8 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   }); };
   surnamePass();
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
-  for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
+  const possessors = new Set(gmPossessorSlots(t));
+  for (const word of new Set([...pathlynksSubjectSlotViolations(t), ...possessors])) {
     if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || GM_SLOT_COST_WORD.has(word.toLowerCase()) || GM_PLACE_ADVERB.has(word.toLowerCase()) || gmAmountUnit(t, word) || gmKeptPair(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
     const base = GM_VERB_AFTER_NAME.has(word.toLowerCase()); // review G: inflected verbs too ("Can Said become")
@@ -1861,11 +1905,17 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
     const cap = word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
     if (base && !new RegExp(String.raw`(?<!(?:^|[.!?।])\s*)(?<![\p{L}\p{M}\p{N}])` + cap + String.raw`(?![\p{L}\p{M}\p{N}])`, "u").test(t)) continue;
     const before = t;
-    t = gmReplaceWord(t, base ? cap : word, "NAME", base);
+    t = gmReplaceWord(t, base ? cap : word, "NAME", base || (possessors.has(word) && /\p{Script=Latin}/u.test(word)));
     if (t !== before) spans.push({ text: base ? cap : word, tag: "NAME" });
   }
   // Codex review: a name found in a subject slot ("Can Ahmed Said become", "Can Ahmed khan become") gets its surname pass too.
   surnamePass();
+  // Name-leak fix (10 Dec, कला): a word masked as a name once ("मेरा नाम कला है") is masked everywhere in the message ("कला की फीस"); a
+  // Latin name only in the exact case it was introduced in ("My name is Will" masks "Will", not "will I get a visa").
+  for (const s of [...spans]) {
+    if (s.tag !== "NAME" || s.text.includes(" ") || !/\p{L}/u.test(s.text)) continue;
+    t = gmReplaceWord(t, s.text, "NAME", /\p{Script=Latin}/u.test(s.text));
+  }
   return { masked: t.replace(/(\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\])(?:\s*\1)+/gu, "$1").replace(/[ \t]{2,}/g, " ").trim(), spans };
 }
 
