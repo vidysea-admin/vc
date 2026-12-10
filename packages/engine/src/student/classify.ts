@@ -1725,13 +1725,39 @@ const GM_SLOT_NOT_PERSON = new Set(("wat wht wot whats plz pls u ur r ya netherl
   // Vidysea scorecard (3 Dec): "स्टूडेंट वीज़ा के लिए" hid the word visa as a name. Study topics in the "X के लिए" slot name no one.
   "वीज़ा वीजा लोन स्कॉलरशिप छात्रवृत्ति दाखिला एडमिशन आवेदन पासपोर्ट " +
   // "पढ़ाई का खर्च" hid the word for study as a name (found while fixing G-HI1). Plain study nouns in the "X का / की / के" slot.
-  "पढ़ाई फीस खर्च खर्चा कोर्स डिग्री नौकरी करियर परीक्षा").normalize("NFC").split(" "));
+  "पढ़ाई फीस खर्च खर्चा कोर्स डिग्री नौकरी करियर परीक्षा " +
+  // Group 2 (10 Dec, VY-G-125): "वहाँ रहने का खर्च" hid "living" as a name. Verbal nouns of living, eating, studying and travel name no one.
+  // Review (10 Dec): only the inflected "-ने" forms; "रहन", "रहना", "खाना" can be names (Rehan, Khanna) and stay masked.
+  "रहने खाने पीने पढ़ने सीखने जाने आने कमाने घूमने करने " +
+  // Group 2 (10 Dec, VY-G-043): "20 लाख का बजट" / "20 lakh ka budget": money units and money nouns name no one.
+  "लाख करोड़ करोड हज़ार हजार बजट रुपये रुपए रुपयों पैसे पैसों सैलरी वेतन ट्यूशन हॉस्टल किराया किराए").normalize("NFC").split(" "));
+/**
+ * Group 2 (10 Dec, VY-G-125 / VY-G-043, review): Latin cost and living words that are never a person's name, in any case ("Rehne ka kharcha",
+ * "Hostel ki fees"). Names that are also words ("jane", "khana", "rehna") are not here; they stay masked.
+ */
+const GM_SLOT_COST_WORD = new Set(("rehne rahne khane peene padhne seekhne kamane ghumne kharch kharcha kharche kharchey hostel tuition living " +
+  "rupaye rupaye rupay rupees rupee rs budget salary fees fee kiraya kiraye").split(" "));
+/** "रहने-खाने", "आने-जाने": a hyphen pair whose every part is a kept cost or verbal-noun word names no one. */
+function gmKeptPair(word: string): boolean {
+  const parts = word.normalize("NFC").split(/[-‐–]/u);
+  return parts.length > 1 && parts.every((p) => p !== "" && (GM_SLOT_NOT_PERSON.has(p) || GM_SLOT_COST_WORD.has(p.toLowerCase()) || GM_SLOT_COLLECTIVE_LOWER.has(p)));
+}
+/** A money unit right after a number ("20 lakh", "1 Crore", "10 Cr") is an amount, never a name. */
+function gmAmountUnit(text: string, word: string): boolean {
+  // Review A, cycle 2: a capital "K" after a number can be an initial ("Class 12 K ka marks"), so only a lower-case "k" counts as thousand.
+  // The slot list may hand the word back lower-cased, so the case is read from the text itself (every match must be a lower-case "k").
+  if (!/^(?:lakhs?|lacs?|crores?|cr|hazaa?r|hajar|thousand|k)$/iu.test(word)) return false;
+  const all = [...text.matchAll(new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])${word}(?![\p{L}\p{M}\p{N}])`, "giu"))];
+  return all.length > 0 && all.every((m) => (m[0].toLowerCase() !== "k" || m[0] === "k") && /\d\s*$/u.test(text.slice(Math.max(0, m.index - 6), m.index)));
+}
 /**
  * B03 in Latin script ("logon ki madad", "helping people"). Review B (2 Dec): "Samaj" and "Parivar" are also names, so these are skipped in the
  * subject slot only when written in lower case ("Can Samaj become a doctor?" is still masked). Used by the subject-slot pass only.
  */
 const GM_SLOT_COLLECTIVE_LOWER = new Set(("save saved shortlist logon logo dusron doosron bachon bachchon bacchon janwaron mareezon marizon garibon gareebon " +
-  "samaj parivar doston chhatron buzurgon people others").split(" "));
+  "samaj parivar doston chhatron buzurgon people others " +
+  // Group 2 (10 Dec, VY-G-125): Hinglish verbal nouns ("wahan rehne ka kharch"), lower case only like the rest of this list.
+  "jaane aane karne sehne sehna tak").split(" "));
 function gmLowerCollective(text: string, word: string): boolean {
   if (!GM_SLOT_COLLECTIVE_LOWER.has(word.toLowerCase())) return false;
   // Every use of the word in the text is lower case.
@@ -1814,7 +1840,7 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   surnamePass();
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   for (const word of new Set(pathlynksSubjectSlotViolations(t))) {
-    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
+    if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || GM_SLOT_COST_WORD.has(word.toLowerCase()) || gmAmountUnit(t, word) || gmKeptPair(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
     const base = GM_VERB_AFTER_NAME.has(word.toLowerCase()); // review G: inflected verbs too ("Can Said become")
     // The slot list may come back lower-cased; look for the capitalised form in the text, not at a sentence start.
