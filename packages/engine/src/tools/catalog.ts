@@ -651,9 +651,16 @@ const JOSAA_NAMED = /^(?:IIITs?|IITs?|NITs?|iiit|iit|आईआईआईटी|�
 const PG_ASK = /\b(?:m\.?\s?tech|ph\.?\s?d|mba|m\.?\s?sc|mca|m\.?\s?des|pg|post\s?graduat\w*)\b|(?<![\p{L}\p{M}])(?:एमटेक|पीएचडी|एमबीए|एमएससी)(?![\p{L}\p{M}])/iu;
 const EDU_NAMED = /\b(?:IIITs?|IITs?|NITs?|IIMs?|IISc|IISERs?|AIIMS|BITS|VIT|SRM|Manipal|Amity|JIPMER|Symbiosis|SRCC|NLSIU|NLUs?|XLRI|LPU|JNU|BHU|AMU|Jamia|NMIMS|ISB|IIFT|iiit|iit|iim|aiims)\b|(?<![\p{L}\p{M}])(?:आईआईआईटी|आईआईटी|एनआईटी|आईआईएम|एम्स|बिट्स|जेएनयू|बीएचयू|एमिटी|अमिटी|मणिपाल|वीआईटी|एसआरएम|एलपीयू)/gu;
 const FEE_ASK = /\b(?:fees?|tuition|hostel|mess|charges?|costs?|expenses?|kharch|kharcha|kharche)\b|फीस|शुल्क|खर्च|हॉस्टल/iu;
-// A capitalised word after the name is its campus ("IIT Delhi", "BITS Pilani"), unless it is an ordinary word of the question.
-const NOT_CAMPUS = new Set(["ki", "ka", "ke", "kee", "mein", "me", "mai", "hostel", "fees", "fee", "the", "kitni", "kitna", "kitne", "cost", "costs", "mess", "tuition", "charges", "per", "for", "and", "aur", "se", "ko",
-  "please", "kya", "hai", "hain", "is", "are", "how", "what", "kaise", "batao", "bataiye", "mba", "btech", "mtech", "phd"]);
+// The word after the name is its campus ("IIT Delhi", "BITS Pilani") only when it is a real campus place on this closed list.
+// Bucket-B (b), 10 Dec: "IIT Rahul ki fees" echoed a person's name as a campus, so any other word is dropped and the plain name is used.
+// Review: places that are also common given names (Kalyani, Una) are left out; those asks get the plain name.
+const CAMPUS = new Set(("delhi bombay mumbai madras chennai kanpur kharagpur roorkee guwahati hyderabad indore mandi patna ropar bhubaneswar " +
+  "gandhinagar jodhpur tirupati palakkad dharwad bhilai goa jammu bhu varanasi dhanbad ism trichy tiruchirappalli surathkal karnataka warangal " +
+  "calicut kozhikode rourkela allahabad prayagraj nagpur jaipur kurukshetra durgapur silchar hamirpur jalandhar srinagar agartala raipur bhopal " +
+  "ahmedabad bangalore bengaluru lucknow pilani vellore manipal pune noida rishikesh kolkata calcutta shillong ranchi udaipur " +
+  "amritsar sambalpur kashipur rohtak bodhgaya sirmaur visakhapatnam vizag kurnool kottayam gwalior jabalpur kancheepuram vadodara " +
+  "dehradun mangalore puducherry sikkim manipur mizoram meghalaya nagaland arunachal uttarakhand andhra mohali bathinda bilaspur deoghar " +
+  "gorakhpur raebareli rajkot").split(" "));
 // Review, 10 Dec: the reply is about the college's own fee, so an ask about coaching or an exam, life after the college, whether it is worth
 // the cost, or the cost of living in a city (Manipal is a town too) gets no fixed reply and keeps the plain no-answer.
 const NOT_OWN_FEE = /\b(?:jee|neet|gate|cat|coaching|taiyari|tayari|taiyaari|preparation|prep|baad|after|worth|living|rehne|rehna|city|shahar|salary|training|package|placement)\b|(?<![\p{L}\p{M}])(?:कोचिंग|तैयारी|बाद|रहने|शहर|सैलरी|पैकेज)(?![\p{L}\p{M}])/iu;
@@ -672,7 +679,7 @@ export function namedFeeFallback(question: string, lang: Lang): { message: strin
   // A plural ("NITs") and a lower-case name read as the plain name; a Devanagari name in an English or Hinglish reply is written in Latin.
   const plain = (/^[a-z]+$/u.test(m[0]) ? m[0].toUpperCase() : m[0]).replace(/(?<=\p{Lu}{2,})s$/u, "");
   const base = lang !== "hi" ? (LATIN_NAME[plain] ?? plain) : plain;
-  const name = campus !== undefined && !NOT_CAMPUS.has(campus.toLowerCase()) ? `${base} ${campus}` : base;
+  const name = campus !== undefined && CAMPUS.has(campus.toLowerCase()) ? `${base} ${campus}` : base;
   const josaa = JOSAA_NAMED.test(m[0]) && !PG_ASK.test(q);
   const body = {
     en: `A confirmed figure for ${name}'s fees can't be shown here: it changes by year, course and category, and an amount is only given with its official source. The current fee, with hostel and mess charges, is on the institute's official website, usually in its Fees or Admissions section.`,
