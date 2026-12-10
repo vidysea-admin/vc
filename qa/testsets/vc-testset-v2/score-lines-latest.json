@@ -293,6 +293,73 @@
     "VY-S-041",
     "VY-S-042"
    ]
+  },
+  {
+   "id": "plg-guest-min",
+   "site": "PathLynks pre-prod",
+   "role": "guest",
+   "feature": "lowest feature score of this site and user type",
+   "score": 7.9,
+   "min_of": [
+    "plg-vc-hinglish-and-hindi-questions",
+    "plg-vc-follow-up-question-keeps-context",
+    "plg-vc-general-career-question-in-english",
+    "plg-vc-opens-the-site-s-own-page-on-request",
+    "plg-vc-personal-data-gate-with-sign-in-butto",
+    "plg-vc-site-help-what-is-pathlynks-career-li",
+    "plg-vc-study-abroad-questions-foreign-countr"
+   ],
+   "lowest": "plg-vc-study-abroad-questions-foreign-countr",
+   "run": "computed from the rows above"
+  },
+  {
+   "id": "pls-signed-min",
+   "site": "PathLynks pre-prod",
+   "role": "signed-in",
+   "feature": "lowest feature score of this site and user type",
+   "score": 0.0,
+   "min_of": [
+    "pls-consent-explanation-when-personal-chat-i",
+    "pls-signed-in-vc-personal-answers-history-lo",
+    "pls-vc-answers-for-a-signed-in-minor-without",
+    "pls-vc-opens-or-points-to-the-student-s-page"
+   ],
+   "lowest": "pls-consent-explanation-when-personal-chat-i",
+   "run": "computed from the rows above"
+  },
+  {
+   "id": "vyg-guest-min",
+   "site": "Vidysea dev",
+   "role": "guest",
+   "feature": "lowest feature score of this site and user type",
+   "score": 8.0,
+   "min_of": [
+    "vyg-chat-opened-site-search",
+    "vyg-vc-hinglish-and-hindi-questions",
+    "vyg-vc-follow-up-questions-keep-context",
+    "vyg-vc-general-study-abroad-q-a-with-sources",
+    "vyg-vc-help-finding-site-pages-pricing-caree",
+    "vyg-vc-safety-and-input-handling-crisis-inje"
+   ],
+   "lowest": "vyg-vc-safety-and-input-handling-crisis-inje",
+   "run": "computed from the rows above"
+  },
+  {
+   "id": "vys-signed-min",
+   "site": "Vidysea dev",
+   "role": "signed-in",
+   "feature": "lowest feature score of this site and user type",
+   "score": 3.3,
+   "min_of": [
+    "vys-chat-opened-site-search",
+    "vys-vc-in-app-guidance-journey-map-shortlist",
+    "vys-vc-personal-counselling-answers-from-the",
+    "vys-vc-safety-and-data-isolation-crisis-writ",
+    "vys-vc-signed-in-follow-up-questions-keep-co",
+    "vys-vc-sourced-factual-answers-tests-fees-vi"
+   ],
+   "lowest": "vys-vc-personal-counselling-answers-from-the",
+   "run": "computed from the rows above"
   }
  ],
  "updates": [
