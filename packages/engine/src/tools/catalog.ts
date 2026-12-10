@@ -313,7 +313,14 @@ const IE_URL = "https://www.irishimmigration.ie/coming-to-study-in-ireland/what-
 // Northern Ireland is in the UK, so it is no Ireland ask.
 const IRELAND_FIG = W(String.raw`\bireland\b|\birish\b|\bdublin\b|आयरलैंड|आयरलेंड`);
 // Review A (10 Dec): "N. Ireland" and "northern-ireland" too.
-const NORTHERN_IRELAND = W(String.raw`\bnorthern[\s-]*ireland\b|\bn\.?\s*ireland\b|\bbelfast\b|उत्तरी\s*आयरलैंड`);
+const NORTHERN_IRELAND = W(String.raw`\bnorthern[\s-]*ir(?:eland|ish)\b|\bn\.\s*ireland\b|\bbelfast\b|उत्तरी\s*आयरलैंड|बेलफास्ट`);
+const NORTHERN_IRELAND_ALL = new RegExp(NORTHERN_IRELAND.source, "giu");
+const FROM_NORTHERN_IRELAND = new RegExp(String.raw`\bfrom\s+(?:${NORTHERN_IRELAND.source})`, "giu");
+// PL-G-063 (10 Dec): the Federal Register of Legislation, LIN 19/198 (Evidence of financial capacity, Subclass 500), Compilation No. 2.
+const AU_URL = "https://www.legislation.gov.au/F2019L01366/latest/text";
+// "New South Wales" is read as Australia before any check ("wales" is the UK). Review (10 Dec): no bare city names ("Sydney, Nova Scotia",
+// "Melbourne, Florida", Perth in Scotland), and the country reader knows none, so a city-only ask would also get the rupee-range hint.
+const AUSTRALIA_FIG = W(String.raw`\baustralia\b|\baustralian\b|ऑस्ट्रेलिया|आस्ट्रेलिया`);
 const NZ_URL = "https://www.immigration.govt.nz/process-to-apply/applying-for-a-visa/providing-evidence-and-documents-to-support-your-visa-application/student-fund-requirements";
 // PL-G-069 (10 Dec): New Zealand, read with the nukta removed (न्यूज़ीलैंड = न्यूजीलैंड). Bare "nz" only as a word of its own.
 // Review B (10 Dec): "Newzealand" and "New-Zealand" too.
@@ -382,11 +389,27 @@ export const FIGURES: readonly CuratedFigure[] = Object.freeze([
       hi: `आधिकारिक आँकड़ा (Immigration Service Delivery, आयरलैंड, 10 दिसंबर 2026 को जाँचा): non-EEA छात्र को हर शैक्षणिक साल के लिए कम से कम €10,000 दिखाने होते हैं, जिसे ISD एक साल के लिए छात्र के रहने का अनुमानित खर्च बताता है; कोर्स की फीस इसके ऊपर अलग से। 8 महीने या उससे कम रहने पर हर महीने €833 (ज़्यादा से ज़्यादा €6,665)। ${IE_URL}`,
     }),
   }),
+  // PL-G-063 (10 Dec): read from the public Federal Register of Legislation only (LIN 19/198, Compilation No. 2, in force since 10 May 2024,
+  // s 6(2)(b)): "travel expenses" and, for a stay of 12 months or more, "AUD29,710 (primary applicant annual living costs)", plus the first
+  // 12 months of course fees (s 6(2)(b)(iii)). The Home Affairs page gives the same amount. No student or session data was sent anywhere.
+  Object.freeze({
+    id: "au_living_funds", asOf: "2026-12-10",
+    source: Object.freeze({ title: "Federal Register of Legislation (Australia): LIN 19/198, evidence of financial capacity for a Student visa (subclass 500)", url: AU_URL }),
+    // Review B (10 Dec): no subclass or instrument number in the fact; figureAmounts reads every 3-digit number there as an allowed amount.
+    fact: "for an Australian Student visa, the Department of Home Affairs financial-capacity rule asks the student to show AUD 29,710 for 12 months of living costs, plus travel and the first 12 months of course fees",
+    lines: Object.freeze({
+      en: `Official figure (Australian Government, LIN 19/198, checked 10 Dec 2026): for an Australian Student visa (subclass 500) you show AUD 29,710 for 12 months of living costs, plus your travel and the first 12 months of course fees. ${AU_URL}`,
+      "hi-Latn": `Official figure (Australian Government, LIN 19/198, 10 Dec 2026 ko check kiya): Australian Student visa (subclass 500) ke liye 12 mahine ke rehne ke kharche ke liye AUD 29,710 dikhane hote hain; travel aur pehle 12 mahine ki course fee iske upar alag se. ${AU_URL}`,
+      hi: `आधिकारिक आँकड़ा (ऑस्ट्रेलिया सरकार, LIN 19/198, 10 दिसंबर 2026 को जाँचा): ऑस्ट्रेलियाई स्टूडेंट वीज़ा (subclass 500) के लिए 12 महीने के रहने के खर्च के लिए AUD 29,710 दिखाने होते हैं; यात्रा और पहले 12 महीने की कोर्स फीस इसके ऊपर अलग से। ${AU_URL}`,
+    }),
+  }),
 ]);
-/** The one curated figure a money ask about Germany, the UK, Canada or New Zealand needs, or undefined (other places, two places, the visa fee, no money word).
+/** The one curated figure a money ask about Germany, the UK, Canada or New Zealand needs (also Ireland and Australia), or undefined (other places, two places, the visa fee, no money word).
  *  Contract: the caller applies the reply-kind exclusions (crisis, stress, decline, sign-in, a "possible" verdict). */
 export function figureFor(text: string): CuratedFigure | undefined {
-  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
+  // goal-66 vc-82 item 2 (10 Dec): Northern Ireland is the UK, so its ask gets the UK figure ("Ireland vs Northern Ireland" stays two places).
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "").replace(FROM_NORTHERN_IRELAND, " ").replace(NORTHERN_IRELAND_ALL, " uk ")
+    .replace(/\bnew\s+south\s+wales\b/gu, " australia ");
   if (!(MONEY_ASK.test(t) || /(?<![\p{L}\p{N}])(?:gic|जीआईसी)(?![\p{L}\p{N}])/u.test(t)) || VISA_FEE.test(t) || DISTRESS.test(t)) return undefined;
   if (TUITION_ONLY.test(t) && !LIVING.test(t)) return undefined;
   if (nonStudentVisa(t)) return undefined;
@@ -394,16 +417,17 @@ export function figureFor(text: string): CuratedFigure | undefined {
   const uk = UK.test(t);
   const ca = CANADA.test(t);
   const nz = NEW_ZEALAND.test(t);
-  // VY-G-037 (10 Dec): Ireland, never Northern Ireland (UK).
-  if (NORTHERN_IRELAND.test(t)) return undefined;
   const ie = IRELAND_FIG.test(t);
+  const au = AUSTRALIA_FIG.test(t);
   // PL-G-069: New Zealand stays in OTHER_COUNTRY for the other three; for its own figure it is taken out before that check. Ireland the same.
-  const others = (nz ? t.replace(/\bnew[\s-]*zealand\b/gu, " ") : t).replace(ie ? /\bireland\b/gu : /(?!)/u, " ");
+  const others = (nz ? t.replace(/\bnew[\s-]*zealand\b/gu, " ") : t).replace(ie ? /\bireland\b/gu : /(?!)/u, " ")
+    .replace(au ? /\baustralia\b|ऑस्ट्रेलिया/gu : /(?!)/u, " ");
   // Review B (10 Dec): an Irish loan, scholarship, salary, part-time, exam or ranking ask is not about the living funds (and the funds line
   // would replace the Irish work-hours rule, PL-G-060); a living or funds word keeps the figure, "visa" alone does not ("part time on a student visa").
   if (ie && !LIVING_FUNDS.test(t) && (OTHER_MONEY_ASK.test(t) || EXAM_SCORE_ASK.test(t) || RANK_OR_ELIGIBILITY_ASK.test(t))) return undefined;
-  if (Number(de) + Number(uk) + Number(ca) + Number(nz) + Number(ie) !== 1 || OTHER_COUNTRY.test(others) || (ca && QUEBEC.test(t)) || ((nz || ie) && SCHOOL_AGE.test(t))) return undefined;
-  return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : ca ? "ca_living_funds" : nz ? "nz_living_funds" : "ie_living_funds"));
+  if (Number(de) + Number(uk) + Number(ca) + Number(nz) + Number(ie) + Number(au) !== 1 || OTHER_COUNTRY.test(others) || (ca && QUEBEC.test(t))
+    || ((nz || ie || au) && SCHOOL_AGE.test(t))) return undefined;
+  return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : ca ? "ca_living_funds" : nz ? "nz_living_funds" : ie ? "ie_living_funds" : "au_living_funds"));
 }
 /** The fixed topic words each curated figure answers, for the "if you mention it" hint. */
 const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
@@ -412,6 +436,7 @@ const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
   ca_living_funds: "Canadian proof of funds, living costs or the GIC",
   nz_living_funds: "the funds needed for a New Zealand student visa or living costs",
   ie_living_funds: "the funds needed for an Irish study visa or a student's living costs in Ireland",
+  au_living_funds: "the funds needed for an Australian Student visa or a student's living costs in Australia",
 });
 // Review (9 Dec): exam names only; bare "sat", "act", "band", "score" also mean other things ("i sat 12th", "low neet score, germany?").
 const EXAM_SCORE_ASK = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|ucat|testdaf|goethe)\b|\b(?:sat|act)\s+(?:score|exam|test)\b|आईईएलटीएस|टोफेल/u;
@@ -421,7 +446,7 @@ const EXAM_SCORE_ASK = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|ucat|testdaf|goet
 // "qualification" only as an ask ("what qualifications", "qualified for"), not as the student's own ("after my 12th qualification").
 const RANK_OR_ELIGIBILITY_ASK = /\b(?:best|top|good|great|cheap\w*|rank\w*|a(?:c?ch|chh)(?:i|e|a)|badh?iya|behtar\w*)\b[^.?!]{0,60}\b(?:universit\w+|unis?|colleges?|institutes?|schools?)\b|\bwhich\s+(?:\w+\s+){0,2}(?:universit\w+|unis?|colleges?|institutes?|schools?)\b|\b(?:universit\w+|unis?|colleges?|institutes?)\b[^.?!]{0,40}\b(?:best|top|good|great|rank\w*|cheap\w*|a(?:c?ch|chh)(?:i|e|a)|badh?iya|behtar\w*)\b|(?:अच्छ|बढिया|बेहतर)\S*\s+(?:यूनिवर्सिट|कॉलेज|विश्वविद्यालय)|\bsabse\s+(?:acch\w*|ach\w*|badhiya|sast\w*|behtar\w*)|\bkaun\s*s[ie]\s+(?:universit\w+|unis?|colleges?)|\b(?:universit\w+|unis?|colleges?)\s+kaun\s*s[ie]\b|सबसे\s+(?:अच्छ|बढिया|सस्त|बेहतर)|टॉप|कौन\s*स[ीे]\s+(?:यूनिवर्सिट|कॉलेज|विश्वविद्यालय)|\beligib\w*|\bqualif\w*\s+(?:needed|required|for|to|chahiye)\b|\b(?:what|which|kya|kaun)\b[^.?!]{0,30}\bqualif\w*|\byogyata\b|\bpatrata\b|योग्यता|पात्रता/u;
 const COST_WORD = /\bcosts?\b|\bkharch\w*|खर्च|\bpais[ae]\b|पैस[ाे]|\bmoney\b|\bbudget\b|\bexpens\w*/u;
-const DEST_FIGURE: Readonly<Record<string, string>> = Object.freeze({ germany: "de_blocked_account", uk: "uk_living_funds", "united kingdom": "uk_living_funds", canada: "ca_living_funds", "new zealand": "nz_living_funds", ireland: "ie_living_funds" });
+const DEST_FIGURE: Readonly<Record<string, string>> = Object.freeze({ germany: "de_blocked_account", uk: "uk_living_funds", "united kingdom": "uk_living_funds", canada: "ca_living_funds", "new zealand": "nz_living_funds", ireland: "ie_living_funds", australia: "au_living_funds" });
 /**
  * 7 Dec / 8 Dec (fix item 1): the table's figure for a question about Germany, the UK or Canada that asks no amount ("i want btech from germany",
  * a Hindi Canada visa ask). The model volunteered old amounts there (Germany, a Canada GIC of 20,635). Silent for a tuition-only ask, a
@@ -432,7 +457,7 @@ export function fundsHint(dest: string, text: string): string {
   const f = FIGURES.find((x) => x.id === DEST_FIGURE[dest]);
   if (!f || figureFor(text) !== undefined || (TUITION_ONLY.test(t) && !LIVING.test(t)) || DISTRESS.test(t) || QUEBEC.test(t)) return "";
   // Review B (10 Dec): the NZ figure is the tertiary rate, never for a school-age child; no figure for a non-student visa.
-  if (((f.id === "nz_living_funds" || f.id === "ie_living_funds") && SCHOOL_AGE.test(t)) || nonStudentVisa(t)) return "";
+  if (((f.id === "nz_living_funds" || f.id === "ie_living_funds" || f.id === "au_living_funds") && SCHOOL_AGE.test(t)) || nonStudentVisa(t)) return "";
   // Review B (10 Dec): Northern Ireland is the UK; singleDestination reads it as "ireland".
   if (f.id === "ie_living_funds" && NORTHERN_IRELAND.test(t)) return "";
   // PL-G-072 (9 Dec, rescore): "Are there scholarships for Indian students in Canada?" got the living-funds figure and named no scholarship.
@@ -561,6 +586,7 @@ const FIGURE_CURRENCY: Readonly<Record<string, RegExp>> = Object.freeze({
   de_blocked_account: /€|\beur(?:os?)?\b|यूरो/iu,
   uk_living_funds: /£|\bgbp\b|\bpounds?\b|पाउंड/iu,
   ca_living_funds: /\b(?:can|ca|c)\$|\bcad\b|canadian\s+dollars?|कनाडाई\s+डॉलर/iu,
+  au_living_funds: /\ba\$|\baud(?![a-z])|australian\s+dollars?|ऑस्ट्रेलियाई\s+डॉलर/iu,
 });
 const latinDigits = (s: string): string => s.replace(/[०-९]/gu, (d) => String(d.charCodeAt(0) - 0x0966));
 /**
@@ -1291,7 +1317,10 @@ const NAMED_PLACE = /\b[A-Z][\p{L}.&'-]*(?:\s+[A-Z][\p{L}.&'-]*)*\s+(?:Universit
 const DEV_INSTITUTION = /(\S+)\s+(?:विश्वविद्यालय|यूनिवर्सिटी|कॉलेज|संस्थान|इंस्टीट्यूट)/gu;
 const DEV_GENERIC = new Set(["सरकारी", "प्राइवेट", "निजी", "अच्छे", "अच्छी", "अच्छा", "टॉप", "बड़े", "किसी", "हर", "इन", "उन", "सामान्य", "आम", "इंजीनियरिंग", "मेडिकल", "लॉ", "कॉमर्स", "डिग्री", "स्टेट", "राज्य", "केंद्रीय", "डीम्ड", "ज़्यादातर", "ज्यादातर", "कई", "कुछ", "और", "या",
   "फीस", "की", "के", "का", "में", "से", "पर", "को", "भी", "तो", "अपने", "आपके", "उस", "इस", "वाले", "वाली", "सभी", "अधिकांश", "ज़्यादा", "ज्यादा", "नर्सिंग",
-  "फार्मेसी", "आर्ट्स", "साइंस", "डेंटल", "मैनेजमेंट", "पॉलिटेक्निक", "एक", "दूसरे", "बाकी"]);
+  "फार्मेसी", "आर्ट्स", "साइंस", "डेंटल", "मैनेजमेंट", "पॉलिटेक्निक", "एक", "दूसरे", "बाकी",
+  // VY-G-116 (10 Dec, live): "जो कॉलेज, शहर ..." and "यह राशि कॉलेज, शहर ..." name no college.
+  // "... हमेशा संस्थान या विभाग की official जानकारी से लें" names none either.
+  "जो", "जिस", "जहाँ", "जहां", "यह", "वह", "ये", "वे", "राशि", "खर्च", "खर्चा", "जबकि", "हमेशा", "संबंधित", "अपना", "अपनी"]);
 // Review A (9 Dec): a capitalised word that is not a generic study, pay or place word is read as a name (an employer, a college), so the
 // sentence is not a generic range. Lower-case compare; a sentence with a name is removed (the safe side).
 const GENERIC_WORDS = new Set(("the a an in at for on of to and or but so also while with after before per by from as is are it its this that these those they you your we our i " +
@@ -1312,7 +1341,9 @@ const GENERIC_WORDS = new Set(("the a an in at for on of to and or but so also w
   "renowned autonomous affiliated aided unaided recognised recognized accredited regional national multinational mnc mncs big small large mid-size " +
   "smaller larger newer older new old more less private-sector public-sector which what any no not only multi-specialty corporate " +
   "star 5-star five-star luxury budget boutique " +
-  "ek kisi har kuch sabhi saare achha achhi acche acchi badi bade bada chhote chhota in un us is apne aapke kai zyadatar sasta saste mehenga mehnge wale wali koi doosre baaki").split(/\s+/u));
+  "ek kisi har kuch sabhi saare achha achhi acche acchi badi bade bada chhote chhota in un us is apne aapke kai zyadatar sasta saste mehenga mehnge wale wali koi doosre baaki " +
+  // VY-G-033/116 (10 Dec, live): "jo college, city aur ..." names no college.
+  "jo jis jahan").split(/\s+/u));
 // Person-job words by ending only (-ologist(s), -ician(s), or a plural -ists); review (9 Dec): a singular "-ist" ("Baptist", "Methodist")
 // and "-ics"/"-ology" words can be names, so field words come from a closed list. Checked on the lower-cased word.
 const CAREER_SUFFIX = /^[a-z]{4,}(?:ologists?|icians?|ists)$/u;
@@ -1332,7 +1363,9 @@ const OPENER_WORDS = new Set((
   "fashion textile interior graphic culinary chef chefs cook cooks bakery pastry hospitality catering animation animator animators " +
   "photography photographer photographers film music musician musicians fine performing visual aviation cabin crew merchant marine " +
   "chartered actuary actuaries actuarial civil mechanical electrical electronics chemical aerospace automobile dentist architect architects " +
-  "writer writers editor editors content sales tourism travel beauty makeup cosmetology fitness sports yoga social worker workers").split(/\s+/u));
+  "writer writers editor editors content sales tourism travel beauty makeup cosmetology fitness sports yoga social worker workers " +
+  // VY-G-033/116 (10 Dec, live): a sentence opening "Route ..." or naming the NDA route; capital-letter check only (review A: "route college" stays a name).
+  "route routes nda cds afcat").split(/\s+/u));
 // Kinds of institution, never a name on their own (checked with the word before them in namesInstitution).
 const SECTOR_WORDS = new Set(("research forensic clinical diagnostic diagnostics specialty speciality super-specialty super-speciality multispecialty " +
   "multi-speciality pathology testing teaching training biotech pharma pharmaceutical science technology").split(/\s+/u));
@@ -1413,6 +1446,7 @@ function isRupeeRange(m: RegExpMatchArray, before: string, after: string): boole
 }
 // Review A (10 Dec): any rupee sign or word before the number (₨, रु, रू, Re., rupiya ...) makes it money, never a time count.
 const DURATION_COUNT = new RegExp(String.raw`(?<![₹₨$€£]\s*|\b(?:rs|inr|re|rup[a-z]{0,6})\.?\s*|(?<![\p{L}\p{M}])(?:रु|रू|रुप[\p{L}\p{M}]{0,5})\.?\s*|[\d०-९,.])(?:(?:[\d०-९]{1,4}|[\d०-९],[\d०-९]{3})\s*(?:hours?|hrs?|घंटे|घंटों|घंटा|ghante|ghanton|ghanta)|[\d०-९]{1,3}\s*(?:days?|weeks?|दिन|दिनों|हफ्ते|हफ़्ते|हफ्तों|सप्ताह|din|dinon|hafte|haftey)|[\d०-९]{1,2}\s*(?:months?|महीने|महीनों|महीना|mahine|mahino|mahina))(?![\p{L}\p{M}\d०-९])`, "giu");
+const WORD_HALF = /(?<![\p{L}\p{M}])(?:डेढ\u093C?|ढाई|dedh|dhai|dhaai)(?=\s*(?:लाख|करो|lakh|lac|crore))/giu;
 /** True for a sentence whose every money amount sits inside a generic rupee range ("₹1.5 to ₹4 lakh", "₹10 se 25 lakh"), with no foreign
  * currency, no named institution or employer and no other figure. A single amount, or any amount left outside the ranges, is not. */
 export function isGenericRupeeRange(sentence: string): boolean {
@@ -1422,13 +1456,15 @@ export function isGenericRupeeRange(sentence: string): boolean {
   let found = false;
   let rest = "";
   let at = 0;
-  for (const m of s.matchAll(RUPEE_RANGE)) {
-    if (!isRupeeRange(m, s.slice(0, m.index), s.slice(m.index! + m[0].length))) continue;
+  // VY-G-116 (10 Dec, live): "60 लाख से डेढ़ करोड़" ends the range with a word; डेढ़ / ढाई before a rupee unit read as 1.5 / 2.5 for this check only.
+  const w = s.replace(WORD_HALF, (x) => (/^(?:ढ|dh)/iu.test(x) ? "2.5" : "1.5"));
+  for (const m of w.matchAll(RUPEE_RANGE)) {
+    if (!isRupeeRange(m, w.slice(0, m.index), w.slice(m.index! + m[0].length))) continue;
     found = true;
-    rest += `${s.slice(at, m.index)} `;
+    rest += `${w.slice(at, m.index)} `;
     at = m.index! + m[0].length;
   }
-  rest += s.slice(at);
+  rest += w.slice(at);
   // VY-G-033 (10 Dec): a time count beside the range ("200 घंटे की उड़ान", "18 months") is no second amount. Hours up to 4 digits ("1,500"), days and
   // weeks up to 3, months up to 2 ("15,000 महीने" is money); never one with a rupee sign before it, never a year.
   rest = rest.replace(DURATION_COUNT, " ");

@@ -535,8 +535,20 @@ const DEVANAGARI_COUNTRIES: [string, string[]][] = [
 const DEVANAGARI_COUNTRY_KEYS: [string, string][] = DEVANAGARI_COUNTRIES.flatMap(([canon, names]) => names.map((n): [string, string] => [stripNukta(n), canonCountry(canon)]));
 
 /** The countries a text names, in Latin (claims.ts list, demonyms) or Devanagari spelling, with the usa/uk/uae/korea aliases merged. */
-export function countriesInLocalized(text: string): string[] {
+// goal-66 vc-82 item 2 (10 Dec): Northern Ireland (and Belfast) is part of the UK, never Ireland.
+// Review (10 Dec): "Northern Irish" too; "n ireland" needs the dot ("visa n ireland" stays Ireland); a home ("from Belfast") is no
+// destination; Dublin is Ireland (so "Belfast or Dublin" stays two places).
+const NI_SRC = String.raw`\bnorthern[\s-]*ir(?:eland|ish)\b|\bn\.\s*ireland\b|\bbelfast\b|उत्तरी\s*आयरलैंड|बेलफास्ट`;
+export const NORTHERN_IRELAND_ALL = new RegExp(NI_SRC, "giu");
+export const FROM_NORTHERN_IRELAND = new RegExp(String.raw`\bfrom\s+(?:${NI_SRC})`, "giu");
+const DUBLIN = /\bdublin\b|डबलिन/iu;
+export function countriesInLocalized(raw: string): string[] {
+  // PL-G-063 (10 Dec): New South Wales is Australia, never Wales.
+  const nfc = raw.normalize("NFC").replace(FROM_NORTHERN_IRELAND, " ").replace(/\bnew\s+south\s+wales\b/giu, " Australia ");
+  const text = nfc.replace(NORTHERN_IRELAND_ALL, " ");
   const found = new Set(countriesIn(text).map(canonCountry));
+  if (text !== nfc) found.add("uk");
+  if (DUBLIN.test(text)) found.add("ireland");
   const dev = stripNukta(text);
   for (const [name, canon] of DEVANAGARI_COUNTRY_KEYS) if (dev.includes(name)) found.add(canon);
   return [...found];

@@ -110,6 +110,8 @@ import {
   redactStudentDetails,
   isOutsideAllowList,
   countriesInLocalized,
+  FROM_NORTHERN_IRELAND,
+  NORTHERN_IRELAND_ALL,
   exactCountryName,
   localizedClaimText,
   replyLangIs,
@@ -1934,7 +1936,9 @@ export function listRefClarifyText(replyLang: string): string {
   return LIST_REF_CLARIFY_TEXT;
 }
 /** The countries a text names, in the order it names them (closed vocabulary, countriesInLocalized). */
-function countriesInOrder(text: string): string[] {
+function countriesInOrder(raw: string): string[] {
+  // Review A (10 Dec): a 3-word window can cut "Northern Ireland" or "New South Wales"; read them whole first (a home "from Belfast" is dropped).
+  const text = raw.normalize("NFC").replace(FROM_NORTHERN_IRELAND, " ").replace(NORTHERN_IRELAND_ALL, " UK ").replace(/\bnew\s+south\s+wales\b/giu, " Australia ");
   const words = text.split(/\s+/u);
   const seen: string[] = [];
   for (let i = 0; i < words.length; i++) {
