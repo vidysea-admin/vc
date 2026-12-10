@@ -4269,9 +4269,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // names only a college from the closed list (and one Title-case campus word). Never on a decline, crisis, stress, sign-in or screen-outage reply.
       if (noSourceReply && !noToolReply && !screenOutage && result.response.state === "no_sourced_answer" && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
         const msg = (result.response.message ?? "").trim();
-        const linked = result.response.sources.some((x) => typeof x.url === "string" && /^https?:\/\//i.test(x.url));
+        // Bucket B (c), 10 Dec (live: "IIT Bombay ki exact hostel fee institute khud publish karta hai." with only the site's tool pages): a
+        // tool page VC's own code added ("catalog-" / "vidysea-public-" id) is not an official source. Besides the no-answer line and an
+        // unsourced amount, a thin reply (one short sentence about the fee, before any tool lines) gets the official-page reply too. Review:
+        // a longer guidance reply (hostel life, admission, scholarship) is kept. Any other linked source (web or library) keeps the reply.
+        const linked = result.response.sources.some((x) => typeof x.url === "string" && /^https?:\/\//i.test(x.url) && !/^(?:catalog-|vidysea-public-)/.test(x.id));
         const onlyNoAnswer = (Object.values(NO_SOURCED_ANSWER_BY_LANG) as string[]).includes(msg);
-        if (!linked && (onlyNoAnswer || hasMoneyAmount(msg))) {
+        const body = withoutToolLines(msg).trim();
+        const thinFee = body.length > 0 && body.length <= 160 && !/[.!?।]\s+\S/u.test(body) && /\bfees?\b|फ़?फीस|शुल्क/iu.test(body);
+        if (!linked && (onlyNoAnswer || hasMoneyAmount(msg) || thinFee)) {
           const feeLang = replyLangIs(s.replyLang, "hi") ? "hi" : replyLangIs(s.replyLang, "hi-Latn") ? "hi-Latn" : "en";
           const fee = namedFeeFallback(s.typedText ?? s.input.text, feeLang);
           if (fee) {

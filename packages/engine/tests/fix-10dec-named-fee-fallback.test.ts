@@ -215,3 +215,35 @@ test("follow-up negative: a guest no-source screen outage keeps its plain refusa
   assert.ok(!m.includes(JOSAA_URL), m);
   assert.doesNotMatch(m, /pakka aankda|50,000/u, m);
 });
+
+// goal-66 bucket B (c), 10 Dec: the live thin reply "IIT Bombay ki exact hostel fee institute khud publish karta hai." had no amount and
+// linked only the site's own tool pages. A one-college fee ask whose reply has no amount and no official link also gets the official-page reply.
+test("bucket B (c): a thin reply with no amount and only site tool pages gets the official-page reply", async () => {
+  const thin = "IIT Bombay ki exact hostel fee institute khud publish karta hai.";
+  const out = await world({ text: thin, sources: [] }, thin)("IIT Bombay hostel fees kitni hai?");
+  const m = out.response.message ?? "";
+  assert.ok(m.includes(JOSAA_URL), m);
+  const urls = (out.response.sources ?? []).map((s: { url?: string }) => s.url ?? "");
+  assert.ok(urls.includes(JOSAA_URL), JSON.stringify(urls));
+  assert.equal(out.response.state, "ok");
+});
+
+test("bucket B (c) negative: a thin reply for a question with no named college is kept", async () => {
+  const thin = "Hostel fee har college khud publish karta hai.";
+  const out = await world({ text: thin, sources: [] }, thin)("Engineering college ki hostel fees kitni hoti hai?");
+  assert.doesNotMatch(out.response.message ?? "", /josaa|pakka aankda|official website/iu);
+});
+
+// Review (10 Dec): a longer guidance reply with only tool pages (hostel life, admission, scholarship) is kept; only a thin fee line is replaced.
+test("bucket B (c) review: a guidance reply with no amount and only tool pages is kept", async () => {
+  const cases: [string, string][] = [
+    ["How is hostel life at IIT Bombay?", "IIT Bombay ke hostels campus ke andar hain. Rooms zyadatar shared hote hain aur mess har hostel mein alag hai. Fees ke liye institute ki site dekhein."],
+    ["IIT Delhi mein admission kaise milega aur fees bhi batao", "IIT Delhi mein B.Tech admission JEE Advanced rank aur JoSAA counselling se hota hai. Pehle JEE Main clear karna hota hai."],
+  ];
+  for (const [q, reply] of cases) {
+    const out = await world({ text: reply, sources: [] }, reply)(q);
+    const m = out.response.message ?? "";
+    assert.ok(m.startsWith(reply.slice(0, 30)), `${q}: ${m}`);
+    assert.doesNotMatch(m, /josaa\.nic\.in|pakka aankda/iu, `${q}: ${m}`);
+  }
+});
