@@ -1418,14 +1418,22 @@ const GENERIC_WORDS = new Set(("the a an in at for on of to and or but so also w
   "hr marketing finance banking pcb pcm pcmb neet jee cuet clat cat gate nift nid upsc ssc biology physics chemistry maths mathematics english hindi agriculture veterinary " +
   "dentistry physiotherapy biotechnology microbiology zoology botany allied health sciences diploma polytechnic md ms phd ph.d ug pg class grade std year years " +
   "option options course courses degree degrees college colleges university universities institute institutes city cities metro metros job jobs role roles field fields " +
-  "delhi mumbai bengaluru bangalore chennai hyderabad pune kolkata " +
   "good best better affordable cheap cheaper costly expensive nearby local such other dental ayurveda ayurvedic own reputed popular famous well-known " +
   "renowned autonomous affiliated aided unaided recognised recognized accredited regional national multinational mnc mncs big small large mid-size " +
   "smaller larger newer older new old more less private-sector public-sector which what any no not only multi-specialty corporate " +
   "star 5-star five-star luxury budget boutique " +
   "ek kisi har kuch sabhi saare achha achhi acche acchi badi bade bada chhote chhota in un us is apne aapke kai zyadatar sasta saste mehenga mehnge wale wali koi doosre baaki " +
   // VY-G-033/116 (10 Dec, live): "jo college, city aur ..." names no college.
-  "jo jis jahan").split(/\s+/u));
+  "jo jis jahan " +
+  // Live check 10 Dec (Sydney living cost): ordinary Hinglish cost words that open a sentence name no one.
+  "kharch kharcha kharche rehne rehna rehan khana khane rent mess living accommodation student students mahina mahine").split(/\s+/u));
+// Live check 10 Dec: a study city or country in a capital letter ("Sydney mein ...") is no name for hasName only. Kept out of GENERIC_WORDS so a
+// lower-case "sydney university" or "delhi university" is still read as a named institution by namesInstitution (review, 10 Dec).
+const PLACE_WORDS = new Set(("delhi mumbai bengaluru bangalore chennai hyderabad pune kolkata " +
+  "sydney melbourne brisbane perth adelaide toronto vancouver montreal ottawa london manchester birmingham glasgow edinburgh dublin " +
+  "berlin munich frankfurt hamburg paris singapore dubai auckland wellington boston chicago " +
+  "australia canada uk usa us america germany ireland france singapore russia georgia kazakhstan uzbekistan kyrgyzstan philippines nepal " +
+  "bangladesh china japan italy spain netherlands sweden finland norway denmark switzerland austria poland ukraine").split(/\s+/u));
 // Person-job words by ending only (-ologist(s), -ician(s), or a plural -ists); review (9 Dec): a singular "-ist" ("Baptist", "Methodist")
 // and "-ics"/"-ology" words can be names, so field words come from a closed list. Checked on the lower-cased word.
 const CAREER_SUFFIX = /^[a-z]{4,}(?:ologists?|icians?|ists)$/u;
@@ -1459,7 +1467,7 @@ function hasName(sentence: string): boolean {
     // PL-G-010 live re-check (9 Dec, 195a7458): a capitalised career or field word ("Biotechnologists", "Pharmacists", "Clinical Research")
     // is no name. Only the word itself is exempt; any other capitalised word in the sentence ("at Biocon") still counts.
     // PL-G-010 live re-check 3: a hyphenated word ("Early-career", "Mid-level") is plain only when every part is plain.
-    const plain = (k: string): boolean => GENERIC_WORDS.has(k) || CAREER_WORDS.has(k) || OPENER_WORDS.has(k) || CAREER_SUFFIX.test(k);
+    const plain = (k: string): boolean => GENERIC_WORDS.has(k) || PLACE_WORDS.has(k) || CAREER_WORDS.has(k) || OPENER_WORDS.has(k) || CAREER_SUFFIX.test(k);
     if (!plain(key) && !(key.includes("-") && key.split("-").every((k) => k !== "" && plain(k)))) return true;
   }
   return false;
@@ -1473,6 +1481,9 @@ function namesInstitution(text: string): boolean {
   for (const m of text.matchAll(LOWER_PLACE)) {
     const w = m[1]!.toLowerCase().replace(/'s$/u, "");
     if (endsSentence(m[1]!) || GENERIC_WORDS.has(w)) continue;
+    // Review, 10 Dec: a city or country before a plural noun ("delhi colleges", "london universities") is a group, not one
+    // institution; the singular ("delhi university", "sydney college") is still read as a name.
+    if (PLACE_WORDS.has(w) && /\s(?:colleges|universities|hotels|hospitals|institutes|resorts)$/iu.test(m[0])) continue;
     // PL-G-010 live re-check 2 (9 Dec, rev 00134): a sector word ("research institutes", "forensic labs", "specialty hospitals") is no name
     // when the word before it is plain too; "tata memorial research institute" still is.
     if (SECTOR_WORDS.has(w) || CAREER_WORDS.has(w)) {
