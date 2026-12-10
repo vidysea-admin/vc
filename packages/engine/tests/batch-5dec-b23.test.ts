@@ -33,7 +33,7 @@ test("B2-3: UK money asks get the UKVI living-funds figure", () => {
 });
 
 test("B2-3: no figure for other countries, two countries, the visa fee, tuition-only or non-money asks", () => {
-  for (const q of ["cost of living in Australia", "cost of living in Montreal, Canada", "Canada tuition fees", "Germany vs UK, which is cheaper to live in?", "Germany visa fee kitni hai", "जर्मनी वीज़ा की फीस कितनी है", "How do I apply to universities in Germany?", "How do I become a pilot?", "Germany tuition fees for MS", "Is London a good city?", "hello"]) {
+  for (const q of ["cost of living in Japan", "cost of living in Montreal, Canada", "Canada tuition fees", "Germany vs UK, which is cheaper to live in?", "Germany visa fee kitni hai", "जर्मनी वीज़ा की फीस कितनी है", "How do I apply to universities in Germany?", "How do I become a pilot?", "Germany tuition fees for MS", "Is London a good city?", "hello"]) {
     assert.equal(figureFor(q), undefined, q);
   }
 });

@@ -141,10 +141,12 @@ test("PL-G-064 live (8 Dec, rev 00117): an official, dated two-sentence amount a
 });
 
 test("R2 (9 Dec): the same official answer with no year shows no amount; the model answer, which states none, is used", async () => {
-  const text = "For an Australian student visa (Subclass 500), you must show proof of AUD 29,710 for 12 months of living costs, plus your first year of tuition fees and travel costs. Alternatively, you can show a personal annual income of AUD 87,856 if applying alone.";
+  // 10 Dec: Australia has a curated figure now (AUD 29,710), so this undated answer carries amounts other than the curated one.
+  const text = "For an Australian student visa (Subclass 500), you must show proof of AUD 24,505 for 12 months of living costs, plus your first year of tuition fees and travel costs. Alternatively, you can show a personal annual income of AUD 72,465 if applying alone.";
   const out = await guest(text, [{ url: REDIRECT, title: "immi.homeaffairs.gov.au" }])("How much money must I show for an Australian student visa?");
   const m = out.response.message ?? "";
-  assert.doesNotMatch(m, /29,710|87,856/, m);
+  assert.doesNotMatch(m, /24,505|72,465/, m);
+  assert.match(m, /Official figure \(Australian Government/, m);
   assert.match(m, /official pages publish the current amounts/, m);
 });
 
@@ -158,9 +160,11 @@ test("PL-G-069 graph: a blog amount removed from a long answer still shows the f
 });
 
 test("PL-G-064 graph: an answer that is only a blog amount falls back to the model answer, which states no amount", async () => {
-  const out = await guest("It is AUD 29,710.", [{ url: REDIRECT, title: "migrationblog.com.au" }])("How much money must I show for an Australian student visa?");
+  // 10 Dec: a blog amount other than the curated AUD 29,710; the official line is the fixed line now.
+  const out = await guest("It is AUD 24,505.", [{ url: REDIRECT, title: "migrationblog.com.au" }])("How much money must I show for an Australian student visa?");
   const m = out.response.message ?? "";
-  assert.doesNotMatch(m, /29,710/, m);
+  assert.doesNotMatch(m, /24,505/, m);
+  assert.match(m, /Official figure \(Australian Government/, m);
   assert.match(m, /official pages publish the current amounts/, m);
 });
 

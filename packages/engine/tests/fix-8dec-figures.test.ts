@@ -28,7 +28,7 @@ test("fix 1: fundsHint gives the curated figure for Germany, the UK and Canada w
   assert.match(guidanceHint("कनाडा के स्टूडेंट वीज़ा के लिए क्या चाहिए?"), /specifically for Canada[\s\S]*CAN\$23,448/u);
   // silent: an amount ask (figureHint speaks), tuition only, distress, Quebec, a place with no curated figure
   for (const [d, q] of [["germany", "How much is the blocked account for Germany?"], ["germany", "Germany tuition fees for MS"], ["canada", "Canada jaane ka soch ke bahut tension ho rahi hai"],
-    ["canada", "study in Quebec Canada"], ["australia", "study in Australia"]] as const) assert.equal(fundsHint(d, q), "", q);
+    ["canada", "study in Quebec Canada"], ["japan", "study in Japan"]] as const) assert.equal(fundsHint(d, q), "", q);
 });
 
 test("fix 1: figureForReply catches an amount the reply volunteers for the curated place (PL-G-061, PL-G-071)", () => {
@@ -39,7 +39,7 @@ test("fix 1: figureForReply catches an amount the reply volunteers for the curat
   for (const [q, r] of [["i want btech from germany", "B.Tech in Germany is taught mostly in German; you need a blocked account for the visa."],
     ["i want btech from germany", "Courses take 3.5 years; many public universities charge only a semester fee of €300."],
     ["Germany vs Canada for btech", "A blocked account of €11,904 is needed."], ["Germany tuition fees for MS", "Funds: tuition is about €1,500 a semester."],
-    ["Germany jaane ka soch ke tension ho rahi hai", "A blocked account of €11,904 is needed."], ["study in Australia", "You need living funds of AUD 29,710."]] as const) {
+    ["Germany jaane ka soch ke tension ho rahi hai", "A blocked account of €11,904 is needed."], ["study in Japan", "You need living funds of JPY 2,000,000."]] as const) {
     assert.equal(figureForReply(q, r), undefined, `${q} -> ${r}`);
   }
 });
