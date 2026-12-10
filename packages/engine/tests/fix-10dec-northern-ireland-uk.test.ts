@@ -63,7 +63,8 @@ test("review A (10 Dec): the in-order country reader never splits Northern Irela
 // Privacy reviews (10 Dec): only a study or cost sentence keeps the region readable; Belfast and a home stay masked.
 test("the guest mask keeps 'in Northern Ireland' readable in a study or cost ask, end to end to the UK", async () => {
   const { maskGuestIdentifiers, finalGuestMask } = await import("../src/student/classify.js");
-  for (const q of ["How much money do I need to show to study in Northern Ireland?", "Living cost at Northern Irish universities?", "Northern Ireland me padhai ka kharcha?"]) {
+  for (const q of ["How much money do I need to show to study in Northern Ireland?", "What are the fees in Northern Ireland?", "Study at Northern Irish universities, cost?",
+    "Northern Ireland me padhai ka kharcha?"]) {
     const floor = maskGuestIdentifiers(q);
     assert.doesNotMatch(floor.masked, /\[CITY\]/u, q);
     const fin = finalGuestMask(q, floor.spans, floor.masked);
@@ -75,8 +76,12 @@ test("the guest mask keeps 'in Northern Ireland' readable in a study or cost ask
 test("the guest mask still hides a home in Belfast or Northern Ireland", async () => {
   const { maskGuestIdentifiers } = await import("../src/student/classify.js");
   for (const q of ["I live in Belfast, can I study in Germany?", "I live near Belfast", "I go to school in Belfast", "my son is in Belfast",
-    "I am in Northern Ireland now", "I live in Northern Ireland"]) {
-    assert.match(maskGuestIdentifiers(q).masked, /\[(?:CITY|SCHOOL)\]/u, q);
-    assert.doesNotMatch(maskGuestIdentifiers(q).masked, /Belfast/u, q);
+    "I am in Northern Ireland now", "I live in Northern Ireland",
+    // cycle 2: a study or cost word elsewhere in the text never unmasks a home
+    "My son lives in Northern Ireland. Fees in Germany?", "my parents are in Northern Ireland, fees for Germany?", "Currently in Northern Ireland; need visa funds for Germany",
+    "My house is at Northern Ireland. Want a course in Canada.", "my family is near Northern Ireland, fees for Germany?"]) {
+    const m = maskGuestIdentifiers(q).masked;
+    assert.match(m, /\[(?:CITY|SCHOOL|NAME)\]/u, q);
+    assert.doesNotMatch(m, /Belfast|Northern Ireland/u, q + " => " + m);
   }
 });

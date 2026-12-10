@@ -1532,11 +1532,16 @@ const DEVANAGARI_SELF_STATUS = /(?<![\p{L}\p{M}])(?:करूँ|करूं|�
 // Guest masking (second owner decision, 30 Nov 2026, Umesh: "AI judge, mask and answer")
 // ---------------------------------------------------------------------------
 /** The placeholders a masked guest question may carry. A reply never shows them (see `scrubGuestPlaceholders`). */
-/** True when the in/at/near match is "Northern Ireland" / "Northern Irish" in a study or cost sentence (a UK study place, see the CITY rule).
- * Privacy reviews (10 Dec): Belfast and a plain "I am in Northern Ireland now" stay masked: a city, or a region with no study cue, can be home. */
+/** True when the in/at/near match is "Northern Ireland" / "Northern Irish" read as a study place (the UK), see the CITY rule.
+ * Privacy reviews (10 Dec, two cycles): a cue anywhere in the text let a home through ("My son lives in Northern Ireland. Fees in Germany?").
+ * Only the words right next to the place count now: "study / studying / fees / cost / universities ... in Northern Ireland", or "Northern Irish
+ * universities / colleges". Belfast and every other phrasing stay masked. */
+const NI_STUDY_BEFORE = /\b(?:study|studying|studies|universit(?:y|ies)|colleges?|courses?|degrees?|bachelors?|masters?|mbbs|fees?|tuition|costs?|scholarships?)\s*$/iu;
 function NI_PLACE_AT(m: RegExpExecArray): boolean {
-  if (m[1]!.toLowerCase() !== "northern" || !/^\s+ir(?:eland|ish)\b/iu.test(m.input.slice(m.index + m[0].length))) return false;
-  return /\b(?:study|studying|studies|universit\w*|college|colleges|course|courses|degree|bachelor\w*|masters?|mbbs|fees?|tuition|costs?|living|visa|money|funds|scholarships?|padhai|padhna)\b|पढ़ाई/iu.test(m.input);
+  if (m[1]!.toLowerCase() !== "northern") return false;
+  const rest = m.input.slice(m.index + m[0].length);
+  const ni = /^\s+ireland\b/iu.test(rest) || /^\s+irish\s+(?:universit(?:y|ies)|colleges?)\b/iu.test(rest);
+  return ni && NI_STUDY_BEFORE.test(m.input.slice(0, m.index));
 }
 export type GuestMaskTag = "NAME" | "SCHOOL" | "CITY" | "CONTACT" | "ID";
 export const GUEST_PLACEHOLDER_RE = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/gu;
