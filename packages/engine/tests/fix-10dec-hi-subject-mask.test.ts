@@ -95,3 +95,15 @@ test("asks that are not follow-ups come back unchanged", async () => {
     assert.equal(resolveGuestFollowUp(t, offTopic), t, t);
   }
 });
+
+// Hinglish row (10 Dec, VY-G-075): study-process nouns, tests and documents in the की slot are kept.
+test("Hindi study-process words in the की slot are kept", () => {
+  for (const w of "इंटरव्यू एग्जाम एप्लीकेशन फॉर्म कोचिंग ट्रेनिंग इंटर्नशिप प्लेसमेंट रिजल्ट सर्टिफिकेट डिप्लोमा सिलेबस काउंसलिंग ब्याज ईएमआई टोफेल जीआरई सैट पीटीई एसओपी रिज्यूमे".split(" ")) {
+    const q = `वीज़ा ${w} की तैयारी कैसे करें?`;
+    assert.equal(maskGuestIdentifiers(q).masked, q, w);
+  }
+  assert.equal(maskGuestIdentifiers("वीज़ा इंटरव्यू की तैयारी कैसे करें?").masked, "वीज़ा इंटरव्यू की तैयारी कैसे करें?");
+  assert.match(maskGuestIdentifiers("अनन्या की तैयारी कैसे करें?").masked, /\[NAME\]/u);
+  // Reviewer (10 Dec): जॉब is also the given name Job, so it is not on the keep-list and stays masked in the slot.
+  assert.match(maskGuestIdentifiers("जॉब की फीस कितनी है?").masked, /\[NAME\]/u);
+});
