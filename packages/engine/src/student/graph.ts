@@ -2227,7 +2227,25 @@ export const FEE_RANGE_MARK = "give the typical published tuition per year";
 export function guidanceHint(question: string): string {
   // B2-3 (5 Dec): a curated figure (Germany blocked account, UK living funds) rides on the same fixed hint, so the model and the web answer
   // use the table's amount instead of their own.
-  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question);
+  return placeHint(question) + figureHint(question) + careerTestHint(question) + rupeeRangeHint(question) + scoreHint(question) + residencyHint(question);
+}
+// VY-G-038 (10 Dec rescore, both graders FAIL): "I have a 6.0 IELTS and 58% in BSc, which UK universities can I apply to for MSc?" named
+// universities that "accept" these scores with no source and never said both are below the usual cut-offs. A question that states the
+// student's own score and asks about admission gets this fixed hint (no digits: the amount guard reads the hint; no word of the question).
+const SCORE_STATED = /\b(?:ielts|toefl|pte|duolingo|gre|gmat|sat)\b[^.?!\d]{0,12}\d|\d[\d.]*\s*(?:band\s+)?(?:in\s+)?(?:ielts|toefl|pte|duolingo|gre|gmat)\b|\d{1,3}(?:\.\d+)?\s*(?:%|percent\b|percentage\b)|\b(?:cgpa|gpa)\b[^.?!\d]{0,12}\d|\d(?:\.\d+)?\s*(?:cgpa|gpa)\b/iu;
+const ADMIT_ASK = /\b(?:apply|admission|admit(?:ted)?|eligib\w*|chances?|get\s+into|accept\w*|which\s+(?:universit\w*|colleges?)|can\s+i\s+(?:get|go|study))\b|\bmil\s+(?:sakta|sakti|jayega|jaega)\b|\bmilega\b|एडमिशन|दाखिला|अप्लाई|मिल\s+सकता|मिलेगा/iu;
+function scoreHint(question: string): string {
+  return SCORE_STATED.test(question) && ADMIT_ASK.test(question)
+    ? " The student stated their own scores. For each score, say the usual minimum for this level of study in that country and say plainly whether this score is below it; if it is below, say what that usually means (fewer choices, a pre-sessional English course, or a pre-master's or foundation route). Do not say that a named university accepts these scores unless a shown source says so."
+    : "";
+}
+// VY-G-063 (10 Dec rescore, both graders FAIL): "MBA in Ireland vs MBA in the UK, which is better for jobs?" said Ireland gives "a direct path
+// to permanent residency". A jobs or settling ask about a country abroad gets this fixed hint.
+const JOBS_OR_SETTLE = /\b(?:jobs?|work|employment|careers?|settle\w*|pr|permanent\s+residen\w*|stay\s+back|immigra\w*|naukri)\b|नौकरी|जॉब|बसना|पीआर/iu;
+function residencyHint(question: string): string {
+  return JOBS_OR_SETTLE.test(question) && countriesInLocalized(question).some((c) => c !== "india")
+    ? " Do not say that studying in a country gives permanent residency or a direct or easy path to it. Mention residency only if the question asks about it, and then say that a post-study work visa may come first and that permanent residency depends on that country's own later rules."
+    : "";
 }
 // score-pl-guest-9 (8 Dec, PL-G-004): "Is there a test that tells me which career suits me?" opened with "There is no single test"; the
 // site's own Career Discovery Quiz (both sites have it) is the answer to lead with. Fixed text, no digits (the amount guard reads this hint).
