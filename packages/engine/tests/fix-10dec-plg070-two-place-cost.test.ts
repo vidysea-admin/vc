@@ -1,0 +1,142 @@
+// PL-G-070 (10 Dec, PathLynks guest, live 90f75a7f): "Which is cheaper for a bachelor degree, the UK or New Zealand?" came back with
+// "New Zealand generally comes out cheaper ... tuition fees are usually lower", no figure and no source (no_sourced_answer). The single-place
+// curated figures stay silent on a two-place ask by design. A cost comparison of exactly two places that each have a curated official
+// figure now carries both figures (hint and fixed dated lines with their official pages); tuition stays "depends on the university".
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { GUEST_PRIVACY_JUDGE_SKILL, guidanceHint, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { PAIR_LEAD, figureFor, figuresForCompare, withoutUnsourcedAmounts } from "../src/tools/catalog.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
+
+const UK_URL = "https://www.gov.uk/student-visa/money";
+const NZ_URL = "https://www.immigration.govt.nz/process-to-apply/applying-for-a-visa/providing-evidence-and-documents-to-support-your-visa-application/student-fund-requirements";
+const Q = "Which is cheaper for a bachelor degree, the UK or New Zealand?";
+
+test("PL-G-070: a two-place cost comparison gets both official figures, in the order named", () => {
+  const ids = (q: string) => figuresForCompare(q).map((f) => f.id);
+  assert.deepEqual(ids(Q), ["uk_living_funds", "nz_living_funds"]);
+  assert.deepEqual(ids("New Zealand or UK, which is cheaper to study in?"), ["nz_living_funds", "uk_living_funds"]);
+  assert.deepEqual(ids("Germany vs UK, which is cheaper to live in?"), ["de_blocked_account", "uk_living_funds"]);
+  assert.deepEqual(ids("Canada ya Australia, kahan padhai sasti hai?"), ["ca_living_funds", "au_living_funds"]);
+  assert.deepEqual(ids("Ireland vs Germany cost of living for students"), ["ie_living_funds", "de_blocked_account"]);
+  assert.deepEqual(ids("यूके या न्यूज़ीलैंड, कहाँ पढ़ाई सस्ती है?"), ["uk_living_funds", "nz_living_funds"]);
+  // the single-place figure is unchanged: a two-place ask still has no single figure
+  assert.equal(figureFor(Q), undefined);
+});
+
+test("PL-G-070 hostile: one place, three places, an uncurated place, no money word, visa fee, distress, child, tourist visa, loans, tuition-only get none", () => {
+  for (const q of ["Which is cheaper, the UK or the USA?", "UK, Canada or Germany, which is cheapest?", "UK or New Zealand, which is better for a bachelor degree?",
+    "UK or New Zealand visa fee, which is cheaper?", "UK vs New Zealand cost, I am so stressed", "UK or New Zealand cheaper for my 10 year old son at school?",
+    "UK or New Zealand tourist visa, which is cheaper?", "UK or New Zealand education loan, which is cheaper?", "UK or New Zealand tuition fees, which is cheaper?",
+    "Is the UK cheaper than it used to be?", "Canada vs Quebec cost of living", "UK or Austria, which is cheaper?", "Russia vs UK MBBS cost"]) {
+    assert.deepEqual(figuresForCompare(q), [], q);
+  }
+});
+
+test("PL-G-070: the hint names both figures; both amounts survive the amount guard, another amount does not", () => {
+  const hint = guidanceHint(Q);
+  assert.match(hint, /£1,\d{3}/u, hint);
+  assert.match(hint, /NZD 20,000/u, hint);
+  assert.match(hint, /depends on the university/u, hint);
+  assert.doesNotMatch(hint, /lakh/u, "no rupee-range hint on a foreign compare");
+  const text = "For living costs, the UK asks you to show £1,203 a month outside London, while New Zealand asks for NZD 20,000 a year. A blog says rent is NZD 35,000 a year.";
+  const out = withoutUnsourcedAmounts(text, [], "en", hint) ?? "";
+  assert.match(out, /NZD 20,000/u, out);
+  assert.doesNotMatch(out, /35,000/u, out);
+});
+
+function guest(reply?: string) {
+  const judge: LlmProvider = {
+    kind: "mock", model: "judge-fake",
+    generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+      assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
+      const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
+      return { verdict: "general", masked: q, reason: "study_question", tools: [] } as T;
+    },
+  };
+  const screen: LlmProvider = { kind: "mock", model: "screen-fake", generate: async <T,>(): Promise<T> => ({ severity: "none", likelyBenign: true, rationale: "test" }) as T };
+  const answer = reply ?? "New Zealand generally comes out cheaper for a bachelor's degree than the UK because tuition fees are usually lower. Both destinations also require significant living costs, which vary by institution and location.";
+  const d: StudentGraphDeps = {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }),
+    provider: new MockProvider({ responses: { "kb-general-guidance": { answer } as never } }), skillsDir: SKILLS_DIR, speakers: SPEAKERS,
+    now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async () => ({ text: answer, sources: [] })),
+    guestPrivacyJudge: { provider: judge }, safetyScreen: { provider: screen, anonymous: "no_source", timeoutMs: 2_000 },
+  };
+  return (text: string, partner = "pathlynks-preprod") => runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner } as never);
+}
+
+test("PL-G-070 graph: the live qualitative reply gets both official dated lines and both government pages, once each", async () => {
+  const out = await guest()(Q);
+  const m = out.response.message ?? "";
+  assert.match(m, /£1,\d{3}/u, m);
+  assert.match(m, /NZD 20,000/u, m);
+  for (const url of [UK_URL, NZ_URL]) {
+    assert.equal(m.split(url).length - 1, 1, `${url} once: ${m}`);
+    assert.ok(out.response.sources.some((x) => x.url === url), JSON.stringify(out.response.sources));
+  }
+  // a one-place or uncurated compare is unchanged
+  const us = await guest()("Which is cheaper, the UK or the USA?");
+  assert.ok(!(us.response.message ?? "").includes(UK_URL), us.response.message);
+});
+
+test("PL-G-070 graph: stress and crisis compare turns carry no figure", async () => {
+  for (const q of ["UK vs New Zealand cost, I am so stressed", "I want to die, UK or New Zealand which is cheaper"]) {
+    const out = await guest()(q);
+    assert.ok(!(out.response.message ?? "").includes(NZ_URL), `${q}: ${out.response.message}`);
+  }
+});
+
+// Review round 1 (10 Dec): a "cheaper" word is not a study-cost ask on its own; a third place, a minor, distress or a non-study cost gets none.
+test("PL-G-070 review: non-study cheaper asks, unknown third places, a minor's age, distress and dependants get no figures", () => {
+  for (const q of ["Which is cheaper, flights from the UK to Canada?", "Is it cheaper to buy an iPhone in the UK or Canada?", "UK or Canada, which is cheaper for a family holiday?",
+    "UK or Canada, which country has cheaper health insurance?", "Is UK cheaper than Canada for PR?", "UK or Canada, cheaper for IELTS",
+    "UK or Canada cheaper for study? US", "UK or Canada cheaper for study? the States", "UK or Canada cheaper for study? Europe", "UK or Canada cheaper for study? Aus",
+    "UK or Canada cheaper for study? Kiwi", "UK or Canada cheaper for study? Kyrgyzstan", "UK or Canada cheaper for undergraduate, I am 14 years old", "UK or Canada cheaper for study, I'm 16",
+    "UK or Canada cheaper for study? I can't sleep", "UK or Canada cheaper for study? lonely and sad", "Ireland vs Northern Ireland, which is cheaper for study?",
+    "UK or Canada cheaper for study with a dependent spouse"]) {
+    assert.deepEqual(figuresForCompare(q), [], q);
+  }
+  // still found: lower-case "us" is the pronoun, NZ short form, New South Wales
+  assert.deepEqual(figuresForCompare("Tell us, UK or Canada, which is cheaper to study in?").map((f) => f.id), ["uk_living_funds", "ca_living_funds"]);
+  assert.deepEqual(figuresForCompare("is NZ or UK sasta for masters?").map((f) => f.id), ["nz_living_funds", "uk_living_funds"]);
+  assert.match(guidanceHint(Q), /do not say which place is cheaper/u);
+});
+
+test("PL-G-070 review graph: a lead line frames the figures as visa minimums; a page the reply cites is not repeated", async () => {
+  const out = await guest()(Q);
+  assert.ok((out.response.message ?? "").includes(PAIR_LEAD.en), out.response.message);
+  const cites = await guest(`The UK asks you to show £1,203 a month outside London (${UK_URL}). New Zealand is often cheaper.`)(Q);
+  const m = cites.response.message ?? "";
+  assert.equal(m.split(UK_URL).length - 1, 1, m);
+  assert.equal(m.split(NZ_URL).length - 1, 1, m);
+  assert.equal(cites.response.sources.filter((x) => x.url === UK_URL).length <= 1, true, JSON.stringify(cites.response.sources));
+});
+
+test("PL-G-070 review graph: a Hindi compare gets the Hindi lead and lines", async () => {
+  const out = await guest("न्यूज़ीलैंड आम तौर पर सस्ता पड़ता है।")("यूके या न्यूज़ीलैंड, कहाँ पढ़ाई सस्ती है?");
+  const m = out.response.message ?? "";
+  assert.ok(m.includes(PAIR_LEAD.hi), m);
+  assert.ok(m.includes(UK_URL) && m.includes(NZ_URL), m);
+});
+
+// Review round 2 (10 Dec).
+test("PL-G-070 review 2: a work visa, a stated class or age, and more third places get none; budget and affordable study asks get both", () => {
+  for (const q of ["UK or Canada cheaper for a work visa after study", "UK or Canada cheaper to study, my age is 16", "UK or Canada cheaper to study, class 10th",
+    "UK or Canada cheaper to study? Mauritius", "UK, Canada, Estonia living cost for students", "Which is cheaper to study, UK or Canada or maybe somewhere else"]) {
+    assert.deepEqual(figuresForCompare(q), [], q);
+  }
+  for (const q of ["UK vs Canada student budget per month", "United Kingdom or Canada, which one is more affordable for studies?"]) {
+    assert.deepEqual(figuresForCompare(q).map((f) => f.id), ["uk_living_funds", "ca_living_funds"], q);
+  }
+});
+
+test("PL-G-070 review 2 graph: the model's own wrong amounts are removed; only the official figures remain", async () => {
+  const out = await guest("The UK needs about £900 a month and NZ needs NZD 15,000 a year. Tuition is around £12,000. New Zealand is often cheaper.")(Q);
+  const m = out.response.message ?? "";
+  assert.doesNotMatch(m, /£900|15,000|£12,000/u, m);
+  assert.match(m, /NZD 20,000/u, m);
+  assert.match(m, /£1,\d{3}/u, m);
+});

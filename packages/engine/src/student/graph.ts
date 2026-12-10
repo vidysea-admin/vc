@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2196,7 +2196,8 @@ function amountGuardHint(question: string, answer: string): string {
   const fh = figureHint(question);
   // PL-G-060 (9 Dec): the work rule's hours and dates are not money amounts; they never let an amount pass.
   const base = guidanceHint(question).replace(workHint(question), "");
-  const hint = fh === "" || f === undefined ? base : base.replace(fh, ` ${figureAmounts(f)}`);
+  const pair = f === undefined ? figuresForCompare(question) : [];
+  const hint = fh === "" ? base : f !== undefined ? base.replace(fh, ` ${figureAmounts(f)}`) : pair.length === 2 ? base.replace(fh, ` ${pair.map(figureAmounts).join(" ")}`) : base;
   return countriesInLocalized(answer).some((c) => c !== "india") || ABROAD_WORDS.test(answer) ? hint.replace(RUPEE_RANGE_HINT, "") : hint;
 }
 // Review A, round 2 (9 Dec): MBBS-abroad countries the closed country list does not hold, and "abroad" itself, also turn the range off.
@@ -4189,6 +4190,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer" && isOfficialSource(src);
           result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + line, sources, ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
+        // PL-G-070 (10 Dec, live): a cost comparison of two curated places gets both official, dated lines and both official pages, once each.
+        const pair = fig ? [] : figuresForCompare(s.input.text);
+        const pairMsg = (result.response.message ?? "").trimEnd();
+        // Review (10 Dec): a figure whose page the reply already cites is not repeated; the other one still gets its dated line.
+        const pairMissing = pair.length === 2 ? pair.filter((f) => !pairMsg.includes(f.source.url)) : [];
+        const pairLines = pairMissing.length === 0 ? [] : [PAIR_LEAD[s.replyLang ?? "en"], ...pairMissing.map((f) => figureLine(f, s.replyLang ?? "en"))];
+        if (pairLines.length > 0 && pairMsg.length + 4 + pairLines.join("\n\n").length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
+          const body = withoutNoSourceText(pairMsg);
+          const add = pairMissing.map(figureSource).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
+          const onlyOfficial = body === "" && result.response.state === "no_sourced_answer";
+          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines.join("\n\n"), sources: [...result.response.sources, ...add], ...(onlyOfficial ? { state: "ok" as const } : {}) } };
+        }
         // PL-G-061 / PL-G-072 (8 Dec): a curated figure the reply repeats (from the model hint) shows its official source, not only a blog.
         // Only on a web answer (every source a web page) with no official page shown: a model-only answer keeps its no-source state (D-110),
         // and a library answer keeps its own sources.
@@ -5073,7 +5086,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       let text = plain.text;
       let suffix = "";
       let where = "";
-      if (rupeeRangeHint(input.text) !== "") {
+      // PL-G-070 review D (10 Dec): a two-place cost compare also guards the model's own amounts; only the two official figures stay.
+      if (rupeeRangeHint(input.text) !== "" || figuresForCompare(input.text).length === 2) {
         const lang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
         const kept = withoutUnsourcedAmounts(text, [], lang, amountGuardHint(input.text, text));
         if (kept === undefined) return webAfter();

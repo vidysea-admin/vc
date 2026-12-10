@@ -6,6 +6,7 @@
 import { A2UI_BASIC_CATALOG_V09, A2UI_VERSION, UiSurfaceSchema, type Source, type UiComponent, type UiSurface } from "@vc/schemas";
 import { crisisGuard } from "../guards/crisis.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, type SiteSearch } from "./navigate.js";
+import { countriesInLocalized } from "../student/lang.js";
 
 export const CATALOG_INTENTS = ["find", "compare", "apply", "fund", "test-prep", "visa", "career", "stream"] as const;
 export type CatalogIntent = (typeof CATALOG_INTENTS)[number];
@@ -429,6 +430,46 @@ export function figureFor(text: string): CuratedFigure | undefined {
     || ((nz || ie || au) && SCHOOL_AGE.test(t))) return undefined;
   return FIGURES.find((f) => f.id === (de ? "de_blocked_account" : uk ? "uk_living_funds" : ca ? "ca_living_funds" : nz ? "nz_living_funds" : ie ? "ie_living_funds" : "au_living_funds"));
 }
+// PL-G-070 (10 Dec, live 90f75a7f): "Which is cheaper for a bachelor degree, the UK or New Zealand?" named no money word figureFor knows.
+const CHEAPER = W(String.raw`\bcheap(?:er|est)?\b|\baffordabl\w*|\bbudget\b|\bcosts?\b|\bkharch\w*|खर्च|\bcostlier\b|\bsast[aie]\b|\bmehe?ng[aie]\b|सस्त|महंग|महँग`);
+// Review (10 Dec): "cheaper" alone also fits holidays, flights or PR; that path needs a study or living word, and these asks are never study costs.
+const STUDY_CONTEXT = W(String.raw`\bstud(?:y|ies|ying|ent)\b|\bpadh\w*|पढ|\bdegree\b|डिग्री|\bbachelor'?s?\b|\bmaster'?s?\b|\b(?:ms|msc|mba|btech|b\.tech|mbbs|ug|pg|phd)\b|\bcourses?\b|\bcolleges?\b|कॉलेज|\buniversit\w*|\buni\b|यूनिवर्सिटी|विश्वविद्यालय|\bliving\b|\blive\b|\brehn[ae]\b|रहन|रहने`);
+const NOT_STUDY_COST = W(String.raw`\bflights?\b|\bair\s*fares?\b|\btickets?\b|\bholiday\b|\bvacation\b|\btrip\b|\btour\w*\b|\bvisit\w*\b|\biphone\b|\bbuy\w*\b|\bshopping\b|\bbootcamp\b|\bielts\b|\btoefl\b|\bpte\b|\bpr\b|\bpermanent\s+residen\w*|\bcitizenship\b|\bimmigrat\w*|\binsurance\b|\bspouse\b|\bwork\s+(?:visa|permit)\b|\bpost[\s-]*study\b|\bpsw\b|\bgraduate\s+route\b|\bdependa?nts?\b|\bwife\b|\bhusband\b|\bfamily\b|\bparents?\b`);
+const COMPARE_DISTRESS = W(String.raw`\bcan'?t\s+sleep\b|\blonely\b|\bsad\b|\bakela\b|\bneend\s+nahi|\bdepress\w*|\bcrying\b|अकेल|नींद\s*नहीं`);
+const MINOR_AGE = W(String.raw`\bmy\s+age\s+is\s*(?:[5-9]|1[0-7])\b|\b(?:class|grade|std)\s*(?:[5-9]|1[0-2])(?:th)?\b|\b(?:[5-9]|1[0-2])th\s*(?:class|grade|std)\b|\b(?:i\s*am|i'?m|im|aged?|meri\s+umar)\s*(?:[5-9]|1[0-7])\b|\b(?:[5-9]|1[0-7])\s*(?:years?|yrs?|saal)\s*(?:old|ka|ki|ke)\b|\b(?:[5-9]|1[0-7])\s*साल`);
+// Places neither list knows, and short names for the curated ones: a third place makes it not a two-place ask.
+const EXTRA_PLACE = W(String.raw`\bthe\s+states\b|\bamerika\b|यूएस|\bhong\s*kong\b|\bturkey\b|\bkyrgyz\w*|\beurope\b|यूरोप|\baus\b|\boz\b|\bkiwi\b|\bnz\b|\bnewzealand\b|\bchina\b|\bkorea\b|\bmalaysia\b|\bpoland\b|\bgeorgia\b|\bphilippines\b|\buzbekistan\b|\bkazakhstan\b|\bbangladesh\b|\bnepal\b|\bfinland\b|\bnorway\b|\bdenmark\b|\bbelgium\b|\bportugal\b|\bhungary\b|\bczech\w*|\bmauritius\b|\bestonia\b|\bvietnam\b|\bthailand\b|\btaiwan\b|\begypt\b|\barmenia\b|\bromania\b|\bgreece\b|\bsri\s*lanka\b|\bghana\b|\bnigeria\b|\bsouth\s+africa\b|\bmexico\b|\boman\b|\bbrazil\b|\bsingapur\b|\bgulf\b|\bscandinavia\w*|\basia\b|\bsomewhere\s+else\b|\bother\s+countr\w*`);
+/** PL-G-070 review: the lead line before the two official lines, so they are not read as a cheaper/costlier verdict. */
+export const PAIR_LEAD: Record<"en" | "hi-Latn" | "hi", string> = {
+  en: "The official living-cost amounts each country asks a student to show for the visa (minimums, not the full cost of study):",
+  "hi-Latn": "Har desh student visa ke liye rehne ke kharche ka jo official amount dikhane ko kehta hai (yeh minimum hai, padhai ka poora kharcha nahi):",
+  hi: "हर देश स्टूडेंट वीज़ा के लिए रहने के खर्च की जो आधिकारिक राशि दिखाने को कहता है (यह न्यूनतम है, पढ़ाई का पूरा खर्च नहीं):",
+};
+const COMPARE_PLACES: readonly (readonly [RegExp, string, string])[] = [
+  [GERMANY, "germany", "de_blocked_account"], [UK, "uk", "uk_living_funds"], [CANADA, "canada", "ca_living_funds"],
+  [NEW_ZEALAND, "new zealand", "nz_living_funds"], [IRELAND_FIG, "ireland", "ie_living_funds"], [AUSTRALIA_FIG, "australia", "au_living_funds"],
+];
+/**
+ * PL-G-070 (10 Dec): the two curated figures a cost comparison of exactly two curated places needs, in the order the text names them, or []
+ * (one place, three places, an uncurated place, no money word, the visa fee, distress, a school-age child, a non-student visa, a loan,
+ * scholarship or job ask, tuition only, Quebec). The single-place figureFor stays silent on such an ask.
+ */
+export function figuresForCompare(text: string): CuratedFigure[] {
+  const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "").replace(FROM_NORTHERN_IRELAND, " ").replace(NORTHERN_IRELAND_ALL, " uk ")
+    .replace(/\bnew\s+south\s+wales\b/gu, " australia ");
+  if (!(MONEY_ASK.test(t) || (CHEAPER.test(t) && STUDY_CONTEXT.test(t))) || VISA_FEE.test(t) || DISTRESS.test(t) || COMPARE_DISTRESS.test(t) || (TUITION_ONLY.test(t) && !LIVING.test(t))) return [];
+  if (nonStudentVisa(t) || OTHER_MONEY_ASK.test(t) || NOT_STUDY_COST.test(t) || QUEBEC.test(t) || SCHOOL_AGE.test(t) || MINOR_AGE.test(t)) return [];
+  // "US" in capitals is the country; lower-case "us" is the pronoun.
+  if (/\bU\.?S\.?(?![A-Za-z])/u.test(text ?? "")) return [];
+  const hits = COMPARE_PLACES.map(([re, place, id]) => ({ re, place, id, at: t.search(re) })).filter((h) => h.at >= 0).sort((a, b) => a.at - b.at);
+  if (hits.length !== 2) return [];
+  // "Ireland vs Northern Ireland" is one island, not this pair.
+  if (hits.some((h) => h.place === "ireland") && hits.some((h) => h.place === "uk") && NORTHERN_IRELAND.test((text ?? "").toLowerCase())) return [];
+  // Any other place, from the closed country list or the other-country words, makes it not this pair.
+  const rest = hits.reduce((s, h) => s.replace(new RegExp(h.re.source, "giu"), " "), t);
+  if (OTHER_COUNTRY.test(rest) || EXTRA_PLACE.test(rest) || countriesInLocalized(text ?? "").some((c) => c !== "india" && !hits.some((h) => h.place === c))) return [];
+  return hits.map((h) => FIGURES.find((f) => f.id === h.id)!);
+}
 /** The fixed topic words each curated figure answers, for the "if you mention it" hint. */
 const FIGURE_TOPIC: Readonly<Record<string, string>> = Object.freeze({
   de_blocked_account: "the German blocked account (Sperrkonto) or proof of funds",
@@ -703,7 +744,12 @@ export function statesWorkHours(reply: string): boolean {
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */
 export function figureHint(text: string): string {
   const f = figureFor(text);
-  return f ? ` Official figure to use: ${f.fact} (checked ${f.asOf}). Use exactly this figure and give no other amount for it.` : "";
+  if (f) return ` Official figure to use: ${f.fact} (checked ${f.asOf}). Use exactly this figure and give no other amount for it.`;
+  // PL-G-070 (10 Dec): a two-place cost comparison gets both places' official figures; tuition is left to the universities' own pages.
+  const pair = figuresForCompare(text);
+  return pair.length === 2
+    ? ` Official figures to use for the two places: ${pair.map((x) => `${x.fact} (checked ${x.asOf})`).join("; and ")}. These are the minimum living-cost amounts each visa asks a student to show, not the full cost, so do not say which place is cheaper from them alone; tuition depends on the university and course, so give no tuition amount. Use exactly these figures and give no other amount for them.`
+    : "";
 }
 
 /** 6 Dec (PL-56): the reply already names this tool's page, as its full link or as the bare site path ("free to use: /career-library"). */
