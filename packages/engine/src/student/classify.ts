@@ -1045,6 +1045,8 @@ const PL_HINGLISH_ONLY: ReadonlySet<string> = new Set(`${PL_HINGLISH_WORDS} ${[.
 const PL_TOPIC_TEXT =
   "pcm pcb pcmb science sciences commerce arts humanities maths math mathematics physics chemistry biology english hindi economics accounts accountancy " +
   "history geography political psychology sociology statistics python java javascript coding programming computer computers ai robotics electronics data " +
+  // VY-G-097 (10 Dec): "marine archaeology ka bachelor course" hid the subject as a name; these subjects name no one.
+  "archaeology archeology anthropology geology oceanography zoology botany philosophy linguistics astronomy " +
   "scientist doctor doctors engineer engineers pilot pilots psychologist lawyer lawyers architect designer designers nurse nurses teacher teachers accountant " +
   "journalist artist animator developer programmer analyst pharmacist dentist veterinarian vet vets chef writer musician photographer economist banker " +
   "manager entrepreneur biologist chemist physicist researcher professor scientists ca cs cma ias ips upsc ssc neet jee cuet clat nda cat gate gre gmat ielts " +

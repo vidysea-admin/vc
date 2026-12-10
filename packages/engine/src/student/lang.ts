@@ -538,6 +538,15 @@ const DEVANAGARI_COUNTRIES: [string, string[]][] = [
   ["philippines", ["फिलीपींस", "फिलिपींस", "फिलीपीन", "फिलिपीन"]],
   ["bangladesh", ["बांग्लादेश", "बंगलादेश", "बाँग्लादेश", "बांगलादेश"]],
   ["nepal", ["नेपाल"]],
+  ["iceland", ["आइसलैंड", "आईसलैंड"]],
+  ["estonia", ["एस्टोनिया"]],
+  ["greece", ["ग्रीस", "यूनान"]],
+  ["kyrgyzstan", ["किर्गिस्तान", "किर्गिज़स्तान"]],
+  ["uzbekistan", ["उज़्बेकिस्तान", "उजबेकिस्तान"]],
+  ["armenia", ["आर्मेनिया"]],
+  ["romania", ["रोमानिया"]],
+  ["mauritius", ["मॉरीशस"]],
+  ["egypt", ["इजिप्ट"]],
 ];
 const DEVANAGARI_COUNTRY_KEYS: [string, string][] = DEVANAGARI_COUNTRIES.flatMap(([canon, names]) => names.map((n): [string, string] => [stripNukta(n), canonCountry(canon)]));
 

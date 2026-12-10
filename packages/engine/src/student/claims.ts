@@ -162,6 +162,10 @@ const COUNTRIES = [
   "new zealand", "norway", "poland", "portugal", "russia", "singapore", "south korea", "korea", "spain", "sweden",
   "switzerland", "uae", "united arab emirates", "uk", "united kingdom", "britain", "england", "scotland", "wales",
   "usa", "united states", "america", "ukraine", "georgia", "kazakhstan", "philippines", "bangladesh", "nepal",
+  // VY-G-097 (10 Dec): more study destinations, so one named place gets its own answer and site search.
+  "iceland", "estonia", "slovakia", "slovenia", "croatia", "greece", "luxembourg", "romania", "bulgaria", "mauritius", "thailand",
+  "vietnam", "taiwan", "hong kong", "israel", "saudi arabia", "qatar", "mexico", "brazil", "argentina", "south africa", "egypt",
+  "kyrgyzstan", "uzbekistan", "armenia", "sri lanka", "indonesia",
 ];
 const STOP = new Set([
   "about", "after", "also", "among", "around", "because", "before", "being", "between", "could", "every", "from",
@@ -183,6 +187,10 @@ const DEMONYMS: Record<string, string[]> = {
   usa: ["american", "americans"], america: ["american", "americans"], ukraine: ["ukrainian"], georgia: ["georgian"],
   kazakhstan: ["kazakh"], philippines: ["filipino", "philippine"], bangladesh: ["bangladeshi"], nepal: ["nepali", "nepalese"],
   dubai: ["emirati"], uae: ["emirati"],
+  iceland: ["icelandic"], estonia: ["estonian"], slovakia: ["slovak"], slovenia: ["slovenian"], croatia: ["croatian"], romania: ["romanian"],
+  bulgaria: ["bulgarian"], mauritius: ["mauritian"], vietnam: ["vietnamese"], taiwan: ["taiwanese"], israel: ["israeli"], qatar: ["qatari"],
+  mexico: ["mexican"], brazil: ["brazilian"], argentina: ["argentine", "argentinian"], egypt: ["egyptian"], kyrgyzstan: ["kyrgyz"],
+  uzbekistan: ["uzbek"], armenia: ["armenian"], indonesia: ["indonesian"],
 };
 
 // Negation words (English, Hinglish). "free" counts: "tuition-free" negates fees. Repair R5.
@@ -387,7 +395,8 @@ function mentions(toks: string[], joined: string, c: string): boolean {
   return toks.some((t) => forms.includes(t));
 }
 export function countriesIn(text: string): string[] {
-  const toks = tokens(text);
+  // Review (10 Dec, VY-G-097): New Mexico is a US state, never Mexico.
+  const toks = tokens(text.replace(/\bnew[\s-]+mexico\b/giu, " usa "));
   const joined = ` ${toks.join(" ")} `;
   return COUNTRIES.filter((c) => mentions(toks, joined, c));
 }

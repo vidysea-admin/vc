@@ -133,7 +133,7 @@ import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, fitsSiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -4433,7 +4433,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const partner = s.input.mode === "anonymous" ? s.input.publicPartner : s.input.auth.tenantId;
         const search = !noToolReply && partner !== undefined && platformOfPartner(partner) === "vidysea" && (deps.siteSearchTenants ?? []).includes(partner)
           && !carriesEarlierQuestion(s.input.text)
-          ? siteSearchFor(s.input.text, singleDestination(s.input.text))
+          ? siteSearchFor(s.input.text, singleDestination(s.input.text), { nearest: r.sources.some((x) => x.id === "vidysea-search-nearest") })
           : undefined;
         const ui = toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search);
         // A guest is only moved to a page that needs no sign-in, and nobody to the other site (its card opens it in a new tab).
@@ -5362,15 +5362,32 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (stressSignal(input.text) || isOutOfScopeQuestion(input.text) || !isProgrammeListAsk(input.text) || carriesEarlierQuestion(input.text)) return undefined;
     const search = siteSearchFor(input.text, singleDestination(input.text));
     if (!search) return undefined;
-    const reading = timedStage("site_search", async () => parseSiteSearch(await site.search(search))).catch(() => undefined);
+    const reading = timedStage("site_search", async () => { const body = await site.search(search); return { found: parseSiteSearch(body), empty: isEmptySiteSearch(body) }; }).catch(() => undefined);
     const gate = screen ?? (input.mode === "anonymous" && screenCfg?.anonymous === "no_source" ? noSourceScreen(input.text) : undefined);
     if (gate) {
       const cleared = await timedStage("screen_wait", () => gate).then((v) => v.verdict !== "possible", () => false);
       if (!cleared) return undefined;
     }
-    const found = await reading;
+    const read = await reading;
+    const textLang = replyLangIs(lang.reply, "hi") ? "hi" : replyLangIs(lang.reply, "hi-Latn") ? "hi-Latn" : "en";
+    if (read?.empty) {
+      // VY-G-097 (10 Dec): the site lists nothing for the field. A fixed honest line names the nearest listed search (level and country) and
+      // its first rows; no model wording, so no invented programme. A failed or empty nearest search leaves the turn unchanged.
+      const nearest = siteSearchFor(input.text, singleDestination(input.text), { nearest: true });
+      // Review: the second search only when the turn still has room for it.
+      const near = nearest && turnRemainingMs() - TURN_BUDGET_MARGIN_MS >= SITE_SEARCH_TIMEOUT_MS ? await timedStage("site_search", async () => parseSiteSearch(await site.search(nearest))).catch(() => undefined) : undefined;
+      if (!nearest || !near) return undefined;
+      return {
+        response: { ...emptyResponse(input, "no_sourced_answer", siteSearchNoneText(search, nearest, near, textLang)), sources: [{ id: "vidysea-search-nearest", kind: "web", title: `Vidysea search: ${nearest.label}`, url: nearest.url }], answerBasis: "web" },
+        selectedTool: "search_kb",
+        claimSourceKinds: [],
+        noSourceReply: true,
+        guidanceAnswer: { searchFailed: false },
+      };
+    }
+    const found = read?.found;
     if (!found) return undefined;
-    const fixed = siteSearchText(search, found, replyLangIs(lang.reply, "hi") ? "hi" : replyLangIs(lang.reply, "hi-Latn") ? "hi-Latn" : "en");
+    const fixed = siteSearchText(search, found, textLang);
     // The fixed line is the guest's first text; the checked answer replaces it.
     const probe = turnProbeScope.getStore();
     if (probe?.onLead && !leadSent.has(probe) && input.mode === "anonymous") {

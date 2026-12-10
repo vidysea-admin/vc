@@ -2057,6 +2057,9 @@ const FIELD_WORDS: readonly (readonly [RegExp, string])[] = [
   [wordRe("mass communication|journalism"), "journalism"],
   [wordRe("public health"), "public health"],
   [wordRe("fine arts?"), "fine arts"],
+  // VY-G-097 (10 Dec): a rare field is still a field, so the search asks for it and an empty result can be said honestly.
+  [wordRe("marine archa?eology"), "marine archaeology"],
+  [wordRe("archa?eology"), "archaeology"],
   [wordRe("engineering|इंजीनियरिंग|इंजिनियरिंग"), "engineering"],
   [wordRe("business|बिज़नेस|बिजनेस"), "business"],
   [wordRe("management"), "management"],
@@ -2112,7 +2115,7 @@ export function withoutProgrammeWords(text: string): string {
  * The Vidysea search for a programme-search ask, or undefined. Needs the one destination country (`country`, canonical, from the caller's
  * closed country list) and a study level or a field. Two different levels, or a visa / loan / exam / job / comparison ask, give undefined.
  */
-export function siteSearchFor(text: string, country: string | undefined): SiteSearch | undefined {
+export function siteSearchFor(text: string, country: string | undefined, opts: { nearest?: boolean } = {}): SiteSearch | undefined {
   if (country === undefined || country === "india") return undefined;
   let t = text.normalize("NFC").toLowerCase().replace(/(?<=\p{L})\.(?=\s?\p{L})/gu, "").replace(/\s+/gu, " ");
   // "Ph.D" -> "phd" above; "M.S." / "MS" is read as a master's only before a study word, never the honorific.
@@ -2134,8 +2137,11 @@ export function siteSearchFor(text: string, country: string | undefined): SiteSe
     rest = rest.replace(g, " ");
     if (!fields.includes(field)) fields.push(field);
   }
-  const field = fields.length === 1 ? fields[0] : fields.length === 0 && implied.size === 1 ? [...implied][0] : undefined;
+  const named = fields.length === 1 ? fields[0] : fields.length === 0 && implied.size === 1 ? [...implied][0] : undefined;
   const level = levels.size === 1 ? [...levels][0] : undefined;
+  // VY-G-097: `nearest` is the same search without its field (level and country only), or undefined when there is no field or no level.
+  if (opts.nearest && (named === undefined || level === undefined)) return undefined;
+  const field = opts.nearest ? undefined : named;
   if (level === undefined && field === undefined) return undefined;
   const place = siteCountryName(country);
   const head = [level, field].filter((x) => x !== undefined).join(" ");
@@ -2201,6 +2207,18 @@ export function parseSiteSearch(body: unknown): SiteSearchResult | undefined {
   const total = data.total;
   if (rows.length === 0 || typeof total !== "number" || !Number.isSafeInteger(total) || total < rows.length) return undefined;
   return { total, rows };
+}
+/** VY-G-097: the site answered and lists nothing (total 0, no rows), as opposed to a failed or malformed reply. */
+export function isEmptySiteSearch(body: unknown): boolean {
+  const data = (body as { data?: unknown } | null | undefined)?.data as { total?: unknown; universities?: unknown } | null | undefined;
+  return !!data && typeof data === "object" && data.total === 0 && Array.isArray(data.universities) && data.universities.length === 0;
+}
+/** VY-G-097: the honest line when the field search lists nothing: says so, then the nearest listed search (level and country) and its first rows. */
+export function siteSearchNoneText(search: SiteSearch, nearest: SiteSearch, found: SiteSearchResult, lang: "en" | "hi" | "hi-Latn"): string {
+  const first = found.rows.slice(0, 3).map((r) => `${r.programme}, ${r.university}${r.city && !r.university.includes(r.city) ? ` (${r.city})` : ""}`).join("; ");
+  if (lang === "hi") return `Vidysea खोज में अभी ${search.label} नहीं मिले। सबसे पास के विकल्प: ${nearest.label}, कुल ${found.total}। सूची में सबसे पहले ये हैं: ${first}। इनमें से कोई देखना चाहेंगे, या पास का कोई और देश या विषय?`;
+  if (lang === "hi-Latn") return `Vidysea search mein abhi ${search.label} nahi mile. Sabse kareeb ke options: ${nearest.label}, kul ${found.total}. List mein sabse pehle ye hain: ${first}. Inmein se koi dekhna chahenge, ya paas ka koi aur desh ya subject?`;
+  return `Vidysea search lists no ${search.label}. The nearest listed options are the ${found.total} ${nearest.label}; the first ones are ${first}. Would you like to look at one of these, or at a nearby country or subject?`;
 }
 /** A programme-search ask that wants to know something other than "which programmes" (fees, eligibility, how, deadlines): the list cannot answer it. */
 const SEARCH_DETAIL_ASK = /(?<![\p{L}\p{N}])(?:fees?|costs?|tuition|price|cheap(?:est)?|afford\w*|expensive|budget|living|eligib\w*|requirements?|required|needed|do i need|need to|deadlines?|intakes?|documents?|how|when|why|worth|should|safe|rank\w*|difficult|admission|cut-?offs?|blocked account|duration|stay[- ]?back|pr|c?gpa|percent\w*|marks?|profile|weak|is it good|paise|lag(?:ega|egi|enge)|kya chahiye|kaise|kab|kyu[n]?|kitn[aei]|kharch\w*|sast[aei]|yogyata)(?![\p{L}\p{N}])|फीस|फ़ीस|शुल्क|खर्च|ख़र्च|कैसे|कितन|योग्यता|दस्तावेज|सस्त|क्यों|कब/iu;
