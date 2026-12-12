@@ -575,7 +575,8 @@
       var title = typeof s.title === "string" && s.title ? s.title.slice(0, 500) : href || "";
       if (!title) return;
       if (typeof s.id === "string" && s.id && !(s.id in at)) at[s.id] = sources.length;
-      sources.push({ title: title, href: href });
+      // r36 (13 Dec): a page the reply text names by its bare path, added by the engine only so the path can become a link; not a web source.
+      sources.push(typeof s.id === "string" && s.id.indexOf("pathlynks-page-") === 0 ? { title: title, href: href, page: true } : { title: title, href: href });
     });
     (Array.isArray(b.claims) ? b.claims : []).forEach(function (c) {
       if (c && typeof c === "object" && typeof c.text === "string" && c.text) {
@@ -1409,6 +1410,27 @@
         found.push(hit);
         return inPlace(lead, before, hit.title);
       });
+      // r36 (13 Dec, PathLynks r35): the guest invite printed a bare site path ("Career Library is free to use: /career-library"). A bare path
+      // of a reply source on this page's own host leaves the text the same way and becomes the same button. After a colon the colon goes
+      // too and the sentence ends with a full stop ("।" after Devanagari); after "at", "on" or "visit" the page's name takes its place.
+      text = text.replace(/(:?)(^|[ \t]+)(\/[A-Za-z0-9][^\s()<>"'\\]*?)(?=([.,;:!?\u0964]?)(?:\s|$))/gm, function (whole, colon, lead, ref, punct, offset, all) {
+        if (colon && !lead) return whole;
+        // Review r36b: the colon rule is for a path that ends its line; a path inside a sentence keeps the words around it.
+        var atEnd = /^[.,;:!?\u0964]?[ \t\r]*(?:\n|$)/.test(all.slice(offset + whole.length));
+        if (colon && !atEnd) return whole;
+        var before = all.slice(0, offset), path = ref, hit = null;
+        for (var i = 0; i < sources.length && !hit; i += 1) {
+          var h = sources[i].href;
+          if (!h) continue;
+          try { var u = new URL(h); if (u.host === pageHost && !u.hash && u.pathname + u.search === path) hit = { title: sources[i].title, path: path }; } catch (e) { continue; }
+        }
+        if (!hit || !signInPathOk(hit.path)) return whole;
+        var dup = carded.indexOf(hit.path) >= 0 || found.some(function (f) { return f.path === hit.path; });
+        if (!dup && found.length >= 4) return whole;
+        if (dup) removed = true; else found.push(hit);
+        if (colon) return punct ? "" : (/[\u0900-\u097f]\s*$/.test(before) ? "\u0964" : ".");
+        return atEnd ? inPlace(lead, before, hit.title) : lead + String(hit.title || "").trim().slice(0, 60);
+      });
       return { text: found.length || removed ? text.replace(/^\s+/, "") : text, buttons: found };
     }
     function uiOpenPaths(ui) { // the paths on this page's host that the reply's card buttons open
@@ -1466,7 +1488,7 @@
         add("me", t.q.slice(0, MAX_TEXT));
         var r = normalizeReply({ state: t.state, message: t.a.slice(0, 8000), sources: t.sources, claims: [] });
         if (t.a || r.state !== "ok") showReply(r);
-        var answered = !!t.a && typeof t.state === "string" && (r.state === "ok" || (r.state === "no_sourced_answer" && r.sources.some(function (s) { return s.href; })));
+        var answered = !!t.a && typeof t.state === "string" && (r.state === "ok" || (r.state === "no_sourced_answer" && r.sources.some(function (s) { return s.href && !s.page; })));
         if (answered) guestTurns.push({ q: cut(t.q, CONTEXT_Q_MAX), a: cut(t.a, CONTEXT_A_MAX) });
         else if (i === list.length - 1 && r.state === "no_sourced_answer") guestTurns.push({ q: cut(t.q, CONTEXT_Q_MAX), a: "" });
         n += 1;
@@ -1539,7 +1561,7 @@
       }
       var bubbleEl;
       // PL-23 (1 Dec): a web-grounded answer (no knowledge-base claim, but real links) is an answer, not a "could not find" note
-      var webAnswer = r.state === "no_sourced_answer" && !!m && r.sources.some(function (s) { return s.href; });
+      var webAnswer = r.state === "no_sourced_answer" && !!m && r.sources.some(function (s) { return s.href && !s.page; });
       if (r.state === "no_sourced_answer" && !webAnswer) { bubbleEl = add("note", m || "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing."); addPageButtons(bubbleEl, pages.buttons); }
       else if (r.state === "sign_in_required") {
         bubbleEl = add("note", m || "Please sign in to continue with this question.");
@@ -1570,7 +1592,9 @@
         });
         bubbleEl.appendChild(ul);
       }
-      var links = linksBlock(r.state === "no_sourced_answer" ? r.sources.filter(function (s) { return s.href; }) : r.sources);
+      // r36 review: the engine's page-only source (a bare path made a link) is not a source of the answer, so it is never listed.
+      var listed = r.sources.filter(function (s) { return !s.page; });
+      var links = linksBlock(r.state === "no_sourced_answer" ? listed.filter(function (s) { return s.href; }) : listed);
       if (links) bubbleEl.appendChild(links);
       // 2 Dec (Umesh): the "own knowledge" note goes in the same closed Sources dropdown as real sources, not as an open line under the reply
       else if (r.modelKnowledge && r.state !== "sign_in_required") { var basis = el(doc, "details", "src basis"); basis.appendChild(el(doc, "summary", "lbl", "Sources")); var bl = el(doc, "div", "srclist"); bl.appendChild(el(doc, "span", "basisnote", "From my own knowledge: I did not find a relevant source.")); basis.appendChild(bl); bubbleEl.appendChild(basis); }
@@ -2222,7 +2246,7 @@
         if (r.state === "escalated") { guestTurns = []; tabWrite(win, NO_RESTORE_KEY, "1"); }
         // PL-03 (vidyax R4, 1 Dec): a web answer (no_sourced_answer with linked web sources, shown as an answer) is context too.
         // F12 browser (Vidysea retest of 1017ecc5, 4 Dec): an answer from the model's own knowledge (no sources) is an answer too; the no-answer note never has that basis.
-        else if (r.state === "ok" || (r.state === "no_sourced_answer" && !!r.message && (r.modelKnowledge || (r.sources || []).some(function (s) { return s && s.href; })))) { guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: cut(r.message || "", CONTEXT_A_MAX) }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
+        else if (r.state === "ok" || (r.state === "no_sourced_answer" && !!r.message && (r.modelKnowledge || (r.sources || []).some(function (s) { return s && s.href && !s.page; })))) { guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: cut(r.message || "", CONTEXT_A_MAX) }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
         // vidysea-cb (1 Dec): an unanswered turn still names the topic a follow-up points at ("How long is it valid for?"), so its question is kept with an empty answer; the note is not.
         // Two blind reviews: at most one unanswered turn is kept (the newest), so unanswered turns never push an answered list out of the window.
         else if (r.state === "no_sourced_answer") { guestTurns = guestTurns.filter(function (t) { return t.a !== ""; }); guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: "" }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }

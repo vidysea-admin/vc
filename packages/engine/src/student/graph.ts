@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { type CatalogTool, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -1234,6 +1234,18 @@ export function plainReplyText(text: string): string {
  * handles, real dd/mm/yyyy (or yyyy-mm-dd) dates, phone-length digit runs (10 or more digits) and the redactStudentDetails set are removed.
  * Review J: years ("2026 2027"), band scores ("IELTS 6.5-7.5"), percentages, stated marks and class stay.
  */
+/** r36 privacy review B (13 Dec): one digit of a phone number, as a digit (ASCII or Devanagari) or a spelled-out word (English, Hinglish, Hindi). */
+const PHONE_DIGIT_WORD = String.raw`(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple|shunya|sunya|ek|do|teen|tin|char|chaar|paanch|panch|chhe|chhah|saat|aath|aat|nau|paach|sifar|sifr|शून्य|सुन्न|सिफर|सिफ़र|एक|दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|[0-9०-९]+)`;
+/**
+ * A run of such tokens is a phone number read out ("nine eight seven six ...", "98765 four three two one zero") when it holds at least one
+ * spelled-out word and adds up to 8 or more digits. A run of numerals alone ("2025 2026 2027") is left to the 10-digit rule.
+ */
+const SPELLED_PHONE_RE = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])${PHONE_DIGIT_WORD}(?:[\s,.\-/():]+${PHONE_DIGIT_WORD}){2,}(?![\p{L}\p{M}\p{N}])`, "giu");
+function spelledPhone(run: string): boolean {
+  const tokens = run.split(/[\s,.\-/():]+/u).filter(Boolean);
+  if (tokens.every((t) => /^[0-9०-९]+$/u.test(t))) return false;
+  return tokens.reduce((n, t) => n + (/^[0-9०-९]+$/u.test(t) ? t.length : 1), 0) >= 8;
+}
 export function guestModelQuestion(text: string, speakers: SpeakersFile): string {
   return redactStudentDetails(
     redactPersonalIdentifiers(text, speakers, [])
@@ -1241,7 +1253,8 @@ export function guestModelQuestion(text: string, speakers: SpeakersFile): string
       .replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+\.\p{L}{2,}/gu, "[email]")
       .replace(/(?:^|\s)@[\p{L}\p{N}._]+|[\p{L}\p{N}._]+#\d+/gu, " [handle]")
       .replace(/\b(?:(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01]))[/.-](?:\d{4}|\d{2})\b|\b\d{4}[/.-](?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])\b/gu, "[date]")
-      .replace(/\+?\d(?:[\s.-]?\d){9,}/gu, "[phone]"),
+      .replace(/\+?\d(?:[\s.-]?\d){9,}/gu, "[phone]")
+      .replace(SPELLED_PHONE_RE, (m) => (spelledPhone(m) ? "[phone]" : m)),
   );
 }
 /**
@@ -2855,7 +2868,8 @@ const LEVEL_ONLY_WORDS: ReadonlySet<string> = new Set(["masters", "master", "ms"
 const CARRY_BAD_RE = /ignor|instruct|prompt|system|disregard|overrid|reveal|bypass|jailbreak|pretend|https?:|www\.|@/iu;
 function carryPreviousQuestion(current: string, context: readonly GuestContextTurn[], redact: ((s: string) => string) | undefined): string | undefined {
   // 7 Dec: a bare follow-up in between ("Where can I study it?") names no topic, so the question before it is the one carried.
-  const bare = (q: string) => pronounCostFollowUp(q) && pathlynksSubjectWords(q).every((w) => FOLLOW_UP_TOPIC.has(w));
+  // r36 (13 Dec): a step reference in between ("uske liye kaunsa exam?") names no goal either, so the goal before it is carried.
+  const bare = (q: string) => (pronounCostFollowUp(q) && pathlynksSubjectWords(q).every((w) => FOLLOW_UP_TOPIC.has(w))) || referenceStepFollowUp(q);
   let end = context.length;
   while (end > 1 && bare(context[end - 1]!.q)) end--;
   // Only an answered turn is carried (an unanswered one carries nothing, as for lists).
@@ -2870,6 +2884,8 @@ function carryPreviousQuestion(current: string, context: readonly GuestContextTu
   if (q.length > PREV_Q_CARRY_MAX) q = `${q.slice(0, PREV_Q_CARRY_MAX).replace(/\s+\S*$/u, "")}...`;
   return `${current.trimEnd()} (follow-up to: "${q.replace(/"/gu, "'")}")`;
 }
+/** r36: a word that points at a place named earlier ("wahan", "there", "that country"). */
+const PLACE_REF_RE = /\b(?:there|that\s+country|wahan|wahaan|waha|vahan|udhar|us\s+desh|us\s+country)\b|वहाँ|वहां|उधर|उस\s+देश/iu;
 function resolveFixedFollowUp(current: string, context: readonly GuestContextTurn[]): string {
   let out = current;
   // 00050a: "Tell me more about the second one", "doosra wala", "पहला वाला": the position in the last list's closed-vocabulary options.
@@ -3011,6 +3027,10 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
     const asked = destinationCountries(turn.q);
     if (asked.length === 0 && fromAnswer.length > 1) return out;
     const countries = asked.length > 0 ? asked : fromAnswer;
+    // r36 (13 Dec): "aur uski taiyari kab se shuru karu?" in the doctor chain went out "(for studying in India)" because the answer said "India
+    // mein NEET". India read only from an answer is the student's home, not a destination; with no place word in the ask it lends nothing,
+    // and the ask is carried with its goal below.
+    if (asked.length === 0 && countries.length === 1 && countries[0] === "india" && !PLACE_REF_RE.test(current)) return out;
     // One country, in a destination frame ("for studying in X") so the PathLynks topic-only KB query keeps it too.
     // Fix item 2 (8 Dec, PL-G-021): "and for masters?" after a fees question kept Russia but lost the fees; the fixed topic words cross too.
     // Only when the follow-up names nothing but a study level: "what about fees?" or "what is SDS?" after an IELTS question ask about that alone.
@@ -4493,6 +4513,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (replyPartner !== undefined && platformOfPartner(replyPartner) === "pathlynks" && JSON.stringify(done.response).includes(VIDYSEA_PREPROD)) {
         // Review 8 Dec: a bare origin ("…vidysea.com." or "…vidysea.com?x") is rewritten too; a longer host ("…vidysea.com.evil") is not.
         done = { ...done, response: TurnResponseSchema.parse(JSON.parse(withProductionVidyseaLinks(JSON.stringify(done.response)))) };
+      }
+      // r36 (13 Dec): a public PathLynks page the reply names only by its bare path becomes a source, so the widget links it. Added last, after
+      // the answered state and the cards are decided, so neither changes; never on a crisis reply.
+      if (done.response.state !== "escalated") {
+        const pages = barePageSources(done.response.message ?? "", done.response.sources, replyPartner);
+        if (pages.length > 0) done = { ...done, response: TurnResponseSchema.parse({ ...done.response, sources: [...done.response.sources, ...pages] }) };
       }
       return { result: { ...done, ...(s.detectedLang ? { detectedLang: s.detectedLang } : {}), ...(s.replyLang ? { replyLang: s.replyLang } : {}) } };
     })

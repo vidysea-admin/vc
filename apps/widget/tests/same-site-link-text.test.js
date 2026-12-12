@@ -210,3 +210,81 @@ test("8 Dec c8, review: 'x2at', '_on', 'cat', 'upon' are not words; an empty tit
   assert.ok(b._text.indexOf("Packages are on Packages & Pricing.") >= 0, JSON.stringify(b._text));
   q.h.destroy();
 });
+
+// r36 (13 Dec, PathLynks r35): the guest invite printed the bare site path ("Career Library is free to use: /career-library").
+const PL = "https://preprodpathlynks.vidysea.com";
+const PAGE = [{ id: "pathlynks-page-career_library", title: "Career Library", url: PL + "/career-library" }];
+const QUIZ = { id: "catalog-discover", title: "Career Discovery Quiz", url: PL + "/discover" };
+async function plTurn(message, sources, state) {
+  const q = setup({}, { origin: PL, fetch: async () => resp(200, { state: state || "ok", message, claims: [], sources }) });
+  q.h.open();
+  await sendText(q, "How do I become a pilot?");
+  const b = q.log.findAll(hasClass(state === "no_sourced_answer" ? "note" : "bot")).pop();
+  const out = { btns: q.log.findAll(hasClass("pagebtn")), text: b ? b._text : null, bots: q.log.findAll(hasClass("bot")).filter((n) => n.textContent.indexOf("Career Library") >= 0).length };
+  q.h.destroy();
+  return out;
+}
+
+test("r36: a bare own-site path of a source becomes a button; after a colon the sentence ends with a full stop (en, Hinglish, Hindi)", async () => {
+  for (const [line, want] of [
+    ["Career Library is free to use: /career-library", "Career Library is free to use."],
+    ["Career Library free hai: /career-library", "Career Library free hai."],
+    ["करियर लाइब्रेरी मुफ़्त है: /career-library", "करियर लाइब्रेरी मुफ़्त है।"],
+  ]) {
+    const { btns, text } = await plTurn("Fly with a CPL.\n\n" + line + "\nFor guidance that fits you personally, sign in.", PAGE);
+    assert.ok(text.indexOf(want + "\n") >= 0, JSON.stringify(text));
+    assert.ok(text.indexOf("/career-library") < 0, JSON.stringify(text));
+    assert.equal(btns.length, 1);
+    assert.equal(btns[0].href, "/career-library");
+    assert.equal(btns[0].textContent, "Career Library");
+  }
+});
+
+test("r36: the quiz line and a bare path after 'see' or with its own full stop; one button per page", async () => {
+  const msg = "To explore what fits you, try the free Career Discovery quiz: /discover\nOr see /career-library.\nCareer Library is free to use: /career-library.";
+  const { btns, text } = await plTurn(msg, PAGE.concat([QUIZ]));
+  assert.ok(text.indexOf("try the free Career Discovery quiz.\n") >= 0, JSON.stringify(text));
+  assert.ok(text.indexOf("Or see Career Library.\n") >= 0, JSON.stringify(text));
+  assert.ok(text.indexOf("Career Library is free to use.") >= 0 && text.indexOf("use..") < 0, JSON.stringify(text));
+  assert.deepEqual(btns.map((b) => b.href), ["/discover", "/career-library"]);
+});
+
+test("r36, hostile: a bare path that is no source, a longer path, another host's source or no page origin stays as text", async () => {
+  const msg = "Career Library is free to use: /career-library-old\nAdmin: /admin\nRates 24/7 and and/or stay.";
+  const a = await plTurn(msg, PAGE.concat([{ id: "x", title: "Admin", url: "https://evil.test/admin" }]));
+  assert.equal(a.btns.length, 0);
+  assert.ok(a.text.indexOf(msg) === 0, JSON.stringify(a.text));
+  const q = setup({}, { origin: "", fetch: async () => resp(200, { state: "ok", message: "Career Library is free to use: /career-library", claims: [], sources: PAGE }) });
+  q.h.open(); await sendText(q, "q");
+  assert.ok(q.log.findAll(hasClass("bot")).pop()._text.indexOf("free to use: /career-library") >= 0);
+  q.h.destroy();
+});
+
+test("r36: the engine's page source alone does not turn a no-source note into a web answer; its path still becomes a button", async () => {
+  const { btns, text, bots } = await plTurn("I could not find a sourced answer.\n\nCareer Library is free to use: /career-library", PAGE, "no_sourced_answer");
+  assert.ok(text !== null, "still the note bubble");
+  assert.equal(bots, 0, "no bot bubble carries the reply");
+  assert.ok(text.indexOf("Career Library is free to use.") >= 0, JSON.stringify(text));
+  assert.equal(btns.length, 1);
+});
+
+test("r36 review: the page-only source is never listed under Sources; the own-knowledge note stays; a mid-sentence path keeps its words", async () => {
+  const run = async (body) => {
+    const q = setup({}, { origin: PL, fetch: async () => resp(200, Object.assign({ claims: [] }, body)) });
+    q.h.open(); await sendText(q, "q");
+    const srcText = q.log.findAll(hasClass("src")).map((n) => n.textContent).join(" | ");
+    const b = q.log.findAll(hasClass(body.state === "ok" ? "bot" : "note")).pop();
+    const out = { srcText, text: b._text, btns: q.log.findAll(hasClass("pagebtn")) };
+    q.h.destroy();
+    return out;
+  };
+  const ok = await run({ state: "ok", message: "Clear CA.\n\nCareer Library is free to use: /career-library", sources: PAGE, answerBasis: "model_knowledge" });
+  assert.ok(ok.srcText.indexOf("Career Library") < 0, ok.srcText);
+  assert.ok(ok.srcText.indexOf("From my own knowledge") >= 0, ok.srcText);
+  assert.equal(ok.btns.length, 1);
+  const note = await run({ state: "no_sourced_answer", message: "I could not find a sourced answer.\n\nCareer Library is free to use: /career-library", sources: PAGE });
+  assert.ok(note.srcText.indexOf("Career Library") < 0, note.srcText);
+  const mid = await run({ state: "ok", message: "Try the quiz: /discover and more.\nA /career-library, b.", sources: PAGE.concat([QUIZ]) });
+  assert.ok(mid.text.indexOf("Try the quiz: /discover and more.") >= 0, JSON.stringify(mid.text));
+  assert.ok(mid.text.indexOf("A Career Library, b.") >= 0, JSON.stringify(mid.text));
+});

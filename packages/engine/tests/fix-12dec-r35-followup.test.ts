@@ -63,6 +63,20 @@ test("r35 follow-up (r36 ask): 'what exam is it for?' and 'subjects in it' carry
   assert.equal(resolveGuestFollowUp("Is it for real, which exam?", [{ q: "How do I reduce exam stress?", a: "Take breaks." }]), "Is it for real, which exam?");
 });
 
+test("r36 follow-up: 'aur uski taiyari kab se shuru karu?' in the doctor chain carries the doctor goal, not 'studying in India'", () => {
+  const chain = [
+    { q: "Mujhe doctor banna hai", a: "Doctor banne ke liye 12th mein PCB aur phir NEET-UG clear karna padta hai." },
+    { q: "uske liye kaunsa exam dena padega?", a: "India mein MBBS ke liye NEET-UG dena hota hai, jo NTA karata hai." },
+  ];
+  const r = resolveGuestFollowUp("aur uski taiyari kab se shuru karu?", chain);
+  assert.doesNotMatch(r, /studying in India/u, r);
+  assert.match(r, /Mujhe doctor banna hai/u, r);
+  assert.equal(needsGuestContext("aur uski taiyari kab se shuru karu?", chain), true);
+  // A place word still takes the answer's country ("aur wahan" after an answer about Ireland).
+  const abroad = [{ q: "Which country is good for a cheap masters?", a: "Ireland has a two-year stay-back visa." }];
+  assert.match(resolveGuestFollowUp("aur wahan kaam kar sakte hain?", abroad), /Ireland/u);
+});
+
 test("r35 follow-up: a reference with no study step, or with a subject of its own, stays a question of its own", () => {
   const ctx = [{ q: "Mujhe doctor banna hai", a: "Doctor banne ke liye NEET-UG clear karna padta hai." }];
   for (const q of ["what is the best way to prepare for it", "Is that true?", "What does that mean?", "uske liye engineering ka exam kaunsa hai?", "Is IT a good exam choice?"]) {

@@ -52,7 +52,11 @@ function pathlynksCopy<T extends { state?: string; message?: string }>(json: T):
 const INVITE_LINES = "Career Library is free to use: /career-library" + String.fromCharCode(10) + "For guidance that fits you personally, sign in.";
 function pathlynksAnswer<T extends { state?: string; message?: string }>(json: T): T {
   if (json.state === "ok" || json.state === "no_sourced_answer") {
-    return { ...json, message: (json.message ?? "").trimEnd() + String.fromCharCode(10, 10) + INVITE_LINES, signInSuggested: true };
+    // r36 (13 Dec): the invite's bare "/career-library" also brings the page as a link-only source (the widget shows it as a button, never under Sources).
+    const sources = (json as { sources?: { url?: string }[] }).sources ?? [];
+    const page = { id: "pathlynks-page-career_library", kind: "web", title: "Career Library", url: "https://preprodpathlynks.vidysea.com/career-library" };
+    const withPage = sources.some((s) => s.url === page.url) ? sources : [...sources, page];
+    return { ...json, message: (json.message ?? "").trimEnd() + String.fromCharCode(10, 10) + INVITE_LINES, signInSuggested: true, sources: withPage };
   }
   return pathlynksCopy(json);
 }

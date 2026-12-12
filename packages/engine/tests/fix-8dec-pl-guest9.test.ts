@@ -396,7 +396,11 @@ test("010 graph: a model-only pay answer shows the label and the where-to-check 
   assert.match(m, /₹6 se ₹20 lakh/u, m);
   assert.match(m, /andaaze|typical estimates/u, m);
   assert.ok(m.includes(CL), m);
-  assert.ok(!(out.response.sources ?? []).some((s: { url?: string }) => (s.url ?? "").includes("career-library")), JSON.stringify(out.response.sources));
+  // r36 (13 Dec): the page may come back only as the link-only source for the invite's bare path (id "pathlynks-page-"), which the widget
+  // shows as a button and never lists under Sources; never as a source of the figures.
+  const srcs = (out.response.sources ?? []) as { id: string; url?: string }[];
+  assert.ok(!srcs.some((s) => (s.url ?? "").includes("career-library") && !s.id.startsWith("pathlynks-page-")), JSON.stringify(srcs));
+  if (srcs.some((s) => s.id.startsWith("pathlynks-page-"))) assert.match(m, /: \/career-library(?:\n|$)/u, m);
 });
 
 // R1 review B (9 Dec) kept the one sentence left after a model-only lead amount went. 10 Dec (VY-G-033, approved by goal-0a): that rule sent

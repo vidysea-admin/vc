@@ -230,7 +230,10 @@ const historySources = (v: unknown): GuestChatHistorySource[] => {
   const out: GuestChatHistorySource[] = [];
   for (const s of v.slice(0, GUEST_CHAT_LOG_MAX_SOURCES)) {
     if (typeof s !== "object" || s === null) continue;
-    const { title, url } = s as { title?: unknown; url?: unknown };
+    const { title, url, id } = s as { title?: unknown; url?: unknown; id?: unknown };
+    // r36 (13 Dec): the engine's link-only page source (a bare path in the text) is not a source of the answer; the read-back carries no
+    // id, so it is left out here, and a restored no-source note stays a note.
+    if (typeof id === "string" && id.startsWith("pathlynks-page-")) continue;
     if (typeof title !== "string" || !title.trim() || typeof url !== "string" || !/^https:\/\/[^\s]+$/.test(url)) continue;
     out.push({ title: title.slice(0, GUEST_CHAT_LOG_MAX_SOURCE_TEXT), url: url.slice(0, GUEST_CHAT_LOG_MAX_SOURCE_TEXT) });
   }

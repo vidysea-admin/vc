@@ -178,7 +178,9 @@ test("010 graph (grounded): a blog-sourced pay range keeps the estimate label an
   assert.match(m, /typical estimates/u, m);
   // Order: estimate label, check line, then the where-to-check line (tool lines from the finish node may follow).
   assert.match(m, /typical estimates[^\n]*\n\nAmounts change every year[^\n]*\n\nWhere to check \(not the source of these figures\)[^\n]*https:\/\/preprodpathlynks\.vidysea\.com\/career-library/u, m);
-  assert.ok(!(out.response.sources ?? []).some(s => s.url.includes("career-library")), JSON.stringify(out.response.sources));
+  // r36 (13 Dec): only the link-only source for the invite's bare path may name the page; never a source of the figures.
+  assert.ok(!(out.response.sources ?? []).some(s => s.url.includes("career-library") && !s.id.startsWith("pathlynks-page-")), JSON.stringify(out.response.sources));
+  if ((out.response.sources ?? []).some(s => s.id.startsWith("pathlynks-page-"))) assert.match(m, /: \/career-library(?:\n|$)/u, m);
 });
 
 // 077 review A/B (10 Dec): a search-results page is never shown as a source, so a range grounded only on one keeps the estimate label.

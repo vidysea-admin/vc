@@ -858,6 +858,27 @@ export function toolUrl(t: CatalogTool): string {
 export function toolSource(t: CatalogTool): Source {
   return { id: `catalog-${t.id}`, kind: "web", title: t.label, url: toolUrl(t) };
 }
+/**
+ * r36 (13 Dec): a public PathLynks page a PathLynks reply names only by its bare path ("Career Library is free to use: /career-library",
+ * "quiz: /discover") is added as a source, so the widget shows the path as a link to the page instead of raw text. Closed list (the
+ * catalog's PathLynks guest pages); never for another partner; never twice for one address. The id is not `catalog-`, so no tool card
+ * or tool logic reads it as a tool pick.
+ */
+export function barePageSources(text: string, sources: readonly Source[], partner: string | undefined): Source[] {
+  if (platformOfPartner(partner) !== "pathlynks") return [];
+  const have = new Set(sources.map((x) => x.url));
+  // Only the bare path counts: a full address (the pay answer's "where to check" line, never a source by design) is left as it is.
+  const bare = text.replace(/https?:\/\/\S+/giu, " ");
+  const out: Source[] = [];
+  for (const t of TOOL_CATALOG) {
+    if (t.platform !== "pathlynks" || t.auth !== "guest" || t.widgetMounted === false) continue;
+    const url = toolUrl(t);
+    if (have.has(url) || !toolNamedIn(bare, t)) continue;
+    have.add(url);
+    out.push({ id: `pathlynks-page-${t.id}`, kind: "web", title: t.label, url });
+  }
+  return out;
+}
 
 type Lang = "en" | "hi-Latn" | "hi";
 const HEAD: Readonly<Record<CatalogPlatform, Readonly<Record<Lang, string>>>> = Object.freeze({

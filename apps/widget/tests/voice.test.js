@@ -238,6 +238,12 @@ test("the counsellor's audio frames are played; sources arrive as data for the l
   assert.deepEqual(src, [{ title: "AICTE", href: "https://www.aicte-india.org/" }, { title: "bad", href: null }]);
 });
 
+test("r36: the engine's link-only page source (a bare path in text replies) is not listed as a voice answer source", async () => {
+  const s = await started();
+  s.wsk.say({ type: "answer.sources", eventId: "e9", sources: [{ id: "pathlynks-page-career_library", kind: "web", title: "Career Library", url: "https://preprodpathlynks.vidysea.com/career-library" }, { id: "a", kind: "web", title: "AICTE", url: "https://www.aicte-india.org/" }], claims: [] });
+  assert.deepEqual(s.of("sources")[0], [{ title: "AICTE", href: "https://www.aicte-india.org/" }]);
+});
+
 test("a crisis signal shows the helpline (14416 and 112) once, whether the flag, the state or both arrive, and nothing else until the server's message: no paraphrase of its wording", async () => {
   const s = await started();
   s.wsk.say({ type: "flag", eventId: "e1", reason: "crisis_detected", detail: "x" });

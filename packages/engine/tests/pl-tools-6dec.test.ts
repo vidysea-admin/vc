@@ -88,6 +88,35 @@ test("with invites on, PathLynks tool lines sit above the sign-in invite, and th
   assert.equal(m.match(/career-library/gu)?.length, 1, m);
 });
 
+test("r36 (13 Dec): a page the PathLynks guest reply names only by its bare path is also a source, so the widget can show it as a link", async () => {
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const deps = (answer: string): StudentGraphDeps => ({
+    kb, provider: new MockProvider({ responses: { "kb-general-guidance": { answer } as never } }), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
+    recordGap: async () => undefined, countAnonymous: async () => undefined,
+    careerLibrary: { search: async () => ({ rows: [] }), categories: async () => ({ rows: [] }) } as never,
+    grounding: new MockGroundedAnswerer(async () => ({ text: "", sources: [] })), guestPrivacyJudge: { provider: fakeJudge() },
+  });
+  const urls = (r: { sources: { url?: string }[] }) => r.sources.map((s) => s.url ?? "");
+  // The live r35 shape: the answer ends with the invite "Career Library is free to use: /career-library" and no Career Library source.
+  const ca = (await runStudentTurn(deps("Clear the CA Foundation, then Intermediate, then Final."), { mode: "anonymous", text: "How do I become a chartered accountant?", publicPartner: PL } as never)).response;
+  assert.match(ca.message ?? "", /free to use: \/career-library/u, ca.message);
+  const lib = urls(ca).filter((u) => /\/career-library$/u.test(u));
+  assert.equal(lib.length, 1, JSON.stringify(ca.sources));
+  assert.ok(lib[0]!.startsWith("https://"), lib[0]);
+  // Every bare page path the reply text shows has its source, and no address is listed twice.
+  for (const m of (ca.message ?? "").matchAll(/(?:^|[\s(:])(\/(?:career-library|discover))(?=$|[\s).,?!;:])/gmu)) assert.ok(urls(ca).some((u) => u.endsWith(m[1]!)), m[1]);
+  assert.equal(new Set(urls(ca)).size, ca.sources.length, JSON.stringify(ca.sources));
+  // The added page does not change what the turn is: same state and same cards as before the page was added.
+  const off = (await runStudentTurn(deps("Clear the CA Foundation, then Intermediate, then Final."), { mode: "anonymous", text: "How do I become a chartered accountant?", publicPartner: PL, invite: false } as never)).response;
+  assert.equal(ca.state, off.state);
+  // No card is made for the added page (it is not a tool pick): the only card is the quiz the tool line names.
+  assert.ok(!JSON.stringify(ca.ui ?? null).includes("career-library"), JSON.stringify(ca.ui));
+  // A Vidysea guest reply never gets a PathLynks page added, and a reply that names no page gets nothing.
+  const vd = (await runStudentTurn(deps("Clear the CA Foundation, then Intermediate, then Final. See /career-library."), { mode: "anonymous", text: "How do I become a chartered accountant?", publicPartner: "vidysea-dev" } as never)).response;
+  assert.ok(!vd.sources.some((s) => /^pathlynks-page-/u.test(s.id)), JSON.stringify(vd.sources));
+  assert.ok(!off.sources.some((s) => /^pathlynks-page-/u.test(s.id)) || /\/career-library|\/discover/u.test(off.message ?? ""), JSON.stringify(off.sources));
+});
+
 test("review A nit: a bare path before a Devanagari full stop or a colon counts as naming the page; a longer path or another site does not", async () => {
   const { toolNamedIn, catalogTool } = await import("../src/tools/catalog.js");
   const lib = catalogTool("career_library")!;

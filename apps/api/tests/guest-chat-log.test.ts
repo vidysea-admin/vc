@@ -1743,3 +1743,15 @@ test("3 Dec read-back (vidyax retest): each turn carries its state and https sou
     assert.deepEqual(turns[2], { q: "odd", a: "odd" }, "an unknown state and a non-list sources field are left out");
   } finally { g.w.cleanup(); }
 });
+
+test("r36 (13 Dec) read-back: the engine's link-only page source is left out, so a restored no-source note stays a note", async () => {
+  const g = await worldWithLog(ON);
+  try {
+    await turn(g.w, QUESTION, g.vOpts, { chatId: CHAT_ID });
+    const coll = g.w.fakeDb.collection<any>(COLLECTION_NAMES.guest_chat_log);
+    await coll.insertOne({ _id: `${CHAT_ID}:1`, chatId: CHAT_ID, seq: 1, tenant: "vidysea-dev", q: "pay?", a: "Career Library is free to use: /career-library", state: "no_sourced_answer", lang: "", crisis: false, at: new Date(),
+      sources: [{ id: "pathlynks-page-career_library", kind: "web", title: "Career Library", url: "https://example.org/career-library" }, { id: "w1", kind: "web", title: "Real source", url: "https://example.org/real" }] });
+    const r = await history(g.w, { chatId: CHAT_ID }, g.vOpts.headers);
+    assert.deepEqual(r.json.turns[1].sources, [{ title: "Real source", url: "https://example.org/real" }]);
+  } finally { g.w.cleanup(); }
+});

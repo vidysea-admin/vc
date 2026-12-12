@@ -1210,6 +1210,18 @@ const RELATIVE_NAME_RE = new RegExp(
 );
 /** F1: "I live in Baner, Pune": a locality followed by a comma and a capitalised city. The locality is an address; a bare city ("I live in Pune") stays. */
 const LIVE_LOCALITY_RE = /\b((?:i\s+(?:live|stay|reside|am\s+living|am\s+staying)|living|staying|residing)\s+(?:in|at|near)\s+)(\p{L}[\p{L}.'’-]*(?:\s+\p{L}[\p{L}.'’-]*){0,2})(\s*,\s*)(\p{L}[\p{L}'’-]*)/giu;
+/**
+ * r36 privacy review B (13 Dec): a Devanagari name after "मेरा नाम (है)" or a relative's "मेरे भाई का नाम": one to three words up to "है" or a
+ * punctuation mark. Devanagari has no capitals, so a question word ("मेरा नाम क्या है?") is the stop, never a name.
+ */
+// Review r36b: a name may be written in Latin letters inside a Devanagari sentence ("मेरा नाम Rahul है").
+const HI_NAME_WORD = String.raw`(?:[\p{Script=Devanagari}\p{M}]+|[A-Za-z]+)`;
+const HI_NAME_INTRO_RE = new RegExp(
+  // Review r36b: also "हमारा नाम", "मेरा पूरा नाम", "नाम: X" / "नाम - X", up to 5 name words, a name before a new clause (मैं / मुझे / से), and a name followed by "और" / "ही" / "aur" / "hai".
+  String.raw`((?:मेरा|मेरे|मेरी|हमारा|हमारे|हमारी)(?:\s+${HI_NAME_WORD}\s+(?:का|की|के))?(?:\s+पूरा)?\s*नाम(?:\s*[:\-–]\s*|\s+)(?:है\s+)?)(${HI_NAME_WORD}(?:\s+${HI_NAME_WORD}){0,4}?)(?=\s+(?:है|हैं|और|ही|तथा|मैं|मुझे|मेरा|मेरी|मेरे|से|hai|aur|hu|hoon|main|mujhe)(?![\p{L}\p{M}])|\s*[,.।!?;:]|\s*$)`,
+  "gu",
+);
+const HI_NAME_STOP = new Set(["क्या", "कौन", "कुछ", "नहीं", "भी", "तो", "ही", "है", "हैं", "कैसे", "क्यों", "कहाँ", "कहां", "बदलना", "बदलने", "बदल", "लिखें", "लिखना", "लिखा", "सही", "गलत", "नया", "kya", "kaise", "kyu", "kyon", "hai"]);
 const INTRO_MAIN_RE = new RegExp(String.raw`(\b(?:main|mai|mein)\s+)(${NAME_TOKEN}(?:\s+${NAME_TOKEN}){0,2})(\s+(?:hoon|hun|hu|hoo)\b)`, "giu");
 
 const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
@@ -1281,6 +1293,7 @@ export function redactStudentDetails(text: string): string {
   t = t.replace(INTRO_ANY_CASE_RE, (_m, intro: string, run: string) => `${intro}${redactNameRun(run, false)}`);
   t = t.replace(INTRO_I_AM_RE, (_m, intro: string, run: string) => `${intro}${redactNameRun(run, false)}`);
   t = t.replace(RELATIVE_NAME_RE, (_m, intro: string, run: string) => `${intro}${redactNameRun(run, true)}`);
+  t = t.replace(HI_NAME_INTRO_RE, (m, intro: string, run: string) => (run.split(/\s+/u).some((w) => HI_NAME_STOP.has(w)) ? m : `${intro}[name]`));
   t = t.replace(LIVE_LOCALITY_RE, (m, lead: string, place: string, comma: string, next: string) =>
     isCapitalised(next) && place.split(/\s+/u).every((w) => isCapitalised(w)) ? `${lead}[address]${comma}${next}` : m,
   );

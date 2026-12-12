@@ -76,6 +76,7 @@
     var out = [];
     (Array.isArray(list) ? list : []).slice(0, 20).forEach(function (s) {
       if (!s || typeof s !== "object") return;
+      if (typeof s.id === "string" && s.id.indexOf("pathlynks-page-") === 0) return; // r36: a bare path made a link in text replies, not an answer source
       var href = safeHref(s.url);
       var title = typeof s.title === "string" && s.title ? s.title.slice(0, 500) : href || "";
       if (title) out.push({ title: title, href: href });
