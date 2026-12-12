@@ -1167,7 +1167,7 @@ const pathlynksProductAndPage = new RegExp(
   String.raw`${V_LEAD}what(?:\s+is|['’]s)\s+${PATHLYNKS_SITE}\s+and\s+what\s+can\s+${SITE_WHO}\s+do\s+(?:here|on\s+this\s+page)${V_TAIL}`, "iu",
 );
 const pathlynksCareersAsk = new RegExp(
-  String.raw`${V_LEAD}(?:(?:which|what)\s+careers\s+can\s+${SITE_WHO}\s+(?:explore|browse|see|find)\s+${siteWhere(PATHLYNKS_SITE)}|where\s+(?:can|do)\s+(?:i|we)\s+(?:browse|explore|see|find)\s+careers|show\s+me\s+(?:the\s+)?careers)${V_TAIL}`, "iu",
+  String.raw`${V_LEAD}(?:(?:which|what)\s+careers\s+can\s+${SITE_WHO}\s+(?:explore|browse|see|find)\s+${siteWhere(PATHLYNKS_SITE)}|where\s+(?:can|do)\s+(?:i|we)\s+(?:browse|explore|see|find)\s+(?:all\s+(?:the\s+)?)?careers(?:\s+on\s+${PATHLYNKS_SITE})?|show\s+me\s+(?:the\s+)?careers)${V_TAIL}`, "iu",
 );
 const PATHLYNKS_ACCOUNT_HOW = String.raw`(?:how\s+(?:do|can)\s+i|how\s+to|where\s+(?:do|can)\s+i)\s+`;
 const pathlynksSignUpAsk = new RegExp(
@@ -1242,6 +1242,23 @@ const pathlynksPriceAsk = new RegExp(V_LEAD + String.raw`(?:` + [
   String.raw`(?:क्या\s+)?(?:${PL_SITE_ANY}|यह\s+(?:साइट|प्लेटफ़ॉर्म|प्लेटफॉर्म|ऐप))\s+(?:मुफ़्त|मुफ्त|फ्री)\s+है`,
 ].join("|") + ")" + V_TAIL, "iu");
 const pricingMessagePl = "Yes, you can start for free. Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account. If you sign up yourself, your account starts on the Free Plan. Paid packages, which add counselling sessions, are listed under View packages on your dashboard after you sign in (/signin); the price shown there is the one that applies to you.";
+// r35 (12 Dec, site help 7.7): "How is PathLynks different from a counsellor?" got the home-page template. Fixed facts only, from the pricing
+// answer above (paid packages add counselling sessions, under View packages after sign-in); the question is never echoed.
+const PL_A_COUNSELLOR = String.raw`(?:an?\s+|my\s+)?(?:human\s+|real\s+|college\s+|school\s+|career\s+)?counsell?ors?`;
+const pathlynksCounsellorDiff = new RegExp(V_LEAD + String.raw`(?:` + [
+  String.raw`how\s+is\s+(?:${PL_SITE_ANY}|${SITE_THING}|this)\s+different\s+from\s+${PL_A_COUNSELLOR}`,
+  String.raw`(?:is|are)\s+(?:${PL_SITE_ANY}|${SITE_THING})\s+(?:better\s+than|the\s+same\s+as|different\s+from)\s+${PL_A_COUNSELLOR}`,
+  String.raw`what(?:\s+is|['’]s)\s+the\s+difference\s+between\s+(?:(?:${PL_SITE_ANY}|${SITE_THING})\s+and\s+${PL_A_COUNSELLOR}|${PL_A_COUNSELLOR}\s+and\s+(?:${PL_SITE_ANY}|${SITE_THING}))`,
+  String.raw`(?:${PL_SITE_ANY}|यह\s+(?:साइट|प्लेटफ़ॉर्म|प्लेटफॉर्म))\s+और\s+(?:एक\s+)?(?:काउंसलर|काउन्सलर|परामर्शदाता)\s+में\s+क्या\s+(?:फर्क|फ़र्क|अंतर|अन्तर)\s+है`,
+  String.raw`(?:${PL_SITE_ANY}|yeh?\s+(?:site|platform|app))\s+(?:aur|or)\s+(?:ek\s+)?counsell?or\s+(?:me|mein|main)\s+kya\s+(?:fark|farak|farq|antar)\s+hai`,
+].join("|") + ")" + V_TAIL, "iu");
+const counsellorDiffMessagePl = "On PathLynks you explore careers yourself: you browse careers in Career Library (/career-library) and take the Career Discovery quiz (/discover), for free. A counsellor talks with you one to one about your own situation. On PathLynks, paid packages add counselling sessions; they are listed under View packages on your dashboard after you sign in (/signin). I'm the Virtual Counsellor, an AI guide: I help you explore, and you make the decision.";
+// r35 (12 Dec): "PathLynks pe kya kya milta hai?" and "What can I do here without an account?" got the template after a judge call; they are
+// the overview. Whole-question shapes only, and only the site or "here" ("Germany mein kya kya milta hai?" is a study question).
+const pathlynksWhatsHere = new RegExp(V_LEAD + String.raw`(?:` + [
+  String.raw`(?:${PL_SITE_ANY}|yaha(?:a|n|an)?)\s+(?:pe|par|pr)?\s*kya\s+kya\s+(?:milta\s+hai|milte\s+hain|milega|hai|hain|kar\s+sakte\s+hain)`,
+  String.raw`what\s+can\s+${SITE_WHO}\s+do\s+(?:here|on\s+${PATHLYNKS_SITE}|on\s+${SITE_THING})\s+without\s+(?:an?\s+account|signing\s+(?:in|up)|logging\s+in)`,
+].join("|") + ")" + V_TAIL, "iu");
 export const PATHLYNKS_PUBLIC_PAGE_IDS = ["home", "about", "library", "discovery", "signin", "signup"] as const;
 type PathLynksPublicPageId = typeof PATHLYNKS_PUBLIC_PAGE_IDS[number];
 const pathlynksPageGuidance: Record<PathLynksPublicPageId, { message: string; sources: Source[] }> = {
@@ -1266,6 +1283,8 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
   }
   if (page && pathlynksCurrentPage.test(text)) return pathlynksPageGuidance[page];
   if (VC_SELF_ASK.test(text)) return { message: PATHLYNKS_VC_SELF, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksAbout] };
+  if (pathlynksCounsellorDiff.test(text.normalize("NFC"))) return { message: counsellorDiffMessagePl, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery, pathlynksSignIn] };
+  if (pathlynksWhatsHere.test(text.normalize("NFC"))) return { message: overviewMessage, sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery] };
   if (pathlynksSignUpAndAssessments.test(text)) return { message: [signUpMessage, discoveryMessage, questMessage].join(" "), sources: [pathlynksSignUp, pathlynksSignIn, pathlynksDiscovery, pathlynksLibrary] };
   if (pathlynksSignUpAsk.test(text)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
   if (pathlynksSignInAsk.test(text)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
@@ -1673,6 +1692,10 @@ function vidyseaVcSelf(): { message: string; sources: Source[] } {
  */
 const VIDYSEA_SELF_RE = /^I'm the Virtual Counsellor on Vidysea, .* in University Finder \((https:\/\/[^\s)]+)\) or compare colleges in College Compare \((https:\/\/[^\s)]+)\)\. Sign in for advice on your own case\. You make the decisions\.$/u;
 export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | undefined {
+  // r35 (12 Dec): the PathLynks overview, home, Career Library and counsellor answers are translated whole, so no English body follows the
+  // lead line. Hindi and Hinglish text NOT human-vetted yet.
+  const whole = PL_SITE_HELP_IN_LANG.get(message);
+  if (whole) return whole[lang];
   if (message === PATHLYNKS_VC_SELF) {
     return lang === "hi"
       ? "मैं PathLynks पर Virtual Counsellor हूँ, करियर के लिए एक AI गाइड। मैं करियर और स्ट्रीम चुनने में मदद कर सकता हूँ, बता सकता हूँ कि किसी करियर में क्या काम होता है और उसके लिए क्या पढ़ना होता है, और कोर्स और प्रवेश परीक्षाओं के सामान्य सवालों के जवाब दे सकता हूँ, अंग्रेज़ी, हिंदी या हिंग्लिश में। Career Library (/career-library) में करियर देखिए या Career Discovery quiz (/discover) आज़माइए। अपने मामले पर सलाह के लिए साइन इन करें। फ़ैसले आप ही लेते हैं।"
@@ -1689,6 +1712,21 @@ export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | 
   }
   return undefined;
 }
+
+const PL_OVERVIEW_HI_LATN = "PathLynks Vidysea ka career discovery platform hai. Career Library (/career-library) mein careers dekhiye ya public Career Discovery quiz (/discover) try kijiye. Career Quest ke liye sign in karein.";
+const PL_OVERVIEW_HI = "PathLynks, Vidysea का करियर खोजने का प्लेटफ़ॉर्म है। Career Library (/career-library) में करियर देखिए या पब्लिक Career Discovery क्विज़ (/discover) आज़माइए। Career Quest के लिए साइन इन करें।";
+const PL_SITE_HELP_IN_LANG: ReadonlyMap<string, Readonly<Record<"hi" | "hi-Latn", string>>> = new Map([
+  [overviewMessage, { "hi-Latn": PL_OVERVIEW_HI_LATN, hi: PL_OVERVIEW_HI }],
+  [pathlynksPageGuidance.home.message, { "hi-Latn": "Aap PathLynks ke home page par hain. " + PL_OVERVIEW_HI_LATN, hi: "आप PathLynks के होम पेज पर हैं। " + PL_OVERVIEW_HI }],
+  [libraryMessage, {
+    "hi-Latn": "Career Library (/career-library) public hai. Koi category chuniye aur kisi career ko kholkar dekhiye ki usmein kya kaam hota hai.",
+    hi: "Career Library (/career-library) पब्लिक है। कोई कैटेगरी चुनिए और किसी करियर को खोलकर देखिए कि उसमें क्या काम होता है।",
+  }],
+  [counsellorDiffMessagePl, {
+    "hi-Latn": "PathLynks par aap khud careers explore karte hain: Career Library (/career-library) mein careers dekhiye aur Career Discovery quiz (/discover) khud, free mein kijiye. Counsellor aapse one to one aapki apni situation par baat karta hai. PathLynks par paid packages mein counselling sessions milte hain; sign in (/signin) ke baad dashboard par View packages mein dikhte hain. Main Virtual Counsellor hoon, ek AI guide: main explore karne mein madad karta hoon, faisla aap lete hain.",
+    hi: "PathLynks पर आप खुद करियर खोजते हैं: Career Library (/career-library) में करियर देखिए और Career Discovery क्विज़ (/discover) खुद, मुफ़्त में कीजिए। काउंसलर आपसे अलग से, आपकी अपनी स्थिति पर बात करते हैं। PathLynks पर पेड पैकेज में काउंसलिंग सेशन मिलते हैं; साइन इन (/signin) के बाद डैशबोर्ड पर View packages में दिखते हैं। मैं Virtual Counsellor हूँ, एक AI गाइड: मैं खोजने में मदद करता हूँ, फ़ैसला आप लेते हैं।",
+  }],
+]);
 
 /**
  * 00050 cross-site guest help (unified-history design §7, Umesh 30 Nov: one VC across both sites). Each site's widget answers the other site's

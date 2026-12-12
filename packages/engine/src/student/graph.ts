@@ -1990,6 +1990,20 @@ function countriesInOrder(raw: string): string[] {
   for (const c of countriesInLocalized(text)) if (!seen.includes(c)) seen.push(c);
   return seen;
 }
+/**
+ * r35 (12 Dec): "Ireland masters cost for Indian students?" -> "aur wahan kaam kar sakte hain?" carried India, because the demonym in "for Indian
+ * students" counts as India and the vocabulary lists India first. The nationality is not the place asked about: when another country is named
+ * and India is named only as "Indian(s)", India is left out. A question that names India itself keeps it.
+ */
+const INDIA_NAMED_RE = /\b(?:india|bharat)\b|भारत(?!ीय)|इंडिया/iu;
+function destinationCountries(text: string): string[] {
+  const all = countriesIn(text);
+  const dest = all.length > 1 && all.includes("india") && !INDIA_NAMED_RE.test(text) ? all.filter((c) => c !== "india") : all;
+  // Review A (12 Dec): a home the student states ("I am from India, Ireland masters cost?") is never the place asked about either.
+  const home = homeCountries(text);
+  const away = dest.filter((c) => !home.includes(c));
+  return away.length > 0 ? away : dest;
+}
 /** A country the student says they come from ("I am from India", "from India, should I ..."): their home, never an option. */
 function homeCountries(text: string): string[] {
   const out: string[] = [];
@@ -2023,7 +2037,7 @@ function newTermAsk(text: string, context: readonly GuestContextTurn[] | undefin
 }
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && !newTermAsk(text, context) && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined);
+  (context?.length ?? 0) > 0 && !newTermAsk(text, context) && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text));
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -2760,11 +2774,20 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
   // PL-53 (r21-r27, 5 of 12): a follow-up the closed carries could not resolve ("Aur fees kitni lagti hai?", "isme salary kitni milti hai?")
   // went to the model bare. It now carries the earlier question itself: that question already passed the guest judge as general and was
   // masked (guestContext), so it is no more than the student's own masked question; it passes the same redactor as a carried item.
-  // Earlier reviews stand: a list or pair ask that found no list stays bare, and so does a pronoun ask the closed carry declined.
+  // Earlier reviews stand: a list or pair ask that found no list stays bare (a pronoun ask the closed carry declined is carried below, r35).
   // Review (4 Dec): only a leading "aur / and / what about" ask about a fixed study topic ("Aur fees kitni lagti hai?") counts; "Also, what is
   // UCAT?", "And you?" and "uska kya matlab hai" are questions of their own.
   // Review (10 Dec): a living-cost ask ("hostel kitna hai?", "how much is food") carries only when the earlier question names a place or a
   // study topic; after "What is photosynthesis?" it is a question of its own.
+  // r35 (12 Dec): "uske liye kaunsa exam dena padega?" after "Mujhe doctor banna hai" went out bare and got IELTS/GRE instead of NEET, and "and
+  // how long does it take?" after "cheapest way to study it?" (animation) got the APS certificate timeline. A reference that asks a study step
+  // for the earlier goal, and a pronoun ask the closed topic carry left bare, now carry the earlier question the same way (masked, judged,
+  // never a crisis, stress or greeting turn). The pronoun ask must open with "and / aur / also / so": a bare "How long does it take?" after
+  // "Which career suits me?" stays a question of its own (3 Dec review A).
+  if (referenceStepFollowUp(fixed) || (pronounFollowUp(fixed) && CONTINUE_LEAD_RE.test(fixed))) {
+    const carried = carryPreviousQuestion(fixed, context, redact);
+    if (carried) return carried;
+  }
   if (livingCostFollowUp(fixed) && !pronounCostFollowUpBase(fixed)) {
     const lastQ = context[context.length - 1]?.q ?? "";
     if (countriesIn(lastQ).length === 0 && pathlynksSubjectWords(lastQ).length === 0) return typed;
@@ -2805,6 +2828,20 @@ function carryPickedOption(current: string, context: readonly GuestContextTurn[]
   if (!PICK_CUE_RE.test(first)) return undefined;
   const named = options.filter((w) => new RegExp(String.raw`(?<!\p{L})${w.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?!\p{L})`, "u").test(first));
   return named.length === 1 ? `${current.trimEnd()} (about ${named[0]})` : undefined;
+}
+/** r35 (12 Dec): a pronoun ask that opens as a continuation ("and how long does it take?"). */
+const CONTINUE_LEAD_RE = /^\s*(?:and|aur|also|so|to|toh)\b/iu;
+/** r35 (12 Dec): a reference to the earlier goal: never a bare "it" or "that" ("what is the best way to prepare for it" stays a question of its own). */
+const STEP_REF_RE = /\b(?:that\s+one|this\s+one|for\s+(?:it|that|this)|wo\s+wala|woh\s+wala|uske|uska|uski|usme|usmein|iske|iska|iski|isme|ismein)\b|उसके|उसका|उसकी|उसमें|इसके|इसका|इसकी|इसमें/iu;
+/** r35 (12 Dec): the study step asked about: an exam, subjects, a stream, a course or eligibility (not "prepare", "study" or "become"). */
+const STEP_ASK_RE = /\b(?:entrance|exams?|subjects?|streams?|courses?|degree|colleges?|eligib\w*|qualifications?)\b|परीक्षा|एग्जाम|विषय|स्ट्रीम/iu;
+/** r35 (12 Dec): a short reference that asks a study step for the earlier goal ("uske liye kaunsa exam?", "which entrance exam for that?"). */
+function referenceStepFollowUp(text: string): boolean {
+  if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 10) return false;
+  if (!STEP_REF_RE.test(text) || !QUESTION_SHAPE_RE.test(text) || !STEP_ASK_RE.test(text)) return false;
+  if (listReference(text) || ordinalPosition(text) !== undefined || countriesIn(text).length > 0 || ownNameIn(text)) return false;
+  if (publicSmallTalkReply(text) !== undefined || crisisGuard(text).level !== "none" || stressSignal(text)) return false;
+  return pathlynksSubjectWords(text).every((w) => FOLLOW_UP_TOPIC.has(w) || PICK_STEP_WORDS.has(w));
 }
 const PREV_Q_CARRY_MAX = 160;
 /** Fix item 2: a comparison question in Hindi or Hinglish ("X और Y में क्या अंतर है?", "X aur Y mein kya farak hai?"). */
@@ -2954,7 +2991,7 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
   if (out === current && pronounFollowUp(current)) {
     const prevQ = context[context.length - 1]!.q;
     const words = followUpTopicWords(prevQ);
-    const where = countriesIn(prevQ);
+    const where = destinationCountries(prevQ);
     // 00050a: a Hinglish duration ask ("ye kitne time ke liye milta hai?") says "how long" in fixed words, as the country follow-up does.
     const howLong = HI_DURATION_ASK_RE.test(current) ? "how long the " : "";
     if (words.length > 0) return `${out.trimEnd()} (about ${howLong}${words.join(" ")}${where.length > 0 ? ` for studying in ${titleCase(where[0]!)}` : ""})`;
@@ -2968,8 +3005,9 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
     // the question is carried later instead.
     const fromAnswer = countriesIn(turn.a);
     // Review (8 Dec): and the search stops there, so an older turn's country is never lent past it.
-    if (countriesIn(turn.q).length === 0 && fromAnswer.length > 1) return out;
-    const countries = countriesIn(turn.q).length > 0 ? countriesIn(turn.q) : fromAnswer;
+    const asked = destinationCountries(turn.q);
+    if (asked.length === 0 && fromAnswer.length > 1) return out;
+    const countries = asked.length > 0 ? asked : fromAnswer;
     // One country, in a destination frame ("for studying in X") so the PathLynks topic-only KB query keeps it too.
     // Fix item 2 (8 Dec, PL-G-021): "and for masters?" after a fees question kept Russia but lost the fees; the fixed topic words cross too.
     // Only when the follow-up names nothing but a study level: "what about fees?" or "what is SDS?" after an IELTS question ask about that alone.
