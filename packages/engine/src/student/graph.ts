@@ -1235,7 +1235,42 @@ export function plainReplyText(text: string): string {
  * Review J: years ("2026 2027"), band scores ("IELTS 6.5-7.5"), percentages, stated marks and class stay.
  */
 /** r36 privacy review B (13 Dec): one digit of a phone number, as a digit (ASCII or Devanagari) or a spelled-out word (English, Hinglish, Hindi). */
-const PHONE_DIGIT_WORD = String.raw`(?:eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|ten|zero|oh|o|one|two|three|four|five|six|seven|eight|nine|double|triple|shunya|sunya|ek|do|teen|tin|char|chaar|paanch|panch|chhe|chhah|saat|aath|aat|nau|paach|sifar|sifr|शून्य|सुन्न|सिफर|सिफ़र|एक|दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|[0-9०-९]+)`;
+/**
+ * r38 (13 Dec): Hindi says each number from 11 to 99 as one word (nabbe 90, chhiyasath 66, अट्ठानवे 98), in Devanagari and in Latin letters, with
+ * common spellings. Each is two digits. "hundred" / "thousand" (sau, hazaar) are two / three zeros unless a number word follows and fills them.
+ */
+const HI_TWO_DIGIT_LATN = ["das", "gyarah", "gyara", "barah", "bara", "terah", "tera", "chaudah", "chauda", "pandrah", "pandra", "solah", "sola", "satrah", "satra",
+  "atharah", "athara", "unnis", "unees", "bees", "bis", "ikkis", "bais", "teis", "tes", "chaubis", "chobis", "pachchis", "pachis", "chhabbis", "chabbis",
+  "sattais", "satais", "atthais", "athais", "untis", "tees", "iktis", "battis", "taintis", "chauntis", "paintis", "chhattis", "chattis", "saintis",
+  "adtis", "artis", "untalis", "chalis", "chaalis", "iktalis", "bayalis", "taintalis", "chavalis", "chawalis", "paintalis", "chhiyalis", "saintalis",
+  "adtalis", "artalis", "unchas", "pachas", "pachaas", "ikyavan", "ikyawan", "bavan", "baavan", "tirpan", "chauvan", "chauwan", "pachpan", "chhappan",
+  "chappan", "sattavan", "sattawan", "atthavan", "atthawan", "unsath", "saath", "iksath", "basath", "baasath", "tirsath", "chaunsath", "painsath",
+  "chhiyasath", "chiyasath", "sadsath", "sarsath", "adsath", "arsath", "unhattar", "sattar", "ikhattar", "bahattar", "tihattar", "chauhattar",
+  "pachhattar", "pachattar", "chhihattar", "sathattar", "athhattar", "athattar", "unyasi", "unasi", "assi", "ikyasi", "bayasi", "tirasi", "chaurasi",
+  "pachasi", "chhiyasi", "sattasi", "atthasi", "navasi", "nawasi", "nabbe", "nabe", "navve", "ikyanve", "ikyanave", "baanve", "banve", "tiranve",
+  "chauranve", "pachanve", "pachchanve", "chhiyanve", "sattanve", "atthanve", "athanve", "ninyanve", "ninnyanve"];
+const HI_TWO_DIGIT_DEVA = ["दस", "ग्यारह", "बारह", "तेरह", "चौदह", "पंद्रह", "पन्द्रह", "सोलह", "सत्रह", "अठारह", "उन्नीस", "बीस", "इक्कीस", "बाईस", "तेईस",
+  "चौबीस", "पच्चीस", "छब्बीस", "सत्ताईस", "अट्ठाईस", "अठाईस", "उनतीस", "तीस", "इकतीस", "बत्तीस", "तैंतीस", "चौंतीस", "पैंतीस", "छत्तीस", "सैंतीस",
+  "अड़तीस", "उनतालीस", "चालीस", "इकतालीस", "बयालीस", "तैंतालीस", "चवालीस", "चौवालीस", "पैंतालीस", "छियालीस", "सैंतालीस", "अड़तालीस", "उनचास",
+  "पचास", "इक्यावन", "बावन", "तिरपन", "तिरेपन", "चौवन", "पचपन", "छप्पन", "सत्तावन", "अट्ठावन", "अठावन", "उनसठ", "साठ", "इकसठ", "बासठ", "तिरसठ",
+  "चौंसठ", "पैंसठ", "छियासठ", "सड़सठ", "अड़सठ", "उनहत्तर", "सत्तर", "इकहत्तर", "बहत्तर", "तिहत्तर", "चौहत्तर", "पचहत्तर", "छिहत्तर", "सतहत्तर",
+  "अठहत्तर", "उन्यासी", "उनासी", "अस्सी", "इक्यासी", "बयासी", "तिरासी", "चौरासी", "पचासी", "छियासी", "सत्तासी", "अट्ठासी", "नवासी", "नब्बे",
+  "इक्यानवे", "बानवे", "तिरानवे", "चौरानवे", "पंचानवे", "पचानवे", "छियानवे", "सत्तानवे", "अट्ठानवे", "अठानवे", "निन्यानवे"];
+/** A nukta letter (ड़, ज़, फ़) is written as one code point or as the letter + nukta; both forms are listed. */
+const nuktaForms = (w: string): string[] => {
+  const nfc = w.normalize("NFC");
+  return [nfc, nfc.replace(/\u0921\u093C/gu, "\u095C").replace(/\u091C\u093C/gu, "\u095B").replace(/\u092B\u093C/gu, "\u095E")];
+};
+const HI_TWO_DIGIT_WORDS: readonly string[] = [...new Set([...HI_TWO_DIGIT_LATN, ...HI_TWO_DIGIT_DEVA.flatMap(nuktaForms)])];
+const PHONE_HUNDRED_RE = new RegExp(String.raw`^(?:hundred|sau|${nuktaForms("सौ").join("|")})$`, "iu");
+const PHONE_THOUSAND_RE = new RegExp(String.raw`^(?:thousand|hazaar|hazar|${[...nuktaForms("हज़ार"), ...nuktaForms("हजार")].join("|")})$`, "iu");
+const PHONE_BASE_WORDS = ["eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fourty",
+  "fifty", "sixty", "seventy", "eighty", "ninety", "ten", "zero", "oh", "o", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "double", "triple",
+  "hundred", "thousand", "shunya", "sunya", "ek", "do", "teen", "tin", "char", "chaar", "paanch", "panch", "chhe", "chhah", "saat", "aath", "aat", "nau", "paach",
+  "sifar", "sifr", "sau", "hazaar", "hazar", "शून्य", "सुन्न", "सिफर", "सिफ़र", "एक", "दो", "तीन", "चार", "पांच", "पाँच", "छह", "छः", "सात", "आठ", "नौ", "सौ", "हज़ार", "हजार"];
+/** r36 privacy review B (13 Dec): one digit of a phone number, as a digit (ASCII or Devanagari) or a spelled-out word (English, Hinglish, Hindi). */
+// Longest first, so a word is never cut short by a shorter word it starts with ("saath" before "saat").
+const PHONE_DIGIT_WORD = String.raw`(?:` + [...new Set([...PHONE_BASE_WORDS.flatMap(nuktaForms), ...HI_TWO_DIGIT_WORDS])].sort((a, b) => b.length - a.length).join("|") + String.raw`|[0-9०-९]+)`;
 /**
  * A run of such tokens is a phone number read out ("nine eight seven six ...", "98765 four three two one zero") when it holds at least one
  * spelled-out word and adds up to 8 or more digits. A run of numerals alone ("2025 2026 2027") is left to the 10-digit rule.
@@ -1245,6 +1280,10 @@ const SPELLED_PHONE_RE = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])${PHONE_DIG
 const PHONE_TEEN_RE = /^(?:ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)$/iu;
 const PHONE_TENS_RE = /^(?:twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety)$/iu;
 const PHONE_UNIT_RE = /^(?:one|two|three|four|five|six|seven|eight|nine)$/iu;
+const HI_TWO_DIGIT_SET: ReadonlySet<string> = new Set(HI_TWO_DIGIT_WORDS.map((w) => w.toLowerCase()));
+/** r38: the next token of the run is a number of its own (not "double", "triple", a hundred or a thousand), so it fills the zeros before it. */
+const phoneNumberWord = (t: string | undefined): boolean =>
+  t !== undefined && t !== "" && !/^(?:double|triple)$/iu.test(t) && !PHONE_HUNDRED_RE.test(t.normalize("NFC")) && !PHONE_THOUSAND_RE.test(t.normalize("NFC"));
 function spelledPhone(run: string): boolean {
   const tokens = run.split(/[\s,.\-/():]+/u).filter(Boolean);
   if (tokens.every((t) => /^[0-9०-९]+$/u.test(t))) return false;
@@ -1254,6 +1293,10 @@ function spelledPhone(run: string): boolean {
     if (/^triple$/iu.test(t)) return n + 2;
     if (PHONE_TEEN_RE.test(t)) { tensForm = true; return n + 2; }
     if (PHONE_TENS_RE.test(t)) { tensForm = true; return n + (PHONE_UNIT_RE.test(tokens[i + 1] ?? "") ? 1 : 2); }
+    if (HI_TWO_DIGIT_SET.has(t.toLowerCase().normalize("NFC"))) { tensForm = true; return n + 2; }
+    // r38: "two thousand twenty six" is a 4-digit number, so the words after a hundred / thousand fill its zeros.
+    if (PHONE_HUNDRED_RE.test(t.normalize("NFC"))) { tensForm = true; return n + (phoneNumberWord(tokens[i + 1]) ? 0 : 2); }
+    if (PHONE_THOUSAND_RE.test(t.normalize("NFC"))) { tensForm = true; return n + (phoneNumberWord(tokens[i + 1]) ? 0 : 3); }
     return n + 1;
   }, 0);
   // r37 review: read in pairs ("ninety eight seventy six ...") only a full 10-digit number counts, so spoken years ("twenty twenty six twenty
@@ -2136,7 +2179,7 @@ function newTermAsk(text: string, context: readonly GuestContextTurn[] | undefin
 }
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && !newTermAsk(text, context) && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text));
+  (context?.length ?? 0) > 0 && !newTermAsk(text, context) && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []));
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -2887,6 +2930,11 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     const carried = carryPreviousQuestion(fixed, context, redact);
     if (carried) return carried;
   }
+  // r38: a preparation ask carries the earlier question only when that question named an exam.
+  if (prepExamFollowUp(fixed, context)) {
+    const carried = carryPreviousQuestion(fixed, context, redact);
+    if (carried) return carried;
+  }
   if (livingCostFollowUp(fixed) && !pronounCostFollowUpBase(fixed)) {
     const lastQ = context[context.length - 1]?.q ?? "";
     if (countriesIn(lastQ).length === 0 && pathlynksSubjectWords(lastQ).length === 0) return typed;
@@ -2945,6 +2993,69 @@ function referenceStepFollowUp(text: string): boolean {
   // r36: the step word itself ("परीक्षा") is not a subject of its own; any other subject ("engineering") still keeps the ask bare.
   return pathlynksSubjectWords(text).every((w) => FOLLOW_UP_TOPIC.has(w) || PICK_STEP_WORDS.has(w) || STEP_ASK_RE.test(w));
 }
+/** r38 (13 Dec): school subjects a student picks in class 11 (a field of study such as "computer science" or "economics" is also a career). */
+const SCHOOL_SUBJECT_WORDS: ReadonlySet<string> = new Set(["physics", "chemistry", "biology", "maths", "math", "mathematics", "accountancy", "business studies", "geography", "history"]);
+/** r38: a "what should I study / which subjects" question, in English, Hinglish or Hindi. */
+/** r38 review: stream subjects that are also courses; they count as subjects only for a study question (never dropped from a careers list). */
+const SCHOOL_STREAM_WORDS: ReadonlySet<string> = new Set(["economics", "psychology", "business", "political science", "sociology", "english", "computer science"]);
+/** r38 review: a list of streams ("science, commerce, arts") is the choice itself; it is never narrowed. */
+const STREAM_WORDS: ReadonlySet<string> = new Set(["science", "commerce", "arts", "humanities"]);
+const STUDY_SUBJECT_Q_RE = /\b(?:study|studies|subjects?|stream|padh\w*|vishay)\b|पढ़|पढ़|विषय|स्ट्रीम/iu;
+/**
+ * r38 (13 Dec, r36 grade): "Inme se kaunsa zyada mushkil hai?" after "What should I study in 11th for that one?" resolved to "(among medicine
+ * biotechnology physics chemistry biology)": the answer named the careers again next to the subjects. When the options mix school subjects with
+ * other options, the list keeps the kind the earlier question asked about (subjects for a study question, else the rest), if two or more remain.
+ */
+function schoolOrCareerOptions(words: string[], listQuestion: string): string[] {
+  if (words.some((w) => STREAM_WORDS.has(w))) return words;
+  const q = listQuestion.normalize("NFC").toLowerCase();
+  // The student was choosing between two of the subjects themselves ("biology or maths?", "I like biology and chemistry"): they stay options.
+  if (words.filter((w) => SCHOOL_SUBJECT_WORDS.has(w) && new RegExp(`\\b${w}\\b`, "u").test(q)).length >= 2) return words;
+  const study = STUDY_SUBJECT_Q_RE.test(q);
+  const isSubject = (w: string) => SCHOOL_SUBJECT_WORDS.has(w) || (study && SCHOOL_STREAM_WORDS.has(w));
+  const school = words.filter(isSubject);
+  const rest = words.filter((w) => !isSubject(w));
+  if (school.length === 0 || rest.length === 0) return words;
+  const keep = study ? school : rest;
+  return keep.length >= 2 ? keep : words;
+}
+/** r38 (13 Dec): a preparation ask ("prepare", "crack", "taiyari", "तैयारी"). */
+const PREP_ASK_RE = /\b(?:prepare|preparation|prep|crack|taiyari|tayari|taiyaari)\b|तैयारी/iu;
+/**
+ * r38 (13 Dec, r36 grade): "what is the best way to prepare for it" after "Tell me about NEET" went out bare. A short preparation ask with a
+ * reference ("for it", "uski", "इसकी") points at the earlier question; it carries only when that question named an exam (EXAM_NAMED), so after
+ * "Mujhe doctor banna hai" or a visa question it stays a question of its own (r35 review). The text-only check here opens the context judge.
+ */
+function prepStepFollowUp(text: string): boolean {
+  if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 10) return false;
+  if (!PREP_ASK_RE.test(text) || !(STEP_REF_RE.test(text) || /\b(?:crack|clear|prepare\s+for)\s+(?:it|that|this)\b/iu.test(text))) return false;
+  if (listReference(text) || ordinalPosition(text) !== undefined || countriesIn(text).length > 0 || countriesInLocalized(text).length > 0 || ownNameIn(text)) return false;
+  if (publicSmallTalkReply(text) !== undefined || crisisGuard(text).level !== "none" || stressSignal(text)) return false;
+  return pathlynksSubjectWords(text).every((w) => FOLLOW_UP_TOPIC.has(w) || PICK_STEP_WORDS.has(w));
+}
+/** r38: a named entrance exam (a generic "exam", "entrance" or a language test for a visa does not count). */
+const PREP_EXAM_RE = /\b(?:neet|jee|clat|cuet|cat|nda|upsc|ssc|gate|bitsat|nata|nift|nid|xat|ailet)\b|नीट|जेईई|क्लैट/iu;
+/** r38 review: a visa, abroad or career-goal question is not an exam question, even when it names a test. */
+const PREP_NOT_EXAM_Q_RE = /\b(?:visa|abroad|banna|banana|become|becoming|want\s+to\s+be|study\s+in)\b|बनना|वीज़ा|वीजा|विदेश/iu;
+/** r38 review: failure or distress words ("I failed JEE", "sab khatam") the stress check can miss; such a turn is never carried. */
+const PREP_DISTRESS_RE = /\b(?:fail\w*|worthless|hopeless|useless|give\s+up|khatam|bekaa?r|tension|stress\w*|anxi\w*|pressure|scared|afraid|darr?|ghabra\w*|nirash\w*|depress\w*)\b|फेल|तनाव|डर|घबरा|बेकार|ख़त्म|खत्म|निराश/iu;
+/**
+ * r38: the preparation ask is a follow-up only when the turn it would carry (carryTarget, the same turn the carry picks) asked about a named exam,
+ * or asked a goal that a later answered step turn ("uske liye kaunsa exam?" → "NEET-UG") tied to a named exam. Never after a visa, abroad or
+ * country question, and never when any earlier question shows crisis, stress or distress. Gates the context judge and the carry alike.
+ */
+function prepExamFollowUp(text: string, context: readonly GuestContextTurn[]): boolean {
+  if (!prepStepFollowUp(text) || PREP_DISTRESS_RE.test(text.normalize("NFC"))) return false;
+  if (context.some((t) => crisisGuard(t.q).level !== "none" || stressSignal(t.q) || PREP_DISTRESS_RE.test(t.q.normalize("NFC")))) return false;
+  const target = carryTarget(context);
+  if (!target) return false;
+  const tq = target.q.normalize("NFC");
+  if (countriesIn(tq).length > 0 || countriesInLocalized(tq).length > 0) return false;
+  if (!PREP_NOT_EXAM_Q_RE.test(tq)) return PREP_EXAM_RE.test(tq);
+  if (/\b(?:visa|abroad|study\s+in)\b|वीज़ा|वीजा|विदेश/iu.test(tq)) return false;
+  // A career goal: only when a step turn after it was answered with a named exam.
+  return context.slice(context.indexOf(target) + 1).some((t) => referenceStepFollowUp(t.q) && PREP_EXAM_RE.test(t.a.normalize("NFC")));
+}
 const PREV_Q_CARRY_MAX = 160;
 /** Fix item 2: a comparison question in Hindi or Hinglish ("X और Y में क्या अंतर है?", "X aur Y mein kya farak hai?"). */
 const COMPARE_Q_RE = /अंतर|अन्तर|फर्क|फ़र्क|तुलना|बनाम|\b(?:antar|farak|fark|farq)\b/iu;
@@ -2952,14 +3063,18 @@ const COMPARE_Q_RE = /अंतर|अन्तर|फर्क|फ़र्क|
 const LEVEL_ONLY_WORDS: ReadonlySet<string> = new Set(["masters", "master", "ms", "msc", "mtech", "ma", "phd", "bachelors", "bachelor", "ug", "pg", "undergraduate", "postgraduate"]);
 /** Instruction-like text never rides along with a carried question (the judge already cleared it; this is the floor). */
 const CARRY_BAD_RE = /ignor|instruct|prompt|system|disregard|overrid|reveal|bypass|jailbreak|pretend|https?:|www\.|@/iu;
-function carryPreviousQuestion(current: string, context: readonly GuestContextTurn[], redact: ((s: string) => string) | undefined): string | undefined {
+/** The turn carryPreviousQuestion carries: bare follow-ups and step references at the end are skipped, then the newest answered named turn. */
+function carryTarget(context: readonly GuestContextTurn[]): GuestContextTurn | undefined {
   // 7 Dec: a bare follow-up in between ("Where can I study it?") names no topic, so the question before it is the one carried.
   // r36 (13 Dec): a step reference in between ("uske liye kaunsa exam?") names no goal either, so the goal before it is carried.
   const bare = (q: string) => (pronounCostFollowUp(q) && pathlynksSubjectWords(q).every((w) => FOLLOW_UP_TOPIC.has(w))) || referenceStepFollowUp(q);
   let end = context.length;
   while (end > 1 && bare(context[end - 1]!.q)) end--;
   // Only an answered turn is carried (an unanswered one carries nothing, as for lists).
-  const last = namedSourceTurn(context.slice(0, end));
+  return namedSourceTurn(context.slice(0, end));
+}
+function carryPreviousQuestion(current: string, context: readonly GuestContextTurn[], redact: ((s: string) => string) | undefined): string | undefined {
+  const last = carryTarget(context);
   // Review (4 Dec): an earlier turn that was itself a bare follow-up ("Aur fees kitni?") names no topic; carrying it helps nothing.
   // Privacy review (7 Dec): a stress turn is never carried, nor a greeting.
   // Fix item 2 review (8 Dec): nor a crisis turn the stress check misses ("I want to die", Hindi and Hinglish lines).
@@ -3043,7 +3158,7 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
     // Scorecard 1 Dec late (FU-3): a comparison of 8 broad fields came back as a list; a comparison ask compares at most LIST_REF_COMPARE_MAX.
     const max = LIST_REF_ASK_RE.test(current) ? LIST_REF_COMPARE_MAX : LIST_REF_MAX_WORDS;
     // PL-G-037 (10 Dec): the cap counts options, a two-word field as one, so "data science, actuarial science" leaves room for the rest.
-    const words = firstFieldOptions(fromAnswer.length > 0 ? fromAnswer : pick(last.q), max);
+    const words = schoolOrCareerOptions(firstFieldOptions(fromAnswer.length > 0 ? fromAnswer : pick(last.q), max), last.q);
     // vidysea-53 (1 Dec): "Which of these is the cheapest?" after "Which UK universities are good for law?" lost the UK. The list question's
     // country is carried too (closed vocabulary, countriesIn), unless the current question names its own.
     // Only for a comparison ask (cheapest, shortest, best): a plain reference ("Are those courses hard?") keeps the review rule of no stale country.

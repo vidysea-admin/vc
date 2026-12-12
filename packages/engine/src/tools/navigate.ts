@@ -1169,23 +1169,31 @@ const pathlynksProductAndPage = new RegExp(
 const pathlynksCareersAsk = new RegExp(
   String.raw`${V_LEAD}(?:(?:which|what)\s+careers\s+can\s+${SITE_WHO}\s+(?:explore|browse|see|find)\s+${siteWhere(PATHLYNKS_SITE)}|where\s+(?:can|do)\s+(?:i|we)\s+(?:browse|explore|see|find)\s+(?:all\s+(?:the\s+)?)?careers(?:\s+on\s+${PATHLYNKS_SITE})?|show\s+me\s+(?:the\s+)?careers)${V_TAIL}`, "iu",
 );
+/** r38 (13 Dec): Hindi "how do I ..." endings and an optional "PathLynks par" before the account step. */
+const HI_KARU = String.raw`(?:करें|करूँ|करूं|करू|करे|करते\s+हैं)`;
+const HI_ACCOUNT_LEAD = String.raw`(?:(?:पाथ\s*लिंक्स|${PATHLYNKS_SITE})\s+(?:पर|पे|में)\s+)?`;
 const PATHLYNKS_ACCOUNT_HOW = String.raw`(?:how\s+(?:do|can)\s+i|how\s+to|where\s+(?:do|can)\s+i)\s+`;
+/** r38: an optional Hinglish site lead ("PathLynks par account kaise banaye?"). */
+const HI_LATN_SITE_LEAD = String.raw`(?:${PATHLYNKS_SITE}\s+(?:par|pe|mein|me)\s+)?`;
 const pathlynksSignUpAsk = new RegExp(
-  String.raw`${V_LEAD}(?:${PATHLYNKS_ACCOUNT_HOW}(?:sign[\s-]*up|register|create\s+(?:an?\s+|my\s+)?account|make\s+(?:an?\s+)?account)(?:\s+(?:on|for|with)\s+(?:${PATHLYNKS_SITE}|${SITE_THING}))?|account\s+kaise\s+(?:banaye|banayen|banaen|banau|banaun|banate\s+hain)|(?:sign\s*up|register)\s+kaise\s+(?:kare|karen|karein|karu|karun|karte\s+hain))${V_TAIL}`, "iu",
+  String.raw`${V_LEAD}(?:${PATHLYNKS_ACCOUNT_HOW}(?:sign[\s-]*up|register|create\s+(?:an?\s+|my\s+)?account|make\s+(?:an?\s+)?account)(?:\s+(?:on|for|with)\s+(?:${PATHLYNKS_SITE}|${SITE_THING}))?|${HI_LATN_SITE_LEAD}account\s+kaise\s+(?:banaye|banayen|banaen|banau|banaun|banate\s+hain)|${HI_LATN_SITE_LEAD}(?:sign\s*up|register)\s+kaise\s+(?:kare|karen|karein|karu|karun|karte\s+hain)|${HI_ACCOUNT_LEAD}(?:साइन\s*अप|रजिस्टर)\s+कैसे\s+${HI_KARU}|${HI_ACCOUNT_LEAD}(?:अकाउंट|अकाउन्ट|खाता)\s+कैसे\s+(?:बनाएँ|बनाएं|बनायें|बनाऊँ|बनाऊं|बनाते\s+हैं))${V_TAIL}`, "iu",
 );
 // 30 Nov live run (vidyax #8): the natural compound "how do I sign up on this website and what assessments will I get?". Whole-question match only.
 const pathlynksSignUpAndAssessments = new RegExp(
   String.raw`${V_LEAD}${PATHLYNKS_ACCOUNT_HOW}(?:sign[\s-]*up|register|create\s+(?:an?\s+)?account)(?:\s+(?:on|for|with)\s+(?:${PATHLYNKS_SITE}|${SITE_THING}))?\s+and\s+what\s+(?:career\s+)?(?:assessments?|tests?|quiz(?:zes)?)\s+(?:will\s+i\s+get|are\s+there|do\s+you\s+have|does\s+it\s+have|are\s+available|can\s+i\s+take)${V_TAIL}`, "iu",
 );
 const pathlynksSignInAsk = new RegExp(
-  String.raw`${V_LEAD}(?:${PATHLYNKS_ACCOUNT_HOW}(?:sign\s*in|log\s*in)(?:\s+(?:to|on|into)\s+${PATHLYNKS_SITE})?|(?:login|log\s+in|sign\s*in)\s+kaise\s+(?:kare|karen|karein|karu|karun|karte\s+hain))${V_TAIL}`, "iu",
+  String.raw`${V_LEAD}(?:${PATHLYNKS_ACCOUNT_HOW}(?:sign\s*in|log\s*in)(?:\s+(?:to|on|into)\s+${PATHLYNKS_SITE})?|${HI_LATN_SITE_LEAD}(?:login|log\s+in|sign\s*in)\s+kaise\s+(?:kare|karen|karein|karu|karun|karte\s+hain)|${HI_ACCOUNT_LEAD}(?:लॉगिन|लॉग\s*इन|साइन\s*इन)\s+कैसे\s+${HI_KARU})${V_TAIL}`, "iu",
 );
-const pathlynksTopic = (topic: string) => new RegExp(
-  String.raw`${V_LEAD}${PATHLYNKS_ASK}${topic}${PATHLYNKS_SUFFIX}(?:\s+without\s+(?:signing|logging)\s+in)?${V_TAIL}`, "iu",
+/** r38 (13 Dec): "career quiz kahan hai?", "करियर क्वेस्ट क्या है?": where it is or what it is, in Hinglish or Hindi. */
+const HI_TOPIC_ASK = String.raw`(?:\s+(?:kahan|kahaan|kaha|kidhar)\s+(?:hai|he|milega|milegi|milta\s+hai|milti\s+hai)|\s+kya\s+(?:hai|he|hota\s+hai|hoti\s+hai))`;
+const HI_TOPIC_ASK_DEVA = String.raw`\s+(?:कहाँ|कहां|किधर)\s+(?:है|मिलेगा|मिलेगी|मिलता\s+है|मिलती\s+है)|\s+क्या\s+(?:है|होता\s+है|होती\s+है)`;
+const pathlynksTopic = (topic: string, topicHi: string) => new RegExp(
+  String.raw`${V_LEAD}(?:${PATHLYNKS_ASK}${topic}${PATHLYNKS_SUFFIX}(?:\s+without\s+(?:signing|logging)\s+in)?|${topic}${HI_TOPIC_ASK}|(?:${topicHi})(?:${HI_TOPIC_ASK_DEVA}))${V_TAIL}`, "iu",
 );
-const pathlynksLibraryAsk = pathlynksTopic(PATHLYNKS_LIBRARY);
-const pathlynksDiscoveryAsk = pathlynksTopic(PATHLYNKS_DISCOVERY);
-const pathlynksQuestAsk = pathlynksTopic(PATHLYNKS_QUEST);
+const pathlynksLibraryAsk = pathlynksTopic(PATHLYNKS_LIBRARY, String.raw`करियर\s+लाइब्रेरी`);
+const pathlynksDiscoveryAsk = pathlynksTopic(PATHLYNKS_DISCOVERY, String.raw`करियर\s+(?:डिस्कवरी\s+)?(?:क्विज़|क्विज|क्विज़)`);
+const pathlynksQuestAsk = pathlynksTopic(PATHLYNKS_QUEST, String.raw`करियर\s+क्वेस्ट`);
 const pathlynksBoth = new RegExp(
   String.raw`${V_LEAD}${PATHLYNKS_ASK}${PATHLYNKS_LIBRARY}\s+and\s+(?:the\s+)?${PATHLYNKS_QUEST}${PATHLYNKS_SUFFIX}(?:[?.]\s*(?:can|may)\s+i\s+use\s+them\s+(?:before\s+(?:signing|logging)\s+in|without\s+(?:signing|logging)\s+in))?${V_TAIL}`, "iu",
 );
@@ -1237,9 +1245,9 @@ const pathlynksPriceAsk = new RegExp(V_LEAD + String.raw`(?:` + [
   String.raw`does\s+${PL_PRICE_SITE}\s+cost(?:\s+(?:money|anything))?`,
   String.raw`how\s+much\s+(?:does|is)\s+${PL_PRICE_SITE}(?:\s+cost)?`,
   String.raw`${PATHLYNKS_SITE}(?:['’]s)?\s+(?:pricing|prices?|plans?|packages?|fees?|charges?|cost)`,
-  String.raw`(?:kya\s+)?(?:${PL_SITE_ANY}|yeh?\s+(?:site|website|platform|app))\s+(?:free|paid|muft)\s+(?:hai|he)`,
+  String.raw`(?:kya\s+)?(?:${PL_SITE_ANY}|yeh?\s+(?:site|website|platform|app))\s+(?:free|paid|muft)\s+(?:hai|he)(?:\s+kya)?`,
   String.raw`(?:${PL_SITE_ANY}|yeh?\s+(?:site|website|platform|app))\s+(?:ka|ki|ke)\s+(?:kitna|kitne)\s+(?:paise|paisa|charge|fees?)\s+(?:hai|hain|lagte\s+hain|lagta\s+hai)`,
-  String.raw`(?:क्या\s+)?(?:${PL_SITE_ANY}|यह\s+(?:साइट|प्लेटफ़ॉर्म|प्लेटफॉर्म|ऐप))\s+(?:मुफ़्त|मुफ्त|फ्री)\s+है`,
+  String.raw`(?:क्या\s+)?(?:${PL_SITE_ANY}|यह\s+(?:साइट|प्लेटफ़ॉर्म|प्लेटफॉर्म|ऐप))\s+(?:मुफ़्त|मुफ्त|फ्री)\s+है(?:\s+क्या)?`,
 ].join("|") + ")" + V_TAIL, "iu");
 const pricingMessagePl = "Yes, you can start for free. Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account. If you sign up yourself, your account starts on the Free Plan. Paid packages, which add counselling sessions, are listed under View packages on your dashboard after you sign in (/signin); the price shown there is the one that applies to you.";
 // r35 (12 Dec, site help 7.7): "How is PathLynks different from a counsellor?" got the home-page template. Fixed facts only, from the pricing
@@ -1259,8 +1267,20 @@ const pathlynksWhatsHere = new RegExp(V_LEAD + String.raw`(?:` + [
   String.raw`(?:${PL_SITE_ANY}|yaha(?:a|n|an)?)\s+(?:pe|par|pr|mein|me)?\s*kya[\s-]+kya\s+(?:milta\s+hai|milte\s+hain|milega|hai|hain|kar\s+sakte\s+hain)`,
   // r36: the same ask in Devanagari ("पाथलिंक्स पर क्या क्या मिलता है?", "यहाँ क्या क्या मिलता है?").
   String.raw`(?:${PL_SITE_ANY}|यहाँ|यहां|यहा)\s+(?:(?:पर|पे|में)\s+)?क्या[\s-]+क्या\s+(?:मिलता\s+है|मिलते\s+हैं|मिलेगा|है|हैं|कर\s+सकते\s+हैं)`,
-  String.raw`what\s+can\s+${SITE_WHO}\s+do\s+(?:here|on\s+${PATHLYNKS_SITE}|on\s+${SITE_THING})\s+without\s+(?:an?\s+account|signing\s+(?:in|up)|logging\s+in)`,
 ].join("|") + ")" + V_TAIL, "iu");
+/**
+ * r38 (13 Dec, r36 grade: completeness): "what can I do here without signing in?" got the general overview. It gets what a guest can do, from
+ * the same verified pages (Career Library, the Career Discovery quiz, this chat) and what needs an account (Career Quest). English, Hinglish, Hindi.
+ */
+const PL_NO_ACCOUNT = String.raw`(?:an?\s+account|signing\s+(?:in|up)|logging\s+in|login|log\s+in|sign\s*(?:in|up))`;
+const pathlynksGuestActions = new RegExp(V_LEAD + String.raw`(?:` + [
+  String.raw`what\s+(?:all\s+)?can\s+${SITE_WHO}\s+(?:do|use|see)\s+(?:here\s+|on\s+${PATHLYNKS_SITE}\s+|on\s+${SITE_THING}\s+|on\s+this\s+page\s+)?without\s+${PL_NO_ACCOUNT}`,
+  String.raw`without\s+${PL_NO_ACCOUNT},?\s+what\s+(?:all\s+)?can\s+${SITE_WHO}\s+(?:do|use|see)(?:\s+(?:here|on\s+${PATHLYNKS_SITE}|on\s+${SITE_THING}))?`,
+  String.raw`(?:yaha(?:a|n|an)?\s+|${PL_SITE_ANY}\s+(?:pe|par|mein|me)\s+)?bina\s+(?:sign\s*in|sign\s*up|login|log\s+in|account)\s+(?:ke|kiye)\s+(?:yaha(?:a|n|an)?\s+|${PL_SITE_ANY}\s+(?:pe|par|mein|me)\s+)?(?:(?:main|mai|hum)\s+)?kya(?:[\s-]+kya)?\s+(?:kar\s+(?:sakta|sakti|sakte)\s+(?:hoon|hu|hun|hain|hai|ho)|milta\s+hai|milega)`,
+  String.raw`(?:(?:यहाँ|यहां)\s+|(?:${PL_SITE_ANY})\s+(?:पर|पे|में)\s+)?बिना\s+(?:साइन\s*इन|साइन\s*अप|लॉगिन|लॉग\s*इन|अकाउंट|अकाउन्ट)\s+(?:के|किए|किये)\s+(?:(?:यहाँ|यहां)\s+|(?:${PL_SITE_ANY})\s+(?:पर|पे|में)\s+)?(?:(?:मैं|हम)\s+)?क्या(?:[\s-]+क्या)?\s+(?:कर\s+(?:सकता|सकती|सकते)\s+(?:हूँ|हूं|हैं|है|हो)|मिलता\s+है|मिलेगा)`,
+].join("|") + ")" + V_TAIL, "iu");
+const guestActionsMessagePl = "Without an account you can browse careers in Career Library (/career-library) and open any career to see what it involves, take the Career Discovery quiz (/discover), and ask me about careers, streams, courses and entrance exams here. Sign in (/signin) to use Career Quest, the student journey for discovering your strengths and choosing a career. New to PathLynks? Create an account (/signup).";
+const GUEST_ACTIONS_SOURCES: Source[] = [pathlynksLibrary, pathlynksDiscovery, pathlynksSignIn, pathlynksSignUp];
 export const PATHLYNKS_PUBLIC_PAGE_IDS = ["home", "about", "library", "discovery", "signin", "signup"] as const;
 type PathLynksPublicPageId = typeof PATHLYNKS_PUBLIC_PAGE_IDS[number];
 const pathlynksPageGuidance: Record<PathLynksPublicPageId, { message: string; sources: Source[] }> = {
@@ -1278,6 +1298,8 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
   // 00050 cross-site (design §7): a whole-question ask about Vidysea gets Vidysea's public answer with its full links.
   const cross = vidyseaCrossGuidance(text);
   if (cross) return cross;
+  // r38: before the page answers, so "what can I do on this page without signing in?" is the guest answer on every page.
+  if (pathlynksGuestActions.test(text.normalize("NFC"))) return { message: guestActionsMessagePl, sources: GUEST_ACTIONS_SOURCES };
   if (page && pathlynksProductAndPage.test(text)) {
     const here = pathlynksPageGuidance[page];
     const sources = [pathlynksAbout, ...here.sources, pathlynksLibrary, pathlynksDiscovery].filter((src, i, all) => all.findIndex((o) => o.id === src.id) === i);
@@ -1698,6 +1720,9 @@ export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | 
   // lead line. Hindi and Hinglish text NOT human-vetted yet.
   const whole = PL_SITE_HELP_IN_LANG.get(message);
   if (whole) return whole[lang];
+  // r38 (13 Dec): an answer joined from fixed parts ("sign up" + "quiz" + "Career Quest", overview + page line) is translated part by part.
+  const parts = plSiteHelpParts(message);
+  if (parts) return parts.map((m) => PL_SITE_HELP_IN_LANG.get(m)![lang]).join(" ");
   if (message === PATHLYNKS_VC_SELF) {
     return lang === "hi"
       ? "मैं PathLynks पर Virtual Counsellor हूँ, करियर के लिए एक AI गाइड। मैं करियर और स्ट्रीम चुनने में मदद कर सकता हूँ, बता सकता हूँ कि किसी करियर में क्या काम होता है और उसके लिए क्या पढ़ना होता है, और कोर्स और प्रवेश परीक्षाओं के सामान्य सवालों के जवाब दे सकता हूँ, अंग्रेज़ी, हिंदी या हिंग्लिश में। Career Library (/career-library) में करियर देखिए या Career Discovery quiz (/discover) आज़माइए। अपने मामले पर सलाह के लिए साइन इन करें। फ़ैसले आप ही लेते हैं।"
@@ -1724,11 +1749,67 @@ const PL_SITE_HELP_IN_LANG: ReadonlyMap<string, Readonly<Record<"hi" | "hi-Latn"
     "hi-Latn": "Career Library (/career-library) public hai. Koi category chuniye aur kisi career ko kholkar dekhiye ki usmein kya kaam hota hai.",
     hi: "Career Library (/career-library) पब्लिक है। कोई कैटेगरी चुनिए और किसी करियर को खोलकर देखिए कि उसमें क्या काम होता है।",
   }],
+  // r38 (13 Dec, r36 grade: language 3): the rest of the PathLynks site-help answers, whole. Not human-vetted yet.
+  [signUpMessage, {
+    "hi-Latn": "Sign-up page (/signup) par apna PathLynks account banaiye. Agar account pehle se hai to sign in kijiye (/signin). Career Library aap bina account ke bhi dekh sakte hain.",
+    hi: "साइन-अप पेज (/signup) पर अपना PathLynks अकाउंट बनाइए। अगर अकाउंट पहले से है, तो साइन इन कीजिए (/signin)। Career Library आप बिना अकाउंट के भी देख सकते हैं।",
+  }],
+  [signInMessage, {
+    "hi-Latn": "Sign-in page (/signin) par apne PathLynks student account mein sign in kijiye. PathLynks par naye hain? Account banaiye (/signup).",
+    hi: "साइन-इन पेज (/signin) पर अपने PathLynks स्टूडेंट अकाउंट में साइन इन कीजिए। PathLynks पर नए हैं? अकाउंट बनाइए (/signup)।",
+  }],
+  [discoveryMessage, {
+    "hi-Latn": "Public, tasveeron wala Career Discovery quiz (/discover) try kijiye aur dekhiye ki kaun se career areas aapke liye ho sakte hain.",
+    hi: "पब्लिक, तस्वीरों वाला Career Discovery क्विज़ (/discover) आज़माइए और देखिए कि कौन-से करियर क्षेत्र आपके लिए हो सकते हैं।",
+  }],
+  [questMessage, {
+    "hi-Latn": "Career Quest students ki journey hai: apni khoobiyan pehchaniye, career chuniye aur apni profile banaiye. Career Quest ke liye sign in karein.",
+    hi: "Career Quest स्टूडेंट्स की यात्रा है: अपनी खूबियाँ पहचानिए, करियर चुनिए और अपनी प्रोफ़ाइल बनाइए। Career Quest के लिए साइन इन करें।",
+  }],
+  [pricingMessagePl, {
+    "hi-Latn": "Haan, aap free mein shuru kar sakte hain. Career Library (/career-library) aur Career Discovery quiz (/discover) free hain aur inke liye account nahi chahiye. Khud sign up karne par aapka account Free Plan par shuru hota hai. Paid packages, jinmein counselling sessions milte hain, sign in (/signin) ke baad dashboard par View packages mein dikhte hain; wahan dikhayi gayi keemat hi aap par laagu hoti hai.",
+    hi: "हाँ, आप मुफ़्त में शुरू कर सकते हैं। Career Library (/career-library) और Career Discovery क्विज़ (/discover) मुफ़्त हैं और इनके लिए अकाउंट नहीं चाहिए। खुद साइन अप करने पर आपका अकाउंट Free Plan पर शुरू होता है। पेड पैकेज, जिनमें काउंसलिंग सेशन मिलते हैं, साइन इन (/signin) के बाद डैशबोर्ड पर View packages में दिखते हैं; वहाँ दिखाई गई कीमत ही आप पर लागू होती है।",
+  }],
+  [guestActionsMessagePl, {
+    "hi-Latn": "Bina account ke aap Career Library (/career-library) mein careers dekh sakte hain aur kisi bhi career ko kholkar jaan sakte hain ki usmein kya kaam hota hai, Career Discovery quiz (/discover) de sakte hain, aur yahan mujhse careers, streams, courses aur entrance exams ke baare mein pooch sakte hain. Career Quest, yaani apni khoobiyan pehchanne aur career chunne ki student journey, ke liye sign in (/signin) karein. PathLynks par naye hain? Account banaiye (/signup).",
+    hi: "बिना अकाउंट के आप Career Library (/career-library) में करियर देख सकते हैं और किसी भी करियर को खोलकर जान सकते हैं कि उसमें क्या काम होता है, Career Discovery क्विज़ (/discover) दे सकते हैं, और यहाँ मुझसे करियर, स्ट्रीम, कोर्स और प्रवेश परीक्षाओं के बारे में पूछ सकते हैं। Career Quest, यानी अपनी खूबियाँ पहचानने और करियर चुनने की स्टूडेंट यात्रा, के लिए साइन इन (/signin) करें। PathLynks पर नए हैं? अकाउंट बनाइए (/signup)।",
+  }],
+  [pathlynksPageGuidance.about.message, { "hi-Latn": "Yeh About PathLynks page hai. " + PL_OVERVIEW_HI_LATN, hi: "यह About PathLynks पेज है। " + PL_OVERVIEW_HI }],
+  [pathlynksPageGuidance.library.message, {
+    "hi-Latn": "Aap Career Library par hain. Koi category chuniye aur kisi career ko kholkar dekhiye ki usmein kya kaam hota hai. Aap bina sign in ke bhi browse kar sakte hain.",
+    hi: "आप Career Library पर हैं। कोई कैटेगरी चुनिए और किसी करियर को खोलकर देखिए कि उसमें क्या काम होता है। आप बिना साइन इन के भी देख सकते हैं।",
+  }],
+  [pathlynksPageGuidance.discovery.message, {
+    "hi-Latn": "Aap public Career Discovery quiz par hain. Jo tasveerein aapko sabse zyada apne jaisi lagein, unhein chuniye aur dekhiye ki kaun se career areas aapke liye ho sakte hain.",
+    hi: "आप पब्लिक Career Discovery क्विज़ पर हैं। जो तस्वीरें आपको सबसे ज़्यादा अपने जैसी लगें, उन्हें चुनिए और देखिए कि कौन-से करियर क्षेत्र आपके लिए हो सकते हैं।",
+  }],
+  [pathlynksPageGuidance.signin.message, {
+    "hi-Latn": "Yeh page aapke PathLynks student account mein sign in karne ke liye hai. Sign in ke baad aap Career Quest use kar sakte hain, ya bina account ke Career Library dekh sakte hain.",
+    hi: "यह पेज आपके PathLynks स्टूडेंट अकाउंट में साइन इन करने के लिए है। साइन इन के बाद आप Career Quest इस्तेमाल कर सकते हैं, या बिना अकाउंट के Career Library देख सकते हैं।",
+  }],
+  [pathlynksPageGuidance.signup.message, {
+    "hi-Latn": "Yeh page PathLynks account banane ke liye hai. Agar account pehle se hai to sign-in use kijiye. Career Library aap bina account ke bhi dekh sakte hain.",
+    hi: "यह पेज PathLynks अकाउंट बनाने के लिए है। अगर अकाउंट पहले से है, तो साइन-इन इस्तेमाल कीजिए। Career Library आप बिना अकाउंट के भी देख सकते हैं।",
+  }],
   [counsellorDiffMessagePl, {
     "hi-Latn": "PathLynks par aap khud careers explore karte hain: Career Library (/career-library) mein careers dekhiye aur Career Discovery quiz (/discover) khud, free mein kijiye. Counsellor aapse one to one aapki apni situation par baat karta hai. PathLynks par paid packages mein counselling sessions milte hain; sign in (/signin) ke baad dashboard par View packages mein dikhte hain. Main Virtual Counsellor hoon, ek AI guide: main explore karne mein madad karta hoon, faisla aap lete hain.",
     hi: "PathLynks पर आप खुद करियर खोजते हैं: Career Library (/career-library) में करियर देखिए और Career Discovery क्विज़ (/discover) खुद, मुफ़्त में कीजिए। काउंसलर आपसे अलग से, आपकी अपनी स्थिति पर बात करते हैं। PathLynks पर पेड पैकेज में काउंसलिंग सेशन मिलते हैं; साइन इन (/signin) के बाद डैशबोर्ड पर View packages में दिखते हैं। मैं Virtual Counsellor हूँ, एक AI गाइड: मैं खोजने में मदद करता हूँ, फ़ैसला आप लेते हैं।",
   }],
 ]);
+
+/** r38: the fixed parts a joined PathLynks answer is made of, in order, or undefined when any part has no whole translation. */
+function plSiteHelpParts(message: string): string[] | undefined {
+  const keys = [...PL_SITE_HELP_IN_LANG.keys()].sort((a, b) => b.length - a.length);
+  const out: string[] = [];
+  let rest = message;
+  while (rest !== "") {
+    const k = keys.find((key) => rest === key || rest.startsWith(key + " "));
+    if (k === undefined) return undefined;
+    out.push(k);
+    rest = rest.slice(k.length).trimStart();
+  }
+  return out.length >= 2 ? out : undefined;
+}
 
 /**
  * 00050 cross-site guest help (unified-history design §7, Umesh 30 Nov: one VC across both sites). Each site's widget answers the other site's
@@ -1870,12 +1951,15 @@ export function pathlynksSiteHelp(text: string, page?: PathLynksPublicPageId): {
   const t = (text ?? "").slice(0, 600).normalize("NFKC");
   const cross = vidyseaCrossSiteHelp(t);
   if (cross) return cross;
-  if (/sign[\s-]*up|register|create\s+(?:an?\s+)?account|account\s+kaise/iu.test(t)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
-  if (/sign[\s-]*in|log[\s-]*in/iu.test(t)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
+  // r38: "without signing in / bina login ke / बिना साइन इन" asks what a guest can do; it is never the sign-in answer.
+  // Review: only a "what can I do / kya kar sakta" ask; "I cannot sign in without the OTP" keeps the sign-in answer below.
+  if (/\b(?:without|bina)\s+(?:an?\s+)?(?:sign|log|account)|बिना\s+(?:साइन|लॉग|अकाउंट|अकाउन्ट)/iu.test(t) && /\bwhat\s+(?:all\s+)?(?:can|could)\b|\bkya\s+(?:kya\s+)?(?:kar|dekh|use|mil)|क्या\s+(?:क्या\s+)?(?:कर|देख|मिल)/iu.test(t)) return { message: guestActionsMessagePl, sources: GUEST_ACTIONS_SOURCES };
+  if (/sign[\s-]*up|register|create\s+(?:an?\s+)?account|account\s+kaise|साइन\s*अप|रजिस्टर|(?:अकाउंट|अकाउन्ट|खाता)\s+(?:कैसे\s+)?बना/iu.test(t)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
+  if (/sign[\s-]*in|log[\s-]*in|साइन\s*इन|लॉग\s*इन|लॉगिन/iu.test(t)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
   const parts: { message: string; sources: Source[] }[] = [];
-  if (/career\s+library|library/iu.test(t)) parts.push({ message: libraryMessage, sources: [pathlynksLibrary] });
-  if (/discover|quiz/iu.test(t)) parts.push({ message: discoveryMessage, sources: [pathlynksDiscovery] });
-  if (/career[\s-]*quest|\bquest\b/iu.test(t)) parts.push({ message: questMessage, sources: [pathlynksSignIn] });
+  if (/career\s+library|library|लाइब्रेरी/iu.test(t)) parts.push({ message: libraryMessage, sources: [pathlynksLibrary] });
+  if (/discover|quiz|क्विज|डिस्कवरी/iu.test(t)) parts.push({ message: discoveryMessage, sources: [pathlynksDiscovery] });
+  if (/career[\s-]*quest|\bquest\b|क्वेस्ट/iu.test(t)) parts.push({ message: questMessage, sources: [pathlynksSignIn] });
   if (parts.length === 0 && !page && VC_SELF_LOOSE.test(t)) return { message: PATHLYNKS_VC_SELF, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksAbout] };
   // PL-G-051: a price word in a site_help question gets the fixed cost answer (the judge already said the question is about the site).
   if (parts.length === 0 && PL_SITE_NAMED.test(t) && /\bfree\b|\bpaid\b|\bpricing\b|\bsubscriptions?\b|\bmuft\b|मुफ़्त|मुफ्त|फ्री/iu.test(t)) {
