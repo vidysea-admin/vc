@@ -181,3 +181,51 @@ test("r37 review: 'triple' adds two digits and 'o' is a zero", () => {
   }
   assert.equal(red("o bhai, kya karu?"), "o bhai, kya karu?");
 });
+
+// r41 (13 Dec, peer bucket B): the redactor's known limits from the r38/r39 reviews.
+test("r41: a phone number with digits and number words glued together is masked whole, with no '+' left over", () => {
+  for (const [q, leak] of [
+    ["my number is 9876five43210", /9876|43210|five/u], ["98765four3210 pe call karo", /98765|3210|four/u], ["nine876543210", /nine|876543210/u],
+    ["call 9 8 7 six5 4 3 2 1 0 now", /six5|7 six|3 2 1/u], ["mera number nau8765 43210 hai", /nau|8765|43210/u], ["९८७६५चार३२१०", /९८७६५|३२१०/u],
+  ] as const) {
+    const out = red(q);
+    assert.doesNotMatch(out, leak, `${q} -> ${out}`);
+    assert.match(out, /\[phone\]/u, q);
+  }
+  for (const q of ["+91 nine 8765 43210", "+91-98765-four-three-two-one-zero", "+91nine876543210"]) {
+    const out = red(q);
+    assert.equal(out, "[phone]", `${q} -> ${out}`);
+  }
+  // Ordinary text with digits next to letters stays.
+  for (const q of ["class 10th aur 12th ke baad", "covid19 ke baad ek do saal", "mp3 aur mp4 files", "B2B vs B2C marketing course", "2nd year me 3 subjects"]) assert.equal(red(q), q);
+});
+
+test("r41: 'saath' (with / together) is not read as sixty unless the run has other number context", () => {
+  for (const q of ["paanch saath char saath teen saath do saath", "ek saath do saath teen saath char saath", "mere saath ek do teen char paanch chhe saath",
+    "hum saath saath ek do teen char paanch padhenge"]) assert.equal(red(q), q, q);
+  // A real number with "saath" in it is still masked: next to numerals, next to other tens words, or long enough on its own.
+  for (const [q, leak] of [["mera number 98 76 saath 43 21 hai", /98|76|43/u], ["nabbe saath sattar assi pachas", /nabbe|sattar/u],
+    ["nau aath saath chhe paanch chaar teen do ek shunya", /nau aath|teen do/u]] as const) {
+    const out = red(q);
+    assert.doesNotMatch(out, leak, `${q} -> ${out}`);
+    assert.match(out, /\[phone\]/u, q);
+  }
+});
+
+test("r41: chained '@' addresses leave no tail", () => {
+  for (const [q, leak] of [["p@q.rs@t.uv", /@|t\.uv|p@/u], ["mail a@b.com@c.org now", /@|c\.org/u], ["x@y.co@z", /@|z$/u], ["x@p@q.rs hi", /x@|@/u]] as const) {
+    const out = red(q);
+    assert.doesNotMatch(out, leak, `${q} -> ${out}`);
+    assert.match(out, /\[email\]/u, q);
+  }
+});
+
+test("r41: still fast on 48k-character hostile input built from the new shapes (best of 3 under 100 ms)", () => {
+  const N = 48_000;
+  for (const [k, v] of [["glued", "9five".repeat(N / 5)], ["glued-word", "nine8".repeat(N / 5)], ["at-chain", "a@b.cc".repeat(N / 6)],
+    ["at-bare", "a@".repeat(N / 2)], ["saath", "saath ".repeat(N / 6)], ["plus", "+9 ".repeat(N / 3)]] as const) {
+    let best = Infinity;
+    for (let i = 0; i < 3; i += 1) { const t = performance.now(); red(v); best = Math.min(best, performance.now() - t); }
+    assert.ok(best < 100, `${k}: ${Math.round(best)} ms`);
+  }
+});

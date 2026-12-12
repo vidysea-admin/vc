@@ -1275,7 +1275,12 @@ const PHONE_DIGIT_WORD = String.raw`(?:` + [...new Set([...PHONE_BASE_WORDS.flat
  * A run of such tokens is a phone number read out ("nine eight seven six ...", "98765 four three two one zero") when it holds at least one
  * spelled-out word and adds up to 8 or more digits. A run of numerals alone ("2025 2026 2027") is left to the 10-digit rule.
  */
-const SPELLED_PHONE_RE = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])${PHONE_DIGIT_WORD}(?:[\s,.\-/():]+${PHONE_DIGIT_WORD}){2,}(?![\p{L}\p{M}\p{N}])`, "giu");
+// r41 (13 Dec): digits and number words may also be glued with no space ("9876five43210", "nine876543210"); only a digit-letter seam counts,
+// never letter-letter, so ordinary words are not cut into number words. A "+" before the run goes with it ("+91 nine ...").
+// Two tokens are enough ("nine876543210"); the 8 / 10-digit count below still decides.
+const PHONE_SEP = String.raw`(?:[\s,.\-/():]+|(?<=[0-9०-९])(?=[\p{L}\p{M}])|(?<=[\p{L}\p{M}])(?=[0-9०-९]))`;
+const PHONE_SEP_SPLIT_RE = new RegExp(PHONE_SEP, "u");
+const SPELLED_PHONE_RE = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])\+?(?<![\p{L}\p{M}\p{N}])${PHONE_DIGIT_WORD}(?:${PHONE_SEP}${PHONE_DIGIT_WORD})+(?![\p{L}\p{M}\p{N}])`, "giu");
 /** r37 (13 Dec): "ninety eight seventy six ..." — a teen is two digits; a tens word is two digits, or one when a units word follows it (98). */
 const PHONE_TEEN_RE = /^(?:ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)$/iu;
 const PHONE_TENS_RE = /^(?:twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety)$/iu;
@@ -1284,13 +1289,21 @@ const HI_TWO_DIGIT_SET: ReadonlySet<string> = new Set(HI_TWO_DIGIT_WORDS.map((w)
 /** r38: the next token of the run is a number of its own (not "double", "triple", a hundred or a thousand), so it fills the zeros before it. */
 const phoneNumberWord = (t: string | undefined): boolean =>
   t !== undefined && t !== "" && !/^(?:double|triple)$/iu.test(t) && !PHONE_HUNDRED_RE.test(t.normalize("NFC")) && !PHONE_THOUSAND_RE.test(t.normalize("NFC"));
+/**
+ * r41 (13 Dec): Latin "saath" is also "with / together" ("ek saath", "mere saath"), so it is read as sixty only when the run has other number
+ * context: a numeral or another tens / teen word. Otherwise it adds no digit. (Devanagari साठ is only sixty; "with" is साथ.)
+ */
+const SAATH_RE = /^saath$/iu;
 function spelledPhone(run: string): boolean {
-  const tokens = run.split(/[\s,.\-/():]+/u).filter(Boolean);
+  const tokens = run.replace(/^\+/u, "").split(PHONE_SEP_SPLIT_RE).filter(Boolean);
   if (tokens.every((t) => /^[0-9०-९]+$/u.test(t))) return false;
+  const numberContext = tokens.some((t) => /^[0-9०-९]+$/u.test(t) || PHONE_TEEN_RE.test(t) || PHONE_TENS_RE.test(t)
+    || (!SAATH_RE.test(t) && HI_TWO_DIGIT_SET.has(t.toLowerCase().normalize("NFC"))));
   let tensForm = false;
   const digits = tokens.reduce((n, t, i) => {
     if (/^[0-9०-९]+$/u.test(t)) return n + t.length;
     if (/^triple$/iu.test(t)) return n + 2;
+    if (SAATH_RE.test(t) && !numberContext) return n;
     if (PHONE_TEEN_RE.test(t)) { tensForm = true; return n + 2; }
     if (PHONE_TENS_RE.test(t)) { tensForm = true; return n + (PHONE_UNIT_RE.test(tokens[i + 1] ?? "") ? 1 : 2); }
     if (HI_TWO_DIGIT_SET.has(t.toLowerCase().normalize("NFC"))) { tensForm = true; return n + 2; }
@@ -1336,6 +1349,15 @@ function maskEmails(s: string): string {
         if (EMAIL_TLD_RE.test(s)) end = EMAIL_TLD_RE.lastIndex;
       }
       if (end !== -1) {
+        // r41 (13 Dec): an address chained with more "@" parts ("p@q.rs@t.uv", "x@p@q.rs") is masked whole, so no "@t.uv" or "x@" is left.
+        while (start - 1 > last && s[start - 1] === "@" && !EMAIL_STOP_RE.test(s[start - 2]!)) {
+          start -= 1;
+          while (start > last && !EMAIL_STOP_RE.test(s[start - 1]!)) start -= 1;
+        }
+        while (s[end] === "@") {
+          end += 1;
+          while (end < s.length && !EMAIL_STOP_RE.test(s[end]!)) end += 1;
+        }
         out += s.slice(last, start) + "[email]";
         last = end;
         at = s.indexOf("@", end);
