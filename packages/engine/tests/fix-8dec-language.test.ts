@@ -92,3 +92,16 @@ test("fix item 3 review: English lines with 'Aur', 'me' or 'nahi' stay English (
   }
   for (const q of ["aur 10 lakh me?", "aur 5 lakh mein?", "aur 2 crore me"]) assert.equal(detectLanguageOffline(q).lang, "hi-Latn", q);
 });
+
+// r41 (13 Dec, r36 grade note): "aur wahan rehne ka kharcha?" read as English. Place and living-cost words are never English,
+// and they count only beside a second Hindi word, so an English sentence or a lone word stays English.
+test("r41: a Hinglish living-cost follow-up is Hinglish; English asks with the same words stay English", () => {
+  for (const q of ["aur wahan rehne ka kharcha?", "rehne ka kharcha?", "yahan ka kharcha kitna?", "wahan rehna mehenga hai?", "aur waha ka kharcha"]) {
+    assert.equal(detectLanguageOffline(q).lang, "hi-Latn", q);
+  }
+  // r41 review: an English crisis line with one of the new words stays English.
+  for (const q of ["What is the cost of living in Germany?", "Wahan Restaurant in Delhi", "Tell me about the Yahan app", "kharcha",
+    "I want to die, kharcha is too much", "I live in Waha Sasta Nagar"]) {
+    assert.equal(detectLanguageOffline(q).lang, "en", q);
+  }
+});

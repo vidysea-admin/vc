@@ -378,7 +378,10 @@ const HINGLISH_STRONG_IF_NOT_ENGLISH: ReadonlySet<string> = new Set(["karo", "ba
   // ("I met Jeeta and Jeeti today", "Aaj Tak"), so they sit in this tier, not in HINGLISH_MARKERS (which also keeps them off the guest whitelist).
   "aaj", "jeeta", "jeeti", "jeete", "kisne",
   // Review (10 Dec): common Hinglish verbs that can also be a name (Hoga, Sakti), so only beside a second Hindi word.
-  "hoga", "hogi", "honge", "sakta", "sakti", "milega"]);
+  "hoga", "hogi", "honge", "sakta", "sakti", "milega",
+  // r41 (13 Dec): "aur wahan rehne ka kharcha?" read as English. Place and living-cost words; kept in this tier (not HINGLISH_MARKERS),
+  // so they need a second Hindi word and never join the PathLynks guest whitelist.
+  "wahan", "wahaan", "waha", "yahan", "yahaan", "yaha", "rehne", "rehna", "rehte", "kharcha", "kharche", "kharch", "mehenga", "mehnga", "sasta"]);
 const ENGLISH_FUNCTION_WORDS: ReadonlySet<string> = new Set(["i", "a", "an", "the", "is", "are", "was", "do", "does", "not", "what", "how", "which", "of", "to", "for", "in", "on", "my", "you", "it", "this", "that", "and", "or", "with",
   "me", "about", "tell", "can", "will", "be", "have", "from", "at", "please", "good", "asks", "studies",
   "he", "she", "his", "her", "they", "we", "who"]);

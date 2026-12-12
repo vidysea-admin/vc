@@ -103,3 +103,27 @@ test("r41: a Germany work-while-studying ask gets the official 140 / 280 days or
   assert.ok(statesWorkHours("आप साल में 140 पूरे दिन काम कर सकते हैं।"));
   assert.ok(!statesWorkHours("The visa takes 15 days to process."));
 });
+
+// r41 (13 Dec, grader note): "How many hours can I work on a student visa in France?" got no official rule.
+test("r41: a France work-while-studying ask gets the official 964 hours a year rule", () => {
+  for (const q of ["How many hours can I work on a student visa in France?", "and can I work part time there? (for studying in France)",
+    "France mein padhai ke saath part time job kar sakte hain?", "क्या फ्रांस में पढ़ाई के साथ काम कर सकते हैं?", "Paris me student job kitne ghante?"]) {
+    const r = workRuleFor(q);
+    assert.equal(r?.id, "fr_work_hours", q);
+    assert.match(r!.source.url, /^https:\/\/www\.service-public\.gouv\.fr\//u);
+    assert.match(r!.fact, /964 hours a year/u);
+    assert.match(workHint(q), /964 hours/u);
+  }
+  const r = workRuleFor("Can I work while studying in France?")!;
+  assert.match(workLine(r, "en"), /Service-Public/u);
+  assert.match(workLine(r, "hi-Latn"), /964/u);
+  assert.match(workLine(r, "hi"), /964/u);
+  for (const q of ["Can I work while studying in France or Germany?", "Can I work in France after my masters?", "France job seeker visa",
+    "Can I work while studying in the Netherlands?", "France student visa cost?",
+    // r41 review: a tourist or visitor may not work; Algerian students have a separate rule; names and other places are not France.
+    "Can I work in France on a tourist visa", "Can I work part time in the UK on a visitor visa?", "Can I work in France as a student from Algeria?",
+    "Paris Hilton part time job", "Paris Saint-Germain job", "Lyon works part time job in my college",
+    "Can I work part time while studying in Paris, Texas?"]) {
+    assert.equal(workRuleFor(q), undefined, q);
+  }
+});

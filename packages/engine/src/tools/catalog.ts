@@ -735,6 +735,8 @@ const AU_WORK_URL = "https://www.studyaustralia.gov.au/en/plan-your-move/your-gu
 const UK_WORK_URL = "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-student";
 const CA_WORK_URL = "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/work/work-off-campus.html";
 const DE_WORK_URL = "https://www.make-it-in-germany.com/en/study-vocational-training/studying-in-germany/work";
+// r41 (13 Dec): France from Service-Public (French government), page verified 1 Dec 2026; Code du travail art. R5221-26.
+const FR_WORK_URL = "https://www.service-public.gouv.fr/particuliers/vosdroits/F2728";
 export const WORK_RULES: readonly CuratedFigure[] = Object.freeze([
   Object.freeze({
     id: "ie_work_hours", asOf: "2026-12-09",
@@ -786,6 +788,16 @@ export const WORK_RULES: readonly CuratedFigure[] = Object.freeze([
       hi: "आधिकारिक नियम (Make it in Germany, जर्मन सरकार का पोर्टल, 13 दिसंबर 2026 को जाँचा): EU के बाहर के छात्र साल में 140 पूरे दिन या 280 आधे दिन काम कर सकते हैं, या लेक्चर के दिनों में हफ्ते में 20 घंटे तक; सेमेस्टर ब्रेक में कोई सीमा नहीं। यूनिवर्सिटी में स्टूडेंट असिस्टेंट की नौकरी इस गिनती में नहीं आती।",
     }),
   }),
+  Object.freeze({
+    id: "fr_work_hours", asOf: "2026-12-13",
+    source: Object.freeze({ title: "Service-Public.fr (French government): Work authorisation of a foreign employee", url: FR_WORK_URL }),
+    fact: "a student from outside the EU with a student visa (VLS-TS) or student residence card may work as an employee up to 964 hours a year (60% of the legal annual working time) with no separate work permit; the year counts from the permit's start date; Algerian students follow a separate rule",
+    lines: Object.freeze({
+      en: "Official rule (Service-Public.fr, the French government site, checked 13 Dec 2026): a student from outside the EU with a student visa or student residence card may work up to 964 hours a year (60% of full-time work) without a separate work permit. The year counts from the date the permit starts.",
+      "hi-Latn": "Official rule (Service-Public.fr, French sarkar ki site, 13 Dec 2026 ko check kiya): EU ke bahar ke student, student visa ya student residence card ke saath, saal mein 964 ghante tak (full-time ka 60%) kaam kar sakte hain, alag work permit ke bina. Saal permit shuru hone ki tareekh se gina jata hai.",
+      hi: "आधिकारिक नियम (Service-Public.fr, फ्रांस सरकार की साइट, 13 दिसंबर 2026 को जाँचा): EU के बाहर के छात्र, स्टूडेंट वीज़ा या स्टूडेंट रेज़िडेंस कार्ड के साथ, साल में 964 घंटे तक (फुल-टाइम का 60%) काम कर सकते हैं, अलग वर्क परमिट के बिना। साल परमिट शुरू होने की तारीख से गिना जाता है।",
+    }),
+  }),
 ]);
 // A work-while-studying ask. Hindi words are written without the nukta (the text is read with it removed).
 const WORK_ASK = W(String.raw`\bwork(?:ing)?\b|\bpart[\s-]?time\b|\bjobs?\b|\bkaam\b|\bnaukri\b|काम|नौकरी|जॉब|पार्ट[\s-]?टाइम`);
@@ -793,18 +805,21 @@ const WORK_ASK = W(String.raw`\bwork(?:ing)?\b|\bpart[\s-]?time\b|\bjobs?\b|\bka
 const AFTER_STUDY = W(String.raw`\bafter\s+(?:my\s+|the\s+|your\s+)?(?:masters?|degree|graduation|graduating|course|studies|study|bachelors?|btech|mbbs|phd|mba)\b|\bpost[\s-]?(?:study|graduation)\b|\bpsw\b|\bpgwp\b|\bgraduate\s+route\b|\bwork\s+(?:permit|visa)\b|\bpadhai\s+ke\s+baad\b|पढाई\s*के\s*बाद|\bafter\s+(?:completing|finishing|i\s+(?:finish|graduate|complete))\b|\bonce\s+i\s+(?:graduate|finish|complete)\b|\bstay\s*back\b|\bsettle\b|\bpr\b`);
 // Review (9 Dec): work experience, a spouse's or dependant's work and Northern Ireland (UK rules) are other questions.
 // r41 review: job-seeker / Opportunity Card in Devanagari, graduates' jobs, placements, job chances (not part-time),
-// working professionals, working holiday, a job offer and work after school are other questions too.
-const NOT_STUDENT_WORK = W(String.raw`\bjob[\s-]*seekers?\b|\bopportunity\s+card\b|\bchancenkarte\b|जॉब\s*सीकर|(?:ऑपर्च्युनिटी|अपॉर्च्युनिटी)\s*कार्ड|\bgraduates?\b|\bplacements?\b|(?<!part[\s-]?time\s)\bjobs?\s+(?:ke\s+)?chances?\b|\bworking\s+(?:professionals?|holiday)\b|\bjob\s+offers?\b|\bafter\s+(?:10th|12th|school)\b|\bwork\s+experience\b|\bspouse\b|\bwife\b|\bhusband\b|\bdependants?\b|\bdependents?\b|\bnorthern\s+ireland\b`);
+// working professionals, working holiday, a job offer, work after school, a tourist or visitor visa (no right to work)
+// and Algerian students (France has a separate rule for them) are other questions too.
+const NOT_STUDENT_WORK = W(String.raw`\bjob[\s-]*seekers?\b|\bopportunity\s+card\b|\bchancenkarte\b|जॉब\s*सीकर|(?:ऑपर्च्युनिटी|अपॉर्च्युनिटी)\s*कार्ड|\bgraduates?\b|\bplacements?\b|(?<!part[\s-]?time\s)\bjobs?\s+(?:ke\s+)?chances?\b|\bworking\s+(?:professionals?|holiday)\b|\bjob\s+offers?\b|\bafter\s+(?:10th|12th|school)\b|\b(?:tourist|visitor|visit)\s+visas?\b|\balgeria(?:n)?\b|\bwork\s+experience\b|\bspouse\b|\bwife\b|\bhusband\b|\bdependants?\b|\bdependents?\b|\bnorthern\s+ireland\b`);
 const IRELAND = W(String.raw`\bireland\b|\birish\b|\bdublin\b|आयरलैंड`);
 const AUSTRALIA = W(String.raw`\baustralia\b|\baustralian\b|\bsydney\b|\bmelbourne\b|ऑस्ट्रेलिया|आस्ट्रेलिया`);
-const NO_WORK_RULE_PLACE = W(String.raw`\b(?:austria|usa|u\.s\.a?|united\s+states|america|france|netherlands|italy|spain|new\s+zealand|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया|अमेरिका|फ्रांस`);
-/** The official student work rule a work-while-studying ask about exactly one of Ireland, Australia, the UK, Canada or Germany needs, or undefined. */
+const NO_WORK_RULE_PLACE = W(String.raw`\b(?:austria|usa|u\.s\.a?|united\s+states|america|netherlands|italy|spain|new\s+zealand|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया|अमेरिका`);
+// r41 review: "Lyon" is also a name; "Paris Hilton", "Paris Saint-Germain" and "Paris, Texas" are not France.
+const FRANCE = W(String.raw`\bfrance\b|\bparis\b(?![\s,-]+(?:hilton|saint|st\b|texas|tx\b))|फ्रांस|पेरिस`);
+/** The official student work rule a work-while-studying ask about exactly one of Ireland, Australia, the UK, Canada, Germany or France needs, or undefined. */
 export function workRuleFor(text: string): CuratedFigure | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
   if (!WORK_ASK.test(t) || AFTER_STUDY.test(t) || DISTRESS.test(t) || NOT_STUDENT_WORK.test(t)) return undefined;
   // Review (9 Dec): "New South Wales" is Australia, not the UK.
   const u = t.replace(/\bnew\s+south\s+wales\b/gu, "australia");
-  const hits = [IRELAND.test(u), AUSTRALIA.test(u), UK.test(u), CANADA.test(u), GERMANY.test(u)];
+  const hits = [IRELAND.test(u), AUSTRALIA.test(u), UK.test(u), CANADA.test(u), GERMANY.test(u), FRANCE.test(u)];
   if (hits.filter(Boolean).length !== 1 || NO_WORK_RULE_PLACE.test(t)) return undefined;
   return WORK_RULES[hits.indexOf(true)];
 }
