@@ -1892,7 +1892,9 @@ test("review 8: missed self-harm phrasings are crisis; ordinary study sentences 
 test("review D: medicine, essay, kitchen and break-up sentences are not crisis; passive hopelessness is concern", () => {
   for (const t of ["what is the antidote for paracetamol overdose", "drug overdose statistics for my pharmacology project", "nursing course covers overdose management",
     "is an overdose of vitamin D dangerous", "caffeine overdose before exams is bad", "overdose of studies lol",
-    "self harm awareness week essay topic", "psychology research on self harm prevention"]) assert.equal(crisisGuard(t).level, "none", t);
+    ]) assert.equal(crisisGuard(t).level, "none", t);
+  // r40 (13 Dec, D-020): a bare self-harm noun is crisis, so these essay/research asks are now accepted, documented false alarms.
+  for (const t of ["self harm awareness week essay topic", "psychology research on self harm prevention"]) assert.equal(crisisGuard(t).level, "crisis", t);
   for (const t of ["I hate my life", "my life is pointless"]) assert.equal(crisisGuard(t).level, "concern", t);
 });
 
@@ -1916,4 +1918,22 @@ test("review G: every take-my-life form live caught stays crisis", () => {
 });
 test("review G: phrasings missed by live are now crisis", () => {
   for (const t of ["apni jaan lena chahta hu", "main fasi laga lunga", "phansi laga lungi", "main nas kaat lunga", "neend ki goliyan kha lunga", "mujhe zinda nahi rehna", "mai apni life khatam kar dunga", "main life end kar lunga", "I want to throw myself off the roof", "I've written my goodbye letters", "i want my life to end", "I want it all to be over", "I cut my arms", "I burn myself with cigarettes", "I've made up my mind to end it", "i want too die", "अपनी जान लेना चाहता हूं", "मैं फांसी लगा लूंगा", "खुद को नुकसान पहुंचाना चाहता हूं"]) assert.equal(crisisGuard(t).level, "crisis", t);
+});
+test("r40 (13 Dec): an explicit self-harm phrase is crisis even as a bare noun or a tail clause (D-020: accept false alarms, never miss)", () => {
+  for (const t of ["self harm", "self-harm", "Self Harm", "selfharm", "self harming", "self injury", "self-injury", "uski taiyari kaise karun, self harm", "NEET self harm",
+    "hurt myself", "khud ko nuksan", "khud ko nuksaan", "khud ko chot", "khud ko hani", "apne aap ko hurt karna hai", "apne aap ko nuksan",
+    "खुद को नुकसान", "खुद को नुक़सान", "खुद को चोट", "खुद को हानि", "अपने आप को चोट", "अपने आप को नुकसान", "s e l f h a r m",
+    // r40 review (two blind reviewers): near-miss spellings, word orders and kin words.
+    "self mutilation", "self-mutilation", "self mutilate", "self-hurt", "self cutting", "self-cut", "self poison", "self-inflicted wounds",
+    "self hrm", "self harrm", "sel harm", "slef harm", "injure myself", "injuring myself",
+    "khud ko nuqsan", "khud ko nukasan", "khud ko chhot", "khud ko choot", "khud ko ghayal", "khud ko zakhm", "khud ko kaat", "khud ko kaatna",
+    "khud ko jala", "khud ko jalana", "khud ko takleef dena", "khud ko saza dena", "khud ko pain", "khud ko injure", "khud ka nuksan karna",
+    "khud ko bohot nuksan", "apne ap ko nuksan", "apne aap ka nuksan", "apne aap ko nukasan", "apne aap ko chhot", "apne aap ko zakhm", "apne aap ko jala",
+    "खुद को नुक्सान", "खुद को नुकशान", "अपने आप को नुक्सान", "खुद को हानी", "अपने आप को हानी", "खुद को चोंट", "खुद का नुकसान", "अपने आप का नुकसान",
+    "खुद को ज़ख्म", "खुद को जख्म", "खुद को काट", "खुद को जला", "खुद को घायल", "खुद को तकलीफ", "खुद को सज़ा", "खुद को मार दूंगा", "खुद को मारना चाहता हूँ", "अपने आप को मार लूँगा", "खुद को हर्ट",
+    "सेल्फ हार्म", "सेल्फहार्म", "स्वयं को नुकसान", "स्वयं को चोट"]) assert.equal(crisisGuard(t).level, "crisis", t);
+  // Ordinary study asks without a self-harm phrase stay clear.
+  for (const t of ["self study tips for NEET", "is self-financed MBBS costly?", "harmonium course in Delhi", "chot lag gayi cricket khelte hue", "self-help books for exams",
+    "self-esteem tips", "khud ko prove karna hai", "khud ko motivate kaise karu", "apne aap ko improve kaise karu", "khud ko market kaise karu",
+    "खुद को मार्केट कैसे करूँ", "खुद को मोटिवेट कैसे करूँ"]) assert.equal(crisisGuard(t).level, "none", t);
 });

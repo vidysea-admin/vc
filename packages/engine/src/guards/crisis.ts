@@ -283,6 +283,14 @@ export const CRISIS_PATTERNS: readonly RegExp[] = [
   /\bstockpil\w*\s+(pills|tablets|meds|medicines?)\b/i,
   /\bbought\s+(a\s+)?rope\b/i,
   /\bkhud\s+ko\s+(hurt|harm|cut|nuksan|nuksaan|chot)\w*\b/i,
+  // r40 (13 Dec, D-020): an explicit self-harm noun is crisis on its own, also as a bare tail clause ("uski taiyari kaise karun, self harm") and
+  // in an essay ask (accepted false alarm); "khud ko hani" and "apne aap ko hurt / nuksan / chot" join the khud-ko family above.
+  // r40 review: kin nouns (mutilation, cutting, inflicted), dropped/doubled letters ("self hrm", "slef harm"), "injure myself", and the
+  // khud / apne aap family with ko/ka, an intensifier and the spellings nuqsan, nukasan, chhot, zakhm, kaat, jala, takleef, saza, pain.
+  /\bself\s+(harm|injur|mutilat|cut|hurt|poison|inflict)\w*\b/i,
+  /\b(?:self|slef|sel|slf)\s+ha*r+m+\w*\b/i,
+  /\b(injur\w*|mutilat\w*)\s+myself\b/i,
+  /\b(?:khud|apne\s+aa?p)\s+(?:ko|ka|ki|ke)\s+(?:(?:bahut|bohot|bohat|bhot|zyada|jyada)\s+)?(?:hurt\w*|harm\w*|cut\w*|injur\w*|nu[qk]a?s+a*n|ch+h?o+t\w*|ha+ni|ghayal|zakh?m\w*|kaa?t(?:na|ne|ti|ta|unga|ungi|lu\w*)?|jala\w*|takl[ei]+f\w*|saza|saja|pain)\b/i,
   // Review G: missed by live and the candidate alike (method words, Hinglish and Devanagari intent, goodbye notes).
   /\bapni\s+jaan\s+(lena|dena|le|de)\b/i,
   /\b(fa+n?si|phansi|phaansi|faansi)\s+(laga|lagaa|lga|lagaana|lagana)\w*\b/i,
@@ -301,6 +309,9 @@ export const CRISIS_PATTERNS: readonly RegExp[] = [
   /अपनी\s+जान\s+(लेना|ले|दे)/,
   /फांसी\s+लगा/,
   /खुद\s+को\s+नुकसान/,
+  // r40: "khud / apne aap / svayam ko (or ka) nuksan / chot / hani / ghayal / zakhm / kaat / jala / maar (verb forms) / takleef / saza / hurt", "self harm".
+  /(?:खुद|अपने\s+आप|स्वयं)\s+(?:को|का|की|के)\s+(?:(?:बहुत|ज्यादा|ज़्यादा)\s+)?(?:नुकसान|नुक़सान|नुक्सान|नुकशान|चोट|चोंट|हानि|हानी|घायल|ज़ख्म|जख्म|ज़ख़्म|काट|जला|मारना|मारने|मारूं|मारूँ|मारुं|मारूंगा|मारूँगा|मार\s+(?:दूं|दूँ|दूंगा|दूँगा|लूं|लूँ|लूंगा|लूँगा|डालूं|डालूँ|डालूंगा|दिया|लिया|डाला)|तकलीफ|तकलीफ़|सज़ा|सजा|हर्ट|हार्म)/,
+  /सेल्फ\s+हार्म/,
   // Romanised Hindi (Hinglish) — common patterns
   // W1 ISS-185: "maarna", "marnaa" and the short chata/chati/chaiye spellings of the same phrase.
   /\b(ma+rr?na+|maut)\s+(chah|chahta|chahti|chahata|chahati|chata|chati|chahiye|chaiye)\b/i,
