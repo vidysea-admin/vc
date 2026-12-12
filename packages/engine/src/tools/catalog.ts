@@ -728,12 +728,13 @@ export function figureAmounts(f: CuratedFigure): string {
   return [...money, ...context].join(" ");
 }
 // PL-G-060 (9 Dec, rescore of 3bdef718): "aur wahan kaam kar sakte hain?" (Ireland) gave 20/40 hours from a blog only, and an older answer
-// gave a wrong "48 h a week". The official student work rule per place, checked 9 Dec 2026 on each government page. Germany is not in the
-// table (not checked), so a Germany work ask gets no rule.
+// gave a wrong "48 h a week". The official student work rule per place, checked 9 Dec 2026 on each government page. r41 (13 Dec): Germany
+// added from the federal portal Make it in Germany (page dated 20 Nov 2026; Residence Act section 16b).
 const IE_WORK_URL = "https://www.irishimmigration.ie/coming-to-study-in-ireland/frequently-asked-questions-for-students/";
 const AU_WORK_URL = "https://www.studyaustralia.gov.au/en/plan-your-move/your-guide-to-visas/student-visa-subclass-500";
 const UK_WORK_URL = "https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-student";
 const CA_WORK_URL = "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/work/work-off-campus.html";
+const DE_WORK_URL = "https://www.make-it-in-germany.com/en/study-vocational-training/studying-in-germany/work";
 export const WORK_RULES: readonly CuratedFigure[] = Object.freeze([
   Object.freeze({
     id: "ie_work_hours", asOf: "2026-12-09",
@@ -775,24 +776,36 @@ export const WORK_RULES: readonly CuratedFigure[] = Object.freeze([
       hi: "आधिकारिक नियम (Canada.ca, 9 दिसंबर 2026 को जाँचा): स्टडी परमिट वाले योग्य फुल-टाइम छात्र पढ़ाई के दिनों में कैंपस के बाहर हफ्ते में 24 घंटे तक काम कर सकते हैं, और तय छुट्टियों में पूरा समय।",
     }),
   }),
+  Object.freeze({
+    id: "de_work_hours", asOf: "2026-12-13",
+    source: Object.freeze({ title: "Make it in Germany (Federal Government portal): Study and work", url: DE_WORK_URL }),
+    fact: "a student from outside the EU may work up to 140 full days or 280 half days a year (a day of up to four hours is a half day), or alternatively up to 20 hours a week during the lecture period, with no limit in the semester break; student assistant jobs at the university are not counted",
+    lines: Object.freeze({
+      en: "Official rule (Make it in Germany, the Federal Government portal, checked 13 Dec 2026): a student from outside the EU may work up to 140 full days or 280 half days a year, or up to 20 hours a week during the lecture period, with no limit in the semester break. Student assistant jobs at the university are not counted.",
+      "hi-Latn": "Official rule (Make it in Germany, German sarkar ka portal, 13 Dec 2026 ko check kiya): EU ke bahar ke student saal mein 140 poore din ya 280 aadhe din kaam kar sakte hain, ya lecture ke dauraan hafte mein 20 ghante tak; semester break mein koi seema nahi. University mein student assistant ki job is ginti mein nahi aati.",
+      hi: "आधिकारिक नियम (Make it in Germany, जर्मन सरकार का पोर्टल, 13 दिसंबर 2026 को जाँचा): EU के बाहर के छात्र साल में 140 पूरे दिन या 280 आधे दिन काम कर सकते हैं, या लेक्चर के दिनों में हफ्ते में 20 घंटे तक; सेमेस्टर ब्रेक में कोई सीमा नहीं। यूनिवर्सिटी में स्टूडेंट असिस्टेंट की नौकरी इस गिनती में नहीं आती।",
+    }),
+  }),
 ]);
 // A work-while-studying ask. Hindi words are written without the nukta (the text is read with it removed).
 const WORK_ASK = W(String.raw`\bwork(?:ing)?\b|\bpart[\s-]?time\b|\bjobs?\b|\bkaam\b|\bnaukri\b|काम|नौकरी|जॉब|पार्ट[\s-]?टाइम`);
 // Work after the course (post-study visas, permits) is a different rule.
 const AFTER_STUDY = W(String.raw`\bafter\s+(?:my\s+|the\s+|your\s+)?(?:masters?|degree|graduation|graduating|course|studies|study|bachelors?|btech|mbbs|phd|mba)\b|\bpost[\s-]?(?:study|graduation)\b|\bpsw\b|\bpgwp\b|\bgraduate\s+route\b|\bwork\s+(?:permit|visa)\b|\bpadhai\s+ke\s+baad\b|पढाई\s*के\s*बाद|\bafter\s+(?:completing|finishing|i\s+(?:finish|graduate|complete))\b|\bonce\s+i\s+(?:graduate|finish|complete)\b|\bstay\s*back\b|\bsettle\b|\bpr\b`);
 // Review (9 Dec): work experience, a spouse's or dependant's work and Northern Ireland (UK rules) are other questions.
-const NOT_STUDENT_WORK = W(String.raw`\bwork\s+experience\b|\bspouse\b|\bwife\b|\bhusband\b|\bdependants?\b|\bdependents?\b|\bnorthern\s+ireland\b`);
+// r41 review: job-seeker / Opportunity Card in Devanagari, graduates' jobs, placements, job chances (not part-time),
+// working professionals, working holiday, a job offer and work after school are other questions too.
+const NOT_STUDENT_WORK = W(String.raw`\bjob[\s-]*seekers?\b|\bopportunity\s+card\b|\bchancenkarte\b|जॉब\s*सीकर|(?:ऑपर्च्युनिटी|अपॉर्च्युनिटी)\s*कार्ड|\bgraduates?\b|\bplacements?\b|(?<!part[\s-]?time\s)\bjobs?\s+(?:ke\s+)?chances?\b|\bworking\s+(?:professionals?|holiday)\b|\bjob\s+offers?\b|\bafter\s+(?:10th|12th|school)\b|\bwork\s+experience\b|\bspouse\b|\bwife\b|\bhusband\b|\bdependants?\b|\bdependents?\b|\bnorthern\s+ireland\b`);
 const IRELAND = W(String.raw`\bireland\b|\birish\b|\bdublin\b|आयरलैंड`);
 const AUSTRALIA = W(String.raw`\baustralia\b|\baustralian\b|\bsydney\b|\bmelbourne\b|ऑस्ट्रेलिया|आस्ट्रेलिया`);
 const NO_WORK_RULE_PLACE = W(String.raw`\b(?:austria|usa|u\.s\.a?|united\s+states|america|france|netherlands|italy|spain|new\s+zealand|singapore|dubai|japan|sweden|switzerland)\b|ऑस्ट्रिया|अमेरिका|फ्रांस`);
-/** The official student work rule a work-while-studying ask about exactly one of Ireland, Australia, the UK or Canada needs, or undefined. */
+/** The official student work rule a work-while-studying ask about exactly one of Ireland, Australia, the UK, Canada or Germany needs, or undefined. */
 export function workRuleFor(text: string): CuratedFigure | undefined {
   const t = (text ?? "").slice(0, 2000).normalize("NFC").toLowerCase().replace(/\u093C/gu, "");
   if (!WORK_ASK.test(t) || AFTER_STUDY.test(t) || DISTRESS.test(t) || NOT_STUDENT_WORK.test(t)) return undefined;
   // Review (9 Dec): "New South Wales" is Australia, not the UK.
   const u = t.replace(/\bnew\s+south\s+wales\b/gu, "australia");
-  const hits = [IRELAND.test(u), AUSTRALIA.test(u), UK.test(u), CANADA.test(u)];
-  if (hits.filter(Boolean).length !== 1 || GERMANY.test(t) || NO_WORK_RULE_PLACE.test(t)) return undefined;
+  const hits = [IRELAND.test(u), AUSTRALIA.test(u), UK.test(u), CANADA.test(u), GERMANY.test(u)];
+  if (hits.filter(Boolean).length !== 1 || NO_WORK_RULE_PLACE.test(t)) return undefined;
   return WORK_RULES[hits.indexOf(true)];
 }
 /** Fixed text for the model and web question: the official work rule, used only if the answer speaks about working while studying. */
@@ -809,7 +822,9 @@ export function workSource(r: CuratedFigure): Source {
 /** True when the reply gives an hours figure ("20 hours", "20 ghante", "20 घंटे", "48 hrs"). */
 export function statesWorkHours(reply: string): boolean {
   const r = latinDigits((reply ?? "").slice(0, 8000).normalize("NFC").toLowerCase());
-  return /\d+[\s-]*(?:hours?|hrs?|h)(?![\p{L}])|\d+[\s-]*(?:ghante|ghanton|ghanta|gante)\b|\d+[\s-]*(?:घंटे|घंटों|घंटा|घण्टे)/u.test(r);
+  // r41: the German rule is counted in full / half days a year.
+  return /\d+[\s-]*(?:hours?|hrs?|h)(?![\p{L}])|\d+[\s-]*(?:ghante|ghanton|ghanta|gante)\b|\d+[\s-]*(?:घंटे|घंटों|घंटा|घण्टे)/u.test(r)
+    || /\d+[\s-]*(?:full|half)[\s-]*days?\b|\d+[\s-]*(?:poore|pure|aadhe|adhe)\s+din\b|\d+[\s-]*(?:पूरे|आधे)\s*दिन/u.test(r);
 }
 
 /** Fixed text added to the model and web question: the model uses this figure and no other amount for it. */

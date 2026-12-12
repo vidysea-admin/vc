@@ -41,13 +41,21 @@ test("work rules for Australia, the UK and Canada cite the official pages", () =
   for (const r of WORK_RULES) for (const l of ["en", "hi-Latn", "hi"] as const) assert.ok(r.lines[l].length > 40, `${r.id} ${l}`);
 });
 
-test("no work rule: Germany, two countries, no work word, distress, jobs after the course", () => {
-  assert.equal(workRuleFor("Can I work while studying in Germany?"), undefined);
+test("no work rule: two countries, no work word, distress, jobs after the course", () => {
+  assert.equal(workRuleFor("Can I work while studying in Germany or Canada?"), undefined);
   assert.equal(workRuleFor("Can I work while studying in Canada or Australia?"), undefined);
   assert.equal(workRuleFor("What is the cost of living in Ireland?"), undefined);
   assert.equal(workRuleFor("I am so stressed, can I even work in Canada while studying?"), undefined);
   assert.equal(workRuleFor("Which jobs can I get in Canada after my masters?"), undefined);
-  assert.equal(workHint("Can I work while studying in Germany?"), "");
+  assert.equal(workHint("Can I work while studying in Germany or Canada?"), "");
+  assert.equal(workRuleFor("Germany ka job seeker visa kitne time ka hota hai?"), undefined);
+  for (const q of ["Can I work in Germany after my masters?", "जर्मनी जॉब सीकर वीजा", "Which jobs can MBA graduates get in Germany?",
+    "Germany mein job ke chances", "Germany mein job placement kaisa hai", "Can I work in Germany after 12th",
+    "Germany student visa for working professionals", "Germany working holiday", "Germany student visa requirements job offer"]) {
+    assert.equal(workRuleFor(q), undefined, q);
+  }
+  // r41 review: part-time job chances while studying is still a student-work ask.
+  assert.equal(workRuleFor("Germany mein part time job ke chances kitne hain padhai ke saath?")?.id, "de_work_hours");
 });
 
 test("statesWorkHours: only a reply that gives an hours figure", () => {
@@ -71,4 +79,27 @@ test("review 9 Dec: fee-worded work ask still gets the rule; US, post-study, spo
   assert.equal(workRuleFor("work in Sydney, New South Wales while studying")?.id, "au_work_hours");
   assert.ok(statesWorkHours("There is a 20-hour limit in term."));
   assert.ok(statesWorkHours("20 घण्टे तक"));
+});
+
+// r41 (13 Dec): r36 grade note abroad_new3 - "and how many hours can I work there?" after a Germany cost ask carried Germany but got no
+// official rule. The rule is now checked on the federal portal Make it in Germany (page dated 20 Nov 2026).
+test("r41: a Germany work-while-studying ask gets the official 140 / 280 days or 20 hours a week rule", () => {
+  for (const q of ["and how many hours can I work there? (for studying in Germany)", "Can I work part time while studying in Germany?",
+    "Germany mein padhai ke saath part time job kar sakte hain?", "क्या जर्मनी में पढ़ाई के साथ काम कर सकते हैं?"]) {
+    const r = workRuleFor(q);
+    assert.equal(r?.id, "de_work_hours", q);
+    assert.match(r!.source.url, /^https:\/\/www\.make-it-in-germany\.com\//u);
+    assert.match(r!.fact, /140 full days or 280 half days/u);
+    assert.match(r!.fact, /20 hours a week/u);
+    assert.match(workHint(q), /140 full days/u);
+  }
+  const r = workRuleFor("Can I work while studying in Germany?")!;
+  assert.match(workLine(r, "en"), /Make it in Germany/u);
+  assert.match(workLine(r, "hi-Latn"), /140/u);
+  assert.match(workLine(r, "hi"), /140/u);
+  // A reply that gives days, not hours, still gets the dated official line.
+  assert.ok(statesWorkHours("You can work 120 full days or 240 half days a year."));
+  assert.ok(statesWorkHours("Aap saal mein 140 poore din kaam kar sakte hain."));
+  assert.ok(statesWorkHours("आप साल में 140 पूरे दिन काम कर सकते हैं।"));
+  assert.ok(!statesWorkHours("The visa takes 15 days to process."));
 });
