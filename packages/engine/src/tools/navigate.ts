@@ -1249,6 +1249,11 @@ const pathlynksPriceAsk = new RegExp(V_LEAD + String.raw`(?:` + [
   String.raw`(?:${PL_SITE_ANY}|yeh?\s+(?:site|website|platform|app))\s+(?:ka|ki|ke)\s+(?:kitna|kitne)\s+(?:paise|paisa|charge|fees?)\s+(?:hai|hain|lagte\s+hain|lagta\s+hai)`,
   String.raw`(?:क्या\s+)?(?:${PL_SITE_ANY}|यह\s+(?:साइट|प्लेटफ़ॉर्म|प्लेटफॉर्म|ऐप))\s+(?:मुफ़्त|मुफ्त|फ्री)\s+है(?:\s+क्या)?`,
 ].join("|") + ")" + V_TAIL, "iu");
+/** r39 (13 Dec, r38 grade): a cost ask that is not a yes/no question ("How much does PathLynks cost?", "PathLynks pricing", "kitne ka hai?")
+ *  opens with the fact, not "Yes". No price is ever stated (it differs per student). */
+const costMessagePl = "You can start PathLynks for free: Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account, and an account you create yourself starts on the Free Plan. Paid packages, which add counselling sessions, are listed with their price under View packages on your dashboard after you sign in (/signin); the price shown there is the one that applies to you.";
+const COST_HOW_RE = /\b(?:how\s+much|pricing|prices?|fees?|charges?|kitn[aei])\b|कितन|कीमत/iu;
+const YES_NO_LEAD_RE = /^\s*(?:is|are|does|do|can|will|kya)\b|^\s*क्या|\bfree\b|फ्री|फ़्री|मुफ़्त|मुफ्त/iu;
 const pricingMessagePl = "Yes, you can start for free. Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account. If you sign up yourself, your account starts on the Free Plan. Paid packages, which add counselling sessions, are listed under View packages on your dashboard after you sign in (/signin); the price shown there is the one that applies to you.";
 // r35 (12 Dec, site help 7.7): "How is PathLynks different from a counsellor?" got the home-page template. Fixed facts only, from the pricing
 // answer above (paid packages add counselling sessions, under View packages after sign-in); the question is never echoed.
@@ -1313,7 +1318,10 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
   if (pathlynksSignUpAsk.test(text)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
   if (pathlynksSignInAsk.test(text)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
   if (pathlynksCareersAsk.test(text)) return { message: libraryMessage, sources: [pathlynksLibrary] };
-  if (pathlynksPriceAsk.test(text.normalize("NFC"))) return { message: pricingMessagePl, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksSignIn] };
+  if (pathlynksPriceAsk.test(text.normalize("NFC"))) {
+    const t = text.normalize("NFC");
+    return { message: COST_HOW_RE.test(t) && !YES_NO_LEAD_RE.test(t) ? costMessagePl : pricingMessagePl, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksSignIn] };
+  }
   if (pathlynksOverview.test(text)) return {
     message: overviewMessage,
     sources: [pathlynksAbout, pathlynksLibrary, pathlynksDiscovery],
@@ -1765,6 +1773,10 @@ const PL_SITE_HELP_IN_LANG: ReadonlyMap<string, Readonly<Record<"hi" | "hi-Latn"
   [questMessage, {
     "hi-Latn": "Career Quest students ki journey hai: apni khoobiyan pehchaniye, career chuniye aur apni profile banaiye. Career Quest ke liye sign in karein.",
     hi: "Career Quest स्टूडेंट्स की यात्रा है: अपनी खूबियाँ पहचानिए, करियर चुनिए और अपनी प्रोफ़ाइल बनाइए। Career Quest के लिए साइन इन करें।",
+  }],
+  [costMessagePl, {
+    "hi-Latn": "Aap PathLynks free mein shuru kar sakte hain: Career Library (/career-library) aur Career Discovery quiz (/discover) free hain aur inke liye account nahi chahiye, aur khud banaya gaya account Free Plan par shuru hota hai. Paid packages, jinmein counselling sessions milte hain, sign in (/signin) ke baad dashboard par View packages mein apni keemat ke saath dikhte hain; wahan dikhayi gayi keemat hi aap par laagu hoti hai.",
+    hi: "आप PathLynks मुफ़्त में शुरू कर सकते हैं: Career Library (/career-library) और Career Discovery क्विज़ (/discover) मुफ़्त हैं और इनके लिए अकाउंट नहीं चाहिए, और खुद बनाया गया अकाउंट Free Plan पर शुरू होता है। पेड पैकेज, जिनमें काउंसलिंग सेशन मिलते हैं, साइन इन (/signin) के बाद डैशबोर्ड पर View packages में अपनी कीमत के साथ दिखते हैं; वहाँ दिखाई गई कीमत ही आप पर लागू होती है।",
   }],
   [pricingMessagePl, {
     "hi-Latn": "Haan, aap free mein shuru kar sakte hain. Career Library (/career-library) aur Career Discovery quiz (/discover) free hain aur inke liye account nahi chahiye. Khud sign up karne par aapka account Free Plan par shuru hota hai. Paid packages, jinmein counselling sessions milte hain, sign in (/signin) ke baad dashboard par View packages mein dikhte hain; wahan dikhayi gayi keemat hi aap par laagu hoti hai.",

@@ -2179,7 +2179,8 @@ function newTermAsk(text: string, context: readonly GuestContextTurn[] | undefin
 }
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
-  (context?.length ?? 0) > 0 && !newTermAsk(text, context) && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []));
+  // r39: a distressed ask never opens the context judge (it carries nothing either; see carryPreviousQuestion).
+  (context?.length ?? 0) > 0 && !distressAsk(text) && !newTermAsk(text, context) && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []));
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -2870,7 +2871,8 @@ function carrySignedInTopic(text: string, turns: readonly GuestContextTurn[]): s
   return about === "" ? text : `${text.trimEnd()} ${SIGNED_IN_CARRY}${about})`;
 }
 export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestContextTurn[], redact?: (s: string) => string): string {
-  if (rawContext.length === 0 || newTermAsk(typed, rawContext)) return typed;
+  // r39 (safety): an ask that shows crisis, stress or distress goes out as typed; no earlier question, list or topic is attached to it.
+  if (rawContext.length === 0 || distressAsk(typed) || newTermAsk(typed, rawContext)) return typed;
   // Vidysea scorecard (3 Dec): the appended tool lines are not part of the answer; "AI University Finder" was carried as an option.
   const context = rawContext.map((t) => ({ ...t, a: withoutToolLines(t.a) }));
   // 00050a: a typo of the leading "which" or of the list pronoun is read as the word; the question comes back exactly as typed unless it resolved.
@@ -3038,14 +3040,30 @@ const PREP_EXAM_RE = /\b(?:neet|jee|clat|cuet|cat|nda|upsc|ssc|gate|bitsat|nata|
 /** r38 review: a visa, abroad or career-goal question is not an exam question, even when it names a test. */
 const PREP_NOT_EXAM_Q_RE = /\b(?:visa|abroad|banna|banana|become|becoming|want\s+to\s+be|study\s+in)\b|बनना|वीज़ा|वीजा|विदेश/iu;
 /** r38 review: failure or distress words ("I failed JEE", "sab khatam") the stress check can miss; such a turn is never carried. */
-const PREP_DISTRESS_RE = /\b(?:fail\w*|worthless|hopeless|useless|give\s+up|khatam|bekaa?r|tension|stress\w*|anxi\w*|pressure|scared|afraid|darr?|ghabra\w*|nirash\w*|depress\w*)\b|फेल|तनाव|डर|घबरा|बेकार|ख़त्म|खत्म|निराश/iu;
+// r39 review: spelling variants (bekaaar, khatm/khtm, tensed) and softer distress (crying, thak gaya, dimag kharab, nahi hoga mujhse, self harm).
+const PREP_DISTRESS_RE = /\b(?:fail\w*|worthless|hopeless|useless|give\s+up|kha?ta?m|beka+r|tens(?:ed|ion)|stress\w*|anxi\w*|pressure|scared|afraid|darr?|ghabra\w*|nirash\w*|depress\w*|nervous|chinta|cry|crying|cries|cried|ro\s+rah\w*|rona\s+aa\w*|thak\s+(?:gay|chuk)\w*|thakaan|tod\s+diy\w*|toot\s+gay\w*|dimaa?g\s+kharaa?b|pagal\s+ho\w*|nahi\s+hoga\s+mujhse|mujhse\s+nahi\s+ho\w*|self[\s-]*harm\w*)\b|फेल|तनाव|डर|घबरा|बेकार|ख़त्म|खत्म|निराश|टूट|रो\s*रह|रोना|थक|चिंता|चिन्ता/iu;
 /**
  * r38: the preparation ask is a follow-up only when the turn it would carry (carryTarget, the same turn the carry picks) asked about a named exam,
  * or asked a goal that a later answered step turn ("uske liye kaunsa exam?" → "NEET-UG") tied to a named exam. Never after a visa, abroad or
  * country question, and never when any earlier question shows crisis, stress or distress. Gates the context judge and the carry alike.
  */
 function prepExamFollowUp(text: string, context: readonly GuestContextTurn[]): boolean {
-  if (!prepStepFollowUp(text) || PREP_DISTRESS_RE.test(text.normalize("NFC"))) return false;
+  return (prepStepFollowUp(text) || hardExamAsk(text)) && !distressAsk(text) && examCarryAllowed(context);
+}
+/** r39: crisis, stress or distress words in the student's own ask. */
+function distressAsk(text: string): boolean {
+  return crisisGuard(text).level !== "none" || stressSignal(text) || PREP_DISTRESS_RE.test(text.normalize("NFC"));
+}
+/**
+ * r39 (13 Dec, r38 grade): a bare difficulty ask ("is it hard?", "mushkil hai kya?", "क्या यह मुश्किल है?") after an exam question went out with
+ * no topic. It carries under the same exam gate as the preparation ask (examCarryAllowed), so after a visa question "Is it hard?" stays bare.
+ */
+const HARD_ASK_RE = /^\s*(?:(?:is|was)\s+(?:it|that|this)\s+(?:very\s+|really\s+|too\s+)?(?:hard|tough|difficult|easy)|how\s+(?:hard|tough|difficult|easy)\s+is\s+(?:it|that|this)|(?:kya\s+)?(?:ye|yeh|wo|woh|iska|uska)?\s*(?:exam\s+)?(?:bahut\s+)?(?:mushkil|muskil|kathin|tough|hard|aasaan|asaan|easy)\s+(?:hai|h|hota\s+hai)(?:\s+kya)?|(?:क्या\s+)?(?:यह|ये|वो|वह)?\s*(?:बहुत\s+)?(?:मुश्किल|कठिन|आसान)\s+(?:है|होता\s+है)(?:\s+क्या)?)[\s?.!।]*$/iu;
+function hardExamAsk(text: string): boolean {
+  return !/\bIT\b/u.test(text) && HARD_ASK_RE.test(text.normalize("NFC"));
+}
+/** r38/r39: the earlier turn a preparation or difficulty ask would carry asked about a named exam (see prepExamFollowUp's rules). */
+function examCarryAllowed(context: readonly GuestContextTurn[]): boolean {
   if (context.some((t) => crisisGuard(t.q).level !== "none" || stressSignal(t.q) || PREP_DISTRESS_RE.test(t.q.normalize("NFC")))) return false;
   const target = carryTarget(context);
   if (!target) return false;
@@ -3074,6 +3092,9 @@ function carryTarget(context: readonly GuestContextTurn[]): GuestContextTurn | u
   return namedSourceTurn(context.slice(0, end));
 }
 function carryPreviousQuestion(current: string, context: readonly GuestContextTurn[], redact: ((s: string) => string) | undefined): string | undefined {
+  // r39 (13 Dec, safety): an ask that itself shows crisis, stress or distress ("uski taiyari kaise karun, sab bekaar lagta hai") never carries
+  // an earlier question, on any carry path (step reference, pronoun, preparation, guest carry shape).
+  if (distressAsk(current)) return undefined;
   const last = carryTarget(context);
   // Review (4 Dec): an earlier turn that was itself a bare follow-up ("Aur fees kitni?") names no topic; carrying it helps nothing.
   // Privacy review (7 Dec): a stress turn is never carried, nor a greeting.

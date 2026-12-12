@@ -60,7 +60,7 @@ function allSiteHelpMessages(): Set<string> {
     "tell me about career library and career quest", "how do I sign up on this website and what assessments will I get?", "is PathLynks free?",
     "what is PathLynks?", "what is this page?", "What is PathLynks and what can I do here?", "How is PathLynks different from a counsellor?",
     "Where can I see all careers?", "what can you do?", "PathLynks pe kya kya milta hai?", "career quiz kahan hai?", "career quest kya hai?",
-    "PathLynks free hai kya?", "साइन अप कैसे करूँ?", "लॉगिन कैसे करें?",
+    "PathLynks free hai kya?", "साइन अप कैसे करूँ?", "लॉगिन कैसे करें?", "How much does PathLynks cost?",
     // the judge's loose route
     "library and quiz?", "quest?", "how does sign up work here", "PathLynks free or paid, which is it really?", "tell me something about this website"];
   const out = new Set<string>();

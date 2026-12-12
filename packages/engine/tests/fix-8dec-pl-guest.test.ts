@@ -9,11 +9,13 @@ import { renderToolLocation, toolLocation } from "../src/tools/catalog.js";
 const P = "pathlynks-preprod";
 const V = "vidysea-dev";
 
-test("PL-G-051: a PathLynks cost ask gets a clear yes with what is free and what is paid", () => {
-  for (const q of ["Is PathLynks free?", "is pathlynks free to use", "Is this site free?", "Does PathLynks cost money?", "How much does PathLynks cost?", "PathLynks pricing", "Kya PathLynks free hai?", "yeh platform free hai?", "क्या PathLynks मुफ़्त है?", "क्या पाथलिंक्स फ्री है?"]) {
+// r39 (13 Dec, r38 grade): a yes/no cost ask opens with "Yes"; a "how much / pricing" ask opens with the fact ("You can start PathLynks for free").
+test("PL-G-051: a PathLynks cost ask gets a clear answer with what is free and what is paid", () => {
+  const yesNo = ["Is PathLynks free?", "is pathlynks free to use", "Is this site free?", "Does PathLynks cost money?", "Kya PathLynks free hai?", "yeh platform free hai?", "क्या PathLynks मुफ़्त है?", "क्या पाथलिंक्स फ्री है?"];
+  for (const q of [...yesNo, "How much does PathLynks cost?", "PathLynks pricing"]) {
     const r = pathlynksPublicGuidance(q, "home"); // the exact pattern alone, not the loose site-help check
     assert.ok(r, q);
-    assert.match(r.message, /^Yes, you can start for free\./, q);
+    assert.match(r.message, yesNo.includes(q) ? /^Yes, you can start for free\./ : /^You can start PathLynks for free:/, q);
     assert.match(r.message, /Career Library \(\/career-library\)/, q);
     assert.match(r.message, /Career Discovery quiz \(\/discover\)/, q);
     assert.match(r.message, /Free Plan/, q);
