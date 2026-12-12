@@ -1256,7 +1256,9 @@ const counsellorDiffMessagePl = "On PathLynks you explore careers yourself: you 
 // r35 (12 Dec): "PathLynks pe kya kya milta hai?" and "What can I do here without an account?" got the template after a judge call; they are
 // the overview. Whole-question shapes only, and only the site or "here" ("Germany mein kya kya milta hai?" is a study question).
 const pathlynksWhatsHere = new RegExp(V_LEAD + String.raw`(?:` + [
-  String.raw`(?:${PL_SITE_ANY}|yaha(?:a|n|an)?)\s+(?:pe|par|pr)?\s*kya\s+kya\s+(?:milta\s+hai|milte\s+hain|milega|hai|hain|kar\s+sakte\s+hain)`,
+  String.raw`(?:${PL_SITE_ANY}|yaha(?:a|n|an)?)\s+(?:pe|par|pr|mein|me)?\s*kya[\s-]+kya\s+(?:milta\s+hai|milte\s+hain|milega|hai|hain|kar\s+sakte\s+hain)`,
+  // r36: the same ask in Devanagari ("पाथलिंक्स पर क्या क्या मिलता है?", "यहाँ क्या क्या मिलता है?").
+  String.raw`(?:${PL_SITE_ANY}|यहाँ|यहां|यहा)\s+(?:(?:पर|पे|में)\s+)?क्या[\s-]+क्या\s+(?:मिलता\s+है|मिलते\s+हैं|मिलेगा|है|हैं|कर\s+सकते\s+हैं)`,
   String.raw`what\s+can\s+${SITE_WHO}\s+do\s+(?:here|on\s+${PATHLYNKS_SITE}|on\s+${SITE_THING})\s+without\s+(?:an?\s+account|signing\s+(?:in|up)|logging\s+in)`,
 ].join("|") + ")" + V_TAIL, "iu");
 export const PATHLYNKS_PUBLIC_PAGE_IDS = ["home", "about", "library", "discovery", "signin", "signup"] as const;

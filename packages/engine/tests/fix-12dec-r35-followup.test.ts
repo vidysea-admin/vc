@@ -49,6 +49,20 @@ test("r35 follow-up: 'uske liye kaunsa exam' after a goal carries that goal", ()
   }
 });
 
+test("r35 follow-up (r36 ask): 'what exam is it for?' and 'subjects in it' carry the earlier goal", () => {
+  const ctx = [{ q: "Mujhe doctor banna hai", a: "Doctor banne ke liye 12th mein PCB aur phir NEET-UG clear karna padta hai." }];
+  for (const q of ["what exam is it for?", "What exam is it for", "which entrance exam is it for?", "subjects in it?", "what subjects are in it?", "which subjects do I need in it?", "उसके लिए कौन सी परीक्षा देनी होगी?", "इसके लिए कौन से विषय लेने होंगे?"]) {
+    assert.match(resolveGuestFollowUp(q, ctx), /\(follow-up to: "Mujhe doctor banna hai"\)$/u, q);
+    assert.equal(needsGuestContext(q, ctx), true, q);
+  }
+  // "is it for" / "in it" with no study step stays a question of its own.
+  for (const q of ["is it for me?", "what's in it for me?", "Is it for real?", "what is in it?", "What courses are in that country?", "which exams in that school?", "Which exams are in that list?", "Is it for real, which exam?", "उसके लिए कौन सी परीक्षा जर्मनी में है?"]) {
+    assert.equal(resolveGuestFollowUp(q, ctx), q, q);
+  }
+  // Review A (r36): the stress turn is never the carried goal either.
+  assert.equal(resolveGuestFollowUp("Is it for real, which exam?", [{ q: "How do I reduce exam stress?", a: "Take breaks." }]), "Is it for real, which exam?");
+});
+
 test("r35 follow-up: a reference with no study step, or with a subject of its own, stays a question of its own", () => {
   const ctx = [{ q: "Mujhe doctor banna hai", a: "Doctor banne ke liye NEET-UG clear karna padta hai." }];
   for (const q of ["what is the best way to prepare for it", "Is that true?", "What does that mean?", "uske liye engineering ka exam kaunsa hai?", "Is IT a good exam choice?"]) {

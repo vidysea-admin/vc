@@ -31,7 +31,7 @@ test("r35 site: 'How is PathLynks different from a counsellor?' gets its own fix
 });
 
 test("r35 site: 'PathLynks pe kya kya milta hai?' and 'without an account' get the overview", () => {
-  for (const q of ["PathLynks pe kya kya milta hai?", "pathlynks par kya kya hai?", "yahan kya kya milta hai?", "What can I do here without an account?", "what can i do on pathlynks without signing in"]) {
+  for (const q of ["PathLynks pe kya kya milta hai?", "pathlynks par kya kya hai?", "yahan kya kya milta hai?", "What can I do here without an account?", "what can i do on pathlynks without signing in", "पाथलिंक्स पर क्या क्या मिलता है?", "यहाँ क्या क्या मिलता है?", "पाथलिंक्स पे क्या क्या कर सकते हैं?", "पाथलिंक्स में क्या क्या मिलता है?", "पाथलिंक्स पर क्या-क्या मिलता है?", "PathLynks pe kya-kya milta hai?"]) {
     const r = pathlynksPublicGuidance(q, "home");
     assert.ok(r, q);
     assert.match(r!.message, /Career Library/u, q);
@@ -56,7 +56,7 @@ test("r35 site: a Hinglish or Hindi ask gets the whole answer in its own languag
 });
 
 test("r35 site: study and career questions are not taken as site help", () => {
-  for (const q of ["Where can I study animation?", "How is a counsellor different from a psychologist?", "Which careers pay the most?", "Germany mein kya kya milta hai?"]) {
+  for (const q of ["Where can I study animation?", "How is a counsellor different from a psychologist?", "Which careers pay the most?", "Germany mein kya kya milta hai?", "जर्मनी में क्या क्या मिलता है?"]) {
     assert.equal(pathlynksPublicGuidance(q, "home"), undefined, q);
   }
 });

@@ -2831,17 +2831,20 @@ function carryPickedOption(current: string, context: readonly GuestContextTurn[]
 }
 /** r35 (12 Dec): a pronoun ask that opens as a continuation ("and how long does it take?"). */
 const CONTINUE_LEAD_RE = /^\s*(?:and|aur|also|so|to|toh)\b/iu;
-/** r35 (12 Dec): a reference to the earlier goal: never a bare "it" or "that" ("what is the best way to prepare for it" stays a question of its own). */
-const STEP_REF_RE = /\b(?:that\s+one|this\s+one|for\s+(?:it|that|this)|wo\s+wala|woh\s+wala|uske|uska|uski|usme|usmein|iske|iska|iski|isme|ismein)\b|उसके|उसका|उसकी|उसमें|इसके|इसका|इसकी|इसमें/iu;
+/** r35 (12 Dec): a reference to the earlier goal: never a bare "it" or "that" ("what is the best way to prepare for it" stays a question of its own).
+ *  r36 (12 Dec): also "what exam is it for?" and "subjects in it"; a study-step word is still required, so "what's in it for me?" stays bare.
+ *  Review A (r36): "is it for" / "in it|that" count only at the end of the ask ("courses in that country?" and "is it for real, which exam?" stay bare). */
+const STEP_REF_RE = /\b(?:that\s+one|this\s+one|for\s+(?:it|that|this)|(?:is|are)\s+it\s+for(?=[\s?.!]*$)|in\s+(?:it|that)(?=[\s?.!]*$)|wo\s+wala|woh\s+wala|uske|uska|uski|usme|usmein|iske|iska|iski|isme|ismein)\b|उसके|उसका|उसकी|उसमें|इसके|इसका|इसकी|इसमें/iu;
 /** r35 (12 Dec): the study step asked about: an exam, subjects, a stream, a course or eligibility (not "prepare", "study" or "become"). */
 const STEP_ASK_RE = /\b(?:entrance|exams?|subjects?|streams?|courses?|degree|colleges?|eligib\w*|qualifications?)\b|परीक्षा|एग्जाम|विषय|स्ट्रीम/iu;
 /** r35 (12 Dec): a short reference that asks a study step for the earlier goal ("uske liye kaunsa exam?", "which entrance exam for that?"). */
 function referenceStepFollowUp(text: string): boolean {
   if (/\bIT\b/u.test(text) || text.trim().split(/\s+/u).length > 10) return false;
   if (!STEP_REF_RE.test(text) || !QUESTION_SHAPE_RE.test(text) || !STEP_ASK_RE.test(text)) return false;
-  if (listReference(text) || ordinalPosition(text) !== undefined || countriesIn(text).length > 0 || ownNameIn(text)) return false;
+  if (listReference(text) || ordinalPosition(text) !== undefined || countriesIn(text).length > 0 || countriesInLocalized(text).length > 0 || ownNameIn(text)) return false;
   if (publicSmallTalkReply(text) !== undefined || crisisGuard(text).level !== "none" || stressSignal(text)) return false;
-  return pathlynksSubjectWords(text).every((w) => FOLLOW_UP_TOPIC.has(w) || PICK_STEP_WORDS.has(w));
+  // r36: the step word itself ("परीक्षा") is not a subject of its own; any other subject ("engineering") still keeps the ask bare.
+  return pathlynksSubjectWords(text).every((w) => FOLLOW_UP_TOPIC.has(w) || PICK_STEP_WORDS.has(w) || STEP_ASK_RE.test(w));
 }
 const PREV_Q_CARRY_MAX = 160;
 /** Fix item 2: a comparison question in Hindi or Hinglish ("X और Y में क्या अंतर है?", "X aur Y mein kya farak hai?"). */
