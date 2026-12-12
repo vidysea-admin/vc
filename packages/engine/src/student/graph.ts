@@ -1235,27 +1235,113 @@ export function plainReplyText(text: string): string {
  * Review J: years ("2026 2027"), band scores ("IELTS 6.5-7.5"), percentages, stated marks and class stay.
  */
 /** r36 privacy review B (13 Dec): one digit of a phone number, as a digit (ASCII or Devanagari) or a spelled-out word (English, Hinglish, Hindi). */
-const PHONE_DIGIT_WORD = String.raw`(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple|shunya|sunya|ek|do|teen|tin|char|chaar|paanch|panch|chhe|chhah|saat|aath|aat|nau|paach|sifar|sifr|शून्य|सुन्न|सिफर|सिफ़र|एक|दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|[0-9०-९]+)`;
+const PHONE_DIGIT_WORD = String.raw`(?:eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|ten|zero|oh|o|one|two|three|four|five|six|seven|eight|nine|double|triple|shunya|sunya|ek|do|teen|tin|char|chaar|paanch|panch|chhe|chhah|saat|aath|aat|nau|paach|sifar|sifr|शून्य|सुन्न|सिफर|सिफ़र|एक|दो|तीन|चार|पांच|पाँच|छह|छः|सात|आठ|नौ|[0-9०-९]+)`;
 /**
  * A run of such tokens is a phone number read out ("nine eight seven six ...", "98765 four three two one zero") when it holds at least one
  * spelled-out word and adds up to 8 or more digits. A run of numerals alone ("2025 2026 2027") is left to the 10-digit rule.
  */
 const SPELLED_PHONE_RE = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])${PHONE_DIGIT_WORD}(?:[\s,.\-/():]+${PHONE_DIGIT_WORD}){2,}(?![\p{L}\p{M}\p{N}])`, "giu");
+/** r37 (13 Dec): "ninety eight seventy six ..." — a teen is two digits; a tens word is two digits, or one when a units word follows it (98). */
+const PHONE_TEEN_RE = /^(?:ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)$/iu;
+const PHONE_TENS_RE = /^(?:twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety)$/iu;
+const PHONE_UNIT_RE = /^(?:one|two|three|four|five|six|seven|eight|nine)$/iu;
 function spelledPhone(run: string): boolean {
   const tokens = run.split(/[\s,.\-/():]+/u).filter(Boolean);
   if (tokens.every((t) => /^[0-9०-९]+$/u.test(t))) return false;
-  return tokens.reduce((n, t) => n + (/^[0-9०-९]+$/u.test(t) ? t.length : 1), 0) >= 8;
+  let tensForm = false;
+  const digits = tokens.reduce((n, t, i) => {
+    if (/^[0-9०-९]+$/u.test(t)) return n + t.length;
+    if (/^triple$/iu.test(t)) return n + 2;
+    if (PHONE_TEEN_RE.test(t)) { tensForm = true; return n + 2; }
+    if (PHONE_TENS_RE.test(t)) { tensForm = true; return n + (PHONE_UNIT_RE.test(tokens[i + 1] ?? "") ? 1 : 2); }
+    return n + 1;
+  }, 0);
+  // r37 review: read in pairs ("ninety eight seventy six ...") only a full 10-digit number counts, so spoken years ("twenty twenty six twenty
+  // twenty seven") and a list of marks ("ninety five eighty two seventy six sixty one") stay.
+  return digits >= (tensForm ? 10 : 8);
 }
-export function guestModelQuestion(text: string, speakers: SpeakersFile): string {
+/**
+ * r37 (13 Dec): invisible characters are taken out before redaction, so a name or number split by one ("रा\u200Dहुल", "nine\u034F eight") is
+ * still seen whole: every Unicode default-ignorable code point (joiners, bidi marks, variation selectors, tag characters, Hangul fillers ...).
+ * The space-like ones (zero-width space, word joiner, BOM, braille blank, Hangul fillers, Mongolian vowel separator) may stand between two
+ * words or inside one, so both readings are redacted and the one with more masks goes out.
+ */
+const INVISIBLE_SPACE_LIKE_RE = /[\u180E\u200B\u2060\uFEFF\u2800\u115F\u1160\u3164\uFFA0]/gu;
+const INVISIBLE_RE = /[\p{Default_Ignorable_Code_Point}\u2800]/gu;
+/** Full-width "＠" and full stops fold to ASCII so an address written with them is still seen as one. */
+const FOLD_EMAIL_MARKS = (s: string) => s.replace(/[＠﹫]/gu, "@").replace(/[．。｡]/gu, ".");
+const EMAIL_STOP_RE = /[\s@<>()"',;]/u;
+const EMAIL_TLD_RE = /\.\p{L}{2,}/uy;
+/**
+ * r37 (13 Dec): the e-mail mask, `[^\s@<>()"',;]+@[^\s@<>()"',;]+\.\p{L}{2,}` with the regex's own leftmost-greedy result, found by a linear scan
+ * from each "@" (the regex tried every start in a long run: about 25 s on 48k characters).
+ */
+function maskEmails(s: string): string {
+  let out = "";
+  let last = 0;
+  let at = s.indexOf("@");
+  while (at !== -1) {
+    let start = at;
+    while (start > last && !EMAIL_STOP_RE.test(s[start - 1]!)) start -= 1;
+    if (start < at) {
+      let runEnd = at + 1;
+      while (runEnd < s.length && !EMAIL_STOP_RE.test(s[runEnd]!)) runEnd += 1;
+      let end = -1;
+      for (let d = runEnd - 1; d >= at + 2 && end === -1; d -= 1) {
+        if (s[d] !== ".") continue;
+        EMAIL_TLD_RE.lastIndex = d;
+        if (EMAIL_TLD_RE.test(s)) end = EMAIL_TLD_RE.lastIndex;
+      }
+      if (end !== -1) {
+        out += s.slice(last, start) + "[email]";
+        last = end;
+        at = s.indexOf("@", end);
+        continue;
+      }
+    }
+    at = s.indexOf("@", at + 1);
+  }
+  return out + s.slice(last);
+}
+const HANDLE_CHAR_RE = /[\p{L}\p{M}\p{N}._]/u;
+/** r37 (13 Dec): the "name#1234" mask (`[\p{L}\p{M}\p{N}._]+#\d+`, leftmost-greedy) by the same linear scan from each "#". */
+function maskHashHandles(s: string): string {
+  let out = "";
+  let last = 0;
+  let hash = s.indexOf("#");
+  while (hash !== -1) {
+    let start = hash;
+    while (start > last && HANDLE_CHAR_RE.test(s[start - 1]!)) start -= 1;
+    let end = hash + 1;
+    while (end < s.length && s[end]! >= "0" && s[end]! <= "9") end += 1;
+    if (start < hash && end > hash + 1) {
+      out += s.slice(last, start) + " [handle]";
+      last = end;
+      hash = s.indexOf("#", end);
+      continue;
+    }
+    hash = s.indexOf("#", hash + 1);
+  }
+  return out + s.slice(last);
+}
+function guestModelQuestionOnce(text: string, speakers: SpeakersFile): string {
   return redactStudentDetails(
-    redactPersonalIdentifiers(text, speakers, [])
-      .replace(/(?:https?|ftps?):\/\/\S+|www\.\S+/giu, "[link]")
-      .replace(/[^\s@<>()"',;]+@[^\s@<>()"',;]+\.\p{L}{2,}/gu, "[email]")
-      .replace(/(?:^|\s)@[\p{L}\p{N}._]+|[\p{L}\p{N}._]+#\d+/gu, " [handle]")
+    maskHashHandles(maskEmails(redactPersonalIdentifiers(FOLD_EMAIL_MARKS(text), speakers, [])
+      .replace(/(?:https?|ftps?):\/\/\S+|www\.\S+/giu, "[link]"))
+      .replace(/(?:^|\s)@[\p{L}\p{M}\p{N}._]+/gu, " [handle]"))
       .replace(/\b(?:(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01]))[/.-](?:\d{4}|\d{2})\b|\b\d{4}[/.-](?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])\b/gu, "[date]")
       .replace(/\+?\d(?:[\s.-]?\d){9,}/gu, "[phone]")
       .replace(SPELLED_PHONE_RE, (m) => (spelledPhone(m) ? "[phone]" : m)),
   );
+}
+const MASK_COUNT_RE = /\[[a-z]+(?: [a-z]+)*\]/gu;
+export function guestModelQuestion(text: string, speakers: SpeakersFile): string {
+  const joined = text.replace(INVISIBLE_SPACE_LIKE_RE, "").replace(INVISIBLE_RE, "");
+  const spaced = text.replace(INVISIBLE_SPACE_LIKE_RE, " ").replace(INVISIBLE_RE, "");
+  const a = guestModelQuestionOnce(joined, speakers);
+  if (spaced === joined) return a;
+  const b = guestModelQuestionOnce(spaced, speakers);
+  return (b.match(MASK_COUNT_RE)?.length ?? 0) > (a.match(MASK_COUNT_RE)?.length ?? 0) ? b : a;
 }
 /**
  * Review I, 30 Nov: a PathLynks guest's web query starts from the redacted model text (guestModelQuestion). Review K (C), defence in depth:

@@ -97,3 +97,87 @@ test("r36 review: more name and phone forms are masked; question words after '�
   // A word that only starts with "नाम" is not the word "नाम".
   assert.equal(red("मेरा नामांकन कब होगा?"), "मेरा नामांकन कब होगा?");
 });
+
+// r37 (13 Dec, peer bucket B): the e-mail and handle patterns were quadratic (about 25 s on 48k characters); zero-width characters split a
+// name past the mask; "ninety ..." leaked its first word.
+test("r37: guestModelQuestion stays fast on 48k-character hostile input (best of 3 under 100 ms)", () => {
+  const N = 48_000;
+  red("warm up a@b.co x#12 nine eight " + "नौ-".repeat(N / 3)); // a long warm-up, so the first timed call is not a cold JIT
+  for (const [k, v] of [["nau-dash", "नौ-".repeat(N / 3)], ["devanagari", "राहुल".repeat(N / 5)], ["letters", "a".repeat(N)], ["digits", "1".repeat(N)],
+    ["at-run", "a@" + "b".repeat(N)], ["at-dots", "x@" + "b.".repeat(N / 2)], ["hash", "a#".repeat(N / 2)], ["underscore", "_".repeat(N)], ["zero-width", "र\u200D".repeat(N / 2)]] as const) {
+    let best = Infinity;
+    for (let i = 0; i < 3; i += 1) { const t = performance.now(); red(v); best = Math.min(best, performance.now() - t); }
+    assert.ok(best < 100, `${k}: ${Math.round(best)} ms`);
+  }
+});
+
+test("r37: e-mail addresses and handles are still masked the same way after the speed fix", () => {
+  for (const [q, leak] of [["mail me at a.b@x.com please", /a\.b@x\.com/u], ["(rahul_9@gmail.com)", /rahul_9/u], ["contact,me@site.in", /me@site/u],
+    ["my discord is rahul_k#1234", /rahul_k/u], ["insta @rahul.k99 pe", /rahul\.k99/u], ["राहुल@example.org", /राहुल@/u]] as const) {
+    const out = red(q);
+    assert.doesNotMatch(out, leak, `${q} -> ${out}`);
+    assert.match(out, /\[(?:email|handle)\]/u, q);
+  }
+  for (const q of ["IELTS 6.5 chahiye", "C# seekhna hai", "fees 2026 me kitni hai?"]) assert.equal(red(q), q);
+});
+
+test("r37: a zero-width character inside a name or a number does not stop the mask", () => {
+  for (const zw of ["\u200D", "\u200C", "\u200B", "\u2060", "\uFEFF", "\u00AD"]) {
+    for (const [q, leak] of [[`मेरा नाम रा${zw}हुल है`, /रा.?हुल|हुल/u], [`मेरा नाम राहुल श${zw}र्मा है`, /र्मा/u], [`my number is nine${zw} eight seven six five four three two one zero`, /seven six|two one/u]] as const) {
+      const out = red(q);
+      assert.doesNotMatch(out, leak, `${JSON.stringify(q)} -> ${out}`);
+      assert.match(out, /\[(?:name|phone)\]/u, q);
+      assert.equal(out.includes(zw), false, "invisible characters are removed");
+    }
+  }
+});
+
+test("r37: a phone number read out with tens and teens ('ninety eight seventy six ...') is masked whole", () => {
+  for (const [q, leak] of [
+    ["call me on ninety eight seventy six fifty four thirty two ten", /ninety|seventy|ten\b/u],
+    ["ninety eight seven six five four three two one zero is my number", /ninety|eight seven/u],
+    ["my number is nineteen eighty seven sixty five forty three twenty one", /nineteen|forty/u],
+  ] as const) {
+    const out = red(q);
+    assert.doesNotMatch(out, leak, `${q} -> ${out}`);
+    assert.match(out, /\[phone\]/u, q);
+  }
+  // Short counts stay: under 8 digits is not a phone number.
+  for (const q of ["I scored ninety five in maths and eighty in science", "twenty one years old, class twelve", "top ten colleges",
+    "in twenty twenty six twenty twenty seven intakes", "my marks are ninety five eighty two seventy six sixty one", "ninety ninety ninety ninety"]) assert.equal(red(q), q);
+});
+
+test("r37 review: two addresses or handles written back to back are both masked (as before the speed fix)", () => {
+  for (const [q, leak] of [["a@b.co1x@y.zz", /x@y/u], ["x@y.com1a@b.cc", /a@b/u], ["a#12b#3", /b#3/u], ["foo#12bar#3 baz", /bar#3/u]] as const) {
+    const out = red(q);
+    assert.doesNotMatch(out, leak, `${q} -> ${out}`);
+  }
+  // A Devanagari handle keeps no part of the name; a full-width "＠" or "．" address is still an address.
+  for (const [q, leak] of [["राहुल#1234", /राहु/u], ["rahul＠gmail.com", /rahul/u], ["rahul@gmail．com", /rahul/u], ["rahul@gmail。com", /rahul/u]] as const) {
+    const out = red(q);
+    assert.doesNotMatch(out, leak, `${q} -> ${out}`);
+  }
+});
+
+test("r37 review: any invisible character, between words or inside one, does not stop the mask", () => {
+  for (const zw of ["\u034F", "\uFE0F", "\u{E0041}", "\u115F", "\u061C", "\u2800", "\u3164", "\u2065", "\u180E"]) {
+    for (const [q, leak] of [[`मेरा नाम रा${zw}हुल है`, /हुल/u], [`my name is Ra${zw}hul Sharma`, /hul|Sharma/u],
+      [`my number is nine${zw} eight seven six five four three two one zero`, /nine|seven six/u], [`98765${zw}43210`, /98765|43210/u]] as const) {
+      const out = red(q);
+      assert.doesNotMatch(out, leak, `${JSON.stringify(q)} -> ${out}`);
+    }
+  }
+  for (const [q, leak] of [["my name is\u200Brahul sharma", /rahul|sharma/u], ["nine\u200Beight\u200Bseven\u200Bsix\u200Bfive\u200Bfour\u200Bthree\u200Btwo", /nine|seven|three/u]] as const) {
+    const out = red(q);
+    assert.doesNotMatch(out, leak, `${JSON.stringify(q)} -> ${out}`);
+  }
+});
+
+test("r37 review: 'triple' adds two digits and 'o' is a zero", () => {
+  for (const [q, leak] of [["triple nine triple eight triple seven one", /triple|nine/u], ["nine eight o seven six five four three two", /nine eight|three two/u]] as const) {
+    const out = red(q);
+    assert.doesNotMatch(out, leak, `${q} -> ${out}`);
+    assert.match(out, /\[phone\]/u, q);
+  }
+  assert.equal(red("o bhai, kya karu?"), "o bhai, kya karu?");
+});
