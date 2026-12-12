@@ -229,3 +229,13 @@ test("r41: still fast on 48k-character hostile input built from the new shapes (
     assert.ok(best < 100, `${k}: ${Math.round(best)} ms`);
   }
 });
+
+test("r41 review: a number glued to the word before it, or written in full-width digits, is masked; short glued codes stay", () => {
+  for (const [q, leak] of [["mob9876five43210", /9876|43210|five/u], ["num9876five43210.", /9876|43210/u], ["９８７６five43210", /9876|43210/u],
+    ["nine876５43210", /nine|876/u]] as const) {
+    const out = red(q);
+    assert.doesNotMatch(out, leak, `${q} -> ${out}`);
+    assert.match(out, /\[phone\]/u, q);
+  }
+  for (const q of ["iPhone15 ten 11 12 13", "H2O one 1 one 2 one 3", "ps5 nine eight seven six five", "COVID19 ten one two"]) assert.equal(red(q), q, q);
+});

@@ -1280,7 +1280,8 @@ const PHONE_DIGIT_WORD = String.raw`(?:` + [...new Set([...PHONE_BASE_WORDS.flat
 // Two tokens are enough ("nine876543210"); the 8 / 10-digit count below still decides.
 const PHONE_SEP = String.raw`(?:[\s,.\-/():]+|(?<=[0-9०-९])(?=[\p{L}\p{M}])|(?<=[\p{L}\p{M}])(?=[0-9०-९]))`;
 const PHONE_SEP_SPLIT_RE = new RegExp(PHONE_SEP, "u");
-const SPELLED_PHONE_RE = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])\+?(?<![\p{L}\p{M}\p{N}])${PHONE_DIGIT_WORD}(?:${PHONE_SEP}${PHONE_DIGIT_WORD})+(?![\p{L}\p{M}\p{N}])`, "giu");
+// r41 review: a run of 3+ numerals glued to the word before it ("mob9876five43210") is also tried; spelledPhone then needs 10 digits.
+const SPELLED_PHONE_RE = new RegExp(String.raw`(?:(?<![\p{L}\p{M}\p{N}])\+?(?<![\p{L}\p{M}\p{N}])|(?<=[\p{L}\p{M}])(?=[0-9०-९]{3}))${PHONE_DIGIT_WORD}(?:${PHONE_SEP}${PHONE_DIGIT_WORD})+(?![\p{L}\p{M}\p{N}])`, "giu");
 /** r37 (13 Dec): "ninety eight seventy six ..." — a teen is two digits; a tens word is two digits, or one when a units word follows it (98). */
 const PHONE_TEEN_RE = /^(?:ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)$/iu;
 const PHONE_TENS_RE = /^(?:twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety)$/iu;
@@ -1294,7 +1295,7 @@ const phoneNumberWord = (t: string | undefined): boolean =>
  * context: a numeral or another tens / teen word. Otherwise it adds no digit. (Devanagari साठ is only sixty; "with" is साथ.)
  */
 const SAATH_RE = /^saath$/iu;
-function spelledPhone(run: string): boolean {
+function spelledPhone(run: string, gluedToWord = false): boolean {
   const tokens = run.replace(/^\+/u, "").split(PHONE_SEP_SPLIT_RE).filter(Boolean);
   if (tokens.every((t) => /^[0-9०-९]+$/u.test(t))) return false;
   const numberContext = tokens.some((t) => /^[0-9०-९]+$/u.test(t) || PHONE_TEEN_RE.test(t) || PHONE_TENS_RE.test(t)
@@ -1314,7 +1315,7 @@ function spelledPhone(run: string): boolean {
   }, 0);
   // r37 review: read in pairs ("ninety eight seventy six ...") only a full 10-digit number counts, so spoken years ("twenty twenty six twenty
   // twenty seven") and a list of marks ("ninety five eighty two seventy six sixty one") stay.
-  return digits >= (tensForm ? 10 : 8);
+  return digits >= (tensForm || gluedToWord ? 10 : 8);
 }
 /**
  * r37 (13 Dec): invisible characters are taken out before redaction, so a name or number split by one ("रा\u200Dहुल", "nine\u034F eight") is
@@ -1325,7 +1326,8 @@ function spelledPhone(run: string): boolean {
 const INVISIBLE_SPACE_LIKE_RE = /[\u180E\u200B\u2060\uFEFF\u2800\u115F\u1160\u3164\uFFA0]/gu;
 const INVISIBLE_RE = /[\p{Default_Ignorable_Code_Point}\u2800]/gu;
 /** Full-width "＠" and full stops fold to ASCII so an address written with them is still seen as one. */
-const FOLD_EMAIL_MARKS = (s: string) => s.replace(/[＠﹫]/gu, "@").replace(/[．。｡]/gu, ".");
+// r41 review: full-width digits fold to ASCII too, so a number written with them ("９８７６five43210") is still seen.
+const FOLD_EMAIL_MARKS = (s: string) => s.replace(/[＠﹫]/gu, "@").replace(/[．。｡]/gu, ".").replace(/[０-９]/gu, (d) => String.fromCharCode(d.charCodeAt(0) - 0xFEE0));
 const EMAIL_STOP_RE = /[\s@<>()"',;]/u;
 const EMAIL_TLD_RE = /\.\p{L}{2,}/uy;
 /**
@@ -1396,7 +1398,7 @@ function guestModelQuestionOnce(text: string, speakers: SpeakersFile): string {
       .replace(/(?:^|\s)@[\p{L}\p{M}\p{N}._]+/gu, " [handle]"))
       .replace(/\b(?:(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01]))[/.-](?:\d{4}|\d{2})\b|\b\d{4}[/.-](?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])\b/gu, "[date]")
       .replace(/\+?\d(?:[\s.-]?\d){9,}/gu, "[phone]")
-      .replace(SPELLED_PHONE_RE, (m) => (spelledPhone(m) ? "[phone]" : m)),
+      .replace(SPELLED_PHONE_RE, (m: string, at: number, all: string) => (spelledPhone(m, at > 0 && /[\p{L}\p{M}]/u.test(all[at - 1]!)) ? "[phone]" : m)),
   );
 }
 const MASK_COUNT_RE = /\[[a-z]+(?: [a-z]+)*\]/gu;
