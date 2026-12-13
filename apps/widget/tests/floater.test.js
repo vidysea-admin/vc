@@ -4557,6 +4557,174 @@ function siteSetup(page, fetchImpl, tab, cfg) {
   return q;
 }
 
+const portalRoutes = [
+  { origin: "https://preprodpathlynks.vidysea.com", path: "/career-quest/know-yourself", id: "tour-ky-psychometric", label: "Assessments", prompts: ["open my assessments", "mere assessments kholo", "मेरे असेसमेंट खोलो"] },
+  { origin: SITE, path: "/student/journey-details?section=shortlisted", id: "shortlist-scope", label: "Shortlist", prompts: ["open my shortlist", "meri shortlist kholo", "मेरी शॉर्टलिस्ट खोलो", "Open my saved universities", "Open my saved programmes", "Open my shortlist on Vidysea"] },
+];
+function portalSetup(route, opts = {}) {
+  const page = sitePage(opts.path || "/dashboard", opts.fields);
+  page.loc.origin = opts.origin || route.origin;
+  page.loc.search = opts.search || "";
+  if (opts.throws) page.loc.assign = () => {throw new Error("blocked")};
+  const act = {type:"open", url:opts.url || route.origin + route.path, label:"untrusted label"};
+  const reply = () => actReply(act, opts.reply);
+  const fetcher = opts.guest ? reply : authFetch(url => {
+    if (url.endsWith("/turns")) return reply();
+    if (opts.noThreads && url.endsWith("/threads")) return resp(200,{threads:[]});
+    if (url.endsWith("/threads/owned-1")) return resp(200,{threadId:"owned-1",turns:[{role:"assistant",text:"Prior answer",hostAction:act}]});
+  });
+  const tab = opts.tab || tabSession();
+  const q = siteSetup(page,fetcher,tab,opts.guest ? {} : AUTH_CFG());
+  q.doc.getElementById = id => id === route.id && opts.node || null;
+  return {q, page, tab, fetcher};
+}
+test("T055 no navigation for another person, negation or a read",async()=>{
+  for(const text of ["Open their saved universities", "Do not open my saved programmes", "Show my saved programmes"]){
+    const {q,page} = portalSetup(portalRoutes[1]);
+    await q.h.ready; q.h.open();
+    await sendText(q,text);
+    assert.deepEqual(page.loc.assigned,[],text);
+    q.h.destroy();
+  }
+});
+for (const route of portalRoutes) {
+  test("T055 " + route.label + " verifies the panel without creating a thread on an empty account", async()=>{
+    const target = new URL(route.origin + route.path);
+    const tab = tabSession(); tab.store.set("vc-reopen",String(Date.now())+"p");
+    const {q,fetcher} = portalSetup(route,{tab,path:target.pathname,search:target.search,noThreads:true,node:{getClientRects:()=>[{width:70,height:60}]}});
+    await q.h.ready;
+    assert.match(q.log.textContent,/is visible/);
+    assert.equal(fetcher.calls.some(c=>c.init.method!=="GET"),false);
+    q.h.destroy();
+  });
+  test("T055 explicit typed portal navigation and visible destination " + route.label, async () => {
+    for (const prompt of route.prompts) {
+      const {q,page,tab} = portalSetup(route);
+      await q.h.ready; q.h.open();
+      assert.deepEqual(page.loc.assigned, [], "history never navigates");
+      await sendText(q,prompt);
+      assert.deepEqual(page.loc.assigned,[route.origin + route.path]);
+      assert.match(q.log.textContent,/Opening /);
+      assert.doesNotMatch(q.log.textContent,/untrusted label|Opened on the site/);
+      assert.match(tab.store.get("vc-reopen"),/^\d+p$/);
+      q.h.destroy();
+      const target = new URL(route.origin + route.path);
+      const node = {getClientRects:()=>[{width:80,height:60}], get textContent(){throw new Error("private content")}};
+      const landed = portalSetup(route,{path:target.pathname,search:target.search,tab,node});
+      await landed.q.h.ready;
+      assert.match(landed.q.log.textContent,new RegExp(route.label + " is visible"));
+      assert.equal(tab.store.has("vc-reopen"),false);
+      assert.deepEqual(landed.page.loc.assigned,[]);
+      assert.equal(landed.fetcher.calls.some(c=>c.init.method==="POST"),false);
+      landed.q.h.destroy();
+    }
+  });
+  test("T055 "+route.label+" refuses unsolicited, mismatched, replayed or guest actions",async()=>{
+    for(const options of [{guest:true},{prompt:"do not open my "+route.label},{prompt:"what is on my "+route.label+"?"},{origin:"https://vidysea.com",url:"https://vidysea.com"+route.path},{url:route.origin+"/dashboard"},{url:route.origin+route.path+"#other"},{url:route.origin+"/fake/.."+route.path},{reply:{state:"escalated"}},{reply:{hostAction:undefined,message:route.origin+route.path}}]){
+      const {q,page,tab} = portalSetup(route,options);
+      await q.h.ready; q.h.open(); await sendText(q,options.prompt||route.prompts[0]);
+      assert.deepEqual(page.loc.assigned,[],JSON.stringify(options));
+      assert.equal(tab.store.has("vc-reopen"),false);
+      q.h.destroy();
+    }
+  });
+  test("T055 "+route.label+" protects drafts, reports blocked navigation and provides a manual fallback",async()=>{
+    for (const options of [{fields:[{tagName:"INPUT",type:"text",value:"draft"}]},{throws:true}]) {
+      const {q,page,tab} = portalSetup(route,options);
+      await q.h.ready; q.h.open(); await sendText(q,route.prompts[0]);
+      assert.deepEqual(page.loc.assigned,[]);
+      assert.equal(tab.store.has("vc-reopen"),false);
+      assert.match(q.log.textContent,/stayed here|could not open/i);
+      assert.equal(byClass(q.log,"pagebtn").href,route.origin+route.path);
+      q.h.destroy();
+    }
+    const tab = tabSession(); tab.store.set("vc-reopen",String(Date.now())+"p");
+    const {q,page} = portalSetup(route,{tab});
+    await q.h.ready;
+    assert.match(q.log.textContent,/could not verify/i);
+    assert.deepEqual(page.loc.assigned,[]);
+    q.h.destroy();
+  });
+}
+test("T055 PathLynks reads only allowlisted visible report controls into temporary UI", async()=>{
+  const route = portalRoutes[0], tab = tabSession();
+  tab.store.set("vc-reopen",String(Date.now())+"p");
+  let buttons = [], notify, disconnected = false, contentReads = 0;
+  const visible = {getClientRects:()=>[{width:65,height:35}]};
+  const button = (label,opts={})=>({ ...visible,label,...opts,
+    get textContent(){contentReads++;throw new Error("private");},
+    getAttribute(){contentReads++;throw new Error("private");},
+    click(){throw new Error("no host interaction");} });
+  const box = {...visible, querySelectorAll(selector) {
+    return buttons.filter(b=>selector==='button[type="button"][aria-label="'+b.label+'"]');
+  }};
+  const {q,fetcher} = portalSetup(route,{tab,path:route.path,node:box});
+  q.win.MutationObserver = class {
+    constructor(cb){notify=cb;}
+    observe(target){assert.equal(target,box);}
+    disconnect(){disconnected=true;}
+  };
+  try {
+    await q.h.ready;
+    const requests = fetcher.calls.length;
+    assert.match(q.log.textContent,/Done tab/);
+    assert.doesNotMatch(q.log.textContent,/no reports|completed|Learning Style/i);
+    buttons = [
+      button("View Learning Style report"),button("View Learning Style report"),
+      button("View Personality report",{hidden:true}),
+      button("View Multiple Intelligence report",{disabled:true}),
+      button("View PRIVATE report"),button("View Personality report PRIVATE"),
+      button("Start Personality")
+    ];
+    notify();
+    assert.equal((q.log.textContent.match(/Learning Style/g)||[]).length,1);
+    assert.doesNotMatch(q.log.textContent,/Personality|Multiple Intelligence|PRIVATE|completed|results|scores/i);
+    assert.doesNotMatch(JSON.stringify(q.h.history()),/Learning Style/);
+    buttons = [button("View Learning Style report",{checkVisibility:()=>false}),
+      button("View Multiple Intelligence report"),button("View Personality report")];
+    notify();
+    assert.match(q.log.textContent,/Multiple Intelligence/);
+    assert.match(q.log.textContent,/Personality/);
+    assert.doesNotMatch(q.log.textContent,/Learning Style/);
+    buttons = [button("View Personality report",{getClientRects:()=>[]}),button("View Multiple Intelligence report",{closest:()=>({})})];
+    notify();
+    assert.doesNotMatch(q.log.textContent,/Multiple Intelligence|Personality/);
+    buttons = [button("View Personality report")]; notify();
+    q.h.close();
+    assert.equal(disconnected,true);
+    assert.doesNotMatch(q.log.textContent,/Personality/);
+    assert.equal(contentReads,0);
+    assert.equal(fetcher.calls.length,requests);
+    assert.doesNotMatch(JSON.stringify([...tab.store,...tab.writes]),/Personality|Multiple Intelligence|Learning Style/);
+  } finally { q.h.destroy(); }
+});
+test("T055 no report inspection outside an explicitly opened PathLynks assessment panel",async()=>{
+  for(const route of portalRoutes){
+    const target = new URL(route.origin+route.path), tab = tabSession();
+    if(route.origin===SITE)tab.store.set("vc-reopen",String(Date.now())+"p");
+    let reads=0;
+    const {q}=portalSetup(route,{tab,path:target.pathname,search:target.search,node:{getClientRects:()=>[{width:90,height:20}],querySelectorAll(){reads++;return [];}}});
+    try {await q.h.ready; assert.equal(reads,0);} finally {q.h.destroy();}
+  }
+});
+test("T055 a cancelled navigation and a hidden panel each report an unverified state", async()=>{
+  const route = portalRoutes[0], target = new URL(route.origin + route.path);
+  const cancelled = portalSetup(route);
+  const tab = tabSession(); tab.store.set("vc-reopen",String(Date.now())+"p");
+  const hidden = portalSetup(route,{tab,path:target.pathname,node:{hidden:true,getClientRects:()=>[{width:50,height:50}]}});
+  try {
+    await Promise.all([cancelled.q.h.ready,hidden.q.h.ready]);
+    cancelled.q.h.open(); await sendText(cancelled.q,route.prompts[0]);
+    await new Promise(resolve=>setTimeout(resolve,4200));
+    for(const {q,tab} of [cancelled,hidden]){
+      assert.doesNotMatch(q.log.textContent,/is visible|Opening Assessments/);
+      assert.match(q.log.textContent,/could not verify/);
+      assert.equal(tab.store.has("vc-reopen"),false);
+      assert.equal(byClass(q.log,"pagebtn").href,route.origin+route.path);
+    }
+  } finally {cancelled.q.h.destroy(); hidden.q.h.destroy();}
+});
+
 test("5 Dec site search: on the search page the address changes with no page change, and the answer says what was opened", async () => {
   const page = sitePage("/search");
   const q = siteSetup(page, async () => actReply(DE_ACT));

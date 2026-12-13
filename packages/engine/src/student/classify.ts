@@ -2352,6 +2352,12 @@ export function classifyIntent(text: string): StudentIntentTool {
   for (const [tool, re] of INTENT_RULES) {
     if (tool === "explore" && direct) continue;
     if (tool === "profile_view" && isConfirmation(t)) return "profile_confirm";
+    // A saved career goal is a personal preference. Keep any separate request
+    // for bookmarked careers in the same question visible to this rule.
+    if (tool === "pathlynks_saved_careers" && /\bcareer\s+goals?\b/i.test(t)) {
+      if (re.test(t.replace(/\bcareer\s+goals?\b/gi, "goal"))) return tool;
+      continue;
+    }
     if (re.test(t)) return tool;
   }
   return "search_kb";

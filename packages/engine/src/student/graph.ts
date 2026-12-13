@@ -51,6 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
+import { portalPlan, readConfirmedGoal } from "../tools/portal-index.js";
 import { type CatalogTool, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -448,7 +449,7 @@ export function careerFitMessage(categories: ReadonlyArray<unknown>, careers: Re
 }
 
 /** T-057 C2: the latest Combined Report summary (the student's own report), bounded and attributed. */
-export function reportMessage(row: Record<string, unknown> | null): string | undefined {
+export function reportMessage(row: Record<string, unknown> | null, maxLength = PATHLYNKS_MESSAGE_MAX): string | undefined {
   if (!row) return undefined;
   const summary = shown(row.summary, 1_200);
   const strengths = shownList(row.strengths, 6);
@@ -464,7 +465,7 @@ export function reportMessage(row: Record<string, unknown> | null): string | und
     ...(rec ? [`Recommendation: ${rec}`] : []),
   ].join("\n");
   // The citation always survives the reply cap: the body is cut first.
-  return `${body.slice(0, PATHLYNKS_MESSAGE_MAX - sources.length - 1)}\n${sources}`;
+  return `${body.slice(0, Math.max(0, maxLength - sources.length - 1))}\n${sources}`;
 }
 
 /** T-057 C3: the Pathlynks results the SSO sync copied into Vidysea, allow-listed fields only. */
@@ -647,7 +648,7 @@ const BIOLOGY_TRIALS = new Map([
 ]);
 function missingLearningGuidance(text: string, hasTitles: boolean): string | undefined {
   if (dataPageLang(text) !== "en" || !/\b(?:use|apply|explain|interpret)\s+my\s+(?:preferred\s+)?learning\s+style\b/i.test(text)) return;
-  const missing = hasTitles ? "I can’t see your learning-style result yet." : "I can’t verify the assessment names or your learning-style result yet.";
+  const missing = hasTitles ? "I can't verify your learning-style result yet." : "I can't verify the assessment names or your learning-style result yet.";
   const trial = /\bbiology\b/i.test(text)
     ? "For biology, try this 15-minute exercise. Spend five minutes drawing the heart and marking blood flow, five explaining the route aloud without notes, then five checking your textbook and correcting mistakes."
     : "Try explaining a topic aloud, then sketch it from memory. Check which method helped you recall more details.";
@@ -663,6 +664,65 @@ function signedLearningResult(text: string, memory: ExploreMemory): string | und
   const label = lang === "hi" ? "सीखने की शैली" : "Learning style";
   const suggestion = /\bbiology\b/i.test(text) && style ? BIOLOGY_TRIALS.get(style) ?? trial : trial;
   return label + ": " + style + (interpret && lang === "en" ? ". " + suggestion : "");
+}
+
+// T-055: assessment submissions and combined report are independent reads. A
+// timeout on one must not discard verified evidence from the other or the host.
+async function assessmentEvidence(
+  text: string, studentId: string, memory: ExploreMemory,
+  tool: "pathlynks_assessment" | "pathlynks_report", port: PathlynksPort | undefined, timeoutMs: number, maxLength: number,
+): Promise<string> {
+  const asksLearning = /learning[ -]?style|\bhow\s+i\s+learn\b|\blearn\s+best\b|सीखने|seekhne/i.test(text);
+  const asksNames = /\b(?:which|what|my completed|mere|meri)\s+(?:completed\s+)?assessments?\b|\b(?:name|list)\s+(?:them|my assessments)\b/i.test(text);
+  const asksStatus = tool === "pathlynks_assessment" || asksNames || /\bassessments?\b.{0,45}\b(?:status|completed|finished|pending|taken)\b/i.test(text);
+  const signedStyle = asksLearning ? signedLearningResult(text, memory) : undefined;
+  const asksReport = (tool === "pathlynks_report" && !asksLearning) ||
+    /\b(?:combined report|assessment results?|assessment scores?)\b/i.test(text) || (asksLearning && !signedStyle);
+  const signed = memory?.facts.find(f => f.source === "pathlynks" && f.key === "assessment_status");
+  const [summary, ...titles] = (signed?.value ?? "").split(/;\s+/);
+  const count = /^(\d+) assessments? completed(?:, \d+ started and not finished)?$/.exec(summary ?? "");
+  type Row = Record<string, unknown>;
+  async function read(load: () => Promise<PathlynksResult<Row | null>>) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const out = await Promise.race([load(), new Promise<undefined>(resolve => {
+        timer = setTimeout(() => resolve(undefined), timeoutMs);
+      })]);
+      if (out?.status === "ok" && (out.data === null || (typeof out.data === "object" && !Array.isArray(out.data)))) return out.data;
+    } catch { /* Never surface a reader error as student data. */ }
+    finally { if (timer) clearTimeout(timer); }
+    return undefined;
+  }
+  const [live, report] = await Promise.all([
+    asksStatus && port ? read(() => port.getAssessmentStatus(studentId)) : undefined,
+    asksReport && port?.getCombinedReportSummary ? read(() => port.getCombinedReportSummary!(studentId)) : undefined,
+  ]);
+  const agrees = live === undefined || (count && live?.completed === Number(count[1]));
+  const hasTitles = !!(agrees && count && titles.length > 0 && titles.length === Number(count[1]));
+  const lines: string[] = [];
+  if (asksStatus) {
+    if (live !== undefined) {
+      lines.push(recordMessage(PATHLYNKS_ALLOWED_COLUMNS.pathlynks_assessment, "Your PathLynks assessment:", "I can't verify which assessments you completed.", live));
+    } else if (count && summary) {
+      lines.push(PATHLYNKS_LIST_FACT.pathlynks_assessment.title[dataPageLang(text)] + "\n- " + summary);
+    } else lines.push("I can't verify which assessments you completed.");
+    if (asksNames && hasTitles) lines.push(titles.map(t => "- " + cleanText(t)).join("\n"));
+    else if (asksNames && !asksLearning) lines.push("I can't verify the assessment names.");
+  }
+  if (asksLearning) {
+    const style = (!asksStatus || (hasTitles && titles.includes("Learning Style"))) && signedStyle;
+    const missing = asksNames && !hasTitles ? "I can't verify the assessment names or your learning-style result." :
+      {en:"I can't verify your learning-style result.",hi:"मैं आपकी सीखने की शैली का परिणाम सत्यापित नहीं कर सका।","hi-Latn":"Aapka learning style result verify nahi ho paya."}[dataPageLang(text)];
+    lines.push(style || missingLearningGuidance(text, !asksNames || hasTitles) || missing);
+  }
+  if (asksReport) {
+    const detail = reportMessage(report ?? null, maxLength - lines.join("\n").length - 1);
+    if (detail) lines.push(detail);
+    else if (!asksLearning || /\bcombined report\b/i.test(text)) lines.push(report === null
+      ? "I don't see a Combined Report on your PathLynks account yet."
+      : "I can't read your assessment results from the Combined Report right now.");
+  }
+  return lines.join("\n");
 }
 // 9 Dec (VY-S-030): "How many universities have I saved?" leads with the count of the list read; "at least" when the list was cut. Never a guessed number.
 // Only the favourites list has a count line so far. Hindi and Hinglish not human-vetted.
@@ -4602,11 +4662,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, openPage: subjects } };
         }
         if (isOwnMatchesAsk(input.text, input.auth.tenantId)) return { ...langState, tool: "pathlynks_career_fit" as const, priorFlag: await readPriorFlag(input) };
-        const located = toolLocation(input.text, input.auth.tenantId);
+        const plan = portalPlan(input.auth.tenantId, input.text);
+        if (plan?.kind === "refuse") {
+          return { ...langState, result: { response: emptyResponse(input, "ok", PATHLYNKS_OWN_DATA_ONLY_TEXT), claimSourceKinds: [], noToolReply: true } };
+        }
+        if (plan?.kind === "preferences") {
+          const message = readConfirmedGoal(input.memory?.facts ?? [], plan.subject);
+          return { ...langState, result: { response: emptyResponse(input, "ok", message), selectedTool: "profile_view", claimSourceKinds: [], noToolReply: true } };
+        }
+        const located = plan?.kind === "open" ? plan.page : toolLocation(input.text, input.auth.tenantId);
         if (located) {
           const shown = renderToolLocation(located, langState.replyLang ?? "en", true, platformOfPartner(input.auth.tenantId));
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
+        if (plan?.kind === "read") return { ...langState, tool: plan.tool, priorFlag: await readPriorFlag(input) };
       }
       // VC-80: a signed-in follow-up ("Which has better placements?", "isme salary kitni milti hai?") names the items of the previous answer in the
       // question both the grounded and the model-only paths see. The intent is read from the typed text; only bounded item names are added.
@@ -4993,7 +5062,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const shown = renderDataPage(page, dataPageLang(input.text));
       return { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [] };
     };
-    if (namesAnotherStudent(input.text, studentId)) return done(native ? "I can only show your own Vidysea data, so I can't look up another student's." : PATHLYNKS_OWN_DATA_ONLY_TEXT);
+    if ((tool === "pathlynks_assessment" || tool === "pathlynks_report") && input.auth.tenantId === "pathlynks-preprod") {
+      // A named possessive can refer to a different student without an ID.
+      const named = /(?<![\p{L}\p{M}])(?!(?:what|where|how|who|when|why|it|that|here|there|pathlynks)['’]s)[\p{L}\p{M}-]+['’]s\s+(?:(?:combined|saved|own|latest|completed)\s+)*(?:assessments?|learning[ -]?style|reports?|results?|scores?)\b/iu;
+      if (namesAnotherStudent(input.text, studentId) || named.test(input.text)) {
+        return { response: emptyResponse(input, "ok", PATHLYNKS_OWN_DATA_ONLY_TEXT), claimSourceKinds: [], noToolReply: true };
+      }
+    } else if (namesAnotherStudent(input.text, studentId)) return done(native ? "I can only show your own Vidysea data, so I can't look up another student's." : PATHLYNKS_OWN_DATA_ONLY_TEXT);
     if (isQuestTool(tool) && deps.vidysea) return done(QUEST_ON_VIDYSEA_TEXT);
     if (!isPathlynksTool(tool)) {
       const port = deps.vidysea;
@@ -5099,13 +5174,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // An unavailable Vidysea concept must never be presented as an empty Pathlynks career list.
     if (deps.vidysea) return done(unavailable);
     const port = deps.pathlynks;
-    let learning: string | undefined;
     if (platformOfPartner(input.auth.tenantId) === "pathlynks") {
       // Structured signed host facts only. Never infer a result from a chat preference.
       const lang = dataPageLang(input.text);
       if (tool === "pathlynks_report" || tool === "pathlynks_assessment") {
-        learning = signedLearningResult(input.text, input.memory);
-        if (tool === "pathlynks_report" && learning) return done(learning);
+        const page = pageForDataTool(tool, input.auth.tenantId);
+        const link = page && renderDataPageLink(page, lang);
+        const tail = link ? "\n\n" + link.line : "";
+        const evidence = await assessmentEvidence(input.text, studentId, input.memory, tool, port, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS, PATHLYNKS_MESSAGE_MAX - tail.length);
+        const message = evidence.slice(0, PATHLYNKS_MESSAGE_MAX - tail.length) + tail;
+        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [] };
       }
       const choice = tool === "pathlynks_year_plan" && /extra[ -]?curricular/i.test(input.text)
         ? ["quest_extracurriculars","Saved activities","Saved activities","सहेजी गई गतिविधियाँ"]
@@ -5123,20 +5201,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const factCfg = platformOfPartner(input.auth.tenantId) === "pathlynks" && Object.prototype.hasOwnProperty.call(PATHLYNKS_LIST_FACT, pageTool) ?PATHLYNKS_LIST_FACT[pageTool as keyof typeof PATHLYNKS_LIST_FACT] : undefined;
       const fact = factCfg ? input.memory?.facts.find((f) => f.source === "pathlynks" && f.key === factCfg.key) : undefined;
       const list = fact ? factListRows(fact.value) : undefined;
-      if (pageTool === "pathlynks_assessment" && platformOfPartner(input.auth.tenantId) === "pathlynks") {
-        const guidance = learning ?? missingLearningGuidance(input.text, (list?.rows.length ?? 0) > 1);
-        if (!list && guidance) {
-          const link = page ? renderDataPageLink(page, "en") : undefined;
-          const message = [guidance, link?.line].filter(Boolean).join("\n\n");
-          return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [] };
-        }
-        learning = guidance;
-      }
       if (factCfg && list) {
         const lang = dataPageLang(input.text);
         const moreLine = factListMoreLine(list, lang);
         const link = page ? renderDataPageLink(page, lang) : undefined;
-        const message = [factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine, ...(learning ? ["", learning] : []), ...(link ? ["", link.line] : [])].join("\n").slice(0, PATHLYNKS_MESSAGE_MAX);
+        const message = [factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine, ...(link ? ["", link.line] : [])].join("\n").slice(0, PATHLYNKS_MESSAGE_MAX);
         return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [] };
       }
       if (!page) return done(PATHLYNKS_UNAVAILABLE_TEXT);
@@ -5197,23 +5266,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         case "pathlynks_assessment":
           if (data !== null && !isRecord(data)) return done(PATHLYNKS_UNAVAILABLE_TEXT);
           message = recordMessage(PATHLYNKS_ALLOWED_COLUMNS.pathlynks_assessment, "Your Pathlynks assessment:", "I don't see an assessment on your Pathlynks account yet.", data);
-          // The live reader only returns counts. Supplement them with signed titles only
-          // when the portal agrees and the student specifically asks for details.
-          if (platformOfPartner(input.auth.tenantId) === "pathlynks" && typeof data?.completed === "number" && data.completed > 0) {
-            const status = input.memory?.facts.find(f => f.source === "pathlynks" && f.key === "assessment_status");
-            const [summary, ...titles] = (status?.value ?? "").split(/;\s+/);
-            const completed = /^(\d+) assessments? completed\b/.exec(summary ?? "");
-            if (completed && Number(completed[1]) === data.completed && titles.length === data.completed) {
-              if (/\b(?:which|what)\s+assessments\b|\b(?:name|list)\s+them\b/i.test(input.text)) {
-                message += "\n" + titles.map(t => "- " + t).join("\n");
-              }
-              const advice = (titles.includes("Learning Style") && learning) || missingLearningGuidance(input.text, true);
-              if (advice) message += "\n\n" + advice;
-            } else {
-              const advice = missingLearningGuidance(input.text, false);
-              if (advice) message += "\n\n" + advice;
-            }
-          }
           break;
         case "pathlynks_report":
           if (data !== null && !isRecord(data)) return done(PATHLYNKS_UNAVAILABLE_TEXT);

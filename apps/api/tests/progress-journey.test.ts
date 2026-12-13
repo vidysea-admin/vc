@@ -4,6 +4,31 @@ import {proposeProfileFact,decideProfileFact} from "@vc/db";
 import {adult,call,chatWorld,newThread,studentToken,turnsPath,threadsPath} from "./chat-fixtures.js";
 import {DEFAULT_MEMORY_POLICY} from "../src/partners.js";
 
+test("T-055: saved goal and chosen subject come from confirmed memory without generation",async()=>{
+  const id="syn-goal-qa", tenant="pathlynks-preprod";
+  const w=chatWorld({deps:{memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY})}});
+  try {
+    const token=await studentToken(adult(id,tenant));
+    const db=w.deps.dbForTenant(tenant);
+    const opts={now:new Date(w.clock.ms)};
+    for (const [key,value] of [["career_goal","Doctor"],["intended_major","Biology"]] as const) {
+      const f=await proposeProfileFact(db,{studentId:id,key,value},opts);
+      assert.ok(f);
+      await decideProfileFact(db,{studentId:id,factId:f.factId,action:"confirm"},opts);
+    }
+    w.clock.ms+=1500;
+    const thread=await newThread(w,token,id);
+    const text="What is my saved career goal, and which subject did I say I want to study?";
+    const res=await call(w,"POST",turnsPath(id,thread),{token,body:{text,clientTurnId:"goal-qa-1"}});
+    assert.equal(res.status,200);
+    assert.doesNotMatch(res.body,/Favourites|\/favorite/);
+    const answer=w.provider.calls.find(c=>c.skillName==="kb-answer" || c.skillName==="kb-general-guidance");
+    assert.equal(answer,undefined);
+    assert.match(res.json.message,/Doctor/);
+    assert.match(res.json.message,/Biology/);
+  } finally {w.cleanup()}
+});
+
 test("T-077 signed-in progress: live record wins, missing source stays unavailable, history reloads",async()=>{
   const id="syn-student-qa", tenant="pathlynks-preprod";
   let available=true;

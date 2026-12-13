@@ -1634,11 +1634,145 @@
       } catch (e) { return true; }
       return false;
     }
-    function runHostAction(h, bubbleEl, message) {
+    // T-055. Only a live signed-in command and a matching typed action may move the page.
+    // These selectors refer to the host's fixed panels. No host content is copied into chat.
+    var portalPages = [
+      { origin: "https:" + "//preprodpathlynks.vidysea.com", path: "/career-quest/know-yourself", id: "tour-ky-psychometric", label: "Assessments", noun: /^(?:assessments?|know yourself|असेसमेंट(?:्स)?)$/i },
+      { origin: "https:" + "//dev-new.vidysea.com", path: "/student/journey-details?section=shortlisted", id: "shortlist-scope", label: "Shortlist", noun: /^(?:shortlist|shortlisted programmes?|शॉर्टलिस्ट)$/i }
+    ];
+    var portalTimer;
+    function requestedPortal(text) {
+      var words = String(text || "").trim().replace(/\s+/g, " ")
+        .replace(/^(?:hi|hello|hey|ok|okay|so|and)[,!.\s]+/i, "").replace(/^(?:please|pls|plz|कृपया) /i, "")
+        .replace(/[?.!।]+$/, "").replace(/ (?:please|pls|plz|bhai|yaar|sir|mam)$/i, "");
+      var command = /^(?:(?:can|could) you (?:please )?|i want to )?(?:open|take me to|go to) (.+)$/i.exec(words) ||
+        /^(.+) (?:khol(?:o|iye| do| dijiye)|open kar(?:o|iye| do)|खोलो|खोलिए|खोलिये|खोल (?:दो|दीजिए|दीजिये)|ओपन (?:करो|कीजिए|कर दो))$/i.exec(words);
+      if (!command) return null;
+      if (/^my (?:shortlist|saved (?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?))(?: page| list| on vidysea)?$/i.test(command[1])) {
+        return portalPages.find(function (p) { return p.id === "shortlist-scope"; });
+      }
+      var noun = command[1].replace(/^(?:my|the|mera|meri|mere|apna|apni|apne|मेरे|मेरी|मेरा|अपने|अपनी|अपना) /i,"").replace(/ (?:(?:ka |wala )?page|पेज)$/i,"");
+      return portalPages.find(function (p) { return p.noun.test(noun); });
+    }
+    function portalHere(p) {
+      var loc = win.location || {};
+      return loc.origin === p.origin && loc.pathname + (loc.search || "") === p.path && !loc.hash;
+    }
+    function portalFallback(bubbleEl, p, message) {
+      var line = el(doc, "p", "uitext caption", message + " ");
+      var link = el(doc, "a", "pagebtn", "Open " + p.label);
+      link.href = p.origin + p.path;
+      link.addEventListener("click", function (ev) {
+        if (!ev.defaultPrevented && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey && !ev.button)
+          tabWrite(win, REOPEN_KEY, String(Date.now()) + "p");
+      });
+      line.appendChild(link); bubbleEl.appendChild(line);
+    }
+    function portalVisible(node) {
+      if (!node || node.hidden || node.isConnected === false || node.disabled ||
+          (node.closest && node.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]'))) return false;
+      if (node.checkVisibility && !node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) return false;
+      return Array.prototype.some.call(node.getClientRects(), function (r) { return r.width > 0 && r.height > 0; });
+    }
+    var reportHint, reportWatch, reportPanel;
+    function clearReportHint() {
+      if (reportWatch) reportWatch.disconnect();
+      if (reportHint && reportHint.parentNode) reportHint.parentNode.removeChild(reportHint);
+      reportHint = reportWatch = reportPanel = null;
+    }
+    function showReportControls(p, box, note) {
+      if (p.id !== "tour-ky-psychometric" || !box.querySelectorAll || panel.hidden) return;
+      // The host mounts its Pending and Done tabs separately. Only match fixed button
+      // selectors in this panel. Keep the changing hint out of history and replies.
+      var hint = el(doc,"p","uitext caption");
+      hint.setAttribute("aria-live","polite");
+      note.appendChild(hint);
+      reportHint = hint; reportPanel = box;
+      function refresh() {
+        if (reportHint !== hint) return;
+        try {
+          if (destroyed || panel.hidden || dead || readOnlyChat || !portalHere(p) ||
+              doc.getElementById(p.id) !== box || !portalVisible(box)) { clearReportHint(); return; }
+          var names = ["Learning Style", "Personality", "Multiple Intelligence"].filter(function (name) {
+            var matches = box.querySelectorAll('button[type="button"][aria-label="View ' + name + ' report"]');
+            return Array.prototype.some.call(matches, portalVisible);
+          });
+          hint.textContent = names.length ? "Visible report buttons for " + names.join(", ") + "." :
+            "When the panel loads, check the Done tab for report buttons.";
+        } catch (e) { clearReportHint(); }
+      }
+      if (typeof win.MutationObserver === "function") {
+        reportWatch = new win.MutationObserver(refresh);
+        reportWatch.observe(box, { childList:true, subtree:true, attributes:true,
+          attributeFilter:["hidden","inert","aria-hidden","aria-disabled","disabled","aria-label","type","class","style"] });
+      }
+      refresh();
+    }
+    function verifyPortal(p) {
+      if (destroyed || !auth || !authValid || dead || readOnlyChat || !p) return;
+      clearReportHint();
+      clearTimeout(portalTimer);
+      var epoch = threadEpoch, attempts = 0;
+      var note = add("note", "Checking " + p.label + "…");
+      function check() {
+        if (destroyed || epoch !== threadEpoch || !note.parentNode) return;
+        if (portalHere(p)) {
+          try {
+            var box = doc.getElementById(p.id);
+            if (portalVisible(box)) {
+              setLine(note, p.label + " is visible on this page.");
+              showReportControls(p, box, note);
+              return;
+            }
+          } catch (e) { /* The host has not exposed a visible panel. */ }
+          if (++attempts < 16) { portalTimer = setTimeout(check, 250); return; }
+        }
+        setLine(note, "I could not verify the " + p.label + " panel.");
+        portalFallback(note, p, "Try opening it manually.");
+      }
+      check();
+    }
+    function openPortal(p, bubbleEl) {
+      if (!auth || !authValid || readOnlyChat || dead || p.origin !== pageOrigin || win.location.origin !== p.origin) return false;
+      if (portalHere(p)) { verifyPortal(p); return false; }
+      if (input.value.trim() || pageHasTypedText()) {
+        portalFallback(bubbleEl, p, "I stayed here to protect your draft.");
+        return false;
+      }
+      var marker = String(Date.now()) + "p", epoch = threadEpoch;
+      if (typeof win.location.assign === "function" && tabWrite(win, REOPEN_KEY, marker)) {
+        try {
+          win.location.assign(p.origin + p.path);
+          hostLeaving = true;
+          var pending = el(doc, "p", "uitext caption", "Opening " + p.label + "…");
+          bubbleEl.appendChild(pending);
+          // A browser may cancel a navigation without throwing. A real remount consumes the marker.
+          clearTimeout(portalTimer);
+          portalTimer = setTimeout(function () {
+            if (destroyed || tabRead(win, REOPEN_KEY) !== marker) return;
+            tabRemove(win, REOPEN_KEY);
+            if (epoch !== threadEpoch || !pending.parentNode) return;
+            pending.parentNode.removeChild(pending);
+            if (portalHere(p)) verifyPortal(p);
+            else portalFallback(bubbleEl, p, "I could not verify the page change.");
+          }, 4000);
+          return true;
+        } catch (e) { tabRemove(win, REOPEN_KEY); }
+      }
+      portalFallback(bubbleEl, p, "I could not open the page automatically.");
+      return false;
+    }
+    function runHostAction(h, bubbleEl, message, requestText) {
       if (destroyed || panel.hidden) return false; // review (5 Dec): a reply that lands after the chat was closed never moves the page
       var u;
       try { u = new URL(h.url); } catch (e) { return false; }
       if (u.protocol !== "https:" || !pageOrigin || u.origin !== pageOrigin || u.username !== "" || u.password !== "") return false;
+      var requested = requestedPortal(requestText);
+      var protectedPage = portalPages.find(function (p) { return p.path === u.pathname + u.search; });
+      if (requested || protectedPage) {
+        if (!requested || requested !== protectedPage || h.url !== requested.origin + requested.path) return false;
+        return openPortal(requested, bubbleEl);
+      }
       // 7 Dec (Umesh: the tool must open): besides the search, only the pages of VC's own catalog, exact path and query, no hash.
       var isSearch = u.pathname === "/search";
       if (!isSearch && (u.hash !== "" || OPEN_PAGES.indexOf(u.pathname + u.search) < 0)) return false;
@@ -1833,9 +1967,9 @@
       }
     }
     // A fresh reply's page action, then its cards (skipped when the page is leaving).
-    function afterHostAction(h, bubbleEl, message) {
+    function afterHostAction(h, bubbleEl, message, requestText) {
       hostLeaving = false;
-      runHostAction(h, bubbleEl, message);
+      runHostAction(h, bubbleEl, message, requestText);
       if (!hostLeaving) showProgrammeCards(h, bubbleEl, message);
     }
     // SS-2 (vidysea-69, 5 Dec): after the chat moved the page to /search, the line was drawn on the page that was left and lost. On the new page the
@@ -1932,6 +2066,7 @@
     }
     function validId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id); }
     function clearHistory() {
+      clearReportHint();
       hist.forEach(function (h) { if (h.node.parentNode) h.node.parentNode.removeChild(h.node); });
       hist = []; liveLine = {user:null,assistant:null}; liveText = {user:"",assistant:""}; lastBot = null; crisisLine = null; crisisHasMsg = false;
     }
@@ -2203,7 +2338,7 @@
       if (r.ok && r.body && typeof r.body === 'object') {
         var signedReply = normalizeReply(r.body), signedEl = showReply(signedReply); pendingTurn = null;
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
-        if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) afterHostAction(signedReply.hostAction, signedEl, signedReply.message);
+        if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) afterHostAction(signedReply.hostAction, signedEl, signedReply.message, turn.text);
       } else {
         restoreDraft(text);
         if (r.status === 409 && r.body && r.body.error === 'turn_in_progress') {
@@ -2228,6 +2363,7 @@
     function destroy() {
       if (destroyed) return;
       destroyed = true; ++threadEpoch; ++profileEpoch; forgetGuestChat();
+      clearTimeout(portalTimer);
       if (direct) direct.tokens.clear();
       controllers.forEach(function (c) { c.abort(); }); controllers.clear();
       if (voiceCtl) voiceCtl.stop(); voiceCtl = null;
@@ -2496,6 +2632,7 @@
     }
     function shut() {
       if (destroyed || page) return;
+      clearReportHint();
       if (voiceCtl) voiceCtl.stop(); // closing the panel ends the call and releases the mic
       panel.hidden = true;
       bubble.setAttribute("aria-expanded", "false");
@@ -2578,7 +2715,10 @@
     (doc.body || doc.documentElement).appendChild(host);
     queueLift();
     if (typeof win.MutationObserver === 'function') {
-      observer = new win.MutationObserver(function () { if (!host.isConnected) destroy(); else queueLift(); });
+      observer = new win.MutationObserver(function () {
+        if (reportPanel && (!reportPanel.isConnected || !portalHere(portalPages[0]))) clearReportHint();
+        if (!host.isConnected) destroy(); else queueLift();
+      });
       observer.observe(doc.documentElement, {childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});
     }
     if (page) reveal(false);
@@ -2586,9 +2726,11 @@
     // and shows only when nothing came back); a signed-in chat loads its own newest thread below, as on every mount.
     var reopenAt = tabRead(win, REOPEN_KEY);
     if (reopenAt !== null) tabRemove(win, REOPEN_KEY);
-    var reopenM = /^(\d{1,16})(s?)$/.exec(reopenAt || "");
+    var reopenM = /^(\d{1,16})([sp]?)$/.exec(reopenAt || "");
     var reopenAge = reopenM ? Date.now() - Number(reopenM[1]) : -1;
     var reopen = reopenAge >= 0 && reopenAge <= REOPEN_MAX_MS;
+    var reopenPortal = reopen && reopenM[2] === "p";
+    if (reopenPortal && !auth) reopen = false;
     var reopenSearch = reopen && !!reopenM && reopenM[2] === "s"; // SS-2: the chat itself opened the site search
     // SS-4 (6 Dec): on a phone the open chat covers the results the chat just opened. There the chat stays closed (its turns are still read back)
     // and the "Opened on the site" line shows as a note above the button; tapping the button or the note opens the chat. Needs the note element.
@@ -2626,8 +2768,13 @@
       if (!loaded && keepClosed) reveal(false);
       if (!loaded && listConsent) { showConsentNote(); return false; } // no thread yet: the first Send starts one
       if (!loaded) { status.textContent = 'Could not load your chats. Please refresh or start a new chat.'; setSheets(true, false); return false; }
+      if (!ownedThreads.length && reopenPortal) {
+        verifyPortal(portalPages.find(function (p) { return p.origin === pageOrigin; }));
+        return true; // A read-only page check must never create a chat.
+      }
       if (!ownedThreads.length) { if (keepClosed) reveal(false); return newThread(); }
       var shown = await selectThread(ownedThreads[0].threadId);
+      if (shown && reopenPortal) verifyPortal(portalPages.find(function (p) { return p.origin === pageOrigin; }));
       if (shown && reopenSearch && !page) { var line = showOpenedHere(); if (keepClosed) showOpenedNote(line); } else if (keepClosed) reveal(false); // SS-2: after the newest turns are drawn (SS-1)
       return shown;
     })();

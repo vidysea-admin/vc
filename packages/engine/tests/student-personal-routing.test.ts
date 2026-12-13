@@ -4,6 +4,16 @@ import { classifyIntent } from "../src/student/classify.js";
 import { runStudentTurn, type PathlynksPort } from "../src/student/graph.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
+test("T-077: saved career goal uses the same recall path as career goal, not Favourites", () => {
+  for (const q of [
+    "What is my saved career goal, and which subject did I say I want to study?",
+    "What is my saved career goal?", "Which career goal did I save?",
+  ]) assert.equal(classifyIntent(q), "search_kb", q);
+  for (const q of ["Show my saved careers", "Which career did I save?", "Show my saved careers and my career goal"])
+    assert.equal(classifyIntent(q), "pathlynks_saved_careers", q);
+  assert.equal(classifyIntent("Delete my saved career goal"), "data_erasure");
+});
+
 test("T-077.2: the student's own report answers interpretation questions", () => {
   for (const q of [
     "What is my learning style?", "What’s my preferred learning style?",
