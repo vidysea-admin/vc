@@ -3797,11 +3797,17 @@
       if (popUrl && typeof win.open === "function") win.open(popUrl, "_blank", POPOUT_FEATURES);
     });
 
+    var everRevealed = false, logAtBottom = true;
+    listen(log, "scroll", function () { if (!panel.hidden) logAtBottom = log.scrollHeight - log.scrollTop - (log.clientHeight || 0) < 40; });
     function open() { reveal(true); }
     function reveal(takeFocus) {
       if (destroyed) return;
       if (geom) { var v0 = vp(); applyGeom(clampRect(geom, v0.w, v0.h)); }
       panel.hidden = false;
+      // PL-65: history drawn while the panel was hidden had no height to scroll to; the first open, or a log left at the bottom, shows the latest
+      // message. A student who scrolled up to older messages and closed the panel is not jumped down on reopen.
+      if (!everRevealed || logAtBottom) log.scrollTop = log.scrollHeight;
+      everRevealed = true;
       hideNudge();
       bubble.setAttribute("aria-expanded", "true");
       bubble.setAttribute("aria-label", "Close chat: " + cfg.title);

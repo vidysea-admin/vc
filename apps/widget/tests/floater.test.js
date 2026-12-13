@@ -1001,6 +1001,31 @@ test('SS-1: a thread longer than 200 turns shows its newest 200, ending with the
   assert.ok(!texts.includes('turn 0'),'the oldest turns are not drawn');
   q.h.destroy();
 });
+// PL-65 (r34, 7 Dec): a long signed-in thread loads while the panel is still hidden (scrollHeight is 0 then), so the log sat at the oldest message.
+// Opening the widget must put the log at the latest message.
+test('PL-65: opening the widget after a long thread loaded scrolls the log to the latest message',async()=>{
+  const at=(i)=>new Date(Date.UTC(2026,11,1,0,0,i)).toISOString();
+  const turns=[];for(let i=0;i<102;i++)turns.push({turnId:'t'+i,role:i%2?'assistant':'user',text:'turn '+i,at:at(i)});
+  const f=authFetch((url)=>url===AUTH_BASE+'/threads/owned-1'?resp(200,{threadId:'owned-1',turns}):null);
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+  q.log.scrollHeight=9000;q.log.scrollTop=0; // the panel now has a layout height, the log still sits at the top
+  q.h.open();
+  assert.equal(q.log.scrollTop,9000,'the log opens at the latest message');
+  q.h.destroy();
+});
+test('PL-65: a student who scrolled up and closed the panel is not jumped to the bottom on reopen',async()=>{
+  const at=(i)=>new Date(Date.UTC(2026,11,1,0,0,i)).toISOString();
+  const turns=[];for(let i=0;i<40;i++)turns.push({turnId:'t'+i,role:i%2?'assistant':'user',text:'turn '+i,at:at(i)});
+  const f=authFetch((url)=>url===AUTH_BASE+'/threads/owned-1'?resp(200,{threadId:'owned-1',turns}):null);
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+  q.log.scrollHeight=9000;q.h.open();assert.equal(q.log.scrollTop,9000,'first open: latest message');
+  q.log.scrollTop=100;q.log.clientHeight=400;q.log.fire('scroll'); // the student reads older messages
+  q.h.close&&q.h.close();q.close.fire('click');q.h.open();
+  assert.equal(q.log.scrollTop,100,'reopen keeps the place');
+  q.log.scrollTop=8700;q.log.fire('scroll');q.close.fire('click');q.log.scrollHeight=9500;q.h.open();
+  assert.equal(q.log.scrollTop,9500,'a log left at the bottom stays at the latest');
+  q.h.destroy();
+});
 // 30 Nov: a signed-in student whose host sends no age (so VC treats them as a minor without guardian consent) gets 403 consent_required on the
 // thread list, the profile and the decision routes; thread create, open and turns still work. The widget says so calmly and still chats.
 const CONSENT_NOTE=/Your past chats and saved memory need a parent or guardian's consent on this site\. Until your parent or guardian gives consent here, I can't answer your questions\./;
