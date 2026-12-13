@@ -943,6 +943,7 @@
       ".pagebtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}",
       ".pagebtn{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none;font-size:13px}",
       // Unit C1: cards and buttons (A2UI). Wrap on a narrow screen; a card never wider than the bubble.
+      ".vc-records{font-size:13px;line-height:1.4;width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere;white-space:normal}.vc-records caption{font-size:14px;font-weight:700;text-align:start;padding-bottom:8px}.vc-records td,.vc-records th{border-bottom:1px solid var(--line);padding:7px 5px;vertical-align:top;text-align:start}.vc-records th{background:var(--card);color:var(--ink);font-weight:600}.vc-records+p{margin-top:8px}",
       ".uisurf{display:flex;flex-direction:column;gap:8px;margin-top:8px;max-width:100%}.uicol{display:flex;flex-direction:column;gap:6px}.uirow{display:flex;flex-wrap:wrap;gap:6px}",
       ".uicard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--ink);overflow-wrap:anywhere}.uitext{margin:0;font-size:13px;line-height:1.4}.uitext.h5{font-weight:700;font-size:14px}.uitext.caption{font-size:12px;opacity:.8}",
       ".saverow{margin-top:6px}.savebtns{display:flex;flex-wrap:wrap;gap:8px}.savebtns .uibtn{min-height:40px}",
@@ -1571,15 +1572,19 @@
         addSignIn(bubbleEl);
       }
       else {
-        var ranking = evidence && evidence.ranking;
-        var neutral = "Career categories are checked live. Ask again to see your current matches.";
-        bubbleEl = add("bot", ranking ? neutral : m || "(no reply)");
+        var ranking = evidence && evidence.ranking, liveRecord=evidence && evidence.liveRecord;
+        var neutral = liveRecord ? "Ask again to check your current records." : "Career categories are checked live. Ask again to see your current matches.";
+        bubbleEl = add("bot", ranking || liveRecord ? neutral : m || "(no reply)");
         if (evidence && r.state === "ok") {
-          var localLine = el(doc,"span","",m);
+          var localLine = el(doc,"div","",m);
           bubbleEl.textContent = "";
           bubbleEl.appendChild(localLine);
           try {
-            if (ranking) evidenceLines.push({line:localLine,original:neutral});
+            if (ranking || liveRecord) {
+              evidenceLines.push({line:localLine,original:neutral});
+              if (liveRecord && evidence.scope && evidence.scope.shortlist) recentEvidence=evidence.scope;
+            }
+            else if (evidence.shortlist) offerShortlist(evidence.scope,localLine);
             else if (evidence.match) offerMatches(evidence, bubbleEl, localLine);
             else offerEvidence(evidence.check, evidence.text, bubbleEl, localLine, evidence.epoch);
           }
@@ -1692,6 +1697,254 @@
       }
       inspect();
     }
+    // T-055.9. Only a live signed reply can suggest a native switch. Neither
+    // the source nor the destination accepts a URL, credential or student ID.
+    var activityPage = {origin:portalPages[0].origin,path:"/career-quest/profile-building",label:"Profile Building"};
+    var activityHints = {
+      next:"Check your current step in Profile Building.",
+      form:"Review your activity in Profile Building before saving.",
+      log:"Check your log book in Profile Building."
+    };
+    var journey, journeyTimer, liveActivity;
+    function resetJourney() {
+      clearTimeout(journeyTimer);
+      if (journey && journey.card && journey.card.parentNode) journey.card.parentNode.removeChild(journey.card);
+      if (liveActivity && liveActivity.line) liveActivity.line.textContent = liveActivity.fallback;
+      journey = liveActivity = null;
+    }
+    function journeyCurrent(j) {
+      return j && j===journey && !destroyed && !dead && auth && authValid && !readOnlyChat && !doc.hidden &&
+        !panel.hidden && !listConsent && !consentNeeded && scopeVersion===j.version && j.epoch===threadEpoch &&
+        selectedThread===j.thread && ownsSelectedThread() && pageOrigin===win.location.origin &&
+        win.location.pathname===j.path && win.location.search===j.search && !win.location.hash;
+    }
+    function journeyScope() {
+      return {thread:selectedThread,epoch:threadEpoch,version:scopeVersion,path:win.location.pathname,search:win.location.search};
+    }
+    function journeyDraft() {
+      if (input.value.trim() || pageHasTypedText()) return true;
+      try {
+        return Array.prototype.some.call(doc.querySelectorAll('input[type="file"]'),function(n){return !!(n.files && n.files.length);});
+      } catch (ignore) {return true;}
+    }
+    function visibleControls(container,selector,pattern) {
+      return Array.prototype.filter.call(container.querySelectorAll(selector),function(node){
+        return portalVisible(node) && (!pattern || pattern.test(node.textContent.replace(/\s+/g," ").trim()));
+      });
+    }
+    function oneVisible(container,selector,pattern) {
+      var rows = visibleControls(container,selector,pattern);
+      return rows.length===1 ? rows[0] : null;
+    }
+    function plainRequest(s) {
+      return s.trim().toLowerCase().replace(/\s+/g," ").replace(/[.!?]+$/,"")
+        .replace(/^(?:(?:can|could|would) you )?(?:please |pls |plz )?/,"");
+    }
+    // Match the whole request and the exact typed destination. A response
+    // naming the right portal alone cannot grant a switch for a different task.
+    function requestedSwitch(q,vy) {
+      var site=vy?"vidysea":"pathlynks";
+      if (q.length>220) return;
+      if (["switch to ","go to ","open ","take me to "].some(function(x){return q===x+site;}) ||
+          [" kholo"," par chalo"," pe chalo"," pe le chalo"].some(function(x){return q===site+x;}))
+        return vy?"vy_dashboard":"pl_dashboard";
+      if (vy && /\bvidysea\b/.test(q) && /\bshortlist(?:ed)?\b/.test(q) && ownShortlistRequest(q)) return "vy_shortlist";
+      if (!vy && /^(?:which|what) (?:pathlynks assessments have i completed|assessments have i completed on pathlynks)$/.test(q))
+        return "pl_assessments";
+      var parts=/^(?:open|take me to|go to|show(?: me)?|list|check|what is|what are) (?:my |the )?(.+)$/.exec(q) ||
+        /^(?:(?:meri|mera|mere) )?(.+) (?:kholo|open karo|dikhao|batao|kya hai)$/.exec(q);
+      if (!parts) return;
+      var words=parts[1], suffix=" on "+site;
+      var noun=words.startsWith(site+" ")?words.slice(site.length+1):words.endsWith(suffix)?words.slice(0,-suffix.length):"";
+      var pages=vy?{
+        vy_shortlist:/^(?:shortlist|shortlisted (?:universities|programmes|programs|courses)|saved universities)$/,
+        vy_journey:/^journey maps?$/, vy_applications:/^(?:university |college )?applications?$/,
+        vy_scholarships:/^(?:saved )?scholarships?$/, vy_search:/^(?:university search|university finder|universities)$/,
+        vy_dashboard:/^dashboard$/
+      }:{
+        pl_assessments:/^(?:completed )?assessments?$/, pl_activities:/^(?:next activity|activities|activity upload form|profile building|log ?book)$/,
+        pl_subjects:/^subject selection$/, pl_matches:/^(?:career )?matches$/, pl_dashboard:/^dashboard$/
+      };
+      return Object.keys(pages).find(function(key){return pages[key].test(noun);});
+    }
+    function switchCard(ui,question) {
+      if (!Array.isArray(ui) || ui.length!==2) return;
+      var c=ui[0], u=ui[1], cs=c && c.createSurface, uc=u && u.updateComponents;
+      if (!cs || !uc || c.version!=="v0.9" || u.version!=="v0.9" ||
+          !keysOnly(c,["version","createSurface"]) || !keysOnly(u,["version","updateComponents"]) ||
+          cs.surfaceId!=="vc_switch" || uc.surfaceId!==cs.surfaceId || !keysOnly(cs,["surfaceId","catalogId"]) ||
+          typeof cs.catalogId!=="string" || !UI_CATALOG.test(cs.catalogId) || !keysOnly(uc,["surfaceId","components"])) return;
+      var a=uc.components;
+      if (!Array.isArray(a) || a.length!==5 || a.some(function(n){return !n || typeof n!=="object";})) return;
+      var act=a[3].action, ev=act && act.event, ctx=ev && ev.context;
+      if (!ctx || !keysOnly(act,["event"]) || !keysOnly(ev,["name","context"]) || ev.name!=="vc_switch" ||
+          !keysOnly(ctx,["destination"]) || typeof ctx.destination!=="string" ||
+          !keysOnly(a[0],["id","component","child"]) || a[0].id!=="root" || a[0].component!=="Card" || a[0].child!=="actions" ||
+          !keysOnly(a[1],["id","component","children"]) || a[1].id!=="actions" || a[1].component!=="Column" ||
+          !Array.isArray(a[1].children) || a[1].children.length!==2 || a[1].children[0]!=="ack" || a[1].children[1]!=="go" ||
+          !keysOnly(a[2],["id","component","value","label"]) || a[2].id!=="ack" || a[2].component!=="CheckBox" || a[2].value!==false ||
+          !keysOnly(a[3],["id","component","action","child","variant"]) || a[3].id!=="go" || a[3].component!=="Button" ||
+          a[3].child!=="caption" || a[3].variant!=="primary" || !keysOnly(a[4],["id","component","text"]) ||
+          a[4].id!=="caption" || a[4].component!=="Text") return;
+      var vy=pageOrigin===portalPages[0].origin, site=vy?"Vidysea":"PathLynks", q=plainRequest(question);
+      if ((!vy && pageOrigin!==portalPages[1].origin) ||
+          requestedSwitch(q,vy)!==ctx.destination ||
+          !(vy?/\bvidysea\b/:/\bpathlynks\b/).test(q) || /['’]s\b|\b(?:someone|another|his|her|their|friend)\b/.test(q) ||
+          a[2].label!=="I want to continue on "+site+"." || a[4].text!=="Switch to "+site) return;
+      return {vy:vy,label:a[2].label,caption:a[4].text};
+    }
+    function offerSwitch(j,card,bubbleEl) {
+      var wrap=el(doc,"div","uicard"), label=el(doc,"label","uitext"), box=el(doc,"input","");
+      var go=el(doc,"button","uibtn primary",card.caption), note=el(doc,"p","uitext caption","");
+      box.type="checkbox"; box.checked=false; go.type="button"; go.disabled=true;
+      label.appendChild(box); label.appendChild(doc.createTextNode(" "+card.label));
+      wrap.appendChild(label); wrap.appendChild(go); wrap.appendChild(note); bubbleEl.appendChild(wrap);
+      j.card=wrap;
+      var pressing=false;
+      box.addEventListener("change",function(){go.disabled=pressing || !box.checked;});
+      go.addEventListener("click",async function(){
+        if (pressing || busy || !box.checked || go.disabled || !journeyCurrent(j) || !wrap.parentNode) return;
+        go.disabled=pressing=true;
+        try {
+          if (!await refreshProfile() || !await refreshThreads() || busy || !box.checked || !journeyCurrent(j)) {
+            note.textContent="Reopen this chat to verify your account."; return;
+          }
+          if (journeyDraft()) {note.textContent="Finish your draft before switching.";return;}
+          var nativeButton=card.vy ?
+            oneVisible(doc,'button[type="button"][title="Explore Further Studies on Vidysea"]',/^Explore Further Studies(?:Further Studies)?$/) :
+            oneVisible(doc,'header button[type="button"][title="Switch to Career Guidance (PathLynks)"]',/^Career Guidance$/);
+          if (nativeButton && !nativeButton.form && journeyCurrent(j)) {
+            nativeButton.click();
+            note.textContent=card.vy ? "Choose Continue in the Further Studies window." : "Follow the Career Guidance prompt on Vidysea.";
+            box.disabled=true;
+            return;
+          }
+          note.textContent=card.vy?"Choose Explore Further Studies on PathLynks.":"Choose Career Guidance on Vidysea.";
+        } catch (ignore) { note.textContent="Use the switch at the top of this page."; }
+        finally { if (!box.disabled) {pressing=false;go.disabled=!box.checked;} }
+      });
+      log.scrollTop=log.scrollHeight;
+    }
+    function activityIntent(text) {
+      var q=plainRequest(text).replace(/ on pathlynks$/,"");
+      if (/^(?:what(?:'s| is) my next activity|which activity is next for me|(?:open|show(?: me)?|check) my next activity|meri (?:agli|next) activity (?:kya hai|batao|dikhao|kholo))$/.test(q)) return "next";
+      if (/^(?:open (?:my |the )?(?:activity upload|activity log|upload activity) form|(?:upload|log|add) my (?:next )?activity|meri (?:next |agli )?activity (?:upload|log|add) (?:kar do|karo))$/.test(q)) return "form";
+      if (/^(?:(?:open|show(?: me)?) my (?:activity log|log ?book|saved activities)|meri log ?book (?:kholo|dikhao))$/.test(q)) return "log";
+    }
+    function activityMap() { return oneVisible(doc,'main [data-tour-id="tour-pb-map"]'); }
+    function activitySnapshot(k) {
+      var map=activityMap();
+      if (!map) return null;
+      var marker=oneVisible(map,"span",/^You are here$/), card=marker && marker.parentNode;
+      var heading=card && oneVisible(card,"h3"), title=heading && heading.textContent.trim();
+      var button=k==="form" && title ? oneVisible(card,'button[type="button"]',/^Log what you did$/)
+        : k==="log" ? oneVisible(map,'button[type="button"]',/^Log book\s*\d+$/) : null;
+      return {map:map,marker:marker,card:card,heading:heading,title:title,button:button};
+    }
+    function sameStation(before,now) {
+      return before && now && before.map===now.map && before.marker===now.marker &&
+        before.card===now.card && before.heading===now.heading && before.title===now.title && before.button===now.button;
+    }
+    function needsActivityChoice(text,k) {
+      // A question may read an already visible title, but navigation and
+      // opening a sheet require an explicit "open" instruction or a press.
+      if (k==="next" && portalHere(activityPage)) return false;
+      var q=plainRequest(text).replace(/ on pathlynks$/,"");
+      return !(/^open /.test(q) || / kholo$/.test(q) || k==="form");
+    }
+    function offerActivity(j,k,bubbleEl) {
+      var here=portalHere(activityPage);
+      var label=here?(k==="log"?"Open log book":"Open activity form"):"Open Profile Building";
+      var go=el(doc,"button","uibtn primary",label);
+      j.card=go;go.type="button";bubbleEl.appendChild(go);
+      go.addEventListener("click",async function(){
+        if (go.disabled || busy || !go.parentNode || !journeyCurrent(j) || journeyDraft()) return;
+        go.disabled=true;
+        try {
+          // This fresh press, not the tab marker, chooses the current station.
+          var selected=here?activitySnapshot(k):null;
+          if (!await refreshProfile() || !await refreshThreads() || busy || !journeyCurrent(j) || journeyDraft()) return;
+          if (here) j.station=selected;
+          await openActivity(j,k,bubbleEl);
+        } catch (ignore) {if (journeyCurrent(j)) add("note","Check Profile Building and try again.");}
+        finally { if (go.parentNode) go.parentNode.removeChild(go); }
+      });
+      log.scrollTop=log.scrollHeight;
+    }
+    function activityChanged() {
+      try {
+        return liveActivity && (!journeyCurrent(liveActivity) || !sameStation(liveActivity.station,activitySnapshot("next")) ||
+          !portalVisible(liveActivity.heading) || "Your next activity is "+liveActivity.heading.textContent.trim()+"."!==liveActivity.line.textContent);
+      } catch (ignore) {return true;}
+    }
+    function inspectActivity(j,k) {
+      var tries=0, clicked=false, note=add("note","Checking Profile Building."), sheet='[role="dialog"][aria-modal="true"]';
+      function inspect() {
+        if (!journeyCurrent(j) || !portalHere(activityPage) || !note.parentNode) return;
+        try {
+          var current=activitySnapshot(k);
+          if (!clicked && (j.station || k!=="next") && !sameStation(j.station,current)) {
+            note.textContent="Ask again on your current plan.";return;
+          }
+          if (current) {
+            j.map=current.map;
+            var name=current.heading;
+            if (k==="next" && name) {
+              var title=name.textContent;
+              if (title.trim() && title.length<=160 && !/[<>@\\\p{C}]|https?:|www\.|:\/\//iu.test(title)) {
+                // Only this visible line. Never update hist, session storage or the server transcript.
+                j.station=current; j.line=note; j.heading=name; j.fallback="Check the current step in Profile Building.";
+                liveActivity=j;
+                note.textContent="Your next activity is "+title.trim()+".";
+                return;
+              }
+            }
+            var btn=current.button;
+            if (!clicked && k!=="next") {
+              if (!btn || btn.form || journeyDraft() || visibleControls(doc,sheet).length || !journeyCurrent(j)) {
+                note.textContent="Check the current step in Profile Building.";return;
+              }
+              clicked=true;
+              btn.click();
+            }
+            if (clicked) {
+              var dlg=oneVisible(doc,sheet);
+              if (dlg && k==="form" && oneVisible(dlg,"h3",/^Log what you did$/) && visibleControls(dlg,"textarea").length) {
+                note.textContent="The activity form is open. Review and save it yourself."; return;
+              }
+              if (dlg && k==="log" && oneVisible(dlg,"h3#rs-title",/^Log book$/)) {
+                note.textContent="Your log book is open."; return;
+              }
+            }
+          }
+        } catch (ignore) { /* Unknown markup cannot authorise another action. */ }
+        if (++tries<24) journeyTimer=setTimeout(inspect,250);
+        else note.textContent="I couldn't verify this step. Check Profile Building.";
+      }
+      inspect();
+    }
+    // Only the action code and an expiring, thread-bound digest survive a
+    // navigation. No message, account ID or title is stored. The destination
+    // also requires the current owned thread's matching last question/reply.
+    async function activityMarker(prefix) {
+      try {
+        var bytes=new TextEncoder().encode(prefix+"|"+selectedThread);
+        var hash=new Uint8Array(await win.crypto.subtle.digest("SHA-256",bytes));
+        return prefix+Array.prototype.map.call(hash,function(b){return b.toString(16).padStart(2,"0");}).join("");
+      } catch (ignore) {return "";}
+    }
+    async function openActivity(j,k,bubbleEl) {
+      if (portalHere(activityPage)) return inspectActivity(j,k);
+      var prefix=String(Date.now())+({next:"n",form:"f",log:"l"})[k];
+      var marker=await activityMarker(prefix);
+      if (!journeyCurrent(j)) return;
+      if (journeyDraft()) {add("note","I stayed here to protect your draft.");return;}
+      if (marker && typeof win.location.assign==="function" && tabWrite(win,REOPEN_KEY,marker)) {
+        try {win.location.assign(activityPage.origin+activityPage.path);hostLeaving=true;return;}
+        catch (ignore) {tabRemove(win,REOPEN_KEY);}
+      }
+      portalFallback(bubbleEl,activityPage,"Open Profile Building and ask me again.");
+    }
     function requestedPortal(text) {
       var words = String(text || "").trim().replace(/\s+/g, " ")
         .replace(/^(?:hi|hello|hey|ok|okay|so|and)[,!.\s]+/i, "").replace(/^(?:please|pls|plz|कृपया) /i, "")
@@ -1744,6 +1997,7 @@
       held.control = held.openReport = null;
     }
     function clearEvidence() {
+      resetJourney();
       ++scopeVersion;
       pendingEvidence = null;
       retireEvidenceControl();
@@ -1755,12 +2009,127 @@
       return ownedThreads.some(function(t) { return t.threadId === selectedThread && !t.readOnlySite; });
     }
     function evidenceInScope(held) {
-      var p = portalPages[0];
+      var p = portalPages[held && held.shortlist ? 1 : 0];
       try {
+        if (held && held.shortlist) {
+          var section=shortlistSection(held.panel);
+          if (!section || section.grid!==held.grid || section.count!==held.count) return false;
+        }
         return held && !destroyed && !dead && authValid && !panel.hidden && !readOnlyChat &&
           !consentNeeded && !listConsent && held.epoch === threadEpoch && selectedThread === held.ownerThread &&
           ownsSelectedThread() && portalHere(p) && doc.getElementById(p.id) === held.panel && portalVisible(held.panel);
       } catch (e) { return false; }
+    }
+    // A2UI v0.9 basic catalogue. A column of equal-width rows of text
+    // renders as a native, accessible table. No markup or action from a
+    // portal label is interpreted. Live results stay in this bubble only.
+    function showRecordTable(line, result, fallback) {
+      if (!result || !result.rows.length) { line.textContent=fallback; return; }
+      var children=[], components=[{id:"root",component:"Column",children:children}];
+      [result.headers].concat(result.rows).forEach(function(cells,i){
+        var rowId="r"+i, ids=[];
+        children.push(rowId);
+        components.push({id:rowId,component:"Row",children:ids});
+        cells.forEach(function(value,j){
+          var id=rowId+"c"+j;
+          ids.push(id);
+          components.push({id:id,component:"Text",text:value});
+        });
+      });
+      var ui=normalizeUi([
+        {version:"v0.9",createSurface:{surfaceId:"records",catalogId:SCHEME+"a2ui.org/specification/v0_9/catalogs/basic/catalog.json"}},
+        {version:"v0.9",updateComponents:{surfaceId:"records",components:components}}
+      ]);
+      if (!ui || !ui.kids.every(function(r){return r.kids.length===result.headers.length;})) {
+        line.textContent=fallback;
+        return;
+      }
+      var table=el(doc,"table","vc-records");
+      table.appendChild(el(doc,"caption","",result.title));
+      ui.kids.forEach(function(row,i){
+        var tr=el(doc,"tr");
+        row.kids.forEach(function(cell){
+          var td=el(doc,i?"td":"th","",cell.text);
+          if (!i) td.setAttribute("scope","col");
+          tr.appendChild(td);
+        });
+        table.appendChild(tr);
+      });
+      line.textContent="";
+      line.appendChild(table);
+      if (result.note) line.appendChild(el(doc,"p","uitext caption",result.note));
+    }
+    function ownShortlistRequest(text,allowFollowup) {
+      if (text.length>220) return false;
+      var s=plainRequest(text).replace(/।$/,""), item="(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?)";
+      var hindiItem="(?:kaun|kon) ?s[iae] "+item;
+      if (allowFollowup && /^(?:which (?:university|universities|college|colleges|programme|programmes)|(?:kaun|kon) ?si university)$/.test(s)) return true;
+      return new RegExp("^(?:(?:show|compare|list|check|tell|view)(?: me)? my (?:vidysea )?(?:shortlist|shortlisted "+item+")|(?:which|what)(?: "+item+")? (?:have i (?:already )?shortlisted|did i shortlist)|(?:what|which) "+item+" (?:is|are) (?:in|on) my (?:vidysea )?shortlist|(?:what(?:'s| is) (?:in |on )?|(?:what|which) (?:is|are) )my (?:vidysea )?(?:shortlist|shortlisted "+item+"))(?: on vidysea)?$").test(s) ||
+        new RegExp("^(?:(?:maine|mene) (?:vidysea (?:par|pe) )?"+hindiItem+" shortlist (?:ki|kiya|kiye)(?: hai| hain)?|meri (?:vidysea )?shortlist (?:dikhao|batao|(?:mein|me) "+hindiItem+" (?:hai|hain)))$").test(s) ||
+        /^(?:(?:मैंने (?:vidysea पर )?कौन ?(?:सी|सा|से) (?:यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|कोर्स) शॉर्टलिस्ट (?:की|किया|किए)|मेरी (?:vidysea )?शॉर्टलिस्ट में कौन ?(?:सी|सा|से) (?:यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|कोर्स)) (?:है|हैं)|मेरी शॉर्टलिस्ट दिखाओ)$/u.test(s);
+    }
+    function shortlistSection(box) {
+      if (doc.querySelectorAll("#shortlist-scope").length!==1) return;
+      var h=oneVisible(box,"h3",/^Your Shortlist\s*\(\s*[1-9]\d{0,2}\s*\)$/);
+      var hint=h && h.nextElementSibling;
+      if (!hint || hint.tagName!=="P" || !portalVisible(hint) ||
+          hint.textContent.trim()!=="Programmes you added yourself.") return;
+      // Counsellor picks and the priority preview precede this section.
+      var grid=h.parentElement.parentElement.nextElementSibling;
+      if (!portalVisible(grid)) return;
+      return {grid:grid,count:Number(h.textContent.match(/\d+/)[0])};
+    }
+    function shortlistCell(node) {
+      if (!portalVisible(node)) return;
+      var value=node.textContent.trim();
+      if (value.length<2 || value.length>200 || /^(?:unknown|n\/a)\b|[<>\p{C}@]|https?:|www\.|:\/\//iu.test(value)) return;
+      return value;
+    }
+    function visibleShortlist(scope) {
+      var section=shortlistSection(scope.panel);
+      if (!section || section.grid!==scope.grid || section.count!==scope.count) return;
+      var grid=section.grid, cards=grid.classList.contains("comm-grid");
+      if (!cards && !grid.classList.contains("comm-box")) return;
+      var items=visibleControls(grid,cards?".comm-box.line":"table.table-box > tbody.table-body > tr");
+      if (items.length!==section.count) return;
+      var rows=[];
+      for (var i=0;i<Math.min(10,items.length);i++) {
+        var programme, school;
+        if (cards) {
+          programme=oneVisible(items[i],"h6.font16r");
+          school=programme && programme.nextElementSibling;
+          if (!school || school.tagName!=="P") return;
+        } else {
+          var cells=items[i].children;
+          if (cells.length<2 || cells[0].tagName!=="TD" || cells[1].tagName!=="TD") return;
+          programme=oneVisible(cells[0],"p.font14r");
+          school=oneVisible(cells[1],"p.font14r");
+        }
+        var a=shortlistCell(school), b=shortlistCell(programme);
+        if (!a || !b) return;
+        rows.push([a,b]);
+      }
+      return {title:"Your shortlist",headers:["University","Programme"],rows:rows,
+        note:section.count>10?"Showing 10 of "+section.count+" programmes.":"From your open Vidysea shortlist."};
+    }
+    function currentShortlistPanel(text) {
+      var p=portalPages[1];
+      if (!auth || !selectedThread || !portalHere(p) || !ownShortlistRequest(text,true)) return null;
+      try {
+        var panelNode=doc.getElementById(p.id), section=panelNode && shortlistSection(panelNode);
+        if (!section) return null;
+        var scope={shortlist:true,panel:panelNode,grid:section.grid,count:section.count,epoch:threadEpoch,ownerThread:selectedThread};
+        return evidenceInScope(scope)?scope:null;
+      } catch (e) { return null; }
+    }
+    function offerShortlist(scope,line) {
+      if (!evidenceInScope(scope)) return;
+      var result=visibleShortlist(scope);
+      if (!result) return;
+      var original=line.textContent;
+      evidenceLines.push({line:line,original:original});
+      recentEvidence=scope;
+      showRecordTable(line,result,original);
     }
     function currentAssessmentPanel(text) {
       var p = portalPages[0];
@@ -1801,9 +2170,9 @@
       }
       var n = /\b(10|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten)\s+career\b/i.exec(question);
       var limit = n ? Number(n[1]) || numbers.indexOf(n[1].toLowerCase())+1 : 3;
-      var lines = labels.slice(0,limit).map(function(label,index){return (index+1)+". "+label;});
-      return "Your top career categories in Know Yourself\n"+lines.join("\n")+
-        (limit>3 ? "\nOnly three are shown here." : "")+(/\bscores?\b/i.test(question) ? " Fit scores aren't shown here." : "");
+      return {title:"Your top career categories in Know Yourself",headers:["Rank","Career category"],
+        rows:labels.slice(0,limit).map(function(label,index){return [String(index+1),label];}),
+        note:(limit>3 ? "Only three are shown here." : "")+(/\bscores?\b/i.test(question) ? " Fit scores aren't shown here." : "")};
     }
     function visiblePeople() {
       var panels = doc.querySelectorAll('[role="dialog"][aria-labelledby="ky-plm-title"]');
@@ -1822,9 +2191,9 @@
         var shared = parts.slice(at+1,at+1+Math.min(+m[3],3));
         if (shared.length !== Math.min(+m[3],3) || !shared.every(function(t){return /^[\p{L}\p{M} &'’\/-]{2,45}$/u.test(t);})) return;
         names.push(m[1]);
-        lines.push(m[1]+" ("+m[3]+" of "+m[4]+") — "+joinLabels(shared)+".");
+        lines.push([m[1]+" ("+m[3]+" of "+m[4]+")",joinLabels(shared)]);
       }
-      if (lines.length) return "People Like Me · Shared traits\n"+lines.join("\n");
+      if (lines.length) return {title:"People Like Me",headers:["Match","Shared traits"],rows:lines};
     }
     function ownMatchRequest(kind,text) {
       if (!text || text.length>300) return false;
@@ -1849,7 +2218,7 @@
         return recentEvidence===held && !held.retired && line.parentNode && evidenceInScope(held) && target===matchTarget(kind,held.panel);
       }
       if (!people) {
-        line.textContent=visibleCategories(target,e.text)||held.original;
+        showRecordTable(line,visibleCategories(target,e.text),held.original);
         return;
       }
       function readList(left) {
@@ -1860,7 +2229,7 @@
           if (result || !left) {
             if (held.control.parentNode) held.control.parentNode.removeChild(held.control);
             held.control=null;
-            line.textContent=result||held.original;
+            showRecordTable(line,result,held.original);
           } else held.timer=setTimeout(function(){readList(left-1);},200);
         } catch (err) { clearEvidence(); }
       }
@@ -2449,6 +2818,9 @@
       asks.appendChild(note);
       memory.appendChild(asks); memory.appendChild(factsSheet());
     }
+    // Compare the existing profile panel with its replacement. Keep only
+    // references to the displayed nodes, never a second copy of their values.
+    var accountLines;
     async function refreshProfile() {
       if (readOnlyChat) return false;
       var epoch = ++profileEpoch, thread = selectedThread;
@@ -2464,7 +2836,9 @@
       if (destroyed || epoch !== profileEpoch || thread !== selectedThread) return false;
       pendingChoice = null;
       consentNeeded = !!r.consent; // per resource: only the profile answer decides whether the memory poll runs
-      if (r.consent) { showConsentNote(); return false; }
+      if (r.consent) { clearEvidence(); accountLines=undefined; showConsentNote(); return false; }
+      var previousLines=accountLines;
+      accountLines=[];
       memoryListeners.splice(0).forEach(function (off) { off(); });
       // T-068: two parts. asks holds the "Should I remember this?" cards and is always on screen; facts is the "What I remember" list, a sheet the header button opens.
       var hadFocus = host.shadowRoot && host.shadowRoot.activeElement, onHead = !!hadFocus && hadFocus === askHeadNow; // 3 Dec: a rebuild must not drop focus from the drop-down header
@@ -2473,6 +2847,7 @@
       var asks = el(doc,'div','asks'), facts = factsSheet(), rows = 0;
       memory.appendChild(asks); memory.appendChild(facts);
       if (!r.ok || !r.body || !r.body.memory || !Array.isArray(r.body.memory.items)) {
+        clearEvidence();accountLines=undefined;
         asks.appendChild(el(doc,'p','warn','Memory unavailable. Please refresh before making a decision.')); return false;
       }
       var choices = [], valid = [], firstRow = null, askCard = null, askHead = null, askBody = null, askCount = null, askN = 0;
@@ -2480,6 +2855,7 @@
         if (!item || typeof item.key !== 'string' || typeof item.value !== 'string') return;
         var row = el(doc,'div','fact');
         row.appendChild(el(doc,'p','',item.key.slice(0,128) + ': ' + item.value.slice(0,1000) + (item.readOnly ? ' (account)' : item.status === 'proposed' ? ' (awaiting confirmation)' : '')));
+        if (item.readOnly) accountLines.push(row.children[0]);
         var choice = candidateFor(item);
         function button(parent, label, action, payload, what) {
           var btn = el(doc,'button','',label); btn.type='button';
@@ -2529,6 +2905,9 @@
         }
         facts.appendChild(row); rows++; valid.push(item); if (!firstRow) firstRow = row;
       });
+      if (previousLines && (previousLines.length!==accountLines.length || previousLines.some(function(n,i){
+        return n.textContent!==accountLines[i].textContent;
+      }))) clearEvidence();
       if (!rows) facts.appendChild(el(doc,'p','','Nothing saved yet.'));
       else { var pic = memoryPicture(doc, valid); facts.insertBefore(pic.svg, firstRow); if (pic.note) facts.insertBefore(pic.note, firstRow); if (memOpen) fitPicture(); }
       if (choices.length === 1) pendingChoice = choices[0];
@@ -2636,7 +3015,7 @@
       if (text.length > MAX_TEXT) { add('err', TOO_LONG_TEXT); return; } // never sent, never cleared: the server would answer 400
       // Bind at Send, before a reply can arrive on a different panel or
       // account. Suggested questions from cards do not authorise a UI read.
-      var submittedScope = fromComposer === true ? currentAssessmentPanel(text) : null;
+      var submittedScope = fromComposer === true ? currentAssessmentPanel(text) || currentShortlistPanel(text) : null;
       // 30 Nov: with no open chat (the list failed to load, or the student needs a guardian's consent to see past chats) the first Send starts one;
       // before, this returned silently and Send looked dead. newThread keeps the draft on failure and says "Could not start a chat".
       if (!selectedThread) {
@@ -2662,7 +3041,12 @@
         add('me',text);
       }
       var turn = pendingTurn;
+      resetJourney();
       var composerAction = fromComposer === true && !turn.attempted, actionScope = scopeVersion;
+      var actionOwner = composerAction && win.location && (pageOrigin===portalPages[0].origin || pageOrigin===portalPages[1].origin) ? journeyScope() : null;
+      if (actionOwner && portalHere(activityPage) && activityIntent(turn.text)) {
+        try {actionOwner.station=activitySnapshot(activityIntent(turn.text));} catch (ignore) {actionOwner=null;}
+      }
       if (recentEvidence && !evidenceInScope(recentEvidence)) clearEvidence();
       else retireEvidenceControl();
       pendingEvidence = !turn.attempted ? submittedScope : null;
@@ -2682,8 +3066,12 @@
         if (recentEvidence && ((r.body.state !== "ok" && r.body.state !== "no_sourced_answer") || !evidenceInScope(recentEvidence))) clearEvidence();
         var fresh = pendingEvidence && pendingEvidence === submittedScope && evidenceInScope(submittedScope) &&
           r.body.state === "ok" && !("hostAction" in r.body);
-        var check = fresh && !("matchCheck" in r.body) && r.body.assessmentCheck;
-        var match = fresh && !("assessmentCheck" in r.body) && r.body.matchCheck;
+        var shortlist=fresh && composerAction && submittedScope.shortlist && r.body.shortlistCheck==="visible" &&
+          !("assessmentCheck" in r.body) && !("matchCheck" in r.body) && !("activityCheck" in r.body) &&
+          actionScope===scopeVersion && await refreshProfile() && await refreshThreads() &&
+          actionScope===scopeVersion && pendingEvidence===submittedScope && evidenceInScope(submittedScope);
+        var check = fresh && !submittedScope.shortlist && !("shortlistCheck" in r.body) && !("matchCheck" in r.body) && r.body.assessmentCheck;
+        var match = fresh && !submittedScope.shortlist && !("shortlistCheck" in r.body) && !("assessmentCheck" in r.body) && r.body.matchCheck;
         if (match && (!await refreshProfile() || !await refreshThreads() || pendingEvidence!==submittedScope || !evidenceInScope(submittedScope))) match=null;
         // Backend rankings are fresh account data too. Keep only the neutral
         // server history text in hist, even off the Know Yourself page.
@@ -2698,7 +3086,21 @@
         }
         if (destroyed || turn.threadId!==selectedThread) return;
         pendingEvidence = null;
-        var signedEl = showReply(signedReply, ranking ? {ranking:true} : check || match ? {check:check,match:match,text:turn.text,scope:submittedScope,epoch:submittedScope.epoch} : undefined); pendingTurn = null;
+        // A new account may have taken over while the model was responding.
+        // Never put a positive portal result in hist, including older server replies.
+        var liveRecord=(pageOrigin===portalPages[0].origin || pageOrigin===portalPages[1].origin) &&
+          signedReply.state==="ok" && (r.body.liveRecord || /^(?:Your shortlisted programmes on Vidysea:|Vidysea par aapki shortlist:|Vidysea पर आपकी शॉर्टलिस्ट:|Your next activity is |(?:Vidysea shortlisted programmes|Vidysea journey maps|PathLynks assessment status)\n)/.test(signedReply.message));
+        if (liveRecord && !(composerAction && !panel.hidden && !readOnlyChat && !signedReply.hostAction &&
+            actionScope===scopeVersion && await refreshProfile() && await refreshThreads() &&
+            actionScope===scopeVersion && turn.threadId===selectedThread && ownsSelectedThread() &&
+            authValid && !panel.hidden && !readOnlyChat && !listConsent && !consentNeeded)) {
+          clearEvidence();
+          actionOwner=null;
+          liveRecord=shortlist=check=match=false;
+          signedReply=normalizeReply({state:"ok",message:"I couldn't verify this account. Please reopen your chat."});
+        }
+        if (destroyed || turn.threadId!==selectedThread) return;
+        var signedEl = showReply(signedReply, liveRecord ? {liveRecord:true,scope:submittedScope} : ranking ? {ranking:true} : shortlist || check || match ? {shortlist:shortlist,check:check,match:match,text:turn.text,scope:submittedScope,epoch:submittedScope.epoch} : undefined); pendingTurn = null;
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
         if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) {
           var subjectAction = composerAction && r.body.state==="ok" && actionScope===scopeVersion && wantsSubjects(turn.text) &&
@@ -2729,6 +3131,20 @@
         /^(?:please\s+)?check\s+my\s+learning\s+style\s+report(?:\s+and\s+(?:tell\s+me\s+)?how\s+(?:i\s+should|should\s+i|can\s+i)\s+use\s+it\s+to\s+study\s+biology)?[?.!]*$/i.test(turn.text)
         ? recentEvidence.openReport : null;
       var profileOK = await refreshProfile();
+      if (actionOwner && profileOK && actionScope===scopeVersion && signedEl && r.ok && r.body.state==="ok" &&
+          !("hostAction" in r.body) && !("shortlistCheck" in r.body) && !("assessmentCheck" in r.body) && !("matchCheck" in r.body)) {
+        var switchUi=!("activityCheck" in r.body) && switchCard(r.body.ui,turn.text);
+        var activity=!("ui" in r.body) && pageOrigin===activityPage.origin && typeof r.body.activityCheck==="string" &&
+          activityIntent(turn.text)===r.body.activityCheck && r.body.message===activityHints[r.body.activityCheck] && r.body.activityCheck;
+        if ((switchUi || activity) && await refreshThreads() && actionScope===scopeVersion) {
+          journey=actionOwner;
+          if (journeyCurrent(actionOwner)) {
+            if (switchUi) offerSwitch(actionOwner,switchUi,signedEl);
+            else if (needsActivityChoice(turn.text,activity)) offerActivity(actionOwner,activity,signedEl);
+            else await openActivity(actionOwner,activity,signedEl);
+          }
+        }
+      }
       if (match === "people" && recentEvidence && recentEvidence.match==="people") request=recentEvidence.openReport;
       if (request && profileOK && recentEvidence && request === recentEvidence.openReport &&
           await refreshThreads() && recentEvidence && request === recentEvidence.openReport &&
@@ -3099,13 +3515,20 @@
       listen(win, "hashchange", clearEvidence);
     }
     if (typeof win.MutationObserver === 'function') {
-      observer = new win.MutationObserver(function () {
+      observer = new win.MutationObserver(function (changes) {
+        function changedRows(held) {
+          return held && held.shortlist && changes && changes.some(function(change) {
+            return change.target===held.grid || held.grid.contains(change.target);
+          });
+        }
+        if (changedRows(pendingEvidence) || changedRows(recentEvidence)) clearEvidence();
+        if (activityChanged()) resetJourney();
         if (reportPanel && (!reportPanel.isConnected || !portalHere(portalPages[0]))) clearReportHint();
         if ((pendingEvidence && !evidenceInScope(pendingEvidence)) ||
             (recentEvidence && !evidenceInScope(recentEvidence))) clearEvidence();
         if (!host.isConnected) destroy(); else queueLift();
       });
-      observer.observe(doc.documentElement, {childList:true,subtree:true,attributes:true,
+      observer.observe(doc.documentElement, {childList:true,subtree:true,attributes:true,characterData:true,
         attributeFilter:['class','style','hidden','id','inert','disabled','aria-hidden','aria-disabled']});
     }
     if (page) reveal(false);
@@ -3114,6 +3537,10 @@
     var reopenAt = tabRead(win, REOPEN_KEY);
     if (reopenAt !== null) tabRemove(win, REOPEN_KEY);
     var reopenM = /^(\d{1,16})([spu]?)$/.exec(reopenAt || "");
+    var activityArrival = /^(\d{13})([nfl])[a-f0-9]{64}$/.exec(reopenAt || "");
+    if (activityArrival && auth && authValid && portalHere(activityPage) &&
+        Date.now()>=Number(activityArrival[1]) && Date.now()-Number(activityArrival[1])<=30000) reopenM=activityArrival;
+    else activityArrival=null;
     var reopenAge = reopenM ? Date.now() - Number(reopenM[1]) : -1;
     var reopen = reopenAge >= 0 && reopenAge <= REOPEN_MAX_MS;
     var reopenPortal = reopen && reopenM[2] === "p";
@@ -3163,6 +3590,19 @@
       }
       if (!ownedThreads.length) { if (keepClosed) reveal(false); return newThread(); }
       var shown = await selectThread(ownedThreads[0].threadId);
+      if (shown && activityArrival && ownsSelectedThread() && hist.length>=2) {
+        var k=({n:"next",f:"form",l:"log"})[activityArrival[2]], last=hist[hist.length-1], ask=hist[hist.length-2];
+        var arrived=journeyScope();
+        if (last.cls==="bot" && last.text===activityHints[k] && ask.cls==="me" && activityIntent(ask.text)===k &&
+            await activityMarker(activityArrival[1]+activityArrival[2])===reopenAt && await refreshProfile() &&
+            await refreshThreads() && scopeVersion===arrived.version && !busy && !journey) {
+          journey=arrived;
+          if (journeyCurrent(arrived)) {
+            if (k==="next") inspectActivity(arrived,k);
+            else offerActivity(arrived,k,last.node);
+          }
+        }
+      }
       if (shown && reopenSubjects) {
         var questions=hist.filter(function(row){return row.cls==="me";});
         var arrivalScope=scopeVersion;

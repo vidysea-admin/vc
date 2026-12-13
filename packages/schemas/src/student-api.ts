@@ -10,7 +10,7 @@
  * Tenant and student identity come from the JWT, never from a body, so every request schema is strict.
  */
 import { z } from "zod";
-import { UiSurfaceSchema } from "./ui-catalog.js";
+import { BasicUiSurfaceSchema, UiSurfaceSchema } from "./ui-catalog.js";
 
 // ---------------------------------------------------------------------------
 // claims[] (spec scope item 4, A1)
@@ -186,6 +186,8 @@ export type AssessmentCheck = z.infer<typeof AssessmentCheckSchema>;
 
 /** Fresh, signed owner reply only. The selector contains no names, scores or report text. */
 export const MatchCheckSchema = z.enum(["categories", "people"]);
+/** Fresh PathLynks owner reply. Read a panel or open its form. No submission. */
+export const ActivityCheckSchema = z.enum(["next", "form", "log"]);
 
 export const TurnResponseSchema = z
   .object({
@@ -201,6 +203,10 @@ export const TurnResponseSchema = z
     memoryConfirmation: MemoryPromptSchema.optional(),
     assessmentCheck: AssessmentCheckSchema.optional(),
     matchCheck: MatchCheckSchema.optional(),
+    activityCheck: ActivityCheckSchema.optional(),
+    // A live, owner-scoped check of the already visible Vidysea shortlist.
+    shortlistCheck: z.literal("visible").optional(),
+    liveRecord: z.enum(["shortlist","activity","linked"]).optional(),
     /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
     answerBasis: z.enum(["model_knowledge", "web"]).optional(),
     /** 30 Nov "help, then tell": set (only ever true) on a PathLynks guest answer that also invites sign-in; the widget then shows its Sign in button. */
@@ -216,7 +222,7 @@ export const TurnResponseSchema = z
      * tenant's, an expired chat): there is nothing to carry, so the widget forgets the id. Never set on a crisis turn, a timeout or an error.
      */
     guestChatNone: z.literal(true).optional(),
-    /** Unit C1 (3 Dec): cards and buttons as A2UI v0.9 messages (basic catalog only; buttons raise vc_open / vc_ask). Built by the server, never the model. */
+    /** Server-built A2UI cards, including a dedicated, opt-in signed handoff. */
     ui: UiSurfaceSchema.optional(),
     /** 5 Dec: opens the site's own search beside the chat (HostActionSchema). Never stored; absent on crisis, sign-in, helpline and error replies. */
     hostAction: HostActionSchema.optional(),
@@ -297,8 +303,8 @@ export const AnonymousTurnResponseSchema = z
     answerBasis: z.enum(["model_knowledge", "web"]).optional(),
     /** 30 Nov "help, then tell": only ever true, on a PathLynks guest Career Library answer that also invites sign-in. */
     signInSuggested: z.literal(true).optional(),
-    /** Unit C1 (3 Dec): cards and buttons, as on the signed-in reply. */
-    ui: UiSurfaceSchema.optional(),
+    /** Guests receive ordinary tool cards only. */
+    ui: BasicUiSurfaceSchema.optional(),
     /** 5 Dec: opens the site's own search beside the chat (HostActionSchema). Never stored; absent on crisis, sign-in, helpline and error replies. */
     hostAction: HostActionSchema.optional(),
   })

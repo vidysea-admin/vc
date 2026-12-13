@@ -16,6 +16,7 @@
 
 import { INTEREST_CATEGORY_IDS, QUEST_TASK_PATTERNS, VIDYSEA_RECIPES } from "../tools/navigate.js";
 import { HINGLISH_MARKERS } from "./lang.js";
+import { ownShortlistQuestion } from "../tools/portal-journey.js";
 
 export type QuestionClass = "personal" | "generic";
 
@@ -2347,6 +2348,7 @@ export function classifyIntent(text: string): StudentIntentTool {
   // 3 Dec (review): a phone keyboard types the curly apostrophe ("what’s my visa"); it is read as the straight one, so both route the same way.
   const t = (text ?? "").normalize("NFC").replace(/[\u2018\u2019]/g, "'");
   if (isDraftingRequest(t) || FEEDBACK.test(t) && (DOC_EN.test(t) || /\bdraft\b/i.test(t))) return "coach_draft_feedback";
+  if (ownShortlistQuestion(t)) return "vidysea_shortlisted_programmes";
   // T-070: "just tell me" (and its Hindi / Hinglish forms) turns the two explore rules off; every other rule is unchanged, so the turn gets today's answer.
   const direct = wantsDirectAnswer(t);
   for (const [tool, re] of INTENT_RULES) {

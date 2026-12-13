@@ -541,6 +541,18 @@ export const STUDENT_API_DRAFT = {
           profileFactsUsed: { type: "array", items: ref("ProfileFact") },
           rankingProfile: str({ minLength: 1, maxLength: 64 }),
           memoryConfirmation: ref("MemoryPrompt"),
+          liveRecord: {
+            type: "string", enum: ["shortlist", "activity", "linked"],
+            description: "Fresh account result. Revalidate the current thread before display and exclude the result from local history.",
+          },
+          shortlistCheck: {
+            type: "string", enum: ["visible"],
+            description: "Only the signed Vidysea development portal can verify its visible shortlist. No stored or write action.",
+          },
+          activityCheck: {
+            type: "string", enum: ["next", "form", "log"],
+            description: "Live signed PathLynks owner check for the current activity, its form or the log book. Never submits a form, marks an activity done or runs on replay.",
+          },
           matchCheck: {
             type: "string", enum: ["categories", "people"],
             description: "Selects the matching view in Know Yourself for a fresh PathLynks pre-production owner reply. Never saved or replayed.",
@@ -557,7 +569,10 @@ export const STUDENT_API_DRAFT = {
           answerBasis: { enum: ["model_knowledge", "web"], description: "model_knowledge: the reply came from the model's own knowledge and no relevant source was found. web: no knowledge-base source, the reply is a web-grounded answer with its web sources listed" },
           guestChatCarried: { const: true, description: "Only ever true. Set on a signed-in reply to a turn that carried guestChatId once the guest chat was copied into the account and its raw text removed, or when that is deliberately not possible for this student. Absent otherwise (the widget keeps sending the id)." },
           guestChatNone: { const: true, description: "Only ever true. Set on a signed-in reply to a turn that carried guestChatId when the server holds no guest rows for that id under the student's tenant, so there is nothing to carry. Never set on a crisis turn, a timeout or an error (the widget keeps the id then)." },
-          ui: { type: "array", minItems: 2, maxItems: 2, items: { type: "object" }, description: "Optional A2UI v0.9 surface (basic catalog: Card, Column, Row, Text, Button): a createSurface message then an updateComponents message. Built by the server from tool results, never by the model. A Button raises only vc_open {url: https} or vc_ask {text}. Absent on crisis, sign-in, helpline and error replies." },
+          ui: {
+            type: "array", minItems: 2, maxItems: 2, items: { type: "object" },
+            description: "Server-built A2UI v0.9 createSurface and updateComponents. Ordinary tool cards use vc_open or vc_ask. Signed vc_switch uses a fixed Card, Column, unchecked CheckBox, primary Button and Text in that order. The button event carries one destination identifier from vy_shortlist, vy_journey, vy_applications, vy_scholarships, vy_search, vy_dashboard, pl_assessments, pl_activities, pl_subjects, pl_matches or pl_dashboard. It requires student confirmation and carries no redirect address or credentials.",
+          },
           hostAction: { type: "object", additionalProperties: false, required: ["type", "url", "label"], properties: { type: { type: "string", enum: ["open"] }, url: { type: "string", format: "uri", maxLength: 600, pattern: "^https://" }, label: { type: "string", minLength: 1, maxLength: 200 } }, description: "Optional page action (5 Dec 2026): open the partner site's own search page beside the chat. The address is built by the server from closed lists (study level, field, one country), never from the student's text. The widget runs it only on a live reply, only for its own page's site and the /search path. Never stored; absent on crisis, sign-in, helpline and error replies." },
           signInSuggested: { const: true, description: "Only ever true, never set on a signed-in reply: a guest answer that also invites the visitor to sign in for personal guidance" },
         },

@@ -102,6 +102,7 @@ import {
   type MemoryPrompt,
   MAX_TURN_TEXT_LENGTH,
   ProfileResponseSchema,
+  SwitchCardSurfaceSchema,
   ThreadCreatedSchema,
   ThreadCreateRequestSchema,
   ThreadListSchema,
@@ -120,6 +121,8 @@ import {
   TELE_MANAS_LINE,
   TURN_STAGES,
   crisisGuard,
+  pageForDataTool,
+  renderDataPage,
   rankOptions,
   readLinkedSiteFacts,
   stressSignal,
@@ -137,7 +140,7 @@ import { emitEngineeringAlert, type EngineeringAlert, type GroundingBudget, type
 import { AnonymousRateLimiter, type GuestChatLogClaimer } from "./anonymous.js";
 import { AuthError, bearerToken, type StudentAuthContext, type StudentJwtVerifier } from "./auth.js";
 import { GATE_APPROVER_ENV, assertGoLive } from "./go-live-gate.js";
-import { NO_MEMORY_POLICY, parseMemoryPolicy, type MemoryPolicy, PartnerRegistryUnavailableError, isPartnerKeyToken, partnerStudentFromHeaders, type PartnerRegistry } from "./partners.js";
+import { NO_MEMORY_POLICY, parseMemoryPolicy, type MemoryPolicy, type ProfileReadNotice, PartnerRegistryUnavailableError, isPartnerKeyToken, partnerStudentFromHeaders, type PartnerRegistry } from "./partners.js";
 import { BodyTooLargeError, PATH_ID_PATTERN, respond, type ApiHandler, type ApiRequest, type ApiResponse, type ApiRoute } from "./server.js";
 
 type Db = ReturnType<typeof tenantScopedDb>;
@@ -217,7 +220,7 @@ export function chatEnabledFromEnv(env: Record<string, string | undefined>): boo
 
 /** The Pathlynks-supplied profile (read live; never stored by this service). A failing port is a 503, not an empty profile. */
 export interface PathlynksProfilePort {
-  facts(who: { tenantId: string; studentId: string }): Promise<readonly ProfileFact[]>;
+  facts(who: { tenantId: string; studentId: string }, notice?:ProfileReadNotice): Promise<readonly ProfileFact[]>;
 }
 
 /** Proposes facts heard in a stored turn. Receives the live (unredacted) text; whatever it returns is redacted before it is stored. */
@@ -290,7 +293,31 @@ export interface ChatRankingDeps {
   weightsForTenant?(tenantId: string): unknown;
 }
 
-export type ChatLogLine = { level: "error"; event: string; ts: string; status?: number; error?: string; write?: string; deadlineMs?: number };
+type ChatErrorLine = { level: "error"; event: string; ts: string; status?: number; error?: string; write?: string; deadlineMs?: number };
+type DeliveryContext = "ready" | "disabled" | "changed" | "unavailable" | "error";
+type DeliveryLine = {
+  level:"info"; event:"chat_profile_delivery"; ts:string;
+  site:"vidysea-dev"|"pathlynks-preprod"; identity:"student"|"proxy"; pairing:"off"|"unsupported"|"linked"|"unlinked";
+  reader:Parameters<ProfileReadNotice>[0]|"custom"; shape?:Parameters<ProfileReadNotice>[1]; cached?:boolean;
+  context:DeliveryContext; tool?:string;
+  arrived?:ReturnType<typeof recordPresence>; kept?:ReturnType<typeof recordPresence>;
+};
+export type ChatLogLine = ChatErrorLine | DeliveryLine;
+
+// Only fixed presence bits for the portal facts under test. No free-form key,
+// value, reason, subject, thread, prompt or generated text leaves this boundary.
+function recordPresence(facts:readonly ProfileFact[]) {
+  const has=(source:"vidysea"|"pathlynks",key:string)=>facts.some(f=>f.source===source && f.key===key);
+  return {
+    shortlist:has("vidysea","shortlist"), journey:has("vidysea","journey_plans"),
+    assessment:has("pathlynks","assessment_status"), next:has("pathlynks","quest_next_step"),
+    matches:has("pathlynks","career_matches"), linkedShortlist:has("vidysea","Vidysea shortlisted programmes"),
+    linkedAssessment:has("pathlynks","PathLynks assessment status"),
+  };
+}
+const DELIVERY_TOOLS=new Set(["search_kb","navigate_steps","rank_options","profile_view",
+  "vidysea_shortlisted_programmes","vidysea_journey_maps","pathlynks_assessment","pathlynks_report",
+  "pathlynks_career_fit","pathlynks_year_plan"]);
 
 /** vc-admin-control VA17: the tokens and cost one turn spent, summed by the provider's usage callback while the turn runs inside `TurnUsageSink.scope`. */
 export interface UsageMeter {
@@ -397,7 +424,7 @@ export interface ChatApiDeps {
   quietWaitMs?: number;
   /** w1-chat-privacy (ISS-157): crisis turns per student per window that may write (default CRISIS_MAX_WRITES_PER_STUDENT). */
   crisisWritesPerStudent?: number;
-  /** Text-free server-side failure log. Default: one JSON line on stderr. */
+  /** Text-free failures and test portal delivery diagnostics. Default: one JSON line on stderr. */
   log?: (line: ChatLogLine) => void;
   /** P1 alerts A1 (D-108 item 7): the engineering-alert sink. Default: the T-021 mechanism (`emitEngineeringAlert`: stderr line plus a Langfuse error span). */
   alert?: (alert: EngineeringAlert) => void;
@@ -513,10 +540,23 @@ const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex
 // Same exact subject format as the PathLynks pre-prod signed profile reader.
 const PREPROD_ASSESSMENT_SUBJECT = /^preprod\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+// A page link by itself is not a reason to read the screen. Require the exact
+// catalog fallback, including its localized message, tenant and single source.
+function missingDevShortlist(response:TurnResponse):boolean {
+  const page=pageForDataTool("vidysea_shortlisted_programmes","vidysea-dev");
+  const [source]=response.sources;
+  if(!page || response.sources.length!==1 || source?.id!=="catalog-shortlist" || source.kind!=="web" ||
+     source.title!==page.label || source.url!=="https://dev-new.vidysea.com/student/journey-details?section=shortlisted" ||
+     response.claims.length || response.profileFactsUsed?.length) return false;
+  return (["en","hi-Latn","hi"] as const).some(lang=>response.message===renderDataPage(page,lang).message);
+}
+
 /** A live portal prompt cannot be reissued by a stored response, even a legacy or malformed one. */
 function storedTurnResponse(raw: unknown) {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-    const { assessmentCheck: _assessment, matchCheck: _match, ...rest } = raw as Record<string, unknown>;
+    // Apply the same boundary as publication, including old malformed action payloads.
+    const { assessmentCheck: _assessment, matchCheck: _match, activityCheck: _activity, shortlistCheck: _shortlist, liveRecord: _record,
+      ui: _ui, hostAction: _host, ...rest } = raw as Record<string, unknown>;
     return TurnResponseSchema.safeParse(rest);
   }
   return TurnResponseSchema.safeParse(raw);
@@ -556,7 +596,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     }
   };
   const nowDate = () => (deps.now ? deps.now() : new Date());
-  const logEvent = (event: string, extra: Partial<ChatLogLine> = {}) => log({ level: "error", event, ts: nowDate().toISOString(), ...extra });
+  const logEvent = (event: string, extra: Partial<ChatErrorLine> = {}) => log({ level: "error", event, ts: nowDate().toISOString(), ...extra });
   let guestCarryOffLogged = false; // D-177: the "carry-over off, no claim key" line is written once per handler
   // A1: the authenticated safety screen is down (every such student turn gets the fixed crisis message). The engineering alert carries no student
   // text and is rate limited per process; a throwing sink must not fail the turn, and the window opens even then so a broken sink is not retried per turn.
@@ -954,16 +994,20 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     return facts;
   }
 
-  async function pathwaysFacts(ctx: StudentAuthContext): Promise<ProfileFact[]> {
+  async function pathwaysFacts(ctx: StudentAuthContext, notice?:ProfileReadNotice): Promise<ProfileFact[]> {
     if (!deps.profile) return [];
     let facts: readonly ProfileFact[];
     try {
-      facts = await deps.profile.facts({ tenantId: ctx.tenantId, studentId: ctx.studentId });
+      facts = await deps.profile.facts({ tenantId: ctx.tenantId, studentId: ctx.studentId }, notice);
     } catch {
       logEvent("chat_profile_unavailable");
       throw new ChatProfileUnavailableError();
     }
-    const own = facts.map((f) => ({ key: f.key, value: f.value, source: f.source }));
+    // A local reader cannot supply another portal's labelled records. Only
+    // linkedFactsFor below can introduce those after verifying the pair.
+    const own = facts.filter(f=>ctx.tenantId==="vidysea-dev" ? f.source!=="pathlynks"
+      :ctx.tenantId==="pathlynks-preprod" ? f.source!=="vidysea" : true)
+      .map((f) => ({ key: f.key, value: f.value, source: f.source }));
     // unified-history: when the accounts are linked, the other site's existing read-only status joins the fixed facts, every turn. Its failure
     // never fails the turn (readLinkedSiteFacts never throws and drops only the fact that failed).
     const other = otherSiteOf.get(ctx);
@@ -1203,17 +1247,35 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
 
     // D-093 6A: the Pathlynks name is redacted from stored text. If the profile cannot be read, that name is unknown, so redaction must not
     // fail open (p1-u8r M1): an ordinary turn is refused before anything is written, and a crisis turn is answered but stores no text.
+    // Request-local observations from reads the turn already performs. Never
+    // fetch for diagnostics, and never log the preflight name-redaction data.
+    const site=ctx.tenantId;
+    const delivery:DeliveryLine|undefined=(site==="vidysea-dev" || site==="pathlynks-preprod") &&
+      (who.signedStudent || PREPROD_ASSESSMENT_SUBJECT.test(ctx.studentId)) &&
+      !crisis && (!ctx.minor || ctx.guardianConsent) && thread.textStored && !stressSignal(text)
+      ? {level:"info",event:"chat_profile_delivery",ts:now.toISOString(),site,
+         identity:who.signedStudent?"student":"proxy",reader:deps.profile?"custom":"missing",
+         pairing:!who.signedStudent?"unsupported":!deps.persons?"off":who.other?"linked":"unlinked",context:"disabled"}
+      : undefined;
+    const notice:ProfileReadNotice|undefined=delivery ? (reader,shape,cached)=>{
+      if(reader==="signed"||reader==="native"||reader==="missing") delivery.reader=reader;
+      delivery.shape=shape==="basic"||shape==="expanded"||shape==="progress"?shape:undefined;
+      delivery.cached=typeof cached==="boolean"?cached:undefined;
+    } : undefined;
     let knownNames: string[] = [];
     let profileDown = false;
     if (deps.profile && (!ctx.minor || ctx.guardianConsent)) {
       try {
-        knownNames = (await pathwaysFacts(ctx)).filter((f) => /name/i.test(f.key)).map((f) => f.value);
+        knownNames = (await pathwaysFacts(ctx,notice)).filter((f) => /name/i.test(f.key)).map((f) => f.value);
       } catch (err) {
         if (!(err instanceof ChatProfileUnavailableError)) throw err;
         profileDown = true;
       }
     }
-    if (profileDown && !crisis) return fail(503, "profile_unavailable");
+    if (profileDown && !crisis) {
+      if(delivery) log({...delivery,context:"unavailable"});
+      return fail(503, "profile_unavailable");
+    }
 
     // D-177: carry the guest's signed-out chat into this thread. Copy first, mark after: the rows are read, appended (idempotent turn ids), and only then claimed in one
     // updateMany (which also removes their raw text) plus a chat-level marker. A failed copy or mark claims nothing, so the next signed-in turn retries; the reply says
@@ -1405,22 +1467,34 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         try{
           policy=await memoryPolicy(ctx.tenantId);
           revision=await readStudentMemoryRevision(db,ctx.studentId);
-          if(persistText&&thread.textStored)memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts:policy.longTermEnabled?await pathwaysFacts(ctx):[],linkedTag:linkedPermit.get(ctx)});
+          if(persistText&&thread.textStored) {
+            const liveFacts=policy.longTermEnabled?await pathwaysFacts(ctx,notice):[];
+            memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
+            if(delivery && policy.longTermEnabled && policy.maxFacts>0){
+              delivery.context="ready";
+              delivery.arrived=recordPresence(liveFacts);
+              delivery.kept=recordPresence(memory.facts);
+            }
+          }
           const currentPolicy=await memoryPolicy(ctx.tenantId);
           if(JSON.stringify(currentPolicy)!==JSON.stringify(policy)||revision!==await readStudentMemoryRevision(db,ctx.studentId)){
             policy={...NO_MEMORY_POLICY};memory=undefined;
+            if(delivery) delivery.context="changed";
           }
         }catch(err){
           if(err instanceof StudentFencedError||err instanceof FencedWriterDeadlineError){await abandon();throw err;}
           policy={...NO_MEMORY_POLICY};revision="";memory=undefined;
+          if(delivery) delivery.context=err instanceof ChatProfileUnavailableError?"unavailable":"error";
         }
       }
       const snapshot = !crisis && memory !== undefined ? { revision, policy: linkedPermit.get(ctx) ?? JSON.stringify(policy) } : undefined;
       const publicationCurrent = async () => crisis || snapshot === undefined || await replayCurrent(who, snapshot);
       const variant: GraphVariant = quiet ? "quiet" : !consentOk || overlong ? "textless" : "full";
-      const portalOwner = ctx.tenantId === "pathlynks-preprod" &&
+      const journeySite = ctx.tenantId === "pathlynks-preprod" || ctx.tenantId === "vidysea-dev";
+      const journeyOwner = journeySite && variant === "full" &&
         (who.signedStudent || PREPROD_ASSESSMENT_SUBJECT.test(ctx.studentId)) &&
         consentOk && !crisis && !stressSignal(text);
+      const portalOwner = ctx.tenantId === "pathlynks-preprod" && journeyOwner;
       let result;
       const turnStartedMs = nowMs();
       // T-057 r2: the graph run's channel to this deadline. `remainingMs` is real elapsed time (the deadline is a real timer, whatever `nowMs` says).
@@ -1437,8 +1511,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       try {
         // Never change the shared tenant graph to encode a single request's authorisation.
         const sharedGraph = graphDepsFor(ctx.tenantId, db, variant);
-        const turnGraph = ctx.tenantId === "pathlynks-preprod" && !portalOwner
-          ? { ...sharedGraph, blockPortalMatches: true } : sharedGraph;
+        const turnGraph = journeySite && !journeyOwner
+          ? { ...sharedGraph, blockPortalJourney: true, ...(ctx.tenantId === "pathlynks-preprod" ? {blockPortalMatches:true} : {}) }
+          : sharedGraph;
         const runGraph = () =>
           memoryUseScope.run(async()=>snapshot !== undefined && await replayCurrent(who,snapshot),()=>redactionScope.run(redactors, () =>
             groundingThread.run(`${ctx.tenantId}|${ctx.studentId}|${threadId}`, () =>
@@ -1504,8 +1579,27 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         throw new TypeError("ChatResponseInvalid");
       }
       // Keep transient UI hints outside storage, fact extraction and all early returns.
-      const { assessmentCheck, matchCheck, ...answer } = live.data;
-      let response: TurnResponse = answer;
+      const { assessmentCheck, matchCheck, activityCheck, shortlistCheck: _untrusted, liveRecord: _record, ui, ...answer } = live.data;
+      // Detached extraction, storage and early returns must never see a switch.
+      const switchCard = ui?.[0].createSurface.surfaceId === "vc_switch" ? SwitchCardSurfaceSchema.parse(ui) : undefined;
+      let response: TurnResponse = ui && !switchCard ? { ...answer, ui } : answer;
+      // Only the trusted engine result can designate a fresh personal reply.
+      // A response field, model text, or a matching link cannot grant access.
+      const liveRecord = journeySite && "livePortalResult" in result && response.state==="ok"
+        ? result.livePortalResult : undefined;
+      if (liveRecord) {
+        const destination=switchCard?.[1].updateComponents.components[3].action.event.context.destination;
+        const authorized = journeyOwner && persistText && leaseToken!==undefined && snapshot!==undefined &&
+          !response.hostAction && !activityCheck && !assessmentCheck && !matchCheck && !result.retryable &&
+          ((liveRecord==="shortlist" && ctx.tenantId==="vidysea-dev" && !switchCard && result.selectedTool==="vidysea_shortlisted_programmes") ||
+           (liveRecord==="activity" && portalOwner && !switchCard && result.selectedTool==="pathlynks_year_plan" &&
+             memory?.facts.some(f=>f.source==="pathlynks" && f.key==="quest_next_step")) ||
+           (liveRecord==="linked" && who.signedStudent && who.other && snapshot.policy.startsWith("linked-v1:") &&
+             result.selectedTool==="navigate_steps" && (portalOwner
+               ? who.other.tenantId==="vidysea-dev" && (destination==="vy_shortlist" || destination==="vy_journey")
+               : who.other.tenantId==="pathlynks-preprod" && destination==="pl_assessments")));
+        if (!authorized) { await abandon(); return NOT_FOUND(); }
+      }
       // A12: the provider chain failed. The apology is shown, nothing is kept and nothing is counted, so the retry runs again.
       if (result.retryable) {
         await abandon();
@@ -1528,7 +1622,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (result.selectedTool === "rank_options" && persistText && thread.textStored && memory !== undefined) response = await withRanking(who, response);
 
       // 3 Dec retest (T-SF-6): a stress turn carries no memory question or confirmation card; the pending change waits for the next ordinary answer.
-      if (!crisis && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
+      if (!liveRecord && !crisis && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
         const prompt = await currentMemoryPrompt(who, threadId);
         if (prompt) {
           const question = memoryQuestion(prompt);
@@ -1555,22 +1649,24 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         // Unit C1 review: the cards (ui) are not stored. They are rebuilt from the catalog on a live turn, and a stored copy would make a later
         // tightening of the card schema fail the replay of old turns. 5 Dec: the page action is not stored either; it runs on the live reply only.
         const liveRanking = "liveCareerRanking" in result && result.liveCareerRanking === true;
-        const { ui: _ui, hostAction: _hostAction, ...storable } = response;
-        storedResponse = TurnResponseSchema.parse({
-          ...storable,
-          ...(response.message !== undefined ? { message: redact(response.message) } : {}),
-          claims: response.claims.map((c) => ({ ...c, text: redact(c.text) })),
-          // Fact values (Pathlynks or chat) can hold free text; they go through the same U8r redaction before they are stored.
-          ...(response.profileFactsUsed !== undefined ? { profileFactsUsed: response.profileFactsUsed.map((f) => ({ ...f, value: redact(f.value) })) } : {}),
-        });
-        // p1-lk9 C2: extraction (a model call) is off the reply path. It starts after the reply is ready (below), only for a turn that stores text.
-        if (liveRanking) {
+        // Preserve the redacted student question for routing. A replay and
+        // subsequent context receive only this neutral instruction, never rows.
+        if (liveRanking || liveRecord) {
           storedResponse = TurnResponseSchema.parse({
-            turnId, state:"ok", message:"Career categories are checked live. Ask again to see your current matches.",
+            turnId, state:"ok", message:liveRanking ? "Career categories are checked live. Ask again to see your current matches."
+              : "Your portal records are checked live. Ask again to see the current result.",
             claims:[], sources:[], profileFactsUsed:[],
           });
+        } else {
+          const { ui: _ui, hostAction: _hostAction, ...storable } = response;
+          storedResponse = TurnResponseSchema.parse({
+            ...storable,
+            ...(response.message !== undefined ? { message: redact(response.message) } : {}),
+            claims: response.claims.map((c) => ({ ...c, text: redact(c.text) })),
+            ...(response.profileFactsUsed !== undefined ? { profileFactsUsed: response.profileFactsUsed.map((f) => ({ ...f, value: redact(f.value) })) } : {}),
+          });
         }
-        if (!liveRanking && deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined) {
+        if (!liveRanking && !liveRecord && !switchCard && !activityCheck && deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined) {
           const extract = deps.extractFacts;
           const turn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId, text, response };
           startAfterReply = () => proposeFactsDetached(db, now, extract, turn,revision,redact);
@@ -1623,11 +1719,32 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
       // Hosted PathLynks authenticates a server key and supplies its verified session subject.
       // This exception is only for the live UI prompt. Person linking still requires a student JWT.
-      const canCheck = (assessmentCheck || matchCheck) && portalOwner && response.state === "ok";
-      const showCheck = canCheck && assessmentCheck &&
-        (result.selectedTool === "pathlynks_assessment" || result.selectedTool === "pathlynks_report");
-      const showMatches = canCheck && matchCheck && result.selectedTool === "pathlynks_career_fit" && !response.hostAction;
-      const reply = respond(200, showCheck ? { ...response, assessmentCheck } : showMatches ? { ...response, matchCheck } : response);
+      const controls = [assessmentCheck, matchCheck, activityCheck, switchCard].filter(Boolean);
+      if (journeyOwner && ctx.tenantId==="vidysea-dev" && result.selectedTool==="vidysea_shortlisted_programmes" &&
+          response.state==="ok" && !response.hostAction && !controls.length && !_untrusted &&
+          !memory?.facts.some(f=>f.source==="vidysea" && f.key==="shortlist") && missingDevShortlist(response)) {
+        response = { ...response, shortlistCheck:"visible" };
+      }
+      if (journeyOwner && response.state === "ok" && !response.hostAction && controls.length === 1) {
+        if (switchCard && result.selectedTool === "navigate_steps") {
+          // The closed schema excludes all URLs and arbitrary commands. The
+          // current host may only offer a handoff to the opposite portal.
+          const destination = switchCard[1].updateComponents.components[3].action.event.context.destination;
+          if (destination.startsWith(portalOwner ? "vy_" : "pl_")) response = { ...response, ui: switchCard };
+        } else if (portalOwner) {
+          if (activityCheck && result.selectedTool === "pathlynks_year_plan") response = { ...response, activityCheck };
+          else if (matchCheck && result.selectedTool === "pathlynks_career_fit") response = { ...response, matchCheck };
+          else if (assessmentCheck && (result.selectedTool === "pathlynks_assessment" || result.selectedTool === "pathlynks_report"))
+            response = { ...response, assessmentCheck };
+        }
+      }
+      if (liveRecord) response={...response,liveRecord};
+      if(delivery && journeyOwner && (response.state==="ok" || response.state==="no_sourced_answer")) {
+        if(delivery.context!=="ready") { delete delivery.arrived; delete delivery.kept; }
+        delivery.tool=result.selectedTool && DELIVERY_TOOLS.has(result.selectedTool)?result.selectedTool:"other";
+        log(delivery);
+      }
+      const reply = respond(200, response);
       startAfterReply?.();
       return reply;
     };

@@ -116,8 +116,17 @@ test("signed partner profile supplies only allowed cross-site facts without a pl
     assert.match(inVidysea, /3 assessments completed/);
     assert.doesNotMatch(inVidysea, /Private Name|Wrong Source/);
     const inPathlynks = await ask(pl, pt, "on-p");
-    assert.match(inPathlynks, /Marine Biology BSc/);
+    // The linked reader is used, but unrelated public advice never needs named programme rows.
+    assert.doesNotMatch(inPathlynks, /Marine Biology BSc/);
     assert.doesNotMatch(inPathlynks, /Private Application/);
     assert.deepEqual(reads, [pl, vid]);
+    const token = await studentToken(adult(pl, pt));
+    const thread = await newThread(w, token, pl);
+    const own = await call(w, "POST", turnsPath(pl, thread), { token, body: {
+      text:"Which universities have I shortlisted on Vidysea?",clientTurnId:"own-list",
+    } });
+    assert.equal(own.status,200);
+    assert.equal(own.json.liveRecord,"linked");
+    assert.match(own.json.message,/Marine Biology BSc/);
   } finally { w.cleanup(); }
 });

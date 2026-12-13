@@ -52,6 +52,8 @@ import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
 import { portalMatchRequest, portalPlan, readConfirmedGoal } from "../tools/portal-index.js";
+import { journeyReply, portalJourney, shortlistFollowUp } from "../tools/portal-journey.js";
+export { pageForDataTool, renderDataPage };
 import { type CatalogTool, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -1203,6 +1205,8 @@ export interface StudentGraphDeps {
   pathlynks?: PathlynksPort;
   /** Request-scoped denial for pre-production portal matches, including signed memory. */
   blockPortalMatches?: boolean;
+  /** Per-request denial from the API. A host proxy cannot opt into another site's data. */
+  blockPortalJourney?: boolean;
   vidysea?: VidyseaReadonlyPort;
   /** Hard stop for one port call (default 5 s); an overrun is the fixed unavailable line. */
   pathlynksTimeoutMs?: number;
@@ -3649,7 +3653,14 @@ export function isProfileAsk(text: string): boolean {
   return PROFILE_ASK.test(t) && !PROFILE_ASK_FACT_VETO.test(t);
 }
 const profileAskWithFacts = (input: StudentTurnInput): boolean => input.mode === "authenticated" && (input.memory?.facts.length ?? 0) > 0 && isProfileAsk(input.text);
-const memoryData=(input:StudentTurnInput)=>input.mode==="authenticated"&&input.memory?{memory:input.memory}:{};
+const LIVE_RECORD_KEYS = new Set(["shortlist","quest_next_step","Vidysea shortlisted programmes","Vidysea journey maps"]);
+const memoryData=(input:StudentTurnInput)=>{
+  if (input.mode!=="authenticated" || !input.memory) return {};
+  if (!platformOfPartner(input.auth.tenantId)) return {memory:input.memory};
+  // Current records are used by owner-scoped readers, not by unrelated model prompts.
+  const facts=input.memory.facts.filter(f=>!LIVE_RECORD_KEYS.has(f.key));
+  return {memory:{...input.memory,facts}};
+};
 const StudentTurnInputSchema = z.discriminatedUnion("mode", [
   z
     .object({
@@ -3735,6 +3746,8 @@ export interface StudentTurnResult {
   response: TurnResponse;
   /** The API must not persist or extract labels from this live ranking. */
   liveCareerRanking?: true;
+  /** Internal marker for owner-scoped results. Keep these values out of saved turns and extraction. */
+  livePortalResult?: "shortlist"|"activity"|"linked";
   selectedTool?: StudentToolName;
   /** A12: the provider chain failed; the client shows the apology with a Retry. */
   retryable?: boolean;
@@ -3749,6 +3762,8 @@ export interface StudentTurnResult {
   noToolReply?: boolean;
   /** 7 Dec: the site page this reply opens (the widget moves there by itself). Set only by the fixed open replies; never part of the released result. */
   openPage?: CatalogTool;
+  /** T-055.9: release a fresh owner control only after the final safety checks. */
+  journeyAction?: Pick<TurnResponse, "ui" | "activityCheck">;
   /** 2 Dec (internal, removed in `finish`): a general web / model answer from `noAnswer`. Its gap or no_answer write is deferred to `finish`, which decides (once the tool lines and sources are final) between "ok" (a linked source: answered) and the gap. */
   guidanceAnswer?: { searchFailed: boolean };
   /** 10 Dec (internal, removed in `finish`): the plain refusal of a guest no-source screen outage (H3); the turn was never screened, so the
@@ -4688,6 +4703,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 2 Dec (PathLynks r20, Vidysea S1): a signed-in student on a partner tenant asking WHERE a platform tool is gets the tool's page from the
       // closed catalog (fixed text, no sign-in note). Runs after the crisis node; the tenant is the verified one, never the text.
       if (input.mode === "authenticated" && platformOfPartner(input.auth.tenantId)) {
+        const journey = portalJourney(input.auth.tenantId,s.typedText ?? input.text);
+        if (journey && !stressSignal(input.text)) {
+          if (deps.blockPortalJourney) return { ...langState, result: {
+            response:emptyResponse(input,"ok","I couldn't verify this student session. Please sign in again."),
+            claimSourceKinds:[], noToolReply:true,
+          } };
+          const {message,livePortalResult,...journeyAction} = journeyReply(journey,input.memory?.facts ?? []);
+          const selectedTool = journey.kind==="switch" ? "navigate_steps" as const : "pathlynks_year_plan" as const;
+          return { ...langState, result: {
+            response:emptyResponse(input,"ok",message), selectedTool, claimSourceKinds:[], noToolReply:true, journeyAction,
+            ...(livePortalResult ? {livePortalResult}:{}),
+          } };
+        }
         // 3 Dec (C-S1): "What is Vidysea?" from a signed-in student on a Vidysea site gets the same fixed overview a guest gets (site help, no student data).
         const overview = platformOfPartner(input.auth.tenantId) === "vidysea" ? vidyseaOverviewGuidance(textForMatching(input.text)) : undefined;
         if (overview) {
@@ -4705,6 +4733,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, openPage: subjects } };
         }
         if (isOwnMatchesAsk(input.text, input.auth.tenantId)) return { ...langState, tool: "pathlynks_career_fit" as const, priorFlag: await readPriorFlag(input) };
+        if (input.auth.tenantId==="vidysea-dev" && shortlistFollowUp(s.typedText ?? input.text,input.memory?.messages ?? [])) {
+          return {...langState,tool:"vidysea_shortlisted_programmes" as const,priorFlag:await readPriorFlag(input)};
+        }
         const plan = portalPlan(input.auth.tenantId, input.text);
         if (plan?.kind === "refuse") {
           return { ...langState, result: { response: emptyResponse(input, "ok", PATHLYNKS_OWN_DATA_ONLY_TEXT), claimSourceKinds: [], noToolReply: true } };
@@ -4748,9 +4779,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       if (s.tool === "navigate_steps") return { result: await navigateTool(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
       // 3 Dec (T-SI-4): with no ranking behind it the placeholder line would be the whole reply. The ask goes to the knowledge base instead.
+      if (s.tool==="rank_options" && s.input.mode==="authenticated" && OWN_SHORTLIST_RE.test(s.input.text) &&
+          (platformOfPartner(s.input.auth.tenantId) || (deps.vidysea && deps.rankable===false))) {
+        return {result:await shortlistAnswer(s.input,true)};
+      }
       if (s.tool === "rank_options" && deps.rankable === false) {
-        const fromShortlist = await compareShortlist(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen);
-        if (fromShortlist) return { result: fromShortlist };
         return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
       }
       const tool = s.tool as keyof typeof TOOL_MESSAGES;
@@ -4758,7 +4791,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
-      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, ...held } = s.result;
+      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, ...held } = s.result;
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
@@ -4954,6 +4987,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const page = openPage && toolSite(openPage) === platformOfPartner(partner) && !(guest && openPage.auth === "signed-in") ? { url: toolUrl(openPage), label: openPage.label } : undefined;
         const action = search ? { url: search.url, label: search.label } : page;
         if (ui || action) done = { ...done, response: TurnResponseSchema.parse({ ...r, ...(ui ? { ui } : {}), ...(action ? { hostAction: { type: "open", ...action } } : {}) }) };
+        if (journeyAction && !guest && r.state==="ok" && !ui && !action)
+          done = { ...done, response:TurnResponseSchema.parse({...r,...journeyAction}) };
       }
       // 8 Dec (PL-70, Umesh: option c): a PathLynks reply never links the Vidysea dev site. Every Vidysea link (text, sources, cards) points to
       // the production site, which serves the same pages. The Vidysea dev widget keeps its own site's links.
@@ -5034,24 +5069,39 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return guide ? `${text} Here is how to start:\n${guide}` : text;
   };
 
-  /**
-   * 3 Dec (Umesh, live): "compare my shortlist" with no ranking connected went to the library answer with no rows, and the model replied that it
-   * did not have the student's shortlist. A signed-in Vidysea student's own shortlist is read first: the rows are listed, then the question is
-   * answered with the programme and university names added. A failed read names the shortlist page; an empty shortlist gets the empty reply.
-   * Returns undefined (today's library answer) when the ask does not name the student's own shortlist or no Vidysea reader is connected.
-   */
-  async function compareShortlist(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult | undefined> {
+  // T-055.9. Direct reads, context follow-ups and comparisons use one owner-scoped
+  // snapshot. A failed native call must not silently fall back to an older copy.
+  async function shortlistAnswer(input: StudentTurnInput, compare=false): Promise<StudentTurnResult> {
+    const tool = "vidysea_shortlisted_programmes" as const;
+    const done = (message:string):StudentTurnResult => ({response:emptyResponse(input,"ok",message), selectedTool:tool, claimSourceKinds:[],noToolReply:true});
+    if (input.mode !== "authenticated") return {response:emptyResponse(input,"sign_in_required",ANONYMOUS_SIGN_IN_TEXT),claimSourceKinds:[]};
+    if (deps.blockPortalJourney && platformOfPartner(input.auth.tenantId)) return done("I couldn't verify this student session. Please sign in again.");
+    const named = /(?<![\p{L}\p{M}])(?!(?:what|where|who|how|that|it|vidysea)['’]s\b)[\p{L}\p{M}-]+['’]s\b|\b(?:dost|uski|uska|unka|unki)\b/iu;
+    if (/\b(?:do not|don['’]t|never)\b/i.test(input.text)) return done("I haven't opened your shortlist.");
+    if (namesAnotherStudent(input.text,input.auth.studentId) || named.test(input.text)) {
+      return done("I can only show your own Vidysea data, so I can't look up another student's.");
+    }
+    if (/\b(?:shortlist|shortlisted (?:universities|programmes|programs|courses|colleges))\s+(?:for|of)\s+(?!me\b|my\b|mine\b)[\p{L}\d]/iu.test(input.text))
+      return done("Would you like to see your own Vidysea shortlist?");
+    const page = pageForDataTool(tool,input.auth.tenantId);
+    const language = /\b(?:maine|mene|kaun\s?si|kon\s?si)\b/i.test(input.text) ? "hi-Latn" : dataPageLang(input.text);
+    const unavailable = ():StudentTurnResult => {
+      if (!page) return done("I can't see your Vidysea data right now");
+      const shown = renderDataPage(page,language);
+      return {response:{...emptyResponse(input,"ok",shown.message),sources:shown.sources},selectedTool:tool,claimSourceKinds:[],noToolReply:true};
+    };
+    if (input.auth.tenantId === "pathlynks-preprod") return unavailable();
     const port = deps.vidysea;
-    if (input.mode !== "authenticated" || !OWN_SHORTLIST_RE.test(input.text) || namesAnotherStudent(input.text, input.auth.studentId)) return undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let out: { ok: boolean; rows?: Record<string, unknown>[] } | undefined;
+    let out:NativeRead;
+    let signed:ReturnType<typeof factListRows>;
     if (!port) {
-      // 3 Dec retest (T-SI-4): Vidysea dev has no database reader. The shortlist comes as the live profile fact "shortlist" from the site's own
-      // signed profile (source vidysea; rows "programme (at: university, ...)" joined by "; "). A chat or student-typed fact is never read as the
-      // shortlist. No such fact on a Vidysea site gives the shortlist page; any other site keeps today's library answer.
-      const fact = input.memory?.facts.find((f) => f.source === "vidysea" && f.key === "shortlist");
-      if (!fact && !pageForDataTool("vidysea_shortlisted_programmes", input.auth.tenantId)) return undefined;
-      const rows = (fact?.value ?? "").split("; ").map((part) => part.trim()).filter((part) => part !== "" && !/^\+\d+ more$|^more not shown$/.test(part))
+      const facts = input.memory?.facts.filter(f=>f.source==="vidysea" && f.key==="shortlist") ?? [];
+      if (input.auth.tenantId!=="vidysea-dev" || facts.length!==1) return unavailable();
+      const value=facts[0]!.value.trim();
+      if (!value || /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//i.test(value)) return unavailable();
+      signed=factListRows(value);
+      if (!signed) return unavailable();
+      const rows = value.split(/;\s+/).map((part) => part.trim()).filter((part) => part !== "" && !/^(?:\+\d+ more|more not shown)\.?$/i.test(part))
         .map((part) => {
           // Review 3 Dec: the details are the last " (label: ...)" group, which may be cut short by the site's length cap (no ")"). A programme
           // or university name may hold its own brackets ("Imperial College London (ICL)") and a university name commas, so "at:" runs up
@@ -5062,32 +5112,56 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const at = /(?:^|,\s*)at:\s*(.*?)(?=,\s*(?:decision|fit):|$)/.exec(details)?.[1]?.trim();
           return { programme_name: head.trim(), ...(at ? { university_name: at } : {}) };
         }).filter((row) => row.programme_name !== "" || row.university_name !== undefined);
-      out = fact ? { ok: true, rows } : { ok: false };
-    } else try {
-      out = await Promise.race([
-        port.getShortlistedProgrammes(input.auth.studentId),
-        new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS); }),
-      ]);
-    } catch (err) { report("pathlynks", err); out = undefined; }
-    finally { if (timer) clearTimeout(timer); }
-    const tool = "vidysea_shortlisted_programmes" as const;
-    if (!out?.ok || !Array.isArray(out.rows)) {
-      const page = pageForDataTool(tool, input.auth.tenantId);
-      const shown = page ? renderDataPage(page, dataPageLang(input.text)) : undefined;
-      return shown
-        ? { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [] }
-        : { response: emptyResponse(input, "ok", "I can't see your Vidysea data right now"), selectedTool: tool, claimSourceKinds: [] };
+      if (!rows.length) return unavailable();
+      out={ok:true,rows};
+    } else {
+      let timer:ReturnType<typeof setTimeout>|undefined;
+      try {
+        out = await Promise.race([
+          port.getShortlistedProgrammes(input.auth.studentId),
+          new Promise<undefined>(resolve=>{timer=setTimeout(()=>resolve(undefined),deps.pathlynksTimeoutMs??PATHLYNKS_DEFAULT_TIMEOUT_MS);}),
+        ]);
+      } catch (err) { report("pathlynks",err); return unavailable(); }
+      finally { if (timer) clearTimeout(timer); }
     }
-    const text = (v: unknown) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, 120) : "");
-    const names = out.rows.filter(isRow).slice(0, 10)
-      .map((r) => [text(r.programme_name), text(r.university_name)].filter((part) => part !== "").join(" at "))
-      .filter((name) => name !== "");
-    if (names.length === 0) return pathlynksTool(input, tool);
-    const answer = await answerFromKb({ ...input, text: `${input.text}\nMy shortlisted programmes: ${names.join("; ")}.` }, priorFlag, lang, screen, false, false);
-    if (answer.response.state !== "ok" && answer.response.state !== "no_sourced_answer") return answer;
-    const head = { hi: "Vidysea पर आपकी शॉर्टलिस्ट:", "hi-Latn": "Vidysea par aapki shortlist:", en: "Your shortlisted programmes on Vidysea:" }[dataPageLang(input.text)];
-    const message = `${head}\n${names.map((name) => `- ${name}`).join("\n")}\n\n${answer.response.message ?? ""}`.trim().slice(0, STUDENT_MESSAGE_MAX);
-    return { ...answer, response: { ...answer.response, message } };
+    if (out?.ok!==true || !Array.isArray(out.rows)) return unavailable();
+    if (out.rows.length===0) {
+      if (out.truncated) return unavailable();
+      const guide = await toolGuidance("university_search", "best universities");
+      return done((guide ? `You have no shortlisted programmes on Vidysea yet. Here is how to start:\n${guide}` : "You have no shortlisted programmes on Vidysea yet.").slice(0, PATHLYNKS_MESSAGE_MAX));
+    }
+    const head = { hi: "Vidysea पर आपकी शॉर्टलिस्ट:", "hi-Latn": "Vidysea par aapki shortlist:", en: "Your shortlisted programmes on Vidysea:" }[language];
+    const listed = (body:string):StudentTurnResult => {
+      if (!page) return done(body.slice(0,PATHLYNKS_MESSAGE_MAX));
+      const link = renderDataPageLink(page,language);
+      const message = body.slice(0,PATHLYNKS_MESSAGE_MAX-link.line.length-2)+"\n\n"+link.line;
+      return {response:{...emptyResponse(input,"ok",message),sources:link.sources},selectedTool:tool,claimSourceKinds:[],noToolReply:true,livePortalResult:"shortlist"};
+    };
+    if (!compare && !signed) {
+      const yn = (b: unknown) => (typeof b === "boolean" ? (b ? "yes" : "no") : undefined);
+      const rows = out.rows.map((r) => (isRow(r) ? { ...r, application_started: yn(r.application_started), is_finalized: yn(r.is_finalized) } : r));
+      const text = listMessage(PATHLYNKS_ALLOWED_COLUMNS[tool], head, "", rows, out.truncated===true);
+      return text ? listed(text) : unavailable();
+    }
+    const text = (v: unknown) => typeof v==="string" ? cleanText(v).slice(0,120) : "";
+    const options = out.rows.filter(isRow).slice(0, FACT_LIST_MAX_ROWS)
+      .map(r=>({programme:text(r.programme_name),university:text(r.university_name)}));
+    const names = options.map(r=>[r.programme,r.university].filter(Boolean).join(" at ")).filter(Boolean);
+    if (!names.length) return unavailable();
+    const lines = [head,...names.map(n=>"- "+n),...(signed ? factListMoreLine(signed,language) : [])];
+    // Compare only the verified fields in this snapshot. Sending a reconstructed
+    // student question to search would expose names to the KB and its web fallback.
+    if (compare) {
+      const count = options.length;
+      const complete = options.every(o=>o.programme && o.university);
+      const universities = new Set(options.map(o=>o.university.toLowerCase())).size;
+      if (!complete) lines.push("Some programme or university names are missing, so I can't compare them yet.");
+      else if (count===1) lines.push("I can verify one programme. A comparison needs two.");
+      else if (universities===1) lines.push(count+" programmes at the same university.");
+      else lines.push(count+" programmes at "+universities+" universities.");
+      if (!signed && (out.truncated || out.rows.length>count)) lines.push("Only the visible records are compared.");
+    }
+    return listed(lines.join("\n"));
   }
 
   async function pathlynksTool(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName): Promise<StudentTurnResult> {
@@ -5099,6 +5173,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const done = (message: string): StudentTurnResult => ({ response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [] });
     if (input.mode !== "authenticated") return { response: emptyResponse(input, "sign_in_required", ANONYMOUS_SIGN_IN_TEXT), claimSourceKinds: [] };
     const studentId = input.auth.studentId;
+    if (tool === "vidysea_shortlisted_programmes") return shortlistAnswer(input);
     const native = tool.startsWith("vidysea_");
     const unavailable = native || deps.vidysea ? "I can't see your Vidysea data right now" : PATHLYNKS_UNAVAILABLE_TEXT;
     // 3 Dec (Vidysea T-SI-7): a native read that fails or times out names the page that shows the records, when the catalog has one for this site.
@@ -5209,23 +5284,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           return done(lines.join("\n").slice(0, PATHLYNKS_MESSAGE_MAX));
         }
-        const read = tool === "vidysea_profile" ? port.getStudentProfile(studentId) : tool === "vidysea_shortlisted_programmes" ? port.getShortlistedProgrammes(studentId)
+        const read = tool === "vidysea_profile" ? port.getStudentProfile(studentId)
           : tool === "vidysea_pathlynks_snapshot" ? (port.getPathlynksSnapshot ? port.getPathlynksSnapshot(studentId) : Promise.resolve({ ok: false } as { ok: boolean; rows?: Record<string, unknown>[]; truncated?: boolean })) : port.getProfileAssessment(studentId);
         const out = await Promise.race([
           read,
           new Promise<undefined>(resolve=>{nativeTimer=setTimeout(()=>resolve(undefined),deps.pathlynksTimeoutMs??PATHLYNKS_DEFAULT_TIMEOUT_MS);}),
         ]);
         if (!out?.ok || !Array.isArray(out.rows)) return cantRead();
-        if (tool === "vidysea_shortlisted_programmes") {
-          // tool-first T4: application started / finalised are booleans in the row; they read as yes/no.
-          const yn = (b: unknown) => (typeof b === "boolean" ? (b ? "yes" : "no") : undefined);
-          const rows = out.rows.map((r) => (isRow(r) ? { ...r, application_started: yn(r.application_started), is_finalized: yn(r.is_finalized) } : r));
-          if (rows.length === 0) {
-            const guide = await toolGuidance("university_search", "best universities");
-            return done((guide ? `You have no shortlisted programmes on Vidysea yet. Here is how to start:\n${guide}` : "You have no shortlisted programmes on Vidysea yet.").slice(0, PATHLYNKS_MESSAGE_MAX));
-          }
-          return done(listMessage(PATHLYNKS_ALLOWED_COLUMNS[tool], "Your shortlisted programmes on Vidysea:", "You have no shortlisted programmes on Vidysea yet.", rows, out.truncated===true).slice(0,PATHLYNKS_MESSAGE_MAX));
-        }
         const row = out.rows[0] ?? null;
         if (row !== null && (typeof row !== "object" || Array.isArray(row))) return done(unavailable);
         if (tool === "vidysea_pathlynks_snapshot") return done((snapshotMessage(row) ?? "I don't see your Pathlynks results on Vidysea yet.").slice(0, PATHLYNKS_MESSAGE_MAX));
@@ -5253,7 +5318,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         : tool === "pathlynks_year_plan" && /(?:first|next|agla|pehla|अगला|पहला)/i.test(input.text)
         ? ["quest_next_step","Next step","Agla step","अगला कदम"] : undefined;
       const fact = choice && input.memory?.facts.find(f => f.source === "pathlynks" && f.key === choice[0]);
-      if (choice && fact) return done(choice[lang === "hi" ? 3 : lang === "hi-Latn" ? 2 : 1] + ": " + fact.value);
+      if (choice && fact) {
+        const nextStep = input.auth.tenantId==="pathlynks-preprod" && choice[0]==="quest_next_step";
+        if (nextStep && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");
+        const answer = done(choice[lang === "hi" ? 3 : lang === "hi-Latn" ? 2 : 1] + ": " + fact.value);
+        return nextStep ? {...answer,livePortalResult:"activity"} : answer;
+      }
     }
     if (!port) {
       // 2 Dec (PathLynks r20): no reader for this partner tenant yet; point to the page that shows the records instead of a bare "can't see".

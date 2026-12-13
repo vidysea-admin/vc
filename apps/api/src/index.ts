@@ -1043,10 +1043,14 @@ export async function startApi(
   const partnerProfiles = chatSetup || voiceSetup ? partnerProfileReadersFromEnv(env, { onConfigError: (message) => adminLog({ level: "error", event: "partner_profile_config", message }) }) : new Map<string, PartnerProfileReader>();
   const personsDeps = chatSetup ? devPairingFromEnv(env, partnerProfiles) : undefined;
   const liveProfile: ChatApiDeps["profile"] = platformRuntimes.size || partnerProfiles.size ? {
-    async facts(who) {
+    async facts(who,notice) {
       const partnerProfile = partnerProfiles.get(who.tenantId);
-      if (partnerProfile) return partnerProfile.facts(who.studentId);
+      if (partnerProfile) {
+        notice?.("signed");
+        return partnerProfile.facts(who.studentId,notice);
+      }
       const runtime = platformForTenant(who.tenantId);
+      notice?.(runtime ? "native" : "missing");
       if (!runtime) return [];
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {

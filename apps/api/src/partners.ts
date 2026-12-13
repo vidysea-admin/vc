@@ -1189,9 +1189,14 @@ export interface PartnerProfileReaderConfig {
   nowMs?: () => number;
 }
 
+// Callers may observe the validated envelope and cache status. Neither the
+// response body nor the subject is ever handed to this observer.
+type ProfileShape = "basic" | "expanded" | "progress";
+export type ProfileReadNotice = (reader:"signed"|"native"|"missing", shape?:ProfileShape, cached?:boolean)=>void;
+
 export interface PartnerProfileReader {
   tenantId: string;
-  facts(studentId: string): Promise<{ key: string; value: string; source: "pathlynks" | "vidysea" }[]>;
+  facts(studentId: string, notice?:ProfileReadNotice): Promise<{ key: string; value: string; source: "pathlynks" | "vidysea" }[]>;
 }
 
 /** Review A: the body is read with a running byte cap (after an early Content-Length check), so a huge or endless body never sits in memory. */
@@ -1239,14 +1244,17 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
   const nowMs = cfg.nowMs ?? Date.now;
   const timeoutMs = Math.min(Math.max(cfg.timeoutMs ?? PROFILE_TIMEOUT_CAP_MS, 1), PROFILE_TIMEOUT_CAP_MS);
   const cacheMs = Math.max(cfg.cacheMs ?? 60_000, 0);
-  const cache = new Map<string, { at: number; facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] }>();
+  const cache = new Map<string, { at: number; shape:ProfileShape; facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] }>();
   return {
     tenantId: cfg.tenantId,
-    async facts(studentId) {
+    async facts(studentId, notice) {
       const uuid = PROFILE_STUDENT_ID.exec(String(studentId))?.[1];
       if (uuid === undefined) throw new Error("partner profile: not a student id");
       const hit = cache.get(uuid);
-      if (hit && nowMs() - hit.at < cacheMs) return hit.facts.map((f) => ({ ...f }));
+      if (hit && nowMs() - hit.at < cacheMs) {
+        notice?.("signed",hit.shape,true);
+        return hit.facts.map((f) => ({ ...f }));
+      }
       // Review B: iat 5 s in the past so a site clock slightly behind still accepts it; the lifetime stays 60 s.
       const iat = Math.floor(nowMs() / 1000) - 5;
       const token = await new SignJWT({})
@@ -1271,11 +1279,13 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
       if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("partner profile: not an object");
       const o = v as Record<string, unknown>;
       let facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[];
+      let shape:ProfileShape="expanded";
       if (cfg.shape === "vidysea") facts = vidyseaProfileFacts(o, uuid, cfg.source);
       else {
         const keys = Object.keys(o).sort().join(",");
         // 7 Dec: the 4-key body (name + grade, at most 4 KiB) or the wider body with the student's own results (exactly PATHLYNKS_WIDE_KEYS).
         const wide = keys === PATHLYNKS_WIDE_KEYS || (cfg.tenantId === "pathlynks-preprod" && keys === PATHLYNKS_PROGRESS_KEYS);
+        shape = !wide ? "basic" : keys === PATHLYNKS_PROGRESS_KEYS ? "progress" : "expanded";
         if (keys !== "grade,name,studentId,verifiedAdult" && !wide) throw new Error("partner profile: unexpected fields");
         if (!wide && Buffer.byteLength(text, "utf8") > PROFILE_BODY_MAX) throw new Error("partner profile: body too large");
         if (o.studentId !== uuid || typeof o.name !== "string" || typeof o.grade !== "string" || typeof o.verifiedAdult !== "boolean") throw new Error("partner profile: bad shape");
@@ -1287,9 +1297,10 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
         }
         if (wide) facts.push(...pathlynksOwnDataFacts(o, cfg.source));
       }
+      notice?.("signed",shape,false);
       if (cacheMs > 0) {
         if (cache.size >= PROFILE_CACHE_MAX) cache.delete(cache.keys().next().value as string);
-        cache.set(uuid, { at: nowMs(), facts });
+        cache.set(uuid, { at: nowMs(), shape, facts });
       }
       return facts.map((f) => ({ ...f }));
     },

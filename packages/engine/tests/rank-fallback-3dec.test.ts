@@ -313,7 +313,8 @@ test("compare my shortlist (no ranking): the student's own rows are listed and g
     const out = await devAsk({ kb, vidysea: rows, rankable: false, navCatalogue: async () => HUB } as Partial<StudentGraphDeps>, text);
     assert.ok(out.response.message.startsWith(`${head}\n- MSc Physics at Synthetic University\n- MSc Data Science at Example Institute`), `${text}: ${out.response.message}`);
     assert.doesNotMatch(out.response.message, /do not have your shortlist|don't have your shortlist/i);
-    assert.ok(kb.calls.some((c) => c.tool === "search_kb"), `${text}: answered with the rows`);
+    assert.deepEqual(kb.calls, [], `${text}: compare native records locally`);
+    assert.match(out.response.message, /2 programmes at 2 universities/);
   }
   const failed = await devAsk({ vidysea: failing(async () => ({ ok: false })), rankable: false, navCatalogue: async () => HUB } as Partial<StudentGraphDeps>, "compare my shortlist");
   assert.match(failed.response.message, /^I can't read your Vidysea records from the chat yet/);
@@ -379,7 +380,8 @@ test("compare my shortlist with no Vidysea reader: the live profile shortlist fa
     const out = await ask(text, [shortlist], kb);
     assert.ok(out.response.message.startsWith(`${head}\n- MSc Physics at Synthetic University\n- MSc Data Science at Example Institute`), `${text}: ${out.response.message}`);
     assert.doesNotMatch(out.response.message, /\+3 more|do not have your shortlist|share/i);
-    assert.ok(kb.calls.some((c) => c.tool === "search_kb"), `${text}: answered with the rows`);
+    assert.deepEqual(kb.calls, [], `${text}: compare signed records locally`);
+    assert.match(out.response.message, /2 programmes at 2 universities/);
   }
   for (const facts of [[], [{ ...shortlist, source: "student-confirmed" }], [{ ...shortlist, source: "pathlynks" }]]) {
     const out = await ask("compare my shortlist", facts);

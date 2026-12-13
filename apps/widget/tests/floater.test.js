@@ -4725,6 +4725,127 @@ function matchWorld(kind,opts={}) {
   doc.querySelectorAll=s=>s.includes("ky-plm-title")?(w.shown?[drawer]:[]):s.includes("See people who share your traits")?[open]:[];
   return Object.assign(w,{categories,rows,open,mirrors});
 }
+function shortlistPanel(opts={}) {
+  const page=sitePage("/student/journey-details");
+  page.loc.origin=opts.origin || SITE;
+  page.loc.search="?section=shortlisted";
+  const tab=tabSession(), msg="I can't read your Vidysea records from the chat yet. You can see them here:\nShortlisted: Your saved programmes, with counsellor verification and priority. "+SITE+portalRoutes[1].path;
+  const fetcher=authFetch(url=>{
+    if(url.endsWith("/turns"))return resp(200,{state:"ok",message:msg,shortlistCheck:"visible",...opts.reply});
+    if(url.endsWith("/profile") && opts.profile)return resp(200,{memory:{items:opts.profile()}});
+    if(opts.reject && url.endsWith("/profile"))return resp(403,{});
+    if(opts.switched && url.endsWith("/threads"))return resp(200,{threads:[{threadId:"another"}]});
+    if(url.endsWith("/threads/owned-1"))return resp(200,{threadId:"owned-1",turns:[{role:"assistant",text:msg,shortlistCheck:"visible"}]});
+  });
+  const q=siteSetup(page,fetcher,tab,AUTH_CFG(),opts.observer);
+  const node=(textContent,tagName)=>({textContent,tagName,isConnected:true,getClientRects:()=>[{height:20,width:40}]});
+  const university=node(opts.school||"Sample University","P");
+  const programme=node("BSc Social Science","H6");
+  programme.nextElementSibling=university;
+  const card={...node("","DIV"),querySelectorAll:s=>s==="h6.font16r"?[programme]:[]};
+  const grid={...node("","DIV"),classList:{contains:c=>c==="comm-grid"},querySelectorAll:s=>s===".comm-box.line"?[card]:[]};
+  const heading=node((opts.title||"Your Shortlist")+" ("+(opts.count||1)+")","H3");
+  heading.nextElementSibling=node("Programmes you added yourself.","P");
+  heading.parentElement={parentElement:{nextElementSibling:grid}};
+  const box={...node("","DIV"),querySelectorAll:s=>s==="h3"?[heading]:[]};
+  q.doc.getElementById=id=>id==="shortlist-scope"?box:null;
+  q.doc.querySelectorAll=s=>s==="#shortlist-scope"?[box]:[];
+  return {q,tab,fetcher,university,grid};
+}
+test("T055.9 visible own shortlist answers without copying results to chat history or storage",async()=>{
+  for(const question of ["Which university have I shortlisted?","Show my shortlisted programmes.","Compare my shortlist.","Maine kaunsi university shortlist ki hai?","Maine Vidysea pe kaun se colleges shortlist kiye hain?", "मैंने कौन से कॉलेज शॉर्टलिस्ट किए हैं?", "Which universities?", "Kaunsi university?"]) {
+    const {q,tab,fetcher}=shortlistPanel();
+    await q.h.ready;q.h.open();
+    try {
+      assert.doesNotMatch(q.log.textContent,/Sample University/);
+      await sendText(q,question);
+      assert.match(q.log.textContent,/Sample University/);
+      assert.match(q.log.textContent,/BSc Social Science/);
+      assert.ok(q.log.find(n=>n.tagName==="TABLE"));
+      assert.doesNotMatch(JSON.stringify([q.h.history(),fetcher.calls,[...tab.store]]),/Sample University|BSc Social Science/);
+      q.close.fire("click");assert.doesNotMatch(q.log.textContent,/Sample University/);
+    } finally {q.h.destroy();}
+  }
+});
+test("T055.9 visible shortlist refuses stale, incomplete, wrong-site or third-party inputs",async()=>{
+  for(const opts of [{reject:true},{switched:true},{origin:"https://unrelated.example"},{title:"Counsellor Picks"},{count:2},{hidden:true},{reply:{shortlistCheck:null}},{reply:{matchCheck:"people"}},{reply:{state:"no_sourced_answer"}},{school:"<img src=x>"},{text:"Show Priya's shortlist"},{text:"Remove my shortlist"}]) {
+    const {q,university}=shortlistPanel(opts);university.hidden=!!opts.hidden;
+    await q.h.ready;q.h.open();
+    try {
+      await sendText(q,opts.text||"Which university have I shortlisted?");
+      assert.doesNotMatch(q.log.textContent,/Sample University|BSc Social Science|<img/,JSON.stringify(opts));
+    } finally {q.h.destroy();}
+  }
+});
+test("T055.9 visible grid mutation invalidates pending and displayed results even if its count is unchanged",async()=>{
+  for(const pending of [true,false]){
+    let change;
+    const {q,university,grid}=shortlistPanel({observer:class {
+      constructor(fn){ this.fn=fn; }
+      observe(node,opts){if(opts.characterData) change=this.fn;}
+      disconnect(){}
+    }});
+    grid.contains=n=>n===university;
+    await q.h.ready;q.h.open();q.h.host.isConnected=true;
+    try{
+      const request=sendText(q,"Which university have I shortlisted?");
+      if(!pending){await request;assert.match(q.log.textContent,/Sample University/);}
+      university.textContent="Replaced University";
+      if(change)change([{target:university,type:"characterData"}]);
+      await request;
+      assert.doesNotMatch(q.log.textContent,/Sample University|Replaced University/);
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.9 visible live records require refreshed ownership before display, and are never retained in history",async()=>{
+  for (const switched of [true,false]) for(const msg of ["Your shortlisted programmes on Vidysea:\n- Sample at PrivateUniversity","Your next activity is PrivateUniversity","Vidysea shortlisted programmes\nPrivateUniversity"]) {
+    const {q}=shortlistPanel({switched,reply:{shortlistCheck:undefined,message:msg}});
+    await q.h.ready;q.h.open();
+    try {
+      await sendText(q,"Which university have I shortlisted?");
+      if(switched)assert.doesNotMatch(q.log.textContent,/PrivateUniversity/);
+      else assert.match(q.log.textContent,/PrivateUniversity/);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/PrivateUniversity/);
+      q.close.fire("click");assert.doesNotMatch(q.log.textContent,/PrivateUniversity/);
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.9 visible signed record retires when the portal changes the displayed list or removes the profile field",async()=>{
+  for(const mode of ["list","profile"]){
+    let change,reads=0,release=false;
+    const {q,grid}=shortlistPanel({
+      observer:class{constructor(fn){this.fn=fn;}observe(node,o){if(o.characterData)change=this.fn;}disconnect(){}},
+      reply:{liveRecord:"shortlist",shortlistCheck:undefined,message:"Your shortlisted programmes on Vidysea:\n- Algebra at PrivateUniversity"},
+      profile:()=>{reads++;return release ? [] : [{key:"shortlist",value:"Algebra",readOnly:true}];}
+    });
+    q.h.host.isConnected=true;
+    await q.h.ready;q.h.open();
+    try {
+      await sendText(q,"Which university have I shortlisted?");
+      assert.match(q.log.textContent,/PrivateUniversity/);
+      if(mode==="list")change([{target:grid,type:"childList"}]);
+      else {
+        release=true;
+        await sendText(q,"Which university have I shortlisted?");
+        assert.ok(reads>2);
+      }
+      assert.doesNotMatch(q.log.textContent,/PrivateUniversity/);
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.9 structured category and people tables use the verified rows and clear on close",async()=>{
+  for(const kind of ["categories","people"]){
+    const {q}=matchWorld(kind);
+    await q.h.ready;q.h.open();
+    try {
+      await sendText(q,kind==="people"?peopleQ:categoryQ);
+      const table=q.log.find(n=>n.tagName==="TABLE");
+      assert.ok(table);assert.equal(table.findAll(n=>n.tagName==="TR").length,4);
+      assert.ok(table.find(n=>n.tagName==="TH"&&n.getAttribute("scope")==="col"));
+      q.close.fire("click");assert.equal(q.log.find(n=>n.tagName==="TABLE"),null);
+    } finally {q.h.destroy();}
+  }
+});
 test("T055.8 uses the actual centre-first category positions, no fabricated scores, keeps results on an unsourced answer",async()=>{
   const opts={}, {q,fetcher,tab}=matchWorld("categories",opts);
   await q.h.ready;q.h.open();

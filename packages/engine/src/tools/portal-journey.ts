@@ -1,0 +1,152 @@
+import { A2UI_BASIC_CATALOG_V09, A2UI_VERSION, type TurnResponse } from "@vc/schemas";
+
+const PL = "pathlynks-preprod";
+const VY = "vidysea-dev";
+const DESTINATIONS = {
+  vy_shortlist: "your shortlist",
+  vy_journey: "your Journey Map",
+  vy_applications: "your applications",
+  vy_scholarships: "scholarships",
+  vy_search: "university search",
+  vy_dashboard: "your dashboard",
+  pl_assessments: "your assessments",
+  pl_activities: "your activities",
+  pl_subjects: "Subject Selection",
+  pl_matches: "your career matches",
+  pl_dashboard: "your dashboard",
+} as const;
+type Destination = keyof typeof DESTINATIONS;
+type Activity = "next" | "form" | "log";
+type Plan = { kind: "switch"; destination: Destination; read: boolean } | { kind: "activity"; action: Activity; read: boolean };
+type Fact = { key: string; value: string; source: string };
+
+const VIDYSEA_PAGES: Partial<Record<Destination,RegExp>> = {
+  vy_shortlist: /^(?:shortlist|shortlisted (?:universities|programmes|programs|courses)|saved universities)$/,
+  vy_journey: /^journey maps?$/,
+  vy_applications: /^(?:university |college )?applications?$/,
+  vy_scholarships: /^(?:saved )?scholarships?$/,
+  vy_search: /^(?:university search|university finder|universities)$/,
+  vy_dashboard: /^dashboard$/,
+};
+const PATHLYNKS_PAGES: Partial<Record<Destination,RegExp>> = {
+  pl_assessments: /^(?:completed )?assessments?$/,
+  pl_activities: /^(?:next activity|activities|activity upload form|profile building|log ?book)$/,
+  pl_subjects: /^subject selection$/,
+  pl_matches: /^(?:career )?matches$/,
+  pl_dashboard: /^dashboard$/,
+};
+
+// A completed action ("have I shortlisted?") asks for the student's records.
+// Keep prospective advice, comparison, add/remove and other beneficiaries out.
+const ITEM = "(?:universit(?:y|ies)|colleges?|programmes?|programs?|courses?)";
+const INVERTED = new RegExp("^(?:what|which)(?: " + ITEM + ")? (?:have i (?:already )?shortlisted|did i shortlist)(?: on vidysea)?$");
+const ON_LIST = new RegExp("^(?:what|which) " + ITEM + " (?:is|are) (?:on|in) my (?:vidysea )?shortlist(?: on vidysea)?$");
+const HINDI_ITEM = "(?:kaun|kon) ?s[iae] " + ITEM;
+const ROMAN = new RegExp("^(?:(?:maine|mene) (?:vidysea (?:par|pe) )?" + HINDI_ITEM + " shortlist (?:ki|kiya|kiye)(?: hai| hain)?|meri (?:vidysea )?shortlist (?:mein|me) " + HINDI_ITEM + " (?:hai|hain))$");
+const HINDI = /^(?:मैंने (?:vidysea पर )?कौन ?(?:सी|सा|से) (?:यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|कोर्स) शॉर्टलिस्ट (?:की|किया|किए)|मेरी (?:vidysea )?शॉर्टलिस्ट में कौन ?(?:सी|सा|से) (?:यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|कोर्स)) (?:है|हैं)$/;
+const MY_SHORTLISTED = new RegExp("^(?:what|which) (?:is|are) my (?:vidysea )?shortlisted "+ITEM+"(?: on vidysea)?$");
+function requestWords(text:string):string {
+  return text.trim().toLowerCase().replace(/\s+/g," ").replace(/[.!?।]+$/,"")
+    .replace(/^(?:(?:can|could|would) you )?(?:please |pls |plz )?/,"");
+}
+export function ownShortlistQuestion(text:string): boolean {
+  if (text.length>220) return false;
+  const q=requestWords(text);
+  return INVERTED.test(q) || ON_LIST.test(q) || ROMAN.test(q) || HINDI.test(q) || MY_SHORTLISTED.test(q) ||
+    /^(?:show(?: me)?|check|list|view) my vidysea shortlist$/.test(q);
+}
+
+// Resolve an ellipsis only from the immediately preceding owner request.
+// Do not copy a university name or an earlier response into this turn.
+export function shortlistFollowUp(text:string,messages:readonly {role:string;text:string}[]):boolean {
+  if (text.length>70 || !/^(?:which (?:university|universities|college|colleges|programme|programmes)|(?:kaun|kon) ?si university)$/.test(requestWords(text))) return false;
+  const [prior,reply] = messages.slice(-2);
+  if (reply?.role!=="assistant" || prior?.role!=="user" || prior.text.length>220 || /14416|Tele-MANAS/i.test(reply.text)) return false;
+  const q=requestWords(prior.text);
+  return ownShortlistQuestion(q) || /^(?:(?:show(?: me)?|open|list|view|compare|check) my (?:vidysea )?(?:shortlist|shortlisted (?:universities|programmes|programs|courses|colleges))(?: on vidysea)?|meri (?:vidysea )?shortlist (?:dikhao|batao|kholo))$/.test(q);
+}
+
+// Resolve only a whole, explicit request to the *other* named portal.
+// Nothing captured from student text is used as a URL, subject or control.
+function switchPlan(q:string, fromPL:boolean): Plan | undefined {
+  const other = fromPL ? "vidysea" : "pathlynks";
+  if (["switch to ","go to ","open ","take me to "].some(lead=>q===lead+other) ||
+      [" kholo"," par chalo"," pe chalo"," pe le chalo"].some(end=>q===other+end)) {
+    return {kind:"switch",destination:fromPL?"vy_dashboard":"pl_dashboard",read:false};
+  }
+  if (fromPL && /\bvidysea\b/.test(q) && ownShortlistQuestion(q))
+    return {kind:"switch",destination:"vy_shortlist",read:true};
+  if (!fromPL && /^(?:which|what) (?:pathlynks assessments have i completed|assessments have i completed on pathlynks)$/.test(q))
+    return {kind:"switch",destination:"pl_assessments",read:true};
+
+  const command = /^(open|take me to|go to|show(?: me)?|list|check|what is|what are) (?:my |the )?(.+)$/.exec(q);
+  const hindi = /^(?:(?:meri|mera|mere) )?(.+) (kholo|open karo|dikhao|batao|kya hai)$/.exec(q);
+  const words = command?.[2] ?? hindi?.[1];
+  if (!words) return;
+  const noun = words.startsWith(other+" ") ? words.slice(other.length+1)
+    : words.endsWith(" on "+other) ? words.slice(0,-(" on "+other).length) : undefined;
+  if (!noun) return;
+  const pages = fromPL ? VIDYSEA_PAGES : PATHLYNKS_PAGES;
+  for (const dest of Object.keys(pages) as Destination[]) {
+    if (pages[dest]?.test(noun)) {
+      const read = /^(?:show|list|check|what)/.test(command?.[1] ?? "") || /^(?:dikhao|batao|kya hai)$/.test(hindi?.[2] ?? "");
+      return {kind:"switch",destination:dest,read};
+    }
+  }
+}
+
+export function portalJourney(tenant:string, text:string): Plan | undefined {
+  if ((tenant !== PL && tenant !== VY) || text.length > 220) return;
+  const q = requestWords(text);
+  const cross = switchPlan(q,tenant===PL);
+  if (cross || tenant!==PL) return cross;
+  const local = q.replace(/ on pathlynks$/,"");
+  if (/^(?:what(?:'s| is) my next activity|which activity is next for me|(?:show(?: me)?|check) my next activity|meri (?:agli|next) activity (?:kya hai|batao|dikhao))$/.test(local))
+    return {kind:"activity",action:"next",read:true};
+  if (/^(?:open my next activity|meri (?:agli|next) activity kholo)$/.test(local))
+    return {kind:"activity",action:"next",read:false};
+  if (/^(?:open (?:my |the )?(?:activity upload|activity log|upload activity) form|(?:upload|log|add) my (?:next )?activity|meri (?:next |agli )?activity (?:upload|log|add) (?:kar do|karo))$/.test(local))
+    return {kind:"activity",action:"form",read:false};
+  if (/^(?:(?:open|show(?: me)?) my (?:activity log|log ?book|saved activities)|meri log ?book (?:kholo|dikhao))$/.test(local))
+    return {kind:"activity",action:"log",read:false};
+}
+
+// The API has already fenced linked facts by account, policy and revision.
+// A similarly named local field or a chat preference is never a substitute.
+function factValue(facts: readonly Fact[], source:string, key:string):string | undefined {
+  const rows = facts.filter(f=>f.source===source && f.key===key);
+  if (rows.length!==1) return;
+  const value = rows[0]!.value.trim();
+  if (!value || value.length>900 || /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//i.test(value)) return;
+  return value;
+}
+
+export function journeyReply(plan: Plan, facts: readonly Fact[]): {message:string; ui?:TurnResponse["ui"]; activityCheck?:Activity; livePortalResult?:"activity"|"linked"} {
+  if (plan.kind==="activity") {
+    const step = plan.read && factValue(facts,"pathlynks","quest_next_step");
+    if (step) return {message:"Your next activity is "+step,livePortalResult:"activity"};
+    const message = {
+      next:"Check your current step in Profile Building.",
+      form:"Review your activity in Profile Building before saving.",
+      log:"Check your log book in Profile Building.",
+    }[plan.action];
+    return {message,activityCheck:plan.action};
+  }
+  const destination = plan.destination;
+  const site = destination.startsWith("vy_") ? "Vidysea" : "PathLynks";
+  const label = destination==="vy_shortlist" ? "Vidysea shortlisted programmes"
+    : destination==="vy_journey" ? "Vidysea journey maps"
+    : destination==="pl_assessments" ? "PathLynks assessment status" : undefined;
+  const value = plan.read && label && factValue(facts,site.toLowerCase(),label);
+  const message = value ? label+"\n"+value : "Switch to "+site+" to open "+DESTINATIONS[destination]+".";
+  return {message,...(value ? {livePortalResult:"linked" as const}:{}),ui:[
+    {version:A2UI_VERSION,createSurface:{surfaceId:"vc_switch",catalogId:A2UI_BASIC_CATALOG_V09}},
+    {version:A2UI_VERSION,updateComponents:{surfaceId:"vc_switch",components:[
+      {id:"root",component:"Card",child:"actions"},
+      {id:"actions",component:"Column",children:["ack","go"]},
+      {id:"ack",component:"CheckBox",label:"I want to continue on "+site+".",value:false},
+      {id:"go",component:"Button",child:"caption",variant:"primary",action:{event:{name:"vc_switch",context:{destination}}}},
+      {id:"caption",component:"Text",text:"Switch to "+site},
+    ]}},
+  ]};
+}
