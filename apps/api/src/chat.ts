@@ -97,6 +97,7 @@ import {
 import {
   FactDecisionRequestSchema,
   GUEST_CHAT_ID_PATTERN,
+  LiveTableSchema,
   SourceSchema,
   canonicalPreferenceKey,
   type MemoryPrompt,
@@ -571,12 +572,31 @@ function missingDevShortlist(response:TurnResponse):boolean {
   return (["en","hi-Latn","hi"] as const).some(lang=>response.message===renderDataPage(page,lang).message);
 }
 
+// The engine supplies rows separately from the answer. Only mirror a complete,
+// unchanged list below its heading. A matching prefix or a second list is ambiguous.
+function matchingRecordRows(raw: unknown, kind: "categories" | "shortlist", message: string | undefined) {
+  const table = LiveTableSchema.safeParse(raw);
+  if (!table.success || table.data.kind !== kind || !message) return;
+  const [heading, ...lines] = message.split("\n");
+  const rows = table.data.rows;
+  if (kind === "categories") {
+    const partial = /^I can verify ([1-9]) of the (10|[1-9]) requested career categories on PathLynks\.$/.exec(heading);
+    if (partial ? Number(partial[1]) !== rows.length || Number(partial[2]) <= rows.length
+                : heading !== "Your career categories in PathLynks order") return;
+  } else if (!["Your shortlisted programmes on Vidysea:", "Vidysea par aapki shortlist:", "Vidysea पर आपकी शॉर्टलिस्ट:"].includes(heading)) return;
+  if (!rows.every(([name, detail], i) => lines[i] === (
+    kind === "categories" ? (i + 1) + ". " + name + " (" + detail + ")" : "- " + name + " at " + detail
+  ))) return;
+  if (lines.slice(rows.length).some(line => /^\s*(?:\d+[.)]|[-*•])/.test(line))) return;
+  return table.data;
+}
+
 /** A live portal prompt cannot be reissued by a stored response, even a legacy or malformed one. */
 function storedTurnResponse(raw: unknown) {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     // Apply the same boundary as publication, including old malformed action payloads.
     const { assessmentCheck: _assessment, matchCheck: _match, activityCheck: _activity, shortlistCheck: _shortlist, liveRecord: _record,
-      ui: _ui, hostAction: _host, ...rest } = raw as Record<string, unknown>;
+      liveTable: _table, ui: _ui, hostAction: _host, ...rest } = raw as Record<string, unknown>;
     return TurnResponseSchema.safeParse(rest);
   }
   return TurnResponseSchema.safeParse(raw);
@@ -1599,7 +1619,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         throw err;
       }
 
-      const live = TurnResponseSchema.safeParse({ ...result.response, turnId });
+      // The signed output schema allows tables. A response (even a malformed
+      // legacy payload) cannot supply one, including on early returns.
+      const { liveTable: _untrustedTable, ...incoming } = result.response;
+      const live = TurnResponseSchema.safeParse({ ...incoming, turnId });
       if (!live.success) {
         await abandon();
         throw new TypeError("ChatResponseInvalid");
@@ -1611,14 +1634,28 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let response: TurnResponse = ui && !switchCard ? { ...answer, ui } : answer;
       // Only the trusted engine result can designate a fresh personal reply.
       // A response field, model text, or a matching link cannot grant access.
-      let liveRecord: TurnResponse['liveRecord'] = journeySite && "livePortalResult" in result && response.state==="ok"
-        ? result.livePortalResult : undefined;
-      if (liveRecord) {
+      const portalResult = journeySite && "livePortalResult" in result ? result.livePortalResult : undefined;
+      let liveRecord: TurnResponse['liveRecord'] = response.state === "ok" ? portalResult : undefined;
+      const liveRanking = "liveCareerRanking" in result && result.liveCareerRanking === true;
+      const recordRows = "recordRows" in result ? result.recordRows : undefined;
+      const listKind = portalOwner && liveRanking && !portalResult && result.selectedTool === "pathlynks_career_fit" ? "categories"
+        : ctx.tenantId === "vidysea-dev" && !liveRanking && portalResult === "shortlist" &&
+          result.selectedTool === "vidysea_shortlisted_programmes" ? "shortlist" : undefined;
+      // Reject a lost or conflicting privacy marker before retry, storage or
+      // extraction. The message itself carries the same private values as the rows.
+      if (liveRanking || portalResult === "shortlist" || recordRows !== undefined) {
+        if (!listKind || !journeyOwner || !persistText || leaseToken === undefined || !snapshot ||
+            response.state !== "ok" || result.retryable || response.hostAction || response.signInSuggested ||
+            switchCard || assessmentCheck || matchCheck || activityCheck || _untrusted ||
+            (recordRows !== undefined && recordRows?.kind !== listKind)) {
+          await abandon();
+          return NOT_FOUND();
+        }
+      } else if (liveRecord) {
         const destination=switchCard?.[1].updateComponents.components[3].action.event.context.destination;
         const authorized = journeyOwner && persistText && leaseToken!==undefined && snapshot!==undefined &&
           !response.hostAction && !activityCheck && (!assessmentCheck || liveRecord==="assessment") && !matchCheck && !result.retryable &&
-          ((liveRecord==="shortlist" && ctx.tenantId==="vidysea-dev" && !switchCard && result.selectedTool==="vidysea_shortlisted_programmes") ||
-           (liveRecord==="assessment" && portalOwner && !switchCard &&
+          ((liveRecord==="assessment" && portalOwner && !switchCard &&
              (result.selectedTool==="pathlynks_assessment" || result.selectedTool==="pathlynks_report")) ||
            (liveRecord==="activity" && portalOwner && !switchCard && result.selectedTool==="pathlynks_year_plan" &&
              memory?.facts.some(f=>f.source==="pathlynks" && f.key==="quest_next_step")) ||
@@ -1713,7 +1750,6 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (leaseToken !== undefined) {
         // Unit C1 review: the cards (ui) are not stored. They are rebuilt from the catalog on a live turn, and a stored copy would make a later
         // tightening of the card schema fail the replay of old turns. 5 Dec: the page action is not stored either; it runs on the live reply only.
-        const liveRanking = "liveCareerRanking" in result && result.liveCareerRanking === true;
         // Preserve the redacted student question for routing. A replay and
         // subsequent context receive only this neutral instruction, never rows.
         if (liveRanking || liveRecord || accountStatus) {
@@ -1819,6 +1855,16 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
       if (accountStatus) response={...response,message:accountReadSummary(accountStatus)};
       if (liveRecord) response={...response,liveRecord};
+      if (listKind) {
+        // The neutral receipt contains no names. Recheck the owner and consent
+        // after usage accounting, even for a text-only or incomplete result.
+        if (!await publicationCurrent() || !(await getChatThread(db, { studentId: ctx.studentId, threadId }))?.textStored)
+          return fail(409, "memory_changed");
+        if (recordRows && !response.shortlistCheck) {
+          const liveTable = matchingRecordRows(recordRows, listKind, response.message);
+          if (liveTable) response = { ...response, liveTable };
+        }
+      }
       if(delivery && journeyOwner && (response.state==="ok" || response.state==="no_sourced_answer")) {
         if(delivery.context!=="ready") { delete delivery.arrived; delete delivery.kept; }
         delivery.tool=result.selectedTool && DELIVERY_TOOLS.has(result.selectedTool)?result.selectedTool:"other";

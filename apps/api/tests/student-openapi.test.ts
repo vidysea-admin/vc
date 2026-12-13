@@ -170,3 +170,15 @@ test("the draft carries no tenant or student identity in any request body (ident
     for (const forbidden of ["tenant", "studentId", "counsellorId", "role"]) assert.equal(props.includes(forbidden), false, `${name}.${forbidden}`);
   }
 });
+
+test("T-055.12 owner-only record tables and preference markers are documented on fresh replies", () => {
+  const signed = schemas.TurnResponse.properties;
+  assert.ok(signed.liveRecord.enum.includes("preference"));
+  assert.equal(signed.liveTable.additionalProperties, false);
+  assert.deepEqual(signed.liveTable.required, ["kind","rows"]);
+  assert.deepEqual(signed.liveTable.properties.kind.enum, ["categories","shortlist"]);
+  const rows = signed.liveTable.properties.rows;
+  assert.deepEqual([rows.minItems,rows.maxItems,rows.items.minItems,rows.items.maxItems], [1,10,2,2]);
+  assert.equal(schemas.AnonymousTurnResponse.properties.liveTable, undefined);
+  assert.equal(schemas.ThreadTurn.properties.liveTable, undefined);
+});

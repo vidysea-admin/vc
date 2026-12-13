@@ -4731,7 +4731,7 @@ function shortlistPanel(opts={}) {
   page.loc.search="?section=shortlisted";
   const tab=tabSession(), msg="I can't read your Vidysea records from the chat yet. You can see them here:\nShortlisted: Your saved programmes, with counsellor verification and priority. "+SITE+portalRoutes[1].path;
   const fetcher=authFetch(url=>{
-    if(url.endsWith("/turns"))return resp(200,{state:"ok",message:msg,shortlistCheck:"visible",...opts.reply});
+    if(url.endsWith("/turns"))return resp(200,opts.reply?.liveTable?opts.reply:{state:"ok",message:msg,shortlistCheck:"visible",...opts.reply});
     if(url.endsWith("/profile") && opts.profile)return resp(200,{memory:{items:opts.profile()}});
     if(opts.reject && url.endsWith("/profile"))return resp(403,{});
     if(opts.switched && url.endsWith("/threads"))return resp(200,{threads:[{threadId:"another"}]});
@@ -5797,4 +5797,196 @@ test("T055.11 landing options work for a new student without restoring an old ch
     assert.deepEqual(p.loc.assigned,[SITE+portalRoutes[1].path]);
     assert.equal(f.calls.filter(c=>c.url.endsWith("/turns")).length,0);
   } finally {q.h.destroy();}
+});
+
+const liveRows12 = [
+  ["Synthetic Design", "fit score 91.25"],
+  ["Synthetic Engineering", "fit band: High"],
+  ["Synthetic Science", "fit score 0"],
+  ["Synthetic Music", "fit score unavailable"]
+];
+function ranking12(rows=liveRows12) {
+  const head=rows.length===10 ? "Your career categories in PathLynks order" :
+    "I can verify "+rows.length+" of the 10 requested career categories on PathLynks.";
+  return {state:"ok",message:[head,...rows.map(([c,d],i)=>(i+1)+". "+c+" ("+d+")")].join("\n"),
+    liveTable:{kind:"categories",rows}};
+}
+function programmes12() {
+  return {state:"ok",liveRecord:"shortlist",
+    message:"Your shortlisted programmes on Vidysea:\n- BSc Science at Work at Synthetic University\n- MSc Design at College (West)\n2 programmes at 2 universities.",
+    liveTable:{kind:"shortlist",rows:[["BSc Science at Work","Synthetic University"],["MSc Design","College (West)"]]}};
+}
+const recordTable12=q=>q.log.find(n=>n.tagName==="TABLE");
+const rowValues12=table=>table.findAll(n=>n.tagName==="TR").map(r=>r.children.map(n=>n.textContent));
+test("T055.12 signed ranks use a transient accessible table on any page without filling missing scores",async()=>{
+  for(const rows of [liveRows12,Array.from({length:10},(_,i)=>["Synthetic Area "+i,"fit score "+(98-i)])]){
+    const opts={path:"/dashboard",restoreTurns:[]};
+    const {q,tab,fetcher}=matchWorld("categories",opts);
+    opts.nextReply=resp(200,ranking12(rows));
+    await q.h.ready;q.h.open();
+    try{
+      await sendText(q,categoryQ);
+      const table=recordTable12(q);
+      assert.ok(table);
+      const cells=rowValues12(table);
+      assert.deepEqual(cells[0],["Rank","Career category","Fit"]);
+      assert.equal(cells.length,rows.length+1);
+      assert.deepEqual(cells.slice(1).map(r=>r[1]),rows.map(r=>r[0]));
+      if(rows.length===4){
+        assert.deepEqual(cells.slice(1).map(r=>r[2]),["91.25","High","0","Not shown"]);
+        assert.match(table.textContent,/4 of the 10/);
+      }else assert.deepEqual(cells[10],["10","Synthetic Area 9","89"]);
+      assert.equal(table.findAll(n=>n.tagName==="TH"&&n.getAttribute("scope")==="col").length,3);
+      assert.doesNotMatch(q.log.textContent,/Technology and IT|fit score 91|%/);
+      assert.doesNotMatch(JSON.stringify([q.h.history(),fetcher.calls,[...tab.store]]),/Synthetic/);
+      q.close.fire("click");q.h.open();
+      assert.equal(recordTable12(q),null);
+      assert.doesNotMatch(q.log.textContent,/Synthetic/);
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.12 a verified shortlist preserves exact columns, notes and a comparison without reading visible rows",async()=>{
+  const opts={reply:programmes12(),restoreTurns:[]};
+  const {q,tab,fetcher}=shortlistPanel(opts);
+  await q.h.ready;q.h.open();
+  try {
+    await sendText(q,"Compare my shortlist");
+    const table=recordTable12(q);
+    assert.ok(table);
+    assert.deepEqual(rowValues12(table),[["University","Programme"],["Synthetic University","BSc Science at Work"],["College (West)","MSc Design"]]);
+    assert.match(q.log.textContent,/2 programmes at 2 universities/);
+    assert.doesNotMatch(q.log.textContent,/Sample University|- BSc Science/);
+    assert.doesNotMatch(JSON.stringify([q.h.history(),fetcher.calls,[...tab.store]]),/Synthetic University|MSc Design/);
+    opts.switched=true;await q.h.refreshThreads();
+    assert.equal(recordTable12(q),null);
+    assert.doesNotMatch(q.log.textContent,/Synthetic University|MSc Design/);
+  }finally{q.h.destroy();}
+});
+test("T055.12 never trust new rows, mixed instructions, partial tables or an old owner",async()=>{
+  for(const mode of ["denied","foreign","lost","mix","missing","mismatch","wrong","extra","invalid","more","score","badcount","hidden"]){
+    const opts={restoreTurns:[]};
+    const {q}=matchWorld("categories",opts);
+    await q.h.ready;q.h.open();
+    try {
+      const body=ranking12(liveRows12.map(r=>r.slice()));
+      if(mode==="denied")opts.reject=403;
+      if(mode==="foreign")opts.foreign=true;
+      if(mode==="lost")opts.switched=true;
+      if(mode==="mix")body.activityCheck="form";
+      if(mode==="missing")delete body.liveTable;
+      if(mode==="mismatch")body.liveTable.rows[0][0]="Injected";
+      if(mode==="wrong")body.liveTable.kind="shortlist";
+      if(mode==="extra")body.liveTable.route="Injected";
+      if(mode==="invalid")body.liveTable.rows[0]=null;
+      if(mode==="more")body.liveTable.rows.pop();
+      if(mode==="score"){body.liveTable.rows[0][1]="fit score 101";body.message=body.message.replace("91.25","101");}
+      if(mode==="badcount")body.message=body.message.replace("4 of the 10","3 of the 10");
+      if(mode==="hidden")body.liveTable.rows[0][1]="<button>Injected</button>";
+      opts.nextReply=resp(200,body);
+      await sendText(q,categoryQ);
+      assert.equal(recordTable12(q),null,mode);
+      assert.doesNotMatch(q.log.textContent,/Injected/);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/Synthetic Design|Injected/,mode);
+      if(["denied","foreign","lost"].includes(mode))assert.doesNotMatch(q.log.textContent,/Synthetic Design/,mode);
+    }finally{q.h.destroy();}
+  }
+});
+
+test("T055.12 a misplaced table cannot disclose account records in chat, history or navigation",async()=>{
+  for(const mode of ["unsolicited","site","closed","mixed"]){
+    const o={restoreTurns:[],path:"/dashboard",origin:mode==="site"?SITE:portalRoutes[0].origin};
+    const {q}=matchWorld("categories",o);
+    await q.h.ready;q.h.open();
+    try{
+      let resolve;
+      o.nextReply=new Promise(r=>{resolve=r});
+      const sent=sendText(q,mode==="unsolicited"?"How do I study?":categoryQ);
+      await tick(20);
+      if(mode==="closed")q.close.fire("click");
+      const response=ranking12();
+      if(mode==="mixed")response.hostAction={type:"open",label:"Open",url:portalRoutes[0].origin+portalRoutes[0].path};
+      resolve(resp(200,response));await sent;await tick(20);
+      assert.equal(recordTable12(q),null,mode);
+      assert.doesNotMatch(q.log.textContent+JSON.stringify(q.h.history()),/Synthetic Design|Synthetic Engineering/,mode);
+    }finally{q.h.destroy();}
+  }
+});
+
+test("T055.12 preserve plain signed answers, never swap an old or foreign shortlist into a table",async()=>{
+  for(const mode of ["lost","source","partial","wrong","revoked","restore","mixed","draft"]){
+    const reply=programmes12(),opts={reply,restoreTurns:[]};
+    if(mode==="restore")opts.restoreTurns=[{role:"assistant",text:"Check the current result.",liveTable:reply.liveTable}];
+    if(mode==="source")reply.message+="\n\nShortlisted: Your saved programmes. "+SITE+portalRoutes[1].path;
+    if(mode==="source")reply.sources=[{id:"s1",title:"Shortlisted",url:SITE+portalRoutes[1].path}];
+    if(mode==="partial")reply.liveTable.rows.pop();
+    if(mode==="wrong")opts.origin=portalRoutes[0].origin;
+    if(mode==="mixed")reply.shortlistCheck="visible";
+    if(mode==="draft")reply.liveTable.rows[1][1]="Injected";
+    const {q}=shortlistPanel(opts);
+    await q.h.ready;q.h.open();
+    try{
+      if(mode==="lost")opts.switched=true;
+      if(mode==="revoked")opts.reject=true;
+      if(mode!=="restore")await sendText(q,"Show my shortlisted programmes.");
+      assert.equal(!!recordTable12(q),mode==="source",mode);
+      if(["partial","draft","source"].includes(mode))assert.match(q.log.textContent,/Synthetic University/,mode);
+      else assert.doesNotMatch(q.log.textContent,/Synthetic University/,mode);
+      if(mode==="source")assert.ok(q.log.find(n=>n.tagName==="A"&&n.href===portalRoutes[1].path));
+      assert.doesNotMatch(q.log.textContent+JSON.stringify(q.h.history()),/Injected/);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/Synthetic University/,mode);
+    }finally{q.h.destroy();}
+  }
+});
+
+test("T055.12 an invalid table state drops the whole personal reply and preserves the fixed emergency notice",async()=>{
+  for (const state of ["sign_in_required","escalated","no_sourced_answer","concern","unknown",undefined]) {
+    const opts={restoreTurns:[],path:"/dashboard"};
+    const {q}=matchWorld("categories",opts);
+    await q.h.ready;q.h.open();
+    try{
+      opts.switched=true;
+      opts.nextReply=resp(200,{...ranking12(),state,
+        claims:[{text:"Private claim"}],sources:[{title:"Private source"}]});
+      await sendText(q,categoryQ);
+      if(state==="escalated")assert.match(q.log.textContent,/14416/);
+      assert.equal(recordTable12(q),null);
+      assert.doesNotMatch(q.log.textContent,/Synthetic|Private claim|Private source/);
+      await q.h.refreshThreads();q.close.fire("click");q.h.open();
+      assert.doesNotMatch(q.log.textContent+JSON.stringify(q.h.history()),/Synthetic|Private claim|Private source/);
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.12 a misrouted signed shortlist is withheld on a negative or unrelated request",async()=>{
+  for (const prompt of ["Do not show my shortlist","Show my friend's shortlist","Where do I start?"]){
+    const {q}=shortlistPanel({reply:programmes12(),restoreTurns:[]});
+    await q.h.ready;q.h.open();
+    try{
+      await sendText(q,prompt);
+      assert.equal(!!recordTable12(q),false);
+      assert.doesNotMatch(q.log.textContent+JSON.stringify(q.h.history()),/Synthetic University/);
+    }finally{q.h.destroy();}
+  }
+});
+
+test("T055.12 an authenticated shortlist uses the server choice beyond the visible-page command vocabulary",async()=>{
+  for(const prompt of ["Show my saved programmes","Show my bookmarked universities","Display my shortlist","Meri shortlist dikha do","Can I see my shortlist?","Which university?"]){
+    const {q}=shortlistPanel({reply:programmes12(),restoreTurns:[]});
+    await q.h.ready;q.h.open();
+    try{
+      await sendText(q,prompt);
+      assert.ok(recordTable12(q),prompt);
+      assert.doesNotMatch(q.log.textContent,/Sample University/);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/Synthetic University/);
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.12 broader server phrasing never expands local page access or permits an unrelated reply",async()=>{
+  for(const prompt of ["Do not display my shortlist","My friend wants an answer","Show my friend's saved programmes","What are my assessments?","Meri shortlist mat dikhao","Show my bookmarked universities for Priya"]){
+    const {q}=shortlistPanel({reply:programmes12(),restoreTurns:[]});await q.h.ready;q.h.open();
+    try {await sendText(q,prompt);assert.doesNotMatch(q.log.textContent+JSON.stringify(q.h.history()),/Synthetic University/,prompt);}
+    finally{q.h.destroy();}
+  }
+  const {q}=shortlistPanel({restoreTurns:[]});await q.h.ready;q.h.open();
+  try {await sendText(q,"Show my bookmarked universities");assert.equal(recordTable12(q),null);}
+  finally{q.h.destroy();}
 });

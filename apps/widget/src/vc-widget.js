@@ -943,7 +943,7 @@
       ".pagebtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}",
       ".pagebtn{display:inline-block;padding:6px 14px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none;font-size:13px}",
       // Unit C1: cards and buttons (A2UI). Wrap on a narrow screen; a card never wider than the bubble.
-      ".vc-records{font-size:13px;line-height:1.4;width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere;white-space:normal}.vc-records caption{font-size:14px;font-weight:700;text-align:start;padding-bottom:8px}.vc-records td,.vc-records th{border-bottom:1px solid var(--line);padding:7px 5px;vertical-align:top;text-align:start}.vc-records th{background:var(--card);color:var(--ink);font-weight:600}.vc-records+p{margin-top:8px}",
+      ".vc-records{font-size:13px;line-height:1.4;width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere;white-space:normal}.vc-records caption{font-size:14px;font-weight:700;text-align:start;padding-bottom:8px}.vc-records td,.vc-records th{border-bottom:1px solid var(--line);padding:7px 5px;vertical-align:top;text-align:start}.vc-records th{background:var(--card);color:var(--ink);font-weight:600}.vc-records+p{margin-top:8px}.vc-ranks tr>:first-child{width:18%}.vc-ranks tr>:last-child{width:26%}.vc-ranks td:last-child{font-variant-numeric:tabular-nums}",
       ".uisurf{display:flex;flex-direction:column;gap:8px;margin-top:8px;max-width:100%}.uicol{display:flex;flex-direction:column;gap:6px}.uirow{display:flex;flex-wrap:wrap;gap:6px}",
       ".uicard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--ink);overflow-wrap:anywhere}.uitext{margin:0;font-size:13px;line-height:1.4}.uitext.h5{font-weight:700;font-size:14px}.uitext.caption{font-size:12px;opacity:.8}",
       ".saverow{margin-top:6px}.savebtns{display:flex;flex-wrap:wrap;gap:8px}.savebtns .uibtn{min-height:40px}",
@@ -1584,6 +1584,10 @@
           try {
             if (ranking || liveRecord) {
               evidenceLines.push({line:localLine,original:neutral});
+              if (evidence.recordKind) {
+                var records=verifiedRows(evidence.table,evidence.recordKind,m);
+                if (records) showRecordTable(localLine,records,m);
+              }
               if (liveRecord && evidence.scope && evidence.scope.shortlist) recentEvidence=evidence.scope;
               if (liveRecord && evidence.check) offerEvidence(evidence.check,evidence.text,bubbleEl,localLine,evidence.epoch,true);
             }
@@ -2085,6 +2089,44 @@
     // A2UI v0.9 basic catalogue. A column of equal-width rows of text
     // renders as a native, accessible table. No markup or action from a
     // portal label is interpreted. Live results stay in this bubble only.
+    // Only a fresh, owner-checked answer supplies rows. The visible message
+    // remains the complete fallback for older clients and unknown formats.
+    function rankingMessage(message) {
+      return typeof message==="string" && /^(?:I can verify \d+ of the \d+ requested career categories on PathLynks\.|Your career categories in PathLynks order)\s/.test(message);
+    }
+    function verifiedRows(table,kind,message) {
+      if (!table || table.kind!==kind || !keysOnly(table,["kind","rows"]) ||
+          !Array.isArray(table.rows) || !table.rows.length || table.rows.length>10) return;
+      var lines=message.split("\n"), title=lines[0], ranks=kind==="categories", seen=[], rows=[];
+      if (ranks) {
+        var partial=/^I can verify ([1-9]) of the (10|[1-9]) requested career categories on PathLynks\.$/.exec(title);
+        if (partial ? +partial[1]!==table.rows.length || +partial[2]<=+partial[1] : title!=="Your career categories in PathLynks order") return;
+      } else if (kind!=="shortlist" || !/^(?:Your shortlisted programmes on Vidysea:|Vidysea par aapki shortlist:|Vidysea \u092a\u0930 \u0906\u092a\u0915\u0940 \u0936\u0949\u0930\u094d\u091f\u0932\u093f\u0938\u094d\u091f:)$/.test(title)) return;
+      function label(x) {
+        return typeof x==="string" && x.length>0 && x.length<=160 && x.trim()===x &&
+          !/[\p{C}\u2028\u2029<>@\\]|\/\/|www\.|(?:https?|data|mailto|javascript|file):|\.\.\.$|\u2026$/iu.test(x);
+      }
+      for (var i=0;i<table.rows.length;i++) {
+        var pair=table.rows[i];
+        if (!Array.isArray(pair) || pair.length!==2 || !label(pair[0]) || !label(pair[1])) return;
+        var name=pair[0], detail=pair[1];
+        if (ranks) {
+          if (lines[i+1]!==String(i+1)+". "+name+" ("+detail+")" || seen.indexOf(name.toLowerCase())!==-1) return;
+          seen.push(name.toLowerCase());
+          var score=/^fit score (\d{1,3}(?:\.\d{1,20})?)$/.exec(detail);
+          var band=/^fit band: (low|moderate|high|very high)$/i.exec(detail);
+          if (score ? Number(score[1])>100 : !band && detail!=="fit score unavailable") return;
+          rows.push([String(i+1),name,score?score[1]:band?band[1]:"Not shown"]);
+        } else {
+          if (lines[i+1]!=="- "+name+" at "+detail) return;
+          rows.push([detail,name]);
+        }
+      }
+      var rest=lines.slice(rows.length+1).join("\n").trim();
+      if (/^(?:\d+\. |- )/m.test(rest)) return;
+      return {title:title.replace(/:$/,""),headers:ranks?["Rank","Career category","Fit"]:
+        /[\u0900-\u097f]/.test(title)?["\u0935\u093f\u0936\u094d\u0935\u0935\u093f\u0926\u094d\u092f\u093e\u0932\u092f","\u0915\u094b\u0930\u094d\u0938"]:["University","Programme"],rows:rows,note:rest};
+    }
     function showRecordTable(line, result, fallback) {
       if (!result || !result.rows.length) { line.textContent=fallback; return; }
       var children=[], components=[{id:"root",component:"Column",children:children}];
@@ -2107,6 +2149,7 @@
         return;
       }
       var table=el(doc,"table","vc-records");
+      if (result.headers.length===3) table.className+=" vc-ranks";
       table.appendChild(el(doc,"caption","",result.title));
       ui.kids.forEach(function(row,i){
         var tr=el(doc,"tr");
@@ -2120,6 +2163,14 @@
       line.textContent="";
       line.appendChild(table);
       if (result.note) line.appendChild(el(doc,"p","uitext caption",result.note));
+    }
+    // The API already selected and authorized the shortlist. This check
+    // rejects a misrouted reply. It grants no DOM read, click or tool call.
+    function signedShortlistScope(text) {
+      var q=plainRequest(text).replace(/\u2019/g,"'");
+      if (/\b(?:not|never|don't|dont|mat|nahi|nahin|someone|another|friend|his|her|their|dost|classmate)\b|\bfor (?!me\b|my\b)|\b(?!what's\b|where's\b|vidysea's\b)[\p{L}]+['\u2019]s\b/iu.test(q)) return false;
+      if (ownShortlistRequest(text,true)) return true;
+      return /\b(?:my|meri|mera|mere)\s+(?:vidysea\s+)?(?:short\s?list(?:ed)?\b|(?:saved|bookmarked)\s+(?:programmes?|programs?|universit(?:y|ies)|courses?|colleges?)\b)/i.test(q);
     }
     function ownShortlistRequest(text,allowFollowup) {
       if (text.length>220) return false;
@@ -3253,6 +3304,21 @@
       if (carryId && r.ok && r.body && (r.body.guestChatCarried === true || r.body.guestChatNone === true)) dropGuestChatId(win);
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
+        // A table cannot authorize a read or a navigation. Require the matching
+        // signed operation, then use the normal account checks below. An invalid
+        // envelope must not become an ordinary message in retained history.
+        if (own(r.body,"liveTable")) {
+          actionOwner=null;
+          var expectedTable=pageOrigin===portalPages[0].origin && ownMatchRequest("categories",turn.text) &&
+              !r.body.liveRecord && rankingMessage(r.body.message) ||
+            pageOrigin===portalPages[1].origin && r.body.liveRecord==="shortlist" && signedShortlistScope(turn.text);
+          if (r.body.state!=="ok" || !expectedTable || !composerAction || panel.hidden || readOnlyChat ||
+              r.body.hostAction || r.body.shortlistCheck || r.body.assessmentCheck || r.body.matchCheck || r.body.activityCheck) {
+            clearEvidence();
+            r={ok:true,body:r.body.state==="escalated" ? {state:"escalated"} :
+              {state:"ok",message:"I couldn't verify this result. Please ask again."}};
+          }
+        }
         var signedReply = normalizeReply(r.body);
         if (recentEvidence && ((r.body.state !== "ok" && r.body.state !== "no_sourced_answer") || !evidenceInScope(recentEvidence))) clearEvidence();
         var fresh = pendingEvidence && pendingEvidence === submittedScope && evidenceInScope(submittedScope) &&
@@ -3279,7 +3345,7 @@
         // server history text in hist, even off the Know Yourself page.
         var ranking = pageOrigin===portalPages[0].origin && ownMatchRequest("categories",turn.text) &&
           !("matchCheck" in r.body) && !("assessmentCheck" in r.body) && r.body.state==="ok" &&
-          /^(?:I can verify \d+ of the \d+ requested career categories on PathLynks\.|Your career categories in PathLynks order)\s/.test(signedReply.message);
+          rankingMessage(signedReply.message);
         if (ranking && !(composerAction && !panel.hidden && !readOnlyChat && !("hostAction" in r.body) &&
             actionScope===scopeVersion && await refreshProfile() && await refreshThreads() &&
             ownsSelectedThread() && actionScope===scopeVersion && !listConsent && !consentNeeded)) {
@@ -3306,9 +3372,18 @@
         }
         if (destroyed || turn.threadId!==selectedThread) return;
         var evidence=shortlist || check || match ? {shortlist:shortlist,check:check,match:match,text:turn.text,scope:submittedScope,epoch:submittedScope.epoch} : undefined;
-        var signedEl = showReply(signedReply, liveRecord && !shortlist && !match ?
-          {liveRecord:true,scope:submittedScope,check:check,text:turn.text,epoch:submittedScope && submittedScope.epoch} :
-          ranking ? {ranking:true} : evidence); pendingTurn = null;
+        if (liveRecord && !shortlist && !match)
+          evidence={liveRecord:true,scope:submittedScope,check:check,text:turn.text,epoch:submittedScope && submittedScope.epoch};
+        else if (ranking) evidence={ranking:true};
+        // Table data is never an instruction. It cannot grant a page read,
+        // alter navigation, enter history, or bypass a failed ownership check.
+        if (evidence && r.body.liveTable) {
+          if (ranking && !r.body.liveRecord) evidence.recordKind="categories";
+          else if (liveRecord && pageOrigin===portalPages[1].origin && r.body.liveRecord==="shortlist")
+            evidence.recordKind="shortlist";
+          if (evidence.recordKind) evidence.table=r.body.liveTable;
+        }
+        var signedEl = showReply(signedReply,evidence); pendingTurn = null;
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
         if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) {
           var subjectAction = composerAction && r.body.state==="ok" && actionScope===scopeVersion && wantsSubjects(turn.text) &&

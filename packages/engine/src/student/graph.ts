@@ -821,9 +821,24 @@ function signedCategoryRanks(value:string):Record<string,unknown>[] {
   return rows;
 }
 
+type RecordRows = {kind:"categories" | "shortlist"; rows:[string,string][]};
+
+function recordLines({kind,rows}:RecordRows):string[] {
+  return rows.map(([label,detail],i)=>kind === "categories" ? `${i+1}. ${label} (${detail})` : `- ${label} at ${detail}`);
+}
+
+function balancedParentheses(value:string):boolean {
+  let depth = 0;
+  for (const char of value) {
+    if (char === "(") depth++;
+    if (char === ")" && --depth < 0) return false;
+  }
+  return depth === 0;
+}
+
 // Category fits arrive ordered by the student's latest calculation. An empty
 // owner read is authoritative. Only an unavailable read may use the signed list.
-async function rankedCategories(studentId:string, memory:ExploreMemory, port:PathlynksPort | undefined, timeoutMs:number, limit:number): Promise<string | undefined> {
+async function rankedCategories(studentId:string, memory:ExploreMemory, port:PathlynksPort | undefined, timeoutMs:number, limit:number): Promise<{message:string; recordRows?:RecordRows} | undefined> {
   let data: readonly unknown[] | undefined;
   if (port?.getCategoryFits) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -832,7 +847,7 @@ async function rankedCategories(studentId:string, memory:ExploreMemory, port:Pat
         timer = setTimeout(()=>resolve(undefined),timeoutMs);
       })]);
       if (out?.status === "ok" && Array.isArray(out.data)) {
-        if (!out.data.length) return "PathLynks returned no career category matches for your account.";
+        if (!out.data.length) return {message:"PathLynks returned no career category matches for your account."};
         data = out.data;
       }
     } catch { /* Reader failures disclose neither error details nor invented matches. */ }
@@ -842,19 +857,20 @@ async function rankedCategories(studentId:string, memory:ExploreMemory, port:Pat
     const signed = memory?.facts.filter(f=>f.key==="career_matches" && f.source==="pathlynks");
     if (signed?.length===1) data = signedCategoryRanks(signed[0]!.value);
   }
-  const rows:string[] = [], seen = new Set<string>();
-  for (const row of data?.slice(0,limit) ?? []) {
+  const rows:[string,string][] = [], seen = new Set<string>();
+  for (const row of data?.slice(0,Math.min(limit,FACT_LIST_MAX_ROWS)) ?? []) {
     if (!isRow(row)) break;
     const name = pathlynksCategoryName(row.category);
     if (!name || seen.has(name.toLowerCase())) break;
     seen.add(name.toLowerCase());
     const fit = pathlynksCategoryFit(row.fitScore);
     const detail = !fit ? "fit score unavailable" : fit.kind === "score" ? "fit score " + fit.text : "fit band: " + fit.text.replace(/ fit$/i,"");
-    rows.push(name + " (" + detail + ")");
+    rows.push([name,detail]);
   }
   if (!rows.length) return;
   const intro = rows.length < limit ? `I can verify ${rows.length} of the ${limit} requested career categories on PathLynks.` : "Your career categories in PathLynks order";
-  return [intro, ...rows.map((r,i)=>`${i+1}. ${r}`)].join("\n");
+  const recordRows:RecordRows = {kind:"categories",rows};
+  return {message:[intro,...recordLines(recordRows)].join("\n"), recordRows};
 }
 
 /** The next step of the progress summary: the first stage the student has not started, from a fixed table (the model phrases nothing). */
@@ -3783,6 +3799,8 @@ function invalidInputError(raw: unknown): Error {
 
 export interface StudentTurnResult {
   response: TurnResponse;
+  /** Verified fields for this reply only. Never persist or send them to a model. */
+  recordRows?: RecordRows;
   /** The API must not persist or extract labels from this live ranking. */
   liveCareerRanking?: true;
   /** Internal marker for owner-scoped results. Keep these values out of saved turns and extraction. */
@@ -4846,7 +4864,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
-      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, ...held } = s.result;
+      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, ...held } = s.result;
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
@@ -5023,7 +5041,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // Unit C1 (3 Dec): the catalog tools the reply already names come as cards with an Open button (A2UI). Only on an answered or no-source
       // reply; never on crisis, concern, sign-in or error replies, a stress turn, or a reply that carries the helpline.
       const r = done.response;
-      if ((r.state === "ok" || r.state === "no_sourced_answer") && !stressSignal(s.typedText ?? s.input.text) && !/14416|Tele-MANAS/.test(r.message ?? "") && verdict?.verdict !== "possible") {
+      const allowUi = (r.state === "ok" || r.state === "no_sourced_answer") && !stressSignal(s.typedText ?? s.input.text) && !/14416|Tele-MANAS/.test(r.message ?? "") && verdict?.verdict !== "possible";
+      if (allowUi) {
         const guest = s.input.mode === "anonymous";
         // Review 3 Dec: a host that turned sign-in invitations off gets no card for a signed-in tool (the card's note and link would bring the invitation back).
         const tools = toolsInSources(r.sources).filter((t) => !(s.input.mode === "anonymous" && s.input.invite === false && t.auth === "signed-in"));
@@ -5057,6 +5076,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (done.response.state !== "escalated") {
         const pages = barePageSources(done.response.message ?? "", done.response.sources, replyPartner);
         if (pages.length > 0) done = { ...done, response: TurnResponseSchema.parse({ ...done.response, sources: [...done.response.sources, ...pages] }) };
+      }
+      // Release only the complete block immediately below the heading, after all safety and text rewrites.
+      if (recordRows && allowUi && s.input.mode === "authenticated" && done.response.state === "ok" &&
+          done.response.message === s.result.response.message) {
+        const lines = done.response.message?.split("\n");
+        if (lines && recordLines(recordRows).every((line,i)=>line === lines[i+1])) done = {...done,recordRows};
       }
       return { result: { ...done, ...(s.detectedLang ? { detectedLang: s.detectedLang } : {}), ...(s.replyLang ? { replyLang: s.replyLang } : {}) } };
     })
@@ -5149,6 +5174,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const port = deps.vidysea;
     let out:NativeRead;
     let signed:ReturnType<typeof factListRows>;
+    const nameLimit = 120;
+    let incompleteSignedRow = false;
     if (!port) {
       const facts = input.memory?.facts.filter(f=>f.source==="vidysea" && f.key==="shortlist") ?? [];
       if (input.auth.tenantId!=="vidysea-dev" || facts.length!==1) return unavailable();
@@ -5157,7 +5184,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       signed=factListRows(value);
       if (!signed) return unavailable();
       const rows = value.split(/;\s+/).map((part) => part.trim()).filter((part) => part !== "" && !/^(?:\+\d+ more|more not shown)\.?$/i.test(part))
-        .map((part) => {
+        .map((part,index) => {
           // Review 3 Dec: the details are the last " (label: ...)" group, which may be cut short by the site's length cap (no ")"). A programme
           // or university name may hold its own brackets ("Imperial College London (ICL)") and a university name commas, so "at:" runs up
           // to the next ", decision:" / ", fit:".
@@ -5165,6 +5192,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const head = i >= 0 ? part.slice(0, i) : part;
           const details = i >= 0 ? part.slice(i).replace(/^\s?\(/, "").replace(/\)$/, "") : "";
           const at = /(?:^|,\s*)at:\s*(.*?)(?=,\s*(?:decision|fit):|$)/.exec(details)?.[1]?.trim();
+          // The final ')' can belong to an abbreviation. After stripping the outer
+          // pair, each label and the details must still balance on their own.
+          if (index < FACT_LIST_MAX_ROWS && (i <= 0 || !at || !part.endsWith(")") ||
+              head.trim().length > nameLimit || at.length > nameLimit ||
+              !balancedParentheses(head) || !balancedParentheses(at) || !balancedParentheses(details) ||
+              /\((?:at|decision|fit):/i.test(head) || (details.match(/(?:^|[,()]\s*)at:/gi) ?? []).length !== 1)) {
+            incompleteSignedRow = true;
+          }
           return { programme_name: head.trim(), ...(at ? { university_name: at } : {}) };
         }).filter((row) => row.programme_name !== "" || row.university_name !== undefined);
       if (!rows.length) return unavailable();
@@ -5198,17 +5233,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const text = listMessage(PATHLYNKS_ALLOWED_COLUMNS[tool], head, "", rows, out.truncated===true);
       return text ? listed(text) : unavailable();
     }
-    const text = (v: unknown) => typeof v==="string" ? cleanText(v).slice(0,120) : "";
+    const text = (v: unknown) => typeof v==="string" ? cleanText(v).slice(0,nameLimit) : "";
     const options = out.rows.filter(isRow).slice(0, FACT_LIST_MAX_ROWS)
       .map(r=>({programme:text(r.programme_name),university:text(r.university_name)}));
     const names = options.map(r=>[r.programme,r.university].filter(Boolean).join(" at ")).filter(Boolean);
     if (!names.length) return unavailable();
-    const lines = [head,...names.map(n=>"- "+n),...(signed ? factListMoreLine(signed,language) : [])];
+    const complete = options.every(o=>o.programme && o.university);
+    const recordRows:RecordRows | undefined = signed && complete && !incompleteSignedRow
+      ? {kind:"shortlist",rows:options.map(o=>[o.programme,o.university])} : undefined;
+    const lines = [head,...(recordRows ? recordLines(recordRows) : names.map(n=>"- "+n)),...(signed ? factListMoreLine(signed,language) : [])];
     // Compare only the verified fields in this snapshot. Sending a reconstructed
     // student question to search would expose names to the KB and its web fallback.
     if (compare) {
       const count = options.length;
-      const complete = options.every(o=>o.programme && o.university);
       const universities = new Set(options.map(o=>o.university.toLowerCase())).size;
       if (!complete) lines.push("Some programme or university names are missing, so I can't compare them yet.");
       else if (count===1) lines.push("I can verify one programme. A comparison needs two.");
@@ -5216,7 +5253,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       else lines.push(count+" programmes at "+universities+" universities.");
       if (!signed && (out.truncated || out.rows.length>count)) lines.push("Only the visible records are compared.");
     }
-    return listed(lines.join("\n"));
+    return {...listed(lines.join("\n")),...(recordRows ? {recordRows} : {})};
   }
 
   async function pathlynksTool(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName): Promise<StudentTurnResult> {
@@ -5249,10 +5286,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         ? await rankedCategories(studentId,input.memory,deps.pathlynks,deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS,match.limit) : undefined;
       const page = pageForDataTool(ranked ? "pathlynks_career_fit" : "pathlynks_assessment",input.auth.tenantId);
       const link = page && renderDataPageLink(page,dataPageLang(input.text));
-      const body = ranked ?? (match.kind === "people" ? "I can’t verify your People Like Me matches yet." : "I can’t verify a ranked list of your career categories yet.");
+      const body = ranked?.message ?? (match.kind === "people" ? "I can’t verify your People Like Me matches yet." : "I can’t verify a ranked list of your career categories yet.");
       const message = body + (link ? "\n\n" + link.line : "");
       return {response:{...emptyResponse(input,"ok",message),sources:link?.sources ?? [],...(!ranked ? {matchCheck:match.kind}:{})},
-        ...(ranked ? {liveCareerRanking:true as const} : {}),selectedTool:tool,claimSourceKinds:[]};
+        ...(ranked ? {liveCareerRanking:true as const} : {}),...(ranked?.recordRows ? {recordRows:ranked.recordRows} : {}),selectedTool:tool,claimSourceKinds:[]};
     }
     if ((tool === "pathlynks_assessment" || tool === "pathlynks_report") && input.auth.tenantId === "pathlynks-preprod") {
       // A named possessive can refer to a different student without an ID.

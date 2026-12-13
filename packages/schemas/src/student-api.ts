@@ -189,6 +189,27 @@ export const MatchCheckSchema = z.enum(["categories", "people"]);
 /** Fresh PathLynks owner reply. Read a panel or open its form. No submission. */
 export const ActivityCheckSchema = z.enum(["next", "form", "log"]);
 
+/** The owner reply can mirror an existing plain-text list. No links, markup,
+ * control characters, partial labels or custom columns travel in these cells. */
+const RecordLabel = z.string().min(1).max(160).refine(value => {
+  if (value !== value.trim() || !/[\p{L}\p{N}]/u.test(value)) return false;
+  const plain = value.normalize("NFKC");
+  if (/[\p{C}\u2028\u2029<>@\\\[\]\x60|]|\/\/|\.\.\.|www\.|(?:https?|file|mailto|javascript|data):|[a-z][a-z\d+.-]*:\S/iu.test(plain)) return false;
+  // A degree abbreviation can resemble a domain. Exempt a complete token only.
+  const names = plain.replace(/(?:^|\s)[BM]\.(?:Sc|Tech|Com|Arch|Ed|Eng)(?=\.?(?:\s|$))/gu, "");
+  return !/[\p{L}\p{N}]\.[\p{L}]{2,}|\d+\.\d+\.\d+\.\d+/u.test(names);
+}, "expected a complete plain-text record label");
+const CategoryFit = z.string().max(160).refine(value =>
+  value === "fit score unavailable" ||
+  (value.startsWith("fit band: ") && /^(?:low|moderate|high|very high)$/i.test(value.slice("fit band: ".length))) ||
+  /^fit score (?:100(?:\.0{1,20})?|0?\d{1,2}(?:\.\d{1,20})?)$/.test(value)
+);
+export const LiveTableSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("categories"), rows: z.array(z.tuple([RecordLabel, CategoryFit])).min(1).max(10) }).strict(),
+  z.object({ kind: z.literal("shortlist"), rows: z.array(z.tuple([RecordLabel, RecordLabel])).min(1).max(10) }).strict(),
+]);
+export type LiveTable = z.infer<typeof LiveTableSchema>;
+
 export const TurnResponseSchema = z
   .object({
     turnId: z.string().min(1).max(128).optional(),
@@ -207,6 +228,7 @@ export const TurnResponseSchema = z
     // A live, owner-scoped check of the already visible Vidysea shortlist.
     shortlistCheck: z.literal("visible").optional(),
     liveRecord: z.enum(["shortlist","activity","linked","assessment","preference"]).optional(),
+    liveTable: LiveTableSchema.optional(),
     /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
     answerBasis: z.enum(["model_knowledge", "web"]).optional(),
     /** 30 Nov "help, then tell": set (only ever true) on a PathLynks guest answer that also invites sign-in; the widget then shows its Sign in button. */

@@ -542,8 +542,19 @@ export const STUDENT_API_DRAFT = {
           rankingProfile: str({ minLength: 1, maxLength: 64 }),
           memoryConfirmation: ref("MemoryPrompt"),
           liveRecord: {
-            type: "string", enum: ["shortlist", "activity", "linked", "assessment"],
+            type: "string", enum: ["shortlist", "activity", "linked", "assessment", "preference"],
             description: "Fresh account result. Revalidate the current thread before display and exclude the result from local history.",
+          },
+          liveTable: {
+            type: "object", additionalProperties: false, required: ["kind", "rows"],
+            description: "Verified rows for the current signed-in student only. Categories contain the category and fit detail in rank order. Shortlists contain the programme and university. Discard on account change or close. Absent on replay.",
+            properties: {
+              kind: { type: "string", enum: ["categories", "shortlist"] },
+              rows: {
+                type: "array", minItems: 1, maxItems: 10,
+                items: { type: "array", minItems: 2, maxItems: 2, items: str({ minLength: 1, maxLength: 160 }) },
+              },
+            },
           },
           shortlistCheck: {
             type: "string", enum: ["visible"],

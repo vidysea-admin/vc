@@ -1,0 +1,234 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { COLLECTION_NAMES, markChatThreadTextNotStored } from "@vc/db";
+import type { StudentTurnResult } from "@vc/engine";
+import type { ChatApiDeps, TurnUsageSink } from "../src/chat.js";
+import { DEFAULT_MEMORY_POLICY, NO_MEMORY_POLICY } from "../src/partners.js";
+import { adult, call, chatWorld, CRISIS_TEXT, everythingStored, minor, newThread, settle, studentToken, threadsPath, turnsPath } from "./chat-fixtures.js";
+
+const id = "preprod.11111111-1111-4111-8111-111111111111";
+const pl = {
+  tenant: "pathlynks-preprod",
+  text: "What are my top 3 career categories and their fit scores?",
+  fact: { key: "career_matches", source: "pathlynks" as const, value: "Synthetic A (fit: 82.5); Synthetic B (fit: High); Synthetic C" },
+  table: { kind: "categories", rows: [["Synthetic A", "fit score 82.5"], ["Synthetic B", "fit band: High"], ["Synthetic C", "fit score unavailable"]] },
+};
+const vy = {
+  tenant: "vidysea-dev",
+  text: "Show my shortlisted programmes.",
+  fact: { key: "shortlist", source: "vidysea" as const, value: "Synthetic MSc (at: Sample College, decision: pending); Synthetic BSc (at: Other University)" },
+  table: { kind: "shortlist", rows: [["Synthetic MSc", "Sample College"], ["Synthetic BSc", "Other University"]] },
+};
+const privateData = /liveTable|recordRows|Synthetic [A-Z]|Sample College|Other University/;
+
+function world(site: typeof pl | typeof vy, deps: Partial<ChatApiDeps> = {}) {
+  return chatWorld({ deps: {
+    profile: { facts: async () => [site.fact] },
+    memoryPolicyForTenant: async () => ({ ...DEFAULT_MEMORY_POLICY }),
+    ...deps,
+  } });
+}
+
+for (const site of [pl, vy]) {
+  test("T-055.12 " + site.tenant + " delivers the signed list once and replays only a neutral receipt", async () => {
+    const extracted: unknown[] = [];
+    const w = world(site, { extractFacts: async t => { extracted.push(t.response); return []; } });
+    try {
+      const token = await studentToken(adult(id, site.tenant)), thread = await newThread(w, token, id);
+      const ask = () => call(w, "POST", turnsPath(id, thread), { token, body: { text: site.text, clientTurnId: "live" } });
+      const fresh = await ask();
+      assert.equal(fresh.status, 200, fresh.body);
+      assert.deepEqual(fresh.json.liveTable, site.table, fresh.body);
+      assert.equal(fresh.json.recordRows, undefined);
+      assert.equal(fresh.json.ui?.[0].createSurface.surfaceId, "vc_tools");
+      const lines = site.table.rows.map(([a, b], i) => site === pl ? (i + 1) + ". " + a + " (" + b + ")" : "- " + a + " at " + b);
+      assert.deepEqual(fresh.json.message.split("\n").slice(1, lines.length + 1), lines);
+      await settle();
+      assert.deepEqual(extracted, []);
+      assert.doesNotMatch(everythingStored(w.fakeDb), privateData);
+      assert.doesNotMatch(JSON.stringify([w.logs, w.provider.calls]), privateData);
+      const turns = w.fakeDb.collection<{ _id: string; role: string; response?: Record<string, unknown> }>(COLLECTION_NAMES.chat_turns);
+      const row = turns.all().find(t => t.role === "assistant");
+      assert.ok(row?.response);
+      for (const liveTable of [undefined, site.table, { rows: "malformed" }]) {
+        if (liveTable) await turns.updateOne({ _id: row._id }, { $set: { response: { ...row.response, liveTable } } });
+        const replay = await ask();
+        assert.equal(replay.status, 200, replay.body);
+        assert.match(replay.json.message, /checked live/);
+        assert.doesNotMatch(replay.body, privateData);
+        const history = await call(w, "GET", threadsPath(id) + "/" + thread, { token });
+        assert.equal(history.status, 200);
+        assert.doesNotMatch(history.body, privateData);
+      }
+    } finally { w.cleanup(); }
+  });
+
+  test("T-055.12 " + site.tenant + " needs the verified owner and consent, including on the host proxy", async () => {
+    const w = world(site, { partners: { authenticate: async () => ({ partnerId: site.tenant, name: "Test", allowedOrigins: [] }) } });
+    try {
+      for (const [owner, consent] of [[id, true], [id, false], [id.slice(8), true]] as const) {
+        const headers = { "x-vc-student-id": owner, "x-vc-student-age": "15", "x-vc-guardian-consent": String(consent) };
+        const post = (path: string, body: object) => call(w, "POST", path, { token: "vck_synthetic", headers, body });
+        const thread = await post(threadsPath(owner), {});
+        assert.equal(thread.status, 201);
+        const reply = await post(turnsPath(owner, thread.json.threadId), { text: site.text });
+        assert.equal(reply.status, 200);
+        assert.deepEqual(reply.json.liveTable, owner === id && consent ? site.table : undefined, reply.body);
+      }
+      const token = await studentToken(adult(id, site.tenant)), thread = await newThread(w, token, id);
+      const path = turnsPath(id, thread);
+      const wrong = await studentToken(adult("syn-elsewhere", site.tenant));
+      assert.equal((await call(w, "POST", path, { token: wrong, body: { text: site.text } })).status, 404);
+      assert.equal((await call(w, "POST", path, { token, body: { text: site.text, liveTable: site.table } })).status, 400);
+      for (const [claims, text] of [
+        [minor(id, site.tenant), site.text], [adult(id, site.tenant), "I'm stressed. " + site.text],
+        [adult(id, site.tenant), CRISIS_TEXT + " " + site.text], [adult(id, site.tenant), "Don't " + site.text],
+        [adult(id, site.tenant.split("-")[0]), site.text],
+      ] as const) {
+        const auth = await studentToken(claims), own = await newThread(w, auth, id);
+        const res = await call(w, "POST", turnsPath(id, own), { token: auth, body: { text } });
+        assert.equal(res.status, 200, res.body);
+        assert.equal(res.json.liveTable, undefined, res.body);
+      }
+    } finally { w.cleanup(); }
+  });
+}
+
+// Exercise the API boundary independently of graph validation by altering an
+// actual graph return in the existing in-process usage wrapper.
+function intercept(change: (result: StudentTurnResult) => void, record: TurnUsageSink["record"] = async () => {}): TurnUsageSink {
+  return { record, async scope(run) {
+    const result = await run({ inputTokens: 0, outputTokens: 0, costUsd: 0 });
+    change(result as StudentTurnResult);
+    return result;
+  } };
+}
+
+test("T-055.12 a response field cannot issue a table, including on retryable responses", async () => {
+  for (const [retryable, liveTable] of [[false, pl.table], [false, { bad: true }], [true, pl.table]] as const) {
+    const extracted: unknown[] = [];
+    const w = world(pl, {
+      usage: intercept(result => {
+        result.retryable = retryable;
+        Object.assign(result.response, { liveTable });
+      }),
+      extractFacts: async t => { extracted.push(t.response); return []; },
+    });
+    try {
+      const token = await studentToken(adult(id, pl.tenant)), thread = await newThread(w, token, id);
+      const reply = await call(w, "POST", turnsPath(id, thread), { token, body: { text: "Hello" } });
+      assert.equal(reply.status, 200, reply.body);
+      assert.equal(reply.json.liveTable, undefined);
+      await settle();
+      assert.equal(extracted.length, retryable ? 0 : 1);
+      assert.doesNotMatch(JSON.stringify(extracted) + everythingStored(w.fakeDb), /liveTable/);
+    } finally { w.cleanup(); }
+  }
+});
+
+for (const site of [pl, vy]) test("T-055.12 " + site.tenant + " rejects inconsistent live results before any disclosure", async () => {
+  const changes: ((result: StudentTurnResult) => void)[] = [
+    r => { if (site === pl) delete r.liveCareerRanking; else delete r.livePortalResult; },
+    r => { r.selectedTool = "search_kb"; },
+    r => { Object.assign(r, { recordRows: site === pl ? vy.table : pl.table }); },
+    r => { r.response.hostAction = { type: "open", label: "Open", url: "https://example.test" }; },
+    r => { r.response.matchCheck = "categories"; },
+    r => { r.retryable = true; },
+    r => { r.response.state = "no_sourced_answer"; },
+  ];
+  for (const change of changes) {
+    const extracted: unknown[] = [];
+    const w = world(site, {
+      usage: intercept(change),
+      extractFacts: async t => { extracted.push(t.response); return []; },
+    });
+    try {
+      const token = await studentToken(adult(id, site.tenant)), thread = await newThread(w, token, id);
+      const ask = () => call(w, "POST", turnsPath(id, thread), { token, body: { text: site.text, clientTurnId: "inconsistent" } });
+      for (const result of [await ask(), await ask()]) {
+        assert.equal(result.status, 404, String(change));
+        assert.doesNotMatch(result.body, privateData);
+      }
+      await settle();
+      assert.deepEqual(extracted, []);
+      const history = await call(w, "GET", threadsPath(id) + "/" + thread, { token });
+      assert.equal(history.status, 200);
+      assert.doesNotMatch(history.body + everythingStored(w.fakeDb), privateData);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("T-055.12 require a complete contiguous block of rows", async () => {
+  const changes: ((result: StudentTurnResult) => void)[] = [
+    r => { r.response.message = r.response.message!.replace(/^[^\n]+/, "I cannot show these records."); },
+    r => { r.response.message = r.response.message!.replace(/^[^\n]+/, "I can verify 2 of the 10 requested career categories on PathLynks."); },
+    r => { r.response.message = r.response.message!.replace("82.5", "82"); },
+    r => { r.response.message = r.response.message!.replace("\n2.", "\nextra\n2."); },
+    r => { r.response.message = r.response.message!.split("\n3.")[0]; },
+    r => { r.response.message += "\n4. Extra (fit score 100)"; },
+    r => { Object.assign(r, { recordRows: { ...pl.table, rows: pl.table.rows.slice(0, 2) } }); },
+    r => { Object.assign(r, { recordRows: { ...pl.table, extra: true } }); },
+  ];
+  for (const change of changes) {
+    const w = world(pl, { usage: intercept(change) });
+    try {
+      const token = await studentToken(adult(id, pl.tenant)), thread = await newThread(w, token, id);
+      const reply = await call(w, "POST", turnsPath(id, thread), { token, body: { text: pl.text } });
+      assert.equal(reply.status, 200, reply.body);
+      assert.equal(reply.json.liveTable, undefined, String(change));
+    } finally { w.cleanup(); }
+  }
+});
+
+test("T-055.12 withdrawal while the neutral receipt is being counted withholds personal rows", async () => {
+  for (const site of [pl, vy]) {
+    let revoked = false;
+    const w = world(site, {
+      memoryPolicyForTenant: async () => ({ ...(revoked ? NO_MEMORY_POLICY : DEFAULT_MEMORY_POLICY) }),
+      usage: intercept(() => {}, async () => { revoked = true; }),
+    });
+    try {
+      const token = await studentToken(adult(id, site.tenant)), thread = await newThread(w, token, id);
+      const res = await call(w, "POST", turnsPath(id, thread), { token, body: { text: site.text } });
+      assert.equal(res.status, 409, res.body);
+      assert.equal(res.json.error, "memory_changed");
+      assert.doesNotMatch(res.body + everythingStored(w.fakeDb), privateData);
+    } finally { w.cleanup(); }
+  }
+});
+
+for (const site of [pl, { ...vy, text: "Compare my shortlist.", fact: { ...vy.fact, value: "Arts (at: North); Science" } }]) {
+  test("T-055.12 " + site.tenant + " also rechecks a plain personal answer without a table", async () => {
+    for (const withdrawal of ["none", "policy", "thread"]) {
+      let revoked = false, threadId = "";
+      const w = world(site, {
+        memoryPolicyForTenant: async () => ({ ...(revoked ? NO_MEMORY_POLICY : DEFAULT_MEMORY_POLICY) }),
+        usage: intercept(result => {
+          // Simulate an older ranking reader with no table. The incomplete
+          // signed shortlist reaches the fallback through the real parser.
+          if (site === pl) delete result.recordRows;
+          assert.equal(result.recordRows, undefined);
+        }, async () => {
+          if (withdrawal === "policy") revoked = true;
+          if (withdrawal === "thread") await markChatThreadTextNotStored(w.deps.dbForTenant(site.tenant), { studentId: id, threadId });
+        }),
+      });
+      try {
+        const token = await studentToken(adult(id, site.tenant));
+        threadId = await newThread(w, token, id);
+        const reply = await call(w, "POST", turnsPath(id, threadId), { token, body: { text: site.text } });
+        const names = site === pl ? /Synthetic A/ : /Arts at North|Science/;
+        assert.doesNotMatch(everythingStored(w.fakeDb), names);
+        assert.equal(reply.json.liveTable, undefined);
+        if (withdrawal === "none") {
+          assert.equal(reply.status, 200, reply.body);
+          assert.match(reply.json.message, names);
+        } else {
+          assert.equal(reply.status, 409, reply.body);
+          assert.equal(reply.json.error, "memory_changed");
+          assert.doesNotMatch(reply.body, names);
+        }
+      } finally { w.cleanup(); }
+    }
+  });
+}
