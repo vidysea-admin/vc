@@ -1,0 +1,35 @@
+name: VC signed profile checks
+on:
+  push:
+    branches:
+      - review/t055-14-checks
+
+permissions: {}
+
+jobs:
+  synthetic:
+    timeout-minutes: 18
+    runs-on: ubuntu-latest
+    container: node:20.18.1-bookworm
+    steps:
+      - name: Check out the public VC revision without credentials
+        run: |
+          git init --quiet .
+          git fetch --quiet --no-tags --depth=1 https://github.com/vidysea-admin/vc.git "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install locked dependencies
+        run: |
+          npm install --global --ignore-scripts pnpm@10.33.0
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check API types and contracts
+        run: |
+          python3 contracts/verify_contracts.py
+          pnpm --filter @vc/api typecheck
+      - name: Test with synthetic students and mock providers
+        working-directory: apps/api
+        run: |
+          result=0
+          node --import tsx --test --test-concurrency=4 tests/*.test.ts > /tmp/vc-synthetic.tap 2>&1 || result=$?
+          grep -E '^(# (tests|pass|fail|skipped|duration_ms)|not ok |ok .*T-055.14)' /tmp/vc-synthetic.tap || true
+          exit "$result"
