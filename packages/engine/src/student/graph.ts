@@ -669,7 +669,7 @@ function signedLearningResult(text: string, memory: ExploreMemory): string | und
 async function assessmentEvidence(
   text: string, studentId: string, memory: ExploreMemory,
   tool: "pathlynks_assessment" | "pathlynks_report", port: PathlynksPort | undefined, timeoutMs: number, maxLength: number,
-): Promise<Pick<TurnResponse,"message" | "assessmentCheck">> {
+): Promise<Pick<TurnResponse,"message" | "assessmentCheck"> & { verified:boolean }> {
   // The portal reader accepts flexible spacing. Interpret the same words
   // when selecting the signed result and the requested study activity.
   text = text.replace(/\s+/g, " ").trim();
@@ -711,14 +711,19 @@ async function assessmentEvidence(
   const learning = asksLearning && !style;
   const biology = learning && /\bbiology\b/i.test(text);
   const lines: string[] = [];
+  // Track only what the server actually included. A generic exercise, a
+  // missing-data message or a request for a screen check is not evidence.
+  let verified = !!style;
   if (asksStatus) {
     if (live != null) {
-      const statusLine = recordMessage(PATHLYNKS_ALLOWED_COLUMNS.pathlynks_assessment, "Your PathLynks assessment:", asksNames ? "" : "I can't verify which assessments you completed.", live);
-      if (statusLine) lines.push(statusLine);
+      const statusLine = recordMessage(PATHLYNKS_ALLOWED_COLUMNS.pathlynks_assessment, "Your PathLynks assessment:", "", live);
+      if (statusLine) { lines.push(statusLine); verified=true; }
+      else if (!asksNames) lines.push("I can't verify which assessments you completed.");
     } else if (count && summary) {
       lines.push(PATHLYNKS_LIST_FACT.pathlynks_assessment.title[dataPageLang(text)] + "\n- " + summary);
+      verified=true;
     } else if (!asksNames) lines.push("I can't verify which assessments you completed.");
-    if (asksNames && hasTitles) lines.push(titles.map(t => "- " + cleanText(t)).join("\n"));
+    if (asksNames && hasTitles) { lines.push(titles.map(t => "- " + cleanText(t)).join("\n")); verified=true; }
     else if (asksNames) lines.push(MISSING_ASSESSMENT_NAMES);
   }
   if (style) lines.push(style);
@@ -726,12 +731,12 @@ async function assessmentEvidence(
   if (biology) lines.push(BIOLOGY_PRACTICE);
   if (asksReport) {
     const detail = reportMessage(report ?? null, maxLength - lines.join("\n").length - 1);
-    if (detail) lines.push(detail);
+    if (detail) { lines.push(detail); verified=true; }
     else if (!asksLearning || /\bcombined report\b/i.test(text)) lines.push(report === null
       ? "I don't see a Combined Report on your PathLynks account yet."
       : "I can't read your assessment results from the Combined Report right now.");
   }
-  return {message:lines.join("\n"), ...(!styleConflict && (names || learning) ? {assessmentCheck:{names,learning,biology}} : {})};
+  return {verified,message:lines.join("\n"), ...(!styleConflict && (names || learning) ? {assessmentCheck:{names,learning,biology}} : {})};
 }
 // 9 Dec (VY-S-030): "How many universities have I saved?" leads with the count of the list read; "at least" when the list was cut. Never a guessed number.
 // Only the favourites list has a count line so far. Hindi and Hinglish not human-vetted.
@@ -3658,7 +3663,8 @@ const memoryData=(input:StudentTurnInput)=>{
   if (input.mode!=="authenticated" || !input.memory) return {};
   if (!platformOfPartner(input.auth.tenantId)) return {memory:input.memory};
   // Current records are used by owner-scoped readers, not by unrelated model prompts.
-  const facts=input.memory.facts.filter(f=>!LIVE_RECORD_KEYS.has(f.key));
+  const facts=input.memory.facts.filter(f=>!LIVE_RECORD_KEYS.has(f.key) &&
+    !(input.auth.tenantId==="pathlynks-preprod" && (f.key==="assessment_status" || f.key==="assessment_learning_style")));
   return {memory:{...input.memory,facts}};
 };
 const StudentTurnInputSchema = z.discriminatedUnion("mode", [
@@ -3747,7 +3753,7 @@ export interface StudentTurnResult {
   /** The API must not persist or extract labels from this live ranking. */
   liveCareerRanking?: true;
   /** Internal marker for owner-scoped results. Keep these values out of saved turns and extraction. */
-  livePortalResult?: "shortlist"|"activity"|"linked";
+  livePortalResult?: "shortlist"|"activity"|"linked"|"assessment";
   selectedTool?: StudentToolName;
   /** A12: the provider chain failed; the client shows the apology with a Retry. */
   retryable?: boolean;
@@ -5311,7 +5317,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const evidence = await assessmentEvidence(input.text, studentId, input.memory, tool, port, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS, PATHLYNKS_MESSAGE_MAX - tail.length);
         const message = (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - tail.length) + tail;
         const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
-        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [], ...(check ? {assessmentCheck:check} : {}) }, selectedTool: tool, claimSourceKinds: [] };
+        const liveAssessment = input.auth.tenantId==="pathlynks-preprod" && evidence.verified;
+        if (liveAssessment && deps.blockPortalJourney) return done("I couldn't verify this student session. Please sign in again.");
+        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [], ...(check ? {assessmentCheck:check} : {}) },
+          ...(liveAssessment ? {livePortalResult:"assessment" as const} : {}), selectedTool: tool, claimSourceKinds: [] };
       }
       const choice = tool === "pathlynks_year_plan" && /extra[ -]?curricular/i.test(input.text)
         ? ["quest_extracurriculars","Saved activities","Saved activities","सहेजी गई गतिविधियाँ"]

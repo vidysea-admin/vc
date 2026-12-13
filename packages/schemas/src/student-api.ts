@@ -206,7 +206,7 @@ export const TurnResponseSchema = z
     activityCheck: ActivityCheckSchema.optional(),
     // A live, owner-scoped check of the already visible Vidysea shortlist.
     shortlistCheck: z.literal("visible").optional(),
-    liveRecord: z.enum(["shortlist","activity","linked"]).optional(),
+    liveRecord: z.enum(["shortlist","activity","linked","assessment"]).optional(),
     /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
     answerBasis: z.enum(["model_knowledge", "web"]).optional(),
     /** 30 Nov "help, then tell": set (only ever true) on a PathLynks guest answer that also invites sign-in; the widget then shows its Sign in button. */

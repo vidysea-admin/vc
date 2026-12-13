@@ -1300,6 +1300,7 @@
 
     function add(cls, text) {
       if (destroyed) return el(doc, "div");
+      if (freshChoice && cls!=="note") retireFreshChoice();
       var d = el(doc, "div", "m " + cls);
       d.textContent = text; // never innerHTML
       log.insertBefore(d, typing);
@@ -1583,6 +1584,7 @@
             if (ranking || liveRecord) {
               evidenceLines.push({line:localLine,original:neutral});
               if (liveRecord && evidence.scope && evidence.scope.shortlist) recentEvidence=evidence.scope;
+              if (liveRecord && evidence.check) offerEvidence(evidence.check,evidence.text,bubbleEl,localLine,evidence.epoch,true);
             }
             else if (evidence.shortlist) offerShortlist(evidence.scope,localLine);
             else if (evidence.match) offerMatches(evidence, bubbleEl, localLine);
@@ -2304,7 +2306,7 @@
       return "Your Learning Style report highlights " + joinLabels(styles) + ". " +
         styles.map(function(s){ return (biology ? "For biology, " : "Try this. ") + suggestions[s] + "."; }).join(" ");
     }
-    function offerEvidence(check, question, bubbleEl, line, epoch) {
+    function offerEvidence(check, question, bubbleEl, line, epoch, alreadyTracked) {
       var p = portalPages[0];
       if (!check || typeof check !== "object" || Object.keys(check).sort().join(",") !== "biology,learning,names" ||
           typeof check.names !== "boolean" || typeof check.learning !== "boolean" || typeof check.biology !== "boolean" ||
@@ -2318,7 +2320,7 @@
       if (recentEvidence && !evidenceInScope(recentEvidence)) return clearEvidence();
       var held = {line:line, original:line.textContent, panel:box, ownerThread:selectedThread, epoch:epoch,
         prompt:"Select “Check my Learning Style report” to use the result shown in Know Yourself."};
-      evidenceLines.push({line:line, original:held.original});
+      if (!alreadyTracked) evidenceLines.push({line:line, original:held.original});
       recentEvidence = held;
       function current() {
         return recentEvidence === held && !held.retired && line.parentNode && evidenceInScope(held);
@@ -2964,8 +2966,62 @@
       var original = site === 'Vidysea' || site === 'PathLynks' ? site : 'the site where you started it';
       add('note', (refused ? 'Your message was not sent. ' : '') + 'Continue this conversation on ' + original + '. Choose New chat to start a separate conversation here.');
     }
+    var freshChoice;
+    function retireFreshChoice() {
+      if (freshChoice && freshChoice.parentNode) freshChoice.parentNode.removeChild(freshChoice);
+      freshChoice=null;
+    }
+    // A restored conversation can offer a *new* read. Never run a stored
+    // action, reuse saved answer data or send the previous question again.
+    function offerFreshRead() {
+      if (!auth || !authValid || readOnlyChat || !ownsSelectedThread() || hist.length<2) return;
+      var q=hist[hist.length-2], a=hist[hist.length-1];
+      if (q.cls!=="me" || a.cls!=="bot" || q.text.length>300 || /14416|Tele-MANAS/i.test(a.text)) return;
+      var page, caption, question;
+      if (portalHere(portalPages[1]) && (ownShortlistRequest(q.text,true) || requestedPortal(q.text)===portalPages[1]) &&
+          (/^Your portal records are checked live\./.test(a.text) ||
+           (a.text.indexOf("Shortlisted")>=0 && /(?:shortlist|शॉर्टलिस्ट)/i.test(a.text)))) {
+        page=portalPages[1];caption="Check my shortlist";question="Show my shortlisted programmes.";
+      } else if (portalHere(portalPages[0])) {
+        page=portalPages[0];
+        if (ownMatchRequest("categories",q.text) && /^(?:Career categories are checked live\.|I can['’]t verify a ranked list of your career categories yet\.)/.test(a.text)) {
+          caption="Check my career categories";question="What are my top 10 career categories?";
+        } else if ((/^(?:which assessments have i completed(?:\? name them)?|(?:show(?: me)?|list) my completed assessments)$/.test(plainRequest(q.text)) ||
+                    requestedPortal(q.text)===page) && /(?:^Your portal records are checked live\.|Know Yourself|I can['’]t verify the names of your completed assessments)/.test(a.text)) {
+          caption="Check my completed assessments";question="Which assessments have I completed? Name them.";
+        }
+      }
+      if (!question) return;
+      var thread=selectedThread, epoch=threadEpoch, version;
+      var btn=el(doc,"button","pagebtn",caption);
+      btn.type="button";
+      function current() {
+        return !busy && !pendingTurn && !dead && !destroyed && authValid && !panel.hidden && !waitTimer &&
+          !readOnlyChat && !listConsent && !consentNeeded && !input.value.trim() && portalHere(page) &&
+          epoch===threadEpoch && version===scopeVersion && thread===selectedThread && ownsSelectedThread() &&
+          freshChoice===btn && a.node.parentNode && btn.parentNode===a.node;
+      }
+      btn.addEventListener("click",async function(){
+        if (btn.disabled) return;
+        version=scopeVersion;
+        if (!current()) return;
+        btn.disabled=true;
+        try {
+          if (!await refreshProfile() || !current() || !await refreshThreads() || !current()) return;
+          var scope=page===portalPages[1] ? currentShortlistPanel(question) : currentAssessmentPanel(question);
+          if (!scope) {btn.textContent="Wait for the page, then try again";return;}
+          retireFreshChoice();
+          input.value=question;
+          await submitAuthenticated(true,true);
+        } finally {if(btn.parentNode)btn.disabled=false;}
+      });
+      retireFreshChoice();freshChoice=btn;
+      a.node.appendChild(btn);
+      log.scrollTop=log.scrollHeight;
+    }
     async function selectThread(id) {
       if (destroyed || busy || !ownedThreads.some(function (t) { return t.threadId === id; })) return false;
+      retireFreshChoice();
       if (voiceCtl) voiceCtl.stop();
       var epoch = ++threadEpoch; ++profileEpoch; pendingChoice = null;
       selectedThread = id; readOnlyChat = false; threadSelect.value = id; pendingTurn = null; input.value = ''; clearHistory();
@@ -2986,7 +3042,7 @@
         else showReply(normalizeReply({state:'ok',message:t.text,claims:t.claims,sources:t.sources,profileFactsUsed:t.profileFactsUsed,answerBasis:t.answerBasis}));
       });
       if (r.body.readOnlySite) showReadOnlyChat(r.body.readOnlySite, false);
-      else await refreshProfile();
+      else if (await refreshProfile() && !destroyed && epoch===threadEpoch) offerFreshRead();
       if (destroyed || epoch !== threadEpoch) return false;
       setBusy(false); return true;
     }
@@ -3009,7 +3065,7 @@
       setBusy(false); // after the profile read, so a Send pressed meanwhile cannot start a second turn ahead of the one that is waiting for this chat
       return true;
     }
-    async function submitAuthenticated(fromComposer) {
+    async function submitAuthenticated(fromComposer,restoredRead) {
       var text = input.value.trim();
       if (!text || busy || dead || destroyed || readOnlyChat) return;
       if (text.length > MAX_TEXT) { add('err', TOO_LONG_TEXT); return; } // never sent, never cleared: the server would answer 400
@@ -3072,7 +3128,18 @@
           actionScope===scopeVersion && pendingEvidence===submittedScope && evidenceInScope(submittedScope);
         var check = fresh && !submittedScope.shortlist && !("shortlistCheck" in r.body) && !("matchCheck" in r.body) && r.body.assessmentCheck;
         var match = fresh && !submittedScope.shortlist && !("shortlistCheck" in r.body) && !("assessmentCheck" in r.body) && r.body.matchCheck;
-        if (match && (!await refreshProfile() || !await refreshThreads() || pendingEvidence!==submittedScope || !evidenceInScope(submittedScope))) match=null;
+        // Re-check after the POST. A tab may still display the same controls
+        // while the signed session behind them has already changed.
+        var proofRequired=!!(match || check || (restoredRead && signedReply.state==="ok"));
+        var proofCurrent=proofRequired && fresh && actionScope===scopeVersion &&
+          await refreshProfile() && await refreshThreads() && actionScope===scopeVersion &&
+          pendingEvidence===submittedScope && evidenceInScope(submittedScope);
+        if (proofRequired && !proofCurrent) {
+          clearEvidence();
+          actionOwner=null;
+          match=check=shortlist=false;
+          signedReply=normalizeReply({state:"ok",message:"I couldn't verify this account. Please reopen your chat."});
+        }
         // Backend rankings are fresh account data too. Keep only the neutral
         // server history text in hist, even off the Know Yourself page.
         var ranking = pageOrigin===portalPages[0].origin && ownMatchRequest("categories",turn.text) &&
@@ -3088,9 +3155,10 @@
         pendingEvidence = null;
         // A new account may have taken over while the model was responding.
         // Never put a positive portal result in hist, including older server replies.
-        var liveRecord=(pageOrigin===portalPages[0].origin || pageOrigin===portalPages[1].origin) &&
-          signedReply.state==="ok" && (r.body.liveRecord || /^(?:Your shortlisted programmes on Vidysea:|Vidysea par aapki shortlist:|Vidysea पर आपकी शॉर्टलिस्ट:|Your next activity is |(?:Vidysea shortlisted programmes|Vidysea journey maps|PathLynks assessment status)\n)/.test(signedReply.message));
-        if (liveRecord && !(composerAction && !panel.hidden && !readOnlyChat && !signedReply.hostAction &&
+        var liveRecord=(!proofRequired || proofCurrent) && (pageOrigin===portalPages[0].origin || pageOrigin===portalPages[1].origin) &&
+          signedReply.state==="ok" && (restoredRead || r.body.liveRecord || /^Your PathLynks assessments?:/i.test(signedReply.message) ||
+            /^(?:Your shortlisted programmes on Vidysea:|Vidysea par aapki shortlist:|Vidysea पर आपकी शॉर्टलिस्ट:|Your next activity is |(?:Vidysea shortlisted programmes|Vidysea journey maps|PathLynks assessment status)\n)/.test(signedReply.message));
+        if (liveRecord && !proofCurrent && !(composerAction && !panel.hidden && !readOnlyChat && !signedReply.hostAction &&
             actionScope===scopeVersion && await refreshProfile() && await refreshThreads() &&
             actionScope===scopeVersion && turn.threadId===selectedThread && ownsSelectedThread() &&
             authValid && !panel.hidden && !readOnlyChat && !listConsent && !consentNeeded)) {
@@ -3100,7 +3168,10 @@
           signedReply=normalizeReply({state:"ok",message:"I couldn't verify this account. Please reopen your chat."});
         }
         if (destroyed || turn.threadId!==selectedThread) return;
-        var signedEl = showReply(signedReply, liveRecord ? {liveRecord:true,scope:submittedScope} : ranking ? {ranking:true} : shortlist || check || match ? {shortlist:shortlist,check:check,match:match,text:turn.text,scope:submittedScope,epoch:submittedScope.epoch} : undefined); pendingTurn = null;
+        var evidence=shortlist || check || match ? {shortlist:shortlist,check:check,match:match,text:turn.text,scope:submittedScope,epoch:submittedScope.epoch} : undefined;
+        var signedEl = showReply(signedReply, liveRecord && !shortlist && !match ?
+          {liveRecord:true,scope:submittedScope,check:check,text:turn.text,epoch:submittedScope && submittedScope.epoch} :
+          ranking ? {ranking:true} : evidence); pendingTurn = null;
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
         if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) {
           var subjectAction = composerAction && r.body.state==="ok" && actionScope===scopeVersion && wantsSubjects(turn.text) &&

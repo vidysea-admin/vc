@@ -75,7 +75,11 @@ test("T-077 signed-in progress: live record wins, missing source stays unavailab
     assert.doesNotMatch(await ask(task),/NCERT Biology|Bluff/);
     const history=await call(w,"GET",threadsPath(id)+"/"+th,{token});
     assert.equal(history.status,200);
-    assert.match(history.body,/NCERT Biology/);
+    // Current activities and assessment rows are live-only. Keep the question
+    // and a neutral replay even after the source becomes unavailable.
+    assert.equal(history.json.turns[0].text,task);
+    assert.match(history.json.turns[1].text,/checked live/);
+    assert.doesNotMatch(history.body,/NCERT Biology|Visual|Multiple Intelligence|Personality|plant cell/);
     const wrong=await studentToken(adult("syn-other",tenant));
     assert.doesNotMatch((await call(w,"GET",threadsPath(id)+"/"+th,{token:wrong})).body,/Science Club|NCERT/);
   } finally {w.cleanup()}

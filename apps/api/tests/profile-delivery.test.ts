@@ -180,6 +180,74 @@ test("T-055.9 an unpaired label in a site profile cannot authorize another porta
   } finally {w.cleanup();}
 });
 
+const assessmentQuestion="Which assessments have I completed, and how should I use my learning style to study biology?";
+const titles={key:"assessment_status",source:"pathlynks" as const,value:"2 assessments completed; Learning Style; Cedarpoint Aptitude"};
+const style={key:"assessment_learning_style",source:"pathlynks" as const,value:"Visual"};
+const privateAssessment=/Cedarpoint|Visual|plant cell|2 assessments completed|recorded assessment submissions|activityCheck|livePortalResult/;
+for (const [label,facts,partial] of [
+  ["signed titles and learning style",[titles,style],undefined],
+  ["signed titles awaiting style",[titles],{names:false,learning:true,biology:true}],
+  ["signed count awaiting titles",[{...titles,value:"2 assessments completed"}],{names:true,learning:true,biology:true}],
+  ["signed learning style awaiting titles",[style],{names:true,learning:false,biology:false}],
+] as const) test("T-055.10 owner-only assessment data is live, including partial reads: "+label,async()=>{
+  const extracted:unknown[]=[];
+  const w=chatWorld({deps:{
+    memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY}),
+    profile:{facts:async()=>facts},
+    extractFacts:async turn=>{extracted.push(turn);return [];},
+  }});
+  try{
+    const token=await studentToken(adult(id,pl)), thread=await newThread(w,token,id);
+    const post=(q:string,clientTurnId:string)=>call(w,"POST",turnsPath(id,thread),{token,body:{text:q,clientTurnId}});
+    const fresh=await post(assessmentQuestion,"assessment");
+    assert.equal(fresh.status,200,fresh.body);
+    assert.match(fresh.json.message,privateAssessment);
+    assert.equal(fresh.json.liveRecord,"assessment");
+    assert.deepEqual(fresh.json.assessmentCheck,partial);
+    assert.equal(fresh.json.hostAction,undefined);
+    await settle();
+    assert.deepEqual(extracted,[]);
+    assert.doesNotMatch(everythingStored(w.fakeDb),privateAssessment);
+    const replay=await post(assessmentQuestion,"assessment");
+    assert.equal(replay.status,200,replay.body);
+    assert.match(replay.json.message,/checked live/);
+    assert.doesNotMatch(replay.body,/liveRecord|assessmentCheck|hostAction/);
+    assert.doesNotMatch(replay.body,privateAssessment);
+    const history=await call(w,"GET",threadsPath(id)+"/"+thread,{token});
+    assert.equal(history.json.turns[0].text,assessmentQuestion);
+    assert.equal(history.json.turns[1].text,replay.json.message);
+    assert.doesNotMatch(history.body,privateAssessment);
+    const follow=await post(GERMANY_QUESTION,"unrelated");
+    assert.equal(follow.status,200,follow.body);
+    assert.doesNotMatch(JSON.stringify([w.provider.calls,w.kb.calls,w.logs,follow.body]),privateAssessment);
+  }finally{w.cleanup();}
+});
+
+test("T-055.10 verified native assessment rows and combined reports are transient, missing records still prompt a live check",async()=>{
+  for(const [question,present] of [["Which assessments have I completed?",true],["Show me my combined report.",true],[assessmentQuestion,false]] as const) {
+    const w=chatWorld({deps:{
+      platformForTenant:()=>({pathlynks:{
+        getAssessmentStatus:async()=>({status:"ok",data:present?{completed:2,inProgress:1,totalResponses:3,reportsAvailable:2}:null}),
+        getCombinedReportSummary:async()=>({status:"ok",data:present?{summary:"Cedarpoint report"}:null}),
+      } as never}),
+      memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY}),
+    }});
+    try{
+      const token=await studentToken(adult(id,pl)), thread=await newThread(w,token,id);
+      const fresh=await call(w,"POST",turnsPath(id,thread),{token,body:{text:question}});
+      assert.equal(fresh.status,200,fresh.body);
+      if(present) {
+        assert.match(fresh.json.message,privateAssessment);
+        assert.equal(fresh.json.liveRecord,"assessment");
+      }else{
+        assert.equal(fresh.json.liveRecord,undefined);
+        assert.deepEqual(fresh.json.assessmentCheck,{names:true,learning:true,biology:true});
+      }
+      assert.doesNotMatch(everythingStored(w.fakeDb),privateAssessment);
+    }finally{w.cleanup();}
+  }
+});
+
 test("T-055.9 a dev proxy without a valid test subject cannot publish a positive native result",async()=>{
   const w=chatWorld({deps:{
     partners:{authenticate:async()=>({partnerId:vy,name:"Synthetic",allowedOrigins:[]})},

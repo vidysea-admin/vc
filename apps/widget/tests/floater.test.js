@@ -4594,7 +4594,7 @@ function assessmentWorld(o={}) {
     if(o.reject && url.endsWith("/profile")) return {ok:false,status:o.reject,json:async()=>{throw Error("not JSON")}};
     if(o.switched && url.endsWith("/threads")) return resp(200,{threads:[{threadId:"next-student"}]});
     if(o.foreign && url.endsWith("/threads")) return resp(200,{threads:[{threadId:"owned-1",readOnlySite:"Vidysea"}]});
-    if(url.endsWith("/threads/owned-1"))return resp(200,{threadId:"owned-1",turns:[{role:"assistant",text:checkMessage,assessmentCheck:check}]});
+    if(url.endsWith("/threads/owned-1"))return resp(200,{threadId:"owned-1",turns:o.restoreTurns||[{role:"assistant",text:checkMessage,assessmentCheck:check}]});
   });
   const q=siteSetup(page,fetcher,tab,AUTH_CFG(),o.observer);
   const visible={getClientRects:()=>[{height:18,width:45}],isConnected:true};
@@ -4735,7 +4735,7 @@ function shortlistPanel(opts={}) {
     if(url.endsWith("/profile") && opts.profile)return resp(200,{memory:{items:opts.profile()}});
     if(opts.reject && url.endsWith("/profile"))return resp(403,{});
     if(opts.switched && url.endsWith("/threads"))return resp(200,{threads:[{threadId:"another"}]});
-    if(url.endsWith("/threads/owned-1"))return resp(200,{threadId:"owned-1",turns:[{role:"assistant",text:msg,shortlistCheck:"visible"}]});
+    if(url.endsWith("/threads/owned-1"))return resp(200,{threadId:"owned-1",turns:opts.restoreTurns||[{role:"assistant",text:msg,shortlistCheck:"visible"}]});
   });
   const q=siteSetup(page,fetcher,tab,AUTH_CFG(),opts.observer);
   const node=(textContent,tagName)=>({textContent,tagName,isConnected:true,getClientRects:()=>[{height:20,width:40}]});
@@ -4752,6 +4752,83 @@ function shortlistPanel(opts={}) {
   q.doc.querySelectorAll=s=>s==="#shortlist-scope"?[box]:[];
   return {q,tab,fetcher,university,grid};
 }
+const resumeTurns=(text,answer)=>[{role:"user",text},{role:"assistant",text:answer}];
+const shortlistRestore=resumeTurns("Which university have I shortlisted?","I can't read your Vidysea records from the chat yet. You can see them here:\nShortlisted: Your saved programmes, with counsellor verification and priority. "+SITE+portalRoutes[1].path);
+const refreshBtn=q=>q.log.find(n=>n.tagName==="BUTTON"&&/^Check my /.test(n.textContent));
+test("T055.10 restore offers a fresh, explicit record read on the destination, with no replay on load",async()=>{
+  for(const kind of ["shortlist","categories","assessments"]){
+    const w=kind==="shortlist"?shortlistPanel({restoreTurns:shortlistRestore}):kind==="categories"?
+      matchWorld("categories",{restoreTurns:resumeTurns(categoryQ,"I can’t verify a ranked list of your career categories yet.")}):
+      assessmentWorld({restoreTurns:resumeTurns("Which assessments have I completed? Name them.",checkMessage)});
+    const {q,fetcher}=w, count=()=>fetcher.calls.filter(c=>c.url.endsWith("/turns")).length;
+    await q.h.ready;q.h.open();
+    try{
+      assert.equal(count(),0);assert.doesNotMatch(q.log.textContent,/Sample University|Technology and IT|Multiple Intelligence/);
+      const control=refreshBtn(q);assert.ok(control,kind);
+      control.fire("click");control.fire("click");await tick(40);
+      assert.equal(count(),1,kind);
+      assert.match(q.log.textContent,kind==="shortlist"?/Sample University/:kind==="categories"?/Technology and IT/:/Multiple Intelligence/);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/Sample University|Technology and IT|Multiple Intelligence/);
+      q.close.fire("click");assert.doesNotMatch(q.log.textContent,/Sample University|Technology and IT|Multiple Intelligence/);
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.10 restore rechecks the account after the POST, before showing signed or visible assessment titles",async()=>{
+  for (const mode of ["visible","signed","legacy","partial","owner","ownerPartial"]) {
+    let resolve;
+    const opts={open:true,restoreTurns:resumeTurns("Which assessments have I completed? Name them.",checkMessage),
+      nextReply:new Promise(done=>{resolve=done;})};
+    const {q,fetcher}=assessmentWorld(opts);
+    await q.h.ready;q.h.open();
+    try{
+      refreshBtn(q).fire("click");await tick(25);
+      assert.ok(fetcher.calls.some(c=>c.url.endsWith("/turns")));
+      opts.switched=!mode.startsWith("owner");
+      const partial=mode==="partial"||mode==="ownerPartial", visible=mode==="visible";
+      resolve(resp(200,{state:"ok",message:visible?checkMessage:"Your PathLynks assessments:\n- SignedTest"+(partial?"\nI can't verify the names of your completed assessments yet.":""),
+        ...(visible||partial?{assessmentCheck:{names:true,learning:false,biology:false}}:{}),
+        ...(!visible&&mode!=="legacy"?{liveRecord:"assessment"}:{})}));
+      await tick(35);
+      if (opts.switched) assert.doesNotMatch(q.log.textContent,/Personality|SignedTest/,mode);
+      else {
+        assert.match(q.log.textContent,/SignedTest/);
+        if(partial)assert.match(q.log.textContent,/Personality/);
+      }
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/Personality|SignedTest/);
+      q.close.fire("click");assert.doesNotMatch(q.log.textContent,/Personality|SignedTest/);
+    } finally {q.h.destroy();}
+  }
+});
+test("T055.10 restore remains usable after closing and reopening the same owned conversation",async()=>{
+  const {q,fetcher}=shortlistPanel({restoreTurns:shortlistRestore});
+  await q.h.ready;q.h.open();q.close.fire("click");q.h.open();
+  try{
+    refreshBtn(q).fire("click");await tick(35);
+    assert.equal(fetcher.calls.filter(c=>c.url.endsWith("/turns")).length,1);
+    assert.match(q.log.textContent,/Sample University/);
+  }finally{q.h.destroy();}
+});
+test("T055.10 restore ignores foreign requests and stale chats, and preserves drafts",async()=>{
+  for(const mode of ["draft","switched","closed","changed","other","wrong","rejected"]){
+    const opts={restoreTurns:mode==="other"?resumeTurns("Show Alex's shortlist",shortlistRestore[1].text):shortlistRestore,
+      origin:mode==="wrong"?"https://unrelated.example":SITE};
+    const {q,fetcher}=shortlistPanel(opts);
+    await q.h.ready;q.h.open();
+    try{
+      const btn=refreshBtn(q);
+      if(mode==="wrong"||mode==="other") {assert.equal(btn,null);continue;}
+      assert.ok(btn);
+      if(mode==="draft")q.input.value="my unsent question";
+      if(mode==="closed")q.close.fire("click");
+      if(mode==="switched")opts.switched=true;
+      if(mode==="rejected")opts.reject=true;
+      if(mode==="changed")await q.h.selectThread("owned-1");
+      btn.fire("click");await tick(35);
+      assert.equal(fetcher.calls.filter(c=>c.url.endsWith("/turns")).length,0,mode);
+      if(mode==="draft")assert.equal(q.input.value,"my unsent question");
+    }finally{q.h.destroy();}
+  }
+});
 test("T055.9 visible own shortlist answers without copying results to chat history or storage",async()=>{
   for(const question of ["Which university have I shortlisted?","Show my shortlisted programmes.","Compare my shortlist.","Maine kaunsi university shortlist ki hai?","Maine Vidysea pe kaun se colleges shortlist kiye hain?", "मैंने कौन से कॉलेज शॉर्टलिस्ट किए हैं?", "Which universities?", "Kaunsi university?"]) {
     const {q,tab,fetcher}=shortlistPanel();

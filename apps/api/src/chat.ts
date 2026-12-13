@@ -1590,8 +1590,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (liveRecord) {
         const destination=switchCard?.[1].updateComponents.components[3].action.event.context.destination;
         const authorized = journeyOwner && persistText && leaseToken!==undefined && snapshot!==undefined &&
-          !response.hostAction && !activityCheck && !assessmentCheck && !matchCheck && !result.retryable &&
+          !response.hostAction && !activityCheck && (!assessmentCheck || liveRecord==="assessment") && !matchCheck && !result.retryable &&
           ((liveRecord==="shortlist" && ctx.tenantId==="vidysea-dev" && !switchCard && result.selectedTool==="vidysea_shortlisted_programmes") ||
+           (liveRecord==="assessment" && portalOwner && !switchCard &&
+             (result.selectedTool==="pathlynks_assessment" || result.selectedTool==="pathlynks_report")) ||
            (liveRecord==="activity" && portalOwner && !switchCard && result.selectedTool==="pathlynks_year_plan" &&
              memory?.facts.some(f=>f.source==="pathlynks" && f.key==="quest_next_step")) ||
            (liveRecord==="linked" && who.signedStudent && who.other && snapshot.policy.startsWith("linked-v1:") &&
