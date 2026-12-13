@@ -72,6 +72,12 @@ import {
   abandonChatTurn,
   appendGuestTurns,
   MIN_AUDIT_HMAC_KEY_LENGTH,
+  isPersonSubject,
+  mergePersonHistory,
+  resolvePerson,
+  type ChatThreadDoc,
+  type ResolvedPerson,
+  type SiteSubject,
   claimChatTurn,
   completeChatTurn,
   createChatThread,
@@ -80,6 +86,7 @@ import {
   incrementGapCount,
   listChatTurns,
   listProfileFacts,
+  recentProfileFacts,
   listStudentFlags,
   markChatThreadTextNotStored,
   proposeProfileFact,
@@ -114,6 +121,7 @@ import {
   TURN_STAGES,
   crisisGuard,
   rankOptions,
+  readLinkedSiteFacts,
   stressSignal,
   runStudentTurn,
   type OptionDataPort,
@@ -223,7 +231,11 @@ export type FactExtractor = (turn: {
 }) => Promise<ReadonlyArray<{ key: string; value: string; quote?: string; sourceLang?: string }>>;
 
 /** These fields are never learned or sent back as personalization, including legacy confirmed rows. */
+// These facts belong to the authenticated portal. Chat and voice proposals
+// cannot supply them when a portal is unavailable or a student opts out.
+const PL_PROGRESS_KEYS = new Set(["assessment_status", "assessment_learning_style", "quest_next_step", "quest_extracurriculars"]);
 export function isEligibleMemoryFact(key: string): boolean {
+  if (PL_PROGRESS_KEYS.has(key)) return false;
   const label = key.replace(/[^a-z0-9]/gi, "").toLowerCase();
   return !/name|email|phone|address|dateofbirth|birthday|birthdate|^dob$|password|passcode|credential|apikey|accesstoken|refreshtoken|bearer|secret|report|transcript/.test(label);
 }
@@ -297,6 +309,22 @@ export interface TurnUsageSink {
   record(entry: { siteId: string; studentId?: string; mode: "chat" | "voice" | "guest"; latencyMs: number; answered: boolean; guardrail?: string; stages?: Record<string, number> }, meter: UsageMeter): Promise<void>;
 }
 
+/** A server-verified pairing for two specific tenants. */
+export interface ChatPersonDeps {
+  acceptsSubject?(site: SiteSubject): boolean;
+  readLinkedProfile?(site: SiteSubject): ReturnType<typeof readLinkedSiteFacts>;
+  vidyseaTenantId: string;
+  pathlynksTenantId: string;
+  pairing: {
+    getPathlynksPairing(vidyseaUserId: string): Promise<{ ok: boolean; rows?: readonly Record<string, unknown>[] }>;
+    getVidyseaPairing(pathlynksStudentId: string): Promise<{ ok: boolean; rows?: readonly Record<string, unknown>[] }>;
+  };
+  /** @deprecated Pairing lookups now share only concurrent requests. */
+  keepMs?: number;
+  /** Deadline for one pairing read. Default 3000 ms. */
+  timeoutMs?: number;
+}
+
 export interface ChatApiDeps {
   verifier: StudentJwtVerifier;
   /**
@@ -333,6 +361,12 @@ export interface ChatApiDeps {
   pathlynksTenantId?: string;
   /** Exact authenticated-tenant runtime selection; never accepts a request-supplied platform. */
   platformForTenant?(tenantId: string): Pick<StudentGraphDeps, "pathlynks" | "vidysea" | "navCatalogue" | "pathlynksTimeoutMs"> | undefined;
+  /**
+   * unified-history (unit E): one student, one chat across Vidysea and PathLynks. With it, a signed-in turn resolves a VC person; when a verified
+   * pairing names the student's account on the other site, both accounts share the person, the history lists show both sites' threads, and the other
+   * site's existing read-only status joins the turn's fixed facts. Absent = every account is its own (the earlier behaviour). Never reached by a guest.
+   */
+  persons?: ChatPersonDeps;
   /** vc-admin-control VA17: per-turn usage rows (tokens, cost, latency). Absent = nothing is recorded. */
   usage?: TurnUsageSink;
   /**
@@ -478,9 +512,12 @@ function mapError(err: unknown): ApiResponse | null {
 const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex");
 
 interface Who {
+  signedStudent: boolean;
   ctx: StudentAuthContext;
   db: Db;
   now: Date;
+  /** unified-history: the student's account on the other site, when the pairing table names one (set by `personFor`). */
+  other?: SiteSubject;
 }
 
 /**
@@ -699,6 +736,213 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     return g;
   };
 
+  // unified-history (unit E). The pairing is verified by the server: never from an email or phone, never from
+  // the request. A connector error or timeout means "not paired" for this turn: the turn works unlinked and nothing is merged.
+  const OTHER_ID = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/;
+  const subjectKey = (site: SiteSubject) => `${site.tenantId}\u0000${site.studentId}`;
+  const otherSiteOf = new WeakMap<StudentAuthContext, SiteSubject>();
+  const pairingInflight = new Map<string, Promise<SiteSubject | null>>();
+  /** One pairing read per tenant and student at a time: concurrent turns of the same student share it. */
+  function pairedSite(ctx: StudentAuthContext): Promise<SiteSubject | null> {
+    const key = subjectKey(ctx);
+    const running = pairingInflight.get(key);
+    if (running) return running;
+    const started = readPairing(ctx).then(paired => {
+      // An outage, unlink or account change invalidates both warm and in-flight facts.
+      if (!paired || linkedFactsCache.get(key)?.partner !== subjectKey(paired)) linkedFactsCache.delete(key);
+      return paired;
+    }).finally(() => pairingInflight.delete(key));
+    pairingInflight.set(key, started);
+    return started;
+  }
+  async function readPairing(ctx: StudentAuthContext): Promise<SiteSubject | null> {
+    const p = deps.persons;
+    if (!p) return null;
+    const fromVidysea = ctx.tenantId === p.vidyseaTenantId;
+    if (!fromVidysea && ctx.tenantId !== p.pathlynksTenantId) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const read = fromVidysea ? p.pairing.getPathlynksPairing(ctx.studentId) : p.pairing.getVidyseaPairing(ctx.studentId);
+      const res = await Promise.race([read, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("pairing timeout")), p.timeoutMs ?? 3000); })]);
+      if (!res.ok || !Array.isArray(res.rows) || res.rows.length !== 1) return null;
+      const raw = res.rows[0]?.[fromVidysea ? "pathlynksStudentId" : "vidyseaUserId"];
+      const id = typeof raw === "number" && Number.isSafeInteger(raw) ? String(raw) : raw;
+      if (typeof id !== "string" || !OTHER_ID.test(id)) return null;
+      // A previously successful link is not authority for another request.
+      return { tenantId: fromVidysea ? p.pathlynksTenantId : p.vidyseaTenantId, studentId: id };
+    } catch {
+      logEvent("chat_pairing_unavailable");
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  /** The signed-in student's VC person; on the first linked turn the two sites' history is merged under it (once). Null = unlinked: every failure lands here. */
+  async function personFor(who: Who): Promise<ResolvedPerson | null> {
+    if (who.ctx.minor && !who.ctx.guardianConsent) return null;
+    if (!deps.persons || !who.signedStudent) return null;
+    const { ctx } = who;
+    if (deps.persons.acceptsSubject && !deps.persons.acceptsSubject(ctx)) return null;
+    if (!isPersonSubject({ tenantId: ctx.tenantId, studentId: ctx.studentId })) return null; // a guest-like id never gets a person, and no pairing read is made for it
+    try {
+      await assertStudentNotFenced(who.db, ctx.studentId); // a student under erasure gets no new link row
+      const paired = await pairedSite(ctx);
+      const person = await resolvePerson({ dbForTenant: deps.dbForTenant, now: nowDate }, { tenantId: ctx.tenantId, studentId: ctx.studentId, paired });
+      if (!person?.linked) return person;
+      const other = person.sites.find((s) => s.tenantId !== ctx.tenantId || s.studentId !== ctx.studentId);
+      if (other) {
+        who.other = other;
+        otherSiteOf.set(ctx, other);
+      }
+      await mergePersonHistory({ dbForTenant: deps.dbForTenant, now: nowDate }, person).catch(() => logEvent("chat_person_merge_failed"));
+      return person;
+    } catch {
+      logEvent("chat_person_unavailable");
+      return null;
+    }
+  }
+
+  /**
+   * A combined cursor is base64url JSON `{"c": {"<tenant>": "<that site's own cursor>" | "end"}}`; a site-native cursor never has a `c` key. Returns null for anything
+   * that is not a well-formed combined cursor (the native path then validates it as before).
+   */
+  function combinedCursor(cursor: string): Record<string, string> | null {
+    try {
+      if (cursor.length > 2048 || Buffer.from(cursor, "base64url").toString("base64url") !== cursor) return null;
+      const parsed: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString());
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !("c" in parsed)) return null;
+      const c = (parsed as { c: unknown }).c;
+      if (!c || typeof c !== "object" || Array.isArray(c)) throw new TypeError("Invalid memory cursor or limit");
+      for (const v of Object.values(c)) if (typeof v !== "string" || v.length > 1024) throw new TypeError("Invalid memory cursor or limit");
+      return c as Record<string, string>;
+    } catch (err) {
+      if (err instanceof TypeError) throw err;
+      return null;
+    }
+  }
+  /** The own-site page when the person is NOT linked (or the pairing could not be read). A combined cursor from an earlier linked page falls back to this site's own position inside it. */
+  async function listOwnThreads(db: Db, tenantId: string, studentId: string, limit: number | undefined, cursor: string | undefined): Promise<{ items: ChatThreadDoc[]; nextCursor?: string }> {
+    let own = cursor;
+    if (cursor !== undefined) {
+      const combined = combinedCursor(cursor);
+      if (combined) {
+        own = combined[tenantId];
+        if (own === "end") return { items: [] };
+      }
+    }
+    return listChatThreads(db, { studentId, ...(limit !== undefined ? { limit } : {}), ...(own !== undefined ? { cursor: own } : {}) });
+  }
+
+  /** One page of the person's threads across the linked sites, newest first. The cursor holds one position per site (each is that site's own owner-bound cursor). */
+  async function listPersonThreads(sites: readonly { db: Db; tenantId: string; studentId: string }[], limit: number, cursor: string | undefined): Promise<{ items: ChatThreadDoc[]; nextCursor?: string }> {
+    let state: Record<string, string> = {};
+    if (cursor !== undefined) {
+      const combined = combinedCursor(cursor);
+      if (combined) {
+        for (const k of Object.keys(combined)) if (!sites.some((s) => s.tenantId === k)) throw new TypeError("Invalid memory cursor or limit");
+        state = combined;
+      } else {
+        // A site-native cursor while linked: it is that site's own position (the first site here is this turn's own site); the other site starts fresh.
+        state = { [sites[0]!.tenantId]: cursor };
+      }
+    }
+    const live = sites.filter((s) => state[s.tenantId] !== "end");
+    const pages = await Promise.all(live.map(async (s): Promise<{ s: (typeof sites)[number]; page: { items: ChatThreadDoc[]; nextCursor?: string } }> => {
+      try {
+        const cur = state[s.tenantId];
+        return { s, page: await listChatThreads(s.db, { studentId: s.studentId, limit, ...(cur ? { cursor: cur } : {}) }) };
+      } catch (err) {
+        if (s === sites[0]) throw err; // this turn's own site must work; the other site's failure only hides its threads
+        logEvent("chat_other_site_history_unavailable");
+        return { s, page: { items: [] } as { items: ChatThreadDoc[]; nextCursor?: string } };
+      }
+    }));
+    const seen = new Set<string>();
+    const merged = pages.flatMap(({ s, page }) => page.items.map((item) => ({ s, item })))
+      .sort((a, b) => (a.item.createdAt === b.item.createdAt ? (a.item.threadId < b.item.threadId ? 1 : -1) : a.item.createdAt < b.item.createdAt ? 1 : -1))
+      .filter(({ item }) => (seen.has(item.threadId) ? false : (seen.add(item.threadId), true)));
+    const taken = merged.slice(0, limit);
+    const next: Record<string, string> = {};
+    let more = merged.length > limit;
+    for (const s of sites) {
+      if (state[s.tenantId] === "end") { next[s.tenantId] = "end"; continue; }
+      const got = pages.find((p) => p.s === s)!;
+      const used = taken.filter((t) => t.s === s).length;
+      let pos: string | undefined;
+      if (used === got.page.items.length) pos = got.page.nextCursor ?? "end";
+      else if (used === 0) pos = state[s.tenantId];
+      else pos = (await listChatThreads(s.db, { studentId: s.studentId, limit: used, ...(state[s.tenantId] ? { cursor: state[s.tenantId]! } : {}) })).nextCursor ?? "end";
+      if (pos !== undefined) next[s.tenantId] = pos;
+      if (pos !== "end") more = true;
+    }
+    return { items: taken.map((t) => t.item), ...(more ? { nextCursor: Buffer.from(JSON.stringify({ c: next })).toString("base64url") } : {}) };
+  }
+
+  // Cache connector results, never permissions. The redaction pass and the memory pass
+  // each need a fresh permit, even in the same turn. Cache and in-flight reads share
+  // one slot, so a revoked read cannot repopulate the cache after reinstatement.
+  type LinkedFacts = Awaited<ReturnType<typeof readLinkedSiteFacts>>;
+  type LinkedEntry = { partner: string; policy: string; expires: number; result: Promise<LinkedFacts> };
+  const linkedPermit = new WeakMap<StudentAuthContext,string>();
+  const linkTag = (other:SiteSubject, policy:string) =>
+    "linked-v1:" + sha256(JSON.stringify([other.tenantId,other.studentId,policy]));
+  async function currentLinkTag(ctx:StudentAuthContext, mine:MemoryPolicy, reverse=false):Promise<string | undefined> {
+    const other=otherSiteOf.get(ctx);
+    if (!other || !mine.longTermEnabled || !mine.maxFacts) return undefined;
+    const fresh = await pairedSite(ctx);
+    if (fresh?.tenantId !== other.tenantId || fresh.studentId !== other.studentId) return undefined;
+    const theirs = await memoryPolicy(other.tenantId);
+    if (!theirs.longTermEnabled || !theirs.maxFacts) return undefined;
+    await assertStudentNotFenced(deps.dbForTenant(other.tenantId),other.studentId);
+    return reverse ? linkTag(ctx,JSON.stringify([theirs,mine])) : linkTag(other,JSON.stringify([mine,theirs]));
+  }
+  async function linkedCurrent(ctx:StudentAuthContext, mine:MemoryPolicy, tag:string) {
+    return tag === await currentLinkTag(ctx,mine);
+  }
+  const linkedFactsCache = new Map<string, LinkedEntry>();
+
+  async function linkedFactsFor(ctx: StudentAuthContext, other: SiteSubject, read: () => Promise<LinkedFacts>): Promise<LinkedFacts> {
+    const key = subjectKey(ctx);
+    const partner = subjectKey(other);
+    const permit = async () => {
+      const [mine, theirs] = await Promise.all([memoryPolicy(ctx.tenantId), memoryPolicy(other.tenantId)]);
+      const cap = Math.min(mine.maxFacts, theirs.maxFacts);
+      if (!mine.longTermEnabled || !theirs.longTermEnabled || cap <= 0) return undefined;
+      return { policy: JSON.stringify([mine, theirs]), cap };
+    };
+    const allowed = await permit();
+    if (!allowed) {
+      linkedFactsCache.delete(key);
+      return [];
+    }
+    let entry = linkedFactsCache.get(key);
+    if (!entry || entry.partner !== partner || entry.policy !== allowed.policy || nowMs() >= entry.expires) {
+      linkedFactsCache.delete(key);
+      if (linkedFactsCache.size >= 10_000) linkedFactsCache.delete(linkedFactsCache.keys().next().value as string);
+      const pending: LinkedEntry = {
+        partner,
+        policy: allowed.policy,
+        expires: Infinity,
+        result: read()
+          .then(facts => facts.slice(0, allowed.cap))
+          .catch(() => []),
+      };
+      linkedFactsCache.set(key, pending);
+      entry = pending;
+    }
+    const facts = await entry.result;
+    // Check both policies again after the asynchronous read, including joined callers.
+    const current = await permit();
+    if (linkedFactsCache.get(key) !== entry) return [];
+    if (!current || current.policy !== entry.policy) {
+      linkedFactsCache.delete(key);
+      return [];
+    }
+    if (entry.expires === Infinity) entry.expires = nowMs() + (facts.length ? 60_000 : 30_000);
+    if (facts.length) linkedPermit.set(ctx, linkTag(other, current.policy));
+    return facts;
+  }
+
   async function pathwaysFacts(ctx: StudentAuthContext): Promise<ProfileFact[]> {
     if (!deps.profile) return [];
     let facts: readonly ProfileFact[];
@@ -708,7 +952,18 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       logEvent("chat_profile_unavailable");
       throw new ChatProfileUnavailableError();
     }
-    return facts.map((f) => ({ key: f.key, value: f.value, source: f.source }));
+    const own = facts.map((f) => ({ key: f.key, value: f.value, source: f.source }));
+    // unified-history: when the accounts are linked, the other site's existing read-only status joins the fixed facts, every turn. Its failure
+    // never fails the turn (readLinkedSiteFacts never throws and drops only the fact that failed).
+    const other = otherSiteOf.get(ctx);
+    if (!other) return own;
+    const signedProfile = deps.persons?.readLinkedProfile;
+    const runtime = signedProfile ? undefined : deps.platformForTenant?.(other.tenantId);
+    const read = signedProfile ? () => signedProfile(other) : runtime ? () => readLinkedSiteFacts(runtime, other.studentId) : undefined;
+    if (!read) return own;
+    linkedPermit.delete(ctx);
+    const extra = await linkedFactsFor(ctx, other, read);
+    return [...own, ...extra.filter((e) => !own.some((o) => o.key === e.key))];
   }
 
   async function readJson(req: ApiRequest, opts: { helpline?: boolean } = {}): Promise<{ ok: true; value: unknown } | { ok: false; res: ApiResponse }> {
@@ -735,8 +990,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     if (!snapshot) return false; // Legacy personal replies have no verifiable current snapshot.
     try {
       await assertStudentNotFenced(who.db, who.ctx.studentId);
-      return snapshot.policy === JSON.stringify(await memoryPolicy(who.ctx.tenantId))
-        && snapshot.revision === await readStudentMemoryRevision(who.db, who.ctx.studentId);
+      const mine = await memoryPolicy(who.ctx.tenantId);
+      if (snapshot.revision !== await readStudentMemoryRevision(who.db, who.ctx.studentId)) return false;
+      return snapshot.policy.startsWith("linked-v1:")
+        ? await linkedCurrent(who.ctx,mine,snapshot.policy)
+        : snapshot.policy === JSON.stringify(mine);
     } catch (err) {
       if (err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError) throw err;
       return false;
@@ -794,10 +1052,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const revision = await readStudentMemoryRevision(db, ctx.studentId);
       const snapshotCurrent = async () => {
         await assertStudentNotFenced(db, ctx.studentId);
-        return JSON.stringify(await memoryPolicy(ctx.tenantId)) === JSON.stringify(policy)
-          && await readStudentMemoryRevision(db, ctx.studentId) === revision;
+        const mine = await memoryPolicy(ctx.tenantId);
+        const tag = linkedPermit.get(ctx);
+        return JSON.stringify(mine) === JSON.stringify(policy)
+          && await readStudentMemoryRevision(db, ctx.studentId) === revision
+          && (!tag || await linkedCurrent(ctx,mine,tag));
       };
-      const stored = await listProfileFacts(db, { studentId: ctx.studentId,status:"confirmed",limit:policy.maxFacts });
+      const stored = await activePreferences(db, ctx.studentId, policy.maxFacts, nowDate().getTime());
       const confirmed = stored.filter(f=>canonicalPreferenceKey(f.key)!==null && isEligibleMemoryFact(f.key));
       const facts = [...confirmed.map(rankFactFromStored),...(await pathwaysFacts(ctx)).filter(f=>!confirmed.some(s=>publicFactKey(s.key)===publicFactKey(f.key))).map(f=>({...f,key:publicFactKey(f.key)}))].slice(0,policy.maxFacts);
       const optionIds = await ranking.optionIds({ tenantId: ctx.tenantId, studentId: ctx.studentId });
@@ -918,8 +1179,16 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     }
 
     await assertStudentNotFenced(db,ctx.studentId);
+    if (!crisis) await personFor(who);
     const thread = await getChatThread(db, { studentId: ctx.studentId, threadId });
-    if (!thread) return NOT_FOUND();
+    if (!thread) {
+      // The widget keeps the unsent draft here. A different thread would lose the conversation.
+      if (who.other) {
+        const elsewhere = await getChatThread(deps.dbForTenant(who.other.tenantId), { studentId: who.other.studentId, threadId }).catch(() => null);
+        if (elsewhere) return fail(409, "thread_on_other_site");
+      }
+      return NOT_FOUND();
+    }
 
     // D-093 6A: the Pathlynks name is redacted from stored text. If the profile cannot be read, that name is unknown, so redaction must not
     // fail open (p1-u8r M1): an ordinary turn is refused before anything is written, and a crisis turn is answered but stores no text.
@@ -1125,7 +1394,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         try{
           policy=await memoryPolicy(ctx.tenantId);
           revision=await readStudentMemoryRevision(db,ctx.studentId);
-          if(persistText&&thread.textStored)memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts:policy.longTermEnabled?await pathwaysFacts(ctx):[]});
+          if(persistText&&thread.textStored)memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts:policy.longTermEnabled?await pathwaysFacts(ctx):[],linkedTag:linkedPermit.get(ctx)});
           const currentPolicy=await memoryPolicy(ctx.tenantId);
           if(JSON.stringify(currentPolicy)!==JSON.stringify(policy)||revision!==await readStudentMemoryRevision(db,ctx.studentId)){
             policy={...NO_MEMORY_POLICY};memory=undefined;
@@ -1135,7 +1404,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           policy={...NO_MEMORY_POLICY};revision="";memory=undefined;
         }
       }
-      const snapshot = !crisis && memory !== undefined ? { revision, policy: JSON.stringify(policy) } : undefined;
+      const snapshot = !crisis && memory !== undefined ? { revision, policy: linkedPermit.get(ctx) ?? JSON.stringify(policy) } : undefined;
       const publicationCurrent = async () => crisis || snapshot === undefined || await replayCurrent(who, snapshot);
       const variant: GraphVariant = quiet ? "quiet" : !consentOk || overlong ? "textless" : "full";
       let result;
@@ -1153,7 +1422,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const meter: UsageMeter = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
       try {
         const runGraph = () =>
-          memoryUseScope.run(async()=>{await assertStudentNotFenced(db,ctx.studentId);return JSON.stringify(await memoryPolicy(ctx.tenantId))===JSON.stringify(policy)&&revision===await readStudentMemoryRevision(db,ctx.studentId);},()=>redactionScope.run(redactors, () =>
+          memoryUseScope.run(async()=>snapshot !== undefined && await replayCurrent(who,snapshot),()=>redactionScope.run(redactors, () =>
             groundingThread.run(`${ctx.tenantId}|${ctx.studentId}|${threadId}`, () =>
               runStudentTurn(graphDepsFor(ctx.tenantId, db, variant), {
                 mode: "authenticated",
@@ -1220,6 +1489,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // A12: the provider chain failed. The apology is shown, nothing is kept and nothing is counted, so the retry runs again.
       if (result.retryable) {
         await abandon();
+        if (snapshot?.policy.startsWith("linked-v1:") && !await publicationCurrent())
+          return respond(409,{error:"memory_changed",retryWithNewTurn:true});
         return respond(200, response);
       }
       // M2: a crisis turn past its window's budget is answered with the helpline and stores no text. One whose flag or escalation write failed gives its slot back.
@@ -1385,20 +1656,31 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     if (matched.params.studentId !== ctx.studentId) return NOT_FOUND();
 
     const db = deps.dbForTenant(ctx.tenantId);
-    const who: Who = { ctx, db, now: nowDate() };
-
+    const who: Who = { ctx, db, now: nowDate(), signedStudent: !isPartnerKeyToken(token) };
     if (matched.id === "postChatTurn") return handleTurn(req, who, matched.params);
 
     const limited = limitCheck(ctx);
     if (limited) return limited;
 
     if(matched.id!=="createChatThread"&&matched.id!=="getChatThread"){if(ctx.minor&&!ctx.guardianConsent)return fail(403,"consent_required");await assertStudentNotFenced(db,ctx.studentId);}
+    // Only resolve history after the request passes rate limits and consent checks.
+    const person = matched.id === "listChatThreads" || matched.id === "getChatThread" ? await personFor(who) : null;
     const query=new URL(req.url,"http://vc-api.invalid").searchParams;
     switch (matched.id) {
       case "listChatThreads": {
         if([...query.keys()].some(k=>k!=="cursor"&&k!=="limit")||query.getAll("cursor").length>1||query.get("cursor")===""||query.getAll("limit").length>1)return fail(400,"invalid_request");
         const raw=query.get("limit");if(raw!==null&&!/^(?:[1-9]|[1-4][0-9]|50)$/.test(raw))return fail(400,"invalid_request");
-        const page=await listChatThreads(db,{studentId:ctx.studentId,...(raw?{limit:Number(raw)}:{}),...(query.has("cursor")?{cursor:query.get("cursor")!}:{})});
+        const cursor = query.get("cursor") ?? undefined;
+        const ownPage = () => listOwnThreads(db, ctx.tenantId, ctx.studentId, raw ? Number(raw) : undefined, cursor);
+        const other = person?.linked ? who.other : undefined;
+        let page = other ? await listPersonThreads([
+          {db,tenantId:ctx.tenantId,studentId:ctx.studentId},
+          {db:deps.dbForTenant(other.tenantId),tenantId:other.tenantId,studentId:other.studentId},
+        ], raw ? Number(raw) : 20, cursor) : await ownPage();
+        if (other) {
+          const fresh = await pairedSite(ctx);
+          if (!fresh || fresh.tenantId !== other.tenantId || fresh.studentId !== other.studentId) page = await ownPage();
+        }
         return respond(200,ThreadListSchema.parse({threads:page.items.map(({threadId,createdAt,lastActivityAt,textStored,quest})=>({threadId,createdAt,lastActivityAt,textStored,...(quest?{quest}:{})})),...(page.nextCursor?{nextCursor:page.nextCursor}:{})}));
       }
       case "createChatThread": {
@@ -1411,15 +1693,28 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
       case "getChatThread": {
         const threadId = matched.params.threadId!;
-        const thread = await getChatThread(db, { studentId: ctx.studentId, threadId });
+        // unified-history: a linked student reads a thread of either site; the rows are always read with that site's own db and student id.
+        let home: { db: Db; studentId: string; readOnlySite?: "Vidysea" | "PathLynks" } = { db, studentId: ctx.studentId };
+        let thread = await getChatThread(db, { studentId: ctx.studentId, threadId });
+        if (!thread && person?.linked && who.other) {
+          const odb = deps.dbForTenant(who.other.tenantId);
+          const found = await getChatThread(odb, { studentId: who.other.studentId, threadId }).catch(() => null);
+          if (found) {
+            thread = found;
+            home = { db: odb, studentId: who.other.studentId,
+              readOnlySite: who.other.tenantId === deps.persons?.vidyseaTenantId ? "Vidysea" : "PathLynks" };
+          }
+        }
         if (!thread) return NOT_FOUND();
         // An erased thread remains absent; an existing fenced thread reveals no turns.
-        await assertStudentNotFenced(db,ctx.studentId);
+        await assertStudentNotFenced(home.db,home.studentId);
         // Preserve the original text-free own-thread response when current consent is absent.
         // Previously stored turns never become readable because an older token had consent.
-        if (ctx.minor && !ctx.guardianConsent) return respond(200, ThreadSchema.parse({ threadId, turns: [], textStored: false, ...(thread.quest ? { quest: thread.quest } : {}) }));
-        const rows = (await listChatTurns(db, { studentId: ctx.studentId, threadId })).filter((r) => r.status !== "in_progress");
-        const turns = rows.map((r) => {
+        if (ctx.minor && !ctx.guardianConsent) return home.readOnlySite ? NOT_FOUND() : respond(200, ThreadSchema.parse({ threadId, turns: [], textStored: false, ...(thread.quest ? { quest: thread.quest } : {}) }));
+        const rows = (await listChatTurns(home.db, { studentId: home.studentId, threadId })).filter((r) => r.status !== "in_progress");
+        const linked = rows.some(r=>r.memorySnapshot?.policy.startsWith("linked-v1:"));
+        const tag = linked ? await currentLinkTag(ctx,await memoryPolicy(ctx.tenantId),!!home.readOnlySite) : undefined;
+        const turns = permittedTurns(rows,tag).map((r) => {
           const stored = r.role === "assistant" ? TurnResponseSchema.safeParse(r.response) : undefined;
           return {
             turnId: r.turnId,
@@ -1431,8 +1726,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             ...(stored?.success ? { claims: stored.data.claims, sources: stored.data.sources, ...(stored.data.answerBasis !== undefined ? { answerBasis: stored.data.answerBasis } : {}) } : {}),
           };
         });
-        await assertStudentNotFenced(db,ctx.studentId);
-        return respond(200, ThreadSchema.parse({ threadId, turns,...(thread.quest?{quest:thread.quest}:{}), ...(thread.textStored === false ? { textStored: false } : {}) }));
+        await assertStudentNotFenced(home.db,home.studentId);
+        if (home.readOnlySite) {
+          const fresh = await pairedSite(ctx);
+          if (!fresh || fresh.tenantId !== who.other?.tenantId || fresh.studentId !== home.studentId) return NOT_FOUND();
+        }
+        return respond(200, ThreadSchema.parse({ threadId, turns, ...(home.readOnlySite ? { readOnlySite: home.readOnlySite } : {}), ...(thread.quest?{quest:thread.quest}:{}), ...(thread.textStored === false ? { textStored: false } : {}) }));
       }
       case "getChatProfile":
         return respond(200, await profileView(who,query.get("cursor")??undefined));
@@ -1462,28 +1761,43 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
 
 
 export {readStudentMemoryRevision};
+// A linked answer and its question form a pair. Do not reintroduce old linked
+// content via prompt history, voice, or a later refresh with different permissions.
+function permittedTurns<T extends {turnId:string;memorySnapshot?:{policy:string}}>(rows:readonly T[], tag?:string) {
+  const hidden = new Set(rows.filter(r=>r.memorySnapshot?.policy.startsWith("linked-v1:") &&
+    r.memorySnapshot.policy!==tag).map(r=>r.turnId));
+  return rows.filter(r=>!hidden.has(r.turnId));
+}
+// Apply the same freshness policy before both model guidance and recommendation ranking.
+async function activePreferences(db: Db, studentId: string, limit: number, now: number) {
+  const rows = await recentProfileFacts(db,studentId,now);
+  return rows.filter(f=>isEligibleMemoryFact(f.key)).slice(0,limit);
+}
+
 /** Server-only shared text/voice memory read. Caller must establish consent and resolve fresh policy. */
 const SITE_LIST_FACT_KEYS:ReadonlySet<string>=new Set(["shortlist","applications","journey_plans","visa_applications","favourites","saved_scholarships"]);
-export async function loadStudentMemoryContext(db:Db,input:{studentId:string;threadId:string;turnId?:string;before?:string;policy:MemoryPolicy;liveFacts?:readonly ProfileFact[]}){
+export async function loadStudentMemoryContext(db:Db,input:{studentId:string;threadId:string;turnId?:string;before?:string;policy:MemoryPolicy;liveFacts?:readonly ProfileFact[];linkedTag?:string}){
  await assertStudentNotFenced(db,input.studentId);
  const policy=parseMemoryPolicy(input.policy)??NO_MEMORY_POLICY;
  const thread=await getChatThread(db,{studentId:input.studentId,threadId:input.threadId});
  const snapshot=await readStudentMemorySnapshot(db,input.studentId),revision=snapshot.revision;
  if(!thread?.textStored)return {messages:[],facts:[],revision};
  const rows=policy.shortTermEnabled&&policy.contextMessages>0&&snapshot.historyUsable?await listChatContext(db,{studentId:input.studentId,threadId:input.threadId,...(input.turnId?{turnId:input.turnId}:{}),...(input.before?{before:input.before}:{}),...(snapshot.historyAfter?{after:snapshot.historyAfter}:{}),maxMessages:policy.contextMessages}):[];
- const stored=policy.longTermEnabled&&policy.maxFacts>0?(await listProfileFacts(db,{studentId:input.studentId,status:"confirmed",limit:policy.maxFacts})).filter(f=>canonicalPreferenceKey(f.key)!==null):[];
+ const stored=policy.longTermEnabled&&policy.maxFacts>0?await activePreferences(db,input.studentId,policy.maxFacts,input.before ? Date.parse(input.before) : Date.now()):[];
  const knownNames=(input.liveFacts??[]).filter(f=>/name/i.test(f.key)).map(f=>f.value);
  const live=(input.liveFacts??[]).filter(f=>f.source==="pathlynks"||f.source==="vidysea");
  // 3 Dec (review): a chat-learned fact named like a site list ("applications") never hides the site's own live list.
  const shadowed=(k:string)=>SITE_LIST_FACT_KEYS.has(publicFactKey(k))&&live.some(l=>l.source==="vidysea"&&publicFactKey(l.key)===publicFactKey(k));
- const merged:ProfileFact[]=policy.longTermEnabled?[...stored.filter(f=>!shadowed(f.key)).map(f=>({key:f.key,value:f.value,source:"student-confirmed" as const})),...live.filter(l=>!stored.some(f=>!shadowed(f.key)&&publicFactKey(f.key)===publicFactKey(l.key)))].filter(f=>isEligibleMemoryFact(f.key)):[];
+ const merged:ProfileFact[]=policy.longTermEnabled?[...stored.filter(f=>!shadowed(f.key)).map(f=>({key:f.key,value:f.value,source:"student-confirmed" as const})),...live.filter(l=>!stored.some(f=>!shadowed(f.key)&&publicFactKey(f.key)===publicFactKey(l.key)))].filter(f=>isEligibleMemoryFact(f.key)||(f.source==="pathlynks"&&PL_PROGRESS_KEYS.has(f.key))):[];
  // Review 3 Dec (T-SI-4): the site's own shortlist is always kept inside maxFacts (it answers "compare my shortlist"), and its programme and
  // university names are not name-masked ("Jain University" for a student named Jain); emails and phone numbers are still masked.
  // 3 Dec (T-SI-9): the same for the site's other lists (applications, journey maps, visa, favourites, saved scholarships), which answer "my applications".
  const siteLists=merged.filter(f=>f.source==="vidysea"&&SITE_LIST_FACT_KEYS.has(f.key)).slice(0,Math.max(0,policy.maxFacts));
- const others=merged.filter(f=>!siteLists.includes(f)).slice(0,Math.max(0,policy.maxFacts-siteLists.length));
+ const progress=merged.filter(f=>f.source==="pathlynks"&&PL_PROGRESS_KEYS.has(f.key));
+ const others=[...progress,...merged.filter(f=>!siteLists.includes(f)&&!progress.includes(f))].slice(0,Math.max(0,policy.maxFacts-siteLists.length));
  const kept=merged.filter(f=>siteLists.includes(f)||others.includes(f));
  const facts:ProfileFact[]=kept.map(f=>({...f,key:redactPii(publicFactKey(f.key),{knownNames}).text,value:redactPii(f.value,siteLists.includes(f)?{}:{knownNames}).text}));
  if(revision!==await readStudentMemoryRevision(db,input.studentId))return {messages:[],facts:[],revision:await readStudentMemoryRevision(db,input.studentId)};
- await assertStudentNotFenced(db,input.studentId);return {messages:rows.map(r=>({role:r.role,text:r.text})),facts,revision};
+ await assertStudentNotFenced(db,input.studentId);
+ return {messages:permittedTurns(rows,input.linkedTag).map(r=>({role:r.role,text:r.text})),facts,revision};
 }

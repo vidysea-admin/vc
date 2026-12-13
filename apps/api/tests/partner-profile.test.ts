@@ -359,3 +359,19 @@ test("PL-own-data hostile: a missing, extra or mistyped key, another student, ra
   assert.equal(facts.find((x) => x.key === "saved_careers")!.value, "Doc tor; 7");
   assert.equal(facts.find((x) => x.key === "career_matches")!.value, "Health care (fit: high)");
 });
+
+test("T-077: signed progress is bounded, owned and separate from self-reported preferences", async()=>{
+  const progress = { completedTitles:["Learning Style","Multiple Intelligence","Personality"],learningStyle:"Visual",
+    nextStep:"Master NCERT Biology Chapters",extracurriculars:["Science Club"] };
+  const read=(changes:Record<string,unknown>)=>reader(fakeFetch(()=>new Response(wide(changes),{status:200})).f).facts(SID);
+  const facts=await read({progress});
+  const get=(k:string)=>facts.find(x=>x.key===k)?.value;
+  assert.match(get("assessment_status")??"",/Multiple Intelligence/);
+  assert.equal(get("assessment_learning_style"),"Visual");
+  assert.equal(get("quest_next_step"),progress.nextStep);
+  assert.equal(get("quest_extracurriculars"),"Science Club");
+  for(const bad of [{...progress,extra:true},{...progress,completedTitles:["Personality","Personality"]},
+    {...progress,learningStyle:"unexpected"}, {...progress,nextStep:"https://untrusted.invalid"},
+    {...progress,extracurriculars:["student@example.invalid"]}]) await assert.rejects(read({progress:bad}));
+  await assert.rejects(read({progress,studentId:"wrong-owner"}));
+});

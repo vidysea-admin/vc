@@ -118,6 +118,7 @@ import {
   withChatRoutes,
   type ChatApiDeps,
 } from "./chat.js";
+import { devPairingFromEnv } from "./dev-pairing.js";
 import {
   VoiceConfigError,
   assertVoiceGoLive,
@@ -1040,6 +1041,7 @@ export async function startApi(
   if ([...platformRuntimes.values()].some(p=>p.vidysea) && env.VIDYSEA_ALLOW_PRIVILEGED_ROLE === "1") adminLog({level:"warn",event:"vidysea_privileged_role_override",message:"VIDYSEA_ALLOW_PRIVILEGED_ROLE=1 (D-123): connect-time privilege refusal skipped; SELECT-only read-only transactions remain"});
   // 1 Dec PL-20: a test site whose profile comes from its own read-only endpoint (partnerProfileReadersFromEnv) is read there; everything else as before.
   const partnerProfiles = chatSetup || voiceSetup ? partnerProfileReadersFromEnv(env, { onConfigError: (message) => adminLog({ level: "error", event: "partner_profile_config", message }) }) : new Map<string, PartnerProfileReader>();
+  const personsDeps = chatSetup ? devPairingFromEnv(env, partnerProfiles) : undefined;
   const liveProfile: ChatApiDeps["profile"] = platformRuntimes.size || partnerProfiles.size ? {
     async facts(who) {
       const partnerProfile = partnerProfiles.get(who.tenantId);
@@ -1205,6 +1207,7 @@ export async function startApi(
               // D-177: the HMAC key for the claim marker. Unset = the carry-over is off (the chat route logs that once).
               ...(env.VC_GUEST_CLAIM_KEY ? { guestClaimKey: env.VC_GUEST_CLAIM_KEY } : {}),
               platformForTenant: (tenantId: string) => platformForTenant(tenantId) ?? navOnly.get(tenantId),
+              ...(personsDeps ? { persons: personsDeps } : {}),
               ...(pathlynksTimeoutMs !== undefined ? { pathlynksTimeoutMs } : {}),
             },
             { enabled: true, gatesDir: chatSetup.chat.gatesDir ?? DEFAULT_GATES_DIR, env },

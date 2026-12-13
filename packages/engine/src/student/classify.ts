@@ -2165,7 +2165,20 @@ function ownListBareRules(tool: StudentIntentTool, t: { one: string }): [Student
   return rules;
 }
 
+// T-077.2: use a report for interpretation, leave completion counts with assessment status.
+// Full questions only: e.g. "improve my learning style" and "suggest a weekly plan" need guidance.
+const ownQuestion = (pattern: string) => new RegExp(T_LEAD + pattern + T_TAIL, "iu");
+const OWN_PLAN = String.raw`(?:(?:(?:one|1)[ -]week|weekly|monthly|yearly)\s+(?:profile[ -]building\s+)?|(?:profile[ -]building|career\s+quest|year)\s+)plan`;
+const NEXT_TASK = String.raw`(?:first|next|pending)\s+(?:step|task|activity)`;
 const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
+  ["pathlynks_report", ownQuestion(String.raw`(?:${T_VIEW}|explain\s+)?my\s+(?:(?:preferred\s+)?learning\s+style|(?:learning\s+style|personality|multiple\s+intelligences?)\s+(?:assessment\s+)?(?:report|results?))`)],
+  ["pathlynks_report", ownQuestion(String.raw`(?:explain|interpret|summari[sz]e)\s+my\s+assessment\s+results?|what\s+do\s+my\s+assessment\s+results\s+(?:mean|say\s+about\s+how\s+i\s+learn)`)],
+  ["pathlynks_report", ownQuestion(String.raw`mer[ai]\s+learning\s+style\s+(?:kya\s+hai|batao)|मेरी\s+सीखने\s+की\s+शैली\s+क्या\s+है`)],
+  ["pathlynks_year_plan", ownQuestion(String.raw`(?:${T_VIEW})?(?:the\s+)?(?:${NEXT_TASK}\s+(?:on|of|in|for)\s+)?my\s+${OWN_PLAN}(?:\s+${T_STATE})?`)],
+  ["pathlynks_year_plan", ownQuestion(String.raw`${T_VIEW}my\s+${NEXT_TASK}\s+(?:on|in|for)\s+(?:career\s+quest|profile[ -]building|my\s+${OWN_PLAN})`)],
+  ["pathlynks_year_plan", ownQuestion(String.raw`(?:${T_VIEW})?my\s+(?:saved\s+|logged\s+)?(?:extra[ -]?curricular\s+)?activities(?:\s+in\s+my\s+profile)?`)],
+  ["pathlynks_year_plan", ownQuestion(String.raw`(?:which|what|how\s+many)\s+(?:extra[ -]?curricular\s+)?activit(?:y|ies)\s+(?:have\s+i\s+(?:logged|added|saved)|did\s+i\s+(?:log|add|save))(?:\s+(?:on|in|to)\s+my\s+profile)?`)],
+  ["pathlynks_year_plan", ownQuestion(String.raw`mere\s+(?:weekly\s+)?plan\s+me(?:in)?\s+(?:agla|pehla)\s+(?:step|task)\s+kya\s+hai|मेरे\s+प्लान\s+में\s+अगला\s+कदम\s+क्या\s+है`)],
   ...T_TOPICS.flatMap(([tool, t]): [StudentIntentTool, RegExp][] => [
     [tool, new RegExp(`${T_LEAD}${T_VIEW}my\\s+${t.one}(?:\\s+${T_STATE})?(?:\\s+(?:going|looking))?${T_TAIL}`, "i")],
     [tool, new RegExp(`${T_LEAD}my\\s+${t.one}\\s+${T_STATE}${T_TAIL}`, "i")],

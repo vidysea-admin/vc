@@ -37,6 +37,8 @@ export interface ChatThreadDoc {
   lastActivityAt: string;
   /** false once any turn of this thread was answered without storing its text (D-093 4A). */
   textStored: boolean;
+  /** unified-history (unit E): the VC person this thread belongs to, set by stampChatHistoryWithPerson once the student's two site accounts are linked. */
+  vcPersonId?: string;
   quest?: { role: "greeter" | "ikigai" | "cadence" | "coach" | "decide"; island: "hub" | "dashboard" | "help" | "know-yourself" | "career-selection" | "profile-building" | "university-selection" };
 }
 
@@ -74,6 +76,8 @@ export interface ChatTurnDoc {
   voiceAudit?: Array<{ reason: string; detail?: string; at: string }>;
   /** D-177: set to "guest" on a row copied in from the student's earlier signed-out chat (appendGuestTurns). */
   source?: "guest";
+  /** unified-history (unit E): the VC person this turn belongs to (see ChatThreadDoc.vcPersonId). */
+  vcPersonId?: string;
 }
 
 export interface StudentUsageDoc {
@@ -698,4 +702,36 @@ export async function listChatContext(db:Db,input:{studentId:string;threadId:str
  if(pairs.length*2+2>cap)break;const size=user.text.length+assistant.text.length;if(chars+size>12000)break;chars+=size;pairs.push([user,assistant]);
  }
  await assertStudentNotFenced(db,input.studentId);return pairs.reverse().flat();
+}
+
+/**
+ * unified-history (unit E): tags every thread and turn of ONE student on ONE site with the VC person they belong to. Idempotent: a row already
+ * tagged with this person is not written again, so a second call writes nothing. Only `vcPersonId` is set; no text or id is changed, so there is
+ * nothing to undo if the student gets fenced meanwhile (erasure removes the rows themselves). Fence-aware like every writer in this file.
+ */
+export async function stampChatHistoryWithPerson(db: Db, input: { studentId: string; vcPersonId: string }): Promise<{ threads: number; turns: number }> {
+  requireScopedDb(db, "stampChatHistoryWithPerson");
+  requireNonEmptyFields(input, "stampChatHistoryWithPerson");
+  const pending = async (col: Collection<{ _id: string; vcPersonId?: string }>, op: { timeoutMS: number }): Promise<string[]> =>
+    (await col.find({ studentId: input.studentId } as never, { projection: { _id: 1, vcPersonId: 1 }, timeoutMS: op.timeoutMS } as never).toArray()).filter((d) => d.vcPersonId !== input.vcPersonId).map((d) => d._id);
+  const write = async (col: Collection<{ _id: string; vcPersonId?: string }>, ids: string[], op: { timeoutMS: number }): Promise<void> => {
+    for (let i = 0; i < ids.length; i += 500) {
+      await col.bulkWrite(
+        ids.slice(i, i + 500).map((_id) => ({ updateOne: { filter: { _id, studentId: input.studentId } as never, update: { $set: { vcPersonId: input.vcPersonId } } } })),
+        op,
+      );
+    }
+  };
+  return fencedStudentWrite(
+    db,
+    input.studentId,
+    async (op) => {
+      const threads = await pending(threadsOf(db) as never, op);
+      const turns = await pending(turnsOf(db) as never, op);
+      await write(threadsOf(db) as never, threads, op);
+      await write(turnsOf(db) as never, turns, op);
+      return { threads: threads.length, turns: turns.length };
+    },
+    async () => undefined,
+  );
 }

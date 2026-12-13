@@ -1,0 +1,443 @@
+/**
+ * unified-history (unit E) over the real chat routes: one student, one chat across Vidysea and PathLynks.
+ * The pairing connector and the PathLynks port are fakes (never a database, B8); every id and fact is invented (B13).
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { COLLECTION_NAMES } from "@vc/db";
+import type { StudentGraphDeps } from "@vc/engine";
+import { DEFAULT_MEMORY_POLICY } from "../src/partners.js";
+import { GERMANY_QUESTION, adult, call, chatWorld, minor, newThread, settle, studentToken, threadsPath, turnsPath } from "./chat-fixtures.js";
+
+const VID = "11111111-aaaa-bbbb-cccc-000000000001";
+const PL = "pl-student-7001";
+const OTHER_VID = "22222222-aaaa-bbbb-cccc-000000000002";
+const VT = "vidysea-dev";
+const PT = "pathlynks-preprod";
+const enabledPolicy = async () => ({ ...DEFAULT_MEMORY_POLICY });
+
+function fakePairing(map: { toPl?: Record<string, string | number>; toVid?: Record<string, string> } = { toPl: { [VID]: PL }, toVid: { [PL]: VID } }, mode: "ok" | "throws" | "notok" = "ok") {
+  const calls: string[] = [];
+  return {
+    calls,
+    pairing: {
+      getPathlynksPairing: async (id: string) => {
+        calls.push(`toPl:${id}`);
+        if (mode === "throws") throw new Error("connect ECONNREFUSED host=db.internal password=hunter2");
+        if (mode === "notok") return { ok: false };
+        const v = map.toPl?.[id];
+        return { ok: true, rows: v === undefined ? [] : [{ pathlynksStudentId: v }] };
+      },
+      getVidyseaPairing: async (id: string) => {
+        calls.push(`toVid:${id}`);
+        if (mode === "throws") throw new Error("connect ECONNREFUSED");
+        if (mode === "notok") return { ok: false };
+        const v = map.toVid?.[id];
+        return { ok: true, rows: v === undefined ? [] : [{ vidyseaUserId: v }] };
+      },
+    },
+  };
+}
+
+function world(pairing: ReturnType<typeof fakePairing>, extra: Record<string, unknown> = {}) {
+  return chatWorld({ deps: { persons: { vidyseaTenantId: VT, pathlynksTenantId: PT, pairing: pairing.pairing }, ...extra } as never });
+}
+const tokenFor = (studentId: string, tenant: string) => studentToken(adult(studentId, tenant));
+const listIds = async (w: ReturnType<typeof world>, token: string, studentId: string, query = "") =>
+  call(w, "GET", `${threadsPath(studentId)}${query}`, { token });
+const all = (w: ReturnType<typeof world>, name: string) => w.fakeDb.collection(name).all() as unknown as Record<string, unknown>[];
+
+test("E link found: one person for both subjects, and each site's history shows both sites' threads", async () => {
+  const p = fakePairing();
+  const w = world(p);
+  try {
+    const vt = await tokenFor(VID, VT);
+    const pt = await tokenFor(PL, PT);
+    const tv = await newThread(w, vt, VID);
+    w.clock.ms += 1000;
+    const tp = await newThread(w, pt, PL);
+    const fromVid = await listIds(w, vt, VID);
+    assert.equal(fromVid.status, 200);
+    assert.deepEqual(fromVid.json.threads.map((t: { threadId: string }) => t.threadId), [tp, tv]);
+    const fromPl = await listIds(w, pt, PL);
+    assert.deepEqual(fromPl.json.threads.map((t: { threadId: string }) => t.threadId), [tp, tv]);
+    assert.equal(all(w, COLLECTION_NAMES.vc_persons).length, 1);
+    const links = all(w, COLLECTION_NAMES.vc_person_links);
+    assert.equal(links.length, 2);
+    assert.equal(new Set(links.map((l) => l.vcPersonId)).size, 1);
+    // the other site's thread opens, with its own turns, from either site
+    const opened = await call(w, "GET", `${threadsPath(VID)}/${tp}`, { token: vt });
+    assert.equal(opened.status, 200);
+    assert.equal(opened.json.threadId, tp);
+    assert.equal(opened.json.readOnlySite, "PathLynks");
+    const reverse = await call(w, "GET", `${threadsPath(PL)}/${tv}`, { token: pt });
+    assert.equal(reverse.json.readOnlySite, "Vidysea");
+    const local = await call(w, "GET", `${threadsPath(VID)}/${tv}`, { token: vt });
+    assert.equal(local.json.readOnlySite, undefined);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("E no link: separate persons, nothing merged, only the own site's threads", async () => {
+  const p = fakePairing({ toPl: {}, toVid: {} });
+  const w = world(p);
+  try {
+    const vt = await tokenFor(VID, VT);
+    const pt = await tokenFor(PL, PT);
+    const tv = await newThread(w, vt, VID);
+    const tp = await newThread(w, pt, PL);
+    assert.deepEqual((await listIds(w, vt, VID)).json.threads.map((t: { threadId: string }) => t.threadId), [tv]);
+    assert.deepEqual((await listIds(w, pt, PL)).json.threads.map((t: { threadId: string }) => t.threadId), [tp]);
+    assert.equal(all(w, COLLECTION_NAMES.vc_persons).length, 2);
+    assert.ok(all(w, COLLECTION_NAMES.chat_threads).every((t) => t.vcPersonId === undefined));
+    assert.equal((await call(w, "GET", `${threadsPath(VID)}/${tp}`, { token: vt })).status, 404, "the other site's thread is not reachable without a link");
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("E the merge is idempotent: repeated reads change nothing after the first", async () => {
+  const p = fakePairing();
+  const w = world(p);
+  try {
+    const vt = await tokenFor(VID, VT);
+    const pt = await tokenFor(PL, PT);
+    await newThread(w, vt, VID);
+    await newThread(w, pt, PL);
+    await listIds(w, vt, VID);
+    const snapshot = () => JSON.stringify([all(w, COLLECTION_NAMES.vc_persons), all(w, COLLECTION_NAMES.vc_person_links), all(w, COLLECTION_NAMES.chat_threads)]);
+    const first = snapshot();
+    assert.ok(all(w, COLLECTION_NAMES.vc_persons)[0]!.historyMergedAt, "marked merged once");
+    w.clock.ms += 600_000;
+    await listIds(w, vt, VID);
+    await listIds(w, pt, PL);
+    assert.equal(snapshot(), first);
+    assert.equal(all(w, COLLECTION_NAMES.vc_persons).length, 1);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("E another student's rows are never read: the pairing query carries the caller's own id and their threads stay hidden", async () => {
+  const p = fakePairing({ toPl: { [VID]: PL }, toVid: { [PL]: VID } });
+  const w = world(p);
+  try {
+    const vt = await tokenFor(VID, VT);
+    const other = await tokenFor(OTHER_VID, VT);
+    const theirs = await newThread(w, other, OTHER_VID);
+    await newThread(w, vt, VID);
+    const res = await listIds(w, vt, VID);
+    assert.ok(!res.json.threads.some((t: { threadId: string }) => t.threadId === theirs));
+    assert.equal((await call(w, "GET", `${threadsPath(VID)}/${theirs}`, { token: vt })).status, 404);
+    assert.ok(p.calls.length > 0 && p.calls.every((c) => c === `toPl:${VID}`), JSON.stringify(p.calls));
+    // a path for someone else's id is refused before any pairing read
+    const before = p.calls.length;
+    assert.equal((await listIds(w, vt, OTHER_VID)).status, 404);
+    assert.equal(p.calls.length, before);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("E a guest-like id never resolves to a person and no pairing read is made", async () => {
+  const p = fakePairing({ toPl: { "guest-abc": PL }, toVid: {} });
+  const w = world(p);
+  try {
+    const gt = await tokenFor("guest-abc", VT);
+    await newThread(w, gt, "guest-abc");
+    assert.equal((await listIds(w, gt, "guest-abc")).status, 200);
+    assert.deepEqual(p.calls, []);
+    assert.equal(all(w, COLLECTION_NAMES.vc_persons).length, 0);
+    assert.equal(all(w, COLLECTION_NAMES.vc_person_links).length, 0);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("E a connector error leaves the turn working unlinked", async () => {
+  for (const mode of ["throws", "notok"] as const) {
+    const p = fakePairing(undefined, mode);
+    const w = world(p);
+    try {
+      const vt = await tokenFor(VID, VT);
+      const tv = await newThread(w, vt, VID);
+      const turn = await call(w, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "e-1" } });
+      assert.equal(turn.status, 200, mode);
+      await settle();
+      const list = await listIds(w, vt, VID);
+      assert.equal(list.status, 200);
+      assert.deepEqual(list.json.threads.map((t: { threadId: string }) => t.threadId), [tv]);
+      assert.equal(all(w, COLLECTION_NAMES.vc_person_links).length, 1, "only the own account is linked to a person");
+      assert.ok(!JSON.stringify(w.logs).includes("hunter2"), "no connector text reaches the log");
+    } finally {
+      w.cleanup();
+    }
+  }
+});
+
+test("E pagination across both sites returns every thread once, newest first", async () => {
+  const p = fakePairing();
+  const w = world(p);
+  try {
+    const vt = await tokenFor(VID, VT);
+    const pt = await tokenFor(PL, PT);
+    const made: string[] = [];
+    for (const [t, id] of [[vt, VID], [pt, PL], [vt, VID], [pt, PL], [vt, VID]] as const) {
+      made.unshift(await newThread(w, t, id));
+      w.clock.ms += 1000;
+    }
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 6; page++) {
+      const res = await listIds(w, vt, VID, `?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+      assert.equal(res.status, 200);
+      seen.push(...res.json.threads.map((t: { threadId: string }) => t.threadId));
+      cursor = res.json.nextCursor;
+      if (!cursor) break;
+    }
+    assert.deepEqual(seen, made);
+    assert.equal((await listIds(w, vt, VID, "?cursor=not-a-cursor")).status, 400);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("E linked: the other site's status joins the turn's fixed facts, read with the linked id only", async () => {
+  const p = fakePairing();
+  const reads: string[] = [];
+  const pathlynks = {
+    getStudentProfile: async () => ({ status: "unavailable" }),
+    getCompareList: async () => ({ status: "unavailable" }),
+    getSavedCareers: async (id: string) => { reads.push(`careers:${id}`); return { status: "ok", data: [{ career_name: "Marine Biologist" }] }; },
+    getAssessmentStatus: async (id: string) => { reads.push(`assessment:${id}`); return { status: "ok", data: { status: "completed", completed: 3, inProgress: 0 } }; },
+  } as unknown as NonNullable<StudentGraphDeps["pathlynks"]>;
+  const w = world(p, {
+    memoryPolicyForTenant: enabledPolicy,
+    profile: { facts: async () => [] },
+    platformForTenant: (t: string) => (t === PT ? { pathlynks } : undefined),
+  });
+  try {
+    const vt = await tokenFor(VID, VT);
+    const tv = await newThread(w, vt, VID);
+    const turn = await call(w, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "f-1" } });
+    assert.equal(turn.status, 200);
+    const sent = w.provider.calls.filter((c) => c.skillName === "kb-answer").at(-1)!.input as { memory: { facts: { key: string; value: string; source: string }[] } };
+    const keys = sent.memory.facts.map((f) => f.key);
+    assert.ok(keys.includes("PathLynks assessment status") && keys.includes("PathLynks saved careers"), JSON.stringify(keys));
+    assert.ok(sent.memory.facts.every((f) => f.source === "pathlynks"));
+    assert.deepEqual(reads.sort(), [`assessment:${PL}`, `careers:${PL}`]);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("E unlinked: no other-site read is made", async () => {
+  const p = fakePairing({ toPl: {}, toVid: {} });
+  let touched = 0;
+  const pathlynks = new Proxy({}, { get: () => { touched += 1; return async () => ({ status: "unavailable" }); } }) as unknown as NonNullable<StudentGraphDeps["pathlynks"]>;
+  const w = world(p, { memoryPolicyForTenant: enabledPolicy, profile: { facts: async () => [] }, platformForTenant: (t: string) => (t === PT ? { pathlynks } : undefined) });
+  try {
+    const vt = await tokenFor(VID, VT);
+    const tv = await newThread(w, vt, VID);
+    assert.equal((await call(w, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "u-1" } })).status, 200);
+    assert.equal(touched, 0);
+  } finally {
+    w.cleanup();
+  }
+});
+
+const plPort = (reads: string[], hang = false) =>
+  ({
+    getStudentProfile: async () => ({ status: "unavailable" }),
+    getCompareList: async () => ({ status: "unavailable" }),
+    getSavedCareers: async (id: string) => { reads.push(`careers:${id}`); return hang ? new Promise(() => undefined) : { status: "ok", data: [{ career_name: "Marine Biologist" }] }; },
+    getAssessmentStatus: async (id: string) => { reads.push(`assessment:${id}`); return hang ? new Promise(() => undefined) : { status: "ok", data: { status: "completed", completed: 3, inProgress: 0 } }; },
+  }) as unknown as NonNullable<StudentGraphDeps["pathlynks"]>;
+const factKeys = (w: ReturnType<typeof world>) => {
+  const sent = w.provider.calls.filter((c) => c.skillName === "kb-answer").at(-1)!.input as { memory: { facts: { key: string }[] } };
+  return sent.memory.facts.map((f) => f.key);
+};
+
+test("E the other tenant's memory policy gates the other site's facts, and the smaller maxFacts caps them", async () => {
+  const off = world(fakePairing(), { memoryPolicyForTenant: async (t: string) => (t === PT ? { ...DEFAULT_MEMORY_POLICY, longTermEnabled: false } : { ...DEFAULT_MEMORY_POLICY }), profile: { facts: async () => [] }, platformForTenant: (t: string) => (t === PT ? { pathlynks: plPort([]) } : undefined) });
+  try {
+    const vt = await tokenFor(VID, VT);
+    const tv = await newThread(off, vt, VID);
+    assert.equal((await call(off, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "g-1" } })).status, 200);
+    assert.ok(!factKeys(off).some((k) => /PathLynks/.test(k)), "the other tenant does not allow long-term facts");
+  } finally {
+    off.cleanup();
+  }
+  const reads: string[] = [];
+  const cap = world(fakePairing(), { memoryPolicyForTenant: async (t: string) => ({ ...DEFAULT_MEMORY_POLICY, maxFacts: t === PT ? 1 : 12 }), profile: { facts: async () => [] }, platformForTenant: (t: string) => (t === PT ? { pathlynks: plPort(reads) } : undefined) });
+  try {
+    const vt = await tokenFor(VID, VT);
+    const tv = await newThread(cap, vt, VID);
+    assert.equal((await call(cap, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "g-2" } })).status, 200);
+    assert.equal(factKeys(cap).filter((k) => /PathLynks/.test(k)).length, 1, "the smaller maxFacts wins");
+  } finally {
+    cap.cleanup();
+  }
+});
+
+test("E other-site facts are cached per linked pair (60 s), and a hanging read adds at most the overall deadline to a turn", async () => {
+  const reads: string[] = [];
+  const w = world(fakePairing(), { memoryPolicyForTenant: enabledPolicy, profile: { facts: async () => [] }, platformForTenant: (t: string) => (t === PT ? { pathlynks: plPort(reads) } : undefined) });
+  try {
+    const vt = await tokenFor(VID, VT);
+    const tv = await newThread(w, vt, VID);
+    assert.equal((await call(w, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "h-1" } })).status, 200);
+    const first = reads.length;
+    assert.ok(first > 0);
+    w.clock.ms += 20_000;
+    assert.equal((await call(w, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "h-2" } })).status, 200);
+    assert.equal(reads.length, first, "inside 60 s: no new read");
+    w.clock.ms += 70_000;
+    assert.equal((await call(w, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "h-3" } })).status, 200);
+    assert.ok(reads.length > first, "after 60 s: read again");
+  } finally {
+    w.cleanup();
+  }
+  const hung: string[] = [];
+  const slow = world(fakePairing(), { memoryPolicyForTenant: enabledPolicy, profile: { facts: async () => [] }, platformForTenant: (t: string) => (t === PT ? { pathlynks: plPort(hung, true) } : undefined) });
+  try {
+    const vt = await tokenFor(VID, VT);
+    const tv = await newThread(slow, vt, VID);
+    const t0 = Date.now();
+    assert.equal((await call(slow, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "h-4" } })).status, 200);
+    assert.ok(Date.now() - t0 < 4500, `turn took ${Date.now() - t0} ms`);
+    const again = hung.length;
+    slow.clock.ms += 5_000;
+    const t1 = Date.now();
+    assert.equal((await call(slow, "POST", turnsPath(VID, tv), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "h-5" } })).status, 200);
+    assert.equal(hung.length, again, "a failure is remembered for 30 s: no second hanging read");
+    assert.ok(Date.now() - t1 < 2000);
+  } finally {
+    slow.cleanup();
+  }
+});
+
+test("E a turn posted to the other site's thread is refused with thread_on_other_site and writes nothing", async () => {
+  const w = world(fakePairing());
+  try {
+    const vt = await tokenFor(VID, VT);
+    const pt = await tokenFor(PL, PT);
+    const tp = await newThread(w, pt, PL);
+    const before = all(w, COLLECTION_NAMES.chat_turns).length;
+    const res = await call(w, "POST", turnsPath(VID, tp), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "o-1" } });
+    assert.equal(res.status, 409);
+    assert.equal(res.json.error, "thread_on_other_site");
+    assert.equal(all(w, COLLECTION_NAMES.chat_turns).length, before);
+    const missing = await call(w, "POST", turnsPath(VID, "no-such-thread-0001"), { token: vt, body: { text: GERMANY_QUESTION, clientTurnId: "o-2" } });
+    assert.equal(missing.status, 404);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("E a cursor survives link flaps in both directions (no 400)", async () => {
+  const map = { toPl: { [VID]: PL } as Record<string, string>, toVid: { [PL]: VID } as Record<string, string> };
+  const w = world(fakePairing(map));
+  try {
+    const vt = await tokenFor(VID, VT);
+    const pt = await tokenFor(PL, PT);
+    for (const [t, id] of [[vt, VID], [pt, PL], [vt, VID], [pt, PL], [vt, VID]] as const) {
+      await newThread(w, t, id);
+      w.clock.ms += 1000;
+    }
+    // linked page -> combined cursor
+    const linked = await listIds(w, vt, VID, "?limit=2");
+    assert.equal(linked.status, 200);
+    const combined = linked.json.nextCursor as string;
+    assert.ok(combined);
+    // the pairing disappears (cache expires): the combined cursor still works and shows only this site's threads
+    const saved = { toPl: map.toPl, toVid: map.toVid };
+    map.toPl = {}; map.toVid = {};
+    w.clock.ms += 400_000;
+    const unlinked = await listIds(w, vt, VID, `?limit=2&cursor=${encodeURIComponent(combined)}`);
+    assert.equal(unlinked.status, 200);
+    const own = new Set(all(w, COLLECTION_NAMES.chat_threads).filter((t) => t.studentId === VID).map((t) => t.threadId as string));
+    assert.ok(unlinked.json.threads.every((t: { threadId: string }) => own.has(t.threadId)));
+    // unlinked page -> native cursor, then the link returns: the native cursor is accepted for this site
+    const native = await listIds(w, vt, VID, "?limit=1");
+    const nativeCursor = native.json.nextCursor as string;
+    assert.ok(nativeCursor);
+    map.toPl = saved.toPl; map.toVid = saved.toVid;
+    w.clock.ms += 400_000;
+    const relinked = await listIds(w, vt, VID, `?limit=2&cursor=${encodeURIComponent(nativeCursor)}`);
+    assert.equal(relinked.status, 200);
+    assert.ok(relinked.json.threads.length > 0);
+    assert.equal((await listIds(w, vt, VID, "?cursor=not-a-cursor")).status, 400);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test("E a minor without consent cannot look up or create links by opening history", async () => {
+  const p = fakePairing();
+  const w = world(p);
+  try {
+    const token = await studentToken(minor(VID, VT));
+    const other = await newThread(w, await tokenFor(PL, PT), PL);
+    assert.equal((await listIds(w, token, VID)).status, 403);
+    assert.equal((await call(w, "GET", `${threadsPath(VID)}/${other}`, { token })).status, 404);
+    assert.equal(p.calls.length, 0);
+    assert.equal(all(w, COLLECTION_NAMES.vc_person_links).length, 0);
+  } finally { w.cleanup(); }
+});
+
+test("E revocation during a list removes linked metadata and the linked cursor", async () => {
+  const p = fakePairing();
+  const read = p.pairing.getPathlynksPairing;
+  let reads = 0;
+  p.pairing.getPathlynksPairing = async id => ++reads === 1 ? read(id) : { ok:true, rows:[] };
+  const w = world(p);
+  try {
+    const token = await tokenFor(VID, VT);
+    const own = await newThread(w, token, VID);
+    await newThread(w, await tokenFor(PL, PT), PL);
+    const result = await listIds(w, token, VID, "?limit=1");
+    assert.deepEqual(result.json.threads.map((t:{threadId:string})=>t.threadId), [own]);
+    assert.equal(result.json.nextCursor, undefined);
+    assert.equal(reads, 2);
+  } finally { w.cleanup(); }
+});
+
+test("E a pairing revoked during an open never returns the partner thread", async () => {
+  const p = fakePairing();
+  const read = p.pairing.getPathlynksPairing;
+  let revoked = false;
+  p.pairing.getPathlynksPairing = async id => {
+    if (revoked) return { ok:true, rows:[] };
+    revoked = true;
+    return read(id);
+  };
+  const w = world(p);
+  try {
+    const token = await tokenFor(VID, VT);
+    const other = await newThread(w, await tokenFor(PL, PT), PL);
+    const response = await call(w, "GET", `${threadsPath(VID)}/${other}`, { token });
+    assert.equal(response.status, 404);
+    assert.equal(response.json.readOnlySite, undefined);
+  } finally { w.cleanup(); }
+});
+
+test("E concurrent turns of one student share one pairing read", async () => {
+  const p = fakePairing();
+  // Make the connector stay in flight while all three tokens are verified.
+  // Sequential requests must always revalidate a successful link.
+  const read = p.pairing.getPathlynksPairing;
+  p.pairing.getPathlynksPairing = async id => {
+    await new Promise(resolve => setTimeout(resolve, 150));
+    return read(id);
+  };
+  const w = world(p);
+  try {
+    const vt = await tokenFor(VID, VT);
+    await Promise.all([listIds(w, vt, VID), listIds(w, vt, VID), listIds(w, vt, VID)]);
+    assert.equal(p.calls.length, 2); // one shared resolution and one shared recheck
+  } finally {
+    w.cleanup();
+  }
+});

@@ -242,7 +242,7 @@ test("an 'open' ask carries the page action; 'where is' only names the page", as
   assert.match(vs.response.hostAction?.url ?? "", /dev-new\.vidysea\.com\/student\//);
 });
 test("signed-in PathLynks with no data reader: every own-data ask names its page, never the bare unavailable line", async () => {
-  for (const [q, path] of [["What are my top career matches?", "/my-matches"], ["show my assessment results", "/my-assessments"], ["what are my saved careers?", "/favorite"], ["How far am I in Career Quest?", "/career-quest"], ["Compare my saved careers", "/career-compare"]] as const) {
+  for (const [q, path] of [["What are my top career matches?", "/my-matches"], ["show my assessment results", "/career-quest/know-yourself"], ["what are my saved careers?", "/favorite"], ["How far am I in Career Quest?", "/career-quest"], ["Compare my saved careers", "/career-compare"]] as const) {
     const out = await runStudentTurn(deps(), turn(q, PL));
     assert.notEqual(out.response.message, PATHLYNKS_UNAVAILABLE_TEXT, q);
     assert.ok(out.response.message?.includes(PL_SITE + path), `${q}: ${out.response.message}`);

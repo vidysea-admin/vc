@@ -248,7 +248,7 @@ ORDER BY r.report_sequence DESC NULLS LAST, r.language_id ASC NULLS LAST, r.crea
   };
 }
 
-type ReadFn = (statement: string, studentId: string, rowCap?: number) => Promise<PathlynksResult>;
+type ReadFn = (statement: string, studentId: string, rowCap?: number, idPattern?: RegExp) => Promise<PathlynksResult>;
 /** An unconfigured optional read model is `unsupported` and opens no connection. */
 function optionalRead(read: ReadFn, statement: string | undefined, studentId: string, rowCap?: number): Promise<PathlynksResult> {
   return statement === undefined ? Promise.resolve({ ok: false, reason: "unavailable", cause: "unsupported" }) : read(statement, studentId, rowCap);
@@ -510,8 +510,8 @@ function createReadExecutor(
     }
   }
 
-  async function read(statement: string, studentId: string, rowCap = ROW_CAP): Promise<PathlynksResult> {
-    if (typeof studentId !== "string" || !studentIdPattern.test(studentId)) {
+  async function read(statement: string, studentId: string, rowCap = ROW_CAP, idPattern = studentIdPattern): Promise<PathlynksResult> {
+    if (typeof studentId !== "string" || !idPattern.test(studentId)) {
       return { ok: false, reason: "refused", cause: "invalid_student_id" };
     }
     let client: PgClientLike | undefined;
@@ -567,6 +567,11 @@ export interface VidyseaPortConfig extends Pick<PathlynksPortConfig, "allowedTab
      * `journeyPhases` and `milestones` are one read model and are all needed.
      */
     journeyMap?: string; journeyPhases?: string; milestones?: string; applications?: string; visa?: string; favourites?: string; savedScholarships?: string;
+    /**
+     * unified-history (unit E) optional pairing fallback: `pathlynks_student_link`, the same (vidysea_user_id, pathlynks_student_id) pair for students who
+     * came from PathLynks. [ASSUMPTION] it has those two column names like the snapshot table; verify live before allow-listing it in config/sources.json.
+     */
+    pairLink?: string;
   };
   /**
    * D-123 (Umesh, 2026-10-28): the Vidysea handover user is privileged too. True skips ONLY the connect-time write-privilege refusal;
@@ -583,6 +588,12 @@ export interface VidyseaPort {
   /** T-057: the linked student's Pathlynks snapshot on Vidysea (grade, board, subjects, careers, university preferences). */
   getPathlynksSnapshot(studentId: string): Promise<PathlynksResult>;
   getCompareList(studentId: string): Promise<PathlynksResult>;
+  /**
+   * unified-history (unit E): the pairing Vidysea itself stores. From the Vidysea user id: one row `{ pathlynksStudentId }`. From the PathLynks student id:
+   * one row `{ vidyseaUserId }`. Narrow columns only, filtered on the caller's own id, LIMIT 1; no row = not paired.
+   */
+  getPathlynksPairing(vidyseaUserId: string): Promise<PathlynksResult>;
+  getVidyseaPairing(pathlynksStudentId: string): Promise<PathlynksResult>;
   /**
    * Tool-first S7 reads (required since T4). The port always provides them and answers `unsupported` when the table is not allow-listed.
    * Owner-bound, SELECT-only, 50 rows plus a `truncated` flag, fixed columns, no free text.
@@ -629,7 +640,9 @@ export function createVidyseaPort(config: VidyseaPortConfig): VidyseaPort {
     ...(journeyOn ? [optional.journeyMap!, optional.journeyPhases!, optional.milestones!] : []),
     ...[optional.applications, optional.visa, optional.favourites, optional.savedScholarships].filter((n): n is string => n !== undefined),
   ];
-  const probed = [...Object.values(required), ...(t.snapshot ? [t.snapshot] : []), ...enabledOptional];
+  if (t.pairLink !== undefined && (t.pairLink !== "pathlynks_student_link" || !allow.has(t.pairLink))) throw new Error("vidysea port: exact declared read model required");
+  const pairLink = t.pairLink ?? (allow.has("pathlynks_student_link") ? "pathlynks_student_link" : undefined);
+  const probed = [...Object.values(required), ...(t.snapshot ? [t.snapshot] : []), ...(pairLink ? [pairLink] : []), ...enabledOptional];
   const { read, getStatus } = createReadExecutor(config, probed, allowPrivileged, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "vidysea");
   const owner = "u.id = $1 AND s.deleted_at IS NULL AND u.is_active IS TRUE AND u.disabled_at IS NULL";
   const profile = `SELECT 'vidysea' AS source, 'students' AS "sourceTable", s.id AS student_id,
@@ -708,7 +721,57 @@ FROM "${t.student}" s JOIN "${t.profile}" u ON u.id = s.id
 JOIN "${optional.savedScholarships}" c ON c.student_id = u.id
 WHERE ${owner}
 ORDER BY c.created_at DESC, c.id DESC LIMIT 51` : undefined;
+  // unified-history (unit E): the pairing reads. Narrow columns, the caller's own id bound as $1. A pair is accepted only when it matches BOTH ways: the
+  // forward read (Vidysea user -> PathLynks id) and the reverse read (that PathLynks id -> Vidysea user) each return exactly one row, and the reverse names
+  // the caller's own Vidysea user. LIMIT 2 so a second row on either side (one PathLynks id on two Vidysea users, or the reverse) means "not paired".
+  // The snapshot is read first; the link table only when the snapshot has no row at all.
+  const pairTables = [t.snapshot, pairLink].filter((n): n is string => n !== undefined);
+  const fwdSql = (table: string) => `SELECT p.pathlynks_student_id AS "pathlynksStudentId" FROM "${table}" p JOIN "${t.profile}" u ON u.id = p.vidysea_user_id
+WHERE p.vidysea_user_id = $1 AND p.pathlynks_student_id IS NOT NULL AND u.is_active IS TRUE AND u.disabled_at IS NULL
+ORDER BY p.pathlynks_student_id::text LIMIT 2`;
+  const revSql = (table: string) => `SELECT p.vidysea_user_id AS "vidyseaUserId" FROM "${table}" p
+WHERE p.pathlynks_student_id::text = $1 AND p.vidysea_user_id IS NOT NULL
+ORDER BY p.vidysea_user_id::text LIMIT 2`;
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const single = (res: PathlynksResult, field: string): { ok: false; res: PathlynksResult } | { ok: true; none: boolean; value?: string } => {
+    if (!res.ok) return { ok: false, res };
+    if (res.rows.length === 0) return { ok: true, none: true };
+    const v = res.rows.length === 1 ? res.rows[0]![field] : undefined;
+    return { ok: true, none: false, ...(typeof v === "string" ? { value: v } : typeof v === "number" && Number.isSafeInteger(v) ? { value: String(v) } : {}) };
+  };
+  const notPaired: PathlynksResult = { ok: true, rows: [], truncated: false };
+  /** One table: the confirmed pair, "none" (no row, try the next table), "conflict" (two rows or a mismatch: not paired), or the read failure. */
+  const confirm = async (table: string, from: "vidysea" | "pathlynks", id: string): Promise<{ pair: { vid: string; pl: string } } | "none" | "conflict" | { fail: PathlynksResult }> => {
+    const first = from === "vidysea" ? await read(fwdSql(table), id, 2) : await read(revSql(table), id, 2, STUDENT_ID_PATTERN);
+    const f = single(first, from === "vidysea" ? "pathlynksStudentId" : "vidyseaUserId");
+    if (!f.ok) return { fail: f.res };
+    if (f.none) return "none";
+    if (f.value === undefined) return "conflict";
+    const vid = from === "vidysea" ? id : f.value;
+    const pl = from === "vidysea" ? f.value : id;
+    if (!UUID.test(vid) || !STUDENT_ID_PATTERN.test(pl)) return "conflict";
+    // the other direction, from the value just found: it must return exactly one row and that row must be this pair
+    const second = from === "vidysea" ? await read(revSql(table), pl, 2, STUDENT_ID_PATTERN) : await read(fwdSql(table), vid, 2);
+    const g = single(second, from === "vidysea" ? "vidyseaUserId" : "pathlynksStudentId");
+    if (!g.ok) return { fail: g.res };
+    if (g.none || g.value === undefined) return "conflict";
+    const back = g.value;
+    return (from === "vidysea" ? back.toLowerCase() === vid.toLowerCase() : back === pl) ? { pair: { vid, pl } } : "conflict";
+  };
+  const pairing = async (from: "vidysea" | "pathlynks", id: string): Promise<PathlynksResult> => {
+    if (pairTables.length === 0) return { ok: false, reason: "unavailable", cause: "unsupported" };
+    for (const table of pairTables) {
+      const r = await confirm(table, from, id);
+      if (r === "none") continue;
+      if (r === "conflict") return notPaired;
+      if ("fail" in r) return r.fail;
+      return { ok: true, rows: [from === "vidysea" ? { pathlynksStudentId: r.pair.pl } : { vidyseaUserId: r.pair.vid }], truncated: false };
+    }
+    return notPaired;
+  };
   return {
+    getPathlynksPairing: id => (UUID.test(id) ? pairing("vidysea", id) : Promise.resolve({ ok: false, reason: "refused", cause: "invalid_student_id" } as PathlynksResult)),
+    getVidyseaPairing: id => (typeof id === "string" && STUDENT_ID_PATTERN.test(id) ? pairing("pathlynks", id) : Promise.resolve({ ok: false, reason: "refused", cause: "invalid_student_id" } as PathlynksResult)),
     getStudentProfile: id => read(profile, id, 1),
     getShortlistedProgrammes: id => read(shortlist, id, 50),
     getProfileAssessment: id => read(assessment, id, 1),

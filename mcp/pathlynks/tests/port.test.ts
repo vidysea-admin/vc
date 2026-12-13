@@ -976,3 +976,111 @@ test("RF1-6: next_due_date skips milestones whose end_date is before today (IST)
   const sql = tfData(h)[0]!.text;
   assert.match(sql, /MIN\(m\.end_date\) FILTER \(WHERE m\.status IS DISTINCT FROM 'Completed' AND m\.end_date >= \(now\(\) AT TIME ZONE 'Asia\/Kolkata'\)::date\) AS next_due_date/);
 });
+
+// unified-history (unit E): the pairing Vidysea itself stores. Invented ids; fake pg only.
+const PAIR_TABLES = { ...VIDYSEA_TABLES, snapshot: "pathlynks_student_snapshot" };
+const PAIR_ALLOW = [...Object.values(VIDYSEA_TABLES), "pathlynks_student_snapshot"];
+const pairData = (h: { statements: { text: string; values: readonly unknown[] | undefined }[] }) =>
+  h.statements.filter((s) => /^\s*SELECT\b/i.test(s.text) && !/has_table_privilege|vc_sensitive_guard/.test(s.text));
+
+const PAIR_SNAP = (rows: { vid: string; pl: string }[]) => (text: string, values: readonly unknown[]) => {
+  const v = String(values[0] ?? "");
+  if (/WHERE p\.vidysea_user_id = \$1/.test(text)) return rows.filter((r) => r.vid === v).map((r) => ({ pathlynksStudentId: r.pl }));
+  if (/WHERE p\.pathlynks_student_id::text = \$1/.test(text)) return rows.filter((r) => r.pl === v).map((r) => ({ vidyseaUserId: r.vid }));
+  return [];
+};
+const VID_B = "22222222-2222-4222-8222-222222222222";
+
+test("E pairing read selects only the narrow column, filtered on the caller's own id, ORDER BY + LIMIT 2, then the reverse read confirms", async () => {
+  const { createVidyseaPort } = await import("../src/index.js");
+  const h = createFakePg({ rows: PAIR_SNAP([{ vid: VIDYSEA_OWNER, pl: "pl-student-7001" }]) });
+  const port = createVidyseaPort({ allowedTables: PAIR_ALLOW, tables: PAIR_TABLES, connect: h.connect, env: {} });
+  const res = await port.getPathlynksPairing(VIDYSEA_OWNER);
+  assert.deepEqual(res, { ok: true, rows: [{ pathlynksStudentId: "pl-student-7001" }], truncated: false });
+  const [q, r, ...more] = pairData(h);
+  assert.equal(more.length, 0);
+  assert.deepEqual(q!.values, [VIDYSEA_OWNER]);
+  assert.match(q!.text, /SELECT p\.pathlynks_student_id AS "pathlynksStudentId" FROM "pathlynks_student_snapshot" p/);
+  assert.match(q!.text, /WHERE p\.vidysea_user_id = \$1\b/);
+  assert.match(q!.text, /ORDER BY [^\n]+\nORDER BY|ORDER BY p\.pathlynks_student_id::text LIMIT 2\s*$/);
+  assert.doesNotMatch(q!.text, /SELECT\s+\*|\bp\.\*|_json|name|email|phone|token|password/i);
+  assert.equal((q!.text.match(/\bSELECT\b/g) ?? []).length, 1);
+  assert.deepEqual(r!.values, ["pl-student-7001"]);
+  assert.match(r!.text, /WHERE p\.pathlynks_student_id::text = \$1\b/);
+  assert.match(r!.text, /ORDER BY p\.vidysea_user_id::text LIMIT 2\s*$/);
+});
+
+test("E reverse pairing: PathLynks id in, Vidysea id out, bound as $1, then the forward read must name the same PathLynks id", async () => {
+  const { createVidyseaPort } = await import("../src/index.js");
+  const h = createFakePg({ rows: PAIR_SNAP([{ vid: VIDYSEA_OWNER, pl: "pl-student-7001" }]) });
+  const port = createVidyseaPort({ allowedTables: PAIR_ALLOW, tables: PAIR_TABLES, connect: h.connect, env: {} });
+  const res = await port.getVidyseaPairing("pl-student-7001");
+  assert.deepEqual(res, { ok: true, rows: [{ vidyseaUserId: VIDYSEA_OWNER }], truncated: false });
+  const [q] = pairData(h);
+  assert.deepEqual(q!.values, ["pl-student-7001"]);
+  assert.match(q!.text, /SELECT p\.vidysea_user_id AS "vidyseaUserId" FROM "pathlynks_student_snapshot" p/);
+  assert.match(q!.text, /WHERE p\.pathlynks_student_id::text = \$1\b/);
+  assert.doesNotMatch(q!.text, /SELECT\s+\*|\bp\.\*/);
+});
+
+test("E pairing: two Vidysea users on one PathLynks id means neither is paired (both directions)", async () => {
+  const { createVidyseaPort } = await import("../src/index.js");
+  const h = createFakePg({ rows: PAIR_SNAP([{ vid: VIDYSEA_OWNER, pl: "pl-student-7001" }, { vid: VID_B, pl: "pl-student-7001" }]) });
+  const port = createVidyseaPort({ allowedTables: PAIR_ALLOW, tables: PAIR_TABLES, connect: h.connect, env: {} });
+  assert.deepEqual(await port.getPathlynksPairing(VIDYSEA_OWNER), { ok: true, rows: [], truncated: false });
+  assert.deepEqual(await port.getPathlynksPairing(VID_B), { ok: true, rows: [], truncated: false });
+  assert.deepEqual(await port.getVidyseaPairing("pl-student-7001"), { ok: true, rows: [], truncated: false });
+});
+
+test("E pairing: one Vidysea user on two PathLynks ids means not paired", async () => {
+  const { createVidyseaPort } = await import("../src/index.js");
+  const h = createFakePg({ rows: PAIR_SNAP([{ vid: VIDYSEA_OWNER, pl: "pl-student-7001" }, { vid: VIDYSEA_OWNER, pl: "pl-student-7002" }]) });
+  const port = createVidyseaPort({ allowedTables: PAIR_ALLOW, tables: PAIR_TABLES, connect: h.connect, env: {} });
+  assert.deepEqual(await port.getPathlynksPairing(VIDYSEA_OWNER), { ok: true, rows: [], truncated: false });
+  assert.deepEqual(await port.getVidyseaPairing("pl-student-7001"), { ok: true, rows: [], truncated: false });
+});
+
+test("E pairing: a malformed id is refused before any query, and the id is never interpolated", async () => {
+  const { createVidyseaPort } = await import("../src/index.js");
+  const h = createFakePg({ rows: [] });
+  const port = createVidyseaPort({ allowedTables: PAIR_ALLOW, tables: PAIR_TABLES, connect: h.connect, env: {} });
+  assert.deepEqual(await port.getPathlynksPairing("1; DROP TABLE users"), { ok: false, reason: "refused", cause: "invalid_student_id" });
+  assert.deepEqual(await port.getPathlynksPairing("pl-student-7001"), { ok: false, reason: "refused", cause: "invalid_student_id" }, "a Vidysea id must be a uuid");
+  assert.deepEqual(await port.getVidyseaPairing("x' OR '1'='1"), { ok: false, reason: "refused", cause: "invalid_student_id" });
+  assert.equal(h.connects, 0);
+});
+
+test("E pairing: no snapshot table is unsupported; no row is an empty ok; the link table answers only when the snapshot has no row", async () => {
+  const { createVidyseaPort } = await import("../src/index.js");
+  const h0 = createFakePg({ rows: [] });
+  const none = createVidyseaPort({ allowedTables: Object.values(VIDYSEA_TABLES), tables: VIDYSEA_TABLES, connect: h0.connect, env: {} });
+  assert.deepEqual(await none.getPathlynksPairing(VIDYSEA_OWNER), { ok: false, reason: "unavailable", cause: "unsupported" });
+  const h1 = createFakePg({ rows: [] });
+  const snapOnly = createVidyseaPort({ allowedTables: PAIR_ALLOW, tables: PAIR_TABLES, connect: h1.connect, env: {} });
+  assert.deepEqual(await snapOnly.getPathlynksPairing(VIDYSEA_OWNER), { ok: true, rows: [], truncated: false });
+  assert.equal(pairData(h1).length, 1);
+  const linkRows = PAIR_SNAP([{ vid: VIDYSEA_OWNER, pl: "pl-student-7001" }]);
+  const h2 = createFakePg({ rows: (text, values) => (/pathlynks_student_link/.test(text) ? linkRows(text, values) : []) });
+  const both = createVidyseaPort({ allowedTables: [...PAIR_ALLOW, "pathlynks_student_link"], tables: PAIR_TABLES, connect: h2.connect, env: {} });
+  const res = await both.getPathlynksPairing(VIDYSEA_OWNER);
+  assert.equal(res.ok && res.rows[0]?.pathlynksStudentId, "pl-student-7001");
+  assert.deepEqual(pairData(h2).map((s) => /pathlynks_student_link/.test(s.text)), [false, true, true]);
+  // a snapshot conflict is final: the link table is not consulted to overrule it
+  const snapRows = PAIR_SNAP([{ vid: VIDYSEA_OWNER, pl: "pl-student-7001" }, { vid: VID_B, pl: "pl-student-7001" }]);
+  const h3 = createFakePg({ rows: (text, values) => (/pathlynks_student_link/.test(text) ? linkRows(text, values) : snapRows(text, values)) });
+  const conflict = createVidyseaPort({ allowedTables: [...PAIR_ALLOW, "pathlynks_student_link"], tables: PAIR_TABLES, connect: h3.connect, env: {} });
+  assert.deepEqual(await conflict.getPathlynksPairing(VIDYSEA_OWNER), { ok: true, rows: [], truncated: false });
+  assert.equal(pairData(h3).some((s) => /pathlynks_student_link/.test(s.text)), false);
+  assert.throws(() => createVidyseaPort({ allowedTables: [...PAIR_ALLOW, "links2"], tables: { ...PAIR_TABLES, pairLink: "links2" }, connect: h2.connect, env: {} }), /read model/);
+});
+
+test("E pairing: a connector error is a fixed unavailable cause, never a throw or a reason text", async () => {
+  const { createVidyseaPort } = await import("../src/index.js");
+  const h = createFakePg({ failSelect: new Error("boom host=db.internal password=hunter2") });
+  const port = createVidyseaPort({ allowedTables: PAIR_ALLOW, tables: PAIR_TABLES, connect: h.connect, env: {} });
+  const res = await port.getPathlynksPairing(VIDYSEA_OWNER);
+  assert.deepEqual(res, { ok: false, reason: "unavailable", cause: "query_error" });
+  const down = createFakePg({ failConnect: new Error("ECONNREFUSED") });
+  const port2 = createVidyseaPort({ allowedTables: PAIR_ALLOW, tables: PAIR_TABLES, connect: down.connect, env: {} });
+  assert.equal((await port2.getVidyseaPairing("pl-student-7001")).ok, false);
+});

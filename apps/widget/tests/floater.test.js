@@ -1197,6 +1197,38 @@ test('t057 auth: gateway 500 then Retry reuses the id; turn_in_progress 409 says
   assert.match(q.log.textContent,/Replayed answer/);
   assert.equal(q.h.history().filter(m=>m.kind==='me'&&m.text==='Journey map?').length,1);q.h.destroy();
 });
+test('E auth: older servers returning thread_on_other_site preserve the draft without resending',async()=>{
+  let refused=0;
+  const f=authFetch(url=>{if(url.endsWith('/turns')&&url.includes('/threads/owned-1/')){refused++;return resp(409,{error:'thread_on_other_site'});}return null;});
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+  await sendText(q,'Which course next?');
+  const turns=f.calls.filter(c=>c.url.endsWith('/turns'));
+  assert.equal(refused,1);assert.equal(turns.length,1);
+  assert.equal(f.calls.filter(c=>c.url===AUTH_BASE+'/threads'&&c.init.method==='POST').length,0);
+  assert.match(q.log.textContent,/Earlier[\s\S]*Later[\s\S]*was not sent/);
+  assert.equal(q.input.value,'Which course next?');
+  assert.equal(byClass(q.shadow,'send').disabled,true);
+  await q.h.newThread();
+  assert.equal(q.input.value,'Which course next?');
+  assert.equal(byClass(q.shadow,'send').disabled,false);
+  assert.equal(f.calls.filter(c=>c.url.endsWith('/turns')).length,1);
+  q.h.destroy();
+});
+for (const site of ['PathLynks','Vidysea']) test('E auth: a linked chat directs the student back to '+site+' before sending',async()=>{
+  const f=authFetch(url=>url.endsWith('/threads/owned-1')?resp(200,{threadId:'owned-1',readOnlySite:site,turns:[{role:'assistant',text:'Earlier answer'}]}):null);
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+  assert.match(q.log.textContent,new RegExp('Earlier answer[\\s\\S]*Continue this conversation on '+site));
+  assert.equal(byClass(q.shadow,'send').disabled,true);
+  assert.equal(q.input.readOnly,true);
+  await sendText(q,'Which course next?');
+  assert.equal(f.calls.filter(c=>c.init.method==='POST').length,0);
+  assert.equal(f.calls.filter(c=>c.url.endsWith('/profile')).length,0);
+  await q.h.newThread();
+  assert.equal(q.input.readOnly,false);
+  await sendText(q,'My new question');
+  assert.equal(f.calls.filter(c=>c.url.endsWith('/turns')).length,1);
+  q.h.destroy();
+});
 test('t057 auth: a non-busy 409 keeps its own memory-changed text',async()=>{
   const f=authFetch(url=>url.endsWith('/turns')?resp(409,{error:'memory_changed'}):null);
   const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;await sendText(q,'Q');

@@ -1330,7 +1330,7 @@ test("Q12/I1: confirmed sensitive field labels are never included in answer-prov
     await db.collection(COLLECTION_NAMES.profile_facts).insertOne({_id:factId,factId,studentId:"stu-1",key,value,status:"confirmed",source:"chat",proposedAt:"2026-10-26T00:00:00.000Z"} as never);
     continue; // Legacy data must remain excluded even though new writes now refuse it.
    }
-   const f=await proposeProfileFact(db,{studentId:"stu-1",key:key!,value:value!});assert.ok(f);await decideProfileFact(db,{studentId:"stu-1",factId:f.factId,action:"confirm"});
+   const f=await proposeProfileFact(db,{studentId:"stu-1",key:key!,value:value!});assert.ok(f);await decideProfileFact(db,{studentId:"stu-1",factId:f.factId,action:"confirm"}, { now: new Date(w.clock.ms) });
   }
   await askOnce(w,token,thread,"sensitive-memory");
   const sent=JSON.stringify(w.provider.calls.filter(c=>c.skillName==="kb-answer").at(-1)!.input);
@@ -1398,7 +1398,7 @@ test("Q12/Q14 repair1: text opened during a paused correction or erase cannot co
   try {
    const token=await studentToken(adult()), thread=await newThread(w,token), db=w.deps.dbForTenant("tenant-a");
    const fact=await proposeProfileFact(db,{studentId:"stu-1",key:"interest",value:"robotics"});assert.ok(fact);
-   await decideProfileFact(db,{studentId:"stu-1",factId:fact.factId,action:"confirm"});
+   await decideProfileFact(db,{studentId:"stu-1",factId:fact.factId,action:"confirm"}, { now: new Date(w.clock.ms) });
    const collection=w.fakeDb.collection(COLLECTION_NAMES.profile_facts);
    if(action==="correct") {
     const original=collection.updateOne.bind(collection);
@@ -1407,7 +1407,7 @@ test("Q12/Q14 repair1: text opened during a paused correction or erase cannot co
     const original=collection.deleteMany.bind(collection);
     collection.deleteMany=(async(...args:Parameters<typeof original>)=>{entered();await paused;return original(...args);}) as typeof collection.deleteMany;
    }
-   const decision=decideProfileFact(db,{studentId:"stu-1",factId:fact.factId,action,...(action==="correct"?{value:"astronomy"}:{})});
+   const decision=decideProfileFact(db,{studentId:"stu-1",factId:fact.factId,action,...(action==="correct"?{value:"astronomy"}:{})}, { now: new Date(w.clock.ms) });
    await mutationEntered;
    const during=await call(w,"POST",turnsPath("stu-1",thread),{token,body:{text:GERMANY_QUESTION,clientTurnId:"during-"+action}});
    const captured=JSON.stringify(w.provider.calls.map(c=>c.input));

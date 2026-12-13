@@ -172,6 +172,9 @@ const FENCE_AWARE_WRITERS: Record<string, string> = {
     "P1 U8 (D-093 4A/6A) the student chat store: createChatThread, claimChatTurn, completeChatTurn, markChatThreadTextNotStored and recordStudentUsage " +
     "each run through fencedStudentWrite (assertStudentNotFenced pre-check, a WriterDeadline-bounded write, finally compensateIfFenced that deletes exactly the ids this call created); " +
     "abandonChatTurn only deletes the caller's own unfinished claim. chat-threads.test.ts asserts the pre-check refusal and the post-write compensation",
+  "packages/db/src/persons.ts":
+    "unified-history (unit E): writes only vc_persons and vc_person_links (the site-account link, flat studentId, erased by ERASURE_PLAN byStudent; a link is an opaque id pair, " +
+    "no student content). Its one write to student data is mergePersonHistory -> chat-threads.ts stampChatHistoryWithPerson, which is fence-aware (pre-check, bounded deadline, post-check) and only sets vcPersonId. persons.test.ts asserts it",
   "packages/db/src/profile-facts.ts":
     "P1 U8 proposeProfileFact and decideProfileFact run through fencedStudentWrite (same pre-check, deadline and compensation as chat-threads.ts); student-store.test.ts asserts a fenced student gets no fact",
   "packages/db/src/student-logs.ts":

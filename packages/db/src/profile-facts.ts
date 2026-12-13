@@ -36,6 +36,10 @@ export interface ProfileFactDoc {
   turnId?: string;
   proposedAt: string;
   decidedAt?: string;
+  /** Only an explicit confirmation or correction advances this value version. */
+  valueVersion?: number;
+  /** Internal, bounded, redacted history. Never include it in model inputs. */
+  previousValues?: {version: number; value: string; from: string; until: string}[];
   /** Internal publication metadata, never student-confirmed authority. */
   proposalToken?: string;
   proposalPending?: boolean;
@@ -53,8 +57,27 @@ const factsOf = (db: Db): Collection<ProfileFactDoc> => db.collection<ProfileFac
 /** A valid ISO cutoff that precedes every turn: "no history is cut". */
 const NO_HISTORY_CUT = "1970-01-01T00:00:00.000Z";
 
+// Singular favourite only. A list of hobbies is a separate fact.
+const HOBBY_ALIAS = /^(?:(?:favou?rite|current|preferred)[ ._-]*)?hobby$/i;
+const CHANGING_PREFERENCE = /^(?:(?:favou?rite|current|preferred|personal)[ ._-]*)?(?:hobb(?:y|ies)|interests?|learning[ ._-]*style|[a-z ._-]*hours[ ._-]*per[ ._-]*week)$/i;
+const PREFERENCE_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
+
+function preferenceIdentity(key: string) {
+  return HOBBY_ALIAS.test(key.trim()) ? "hobby" : canonicalPreferenceKey(key);
+}
+
+function currentEnough(f: ProfileFactDoc, now: number): boolean {
+  // Legacy rows can still carry aliases such as careerInterest. Apply the same
+  // clock to the stored spelling as to the key used for retrieval.
+  const key = preferenceIdentity(f.key);
+  if (key === null) return false;
+  if (!CHANGING_PREFERENCE.test(key)) return true;
+  const age = now - Date.parse(f.decidedAt ?? f.proposedAt);
+  return age >= 0 && age < PREFERENCE_MAX_AGE_MS;
+}
+
 export function profileFactId(studentId: string, key: string): string {
-  const canonical = canonicalPreferenceKey(key);
+  const canonical = preferenceIdentity(key);
   if (canonical === null) throw new TypeError("profileFactId: authoritative account field");
   return createHash("sha256").update(`${studentId}\u0000${canonical}`).digest("hex").slice(0, 32);
 }
@@ -101,7 +124,7 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   if (input.key.length > 128) throw new Error("proposeProfileFact: key must be at most 128 characters");
   const value = checkValue(input.value, "proposeProfileFact");
   // The key is model-chosen text too (p1-u8r low): a phone number or email in it is redacted like the value. Keys a model keeps stable are unchanged.
-  const key = canonicalPreferenceKey(redactPii(input.key).text);
+  const key = preferenceIdentity(redactPii(input.key).text);
   if (key === null) throw new TypeError("proposeProfileFact: authoritative account field");
   const factId = profileFactId(input.studentId, key);
   const at = (options.now ?? new Date()).toISOString();
@@ -131,7 +154,7 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
         wroteProposal = true;
         return;
       }
-      if (!existing || (existing.status === "confirmed" && existing.value === value)) return;
+      if (!existing || (existing.status === "confirmed" && existing.value === value && currentEnough(existing, Date.parse(at)))) return;
       const updated = await factsOf(db).updateOne(
         { _id: factId, studentId: input.studentId, status: existing.status,
           proposalToken: existing.proposalToken ?? { $exists: false }, decidedAt: existing.decidedAt ?? { $exists: false } } as never,
@@ -201,7 +224,7 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   return row as ProfileFactDoc;
 }
 
-export async function listProfileFacts(db: Db, input: { studentId: string; limit?: number; after?: string; status?: ProfileFactStatus }): Promise<ProfileFactDoc[]> {
+export async function listProfileFacts(db: Db, input: { studentId: string; limit?: number; after?: string; status?: ProfileFactStatus; forContext?: boolean }): Promise<ProfileFactDoc[]> {
   requireScopedDb(db, "listProfileFacts");
   requireNonEmptyFields({studentId:input.studentId}, "listProfileFacts");
   await assertStudentNotFenced(db,input.studentId);
@@ -212,7 +235,10 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
   if (before?.pendingCompensations !== undefined && before.pendingCompensations !== 0) throw new Error("StudentMemoryRevisionPending: proposal cleanup pending or unavailable");
   // Filter before the bounded page: legacy account rows must neither consume a
   // preference slot nor hide the continuation cursor from profile/context readers.
-  const rows = await factsOf(db).find({ studentId: input.studentId, key: { $type: "string", $not: AUTHORITATIVE_PROFILE_KEY }, $or: [{status:"confirmed"},{proposalPending: { $exists: false }}], ...(input.status?{status:input.status}:{}), ...(input.after?{factId:{$gt:input.after}}:{}) } as never).sort({factId:1}).limit(limit).toArray();
+  // The profile UI pages by factId. Only the bounded context reader uses decision order.
+  if (input.forContext && (input.status !== "confirmed" || input.after !== undefined))
+    throw new TypeError("Invalid context page");
+  const rows = await factsOf(db).find({ studentId: input.studentId, key: { $type: "string", $not: AUTHORITATIVE_PROFILE_KEY }, $or: [{status:"confirmed"},{proposalPending: { $exists: false }}], ...(input.status?{status:input.status}:{}), ...(input.after?{factId:{$gt:input.after}}:{}) } as never).sort(input.forContext ? {decidedAt:-1, factId:1} : {factId:1}).limit(limit).toArray();
   const after = await markers.findOne(markerFilter as never);
   if (after?.pendingCompensations !== undefined && after.pendingCompensations !== 0) throw new Error("StudentMemoryRevisionPending: proposal cleanup pending or unavailable");
   await assertStudentNotFenced(db,input.studentId);
@@ -221,6 +247,22 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
     const { pendingChange: _candidate, proposalPending: _pending, ...active } = row;
     return active;
   });
+}
+
+/** The decision-time sort precedes the cap. Profile cursor pagination remains independent.
+ * Retain only the most recent spelling of each preference, even if it has expired.
+ */
+export async function recentProfileFacts(db: Db, studentId: string, now: number): Promise<ProfileFactDoc[]> {
+  const rows = await listProfileFacts(db, {studentId, status:"confirmed", limit:21, forContext:true});
+  const seen = new Set<string>();
+  const active: ProfileFactDoc[] = [];
+  for (const row of rows) {
+    const key = preferenceIdentity(row.key);
+    if (key === null || seen.has(key)) continue;
+    seen.add(key);
+    if (currentEnough(row, now)) active.push({...row,key});
+  }
+  return active;
 }
 
 export interface DecideProfileFactInput {
@@ -272,6 +314,20 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
       else unset[field] = "";
     }
   }
+  if (input.action === "confirm" || corrected) {
+    const currentVersion = existing.valueVersion ?? (existing.status === "confirmed" ? 1 : 0);
+    const changed = existing.status !== "confirmed" || (set.value ?? existing.value) !== existing.value;
+    set.valueVersion = currentVersion + Number(changed);
+    if (corrected) {
+      // Correction invalidates the old information. It is not a preference change.
+      unset.previousValues = "";
+    } else if (changed && existing.status === "confirmed") {
+      // Keep history on the same scoped row so export, forget and erasure cover it.
+      set.previousValues = [...(existing.previousValues ?? []), {
+        version: currentVersion, value: existing.value, from: existing.decidedAt ?? existing.proposedAt, until: at,
+      }].slice(-5);
+    }
+  }
   const snapshotFilter = {
     ...filter, value: existing.value, status: existing.status, proposedAt: existing.proposedAt,
     proposalToken: existing.proposalToken ?? { $exists: false },
@@ -306,16 +362,20 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
   }
   let conflict = false;
   if (input.action === "erase" || (input.action === "reject" && existing.status === "proposed")) {
+    // Legacy accounts can have distinct ids for the same singular hobby.
+    // Forget must also cover the older spellings, scoped to this student.
+    const eraseFilter = HOBBY_ALIAS.test(existing.key)
+      ? { studentId: input.studentId, key: { $regex: HOBBY_ALIAS } } : filter;
     const removed = await fencedStudentWrite(db, input.studentId, op => factsOf(db).deleteMany(
-      input.action === "erase" ? filter : snapshotFilter as never, op), async () => undefined);
+      (input.action === "erase" ? eraseFilter : snapshotFilter) as never, op), async () => undefined);
     conflict = input.action === "reject" && removed.deletedCount !== 1;
   } else {
     const updated = await fencedStudentWrite(db, input.studentId, op => factsOf(db).updateOne(
-      boundDecision ? snapshotFilter as never : filter,
+      snapshotFilter as never,
       input.action === "reject"
-        ? { $set: { decidedAt: at, proposalToken: randomUUID() }, $unset: { pendingChange: "", proposalPending: "" } } as never
+        ? { $set: { proposalToken: randomUUID() }, $unset: { pendingChange: "", proposalPending: "" } } as never
         : { $set: set, $unset: unset } as never, op), async () => undefined);
-    conflict = boundDecision && updated.matchedCount !== 1;
+    conflict = updated.matchedCount !== 1;
   }
   const completed = await fencedStudentWrite(db, input.studentId, (op) => markers.updateOne(
     { ...markerFilter, pendingDecisions: { $gte: 1 } } as never,

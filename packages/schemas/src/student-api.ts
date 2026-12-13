@@ -234,6 +234,8 @@ export const ThreadSchema = z
   .object({
     threadId: z.string().min(1).max(128),
     turns: z.array(ThreadTurnSchema),
+    /** Present only for linked history. Replies belong on the originating site. */
+    readOnlySite: z.enum(["Vidysea", "PathLynks"]).optional(),
     quest:QuestContextSchema.optional(),
     /**
      * P1 U8 (D-093 4A): false when any turn was answered without storing its text (an under-18 student with no guardian-consent

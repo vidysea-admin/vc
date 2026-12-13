@@ -459,6 +459,7 @@
     "/career-compare",
     "/career-library",
     "/career-quest",
+    "/career-quest/know-yourself",
     "/college-compare",
     "/course-compare",
     "/dashboard",
@@ -466,7 +467,6 @@
     "/favorite",
     "/mbbs/student",
     "/my-academics",
-    "/my-assessments",
     "/my-matches",
     "/my-report",
     "/packages",
@@ -1294,7 +1294,7 @@
     wrap.appendChild(bubble);
     shadow.appendChild(wrap);
 
-    var busy = false, dead = !!auth && !authValid, waitTimer = null, greeted = false;
+    var busy = false, dead = !!auth && !authValid, waitTimer = null, greeted = false, readOnlyChat = false;
     var hist = []; // the one in-memory history both modes share: {node, cls, text}; never stored, never sent to the pop-out window
 
     function add(cls, text) {
@@ -1321,7 +1321,10 @@
     function refreshControls() {
       var off = busy || dead || destroyed || !!waitTimer;
       threadSelect.disabled = off; newChat.disabled = off;
-      sendBtn.disabled = off;
+      sendBtn.disabled = off || readOnlyChat;
+      modeVoice.disabled = readOnlyChat;
+      input.readOnly = readOnlyChat;
+      input.placeholder = readOnlyChat ? "Read-only chat" : "Type your question";
       if (auth) sendBtn.textContent = pendingTurn ? "Retry" : "Send";
       input.disabled = dead || destroyed;
       if (!dead && !busy && !waitTimer) status.textContent = "";
@@ -1979,6 +1982,7 @@
       memory.appendChild(asks); memory.appendChild(factsSheet());
     }
     async function refreshProfile() {
+      if (readOnlyChat) return false;
       var epoch = ++profileEpoch, thread = selectedThread;
       var r = await resource('/profile');
       // t057 run8 C6: the API returns 20 minus the live Vidysea/Pathlynks facts per page and a nextCursor; a proposal on a later page was never shown
@@ -2103,11 +2107,20 @@
       else add('note', action === 'reject' ? 'Change rejected; your confirmed preference is kept.' : action === 'erase' ? 'Preference forgotten.' : 'Memory updated.');
       return r.ok;
     }
+    function showReadOnlyChat(site, refused) {
+      readOnlyChat = true;
+      pendingTurn = null; pendingChoice = null; ++profileEpoch;
+      if (mode === 'voice') setMode('chat');
+      memoryListeners.splice(0).forEach(function (off) { off(); });
+      memory.textContent = ''; memory.appendChild(factsSheet("Open a local chat to review memory."));
+      var original = site === 'Vidysea' || site === 'PathLynks' ? site : 'the site where you started it';
+      add('note', (refused ? 'Your message was not sent. ' : '') + 'Continue this conversation on ' + original + '. Choose New chat to start a separate conversation here.');
+    }
     async function selectThread(id) {
       if (destroyed || busy || !ownedThreads.some(function (t) { return t.threadId === id; })) return false;
       if (voiceCtl) voiceCtl.stop();
       var epoch = ++threadEpoch; ++profileEpoch; pendingChoice = null;
-      selectedThread = id; threadSelect.value = id; pendingTurn = null; input.value = ''; clearHistory();
+      selectedThread = id; readOnlyChat = false; threadSelect.value = id; pendingTurn = null; input.value = ''; clearHistory();
       memoryListeners.splice(0).forEach(function (off) { off(); }); memory.textContent = ''; memory.appendChild(factsSheet("Not loaded yet."));
       setBusy(true);
       var r = await resource('/threads/' + encodeURIComponent(id));
@@ -2124,7 +2137,8 @@
         if (t.role === 'user') add('me',t.text.slice(0,8000));
         else showReply(normalizeReply({state:'ok',message:t.text,claims:t.claims,sources:t.sources,profileFactsUsed:t.profileFactsUsed,answerBasis:t.answerBasis}));
       });
-      await refreshProfile();
+      if (r.body.readOnlySite) showReadOnlyChat(r.body.readOnlySite, false);
+      else await refreshProfile();
       if (destroyed || epoch !== threadEpoch) return false;
       setBusy(false); return true;
     }
@@ -2139,6 +2153,8 @@
       if (!r.ok || !r.body || !validId(r.body.threadId)) { setBusy(false); if (!input.value) input.value = priorDraft; status.textContent = 'Could not start a chat. Please retry.'; setSheets(true, false); return false; }
       var meta = {threadId:r.body.threadId};
       if (!ownedThreads.some(function (t) {return t.threadId===meta.threadId;})) ownedThreads.unshift(meta);
+      if (readOnlyChat && !input.value) { input.value = priorDraft; updateCount(); }
+      readOnlyChat = false;
       selectedThread = meta.threadId; ++threadEpoch; pendingTurn = null; pendingChoice = null; clearHistory(); drawThreads();
       await refreshProfile();
       if (destroyed) return false;
@@ -2147,7 +2163,7 @@
     }
     async function submitAuthenticated() {
       var text = input.value.trim();
-      if (!text || busy || dead || destroyed) return;
+      if (!text || busy || dead || destroyed || readOnlyChat) return;
       if (text.length > MAX_TEXT) { add('err', TOO_LONG_TEXT); return; } // never sent, never cleared: the server would answer 400
       // 30 Nov: with no open chat (the list failed to load, or the student needs a guardian's consent to see past chats) the first Send starts one;
       // before, this returned silently and Send looked dead. newThread keeps the draft on failure and says "Could not start a chat".
@@ -2194,6 +2210,10 @@
           // The server is still running this same turn (e.g. the host proxy cut the wait early). Keep the SAME id: once it finishes, Retry is
           // replayed idempotently by the API. A fresh id here would start a second concurrent turn.
           add('err','Still working on your last question. Please wait a few seconds, then press Retry.');
+        } else if (r.status === 409 && r.body && r.body.error === 'thread_on_other_site') {
+          if (input.value.trim() !== text) { input.value = text + '\n' + input.value; updateCount(); }
+          showReadOnlyChat(null, true);
+          setBusy(false); input.focus(); return;
         } else if (r.status === 409) {
           // A stale published answer must not be replayed or automatically regenerated.
           // A deliberate subsequent Retry gets a new key only when server says the snapshot changed.
@@ -2343,7 +2363,7 @@
     var mode = "chat", voiceOk = voiceAvailable(cfg);
     function setMode(m) {
       if (destroyed || (m !== "chat" && m !== "voice")) return;
-      if (m === "voice" && (!voiceOk || (auth && (!selectedThread || busy || dead)))) return;
+      if (m === "voice" && (!voiceOk || readOnlyChat || (auth && (!selectedThread || busy || dead)))) return;
       mode = m;
       panel.setAttribute("data-mode", m);
       modeChat.setAttribute("aria-pressed", m === "chat" ? "true" : "false");
@@ -2459,7 +2479,7 @@
       if (auth) {
         voiceDeps.cfg = cfg; voiceDeps.on = on;
         voiceDeps.fetch = async function (url, init) {
-          if (!selectedThread || destroyed || url !== cfg.voiceProxy) throw new Error("Voice session unavailable");
+          if (!selectedThread || readOnlyChat || destroyed || url !== cfg.voiceProxy) throw new Error("Voice session unavailable");
           var ctl = new AbortController(); controllers.add(ctl);
           try {
             if (direct) return await directVoiceSession(selectedThread, ctl.signal);
@@ -2469,7 +2489,7 @@
       }
       voiceCtl = lib.create(voiceDeps);
       listen(micBtn, "click", function () {
-        if (destroyed || (auth && (!selectedThread || busy || dead))) return;
+        if (destroyed || readOnlyChat || (auth && (!selectedThread || busy || dead))) return;
         if (voiceCtl.state() === "idle") voiceCtl.start(); else voiceCtl.stop();
       });
       return true;

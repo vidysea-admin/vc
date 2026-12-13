@@ -1647,6 +1647,9 @@ export const ERASURE_PLAN: readonly ErasureStep[] = [
   { collection: COLLECTION_NAMES.profile_facts, phase: 1, filter: byStudent, residue: byStudent },
   { collection: COLLECTION_NAMES.student_usage, phase: 1, filter: byStudent, residue: byStudent },
   { collection: COLLECTION_NAMES.student_flags, phase: 1, filter: byStudent, residue: byStudent },
+  // unified-history (unit E): the site-account -> VC person link carries a flat top-level studentId and is written through that site's tenant
+  // scope, so erasing a student on a site removes that site's link (the person row and the other site's data stay).
+  { collection: COLLECTION_NAMES.vc_person_links, phase: 1, filter: byStudent, residue: byStudent },
   { collection: COLLECTION_NAMES.facts, phase: 2, filter: factsById, residue: byStudent }, // active AND retired
   { collection: COLLECTION_NAMES.sessions, phase: 2, filter: sessionsById, residue: byStudent },
   { collection: COLLECTION_NAMES.scribe_resolutions, phase: 2, filter: claimsByThread, residue: byStudent },
@@ -1722,6 +1725,8 @@ export const ERASURE_EXEMPT_COLLECTIONS = {
     "vc-admin-control: the synced schema map and navigation catalogue (table and column names, route paths), never row data, so no student data to erase",
   [COLLECTION_NAMES.audit_log]:
     "vc-admin-control: append-only record of Admin Console writes (staff actor id, action, target, ok); it must survive and names no student",
+  [COLLECTION_NAMES.vc_persons]:
+    "unified-history (unit E): one row per VC person holding only a random id, a status, a merge pointer and timestamps; it names no student, tenant or subject (the per-site link rows in vc_person_links do, and are erased by studentId), so there is nothing to erase for a student",
   [COLLECTION_NAMES.turn_usage]:
     "vc-admin-control: one text-free usage row per turn (site, HMAC student key, tokens, cost, latency, guardrail name); no message text and no raw student id, so there is nothing to erase for a student",
 } as const;

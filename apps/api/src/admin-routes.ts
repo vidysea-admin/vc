@@ -1236,6 +1236,8 @@ export function createLiveVidyseaPort(
     getProfileAssessment: async () => unavailable,
     getCompareList: async () => ({ ok: false, reason: 'unavailable', cause: 'unsupported' }),
     getPathlynksSnapshot: async () => unavailable,
+    getPathlynksPairing: async () => unavailable,
+    getVidyseaPairing: async () => unavailable,
     getJourneyMaps: async () => unavailable,
     getApplications: async () => unavailable,
     getVisaApplications: async () => unavailable,
@@ -1265,7 +1267,7 @@ export function createLiveVidyseaPort(
       const connection = { host: c.host, port: c.port, database: c.database, user: c.user, sslmode: c.sslmode, passwordRef: 'VIDYSEA_DB_PORT_PASSWORD', caFileRef: 'VIDYSEA_DB_CA_FILE' } as const;
       const port = createVidyseaPort({
         allowedTables: names,
-        tables: { profile: 'users', student: 'students', shortlist: 'student_shortlisted_courses', assessment: 'ai_profile_assessments', ...(names.includes('pathlynks_student_snapshot') ? { snapshot: 'pathlynks_student_snapshot' } : {}) },
+        tables: { profile: 'users', student: 'students', shortlist: 'student_shortlisted_courses', assessment: 'ai_profile_assessments', ...(names.includes('pathlynks_student_snapshot') ? { snapshot: 'pathlynks_student_snapshot' } : {}), ...(names.includes('pathlynks_student_link') ? { pairLink: 'pathlynks_student_link' } : {}) },
         connection,
         // D-123: Vidysea's own privileged-role override (reads stay read-only); never inherited from the Pathlynks flag.
         allowPrivilegedRole: opts.env.VIDYSEA_ALLOW_PRIVILEGED_ROLE === '1',
@@ -1283,6 +1285,8 @@ export function createLiveVidyseaPort(
     getShortlistedProgrammes: async id => (await current()).getShortlistedProgrammes(id),
     getProfileAssessment: async id => (await current()).getProfileAssessment(id),
     getPathlynksSnapshot: async id => (await current()).getPathlynksSnapshot(id),
+    getPathlynksPairing: async id => (await current()).getPathlynksPairing(id),
+    getVidyseaPairing: async id => (await current()).getVidyseaPairing(id),
     getJourneyMaps: async id => (await current()).getJourneyMaps(id),
     getApplications: async id => (await current()).getApplications(id),
     getVisaApplications: async id => (await current()).getVisaApplications(id),

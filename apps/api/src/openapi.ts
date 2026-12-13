@@ -574,6 +574,11 @@ export const STUDENT_API_DRAFT = {
         properties: {
           threadId: idStr,
           turns: { type: "array", items: ref("ThreadTurn") },
+          readOnlySite: {
+            type: "string",
+            enum: ["Vidysea", "PathLynks"],
+            description: "Linked chat history is read-only here. Continue the conversation on the named site.",
+          },
           quest:ref("QuestContext"),
           textStored: { type: "boolean", description: "false when a turn was answered without storing its text (under-18 student with no guardian-consent signal; D-093 4A); such turns have empty text" },
         },

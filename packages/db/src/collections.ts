@@ -98,6 +98,11 @@ export const COLLECTION_NAMES = {
   source_artifacts: "source_artifacts",
   audit_log: "audit_log",
   turn_usage: "turn_usage",
+  // unified-history (unit E): one student across both sites. vc_persons: one row per VC person (random id, status, merge marker; no
+  // student id, so nothing to erase). vc_person_links: one row per site account (tenantId, studentId, vcPersonId), written through that
+  // site's tenant-scoped Db so a site's erasure removes its own link. Both live only in the virtual_counsellor database.
+  vc_persons: "vc_persons",
+  vc_person_links: "vc_person_links",
   // Name constants only — owned by the university-kb unit (ARCHITECTURE Q1).
   universities: "universities",
   courses: "courses",

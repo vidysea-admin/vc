@@ -204,6 +204,13 @@ export const INDEX_PLAN: IndexSpec[] = [
   { collection: COLLECTION_NAMES.student_usage, keys: { studentId: 1 }, name: "student_usage_studentId" },
   { collection: COLLECTION_NAMES.student_flags, keys: { studentId: 1 }, name: "student_flags_studentId" },
   { collection: COLLECTION_NAMES.chat_gap_counts, keys: { tenantId: 1, date: 1 }, name: "chat_gap_counts_tenantId_date" },
+  // unified-history (unit E): vc_person_links is read by (tenantId, studentId) on every signed-in turn, and one site account has at most one
+  // link (the unique index; `_id` is already unique per tenant, this keeps it true if the id scheme ever changes). The vcPersonId index finds
+  // a person's accounts. A flat studentId serves B15 erasure (ERASURE_PLAN byStudent). vc_persons is read by `_id` only; status serves a sweep.
+  { collection: COLLECTION_NAMES.vc_person_links, keys: { tenantId: 1, studentId: 1 }, name: "vc_person_links_tenantId_studentId", unique: true },
+  { collection: COLLECTION_NAMES.vc_person_links, keys: { vcPersonId: 1 }, name: "vc_person_links_vcPersonId" },
+  { collection: COLLECTION_NAMES.vc_person_links, keys: { studentId: 1 }, name: "vc_person_links_studentId" },
+  { collection: COLLECTION_NAMES.vc_persons, keys: { status: 1 }, name: "vc_persons_status" },
   // vc-admin-control S2: the Admin Console collections (src/admin-store.ts). None is tenant-scoped or student-bearing, none is unique
   // beyond the built-in _id (admin_users._id IS the lower-cased email, so email uniqueness needs no extra index) and none expires.
   { collection: COLLECTION_NAMES.admin_users, keys: { role: 1 }, name: "admin_users_role" },

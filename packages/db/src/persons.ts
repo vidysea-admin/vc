@@ -1,0 +1,186 @@
+/**
+ * unified-history (unit E, design r2): one student across both sites.
+ *
+ *   vc_persons       one row per VC person: { _id: random id, createdAt, status: "active" | "merged", mergedInto?, historyMergedAt? }.
+ *                    Holds no student id, so there is nothing to erase for a student. Written through the fixed tenant PERSON_TENANT.
+ *   vc_person_links  one row per site account: { _id: studentId, studentId, vcPersonId, linkedAt, linkMethod }. It is written through THAT
+ *                    SITE's tenant-scoped Db, so a site's tenant stamp, its `_id` prefix and its B15 erasure (a flat `studentId`) all apply: erasing
+ *                    a student on one site removes that site's link only.
+ *
+ * `resolvePerson(tenant, subject)` gives the person id. Two site accounts join ONLY on a pairing the caller read from the platform's own
+ * pairing table (`paired`), never on an email or phone match. A guest never gets a person. The pairing read is the caller's job and its
+ * failure means "no pairing" there, so a connector error leaves the turn working unlinked.
+ *
+ * Every function here takes `dbForTenant` (the tenant-scoped Db factory) and writes only to the two collections above, plus (in
+ * mergePersonHistory) a `vcPersonId` tag on a site's own chat rows through chat-threads.ts.
+ */
+import { randomBytes } from "node:crypto";
+import type { Collection, Db } from "mongodb";
+import { stampChatHistoryWithPerson, isDuplicateKey } from "./chat-threads.js";
+import { COLLECTION_NAMES } from "./collections.js";
+import { isStudentFenced, StudentFencedError } from "./erasure.js";
+import { TENANT_ID_PATTERN } from "./tenant.js";
+
+/** The fixed tenant the person rows are written under (it is not a partner: nothing signs in as it). */
+export const PERSON_TENANT = "vc-person";
+
+export interface PersonDoc {
+  _id: string;
+  createdAt: string;
+  status: "active" | "merged";
+  mergedInto?: string;
+  updatedAt: string;
+  /** Set once both sites' chat rows were tagged with this person; cleared when another person merges into this one. */
+  historyMergedAt?: string;
+}
+
+export interface PersonLinkDoc {
+  _id: string;
+  studentId: string;
+  vcPersonId: string;
+  linkedAt: string;
+  linkMethod: "first_sign_in" | "sso_mapping";
+}
+
+export interface SiteSubject {
+  tenantId: string;
+  studentId: string;
+}
+
+export interface PersonDeps {
+  dbForTenant(tenantId: string): Db;
+  now?: () => Date;
+  newId?: () => string;
+}
+
+export interface ResolvedPerson {
+  personId: string;
+  /** This account's own site and the other site's account when a pairing was given (and accepted). */
+  sites: SiteSubject[];
+  /** True when a pairing was supplied and both accounts now share the person. */
+  linked: boolean;
+}
+
+const personsOf = (deps: PersonDeps): Collection<PersonDoc> => deps.dbForTenant(PERSON_TENANT).collection<PersonDoc>(COLLECTION_NAMES.vc_persons);
+const linksOf = (deps: PersonDeps, tenantId: string): Collection<PersonLinkDoc> => deps.dbForTenant(tenantId).collection<PersonLinkDoc>(COLLECTION_NAMES.vc_person_links);
+const nowIso = (deps: PersonDeps): string => (deps.now ? deps.now() : new Date()).toISOString();
+const newPersonId = (deps: PersonDeps): string => (deps.newId ? deps.newId() : randomBytes(16).toString("base64url"));
+
+/** A guest, an anonymous visitor or a malformed identity never resolves to a person. */
+export function isPersonSubject(site: Partial<SiteSubject> | null | undefined): site is SiteSubject {
+  if (!site || typeof site.tenantId !== "string" || typeof site.studentId !== "string") return false;
+  if (!TENANT_ID_PATTERN.test(site.tenantId) || site.tenantId === PERSON_TENANT) return false;
+  const id = site.studentId.trim();
+  return id !== "" && id.length <= 128 && !/^(guest|anonymous|anon)([-_:.]|$)/i.test(id);
+}
+
+async function ensureLink(deps: PersonDeps, site: SiteSubject, personId: string, method: PersonLinkDoc["linkMethod"]): Promise<PersonLinkDoc> {
+  const col = linksOf(deps, site.tenantId);
+  const existing = await col.findOne({ _id: site.studentId, studentId: site.studentId });
+  if (existing) return existing;
+  const doc: PersonLinkDoc = { _id: site.studentId, studentId: site.studentId, vcPersonId: personId, linkedAt: nowIso(deps), linkMethod: method };
+  try {
+    await col.insertOne(doc as never);
+    return doc;
+  } catch (err) {
+    if (!isDuplicateKey(err)) throw err;
+    const won = await col.findOne({ _id: site.studentId, studentId: site.studentId });
+    if (!won) throw err;
+    return won;
+  }
+}
+
+async function createPerson(deps: PersonDeps): Promise<string> {
+  const at = nowIso(deps);
+  const id = newPersonId(deps);
+  await personsOf(deps).insertOne({ _id: id, createdAt: at, updatedAt: at, status: "active" } as never);
+  return id;
+}
+
+/** The person for a first sign-in. A concurrent first sign-in that lost the link race removes the person row it just made (no orphan). */
+async function createPersonWithLink(deps: PersonDeps, site: SiteSubject): Promise<PersonLinkDoc> {
+  const id = await createPerson(deps);
+  const link = await ensureLink(deps, site, id, "first_sign_in");
+  if (link.vcPersonId !== id) await personsOf(deps).deleteMany({ _id: id } as never);
+  return link;
+}
+
+/** True when the account is under an erasure fence: nothing is linked or stamped for it. */
+const fencedSite = (deps: PersonDeps, site: SiteSubject): Promise<boolean> => isStudentFenced(deps.dbForTenant(site.tenantId), site.studentId);
+
+/** Two persons became one: the older survives, the other is marked merged. Links are re-pointed by the caller. */
+async function survivorOf(deps: PersonDeps, a: string, b: string): Promise<{ survivor: string; loser: string }> {
+  const col = personsOf(deps);
+  const [pa, pb] = await Promise.all([col.findOne({ _id: a }), col.findOne({ _id: b })]);
+  const keyA = `${pa?.createdAt ?? ""}\u0000${a}`;
+  const keyB = `${pb?.createdAt ?? ""}\u0000${b}`;
+  return keyA <= keyB ? { survivor: a, loser: b } : { survivor: b, loser: a };
+}
+
+/**
+ * The person for a signed-in site account, created on first sight. With `paired` (the account the platform's own pairing table names for
+ * this one) both accounts share one person: the other site's account joins this one, or, when both already have a person, the older person
+ * survives and the other is merged into it. Without `paired` nothing is read or merged. Returns null for a guest or a malformed identity.
+ */
+export async function resolvePerson(deps: PersonDeps, input: SiteSubject & { paired?: SiteSubject | null }): Promise<ResolvedPerson | null> {
+  const own: SiteSubject = { tenantId: input.tenantId, studentId: input.studentId };
+  if (!isPersonSubject(own)) return null;
+  if (await fencedSite(deps, own)) return null;
+  let ownLink = await linksOf(deps, own.tenantId).findOne({ _id: own.studentId, studentId: own.studentId });
+  if (!ownLink) ownLink = await createPersonWithLink(deps, own);
+  const paired = input.paired;
+  // A fenced or erased paired account is never linked or stamped: the caller continues unlinked.
+  if (!paired || !isPersonSubject(paired) || paired.tenantId === own.tenantId || (await fencedSite(deps, paired))) {
+    return { personId: ownLink.vcPersonId, sites: [own], linked: false };
+  }
+  let otherLink = await linksOf(deps, paired.tenantId).findOne({ _id: paired.studentId, studentId: paired.studentId });
+  let personId = ownLink.vcPersonId;
+  if (!otherLink) {
+    // A new pairing can bring pre-existing chats even without a prior person row.
+    // Invalidate before inserting the link, so a failed insert can be retried safely.
+    await personsOf(deps).updateOne({ _id: personId, historyMergedAt: { $exists: true } }, { $set: { updatedAt: nowIso(deps) }, $unset: { historyMergedAt: "" } });
+    otherLink = await ensureLink(deps, paired, personId, "sso_mapping");
+  }
+  // A simultaneous first sign-in may have won the paired link with its own id.
+  if (otherLink.vcPersonId !== ownLink.vcPersonId) {
+    const { survivor, loser } = await survivorOf(deps, ownLink.vcPersonId, otherLink.vcPersonId);
+    // Re-point the loser's account(s) we know of, then mark the loser; a resumed call finds the links already moved.
+    for (const [site, link] of [[own, ownLink], [paired, otherLink]] as const) {
+      if (link.vcPersonId === loser) await linksOf(deps, site.tenantId).updateOne({ _id: site.studentId, studentId: site.studentId }, { $set: { vcPersonId: survivor, linkMethod: "sso_mapping" } });
+    }
+    const at = nowIso(deps);
+    await personsOf(deps).updateOne({ _id: loser }, { $set: { status: "merged", mergedInto: survivor, updatedAt: at } });
+    await personsOf(deps).updateOne({ _id: survivor }, { $set: { updatedAt: at }, $unset: { historyMergedAt: "" } });
+    personId = survivor;
+  }
+  return { personId, sites: [own, paired], linked: true };
+}
+
+/**
+ * Merges the two sites' chat history under the person, at most once: every thread and turn of each linked account is tagged with the person
+ * id (no row is copied, so there are no duplicates; a tagged row is not written again). The person's `historyMergedAt` marks it done, so a
+ * later call is one read. A person that absorbs another is re-marked, so its newly joined account is merged too.
+ */
+export async function mergePersonHistory(deps: PersonDeps, person: ResolvedPerson): Promise<{ merged: boolean; threads: number; turns: number }> {
+  if (!person.linked || person.sites.length < 2) return { merged: false, threads: 0, turns: 0 };
+  const row = await personsOf(deps).findOne({ _id: person.personId });
+  if (!row || row.historyMergedAt) return { merged: false, threads: 0, turns: 0 };
+  let threads = 0;
+  let turns = 0;
+  let skipped = false;
+  for (const site of person.sites) {
+    if (await fencedSite(deps, site)) { skipped = true; continue; }
+    try {
+      const r = await stampChatHistoryWithPerson(deps.dbForTenant(site.tenantId), { studentId: site.studentId, vcPersonId: person.personId });
+      threads += r.threads;
+      turns += r.turns;
+    } catch (err) {
+      if (!(err instanceof StudentFencedError)) throw err;
+      skipped = true;
+    }
+  }
+  // A site skipped for its fence leaves the person un-marked, so a later call (after the fence) still merges it.
+  if (skipped) return { merged: false, threads, turns };
+  await personsOf(deps).updateOne({ _id: person.personId, historyMergedAt: { $exists: false } }, { $set: { historyMergedAt: nowIso(deps) } });
+  return { merged: true, threads, turns };
+}

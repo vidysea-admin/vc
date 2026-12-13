@@ -1275,7 +1275,7 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
       else {
         const keys = Object.keys(o).sort().join(",");
         // 7 Dec: the 4-key body (name + grade, at most 4 KiB) or the wider body with the student's own results (exactly PATHLYNKS_WIDE_KEYS).
-        const wide = keys === PATHLYNKS_WIDE_KEYS;
+        const wide = keys === PATHLYNKS_WIDE_KEYS || (cfg.tenantId === "pathlynks-preprod" && keys === PATHLYNKS_PROGRESS_KEYS);
         if (keys !== "grade,name,studentId,verifiedAdult" && !wide) throw new Error("partner profile: unexpected fields");
         if (!wide && Buffer.byteLength(text, "utf8") > PROFILE_BODY_MAX) throw new Error("partner profile: body too large");
         if (o.studentId !== uuid || typeof o.name !== "string" || typeof o.grade !== "string" || typeof o.verifiedAdult !== "boolean") throw new Error("partner profile: bad shape");
@@ -1413,6 +1413,28 @@ const PATHLYNKS_WIDE_BODY_MAX = 16_384;
 const PATHLYNKS_WIDE_LISTS = ["careerMatches", "savedCareers", "compareList", "chosenSubjects"] as const;
 const PATHLYNKS_WIDE_KEYS = ["studentId", "name", "grade", "verifiedAdult", ...PATHLYNKS_WIDE_LISTS, "assessments", "truncated"].sort().join(",");
 
+const PATHLYNKS_PROGRESS_KEYS = [...PATHLYNKS_WIDE_KEYS.split(","), "progress"].sort().join(",");
+// Optional complete extension from the authenticated pre-production profile endpoint.
+// Never accept free-form reports, evidence URLs, personal notes or arbitrary fields.
+function signedProgress(raw: unknown, completed: unknown) {
+  const fail = (): never => { throw new Error("partner profile: invalid progress"); };
+  if (!raw || typeof raw !== "object" || Object.keys(raw).sort().join(",") !== "completedTitles,extracurriculars,learningStyle,nextStep") return fail();
+  const r = raw as Row;
+  const label = (x: unknown) => typeof x === "string" && /^[\p{L}\p{M}][\p{L}\p{M}\d &(),'’–-]{0,89}$/u.test(x) && (x.match(/\d/g)?.length ?? 0) <= 2 ? x.trim() : fail();
+  function list(a: unknown) {
+    if (!Array.isArray(a) || a.length > 10) return fail();
+    const labels = a.map(label);
+    if (new Set(labels.map(s=>s.toLowerCase())).size !== labels.length) return fail();
+    return labels;
+  }
+  const titles = list(r.completedTitles);
+  if (titles.length && titles.length !== completed) return fail();
+  const style = r.learningStyle;
+  if (style !== null && (typeof style !== "string" || !["Visual","Auditory","Reading/Writing","Kinesthetic","Multimodal"].includes(style) ||
+      !titles.includes("Learning Style"))) return fail();
+  return {titles, style, next:r.nextStep===null ? null : label(r.nextStep), activities:list(r.extracurriculars)};
+}
+
 function pathlynksOwnDataFacts(o: Row, source: "pathlynks" | "vidysea"): { key: string; value: string; source: "pathlynks" | "vidysea" }[] {
   const isObj = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
   for (const k of PATHLYNKS_WIDE_LISTS) if (!Array.isArray(o[k])) throw new Error("partner profile: bad shape");
@@ -1439,6 +1461,15 @@ function pathlynksOwnDataFacts(o: Row, source: "pathlynks" | "vidysea"): { key: 
     const open = a.total - a.completed;
     const done = `${a.completed} ${a.completed === 1 ? "assessment" : "assessments"} completed`;
     add("assessment_status", open === 0 ? done : `${done}, ${open} started and not finished`);
+  }
+  if (Object.hasOwn(o,"progress")) {
+    const progress = signedProgress(o.progress, a?.completed);
+    const status = facts.find(f=>f.key==="assessment_status");
+    if (progress.titles.length && !status) throw new Error("partner profile: missing assessment status");
+    if (status && progress.titles.length) status.value += "; " + progress.titles.join("; ");
+    if (progress.style) add("assessment_learning_style",progress.style);
+    if (progress.next) add("quest_next_step",progress.next);
+    if (progress.activities.length) add("quest_extracurriculars",progress.activities.join("; "));
   }
   const subjects = names("chosenSubjects");
   if (subjects.length > 0) add("chosen_subjects", subjects.slice(0, 20).join(", ") + (cut.has("chosenSubjects") ? ", more not shown" : ""));

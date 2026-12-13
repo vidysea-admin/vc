@@ -76,6 +76,9 @@ function matchesFilter(doc: Record<string, unknown>, filter: Filter): boolean {
           case "$type":
             if (arg !== "string") throw new Error("FakeCollection: unsupported $type");
             return typeof actual === "string";
+          case "$regex":
+            if (!(arg instanceof RegExp)) throw new Error("FakeCollection: expected regex");
+            return typeof actual === "string" && arg.test(actual);
           case "$not":
             if (!(arg instanceof RegExp)) throw new Error("FakeCollection: only regex $not is supported");
             return typeof actual !== "string" || !arg.test(actual);

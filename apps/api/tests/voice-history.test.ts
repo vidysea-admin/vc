@@ -49,7 +49,7 @@ test("Q14: voice retrieves owned confirmed context as tool data and stops an act
   await withWorld(async (w, threadId) => {
     const db = tenantScopedDb(w.rawDb, "tenant-a");
     const fact = await proposeProfileFact(db, { studentId: "stu-1", key: "interest", value: "biology" });
-    await decideProfileFact(db, { studentId: "stu-1", factId: fact!.factId, action: "confirm" });
+    await decideProfileFact(db, { studentId: "stu-1", factId: fact!.factId, action: "confirm" }, { now: new Date(w.clock.ms) });
     await proposeProfileFact(db, { studentId: "stu-1", key: "unconfirmed", value: "PRIVATE-PROPOSAL" });
     w.clock.ms += 1000;
     await textTurn(w, threadId, "prior-topic");
@@ -89,7 +89,7 @@ test("Q12/Q14 repair1: pending decisions reject old active, newly opened and res
   await withWorld(async (w, threadId) => {
    const db=tenantScopedDb(w.rawDb,"tenant-a");
    const fact=await proposeProfileFact(db,{studentId:"stu-1",key:"interest",value:"robotics"});assert.ok(fact);
-   await decideProfileFact(db,{studentId:"stu-1",factId:fact.factId,action:"confirm"});
+   await decideProfileFact(db,{studentId:"stu-1",factId:fact.factId,action:"confirm"}, { now: new Date(w.clock.ms) });
    const active=await w.open(adult(),threadId),preMinted=await w.mint(adult(),threadId);
    assert.match(JSON.stringify(await w.provider.configs[0]!.toolHandler!({id:"before",name:"student_memory",args:{}})),/robotics/);
    let release!:()=>void,entered!:()=>void;
@@ -102,7 +102,7 @@ test("Q12/Q14 repair1: pending decisions reject old active, newly opened and res
     const original=collection.deleteMany.bind(collection);
     collection.deleteMany=(async(...args:Parameters<typeof original>)=>{entered();await block;return original(...args);}) as typeof collection.deleteMany;
    }
-   const deciding=decideProfileFact(db,{studentId:"stu-1",factId:fact.factId,action,...(action==="correct"?{value:"astronomy"}:{})});
+   const deciding=decideProfileFact(db,{studentId:"stu-1",factId:fact.factId,action,...(action==="correct"?{value:"astronomy"}:{})}, { now: new Date(w.clock.ms) });
    try{
     await pending;
     reply(w,0,"Your interest is robotics");
@@ -169,7 +169,7 @@ test("Q12/I4 repair: known profile names are redacted from voice proposal keys, 
     assert.ok(!JSON.stringify(a.client.of("confirm")).includes(knownName), "numeric confirmation uses the same redacted fact");
     a.client.send({ type: "end" });
     await until(() => a.client.closed, "first voice session closed");
-    await decideProfileFact(db, { studentId: "stu-1", factId: preference.factId, action: "confirm" });
+    await decideProfileFact(db, { studentId: "stu-1", factId: preference.factId, action: "confirm" }, { now: new Date(w.clock.ms) });
     await w.open(adult(), threadId);
     const context = await w.provider.configs[1]!.toolHandler!({ id: "memory-redacted", name: "student_memory", args: {} });
     assert.match(JSON.stringify(context), /mathematics/);
