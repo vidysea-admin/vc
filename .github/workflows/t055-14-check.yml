@@ -14,20 +14,24 @@ jobs:
     steps:
       - name: Check out the public VC revision without credentials
         run: |
+          mkdir check
+          cd check
           git init --quiet .
           git fetch --quiet --no-tags --depth=1 https://github.com/vidysea-admin/vc.git "$GITHUB_SHA"
           git checkout --quiet --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Install locked dependencies
+        working-directory: check
         run: |
           npm install --global --ignore-scripts pnpm@10.33.0
           pnpm install --frozen-lockfile --ignore-scripts
       - name: Check API types and contracts
+        working-directory: check
         run: |
           python3 contracts/verify_contracts.py
           pnpm --filter @vc/api typecheck
       - name: Test with synthetic students and mock providers
-        working-directory: apps/api
+        working-directory: check/apps/api
         run: |
           result=0
           node --import tsx --test --test-concurrency=4 tests/*.test.ts > /tmp/vc-synthetic.tap 2>&1 || result=$?
