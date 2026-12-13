@@ -33,47 +33,24 @@ jobs:
       - name: Test with synthetic students and mock providers
         working-directory: check/apps/api
         run: |
-          # A fake, in-process handler has no HTTP server keeping the loop open.
-          # Check the native result first and print the cancellation reason if any.
+          # Diagnose the previously observed cancellation first.
           native=0
           node --import tsx --test tests/chat-privacy.test.ts > /tmp/privacy.tap 2>&1 || native=$?
           grep -E '^(# (tests|pass|fail|cancelled)|  (failureType|error):)' /tmp/privacy.tap | head -12 || true
           if [ "$native" != 0 ]; then
-            grep -q '^# fail 0
+            grep -q '^# fail 0$' /tmp/privacy.tap
+            grep -q 'event loop has already resolved' /tmp/privacy.tap
+          fi
+          # Keep the in-process fixture alive during its own unref timers.
+          cat > /tmp/vc-test-lifetime.mjs <<'EOF'
+          import {after} from 'node:test';
+          if (process.argv[1]?.endsWith('chat-privacy.test.ts')) {
+            const deadline = setTimeout(() => { throw Error('Privacy suite exceeded 90 seconds'); }, 90000);
+            after(() => clearTimeout(deadline));
+          }
+          EOF
+          result=0
           node --import tsx --import /tmp/vc-test-lifetime.mjs --test --test-concurrency=4 tests/*.test.ts > /tmp/vc-synthetic.tap 2>&1 || result=$?
-          grep -E '^(# (tests|pass|fail|cancelled|skipped|duration_ms)|not ok |ok .*T-055.14)' /tmp/vc-synthetic.tap || true
-          grep -q '^# cancelled 0
- /tmp/privacy.tap
-            grep -q 'event loop has already resolved' /tmp/privacy.tap
-          fi
-          # Keep only this file alive through its own bounded unref timers. Do not
-          # mock time, alter tests, suppress failures, or skip any cases.
-          cat > /tmp/vc-test-lifetime.mjs <<'EOF'
-          import {after} from 'node:test';
-          if (process.argv[1]?.endsWith('chat-privacy.test.ts')) {
-            const deadline = setTimeout(() => { throw Error('Privacy suite exceeded 90 seconds'); }, 90000);
-            after(() => clearTimeout(deadline));
-          }
-          EOF
-          result=0
-          node --import tsx --test --test-concurrency=4 tests/*.test.ts > /tmp/vc-synthetic.tap 2>&1 || result=$?
-          grep -E '^(# (tests|pass|fail|skipped|duration_ms)|not ok |ok .*T-055.14)' /tmp/vc-synthetic.tap || true
-          exit "$result"
- /tmp/vc-synthetic.tap
-          exit "$result"
- /tmp/privacy.tap
-            grep -q 'event loop has already resolved' /tmp/privacy.tap
-          fi
-          # Keep only this file alive through its own bounded unref timers. Do not
-          # mock time, alter tests, suppress failures, or skip any cases.
-          cat > /tmp/vc-test-lifetime.mjs <<'EOF'
-          import {after} from 'node:test';
-          if (process.argv[1]?.endsWith('chat-privacy.test.ts')) {
-            const deadline = setTimeout(() => { throw Error('Privacy suite exceeded 90 seconds'); }, 90000);
-            after(() => clearTimeout(deadline));
-          }
-          EOF
-          result=0
-          node --import tsx --test --test-concurrency=4 tests/*.test.ts > /tmp/vc-synthetic.tap 2>&1 || result=$?
-          grep -E '^(# (tests|pass|fail|skipped|duration_ms)|not ok |ok .*T-055.14)' /tmp/vc-synthetic.tap || true
+          grep -E '^(# (tests|pass|fail|cancelled|skipped|duration_ms)|not ok |ok .*T-055.14|  (failureType|error):)' /tmp/vc-synthetic.tap | head -50 || true
+          grep -q '^# cancelled 0$' /tmp/vc-synthetic.tap
           exit "$result"
