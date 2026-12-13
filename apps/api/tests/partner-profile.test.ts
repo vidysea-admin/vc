@@ -80,7 +80,7 @@ test("PL-20: a successful profile is cached briefly per student and returned as 
   await assert.rejects(r.facts(SID), "after expiry a failure is not hidden by a stale entry");
 });
 
-test("PL-20 hostile: every non-200, bad body, wrong student, extra key, oversize or endless body, bad id or timeout refuses (throws) and never returns facts", async () => {
+test("PL-20 hostile: every non-200, bad body, wrong student, oversize or endless body, bad id or timeout refuses (throws) and never returns facts", async () => {
   const cases: Array<[string, () => Response | Promise<Response>]> = [
     ["404", () => new Response("{}", { status: 404 })],
     ["401", () => new Response("{}", { status: 401 })],
@@ -91,7 +91,6 @@ test("PL-20 hostile: every non-200, bad body, wrong student, extra key, oversize
     ["array body", () => new Response("[]", { status: 200 })],
     ["other student", () => new Response(ok({ studentId: "11111111-1111-4111-8111-111111111111" }), { status: 200 })],
     ["upper-case echo", () => new Response(ok({ studentId: UUID.toUpperCase() }), { status: 200 })],
-    ["extra key", () => new Response(body({ studentId: UUID, name: "A", grade: "10", verifiedAdult: true, email: "x" }), { status: 200 })],
     ["missing key", () => new Response(body({ studentId: UUID, name: "A", grade: "10" }), { status: 200 })],
     ["wrong type", () => new Response(ok({ grade: 10 }), { status: 200 })],
     ["oversize", () => new Response(ok({ name: "x".repeat(5000) }), { status: 200 })],
@@ -103,6 +102,9 @@ test("PL-20 hostile: every non-200, bad body, wrong student, extra key, oversize
     const { f } = fakeFetch(respond);
     await assert.rejects(reader(f).facts(SID), label);
   }
+  const extra = fakeFetch(() => new Response(ok({ extraNote: "ignore" })));
+  await assert.rejects(reader(extra.f, {tenantId:"pathlynks"}).facts(SID));
+  assert.deepEqual((await reader(extra.f).facts(SID)).map(x=>x.key), ["name", "grade"]);
   const { f, calls } = fakeFetch(() => new Response(ok(), { status: 200 }));
   for (const bad of ["preprod.not-a-uuid", "../admin", SID + "/x", "", "prod." + UUID, UUID, "preprod." + UUID.toUpperCase()]) await assert.rejects(reader(f).facts(bad), bad);
   assert.equal(calls.length, 0, "a bad id (bare, upper-case, other prefix) is never sent");
@@ -352,7 +354,11 @@ test("PL-own-data hostile: a missing, extra or mistyped key, another student, ra
   ];
   for (const [label, text] of refuse) {
     const { f } = fakeFetch(() => new Response(text, { status: 200 }));
-    await assert.rejects(reader(f).facts(SID), label);
+    await assert.rejects(reader(f,{tenantId:"pathlynks"}).facts(SID), label);
+  }
+  for (const text of [wide({ studentId: "wrong" }), wide({ name:"x".repeat(201) }),
+      ok({ name:"x".repeat(201) }), wide({ unknown:"x".repeat(66_000) })]) {
+    await assert.rejects(reader(fakeFetch(()=>new Response(text)).f).facts(SID));
   }
   const { f } = fakeFetch(() => new Response(wide({ savedCareers: ['{"a":1}', "Doc\ntor", 7, null, { x: 1 }], careerMatches: [{ category: "Health\u0000care", fit: "high", careers: "Doctor" }] }), { status: 200 }));
   const facts = await reader(f).facts(SID);
@@ -372,6 +378,84 @@ test("T-077: signed progress is bounded, owned and separate from self-reported p
   assert.equal(get("quest_extracurriculars"),"Science Club");
   for(const bad of [{...progress,extra:true},{...progress,completedTitles:["Personality","Personality"]},
     {...progress,learningStyle:"unexpected"}, {...progress,nextStep:"https://untrusted.invalid"},
-    {...progress,extracurriculars:["student@example.invalid"]}]) await assert.rejects(read({progress:bad}));
+    {...progress,extracurriculars:["student@example.invalid"]}]) {
+    const partial = await read({progress:bad});
+    assert.ok(partial.some(x=>x.key==="career_matches"));
+    assert.equal(partial.find(x=>x.key==="assessment_status")?.value, "3 assessments completed, 2 started and not finished");
+    assert.ok(!partial.some(x=>x.key.startsWith("quest_") || x.key==="assessment_learning_style"));
+  }
   await assert.rejects(read({progress,studentId:"wrong-owner"}));
+});
+
+test("T-055.14: new sections and a damaged list do not discard useful records or leak field names", async () => {
+  const drift: unknown[] = [];
+  const data = wide({savedCareers: "broken", secretNote: "PRIVATE", other: "x".repeat(17000)});
+  const {f, calls} = fakeFetch(() => new Response(data));
+  const r = reader(f, { onDrift: async d => { drift.push(d); throw new Error("observer"); } });
+  const facts = await r.facts(SID);
+  assert.ok(facts.some(x=>x.key==="career_matches"));
+  assert.ok(!facts.some(x=>x.key==="saved_careers"));
+  assert.doesNotMatch(JSON.stringify(facts), /PRIVATE|secretNote|broken/);
+  await r.facts(SID);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(drift,[{site:"pathlynks-preprod",dropped:["savedCareers"],absent:[],unknownFields:2}]);
+});
+
+test("T-055.14: long or uncertain subjects preserve full items and the partial-list notice", async () => {
+  const subjects = Array.from({length:16},(_,i)=>"Course "+i+" "+"a".repeat(60));
+  for (const truncated of [undefined, [], ["chosenSubjects"], [false]]) {
+    const {f} = fakeFetch(()=>new Response(wide({chosenSubjects:subjects,truncated})));
+    const value = (await reader(f).facts(SID)).find(x=>x.key==="chosen_subjects")!.value;
+    assert.ok(value.length <= 1000);
+    assert.match(value, /, more not shown$/);
+    const shown = value.split(", ").slice(0,-1);
+    assert.ok(shown.length > 0);
+    assert.deepEqual(shown,subjects.slice(0,shown.length));
+  }
+});
+
+test("T-055.14: each turn sees one fresh signed profile and cannot reuse its scope for another student", async () => {
+  const other = "11111111-1111-4111-8111-111111111111";
+  let grade = "10";
+  const {f,calls}=fakeFetch(({url})=>new Response(ok(url.includes(other)
+    ? {studentId:other, grade:"9"} : {studentId:grade==="bad"?other:UUID,grade})));
+  const r=reader(f);
+  const a={}, b={};
+  const read=async(id:string, turn?:object)=>(await r.facts(id,undefined,turn)).find(x=>x.key==="grade")?.value;
+  assert.equal(await read(SID,a),"10");
+  assert.equal(await read("preprod."+other),"9");
+  grade="11";
+  assert.equal(await read(SID,b),"11");
+  assert.equal(await read(SID,a),"10");
+  assert.equal(await read(SID),"11");
+  await assert.rejects(read("preprod."+other,a));
+  grade="bad";
+  await assert.rejects(read(SID,{}));
+  await assert.rejects(read(SID));
+  assert.equal(await read("preprod."+other),"9");
+  assert.equal(calls.length,5);
+});
+
+test("T-055.14: late response cannot repopulate the cache after a newer read or failure",async()=>{
+  for (const fail of [false,true]) {
+    let start!:()=>void, finish!:()=>void;
+    const started=new Promise<void>(resolve=>{start=resolve;});
+    const release=new Promise<void>(resolve=>{finish=resolve;});
+    const {f}=fakeFetch(async(_,n)=>{
+      if (n===1) {start();await release;return new Response(ok({grade:"9"}));}
+      return fail ? new Response(null,{status:503}) : new Response(ok({grade:"11"}));
+    });
+    const r=reader(f), a={};
+    const warm=r.facts(SID,undefined,a);
+    await started;
+    try {
+      const refresh=r.facts(SID,undefined,{});
+      if(fail) await assert.rejects(refresh);
+      else assert.equal((await refresh)[1]?.value,"11");
+    } finally { finish(); }
+    assert.equal((await warm)[1]?.value,"9");
+    assert.equal((await r.facts(SID,undefined,a))[1]?.value,"9");
+    if (fail) await assert.rejects(r.facts(SID));
+    else assert.equal((await r.facts(SID))[1]?.value,"11");
+  }
 });

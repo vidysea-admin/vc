@@ -2215,3 +2215,50 @@ test("memory context: the live Vidysea shortlist is kept inside maxFacts and not
  assert.equal(none.facts.length,0,"maxFacts 0 still means no facts");
  }finally{await new Promise<void>((r,j)=>server.close(e=>e?j(e):r()));w.cleanup();}
 });
+
+test("T-055.14: fresh PathLynks choices reach the next authenticated turn even with a new or damaged optional section", async () => {
+  const baseUrl = "https://profile.synthetic.test/internal/vc/students";
+  const id = "5cc87889-c06e-44d4-9b27-b7b8a2b1654c";
+  const signing = generateKeyPairSync("ec",{namedCurve:"P-256"}).privateKey.export({type:"pkcs8",format:"pem"}).toString();
+  const realFetch = globalThis.fetch;
+  let reads=0, subject="Physics";
+  const lines: Record<string,unknown>[]=[];
+  const fake=createFakeMongoClient(), f=gatesFixture(), provider=kbAnswerProvider();
+  try {
+    globalThis.fetch=(async (url:string|URL|Request, init?:RequestInit)=>{
+      const u=String(url instanceof Request ? url.url : url);
+      if(!u.startsWith(baseUrl)) return realFetch(url as never,init);
+      reads++;
+      return new Response(JSON.stringify({studentId:id,name:"Synthetic Drift",grade:"11",verifiedAdult:false,
+        careerMatches:[],savedCareers:"bad",compareList:[],chosenSubjects:[subject],
+        assessments:{completed:2,total:3},truncated:[],hobbyNotes:"PRIVATE-CONTENT"}));
+    }) as typeof fetch;
+    const api=await startApi({MONGODB_URL:"mongodb://fake-host/ignored",VC_GATE_APPROVER:"Umesh",VC_CHAT_ENABLED:"true",
+      VC_PATHLYNKS_PREPROD_PROFILE_URL:baseUrl,VC_PROFILE_SIGNING_KEY:signing},
+      {clientFactory:()=>fake.client,admin:{log:l=>{lines.push(l);}},http:httpBase({provider,chat:{
+        memoryPolicyForTenant:enabledPolicy,kb:recordingKb(),speakers:SPEAKERS,gatesDir:f.gates,verifier:studentVerifier()}})});
+    try {
+      const base="http://127.0.0.1:"+api.port, person=adult("preprod."+id,"pathlynks-preprod");
+      const headers={authorization:"Bearer "+await studentToken(person),"content-type":"application/json"};
+      const created=await fetch(base+threadsPath(person.studentId as string),{method:"POST",headers});
+      assert.equal(created.status,201);
+      const {threadId}=await created.json() as {threadId:string};
+      for (const choice of ["Physics","Chemistry"]) {
+        subject=choice;
+        const before=reads;
+        const res=await fetch(base+turnsPath(person.studentId as string,threadId),{
+          method:"POST",headers,body:JSON.stringify({text:GERMANY_QUESTION,clientTurnId:"fresh-"+choice})});
+        assert.equal(res.status,200);
+        assert.equal(reads,before+1);
+        const sent=JSON.stringify(provider.calls.filter(c=>c.skillName==="kb-answer").at(-1)?.input);
+        assert.ok(sent.includes('"key":"chosen_subjects","value":"'+choice+'","source":"pathlynks"'));
+        assert.doesNotMatch(sent,/Synthetic Drift|PRIVATE-CONTENT/);
+      }
+      const drift=lines.filter(l=>l.event==="partner_profile_drift");
+      assert.equal(drift.length,reads);
+      for (const log of drift) assert.deepEqual(log,{level:"warn",event:"partner_profile_drift",site:"pathlynks-preprod",
+        dropped:["savedCareers"],absent:[],unknownFields:1});
+      for (const secret of [id,"Synthetic Drift","hobbyNotes","PRIVATE-CONTENT"]) assert.ok(!JSON.stringify(lines).includes(secret));
+    } finally {await api.stop();}
+  } finally {cleanupGates(f);globalThis.fetch=realFetch;}
+});

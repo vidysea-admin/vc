@@ -1181,13 +1181,14 @@ export interface PartnerProfileReaderConfig {
   audience: string;
   privateKeyPem: string;
   source: "pathlynks" | "vidysea";
-  /** Body contract: "pathlynks" (4 keys, name + grade; the default) or "vidysea" (17 fixed keys, profile + every activity list, body <= 64 KiB). */
+  /** PathLynks pre-prod allows optional sections after the four required fields. Vidysea uses the fixed 17-field contract. */
   shape?: "pathlynks" | "vidysea";
   kid?: string;
   timeoutMs?: number;
   cacheMs?: number;
   fetch?: typeof fetch;
   nowMs?: () => number;
+  onDrift?: (event: ProfileDrift) => void;
 }
 
 // Callers may observe the validated envelope and cache status. Neither the
@@ -1215,7 +1216,7 @@ function verifiedEmptyLists(profile:Record<string,unknown>):readonly string[] {
 
 export interface PartnerProfileReader {
   tenantId: string;
-  facts(studentId: string, notice?:ProfileReadNotice): Promise<{ key: string; value: string; source: "pathlynks" | "vidysea" }[]>;
+  facts(studentId: string, notice?:ProfileReadNotice, turn?: object): Promise<{ key: string; value: string; source: "pathlynks" | "vidysea" }[]>;
 }
 
 /** Review A: the body is read with a running byte cap (after an early Content-Length check), so a huge or endless body never sits in memory. */
@@ -1263,69 +1264,119 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
   const nowMs = cfg.nowMs ?? Date.now;
   const timeoutMs = Math.min(Math.max(cfg.timeoutMs ?? PROFILE_TIMEOUT_CAP_MS, 1), PROFILE_TIMEOUT_CAP_MS);
   const cacheMs = Math.max(cfg.cacheMs ?? 60_000, 0);
-  const cache = new Map<string, { at: number; shape:ProfileShape; emptyLists?:readonly string[]; facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] }>();
+  type Entry = {
+    at: number;
+    shape: ProfileShape;
+    emptyLists?: readonly string[];
+    facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[];
+  };
+  const cache = new Map<string, Entry>();
+  // A turn can survive cache eviction, another thread's refresh, or a host
+  // failure on the next turn. Nothing here is persisted to chat or the model.
+  const turns = new WeakMap<object, { owner: string; read: Promise<Entry> }>();
+  const pending = new Map<string, Promise<Entry>>();
+  const tolerant = cfg.tenantId === "pathlynks-preprod" && cfg.source === "pathlynks" && cfg.shape !== "vidysea";
+  const testSite = tolerant || (cfg.tenantId === "vidysea-dev" && cfg.source === "vidysea" && cfg.shape === "vidysea");
+
+  async function getEntry(uuid: string, turn?: object): Promise<Entry> {
+    if (turn) {
+      const prior = turns.get(turn);
+      if (prior) {
+        if (prior.owner !== uuid) throw new Error("partner profile: different owner");
+        return prior.read;
+      }
+    } else {
+      const current = testSite ? pending.get(uuid) : undefined;
+      if (current && cacheMs > 0) return current;
+    }
+    if (testSite) cache.delete(uuid);
+    const read = readSigned(uuid);
+    if (turn) turns.set(turn, { owner: uuid, read });
+    if (testSite) pending.set(uuid, read);
+    try {
+      const entry = await read;
+      // An older request may finish last. It can answer its turn only.
+      if (cacheMs > 0 && (!testSite || pending.get(uuid) === read)) {
+        if (cache.size >= PROFILE_CACHE_MAX) cache.delete(cache.keys().next().value as string);
+        cache.set(uuid, entry);
+      }
+      return entry;
+    } finally {
+      if (pending.get(uuid) === read) pending.delete(uuid);
+    }
+  }
+
   return {
     tenantId: cfg.tenantId,
-    async facts(studentId, notice) {
+    async facts(studentId, notice, scope) {
       const uuid = PROFILE_STUDENT_ID.exec(String(studentId))?.[1];
       if (uuid === undefined) throw new Error("partner profile: not a student id");
-      const hit = cache.get(uuid);
-      if (hit && nowMs() - hit.at < cacheMs) {
-        notice?.("signed",hit.shape,true,hit.emptyLists);
-        return hit.facts.map((f) => ({ ...f }));
-      }
-      // Review B: iat 5 s in the past so a site clock slightly behind still accepts it; the lifetime stays 60 s.
-      const iat = Math.floor(nowMs() / 1000) - 5;
-      const token = await new SignJWT({})
-        .setProtectedHeader({ alg: "ES256", kid: cfg.kid ?? "vc-profile-1", typ: "JWT" })
-        .setIssuer("vidysea-vc").setAudience(cfg.audience).setSubject(uuid)
-        .setIssuedAt(iat).setExpirationTime(iat + 60).setJti(randomBytes(16).toString("hex"))
-        .sign(key);
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), timeoutMs);
-      let text: string;
-      try {
-        const res = await doFetch(`${base}/${uuid}/profile`, { method: "GET", redirect: "error", signal: ctl.signal, headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
-        if (res.status !== 200) {
-          void res.body?.cancel().catch(() => undefined);
-          throw new Error(`partner profile: status ${res.status}`);
-        }
-        text = await readCapped(res, cfg.shape === "vidysea" ? VIDYSEA_PROFILE_BODY_MAX : PATHLYNKS_WIDE_BODY_MAX);
-      } finally {
-        clearTimeout(timer);
-      }
-      const v = JSON.parse(text) as unknown;
-      if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("partner profile: not an object");
-      const o = v as Record<string, unknown>;
-      let facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[];
-      let shape:ProfileShape="expanded";
-      if (cfg.shape === "vidysea") facts = vidyseaProfileFacts(o, uuid, cfg.source);
-      else {
-        const keys = Object.keys(o).sort().join(",");
-        // 7 Dec: the 4-key body (name + grade, at most 4 KiB) or the wider body with the student's own results (exactly PATHLYNKS_WIDE_KEYS).
-        const wide = keys === PATHLYNKS_WIDE_KEYS || (cfg.tenantId === "pathlynks-preprod" && keys === PATHLYNKS_PROGRESS_KEYS);
-        shape = !wide ? "basic" : keys === PATHLYNKS_PROGRESS_KEYS ? "progress" : "expanded";
-        if (keys !== "grade,name,studentId,verifiedAdult" && !wide) throw new Error("partner profile: unexpected fields");
-        if (!wide && Buffer.byteLength(text, "utf8") > PROFILE_BODY_MAX) throw new Error("partner profile: body too large");
-        if (o.studentId !== uuid || typeof o.name !== "string" || typeof o.grade !== "string" || typeof o.verifiedAdult !== "boolean") throw new Error("partner profile: bad shape");
-        if (wide && Array.from(o.name).length > 200) throw new Error("partner profile: bad shape"); // code points, as the site caps
-        facts = [];
-        for (const k of ["name", "grade"] as const) {
-          const val = (o[k] as string).trim().slice(0, 1000);
-          if (val) facts.push({ key: k, value: val, source: cfg.source });
-        }
-        if (wide) facts.push(...pathlynksOwnDataFacts(o, cfg.source, cfg.tenantId === "pathlynks-preprod" && cfg.source === "pathlynks"));
-      }
-      const emptyLists=cfg.tenantId==="vidysea-dev" && cfg.source==="vidysea" && cfg.shape==="vidysea"
-        ? verifiedEmptyLists(o) : undefined;
-      notice?.("signed",shape,false,emptyLists);
-      if (cacheMs > 0) {
-        if (cache.size >= PROFILE_CACHE_MAX) cache.delete(cache.keys().next().value as string);
-        cache.set(uuid, { at: nowMs(), shape, facts, emptyLists });
-      }
-      return facts.map((f) => ({ ...f }));
+      const turn = testSite ? scope : undefined;
+      const hit = turn ? undefined : cache.get(uuid);
+      const age = hit ? nowMs() - hit.at : -1;
+      const cached = hit && (!testSite || age >= 0) && age < cacheMs ? hit : undefined;
+      const entry = cached ?? await getEntry(uuid, turn);
+      notice?.("signed", entry.shape, !!cached, entry.emptyLists);
+      return entry.facts.map(f => ({ ...f }));
     },
   };
+
+  async function readSigned(uuid: string): Promise<Entry> {
+    // Review B: iat 5 s in the past so a site clock slightly behind still accepts it; the lifetime stays 60 s.
+    const iat = Math.floor(nowMs() / 1000) - 5;
+    const token = await new SignJWT({})
+      .setProtectedHeader({ alg: "ES256", kid: cfg.kid ?? "vc-profile-1", typ: "JWT" })
+      .setIssuer("vidysea-vc").setAudience(cfg.audience).setSubject(uuid)
+      .setIssuedAt(iat).setExpirationTime(iat + 60).setJti(randomBytes(16).toString("hex"))
+      .sign(key);
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    let text: string;
+    try {
+      const res = await doFetch(`${base}/${uuid}/profile`, { method: "GET", redirect: "error", signal: ctl.signal, headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
+      if (res.status !== 200) {
+        void res.body?.cancel().catch(() => undefined);
+        throw new Error(`partner profile: status ${res.status}`);
+      }
+      text = await readCapped(res, cfg.shape === "vidysea" || tolerant ? VIDYSEA_PROFILE_BODY_MAX : PATHLYNKS_WIDE_BODY_MAX);
+    } finally {
+      clearTimeout(timer);
+    }
+    const v = JSON.parse(text) as unknown;
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("partner profile: not an object");
+    const o = v as Record<string, unknown>;
+    let facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[];
+    let shape:ProfileShape="expanded";
+    if (cfg.shape === "vidysea") facts = vidyseaProfileFacts(o, uuid, cfg.source);
+    else {
+      const keys = Object.keys(o).sort().join(",");
+      const basic = keys === "grade,name,studentId,verifiedAdult";
+      const wide = !basic && (tolerant || keys === PATHLYNKS_WIDE_KEYS);
+      if (!basic && !wide) throw new Error("partner profile: unexpected fields");
+      if (basic && Buffer.byteLength(text, "utf8") > PROFILE_BODY_MAX) throw new Error("partner profile: body too large");
+      shape = basic ? "basic" : "expanded";
+      if (o.studentId !== uuid || typeof o.name !== "string" || typeof o.grade !== "string" || typeof o.verifiedAdult !== "boolean") throw new Error("partner profile: bad shape");
+      if ((wide || tolerant) && Array.from(o.name).length > 200) throw new Error("partner profile: bad shape"); // code points, as the site caps
+      facts = [];
+      for (const k of ["name", "grade"] as const) {
+        const val = (o[k] as string).trim().slice(0, 1000);
+        if (val) facts.push({ key: k, value: val, source: cfg.source });
+      }
+      if (wide && tolerant) {
+        const sections = preprodSections(o);
+        facts.push(...sections.facts);
+        shape = sections.shape;
+        const drift = sections.report;
+        if (drift.dropped.length || drift.absent.length || drift.unknownFields) {
+          try { void Promise.resolve(cfg.onDrift?.(drift)).catch(() => {}); }
+          catch { /* Diagnostics cannot prevent a signed profile read. */ }
+        }
+      } else if (wide) facts.push(...pathlynksOwnDataFacts(o, cfg.source, false));
+    }
+    const emptyLists=cfg.tenantId==="vidysea-dev" && cfg.source==="vidysea" && cfg.shape==="vidysea"
+      ? verifiedEmptyLists(o) : undefined;
+    return { at: nowMs(), shape, facts, ...(emptyLists ? { emptyLists } : {}) };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1449,7 +1500,65 @@ const PATHLYNKS_WIDE_BODY_MAX = 16_384;
 const PATHLYNKS_WIDE_LISTS = ["careerMatches", "savedCareers", "compareList", "chosenSubjects"] as const;
 const PATHLYNKS_WIDE_KEYS = ["studentId", "name", "grade", "verifiedAdult", ...PATHLYNKS_WIDE_LISTS, "assessments", "truncated"].sort().join(",");
 
-const PATHLYNKS_PROGRESS_KEYS = [...PATHLYNKS_WIDE_KEYS.split(","), "progress"].sort().join(",");
+type ProfileDrift = { site: string; dropped: string[]; absent: string[]; unknownFields: number };
+const PATHLYNKS_KNOWN_KEYS = new Set([...PATHLYNKS_WIDE_KEYS.split(","), "progress"]);
+
+// Preserve the verified core. Only fixed, known sections can produce facts.
+// A missing or malformed truncation marker cannot establish a complete list.
+function preprodSections(o: Row) {
+  const report: ProfileDrift = {
+    site: "pathlynks-preprod", dropped: [], absent: [],
+    unknownFields: Object.keys(o).filter(k => !PATHLYNKS_KNOWN_KEYS.has(k)).length,
+  };
+  const data: Row = {};
+  let accepted = 0;
+  const omit = (key: string) => (Object.hasOwn(o, key) ? report.dropped : report.absent).push(key);
+  for (const key of PATHLYNKS_WIDE_LISTS) {
+    const list = o[key];
+    if (!Array.isArray(list)) {
+      data[key] = [];
+      omit(key);
+    } else {
+      accepted++;
+      data[key] = list;
+    }
+  }
+  if (Array.isArray(o.truncated) && o.truncated.every(k => typeof k === "string")) data.truncated = o.truncated;
+  else {
+    data.truncated = [...PATHLYNKS_WIDE_LISTS];
+    omit("truncated");
+  }
+  const counts = o.assessments as Row | null | undefined;
+  if (counts === null || (typeof counts === "object" && !Array.isArray(counts) &&
+      Number.isSafeInteger(counts.completed) && Number.isSafeInteger(counts.total) &&
+      (counts.completed as number) >= 0 && (counts.completed as number) <= (counts.total as number))) {
+    data.assessments = counts;
+    accepted++;
+  } else {
+    data.assessments = null;
+    omit("assessments");
+  }
+  let progress = false;
+  if (Object.hasOwn(o, "progress")) {
+    try {
+      // Validate the entire optional block before allowing it to change any fact.
+      signedProgress(o.progress, (data.assessments as Row | null)?.completed);
+      data.progress = o.progress;
+      progress = true;
+    } catch { report.dropped.push("progress"); }
+  }
+  const facts = pathlynksOwnDataFacts(data, "pathlynks", true);
+  const factKeys = {careerMatches:"career_matches", savedCareers:"saved_careers", compareList:"compare_list", chosenSubjects:"chosen_subjects"};
+  for (const key of PATHLYNKS_WIDE_LISTS) {
+    if ((data[key] as unknown[]).length && !facts.some(f => f.key === factKeys[key])) {
+      report.dropped.push(key);
+      accepted--;
+    }
+  }
+  const shape: ProfileShape = progress ? "progress" : accepted ? "expanded" : "basic";
+  return { facts, report, shape };
+}
+
 // Optional complete extension from the authenticated pre-production profile endpoint.
 // Never accept free-form reports, evidence URLs, personal notes or arbitrary fields.
 function signedProgress(raw: unknown, completed: unknown) {
@@ -1497,6 +1606,27 @@ function signedCareerMatches(input: unknown[], siteCut: boolean): string {
   return joinBounded(rows, seen.size - rows.length, siteCut || seen.size < input.length);
 }
 
+// Leave room for the notice before the generic fact cap. Never emit part
+// of a subject name as a real saved choice.
+function subjectList(input: unknown[], siteCut: boolean): string {
+  const suffix = ", more not shown";
+  const names: string[] = [];
+  let cut = siteCut;
+  for (const item of input) {
+    if (names.length === 20) { cut = true; break; }
+    if (typeof item === "string" && Array.from(item.trim()).length > 300) {
+      cut = true;
+      continue;
+    }
+    const name = scalarText(item);
+    if (!name) { cut = true; continue; }
+    names.push(name);
+  }
+  if (names.join(", ").length > FACT_MAX) cut = true;
+  while (cut && names.length && names.join(", ").length + suffix.length > FACT_MAX) names.pop();
+  return names.length ? names.join(", ") + (cut ? suffix : "") : "";
+}
+
 function pathlynksOwnDataFacts(o: Row, source: "pathlynks" | "vidysea", ranked: boolean): { key: string; value: string; source: "pathlynks" | "vidysea" }[] {
   const isObj = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
   for (const k of PATHLYNKS_WIDE_LISTS) if (!Array.isArray(o[k])) throw new Error("partner profile: bad shape");
@@ -1533,8 +1663,11 @@ function pathlynksOwnDataFacts(o: Row, source: "pathlynks" | "vidysea", ranked: 
     if (progress.next) add("quest_next_step",progress.next);
     if (progress.activities.length) add("quest_extracurriculars",progress.activities.join("; "));
   }
-  const subjects = names("chosenSubjects");
-  if (subjects.length > 0) add("chosen_subjects", subjects.slice(0, 20).join(", ") + (cut.has("chosenSubjects") ? ", more not shown" : ""));
+  if (ranked) add("chosen_subjects", subjectList(o.chosenSubjects as unknown[], cut.has("chosenSubjects")));
+  else {
+    const subjects = names("chosenSubjects");
+    if (subjects.length > 0) add("chosen_subjects", subjects.slice(0, 20).join(", ") + (cut.has("chosenSubjects") ? ", more not shown" : ""));
+  }
   return facts;
 }
 
@@ -1551,7 +1684,7 @@ export const PARTNER_PROFILE_SITES = [
  */
 export function partnerProfileReadersFromEnv(
   env: Record<string, string | undefined>,
-  opts: { fetch?: typeof fetch; onConfigError?: (message: string) => void } = {},
+  opts: { fetch?: typeof fetch; onConfigError?: (message: string) => void; onDrift?: (event: ProfileDrift) => void } = {},
 ): Map<string, PartnerProfileReader> {
   const out = new Map<string, PartnerProfileReader>();
   const pem = env[PROFILE_SIGNING_KEY_ENV];
@@ -1564,7 +1697,7 @@ export function partnerProfileReadersFromEnv(
     if (!url) continue;
     try {
       if (!pem) throw new PartnerConfigError(`${s.urlEnv} is set but ${PROFILE_SIGNING_KEY_ENV} is not`);
-      out.set(s.tenantId, createPartnerProfileReader({ tenantId: s.tenantId, url, audience: s.audience, privateKeyPem: pem, source: s.source, shape: s.shape, ...(opts.fetch ? { fetch: opts.fetch } : {}) }));
+      out.set(s.tenantId, createPartnerProfileReader({ tenantId: s.tenantId, url, audience: s.audience, privateKeyPem: pem, source: s.source, shape: s.shape, ...(opts.fetch ? { fetch: opts.fetch } : {}), ...(opts.onDrift ? { onDrift: opts.onDrift } : {}) }));
     } catch (e) {
       report(`${s.tenantId}: ${e instanceof Error ? e.message : String(e)}`);
       out.set(s.tenantId, { tenantId: s.tenantId, facts: async () => { throw new Error("partner profile: misconfigured"); } });

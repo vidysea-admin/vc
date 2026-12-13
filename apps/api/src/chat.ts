@@ -222,7 +222,7 @@ export function chatEnabledFromEnv(env: Record<string, string | undefined>): boo
 
 /** The Pathlynks-supplied profile (read live; never stored by this service). A failing port is a 503, not an empty profile. */
 export interface PathlynksProfilePort {
-  facts(who: { tenantId: string; studentId: string }, notice?:ProfileReadNotice): Promise<readonly ProfileFact[]>;
+  facts(who: { tenantId: string; studentId: string }, notice?:ProfileReadNotice, turn?: object): Promise<readonly ProfileFact[]>;
 }
 
 /** Proposes facts heard in a stored turn. Receives the live (unredacted) text; whatever it returns is redacted before it is stored. */
@@ -1038,11 +1038,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     return facts;
   }
 
-  async function pathwaysFacts(ctx: StudentAuthContext, notice?:ProfileReadNotice): Promise<ProfileFact[]> {
+  async function pathwaysFacts(ctx: StudentAuthContext, notice?:ProfileReadNotice, turn?: object): Promise<ProfileFact[]> {
     if (!deps.profile) return [];
     let facts: readonly ProfileFact[];
     try {
-      facts = await deps.profile.facts({ tenantId: ctx.tenantId, studentId: ctx.studentId }, notice);
+      facts = await deps.profile.facts({ tenantId: ctx.tenantId, studentId: ctx.studentId }, notice, turn);
     } catch {
       logEvent("chat_profile_unavailable");
       throw new ChatProfileUnavailableError();
@@ -1143,7 +1143,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   }
 
   /** p1-u6w: the U6b ranking merged into a `rank_options` reply. Any failure returns the plain reply and logs the error class only (no profile text). */
-  async function withRanking({ ctx, db }: Who, base: TurnResponse): Promise<TurnResponse> {
+  async function withRanking({ ctx, db }: Who, base: TurnResponse, turn?: object): Promise<TurnResponse> {
     const ranking = deps.ranking;
     if (!ranking) return base;
     try {
@@ -1159,7 +1159,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       };
       const stored = await activePreferences(db, ctx.studentId, policy.maxFacts, nowDate().getTime());
       const confirmed = stored.filter(f=>canonicalPreferenceKey(f.key)!==null && isEligibleMemoryFact(f.key));
-      const facts = [...confirmed.map(rankFactFromStored),...(await pathwaysFacts(ctx)).filter(f=>!confirmed.some(s=>publicFactKey(s.key)===publicFactKey(f.key))).map(f=>({...f,key:publicFactKey(f.key)}))].slice(0,policy.maxFacts);
+      const facts = [...confirmed.map(rankFactFromStored),...(await pathwaysFacts(ctx, undefined, turn)).filter(f=>!confirmed.some(s=>publicFactKey(s.key)===publicFactKey(f.key))).map(f=>({...f,key:publicFactKey(f.key)}))].slice(0,policy.maxFacts);
       const optionIds = await ranking.optionIds({ tenantId: ctx.tenantId, studentId: ctx.studentId });
       if (!await snapshotCurrent()) return base;
       const weights = ranking.weightsForTenant?.(ctx.tenantId);
@@ -1294,13 +1294,17 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     // Request-local observations from reads the turn already performs. Never
     // fetch for diagnostics, and never log the preflight name-redaction data.
     const site=ctx.tenantId;
-    const delivery:DeliveryLine|undefined=(site==="vidysea-dev" || site==="pathlynks-preprod") &&
+    const eligibleProfileTurn = (site==="vidysea-dev" || site==="pathlynks-preprod") &&
       (who.signedStudent || PREPROD_ASSESSMENT_SUBJECT.test(ctx.studentId)) &&
-      !crisis && (!ctx.minor || ctx.guardianConsent) && thread.textStored && !stressSignal(text)
+      !crisis && (!ctx.minor || ctx.guardianConsent) && thread.textStored && !stressSignal(text);
+    const delivery:DeliveryLine|undefined = eligibleProfileTurn
       ? {level:"info",event:"chat_profile_delivery",ts:now.toISOString(),site,
          identity:who.signedStudent?"student":"proxy",reader:deps.profile?"custom":"missing",
          pairing:!who.signedStudent?"unsupported":!deps.persons?"off":who.other?"linked":"unlinked",context:"disabled"}
       : undefined;
+    // A new server-local identity for each eligible POST. No client-supplied key,
+    // personal values or linked records. Re-run policy checks on every use.
+    const profileTurn = eligibleProfileTurn ? {} : undefined;
     let emptyVidyseaLists:readonly string[]|undefined;
     const notice:ProfileReadNotice|undefined=delivery ? (reader,shape,cached,emptyLists)=>{
       emptyVidyseaLists = site==="vidysea-dev" && reader==="signed" && shape==="expanded"
@@ -1313,7 +1317,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     let profileDown = false;
     if (deps.profile && (!ctx.minor || ctx.guardianConsent)) {
       try {
-        knownNames = (await pathwaysFacts(ctx,notice)).filter((f) => /name/i.test(f.key)).map((f) => f.value);
+        knownNames = (await pathwaysFacts(ctx, notice, profileTurn)).filter((f) => /name/i.test(f.key)).map((f) => f.value);
       } catch (err) {
         if (!(err instanceof ChatProfileUnavailableError)) throw err;
         profileDown = true;
@@ -1517,7 +1521,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           if(persistText&&thread.textStored) {
             // Discard redaction preflight metadata. Only the current turn's own read counts.
             emptyVidyseaLists=undefined;
-            const liveFacts=policy.longTermEnabled?await pathwaysFacts(ctx,notice):[];
+            const liveFacts=policy.longTermEnabled?await pathwaysFacts(ctx, notice, profileTurn):[];
             memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
             if(delivery && policy.longTermEnabled && policy.maxFacts>0){
               delivery.context="ready";
@@ -1730,7 +1734,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
 
       // p1-u6w: the graph only names the tool; the API layer ranks (graph.ts `executedBy: "api"`). Authenticated routes only, so this is never anonymous.
       // A turn that stores no text (an unconsented minor, an over-long message) never reaches the option port; a turn with no student text cannot pick rank_options.
-      if (result.selectedTool === "rank_options" && persistText && thread.textStored && memory !== undefined) response = await withRanking(who, response);
+      if (result.selectedTool === "rank_options" && persistText && thread.textStored && memory !== undefined) response = await withRanking(who, response, profileTurn);
 
       // 3 Dec retest (T-SF-6): a stress turn carries no memory question or confirmation card; the pending change waits for the next ordinary answer.
       if (!accountStatus && !liveRecord && !crisis && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {

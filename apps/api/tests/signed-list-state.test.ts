@@ -113,3 +113,69 @@ test("T-055.13 uncertain cut markers, malformed data and unsafe labels cannot be
     }finally{w.cleanup();}
   }
 });
+
+test("T-055.14: a new application replaces the cached zero immediately and a failed read cannot replay it",async()=>{
+  let reply:object|undefined=empty;
+  let reads=0;
+  const reader=createPartnerProfileReader({tenantId:site,url:"https://test.invalid/students",source:"vidysea",shape:"vidysea",
+    privateKeyPem:key,audience:"vidysea-dev-profile",fetch:async()=>{
+      reads++;
+      return reply ? new Response(JSON.stringify(reply)) : new Response(null,{status:503});
+    }});
+  const w=chatWorld({deps:{memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY}),
+    profile:{facts:(who,n,turn)=>reader.facts(who.studentId,n,turn)}}});
+  try {
+    const token=await studentToken(adult(owner,site)), th=await newThread(w,token,owner);
+    const ask=(id:string)=>call(w,"POST",turnsPath(owner,th),{token,body:{text:question,clientTurnId:id}});
+    assert.match((await ask("first")).json.message,/no applications/i);
+    const before=reads;
+    reply=present;
+    w.clock.ms+=1000;
+    const saved=await ask("second");
+    assert.equal(saved.status,200);
+    assert.match(saved.json.message,/Synthetic College/);
+    assert.equal(reads,before+1);
+    reply=undefined;
+    w.clock.ms+=1000;
+    const failed=await ask("third");
+    assert.equal(failed.status,503);
+    assert.equal(failed.json.error,"profile_unavailable");
+    assert.doesNotMatch(failed.body,/Synthetic College|no applications/i);
+  } finally {w.cleanup();}
+});
+
+test("T-055.14: concurrent threads use the same signed snapshot for redaction and their own answer",async()=>{
+  for (const failure of [false,true]) {
+    let pause=false, reads=0;
+    let begin!:()=>void, finish!:()=>void;
+    const started=new Promise<void>(resolve=>{begin=resolve;});
+    const release=new Promise<void>(resolve=>{finish=resolve;});
+    const reader=createPartnerProfileReader({tenantId:site,url:"https://test.invalid/students",source:"vidysea",shape:"vidysea",
+      privateKeyPem:key,audience:"vidysea-dev-profile",fetch:async()=>{
+        if(!pause) return new Response(JSON.stringify(empty));
+        if(++reads===1) {begin();await release;return new Response(JSON.stringify(present));}
+        return failure ? new Response(null,{status:503}) : new Response(JSON.stringify(empty));
+      }});
+    const w=chatWorld({deps:{memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY}),
+      profile:{facts:(who,n,turn)=>reader.facts(who.studentId,n,turn)}}});
+    try {
+      const token=await studentToken(adult(owner,site));
+      const a=await newThread(w,token,owner), b=await newThread(w,token,owner);
+      const ask=(thread:string,id:string)=>call(w,"POST",turnsPath(owner,thread),{token,body:{text:question,clientTurnId:id}});
+      pause=true;
+      const one=ask(a,"overlap-a");
+      await Promise.race([started,one.then(()=>{throw new Error("first turn did not read");})]);
+      try {
+        const two=await ask(b,"overlap-b");
+        assert.equal(two.status,failure?503:200);
+        assert.doesNotMatch(two.body,/Synthetic College/);
+        if(!failure) assert.match(two.json.message,/no applications/i);
+      } finally {finish();}
+      const first=await one;
+      assert.equal(first.status,200);
+      assert.match(first.json.message,/Synthetic College/);
+      assert.equal(reads,2);
+      assert.doesNotMatch(everythingStored(w.fakeDb),/Synthetic College|Review pending|no applications/i);
+    } finally {finish();w.cleanup();}
+  }
+});

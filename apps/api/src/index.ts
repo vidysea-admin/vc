@@ -1040,14 +1040,16 @@ export async function startApi(
   if ([...platformRuntimes.values()].some(p=>p.pathlynks) && env.PATHLYNKS_ALLOW_PRIVILEGED_ROLE === "1") adminLog({level:"warn",event:"pathlynks_privileged_role_override",message:"PATHLYNKS_ALLOW_PRIVILEGED_ROLE=1 (the D-175 sensitive-data guard still blocks): connect-time privilege refusal skipped; SELECT-only read-only transactions remain"});
   if ([...platformRuntimes.values()].some(p=>p.vidysea) && env.VIDYSEA_ALLOW_PRIVILEGED_ROLE === "1") adminLog({level:"warn",event:"vidysea_privileged_role_override",message:"VIDYSEA_ALLOW_PRIVILEGED_ROLE=1 (D-123): connect-time privilege refusal skipped; SELECT-only read-only transactions remain"});
   // 1 Dec PL-20: a test site whose profile comes from its own read-only endpoint (partnerProfileReadersFromEnv) is read there; everything else as before.
-  const partnerProfiles = chatSetup || voiceSetup ? partnerProfileReadersFromEnv(env, { onConfigError: (message) => adminLog({ level: "error", event: "partner_profile_config", message }) }) : new Map<string, PartnerProfileReader>();
+  const partnerProfiles = chatSetup || voiceSetup ? partnerProfileReadersFromEnv(env, {
+    onDrift: event => adminLog({level: "warn", event: "partner_profile_drift", ...event}),
+    onConfigError: (message) => adminLog({ level: "error", event: "partner_profile_config", message }) }) : new Map<string, PartnerProfileReader>();
   const personsDeps = chatSetup ? devPairingFromEnv(env, partnerProfiles) : undefined;
   const liveProfile: ChatApiDeps["profile"] = platformRuntimes.size || partnerProfiles.size ? {
-    async facts(who,notice) {
+    async facts(who,notice,turn) {
       const partnerProfile = partnerProfiles.get(who.tenantId);
       if (partnerProfile) {
         notice?.("signed");
-        return partnerProfile.facts(who.studentId,notice);
+        return partnerProfile.facts(who.studentId,notice,turn);
       }
       const runtime = platformForTenant(who.tenantId);
       notice?.(runtime ? "native" : "missing");
