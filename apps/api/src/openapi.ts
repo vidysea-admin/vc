@@ -541,6 +541,15 @@ export const STUDENT_API_DRAFT = {
           profileFactsUsed: { type: "array", items: ref("ProfileFact") },
           rankingProfile: str({ minLength: 1, maxLength: 64 }),
           memoryConfirmation: ref("MemoryPrompt"),
+          assessmentCheck: {
+            type: "object", additionalProperties: false, required: ["names", "learning", "biology"],
+            description: "Fresh signed-in PathLynks pre-production reply only. Indicates missing assessment names or learning evidence. Biology requires learning. Never stored or replayed.",
+            properties: { names: { type: "boolean" }, learning: { type: "boolean" }, biology: { type: "boolean" } },
+            anyOf: [
+              { properties: { learning: { const: true } } },
+              { properties: { names: { const: true }, biology: { const: false } } },
+            ],
+          },
           answerBasis: { enum: ["model_knowledge", "web"], description: "model_knowledge: the reply came from the model's own knowledge and no relevant source was found. web: no knowledge-base source, the reply is a web-grounded answer with its web sources listed" },
           guestChatCarried: { const: true, description: "Only ever true. Set on a signed-in reply to a turn that carried guestChatId once the guest chat was copied into the account and its raw text removed, or when that is deliberately not possible for this student. Absent otherwise (the widget keeps sending the id)." },
           guestChatNone: { const: true, description: "Only ever true. Set on a signed-in reply to a turn that carried guestChatId when the server holds no guest rows for that id under the student's tenant, so there is nothing to carry. Never set on a crisis turn, a timeout or an error (the widget keeps the id then)." },

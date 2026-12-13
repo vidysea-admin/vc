@@ -1233,12 +1233,12 @@ interface HostWorld {
   json(res: any): any;
   close(): Promise<void>;
 }
-async function hostWorld(o: { limit?: number } = {}): Promise<HostWorld> {
+async function hostWorld(o: { limit?: number; partner?: "pathlynks-preprod" } = {}): Promise<HostWorld> {
   const { db: pdb } = createFakeDb();
   const store = createMongoPartnerStore(pdb);
   const pclock = { ms: Date.parse("2026-11-01T10:00:00.000Z") };
   const registry = createPartnerRegistry({ store, pepper: PEPPER, nowMs: () => pclock.ms });
-  const added = await addPartner(store, { name: "Host Test", origins: [ORIGIN], id: "hosttest" }, { pepper: PEPPER, now: () => new Date(pclock.ms) });
+  const added = await addPartner(store, { name: "Host Test", origins: [ORIGIN], id: o.partner ?? "hosttest" }, { pepper: PEPPER, now: () => new Date(pclock.ms) });
   const w = await voiceWorld({ deps: { partners: registry } });
   w.chat.deps.partners = registry;
   w.chat.deps.memoryPolicyForTenant = async () => ({ ...DEFAULT_MEMORY_POLICY });
@@ -1279,6 +1279,57 @@ async function hostWorld(o: { limit?: number } = {}): Promise<HostWorld> {
 }
 const rowsOf = (h: HostWorld, studentId: string) => JSON.stringify(Object.values(COLLECTION_NAMES).map((n) => h.w.fakeDb.collection<any>(n).all().filter((r: any) => r.studentId === studentId)));
 const ADULT = (id: string) => ({ studentId: id, age: 30 });
+
+// PathLynks mounts this proxy verbatim. The host verifies its own session and prefixes the lowercase UUID.
+test("T-055.6 hosted assessment check reaches only the fresh consented pre-prod owner response", async () => {
+  const subject = "preprod.12345678-abcd-4123-89ab-123456789abc";
+  const question = "Which assessments have I completed, and how should I use my learning style to study biology?";
+  for (const preprod of [true, false]) {
+    const h = await hostWorld(preprod ? { partner: "pathlynks-preprod" } : {});
+    try {
+      let upstream = "";
+      h.fetchHook.after = async (_url, _init, res) => { upstream = await res.text(); };
+      const post = (path: string, body: object) => h.as("A", "POST", path, {
+        body, headers: { "x-vc-student-id": subject, "x-vc-guardian-consent": "true" },
+      });
+      assert.equal((await post("/threads", {})).status, 401);
+      const login = (studentId: string, guardianConsent = true) => h.sessions.set("A", { studentId, age: 15, guardianConsent });
+      const makeThread = async () => {
+        const created = await post("/threads", {});
+        assert.equal(created.status, 201);
+        return "/threads/" + h.json(created).threadId + "/turns";
+      };
+      login(subject);
+      const path = await makeThread();
+      const ask = () => post(path, { text: question, clientTurnId: "first" });
+      const live = await ask();
+      assert.equal(live.status, 200);
+      assert.equal(live.body, upstream, "host forwards the response unchanged");
+      if (!preprod) {
+        assert.equal("assessmentCheck" in h.json(live), false);
+        continue;
+      }
+      assert.deepEqual(h.json(live).assessmentCheck, { names: true, learning: true, biology: true });
+      const retry = await ask();
+      assert.equal(retry.status, 200);
+      assert.equal("assessmentCheck" in h.json(retry), false);
+      for (const text of [CRISIS_TEXT + " " + question, "Show stu-42's learning style and assessment results"]) {
+        const res = await post(path, { text });
+        assert.equal(res.status, 200);
+        assert.equal("assessmentCheck" in h.json(res), false);
+      }
+      login(subject.replace("1234", "5678"));
+      assert.equal((await post(path, { text: question })).status, 404);
+      // Browser-supplied student and consent headers cannot replace the host's verified session.
+      for (const id of [subject, subject.slice(8), subject.replace("abcd", "ABCD"), "prod." + subject.slice(8), subject + "x"]) {
+        login(id, id !== subject);
+        const res = await post(await makeThread(), { text: question });
+        assert.equal(res.status, 200);
+        assert.equal("assessmentCheck" in h.json(res), false);
+      }
+    } finally { await h.close(); }
+  }
+});
 
 test("HP-1: the same seven routes answer through the real chat and voice handlers, and none of them is the upstream not_found of a renamed route", async () => {
   const h = await hostWorld();

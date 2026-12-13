@@ -1551,7 +1551,7 @@
     function removeLead(node) {
       if (node && node.parentNode) node.parentNode.removeChild(node);
     }
-    function showReply(r) {
+    function showReply(r, evidence) {
       var m = r.message;
       var pages = { text: m, buttons: [] };
       if (r.state === "ok" || r.state === "no_sourced_answer") {
@@ -1572,6 +1572,13 @@
       }
       else {
         bubbleEl = add("bot", m || "(no reply)");
+        if (evidence && r.state === "ok") {
+          var localLine = el(doc,"span","",m);
+          bubbleEl.textContent = "";
+          bubbleEl.appendChild(localLine);
+          try { offerEvidence(evidence.check, evidence.text, bubbleEl, localLine, evidence.epoch); }
+          catch(e) { clearEvidence(); }
+        }
         addPageButtons(bubbleEl, pages.buttons);
         // 30 Nov "help, then tell": a guest answer that also invites sign-in gets the same button, under the same guards
         if (r.state === "ok" && r.signInSuggested === true) addSignIn(bubbleEl);
@@ -1673,6 +1680,130 @@
           (node.closest && node.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]'))) return false;
       if (node.checkVisibility && !node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) return false;
       return Array.prototype.some.call(node.getClientRects(), function (r) { return r.width > 0 && r.height > 0; });
+    }
+    // T-055.6. The API decides whether an owner read is permitted. Only the
+    // signed-in UI can supplement missing fields, with fixed vocabulary,
+    // from a mounted Know Yourself panel. No report text, URL or student ID
+    // is sent to VC, cached, or copied into the chat transcript.
+    var recentEvidence;
+    function clearEvidence() {
+      var held = recentEvidence;
+      recentEvidence = null;
+      if (!held) return;
+      clearTimeout(held.timer);
+      if (held.control && held.control.parentNode) held.control.parentNode.removeChild(held.control);
+      held.line.textContent = held.original;
+    }
+    function joinLabels(a) {
+      return a.length > 1 ? a.slice(0,-1).join(", ") + " and " + a[a.length-1] : a[0];
+    }
+    function doneRows(box) {
+      var names = [], controls = [];
+      ["Learning Style","Personality","Multiple Intelligence","Aptitude","Career Interest","Emotional Intelligence","Career Motivators & Values"].forEach(function(name) {
+        var buttons = box.querySelectorAll('button[type="button"][aria-label="View ' + name + ' report"]');
+        Array.prototype.forEach.call(buttons, function(b) {
+          var row = b.previousElementSibling;
+          if (!portalVisible(b) || !row || row.tagName !== "BUTTON" || !row.disabled || row.hidden ||
+              !row.children || row.children.length !== 3 || row.children[1].tagName !== "SPAN" || row.children[2].tagName !== "SPAN") return;
+          if (!portalVisible(row.children[1]) || !portalVisible(row.children[2]) ||
+              row.children[1].textContent.trim() !== name || row.children[2].textContent.trim() !== "Done") return;
+          if (names.indexOf(name) < 0) names.push(name);
+          if (name === "Learning Style") controls.push(b);
+        });
+      });
+      return {names:names,button:controls.length === 1 ? controls[0] : null};
+    }
+    function visibleStyles() {
+      // The same-origin report snapshot displays only its high-preference
+      // traits as diamond headings. Ignore legends and detailed-report copy.
+      var frames = doc.querySelectorAll('[role="dialog"][aria-label="Learning Style report"] iframe[title="Learning Style report"]');
+      if (frames.length !== 1 || !portalVisible(frames[0])) return [];
+      var report = frames[0].contentDocument;
+      if (!report || report.location.origin !== pageOrigin || report.location.pathname !== "/view-this-assessment-report") return [];
+      var styles = [], identified = false, unknown = false;
+      var headings = report.querySelectorAll("main h2");
+      if (headings.length > 80) return [];
+      Array.prototype.forEach.call(headings, function(h) {
+        if (!portalVisible(h)) return;
+        var title = h.textContent.trim();
+        if (title === "Your Learning Style Report") identified = true;
+        if (!/^🔹/.test(title) || !h.closest(".report-container")) return;
+        var m = /^🔹\s*(Visual|Auditory|Read\/Write|Reading\/Writing|Kinesthetic)\s*:\s*$/.exec(title);
+        if (!m) { unknown = true; return; }
+        var label = m[1] === "Read/Write" ? "Reading/Writing" : m[1];
+        if (styles.indexOf(label) < 0) styles.push(label);
+      });
+      return identified && !unknown ? styles : [];
+    }
+    function styleAdvice(styles, biology) {
+      var suggestions = biology ? {
+        "Visual":"draw the four chambers of the heart and colour-code the blood flow. Hide your diagram, redraw it from memory and check the arrows",
+        "Auditory":"explain the route blood takes through the heart aloud, then check the sequence against your textbook",
+        "Reading/Writing":"write the steps of blood flow through the heart and reproduce them without notes",
+        "Kinesthetic":"arrange cards for the heart chambers and blood vessels in blood-flow order, shuffle them and repeat"
+      } : {
+        "Visual":"turn the topic into a labelled diagram and redraw it from memory",
+        "Auditory":"explain one concept aloud and check what you missed",
+        "Reading/Writing":"write a short summary from memory, then check your notes",
+        "Kinesthetic":"practise one example hands-on and repeat it independently"
+      };
+      return "Your Learning Style report highlights " + joinLabels(styles) + ". " +
+        styles.map(function(s){ return (biology ? "For biology, " : "Try this. ") + suggestions[s] + "."; }).join(" ");
+    }
+    function offerEvidence(check, question, bubbleEl, line, epoch) {
+      var p = portalPages[0];
+      if (!check || typeof check !== "object" || Object.keys(check).sort().join(",") !== "biology,learning,names" ||
+          typeof check.names !== "boolean" || typeof check.learning !== "boolean" || typeof check.biology !== "boolean" ||
+          (!check.names && !check.learning) || (check.biology && !check.learning) ||
+          pageOrigin !== p.origin || !portalHere(p) || !auth || !authValid || readOnlyChat || consentNeeded || listConsent ||
+          dead || destroyed || panel.hidden || epoch !== threadEpoch || !line || !bubbleEl || !selectedThread) return;
+      if (!/\b(my|i|mere|meri|mera)\b|मेरे|मेरी/i.test(question) ||
+          /\b(?:another|friend|their|his|her|someone|classmate)\b|[\p{L}]+['’]s\s+(?:assessment|learning|results?|report)/iu.test(question)) return;
+      var box = doc.getElementById(p.id);
+      if (!box || !portalVisible(box) || !box.querySelectorAll) return;
+      var held = {line:line, original:line.textContent, panel:box, ownerThread:selectedThread};
+      recentEvidence = held;
+      function current() {
+        return recentEvidence === held && !destroyed && !dead && authValid && !panel.hidden && !readOnlyChat &&
+          !consentNeeded && !listConsent && epoch === threadEpoch && selectedThread === held.ownerThread &&
+          portalHere(p) && line.parentNode && doc.getElementById(p.id) === box && portalVisible(box);
+      }
+      function paint(wait) {
+        if (recentEvidence !== held) return;
+        try {
+          if (!current()) { clearEvidence(); return; }
+          var seen = doneRows(box);
+          var summary = /^- (\d+) assessments? completed(?:, \d+ started and not finished)?$/m.exec(held.original);
+          if (check.names && summary && Number(summary[1]) !== seen.names.length) return clearEvidence();
+          var styles = check.learning && seen.button ? visibleStyles() : [];
+          var next = held.original.split("\n").map(function(part) {
+            if (check.names && seen.names.length && part === "I can't verify the names of your completed assessments yet.")
+              return "Marked Done in Know Yourself: " + joinLabels(seen.names) + ".";
+            if (styles.length && part === "I can't verify your learning-style result yet.") return styleAdvice(styles, check.biology);
+            if (check.learning && seen.button && part === "I can't verify your learning-style result yet.")
+              return "Select “Check my Learning Style report” to use the result shown in Know Yourself.";
+            if (styles.length && part.indexOf("While you check, ") === 0) return "";
+            return part;
+          }).filter(Boolean).join("\n");
+          line.textContent = next;
+          if (held.control && held.control.parentNode) held.control.parentNode.removeChild(held.control);
+          if (check.learning && seen.button && !styles.length) {
+            var button = el(doc,"button","pagebtn",wait ? "Checking your report…" : "Check my Learning Style report");
+            button.type = "button"; button.disabled = !!wait;
+            button.addEventListener("click",function() {
+              if (!current() || button !== held.control || button.disabled) return;
+              var live = doneRows(box).button;
+              if (!live || live !== seen.button) return;
+              try { live.click(); paint(60); } catch(e) { clearEvidence(); }
+            });
+            held.control = button;
+            bubbleEl.appendChild(button);
+            if (wait) held.timer = setTimeout(function(){ paint(wait-1); },250);
+          }
+          log.scrollTop = log.scrollHeight;
+        } catch(e) { clearEvidence(); }
+      }
+      paint(0);
     }
     var reportHint, reportWatch, reportPanel;
     function clearReportHint() {
@@ -2056,16 +2187,23 @@
       try {
         var req = {method:method || 'GET', signal:ctl.signal, body:body === undefined ? undefined : JSON.stringify(body)};
         var res = await (direct ? direct.call(path, req) : hostFetch(authBase + path, req));
-        var data = await res.json();
+        var rejected = res.status === 401 || res.status === 403;
+        if (rejected) { clearEvidence(); clearReportHint(); forgetGuestChat(); }
+        var data;
+        try { data = await res.json(); }
+        catch (parseError) {
+          if (rejected) return {ok:false,status:res.status};
+          throw parseError;
+        }
         if (destroyed || ctl.signal.aborted) return {ok:false,status:0};
-        if (res.status === 401 || res.status === 403) forgetGuestChat(); // signed out (or another student): the guest chat is not carried
         // 30 Nov: VC answers a student it treats as a minor without guardian consent 403 consent_required on the thread list, the profile and the decisions; flagged so callers can say so
         return {ok:res.ok, status:res.status, body:data, consent:res.status === 403 && !!data && data.error === 'consent_required'};
-      } catch (e) { if (e && e.signedOut) forgetGuestChat(); return {ok:false,status:e && e.signedOut ? 401 : 0}; } // signed out at the site: the same sign-in message as a 401 from VC
+      } catch (e) { if (e && e.signedOut) { clearEvidence(); forgetGuestChat(); } return {ok:false,status:e && e.signedOut ? 401 : 0}; }
       finally { clearTimeout(timer); controllers.delete(ctl); }
     }
     function validId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id); }
     function clearHistory() {
+      clearEvidence();
       clearReportHint();
       hist.forEach(function (h) { if (h.node.parentNode) h.node.parentNode.removeChild(h.node); });
       hist = []; liveLine = {user:null,assistant:null}; liveText = {user:"",assistant:""}; lastBot = null; crisisLine = null; crisisHasMsg = false;
@@ -2083,6 +2221,7 @@
       if (!destroyed) listConsent = !!r.consent; // each list answer sets it, so a later non-consent failure clears it
       if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return false;
       ownedThreads = r.body.threads.slice(0,50).filter(function (t) { return t && validId(t.threadId); });
+      if (recentEvidence && !ownedThreads.some(function (t) { return t.threadId === recentEvidence.ownerThread; })) clearEvidence();
       drawThreads(); return true;
     }
     // t057 run8 C6: the API decides a candidate only from the thread that proposed it (profile-facts requireCandidateThread -> 409 memory_changed); a threadless candidate never matches
@@ -2325,6 +2464,9 @@
         add('me',text);
       }
       var turn = pendingTurn;
+      clearEvidence();
+      var checkEpoch = threadEpoch, checkFresh = !turn.attempted;
+      turn.attempted = true;
       if (turn.freshOnRetry) { turn.id = (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2)); delete turn.freshOnRetry; }
       if (input.value.trim() === text) { input.value = ''; updateCount(); } // not a draft typed while the chat was being created
       setBusy(true, LOOKING_TEXT);
@@ -2336,7 +2478,9 @@
       if (carryId && r.ok && r.body && (r.body.guestChatCarried === true || r.body.guestChatNone === true)) dropGuestChatId(win);
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
-        var signedReply = normalizeReply(r.body), signedEl = showReply(signedReply); pendingTurn = null;
+        var signedReply = normalizeReply(r.body);
+        var check = checkFresh && r.body.state === "ok" && !r.body.hostAction && r.body.assessmentCheck;
+        var signedEl = showReply(signedReply, check ? {check:check,text:turn.text,epoch:checkEpoch} : undefined); pendingTurn = null;
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
         if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) afterHostAction(signedReply.hostAction, signedEl, signedReply.message, turn.text);
       } else {
@@ -2362,6 +2506,7 @@
     }
     function destroy() {
       if (destroyed) return;
+      clearEvidence();
       destroyed = true; ++threadEpoch; ++profileEpoch; forgetGuestChat();
       clearTimeout(portalTimer);
       if (direct) direct.tokens.clear();
@@ -2632,6 +2777,7 @@
     }
     function shut() {
       if (destroyed || page) return;
+      clearEvidence();
       clearReportHint();
       if (voiceCtl) voiceCtl.stop(); // closing the panel ends the call and releases the mic
       panel.hidden = true;
@@ -2717,6 +2863,7 @@
     if (typeof win.MutationObserver === 'function') {
       observer = new win.MutationObserver(function () {
         if (reportPanel && (!reportPanel.isConnected || !portalHere(portalPages[0]))) clearReportHint();
+        if (recentEvidence && (!recentEvidence.panel.isConnected || !portalHere(portalPages[0]))) clearEvidence();
         if (!host.isConnected) destroy(); else queueLift();
       });
       observer.observe(doc.documentElement, {childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});

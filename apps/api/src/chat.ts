@@ -510,6 +510,17 @@ function mapError(err: unknown): ApiResponse | null {
 }
 
 const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex");
+// Same exact subject format as the PathLynks pre-prod signed profile reader.
+const PREPROD_ASSESSMENT_SUBJECT = /^preprod\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** A live assessment prompt cannot be reissued by a stored response, even a legacy or malformed one. */
+function storedTurnResponse(raw: unknown) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw) && "assessmentCheck" in raw) {
+    const { assessmentCheck: _discard, ...rest } = raw;
+    return TurnResponseSchema.safeParse(rest);
+  }
+  return TurnResponseSchema.safeParse(raw);
+}
 
 interface Who {
   signedStudent: boolean;
@@ -1324,7 +1335,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const user = rows.find((r) => r.turnId === turnId && r.role === "user");
         const stored = rows.find((r) => r.turnId === turnId && r.role === "assistant");
         if (user?.status === "done" && user.requestHash === requestHash && stored?.response !== undefined) {
-          const replay = TurnResponseSchema.safeParse(stored.response);
+          const replay = storedTurnResponse(stored.response);
           if (replay.success) return respond(200, replay.data);
         }
       }
@@ -1338,7 +1349,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           { now },
         );
         if (claim.kind === "replay") {
-          const replay = TurnResponseSchema.safeParse(claim.response);
+          const replay = storedTurnResponse(claim.response);
           if (!replay.success) throw new TypeError("ChatStoredResponseInvalid");
           if (!crisis && !await replayCurrent(who, claim.memorySnapshot)) return respond(409, { error: "memory_changed", retryWithNewTurn: true });
           return respond(200, replay.data);
@@ -1485,7 +1496,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         await abandon();
         throw new TypeError("ChatResponseInvalid");
       }
-      let response = live.data;
+      // Keep this transient UI hint outside storage, fact extraction and all early returns.
+      const { assessmentCheck, ...answer } = live.data;
+      let response: TurnResponse = answer;
       // A12: the provider chain failed. The apology is shown, nothing is kept and nothing is counted, so the retry runs again.
       if (result.retryable) {
         await abandon();
@@ -1594,7 +1607,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         if (err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError) throw err;
         logEvent("chat_usage_write_failed");
       }
-      const reply = respond(200, response);
+      // Hosted PathLynks authenticates a server key and supplies its verified session subject.
+      // This exception is only for the live UI prompt. Person linking still requires a student JWT.
+      const showCheck = assessmentCheck && ctx.tenantId === "pathlynks-preprod" &&
+        (who.signedStudent || PREPROD_ASSESSMENT_SUBJECT.test(ctx.studentId)) &&
+        consentOk && !crisis && !stressSignal(text) && response.state === "ok" &&
+        (result.selectedTool === "pathlynks_assessment" || result.selectedTool === "pathlynks_report");
+      const reply = respond(200, showCheck ? { ...response, assessmentCheck } : response);
       startAfterReply?.();
       return reply;
     };
@@ -1715,7 +1734,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const linked = rows.some(r=>r.memorySnapshot?.policy.startsWith("linked-v1:"));
         const tag = linked ? await currentLinkTag(ctx,await memoryPolicy(ctx.tenantId),!!home.readOnlySite) : undefined;
         const turns = permittedTurns(rows,tag).map((r) => {
-          const stored = r.role === "assistant" ? TurnResponseSchema.safeParse(r.response) : undefined;
+          const stored = r.role === "assistant" ? storedTurnResponse(r.response) : undefined;
           return {
             turnId: r.turnId,
             role: r.role,

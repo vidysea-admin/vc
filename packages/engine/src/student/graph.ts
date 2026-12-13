@@ -646,14 +646,10 @@ const BIOLOGY_TRIALS = new Map([
   ["Kinesthetic", "Make cards for the heart chambers and blood vessels. Arrange them in blood-flow order, shuffle and try again."],
   ["Multimodal", "Sketch the heart, explain blood flow aloud and write one sentence about each chamber. Check the sequence against your textbook."],
 ]);
-function missingLearningGuidance(text: string, hasTitles: boolean): string | undefined {
-  if (dataPageLang(text) !== "en" || !/\b(?:use|apply|explain|interpret)\s+my\s+(?:preferred\s+)?learning\s+style\b/i.test(text)) return;
-  const missing = hasTitles ? "I can't verify your learning-style result yet." : "I can't verify the assessment names or your learning-style result yet.";
-  const trial = /\bbiology\b/i.test(text)
-    ? "For biology, try this 15-minute exercise. Spend five minutes drawing the heart and marking blood flow, five explaining the route aloud without notes, then five checking your textbook and correcting mistakes."
-    : "Try explaining a topic aloud, then sketch it from memory. Check which method helped you recall more details.";
-  return missing + " " + trial + " What result does your Learning Style report show?";
-}
+// The widget can replace these standalone lines only on a live, owner-matched check.
+const MISSING_ASSESSMENT_NAMES = "I can't verify the names of your completed assessments yet.";
+const MISSING_LEARNING_STYLE = "I can't verify your learning-style result yet.";
+const BIOLOGY_PRACTICE = "While you check, try this 15-minute exercise. Spend five minutes drawing the heart and marking blood flow, five explaining the route aloud without notes, then five checking your textbook and correcting mistakes.";
 function signedLearningResult(text: string, memory: ExploreMemory): string | undefined {
   const interpret = /\bhow\s+i\s+learn\b|\blearn\s+best\b|\b(?:explain|interpret|use|apply)\s+my\s+(?:preferred\s+)?learning\s+style\b/i.test(text);
   if (!interpret && !/learning[ -]?style|सीखने|seekhne/i.test(text)) return;
@@ -671,7 +667,7 @@ function signedLearningResult(text: string, memory: ExploreMemory): string | und
 async function assessmentEvidence(
   text: string, studentId: string, memory: ExploreMemory,
   tool: "pathlynks_assessment" | "pathlynks_report", port: PathlynksPort | undefined, timeoutMs: number, maxLength: number,
-): Promise<string> {
+): Promise<Pick<TurnResponse,"message" | "assessmentCheck">> {
   const asksLearning = /learning[ -]?style|\bhow\s+i\s+learn\b|\blearn\s+best\b|सीखने|seekhne/i.test(text);
   const asksNames = /\b(?:which|what|my completed|mere|meri)\s+(?:completed\s+)?assessments?\b|\b(?:name|list)\s+(?:them|my assessments)\b/i.test(text);
   const asksStatus = tool === "pathlynks_assessment" || asksNames || /\bassessments?\b.{0,45}\b(?:status|completed|finished|pending|taken)\b/i.test(text);
@@ -697,24 +693,32 @@ async function assessmentEvidence(
     asksStatus && port ? read(() => port.getAssessmentStatus(studentId)) : undefined,
     asksReport && port?.getCombinedReportSummary ? read(() => port.getCombinedReportSummary!(studentId)) : undefined,
   ]);
-  const agrees = live === undefined || (count && live?.completed === Number(count[1]));
+  const agrees = live == null || (count && live.completed === Number(count[1]));
   const hasTitles = !!(agrees && count && titles.length > 0 && titles.length === Number(count[1]));
+  // The signed summary count stays authoritative. Only allow a title supplement
+  // when the displayed Done rows match it. Native submission totals have
+  // different completion rules, so never reconcile those by matching numbers.
+  const names = asksNames && live == null && (signed === undefined ||
+    (!!count && Number(count[1]) > 0 && titles.length === 0));
+  const styleConflict = live?.completed === 0 || (count && (Number(count[1]) === 0 || !agrees)) ||
+    (titles.length > 0 && (!hasTitles || !titles.includes("Learning Style")));
+  const style = styleConflict ? undefined : signedStyle;
+  const learning = asksLearning && !style;
+  const biology = learning && /\bbiology\b/i.test(text);
   const lines: string[] = [];
   if (asksStatus) {
-    if (live !== undefined) {
-      lines.push(recordMessage(PATHLYNKS_ALLOWED_COLUMNS.pathlynks_assessment, "Your PathLynks assessment:", "I can't verify which assessments you completed.", live));
+    if (live != null) {
+      const statusLine = recordMessage(PATHLYNKS_ALLOWED_COLUMNS.pathlynks_assessment, "Your PathLynks assessment:", asksNames ? "" : "I can't verify which assessments you completed.", live);
+      if (statusLine) lines.push(statusLine);
     } else if (count && summary) {
       lines.push(PATHLYNKS_LIST_FACT.pathlynks_assessment.title[dataPageLang(text)] + "\n- " + summary);
-    } else lines.push("I can't verify which assessments you completed.");
+    } else if (!asksNames) lines.push("I can't verify which assessments you completed.");
     if (asksNames && hasTitles) lines.push(titles.map(t => "- " + cleanText(t)).join("\n"));
-    else if (asksNames && !asksLearning) lines.push("I can't verify the assessment names.");
+    else if (asksNames) lines.push(MISSING_ASSESSMENT_NAMES);
   }
-  if (asksLearning) {
-    const style = (!asksStatus || (hasTitles && titles.includes("Learning Style"))) && signedStyle;
-    const missing = asksNames && !hasTitles ? "I can't verify the assessment names or your learning-style result." :
-      {en:"I can't verify your learning-style result.",hi:"मैं आपकी सीखने की शैली का परिणाम सत्यापित नहीं कर सका।","hi-Latn":"Aapka learning style result verify nahi ho paya."}[dataPageLang(text)];
-    lines.push(style || missingLearningGuidance(text, !asksNames || hasTitles) || missing);
-  }
+  if (style) lines.push(style);
+  if (learning) lines.push(MISSING_LEARNING_STYLE);
+  if (biology) lines.push(BIOLOGY_PRACTICE);
   if (asksReport) {
     const detail = reportMessage(report ?? null, maxLength - lines.join("\n").length - 1);
     if (detail) lines.push(detail);
@@ -722,7 +726,7 @@ async function assessmentEvidence(
       ? "I don't see a Combined Report on your PathLynks account yet."
       : "I can't read your assessment results from the Combined Report right now.");
   }
-  return lines.join("\n");
+  return {message:lines.join("\n"), ...(!styleConflict && (names || learning) ? {assessmentCheck:{names,learning,biology}} : {})};
 }
 // 9 Dec (VY-S-030): "How many universities have I saved?" leads with the count of the list read; "at least" when the list was cut. Never a guessed number.
 // Only the favourites list has a count line so far. Hindi and Hinglish not human-vetted.
@@ -5182,8 +5186,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const link = page && renderDataPageLink(page, lang);
         const tail = link ? "\n\n" + link.line : "";
         const evidence = await assessmentEvidence(input.text, studentId, input.memory, tool, port, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS, PATHLYNKS_MESSAGE_MAX - tail.length);
-        const message = evidence.slice(0, PATHLYNKS_MESSAGE_MAX - tail.length) + tail;
-        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [] };
+        const message = (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - tail.length) + tail;
+        const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
+        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [], ...(check ? {assessmentCheck:check} : {}) }, selectedTool: tool, claimSourceKinds: [] };
       }
       const choice = tool === "pathlynks_year_plan" && /extra[ -]?curricular/i.test(input.text)
         ? ["quest_extracurriculars","Saved activities","Saved activities","सहेजी गई गतिविधियाँ"]

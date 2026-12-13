@@ -4578,6 +4578,108 @@ function portalSetup(route, opts = {}) {
   q.doc.getElementById = id => id === route.id && opts.node || null;
   return {q, page, tab, fetcher};
 }
+// T-055.6: browser evidence is transient. A report icon alone is never a completion.
+const checkQuestion = "Which assessments have I completed, and how should I use my learning style to study biology?";
+const checkMessage = "I can't verify the names of your completed assessments yet.\nI can't verify your learning-style result yet.\nWhile you check, try a generic exercise.";
+function assessmentWorld(o={}) {
+  const page=sitePage(o.path || portalRoutes[0].path);
+  page.loc.origin=o.origin || portalRoutes[0].origin;
+  const tab=tabSession();
+  const check=o.check || {names:true,learning:true,biology:true};
+  const answer={state:"ok",message:(o.summary||"")+checkMessage,assessmentCheck:check};
+  const fetcher=authFetch((url,init)=>{
+    if(url.endsWith("/turns"))return resp(200,answer);
+    if(o.reject && url.endsWith("/profile")) return {ok:false,status:o.reject,json:async()=>{throw Error("not JSON")}};
+    if(o.switched && url.endsWith("/threads")) return resp(200,{threads:[{threadId:"next-student"}]});
+    if(url.endsWith("/threads/owned-1"))return resp(200,{threadId:"owned-1",turns:[{role:"assistant",text:checkMessage,assessmentCheck:check}]});
+  });
+  const q=siteSetup(page,fetcher,tab,AUTH_CFG());
+  const visible={getClientRects:()=>[{height:18,width:45}],isConnected:true};
+  const rows=(o.rows||["Learning Style","Personality","Multiple Intelligence"]).map((name,i)=>{
+    const row={...visible,tagName:"BUTTON",disabled:true,children:[""+(i+1),name,o.pending?"Pending":"Done"].map(textContent=>({tagName:"SPAN",textContent,...visible}))};
+    const control={...visible,click(){world.clicked++;world.open=true;},previousElementSibling:row};
+    return {name,row,control};
+  });
+  const world={q,tab,fetcher,clicked:0,open:o.open,rows};
+  const box={...visible, querySelectorAll:selector=>rows.filter(r=>selector.includes('"View '+r.name+' report"')).map(r=>r.control)};
+  const headings=(o.modes||["Visual"]).map(style=>({...visible,textContent:"🔹 "+style+" :",closest:s=>s===".report-container"&&!o.outside}));
+  const frame={...visible,contentDocument:{location:{origin:o.frameOrigin||page.loc.origin,pathname:"/view-this-assessment-report"},
+    querySelectorAll(s){return s==="main h2"?[{...visible,textContent:"Your Learning Style Report"},...headings]:[];}}};
+  q.doc.getElementById=id=>id==="tour-ky-psychometric"?box:null;
+  q.doc.querySelectorAll=s=>s.includes("iframe")&&world.open?[frame]:[];
+  return world;
+}
+test("T055.6 mixed question reads three Done labels and the actual preferred summary without trusting legend text",async()=>{
+  const {q,tab,fetcher}=assessmentWorld({open:true});
+  await q.h.ready;q.h.open();
+  assert.doesNotMatch(q.log.textContent,/Personality/);
+  await sendText(q,checkQuestion);
+  assert.match(q.log.textContent,/Learning Style, Personality and Multiple Intelligence/);
+  assert.match(q.log.textContent,/Visual.*heart/);
+  assert.doesNotMatch(JSON.stringify(fetcher.calls)+JSON.stringify([...tab.store]),/Personality|Visual/);
+  q.close.fire("click");
+  assert.doesNotMatch(q.log.textContent,/Personality|Visual/);
+  q.h.destroy();
+});
+test("T055.6 no report is opened by a model or a retry, a student can request the native result",async()=>{
+  const w=assessmentWorld(),q=w.q;
+  await q.h.ready;q.h.open(); await sendText(q,checkQuestion);
+  assert.equal(w.clicked,0);
+  const control=q.log.find(n=>n.tagName==="BUTTON"&&n.textContent==="Check my Learning Style report");
+  assert.ok(control);assert.match(q.log.textContent,/Marked Done in Know Yourself/);
+  control.fire("click");
+  assert.equal(w.clicked,1);assert.match(q.log.textContent,/Visual.*heart/);
+  q.h.destroy();
+});
+test("T055.6 no browser evidence on unverified rows, other sites, bad flags or another student's question",async()=>{
+  for(const opts of [{pending:true},{origin:SITE},{path:"/dashboard"},{check:{names:true,learning:true,biology:true,untrusted:true}},{text:"Show Riya's assessment results."}]){
+    const w=assessmentWorld(opts),q=w.q;
+    await q.h.ready;q.h.open(); await sendText(q,opts.text||checkQuestion);
+    assert.doesNotMatch(q.log.textContent,/Personality|Visual|Check my Learning Style report/);
+    assert.equal(w.clicked,0);q.h.destroy();
+  }
+});
+test("T055.6 non-JSON session rejection clears student evidence and buttons",async()=>{
+  for(const status of [401,403]) for(const open of [true,false]) {
+    const opts={open};
+    const {q}=assessmentWorld(opts);
+    await q.h.ready;q.h.open();
+    opts.reject=status;
+    await sendText(q,checkQuestion);
+    assert.doesNotMatch(q.log.textContent,/Personality|Visual|Check my Learning Style report/);
+    q.h.destroy();
+  }
+});
+test("T055.6 remove current evidence if the refreshed account no longer owns the active thread",async()=>{
+  for(const open of [true,false]) {
+    const opts={open};
+    const {q}=assessmentWorld(opts);
+    await q.h.ready;q.h.open();await sendText(q,checkQuestion);
+    assert.match(q.log.textContent,/Marked Done/);
+    opts.switched=true;
+    assert.ok(await q.h.refreshThreads());
+    assert.doesNotMatch(q.log.textContent,/Personality|Visual|Check my Learning Style report/);
+    q.h.destroy();
+  }
+});
+test("T055.6 a signed count is retained, only matching visible rows add names",async()=>{
+  for(const count of [2,3]){
+    const {q}=assessmentWorld({summary:"- "+count+" assessments completed\n",open:true});
+    await q.h.ready;q.h.open();await sendText(q,checkQuestion);
+    assert.ok(q.log.textContent.includes(count+" assessments completed"));
+    assert.equal(q.log.textContent.includes("Personality"),count===3);
+    q.h.destroy();
+  }
+});
+test("T055.6 mixed visible modes are kept, unrelated text and other origins cannot create preferences",async()=>{
+  for(const opts of [{modes:["Visual","Auditory"]},{modes:["Preferred","Visual<script>"]},{frameOrigin:"https://other.example"},{outside:true}]){
+    const {q}=assessmentWorld({...opts,open:true});
+    await q.h.ready;q.h.open();await sendText(q,checkQuestion);
+    if(opts.modes?.length===2 && opts.modes[0]==="Visual")assert.match(q.log.textContent,/Visual and Auditory/);
+    else assert.doesNotMatch(q.log.textContent,/Visual|script>/);
+    q.h.destroy();
+  }
+});
 test("T055 no navigation for another person, negation or a read",async()=>{
   for(const text of ["Open their saved universities", "Do not open my saved programmes", "Show my saved programmes"]){
     const {q,page} = portalSetup(portalRoutes[1]);

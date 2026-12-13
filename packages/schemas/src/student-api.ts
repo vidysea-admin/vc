@@ -176,6 +176,14 @@ export const TurnRequestSchema = z
 export const HostActionSchema = z.object({ type: z.literal("open"), url: z.string().url().max(600).regex(/^https:\/\//), label: z.string().min(1).max(200) }).strict();
 export type HostAction = z.infer<typeof HostActionSchema>;
 
+/** Live owner-only prompt for missing assessment evidence. No student data travels here. */
+export const AssessmentCheckSchema = z.object({
+  names: z.boolean(),
+  learning: z.boolean(),
+  biology: z.boolean(),
+}).strict().refine(({ names, learning, biology }) => (names || learning) && (!biology || learning));
+export type AssessmentCheck = z.infer<typeof AssessmentCheckSchema>;
+
 export const TurnResponseSchema = z
   .object({
     turnId: z.string().min(1).max(128).optional(),
@@ -188,6 +196,7 @@ export const TurnResponseSchema = z
     /** Set when options were ranked against the profile (e.g. "student-success"). */
     rankingProfile: z.string().min(1).max(64).optional(),
     memoryConfirmation: MemoryPromptSchema.optional(),
+    assessmentCheck: AssessmentCheckSchema.optional(),
     /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
     answerBasis: z.enum(["model_knowledge", "web"]).optional(),
     /** 30 Nov "help, then tell": set (only ever true) on a PathLynks guest answer that also invites sign-in; the widget then shows its Sign in button. */

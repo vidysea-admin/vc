@@ -8,7 +8,7 @@ const status = { key: "assessment_status", value: "2 assessments completed; Lear
 const learning = { key: "assessment_learning_style", value: "Visual", source: "pathlynks" as const };
 type Fact = {key: string; value: string; source: "pathlynks" | "student-confirmed" | "vidysea"};
 const unavailable = async () => ({ status: "unavailable" as const });
-async function ask(text: string, facts: Fact[] = [], overrides?: Partial<PathlynksPort>) {
+async function reply(text: string, facts: Fact[] = [], overrides?: Partial<PathlynksPort>, tenantId = auth.tenantId) {
   const provider = studentProvider();
   const pathlynks = overrides && {
     getStudentProfile: unavailable, getSavedCareers: unavailable, getCompareList: unavailable,
@@ -17,14 +17,70 @@ async function ask(text: string, facts: Fact[] = [], overrides?: Partial<Pathlyn
   const out = await runStudentTurn({
     kb: fakeKb(), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
     hasPriorFlag: NO_PRIOR_FLAG, ...(pathlynks ? {pathlynks} : {}), pathlynksTimeoutMs: 100,
-  }, { mode: "authenticated", auth, threadId: "t", turnId: "r", text, memory: { revision:"r1", messages:[], facts } });
+  }, { mode: "authenticated", auth: {...auth,tenantId}, threadId: "t", turnId: "r", text, memory: { revision:"r1", messages:[], facts } });
   assert.deepEqual(provider.calls.filter(c => /kb-|student-explore/.test(c.skillName)), []);
   if (/another student/.test(out.response.message ?? "")) {
     assert.equal(out.selectedTool, undefined);
     assert.equal(out.openPage, undefined);
+    assert.equal(out.response.assessmentCheck, undefined);
   }
-  return out.response.message ?? "";
+  return out.response;
 }
+async function ask(text: string, facts: Fact[] = [], overrides?: Partial<PathlynksPort>) {
+  return (await reply(text, facts, overrides)).message ?? "";
+}
+
+const mixed = "Which assessments have I completed, and how should I use my learning style to study biology?";
+const namesMissing = "I can't verify the names of your completed assessments yet.";
+const styleMissing = "I can't verify your learning-style result yet.";
+test("T-055.6: prompt only for the missing fields, with one replaceable line per missing topic", async () => {
+  const empty = await reply(mixed);
+  assert.deepEqual(empty.assessmentCheck, {names:true,learning:true,biology:true});
+  const lines = empty.message?.split("\n") ?? [];
+  assert.deepEqual(lines.filter(l=>l.includes("can't verify")), [namesMissing,styleMissing]);
+  assert.equal(lines.filter(l=>l.startsWith("While you check, ")).length,1);
+  assert.match(empty.message ?? "",/career-quest\/know-yourself/);
+  assert.deepEqual((await reply("My completed assessments")).assessmentCheck,{names:true,learning:false,biology:false});
+  assert.deepEqual((await reply("What is my learning style?")).assessmentCheck,{names:false,learning:true,biology:false});
+  assert.equal((await reply("What is my assessment status?")).assessmentCheck,undefined);
+  assert.equal((await reply("Show my assessment results.")).assessmentCheck,undefined);
+});
+test("T-055.6: keep known fields, never fetch replacement counts on conflict", async () => {
+  const complete = await reply(mixed,[status,learning]);
+  assert.equal(complete.assessmentCheck,undefined);
+  assert.match(complete.message ?? "", /Personality[\s\S]*Visual/);
+  const onlyStyle = await reply(mixed,[learning]);
+  assert.deepEqual(onlyStyle.assessmentCheck,{names:true,learning:false,biology:false});
+  assert.match(onlyStyle.message ?? "",/Visual/);
+  const styleAndCount = await reply(mixed,[learning,{...status,value:"2 assessments completed"}]);
+  assert.deepEqual(styleAndCount.assessmentCheck,{names:true,learning:false,biology:false});
+  assert.match(styleAndCount.message ?? "",/2 assessments completed[\s\S]*Visual/);
+  assert.doesNotMatch(styleAndCount.message ?? "",/learning-style result yet|While you check/);
+  for(const observed of [status,{...status,value:"2 assessments completed"}]) {
+    const partial = await reply(mixed,[observed]);
+    assert.deepEqual(partial.assessmentCheck,{names:observed !== status,learning:true,biology:true});
+    assert.match(partial.message ?? "", /2 assessments completed/);
+  }
+  for(const completed of [0,1]) {
+    const port = {getAssessmentStatus:async()=>({status:"ok" as const,data:{completed,inProgress:0,reportsAvailable:0,totalResponses:completed}})};
+    const conflict = await reply(mixed,[status,learning],port);
+    assert.equal(conflict.assessmentCheck, undefined);
+    assert.doesNotMatch(conflict.message ?? "",/Personality|Visual/);
+    assert.equal((await reply("My completed assessments",[],port)).assessmentCheck,undefined);
+  }
+  const emptyRecord = await reply(mixed,[],{getAssessmentStatus:async()=>({status:"ok",data:null})});
+  assert.deepEqual(emptyRecord.assessmentCheck,{names:true,learning:true,biology:true});
+});
+test("T-055.6: guest and unrelated tenant replies never carry an assessment check", async () => {
+  const guest = await runStudentTurn({
+    kb:fakeKb(),provider:studentProvider(),skillsDir:SKILLS_DIR,speakers:SPEAKERS,now:()=>NOW,hasPriorFlag:NO_PRIOR_FLAG,
+  },{mode:"anonymous",publicPartner:"pathlynks-preprod",text:mixed});
+  assert.equal(guest.response.assessmentCheck,undefined);
+  for (const tenant of ["vidysea-dev","sandbox"]) assert.equal((await reply(mixed,[],undefined,tenant)).assessmentCheck,undefined);
+  const untrusted = await reply(mixed,[{...status,source:"student-confirmed"},{...learning,source:"vidysea"}]);
+  assert.deepEqual(untrusted.assessmentCheck,{names:true,learning:true,biology:true});
+  assert.doesNotMatch(untrusted.message ?? "",/Personality|Visual/);
+});
 
 test("T-055: results require the student's report, not just a submission count", async () => {
   const reads: string[] = [];
