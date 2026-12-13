@@ -184,6 +184,9 @@ export const AssessmentCheckSchema = z.object({
 }).strict().refine(({ names, learning, biology }) => (names || learning) && (!biology || learning));
 export type AssessmentCheck = z.infer<typeof AssessmentCheckSchema>;
 
+/** Fresh, signed owner reply only. The selector contains no names, scores or report text. */
+export const MatchCheckSchema = z.enum(["categories", "people"]);
+
 export const TurnResponseSchema = z
   .object({
     turnId: z.string().min(1).max(128).optional(),
@@ -197,6 +200,7 @@ export const TurnResponseSchema = z
     rankingProfile: z.string().min(1).max(64).optional(),
     memoryConfirmation: MemoryPromptSchema.optional(),
     assessmentCheck: AssessmentCheckSchema.optional(),
+    matchCheck: MatchCheckSchema.optional(),
     /** Source trail step 5 (29 Nov 2026): set only when the reply came from the model's own knowledge, with no relevant source found. */
     answerBasis: z.enum(["model_knowledge", "web"]).optional(),
     /** 30 Nov "help, then tell": set (only ever true) on a PathLynks guest answer that also invites sign-in; the widget then shows its Sign in button. */

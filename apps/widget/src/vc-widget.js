@@ -1571,12 +1571,18 @@
         addSignIn(bubbleEl);
       }
       else {
-        bubbleEl = add("bot", m || "(no reply)");
+        var ranking = evidence && evidence.ranking;
+        var neutral = "Career categories are checked live. Ask again to see your current matches.";
+        bubbleEl = add("bot", ranking ? neutral : m || "(no reply)");
         if (evidence && r.state === "ok") {
           var localLine = el(doc,"span","",m);
           bubbleEl.textContent = "";
           bubbleEl.appendChild(localLine);
-          try { offerEvidence(evidence.check, evidence.text, bubbleEl, localLine, evidence.epoch); }
+          try {
+            if (ranking) evidenceLines.push({line:localLine,original:neutral});
+            else if (evidence.match) offerMatches(evidence, bubbleEl, localLine);
+            else offerEvidence(evidence.check, evidence.text, bubbleEl, localLine, evidence.epoch);
+          }
           catch(e) { clearEvidence(); }
         }
         addPageButtons(bubbleEl, pages.buttons);
@@ -1648,6 +1654,44 @@
       { origin: "https:" + "//dev-new.vidysea.com", path: "/student/journey-details?section=shortlisted", id: "shortlist-scope", label: "Shortlist", noun: /^(?:shortlist|shortlisted programmes?|शॉर्टलिस्ट)$/i }
     ];
     var portalTimer;
+    var subjectsPage = {origin:portalPages[0].origin,path:"/career-quest/career-selection",label:"Subject Selection"};
+    function wantsSubjects(text) {
+      var t = String(text||"").trim().replace(/\s+/g," ").replace(/^(?:hi|hello|hey|ok|okay|so|and)[,!. ]+/i,"")
+        .replace(/^(?:please|pls|plz|कृपया) /i,"").replace(/ (?:please|pls|plz|bhai|yaar|sir|mam)[.!?।]*$/i,"");
+      return /^(?:(?:(?:can|could) you (?:please )?)?(?:open|go to|take me to) (?:my |the )?subject selection|i (?:want|need) to (?:start|begin|do) (?:my )?subject selection|(?:mujhe|mere ko|merko|मुझे|मेरे को) (?:subject selection|सब्जेक्ट सिलेक्शन|विषय चयन) (?:karna hai|करना है))[.!?।]*$/i.test(t);
+    }
+    function checkSubjectTab() {
+      if (!auth || !authValid || destroyed || panel.hidden || readOnlyChat || !portalHere(subjectsPage) || !ownsSelectedThread()) return;
+      var epoch=threadEpoch, generation=scopeVersion, tries=0, clicked=false, note=add("note","Checking Subject Selection.");
+      clearTimeout(portalTimer);
+      function inspect() {
+        if (destroyed || dead || epoch!==threadEpoch || generation!==scopeVersion || panel.hidden || !note.parentNode || consentNeeded ||
+            listConsent || readOnlyChat || !portalHere(subjectsPage) || !ownsSelectedThread()) return;
+        try {
+          var buttons=doc.querySelectorAll('main nav[aria-label="Selection navigation"] button[type="button"]');
+          var targets=Array.prototype.filter.call(buttons,function(b){return b.textContent.trim()==="Subject Selection";});
+          var active=Array.prototype.filter.call(buttons,function(b){return b.getAttribute("aria-current")==="step";});
+          var target=targets.length===1 && targets[0];
+          if (target && !clicked && active.length===1 && active[0].textContent.trim()==="Career Selection" &&
+              portalVisible(target) && !input.value.trim() && !pageHasTypedText()) {
+            clicked=true;
+            target.click();
+          }
+          var mounted=target && target.getAttribute("aria-current")==="step" &&
+            Array.prototype.some.call(doc.querySelectorAll("main h2"),function(h){return h.textContent.trim()==="Select Your Subjects" && portalVisible(h);});
+          if (mounted) {
+            var empty=Array.prototype.some.call(doc.querySelectorAll("main p"),function(n){
+              return /^No subjects found(?: for this board\.)?$/.test(n.textContent.trim()) && portalVisible(n);
+            });
+            setLine(note,empty ? "Subject Selection is open. No subjects are listed for this board. Check with your school admin." : "Subject Selection is open.");
+            return;
+          }
+        } catch (ignore) { /* unrecognised portal, leave the choice to the student */ }
+        if (++tries<24) portalTimer=setTimeout(inspect,250);
+        else setLine(note,"Select Subject Selection in the Career Selection menu.");
+      }
+      inspect();
+    }
     function requestedPortal(text) {
       var words = String(text || "").trim().replace(/\s+/g, " ")
         .replace(/^(?:hi|hello|hey|ok|okay|so|and)[,!.\s]+/i, "").replace(/^(?:please|pls|plz|कृपया) /i, "")
@@ -1688,17 +1732,19 @@
     // An ongoing conversation may show several checked answers. Keep only
     // DOM references and the original server lines for revocation, never a
     // copy of the displayed values for another turn, thread or history.
-    var recentEvidence, pendingEvidence, evidenceLines = [];
+    var recentEvidence, pendingEvidence, evidenceLines = [], scopeVersion = 0;
     function retireEvidenceControl() {
       var held = recentEvidence;
       if (!held || held.retired) return;
       held.retired = true;
       clearTimeout(held.timer);
       if (held.control && held.control.parentNode) held.control.parentNode.removeChild(held.control);
-      if (held.control) held.line.textContent = held.line.textContent.replace(held.prompt, "Check the Learning Style report in Know Yourself.");
+      if (held.control) held.line.textContent = held.match ? held.original :
+        held.line.textContent.replace(held.prompt, "Check the Learning Style report in Know Yourself.");
       held.control = held.openReport = null;
     }
     function clearEvidence() {
+      ++scopeVersion;
       pendingEvidence = null;
       retireEvidenceControl();
       recentEvidence = null;
@@ -1716,16 +1762,125 @@
           ownsSelectedThread() && portalHere(p) && doc.getElementById(p.id) === held.panel && portalVisible(held.panel);
       } catch (e) { return false; }
     }
-    function currentAssessmentPanel() {
+    function currentAssessmentPanel(text) {
       var p = portalPages[0];
       if (!selectedThread || !portalHere(p) || typeof doc.getElementById !== "function") return null;
       try {
         var scope = {ownerThread:selectedThread,epoch:threadEpoch,panel:doc.getElementById(p.id)};
-        return evidenceInScope(scope) ? scope : null;
+        if (!evidenceInScope(scope)) return null;
+        if (/\bpeople like me\b/i.test(text)) scope.target = matchTarget("people",scope.panel);
+        else if (/\bcareer (?:categor(?:y|ies)|areas)\b/i.test(text)) scope.target = matchTarget("categories",scope.panel);
+        return scope;
       } catch (e) { return null; }
     }
     function joinLabels(a) {
       return a.length > 1 ? a.slice(0,-1).join(", ") + " and " + a[a.length-1] : a[0];
+    }
+    // Only the mounted Know Yourself section belongs to this read. The
+    // profile recommendations and saved career picks use different rankings.
+    function matchTarget(kind, box) {
+      var main = box.closest("main"), target;
+      if (kind === "categories") target = doc.getElementById("tour-ky-mirrors");
+      else {
+        var buttons = doc.querySelectorAll('main button[type="button"][aria-label^="See people who share your traits."]');
+        if (buttons.length === 1) target = buttons[0];
+      }
+      return main && portalVisible(target) && target.closest("main") === main ? target : null;
+    }
+    function visibleCategories(box, question) {
+      var buttons = box.querySelectorAll('button[type="button"][aria-label^="Explore "][aria-label$=" careers"]');
+      if (buttons.length !== 3) return;
+      var labels = [], numbers = ["one","two","three","four","five","six","seven","eight","nine","ten"];
+      for (var i=0;i<buttons.length;i++) {
+        var b = buttons[i], m = /^Explore ([\p{L}\p{M}\d &(),.'’\/-]{2,100}) careers$/u.exec(b.getAttribute("aria-label"));
+        if (!m || !portalVisible(b) || b.innerText.trim().split(/\n/)[0].trim().toLowerCase() !== m[1].toLowerCase()) return;
+        // In this three-mirror layout rank one is in the centre.
+        var pos = b.style.left === "50%" ? 0 : b.style.left === "1%" ? 1 : b.style.right === "1%" ? 2 : -1;
+        if (pos < 0 || labels[pos] || labels.indexOf(m[1]) !== -1) return;
+        labels[pos] = m[1];
+      }
+      var n = /\b(10|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten)\s+career\b/i.exec(question);
+      var limit = n ? Number(n[1]) || numbers.indexOf(n[1].toLowerCase())+1 : 3;
+      var lines = labels.slice(0,limit).map(function(label,index){return (index+1)+". "+label;});
+      return "Your top career categories in Know Yourself\n"+lines.join("\n")+
+        (limit>3 ? "\nOnly three are shown here." : "")+(/\bscores?\b/i.test(question) ? " Fit scores aren't shown here." : "");
+    }
+    function visiblePeople() {
+      var panels = doc.querySelectorAll('[role="dialog"][aria-labelledby="ky-plm-title"]');
+      if (panels.length !== 1 || !portalVisible(panels[0])) return;
+      var people = panels[0].querySelectorAll('ul li button[type="button"][aria-label$=" key traits. Open details"]');
+      var lines = [], names = [];
+      for (var i=0; i<people.length && lines.length<3; i++) {
+        var item = people[i];
+        if (!portalVisible(item)) continue;
+        var m = /^([\p{L}\p{M} .’'\-]{2,65})(?:, new)?, (High|Moderate|Low) match\. Shares ([1-9]) of ([1-9]) key traits\. Open details$/u.exec(item.getAttribute("aria-label"));
+        if (!m || +m[3]>+m[4] || names.indexOf(m[1])>=0) return;
+        var parts = item.innerText.split(/\n+/).map(function(v){return v.trim();});
+        var at = parts.indexOf(m[2]+" match");
+        if (parts[0] !== m[1] || at < 1) return;
+        // The drawer lists the shared chips first, then secondary traits.
+        var shared = parts.slice(at+1,at+1+Math.min(+m[3],3));
+        if (shared.length !== Math.min(+m[3],3) || !shared.every(function(t){return /^[\p{L}\p{M} &'’\/-]{2,45}$/u.test(t);})) return;
+        names.push(m[1]);
+        lines.push(m[1]+" ("+m[3]+" of "+m[4]+") — "+joinLabels(shared)+".");
+      }
+      if (lines.length) return "People Like Me · Shared traits\n"+lines.join("\n");
+    }
+    function ownMatchRequest(kind,text) {
+      if (!text || text.length>300) return false;
+      var q=text.trim().toLowerCase().replace(/’/g,"'").replace(/\s+/g," ").replace(/[?.!]+$/,"")
+        .replace(/^(?:please )?(?:(?:can|could|would) you (?:please )?)?(?:(?:(?:show|tell|give|list|name|check)(?: me)?|(?:what|which|who) (?:are|is)|what's) )?/,"");
+      if (kind==="categories") return /^(?:my|mere|meri) (?:(?:top|best|ranked) )?(?:(?:10|[1-9]|one|two|three|four|five|six|seven|eight|nine|ten) )?career (?:categories|category|areas)(?: (?:on pathlynks|based on my (?:pathlynks )?(?:assessments?|assessment results|results)|kya (?:hai|hain)|dikhao|batao))?(?:[?,.]? (?:please )?(?:list them |rank them )?(?:in order )?(?:(?:with|and) (?:my |their )?fit scores?|by fit score))?$/.test(q);
+      return kind==="people" && /\b(?:my|mere|meri|top|best|closest)\b/.test(q) &&
+        /^(?:(?:my|mere|meri|the) )?(?:(?:top|best|closest) )?(?:3 |three )?(?:(?:matches|people) (?:in|from|on) )?people like me(?: (?:matches|results|profiles))?(?: on pathlynks)?(?:,? (?:and why(?: do they match me)?|kaun hain|dikhao|batao))?(?:[?.] use the traits from my results)?$/.test(q);
+    }
+    function offerMatches(e, bubbleEl, line) {
+      var kind = e.match, scope = e.scope, target = scope.target;
+      var people = kind === "people";
+      var missing = people ? "I can’t verify your People Like Me matches yet." : "I can’t verify a ranked list of your career categories yet.";
+      if (!ownMatchRequest(kind,e.text) || !target || !evidenceInScope(scope) ||
+          line.textContent.split("\n")[0].replace(/'/g,"’") !== missing ||
+          target !== matchTarget(kind,scope.panel) ||
+          /\b(?:another|their friend|someone|student|friend|his|her|classmate)\b|[\p{L}]+['’]s\s+(?:people|career|results?)/iu.test(e.text)) return;
+      var held = {match:kind,line:line,original:line.textContent,ownerThread:selectedThread,epoch:threadEpoch,panel:scope.panel};
+      recentEvidence=held;
+      evidenceLines.push({line:line,original:held.original});
+      function active() {
+        return recentEvidence===held && !held.retired && line.parentNode && evidenceInScope(held) && target===matchTarget(kind,held.panel);
+      }
+      if (!people) {
+        line.textContent=visibleCategories(target,e.text)||held.original;
+        return;
+      }
+      function readList(left) {
+        if (recentEvidence!==held || held.retired) return;
+        try {
+          if (!active()) return clearEvidence();
+          var result = visiblePeople();
+          if (result || !left) {
+            if (held.control.parentNode) held.control.parentNode.removeChild(held.control);
+            held.control=null;
+            line.textContent=result||held.original;
+          } else held.timer=setTimeout(function(){readList(left-1);},200);
+        } catch (err) { clearEvidence(); }
+      }
+      var button=el(doc,"button","pagebtn","Show my People Like Me matches");
+      button.type="button"; held.control=button;
+      line.textContent="Open People Like Me to check your matches. New matches will be marked as seen.";
+      function showPeople() {
+        try {
+          if (!active() || button!==held.control || button.disabled) return;
+          button.disabled=true;held.openReport=null;
+          if (!doc.querySelectorAll('[role="dialog"][aria-labelledby="ky-plm-title"]').length) target.click();
+          readList(35);
+        } catch(err) { clearEvidence(); }
+      }
+      button.addEventListener("click",async function(){
+        if (!active() || button.disabled || button!==held.control) return;
+        if (await refreshProfile() && active() && await refreshThreads() && active()) showPeople();
+      });
+      bubbleEl.appendChild(button);
+      if (/^(?:please )?show my people like me matches(?: and why)?[.!?]*$/i.test(e.text)) held.openReport=showPeople;
     }
     function doneRows(box) {
       var names = [], controls = [];
@@ -1875,6 +2030,7 @@
     }
     function verifyPortal(p) {
       if (destroyed || !auth || !authValid || dead || readOnlyChat || !p) return;
+      if (p===subjectsPage) return checkSubjectTab();
       clearReportHint();
       clearTimeout(portalTimer);
       var epoch = threadEpoch, attempts = 0;
@@ -1904,7 +2060,7 @@
         portalFallback(bubbleEl, p, "I stayed here to protect your draft.");
         return false;
       }
-      var marker = String(Date.now()) + "p", epoch = threadEpoch;
+      var marker = String(Date.now()) + (p===subjectsPage?"u":"p"), epoch = threadEpoch;
       if (typeof win.location.assign === "function" && tabWrite(win, REOPEN_KEY, marker)) {
         try {
           win.location.assign(p.origin + p.path);
@@ -1927,11 +2083,15 @@
       portalFallback(bubbleEl, p, "I could not open the page automatically.");
       return false;
     }
-    function runHostAction(h, bubbleEl, message, requestText) {
+    function runHostAction(h, bubbleEl, message, requestText, composerAction) {
       if (destroyed || panel.hidden) return false; // review (5 Dec): a reply that lands after the chat was closed never moves the page
       var u;
       try { u = new URL(h.url); } catch (e) { return false; }
       if (u.protocol !== "https:" || !pageOrigin || u.origin !== pageOrigin || u.username !== "" || u.password !== "") return false;
+      if (auth && pageOrigin===subjectsPage.origin && h.url===subjectsPage.origin+"/subject-selection" && wantsSubjects(requestText)) {
+        if (!composerAction || listConsent || consentNeeded || !ownsSelectedThread()) return false;
+        return openPortal(subjectsPage,bubbleEl);
+      }
       var requested = requestedPortal(requestText);
       var protectedPage = portalPages.find(function (p) { return p.path === u.pathname + u.search; });
       if (requested || protectedPage) {
@@ -2132,9 +2292,9 @@
       }
     }
     // A fresh reply's page action, then its cards (skipped when the page is leaving).
-    function afterHostAction(h, bubbleEl, message, requestText) {
+    function afterHostAction(h, bubbleEl, message, requestText, composerAction) {
       hostLeaving = false;
-      runHostAction(h, bubbleEl, message, requestText);
+      runHostAction(h, bubbleEl, message, requestText, composerAction);
       if (!hostLeaving) showProgrammeCards(h, bubbleEl, message);
     }
     // SS-2 (vidysea-69, 5 Dec): after the chat moved the page to /search, the line was drawn on the page that was left and lost. On the new page the
@@ -2255,7 +2415,7 @@
       if (!destroyed) listConsent = !!r.consent; // each list answer sets it, so a later non-consent failure clears it
       if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return false;
       ownedThreads = r.body.threads.slice(0,50).filter(function (t) { return t && validId(t.threadId); });
-      if ((recentEvidence || pendingEvidence) && !ownsSelectedThread()) clearEvidence();
+      if (selectedThread && !ownsSelectedThread()) clearEvidence();
       drawThreads(); return true;
     }
     // t057 run8 C6: the API decides a candidate only from the thread that proposed it (profile-facts requireCandidateThread -> 409 memory_changed); a threadless candidate never matches
@@ -2476,7 +2636,7 @@
       if (text.length > MAX_TEXT) { add('err', TOO_LONG_TEXT); return; } // never sent, never cleared: the server would answer 400
       // Bind at Send, before a reply can arrive on a different panel or
       // account. Suggested questions from cards do not authorise a UI read.
-      var submittedScope = fromComposer === true ? currentAssessmentPanel() : null;
+      var submittedScope = fromComposer === true ? currentAssessmentPanel(text) : null;
       // 30 Nov: with no open chat (the list failed to load, or the student needs a guardian's consent to see past chats) the first Send starts one;
       // before, this returned silently and Send looked dead. newThread keeps the draft on failure and says "Could not start a chat".
       if (!selectedThread) {
@@ -2502,6 +2662,7 @@
         add('me',text);
       }
       var turn = pendingTurn;
+      var composerAction = fromComposer === true && !turn.attempted, actionScope = scopeVersion;
       if (recentEvidence && !evidenceInScope(recentEvidence)) clearEvidence();
       else retireEvidenceControl();
       pendingEvidence = !turn.attempted ? submittedScope : null;
@@ -2518,13 +2679,32 @@
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
         var signedReply = normalizeReply(r.body);
-        if (recentEvidence && (r.body.state !== "ok" || !evidenceInScope(recentEvidence))) clearEvidence();
-        var check = pendingEvidence && pendingEvidence === submittedScope && evidenceInScope(submittedScope) &&
-          r.body.state === "ok" && !r.body.hostAction && r.body.assessmentCheck;
+        if (recentEvidence && ((r.body.state !== "ok" && r.body.state !== "no_sourced_answer") || !evidenceInScope(recentEvidence))) clearEvidence();
+        var fresh = pendingEvidence && pendingEvidence === submittedScope && evidenceInScope(submittedScope) &&
+          r.body.state === "ok" && !("hostAction" in r.body);
+        var check = fresh && !("matchCheck" in r.body) && r.body.assessmentCheck;
+        var match = fresh && !("assessmentCheck" in r.body) && r.body.matchCheck;
+        if (match && (!await refreshProfile() || !await refreshThreads() || pendingEvidence!==submittedScope || !evidenceInScope(submittedScope))) match=null;
+        // Backend rankings are fresh account data too. Keep only the neutral
+        // server history text in hist, even off the Know Yourself page.
+        var ranking = pageOrigin===portalPages[0].origin && ownMatchRequest("categories",turn.text) &&
+          !("matchCheck" in r.body) && !("assessmentCheck" in r.body) && r.body.state==="ok" &&
+          /^(?:I can verify \d+ of the \d+ requested career categories on PathLynks\.|Your career categories in PathLynks order)\s/.test(signedReply.message);
+        if (ranking && !(composerAction && !panel.hidden && !readOnlyChat && !("hostAction" in r.body) &&
+            actionScope===scopeVersion && await refreshProfile() && await refreshThreads() &&
+            ownsSelectedThread() && actionScope===scopeVersion && !listConsent && !consentNeeded)) {
+          ranking=false;
+          signedReply=normalizeReply({state:"ok",message:"I couldn't verify this account. Please reopen your chat."});
+        }
+        if (destroyed || turn.threadId!==selectedThread) return;
         pendingEvidence = null;
-        var signedEl = showReply(signedReply, check ? {check:check,text:turn.text,epoch:submittedScope.epoch} : undefined); pendingTurn = null;
+        var signedEl = showReply(signedReply, ranking ? {ranking:true} : check || match ? {check:check,match:match,text:turn.text,scope:submittedScope,epoch:submittedScope.epoch} : undefined); pendingTurn = null;
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
-        if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) afterHostAction(signedReply.hostAction, signedEl, signedReply.message, turn.text);
+        if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) {
+          var subjectAction = composerAction && r.body.state==="ok" && actionScope===scopeVersion && wantsSubjects(turn.text) &&
+            signedReply.hostAction.url===subjectsPage.origin+"/subject-selection" && await refreshProfile() && await refreshThreads() && actionScope===scopeVersion;
+          afterHostAction(signedReply.hostAction, signedEl, signedReply.message, turn.text, subjectAction);
+        }
       } else {
         clearEvidence();
         restoreDraft(text);
@@ -2549,6 +2729,7 @@
         /^(?:please\s+)?check\s+my\s+learning\s+style\s+report(?:\s+and\s+(?:tell\s+me\s+)?how\s+(?:i\s+should|should\s+i|can\s+i)\s+use\s+it\s+to\s+study\s+biology)?[?.!]*$/i.test(turn.text)
         ? recentEvidence.openReport : null;
       var profileOK = await refreshProfile();
+      if (match === "people" && recentEvidence && recentEvidence.match==="people") request=recentEvidence.openReport;
       if (request && profileOK && recentEvidence && request === recentEvidence.openReport &&
           await refreshThreads() && recentEvidence && request === recentEvidence.openReport &&
           !doc.querySelectorAll('[role="dialog"][aria-label="Learning Style report"]').length) request();
@@ -2932,10 +3113,12 @@
     // and shows only when nothing came back); a signed-in chat loads its own newest thread below, as on every mount.
     var reopenAt = tabRead(win, REOPEN_KEY);
     if (reopenAt !== null) tabRemove(win, REOPEN_KEY);
-    var reopenM = /^(\d{1,16})([sp]?)$/.exec(reopenAt || "");
+    var reopenM = /^(\d{1,16})([spu]?)$/.exec(reopenAt || "");
     var reopenAge = reopenM ? Date.now() - Number(reopenM[1]) : -1;
     var reopen = reopenAge >= 0 && reopenAge <= REOPEN_MAX_MS;
     var reopenPortal = reopen && reopenM[2] === "p";
+    var reopenSubjects = reopen && reopenM[2] === "u";
+    if (reopenSubjects && (!auth || !portalHere(subjectsPage) || reopenAge>30000)) reopenSubjects=reopen=false;
     if (reopenPortal && !auth) reopen = false;
     var reopenSearch = reopen && !!reopenM && reopenM[2] === "s"; // SS-2: the chat itself opened the site search
     // SS-4 (6 Dec): on a phone the open chat covers the results the chat just opened. There the chat stays closed (its turns are still read back)
@@ -2980,6 +3163,12 @@
       }
       if (!ownedThreads.length) { if (keepClosed) reveal(false); return newThread(); }
       var shown = await selectThread(ownedThreads[0].threadId);
+      if (shown && reopenSubjects) {
+        var questions=hist.filter(function(row){return row.cls==="me";});
+        var arrivalScope=scopeVersion;
+        if (questions.length && wantsSubjects(questions[questions.length-1].text) &&
+            await refreshProfile() && await refreshThreads() && arrivalScope===scopeVersion) checkSubjectTab();
+      }
       if (shown && reopenPortal) verifyPortal(portalPages.find(function (p) { return p.origin === pageOrigin; }));
       if (shown && reopenSearch && !page) { var line = showOpenedHere(); if (keepClosed) showOpenedNote(line); } else if (keepClosed) reveal(false); // SS-2: after the newest turns are drawn (SS-1)
       return shown;

@@ -513,10 +513,10 @@ const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex
 // Same exact subject format as the PathLynks pre-prod signed profile reader.
 const PREPROD_ASSESSMENT_SUBJECT = /^preprod\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** A live assessment prompt cannot be reissued by a stored response, even a legacy or malformed one. */
+/** A live portal prompt cannot be reissued by a stored response, even a legacy or malformed one. */
 function storedTurnResponse(raw: unknown) {
-  if (raw && typeof raw === "object" && !Array.isArray(raw) && "assessmentCheck" in raw) {
-    const { assessmentCheck: _discard, ...rest } = raw;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const { assessmentCheck: _assessment, matchCheck: _match, ...rest } = raw as Record<string, unknown>;
     return TurnResponseSchema.safeParse(rest);
   }
   return TurnResponseSchema.safeParse(raw);
@@ -1418,6 +1418,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const snapshot = !crisis && memory !== undefined ? { revision, policy: linkedPermit.get(ctx) ?? JSON.stringify(policy) } : undefined;
       const publicationCurrent = async () => crisis || snapshot === undefined || await replayCurrent(who, snapshot);
       const variant: GraphVariant = quiet ? "quiet" : !consentOk || overlong ? "textless" : "full";
+      const portalOwner = ctx.tenantId === "pathlynks-preprod" &&
+        (who.signedStudent || PREPROD_ASSESSMENT_SUBJECT.test(ctx.studentId)) &&
+        consentOk && !crisis && !stressSignal(text);
       let result;
       const turnStartedMs = nowMs();
       // T-057 r2: the graph run's channel to this deadline. `remainingMs` is real elapsed time (the deadline is a real timer, whatever `nowMs` says).
@@ -1432,10 +1435,14 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       };
       const meter: UsageMeter = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
       try {
+        // Never change the shared tenant graph to encode a single request's authorisation.
+        const sharedGraph = graphDepsFor(ctx.tenantId, db, variant);
+        const turnGraph = ctx.tenantId === "pathlynks-preprod" && !portalOwner
+          ? { ...sharedGraph, blockPortalMatches: true } : sharedGraph;
         const runGraph = () =>
           memoryUseScope.run(async()=>snapshot !== undefined && await replayCurrent(who,snapshot),()=>redactionScope.run(redactors, () =>
             groundingThread.run(`${ctx.tenantId}|${ctx.studentId}|${threadId}`, () =>
-              runStudentTurn(graphDepsFor(ctx.tenantId, db, variant), {
+              runStudentTurn(turnGraph, {
                 mode: "authenticated",
                 auth: { role: "student", studentId: ctx.studentId, tenantId: ctx.tenantId },
                 threadId,
@@ -1496,8 +1503,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         await abandon();
         throw new TypeError("ChatResponseInvalid");
       }
-      // Keep this transient UI hint outside storage, fact extraction and all early returns.
-      const { assessmentCheck, ...answer } = live.data;
+      // Keep transient UI hints outside storage, fact extraction and all early returns.
+      const { assessmentCheck, matchCheck, ...answer } = live.data;
       let response: TurnResponse = answer;
       // A12: the provider chain failed. The apology is shown, nothing is kept and nothing is counted, so the retry runs again.
       if (result.retryable) {
@@ -1547,6 +1554,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (leaseToken !== undefined) {
         // Unit C1 review: the cards (ui) are not stored. They are rebuilt from the catalog on a live turn, and a stored copy would make a later
         // tightening of the card schema fail the replay of old turns. 5 Dec: the page action is not stored either; it runs on the live reply only.
+        const liveRanking = "liveCareerRanking" in result && result.liveCareerRanking === true;
         const { ui: _ui, hostAction: _hostAction, ...storable } = response;
         storedResponse = TurnResponseSchema.parse({
           ...storable,
@@ -1556,7 +1564,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           ...(response.profileFactsUsed !== undefined ? { profileFactsUsed: response.profileFactsUsed.map((f) => ({ ...f, value: redact(f.value) })) } : {}),
         });
         // p1-lk9 C2: extraction (a model call) is off the reply path. It starts after the reply is ready (below), only for a turn that stores text.
-        if (deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined) {
+        if (liveRanking) {
+          storedResponse = TurnResponseSchema.parse({
+            turnId, state:"ok", message:"Career categories are checked live. Ask again to see your current matches.",
+            claims:[], sources:[], profileFactsUsed:[],
+          });
+        }
+        if (!liveRanking && deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined) {
           const extract = deps.extractFacts;
           const turn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId, text, response };
           startAfterReply = () => proposeFactsDetached(db, now, extract, turn,revision,redact);
@@ -1609,11 +1623,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
       // Hosted PathLynks authenticates a server key and supplies its verified session subject.
       // This exception is only for the live UI prompt. Person linking still requires a student JWT.
-      const showCheck = assessmentCheck && ctx.tenantId === "pathlynks-preprod" &&
-        (who.signedStudent || PREPROD_ASSESSMENT_SUBJECT.test(ctx.studentId)) &&
-        consentOk && !crisis && !stressSignal(text) && response.state === "ok" &&
+      const canCheck = (assessmentCheck || matchCheck) && portalOwner && response.state === "ok";
+      const showCheck = canCheck && assessmentCheck &&
         (result.selectedTool === "pathlynks_assessment" || result.selectedTool === "pathlynks_report");
-      const reply = respond(200, showCheck ? { ...response, assessmentCheck } : response);
+      const showMatches = canCheck && matchCheck && result.selectedTool === "pathlynks_career_fit" && !response.hostAction;
+      const reply = respond(200, showCheck ? { ...response, assessmentCheck } : showMatches ? { ...response, matchCheck } : response);
       startAfterReply?.();
       return reply;
     };

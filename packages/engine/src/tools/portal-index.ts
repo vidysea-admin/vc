@@ -23,11 +23,43 @@ type Plan =
   | { kind: "preferences"; subject: boolean }
   | { kind: "refuse" };
 
+// Closed owner requests. "them" refers only to the categories in the
+// preceding clause and "they" only to the portal's People Like Me matches.
+// No free-form beneficiary, identifier or follow-on instruction is allowed.
+const COUNTS = ["one","two","three","four","five","six","seven","eight","nine","ten"];
+const COUNT = `(?:10|[1-9]|${COUNTS.join("|")})`;
+const LEAD = "(?:please )?(?:(?:can|could|would) you (?:please )?)?(?:(?:(?:show|tell|give|list|name|check)(?: me)?|(?:what|which|who) (?:are|is)|what's) )?";
+const CATEGORY_ASK = new RegExp(
+  `^${LEAD}(?:my|mere|meri) (?:(?:top|best|ranked) )?(${COUNT} )?career (?:categories|category|areas)` +
+  "(?: (?:on pathlynks|based on my (?:pathlynks )?(?:assessments?|assessment results|results)|kya (?:hai|hain)|dikhao|batao))?" +
+  "(?:[?,.]? (?:please )?(?:list them |rank them )?(?:in order )?(?:(?:with|and) (?:my |their )?fit scores?|by fit score))?$");
+const PEOPLE_ASK = new RegExp(
+  `^${LEAD}(?:(?:my|mere|meri|the) )?(?:(?:top|best|closest) )?(?:3 |three )?` +
+  "(?:(?:matches|people) (?:in|from|on) )?people like me(?: (?:matches|results|profiles))?(?: on pathlynks)?" +
+  "(?:,? (?:and why(?: do they match me)?|kaun hain|dikhao|batao))?(?:[?.] use the traits from my results)?$");
+
+export function portalMatchRequest(tenant:string, text:string): {kind:"categories"; limit:number} | {kind:"people"} | undefined {
+  if (tenant !== "pathlynks-preprod" || text.length > 300) return;
+  const q = text.trim().toLowerCase().replace(/’/g,"'").replace(/\s+/g," ").replace(/[?.!]+$/,"");
+  const category = CATEGORY_ASK.exec(q);
+  if (category) {
+    const token = category[1]?.trim() ?? "10";
+    return {kind:"categories",limit:Number(token) || COUNTS.indexOf(token)+1};
+  }
+  if (PEOPLE_ASK.test(q) && /\b(?:my|mere|meri|top|best|closest)\b/.test(q)) return {kind:"people"};
+}
+
 export function portalPlan(tenant: string, text: string): Plan | undefined {
   if (tenant !== "pathlynks-preprod" && tenant !== "vidysea-dev") return;
   const q = text.normalize("NFC").trim().replace(/’/g, "'");
   const intent = classifyIntent(q);
   if (intent === "data_erasure") return;
+  if (portalMatchRequest(tenant,q)) return {kind:"read", tool:"pathlynks_career_fit"};
+  if (tenant === "pathlynks-preprod" && /\b(?:career (?:categories|category|areas)|people like me)\b/i.test(q)) {
+    const other = /\b(?:another student|someone else|their|his|her|(?:stu|usr|uid)[_-]?\d+)\b|(?<![\p{L}\p{M}])(?!(?:what|who|where|how|pathlynks)'s\b)[\p{L}-]+'s\b/iu;
+    const beneficiary = /\b(?:categories|category|areas|matches|results|people like me) (?:of|for) (?!me\b)[\p{L}\d]/iu;
+    if (other.test(q) || (/\b(?:my|mere|meri)\b/i.test(q) && beneficiary.test(q))) return {kind:"refuse"};
+  }
   const readers = PORTAL_READERS[tenant];
   if (isOpenCommand(q)) {
     const page = pageToOpen(q, tenant);

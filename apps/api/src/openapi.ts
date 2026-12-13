@@ -541,6 +541,10 @@ export const STUDENT_API_DRAFT = {
           profileFactsUsed: { type: "array", items: ref("ProfileFact") },
           rankingProfile: str({ minLength: 1, maxLength: 64 }),
           memoryConfirmation: ref("MemoryPrompt"),
+          matchCheck: {
+            type: "string", enum: ["categories", "people"],
+            description: "Selects the matching view in Know Yourself for a fresh PathLynks pre-production owner reply. Never saved or replayed.",
+          },
           assessmentCheck: {
             type: "object", additionalProperties: false, required: ["names", "learning", "biology"],
             description: "Fresh signed-in PathLynks pre-production reply only. Indicates missing assessment names or learning evidence. Biology requires learning. Never stored or replayed.",

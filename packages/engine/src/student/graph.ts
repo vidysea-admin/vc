@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { portalPlan, readConfirmedGoal } from "../tools/portal-index.js";
+import { portalMatchRequest, portalPlan, readConfirmedGoal } from "../tools/portal-index.js";
 import { type CatalogTool, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
@@ -785,6 +785,38 @@ function factListRows(value: string): { rows: string[]; more: number; atLeast: b
   return { rows: rows.slice(0, FACT_LIST_MAX_ROWS), more: more + Math.max(0, rows.length - FACT_LIST_MAX_ROWS), atLeast: siteCut };
 }
 
+// Category fits arrive ordered by the student's latest calculation. An empty
+// owner read is authoritative. Only an unavailable read may use the signed list.
+async function rankedCategories(studentId:string, memory:ExploreMemory, port:PathlynksPort | undefined, timeoutMs:number, limit:number): Promise<string | undefined> {
+  let rows: string[] | undefined;
+  if (port?.getCategoryFits) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const out = await Promise.race([port.getCategoryFits(studentId), new Promise<undefined>(resolve=>{
+        timer = setTimeout(()=>resolve(undefined),timeoutMs);
+      })]);
+      if (out?.status === "ok" && Array.isArray(out.data)) {
+        if (!out.data.length) return "PathLynks returned no career category matches for your account.";
+        rows = [];
+        for (const row of out.data.slice(0,limit)) {
+          if (!isRow(row) || typeof row.category !== "string") break;
+          const name = shown(row.category,140), fit = fitText(row.fitScore);
+          if (!name || fit === undefined) break;
+          rows.push(`${name} (fit score ${fit})`);
+        }
+      }
+    } catch { /* Reader failures disclose neither error details nor invented matches. */ }
+    finally { if (timer) clearTimeout(timer); }
+  }
+  if (!rows) {
+    const signed = memory?.facts.filter(f=>f.key==="career_matches" && f.source==="pathlynks");
+    if (signed?.length===1) rows = factListRows(signed[0]!.value)?.rows.slice(0,limit);
+  }
+  if (!rows?.length) return;
+  const intro = rows.length < limit ? `I can verify ${rows.length} of the ${limit} requested career categories on PathLynks.` : "Your career categories in PathLynks order";
+  return [intro, ...rows.map((r,i)=>`${i+1}. ${r}`)].join("\n");
+}
+
 /** The next step of the progress summary: the first stage the student has not started, from a fixed table (the model phrases nothing). */
 function nextStage(c: { shortlist?: number; journey?: number; applications?: number; visa?: number }): { text: string; recipe: string; ask: string } | "done" | undefined {
   if (c.shortlist === undefined) return undefined;
@@ -1169,6 +1201,8 @@ export interface StudentGraphDeps {
    * with the verified `auth.studentId` of an authenticated turn. Absent, failing, slow or malformed = the fixed PATHLYNKS_UNAVAILABLE_TEXT.
    */
   pathlynks?: PathlynksPort;
+  /** Request-scoped denial for pre-production portal matches, including signed memory. */
+  blockPortalMatches?: boolean;
   vidysea?: VidyseaReadonlyPort;
   /** Hard stop for one port call (default 5 s); an overrun is the fixed unavailable line. */
   pathlynksTimeoutMs?: number;
@@ -3699,6 +3733,8 @@ function invalidInputError(raw: unknown): Error {
 
 export interface StudentTurnResult {
   response: TurnResponse;
+  /** The API must not persist or extract labels from this live ranking. */
+  liveCareerRanking?: true;
   selectedTool?: StudentToolName;
   /** A12: the provider chain failed; the client shows the apology with a Retry. */
   retryable?: boolean;
@@ -4677,6 +4713,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const message = readConfirmedGoal(input.memory?.facts ?? [], plan.subject);
           return { ...langState, result: { response: emptyResponse(input, "ok", message), selectedTool: "profile_view", claimSourceKinds: [], noToolReply: true } };
         }
+        if (plan?.kind === "read" && plan.tool === "pathlynks_career_fit" && portalMatchRequest(input.auth.tenantId,input.text)) {
+          return { ...langState, tool: plan.tool, priorFlag: await readPriorFlag(input) };
+        }
         const located = plan?.kind === "open" ? plan.page : toolLocation(input.text, input.auth.tenantId);
         if (located) {
           const shown = renderToolLocation(located, langState.replyLang ?? "en", true, platformOfPartner(input.auth.tenantId));
@@ -5069,6 +5108,22 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const shown = renderDataPage(page, dataPageLang(input.text));
       return { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [] };
     };
+    const match = tool === "pathlynks_career_fit" ? portalMatchRequest(input.auth.tenantId,input.text) : undefined;
+    if (match) {
+      // The closed request grammar permits only these two referents. Keep
+      // every other owner check, including student IDs, in effect.
+      const ownerText = input.text.replace(/\b(?:them|they|their)\b/gi,"the matches");
+      if (namesAnotherStudent(ownerText,studentId)) return done(PATHLYNKS_OWN_DATA_ONLY_TEXT);
+      if (deps.blockPortalMatches) return done(PATHLYNKS_UNAVAILABLE_TEXT);
+      const ranked = match.kind === "categories"
+        ? await rankedCategories(studentId,input.memory,deps.pathlynks,deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS,match.limit) : undefined;
+      const page = pageForDataTool(ranked ? "pathlynks_career_fit" : "pathlynks_assessment",input.auth.tenantId);
+      const link = page && renderDataPageLink(page,dataPageLang(input.text));
+      const body = ranked ?? (match.kind === "people" ? "I can’t verify your People Like Me matches yet." : "I can’t verify a ranked list of your career categories yet.");
+      const message = body + (link ? "\n\n" + link.line : "");
+      return {response:{...emptyResponse(input,"ok",message),sources:link?.sources ?? [],...(!ranked ? {matchCheck:match.kind}:{})},
+        ...(ranked ? {liveCareerRanking:true as const} : {}),selectedTool:tool,claimSourceKinds:[]};
+    }
     if ((tool === "pathlynks_assessment" || tool === "pathlynks_report") && input.auth.tenantId === "pathlynks-preprod") {
       // A named possessive can refer to a different student without an ID.
       const named = /(?<![\p{L}\p{M}])(?!(?:what|where|how|who|when|why|it|that|here|there|pathlynks)['’]s)[\p{L}\p{M}-]+['’]s\s+(?:(?:combined|saved|own|latest|completed)\s+)*(?:assessments?|learning[ -]?style|reports?|results?|scores?)\b/iu;

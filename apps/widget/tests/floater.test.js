@@ -4635,6 +4635,219 @@ test("T055.6 no report is opened by a model or a retry, a student can request th
   q.h.destroy();
 });
 const checkStyleCommand="Check my Learning Style report and tell me how I should use it to study biology.";
+const categoryQ="What are my top 10 career categories?";
+const subjectQ="Mujhe subject selection karna hai.";
+function subjectWorld(here, marker, question=subjectQ, opts={}) {
+  const route=portalRoutes[0], page=sitePage(here?"/career-quest/career-selection":"/dashboard"), tab=tabSession();
+  page.loc.origin=route.origin;
+  if(marker)tab.store.set("vc-reopen",marker);
+  const action={type:"open",url:route.origin+"/subject-selection",label:"Subject Selection"};
+  const fetcher=authFetch(url=>{
+    if(opts.deny && url.endsWith("/profile"))return resp(401,{});
+    if(url.endsWith("/turns"))return opts.delay || actReply(action);
+    if(url.endsWith("/threads/owned-1"))return resp(200,{threadId:"owned-1",turns:[
+      {role:"user",text:question},{role:"assistant",text:"Subject Selection is in your PathLynks account."}
+    ]});
+  });
+  const q=siteSetup(page,fetcher,tab,AUTH_CFG());
+  const w={q,page,tab,clicked:0};
+  const visible={isConnected:true,getClientRects:()=>[{width:34,height:18}]};
+  const step={...visible,textContent:"Subject Selection",getAttribute:()=>w.clicked?"step":null,click(){w.clicked++;this.disabled=true;}};
+  const career={...visible,textContent:"Career Selection",getAttribute:()=>w.clicked?null:"step"};
+  q.doc.querySelectorAll=s=>s.includes("Selection navigation")?[career,step]:
+    s==="main h2"&&w.clicked?[{...visible,textContent:"Select Your Subjects"}]:
+    s==="main p"&&w.clicked?[{...visible,textContent:"No subjects found"}]:[];
+  return w;
+}
+test("T055.8 a fresh signed subject request opens the tab on arrival and checks the actual panel",async()=>{
+  const w=subjectWorld(false);
+  await w.q.h.ready;w.q.h.open();
+  await sendText(w.q,subjectQ);
+  const marker=w.tab.store.get("vc-reopen");
+  assert.deepEqual(w.page.loc.assigned,[portalRoutes[0].origin+"/career-quest/career-selection"]);
+  assert.match(marker,/^\d+u$/);
+  w.q.h.destroy();
+  for (const [token,question,n] of [[marker,subjectQ,1],[marker,"Hi",0],[String(Date.now()-65000)+"u",subjectQ,0],[null,subjectQ,0]]) {
+    const x=subjectWorld(true,token,question);
+    try {
+      await x.q.h.ready;
+      assert.equal(x.clicked,n);
+      if(n)assert.match(x.q.log.textContent,/No subjects|no subjects/i);
+      assert.equal(x.tab.store.has("vc-reopen"),false);
+    } finally {x.q.h.destroy();}
+  }
+});
+test("T055.8 a stale or unauthorised action cannot navigate even after the chat reopens",async()=>{
+  const x=subjectWorld(true,Date.now()+"u",subjectQ,{deny:true});
+  try {await x.q.h.ready;assert.equal(x.clicked,0);} finally {x.q.h.destroy();}
+  for(const here of [false,true]){
+    let release;
+    const w=subjectWorld(here,null,subjectQ,{delay:new Promise(resolve=>{release=resolve;})});
+    try {
+      await w.q.h.ready;w.q.h.open();
+      await sendText(w.q,subjectQ);
+      w.q.close.fire("click");w.q.h.open();
+      release(actReply({type:"open",url:portalRoutes[0].origin+"/subject-selection",label:"Subject Selection"}));
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(w.clicked,0);assert.deepEqual(w.page.loc.assigned,[]);
+    } finally {w.q.h.destroy();}
+  }
+});
+test("T055.8 a typed command inside Career Selection uses the subject tab without a page reload",async()=>{
+  const w=subjectWorld(true);
+  await w.q.h.ready;w.q.h.open();
+  try {
+    await sendText(w.q,"Open Subject Selection.");
+    assert.equal(w.clicked,1);assert.deepEqual(w.page.loc.assigned,[]);
+    assert.match(w.q.log.textContent,/no subjects/i);
+  } finally {w.q.h.destroy();}
+});
+const peopleQ="Show my People Like Me matches";
+function matchWorld(kind,opts={}) {
+  const fallback=kind==="people"?"I can’t verify your People Like Me matches yet.":"I can’t verify a ranked list of your career categories yet.";
+  opts.nextReply=resp(200,{state:"ok",message:fallback+"\n\nKnow Yourself: Check your assessments and open each completed report.",matchCheck:kind});
+  const w=assessmentWorld(opts),doc=w.q.doc,find=doc.getElementById;
+  const visible={getClientRects:()=>[{height:18,width:45}],isConnected:true};
+  const main={};
+  const panel=find("tour-ky-psychometric"); panel.closest=s=>s==="main"?main:null;
+  const categories=["Sales and Marketing","Technology and IT","Education and Training"].map((label,i)=>({
+    ...visible,innerText:label.toUpperCase()+"\nClick to view overview",getAttribute:()=>"Explore "+label+" careers",
+    style:[{left:"1%"},{left:"50%"},{right:"1%"}][i]
+  }));
+  const mirrors={...visible,closest:s=>s==="main"?main:null,querySelectorAll:()=>categories};
+  const open={...visible,closest:s=>s==="main"?main:null,click(){w.clicked++;w.shown=true;}};
+  const rows=["Person Alpha","Person Beta","Person Gamma"].map((name,i)=>({
+    ...visible,getAttribute:()=>name+", High match. Shares "+(i===0?2:3)+" of 4 key traits. Open details",
+    innerText:name+"\nRole\nHigh match\nCuriosity\nCaring\nArt & design"
+  }));
+  const drawer={...visible,querySelectorAll:()=>rows};
+  doc.getElementById=id=>id==="tour-ky-mirrors"?mirrors:find(id);
+  doc.querySelectorAll=s=>s.includes("ky-plm-title")?(w.shown?[drawer]:[]):s.includes("See people who share your traits")?[open]:[];
+  return Object.assign(w,{categories,rows,open,mirrors});
+}
+test("T055.8 uses the actual centre-first category positions, no fabricated scores, keeps results on an unsourced answer",async()=>{
+  const opts={}, {q,fetcher,tab}=matchWorld("categories",opts);
+  await q.h.ready;q.h.open();
+  try {
+    await sendText(q,categoryQ);
+    assert.match(q.log.textContent,/Technology and IT[\s\S]*Sales and Marketing[\s\S]*Education and Training/);
+    assert.doesNotMatch(q.log.textContent,/\d+%|Check your assessments/);
+    opts.nextReply=resp(200,{state:"no_sourced_answer",answerBasis:"model_knowledge",message:"Here is a plan."});
+    await sendText(q,"Give me a study plan.");
+    assert.match(q.log.textContent,/Technology and IT/);
+    assert.doesNotMatch(JSON.stringify([q.h.history(),fetcher.calls,[...tab.store]]),/Technology and IT/);
+    q.close.fire("click");assert.doesNotMatch(q.log.textContent,/Technology and IT/);
+  } finally { q.h.destroy(); }
+});
+test("T055.8 no guessed career labels from missing, ambiguous, malformed or unrelated panels",async()=>{
+  for(const change of ["removed","duplicate","invalid","mismatch","other","empty"]) {
+    const {q,categories,mirrors}=matchWorld("categories");
+    if(change==="removed")categories.pop();
+    if(change==="duplicate")categories[0].style.left="50%";
+    if(change==="invalid")categories[1].getAttribute=()=>"Explore <img> careers";
+    if(change==="mismatch")categories[1].innerText="Technology and ITALY";
+    if(change==="other")mirrors.closest=()=>({});
+    if(change==="empty")mirrors.hidden=true;
+    await q.h.ready;q.h.open();
+    try { await sendText(q,categoryQ);assert.doesNotMatch(q.log.textContent,/Technology and IT|<img>|Sales and Marketing/,change); }
+    finally {q.h.destroy();}
+  }
+});
+test("T055.8 matches come from the opened list and explain only the shared traits",async()=>{
+  const w=matchWorld("people"),{q}=w;
+  await q.h.ready;q.h.open();
+  try {
+    await sendText(q,peopleQ);
+    assert.equal(w.clicked,1);
+    assert.match(q.log.textContent,/Person Alpha.*2 of 4.*Curiosity.*Caring/);
+    assert.doesNotMatch(q.log.textContent.split("Person Beta")[0],/Art & design/);
+    assert.match(q.log.textContent,/Person Gamma/);
+    assert.doesNotMatch(JSON.stringify([q.h.history(),w.fetcher.calls,[...w.tab.store]]),/Person Alpha/);
+    q.close.fire("click");assert.doesNotMatch(q.log.textContent,/Person Alpha/);
+  } finally {q.h.destroy();}
+});
+test("T055.8 no autonomous People Like Me action on a question, wrong owner or sign-out",async()=>{
+  for (const opts of [{question:"Who are my top People Like Me matches and why?"},{question:"Show Riya's People Like Me matches"},{switched:true},{reject:403},{path:"/dashboard"}]) {
+    const w=matchWorld("people",opts),{q}=w;
+    await q.h.ready;q.h.open();
+    try { await sendText(q,opts.question||peopleQ); assert.equal(w.clicked,0);assert.doesNotMatch(q.log.textContent,/Person Alpha/); }
+    finally {q.h.destroy();}
+  }
+});
+test("T055.8 career rows and manual People checks revalidate ownership",async()=>{
+  for (const kind of ["categories","people"]) {
+    const opts={},w=matchWorld(kind,opts),{q}=w;
+    await q.h.ready;q.h.open();
+    try {
+      if(kind==="categories")opts.switched=true;
+      await sendText(q,kind==="categories"?categoryQ:"Who are my top People Like Me matches and why?");
+      if(kind==="people") {
+        const b=q.log.find(n=>n.tagName==="BUTTON"&&n.textContent===peopleQ);
+        assert.ok(b);opts.switched=true;b.fire("click");
+        await new Promise(resolve=>setImmediate(resolve));
+      }
+      assert.equal(w.clicked,0);assert.doesNotMatch(q.log.textContent,/Technology and IT|Person Alpha/);
+    } finally {q.h.destroy();}
+  }
+});
+test("T055.8 mixed flags or conflicting instructions never grant a personal read",async()=>{
+  for(const [kind,text,mixed] of [
+    ["categories","Show Riya's top 10 career categories",false],
+    ["people","Don't show my People Like Me results",false],
+    ["people",peopleQ,true]
+  ]) {
+    const opts={},w=matchWorld(kind,opts),{q}=w;
+    await q.h.ready;q.h.open();
+    try {
+      if (mixed) opts.nextReply=resp(200,{...await opts.nextReply.json(),assessmentCheck:false});
+      await sendText(q,text);
+      assert.equal(w.clicked,0);
+      assert.ok(!q.log.find(n=>n.tagName==="BUTTON"&&n.textContent===peopleQ));
+      assert.doesNotMatch(q.log.textContent,/Person Alpha|Technology and IT/);
+    } finally {q.h.destroy();}
+  }
+});
+test("T055.8 detailed own questions keep their real subjects and flag a partial list",async()=>{
+  const w=matchWorld("categories"),p=matchWorld("people");
+  try {
+    for(const x of [w,p]) {await x.q.h.ready;x.q.h.open();}
+    await sendText(w.q,"What are my top 10 career categories based on my PathLynks assessment results? List them in order with my fit scores.");
+    assert.match(w.q.log.textContent,/Technology and IT[\s\S]+Only three[\s\S]+Fit scores aren't shown/);
+    await sendText(p.q,"Who are my top three matches in People Like Me on PathLynks, and why do they match me? Use the traits from my results.");
+    assert.equal(p.clicked,0);
+    p.q.log.find(n=>n.tagName==="BUTTON"&&n.textContent===peopleQ).fire("click");
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(p.clicked,1);assert.match(p.q.log.textContent,/Person Alpha.*Curiosity/);
+  } finally {w.q.h.destroy();p.q.h.destroy();}
+});
+test("T055.8 a ranked server reply is visible to the active owner only and absent from widget history",async()=>{
+  for (const mode of ["allowed","changed","denied","foreign","dashboard"]) {
+    const opts={path:mode==="dashboard"?"/dashboard":undefined};
+    const {q}=matchWorld("categories",opts);
+    await q.h.ready;q.h.open();
+    try {
+      if(mode==="changed")opts.switched=true;
+      if(mode==="denied")opts.reject=403;
+      if(mode==="foreign")opts.foreign=true;
+      opts.nextReply=okReply("I can verify 1 of the 10 requested career categories on PathLynks.\n1. SyntheticAlpha (fit score 99)");
+      await sendText(q,categoryQ);
+      assert.equal(q.log.textContent.includes("SyntheticAlpha"),mode==="allowed"||mode==="dashboard",mode);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/SyntheticAlpha/);
+      q.close.fire("click");
+      assert.doesNotMatch(q.log.textContent,/SyntheticAlpha/);
+    } finally {q.h.destroy();}
+  }
+});
+test("T055.8 a general follow-up does not rewrite an earlier verified assessment",async()=>{
+  const opts={open:true},{q}=assessmentWorld(opts);
+  await q.h.ready;q.h.open();
+  try {
+    await sendText(q,checkQuestion);
+    opts.nextReply=resp(200,{state:"no_sourced_answer",answerBasis:"model_knowledge",message:"Try three sessions."});
+    await sendText(q,"Can you split that into three sessions?");
+    assert.match(q.log.textContent,/highlights Visual/);
+  } finally {q.h.destroy();}
+});
 test("T055.7 subsequent turns preserve visible answers only inside the live owner chat",async()=>{
   const opts={open:true}, {q,fetcher,tab}=assessmentWorld(opts);
   await q.h.ready;q.h.open();

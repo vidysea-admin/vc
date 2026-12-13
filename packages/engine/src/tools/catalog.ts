@@ -1158,11 +1158,19 @@ export function isCompareUniversitiesAsk(text: string): boolean {
   const t = (text ?? "").normalize("NFC");
   return t.length <= 200 && COMPARE_UNIS.some((re) => re.test(t));
 }
+// A student can explicitly start the Subject Selection flow without saying "open".
+// Match the entire request so extra goals, another student or a negation never trigger it.
+const START_SUBJECT_SELECTION = new RegExp(
+  NAV_LEAD + String.raw`(?:i\s+(?:want|need)\s+to\s+(?:start|begin|do)\s+(?:my\s+)?subject\s+selection|` +
+  String.raw`(?:mujhe|mere\s+ko|merko|मुझे|मेरे\s+को)\s+(?:subject\s+selection|सब्जेक्ट\s+सिलेक्शन|विषय\s+चयन)\s+(?:karna\s+hai|करना\s+है))।?` + NAV_TAIL,
+  "iu",
+);
 /** The page a pure navigation ask names on this site. The whole message is the ask, so it never carries a question or a detail of the student's. */
 export function pageToOpen(text: string, partner: string | undefined): CatalogTool | undefined {
   const platform = platformOfPartner(partner);
   const t = text ?? "";
   if (!platform || t.length > 300) return undefined;
+  if (platform === "pathlynks" && START_SUBJECT_SELECTION.test(t)) return catalogTool("subject_selection");
   if (isCompareUniversitiesAsk(t)) return catalogTool("college_compare");
   const id = [...OPEN_PAGE_RES, ...BARE_OPEN_RES].find((e) => e[platform] !== undefined && e.res.some((re) => re.test(t)))?.[platform];
   return id === undefined ? undefined : catalogTool(id) ?? PAGES.get(id);
@@ -1173,7 +1181,7 @@ const HI_OPEN_VERB = new RegExp(String.raw`\s${HI_OPEN}[\s?.!।]*$`, "u");
 /** True when the message tells VC to open the page (`toolLocation` decides which). */
 export function isOpenCommand(text: string): boolean {
   const t = text ?? "";
-  return t.length <= 300 && (OPEN_VERB.test(t) || HI_OPEN_VERB.test(t) || isCompareUniversitiesAsk(t));
+  return t.length <= 300 && (OPEN_VERB.test(t) || HI_OPEN_VERB.test(t) || START_SUBJECT_SELECTION.test(t) || isCompareUniversitiesAsk(t));
 }
 // 7 Dec (Umesh): "Which subjects should I choose in class 11?" from a signed-in PathLynks student opens Subject Selection instead of general advice.
 // Anchored at both ends: an ask that adds a goal, marks or any other words ("... to become a doctor", "... I got 60%") keeps its own answer.
