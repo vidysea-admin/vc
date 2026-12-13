@@ -1300,6 +1300,7 @@
 
     function add(cls, text) {
       if (destroyed) return el(doc, "div");
+      if (landingMenu && cls!=="note") removeLanding();
       if (freshChoice && cls!=="note") retireFreshChoice();
       var d = el(doc, "div", "m " + cls);
       d.textContent = text; // never innerHTML
@@ -1840,6 +1841,7 @@
       var marker=oneVisible(map,"span",/^You are here$/), card=marker && marker.parentNode;
       var heading=card && oneVisible(card,"h3"), title=heading && heading.textContent.trim();
       var button=k==="form" && title ? oneVisible(card,'button[type="button"]',/^Log what you did$/)
+        : k==="logged" && title ? oneVisible(card,'button[type="button"]',/^Mark this stop done$/)
         : k==="log" ? oneVisible(map,'button[type="button"]',/^Log book\s*\d+$/) : null;
       return {map:map,marker:marker,card:card,heading:heading,title:title,button:button};
     }
@@ -1873,8 +1875,60 @@
       });
       log.scrollTop=log.scrollHeight;
     }
+    // QuestLogSheet keeps its dialog mounted while Saving. Observe the student's
+    // own press, never the note, reflection, link or file. No write or retry.
+    function activityPress(ev) {
+      var j=liveActivity;
+      if (!j || j.sheet!==ev.currentTarget || !ev.isTrusted || ev.defaultPrevented || j.kind) return;
+      try {
+        var dlg=j.sheet, button=oneVisible(dlg,'button[type="button"]',/^Log it$/);
+        if (!button || button.form || (ev.target!==button && !button.contains(ev.target))) return;
+        var kind=oneVisible(dlg,'button[aria-pressed="true"] > b'), stop=oneVisible(dlg,"p > b");
+        if (!journeyCurrent(j) || !portalHere(activityPage) || !sameStation(j.station,activitySnapshot("form")) ||
+            oneVisible(doc,'[role="dialog"][aria-modal="true"]')!==dlg || !oneVisible(dlg,"h3",/^Log what you did$/) ||
+            !stop || stop.textContent.trim()!==j.station.title || !kind || !kind.textContent.trim()) return;
+        dlg.removeEventListener("click",activityPress,true);
+        j.kind=kind.textContent.trim();
+        j.fallback="I couldn't verify the save. Check your log book before trying again.";
+        j.line.textContent="Checking this stop in PathLynks.";
+        journeyTimer=setTimeout(function(){if (liveActivity===j) resetJourney();},30000);
+      } catch (ignore) { resetJourney(); }
+    }
+    async function confirmActivity(j) {
+      // A long-open form may outlive the account or thread that opened it.
+      var owned=false;
+      try {owned=await refreshThreads();} catch (ignore) {}
+      if (liveActivity!==j) return;
+      if (!owned || activityChanged()) {resetJourney();return;}
+      clearTimeout(journeyTimer);
+      j.fallback="Check the current step in Profile Building.";
+      j.line.textContent="PathLynks now shows an activity on this stop.";
+    }
+    function activitySaveChanged(j) {
+      // Only the same card's transition to "Mark this stop done" reflects a
+      // completed log in the host's reloaded list. Saved alone can mask a GET failure.
+      var logged=sameStation(j.station,activitySnapshot("logged"));
+      if (j.received) return !logged;
+      if (!logged && !sameStation(j.station,activitySnapshot("form"))) return true;
+      var dlg=oneVisible(doc,'[role="dialog"][aria-modal="true"]');
+      if (dlg!==j.sheet) return true;
+      if (!j.kind) return logged || !oneVisible(dlg,"h3",/^Log what you did$/);
+      if (visibleControls(dlg,'[role="alert"]').length) return true;
+      if (oneVisible(dlg,"h3",/^Saving$/)) return false;
+      if (!oneVisible(dlg,"h3",/^Saved$/)) return true;
+      var labels=visibleControls(dlg,"p > b");
+      if (labels.length!==2 || labels[0].textContent.trim()!==j.kind || labels[1].textContent.trim()!==j.station.title) return true;
+      if (logged) {
+        j.received=true;
+        j.sheet=j.kind=null;
+        confirmActivity(j);
+      } else j.line.textContent=j.fallback;
+      return false;
+    }
     function activityChanged() {
       try {
+        if (liveActivity && (liveActivity.sheet || liveActivity.received))
+          return !journeyCurrent(liveActivity) || !portalHere(activityPage) || activitySaveChanged(liveActivity);
         return liveActivity && (!journeyCurrent(liveActivity) || !sameStation(liveActivity.station,activitySnapshot("next")) ||
           !portalVisible(liveActivity.heading) || "Your next activity is "+liveActivity.heading.textContent.trim()+"."!==liveActivity.line.textContent);
       } catch (ignore) {return true;}
@@ -1912,7 +1966,13 @@
             if (clicked) {
               var dlg=oneVisible(doc,sheet);
               if (dlg && k==="form" && oneVisible(dlg,"h3",/^Log what you did$/) && visibleControls(dlg,"textarea").length) {
-                note.textContent="The activity form is open. Review and save it yourself."; return;
+                note.textContent="The activity form is open. Review the type and duration, then choose Log it yourself.";
+                if (observer && sameStation(j.station,current)) {
+                  j.sheet=dlg;j.line=note;j.fallback="Check the current step in Profile Building.";
+                  liveActivity=j;
+                  dlg.addEventListener("click",activityPress,true);
+                }
+                return;
               }
               if (dlg && k==="log" && oneVisible(dlg,"h3#rs-title",/^Log book$/)) {
                 note.textContent="Your log book is open."; return;
@@ -2339,7 +2399,7 @@
             if (styles.length && part === "I can't verify your learning-style result yet.") return styleAdvice(styles, check.biology);
             if (check.learning && seen.button && part === "I can't verify your learning-style result yet.")
               return held.prompt;
-            if (styles.length && part.indexOf("While you check, ") === 0) return "";
+            if ((styles.length || (check.learning && seen.button)) && part.indexOf("While you check, ") === 0) return "";
             return part;
           }).filter(Boolean).join("\n");
           line.textContent = next;
@@ -2768,6 +2828,7 @@
     }
     function validId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id); }
     function clearHistory() {
+      removeLanding();
       clearEvidence();
       clearReportHint();
       hist.forEach(function (h) { if (h.node.parentNode) h.node.parentNode.removeChild(h.node); });
@@ -2966,6 +3027,67 @@
       var original = site === 'Vidysea' || site === 'PathLynks' ? site : 'the site where you started it';
       add('note', (refused ? 'Your message was not sent. ' : '') + 'Continue this conversation on ' + original + '. Choose New chat to start a separate conversation here.');
     }
+
+    // SSO currently delivers a landing page without a verified destination.
+    // Only fixed local shortcuts are offered. No referrer, token or old turn
+    // is used as identity or permission, and no personal fact changes sites.
+    var landingMenu;
+    function removeLanding() {
+      if (landingMenu && landingMenu.parentNode) landingMenu.parentNode.removeChild(landingMenu);
+      landingMenu=null;
+    }
+    function offerLanding() {
+      if (landingMenu || !auth || !authValid || dead || destroyed || readOnlyChat ||
+          listConsent || consentNeeded || pendingTurn || !ownsSelectedThread() || !win.location) return;
+      var pl=portalPages[0],vy=portalPages[1],isPl=pageOrigin===pl.origin;
+      var landing={origin:isPl?pl.origin:vy.origin,path:isPl?"/dashboard":"/student/journey-details"};
+      if (pageOrigin!==landing.origin || !portalHere(landing)) return;
+      var latest=hist[hist.length-1];
+      if (latest && (latest.cls==="crisis" || /14416|Tele-MANAS/i.test(latest.text))) return;
+      var menu=el(doc,"div","uicard"), prompt=el(doc,"p","uitext","Where would you like to go on "+(isPl?"PathLynks":"Vidysea")+"?");
+      var id=selectedThread,epoch=threadEpoch,pressing=false;
+      menu.appendChild(prompt);
+      var choices=isPl?[["Open assessments",pl],["Open Subject Selection","Open my Subject Selection."],
+        ["Check next activity","What is my next activity on PathLynks?"]]:
+        [["Open shortlist",vy],["Open applications","/student/journey-details?section=applications"],
+         ["Open journey maps","/student/journey-details?section=journey"]];
+      choices.forEach(function(choice) {
+        var btn=el(doc,"button","pagebtn",choice[0]);
+        btn.type="button";
+        btn.addEventListener("click",async function(){
+          var v=scopeVersion;
+          function current() {
+            return landingMenu===menu && menu.parentNode===log && !busy && !pendingTurn && !destroyed &&
+              !dead && authValid && !panel.hidden && !doc.hidden && !readOnlyChat && !consentNeeded &&
+              !listConsent && !waitTimer && epoch===threadEpoch && v===scopeVersion &&
+              selectedThread===id && ownsSelectedThread() && portalHere(landing);
+          }
+          if (pressing || !current()) return;
+          pressing=true;
+          try {
+            if (journeyDraft()) {prompt.textContent="Finish your draft before leaving this page.";return;}
+            if (!await refreshProfile() || !current() || !await refreshThreads() || !current() || journeyDraft()) {
+              prompt.textContent="Check your account and drafts before continuing.";return;
+            }
+            var dest=choice[1];
+            if (dest===pl || dest===vy) {
+              if(openPortal(dest,menu)) removeLanding();
+            } else if (isPl) {
+              input.value=dest;
+              await submitAuthenticated(true);
+            } else {
+              win.location.assign(vy.origin+dest);
+              removeLanding();
+            }
+          } catch (ignore) {prompt.textContent="Open this section from the portal menu.";}
+          finally {pressing=false;}
+        });
+        menu.appendChild(btn);
+      });
+      landingMenu=menu;
+      log.insertBefore(menu,typing);
+      log.scrollTop=log.scrollHeight;
+    }
     var freshChoice;
     function retireFreshChoice() {
       if (freshChoice && freshChoice.parentNode) freshChoice.parentNode.removeChild(freshChoice);
@@ -2986,12 +3108,25 @@
         page=portalPages[0];
         if (ownMatchRequest("categories",q.text) && /^(?:Career categories are checked live\.|I can['’]t verify a ranked list of your career categories yet\.)/.test(a.text)) {
           caption="Check my career categories";question="What are my top 10 career categories?";
+        } else if (/^which assessments have i completed,? and how should i use my learning style to study biology$/i.test(plainRequest(q.text)) &&
+                   /^(?:Your portal records are checked live\.|I can['\u2019]t verify the names of your completed assessments yet\.)/.test(a.text)) {
+          caption="Check my assessments and learning style";
+          question="Which assessments have I completed, and how should I use my learning style to study biology?";
         } else if ((/^(?:which assessments have i completed(?:\? name them)?|(?:show(?: me)?|list) my completed assessments)$/.test(plainRequest(q.text)) ||
                     requestedPortal(q.text)===page) && /(?:^Your portal records are checked live\.|Know Yourself|I can['’]t verify the names of your completed assessments)/.test(a.text)) {
           caption="Check my completed assessments";question="Which assessments have I completed? Name them.";
         }
       }
       if (!question) return;
+      // A prior unavailable record may have been resolved in the student's
+      // browser. Do not present that fallback as a fresh result after reload.
+      // Preserve any sources and navigation controls outside the message text.
+      var neutral="Check the current "+(page===portalPages[1]?"shortlist on Vidysea.":"results on PathLynks.");
+      if (/^(?:I can['\u2019]t (?:read your Vidysea records from the chat yet|verify (?:a ranked list of your career categories|the names of your completed assessments) yet)\.|Your portal records are checked live\.|Career categories are checked live\.)/.test(a.text)) {
+        if (a.node.firstChild && a.node.firstChild.nodeType===3) a.node.firstChild.nodeValue=neutral;
+        else if (!a.node.firstChild) a.node.textContent=neutral;
+        a.text=neutral;
+      }
       var thread=selectedThread, epoch=threadEpoch, version;
       var btn=el(doc,"button","pagebtn",caption);
       btn.type="button";
@@ -3156,7 +3291,9 @@
         // A new account may have taken over while the model was responding.
         // Never put a positive portal result in hist, including older server replies.
         var liveRecord=(!proofRequired || proofCurrent) && (pageOrigin===portalPages[0].origin || pageOrigin===portalPages[1].origin) &&
-          signedReply.state==="ok" && (restoredRead || r.body.liveRecord || /^Your PathLynks assessments?:/i.test(signedReply.message) ||
+          signedReply.state==="ok" && (restoredRead || r.body.liveRecord ||
+            turn.text.trim().toLowerCase()==="what can vc read from my account here?" ||
+            /^Your PathLynks assessments?:/i.test(signedReply.message) ||
             /^(?:Your shortlisted programmes on Vidysea:|Vidysea par aapki shortlist:|Vidysea पर आपकी शॉर्टलिस्ट:|Your next activity is |(?:Vidysea shortlisted programmes|Vidysea journey maps|PathLynks assessment status)\n)/.test(signedReply.message));
         if (liveRecord && !proofCurrent && !(composerAction && !panel.hidden && !readOnlyChat && !signedReply.hostAction &&
             actionScope===scopeVersion && await refreshProfile() && await refreshThreads() &&
@@ -3659,8 +3796,14 @@
         verifyPortal(portalPages.find(function (p) { return p.origin === pageOrigin; }));
         return true; // A read-only page check must never create a chat.
       }
-      if (!ownedThreads.length) { if (keepClosed) reveal(false); return newThread(); }
+      if (!ownedThreads.length) {
+        if (keepClosed) reveal(false);
+        var created=await newThread();
+        if (created && !reopen) offerLanding();
+        return created;
+      }
       var shown = await selectThread(ownedThreads[0].threadId);
+      if (shown && !reopen) offerLanding();
       if (shown && activityArrival && ownsSelectedThread() && hist.length>=2) {
         var k=({n:"next",f:"form",l:"log"})[activityArrival[2]], last=hist[hist.length-1], ask=hist[hist.length-2];
         var arrived=journeyScope();

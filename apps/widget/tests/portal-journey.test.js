@@ -60,6 +60,7 @@ async function world(response,o={}) {
       actions.push(key);
       const dialog=new Node("div");
       dialog.querySelectorAll=q=>q.includes("h3")?[elt("h3",key==="form"?"Log what you did":"Log book")]:q==="textarea"?[new Node("textarea")]:[];
+      if(key==="form" && o.sheet)o.sheet(dialog,form);
       dialogs.push(dialog);
     };
   }
@@ -100,7 +101,7 @@ async function world(response,o={}) {
   const ack=()=>out.find(n=>n.type==="checkbox"),go=()=>out.find(n=>n.tagName==="BUTTON"&&/^Switch to /.test(n.textContent));
   const offer=()=>out.find(n=>n.tagName==="BUTTON"&&/^Open (?:Profile Building|activity form|log book)$/.test(n.textContent));
   if(o.observe) o.move=()=>{label=elt("span","You are here");label.parentNode=card;};
-  return {h,ask,ack,go,input,out,host,tab,assigns,actions,switches,calls,win,offer};
+  return {h,ask,ack,go,input,out,host,tab,assigns,actions,switches,calls,win,offer,doc};
 }
 test("T055.9 visible activity retires when the station marker moves even if the old title stays mounted",async()=>{
   const o={observe:true}, w=await world(activity("next"),o);
@@ -190,5 +191,83 @@ test("only an exact positive request for this destination can receive a switch",
 test("shortlist verification is never a combined switch or activity control",async()=>{
   for(const [reply,text] of [[handoff(true),"Open my Vidysea shortlist"],[activity("form"),prompts.form]]){
     const w=await world({...reply,shortlistCheck:"visible"});await w.ask(text);assert.deepEqual(w.actions,[]);assert.equal(!!w.ack(),false);w.h.destroy();
+  }
+});
+
+// QuestLogSheet keeps one modal mounted across form, Saving and Saved.
+// The map changes only after the host reloads the signed-in student's list.
+async function activitySheet() {
+  const stop="Review Sample Chapter", submit=elt("button","Log it"), type=elt("b","Sample type");
+  const s={observe:true,stage:"Log what you did",stop,type:type.textContent};
+  const note=new Node("textarea");
+  Object.defineProperty(note,"value",{get(){throw new Error("the widget must not read the note");}});
+  submit.click=()=>assert.fail("VC must never press Log it");
+  s.sheet=(dialog,mapAction)=>{
+    s.dialog=dialog; s.mapAction=mapAction;
+    dialog.querySelectorAll=q=>{
+      if(q==="h3")return [elt("h3",s.stage)];
+      if(q==="textarea")return [note,new Node("textarea")];
+      if(q==="p > b")return s.stage==="Saved"?[elt("b",s.type),elt("b",s.stop)]:[elt("b",s.stop)];
+      if(q==='button[aria-pressed="true"] > b')return [type];
+      if(q==='button[type="button"]')return s.stage==="Log what you did"?[submit]:[];
+      if(q==='[role="alert"]' && s.alert)return [elt("p","Sample error")];
+      return [];
+    };
+  };
+  const w=await world(activity("form"),s);
+  w.h.host.isConnected=true;
+  await w.ask(prompts.form);
+  assert.deepEqual(w.actions,["form"]);
+  s.press=async(trusted=true)=>{
+    await s.dialog.fire("click",{target:submit,currentTarget:s.dialog,isTrusted:trusted});
+    s.stage="Saving";s.notify([]);
+  };
+  s.finish=async()=>{
+    s.stage="Saved";s.mapAction.textContent="Mark this stop done";s.notify([]);await tick();
+  };
+  return {w,s};
+}
+test("T055.11 student save needs a matching acknowledgement and same-stop readback, in either order",async()=>{
+  for(const receiptFirst of [true,false]){
+    const {w,s}=await activitySheet();
+    try {
+      await s.press();
+      if(receiptFirst)s.stage="Saved";
+      else s.mapAction.textContent="Mark this stop done";
+      s.notify([]);await tick();
+      assert.doesNotMatch(w.out.textContent,/now shows an activity/);
+      await s.finish();
+      assert.match(w.out.textContent,/PathLynks now shows an activity on this stop/);
+      assert.deepEqual(w.actions,["form"]);
+      assert.deepEqual([...w.tab],[["vc-guest-signed","1"]]);
+      assert.doesNotMatch(JSON.stringify(w.calls)+w.out.textContent,/Sample type|Review Sample Chapter|activity\/rich/);
+      s.dialog.hidden=true;s.notify([]);
+      assert.match(w.out.textContent,/now shows an activity/);
+      s.move();s.notify([]);
+      assert.doesNotMatch(w.out.textContent,/now shows an activity/);
+    } finally {w.h.destroy();}
+  }
+});
+test("T055.11 no confirmation on synthetic saves, errors, stale ownership or mismatched evidence",async()=>{
+  for(const variant of ["no press","synthetic","lost","hidden","different stop","different type","moved","alert","closed","no reload","stale form"]){
+    const {w,s}=await activitySheet();
+    try {
+      if(variant==="stale form")s.mapAction.textContent="Mark this stop done";
+      if(variant!=="no press")await s.press(variant!=="synthetic");
+      if(variant==="lost")s.lost=true;
+      if(variant==="hidden")w.doc.hidden=true;
+      if(variant==="different stop")s.stop="Different chapter";
+      if(variant==="different type")s.type="Different type";
+      if(variant==="moved")s.move();
+      if(variant==="alert")s.alert=true;
+      if(variant==="closed")w.h.close();
+      if(variant==="no reload"){
+        s.stage="Saved";s.notify([]);s.dialog.hidden=true;s.notify([]);
+        assert.match(w.out.textContent,/log book/i);
+      }
+      await s.finish();
+      assert.doesNotMatch(w.out.textContent,/now shows an activity/,variant);
+      assert.deepEqual(w.actions,["form"],variant);
+    } finally {w.h.destroy();}
   }
 });

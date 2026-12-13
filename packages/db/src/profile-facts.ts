@@ -253,16 +253,22 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
  * Retain only the most recent spelling of each preference, even if it has expired.
  */
 export async function recentProfileFacts(db: Db, studentId: string, now: number): Promise<ProfileFactDoc[]> {
+  return (await recentProfileFactWindow(db, studentId, now)).active;
+}
+
+/** Preserve ordering evidence before eligibility and policy caps. An excluded newer
+ * decision must not make another site's earlier answer look current. */
+export async function recentProfileFactWindow(db: Db, studentId: string, now: number) {
   const rows = await listProfileFacts(db, {studentId, status:"confirmed", limit:21, forContext:true});
-  const seen = new Set<string>();
+  const latest = new Map<string, number>();
   const active: ProfileFactDoc[] = [];
   for (const row of rows) {
     const key = preferenceIdentity(row.key);
-    if (key === null || seen.has(key)) continue;
-    seen.add(key);
+    if (key === null || latest.has(key)) continue;
+    latest.set(key, Date.parse(row.decidedAt ?? ""));
     if (currentEnough(row, now)) active.push({...row,key});
   }
-  return active;
+  return {active, latest, full: rows.length === 21};
 }
 
 export interface DecideProfileFactInput {

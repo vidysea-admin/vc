@@ -51,7 +51,7 @@ import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safety
 import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
-import { portalMatchRequest, portalPlan, readConfirmedGoal } from "../tools/portal-index.js";
+import { portalMatchRequest, portalPlan, readConfirmedGoal, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, shortlistFollowUp } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
 import { type CatalogTool, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
@@ -792,10 +792,39 @@ function factListRows(value: string): { rows: string[]; more: number; atLeast: b
   return { rows: rows.slice(0, FACT_LIST_MAX_ROWS), more: more + Math.max(0, rows.length - FACT_LIST_MAX_ROWS), atLeast: siteCut };
 }
 
+// The signed PathLynks list and native reader share the same rank vocabulary.
+// A label cannot contain a list separator, injected detail or truncation marker.
+export function pathlynksCategoryName(value:unknown):string | undefined {
+  if (typeof value !== "string") return;
+  const name = value.normalize("NFC").replace(/[\p{Cc}\s]+/gu," ").trim();
+  if (/^[\p{L}\p{M}\d][\p{L}\p{M}\d &(),.'’/–-]{0,159}$/u.test(name) &&
+      !/^(?:more not shown\.?|\d+[.)] .*)$/i.test(name) && !name.endsWith("...")) return name;
+}
+
+export function pathlynksCategoryFit(value:unknown): {kind:"score" | "band"; text:string} | undefined {
+  if (typeof value !== "string" && typeof value !== "number") return;
+  const text = String(value).trim();
+  if (/^\d{1,3}(?:\.\d{1,20})?$/.test(text) && Number(text)<=100) return {kind:"score",text};
+  if (/^(?:low|moderate|high|very high)(?: fit)?$/i.test(text)) return {kind:"band",text};
+}
+
+// Decode only complete category records, never promote a later row over a
+// missing rank, and never include example careers in a category-only answer.
+function signedCategoryRanks(value:string):Record<string,unknown>[] {
+  const rows:Record<string,unknown>[] = [];
+  for (const item of value.split(/;\s*/)) {
+    if (/^(?:\+\d+ more|more not shown)\.?$/i.test(item)) break;
+    const parts = /^([^:;]+?)(?: \((?:fit: ([^,()]+)(?:, careers: .+)?|careers: .+)\))?$/.exec(item);
+    if (!parts) break;
+    rows.push({category:parts[1],fitScore:parts[2]});
+  }
+  return rows;
+}
+
 // Category fits arrive ordered by the student's latest calculation. An empty
 // owner read is authoritative. Only an unavailable read may use the signed list.
 async function rankedCategories(studentId:string, memory:ExploreMemory, port:PathlynksPort | undefined, timeoutMs:number, limit:number): Promise<string | undefined> {
-  let rows: string[] | undefined;
+  let data: readonly unknown[] | undefined;
   if (port?.getCategoryFits) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -804,22 +833,26 @@ async function rankedCategories(studentId:string, memory:ExploreMemory, port:Pat
       })]);
       if (out?.status === "ok" && Array.isArray(out.data)) {
         if (!out.data.length) return "PathLynks returned no career category matches for your account.";
-        rows = [];
-        for (const row of out.data.slice(0,limit)) {
-          if (!isRow(row) || typeof row.category !== "string") break;
-          const name = shown(row.category,140), fit = fitText(row.fitScore);
-          if (!name || fit === undefined) break;
-          rows.push(`${name} (fit score ${fit})`);
-        }
+        data = out.data;
       }
     } catch { /* Reader failures disclose neither error details nor invented matches. */ }
     finally { if (timer) clearTimeout(timer); }
   }
-  if (!rows) {
+  if (!data) {
     const signed = memory?.facts.filter(f=>f.key==="career_matches" && f.source==="pathlynks");
-    if (signed?.length===1) rows = factListRows(signed[0]!.value)?.rows.slice(0,limit);
+    if (signed?.length===1) data = signedCategoryRanks(signed[0]!.value);
   }
-  if (!rows?.length) return;
+  const rows:string[] = [], seen = new Set<string>();
+  for (const row of data?.slice(0,limit) ?? []) {
+    if (!isRow(row)) break;
+    const name = pathlynksCategoryName(row.category);
+    if (!name || seen.has(name.toLowerCase())) break;
+    seen.add(name.toLowerCase());
+    const fit = pathlynksCategoryFit(row.fitScore);
+    const detail = !fit ? "fit score unavailable" : fit.kind === "score" ? "fit score " + fit.text : "fit band: " + fit.text.replace(/ fit$/i,"");
+    rows.push(name + " (" + detail + ")");
+  }
+  if (!rows.length) return;
   const intro = rows.length < limit ? `I can verify ${rows.length} of the ${limit} requested career categories on PathLynks.` : "Your career categories in PathLynks order";
   return [intro, ...rows.map((r,i)=>`${i+1}. ${r}`)].join("\n");
 }
@@ -3754,6 +3787,10 @@ export interface StudentTurnResult {
   liveCareerRanking?: true;
   /** Internal marker for owner-scoped results. Keep these values out of saved turns and extraction. */
   livePortalResult?: "shortlist"|"activity"|"linked"|"assessment";
+  /** Direct owner recall only. The API checks the signed pairing before a cross-site read. */
+  preferenceKeys?: readonly PreferenceKey[];
+  /** Only the authenticated chat handler can describe this turn's actual profile delivery. */
+  accountReadStatus?: true;
   selectedTool?: StudentToolName;
   /** A12: the provider chain failed; the client shows the apology with a Retry. */
   retryable?: boolean;
@@ -4447,6 +4484,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return { ...done, detectedLang: lang, ...(knownLang ? { replyLang: knownLang.reply } : {}) };
         };
       }
+      // T-055.11: keep the normal safety verdict, but skip language, retrieval
+      // and answer providers for this exact question. No data enters the graph result.
+      if (input.mode === "authenticated" && !deps.blockPortalJourney &&
+          (input.auth.tenantId === "vidysea-dev" || input.auth.tenantId === "pathlynks-preprod") &&
+          input.text.trim().toLowerCase() === "what can vc read from my account here?") {
+        knownLang = { detected: "en", reply: "en" };
+        return {
+          detectedLang: knownLang.detected, replyLang: knownLang.reply, ...(screen ? { screen } : {}),
+          result: { response: emptyResponse(input, "ok", "I couldn't verify account access for this reply. Please ask again."),
+            selectedTool: "profile_view", claimSourceKinds: [], noToolReply: true, accountReadStatus: true },
+        };
+      }
       // PL-58 r29 (4 Dec): a guest stress or coping turn with no question beside it gets the fixed ask-first reply in finish whatever the model
       // says, so it is decided here, before the language model, the privacy judge, search and the answer model (r29: 9.6-25.5 s for a fixed text).
       // The safety screen above still runs and finish still waits for it; the text goes to no other model.
@@ -4747,8 +4796,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return { ...langState, result: { response: emptyResponse(input, "ok", PATHLYNKS_OWN_DATA_ONLY_TEXT), claimSourceKinds: [], noToolReply: true } };
         }
         if (plan?.kind === "preferences") {
-          const message = readConfirmedGoal(input.memory?.facts ?? [], plan.subject);
-          return { ...langState, result: { response: emptyResponse(input, "ok", message), selectedTool: "profile_view", claimSourceKinds: [], noToolReply: true } };
+          const message = readConfirmedGoal(input.memory?.facts ?? [], plan.keys.includes("intended_major"),plan.keys[0]);
+          return { ...langState, result: { response: emptyResponse(input, "ok", message), preferenceKeys:plan.keys, selectedTool: "profile_view", claimSourceKinds: [], noToolReply: true } };
         }
         if (plan?.kind === "read" && plan.tool === "pathlynks_career_fit" && portalMatchRequest(input.auth.tenantId,input.text)) {
           return { ...langState, tool: plan.tool, priorFlag: await readPriorFlag(input) };

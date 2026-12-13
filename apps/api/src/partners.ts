@@ -32,6 +32,7 @@
 import { createHmac, createPrivateKey, createPublicKey, randomBytes, timingSafeEqual, type KeyObject } from "node:crypto";
 import { SignJWT } from "jose";
 import { invalidatePendingPublications, type anonymousCountersCollection } from "@vc/db";
+import { pathlynksCategoryFit, pathlynksCategoryName } from "@vc/engine";
 import { PATH_ID_PATTERN, respond, type ApiHandler, type ApiRequest, type ApiResponse } from "./server.js";
 import { PARTNER_OPENAPI } from "./openapi.js";
 import { bearerToken, publicKeyAlgorithm, type PartnerStudentTokenConfig, type PartnerStudentVerifier } from "./auth.js";
@@ -1295,7 +1296,7 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
           const val = (o[k] as string).trim().slice(0, 1000);
           if (val) facts.push({ key: k, value: val, source: cfg.source });
         }
-        if (wide) facts.push(...pathlynksOwnDataFacts(o, cfg.source));
+        if (wide) facts.push(...pathlynksOwnDataFacts(o, cfg.source, cfg.tenantId === "pathlynks-preprod" && cfg.source === "pathlynks"));
       }
       notice?.("signed",shape,false);
       if (cacheMs > 0) {
@@ -1446,7 +1447,33 @@ function signedProgress(raw: unknown, completed: unknown) {
   return {titles, style, next:r.nextStep===null ? null : label(r.nextStep), activities:list(r.extracurriculars)};
 }
 
-function pathlynksOwnDataFacts(o: Row, source: "pathlynks" | "vidysea"): { key: string; value: string; source: "pathlynks" | "vidysea" }[] {
+// Keep the site's ordered prefix intact. Examples are optional, so drop them
+// before cutting off a score or losing a whole category to the fact size cap.
+function signedCareerMatches(input: unknown[], siteCut: boolean): string {
+  const seen = new Set<string>(), titles: string[] = [], examples: string[] = [];
+  for (const entry of input.slice(0, 10)) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) break;
+    const row = entry as Row;
+    const name = pathlynksCategoryName(row.category);
+    if (!name || seen.has(name.toLowerCase())) break;
+    seen.add(name.toLowerCase());
+    const fit = pathlynksCategoryFit(row.fit)?.text;
+    const careers = Array.isArray(row.careers) ? row.careers.map(scalarText)
+      .filter(v => v && !/[;:]/.test(v)).slice(0, 5).join(", ") : "";
+    const score = fit ? "fit: " + fit : "";
+    const details = [score, careers ? "careers: " + careers : ""].filter(Boolean).join(", ");
+    titles.push(score ? name + " (" + score + ")" : name);
+    examples.push(details ? name + " (" + details + ")" : name);
+  }
+  const room = FACT_MAX - 40; // same room for the two trailing notices as joinBounded
+  const rows = examples.some(s => s.length > 300) || examples.join("; ").length > room ? titles : examples;
+  while (rows.join("; ").length > room) rows.pop();
+  // An empty legacy list can also mean the host read failed. Only a successful
+  // native empty read is authoritative, so do not emit a synthetic empty fact.
+  return joinBounded(rows, seen.size - rows.length, siteCut || seen.size < input.length);
+}
+
+function pathlynksOwnDataFacts(o: Row, source: "pathlynks" | "vidysea", ranked: boolean): { key: string; value: string; source: "pathlynks" | "vidysea" }[] {
   const isObj = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
   for (const k of PATHLYNKS_WIDE_LISTS) if (!Array.isArray(o[k])) throw new Error("partner profile: bad shape");
   if (o.assessments !== null && !isObj(o.assessments)) throw new Error("partner profile: bad shape");
@@ -1456,14 +1483,14 @@ function pathlynksOwnDataFacts(o: Row, source: "pathlynks" | "vidysea"): { key: 
   const add = (key: string, value: string) => { const v = value.trim().slice(0, FACT_MAX); if (v) facts.push({ key, value: v, source }); };
   const names = (k: (typeof PATHLYNKS_WIDE_LISTS)[number]) => (o[k] as unknown[]).map(scalarText).filter(Boolean);
   const bounded = (k: (typeof PATHLYNKS_WIDE_LISTS)[number], parts: string[]) => joinBounded(parts.slice(0, LIST_ITEMS_MAX), Math.max(0, parts.length - LIST_ITEMS_MAX), cut.has(k));
-  const matches = rowsOf(o.careerMatches).map((r) => {
+  const matches = ranked ? signedCareerMatches(o.careerMatches as unknown[], cut.has("careerMatches")) : bounded("careerMatches", rowsOf(o.careerMatches).map((r) => {
     const careers = Array.isArray(r.careers) ? r.careers.map(scalarText).filter(Boolean).slice(0, 5).join(", ") : "";
     const head = scalarText(r.category);
     const fit = scalarText(r.fit);
     const d = [fit ? `fit: ${fit}` : "", careers ? `careers: ${careers}` : ""].filter(Boolean).join(", ");
     return head && d ? `${head} (${d})` : head;
-  }).filter(Boolean);
-  add("career_matches", bounded("careerMatches", matches));
+  }).filter(Boolean));
+  add("career_matches", matches);
   add("saved_careers", bounded("savedCareers", names("savedCareers")));
   add("compare_list", bounded("compareList", names("compareList")));
   const a = o.assessments as Row | null;

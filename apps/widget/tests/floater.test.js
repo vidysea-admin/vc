@@ -5708,3 +5708,93 @@ test("7 Dec open page: the real Vidysea dashboard opens", async () => {
   assert.deepEqual(p.loc.assigned, [act.url]);
   q.h.destroy();
 });
+
+test("T055.11 the latest restored answer explains the live read instead of showing a failed lookup",async()=>{
+  for(const w of [shortlistPanel({restoreTurns:shortlistRestore}),
+    matchWorld("categories",{restoreTurns:resumeTurns(categoryQ,"I can\u2019t verify a ranked list of your career categories yet.")}),
+    assessmentWorld({restoreTurns:resumeTurns(checkQuestion,checkMessage)})]){
+    const {q,fetcher}=w;
+    await q.h.ready;q.h.open();
+    try {
+      assert.ok(refreshBtn(q));
+      assert.doesNotMatch(q.log.textContent,/can.t (verify|read)|generic exercise/);
+      assert.equal(fetcher.calls.filter(c=>c.url.endsWith("/turns")).length,0);
+      assert.match(q.log.textContent,/Check the current/);
+      refreshBtn(q).fire("click");await tick(40);
+      assert.match(q.log.textContent,/Sample University|Technology and IT|Multiple Intelligence/);
+      assert.doesNotMatch(q.log.textContent,/generic exercise/);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/Sample University|Technology and IT|Multiple Intelligence/);
+    } finally {q.h.destroy();}
+  }
+});
+test("T055.11 the report prompt omits generic study advice when a real report is available",async()=>{
+  const {q}=assessmentWorld({restoreTurns:[]});
+  await q.h.ready;q.h.open();
+  try {
+    await sendText(q,checkQuestion);
+    assert.match(q.log.textContent,/Check my Learning Style report/);
+    assert.doesNotMatch(q.log.textContent,/generic exercise/);
+  } finally {q.h.destroy();}
+});
+test("T055.11 landing choices are local, explicit and revalidate the owner before navigating",async()=>{
+  for(const mode of ["vy","pl","draft","lost","closed","moved","different","guest","query"]){
+    const isPl=mode==="pl", route=portalRoutes[isPl?0:1], p=sitePage(isPl?"/dashboard":"/student/journey-details");
+    p.loc.origin=mode==="different"?"https://example.org":route.origin;
+    if(mode==="query")p.loc.search="?next=unsafe";
+    let lost=false;
+    const f=authFetch(url=>lost&&url.endsWith("/threads")?resp(200,{threads:[]}):null);
+    const tab=tabSession(),q=siteSetup(p,f,tab,mode==="guest"?{}:AUTH_CFG());
+    await q.h.ready;q.h.open();
+    try {
+      const btn=q.log.find(n=>n.tagName==="BUTTON"&&n.textContent===(isPl?"Open assessments":"Open shortlist"));
+      assert.deepEqual(p.loc.assigned,[]);
+      if(["different","guest","query"].includes(mode)){assert.equal(btn,null);continue;}
+      assert.ok(btn,mode);
+      if(mode==="lost")lost=true;
+      if(mode==="moved")p.loc.pathname="/another";
+      if(mode==="closed")q.close.fire("click");
+      if(mode==="draft")q.input.value="unsent";
+      btn.fire("click");btn.fire("click");await tick(45);
+      assert.deepEqual(p.loc.assigned,mode==="vy"||mode==="pl"?[route.origin+route.path]:[],mode);
+      if(mode==="draft")assert.equal(q.input.value,"unsent");
+      assert.equal(f.calls.filter(c=>c.url.endsWith("/turns")).length,0);
+      assert.doesNotMatch(JSON.stringify([...tab.store]),/shortlist|assessments|unsent/);
+    } finally {q.h.destroy();}
+  }
+});
+
+test("T055.11 account summary is visible only to the current owner and never survives a session change",async()=>{
+  for (const lost of [false,true]){
+    const summary="I received your basic profile from PathLynks. Shared chat is not active in this session.";
+    const opts={restoreTurns:[],reply:{message:summary,shortlistCheck:undefined}};
+    const {q}=shortlistPanel(opts);
+    await q.h.ready;q.h.open();
+    try {
+      opts.switched=lost;
+      await sendText(q,"What can VC read from my account here?");
+      assert.equal(q.log.textContent.includes(summary),!lost);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/basic profile|Shared chat/);
+      opts.switched=true;await q.h.refreshThreads();
+      assert.doesNotMatch(q.log.textContent,/basic profile|Shared chat/);
+      q.close.fire("click");q.h.open();
+      assert.doesNotMatch(q.log.textContent,/basic profile|Shared chat/);
+    } finally {q.h.destroy();}
+  }
+});
+test("T055.11 landing options work for a new student without restoring an old chat",async()=>{
+  const p=sitePage("/student/journey-details"),tab=tabSession();
+  let initial=true;
+  const f=authFetch((url,init)=>{
+    if (url.endsWith("/threads")&&init.method==="GET"&&initial){initial=false;return resp(200,{threads:[]});}
+    if(url.endsWith("/threads")&&init.method==="GET")return resp(200,{threads:[{threadId:"owned-2"}]});
+  });
+  const q=siteSetup(p,f,tab,AUTH_CFG());
+  await q.h.ready;q.h.open();
+  try {
+    const button=q.log.find(n=>n.tagName==="BUTTON"&&n.textContent==="Open shortlist");
+    assert.ok(button);
+    button.fire("click");await tick(30);
+    assert.deepEqual(p.loc.assigned,[SITE+portalRoutes[1].path]);
+    assert.equal(f.calls.filter(c=>c.url.endsWith("/turns")).length,0);
+  } finally {q.h.destroy();}
+});

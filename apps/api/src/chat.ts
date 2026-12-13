@@ -142,6 +142,7 @@ import { AuthError, bearerToken, type StudentAuthContext, type StudentJwtVerifie
 import { GATE_APPROVER_ENV, assertGoLive } from "./go-live-gate.js";
 import { NO_MEMORY_POLICY, parseMemoryPolicy, type MemoryPolicy, type ProfileReadNotice, PartnerRegistryUnavailableError, isPartnerKeyToken, partnerStudentFromHeaders, type PartnerRegistry } from "./partners.js";
 import { BodyTooLargeError, PATH_ID_PATTERN, respond, type ApiHandler, type ApiRequest, type ApiResponse, type ApiRoute } from "./server.js";
+import { linkedPreferences } from "./linked-preferences.js";
 
 type Db = ReturnType<typeof tenantScopedDb>;
 
@@ -236,7 +237,7 @@ export type FactExtractor = (turn: {
 /** These fields are never learned or sent back as personalization, including legacy confirmed rows. */
 // These facts belong to the authenticated portal. Chat and voice proposals
 // cannot supply them when a portal is unavailable or a student opts out.
-const PL_PROGRESS_KEYS = new Set(["assessment_status", "assessment_learning_style", "quest_next_step", "quest_extracurriculars"]);
+const PL_PROGRESS_KEYS = new Set(["assessment_status", "assessment_learning_style", "quest_next_step", "quest_extracurriculars", "career_matches"]);
 export function isEligibleMemoryFact(key: string): boolean {
   if (PL_PROGRESS_KEYS.has(key)) return false;
   const label = key.replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -315,6 +316,25 @@ function recordPresence(facts:readonly ProfileFact[]) {
     linkedAssessment:has("pathlynks","PathLynks assessment status"),
   };
 }
+/** T-055.11. Use only current-site presence bits that survived the policy cap.
+ * Never disclose the name-redaction preflight, linked records or raw diagnostics. */
+function accountReadSummary(line: DeliveryLine): string {
+  if (line.context !== "ready" || !line.kept || !line.arrived)
+    return "Account details are not available for this reply. Please ask again.";
+  const site = line.site === "vidysea-dev" ? "Vidysea" : "PathLynks";
+  const profile = line.shape === "progress" ? "profile with progress" :
+    line.shape === "expanded" ? "expanded profile" : line.shape === "basic" ? "basic profile" : "profile";
+  const records = line.site === "vidysea-dev"
+    ? [line.arrived.shortlist && line.kept.shortlist && "shortlist", line.arrived.journey && line.kept.journey && "journey plans"]
+    : [line.arrived.assessment && line.kept.assessment && "assessment status", line.arrived.matches && line.kept.matches && "career matches",
+       line.arrived.next && line.kept.next && "next activity"];
+  const available = records.filter(Boolean).join(", ");
+  const summary = line.reader === "missing" ? `No ${site} account data reached this reply.`
+    : !line.shape && !available ? `I couldn't verify any ${site} records for this reply.`
+    : `I received your ${profile} from ${site}.` + (available ? ` I can see your ${available}.` : " I couldn't verify additional records for this reply.");
+  return summary + (line.pairing === "linked" ? " Shared chat is active in this session." : " Shared chat is not active in this session.");
+}
+
 const DELIVERY_TOOLS=new Set(["search_kb","navigate_steps","rank_options","profile_view",
   "vidysea_shortlisted_programmes","vidysea_journey_maps","pathlynks_assessment","pathlynks_report",
   "pathlynks_career_fit","pathlynks_year_plan"]);
@@ -937,7 +957,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   const linkedPermit = new WeakMap<StudentAuthContext,string>();
   const linkTag = (other:SiteSubject, policy:string) =>
     "linked-v1:" + sha256(JSON.stringify([other.tenantId,other.studentId,policy]));
-  async function currentLinkTag(ctx:StudentAuthContext, mine:MemoryPolicy, reverse=false):Promise<string | undefined> {
+  async function currentLinkPermit(ctx:StudentAuthContext, mine:MemoryPolicy, reverse=false) {
     const other=otherSiteOf.get(ctx);
     if (!other || !mine.longTermEnabled || !mine.maxFacts) return undefined;
     const fresh = await pairedSite(ctx);
@@ -945,7 +965,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const theirs = await memoryPolicy(other.tenantId);
     if (!theirs.longTermEnabled || !theirs.maxFacts) return undefined;
     await assertStudentNotFenced(deps.dbForTenant(other.tenantId),other.studentId);
-    return reverse ? linkTag(ctx,JSON.stringify([theirs,mine])) : linkTag(other,JSON.stringify([mine,theirs]));
+    const tag = reverse ? linkTag(ctx,JSON.stringify([theirs,mine])) : linkTag(other,JSON.stringify([mine,theirs]));
+    return {tag, cap:Math.min(mine.maxFacts,theirs.maxFacts)};
+  }
+  async function currentLinkTag(ctx:StudentAuthContext, mine:MemoryPolicy, reverse=false) {
+    return (await currentLinkPermit(ctx,mine,reverse))?.tag;
   }
   async function linkedCurrent(ctx:StudentAuthContext, mine:MemoryPolicy, tag:string) {
     return tag === await currentLinkTag(ctx,mine);
@@ -1488,7 +1512,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         }
       }
       const snapshot = !crisis && memory !== undefined ? { revision, policy: linkedPermit.get(ctx) ?? JSON.stringify(policy) } : undefined;
-      const publicationCurrent = async () => crisis || snapshot === undefined || await replayCurrent(who, snapshot);
+      let preferenceRead: Awaited<ReturnType<typeof linkedPreferences>> | undefined;
+      const publicationCurrent = async () => crisis || snapshot === undefined ||
+        (await replayCurrent(who, snapshot) && (!preferenceRead || await preferenceRead.current(nowDate().getTime()).catch(() => false)));
       const variant: GraphVariant = quiet ? "quiet" : !consentOk || overlong ? "textless" : "full";
       const journeySite = ctx.tenantId === "pathlynks-preprod" || ctx.tenantId === "vidysea-dev";
       const journeyOwner = journeySite && variant === "full" &&
@@ -1585,7 +1611,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       let response: TurnResponse = ui && !switchCard ? { ...answer, ui } : answer;
       // Only the trusted engine result can designate a fresh personal reply.
       // A response field, model text, or a matching link cannot grant access.
-      const liveRecord = journeySite && "livePortalResult" in result && response.state==="ok"
+      let liveRecord: TurnResponse['liveRecord'] = journeySite && "livePortalResult" in result && response.state==="ok"
         ? result.livePortalResult : undefined;
       if (liveRecord) {
         const destination=switchCard?.[1].updateComponents.components[3].action.event.context.destination;
@@ -1601,6 +1627,43 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
                ? who.other.tenantId==="vidysea-dev" && (destination==="vy_shortlist" || destination==="vy_journey")
                : who.other.tenantId==="pathlynks-preprod" && destination==="pl_assessments")));
         if (!authorized) { await abandon(); return NOT_FOUND(); }
+      }
+      // A fixed, screened graph request only. A response from a model, a guest,
+      // or a thread that cannot persist a neutral receipt never grants this.
+      const accountStatus = "accountReadStatus" in result && result.accountReadStatus === true &&
+        result.selectedTool === "profile_view" && journeyOwner && persistText && leaseToken !== undefined &&
+        response.state === "ok" && !result.retryable && !liveRecord && !ui && !response.hostAction &&
+        !assessmentCheck && !matchCheck && !activityCheck ? delivery : undefined;
+      // A signed, freshly re-checked pairing is required even when a server key
+      // can drive the local portal. Read after graph safety, never into the prompt.
+      if ("preferenceKeys" in result && result.preferenceKeys && result.selectedTool==="profile_view" &&
+          response.state==="ok" && !result.retryable && !liveRecord && !ui && !response.hostAction &&
+          journeyOwner && persistText && leaseToken!==undefined && snapshot && who.signedStudent && who.other &&
+          who.other.tenantId === (portalOwner ? "vidysea-dev" : "pathlynks-preprod")) {
+        try {
+          const permit = await currentLinkPermit(ctx,policy);
+          if (permit && (!snapshot.policy.startsWith("linked-v1:") || snapshot.policy===permit.tag)) {
+            preferenceRead = await linkedPreferences(result.preferenceKeys, {studentId:ctx.studentId,tenantId:ctx.tenantId,db},
+              {...who.other,db:deps.dbForTenant(who.other.tenantId)}, permit.cap, nowDate().getTime(), isEligibleMemoryFact, knownNames);
+            snapshot.policy = permit.tag;
+            response = TurnResponseSchema.parse({...response,message:preferenceRead.message});
+            liveRecord = "linked";
+          }
+        } catch (error) {
+          await abandon();
+          if (error instanceof StudentFencedError || error instanceof FencedWriterDeadlineError) throw error;
+          return fail(409,"memory_changed");
+        }
+      }
+      // Confirmed local facts can change too. A fresh answer is visible to the
+      // owner only. Neither retries nor saved replies can replay these values.
+      if (!liveRecord && "preferenceKeys" in result && result.preferenceKeys && result.selectedTool==="profile_view" &&
+          journeySite && response.state==="ok" && !result.retryable && !ui && !response.hostAction) {
+        if (!journeyOwner || !persistText || leaseToken===undefined || !snapshot) {
+          await abandon();
+          return NOT_FOUND();
+        }
+        liveRecord="preference";
       }
       // A12: the provider chain failed. The apology is shown, nothing is kept and nothing is counted, so the retry runs again.
       if (result.retryable) {
@@ -1624,7 +1687,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (result.selectedTool === "rank_options" && persistText && thread.textStored && memory !== undefined) response = await withRanking(who, response);
 
       // 3 Dec retest (T-SF-6): a stress turn carries no memory question or confirmation card; the pending change waits for the next ordinary answer.
-      if (!liveRecord && !crisis && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
+      if (!accountStatus && !liveRecord && !crisis && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
         const prompt = await currentMemoryPrompt(who, threadId);
         if (prompt) {
           const question = memoryQuestion(prompt);
@@ -1653,7 +1716,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const liveRanking = "liveCareerRanking" in result && result.liveCareerRanking === true;
         // Preserve the redacted student question for routing. A replay and
         // subsequent context receive only this neutral instruction, never rows.
-        if (liveRanking || liveRecord) {
+        if (liveRanking || liveRecord || accountStatus) {
           storedResponse = TurnResponseSchema.parse({
             turnId, state:"ok", message:liveRanking ? "Career categories are checked live. Ask again to see your current matches."
               : "Your portal records are checked live. Ask again to see the current result.",
@@ -1668,7 +1731,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             ...(response.profileFactsUsed !== undefined ? { profileFactsUsed: response.profileFactsUsed.map((f) => ({ ...f, value: redact(f.value) })) } : {}),
           });
         }
-        if (!liveRanking && !liveRecord && !switchCard && !activityCheck && deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined) {
+        if (!accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined) {
           const extract = deps.extractFacts;
           const turn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId, text, response };
           startAfterReply = () => proposeFactsDetached(db, now, extract, turn,revision,redact);
@@ -1740,6 +1803,21 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             response = { ...response, assessmentCheck };
         }
       }
+      // Only a neutral receipt was committed. Recheck before disclosing the
+      // live value as partner withdrawal can race with usage accounting.
+      if (preferenceRead) {
+        if (!await publicationCurrent()) return fail(409,"memory_changed");
+        // Partner validation awaits remote policy and source reads. A revocation
+        // while they run must invalidate the initial local snapshot as well.
+        const mine = await memoryPolicy(ctx.tenantId);
+        const paired = await readPairing(ctx);
+        if (JSON.stringify(mine) !== JSON.stringify(policy) || !paired || !who.other ||
+            subjectKey(paired) !== subjectKey(who.other) ||
+            !(await getChatThread(db,{studentId:ctx.studentId,threadId}))?.textStored ||
+            revision !== await readStudentMemoryRevision(db,ctx.studentId)) return fail(409,"memory_changed");
+        await assertStudentNotFenced(db,ctx.studentId);
+      }
+      if (accountStatus) response={...response,message:accountReadSummary(accountStatus)};
       if (liveRecord) response={...response,liveRecord};
       if(delivery && journeyOwner && (response.state==="ok" || response.state==="no_sourced_answer")) {
         if(delivery.context!=="ready") { delete delivery.arrived; delete delivery.kept; }
@@ -1945,7 +2023,10 @@ export async function loadStudentMemoryContext(db:Db,input:{studentId:string;thr
  // university names are not name-masked ("Jain University" for a student named Jain); emails and phone numbers are still masked.
  // 3 Dec (T-SI-9): the same for the site's other lists (applications, journey maps, visa, favourites, saved scholarships), which answer "my applications".
  const siteLists=merged.filter(f=>f.source==="vidysea"&&SITE_LIST_FACT_KEYS.has(f.key)).slice(0,Math.max(0,policy.maxFacts));
- const progress=merged.filter(f=>f.source==="pathlynks"&&PL_PROGRESS_KEYS.has(f.key));
+ // The profile sends matches first. Under a tight cap keep assessments and
+ // current activity ahead of the ranking, then use the remaining slots for preferences.
+ const progress=merged.filter(f=>f.source==="pathlynks"&&PL_PROGRESS_KEYS.has(f.key))
+   .sort((a,b)=>Number(a.key==="career_matches")-Number(b.key==="career_matches"));
  const others=[...progress,...merged.filter(f=>!siteLists.includes(f)&&!progress.includes(f))].slice(0,Math.max(0,policy.maxFacts-siteLists.length));
  const kept=merged.filter(f=>siteLists.includes(f)||others.includes(f));
  const facts:ProfileFact[]=kept.map(f=>({...f,key:redactPii(publicFactKey(f.key),{knownNames}).text,value:redactPii(f.value,siteLists.includes(f)?{}:{knownNames}).text}));

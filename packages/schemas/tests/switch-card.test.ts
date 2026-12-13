@@ -70,7 +70,7 @@ test("T-055.9 switch captions and labels are bounded plain text",()=>{
 });
 
 test("T-055.9 shortlist checks can only read a visible signed-in panel",()=>{
-  for (const liveRecord of ["activity","shortlist","linked","assessment"]) {
+  for (const liveRecord of ["activity","shortlist","linked","assessment","preference"]) {
     assert.equal(TurnResponseSchema.safeParse({...signed,liveRecord}).success,true);
     assert.equal(AnonymousTurnResponseSchema.safeParse({...base,liveRecord}).success,false);
   }

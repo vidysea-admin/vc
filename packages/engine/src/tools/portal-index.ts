@@ -17,10 +17,11 @@ export const PORTAL_READERS = {
 } as const satisfies Record<string, readonly StudentIntentTool[]>;
 
 type Reader = (typeof PORTAL_READERS)[keyof typeof PORTAL_READERS][number];
+export type PreferenceKey = "career_goal" | "intended_major" | "hobby" | "intended_degree" | "target_country";
 type Plan =
   | { kind: "open"; page: CatalogTool }
   | { kind: "read"; tool: Reader }
-  | { kind: "preferences"; subject: boolean }
+  | { kind: "preferences"; keys: readonly PreferenceKey[] }
   | { kind: "refuse" };
 
 // Closed owner requests. "them" refers only to the categories in the
@@ -68,7 +69,15 @@ export function portalPlan(tenant: string, text: string): Plan | undefined {
   }
   if (/^(?:what(?:'s| is)|show(?: me)?|tell me)\s+my\s+(?:saved\s+)?career goal(?:,?\s+and\s+(?:which subject did i say i want to study|my (?:saved )?subject))?[?.!]*$/i.test(q) ||
       /^(?:what|which) career goal did i save[?.!]*$/i.test(q)) {
-    return {kind:"preferences", subject: /\bsubject\b/i.test(q)};
+    return {kind:"preferences", keys: /\bsubject\b/i.test(q) ? ["career_goal","intended_major"] : ["career_goal"]};
+  }
+  // A closed direct recall. Never infer a beneficiary or treat a new choice as a read.
+  const preference = /^(?:(?:what(?:'s| is)|show(?: me)?|tell me) my|mera|meri) (?:saved |confirmed |current )?(career goal|(?:favou?rite )?hobby|(?:intended )?(?:major|degree)|subject|(?:target|preferred) country)(?: kya hai| batao)?[?.!]*$/i.exec(q);
+  if (preference) {
+    const field = preference[1]!.toLowerCase();
+    const key = field === "career goal" ? "career_goal" : field.endsWith("hobby") ? "hobby"
+      : field.endsWith("degree") ? "intended_degree" : field.endsWith("country") ? "target_country" : "intended_major";
+    return {kind:"preferences", keys:[key]};
   }
   if (tenant === "pathlynks-preprod" && /\b(?:assessments?|learning[ -]style|combined reports?|test results?|reports?|results?|scores?)\b/i.test(q)) {
     // Do not treat a named beneficiary as the signed-in owner. A study subject
@@ -89,12 +98,17 @@ export function portalPlan(tenant: string, text: string): Plan | undefined {
 
 // The caller passes only policy-filtered active memory from the authenticated turn.
 // Missing or contradictory preferences must never be filled by a model.
-export function readConfirmedGoal(facts: readonly {key:string;value:string;source:string}[], subject: boolean): string {
+export function readConfirmedGoal(facts: readonly {key:string;value:string;source:string}[], subject: boolean, key:PreferenceKey="career_goal"): string {
   const get = (key: string) => {
-    const values = new Set(facts.filter(f => f.source === "student-confirmed" && f.key === key)
+    const values = new Set(facts.filter(f => f.source === "student-confirmed" && (f.key === key || (key==="target_country" && f.key==="target-country")))
       .map(f => f.value.trim()).filter(v => /^[\p{L}\p{M}][\p{L}\p{M} &+()'-]{0,79}$/u.test(v)));
     return values.size === 1 ? [...values][0] : undefined;
   };
+  if (key!=="career_goal") {
+    const labels={intended_major:"subject",intended_degree:"degree",target_country:"target country",hobby:"hobby"};
+    const value=get(key);
+    return value ? "Your confirmed "+labels[key]+" is "+value+"." : "I couldn't verify that saved preference.";
+  }
   const goal = get("career_goal");
   const field = subject ? get("intended_major") : undefined;
   const first = goal ? "Your confirmed career goal is " + goal + "." : "I don’t have a confirmed career goal for you yet.";
