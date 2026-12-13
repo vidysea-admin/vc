@@ -2180,6 +2180,7 @@ const OWN_PROGRESS_RULES: [StudentIntentTool, RegExp][] = [
   ["pathlynks_year_plan", ownQuestion(String.raw`(?:${T_VIEW})?my\s+(?:saved\s+|logged\s+)?(?:extra[ -]?curricular\s+)?activities(?:\s+in\s+my\s+profile)?`)],
   ["pathlynks_year_plan", ownQuestion(String.raw`(?:which|what|how\s+many)\s+(?:extra[ -]?curricular\s+)?activit(?:y|ies)\s+(?:have\s+i\s+(?:logged|added|saved)|did\s+i\s+(?:log|add|save))(?:\s+(?:on|in|to)\s+my\s+profile)?`)],
   ["pathlynks_year_plan", ownQuestion(String.raw`mere\s+(?:weekly\s+)?plan\s+me(?:in)?\s+(?:agla|pehla)\s+(?:step|task)\s+kya\s+hai|मेरे\s+प्लान\s+में\s+अगला\s+कदम\s+क्या\s+है`)],
+  ["vidysea_applications", ownQuestion(String.raw`do\s+i\s+have\s+(?:any\s+)?(?:active\s+)?(?:(?:university|college)\s+)?applications?`)],
   ...T_TOPICS.flatMap(([tool, t]): [StudentIntentTool, RegExp][] => [
     [tool, new RegExp(`${T_LEAD}${T_VIEW}my\\s+${t.one}(?:\\s+${T_STATE})?(?:\\s+(?:going|looking))?${T_TAIL}`, "i")],
     [tool, new RegExp(`${T_LEAD}my\\s+${t.one}\\s+${T_STATE}${T_TAIL}`, "i")],

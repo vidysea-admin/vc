@@ -668,7 +668,7 @@ function signedLearningResult(text: string, memory: ExploreMemory): string | und
 // timeout on one must not discard verified evidence from the other or the host.
 async function assessmentEvidence(
   text: string, studentId: string, memory: ExploreMemory,
-  tool: "pathlynks_assessment" | "pathlynks_report", port: PathlynksPort | undefined, timeoutMs: number, maxLength: number,
+  tool: "pathlynks_assessment" | "pathlynks_report", port: PathlynksPort | undefined, timeoutMs: number, maxLength: number, useReportStep: boolean,
 ): Promise<Pick<TurnResponse,"message" | "assessmentCheck"> & { verified:boolean }> {
   // The portal reader accepts flexible spacing. Interpret the same words
   // when selecting the signed result and the requested study activity.
@@ -728,7 +728,8 @@ async function assessmentEvidence(
   }
   if (style) lines.push(style);
   if (learning) lines.push(MISSING_LEARNING_STYLE);
-  if (biology) lines.push(BIOLOGY_PRACTICE);
+  if (biology && !useReportStep) lines.push(BIOLOGY_PRACTICE);
+  if (biology && useReportStep && !styleConflict) lines.push("Open your Learning Style report in Know Yourself so I can suggest a biology exercise based on your result.");
   if (asksReport) {
     const detail = reportMessage(report ?? null, maxLength - lines.join("\n").length - 1);
     if (detail) { lines.push(detail); verified=true; }
@@ -3707,12 +3708,14 @@ export function isProfileAsk(text: string): boolean {
   return PROFILE_ASK.test(t) && !PROFILE_ASK_FACT_VETO.test(t);
 }
 const profileAskWithFacts = (input: StudentTurnInput): boolean => input.mode === "authenticated" && (input.memory?.facts.length ?? 0) > 0 && isProfileAsk(input.text);
+const VIDYSEA_LIST_KEYS = ["applications","visa_applications","journey_plans","shortlist","saved_scholarships","favourites"] as const;
 const LIVE_RECORD_KEYS = new Set(["shortlist","quest_next_step","Vidysea shortlisted programmes","Vidysea journey maps"]);
 const memoryData=(input:StudentTurnInput)=>{
   if (input.mode!=="authenticated" || !input.memory) return {};
   if (!platformOfPartner(input.auth.tenantId)) return {memory:input.memory};
   // Current records are used by owner-scoped readers, not by unrelated model prompts.
   const facts=input.memory.facts.filter(f=>!LIVE_RECORD_KEYS.has(f.key) &&
+    !(input.auth.tenantId==="vidysea-dev" && f.source==="vidysea" && VIDYSEA_LIST_KEYS.some(key=>key===f.key)) &&
     !(input.auth.tenantId==="pathlynks-preprod" && (f.key==="assessment_status" || f.key==="assessment_learning_style")));
   return {memory:{...input.memory,facts}};
 };
@@ -3729,6 +3732,8 @@ const StudentTurnInputSchema = z.discriminatedUnion("mode", [
       /** Validated page/presentation metadata, never identity, facts or permission. */
       quest: QuestContextSchema.optional(),
       memory:InternalMemorySchema.optional(),
+      // Internal only. Never accepted from the widget or passed to a model.
+      emptyVidyseaLists:z.array(z.enum(VIDYSEA_LIST_KEYS)).max(VIDYSEA_LIST_KEYS.length).optional(),
     })
     .strict(),
   z.object({
@@ -3804,7 +3809,7 @@ export interface StudentTurnResult {
   /** The API must not persist or extract labels from this live ranking. */
   liveCareerRanking?: true;
   /** Internal marker for owner-scoped results. Keep these values out of saved turns and extraction. */
-  livePortalResult?: "shortlist"|"activity"|"linked"|"assessment";
+  livePortalResult?: "shortlist"|"activity"|"linked"|"assessment"|"vidysea_list";
   /** Direct owner recall only. The API checks the signed pairing before a cross-site read. */
   preferenceKeys?: readonly PreferenceKey[];
   /** Only the authenticated chat handler can describe this turn's actual profile delivery. */
@@ -5178,6 +5183,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     let incompleteSignedRow = false;
     if (!port) {
       const facts = input.memory?.facts.filter(f=>f.source==="vidysea" && f.key==="shortlist") ?? [];
+      if (input.auth.tenantId==="vidysea-dev" && input.memory && !facts.length &&
+          input.emptyVidyseaLists?.includes("shortlist") && page) {
+        const link=renderDataPageLink(page,language);
+        const body={en:"You have no shortlisted programmes on Vidysea yet.",
+          "hi-Latn":"Vidysea par abhi aapki shortlist khaali hai.",hi:"Vidysea पर अभी आपकी शॉर्टलिस्ट खाली है।"}[language];
+        return {response:{...emptyResponse(input,"ok",body+"\n\n"+link.line),sources:link.sources},
+          selectedTool:tool,claimSourceKinds:[],noToolReply:true,livePortalResult:"shortlist"};
+      }
       if (input.auth.tenantId!=="vidysea-dev" || facts.length!==1) return unavailable();
       const value=facts[0]!.value.trim();
       if (!value || /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//i.test(value)) return unavailable();
@@ -5306,15 +5319,27 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const factCfg = isNativeListTool(tool) ? NATIVE_LIST_FACT[tool] : undefined;
         const fact = factCfg ? input.memory?.facts.find((f) => f.source === "vidysea" && f.key === factCfg.key) : undefined;
         const list = fact ? factListRows(fact.value) : undefined;
-        if (!factCfg || !list) return cantRead();
+        const dev=input.auth.tenantId==="vidysea-dev";
+        if (!factCfg || (dev && (deps.blockPortalJourney || (fact && /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//i.test(fact.value))))) return cantRead();
         const lang = dataPageLang(input.text);
+        if (!list) {
+          if (!dev || !isNativeListTool(tool) || !input.memory || fact ||
+              !input.emptyVidyseaLists?.some(key=>key===factCfg.key)) return cantRead();
+          const page=pageForDataTool(tool,input.auth.tenantId);
+          const link=page && renderDataPageLink(page,lang);
+          const body=lang==="en" ? NATIVE_LIST_TOOLS[tool].empty :
+            factCfg.title[lang].replace(/:$/,"") + (lang==="hi" ? " की सूची अभी खाली है।" : " ki list abhi khaali hai.");
+          return { response:{...emptyResponse(input,"ok",body+(link ? "\n\n"+link.line : "")),sources:link?.sources ?? []},
+            selectedTool:tool,claimSourceKinds:[],noToolReply:true,livePortalResult:"vidysea_list" };
+        }
         const moreLine = factListMoreLine(list, lang);
         const page = pageForDataTool(tool, input.auth.tenantId);
         const link = page ? renderDataPageLink(page, lang) : undefined;
         const factUni = list.more === 0 && !list.atLeast ? universityCount(list.rows.map((r) => (r.includes(" — ") ? r.split(" — ")[0] : undefined))) : undefined;
         const countLine = isNativeListTool(tool) ? listCountLine(tool, input.text, list.rows.length + list.more, list.atLeast, lang, factUni) : [];
         const message = [...countLine, factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine, ...(link ? ["", link.line] : [])].join("\n").slice(0, PATHLYNKS_MESSAGE_MAX);
-        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [] };
+        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [],
+          ...(dev ? {livePortalResult:"vidysea_list" as const} : {}) };
       }
       let nativeTimer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -5400,7 +5425,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const page = pageForDataTool(tool, input.auth.tenantId);
         const link = page && renderDataPageLink(page, lang);
         const tail = link ? "\n\n" + link.line : "";
-        const evidence = await assessmentEvidence(input.text, studentId, input.memory, tool, port, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS, PATHLYNKS_MESSAGE_MAX - tail.length);
+        const evidence = await assessmentEvidence(input.text, studentId, input.memory, tool, port, deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS, PATHLYNKS_MESSAGE_MAX - tail.length, input.auth.tenantId==="pathlynks-preprod");
         const message = (evidence.message ?? "").slice(0, PATHLYNKS_MESSAGE_MAX - tail.length) + tail;
         const check = input.auth.tenantId === "pathlynks-preprod" && evidence.assessmentCheck;
         const liveAssessment = input.auth.tenantId==="pathlynks-preprod" && evidence.verified;

@@ -1193,7 +1193,25 @@ export interface PartnerProfileReaderConfig {
 // Callers may observe the validated envelope and cache status. Neither the
 // response body nor the subject is ever handed to this observer.
 type ProfileShape = "basic" | "expanded" | "progress";
-export type ProfileReadNotice = (reader:"signed"|"native"|"missing", shape?:ProfileShape, cached?:boolean)=>void;
+export type ProfileReadNotice = (reader:"signed"|"native"|"missing", shape?:ProfileShape, cached?:boolean, emptyLists?:readonly string[])=>void;
+
+// Only the current Vidysea dev endpoint fails the whole read on a section error.
+// A missing profile fact, a filtered row or a trimmed array never proves zero.
+const EMPTY_LIST_KEYS = {
+  applications:"applications", visaApplications:"visa_applications", journeyMaps:"journey_plans",
+  shortlist:"shortlist", savedScholarships:"saved_scholarships", favourites:"favourites",
+} as const;
+function verifiedEmptyLists(profile:Record<string,unknown>):readonly string[] {
+  const markers=profile.truncated as string[];
+  // Do not infer a complete list when an unknown marker could refer to it.
+  if (markers.some(k=>!(/^[a-zA-Z]+(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?$/.test(k) &&
+      Object.hasOwn(profile,k.split(".")[0]!)))) return [];
+  const cut = new Set(markers.map(k => k.split(".")[0]));
+  return Object.freeze(Object.entries(EMPTY_LIST_KEYS).flatMap(([section,key]) => {
+    const rows=profile[section];
+    return Array.isArray(rows) && rows.length===0 && !cut.has(section) ? [key] : [];
+  }));
+}
 
 export interface PartnerProfileReader {
   tenantId: string;
@@ -1245,7 +1263,7 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
   const nowMs = cfg.nowMs ?? Date.now;
   const timeoutMs = Math.min(Math.max(cfg.timeoutMs ?? PROFILE_TIMEOUT_CAP_MS, 1), PROFILE_TIMEOUT_CAP_MS);
   const cacheMs = Math.max(cfg.cacheMs ?? 60_000, 0);
-  const cache = new Map<string, { at: number; shape:ProfileShape; facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] }>();
+  const cache = new Map<string, { at: number; shape:ProfileShape; emptyLists?:readonly string[]; facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] }>();
   return {
     tenantId: cfg.tenantId,
     async facts(studentId, notice) {
@@ -1253,7 +1271,7 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
       if (uuid === undefined) throw new Error("partner profile: not a student id");
       const hit = cache.get(uuid);
       if (hit && nowMs() - hit.at < cacheMs) {
-        notice?.("signed",hit.shape,true);
+        notice?.("signed",hit.shape,true,hit.emptyLists);
         return hit.facts.map((f) => ({ ...f }));
       }
       // Review B: iat 5 s in the past so a site clock slightly behind still accepts it; the lifetime stays 60 s.
@@ -1298,10 +1316,12 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
         }
         if (wide) facts.push(...pathlynksOwnDataFacts(o, cfg.source, cfg.tenantId === "pathlynks-preprod" && cfg.source === "pathlynks"));
       }
-      notice?.("signed",shape,false);
+      const emptyLists=cfg.tenantId==="vidysea-dev" && cfg.source==="vidysea" && cfg.shape==="vidysea"
+        ? verifiedEmptyLists(o) : undefined;
+      notice?.("signed",shape,false,emptyLists);
       if (cacheMs > 0) {
         if (cache.size >= PROFILE_CACHE_MAX) cache.delete(cache.keys().next().value as string);
-        cache.set(uuid, { at: nowMs(), shape, facts });
+        cache.set(uuid, { at: nowMs(), shape, facts, emptyLists });
       }
       return facts.map((f) => ({ ...f }));
     },
@@ -1391,6 +1411,10 @@ function vidyseaProfileFacts(o: Row, uuid: string, source: "pathlynks" | "vidyse
   const list = (key: string, section: (typeof VIDYSEA_LISTS)[number], fmt: (r: Row) => string, keep: (r: Row) => boolean = () => true) => {
     const rows = rowsOf(o[section]).filter(keep);
     const parts = rows.slice(0, LIST_ITEMS_MAX).map(fmt).filter(Boolean);
+    // Do not describe only the surviving rows of a malformed signed list.
+    if (Object.hasOwn(EMPTY_LIST_KEYS,section) &&
+        (rows.length !== (o[section] as unknown[]).length || parts.length !== Math.min(rows.length,LIST_ITEMS_MAX) ||
+          parts.some(s=>/[<>@;]|https?:|www\.|:\/\//i.test(s)))) return;
     add(key, joinBounded(parts, rows.length - Math.min(rows.length, LIST_ITEMS_MAX), cut.has(section)));
   };
   list("test_scores", "testScores", (r) => rowText(r, ["test_name", "total_score"], [["status", "status"], ["date_taken", "taken"], ["planned_date", "planned"]]));

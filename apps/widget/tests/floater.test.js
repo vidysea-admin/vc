@@ -121,7 +121,7 @@ function setup(cfgOver, opts) {
   if (opts.location) win.location = opts.location; // 5 Dec: a full fake location (origin, pathname, assign) for the site search
   if (opts.history) win.history = opts.history;
   const fetchImpl = opts.fetch || (async () => okReply("Hello from VC."));
-  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, profilePollMs: opts.profilePollMs, nudgeMs: opts.nudgeMs || [0, 0] });
+  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, now: opts.now, profilePollMs: opts.profilePollMs, nudgeMs: opts.nudgeMs || [0, 0] });
   const shadow = h.host.shadowRoot;
   const q = {
     h, doc, win, shadow,
@@ -5728,12 +5728,13 @@ test("T055.11 the latest restored answer explains the live read instead of showi
   }
 });
 test("T055.11 the report prompt omits generic study advice when a real report is available",async()=>{
-  const {q}=assessmentWorld({restoreTurns:[]});
+  const {q}=assessmentWorld({restoreTurns:[],nextReply:resp(200,{state:"ok",assessmentCheck:{names:true,learning:true,biology:true},
+    message:checkMessage+"\nOpen your Learning Style report in Know Yourself so I can suggest a biology exercise based on your result."})});
   await q.h.ready;q.h.open();
   try {
     await sendText(q,checkQuestion);
     assert.match(q.log.textContent,/Check my Learning Style report/);
-    assert.doesNotMatch(q.log.textContent,/generic exercise/);
+    assert.doesNotMatch(q.log.textContent,/generic exercise|suggest a biology exercise/);
   } finally {q.h.destroy();}
 });
 test("T055.11 landing choices are local, explicit and revalidate the owner before navigating",async()=>{
@@ -5944,10 +5945,15 @@ test("T055.12 an invalid table state drops the whole personal reply and preserve
     const {q}=matchWorld("categories",opts);
     await q.h.ready;q.h.open();
     try{
-      opts.switched=true;
-      opts.nextReply=resp(200,{...ranking12(),state,
-        claims:[{text:"Private claim"}],sources:[{title:"Private source"}]});
+      // Change owners in flight. Switching before Send now stops the
+      // request outright, so the malformed response would never arrive.
+      let finish;
+      opts.nextReply=new Promise(resolve=>{finish=resolve;});
       await sendText(q,categoryQ);
+      opts.switched=true;
+      finish(resp(200,{...ranking12(),state,
+        claims:[{text:"Private claim"}],sources:[{title:"Private source"}]}));
+      await tick(20);
       if(state==="escalated")assert.match(q.log.textContent,/14416/);
       assert.equal(recordTable12(q),null);
       assert.doesNotMatch(q.log.textContent,/Synthetic|Private claim|Private source/);
@@ -5989,4 +5995,225 @@ test("T055.12 broader server phrasing never expands local page access or permits
   const {q}=shortlistPanel({restoreTurns:[]});await q.h.ready;q.h.open();
   try {await sendText(q,"Show my bookmarked universities");assert.equal(recordTable12(q),null);}
   finally{q.h.destroy();}
+});
+
+// A deployment can populate a previously empty account in an already-open
+// tab. Both the direct and proxy portals must verify the current owner before
+// sending, and a second profile change during the reply must still revoke it.
+async function idlePortal13(direct, mode) {
+  const world=dxWorld(), site=sitePage("/dashboard");
+  const switchLogin=()=>{world.site=()=>resp(200,{token:"other.signed.token",expiresAt:new Date(world.now+600000).toISOString(),studentId:"stu-2"});};
+  site.loc.origin=direct?SITE:portalRoutes[0].origin;
+  const summary="I received your expanded profile from "+(direct?"Vidysea":"PathLynks")+".";
+  let started=false, sent=false, release;
+  const route=(url,init)=>{
+    if (!started && url.endsWith("/threads") && mode==="listFail")return resp(503,{});
+    if (!started && url.endsWith("/threads") && mode==="listDenied")return resp(403,{error:"consent_required"});
+    if (!started && url.endsWith("/threads/owned-1") && mode==="historyFail")return resp(503,{});
+    if(url.endsWith("/threads") && init.method==="GET" && started){
+      if(mode==="switch"||mode==="fastProxy"||(mode==="lateProxy"&&sent))return resp(200,{threads:[{threadId:"other-owner"}]});
+      if(mode==="list-consent" || mode==="fastConsent")return resp(403,{error:"consent_required"});
+      if(mode==="linked")return resp(200,{threads:[{threadId:"owned-1",readOnlySite:"Vidysea"}]});
+      if(mode==="down")return resp(503,{});
+      if(mode==="pause"&&!sent)return new Promise(r=>{release=()=>r(resp(200,threadList));});
+    }
+    if(url.endsWith("/profile?cursor=second"))return resp(503,{});
+    if(url.endsWith("/decision"))return resp(mode==="memory401"?401:200,{});
+    if(url.endsWith("/profile")){
+      if(mode==="initial"&&!started)return resp(503,{});
+      if(mode.startsWith("memory"))return resp(200,pendingProfile(started&&mode==="memoryVersion"?3:2));
+      if(started&&mode==="invalid")return resp(200,{memory:{items:[null]}});
+      if(started&&mode==="cursor")return resp(200,{memory:{items:[],nextCursor:"second"}});
+      if(started&&mode==="late")switchLogin();
+      if(started&&mode==="afterRead"&&sent)switchLogin();
+      if(started&&mode==="consent")return resp(403,{error:"consent_required"});
+      const value=mode==="changed"&&sent?"Different record":"Fresh record";
+      return resp(200,{memory:{items:started?[{key:"shortlist",value,readOnly:true}]:
+        [{key:"saved",value:"Old private record",readOnly:true}]}});
+    }
+    if(url.endsWith("/turns")){
+      sent=true;
+      if(mode==="lateProxy")return resp(404,{});
+      if(mode==="afterTurn")switchLogin();
+      if(mode==="retry"||mode==="manual")return resp(503,{});
+      if(mode==="401")return resp(401,{});
+      return okReply(summary);
+    }
+  };
+  world.vc=route;
+  const transport=direct?world.fetch:authFetch(route);
+  const q=setup(direct?DX_CFG():AUTH_CFG(),{location:site.loc,fetch:transport,now:()=>world.now,profilePollMs:[]});
+  await q.h.ready;q.h.open();
+  const calls=direct?world.calls:transport.calls;
+  calls.length=0;started=true;
+  world.now+=mode==="expired"?610000:["rapid","fastProxy","lateProxy","fastConsent"].includes(mode)?1000:90000;
+  if(direct&&mode==="logout")world.site=()=>resp(401,{});
+  if(["initial","different","rapid","memorySwitch"].includes(mode))switchLogin();
+  return {q,calls,switchLogin,release:()=>release(),prompt:"What can VC read from my account here?",summary,posts:()=>calls.filter(c=>c.url.endsWith("/turns"))};
+}
+
+test("T055.13 a fresh account snapshot in an idle portal permits exactly one verified turn",async()=>{
+  for(const direct of [false,true])for(const mode of ["idle","expired"]){
+    const {q,calls,summary,prompt,posts}=await idlePortal13(direct,mode);
+    try{
+      await sendText(q,prompt);
+      assert.ok(q.log.textContent.includes(summary),mode+" "+direct+" "+q.log.textContent);
+      assert.equal(posts().length,1);
+      const paths=calls.map(c=>c.url.split("/").pop());
+      assert.ok(paths.indexOf("threads")>=0&&paths.indexOf("threads")<paths.indexOf("profile"));
+      assert.ok(paths.indexOf("profile")<paths.indexOf("turns"));
+      assert.ok(paths.lastIndexOf("threads")>paths.indexOf("turns"));
+      assert.equal(calls.filter(c=>c.url===DX_TOKEN_URL).length>=2,direct);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/expanded profile|Fresh record/);
+    }finally{q.h.destroy();}
+  }
+});
+
+test("T055.13 an idle signed chat with a changed owner or missing proof never posts the draft",async()=>{
+  for(const mode of ["different","logout","consent","list-consent","linked","down","switch"]){
+    const {q,summary,prompt,posts}=await idlePortal13(["different","logout"].includes(mode),mode);
+    try{
+      await sendText(q,prompt);
+      assert.equal(posts().length,0,mode);
+      assert.equal(q.input.value,"");
+      assert.ok(!q.log.textContent.includes(summary));
+      assert.doesNotMatch(q.shadow.textContent+JSON.stringify(q.h.history()),/Fresh record|Old private record|Earlier|Later/);
+      await sendText(q,prompt);
+      assert.equal(posts().length,0,"refusal stays closed on a retry: "+mode);
+      if(mode.endsWith("consent"))assert.match(q.shadow.textContent,CONSENT_NOTE);
+    }finally{q.h.destroy();}
+  }
+});
+
+test("T055.13 closing or editing during idle validation cancels a send, and a later change still revokes the reply",async()=>{
+  for(const mode of ["close","edit","changed"]){
+    const {q,summary,prompt,posts,release}=await idlePortal13(false,mode==="changed"?mode:"pause");
+    try{
+      await sendText(q,prompt);
+      if(mode!=="changed"){
+        if(mode==="close"){q.close.fire("click");q.h.open();}else q.input.value="Another draft";
+        release();await tick(15);
+      }
+      assert.equal(posts().length,mode==="changed"?1:0);
+      assert.ok(!q.log.textContent.includes(summary));
+      if(mode!=="changed")assert.equal(q.input.value,mode==="edit"?"Another draft":prompt);
+    }finally{q.h.destroy();}
+  }
+});
+
+test("T055.13 initial or partial profile failures, late logout and owner changes leave no stale personal UI",async()=>{
+  for(const mode of ["rapid","initial","invalid","cursor","late","afterTurn","afterRead"]){
+    const {q,prompt,posts}=await idlePortal13(true,mode);
+    try{
+      await sendText(q,prompt);
+      assert.equal(posts().length,mode.startsWith("after")?1:0,mode);
+      assert.equal(q.input.value,"",mode);
+      assert.doesNotMatch(q.shadow.textContent+JSON.stringify(q.h.history()),/expanded profile|Old private record|Fresh record|Earlier|Later/,mode);
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.13 no write replay on 401 and fresh permission before a deliberate transport retry",async()=>{
+  for(const mode of ["401","retry","manual"]){
+    const {q,prompt,posts,switchLogin}=await idlePortal13(true,mode);
+    try{
+      await sendText(q,prompt);
+      assert.equal(posts().length,1,mode);
+      if(mode==="401"){assert.equal(q.input.value,"");continue;}
+      assert.equal(q.input.value,prompt);
+      if(mode==="retry")switchLogin();
+      await sendText(q,q.input.value);
+      assert.equal(posts().length,mode==="manual"?2:1,mode);
+      if(mode==="manual")assert.equal(posts()[0].init.body,posts()[1].init.body);
+      else assert.equal(q.input.value,"");
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.13 stale memory controls and typed yes honor current ownership and the exact proposal",async()=>{
+  for(const mode of ["memorySwitch","memoryVersion","memory401","memoryOK"])for(const action of ["typed","button","erase"]){
+    const {q,calls}=await idlePortal13(true,mode);
+    try{
+      if(action==="typed")await sendText(q,"yes");
+      else {
+        byLabel(q.shadow,action==="button"?"Save change to target country":"Forget preferred_country").fire("click");
+        await tick(10);
+      }
+      const decisions=calls.filter(c=>c.url.endsWith("/decision"));
+      assert.equal(decisions.length,mode==="memoryOK"||mode==="memory401"?1:0,mode+" "+action);
+      if(mode==="memorySwitch"||mode==="memory401")
+        assert.doesNotMatch(q.shadow.textContent,/Earlier|Germany|India|Memory updated/);
+    }finally{q.h.destroy();}
+  }
+});
+
+test("T055.13 reselecting an idle chat cannot renew its timestamp under a previous login",async()=>{
+  const {q,prompt,posts}=await idlePortal13(true,"different");
+  try{
+    assert.equal(await q.h.selectThread("owned-1"),false);
+    await sendText(q,prompt);
+    assert.equal(posts().length,0);
+    assert.doesNotMatch(q.shadow.textContent,/Earlier|Old private record|Fresh record/);
+  }finally{q.h.destroy();}
+});
+test("T055.13 a new chat cannot replace a stale owner's thread after the login changes",async()=>{
+  const {q,calls}=await idlePortal13(true,"different");
+  try{
+    assert.equal(await q.h.newThread(),false);
+    assert.equal(calls.filter(c=>c.url.endsWith("/threads")&&c.init.method==="POST").length,0);
+    assert.doesNotMatch(q.shadow.textContent,/Earlier|Old private record/);
+  }finally{q.h.destroy();}
+});
+test("T055.13 a startup failure cannot create a thread under a cached direct login",async()=>{
+  for (const mode of ["listFail","listDenied","historyFail"]) {
+    const {q,calls,prompt,switchLogin}=await idlePortal13(true,mode);
+    try {
+      switchLogin();
+      await sendText(q,prompt);
+      assert.equal(calls.filter(c=>c.init.method==="POST"&&c.url!==DX_TOKEN_URL).length,0,mode);
+      assert.equal(q.input.value,"");
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.13 rapid proxy switches and passive refreshes cannot mix two accounts",async()=>{
+  for(const mode of ["fastProxy","lateProxy","rapid"])for(const action of ["send","profile","threads"]){
+    if (mode==="lateProxy" && action!=="send")continue;
+    const {q,prompt,posts}=await idlePortal13(mode==="rapid",mode);
+    try{
+      if(action==="send")await sendText(q,prompt);
+      else if(action==="profile")await q.h.refreshProfile();
+      else await q.h.refreshThreads();
+      assert.equal(posts().length,mode==="lateProxy"?1:0,mode+" "+action);
+      assert.doesNotMatch(q.shadow.textContent+JSON.stringify(q.h.history()),/Old private record|Fresh record|Earlier|Later/,mode+" "+action);
+      assert.equal(q.input.value,"");
+    }finally{q.h.destroy();}
+  }
+});
+test("T055.13 marked personal replies cannot leak on malformed state, unrelated site or history replay",async()=>{
+  for(const kind of ["vidysea_list","activity","linked","assessment","shortlist","preference","unknown"])
+    for(const state of ["ok","escalated","sign_in_required","unknown",undefined]){
+      const page=sitePage("/dashboard");
+      if(state==="ok")page.loc.origin="https://other.invalid";
+      const body={state,liveRecord:kind,message:"Private test record",claims:[{text:"Private claim"}]};
+      const f=authFetch((url)=>url.endsWith("/turns")?resp(200,body):
+        url.endsWith("/threads/owned-1")?resp(200,{threadId:"owned-1",turns:[{role:"assistant",text:"Private replay",liveRecord:kind}]}):null);
+      const q=siteSetup(page,f,tabSession(),AUTH_CFG());
+      await q.h.ready;q.h.open();
+      try{
+        await sendText(q,"Show my applications.");
+        assert.doesNotMatch(q.shadow.textContent+JSON.stringify(q.h.history()),/Private test record|Private claim|Private replay/);
+        if(state==="escalated")assert.match(q.log.textContent,/14416/);
+      }finally{q.h.destroy();}
+    }
+});
+
+test("T055.13 a recent proxy login must still own the chat before New Chat or selecting history",async()=>{
+  for(const mode of ["fastProxy","fastConsent"])for(const action of ["create","open"]){
+    const {q,calls}=await idlePortal13(false,mode);
+    try{
+      q.input.value="Private draft";
+      assert.equal(await (action==="create"?q.h.newThread():q.h.selectThread("owned-1")),false,mode+" "+action);
+      assert.equal(calls.some(c=>c.init.method==="POST" || c.url.endsWith("/threads/owned-1")),false);
+      assert.equal(q.input.value,"");
+      assert.doesNotMatch(q.shadow.textContent+JSON.stringify(q.h.history()),/Old private record|Earlier|Later|Fresh record|Private draft/);
+    }finally{q.h.destroy();}
+  }
 });

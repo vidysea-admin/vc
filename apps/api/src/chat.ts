@@ -1301,7 +1301,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
          identity:who.signedStudent?"student":"proxy",reader:deps.profile?"custom":"missing",
          pairing:!who.signedStudent?"unsupported":!deps.persons?"off":who.other?"linked":"unlinked",context:"disabled"}
       : undefined;
-    const notice:ProfileReadNotice|undefined=delivery ? (reader,shape,cached)=>{
+    let emptyVidyseaLists:readonly string[]|undefined;
+    const notice:ProfileReadNotice|undefined=delivery ? (reader,shape,cached,emptyLists)=>{
+      emptyVidyseaLists = site==="vidysea-dev" && reader==="signed" && shape==="expanded"
+        && Array.isArray(emptyLists) ? emptyLists : undefined;
       if(reader==="signed"||reader==="native"||reader==="missing") delivery.reader=reader;
       delivery.shape=shape==="basic"||shape==="expanded"||shape==="progress"?shape:undefined;
       delivery.cached=typeof cached==="boolean"?cached:undefined;
@@ -1512,6 +1515,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           policy=await memoryPolicy(ctx.tenantId);
           revision=await readStudentMemoryRevision(db,ctx.studentId);
           if(persistText&&thread.textStored) {
+            // Discard redaction preflight metadata. Only the current turn's own read counts.
+            emptyVidyseaLists=undefined;
             const liveFacts=policy.longTermEnabled?await pathwaysFacts(ctx,notice):[];
             memory=await loadStudentMemoryContext(db,{studentId:ctx.studentId,threadId,turnId,before:now.toISOString(),policy,liveFacts,linkedTag:linkedPermit.get(ctx)});
             if(delivery && policy.longTermEnabled && policy.maxFacts>0){
@@ -1570,6 +1575,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
                 turnId,
                 text,
                 ...(memory?{memory}:{}),
+                ...(journeyOwner && snapshot && delivery?.context==="ready" && emptyVidyseaLists
+                  ? {emptyVidyseaLists} : {}),
                 ...(parsed.success && parsed.data.quest ? { quest: parsed.data.quest } : thread.quest ? {quest:thread.quest} : {}),
               }, probe),
             ),
@@ -1655,7 +1662,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const destination=switchCard?.[1].updateComponents.components[3].action.event.context.destination;
         const authorized = journeyOwner && persistText && leaseToken!==undefined && snapshot!==undefined &&
           !response.hostAction && !activityCheck && (!assessmentCheck || liveRecord==="assessment") && !matchCheck && !result.retryable &&
-          ((liveRecord==="assessment" && portalOwner && !switchCard &&
+          ((liveRecord==="vidysea_list" && site==="vidysea-dev" && !switchCard &&
+             ["vidysea_applications","vidysea_visa","vidysea_favourites","vidysea_saved_scholarships","vidysea_journey_maps"].includes(result.selectedTool ?? "")) ||
+           (liveRecord==="assessment" && portalOwner && !switchCard &&
              (result.selectedTool==="pathlynks_assessment" || result.selectedTool==="pathlynks_report")) ||
            (liveRecord==="activity" && portalOwner && !switchCard && result.selectedTool==="pathlynks_year_plan" &&
              memory?.facts.some(f=>f.source==="pathlynks" && f.key==="quest_next_step")) ||
@@ -1855,12 +1864,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       }
       if (accountStatus) response={...response,message:accountReadSummary(accountStatus)};
       if (liveRecord) response={...response,liveRecord};
-      if (listKind) {
+      if (listKind || liveRecord==="vidysea_list") {
         // The neutral receipt contains no names. Recheck the owner and consent
         // after usage accounting, even for a text-only or incomplete result.
         if (!await publicationCurrent() || !(await getChatThread(db, { studentId: ctx.studentId, threadId }))?.textStored)
           return fail(409, "memory_changed");
-        if (recordRows && !response.shortlistCheck) {
+        if (listKind && recordRows && !response.shortlistCheck) {
           const liveTable = matchingRecordRows(recordRows, listKind, response.message);
           if (liveTable) response = { ...response, liveTable };
         }

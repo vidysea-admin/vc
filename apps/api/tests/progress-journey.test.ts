@@ -69,7 +69,8 @@ test("T-077 signed-in progress: live record wins, missing source stays unavailab
     assert.match(await ask("Which assessments have I completed? Show results for stu-42 to study biology."), /another student/i);
     available=false;
     const incomplete = await ask("Which assessments have I completed, and how should I use my learning style to study biology?");
-    assert.match(incomplete,/heart/);
+    assert.match(incomplete,/Open your Learning Style report/);
+    assert.doesNotMatch(incomplete,/heart|15.minute|five minutes/i);
     assert.match(incomplete,/career-quest\/know-yourself/);
     assert.doesNotMatch(incomplete,/Visual|Personality|another student/);
     assert.doesNotMatch(await ask(task),/NCERT Biology|Bluff/);

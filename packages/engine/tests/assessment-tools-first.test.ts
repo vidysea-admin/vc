@@ -49,7 +49,11 @@ test("T-055.6: prompt only for the missing fields, with one replaceable line per
   assert.deepEqual(empty.assessmentCheck, {names:true,learning:true,biology:true});
   const lines = empty.message?.split("\n") ?? [];
   assert.deepEqual(lines.filter(l=>l.includes("can't verify")), [namesMissing,styleMissing]);
-  assert.equal(lines.filter(l=>l.startsWith("While you check, ")).length,1);
+  assert.doesNotMatch(empty.message ?? "",/While you check|15-minute|drawing the heart/);
+  for (const input of [empty, await reply(mixed,[status])]) {
+    assert.match(input.message ?? "", /Open your Learning Style report/);
+    assert.doesNotMatch(input.message ?? "", /15-minute|drawing the heart/);
+  }
   assert.match(empty.message ?? "",/career-quest\/know-yourself/);
   assert.deepEqual((await reply("My completed assessments")).assessmentCheck,{names:true,learning:false,biology:false});
   assert.deepEqual((await reply("What is my learning style?")).assessmentCheck,{names:false,learning:true,biology:false});

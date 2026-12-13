@@ -37,8 +37,8 @@ test("T-077 count-only biology question stays useful without guessing learning s
     {key:"assessment_status",value:"3 assessments completed",source:"pathlynks"},
     {key:"assessment_learning_style",value:"Auditory",source:"student-confirmed"}
   ]);
-  assert.match(result.response.message??"",/3 assessments completed[\s\S]*verify[\s\S]*heart/);
-  assert.doesNotMatch(result.response.message??"",/another student|Auditory|Personality/);
+  assert.match(result.response.message??"",/3 assessments completed[\s\S]*verify[\s\S]*Open your Learning Style report/);
+  assert.doesNotMatch(result.response.message??"",/another student|Auditory|Personality|15-minute|heart/);
 });
 test("own assessment reference is not a request about someone else",async()=>{
   const out=await signed(own,[{key:"assessment_status",value:"3 assessments completed",source:"pathlynks"}]);

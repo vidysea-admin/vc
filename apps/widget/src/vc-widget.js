@@ -793,6 +793,9 @@
       return run;
     }
     return {
+      // An idle chat needs the site's current login, even while a previously
+      // issued token is valid. Never fall back to that token on this check.
+      renew: ask,
       // stale: the token a call just got a 401 with; a newer fresh one already fetched for another call is reused
       get: function (stale) {
         if (gone) return Promise.reject(new Error("closed"));
@@ -821,12 +824,12 @@
         Object.assign({}, init, { headers: headers, credentials: "omit", redirect: "error", cache: "no-store" }));
     }
     function cancelled(init) { return !!(init.signal && init.signal.aborted); }
-    async function call(path, init) {
+    async function call(path, init, singleAttempt) {
       var i = init || {};
       var t = await tokens.get();
       if (cancelled(i)) throw new Error("Cancelled");
       var res = await sendOnce(t, path, i);
-      if (!res || res.status !== 401) return res;
+      if (!res || res.status !== 401 || singleAttempt) return res;
       t = await tokens.get(t.token);
       if (cancelled(i)) throw new Error("Cancelled");
       return sendOnce(t, path, i);
@@ -1316,6 +1319,7 @@
     // why: the words beside the typing dots (LOOKING_TEXT while an answer is on its way); any other wait says WAIT_TEXT.
     function setBusy(b, why) {
       busy = b;
+      if (!b) checkingPortal = false;
       typingText.textContent = b ? why || WAIT_TEXT : "";
       typing.hidden = !b;
       refreshControls();
@@ -2450,7 +2454,8 @@
             if (styles.length && part === "I can't verify your learning-style result yet.") return styleAdvice(styles, check.biology);
             if (check.learning && seen.button && part === "I can't verify your learning-style result yet.")
               return held.prompt;
-            if ((styles.length || (check.learning && seen.button)) && part.indexOf("While you check, ") === 0) return "";
+            if ((styles.length || (check.learning && seen.button)) &&
+                (part.indexOf("While you check, ") === 0 || part === "Open your Learning Style report in Know Yourself so I can suggest a biology exercise based on your result.")) return "";
             return part;
           }).filter(Boolean).join("\n");
           line.textContent = next;
@@ -2862,7 +2867,7 @@
       controllers.add(ctl);
       try {
         var req = {method:method || 'GET', signal:ctl.signal, body:body === undefined ? undefined : JSON.stringify(body)};
-        var res = await (direct ? direct.call(path, req) : hostFetch(authBase + path, req));
+        var res = await (direct ? direct.call(path, req, method==='POST' && signedPortal()) : hostFetch(authBase + path, req));
         var rejected = res.status === 401 || res.status === 403;
         if (rejected) { clearEvidence(); clearReportHint(); forgetGuestChat(); }
         var data;
@@ -2894,10 +2899,15 @@
       threadSelect.value = selectedThread;
     }
     async function refreshThreads() {
+      var passive=signedPortal() && !!selectedThread && !busy;
+      if (passive && direct) {
+        try { await direct.tokens.renew(); } catch (err) { return revokePortal(); }
+      }
       var r = await resource('/threads');
       if (!destroyed) listConsent = !!r.consent; // each list answer sets it, so a later non-consent failure clears it
-      if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return false;
+      if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return passive ? revokePortal() : false;
       ownedThreads = r.body.threads.slice(0,50).filter(function (t) { return t && validId(t.threadId); });
+      if (passive && !readOnlyChat && !ownsSelectedThread()) { revokePortal(); return true; }
       if (selectedThread && !ownsSelectedThread()) clearEvidence();
       drawThreads(); return true;
     }
@@ -2934,20 +2944,39 @@
     }
     // Compare the existing profile panel with its replacement. Keep only
     // references to the displayed nodes, never a second copy of their values.
-    var accountLines;
-    async function refreshProfile() {
+    var accountLines, profileCheckedAt, checkingPortal=false;
+    var profileNow = env && typeof env.now === "function" ? env.now : Date.now;
+    async function refreshProfile(decision) {
       if (readOnlyChat) return false;
       var epoch = ++profileEpoch, thread = selectedThread;
+      var passive=signedPortal() && !!thread && !busy;
+      var guarded=checkingPortal || passive;
+      if (passive && !await samePortalOwner()) return revokePortal();
       var r = await resource('/profile');
       // t057 run8 C6: the API returns 20 minus the live Vidysea/Pathlynks facts per page and a nextCursor; a proposal on a later page was never shown
       var more = r.ok && r.body && r.body.memory && Array.isArray(r.body.memory.items) ? r.body.memory.nextCursor : undefined;
       for (var pg = 0; typeof more === 'string' && more && pg < 5; pg++) {
         var nx = await resource('/profile?cursor=' + encodeURIComponent(more));
-        if (!nx.ok || !nx.body || !nx.body.memory || !Array.isArray(nx.body.memory.items)) break;
+        if (!nx.ok || !nx.body || !nx.body.memory || !Array.isArray(nx.body.memory.items)) {
+          if (guarded) return passive ? revokePortal() : false;
+          break;
+        }
         r.body.memory.items = r.body.memory.items.concat(nx.body.memory.items);
         more = nx.body.memory.nextCursor;
       }
       if (destroyed || epoch !== profileEpoch || thread !== selectedThread) return false;
+      // A partial profile may be useful for ordinary display, never for
+      // authorizing a stale draft or a displayed memory change.
+      if (guarded) {
+        var items=r.body && r.body.memory && r.body.memory.items;
+        consentNeeded=!!r.consent;
+        if (!r.ok || !Array.isArray(items) || more!==undefined || items.some(function(item){
+          return !item || typeof item.key!=="string" || !item.key || typeof item.value!=="string" ||
+            typeof item.readOnly!=="boolean" || (!item.readOnly && !validId(item.factId));
+        }) || !await samePortalOwner()) return passive ? revokePortal() : false;
+        if (destroyed || epoch!==profileEpoch || thread!==selectedThread) return false;
+        if (decision && !sameDecision(items,decision)) return false;
+      }
       pendingChoice = null;
       consentNeeded = !!r.consent; // per resource: only the profile answer decides whether the memory poll runs
       if (r.consent) { clearEvidence(); accountLines=undefined; showConsentNote(); return false; }
@@ -3004,7 +3033,7 @@
         } else if (!item.readOnly && foreignCandidate(item)) {
           row.appendChild(el(doc,'p','','Proposed in another chat; open that chat to confirm or reject it.'));
         } else if (!item.readOnly && item.status === 'proposed' && validId(item.factId)) {
-          button(ask(label + ': ' + item.value.slice(0,1000)),'Save','confirm',{factId:item.factId,value:item.value,threadId:selectedThread},label);
+          button(ask(label + ': ' + item.value.slice(0,1000)),'Save','confirm',{factId:item.factId,value:item.value,threadId:selectedThread,shown:item},label);
         }
         if (!item.readOnly && validId(item.factId)) {
           var edit = el(doc,'input'); edit.type='text'; edit.maxLength=1000; edit.value=item.value;
@@ -3012,10 +3041,10 @@
           var correct = el(doc,'button','','Correct'); correct.type='button'; correct.setAttribute('aria-label','Correct ' + item.key);
           listen(correct,'click',function () {
             var value=edit.value.trim();
-            if (value && value.length <= 1000) decideMemory({factId:item.factId,value:value,threadId:selectedThread},'correct');
+            if (value && value.length <= 1000) decideMemory({factId:item.factId,value:value,threadId:selectedThread,shown:item},'correct');
           },memoryListeners);
           row.appendChild(edit); row.appendChild(correct);
-          button(row,'Forget','erase',{factId:item.factId,threadId:selectedThread},item.key); // Forget erases the saved fact itself, so its label names the fact, not a pending change
+          button(row,'Forget','erase',{factId:item.factId,threadId:selectedThread,shown:item},item.key); // Forget erases the saved fact itself, so its label names the fact, not a pending change
         }
         facts.appendChild(row); rows++; valid.push(item); if (!firstRow) firstRow = row;
       });
@@ -3051,14 +3080,20 @@
       if (destroyed || busy || !choice || choice.threadId !== selectedThread || !selectedThread) return false;
       var thread = selectedThread;
       setBusy(true); if (voiceCtl) voiceCtl.stop();
+      if (signedPortal() && !await prepareIdleChat(input.value.trim(),choice)) {
+        if (!destroyed) setBusy(false);
+        return false;
+      }
       var body = {action:action,threadId:thread};
       if (action !== 'erase') body.value = choice.value;
       if (choice.candidateId) { body.candidateId = choice.candidateId; body.expectedVersion = choice.expectedVersion; }
       var r = await resource('/profile/facts/' + encodeURIComponent(choice.factId) + '/decision', 'POST', body);
       if (destroyed || thread !== selectedThread) return false;
       pendingChoice = null;
-      await refreshProfile();
+      if (checkingPortal && (r.status===401 || r.status===403)) { revokePortal(); setBusy(false); return false; }
+      var refreshed = await refreshProfile();
       if (destroyed) return false;
+      if (checkingPortal && !refreshed) { revokePortal(); setBusy(false); return false; }
       setBusy(false);
       if (r.consent) {
         showConsentNote(); // the note, not "Memory could not be updated": retrying cannot fix a missing consent
@@ -3207,6 +3242,13 @@
     }
     async function selectThread(id) {
       if (destroyed || busy || !ownedThreads.some(function (t) { return t.threadId === id; })) return false;
+      if (signedPortal() && (selectedThread || direct)) {
+        setBusy(true);
+        if (!await prepareThreadChange() || !ownedThreads.some(function(t){return t.threadId===id;})) {
+          if (!destroyed) setBusy(false);
+          return false;
+        }
+      }
       retireFreshChoice();
       if (voiceCtl) voiceCtl.stop();
       var epoch = ++threadEpoch; ++profileEpoch; pendingChoice = null;
@@ -3215,6 +3257,9 @@
       setBusy(true);
       var r = await resource('/threads/' + encodeURIComponent(id));
       if (destroyed || epoch !== threadEpoch) return false;
+      if (checkingPortal && !await samePortalOwner(!!(r.body && r.body.readOnlySite))) {
+        revokePortal(); if(!destroyed)setBusy(false); return false;
+      }
       if (!r.ok || !r.body || r.body.threadId !== id || !Array.isArray(r.body.turns)) {
         selectedThread = ''; setBusy(false); status.textContent = 'History unavailable. Select a chat to retry.'; setSheets(true, false); return false;
       }
@@ -3222,33 +3267,139 @@
       // only the oldest 200 and a long thread reopened without its latest answer.
       r.body.turns.filter(function (t) {
         return t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string' && t.text &&
+          !own(t,"liveRecord") && !own(t,"liveTable") &&
           t.status !== 'pending' && t.publicationState !== 'pending' && t.published !== false;
       }).sort(function (a,b) { return String(a.at).localeCompare(String(b.at)); }).slice(-200).forEach(function (t) {
         if (t.role === 'user') add('me',t.text.slice(0,8000));
         else showReply(normalizeReply({state:'ok',message:t.text,claims:t.claims,sources:t.sources,profileFactsUsed:t.profileFactsUsed,answerBasis:t.answerBasis}));
       });
       if (r.body.readOnlySite) showReadOnlyChat(r.body.readOnlySite, false);
-      else if (await refreshProfile() && !destroyed && epoch===threadEpoch) offerFreshRead();
+      else if (await refreshProfile() && !destroyed && epoch===threadEpoch) {
+        profileCheckedAt=profileNow();
+        offerFreshRead();
+      } else if (checkingPortal) { revokePortal(); if(!destroyed)setBusy(false); return false; }
       if (destroyed || epoch !== threadEpoch) return false;
       setBusy(false); return true;
     }
     async function newThread() {
       if (destroyed || busy) return false;
       if (voiceCtl) voiceCtl.stop();
+      if (signedPortal() && (selectedThread || direct)) {
+        setBusy(true);
+        if (!await prepareThreadChange()) {
+          if (!destroyed) setBusy(false);
+          return false;
+        }
+      }
       var priorDraft = input.value;
       input.value = '';
       setBusy(true);
       var r = await resource('/threads','POST',{});
       if (destroyed) return false;
+      if (signedPortal() && (r.status===401 || r.status===403 || r.status===404)) { revokePortal(); setBusy(false); return false; }
       if (!r.ok || !r.body || !validId(r.body.threadId)) { setBusy(false); if (!input.value) input.value = priorDraft; status.textContent = 'Could not start a chat. Please retry.'; setSheets(true, false); return false; }
       var meta = {threadId:r.body.threadId};
       if (!ownedThreads.some(function (t) {return t.threadId===meta.threadId;})) ownedThreads.unshift(meta);
       if (readOnlyChat && !input.value) { input.value = priorDraft; updateCount(); }
       readOnlyChat = false;
       selectedThread = meta.threadId; ++threadEpoch; pendingTurn = null; pendingChoice = null; clearHistory(); drawThreads();
-      await refreshProfile();
+      if (await refreshProfile()) profileCheckedAt=profileNow();
+      else if (checkingPortal) { revokePortal(); if(!destroyed)setBusy(false); return false; }
       if (destroyed) return false;
       setBusy(false); // after the profile read, so a Send pressed meanwhile cannot start a second turn ahead of the one that is waiting for this chat
+      return true;
+    }
+    function signedPortal() {
+      return authValid && (pageOrigin===portalPages[0].origin || pageOrigin===portalPages[1].origin);
+    }
+    async function prepareThreadChange() {
+      // No thread can be used for proof after an initial list/history
+      // failure. Validate the host login before even creating a new one.
+      if (direct && (!selectedThread || !needsPortalCheck())) {
+        checkingPortal=true;
+        try { await direct.tokens.renew(); } catch (err) { return revokePortal(); }
+        if (destroyed || listConsent || consentNeeded) return revokePortal();
+        return true;
+      }
+      if (!direct && !needsPortalCheck()) {
+        // A proxy authenticates each request against the host's current
+        // session. A recently opened thread can already have changed owners.
+        checkingPortal=true;
+        return await samePortalOwner(readOnlyChat) || revokePortal();
+      }
+      if (!readOnlyChat) return prepareIdleChat(input.value.trim());
+      checkingPortal=true;
+      if (!await samePortalOwner(true)) return revokePortal();
+      return true;
+    }
+    function needsPortalCheck() {
+      // Direct bearer tokens remain valid after a user changes in the host.
+      // The proxy instead authenticates the current host session on each call.
+      return signedPortal() && (pendingTurn || profileCheckedAt===undefined ||
+        profileNow()<profileCheckedAt || profileNow()-profileCheckedAt>=60000);
+    }
+    // Keep only the opaque thread binding for a later same-owner check.
+    // The old student's UI, memory controls and draft must not survive it.
+    function revokePortal() {
+      if (destroyed) return false;
+      ++profileEpoch;
+      profileCheckedAt=undefined;
+      profilePollTimers.splice(0).forEach(clearTimeout);
+      clearHistory(); forgetGuestChat(); retireFreshChoice();
+      accountLines=undefined; pendingChoice=null; pendingTurn=null;
+      memoryListeners.splice(0).forEach(function(off){off();});
+      memory.textContent=''; ownedThreads=[]; drawThreads();
+      input.value='';updateCount();
+      if (consentNeeded || listConsent) showConsentNote();
+      else add('err',"I couldn't verify this chat. Please check your login and try again.");
+      return false;
+    }
+    function sameDecision(items,choice) {
+      var matches=items.filter(function(item){return item.factId===choice.factId && !item.readOnly;});
+      if (matches.length!==1) return false;
+      var next=matches[0], shown=choice.shown;
+      if (shown) return next.key===shown.key && next.status===shown.status && next.value===shown.value &&
+        JSON.stringify(next.pendingChange)===JSON.stringify(shown.pendingChange);
+      var candidate=candidateFor(next);
+      return !!candidate && candidate.candidateId===choice.candidateId && candidate.expectedVersion===choice.expectedVersion &&
+        candidate.value===choice.value && candidate.oldValue===choice.oldValue && candidate.key===choice.key;
+    }
+    async function samePortalOwner(readOnly) {
+      if (destroyed || !signedPortal()) return false;
+      if (direct) {
+        try { await direct.tokens.renew(); } catch (err) { return false; }
+      } else if (!await refreshThreads()) return false;
+      return !destroyed && !listConsent && (readOnly ?
+        ownedThreads.some(function(t){return t.threadId===selectedThread && !!t.readOnlySite;}) :
+        !readOnlyChat && ownsSelectedThread());
+    }
+    // T-055.13. The signed profile cache can expire while this panel stays
+    // open. A new list of read-only fields invalidates the OLD evidence.
+    // Establish the baseline before a turn, so a change after sending still
+    // invalidates its reply. Never resubmit a turn or a memory decision.
+    async function prepareIdleChat(text,decision,submittedScope) {
+      clearEvidence();
+      pendingEvidence=submittedScope || null;
+      checkingPortal=true;
+      var scope = scopeVersion, thread = selectedThread, epoch = threadEpoch;
+      function current() {
+        return !destroyed && !dead && !panel.hidden && !readOnlyChat && authValid &&
+          scope===scopeVersion && thread===selectedThread && epoch===threadEpoch &&
+          input.value.trim()===text;
+      }
+      if (direct) {
+        try { await direct.tokens.renew(); }
+        catch (err) { return revokePortal(); }
+      }
+      if (!current()) return false;
+      if (!await refreshThreads() || !ownsSelectedThread()) return revokePortal();
+      if (!current()) return false;
+      // No evidence from the old snapshot remains. refreshProfile rebinds
+      // the account rows only after the same local thread has been verified.
+      accountLines=undefined;
+      if (!await refreshProfile(decision)) return revokePortal();
+      if (!current()) return false;
+      profileCheckedAt=profileNow();
       return true;
     }
     async function submitAuthenticated(fromComposer,restoredRead) {
@@ -3277,6 +3428,26 @@
         if (decided && input.value.trim() === text) input.value = '';
         return;
       }
+      if (signedPortal()) {
+        setBusy(true);
+        // A freshly created local thread may not appear in the next list
+        // yet. Its owner binding is current, but the host login may not be.
+        var draftAtSend=input.value, sendVersion=scopeVersion, readyToSend;
+        if (needsPortalCheck()) readyToSend=await prepareIdleChat(draftAtSend.trim(),null,submittedScope);
+        else {
+          checkingPortal=true;
+          pendingEvidence=submittedScope;
+          readyToSend=await samePortalOwner();
+          if (!readyToSend) revokePortal();
+          else readyToSend=sendVersion===scopeVersion && !panel.hidden && input.value===draftAtSend && !consentNeeded;
+        }
+        if (destroyed) return;
+        if (!readyToSend) {
+          pendingEvidence=null;
+          setBusy(false);
+          return;
+        }
+      }
       // The same intentional transport Retry keeps its id and bubble; changing text starts a new attempt.
       if (!pendingTurn || pendingTurn.text !== text || pendingTurn.threadId !== selectedThread) {
         pendingTurn = {text:text,threadId:selectedThread,id:(root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2))};
@@ -3300,10 +3471,31 @@
       var turnBody = {text:text,clientTurnId:turn.id}, carryId = peekGuestChatId(win);
       if (carryId) turnBody.guestChatId = carryId;
       var r = await resource('/threads/' + encodeURIComponent(selectedThread) + '/turns','POST',turnBody);
+      if (signedPortal() && r.ok && r.body && r.body.state==="ok" && own(r.body,"liveRecord")) checkingPortal=true;
+      if (checkingPortal && (r.status===401 || r.status===403 || r.status===404 ||
+          (r.ok && r.body && r.body.state!=="escalated" && !await samePortalOwner()))) {
+        revokePortal(); if(!destroyed)setBusy(false); return;
+      }
       // G5: the id is dropped only when the server says it is done with it: carried, or "none" (it holds no rows for this tenant). A crisis turn, a timeout or an error never drops it.
       if (carryId && r.ok && r.body && (r.body.guestChatCarried === true || r.body.guestChatNone === true)) dropGuestChatId(win);
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
+        // Reject a malformed or misrouted marker before normalizeReply can
+        // default an unknown state to ok or add a private message to history.
+        if (own(r.body,"liveRecord")) {
+          var marker=r.body.liveRecord;
+          var recordSite=signedPortal() && (marker==="linked" || marker==="preference" ||
+            (pageOrigin===portalPages[1].origin ? marker==="shortlist" || marker==="vidysea_list" :
+              marker==="assessment" || marker==="activity"));
+          if (!recordSite || r.body.state!=="ok" || !composerAction || panel.hidden || readOnlyChat ||
+              r.body.hostAction || r.body.signInSuggested || r.body.matchCheck || r.body.shortlistCheck ||
+              r.body.activityCheck || (r.body.assessmentCheck && marker!=="assessment")) {
+            clearEvidence();
+            actionOwner=null;
+            r={ok:true,body:r.body.state==="escalated"?{state:"escalated"}:
+              {state:"ok",message:"I couldn't verify this result. Please ask again."}};
+          }
+        }
         // A table cannot authorize a read or a navigation. Require the matching
         // signed operation, then use the normal account checks below. An invalid
         // envelope must not become an ordinary message in retained history.
@@ -3414,6 +3606,14 @@
         /^(?:please\s+)?check\s+my\s+learning\s+style\s+report(?:\s+and\s+(?:tell\s+me\s+)?how\s+(?:i\s+should|should\s+i|can\s+i)\s+use\s+it\s+to\s+study\s+biology)?[?.!]*$/i.test(turn.text)
         ? recentEvidence.openReport : null;
       var profileOK = await refreshProfile();
+      if (checkingPortal && !profileOK) {
+        revokePortal();
+        if (!destroyed) {
+          if (signedReply && signedReply.state==="escalated") showReply(normalizeReply({state:"escalated"}));
+          setBusy(false);
+        }
+        return;
+      }
       if (actionOwner && profileOK && actionScope===scopeVersion && signedEl && r.ok && r.body.state==="ok" &&
           !("hostAction" in r.body) && !("shortlistCheck" in r.body) && !("assessmentCheck" in r.body) && !("matchCheck" in r.body)) {
         var switchUi=!("activityCheck" in r.body) && switchCard(r.body.ui,turn.text);

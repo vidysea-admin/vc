@@ -542,7 +542,7 @@ export const STUDENT_API_DRAFT = {
           rankingProfile: str({ minLength: 1, maxLength: 64 }),
           memoryConfirmation: ref("MemoryPrompt"),
           liveRecord: {
-            type: "string", enum: ["shortlist", "activity", "linked", "assessment", "preference"],
+            type: "string", enum: ["shortlist", "activity", "linked", "assessment", "preference", "vidysea_list"],
             description: "Fresh account result. Revalidate the current thread before display and exclude the result from local history.",
           },
           liveTable: {
