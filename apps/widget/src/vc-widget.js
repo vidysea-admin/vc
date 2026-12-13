@@ -1685,14 +1685,44 @@
     // signed-in UI can supplement missing fields, with fixed vocabulary,
     // from a mounted Know Yourself panel. No report text, URL or student ID
     // is sent to VC, cached, or copied into the chat transcript.
-    var recentEvidence;
-    function clearEvidence() {
+    // An ongoing conversation may show several checked answers. Keep only
+    // DOM references and the original server lines for revocation, never a
+    // copy of the displayed values for another turn, thread or history.
+    var recentEvidence, pendingEvidence, evidenceLines = [];
+    function retireEvidenceControl() {
       var held = recentEvidence;
-      recentEvidence = null;
-      if (!held) return;
+      if (!held || held.retired) return;
+      held.retired = true;
       clearTimeout(held.timer);
       if (held.control && held.control.parentNode) held.control.parentNode.removeChild(held.control);
-      held.line.textContent = held.original;
+      if (held.control) held.line.textContent = held.line.textContent.replace(held.prompt, "Check the Learning Style report in Know Yourself.");
+      held.control = held.openReport = null;
+    }
+    function clearEvidence() {
+      pendingEvidence = null;
+      retireEvidenceControl();
+      recentEvidence = null;
+      evidenceLines.forEach(function(row) { row.line.textContent = row.original; });
+      evidenceLines = [];
+    }
+    function ownsSelectedThread() {
+      return ownedThreads.some(function(t) { return t.threadId === selectedThread && !t.readOnlySite; });
+    }
+    function evidenceInScope(held) {
+      var p = portalPages[0];
+      try {
+        return held && !destroyed && !dead && authValid && !panel.hidden && !readOnlyChat &&
+          !consentNeeded && !listConsent && held.epoch === threadEpoch && selectedThread === held.ownerThread &&
+          ownsSelectedThread() && portalHere(p) && doc.getElementById(p.id) === held.panel && portalVisible(held.panel);
+      } catch (e) { return false; }
+    }
+    function currentAssessmentPanel() {
+      var p = portalPages[0];
+      if (!selectedThread || !portalHere(p) || typeof doc.getElementById !== "function") return null;
+      try {
+        var scope = {ownerThread:selectedThread,epoch:threadEpoch,panel:doc.getElementById(p.id)};
+        return evidenceInScope(scope) ? scope : null;
+      } catch (e) { return null; }
     }
     function joinLabels(a) {
       return a.length > 1 ? a.slice(0,-1).join(", ") + " and " + a[a.length-1] : a[0];
@@ -1761,15 +1791,16 @@
           /\b(?:another|friend|their|his|her|someone|classmate)\b|[\p{L}]+['’]s\s+(?:assessment|learning|results?|report)/iu.test(question)) return;
       var box = doc.getElementById(p.id);
       if (!box || !portalVisible(box) || !box.querySelectorAll) return;
-      var held = {line:line, original:line.textContent, panel:box, ownerThread:selectedThread};
+      if (recentEvidence && !evidenceInScope(recentEvidence)) return clearEvidence();
+      var held = {line:line, original:line.textContent, panel:box, ownerThread:selectedThread, epoch:epoch,
+        prompt:"Select “Check my Learning Style report” to use the result shown in Know Yourself."};
+      evidenceLines.push({line:line, original:held.original});
       recentEvidence = held;
       function current() {
-        return recentEvidence === held && !destroyed && !dead && authValid && !panel.hidden && !readOnlyChat &&
-          !consentNeeded && !listConsent && epoch === threadEpoch && selectedThread === held.ownerThread &&
-          portalHere(p) && line.parentNode && doc.getElementById(p.id) === box && portalVisible(box);
+        return recentEvidence === held && !held.retired && line.parentNode && evidenceInScope(held);
       }
       function paint(wait) {
-        if (recentEvidence !== held) return;
+        if (recentEvidence !== held || held.retired) return;
         try {
           if (!current()) { clearEvidence(); return; }
           var seen = doneRows(box);
@@ -1781,21 +1812,24 @@
               return "Marked Done in Know Yourself: " + joinLabels(seen.names) + ".";
             if (styles.length && part === "I can't verify your learning-style result yet.") return styleAdvice(styles, check.biology);
             if (check.learning && seen.button && part === "I can't verify your learning-style result yet.")
-              return "Select “Check my Learning Style report” to use the result shown in Know Yourself.";
+              return held.prompt;
             if (styles.length && part.indexOf("While you check, ") === 0) return "";
             return part;
           }).filter(Boolean).join("\n");
           line.textContent = next;
           if (held.control && held.control.parentNode) held.control.parentNode.removeChild(held.control);
+          held.control = held.openReport = null;
           if (check.learning && seen.button && !styles.length) {
             var button = el(doc,"button","pagebtn",wait ? "Checking your report…" : "Check my Learning Style report");
             button.type = "button"; button.disabled = !!wait;
-            button.addEventListener("click",function() {
+            function openReport() {
               if (!current() || button !== held.control || button.disabled) return;
               var live = doneRows(box).button;
               if (!live || live !== seen.button) return;
               try { live.click(); paint(60); } catch(e) { clearEvidence(); }
-            });
+            }
+            button.addEventListener("click",openReport);
+            if (!wait && line.textContent.indexOf(held.prompt) >= 0) held.openReport = openReport;
             held.control = button;
             bubbleEl.appendChild(button);
             if (wait) held.timer = setTimeout(function(){ paint(wait-1); },250);
@@ -2221,7 +2255,7 @@
       if (!destroyed) listConsent = !!r.consent; // each list answer sets it, so a later non-consent failure clears it
       if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return false;
       ownedThreads = r.body.threads.slice(0,50).filter(function (t) { return t && validId(t.threadId); });
-      if (recentEvidence && !ownedThreads.some(function (t) { return t.threadId === recentEvidence.ownerThread; })) clearEvidence();
+      if ((recentEvidence || pendingEvidence) && !ownsSelectedThread()) clearEvidence();
       drawThreads(); return true;
     }
     // t057 run8 C6: the API decides a candidate only from the thread that proposed it (profile-facts requireCandidateThread -> 409 memory_changed); a threadless candidate never matches
@@ -2382,6 +2416,7 @@
       return r.ok;
     }
     function showReadOnlyChat(site, refused) {
+      clearEvidence();
       readOnlyChat = true;
       pendingTurn = null; pendingChoice = null; ++profileEpoch;
       if (mode === 'voice') setMode('chat');
@@ -2435,10 +2470,13 @@
       setBusy(false); // after the profile read, so a Send pressed meanwhile cannot start a second turn ahead of the one that is waiting for this chat
       return true;
     }
-    async function submitAuthenticated() {
+    async function submitAuthenticated(fromComposer) {
       var text = input.value.trim();
       if (!text || busy || dead || destroyed || readOnlyChat) return;
       if (text.length > MAX_TEXT) { add('err', TOO_LONG_TEXT); return; } // never sent, never cleared: the server would answer 400
+      // Bind at Send, before a reply can arrive on a different panel or
+      // account. Suggested questions from cards do not authorise a UI read.
+      var submittedScope = fromComposer === true ? currentAssessmentPanel() : null;
       // 30 Nov: with no open chat (the list failed to load, or the student needs a guardian's consent to see past chats) the first Send starts one;
       // before, this returned silently and Send looked dead. newThread keeps the draft on failure and says "Could not start a chat".
       if (!selectedThread) {
@@ -2464,8 +2502,9 @@
         add('me',text);
       }
       var turn = pendingTurn;
-      clearEvidence();
-      var checkEpoch = threadEpoch, checkFresh = !turn.attempted;
+      if (recentEvidence && !evidenceInScope(recentEvidence)) clearEvidence();
+      else retireEvidenceControl();
+      pendingEvidence = !turn.attempted ? submittedScope : null;
       turn.attempted = true;
       if (turn.freshOnRetry) { turn.id = (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2)); delete turn.freshOnRetry; }
       if (input.value.trim() === text) { input.value = ''; updateCount(); } // not a draft typed while the chat was being created
@@ -2479,11 +2518,15 @@
       if (destroyed || turn.threadId !== selectedThread) return;
       if (r.ok && r.body && typeof r.body === 'object') {
         var signedReply = normalizeReply(r.body);
-        var check = checkFresh && r.body.state === "ok" && !r.body.hostAction && r.body.assessmentCheck;
-        var signedEl = showReply(signedReply, check ? {check:check,text:turn.text,epoch:checkEpoch} : undefined); pendingTurn = null;
+        if (recentEvidence && (r.body.state !== "ok" || !evidenceInScope(recentEvidence))) clearEvidence();
+        var check = pendingEvidence && pendingEvidence === submittedScope && evidenceInScope(submittedScope) &&
+          r.body.state === "ok" && !r.body.hostAction && r.body.assessmentCheck;
+        pendingEvidence = null;
+        var signedEl = showReply(signedReply, check ? {check:check,text:turn.text,epoch:submittedScope.epoch} : undefined); pendingTurn = null;
         // 5 Dec (Umesh, signed in: "search krna chaiyee frontend mai"): the same page action as a guest's, for this live reply only.
         if ((signedReply.state === 'ok' || signedReply.state === 'no_sourced_answer') && signedReply.hostAction) afterHostAction(signedReply.hostAction, signedEl, signedReply.message, turn.text);
       } else {
+        clearEvidence();
         restoreDraft(text);
         if (r.status === 409 && r.body && r.body.error === 'turn_in_progress') {
           // The server is still running this same turn (e.g. the host proxy cut the wait early). Keep the SAME id: once it finishes, Retry is
@@ -2500,7 +2543,16 @@
           add('err','Memory or chat state changed. Review the current choice, then retry your message.');
         } else add('err',r.status === 401 || r.status === 403 ? 'Please sign in again. Your question is kept for Retry.' : 'Could not get a reply. Your question is kept for Retry.');
       }
-      await refreshProfile(); pollProfileAfterTurn();
+      // The student may type the precise action instead of pressing the
+      // button. A general question, model output or replay cannot open it.
+      var request = check && check.learning && recentEvidence && recentEvidence.openReport &&
+        /^(?:please\s+)?check\s+my\s+learning\s+style\s+report(?:\s+and\s+(?:tell\s+me\s+)?how\s+(?:i\s+should|should\s+i|can\s+i)\s+use\s+it\s+to\s+study\s+biology)?[?.!]*$/i.test(turn.text)
+        ? recentEvidence.openReport : null;
+      var profileOK = await refreshProfile();
+      if (request && profileOK && recentEvidence && request === recentEvidence.openReport &&
+          await refreshThreads() && recentEvidence && request === recentEvidence.openReport &&
+          !doc.querySelectorAll('[role="dialog"][aria-label="Learning Style report"]').length) request();
+      pollProfileAfterTurn();
       if (destroyed) return;
       setBusy(false); input.focus();
     }
@@ -2525,8 +2577,8 @@
 
     var guestTurns = []; // unit 3: the last guest turns {q, a}, in this page's memory only
     var guestAsked = false; // 3 Dec review A: the visitor sent a question on this page (a late read-back is then dropped)
-    async function submit() {
-      if (auth) return submitAuthenticated();
+    async function submit(fromComposer) {
+      if (auth) return submitAuthenticated(fromComposer);
       var text = input.value.trim();
       if (!text || busy || dead || waitTimer) return;
       if (text.length > MAX_TEXT) { add("err", TOO_LONG_TEXT); return; } // the API rejects over 4000 with a 400; keep the text in the box
@@ -2805,10 +2857,10 @@
     }
     listen(bubble, "click", function () { if (panel.hidden) open(); else shut(); });
     listen(close, "click", shut);
-    listen(form, "submit", function (ev) { ev.preventDefault(); submit(); });
+    listen(form, "submit", function (ev) { ev.preventDefault(); submit(true); });
     listen(input, "input", updateCount);
     listen(input, "keydown", function (ev) {
-      if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); }
+      if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(true); }
     });
     listen(shadow, "keydown", function (ev) {
       if (ev.key === "Escape" && !page && !panel.hidden) { ev.stopPropagation(); shut(); }
@@ -2860,13 +2912,20 @@
     }
     (doc.body || doc.documentElement).appendChild(host);
     queueLift();
+    if (auth) {
+      listen(win, "pagehide", clearEvidence);
+      listen(win, "popstate", clearEvidence);
+      listen(win, "hashchange", clearEvidence);
+    }
     if (typeof win.MutationObserver === 'function') {
       observer = new win.MutationObserver(function () {
         if (reportPanel && (!reportPanel.isConnected || !portalHere(portalPages[0]))) clearReportHint();
-        if (recentEvidence && (!recentEvidence.panel.isConnected || !portalHere(portalPages[0]))) clearEvidence();
+        if ((pendingEvidence && !evidenceInScope(pendingEvidence)) ||
+            (recentEvidence && !evidenceInScope(recentEvidence))) clearEvidence();
         if (!host.isConnected) destroy(); else queueLift();
       });
-      observer.observe(doc.documentElement, {childList:true,subtree:true,attributes:true,attributeFilter:['class','style','hidden']});
+      observer.observe(doc.documentElement, {childList:true,subtree:true,attributes:true,
+        attributeFilter:['class','style','hidden','id','inert','disabled','aria-hidden','aria-disabled']});
     }
     if (page) reveal(false);
     // 3 Dec: the page before this one was left by an Open in the chat: open again. A guest's turns are read back first (the welcome card waits for that read

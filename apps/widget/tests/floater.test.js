@@ -115,6 +115,7 @@ function setup(cfgOver, opts) {
   opts = opts || {};
   const doc = makeDoc();
   const win = makeWin(opts.vw || 1280, opts.vh || 800);
+  if (opts.observer) win.MutationObserver=opts.observer;
   if (opts.sessionStorage) win.sessionStorage = opts.sessionStorage; // D-177: set before the mount, as a real tab's is
   if (opts.origin) win.location = { origin: opts.origin }; // 1 Dec: the host page origin (page buttons, same-site pop-out)
   if (opts.location) win.location = opts.location; // 5 Dec: a full fake location (origin, pathname, assign) for the site search
@@ -4551,8 +4552,8 @@ function sitePage(pathname, fields) {
   const hist = { pushed: [], pushState(s, t, u) { this.pushed.push(u); } };
   return { loc, hist, fields: fields || [] };
 }
-function siteSetup(page, fetchImpl, tab, cfg) {
-  const q = setup(cfg || {}, { fetch: fetchImpl, location: page.loc, history: page.hist, sessionStorage: tab && tab.storage });
+function siteSetup(page, fetchImpl, tab, cfg, observer) {
+  const q = setup(cfg || {}, { fetch: fetchImpl, location: page.loc, history: page.hist, sessionStorage: tab && tab.storage, observer });
   q.doc.querySelectorAll = () => page.fields;
   return q;
 }
@@ -4588,12 +4589,14 @@ function assessmentWorld(o={}) {
   const check=o.check || {names:true,learning:true,biology:true};
   const answer={state:"ok",message:(o.summary||"")+checkMessage,assessmentCheck:check};
   const fetcher=authFetch((url,init)=>{
+    if(url.endsWith("/turns") && o.nextReply) return o.nextReply;
     if(url.endsWith("/turns"))return resp(200,answer);
     if(o.reject && url.endsWith("/profile")) return {ok:false,status:o.reject,json:async()=>{throw Error("not JSON")}};
     if(o.switched && url.endsWith("/threads")) return resp(200,{threads:[{threadId:"next-student"}]});
+    if(o.foreign && url.endsWith("/threads")) return resp(200,{threads:[{threadId:"owned-1",readOnlySite:"Vidysea"}]});
     if(url.endsWith("/threads/owned-1"))return resp(200,{threadId:"owned-1",turns:[{role:"assistant",text:checkMessage,assessmentCheck:check}]});
   });
-  const q=siteSetup(page,fetcher,tab,AUTH_CFG());
+  const q=siteSetup(page,fetcher,tab,AUTH_CFG(),o.observer);
   const visible={getClientRects:()=>[{height:18,width:45}],isConnected:true};
   const rows=(o.rows||["Learning Style","Personality","Multiple Intelligence"]).map((name,i)=>{
     const row={...visible,tagName:"BUTTON",disabled:true,children:[""+(i+1),name,o.pending?"Pending":"Done"].map(textContent=>({tagName:"SPAN",textContent,...visible}))};
@@ -4630,6 +4633,159 @@ test("T055.6 no report is opened by a model or a retry, a student can request th
   control.fire("click");
   assert.equal(w.clicked,1);assert.match(q.log.textContent,/Visual.*heart/);
   q.h.destroy();
+});
+const checkStyleCommand="Check my Learning Style report and tell me how I should use it to study biology.";
+test("T055.7 subsequent turns preserve visible answers only inside the live owner chat",async()=>{
+  const opts={open:true}, {q,fetcher,tab}=assessmentWorld(opts);
+  await q.h.ready;q.h.open();
+  try {
+    await sendText(q,checkQuestion);
+    await sendText(q,"What is my learning style?");
+    opts.nextReply=resp(200,{state:"ok",message:"Three short sessions."});
+    await sendText(q,"Can you split that into three sessions?");
+    assert.match(q.log.textContent,/Three short sessions/);
+    assert.equal((q.log.textContent.match(/highlights Visual/g)||[]).length,2);
+    assert.doesNotMatch(JSON.stringify(fetcher.calls)+JSON.stringify([...tab.store]),/Personality|Visual/);
+    q.close.fire("click"); q.h.open();
+    assert.doesNotMatch(q.log.textContent,/Personality|Visual/);
+  } finally { q.h.destroy(); }
+});
+test("T055.7 a later failed or refused turn clears every live result and retires old buttons",async()=>{
+  for (const code of [401,403,404,409,503]) {
+    const opts={open:true},w=assessmentWorld(opts),{q}=w;
+    await q.h.ready;q.h.open();
+    try {
+      await sendText(q,checkQuestion);
+      w.open=false;
+      await sendText(q,"What is my learning style?");
+      const old=q.log.find(n=>n.tagName==="BUTTON"&&n.textContent==="Check my Learning Style report");
+      assert.ok(old);
+      opts.nextReply=resp(code,{error:"thread_on_other_site"});
+      await sendText(q,"Please explain that.");
+      old.fire("click");
+      assert.equal(w.clicked,0);
+      assert.doesNotMatch(q.log.textContent,/Personality|Visual|Check my Learning Style report/);
+    } finally { q.h.destroy(); }
+  }
+});
+test("T055.7 a fresh explicit owner check opens exactly one native report, not on replay or a lost session",async()=>{
+  for(const opts of [{},{open:true},{pending:true},{reject:403},{switched:true},{origin:SITE},{path:"/dashboard"}]) {
+    const w=assessmentWorld(opts), {q}=w;
+    await q.h.ready;q.h.open();
+    try {
+      assert.equal(w.clicked,0);
+      await sendText(q,checkStyleCommand);
+      assert.equal(w.clicked,Object.keys(opts).length ? 0 : 1,JSON.stringify(opts));
+      if(!Object.keys(opts).length) assert.match(q.log.textContent,/highlights Visual.*heart/);
+    } finally { q.h.destroy(); }
+  }
+});
+test("T055.7 an explicit command never runs from a retry or across a close and reopen",async()=>{
+  for(const retry of [true,false]) {
+    const opts={},w=assessmentWorld(opts),{q}=w;
+    await q.h.ready;q.h.open();
+    try {
+      let release;
+      opts.nextReply=retry ? resp(503,{error:"unavailable"}) : new Promise(resolve=>{release=resolve;});
+      await sendText(q,checkStyleCommand);
+      assert.equal(w.clicked,0);
+      if (retry) {
+        assert.equal(q.input.value,checkStyleCommand);
+        delete opts.nextReply;
+        await sendText(q,checkStyleCommand);
+      } else {
+        q.close.fire("click");q.h.open();
+        release(resp(200,{state:"ok",message:checkMessage,assessmentCheck:{names:true,learning:true,biology:true}}));
+        await new Promise(resolve=>setImmediate(resolve));
+      }
+      assert.equal(w.clicked,0);
+      assert.doesNotMatch(q.log.textContent,/Personality|Visual|button.*Check my Learning Style report/);
+      assert.ok(!q.log.find(n=>n.tagName==="BUTTON"&&n.textContent==="Check my Learning Style report"));
+    } finally { q.h.destroy(); }
+  }
+});
+test("T055.7 an outstanding check belongs to the original panel and current owned thread",async()=>{
+  for (const change of ["arrival","replacement","account","readOnly"]) {
+    const opts={path:change==="arrival"?"/dashboard":undefined,open:change==="account"||change==="readOnly"};
+    const w=assessmentWorld(opts),{q}=w;
+    await q.h.ready; q.h.open();
+    try {
+      let release;
+      opts.nextReply=new Promise(resolve=>{release=resolve;});
+      await sendText(q,checkStyleCommand);
+      if (change==="arrival") q.win.location.pathname=portalRoutes[0].path;
+      if (change==="replacement") {
+        const newBox={...q.doc.getElementById(portalRoutes[0].id)};
+        q.doc.getElementById=id=>id===portalRoutes[0].id?newBox:null;
+      }
+      if (change==="account" || change==="readOnly") {
+        opts.switched=change==="account"; opts.foreign=change==="readOnly";
+        await q.h.refreshThreads();
+      }
+      release(resp(200,{state:"ok",message:checkMessage,assessmentCheck:{names:true,learning:true,biology:true}}));
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(w.clicked,0,change);
+      assert.doesNotMatch(q.log.textContent,/Personality|Visual/,change);
+    } finally {q.h.destroy();}
+  }
+});
+test("T055.7 a temporarily inactive or renamed panel loses both displayed and pending evidence",async()=>{
+  for (const attr of ["aria-hidden","aria-disabled","inert","id","hidden"]) {
+    let notify;
+    const opts={open:true,observer:class {
+      constructor(fn){this.fn=fn;}
+      observe(node,options){notify=()=>{if(options.attributeFilter.includes(attr)) this.fn();};}
+      disconnect(){}
+    }};
+    const w=assessmentWorld(opts),{q}=w;
+    await q.h.ready; q.h.open();
+    try {
+      q.h.host.isConnected=true;
+      await sendText(q,checkQuestion);
+      assert.match(q.log.textContent,/highlights Visual/);
+      let release;
+      w.open=false;
+      opts.nextReply=new Promise(resolve=>{release=resolve;});
+      await sendText(q,checkStyleCommand);
+      const find=q.doc.getElementById, panel=find(portalRoutes[0].id);
+      if (attr==="id") q.doc.getElementById=()=>null;
+      else panel.closest=s=>s.includes("["+attr)?panel:null;
+      notify();
+      delete panel.closest; q.doc.getElementById=find;
+      notify();
+      release(resp(200,{state:"ok",message:checkMessage,assessmentCheck:{names:true,learning:true,biology:true}}));
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(w.clicked,0,attr);
+      assert.doesNotMatch(q.log.textContent,/Personality|Visual/,attr);
+      opts.nextReply=okReply("Still connected.");
+      await sendText(q,"Hello again");
+      assert.match(q.log.textContent,/Still connected/);
+    } finally { q.h.destroy(); }
+  }
+});
+test("T055.7 server-authored card text cannot stand in for the student's typed command",async()=>{
+  const ui=c1Mut(s=>{c1Find(s,"open0").action.event={name:"vc_ask",context:{text:"Check my Learning Style report"}};});
+  const opts={nextReply:resp(200,{state:"ok",message:"Choose a page",ui})};
+  const w=assessmentWorld(opts),{q}=w;
+  await q.h.ready; q.h.open();
+  try {
+    await sendText(q,"What pages are available?");
+    const card=q.log.find(n=>n.tagName==="BUTTON"&&n.textContent==="Open");
+    assert.ok(card);
+    delete opts.nextReply;
+    card.fire("click");
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(w.fetcher.calls.filter(c=>c.url.endsWith("/turns")).length,2);
+    assert.equal(w.clicked,0);
+    assert.doesNotMatch(q.log.textContent,/Personality|Visual/);
+  } finally {q.h.destroy();}
+});
+test("T055.7 indirect questions, altered commands and other students cannot trigger a report",async()=>{
+  for (const text of ["What is my learning style?","Do not check my Learning Style report.","Check my Learning Style report for Riya.","He said check my Learning Style report.","Check my Learning Style report and send it to someone."]) {
+    const w=assessmentWorld(),{q}=w;
+    await q.h.ready;q.h.open();
+    try { await sendText(q,text); assert.equal(w.clicked,0,text); } finally { q.h.destroy(); }
+  }
 });
 test("T055.6 no browser evidence on unverified rows, other sites, bad flags or another student's question",async()=>{
   for(const opts of [{pending:true},{origin:SITE},{path:"/dashboard"},{check:{names:true,learning:true,biology:true,untrusted:true}},{text:"Show Riya's assessment results."}]){

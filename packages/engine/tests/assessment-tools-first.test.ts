@@ -33,6 +33,17 @@ async function ask(text: string, facts: Fact[] = [], overrides?: Partial<Pathlyn
 const mixed = "Which assessments have I completed, and how should I use my learning style to study biology?";
 const namesMissing = "I can't verify the names of your completed assessments yet.";
 const styleMissing = "I can't verify your learning-style result yet.";
+test("T-055.7 direct report check with a study request uses the authorised reader before any advice",async()=>{
+  const text="Check my Learning Style report and tell me how I should use it to study biology.";
+  const missing=await reply(text);
+  assert.deepEqual(missing.assessmentCheck,{names:false,learning:true,biology:true});
+  const verified=await reply(text,[status,learning]);
+  assert.equal(verified.assessmentCheck,undefined);
+  assert.match(verified.message ?? "",/Visual.*plant cell/i);
+  const spaced=await reply("Check my learning  style report and tell me how I should use it  to study biology.",[status,learning]);
+  assert.match(spaced.message ?? "",/Visual.*plant cell/i);
+  assert.deepEqual((await reply("Check my learning  style report")).assessmentCheck,{names:false,learning:true,biology:false});
+});
 test("T-055.6: prompt only for the missing fields, with one replaceable line per missing topic", async () => {
   const empty = await reply(mixed);
   assert.deepEqual(empty.assessmentCheck, {names:true,learning:true,biology:true});

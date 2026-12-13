@@ -47,7 +47,8 @@ export function portalPlan(tenant: string, text: string): Plan | undefined {
         /(?<![\p{L}\p{M}])(?!(?:what|how|where|who|when|why|it|that|here|there|pathlynks)'s\b)[\p{L}\p{M}-]+'s\s+(?:completed\s+)?(?:assessments?|learning[ -]style|combined reports?|test results?)\b/iu.test(q)) return {kind:"refuse"};
     if (/^(?:(?:please\s+)?(?:show|list|name)(?: me)?\s+)?my completed assessments?[?.!]*$/i.test(q) ||
         /^(?:mere|meri) (?:completed )?assessments? (?:dikhao|batao)[?.!]*$/i.test(q)) return {kind:"read",tool:"pathlynks_assessment"};
-    if (/^how (?:can|should|do) i (?:use|apply) my learning style(?: (?:to study|for) [a-z -]{1,50})?[?.!]*$/i.test(q))
+    if (/^(?:please\s+)?check\s+my\s+learning\s+style\s+report(?:\s+and\s+(?:tell\s+me\s+)?how\s+(?:i\s+should|should\s+i|can\s+i)\s+use\s+it\s+to\s+study\s+biology)?[?.!]*$/i.test(q) ||
+        /^how (?:can|should|do) i (?:use|apply) my learning style(?: (?:to study|for) [a-z -]{1,50})?[?.!]*$/i.test(q))
       return {kind:"read",tool:"pathlynks_report"};
   }
   const reader = readers.find(name => name === intent);

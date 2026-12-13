@@ -659,7 +659,7 @@ function signedLearningResult(text: string, memory: ExploreMemory): string | und
   const lang = dataPageLang(text);
   const label = lang === "hi" ? "सीखने की शैली" : "Learning style";
   const suggestion = /\bbiology\b/i.test(text) && style ? BIOLOGY_TRIALS.get(style) ?? trial : trial;
-  return label + ": " + style + (interpret && lang === "en" ? ". " + suggestion : "");
+  return label + ": " + style + ((interpret || /\buse it to study\b/i.test(text)) && lang === "en" ? ". " + suggestion : "");
 }
 
 // T-055: assessment submissions and combined report are independent reads. A
@@ -668,6 +668,9 @@ async function assessmentEvidence(
   text: string, studentId: string, memory: ExploreMemory,
   tool: "pathlynks_assessment" | "pathlynks_report", port: PathlynksPort | undefined, timeoutMs: number, maxLength: number,
 ): Promise<Pick<TurnResponse,"message" | "assessmentCheck">> {
+  // The portal reader accepts flexible spacing. Interpret the same words
+  // when selecting the signed result and the requested study activity.
+  text = text.replace(/\s+/g, " ").trim();
   const asksLearning = /learning[ -]?style|\bhow\s+i\s+learn\b|\blearn\s+best\b|सीखने|seekhne/i.test(text);
   const asksNames = /\b(?:which|what|my completed|mere|meri)\s+(?:completed\s+)?assessments?\b|\b(?:name|list)\s+(?:them|my assessments)\b/i.test(text);
   const asksStatus = tool === "pathlynks_assessment" || asksNames || /\bassessments?\b.{0,45}\b(?:status|completed|finished|pending|taken)\b/i.test(text);
