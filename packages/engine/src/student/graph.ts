@@ -131,7 +131,7 @@ import {
   foreignScriptForHi,
   HI_SCRIPT_RULE,
 } from "./lang.js";
-import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
@@ -5032,6 +5032,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (judged?.verdict === "site_help" && (!siteHelpCue(input.text, input.publicPage) || carryFollowUp)) {
             judged = judged.masked !== "" && maskedOnlyReplaces(input.text, judged.masked) ? { ...judged, verdict: "general" } : undefined;
             if (!judged) judgeReason = "mask_guard";
+          }
+          // r37 P0 (15 Dec): "fine, what is my next step?" after a chat asks VC to conclude from this chat. With earlier turns, no identifier
+          // and no saved-data words, a stored_data verdict on it is answered as general; the reply works from the chat, never saved data.
+          if (judged?.verdict === "stored_data" && lastQ !== "" && floor.spans.length === 0 && isNextStepAsk(input.text)) {
+            judged = { ...judged, verdict: "general", masked: input.text };
           }
           if (judged?.verdict === "stored_data") {
             gateLog("stored_data", "sign_in");

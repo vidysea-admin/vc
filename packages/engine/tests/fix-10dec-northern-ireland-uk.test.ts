@@ -85,3 +85,13 @@ test("the guest mask still hides a home in Belfast or Northern Ireland", async (
     assert.doesNotMatch(m, /Belfast|Northern Ireland/u, q + " => " + m);
   }
 });
+
+// r37 P0 (15 Dec): "I prefer English-speaking countries" after "Germany or Ireland?" was answered about England. The language is not a place.
+test("r37: English as a language never names England as the destination", () => {
+  for (const q of ["I prefer English-speaking countries", "english speaking country please", "Which English test for Germany?", "Can I study in English in Germany?", "English-medium universities in Europe"]) {
+    assert.notEqual(singleDestination(q), "england", q);
+    assert.ok(!countriesInLocalized(q).includes("england"), q);
+  }
+  assert.equal(singleDestination("Which English test for Germany?"), "germany");
+  for (const q of ["I want to study in England", "MBA in England", "Top English universities for law"]) assert.equal(singleDestination(q), "england", q);
+});

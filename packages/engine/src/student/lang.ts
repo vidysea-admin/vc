@@ -566,9 +566,12 @@ const NI_SRC = String.raw`\bnorthern[\s-]*ir(?:eland|ish)\b|\bn\.\s*ireland\b|\b
 export const NORTHERN_IRELAND_ALL = new RegExp(NI_SRC, "giu");
 export const FROM_NORTHERN_IRELAND = new RegExp(String.raw`\bfrom\s+(?:${NI_SRC})`, "giu");
 const DUBLIN = /\bdublin\b|डबलिन/iu;
+const ENGLISH_LANGUAGE = /\b(?:in|through|taught\s+in)\s+english\b|\benglish[\s-]*(?:speaking|spoken|language|languages|medium|taught|tests?|exams?|proficiency|requirements?|scores?|skills?|courses?|literature|honou?rs|hons|teachers?|teaching|level|fluency|grammar|speakers?)\b/giu;
 export function countriesInLocalized(raw: string): string[] {
   // PL-G-063 (10 Dec): New South Wales is Australia, never Wales.
-  const nfc = raw.normalize("NFC").replace(FROM_NORTHERN_IRELAND, " ").replace(/\bnew\s+south\s+wales\b/giu, " Australia ");
+  // r37 P0 (15 Dec): English the language ("English-speaking countries", "English test", "in English") is no destination.
+  const nfc = raw.normalize("NFC").replace(FROM_NORTHERN_IRELAND, " ").replace(/\bnew\s+south\s+wales\b/giu, " Australia ")
+    .replace(ENGLISH_LANGUAGE, " ");
   const text = nfc.replace(NORTHERN_IRELAND_ALL, " ");
   const found = new Set(countriesIn(text).map(canonCountry));
   if (text !== nfc) found.add("uk");

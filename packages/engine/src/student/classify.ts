@@ -649,6 +649,24 @@ export function isSavedDataAsk(text: string): boolean {
   return [STORED_DATA_RES, STORE_OR_CHANGE_RES].some((list) => list.some((re) => re.test(t)));
 }
 
+/**
+ * r37 P0 (15 Dec): "fine, what is my next step?" after a guest chat asks VC to conclude from that chat, not for saved data. True only for a
+ * next-step ask that names no saved data (isSavedDataAsk false). The caller also requires earlier turns in the chat.
+ */
+const NEXT_STEP_RES: RegExp[] = [
+  /\bwhat(?:'s|’s|\s+is|\s+are|\s+would\s+be|\s+should\s+be)?\s+(?:my|the|our)\s+next\s+steps?\b/iu,
+  /\bwhat\s+(?:should|do|can|must)\s+i\s+do\s+(?:next|now|then)\b/iu,
+  /\b(?:my|mera|meri|mere)\s+(?:next|agla|agle)\s+(?:steps?|kadam)\b/iu,
+  /\bnext\s+steps?\s+(?:for\s+me|kya)\b/iu,
+  /\bab\s+(?:mujhe\s+)?kya\s+kar(?:na|u|un|oon)\b/iu,
+  /(?:मेरा|अगला)\s+(?:अगला\s+)?(?:कदम|स्टेप)/u,
+];
+export function isNextStepAsk(text: string): boolean {
+  const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+  if (t.length === 0 || t.length > 200 || isSavedDataAsk(t)) return false;
+  return NEXT_STEP_RES.some((re) => re.test(t));
+}
+
 /** Indian cities the topic vocabulary knows only as institute campuses ("IIT Kanpur"); elsewhere they are where the student lives. */
 const CAMPUS_CITIES = new Set("bombay mumbai delhi madras chennai kanpur kharagpur roorkee guwahati hyderabad bangalore bengaluru pune kolkata calcutta lucknow patna jaipur indore bhopal ahmedabad nagpur trichy tiruchirappalli warangal surathkal allahabad prayagraj varanasi bhubaneswar dhanbad mandi ropar jodhpur gandhinagar".split(" "));
 const CAMPUS_PREFIX = /\b(?:iit|iits|nit|nits|iiit|iiits|iim|iims|aiims|iiser|bits|du|university\s+of|college\s+of)\s*$/i;

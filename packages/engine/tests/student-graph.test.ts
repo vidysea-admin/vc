@@ -4722,3 +4722,28 @@ test("a profile ask whose model answer fails or declines still gets the web answ
     assert.doesNotMatch(JSON.stringify(grounded.calls), /Canada|doctor/, "the web call never carries the saved facts");
   }
 });
+
+// r37 P0 #1 (15 Dec, both sites): after a chat, "fine, what is my next step?" got the saved-grades sign-in wall. The judge read "my next
+// step" as saved data. A next-step ask with earlier turns and no saved-data words is answered from the chat; with no earlier turn, or
+// with saved-data words, the sign-in reply stands.
+test("r37: a guest next-step ask after a chat is answered, not walled, even when the judge says stored_data", async () => {
+  const ctx = { context: [{ q: "Germany or Ireland for computer science?", a: "Germany is cheaper; Ireland is English-speaking." }, { q: "I prefer English-speaking countries", a: "Ireland fits that." }] };
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+    for (const text of ["fine, what is my next step?", "ok so what should I do next?", "Theek hai, ab mera next step kya hai?"]) {
+      const judge = fakeJudge((q: string) => ({ verdict: "stored_data", masked: q, reason: "own_progress" }));
+      const { out } = await judgedTurn(text, judge, partner, { input: ctx });
+      assert.notEqual(out.response.state, "sign_in_required", partner + " " + text);
+      assert.doesNotMatch(out.response.message ?? "", /show only after you sign in/, partner + " " + text);
+    }
+  }
+});
+test("r37: the next-step carve-out needs earlier turns and never opens saved data", async () => {
+  const ctx = { context: [{ q: "Germany or Ireland for computer science?", a: "Germany is cheaper." }] };
+  const stored = fakeJudge((q: string) => ({ verdict: "stored_data", masked: q, reason: "own_progress" }));
+  const first = await judgedTurn("what is my next step?", stored, "vidysea-dev");
+  assert.equal(first.out.response.state, "sign_in_required");
+  for (const text of ["what is my next step in my saved shortlist?", "show my progress and my next step"]) {
+    const { out } = await judgedTurn(text, fakeJudge((q: string) => ({ verdict: "stored_data", masked: q, reason: "x" })), "vidysea-dev", { input: ctx });
+    assert.equal(out.response.state, "sign_in_required", text);
+  }
+});
