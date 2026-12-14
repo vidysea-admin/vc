@@ -83,6 +83,34 @@ function currentEnough(f: ProfileFactDoc, now: number): boolean {
   return age >= 0 && age < PREFERENCE_MAX_AGE_MS;
 }
 
+/** Hard cap on one student's fact rows read for dedupe; a student has few, this only bounds a runaway. */
+const STUDENT_FACT_CAP = 500;
+
+/** A pending change a reader can act on: not mid-publication, and not a case-only restatement of the saved value. */
+function surfacedPending(r: ProfileFactDoc): boolean {
+  return r.proposalPending === undefined && r.pendingChange !== undefined && !(r.status === "confirmed" && sameFactValue(r.value, r.pendingChange.value));
+}
+
+/**
+ * Which of two rows for the same public key is shown. Order: a surfaced pending change (never silently dropped), confirmed,
+ * most recently decided (an unparseable date counts as 0), the row stored under the canonical key, then the lower factId.
+ * Negative = a wins.
+ */
+function compareFactRows(a: ProfileFactDoc, b: ProfileFactDoc): number {
+  const score = (r: ProfileFactDoc) => [surfacedPending(r) ? 1 : 0, r.status === "confirmed" ? 1 : 0, Date.parse(r.decidedAt ?? r.proposedAt) || 0, r.key === preferenceIdentity(r.key) ? 1 : 0];
+  const x = score(a), y = score(b);
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return y[i]! - x[i]!;
+  return a.factId < b.factId ? -1 : a.factId > b.factId ? 1 : 0;
+}
+
+/** Every row of this student whose key folds to the same public key as `key` (the canonical row and legacy aliases). */
+async function sameKeyRows(db: Db, studentId: string, key: string): Promise<ProfileFactDoc[]> {
+  const identity = preferenceIdentity(key);
+  if (identity === null) return [];
+  const rows = await factsOf(db).find({ studentId, key: { $type: "string" } } as never).limit(STUDENT_FACT_CAP).toArray();
+  return rows.filter(r => r.studentId === studentId && preferenceIdentity(r.key) === identity);
+}
+
 export function profileFactId(studentId: string, key: string): string {
   const canonical = preferenceIdentity(key);
   if (canonical === null) throw new TypeError("profileFactId: authoritative account field");
@@ -133,7 +161,9 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   // The key is model-chosen text too (p1-u8r low): a phone number or email in it is redacted like the value. Keys a model keeps stable are unchanged.
   const key = preferenceIdentity(redactPii(input.key).text);
   if (key === null) throw new TypeError("proposeProfileFact: authoritative account field");
-  const factId = profileFactId(input.studentId, key);
+  // A legacy row stored under an alias has its own id. The change goes on THAT row, never a second one the reader would hide.
+  const siblings = (await sameKeyRows(db, input.studentId, key)).sort(compareFactRows);
+  const factId = siblings[0]?.factId ?? profileFactId(input.studentId, key);
   const at = (options.now ?? new Date()).toISOString();
   const origin = {
     ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
@@ -253,23 +283,29 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
   // The profile UI pages by factId. Only the bounded context reader uses decision order.
   if (input.forContext && (input.status !== "confirmed" || input.after !== undefined))
     throw new TypeError("Invalid context page");
-  const rows = await factsOf(db).find({ studentId: input.studentId, key: { $type: "string", $not: AUTHORITATIVE_PROFILE_KEY }, $or: [{status:"confirmed"},{proposalPending: { $exists: false }}], ...(input.status?{status:input.status}:{}), ...(input.after?{factId:{$gt:input.after}}:{}) } as never).sort(input.forContext ? {decidedAt:-1, factId:1} : {factId:1}).limit(limit).toArray();
+  const baseFilter = { studentId: input.studentId, key: { $type: "string", $not: AUTHORITATIVE_PROFILE_KEY }, $or: [{status:"confirmed"},{proposalPending: { $exists: false }}] };
+  // Context reader: unchanged, a decision-time sort then the cap. Profile reader: dedupe over the student's whole set first, then
+  // the factId cursor and limit, so a duplicate can neither shrink the page nor appear on two pages.
+  const raw = await factsOf(db).find((input.forContext
+    ? { ...baseFilter, ...(input.status?{status:input.status}:{}), ...(input.after?{factId:{$gt:input.after}}:{}) }
+    : baseFilter) as never).sort(input.forContext ? {decidedAt:-1, factId:1} : {factId:1}).limit(input.forContext ? limit : STUDENT_FACT_CAP).toArray();
   const after = await markers.findOne(markerFilter as never);
   if (after?.pendingCompensations !== undefined && after.pendingCompensations !== 0) throw new Error("StudentMemoryRevisionPending: proposal cleanup pending or unavailable");
   await assertStudentNotFenced(db,input.studentId);
-  const visible = rows.filter(row => canonicalPreferenceKey(row.key) !== null);
-  // 14 Dec: legacy rows stored under an alias ("intended_career") and the canonical row ("career_goal") are one public fact.
-  // Keep the confirmed, then most recently decided one. The context reader is left alone: recentProfileFactWindow dedupes it
-  // and its "page is full" test counts raw rows.
-  const best = new Map<string, ProfileFactDoc>();
-  const rank = (r: ProfileFactDoc) => [r.status === "confirmed" ? 1 : 0, Date.parse(r.decidedAt ?? r.proposedAt) || 0];
-  if (!input.forContext) for (const row of visible) {
-    const id = preferenceIdentity(row.key) as string;
-    const cur = best.get(id);
-    const [a, b] = rank(row), [c, d] = cur ? rank(cur) : [-1, -1];
-    if (!cur || a > c || (a === c && b > d)) best.set(id, row);
+  let visible = raw.filter(row => canonicalPreferenceKey(row.key) !== null);
+  if (!input.forContext) {
+    // 14 Dec: legacy rows stored under an alias ("intended_career") and the canonical row ("career_goal") are one public fact.
+    const best = new Map<string, ProfileFactDoc>();
+    for (const row of visible) {
+      const id = preferenceIdentity(row.key) as string;
+      const cur = best.get(id);
+      if (!cur || compareFactRows(row, cur) < 0) best.set(id, row);
+    }
+    visible = visible.filter(row => best.get(preferenceIdentity(row.key) as string) === row)
+      .filter(row => (input.status === undefined || row.status === input.status) && (input.after === undefined || row.factId > input.after))
+      .slice(0, limit);
   }
-  return visible.filter(row => input.forContext || best.get(preferenceIdentity(row.key) as string) === row).map(row => {
+  return visible.map(row => {
     // 14 Dec: a change stored before the case fix ("Doctor" -> "doctor") is the saved value, so no reader offers it.
     if (row.proposalPending === undefined && row.status === "confirmed" && row.pendingChange && sameFactValue(row.value, row.pendingChange.value)) {
       const { pendingChange: _same, ...kept } = row;
@@ -404,8 +440,16 @@ export async function decideProfileFact(db: Db, input: DecideProfileFactInput, o
     // Forget must also cover the older spellings, scoped to this student.
     const eraseFilter = HOBBY_ALIAS.test(existing.key)
       ? { studentId: input.studentId, key: { $regex: HOBBY_ALIAS } } : filter;
-    const removed = await fencedStudentWrite(db, input.studentId, op => factsOf(db).deleteMany(
-      (input.action === "erase" ? eraseFilter : snapshotFilter) as never, op), async () => undefined);
+    // The same public key can hide older rows under alias spellings (career_goal / intended_career). Erase removes them all, and a
+    // rejected proposal removes the older proposed aliases, so nothing old resurfaces behind the row the student just dismissed.
+    const aliasIds = HOBBY_ALIAS.test(existing.key) ? [] : (await sameKeyRows(db, input.studentId, existing.key))
+      .filter(r => r.factId !== existing.factId && (input.action === "erase" || r.status === "proposed")).map(r => r._id);
+    const removed = await fencedStudentWrite(db, input.studentId, async op => {
+      const res = await factsOf(db).deleteMany((input.action === "erase" ? eraseFilter : snapshotFilter) as never, op);
+      if (aliasIds.length > 0 && (input.action === "erase" || res.deletedCount === 1))
+        await factsOf(db).deleteMany({ studentId: input.studentId, _id: { $in: aliasIds } } as never, op);
+      return res;
+    }, async () => undefined);
     conflict = input.action === "reject" && removed.deletedCount !== 1;
   } else {
     const updated = await fencedStudentWrite(db, input.studentId, op => factsOf(db).updateOne(

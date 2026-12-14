@@ -2262,3 +2262,26 @@ test("T-055.14: fresh PathLynks choices reach the next authenticated turn even w
     } finally {await api.stop();}
   } finally {cleanupGates(f);globalThis.fetch=realFetch;}
 });
+
+// 14 Dec review: the PathLynks live fact career_choice and a saved career_goal are one public fact.
+test("the PathLynks live career_choice shows as career_goal, and a confirmed career_goal hides it (one row, not two)", async () => {
+  const live = [{ key: "career_choice", value: "Surgeon", source: "pathlynks" as const }];
+  const w = chatWorld({ deps: { memoryPolicyForTenant:enabledPolicy, profile: { facts: async () => live }, extractFacts: async () => [{ key: "career_goal", value: "Doctor" }] } });
+  try {
+    const token = await studentToken(adult());
+    const alone = await call(w, "GET", profilePath("stu-1"), { token });
+    assert.deepEqual(alone.json.facts.map((f: { key: string }) => f.key), ["career_goal"]);
+    const threadId = await newThread(w, token);
+    await askOnce(w, token, threadId, "p-cg");
+    const proposed = (await call(w, "GET", profilePath("stu-1"), { token })).json.proposed[0];
+    assert.equal(proposed.key, "career_goal");
+    await call(w, "POST", `/v1/students/stu-1/chat/profile/facts/${proposed.factId}/decision`, { token, body: { action: "confirm" } });
+    const both = await call(w, "GET", profilePath("stu-1"), { token });
+    const goals = both.json.memory.items.filter((f: { key: string }) => f.key === "career_goal");
+    assert.equal(goals.length, 1);
+    assert.equal(goals[0].value, "Doctor");
+    assert.deepEqual(both.json.facts.filter((f: { key: string }) => f.key === "career_goal").map((f: { value: string }) => f.value), ["Doctor"]);
+  } finally {
+    w.cleanup();
+  }
+});

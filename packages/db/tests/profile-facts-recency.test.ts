@@ -114,3 +114,85 @@ test("legacy rows under an alias key show once per public key: the confirmed, mo
   const rows = (await listProfileFacts(site, { studentId })) as Array<{ key: string; value: string }>;
   assert.deepEqual(rows.map(r => r.value).sort(), ["Doctor", "biology"]);
 });
+
+// Cycle 2 review of 14b395a2.
+const seed = (site: ReturnType<typeof tenantScopedDb>, id: string, key: string, value: string, status: string, decidedAt?: string, owner = studentId) =>
+  site.collection("profile_facts").insertOne({
+    _id: id, factId: id, studentId: owner, key, value, status, source: "chat", proposedAt: then.toISOString(), ...(decidedAt ? { decidedAt } : {}),
+  } as never);
+
+test("a new career_goal value lands on an existing legacy alias row, never a second row, and is the one listed as pending", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "legacy-id", "intended_career", "Doctor", "confirmed", "2024-05-01T00:00:00.000Z");
+  const row = await proposeProfileFact(site, { studentId, key: "career_goal", value: "dentist", threadId: "t1" }, { now: then });
+  assert.equal(row?.factId, "legacy-id");
+  assert.equal((await site.collection("profile_facts").find({ studentId } as never).toArray()).length, 1);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; pendingChange?: { value: string } }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.pendingChange?.value, "dentist");
+});
+
+test("a pending change on a losing alias row is never dropped by the read-side dedupe", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "a", "career_goal", "Doctor", "confirmed", "2024-05-20T00:00:00.000Z");
+  await site.collection("profile_facts").insertOne({
+    _id: "b", factId: "b", studentId, key: "intended_career", value: "Teacher", status: "confirmed", source: "chat", proposedAt: then.toISOString(),
+    decidedAt: "2024-05-01T00:00:00.000Z", pendingChange: { candidateId: "c1", version: "v1", value: "dentist", proposedAt: then.toISOString() },
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; pendingChange?: { value: string } }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.pendingChange?.value, "dentist");
+});
+
+test("duplicates do not hide the next page or repeat across pages", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  // factId order: a1 (alias), a2 (canonical) are one fact; b, c, d are others.
+  await seed(site, "a1", "intended_career", "teacher", "confirmed", "2024-05-01T00:00:00.000Z");
+  await seed(site, "a2", "career_goal", "Doctor", "confirmed", "2024-05-20T00:00:00.000Z");
+  await seed(site, "b", "target_country", "Germany", "confirmed", "2024-05-02T00:00:00.000Z");
+  await seed(site, "c", "budget", "10 lakh", "confirmed", "2024-05-02T00:00:00.000Z");
+  await seed(site, "d", "hobby", "chess", "confirmed", "2024-05-02T00:00:00.000Z");
+  const seen: string[] = [];
+  let after: string | undefined;
+  for (let i = 0; i < 6; i++) {
+    const page = await listProfileFacts(site, { studentId, limit: 3, ...(after ? { after } : {}) });
+    seen.push(...page.slice(0, 2).map(r => r.factId));
+    if (page.length <= 2) break;
+    after = page[1]!.factId;
+  }
+  assert.deepEqual(seen.sort(), ["a2", "b", "c", "d"]);
+});
+
+test("erasing the visible career_goal also erases older alias rows of that student only", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "old", "intended_career", "teacher", "confirmed", "2024-05-01T00:00:00.000Z");
+  await seed(site, "new", "career_goal", "Doctor", "confirmed", "2024-05-20T00:00:00.000Z");
+  await seed(site, "other", "intended_career", "pilot", "confirmed", "2024-05-01T00:00:00.000Z", "another-student");
+  await seed(site, "major", "intended_major", "biology", "confirmed", "2024-05-02T00:00:00.000Z");
+  await decideProfileFact(site, { studentId, factId: "new", action: "erase" }, { now: then });
+  const left = ((await site.collection("profile_facts").find({} as never).toArray()) as Array<{ _id: string }>).map(r => r._id).sort();
+  assert.deepEqual(left, ["major", "other"]);
+});
+
+test("rejecting a proposed career_goal does not resurface an older proposed alias row", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "old", "career_aspiration", "artist", "proposed");
+  const p = await proposeProfileFact(site, { studentId, key: "career_goal", value: "chef", threadId: "t1" }, { now: then });
+  assert.equal(p?.factId, "old");
+  const pc = (p as { pendingChange: { candidateId: string; version: string; value: string } }).pendingChange;
+  await decideProfileFact(site, { studentId, factId: "old", action: "reject", candidateId: pc.candidateId, expectedVersion: pc.version, value: pc.value }, { now: then });
+  assert.equal((await listProfileFacts(site, { studentId })).length, 0);
+});
+
+test("ties on status and time are explicit: the canonical-key row wins, then the lower factId; unparseable dates tie too", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "a", "intended_career", "alias", "confirmed", "not-a-date");
+  await seed(site, "z", "career_goal", "canon", "confirmed", "also-bad");
+  let rows = await listProfileFacts(site, { studentId });
+  assert.deepEqual(rows.map(r => r.value), ["canon"]);
+  const site2 = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site2, "m", "desired_career", "m", "confirmed", "2024-05-01T00:00:00.000Z");
+  await seed(site2, "k", "dream_career", "k", "confirmed", "2024-05-01T00:00:00.000Z");
+  rows = await listProfileFacts(site2, { studentId });
+  assert.deepEqual(rows.map(r => r.value), ["k"]);
+});
