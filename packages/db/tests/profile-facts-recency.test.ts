@@ -85,3 +85,32 @@ test("a stored pending change that differs from the confirmed value only in case
   assert.equal(goal?.pendingChange, undefined, "a case-only change is not offered");
   assert.equal(rows.find(r => r.key === "target_country")?.pendingChange?.value, "New Zealand", "a real change still is");
 });
+
+// 14 Dec: "career goal: Doctor" was saved and the chat then proposed "intended career: doctor" as a second fact.
+test("a goal restated under a synonym key targets the same fact: same value proposes nothing, a new value changes it", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  const fact = await proposeProfileFact(site, { studentId, key: "career_goal", value: "Doctor" }, { now: then });
+  assert.ok(fact);
+  await decideProfileFact(site, { studentId, factId: fact.factId, action: "confirm", value: "Doctor" }, { now: then });
+  await proposeProfileFact(site, { studentId, key: "intended career", value: "doctor" }, { now: then });
+  let rows = (await listProfileFacts(site, { studentId })) as Array<{ key: string; pendingChange?: unknown }>;
+  assert.equal(rows.length, 1, "no second fact");
+  assert.equal(rows[0]?.pendingChange, undefined);
+  await proposeProfileFact(site, { studentId, key: "intendedCareer", value: "dentist" }, { now: then });
+  rows = (await listProfileFacts(site, { studentId })) as Array<{ key: string; pendingChange?: { value: string } }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.pendingChange?.value, "dentist");
+});
+
+test("legacy rows under an alias key show once per public key: the confirmed, most recently decided one", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  const put = (id: string, key: string, value: string, status: string, decidedAt?: string) => site.collection("profile_facts").insertOne({
+    _id: id, factId: id, studentId, key, value, status, source: "chat", proposedAt: then.toISOString(), ...(decidedAt ? { decidedAt } : {}),
+  } as never);
+  await put("a", "intended_career", "teacher", "confirmed", "2024-05-01T00:00:00.000Z");
+  await put("b", "career_goal", "Doctor", "confirmed", "2024-05-20T00:00:00.000Z");
+  await put("c", "career_aspiration", "artist", "proposed");
+  await put("d", "intended_major", "biology", "confirmed", "2024-05-02T00:00:00.000Z");
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ key: string; value: string }>;
+  assert.deepEqual(rows.map(r => r.value).sort(), ["Doctor", "biology"]);
+});

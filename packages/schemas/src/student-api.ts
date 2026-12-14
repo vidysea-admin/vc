@@ -69,8 +69,11 @@ export function canonicalPreferenceKey(raw: string): string | null {
     preferred_destination: "target_country", country_preference: "target_country",
     budget_range: "budget", study_budget: "budget", annual_budget: "budget",
     interests: "interest", career_interest: "interest", preferred_interest: "interest",
+    // 14 Dec: one career goal, many spellings. A major ("intended_major") is a different fact and is not folded in.
+    intended_career: "career_goal", desired_career: "career_goal", dream_career: "career_goal", target_career: "career_goal",
+    career_aspiration: "career_goal", career_choice: "career_goal",
   };
-  return aliases[key] ?? (["target_country", "budget", "interest"].includes(key) ? key : raw.trim());
+  return aliases[key] ?? (["target_country", "budget", "interest", "career_goal"].includes(key) ? key : raw.trim());
 }
 
 export const PendingProfileChangeSchema = z.object({

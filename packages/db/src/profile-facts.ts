@@ -257,7 +257,19 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
   const after = await markers.findOne(markerFilter as never);
   if (after?.pendingCompensations !== undefined && after.pendingCompensations !== 0) throw new Error("StudentMemoryRevisionPending: proposal cleanup pending or unavailable");
   await assertStudentNotFenced(db,input.studentId);
-  return rows.filter(row => canonicalPreferenceKey(row.key) !== null).map(row => {
+  const visible = rows.filter(row => canonicalPreferenceKey(row.key) !== null);
+  // 14 Dec: legacy rows stored under an alias ("intended_career") and the canonical row ("career_goal") are one public fact.
+  // Keep the confirmed, then most recently decided one. The context reader is left alone: recentProfileFactWindow dedupes it
+  // and its "page is full" test counts raw rows.
+  const best = new Map<string, ProfileFactDoc>();
+  const rank = (r: ProfileFactDoc) => [r.status === "confirmed" ? 1 : 0, Date.parse(r.decidedAt ?? r.proposedAt) || 0];
+  if (!input.forContext) for (const row of visible) {
+    const id = preferenceIdentity(row.key) as string;
+    const cur = best.get(id);
+    const [a, b] = rank(row), [c, d] = cur ? rank(cur) : [-1, -1];
+    if (!cur || a > c || (a === c && b > d)) best.set(id, row);
+  }
+  return visible.filter(row => input.forContext || best.get(preferenceIdentity(row.key) as string) === row).map(row => {
     // 14 Dec: a change stored before the case fix ("Doctor" -> "doctor") is the saved value, so no reader offers it.
     if (row.proposalPending === undefined && row.status === "confirmed" && row.pendingChange && sameFactValue(row.value, row.pendingChange.value)) {
       const { pendingChange: _same, ...kept } = row;

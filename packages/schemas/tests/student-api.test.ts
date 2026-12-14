@@ -259,3 +259,12 @@ test("unit 3: the anonymous request takes optional context, at most 2 {q, a} tur
     assert.equal(AnonymousTurnRequestSchema.safeParse({ text: "hi", context }).success, false, JSON.stringify(context).slice(0, 60));
   }
 });
+
+test("career goal synonyms share one canonical key; a major is a different fact", async () => {
+  const { canonicalPreferenceKey } = await import("../src/student-api.js");
+  for (const key of ["career_goal", "career goal", "intended career", "intendedCareer", "desired-career", "dream_career", "targetCareer", "Career Aspiration", "career_choice"])
+    assert.equal(canonicalPreferenceKey(key), "career_goal", key);
+  for (const key of ["intended major", "intended_major", "field of study"])
+    assert.equal(canonicalPreferenceKey(key), key.trim());
+  assert.equal(canonicalPreferenceKey("career_interest"), "interest");
+});
