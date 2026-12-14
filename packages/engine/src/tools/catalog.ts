@@ -153,6 +153,11 @@ export function catalogTool(id: unknown): CatalogTool | undefined {
   return typeof id === "string" ? BY_ID.get(id) : undefined;
 }
 
+/** 14 Dec: Vidysea's counselling packages page (the "talk to a counsellor" route, VY-G-053), for a reply that points a student to a human counsellor. */
+export function counsellorPackagesPage(): CatalogTool | undefined {
+  return PAGES.get("page_packages");
+}
+
 /** The platform a partner key stands for; any other partner has no catalog. */
 export function platformOfPartner(partner: string | undefined): CatalogPlatform | undefined {
   return partner === "vidysea-dev" ? "vidysea" : partner === "pathlynks-preprod" ? "pathlynks" : undefined;
@@ -1441,6 +1446,40 @@ export function isOfficialSource(s: { title?: string | undefined; url?: string |
   if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(t)) hosts.push(t.replace(/^www\./, ""));
   try { if (s.url) hosts.push(new URL(s.url).hostname.toLowerCase().replace(/^www\./, "")); } catch { /* not a link */ }
   return hosts.some((h) => OFFICIAL_HOST.test(h));
+}
+// 14 Dec (w14-official-sources): closed map of study-abroad exam / body -> official domains. Only domains known to be the body's own site.
+// Left out on purpose (not certain): dmat.de, any gmac.com alias, any regional TOEFL/IELTS test-centre site.
+export interface ExamBody { readonly id: string; readonly name: string; readonly re: RegExp; readonly domains: readonly string[]; readonly link: string }
+const EXAM_WORD = (words: string): RegExp => new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${words})(?![\p{L}\p{N}])`, "iu");
+export const EXAM_BODIES: readonly ExamBody[] = Object.freeze([
+  { id: "gast", name: "g.a.s.t. (TestAS / dMAT)", re: EXAM_WORD(String.raw`d-?mat|testas|g\.?a\.?s\.?t\.?`), domains: ["gast.de", "testas.de"], link: "https://www.gast.de/" },
+  { id: "aps", name: "APS India", re: EXAM_WORD(String.raw`aps(?:\s+india)?`), domains: ["aps-india.de"], link: "https://www.aps-india.de/" },
+  { id: "gmat", name: "GMAT", re: EXAM_WORD("gmat"), domains: ["mba.com"], link: "https://www.mba.com/" },
+  { id: "gre", name: "GRE", re: EXAM_WORD("gre"), domains: ["ets.org"], link: "https://www.ets.org/gre.html" },
+  { id: "toefl", name: "TOEFL", re: EXAM_WORD("toefl"), domains: ["ets.org"], link: "https://www.ets.org/toefl.html" },
+  { id: "ielts", name: "IELTS", re: EXAM_WORD("ielts"), domains: ["ielts.org"], link: "https://www.ielts.org/" },
+  { id: "pte", name: "PTE Academic", re: EXAM_WORD("pte"), domains: ["pearsonpte.com"], link: "https://www.pearsonpte.com/" },
+  { id: "daad", name: "DAAD", re: EXAM_WORD("daad"), domains: ["daad.de"], link: "https://www.daad.de/en/" },
+  { id: "uniassist", name: "uni-assist", re: EXAM_WORD(String.raw`uni-?assist`), domains: ["uni-assist.de"], link: "https://www.uni-assist.de/en/" },
+  { id: "iai", name: "Institute of Actuaries of India", re: EXAM_WORD(String.raw`iai|actuar(?:y|ies|ial)`), domains: ["actuariesindia.org"], link: "https://www.actuariesindia.org/" },
+  { id: "ifoa", name: "Institute and Faculty of Actuaries", re: EXAM_WORD(String.raw`ifoa|actuar(?:y|ies|ial)`), domains: ["actuaries.org.uk"], link: "https://actuaries.org.uk/" },
+  { id: "soa", name: "Society of Actuaries", re: EXAM_WORD(String.raw`soa|actuar(?:y|ies|ial)`), domains: ["soa.org"], link: "https://www.soa.org/" },
+  { id: "ucat", name: "UCAT", re: EXAM_WORD("ucat"), domains: ["ucat.ac.uk"], link: "https://www.ucat.ac.uk/" },
+]);
+/** The mapped exams / bodies a question names (closed names only). */
+export function examBodiesIn(text: string): ExamBody[] {
+  const t = (text ?? "").normalize("NFKC");
+  return EXAM_BODIES.filter((b) => b.re.test(t));
+}
+const hostMatches = (host: string, domain: string): boolean => host === domain || host.endsWith(`.${domain}`);
+/** True when the source's shown domain (title) or link host is one of these bodies' official domains. */
+export function isExamOfficialSource(s: { title?: unknown; url?: unknown }, bodies: readonly ExamBody[]): boolean {
+  if (bodies.length === 0) return false;
+  const hosts: string[] = [];
+  const t = typeof s?.title === "string" ? s.title.trim().toLowerCase() : "";
+  if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(t)) hosts.push(t.replace(/^www\./, ""));
+  try { if (typeof s?.url === "string") hosts.push(new URL(s.url).hostname.toLowerCase().replace(/^www\./, "")); } catch { /* not a link */ }
+  return hosts.some((h) => bodies.some((b) => b.domains.some((d) => hostMatches(h, d))));
 }
 // PL-G-021 (10 Dec): Russian universities' own pages and the official Study in Russia portal. Review B: a Russia answer usually lists
 // consultancies beside one university page, and "one official page plus a year keeps every amount" would then pass the consultancy's figures,

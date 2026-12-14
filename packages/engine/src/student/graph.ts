@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { portalMatchRequest, portalPlan, readConfirmedGoal, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, shortlistFollowUp } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2107,6 +2107,8 @@ export function isSearchResultsUrl(u: URL): boolean {
 export function isStoreOrChangeAsk(text: string): boolean {
   return /(?:^|[^\p{L}])(?:remember|save|store|update|change|edit|delete|remove|erase|add|set|badal|badlo|hatao|mitao|yaad\s+rakh)(?=[^\p{L}]|$)/iu.test(text.normalize("NFKC"));
 }
+/** 14 Dec: the dates / registration / exam-list cue that lets a named exam get the official-link fallback ("IELTS score" does not). */
+const EXAM_DATES_CUE = /(?<![\p{L}\p{N}])(?:dates?|when|registration|register|registering|deadlines?|schedule|slots?|sittings?|book(?:ing)?|appointments?|exams?)(?![\p{L}\p{N}])/iu;
 /** VC-72 (00049): question-and-answer forums and homework-help sites. */
 export function isForumSource(s: { url?: unknown; title?: unknown } | null | undefined): boolean {
   let host = "";
@@ -2236,6 +2238,8 @@ function restoreFixedWords(raw: string, masked: string): string {
     if (!bare) return w;
     const typed = r[i]!.replace(/[?.!,]+$/u, "");
     const rw = typed.toLowerCase();
+    // 14 Dec: a closed exam / body name ("dmat", "testas", "aps") is never a person; the floor masked it and the web call lost the exam.
+    if (examBodiesIn(typed).length > 0) return `${typed}${bare[1]}`;
     // A capitalised word may be a name ("Best wants to be a pilot"); only a lowercase comparison word or count noun is put back.
     if (i > 0 && typed !== rw) return w;
     if (i > 0 && LIST_ASK_WORDS.has(rw)) return `${rw}${bare[1]}`;
@@ -5698,6 +5702,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // PL-G-072 (10 Dec): no web source survived; a scholarship ask about one listed country gets the official scholarships page.
       const sch = guidance.sources.length === 0 ? scholarshipFallback(input.text, replyLang) : undefined;
       if (sch) return { ...reply(sch.message, sch.sources, false), guidanceAnswer: { searchFailed } };
+      // 14 Dec: a named exam / body with no source to show gets the official link and the counselling route. Not a guidance answer: the state
+      // stays no_sourced_answer (the official link is no source for the model's text).
+      const off = guidance.sources.length === 0 ? officialFallback(input, replyLang) : undefined;
+      if (off) {
+        const nl = String.fromCharCode(10).repeat(2);
+        if (guidance.message.length + nl.length + off.line.length <= STUDENT_MESSAGE_MAX - 400) {
+          await settle();
+          return reply(guidance.message + nl + off.line, off.sources, guidance.modelKnowledge === true);
+        }
+      }
       return { ...reply(guidance.message, guidance.sources, guidance.modelKnowledge === true), guidanceAnswer: { searchFailed } };
     }
     // Live check 10 Dec: a fee ask about a named college whose web range had no official source says so and points to the official page.
@@ -5707,7 +5721,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const fee = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/u.test(input.text) ? undefined : namedFeeFallback(input.text, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en");
     if (fee) return { ...reply(fee.message, fee.sources, false), guidanceAnswer: { searchFailed } };
     await settle();
-    return reply(refusal);
+    const off = officialFallback(input, replyLang);
+    return off ? reply(`${refusal}${String.fromCharCode(10).repeat(2)}${off.line}`, off.sources) : reply(refusal);
   }
 
   /** D-110: the content-gap write of a no-source turn. T-057 r2: a KB outage (the search itself failed) is not a content gap, so it writes no gap record. */
@@ -5742,11 +5757,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
 
   /** G1: grounding links re-checked on this side of the seam (https only, no credentials, unique, at most 5), as `web` sources. */
-  function webSources(raw: readonly GroundedSource[]): Source[] {
+  function webSources(raw: readonly GroundedSource[], ask = ""): Source[] {
     const out: Source[] = [];
     const seen = new Set<string>();
-    // VC-72 / PL-33 (00049): forum and homework-help pages go after every other source, so they fill a slot only when nothing better is left.
-    const ordered = [...raw].sort((a, b) => Number(isForumSource(a)) - Number(isForumSource(b)));
+    // 14 Dec (w14-official-sources): forum and homework-help pages are dropped, never shown (they were only sorted last before). When the ask names a
+    // mapped exam or body (closed map), that body's official domain ranks first.
+    const bodies = examBodiesIn(ask);
+    const ordered = raw.filter((x) => !isForumSource(x)).sort((a, b) => Number(isExamOfficialSource(b, bodies)) - Number(isExamOfficialSource(a, bodies)));
     for (const item of ordered) {
       if (out.length >= WEB_SOURCES_MAX) break;
       if (typeof item?.url !== "string" || item.url.length > 2048) continue;
@@ -5800,7 +5817,33 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   /** Answer-quality batch (2 Dec): a judge-masked PathLynks guest question goes to the web as its redacted text (guestModelQuestion), as the
    * model-only path already sends it; only a turn with no judge verdict is rebuilt from topic tokens. */
   function firstWebQuestion(input: StudentTurnInput, judged: boolean): string {
-    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text);
+    return (judged && pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, WEB_QUESTION_MAX_CHARS) : webQuestion(input.text, pathlynksGuestTurn(input))) + guidanceHint(input.text) + officialSiteHint(input.text);
+  }
+  /** 14 Dec: for a named exam / body (closed map) the web call is asked to prefer the body's own site. Empty for any other ask. */
+  function officialSiteHint(text: string): string {
+    const b = examBodiesIn(text)[0];
+    return b === undefined ? "" : ` (Prefer the official site of ${b.name}: ${b.domains[0]}. Do not use forums or blogs.)`;
+  }
+  /**
+   * 14 Dec: a named exam / body (closed map) and no source to show: the body's official link as a source-like link, plus (Vidysea only) the
+   * counselling packages page. No fact is taken from either; never on a stress turn. Undefined when the ask names no mapped exam.
+   */
+  function officialFallback(input: StudentTurnInput, lang: ReplyLang): { line: string; sources: Source[] } | undefined {
+    if (stressSignal(input.text)) return undefined;
+    const b = examBodiesIn(input.text)[0];
+    // Only a dates / registration / exam-list ask: "IELTS score" keeps its own tool answer.
+    if (b === undefined || !EXAM_DATES_CUE.test(input.text)) return undefined;
+    const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
+    const packages = platformOfPartner(partner) === "vidysea" ? counsellorPackagesPage() : undefined;
+    const nl = String.fromCharCode(10);
+    const sources: Source[] = [{ id: `official-${b.id}`, kind: "web", title: b.domains[0]!, url: b.link }, ...(packages ? [toolSource(packages)] : [])];
+    const en = `I could not confirm this on an official page. For dates and registration, please check the official site of ${b.name}: ${b.link}`
+      + (packages ? `${nl}To talk it through with a Vidysea counsellor, see the counselling packages: ${toolUrl(packages)}` : "");
+    const hiLatn = `Main ise official page par confirm nahi kar paaya. Dates aur registration ke liye ${b.name} ki official site dekhein: ${b.link}`
+      + (packages ? `${nl}Vidysea counsellor se baat karne ke liye counselling packages dekhein: ${toolUrl(packages)}` : "");
+    const hi = `मैं इसे आधिकारिक पेज पर पुष्टि नहीं कर सका। तारीख़ और रजिस्ट्रेशन के लिए ${b.name} की आधिकारिक साइट देखें: ${b.link}`
+      + (packages ? `${nl}Vidysea काउंसलर से बात करने के लिए काउंसलिंग पैकेज देखें: ${toolUrl(packages)}` : "");
+    return { line: replyLangIs(lang, "hi") ? hi : replyLangIs(lang, "hi-Latn") ? hiLatn : en, sources };
   }
   /** The first grounded web call of a no-source answer, or "skip" when there is no grounding or too little of the turn budget is left. Never throws. */
   function startFirstWeb(input: StudentTurnInput, replyLang: ReplyLang, judged: boolean, profileFallback = false): Promise<FirstWeb> {
@@ -5870,7 +5913,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // 077 review A/B: the range label says "listed under Sources" only when a web source survives the filters that decide what is shown.
     const amountsChecked = (text: string, from: readonly GroundedSource[]): string | undefined =>
       // Blog-amount gap (9 Dec): a reply that matches a curated figure still goes through the guard; only the figure's own amounts pass.
-      withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", `${amountGuardHint(input.text, text)} ${(() => { const f = figureForReply(input.text, text); return f ? figureAmounts(f) : ""; })()}`, webSources(from).length > 0);
+      withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", `${amountGuardHint(input.text, text)} ${(() => { const f = figureForReply(input.text, text); return f ? figureAmounts(f) : ""; })()}`, webSources(from, input.text).length > 0);
     const first = await (firstWeb ?? startFirstWeb(input, replyLang, judged));
     if (deps.grounding && first !== "skip") {
       const webQ = firstWebQuestion(input, judged);
@@ -5892,7 +5935,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // Review (1 Dec): the retry replaces the first answer only when it also passes the guard, so a valid first answer is never lost.
         // Review C (00047): nor by an off-topic retry; the final answer is screened again below.
         // PL-G-072 (10 Dec): nor by a retry that lost every usable source while the first answer had one.
-        const lostSources = grounded?.kind === "answer" && webSources(grounded.sources).length > 0 && again?.kind === "answer" && webSources(again.sources).length === 0;
+        const lostSources = grounded?.kind === "answer" && webSources(grounded.sources, input.text).length > 0 && again?.kind === "answer" && webSources(again.sources, input.text).length === 0;
         if (again?.kind === "answer" && !lostSources && missed(again.text) === undefined && !offTopicGrounding(again, input.text) &&
           guardedGuidance(again.text, input, priorFlag, replyLang) !== undefined) grounded = again;
       }
@@ -5947,7 +5990,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           : !figLost ? checked
           : checked.length + figText.length + reflection.length <= STUDENT_MESSAGE_MAX - 400 ? checked + figText + reflection : undefined;
         if (message !== undefined) {
-          const sources = figLost ? [...webSources(grounded.sources), figureSource(fig)] : webSources(grounded.sources);
+          const sources = figLost ? [...webSources(grounded.sources, input.text), figureSource(fig)] : webSources(grounded.sources, input.text);
           // Step 5 also covers a web answer that came back with no usable source: nothing is shown, so the note says so.
           return sources.length > 0 ? { message, sources } : { message, sources, modelKnowledge: true };
         }

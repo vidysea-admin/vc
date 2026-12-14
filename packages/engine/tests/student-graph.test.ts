@@ -4608,7 +4608,7 @@ test("VC-67 (00049): site help opens with a line in the asker's script; English 
   assert.doesNotMatch(SITE_HELP_LEAD["hi-Latn"], /[ऀ-ॿ]/u);
 });
 
-test("VC-72 / PL-33 (00049): search-results pages are never sources; forum pages come after every other source", async () => {
+test("VC-72 / PL-33 (00049): search-results pages and forum pages are never sources", async () => {
   for (const u of ["https://www.google.com/search?q=time+in+canada", "https://www.coursera.org/courses?query=design", "https://www.bing.com/search?q=x",
     "https://example.edu/search/programs", "https://site.org/?s=nursing", "https://www.google.com/"])
     assert.equal(isSearchResultsUrl(new URL(u)), true, u);
@@ -4628,7 +4628,8 @@ test("VC-72 / PL-33 (00049): search-results pages are never sources; forum pages
   ] }));
   const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider(), grounding: grounded });
   const out = await runStudentTurn(d, turn());
-  assert.deepEqual(out.response.sources.map((s) => s.url), ["https://www.daad.de/en/", "https://www.quora.com/What-is-MS"]);
+  // 14 Dec (w14-official-sources): forum pages are dropped, no longer sorted last.
+  assert.deepEqual(out.response.sources.map((s) => s.url), ["https://www.daad.de/en/"]);
 });
 
 // ---------------------------------------------------------------------------
