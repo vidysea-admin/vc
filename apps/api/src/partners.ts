@@ -1203,7 +1203,9 @@ const EMPTY_LIST_KEYS = {
   shortlist:"shortlist", savedScholarships:"saved_scholarships", favourites:"favourites",
 } as const;
 function verifiedEmptyLists(profile:Record<string,unknown>):readonly string[] {
-  const markers=profile.truncated as string[];
+  const markers=profile.truncated;
+  // The test site may send a missing or malformed marker list: then no list is proven complete.
+  if (!Array.isArray(markers) || !markers.every(k=>typeof k==="string")) return [];
   // Do not infer a complete list when an unknown marker could refer to it.
   if (markers.some(k=>!(/^[a-zA-Z]+(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?$/.test(k) &&
       Object.hasOwn(profile,k.split(".")[0]!)))) return [];
@@ -1276,7 +1278,9 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
   const turns = new WeakMap<object, { owner: string; read: Promise<Entry> }>();
   const pending = new Map<string, Promise<Entry>>();
   const tolerant = cfg.tenantId === "pathlynks-preprod" && cfg.source === "pathlynks" && cfg.shape !== "vidysea";
-  const testSite = tolerant || (cfg.tenantId === "vidysea-dev" && cfg.source === "vidysea" && cfg.shape === "vidysea");
+  // The Vidysea test site, and only it, reads past unknown or damaged sections (see vidyseaProfileFacts). Every other tenant keeps the strict key set.
+  const vidyseaDev = cfg.tenantId === "vidysea-dev" && cfg.source === "vidysea" && cfg.shape === "vidysea";
+  const testSite = tolerant || vidyseaDev;
 
   async function getEntry(uuid: string, turn?: object): Promise<Entry> {
     if (turn) {
@@ -1347,7 +1351,11 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
     const o = v as Record<string, unknown>;
     let facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[];
     let shape:ProfileShape="expanded";
-    if (cfg.shape === "vidysea") facts = vidyseaProfileFacts(o, uuid, cfg.source);
+    let vidyseaDrift: ProfileDrift | undefined;
+    if (cfg.shape === "vidysea") {
+      if (vidyseaDev) vidyseaDrift = newDriftReport("vidysea-dev", o, VIDYSEA_KNOWN_KEYS);
+      facts = vidyseaProfileFacts(o, uuid, cfg.source, vidyseaDrift);
+    }
     else {
       const keys = Object.keys(o).sort().join(",");
       const basic = keys === "grade,name,studentId,verifiedAdult";
@@ -1367,14 +1375,12 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
         facts.push(...sections.facts);
         shape = sections.shape;
         const drift = sections.report;
-        if (drift.dropped.length || drift.absent.length || drift.unknownFields) {
-          try { void Promise.resolve(cfg.onDrift?.(drift)).catch(() => {}); }
-          catch { /* Diagnostics cannot prevent a signed profile read. */ }
-        }
+        notifyDrift(cfg.onDrift, drift);
       } else if (wide) facts.push(...pathlynksOwnDataFacts(o, cfg.source, false));
     }
-    const emptyLists=cfg.tenantId==="vidysea-dev" && cfg.source==="vidysea" && cfg.shape==="vidysea"
-      ? verifiedEmptyLists(o) : undefined;
+    const emptyLists=vidyseaDev ? verifiedEmptyLists(o) : undefined;
+    // After every check, so a refused read never reports drift.
+    if (vidyseaDrift) notifyDrift(cfg.onDrift, vidyseaDrift);
     return { at: nowMs(), shape, facts, ...(emptyLists ? { emptyLists } : {}) };
   }
 }
@@ -1389,6 +1395,7 @@ const VIDYSEA_PROFILE_BODY_MAX = 65_536;
 const VIDYSEA_LISTS = ["testScores", "academicHistory", "workExperience", "shortlist", "journeyMaps", "milestones", "applications", "visaApplications", "favourites", "savedScholarships"] as const;
 const VIDYSEA_OPTIONAL_OBJECTS = ["aiProfileAssessment", "furtherProfileAssessment", "pathlynksSnapshot"] as const;
 const VIDYSEA_KEYS = ["studentId", "name", "profile", ...VIDYSEA_LISTS, ...VIDYSEA_OPTIONAL_OBJECTS, "truncated"].sort().join(",");
+const VIDYSEA_KNOWN_KEYS = new Set(VIDYSEA_KEYS.split(","));
 const FACT_MAX = 1000;
 const LIST_ITEMS_MAX = 12;
 
@@ -1437,20 +1444,42 @@ function joinBounded(parts: string[], more: number, siteCut: boolean): string {
   return out;
 }
 
-function vidyseaProfileFacts(o: Row, uuid: string, source: "pathlynks" | "vidysea"): { key: string; value: string; source: "pathlynks" | "vidysea" }[] {
-  if (Object.keys(o).sort().join(",") !== VIDYSEA_KEYS) throw new Error("partner profile: unexpected fields");
-  if (o.studentId !== uuid) throw new Error("partner profile: bad shape");
-  if (typeof o.name !== "string" || o.name.length > 200) throw new Error("partner profile: bad shape");
+/**
+ * Without `drift` (every tenant but the Vidysea test site) the 17-key contract is strict: any other key set, list, object or marker refuses the read.
+ * With `drift` (the test site) the core fields stay strict, unknown top-level fields are only counted, and a missing or damaged list, optional object or
+ * marker list is left out alone and named in `drift`. The facts are read from a copy that holds the known keys only, so an unknown field (whatever its
+ * name or value) can never reach them. Nothing is reported if this throws; the caller sends the report after a successful read.
+ */
+function vidyseaProfileFacts(raw: Row, uuid: string, source: "pathlynks" | "vidysea", drift?: ProfileDrift): { key: string; value: string; source: "pathlynks" | "vidysea" }[] {
+  if (!drift && Object.keys(raw).sort().join(",") !== VIDYSEA_KEYS) throw new Error("partner profile: unexpected fields");
+  if (raw.studentId !== uuid) throw new Error("partner profile: bad shape");
+  if (typeof raw.name !== "string" || raw.name.length > 200) throw new Error("partner profile: bad shape");
   const isObj = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
-  if (!isObj(o.profile)) throw new Error("partner profile: bad shape");
-  for (const k of VIDYSEA_LISTS) if (!Array.isArray(o[k])) throw new Error("partner profile: bad shape");
-  for (const k of VIDYSEA_OPTIONAL_OBJECTS) if (o[k] !== null && !isObj(o[k])) throw new Error("partner profile: bad shape");
-  if (!Array.isArray(o.truncated) || !o.truncated.every((t) => typeof t === "string")) throw new Error("partner profile: bad shape");
+  if (!isObj(raw.profile)) throw new Error("partner profile: bad shape");
+  let o = raw;
+  if (!drift) {
+    for (const k of VIDYSEA_LISTS) if (!Array.isArray(o[k])) throw new Error("partner profile: bad shape");
+    for (const k of VIDYSEA_OPTIONAL_OBJECTS) if (o[k] !== null && !isObj(o[k])) throw new Error("partner profile: bad shape");
+    if (!Array.isArray(o.truncated) || !o.truncated.every((t) => typeof t === "string")) throw new Error("partner profile: bad shape");
+  } else {
+    o = { studentId: raw.studentId, name: raw.name, profile: raw.profile };
+    const omit = (key: string) => (Object.hasOwn(raw, key) ? drift.dropped : drift.absent).push(key);
+    for (const k of VIDYSEA_LISTS) {
+      if (Array.isArray(raw[k])) o[k] = raw[k];
+      else { o[k] = []; omit(k); }
+    }
+    for (const k of VIDYSEA_OPTIONAL_OBJECTS) {
+      if (raw[k] === null || isObj(raw[k])) o[k] = raw[k];
+      else { o[k] = null; omit(k); }
+    }
+    if (Array.isArray(raw.truncated) && raw.truncated.every((t) => typeof t === "string")) o.truncated = raw.truncated;
+    else { o.truncated = [...VIDYSEA_LISTS]; omit("truncated"); } // every list may be cut
+  }
 
   const facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[] = [];
   const add = (key: string, value: string) => { const v = value.trim().slice(0, FACT_MAX); if (v && facts.length < 20) facts.push({ key, value: v, source }); };
   const p = o.profile as Row;
-  add("name", o.name);
+  add("name", raw.name);
   add("academic_level", scalarText(p.academic_level));
   add("interest", scalarText(p.field_of_interest));
   add("target_country", listText(p.preferred_countries));
@@ -1503,13 +1532,22 @@ const PATHLYNKS_WIDE_KEYS = ["studentId", "name", "grade", "verifiedAdult", ...P
 type ProfileDrift = { site: string; dropped: string[]; absent: string[]; unknownFields: number };
 const PATHLYNKS_KNOWN_KEYS = new Set([...PATHLYNKS_WIDE_KEYS.split(","), "progress"]);
 
+/** A drift report holds fixed section names and a count only: never an unknown field's name or value, nor the student's id. */
+function newDriftReport(site: string, o: Row, known: ReadonlySet<string>): ProfileDrift {
+  return { site, dropped: [], absent: [], unknownFields: Object.keys(o).filter(k => !known.has(k)).length };
+}
+
+/** Diagnostics cannot prevent a signed profile read: a throwing or rejecting observer is swallowed. */
+function notifyDrift(onDrift: ((event: ProfileDrift) => void) | undefined, drift: ProfileDrift): void {
+  if (!drift.dropped.length && !drift.absent.length && !drift.unknownFields) return;
+  try { void Promise.resolve(onDrift?.(drift)).catch(() => {}); }
+  catch { /* Diagnostics cannot prevent a signed profile read. */ }
+}
+
 // Preserve the verified core. Only fixed, known sections can produce facts.
 // A missing or malformed truncation marker cannot establish a complete list.
 function preprodSections(o: Row) {
-  const report: ProfileDrift = {
-    site: "pathlynks-preprod", dropped: [], absent: [],
-    unknownFields: Object.keys(o).filter(k => !PATHLYNKS_KNOWN_KEYS.has(k)).length,
-  };
+  const report = newDriftReport("pathlynks-preprod", o, PATHLYNKS_KNOWN_KEYS);
   const data: Row = {};
   let accepted = 0;
   const omit = (key: string) => (Object.hasOwn(o, key) ? report.dropped : report.absent).push(key);

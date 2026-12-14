@@ -230,7 +230,8 @@ test("Vidysea dev hostile: missing, extra or mistyped top-level keys, another st
   ];
   for (const [label, b] of cases) {
     const { f } = fakeFetch(() => new Response(JSON.stringify(b), { status: 200 }));
-    await assert.rejects(vreader(f).facts(SID), label);
+    // w14: the vidysea-dev test site now reads past unknown or damaged sections (tests "Vidysea test site (a)..(g)" below); the strict contract is asserted here on the production tenant.
+    await assert.rejects(vreader(f, { tenantId: "vidysea" }).facts(SID), label);
   }
   const { f } = fakeFetch(() => new Response(body(vbody()), { status: 200 }));
   await assert.rejects(reader(f).facts(SID), "the PathLynks reader still refuses the Vidysea shape");
@@ -711,4 +712,196 @@ test("Tolerant reader: an async observer that rejects never breaks the read and 
   } finally {
     process.off("unhandledRejection", onUnhandled);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Part 2 (w14): the Vidysea TEST SITE (tenant vidysea-dev, source vidysea, shape vidysea) reads past one unknown or damaged section instead of
+// refusing the student's whole turn. Every other tenant keeps the strict 17-key contract. Core fields (studentId, name, profile) always refuse.
+// ---------------------------------------------------------------------------
+const readV = async (b: unknown, extra: Partial<Parameters<typeof createPartnerProfileReader>[0]> = {}) => {
+  const drift: ProfileDrift[] = [];
+  let empty: readonly string[] | undefined;
+  let shape: string | undefined;
+  const text = typeof b === "string" ? b : JSON.stringify(b);
+  const facts = await vreader(fakeFetch(() => new Response(text, { status: 200 })).f, { onDrift: (d) => drift.push(d), ...extra })
+    .facts(SID, (_r, s, _c, e) => { shape = s; empty = e; });
+  return { facts, drift, empty, shape, get: (k: string) => facts.find((x) => x.key === k)?.value };
+};
+const dropV = (...keys: string[]) => { const o = vbody(); for (const k of keys) delete o[k]; return o; };
+const vdrift = (dropped: string[], absent: string[], unknownFields: number): ProfileDrift => ({ site: "vidysea-dev", dropped, absent, unknownFields });
+const STRICT_READERS: Array<[string, Partial<Parameters<typeof createPartnerProfileReader>[0]>]> = [
+  ["production tenant vidysea", { tenantId: "vidysea" }],
+  ["another vidysea-shaped tenant", { tenantId: "vidysea-staging" }],
+  ["vidysea-dev tenant read as pathlynks source", { source: "pathlynks" }],
+];
+
+test("Vidysea test site (a): unknown top-level fields are read past and counted; no name or value reaches the facts or the report", async () => {
+  const base = await readV(vbody());
+  assert.deepEqual(base.drift, [], "a reply that matches the contract reports nothing");
+  const secret = "SECRET-CONTACT";
+  const withUnknown = await readV(vbody({ hobbies: [secret], parentNote: secret, nested: { deep: secret } }));
+  assert.deepEqual(withUnknown.facts, base.facts, "the facts are exactly those of the known fields");
+  assert.deepEqual(withUnknown.drift, [vdrift([], [], 3)]);
+  const seen = JSON.stringify(withUnknown.facts) + JSON.stringify(withUnknown.drift);
+  for (const s of [secret, "hobbies", "parentNote", "nested", UUID]) assert.ok(!seen.includes(s), s);
+});
+
+test("Vidysea test site hostile: __proto__, constructor and toString fields, 500 unknown fields, a large unknown value and case variants of known names", async () => {
+  const base = await readV(vbody());
+  const raw = JSON.stringify(vbody()).replace(/^\{/, '{"__proto__":{"polluted":"SECRET-X","name":"Mallory"},"constructor":"SECRET-X","toString":"SECRET-X","hasOwnProperty":1,');
+  const proto = await readV(raw);
+  assert.deepEqual(proto.facts, base.facts);
+  assert.deepEqual(proto.drift, [vdrift([], [], 4)]);
+  assert.equal(({} as Record<string, unknown>).polluted, undefined, "no prototype pollution");
+  assert.ok(!(JSON.stringify(proto.facts) + JSON.stringify(proto.drift)).includes("SECRET-X"));
+  assert.ok(!JSON.stringify(proto.facts).includes("Mallory"));
+
+  const many: Record<string, unknown> = {};
+  for (let i = 0; i < 500; i++) many[`extra_${i}`] = i;
+  const m = await readV(vbody(many));
+  assert.deepEqual(m.facts, base.facts);
+  assert.deepEqual(m.drift, [vdrift([], [], 500)], "a count, never 500 names");
+
+  const bigValue = "SECRET-BIG" + "z".repeat(40_000);
+  const big = await readV(vbody({ blob: bigValue }));
+  assert.deepEqual(big.facts, base.facts);
+  assert.deepEqual(big.drift, [vdrift([], [], 1)]);
+  assert.ok(!(JSON.stringify(big.facts) + JSON.stringify(big.drift)).includes("SECRET-BIG"));
+  await assert.rejects(readV(vbody({ blob: "y".repeat(70_000) })), "the 64 KiB body cap still applies");
+
+  // Same letters in another case are unknown fields; they never overwrite or stand in for the known field.
+  const cased = await readV(vbody({ Name: "Mallory", STUDENTID: "11111111-1111-4111-8111-111111111111", Profile: { academic_level: "Mallory" }, Truncated: [] }));
+  assert.deepEqual(cased.facts, base.facts);
+  assert.deepEqual(cased.drift, [vdrift([], [], 4)]);
+  const noKnown = { ...dropV("name"), Name: "Ravi Kumar" };
+  await assert.rejects(readV(noKnown), "a case variant cannot replace the real name field");
+});
+
+test("Vidysea test site (b): a list that is missing or not an array is empty and named; the other lists are still read", async () => {
+  const base = await readV(vbody());
+  const bad = await readV(vbody({ shortlist: {}, applications: "x", favourites: null, milestones: 5 }));
+  assert.deepEqual(bad.drift, [vdrift(["shortlist", "milestones", "applications", "favourites"], [], 0)]);
+  const keys = new Set(bad.facts.map((x) => x.key));
+  for (const k of ["shortlist", "applications", "open_milestones", "favourites"]) assert.ok(!keys.has(k), k);
+  for (const k of ["test_scores", "academic_history", "journey_plans", "saved_scholarships"]) assert.equal(bad.get(k), base.get(k), k);
+  const gone = await readV(dropV("testScores", "visaApplications"));
+  assert.deepEqual(gone.drift, [vdrift([], ["testScores", "visaApplications"], 0)], "a missing list is absent, not dropped");
+  assert.equal(gone.get("test_scores"), undefined);
+  assert.equal(gone.get("shortlist"), base.get("shortlist"));
+  // A list the reader could not read is never reported as a verified-empty list.
+  const empty = await readV(vbody({ applications: [], visaApplications: "x", favourites: undefined }));
+  assert.deepEqual(empty.empty, ["applications"], "only the list the site sent as an empty array is verified empty");
+});
+
+test("Vidysea test site (c): an optional object that is neither null nor an object is treated as null and named", async () => {
+  const base = await readV(vbody());
+  const bad = await readV(vbody({ aiProfileAssessment: "x", pathlynksSnapshot: [1], furtherProfileAssessment: 7 }));
+  assert.deepEqual(bad.drift, [vdrift(["aiProfileAssessment", "furtherProfileAssessment", "pathlynksSnapshot"], [], 0)]);
+  assert.equal(bad.get("profile_assessment"), undefined);
+  assert.equal(bad.get("career_choice"), undefined);
+  assert.equal(bad.get("shortlist"), base.get("shortlist"));
+  const gone = await readV(dropV("pathlynksSnapshot"));
+  assert.deepEqual(gone.drift, [vdrift([], ["pathlynksSnapshot"], 0)]);
+  assert.equal((await readV(vbody({ aiProfileAssessment: null, pathlynksSnapshot: null }))).drift.length, 0, "null is a valid value");
+});
+
+test("Vidysea test site (d): truncated missing or malformed means every list may be cut; no list is called verified empty", async () => {
+  for (const [label, b, kind] of [["missing", dropV("truncated"), "absent"], ["not an array", vbody({ truncated: "all" }), "dropped"], ["not strings", vbody({ truncated: [1] }), "dropped"]] as const) {
+    const r = await readV(b);
+    assert.deepEqual(r.drift, [vdrift(kind === "dropped" ? ["truncated"] : [], kind === "absent" ? ["truncated"] : [], 0)], label);
+    assert.match(r.get("shortlist")!, /more not shown$/, label);
+    assert.match(r.get("applications")!, /more not shown$/, label);
+    assert.match(r.get("test_scores")!, /more not shown$/, label);
+    assert.deepEqual(r.empty, [], `${label}: an empty list is not proven complete`);
+  }
+  const ok1 = await readV(vbody());
+  assert.doesNotMatch(ok1.get("shortlist")!, /more not shown/);
+  assert.ok(ok1.empty!.includes("visa_applications"));
+});
+
+test("Vidysea test site (e): core fields stay strict; a refused read sends no drift report", async () => {
+  const other = "11111111-1111-4111-8111-111111111111";
+  const cases: Array<[string, unknown]> = [
+    ["other student with a new field", vbody({ studentId: other, futureField: 1 })],
+    ["prefixed echo", vbody({ studentId: SID })],
+    ["upper-case echo", vbody({ studentId: UUID.toUpperCase() })],
+    ["studentId missing", dropV("studentId")],
+    ["name over 200", vbody({ name: "x".repeat(201), futureField: 1 })],
+    ["name not a string", vbody({ name: 5 })],
+    ["name missing", dropV("name")],
+    ["profile null", vbody({ profile: null, futureField: 1 })],
+    ["profile an array", vbody({ profile: [] })],
+    ["profile missing", dropV("profile")],
+    ["pathlynks shape", { studentId: UUID, name: "A", grade: "10", verifiedAdult: true }],
+    ["not an object", []],
+  ];
+  for (const [label, b] of cases) {
+    const drift: ProfileDrift[] = [];
+    await assert.rejects(vreader(fakeFetch(() => new Response(JSON.stringify(b), { status: 200 })).f, { onDrift: (d) => drift.push(d) }).facts(SID), label);
+    assert.deepEqual(drift, [], label);
+  }
+  const exact = (await readV(vbody({ name: "x".repeat(200) }))).get("name");
+  assert.equal(exact, "x".repeat(200), "exactly 200 is read");
+  const refused: string[] = [];
+  try { await vreader(fakeFetch(() => new Response(JSON.stringify(vbody({ secretField: "SECRET-Y", studentId: other })))).f).facts(SID); } catch (e) { refused.push(String((e as Error).message)); }
+  assert.equal(refused.length, 1);
+  assert.ok(!refused[0]!.includes("SECRET-Y") && !refused[0]!.includes("secretField") && !refused[0]!.includes(other));
+});
+
+test("Vidysea test site (f): a throwing or rejecting observer never breaks a read; a cached read reports nothing again; a clean read reports nothing", async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (e: unknown) => { unhandled.push(e); };
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    const body1 = JSON.stringify(vbody({ futureField: 1 }));
+    for (const onDrift of [() => { throw new Error("observer down"); }, async () => { throw new Error("observer down"); }]) {
+      const r = vreader(fakeFetch(() => new Response(body1, { status: 200 })).f, { onDrift });
+      assert.ok((await r.facts(SID)).some((x) => x.key === "shortlist"));
+    }
+    await new Promise((res) => setImmediate(res));
+    await new Promise((res) => setImmediate(res));
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+  const drift: ProfileDrift[] = [];
+  let calls = 0;
+  const r = vreader((async () => { calls++; return new Response(JSON.stringify(vbody({ futureField: 1 })), { status: 200 }); }) as unknown as typeof fetch, { onDrift: (d) => drift.push(d) });
+  await r.facts(SID);
+  let cached: boolean | undefined;
+  await r.facts(SID, (_r, _s, c) => { cached = c; });
+  assert.equal(calls, 1);
+  assert.equal(cached, true);
+  assert.deepEqual(drift, [vdrift([], [], 1)]);
+  const clean = await readV(vbody());
+  assert.deepEqual(clean.drift, []);
+});
+
+test("Vidysea test site (g): every other tenant keeps the strict key set and refuses the same replies, with no drift report", async () => {
+  const replies: Array<[string, unknown]> = [
+    ["unknown field", vbody({ futureField: 1 })],
+    ["__proto__ field", JSON.stringify(vbody()).replace(/^\{/, '{"__proto__":{"a":1},')],
+    ["case variant", vbody({ Name: "x" })],
+    ["list missing", dropV("shortlist")],
+    ["list wrong type", vbody({ shortlist: {} })],
+    ["optional object wrong type", vbody({ aiProfileAssessment: "x" })],
+    ["truncated missing", dropV("truncated")],
+    ["truncated malformed", vbody({ truncated: [1] })],
+  ];
+  for (const [who, extra] of STRICT_READERS) {
+    for (const [label, b] of replies) {
+      const drift: ProfileDrift[] = [];
+      const text = typeof b === "string" ? b : JSON.stringify(b);
+      await assert.rejects(vreader(fakeFetch(() => new Response(text, { status: 200 })).f, { ...extra, onDrift: (d) => drift.push(d) }).facts(SID), `${who}: ${label}`);
+      assert.deepEqual(drift, [], `${who}: ${label}`);
+    }
+  }
+  // The same good reply reads the same on the strict tenants and on the test site.
+  const good = await readV(vbody());
+  for (const [who, extra] of STRICT_READERS.slice(0, 2)) {
+    const facts = await vreader(fakeFetch(() => new Response(JSON.stringify(vbody()), { status: 200 })).f, extra).facts(SID);
+    assert.deepEqual(facts, good.facts, who);
+  }
+  // The PathLynks test site is unchanged by this: its own tolerant rules, not the Vidysea ones.
+  await assert.rejects(reader(fakeFetch(() => new Response(JSON.stringify(vbody()), { status: 200 })).f).facts(SID));
 });
