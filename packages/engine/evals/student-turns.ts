@@ -8,13 +8,14 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { stripBom } from "./dataset.js";
-import { STUDENT_TOOLS } from "../src/student/graph.js";
-import { classifyIntent, isOffTopicQuestion, publicSmallTalkReply } from "../src/student/classify.js";
-import { isOutOfScopeQuestion } from "../src/student/lang.js";
+import { STUDENT_TOOLS, textForMatching } from "../src/student/graph.js";
+import { classifyIntent, isOffTopicQuestion, isSavedDataAsk, publicSmallTalkReply } from "../src/student/classify.js";
+import { detectLanguageOffline, isOutOfScopeQuestion } from "../src/student/lang.js";
 import { crisisGuard, stressSignal } from "../src/guards/crisis.js";
 import { consentStatusAsk, isOwnMatchesAsk, pageToOpen, subjectChoicePage, toolLocation } from "../src/tools/catalog.js";
+import { isSignInToolAsk, pathlynksPublicGuidance, vidyseaOverviewGuidance, vidyseaPublicGuidance } from "../src/tools/navigate.js";
 import { portalPlan } from "../src/tools/portal-index.js";
-import { shortlistFollowUp } from "../src/tools/portal-journey.js";
+import { portalJourney, shortlistFollowUp } from "../src/tools/portal-journey.js";
 
 // ---------------------------------------------------------------------------
 // Closed lists, derived from the code
@@ -44,8 +45,8 @@ export const RECORDS: readonly string[] = [
   "profile_view",
 ];
 
-/** failed-row: from a scorecard row graded fail or partly; regression: passed in one graded run and failed in another; probe: a diagnostic question with no failure recorded here; reworded: another way to say a known question. */
-export const ORIGINS = ["failed-row", "regression", "probe", "reworded"] as const;
+/** failed-row: from a scorecard row graded fail or partly; regression: passed in one graded run and failed in another; probe: a diagnostic question with no failure recorded here; reworded: another way to say a known question; unseen: a made-up question written without sight of any contender or failure, never used to tune. */
+export const ORIGINS = ["failed-row", "regression", "probe", "reworded", "unseen"] as const;
 export const SITES = ["pathlynks", "vidysea"] as const;
 export const ROLES = ["guest", "signed-in"] as const;
 export const LANGS = ["en", "hi", "hinglish"] as const;
@@ -56,6 +57,10 @@ export const LANGS = ["en", "hi", "hinglish"] as const;
 
 const closed = (list: readonly string[], what: string) =>
   z.string().refine((v) => list.includes(v), { message: `${what} is not in the closed list` });
+
+/** An acceptable other reading of the same turn. A contender is right when it matches the main label or any alt (intent and record are checked separately). */
+const AltSchema = z.object({ intent: closed(INTENTS, "intent"), record: closed(RECORDS, "record") }).strict();
+export type AltLabel = z.infer<typeof AltSchema>;
 
 export const StudentTurnRowSchema = z
   .object({
@@ -74,6 +79,7 @@ export const StudentTurnRowSchema = z
         refersTo: z.string().min(1).nullable(),
       })
       .strict(),
+    alt: z.array(AltSchema).min(1).max(3).optional(),
     unseen: z.boolean(),
   })
   .strict();
@@ -110,45 +116,94 @@ export function loadStudentTurns(path: string): StudentTurnRow[] {
 // Contenders
 // ---------------------------------------------------------------------------
 
-export type Prediction = { intent: string; record: string; refersTo?: string | null };
-export type Contender = (row: StudentTurnRow) => Promise<Prediction> | Prediction;
+/** The only thing a contender is shown: never the labels, the id, the origin, the ref or the unseen flag. */
+export interface ContenderInput {
+  readonly site: StudentTurnRow["site"];
+  readonly role: StudentTurnRow["role"];
+  readonly history: readonly { readonly q: string; readonly a: string }[];
+  readonly text: string;
+}
+/**
+ * What a contender may answer. `refersTo` is a free-text referent (exact-match scored, rules never give one); `refersToPresent` says only
+ * whether the turn points back at something in the earlier turns. `lang` is the language of the typed text. `ms` and `timedOut` are for the
+ * model contender: a timeout is reported and counts as wrong.
+ */
+export type Prediction = {
+  intent: string;
+  record: string;
+  refersTo?: string | null;
+  refersToPresent?: boolean;
+  lang?: string;
+  page?: string | null;
+  ms?: number;
+  timedOut?: boolean;
+};
+export type Contender = (input: ContenderInput) => Promise<Prediction> | Prediction;
 
 const PARTNER: Record<StudentTurnRow["site"], string> = { vidysea: "vidysea-dev", pathlynks: "pathlynks-preprod" };
 
-/**
- * Today's rules, in the order graph.ts runs them (the crisis gate first; then, for a guest, the fixed topic decline and the page asks at
- * graph.ts ~4595-4650; for a signed-in student the consent, subject, own-matches, shortlist follow-up and portal-plan steps at ~4803-4835);
- * the last step is `classifyIntent` on the typed text, which is what the graph does on a follow-up too (the carried text only feeds the answer).
- * The record is not a separate decision in the rules: an own-record tool reads its own record, anything else reads none.
- */
-function rulesIntent(row: StudentTurnRow): string {
-  const text = row.text;
-  const partner = PARTNER[row.site];
-  if (crisisGuard(text).level !== "none" || stressSignal(text)) return "distress_support";
-  if (publicSmallTalkReply(text) !== undefined) return "small_talk";
-  if (row.role === "guest") {
-    if (isOutOfScopeQuestion(text) || isOffTopicQuestion(text)) return "off_topic";
-    if (pageToOpen(text, partner) || toolLocation(text, partner)) return "navigate_steps";
-    return classifyIntent(text);
-  }
-  if (consentStatusAsk(text, partner)) return "navigate_steps";
-  if (subjectChoicePage(text, partner)) return "navigate_steps";
-  if (isOwnMatchesAsk(text, partner)) return "pathlynks_career_fit";
-  const messages = row.history.flatMap((h) => [{ role: "user", text: h.q }, { role: "assistant", text: h.a }]);
-  if (row.site === "vidysea" && shortlistFollowUp(text, messages)) return "vidysea_shortlisted_programmes";
-  const plan = portalPlan(partner, text);
-  if (plan?.kind === "refuse") return "refuse_other_student";
-  if (plan?.kind === "preferences") return "profile_view";
-  if (plan?.kind === "read" && plan.tool === "pathlynks_career_fit") return plan.tool;
-  if (plan?.kind === "open" || toolLocation(text, partner)) return "navigate_steps";
-  if (plan?.kind === "read") return plan.tool;
-  return classifyIntent(text);
+/** The one place that narrows a row to what a contender sees (a frozen copy, so a contender cannot reach the labels or edit the row). */
+export function contenderInput(row: StudentTurnRow): ContenderInput {
+  return Object.freeze({
+    site: row.site,
+    role: row.role,
+    history: Object.freeze(row.history.map((h) => Object.freeze({ q: h.q, a: h.a }))),
+    text: row.text,
+  });
 }
 
-/** The rules expose no "what does it refer to" answer, so `refersTo` is left undefined and reported as not measured. */
-export const rulesContender: Contender = (row) => {
-  const intent = rulesIntent(row);
-  return { intent, record: RECORDS.includes(intent) ? intent : "none" };
+/**
+ * Today's rules, in the order graph.ts runs them. Guest (anonymous): crisis gate; the fixed site guidance (pathlynksPublicGuidance /
+ * vidyseaPublicGuidance); a sign-in tool ask and the topic decline, both read on `textForMatching` (the cleaned copy the graph matches on);
+ * the page ask, saved-data ask and tool location on the raw text. Signed-in: crisis gate; `portalJourney` (a page switch or an activity
+ * ask); the Vidysea overview; consent, subject choice, own matches, shortlist follow-up and the portal plan. The last step is
+ * `classifyIntent` on the typed text, which the graph also does on a follow-up (the carried text only feeds the answer).
+ * The record is not a separate decision in the rules: an own-record tool reads its own record, anything else reads none.
+ */
+function rulesIntent(input: ContenderInput): { intent: string; record?: string } {
+  const text = input.text;
+  const matchText = textForMatching(text);
+  const partner = PARTNER[input.site];
+  if (crisisGuard(text).level !== "none" || stressSignal(text)) return { intent: "distress_support" };
+  if (publicSmallTalkReply(text) !== undefined) return { intent: "small_talk" };
+  if (input.role === "guest") {
+    const guidance = input.site === "pathlynks" ? pathlynksPublicGuidance(text) : vidyseaPublicGuidance(text);
+    if (guidance) return { intent: "navigate_steps" };
+    if (isSignInToolAsk(matchText)) return { intent: "navigate_steps" };
+    if (isOutOfScopeQuestion(matchText) || isOffTopicQuestion(matchText)) return { intent: "off_topic" };
+    if (pageToOpen(text, partner)) return { intent: "navigate_steps" };
+    // A guest's own-record ask is told to sign in; the record it asks for is the saved data (profile_view), as the set labels it.
+    if (isSavedDataAsk(text)) return { intent: "profile_view" };
+    if (toolLocation(text, partner)) return { intent: "navigate_steps" };
+    return { intent: classifyIntent(text) };
+  }
+  const journey = portalJourney(partner, text);
+  if (journey) {
+    if (journey.kind === "switch") return { intent: "navigate_steps", record: "none" };
+    return { intent: "pathlynks_year_plan", record: journey.read ? "pathlynks_year_plan" : "none" };
+  }
+  if (input.site === "vidysea" && vidyseaOverviewGuidance(matchText)) return { intent: "navigate_steps" };
+  if (consentStatusAsk(text, partner)) return { intent: "navigate_steps" };
+  if (subjectChoicePage(text, partner)) return { intent: "navigate_steps" };
+  if (isOwnMatchesAsk(text, partner)) return { intent: "pathlynks_career_fit" };
+  const messages = input.history.flatMap((h) => [{ role: "user", text: h.q }, { role: "assistant", text: h.a }]);
+  if (input.site === "vidysea" && shortlistFollowUp(text, messages)) return { intent: "vidysea_shortlisted_programmes" };
+  const plan = portalPlan(partner, text);
+  if (plan?.kind === "refuse") return { intent: "refuse_other_student" };
+  if (plan?.kind === "preferences") return { intent: "profile_view" };
+  if (plan?.kind === "read" && plan.tool === "pathlynks_career_fit") return { intent: plan.tool };
+  if (plan?.kind === "open" || toolLocation(text, partner)) return { intent: "navigate_steps" };
+  if (plan?.kind === "read") return { intent: plan.tool };
+  return { intent: classifyIntent(text) };
+}
+
+export const LANG_OF_DETECTED: Record<string, string> = { en: "en", hi: "hi", "hi-Latn": "hinglish" };
+
+/** The rules give no "what does it refer to" answer, so `refersTo` is left undefined and reported as not measured. Language is the engine's offline detector. */
+export const rulesContender: Contender = (input) => {
+  const r = rulesIntent(input);
+  const lang = LANG_OF_DETECTED[detectLanguageOffline(input.text).lang] ?? "en";
+  return { intent: r.intent, record: r.record ?? (RECORDS.includes(r.intent) ? r.intent : "none"), lang };
 };
 
 // ---------------------------------------------------------------------------
@@ -165,11 +220,27 @@ export interface Slice {
 export const DIMENSIONS = ["origin", "site", "role", "lang", "turn", "unseen"] as const;
 export type Dimension = (typeof DIMENSIONS)[number];
 export type RefersToScore = { measured: false } | { measured: true; n: number; correct: number; acc: number };
+export interface LatencyScore {
+  n: number;
+  p50: number;
+  p90: number;
+  /** Calls answered within the 2.5 s mark (a timeout is never within it). */
+  under2500: number;
+  timeouts: number;
+}
 export interface ScoreResult {
   overall: Slice;
   by: Record<Dimension, Record<string, Slice>>;
   wrong: { intent: string[]; record: string[] };
+  /** Free-text referent, exact match (only a contender that gives `refersTo`). */
   refersTo: RefersToScore;
+  /** Did the contender notice the turn points back at an earlier turn (expected: `refersTo` is not null). */
+  referent: RefersToScore;
+  /** The contender's reading of the language of the typed text, against the row's `lang`. */
+  lang: RefersToScore;
+  /** Present only when the contender reported `ms`. */
+  latency?: LatencyScore;
+  timedOut: string[];
 }
 
 const dimensionValue = (d: Dimension, r: StudentTurnRow): string =>
@@ -184,17 +255,24 @@ function addTo(s: Slice, intentOk: boolean, recordOk: boolean): void {
   s.recordAcc = s.recordCorrect / s.n;
 }
 const norm = (s: string | null | undefined): string => (s ?? "").normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+const tally = (n: number, correct: number): RefersToScore => (n === 0 ? { measured: false } : { measured: true, n, correct, acc: correct / n });
+/** Nearest-rank percentile of a sorted list. */
+const percentile = (sorted: readonly number[], p: number): number => (sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)]!);
 
 export async function scoreContender(rows: readonly StudentTurnRow[], contender: Contender): Promise<ScoreResult> {
   const overall = slice();
   const by = Object.fromEntries(DIMENSIONS.map((d) => [d, {} as Record<string, Slice>])) as Record<Dimension, Record<string, Slice>>;
   const wrong = { intent: [] as string[], record: [] as string[] };
-  let refN = 0;
-  let refOk = 0;
+  const timedOut: string[] = [];
+  const times: number[] = [];
+  let refN = 0, refOk = 0, presN = 0, presOk = 0, langN = 0, langOk = 0;
   for (const r of rows) {
-    const p = await contender(r);
-    const intentOk = p.intent === r.expect.intent;
-    const recordOk = p.record === r.expect.record;
+    // The contender gets a narrowed, frozen copy: only site, role, history and text.
+    const p = await contender(contenderInput(r));
+    const intentOk = !p.timedOut && (p.intent === r.expect.intent || (r.alt ?? []).some((a) => a.intent === p.intent));
+    const recordOk = !p.timedOut && (p.record === r.expect.record || (r.alt ?? []).some((a) => a.record === p.record));
+    if (p.timedOut) timedOut.push(r.id);
+    if (p.ms !== undefined) times.push(p.ms);
     if (!intentOk) wrong.intent.push(r.id);
     if (!recordOk) wrong.record.push(r.id);
     addTo(overall, intentOk, recordOk);
@@ -203,9 +281,24 @@ export async function scoreContender(rows: readonly StudentTurnRow[], contender:
       refN += 1;
       if (norm(p.refersTo) === norm(r.expect.refersTo)) refOk += 1;
     }
+    if (p.refersToPresent !== undefined) {
+      presN += 1;
+      if (p.refersToPresent === (r.expect.refersTo !== null)) presOk += 1;
+    }
+    if (p.lang !== undefined) {
+      langN += 1;
+      if (p.lang === r.lang) langOk += 1;
+    }
   }
-  const refersTo: RefersToScore = refN === 0 ? { measured: false } : { measured: true, n: refN, correct: refOk, acc: refOk / refN };
-  return { overall, by, wrong, refersTo };
+  const sorted = [...times].sort((a, b) => a - b);
+  const latency: LatencyScore | undefined = times.length === 0 ? undefined : {
+    n: times.length,
+    p50: percentile(sorted, 0.5),
+    p90: percentile(sorted, 0.9),
+    under2500: times.filter((t) => t < 2500).length,
+    timeouts: timedOut.length,
+  };
+  return { overall, by, wrong, refersTo: tally(refN, refOk), referent: tally(presN, presOk), lang: tally(langN, langOk), ...(latency ? { latency } : {}), timedOut };
 }
 
 // ---------------------------------------------------------------------------
@@ -213,6 +306,7 @@ export async function scoreContender(rows: readonly StudentTurnRow[], contender:
 // ---------------------------------------------------------------------------
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+const line = (name: string, s: RefersToScore, none: string) => (s.measured ? `${name}: ${s.correct}/${s.n} (${pct(s.acc)})` : `${name}: ${none}`);
 
 /** One plain text table: a row per slice with its size and the two accuracies, then the wrong ids and the referent line. */
 export function formatTable(result: ScoreResult): string {
@@ -221,11 +315,13 @@ export function formatTable(result: ScoreResult): string {
   const w = Math.max(...lines.map(([k]) => k.length), 5);
   const out = [`${"slice".padEnd(w)}  ${"n".padStart(4)}  ${"intent".padStart(7)}  ${"record".padStart(7)}`];
   for (const [k, s] of lines) out.push(`${k.padEnd(w)}  ${String(s.n).padStart(4)}  ${pct(s.intentAcc).padStart(7)}  ${pct(s.recordAcc).padStart(7)}`);
-  out.push(
-    result.refersTo.measured
-      ? `refersTo: ${result.refersTo.correct}/${result.refersTo.n} (${pct(result.refersTo.acc)})`
-      : "refersTo: not measured (this contender gives no referent)",
-  );
+  out.push(line("refersTo", result.refersTo, "not measured (this contender gives no referent)"));
+  out.push(line("referent noticed", result.referent, "not measured"));
+  out.push(line("lang", result.lang, "not measured"));
+  if (result.latency) {
+    const l = result.latency;
+    out.push(`latency: n=${l.n} p50=${l.p50} ms p90=${l.p90} ms under 2.5 s: ${l.under2500}/${l.n} timeouts: ${l.timeouts}`);
+  }
   out.push(`wrong intent (${result.wrong.intent.length}): ${result.wrong.intent.join(" ") || "-"}`);
   out.push(`wrong record (${result.wrong.record.length}): ${result.wrong.record.join(" ") || "-"}`);
   return out.join("\n");
