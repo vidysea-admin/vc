@@ -1504,7 +1504,15 @@ function vidyseaProfileFacts(raw: Row, uuid: string, source: "pathlynks" | "vidy
   list("work_experience", "workExperience", (r) => rowText(r, ["job_title"], [["company_name", "at"], ["start_date", "from"], ["end_date", "until"]]));
   list("shortlist", "shortlist", (r) => rowText(r, ["programme_name"], [["university_name", "at"], ["student_decision", "decision"], ["fit_category", "fit"]]));
   list("applications", "applications", (r) => rowText(r, ["university_name", "program_name"], [["application_status", "status"], ["application_deadline", "deadline"], ["decision_date", "decision"]]));
-  list("open_milestones", "milestones", (r) => rowText(r, ["name"], [["status", "status"], ["hard_deadline", "deadline"], ["end_date", "due"]]), (r) => !/^(done|completed?)$/i.test(scalarText(r.status)));
+  // r37 (15 Dec): a milestone names the journey it belongs to ("for: <programme> at <university>"), so "when is my Hamburg application due?" can be
+  // answered from the row. Only a journey map in the same signed reply is used; the label stays last so a cut row keeps its dates.
+  const journeyOf = new Map<string, string>();
+  for (const j of rowsOf(o.journeyMaps)) {
+    const id = scalarText(j.id);
+    const what = [scalarText(j.program_name), scalarText(j.university_name)].filter(Boolean).join(" at ");
+    if (id && what) journeyOf.set(id, what);
+  }
+  list("open_milestones", "milestones", (r) => rowText({ ...r, vc_for: journeyOf.get(scalarText(r.journey_map_id)) ?? "" }, ["name"], [["status", "status"], ["hard_deadline", "deadline"], ["end_date", "due"], ["vc_for", "for"]]), (r) => !/^(done|completed?)$/i.test(scalarText(r.status)));
   list("journey_plans", "journeyMaps", (r) => rowText(r, ["program_name"], [["university_name", "at"], ["country_name", "in"], ["offer_status", "offer"]]));
   list("visa_applications", "visaApplications", (r) => rowText(r, ["country", "visa_type"], [["status", "status"], ["interview_date", "interview"]]));
   list("saved_scholarships", "savedScholarships", (r) => rowText(r, ["name"], [["provider", "by"], ["status", "status"], ["deadline", "deadline"]]));

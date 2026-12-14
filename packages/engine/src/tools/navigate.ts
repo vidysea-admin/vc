@@ -1249,6 +1249,20 @@ const pathlynksPriceAsk = new RegExp(V_LEAD + String.raw`(?:` + [
   String.raw`(?:${PL_SITE_ANY}|yeh?\s+(?:site|website|platform|app))\s+(?:ka|ki|ke)\s+(?:kitna|kitne)\s+(?:paise|paisa|charge|fees?)\s+(?:hai|hain|lagte\s+hain|lagta\s+hai)`,
   String.raw`(?:क्या\s+)?(?:${PL_SITE_ANY}|यह\s+(?:साइट|प्लेटफ़ॉर्म|प्लेटफॉर्म|ऐप))\s+(?:मुफ़्त|मुफ्त|फ्री)\s+है(?:\s+क्या)?`,
 ].join("|") + ")" + V_TAIL, "iu");
+// r37 P0 (15 Dec): "Do I need to pay for the assessments?" fell to the model and was answered about exam fees. A site-help cue (the site's
+// own assessments, quiz or tests, never a named exam) gets fixed plan facts read from the PathLynks frontend (RetailPlanBadge: Free Plan,
+// paid packages under View packages). No price is stated; the plan decides what a student's account includes.
+// Review (15 Dec): a bare "test" may be IELTS or NEET from earlier in the chat; it counts only as "career test" or "PathLynks test".
+const PL_ASSESS = String.raw`(?:(?:the\s+|these\s+|your\s+|pathlynks(?:['’]s)?\s+)?(?:career\s+)?(?:assessments?|quiz(?:zes)?)|(?:the\s+|your\s+)?(?:pathlynks(?:['’]s)?|career)\s+tests?)`;
+const pathlynksAssessCostAsk = new RegExp(V_LEAD + String.raw`(?:` + [
+  String.raw`(?:do|will)\s+i\s+(?:need|have)\s+to\s+pay\s+(?:for|to\s+(?:take|do|give))\s+${PL_ASSESS}`,
+  String.raw`(?:is|are)\s+${PL_ASSESS}\s+(?:free|paid)(?:\s+(?:to\s+(?:take|use)|or\s+paid))?`,
+  String.raw`(?:does|do)\s+${PL_ASSESS}\s+cost(?:\s+(?:money|anything))?`,
+  String.raw`(?:kya\s+)?(?:assessments?|quiz)\s+(?:free|paid|muft)\s+(?:hai|hain|he)(?:\s+kya)?`,
+  String.raw`(?:assessments?|quiz)\s+(?:ke|ka|ki)\s+(?:paise|paisa|fees?|charge)\s+(?:lagte|lagta|lagti)\s+(?:hain|hai)(?:\s+kya)?`,
+  String.raw`(?:क्या\s+)?(?:असेसमेंट|क्विज़?)\s+(?:मुफ़्त|मुफ्त|फ्री)\s+(?:है|हैं)(?:\s+क्या)?`,
+].join("|") + ")" + V_TAIL, "iu");
+const assessCostMessagePl = "The Career Discovery quiz (/discover) is free and needs no account. Whether the assessments inside your account cost anything depends on your plan: an account you create yourself starts on the Free Plan, and paid packages are listed under View packages on your dashboard after you sign in (/signin), with what each includes and the price that applies to you.";
 /** r39 (13 Dec, r38 grade): a cost ask that is not a yes/no question ("How much does PathLynks cost?", "PathLynks pricing", "kitne ka hai?")
  *  opens with the fact, not "Yes". No price is ever stated (it differs per student). */
 const costMessagePl = "You can start PathLynks for free: Career Library (/career-library) and the Career Discovery quiz (/discover) are free and need no account, and an account you create yourself starts on the Free Plan. Paid packages, which add counselling sessions, are listed with their price under View packages on your dashboard after you sign in (/signin); the price shown there is the one that applies to you.";
@@ -1318,6 +1332,7 @@ export function pathlynksPublicGuidance(text: string, page?: PathLynksPublicPage
   if (pathlynksSignUpAsk.test(text)) return { message: signUpMessage, sources: [pathlynksSignUp, pathlynksSignIn, pathlynksLibrary] };
   if (pathlynksSignInAsk.test(text)) return { message: signInMessage, sources: [pathlynksSignIn, pathlynksSignUp] };
   if (pathlynksCareersAsk.test(text)) return { message: libraryMessage, sources: [pathlynksLibrary] };
+  if (pathlynksAssessCostAsk.test(text.normalize("NFC"))) return { message: assessCostMessagePl, sources: [pathlynksDiscovery, pathlynksSignIn] };
   if (pathlynksPriceAsk.test(text.normalize("NFC"))) {
     const t = text.normalize("NFC");
     return { message: COST_HOW_RE.test(t) && !YES_NO_LEAD_RE.test(t) ? costMessagePl : pricingMessagePl, sources: [pathlynksLibrary, pathlynksDiscovery, pathlynksSignIn] };

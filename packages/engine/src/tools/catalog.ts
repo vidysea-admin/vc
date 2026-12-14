@@ -1177,6 +1177,18 @@ const OPEN_PAGE_RES = OPEN_PAGES.map(([en, hl, vidysea, pathlynks]) => ({
   vidysea,
   pathlynks,
 }));
+// r37 (15 Dec, V9 / PL report): "Where do I upload my documents?" got a model answer and "where can I see my report" got "I don't know that page
+// yet". A page-location cue like the ones above (not an understanding pattern): anchored at both ends, the student's own noun only ("my", or the
+// upload verb for documents), so "what documents do I need?" or "a report on careers" keeps its own answer. Hindi and Hinglish not human-vetted.
+const SEE = String.raw`(?:find|see|view|check|get)`;
+const OWN_WHERE: readonly { re: RegExp; vidysea?: string; pathlynks?: string }[] = [
+  { re: new RegExp(String.raw`${NAV_LEAD}where\s+(?:do|can|should|will)\s+i\s+(?:upload|submit|add)\s+(?:my\s+)?documents?(?:\s+for\s+my\s+applications?)?${NAV_PAGE}${NAV_TAIL}`, "iu"), vidysea: "documents" },
+  { re: new RegExp(String.raw`${NAV_LEAD}where\s+(?:are|(?:can|do)\s+i\s+${SEE})\s+my\s+(?:uploaded\s+)?documents?${NAV_PAGE}${NAV_TAIL}`, "iu"), vidysea: "documents" },
+  { re: new RegExp(String.raw`${NAV_LEAD}(?:(?:mera|meri|mere|apna|apni|apne)\s+)?documents?\s+(?:kahan|kaha|kidhar)\s+upload\s+(?:karu|karun|karoon|karein|kare|kar(?:na|ni|ne)\s+(?:hai|hain)|kar\s+(?:sakta|sakti|sakte)\s+(?:hoon|hu|hain))${NAV_TAIL}`, "iu"), vidysea: "documents" },
+  { re: new RegExp(String.raw`^\s*(?:(?:मेरे|अपने)\s+)?(?:डॉक्यूमेंट|डॉक्यूमेंट्स|दस्तावेज़|दस्तावेज)\s+${HI_WHERE}\s+अपलोड\s+${HI_CAN}[\s?.!।]*$`, "u"), vidysea: "documents" },
+  { re: new RegExp(String.raw`${NAV_LEAD}where\s+(?:is|are|(?:can|do)\s+i\s+${SEE})\s+my\s+(?:(?:assessment|combined|career)\s+)?reports?${NAV_PAGE}${NAV_TAIL}`, "iu"), pathlynks: "page_report" },
+  { re: new RegExp(String.raw`${NAV_LEAD}(?:mera|meri|apna|apni)\s+(?:(?:assessment|combined|career)\s+)?report\s+(?:kahan|kaha|kidhar)\s+(?:hai|milegi|milega|dekhu|dekhun|dekh\s+sakta\s+hoon|dekh\s+sakti\s+hoon)${NAV_TAIL}`, "iu"), pathlynks: "page_report" },
+];
 // "profile kholo", "मेरी रिपोर्ट खोलो": the open word itself makes a bare page name plain (a negation between them never matches).
 const HI_OPEN = String.raw`(?:खोलो|खोलिए|खोलिये|खोल\s+(?:दो|दीजिए|दीजिये)|ओपन\s+(?:करो|कीजिए|कर\s+दो))`;
 const BARE_OPEN: readonly (readonly [string, string, string | undefined, string | undefined])[] = [
@@ -1227,6 +1239,8 @@ export function pageToOpen(text: string, partner: string | undefined): CatalogTo
   if (!platform || t.length > 300) return undefined;
   if (platform === "pathlynks" && START_SUBJECT_SELECTION.test(t)) return catalogTool("subject_selection");
   if (isCompareUniversitiesAsk(t)) return catalogTool("college_compare");
+  const own = OWN_WHERE.find((e) => e[platform] !== undefined && e.re.test(t.normalize("NFC")))?.[platform];
+  if (own !== undefined) return catalogTool(own) ?? PAGES.get(own);
   const id = [...OPEN_PAGE_RES, ...BARE_OPEN_RES].find((e) => e[platform] !== undefined && e.res.some((re) => re.test(t)))?.[platform];
   return id === undefined ? undefined : catalogTool(id) ?? PAGES.get(id);
 }

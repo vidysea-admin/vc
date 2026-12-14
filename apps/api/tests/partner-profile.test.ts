@@ -197,6 +197,16 @@ test("Vidysea dev: name, profile fields and every activity list become bounded f
   assert.ok(!facts.some((x) => x.key === "work_experience" || x.key === "visa_applications"), "an empty list gives no fact");
 });
 
+test("r37: a milestone names its journey (programme at university) from the same reply; an unknown journey id adds nothing", async () => {
+  const milestones = [
+    { name: "Submit SOP", status: "pending", hard_deadline: "2026-12-15", journey_map_id: 3 },
+    { name: "Book test", status: "pending", end_date: "2026-11-01", journey_map_id: 99 },
+  ];
+  const { f } = fakeFetch(() => new Response(body(vbody({ milestones })), { status: 200 }));
+  const m = new Map((await vreader(f).facts(SID)).map((x) => [x.key, x.value]));
+  assert.equal(m.get("open_milestones"), "Submit SOP (status: pending, deadline: 2026-12-15, for: MSc Informatics at TU Munich); Book test (status: pending, due: 2026-11-01)");
+});
+
 test("Vidysea dev: null objects, null fields, empty name and JSON-as-string columns are accepted; a huge list is bounded", async () => {
   const many = Array.from({ length: 500 }, (_, i) => ({ programme_name: `P${i}`, university_name: `U${i}` }));
   const { f } = fakeFetch(() => new Response(body(vbody({ name: "", aiProfileAssessment: null, pathlynksSnapshot: null, shortlist: many,

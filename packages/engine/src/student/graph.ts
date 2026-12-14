@@ -793,6 +793,107 @@ function factListRows(value: string): { rows: string[]; more: number; atLeast: b
   return { rows: rows.slice(0, FACT_LIST_MAX_ROWS), more: more + Math.max(0, rows.length - FACT_LIST_MAX_ROWS), atLeast: siteCut };
 }
 
+// r37 (15 Dec, R37-8): "What are my upcoming deadlines?" from a signed-in Vidysea student got "I do not have access to your calendar" while the
+// site's signed profile carried the dates (open milestones, applications, saved scholarships; facts with source "vidysea", partners.ts). The ask
+// is a records read like the native-list cues above, not an understanding pattern: it needs a possessive and a deadline word, so the general
+// chip "What are the usual application deadlines?" never matches. Dates are only the ones the site sent; nothing is guessed. Hindi and Hinglish
+// not human-vetted.
+// Review (15 Dec, two blind reviewers): only a request to SEE the deadlines. A statement with another ask ("my deadline is tomorrow, can you review
+// my SOP?"), a feeling ("I'm panicking about my deadlines") or another "until when" ("mera visa kab tak milega") goes on as before.
+const DEADLINE_WORD = String.raw`(?:deadlines?|due\s+dates?|last\s+dates?)`;
+const OWN_DEADLINE_ASK = [
+  // Review c2: advice asks ("what happens if I miss my deadline", "how to meet my deadlines", "extension policy") are not a records read.
+  new RegExp(String.raw`^(?![^,;?.!]*\b(?:if|how|miss\w*|extend\w*|extension|happens?|polic(?:y|ies)|plan\w*|meet|manag\w*|handl\w*|avoid|why)\b)\s*(?:please\s+)?(?:what|which|when|show|list|tell\s+me|give\s+me|any|are\s+there|can\s+you\s+(?:show|list|tell\s+me))\b[^,;?.!]{0,40}\b(?:my|mine)\b[^,;?.!]{0,30}\b${DEADLINE_WORD}\b[^,;?.!]{0,25}[?.!\s]*$`, "i"),
+  new RegExp(String.raw`^\s*do\s+i\s+have\s+(?:any\s+)?(?:upcoming\s+)?${DEADLINE_WORD}\b[^,;?.!]{0,25}[?.!\s]*$`, "i"),
+  new RegExp(String.raw`^\s*(?:what|when)(?:['’]s|\s+is|\s+are)\s+(?:the\s+)?${DEADLINE_WORD}\s+(?:for|of)\s+my\b[^,;?.!]{0,40}[?.!\s]*$`, "i"),
+  new RegExp(String.raw`^\s*(?:all\s+)?my\s+(?:upcoming\s+|next\s+)?${DEADLINE_WORD}[?.!\s]*$`, "i"),
+  new RegExp(String.raw`^\s*(?:what|which|any)\s+(?:upcoming\s+)?${DEADLINE_WORD}\s+do\s+i\s+have\b[^,;?.!]{0,25}[?.!\s]*$`, "i"),
+  new RegExp(String.raw`^\s*(?:mer[aie]|apn[aie])\b[^,;?.!]{0,40}\b${DEADLINE_WORD}\b[^,;?.!]{0,25}[?.!\s]*$`, "i"),
+  /^\s*(?:mer[aie]|apn[aie])\b(?=[^,;?.!]*\b(?:applications?|form|apply|submit|jama|bharna)\b)[^,;?.!]{0,40}\bkab\s+tak\b[^,;?.!]{0,30}[?.!\s]*$/i,
+  /^\s*(?:मेरा|मेरी|मेरे|अपना|अपनी)[^,;?।]{0,40}(?:डेडलाइन|अंतिम\s*तिथि|आखिरी\s*तारीख|लास्ट\s*डेट)[^,;?।]{0,25}[?।\s]*$/u,
+  /^\s*(?:मेरा|मेरी|मेरे|अपना|अपनी)(?=[^,;?।]*(?:आवेदन|एप्लिकेशन|फॉर्म|सबमिट|जमा))[^,;?।]{0,40}कब\s*तक[^,;?।]{0,30}[?।\s]*$/u,
+];
+// Feeling words: such a turn is never answered with a cheerful list (the stress check does not know all of them).
+const DEADLINE_FEELING = /\b(?:panic\w*|scared|afraid|worried|worry|anxious|anxiety|nervous|stress\w*|overwhelm\w*|killing|tension|darr?|ghabra\w*|pareshan)\b|(?<![\p{L}\p{M}])डर(?![\p{L}\p{M}])|घबरा|तनाव|परेशान|चिंता/iu;
+export const isOwnDeadlineAsk = (text: string): boolean => { const t = text.normalize("NFC"); return !DEADLINE_FEELING.test(t) && OWN_DEADLINE_ASK.some((re) => re.test(t)); };
+const DEADLINE_FACT_KEYS = ["open_milestones", "applications", "saved_scholarships"] as const;
+const DEADLINE_ROWS_SHOWN = 8;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// Words that name the kind of record, never which university the student means.
+const DEADLINE_FILTER_STOP = new Set(["university", "universities", "college", "programme", "program", "course", "application", "applications", "deadline", "deadlines", "submit", "scholarship",
+  "next", "upcoming", "show", "list", "date", "dates", "last", "what", "which", "when", "tell", "give", "please", "mine", "have", "there", "pending", "saare", "sabhi", "batao", "dikhao", "kab", "tak"]);
+const wordsOf = (s: string): string[] => s.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/**
+ * The student's own dated records from the site's signed profile, earliest first, past dates marked. Undefined when no such fact is present, so the
+ * turn goes on as before. A named place or university in the ask ("mera Hamburg wala application") keeps only the rows that name it.
+ */
+function ownDeadlinesReply(text: string, facts: ReadonlyArray<{ key: string; value: string; source: string }>, now: Date, lang: "en" | "hi-Latn" | "hi"):
+  { body: string; rows: number } | undefined {
+  const present = facts.filter((f) => f.source === "vidysea" && (DEADLINE_FACT_KEYS as readonly string[]).includes(f.key));
+  if (present.length === 0) return undefined;
+  type Row = { date: string; what: string; where: string; key: string };
+  const rows: Row[] = [];
+  // Review (15 Dec): an unsafe row drops that row only; a site-cut list ("+N more", "more not shown") is said to be partial.
+  const unsafe = /[\u0000-\u001f\u007f<>@`]|https?:|www\.|:\/\/|javascript:|\]\(/i;
+  let partial = false;
+  for (const f of present) {
+    const list = factListRows(f.value);
+    if (list && (list.more > 0 || list.atLeast)) partial = true;
+    for (const row of list?.rows ?? []) {
+      if (unsafe.test(row)) { partial = true; continue; } // a dropped row means the list shown is not complete
+      // The head may hold " — " itself; the details start at the dash that is followed by a label.
+      const cut = /\s—\s(?=[a-z][a-z ]{0,19}:\s)/.exec(row);
+      const head = cut ? row.slice(0, cut.index) : row;
+      const details = cut ? row.slice(cut.index + cut[0].length) : "";
+      const labels = new Map<string, string>();
+      for (const part of details.split(/,\s+(?=[a-z][a-z ]{0,19}:\s)/)) {
+        const m = /^([a-z][a-z ]{0,19}):\s+(.*)$/.exec(part.trim());
+        if (m && !labels.has(m[1]!)) labels.set(m[1]!, m[2]!.trim()); // the first occurrence wins: a later one may come from a name
+      }
+      const dm = /^(\d{4})-(\d{2})-(\d{2})(?![\d])/.exec(labels.get("deadline") ?? labels.get("due") ?? "");
+      // A real calendar day only: 2026-02-31 does not survive the round trip.
+      const valid = dm && new Date(Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]))).toISOString().slice(0, 10) === `${dm[1]}-${dm[2]}-${dm[3]}`;
+      const date = valid ? `${dm[1]}-${dm[2]}-${dm[3]}` : undefined;
+      if (!date || !head) continue;
+      const where = f.key === "open_milestones" ? labels.get("for") ?? "" : head;
+      rows.push({ date, what: f.key === "open_milestones" ? head.trim() : "", where: where.replace(/\.\.\.$/, "").trim(), key: f.key });
+    }
+  }
+  // An application that a milestone already names for the same date is listed once.
+  const milestones = rows.filter((r) => r.key === "open_milestones");
+  // Review (15 Dec): only a milestone that IS the application ("Submit application ... for: <it>") stands for it; "Book IELTS" never does.
+  const unique = rows.filter((r) => r.key !== "applications" || !milestones.some((m) => {
+    const mw = new Set(wordsOf(m.where));
+    return m.date === r.date && /\bapplications?\b/i.test(m.what) && wordsOf(r.where).every((w) => mw.has(w));
+  }));
+  const asked = wordsOf(text).filter((w) => Array.from(w).length >= 4 && !DEADLINE_FILTER_STOP.has(w));
+  const named = unique.filter((r) => { const rw = new Set(wordsOf(`${r.what} ${r.where}`)); return asked.some((w) => rw.has(w)); });
+  const chosen = (named.length > 0 ? named : unique).sort((a, b) => a.date.localeCompare(b.date));
+  if (chosen.length === 0) {
+    return { rows: 0, body: (partial ? { en: "I can't see a dated deadline in the part of your Vidysea records the site sent.", "hi-Latn": "Site ne aapke Vidysea records ka jo hissa bheja, usmein koi dated deadline nahi dikh rahi.", hi: "साइट ने आपके Vidysea रिकॉर्ड का जो हिस्सा भेजा, उसमें कोई तारीख वाली डेडलाइन नहीं दिख रही।" }[lang] : undefined) ?? { en: "I can't see any deadline in your Vidysea records yet.", "hi-Latn": "Aapke Vidysea records mein abhi koi deadline nahi dikh rahi.", hi: "आपके Vidysea रिकॉर्ड में अभी कोई डेडलाइन नहीं दिख रही।" }[lang] };
+  }
+  // The student's day is the Indian one (IST, UTC+5:30), not the server's UTC date.
+  const today = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+  const passed = { en: "overdue", "hi-Latn": "date nikal gayi", hi: "तारीख बीत गई" }[lang];
+  const shown = chosen.slice(0, DEADLINE_ROWS_SHOWN).map((r) => {
+    const [y, m, d] = r.date.split("-");
+    const label = [r.what, r.where].filter((x) => x !== "").join(r.what && r.where ? ", " : "");
+    return `- ${Number(d)} ${MONTHS[Number(m) - 1] ?? m} ${y}: ${label}${r.date < today ? ` (${passed})` : ""}`;
+  });
+  const more = chosen.length - shown.length;
+  return {
+    rows: chosen.length,
+    body: [
+      { en: "Your deadlines on Vidysea, earliest first:", "hi-Latn": "Vidysea par aapki deadlines, sabse pehle wali upar:", hi: "Vidysea पर आपकी डेडलाइन, सबसे पहले वाली ऊपर:" }[lang],
+      ...shown,
+      ...(more > 0 ? [{ en: `...and ${more} more.`, "hi-Latn": `...aur ${more} aur hain.`, hi: `...और ${more} और हैं।` }[lang]] : []),
+      ...(partial ? [{ en: "This may not be every deadline: the site sent only part of your records.", "hi-Latn": "Yeh shayad saari deadlines nahi hain: site ne aapke records ka kuch hissa hi bheja.", hi: "शायद ये सारी डेडलाइन नहीं हैं: साइट ने आपके रिकॉर्ड का कुछ हिस्सा ही भेजा।" }[lang]] : []),
+      "",
+      { en: "These dates are from your Vidysea records. Which one do you want to work on first?", "hi-Latn": "Yeh dates aapke Vidysea records se hain. Pehle kis par kaam karna chahenge?", hi: "ये तारीखें आपके Vidysea रिकॉर्ड से हैं। पहले किस पर काम करना चाहेंगे?" }[lang],
+    ].join("\n"),
+  };
+}
+
 // The signed PathLynks list and native reader share the same rank vocabulary.
 // A label cannot contain a list separator, injected detail or truncation marker.
 export function pathlynksCategoryName(value:unknown):string | undefined {
@@ -5141,6 +5242,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 2 Dec (PathLynks r20, Vidysea S1): a signed-in student on a partner tenant asking WHERE a platform tool is gets the tool's page from the
       // closed catalog (fixed text, no sign-in note). Runs after the crisis node; the tenant is the verified one, never the text.
       if (input.mode === "authenticated" && platformOfPartner(input.auth.tenantId)) {
+        // r37 (15 Dec): the student's own deadlines, from the dates the Vidysea site sent in its signed profile (ownDeadlinesReply).
+        if (platformOfPartner(input.auth.tenantId) === "vidysea" && !deps.blockPortalJourney && isOwnDeadlineAsk(input.text) && !stressSignal(input.text)) {
+          const lang = dataPageLang(input.text);
+          const own = ownDeadlinesReply(input.text, input.memory?.facts ?? [], deps.now ? deps.now() : new Date(), lang);
+          if (own) {
+            const page = pageForDataTool("vidysea_journey_maps", input.auth.tenantId);
+            const link = page ? renderDataPageLink(page, lang) : undefined;
+            const tail = link ? `\n\n${link.line}` : "";
+            const message = own.body.slice(0, Math.max(0, PATHLYNKS_MESSAGE_MAX - tail.length)) + tail; // the link line is never cut
+            return { ...langState, result: { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: "vidysea_journey_maps", claimSourceKinds: [], noToolReply: true,
+              ...(input.auth.tenantId === "vidysea-dev" ? { livePortalResult: "vidysea_list" as const } : {}) } };
+          }
+        }
         const journey = portalJourney(input.auth.tenantId,s.typedText ?? input.text);
         if (journey && !stressSignal(input.text)) {
           if (deps.blockPortalJourney) return { ...langState, result: {

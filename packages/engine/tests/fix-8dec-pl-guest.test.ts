@@ -73,3 +73,36 @@ test("PL-G-054: the same ask on Vidysea is unchanged", () => {
   assert.equal(a.message, b.message);
   assert.doesNotMatch(a.message, /has no tool/);
 });
+
+// r37 P0 (15 Dec): "do I need to pay for the assessments?" fell to the model and came back about exam fees. Fixed facts from the
+// PathLynks frontend (RetailPlanBadge: Free Plan, paid packages under View packages); no price, no exam fee.
+test("r37: a PathLynks assessment-cost ask gets the plan facts, never exam fees", () => {
+  const asks = ["Do I need to pay for the assessments?", "do i have to pay for the assessments", "Are the assessments free?",
+    "Is the assessment free?", "are the career tests paid?", "Is the career quiz free?", "Do the assessments cost money?",
+    "kya assessments free hai?", "assessment ke paise lagte hain kya?", "क्या असेसमेंट फ्री है?"];
+  for (const q of asks) {
+    const r = pathlynksPublicGuidance(q, "home");
+    assert.ok(r, q);
+    assert.match(r.message, /Career Discovery quiz \(\/discover\)/, q);
+    assert.match(r.message, /Free Plan/, q);
+    assert.match(r.message, /View packages/, q);
+    assert.match(r.message, /assessments/i, q);
+    assert.doesNotMatch(r.message, /[₹$]|\d|exam|NEET|JEE/i, q);
+  }
+  // an exam's fee or an exam's own question is not the site's assessments
+  for (const q of ["Do I need to pay for the NEET exam?", "Is the JEE free?", "Are entrance exams free?", "How much is the IELTS test?"]) {
+    const r = pathlynksPublicGuidance(q, "home");
+    assert.ok(r === undefined || !/View packages/.test(r.message), q);
+  }
+});
+
+test("r37 review: a bare 'test' is not the site's assessments, and the plan answer states no unsourced school claim", () => {
+  for (const q of ["Is the test free?", "Are tests free?", "do I have to pay for the test"]) {
+    const r = pathlynksPublicGuidance(q, "home");
+    assert.ok(r === undefined || !/View packages/.test(r.message), q);
+  }
+  const r = pathlynksPublicGuidance("Do I need to pay for the assessments?", "home");
+  assert.ok(r);
+  assert.doesNotMatch(r.message, /school/i);
+  assert.match(r.message, /depends on your plan/i);
+});
