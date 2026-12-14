@@ -3,7 +3,7 @@
  * The guest judge may name up to two ids; the engine renders fixed lines from this table (never model text). No link is invented: every
  * entry reads its label, purpose, auth and link from an existing recipe (see tests/tool-catalog.test.ts).
  */
-import { A2UI_BASIC_CATALOG_V09, A2UI_VERSION, UiSurfaceSchema, type Source, type UiComponent, type UiSurface } from "@vc/schemas";
+import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiSurfaceSchema, type Source, type UiComponent, type UiSurface } from "@vc/schemas";
 import { crisisGuard } from "../guards/crisis.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, type SiteSearch } from "./navigate.js";
 import { countriesInLocalized } from "../student/lang.js";
@@ -983,11 +983,11 @@ export function toolsInSources(sources: readonly Source[]): CatalogTool[] {
   return out;
 }
 /**
- * One A2UI v0.9 surface: per tool a Card with its label, its purpose in the reply language (a signed-in tool shown to a guest adds
- * "(after sign-in)") and an Open button whose only action is `vc_open` with the catalog's own page address. Fixed catalog text, never model
- * text; validated before it is returned (undefined when there is no tool or the surface would not validate).
+ * One A2UI v0.9 surface in the VC catalog: per tool a ToolCard (label, its purpose in the reply language, a guest note "(after sign-in)" on a
+ * signed-in tool, and the Open link to the catalog's own page address). With `chips`, 2-3 fixed next-question Chips follow. Fixed catalog text,
+ * never model text; validated before it is returned (undefined when there is no tool or the surface would not validate).
  */
-export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean, search?: SiteSearch): UiSurface | undefined {
+export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean, search?: SiteSearch, chips?: { lang: Lang; place?: string }): UiSurface | undefined {
   const purpose = (t: CatalogTool) => (lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose);
   // 5 Dec: the site search card comes first; a plain search-page tool card would open the same page with the generic query, so it is dropped.
   const cards = [
@@ -997,23 +997,63 @@ export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: bo
       .map((t) => ({ title: t.label, text: purpose(t) + (guest && t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""), url: toolUrl(t) })),
   ];
   if (cards.length === 0) return undefined;
-  const components: UiComponent[] = [{ id: "root", component: "Column", children: cards.map((_, i) => `card${i}`) }];
+  const components: UiComponent[] = [{ id: "root", component: "Column", children: [...cards.map((_, i) => `card${i}`), ...(chips ? ["next"] : [])] }];
   cards.forEach((c, i) => {
-    components.push(
-      { id: `card${i}`, component: "Card", child: `col${i}` },
-      { id: `col${i}`, component: "Column", children: [`title${i}`, `text${i}`, `open${i}`] },
-      { id: `title${i}`, component: "Text", text: c.title.slice(0, 300), variant: "h5" },
-      { id: `text${i}`, component: "Text", text: c.text.slice(0, 300), variant: "body" },
-      { id: `open${i}`, component: "Button", child: `openlabel${i}`, variant: "primary", action: { event: { name: "vc_open", context: { url: c.url } } } },
-      { id: `openlabel${i}`, component: "Text", text: OPEN[lang] },
-    );
+    components.push({ id: `card${i}`, component: "ToolCard", label: c.title.slice(0, 300), purpose: c.text.slice(0, 300), open: { href: c.url, label: OPEN[lang] } });
   });
+  if (chips) components.push({ id: "next", component: "Chips", items: nextQuestionChips(tools, chips.lang, chips.place) });
   const surface = [
-    { version: A2UI_VERSION, createSurface: { surfaceId: "vc_tools", catalogId: A2UI_BASIC_CATALOG_V09 } },
+    { version: A2UI_VERSION, createSurface: { surfaceId: "vc_tools", catalogId: A2UI_VC_CATALOG_V1 } },
     { version: A2UI_VERSION, updateComponents: { surfaceId: "vc_tools", components } },
   ];
   const parsed = UiSurfaceSchema.safeParse(surface);
   return parsed.success ? parsed.data : undefined;
+}
+type ChipGroup = "compare" | "fund" | "apply" | "career" | "find";
+/**
+ * Fixed next questions per tool group: (label, ask). Each ask makes sense on its own (it names its topic), `{p}` is the place the reply named
+ * when it named exactly one. Closed list, never model text.
+ */
+const NEXT_QUESTIONS: Readonly<Record<ChipGroup, Readonly<Record<Lang, readonly (readonly [string, string])[]>>>> = Object.freeze({
+  compare: {
+    en: [["Compare fees", "How do I compare the tuition fees of two universities{p}?"], ["Living costs", "What are the living costs for an international student{p}?"]],
+    "hi-Latn": [["Fees compare", "Do universities ki tuition fees kaise compare karun{p}?"], ["Rehne ka kharcha", "International student ke liye rehne ka kharcha kitna hota hai{p}?"]],
+    hi: [["फीस की तुलना", "दो विश्वविद्यालयों की ट्यूशन फीस की तुलना कैसे करूँ{p}?"], ["रहने का खर्च", "अंतरराष्ट्रीय छात्र के लिए रहने का खर्च कितना होता है{p}?"]],
+  },
+  fund: {
+    en: [["Scholarships", "Which scholarships can an international student get{p}?"], ["Education loan", "How does an education loan for studying abroad work{p}?"]],
+    "hi-Latn": [["Scholarship", "International student ko kaun si scholarship mil sakti hai{p}?"], ["Education loan", "Videsh mein padhai ke liye education loan kaise kaam karta hai{p}?"]],
+    hi: [["स्कॉलरशिप", "अंतरराष्ट्रीय छात्र को कौन सी स्कॉलरशिप मिल सकती है{p}?"], ["एजुकेशन लोन", "विदेश में पढ़ाई के लिए एजुकेशन लोन कैसे काम करता है{p}?"]],
+  },
+  apply: {
+    en: [["Documents", "What documents do I need to apply to a university{p}?"], ["Deadlines", "What are the usual application deadlines{p}?"]],
+    "hi-Latn": [["Documents", "University mein apply karne ke liye kaun se documents chahiye{p}?"], ["Deadlines", "Application ki aam deadlines kya hoti hain{p}?"]],
+    hi: [["दस्तावेज़", "विश्वविद्यालय में आवेदन के लिए कौन से दस्तावेज़ चाहिए{p}?"], ["डेडलाइन", "आवेदन की आम डेडलाइन क्या होती हैं{p}?"]],
+  },
+  career: {
+    en: [["Career options", "What career options fit my interests{p}?"], ["Choose a stream", "How do I choose the right stream after class 10 or 12{p}?"]],
+    "hi-Latn": [["Career options", "Meri ruchi ke hisaab se kaun se career options hain{p}?"], ["Stream chunna", "Class 10 ya 12 ke baad sahi stream kaise chunun{p}?"]],
+    hi: [["करियर विकल्प", "मेरी रुचि के अनुसार कौन से करियर विकल्प हैं{p}?"], ["स्ट्रीम चुनना", "10वीं या 12वीं के बाद सही स्ट्रीम कैसे चुनूँ{p}?"]],
+  },
+  find: {
+    en: [["Costs", "How much does it cost to study abroad{p}?"], ["Scholarships", "Which scholarships can an international student get{p}?"], ["Documents", "What documents do I need to apply to a university{p}?"]],
+    "hi-Latn": [["Kharcha", "Videsh mein padhai ka kharcha kitna aata hai{p}?"], ["Scholarship", "International student ko kaun si scholarship mil sakti hai{p}?"], ["Documents", "University mein apply karne ke liye kaun se documents chahiye{p}?"]],
+    hi: [["खर्च", "विदेश में पढ़ाई का खर्च कितना आता है{p}?"], ["स्कॉलरशिप", "अंतरराष्ट्रीय छात्र को कौन सी स्कॉलरशिप मिल सकती है{p}?"], ["दस्तावेज़", "विश्वविद्यालय में आवेदन के लिए कौन से दस्तावेज़ चाहिए{p}?"]],
+  },
+});
+function chipGroup(tools: readonly CatalogTool[]): ChipGroup {
+  const t = tools[0];
+  if (!t) return "find";
+  if (t.intents.includes("compare")) return "compare";
+  if (t.intents.includes("fund") || /scholarship|loan|cost/.test(t.id)) return "fund";
+  if (t.intents.includes("apply") || t.intents.includes("visa")) return "apply";
+  if (t.intents.includes("career") || t.intents.includes("stream")) return "career";
+  return "find";
+}
+/** The next-question chips for a tool turn: per tool group, in the reply language, each ask naming its topic (and the one place the reply named). */
+export function nextQuestionChips(tools: readonly CatalogTool[], lang: Lang, place?: string): { label: string; ask: string }[] {
+  const at = place && /^[A-Za-z .'-]{2,40}$/.test(place) ? (lang === "en" ? ` in ${place}` : ` (${place})`) : "";
+  return NEXT_QUESTIONS[chipGroup(tools)][lang].map(([label, ask]) => ({ label, ask: ask.replace("{p}", at) }));
 }
 
 // ---- Tool-location asks ("Can I take the career quiz without signing up?", "Where can I see my career roadmap?") ----

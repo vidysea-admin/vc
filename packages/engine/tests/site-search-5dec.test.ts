@@ -85,9 +85,9 @@ function guestWorld(over: Partial<StudentGraphDeps> = {}) {
 }
 
 function cardUrls(ui: unknown): string[] {
-  const comps = ((ui as { updateComponents?: { components: { component: string; action?: { event: { context: { url: string } } } }[] } }[] | undefined) ?? [])
+  const comps = ((ui as { updateComponents?: { components: { component: string; open?: { href: string } }[] } }[] | undefined) ?? [])
     .flatMap((m) => m.updateComponents?.components ?? []);
-  return comps.filter((c) => c.component === "Button").map((c) => c.action!.event.context.url);
+  return comps.filter((c) => c.component === "ToolCard").map((c) => c.open!.href);
 }
 
 test("guest on Vidysea: the reply keeps its answer and carries the search action and the search card first", async () => {

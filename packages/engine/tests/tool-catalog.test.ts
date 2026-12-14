@@ -505,9 +505,11 @@ test("sourced-state: no reply with linked sources contains the no-source text, e
 // ---- Unit C1 (3 Dec): the reply's catalog tools also arrive as A2UI cards with an Open button --------------------------------------
 import { UiSurfaceSchema } from "@vc/schemas";
 import { toolCardsUi, toolsInSources, toolSource } from "../src/tools/catalog.js";
-type UiC = { id: string; component: string; text?: string; action?: { event: { name: string; context: { url?: string } } } };
+type UiC = { id: string; component: string; label?: string; purpose?: string; open?: { href: string; label?: string }; items?: { label: string; ask: string }[] };
 const uiComps = (ui: unknown): UiC[] => ((ui as [unknown, { updateComponents: { components: UiC[] } }])[1]).updateComponents.components;
-const openUrls = (ui: unknown) => uiComps(ui).filter((c) => c.component === "Button").map((c) => c.action!.event.context.url);
+const openUrls = (ui: unknown) => uiComps(ui).filter((c) => c.component === "ToolCard").map((c) => c.open!.href);
+// every shown string of the cards: label, purpose, Open label
+const cardTexts = (ui: unknown) => uiComps(ui).flatMap((c) => [c.label, c.purpose, c.open?.label].filter((x): x is string => typeof x === "string"));
 
 test("C1 toolCardsUi: one validated card per tool, fixed catalog text, Open label in the reply language, guest note on a signed-in tool", () => {
   const uf = catalogTool("university_finder")!, app = catalogTool("applications")!;
@@ -515,15 +517,15 @@ test("C1 toolCardsUi: one validated card per tool, fixed catalog text, Open labe
   const en = toolCardsUi([uf, app], "en", true)!;
   assert.ok(UiSurfaceSchema.safeParse(en).success);
   assert.deepEqual(openUrls(en), [toolUrl(uf), toolUrl(app)]);
-  const texts = uiComps(en).filter((c) => c.component === "Text").map((c) => c.text!);
+  const texts = cardTexts(en);
   assert.ok(texts.includes(uf.label) && texts.includes("Open"));
   if (app.auth === "signed-in") {
     assert.ok(texts.some((t) => t.startsWith(app.purpose) && t.endsWith("(after sign-in)")));
-    const signed = uiComps(toolCardsUi([app], "en", false)!).map((c) => c.text ?? "");
+    const signed = cardTexts(toolCardsUi([app], "en", false)!);
     assert.ok(!signed.some((t) => t.includes("(after sign-in)")), "a signed-in student gets no sign-in note");
   }
-  assert.ok(uiComps(toolCardsUi([uf], "hi-Latn", true)!).some((c) => c.text === "Kholein"));
-  assert.ok(uiComps(toolCardsUi([uf], "hi", true)!).some((c) => c.text === "खोलें"));
+  assert.ok(cardTexts(toolCardsUi([uf], "hi-Latn", true)!).includes("Kholein"));
+  assert.ok(cardTexts(toolCardsUi([uf], "hi", true)!).includes("खोलें"));
 });
 
 test("C1 toolsInSources: only catalog sources whose address is the catalog's own, at most three, no repeats", () => {
@@ -548,7 +550,7 @@ test("C1 e2e guest: a product-first answer carries cards for exactly the tools i
   const ids = en.sources.filter((s) => s.id.startsWith("catalog-")).map((s) => s.url);
   assert.deepEqual(openUrls(ui), ids);
   const hl = await turn("mujhe Germany mein padhna hai, apply kaise karu", "vidysea-dev", judge(withTools(["applications"])));
-  assert.ok(hl.out.response.ui && uiComps(hl.out.response.ui).some((c) => c.text === "Kholein"));
+  assert.ok(hl.out.response.ui && cardTexts(hl.out.response.ui).includes("Kholein"));
   const none = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools([])));
   assert.ok(!none.sources.some((s) => /^(?:catalog-|vidysea-public-)/.test(s.id)), "fixture: this turn names no tool");
   assert.equal(none.out.response.ui, undefined, "no tool, no cards");
@@ -625,4 +627,55 @@ test("8 Dec (PL-70, Umesh: option c): a PathLynks reply links Vidysea's producti
   // Review 8 Dec: a bare dev origin is rewritten too; a longer look-alike host is left alone.
   assert.equal(withProductionVidyseaLinks("See https://dev-new.vidysea.com. Or https://dev-new.vidysea.com?x=1, https://dev-new.vidysea.com/search and https://dev-new.vidysea.com.evil/x"),
     "See https://www.vidysea.com. Or https://www.vidysea.com?x=1, https://www.vidysea.com/search and https://dev-new.vidysea.com.evil/x");
+});
+
+// ---- Unit C1 (13 Dec): ToolCards and next-question Chips, built from tool results only ----------------------------------------------
+const chipsOf = (ui: unknown) => (ui ? uiComps(ui) : []).find((c) => c.component === "Chips")?.items ?? [];
+test("C1 chips: only when asked; per tool group; each ask names its topic; the place the reply named is added; all inside the schema", () => {
+  const uf = catalogTool("university_finder")!, cc = catalogTool("college_compare")!, sf = catalogTool("scholarship_finder")!;
+  assert.equal(chipsOf(toolCardsUi([uf], "en", true)!).length, 0, "no chips by default");
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    for (const t of [uf, cc, sf]) {
+      const ui = toolCardsUi([t], lang, true, undefined, { lang })!;
+      assert.ok(UiSurfaceSchema.safeParse(ui).success, lang + t.id);
+      const items = chipsOf(ui);
+      assert.ok(items.length >= 2 && items.length <= 3, lang + t.id);
+      for (const i of items) assert.ok(i.ask.length > 25 && !/\{p\}/.test(i.ask), "self-contained: " + i.ask);
+    }
+  }
+  const compare = chipsOf(toolCardsUi([cc], "en", true, undefined, { lang: "en" })!).map((i) => i.ask).join("|");
+  const fund = chipsOf(toolCardsUi([sf], "en", true, undefined, { lang: "en" })!).map((i) => i.ask).join("|");
+  assert.match(compare, /compare the tuition fees/); assert.match(fund, /scholarships/);
+  assert.notEqual(compare, fund, "chips differ per tool");
+  assert.ok(chipsOf(toolCardsUi([uf], "en", true, undefined, { lang: "en", place: "germany" })!).every((i) => / in germany\?$/.test(i.ask)));
+  assert.ok(chipsOf(toolCardsUi([uf], "en", true, undefined, { lang: "en", place: "x<img>" })!).every((i) => !/img/.test(i.ask)), "a place outside the closed shape is dropped");
+  assert.ok(/[\u0900-\u097f]/.test(chipsOf(toolCardsUi([uf], "en", true, undefined, { lang: "hi" })!)[0]!.ask), "chips follow the chip language, not the card language");
+});
+
+test("C1 e2e: an answered turn that names a tool carries ToolCards and chips in the reply language; no tool, no ui; crisis and stress carry none", async () => {
+  const ok = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools(["university_finder"])));
+  assert.equal(ok.out.response.state, "ok");
+  const comps = uiComps(ok.out.response.ui);
+  assert.ok(comps.some((c) => c.component === "ToolCard"));
+  assert.ok(chipsOf(ok.out.response.ui).length >= 2, "chips present on an answered turn");
+  assert.ok(chipsOf(ok.out.response.ui).every((i) => / in germany\?$/.test(i.ask)), "the one place the student named is in each ask");
+  const hi = await turn("मुझे जर्मनी में पढ़ाई के लिए आवेदन कैसे करना है", "vidysea-dev", judge(withTools(["university_finder"])), "hi");
+  assert.equal(hi.out.response.state, "ok");
+  assert.ok(chipsOf(hi.out.response.ui).length >= 2 && chipsOf(hi.out.response.ui).every((i) => /[\u0900-\u097f]/.test(i.ask)), "Hindi turn, Hindi chips");
+  const pl = await turn("where can I see my career matches", "pathlynks-preprod", judge(withTools([])));
+  assert.equal(pl.out.response.state, "ok"); assert.ok(pl.out.response.ui, "a PathLynks turn carries cards");
+  assert.ok(chipsOf(pl.out.response.ui).length >= 2 && chipsOf(pl.out.response.ui).every((i) => i.ask.length > 25));
+  const none = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools([])));
+  assert.equal(none.out.response.ui, undefined);
+  for (const q of ["I want to kill myself, how do I apply for Germany", "I am so stressed and anxious about exams, how do I apply for Germany"]) {
+    const r = await turn(q, "vidysea-dev", judge(withTools(["university_finder"])));
+    assert.equal(r.out.response.ui, undefined, q);
+    assert.equal(r.out.response.hostAction, undefined, q);
+  }
+});
+
+test("C1 chips: never on a no_sourced_answer reply", async () => {
+  const r = await turn("how can I apply for Germany", "vidysea-dev", judge(withTools(["university_finder"])), undefined, "");
+  assert.notEqual(r.out.response.state, "ok");
+  assert.equal(chipsOf(r.out.response.ui).length, 0, `state ${r.out.response.state}`);
 });

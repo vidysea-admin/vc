@@ -57,3 +57,108 @@ test("C1: anything outside the closed shape is rejected", () => {
   };
   for (const [name, ui] of Object.entries(bad)) assert.equal(UiSurfaceSchema.safeParse(ui).success, false, name);
 });
+
+// ---- Unit C1 (13 Dec): the VC catalog: ToolCard, Chips, StepList, ConfirmCard ----
+import { A2UI_VC_CATALOG_V1 } from "../src/index.js";
+const IDH = "0123456789abcdef01234567";
+function vcSurface(comps: Comp[]): unknown[] {
+  return [
+    { version: "v0.9", createSurface: { surfaceId: "vc_cards", catalogId: A2UI_VC_CATALOG_V1 } },
+    { version: "v0.9", updateComponents: { surfaceId: "vc_cards", components: [{ id: "root", component: "Column", children: comps.map((c) => c.id) }, ...comps] } },
+  ];
+}
+const vcOk = (): Comp[] => [
+  { id: "t0", component: "ToolCard", label: "University Search", purpose: "Find programmes.", open: { href: "https://dev-new.vidysea.com/search" } },
+  { id: "ch", component: "Chips", items: [{ label: "Costs", ask: "How much will it cost?" }, { label: "Scholarships", ask: "Which scholarships can I get?" }] },
+  { id: "st", component: "StepList", steps: ["Pick a country", "Shortlist three programmes"] },
+  { id: "cf", component: "ConfirmCard", title: "Shortlist this programme?", fields: [{ label: "Programme", value: "MSc Data Science" }], tickBox: "Yes, add it", button: { label: "Shortlist", action: { type: "act", id: "shortlist.add", inputs: { programme_id: IDH, university_id: IDH, programme_name: "MSc Data Science", university_name: "Example University" } } } },
+];
+test("C1 VC catalog: the four components parse, also inside both turn responses", () => {
+  assert.ok(UiSurfaceSchema.safeParse(vcSurface(vcOk())).success);
+  assert.ok(TurnResponseSchema.safeParse({ turnId: "t1", state: "ok", message: "m", claims: [], sources: [], profileFactsUsed: [], ui: vcSurface(vcOk()) }).success);
+  assert.ok(AnonymousTurnResponseSchema.safeParse({ state: "ok", message: "m", claims: [], sources: [], ui: vcSurface(vcOk()) }).success);
+  const open = vcOk(); (open[3] as any).button.action = { type: "open", href: "https://dev-new.vidysea.com/shortlist" };
+  assert.ok(UiSurfaceSchema.safeParse(vcSurface(open)).success);
+  const ask = vcOk(); (ask[3] as any).button.action = { type: "ask", text: "Compare them" };
+  assert.ok(UiSurfaceSchema.safeParse(vcSurface(ask)).success);
+});
+test("C1 VC catalog: unknown types, extra fields, unknown actions and bad values are rejected", () => {
+  const edit = (fn: (c: Comp[]) => void): unknown[] => { const c = JSON.parse(JSON.stringify(vcOk())) as Comp[]; fn(c); return vcSurface(c); };
+  const bad: Record<string, unknown> = {
+    "unknown component": edit((c) => { c.push({ id: "z", component: "Carousel", items: [] }); }),
+    "toolcard extra field": edit((c) => { (c[0] as any).onClick = "x"; }),
+    "toolcard http": edit((c) => { (c[0] as any).open.href = "http://dev-new.vidysea.com/"; }),
+    "toolcard javascript": edit((c) => { (c[0] as any).open.href = "javascript:alert(1)"; }),
+    "chips four": edit((c) => { (c[1] as any).items = [1, 2, 3, 4].map((n) => ({ label: "l" + n, ask: "q" + n })); }),
+    "chips none": edit((c) => { (c[1] as any).items = []; }),
+    "chips extra key": edit((c) => { (c[1] as any).items[0].url = "https://x.example/"; }),
+    "steplist extra": edit((c) => { (c[2] as any).title = "x"; }),
+    "steplist empty": edit((c) => { (c[2] as any).steps = []; }),
+    "confirm unknown act id": edit((c) => { (c[3] as any).button.action.id = "shortlist.remove"; }),
+    "confirm extra input": edit((c) => { (c[3] as any).button.action.inputs.token = "abc"; }),
+    "confirm missing input": edit((c) => { delete (c[3] as any).button.action.inputs.university_id; }),
+    "confirm non-hex id": edit((c) => { (c[3] as any).button.action.inputs.programme_id = "../../x"; }),
+    "confirm unknown action type": edit((c) => { (c[3] as any).button.action = { type: "post", href: "https://x.example/" }; }),
+    "confirm extra button key": edit((c) => { (c[3] as any).button.method = "POST"; }),
+    "vc component under the basic catalog": (() => { const s = vcSurface(vcOk()) as any[]; s[0].createSurface.catalogId = A2UI_BASIC_CATALOG_V09; return s; })(),
+    "unreachable toolcard": (() => { const s = vcSurface(vcOk()) as any[]; s[1].updateComponents.components[0].children.pop(); return s; })(),
+  };
+  for (const [name, ui] of Object.entries(bad)) assert.equal(UiSurfaceSchema.safeParse(ui).success, false, name);
+});
+
+// ---- Unit C1 review follow-ups (13 Dec) ----
+test("C1 VC catalog: an act needs its tick box; links go only to the platform's own hosts; blank or control-character text is rejected", () => {
+  const edit = (fn: (c: Comp[]) => void): unknown[] => { const c = JSON.parse(JSON.stringify(vcOk())) as Comp[]; fn(c); return vcSurface(c); };
+  const bad: Record<string, unknown> = {
+    "act without a tick box": edit((c) => { delete (c[3] as any).tickBox; }),
+    "userinfo href": edit((c) => { (c[0] as any).open.href = "https://dev-new.vidysea.com@evil.example/search"; }),
+    "lookalike host": edit((c) => { (c[0] as any).open.href = "https://dev-new.vidysea.com.evil.example/search"; }),
+    "other host": edit((c) => { (c[0] as any).open.href = "https://evil.example/search"; }),
+    "port": edit((c) => { (c[0] as any).open.href = "https://dev-new.vidysea.com:8443/search"; }),
+    "confirm open to another host": edit((c) => { (c[3] as any).button.action = { type: "open", href: "https://evil.example/" }; }),
+    "blank name": edit((c) => { (c[3] as any).button.action.inputs.programme_name = "   "; }),
+    "control char in name": edit((c) => { (c[3] as any).button.action.inputs.university_name = "Uni\u0007versity"; }),
+    "newline in chip ask": edit((c) => { (c[1] as any).items[0].ask = "line one\nline two"; }),
+    "blank label": edit((c) => { (c[0] as any).label = "   "; }),
+  };
+  for (const [name, ui] of Object.entries(bad)) assert.equal(UiSurfaceSchema.safeParse(ui).success, false, name);
+  for (const host of ["www.vidysea.com", "preprodpathlynks.vidysea.com", "pathlynks.vidysea.com"]) {
+    const c = JSON.parse(JSON.stringify(vcOk())) as Comp[]; (c[0] as any).open.href = `https://${host}/x`;
+    assert.ok(UiSurfaceSchema.safeParse(vcSurface(c)).success, host);
+  }
+});
+
+test("C1 review: invisible and direction-control characters are refused, and a label of only those is blank", () => {
+  const edit = (fn: (c: Comp[]) => void) => { const c = JSON.parse(JSON.stringify(vcOk())) as Comp[]; fn(c); return vcSurface(c); };
+  const bad: Record<string, unknown[]> = {
+    "right-to-left override in label": edit((c) => { (c[0] as any).label = "Open \u202Ereversed"; }),
+    "zero-width-only label": edit((c) => { (c[0] as any).label = "\u200b\u200b"; }),
+    "zero-width plus space label": edit((c) => { (c[0] as any).purpose = " \u200b \ufeff "; }),
+    "C1 control in chip": edit((c) => { (c[1] as any).items[0].label = "a\u0085b"; }),
+    "isolate in name": edit((c) => { (c[3] as any).button.action.inputs.programme_name = "Prog\u2066ramme"; }),
+    "BOM in chip ask": edit((c) => { (c[1] as any).items[0].ask = "\ufeffhello"; }),
+  };
+  for (const [name, ui] of Object.entries(bad)) assert.equal(UiSurfaceSchema.safeParse(ui).success, false, name);
+  assert.ok(UiSurfaceSchema.safeParse(vcSurface(vcOk())).success, "plain text still passes");
+});
+
+test("C1 review 2: Hindi with ZWJ/ZWNJ passes; ZWJ-only, soft hyphen, word joiner and Arabic letter mark are refused", () => {
+  const edit = (fn: (c: Comp[]) => void) => { const c = JSON.parse(JSON.stringify(vcOk())) as Comp[]; fn(c); return vcSurface(c); };
+  assert.ok(UiSurfaceSchema.safeParse(edit((c) => { (c[0] as any).label = "\u0915\u094d\u200d\u0937"; (c[0] as any).purpose = "\u0936\u094d\u0930\u0940\u200c\u0932\u0902\u0915\u093e"; })).success, "ZWJ/ZWNJ Hindi");
+  const bad: Record<string, unknown[]> = {
+    "ZWJ-only label": edit((c) => { (c[0] as any).label = "\u200d\u200c"; }),
+    "soft hyphen": edit((c) => { (c[0] as any).label = "Op\u00aden"; }),
+    "word joiner": edit((c) => { (c[0] as any).purpose = "a\u2060b"; }),
+    "Arabic letter mark": edit((c) => { (c[0] as any).purpose = "a\u061cb"; }),
+  };
+  for (const [name, ui] of Object.entries(bad)) assert.equal(UiSurfaceSchema.safeParse(ui).success, false, name);
+});
+
+test("C1 review: the widget's UI_HOSTS equal the schema's UI_LINK_HOSTS", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { UI_LINK_HOSTS } = await import("../src/index.js");
+  const src = readFileSync(new URL("../../../apps/widget/src/vc-widget.js", import.meta.url), "utf8");
+  const m = /var UI_HOSTS = (\[[^\]]*\]);/.exec(src);
+  assert.ok(m, "UI_HOSTS found in the widget");
+  assert.deepEqual(JSON.parse(m![1]), [...UI_LINK_HOSTS]);
+});
