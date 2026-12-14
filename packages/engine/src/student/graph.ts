@@ -3897,6 +3897,21 @@ export function trimAtBoundary(message: string, room: number): string {
   return (space > 0 ? head.slice(0, space) : head).trimEnd();
 }
 const PERSONAL_DETAIL_REASONS: ReadonlySet<string> = new Set(["own_numbers_hindi", "own_circumstances", "described_person", "self_description", "phone_number", "email_address", "score_conversion", "private_account_data"]);
+/** W14 review cycle 4: the one personal test for guest text, shared by the sign-in gate (`gateDrop`) and the understand call (the current turn
+ *  before any start, live or shadow, and every history question and reply). Identifiers, own numbers, stress, crisis, saved-data and own-data asks,
+ *  and the classifier's personal-detail reasons (own facts with no frame count even with ; < > or --, unlike the gate's copy choice). */
+// Review D: "compare two universities" counts tools' targets, not the visitor's numbers. (Module level since W14 review cycle 4.)
+function hasOwnNumbers(text: string): boolean {
+  return classifyQuestion(text.replace(/\b(?:two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|multiple|few|some)\s+(?=(?:universit(?:y|ies)|colleges?|courses?|programmes?|programs?|countries|options)\b)/gi, ""))
+    .reasons.some((r) => r.startsWith("own_numbers"));
+}
+export function guestTextIsPersonal(text: string): boolean {
+  const t = text ?? "";
+  if (!t.trim()) return false;
+  if (maskGuestIdentifiers(t).spans.length > 0 || OWN_NUMBER_DETAIL.test(t) || hasOwnNumbers(t)) return true;
+  if (stressSignal(t) || crisisGuard(t).level !== "none" || isSavedDataAsk(t) || guestOwnDataAsk(t)) return true;
+  return classifyQuestion(t).reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || r === "own_facts_no_frame");
+}
 export function textForMatching(text: string): string {
   return (text ?? "").normalize("NFKC").replace(/<\/?[a-z][^<>]{0,200}>/gi, " ").replace(/[\p{Cf}\p{Extended_Pictographic}\uFE0F]/gu, " ").replace(/\s+/g, " ").trim();
 }
@@ -4669,18 +4684,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       let run: Promise<UnderstandRun> | undefined;
       let gateDropped = false;
       let rulesAtGate: string | undefined;
-      const begin = () => {
+      // Review cycle 4: a personal current turn never starts the call, whichever path asks for it (live early start, shadow gate, live gate drop).
+      const held = (() => { try { return guestTextIsPersonal(input.text); } catch { return true; } })();
+      const begin = (): Promise<UnderstandRun> | undefined => {
+        if (held) return undefined;
         if (run) return run;
         try {
           const scrub = (t: string) => maskGuestIdentifiers(t).masked;
-          // Review cycle 3: an earlier question the guest gate would hold back as personal (identifier, own number or detail, stress, crisis,
-          // saved data) is left out of the history with its reply; only the judge ever sees such text.
-          const personal = (q: string) =>
-            maskGuestIdentifiers(q).spans.length > 0 || OWN_NUMBER_DETAIL.test(q) || hasOwnNumbers(q) || stressSignal(q) || crisisGuard(q).level !== "none" || isSavedDataAsk(q);
+          // Review cycles 3 and 4: an earlier turn whose question or reply the guest gate would treat as personal is left out of the history;
+          // only the judge ever sees such text.
           run = runUnderstand(cfg.provider, {
             site: site === "vidysea-dev" ? "vidysea" : site === "pathlynks-preprod" ? "pathlynks" : site,
             role: "guest",
-            history: (input.context ?? []).slice(-3).filter((c) => !personal(c.q)).map((c) => ({ q: scrub(c.q), a: scrub(c.a) })),
+            history: (input.context ?? []).slice(-3).filter((c) => !guestTextIsPersonal(c.q) && !guestTextIsPersonal(c.a)).map((c) => ({ q: scrub(c.q), a: scrub(c.a) })),
             text: scrub(input.text),
           }, { timeoutMs: cfg.timeoutMs ?? UNDERSTAND_TURN_TIMEOUT_MS });
         } catch {
@@ -4700,7 +4716,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         /** The one live use. True only in live mode, when the answer came in time with intent search_kb / explore / rank_options and no reader. */
         async allowsGateDrop(): Promise<boolean> {
           if (mode !== "live") return false;
-          const ok = understandAllowsGateDrop((await begin()).out);
+          const started = begin();
+          if (!started) return false;
+          const ok = understandAllowsGateDrop((await started).out);
           if (ok) gateDropped = true;
           return ok;
         },
@@ -4916,9 +4934,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (!understand) return undefined;
           // Review cycle 3 (two blind reviews): a turn held back as personal never reaches the understand model, in shadow or live. The call
           // (shadow: logged only) starts after every privacy exit.
-          if (strong || gaveDetail || stressSignal(input.text) || isSavedDataAsk(input.text) || guestOwnDataAsk(input.text)) return undefined;
+          if (strong || gaveDetail || guestTextIsPersonal(input.text)) return undefined;
           const floor = maskGuestIdentifiers(input.text);
-          if (floor.spans.length > 0 || hasOwnNumbers(input.text)) return undefined;
           understand.atGate();
           if (!(await understand.allowsGateDrop())) return undefined;
           const redactItem = (t: string) => (pathlynksGuest ? guestModelQuestion(t, deps.speakers) : redactPersonalIdentifiers(t, deps.speakers, []));
@@ -5932,11 +5949,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       return undefined;
     }
   }
-
-  // Review D: "compare two universities" counts tools' targets, not the visitor's numbers.
-  const hasOwnNumbers = (text: string): boolean =>
-    classifyQuestion(text.replace(/\b(?:two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|multiple|few|some)\s+(?=(?:universit(?:y|ies)|colleges?|courses?|programmes?|programs?|countries|options)\b)/gi, ""))
-      .reasons.some((r) => r.startsWith("own_numbers"));
 
   /**
    * route-fix-1: the answer to an ask for a `auth: "public"` recipe (works without a sign-in), or undefined when the text is not such an ask or its page is not in

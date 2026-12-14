@@ -242,11 +242,14 @@ test("live: 'What are my options?' after interests, intent explore and no reader
 test("live: 'show my shortlist' with a reader stays gated", async () => {
   const events: UnderstandEvent[] = [];
   const base = await guest("show my shortlist");
-  const out = await guest("show my shortlist", understandDeps({ ...good, intent: "vidysea_shortlisted_programmes", readers: ["vidysea_shortlisted_programmes"] }, LIVE, events));
+  const u = understandDeps({ ...good, intent: "vidysea_shortlisted_programmes", readers: ["vidysea_shortlisted_programmes"] }, LIVE, events);
+  const out = await guest("show my shortlist", u);
   assert.equal(out.response.state, "sign_in_required");
   assert.deepEqual(out.response, base.response);
   await flush();
-  assert.equal(events[0]!.gateDropped, false);
+  // review cycle 4: an own-data ask is personal, so the model is never asked
+  assert.equal((u.understand!.provider as unknown as { calls: unknown[] }).calls.length, 0);
+  assert.equal(events.length, 0);
   // even a wrong "no reader" intent from the model does not open an own-data ask that the rules gate in the judge-less path with an identifier
   const withId = await guest("What are my options? my phone is 9876543210", understandDeps({ ...good, intent: "explore" }, LIVE));
   assert.equal(withId.response.state, "sign_in_required");
@@ -286,13 +289,22 @@ test("live: a signed-in turn is unchanged", async () => {
 });
 
 // Each condition alone: the plain rules gate the text, understand says explore with no reader, and the turn must stay gated.
-async function staysGated(text: string, partner = "vidysea-dev", over: Partial<StudentGraphDeps> = {}) {
+// Review cycle 4: a personal text is never sent to the understand model at all, so it makes no call and logs no line;
+// a text that is not personal by itself (the judge's stored_data case) still makes its one call and keeps the gate.
+async function staysGated(text: string, partner = "vidysea-dev", over: Partial<StudentGraphDeps> = {}, personal = true) {
   const events: UnderstandEvent[] = [];
   const base = await guest(text, over, CTX, partner);
   assert.equal(base.response.state, "sign_in_required", `premise: the rules gate ${text}: ${base.response.state}`);
-  const out = await guest(text, { ...over, ...understandDeps({ ...good, intent: "explore" }, LIVE, events) }, CTX, partner);
+  const u = understandDeps({ ...good, intent: "explore" }, LIVE, events);
+  const out = await guest(text, { ...over, ...u }, CTX, partner);
   assert.deepEqual(out.response, base.response, text);
   await flush();
+  const calls = (u.understand!.provider as unknown as { calls: unknown[] }).calls;
+  if (personal) {
+    assert.equal(calls.length, 0, `no understand call for ${text}`);
+    assert.equal(events.length, 0, text);
+    return;
+  }
   assert.equal(events.length, 1, text);
   assert.equal(events[0]!.rulesIntent, "sign_in_required");
   assert.equal(events[0]!.gateDropped, false, text);
@@ -304,7 +316,7 @@ test("live: an own number alone keeps the gate", async () => { await staysGated(
 test("live: an own-data ask keeps the gate", async () => { await staysGated("show my saved grades, what are my options?"); });
 test("live: the judge's stored_data keeps the gate", async () => {
   const judge = new MockProvider({ responses: { "guest-privacy-judge": { verdict: "stored_data", masked: "What are my options?", reason: "own_data" } as never } });
-  await staysGated("What are my options?", "vidysea-dev", { guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 } });
+  await staysGated("What are my options?", "vidysea-dev", { guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 } }, false);
 });
 test("live: a personal detail on PathLynks keeps the gate", async () => {
   await staysGated("My daughter has diabetes, which course should I pick?", "pathlynks-preprod");
@@ -372,4 +384,44 @@ test("shadow: an earlier personal question is left out of the history the model 
   const shown = JSON.stringify(calls[0]!.input);
   assert.ok(!/82|Riya/.test(shown), "the personal earlier question is not shown");
   assert.ok(/biology/.test(shown), "a general earlier question still is");
+});
+
+// Review cycle 4 (two blind reviews, 14 Dec): live mode starts the call early, so the same personal test must run before that start too, and the
+// history filter must use the gate's own personal test (own-data ask, personal details from the classifier), on the question and on its reply.
+test("live: a personal turn makes no understand call at all (the early start is held back too)", async () => {
+  for (const text of [
+    "With 62 marks in 12th, which course should I pick?",
+    "What are my options? I live in Pune",
+    "Honestly I feel so stressed, what are my options?",
+    "show my saved grades, what are my options?",
+    "I have asthma and my father is a farmer, what are my options?",
+  ]) {
+    const events: UnderstandEvent[] = [];
+    const u = understandDeps({ ...good, intent: "search_kb" }, LIVE, events);
+    await guest(text, u);
+    await flush();
+    assert.equal((u.understand!.provider as unknown as { calls: unknown[] }).calls.length, 0, text);
+    assert.equal(events.length, 0, text);
+  }
+});
+
+test("shadow and live: an own-data ask, a personal detail and a reply that repeats a personal number are left out of the history", async () => {
+  const biology = { q: "I like biology and art", a: "Here are some fields that mix both." };
+  const contexts = [
+    [{ q: "what do you know about me", a: "Sign in so I can see your saved details." }, biology],
+    [{ q: "I have asthma and my father is a farmer", a: "Thanks for telling me." }, biology],
+    [{ q: "is that a good score?", a: "82 percent in 12th is a good score for most courses." }, biology],
+  ];
+  for (const env of [{}, LIVE]) {
+    for (const ctx of contexts) {
+      const u = understandDeps({ ...good, intent: "search_kb" }, env);
+      await guest("What are my options?", u, ctx);
+      await flush();
+      const calls = (u.understand!.provider as unknown as { calls: { input: unknown }[] }).calls;
+      assert.equal(calls.length, 1, `one call (${JSON.stringify(env)})`);
+      const shown = JSON.stringify(calls[0]!.input);
+      assert.ok(!/know about me|asthma|farmer|82/.test(shown), `personal history not shown: ${shown}`);
+      assert.ok(/biology/.test(shown), "a general earlier question still is");
+    }
+  }
 });
