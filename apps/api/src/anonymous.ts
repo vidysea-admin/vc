@@ -42,6 +42,12 @@ import {
   StudentInputInvalidError,
   TELE_MANAS_LINE,
   crisisGuard,
+  stressSignal,
+  MAX_STUDENT_TEXT,
+  detectLanguageOffline,
+  guestModelQuestion,
+  maskGuestIdentifiers,
+  classifyQuestion,
   runStudentTurn,
   compileStudentGraph,
   TURN_STAGES,
@@ -175,6 +181,88 @@ export const GUEST_LOG_TENANTS_ENV = "VC_GUEST_LOG_TENANTS";
 /** The comma-separated tenant list. Unset, empty or only blanks = no tenant = the log is off (zero persistence, as before D-177). */
 export function guestLogTenantsFromEnv(env: Record<string, string | undefined>): ReadonlySet<string> {
   return new Set((env[GUEST_LOG_TENANTS_ENV] ?? "").split(",").map((t) => t.trim()).filter((t) => t !== ""));
+}
+
+// ---------------------------------------------------------------------------
+// w13: the short-lived guest answer cache (in memory, per instance; no database)
+// ---------------------------------------------------------------------------
+
+export const GUEST_CACHE_TENANTS_ENV = "VC_GUEST_CACHE_TENANTS";
+export const GUEST_CACHE_TTL_ENV = "VC_GUEST_CACHE_TTL_MS";
+export const GUEST_CACHE_MAX_ENV = "VC_GUEST_CACHE_MAX";
+export const GUEST_CACHE_DEFAULT_TTL_MS = 60 * 60 * 1000;
+/** A configured TTL above this is capped to it. */
+export const GUEST_CACHE_MAX_TTL_MS = 24 * 60 * 60 * 1000;
+export const GUEST_CACHE_DEFAULT_MAX = 500;
+export const GUEST_CACHE_HARD_MAX = 2000;
+/** An entry whose serialised size is above this is not stored. */
+export const GUEST_CACHE_MAX_ENTRY_BYTES = 32 * 1024;
+
+/**
+ * Questions whose right answer changes with the clock (dates, deadlines, results, "now"): never looked up, never stored. English, Hinglish and Devanagari.
+ * A false positive only costs a miss.
+ */
+const TIME_SENSITIVE_LATIN_RE = /\b(?:now|today|tonight|tomorrow|yesterday|currently|current|latest|recent|recently|open|opens|opening|closed|closes|closing|last date|deadline|deadlines|registration|registrations|result|results|this year|next year|this month|next month|this week|20\d\d|date|dates|when|schedule|intake|cutoff|cut-off|seats|fee|fees|rank|ranking|rankings|admit card|admission|admissions|upcoming|new rules|abhi|aaj|kal|kab tak|kab|antim tithi|last tareekh)\b/iu;
+const TIME_SENSITIVE_DEVANAGARI_RE = /(?:अभी|आज|कल|कब|अंतिम\s*तिथि|आखिरी\s*तारीख|आखिरी\s*तिथि|कब तक|परिणाम|रिज़ल्ट|रिजल्ट|पंजीकरण|रजिस्ट्रेशन|इस साल|अगले साल|इस वर्ष)/u;
+export function timeSensitiveQuestion(q: string): boolean {
+  return TIME_SENSITIVE_LATIN_RE.test(q) || TIME_SENSITIVE_DEVANAGARI_RE.test(q);
+}
+
+/** What a hit restores: the public response plus the turn facts the log and usage rows read. */
+export interface GuestCacheEntry {
+  response: ReturnType<typeof AnonymousTurnResponseSchema.parse>;
+  replyLang: string | undefined;
+  detectedLang: string | undefined;
+  claimSourceKinds: unknown[];
+}
+
+/** Same pattern as VC_GUEST_LOG_TENANTS: unset, empty or only blanks = the cache is off. */
+export function guestCacheTenantsFromEnv(env: Record<string, string | undefined>): ReadonlySet<string> {
+  return new Set((env[GUEST_CACHE_TENANTS_ENV] ?? "").split(",").map((t) => t.trim()).filter((t) => t !== ""));
+}
+
+const positiveInt = (raw: string | undefined, fallback: number): number => {
+  const n = raw === undefined || raw.trim() === "" ? NaN : Number(raw);
+  const f = Math.floor(n);
+  return Number.isFinite(f) && f >= 1 ? f : fallback;
+};
+
+/** The normalised, already-redacted question: lower-case, collapsed spaces, trailing punctuation stripped. */
+export function guestCacheQuestion(redacted: string): string {
+  return redacted.normalize("NFC").toLowerCase().replace(/\s+/gu, " ").trim().replace(/[\s.!?,;:\u0964\u061F]+$/u, "");
+}
+
+/** LRU map with a TTL. Holds only the finished public response (never the question: the key is a hash of tenant, language, flags and the redacted question). */
+export class GuestAnswerCache<V> {
+  private readonly map = new Map<string, { at: number; value: V }>();
+  constructor(private readonly ttlMs: number, private readonly max: number, private readonly nowMs: () => number) {}
+  static keyOf(tenant: string, lang: string, invite: boolean, page: string | undefined, question: string): string {
+    return createHash("sha256").update(JSON.stringify([tenant, lang, invite, page ?? "", question])).digest("hex");
+  }
+  get(key: string): V | undefined {
+    const e = this.map.get(key);
+    if (e === undefined) return undefined;
+    const age = this.nowMs() - e.at;
+    if (age >= this.ttlMs || age < 0) {
+      this.map.delete(key);
+      return undefined;
+    }
+    this.map.delete(key);
+    this.map.set(key, e);
+    return structuredClone(e.value);
+  }
+  set(key: string, value: V): void {
+    this.map.delete(key);
+    this.map.set(key, { at: this.nowMs(), value: structuredClone(value) });
+    while (this.map.size > this.max) {
+      const oldest = this.map.keys().next();
+      if (oldest.done) break;
+      this.map.delete(oldest.value);
+    }
+  }
+  get size(): number {
+    return this.map.size;
+  }
 }
 
 /** 5 Dec (Umesh: the site search opens from the chat): the partners whose programme-search asks also open the site's own search. */
@@ -564,6 +652,7 @@ export type AnonymousLogLine =
   | { level: "error"; event: "guest_chat_log_failed"; ts: string }
   | { level: "warn"; event: "guest_chat_log_skipped"; ts: string }
   | { level: "warn"; event: "guest_chat_log_disabled"; ts: string }
+  | { level: "warn"; event: "guest_cache_disabled"; reason: "safety_screen_on"; ts: string }
   | { level: "error"; event: "guest_chat_history_failed"; ts: string }
   | { level: "error"; event: "anonymous_usage_failed"; ts: string }
   | { level: "error"; event: "anonymous_forbidden_write"; write: string; ts: string }
@@ -599,6 +688,8 @@ export interface AnonymousApiDeps {
    * measured for every guest turn. Absent = nothing is recorded. Fire-and-forget; a failure is logged without text and never touches the answer.
    */
   usage?: TurnUsageSink;
+  /** w13 test hook: filled with the guest answer cache when it is on (read only use, e.g. to count entries). */
+  guestCacheRef?: { cache?: { readonly size: number } };
   /**
    * P1 LK7: the LK5 model safety screen. Absent = no screen (the default, see ANONYMOUS_SAFETY_SCREEN_ENV). Supplying it turns the screen ON for
    * anonymous turns. There is deliberately no language-detector option: the anonymous route never sends a text to a model to classify its language.
@@ -810,6 +901,18 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       // never fail the start because the logger failed
     }
   }
+  const guestCacheTenants = guestCacheTenantsFromEnv(env);
+  // w13 review: the LK5 model safety screen runs inside the engine; a hit would skip it, so with it on the cache refuses to run.
+  const screenOn = deps.safetyScreen !== undefined || anonymousSafetyScreenFromEnv(env);
+  if (screenOn && guestCacheTenants.size > 0) {
+    try {
+      log({ level: "warn", event: "guest_cache_disabled", reason: "safety_screen_on", ts: new Date().toISOString() });
+    } catch {
+      // never fail the start because the logger failed
+    }
+  }
+  const guestCache = guestCacheTenants.size > 0 && !screenOn ? new GuestAnswerCache<GuestCacheEntry>(Math.min(GUEST_CACHE_MAX_TTL_MS, positiveInt(env[GUEST_CACHE_TTL_ENV], GUEST_CACHE_DEFAULT_TTL_MS)), Math.min(GUEST_CACHE_HARD_MAX, positiveInt(env[GUEST_CACHE_MAX_ENV], GUEST_CACHE_DEFAULT_MAX)), deps.nowMs ?? Date.now) : undefined;
+  if (deps.guestCacheRef !== undefined && guestCache !== undefined) deps.guestCacheRef.cache = guestCache;
   const logBudget = new Map<string, { start: number; count: number }>();
   const usageBudgetState = new Map<string, { start: number; count: number }>();
   const crisisLogBucket = new Map<string, { start: number; count: number }>();
@@ -955,7 +1058,9 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         // B2-1 step 1: only a streaming guest turn asks for the lead line; it is never stored or logged here.
         ...(onLead !== undefined && !historyRead ? { onLead } : {}),
       };
-      let result;
+      let result!: Awaited<ReturnType<typeof runStudentTurn>>;
+      let cacheKey: string | undefined;
+      let cacheHit = false;
       let usageMeter: { inputTokens: number; outputTokens: number; costUsd: number } | undefined;
       try {
         // F3: the grounded-call budget is keyed on the limiter's salted digest, not the raw address. A request with no usable key falls back to ONE
@@ -985,7 +1090,33 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             // Unit 3 (e): context reaches the graph only for the two guest partners; no partner and "pathlynks" ignore it. Never logged here.
             ...(publicPartner !== undefined && options.success && options.data.context?.length ? { context: options.data.context } : {}),
           }, probe));
-        result = deps.usage ? await deps.usage.scope((m) => { usageMeter = m; return runGraph(); }) : await runGraph();
+        // w13: the guest answer cache. The lookup sits AFTER the safety screen that is run here: `level` (crisisGuard on the full text, above) must be "none" and
+        // stressSignal must be false, else the turn goes to the engine, which answers it. Only a first-turn, context-free, unmasked question of a listed tenant is looked up.
+        const cacheTenant = partnerId ?? "public";
+        if (guestCache !== undefined && guestCacheTenants.has(cacheTenant) && level === "none" && text.length <= MAX_STUDENT_TEXT && !stressSignal(text) && !(options.success && options.data.context?.length)) {
+          const redacted = guestModelQuestion(text, deps.speakers);
+          if (redacted === text && maskGuestIdentifiers(text).spans.length === 0 && classifyQuestion(text).class === "generic") {
+            const q = guestCacheQuestion(redacted);
+            if (q !== "" && !timeSensitiveQuestion(q)) {
+              const lang = detectLanguageOffline(text).lang;
+              cacheKey = GuestAnswerCache.keyOf(cacheTenant, lang, invite !== false, publicPage, q);
+              const hit = guestCache.get(cacheKey);
+              if (hit !== undefined) {
+                // A hit costs no model or KB call; it is still counted as an answered guest turn.
+                try {
+                  await withDeadline(Promise.resolve().then(() => deps.counter.increment("answered")), deps.counterDeadlineMs ?? DEFAULT_COUNTER_DEADLINE_MS);
+                } catch {
+                  try { log({ level: "error", event: "anonymous_counter_failed", kind: "answered", ts: new Date().toISOString() }); } catch { /* never fail the turn */ }
+                }
+                cacheHit = true;
+                usageMeter = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+                const h = hit.response;
+                result = { response: { state: h.state, ...(h.message !== undefined ? { message: h.message } : {}), claims: h.claims, sources: h.sources, ...(h.answerBasis !== undefined ? { answerBasis: h.answerBasis } : {}), ...(h.signInSuggested === true ? { signInSuggested: true as const } : {}), ...(h.ui !== undefined ? { ui: h.ui } : {}), ...(h.hostAction !== undefined ? { hostAction: h.hostAction } : {}) }, claimSourceKinds: hit.claimSourceKinds, ...(hit.replyLang !== undefined ? { replyLang: hit.replyLang } : {}), ...(hit.detectedLang !== undefined ? { detectedLang: hit.detectedLang } : {}) } as never;
+              }
+            }
+          }
+        }
+        if (!cacheHit) result = deps.usage ? await deps.usage.scope((m) => { usageMeter = m; return runGraph(); }) : await runGraph();
       } catch (err) {
         if (err instanceof StudentInputInvalidError) return fail(400, "invalid_request");
         throw err;
@@ -993,6 +1124,11 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       const r = result.response;
       const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}), ...(r.signInSuggested === true ? { signInSuggested: true as const } : {}), ...(r.ui !== undefined ? { ui: r.ui } : {}), ...(r.hostAction !== undefined ? { hostAction: r.hostAction } : {}) });
       if (!parsed.success) throw new TypeError("AnonymousResponseInvalid");
+      // w13: store only a clean, sourced, unescalated answer of a screened, unmasked, context-free question (cacheKey is set only for those).
+      if (guestCache !== undefined && cacheKey !== undefined && !cacheHit && parsed.data.state === "ok" && parsed.data.answerBasis !== "web" && parsed.data.sources.length > 0 && result.retryable !== true && (result.guardLevel === undefined || result.guardLevel === "none") && !/14416|Tele-MANAS/iu.test(parsed.data.message ?? "")) {
+        const entry: GuestCacheEntry = { response: parsed.data, replyLang: result.replyLang, detectedLang: result.detectedLang, claimSourceKinds: result.claimSourceKinds };
+        if (JSON.stringify(entry).length <= GUEST_CACHE_MAX_ENTRY_BYTES) guestCache.set(cacheKey, entry);
+      }
       const safeLog = (line: AnonymousLogLine) => {
         try {
           log(line);
