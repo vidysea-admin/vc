@@ -1014,6 +1014,16 @@ export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: bo
   const parsed = UiSurfaceSchema.safeParse(surface);
   return parsed.success ? parsed.data : undefined;
 }
+/** 14 Dec: a surface of only the Chips (the programme ask that names no country: one question, 3 country chips). Fixed text; undefined if it would not validate. */
+export function chipsOnlyUi(items: readonly { label: string; ask: string }[]): UiSurface | undefined {
+  const components: UiComponent[] = [{ id: "root", component: "Column", children: ["next"] }, { id: "next", component: "Chips", items: [...items] }];
+  const surface = [
+    { version: A2UI_VERSION, createSurface: { surfaceId: "vc_tools", catalogId: A2UI_VC_CATALOG_V1 } },
+    { version: A2UI_VERSION, updateComponents: { surfaceId: "vc_tools", components } },
+  ];
+  const parsed = UiSurfaceSchema.safeParse(surface);
+  return parsed.success ? parsed.data : undefined;
+}
 type ChipGroup = "compare" | "fund" | "apply" | "career" | "find";
 /**
  * Fixed next questions per tool group: (label, ask). Each ask makes sense on its own (it names its topic), `{p}` is the place the reply named

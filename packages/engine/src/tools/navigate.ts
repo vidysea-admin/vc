@@ -2251,8 +2251,8 @@ export function withoutProgrammeWords(text: string): string {
  * The Vidysea search for a programme-search ask, or undefined. Needs the one destination country (`country`, canonical, from the caller's
  * closed country list) and a study level or a field. Two different levels, or a visa / loan / exam / job / comparison ask, give undefined.
  */
-export function siteSearchFor(text: string, country: string | undefined, opts: { nearest?: boolean } = {}): SiteSearch | undefined {
-  if (country === undefined || country === "india") return undefined;
+/** The one study level and the one field (closed lists) a programme-search ask names, or undefined for a visa / loan / exam / job / comparison ask or two levels. */
+function readProgrammeWords(text: string, nearest = false): { level: StudyLevel | undefined; field: string | undefined } | undefined {
   let t = text.normalize("NFC").toLowerCase().replace(/(?<=\p{L})\.(?=\s?\p{L})/gu, "").replace(/\s+/gu, " ");
   // "Ph.D" -> "phd" above; "M.S." / "MS" is read as a master's only before a study word, never the honorific.
   if (/(?<![\p{L}\p{N}])MS(?![\p{L}\p{N}])/u.test(text) || /(?<![\p{L}\p{N}])ms (?:in|from|abroad|degree|course|program|programme)(?![\p{L}\p{N}])/u.test(t)) t += " masters";
@@ -2276,15 +2276,36 @@ export function siteSearchFor(text: string, country: string | undefined, opts: {
   const named = fields.length === 1 ? fields[0] : fields.length === 0 && implied.size === 1 ? [...implied][0] : undefined;
   const level = levels.size === 1 ? [...levels][0] : undefined;
   // VY-G-097: `nearest` is the same search without its field (level and country only), or undefined when there is no field or no level.
-  if (opts.nearest && (named === undefined || level === undefined)) return undefined;
-  const field = opts.nearest ? undefined : named;
+  if (nearest && (named === undefined || level === undefined)) return undefined;
+  const field = nearest ? undefined : named;
   if (level === undefined && field === undefined) return undefined;
+  return { level, field };
+}
+export function siteSearchFor(text: string, country: string | undefined, opts: { nearest?: boolean } = {}): SiteSearch | undefined {
+  if (country === undefined || country === "india") return undefined;
+  const words = readProgrammeWords(text, opts.nearest === true);
+  if (!words) return undefined;
+  const { level, field } = words;
   const place = siteCountryName(country);
   const head = [level, field].filter((x) => x !== undefined).join(" ");
   const label = `${head.charAt(0).toUpperCase()}${head.slice(1)} programmes in ${place}`;
   // The level also sets the site's own "Program type" filter (degree_level: Bachelor | Master | Doctorate, checked live on dev-new 6 Dec).
   const degree = level === undefined ? "" : `&degree_level=${level}`;
   return { url: `${VIDYSEA_PREPROD}/search?q=${encodeURIComponent(label)}&countries=${encodeURIComponent(place)}${degree}`, label };
+}
+
+/** 14 Dec: the countries offered when a programme ask names none (3 is the chips limit). Canonical names the site search and `singleDestination` both know. */
+const COUNTRY_CHOICES: readonly string[] = ["Germany", "Canada", "United Kingdom"];
+/**
+ * 14 Dec (live, Vidysea dev): a programme ask with a study level (and maybe a field) but no country. The caller checks that the text names no place.
+ * Returns the closed-list head ("Bachelor computer science") and one chip per country; each chip's ask is that head plus the country, so it builds the
+ * site search on the next turn. Never the student's words.
+ */
+export function programmeCountryChoice(text: string): { head: string; chips: { label: string; ask: string }[] } | undefined {
+  const words = readProgrammeWords(text);
+  if (!words || words.level === undefined) return undefined;
+  const head = [words.level, words.field].filter((x) => x !== undefined).join(" ");
+  return { head, chips: COUNTRY_CHOICES.map((c) => ({ label: c, ask: `${head} programmes in ${c}` })) };
 }
 
 // ---- 7 Dec (Umesh: the tool's output is the AI's input): the site's own search result, read before the answer is written ----

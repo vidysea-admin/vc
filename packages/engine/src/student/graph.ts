@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { portalMatchRequest, portalPlan, readConfirmedGoal, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, shortlistFollowUp } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -136,7 +136,7 @@ import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -3828,6 +3828,8 @@ export interface StudentTurnResult {
   noSourceReply?: boolean;
   /** Unit B (internal, removed in `finish`): this reply kind never carries platform tool lines, promo or catalog sources (the out-of-scope decline). */
   noToolReply?: boolean;
+  /** 14 Dec (internal, removed in `finish`): the country chips of a programme ask that names no country; `finish` draws them when the reply is clean. */
+  countryChips?: { label: string; ask: string }[];
   /** 7 Dec: the site page this reply opens (the widget moves there by itself). Set only by the fixed open replies; never part of the released result. */
   openPage?: CatalogTool;
   /** T-055.9: release a fresh owner control only after the final safety checks. */
@@ -4871,7 +4873,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
-      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, ...held } = s.result;
+      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, countryChips, ...held } = s.result;
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
@@ -5064,7 +5066,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           ? siteSearchFor(s.input.text, singleDestination(s.input.text), { nearest: r.sources.some((x) => x.id === "vidysea-search-nearest") })
           : undefined;
         // 13 Dec: an answered ("ok") reply with tools also carries 2-3 fixed next-question chips.
-        const ui = toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search, r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text) } : undefined);
+        const ui = (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
+          ?? toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search, r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text) } : undefined);
         // A guest is only moved to a page that needs no sign-in, and nobody to the other site (its card opens it in a new tab).
         const page = openPage && toolSite(openPage) === platformOfPartner(partner) && !(guest && openPage.auth === "signed-in") ? { url: toolUrl(openPage), label: openPage.label } : undefined;
         const action = search ? { url: search.url, label: search.label } : page;
@@ -6151,10 +6154,23 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   async function siteSearchAnswer(input: StudentTurnInput, priorFlag: boolean, lang: { reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult | undefined> {
     const site = deps.siteSearch;
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
-    if (!site || partner === undefined || platformOfPartner(partner) !== "vidysea" || !(deps.siteSearchTenants ?? []).includes(partner)) return undefined;
+    if (partner === undefined || platformOfPartner(partner) !== "vidysea" || !(deps.siteSearchTenants ?? []).includes(partner)) return undefined;
     if (stressSignal(input.text) || isOutOfScopeQuestion(input.text) || !isProgrammeListAsk(input.text) || carriesEarlierQuestion(input.text)) return undefined;
-    const search = siteSearchFor(input.text, singleDestination(input.text));
-    if (!search) return undefined;
+    const search = site ? siteSearchFor(input.text, singleDestination(input.text)) : undefined;
+    if (!search) {
+      // 14 Dec (live, Vidysea dev): a programme ask with a level and no place at all gets one short question and country chips, not a generic answer.
+      // India or two places named is left as before (the text names a place, so nothing is asked).
+      const choice = countriesInLocalized(input.text).length === 0 && shortPlaces(input.text).length === 0 ? programmeCountryChoice(input.text) : undefined;
+      if (!choice) return undefined;
+      const askGate = screen ?? (input.mode === "anonymous" && screenCfg?.anonymous === "no_source" ? noSourceScreen(input.text) : undefined);
+      if (askGate && !(await timedStage("screen_wait", () => askGate).then((v) => v.verdict !== "possible", () => false))) return undefined;
+      const askLang = replyLangIs(lang.reply, "hi") ? "hi" : replyLangIs(lang.reply, "hi-Latn") ? "hi-Latn" : "en";
+      const question = askLang === "hi" ? `${choice.head} के लिए आप किस देश में पढ़ना चाहते हैं? नीचे से चुनें या कोई और देश लिखें।`
+        : askLang === "hi-Latn" ? `${choice.head} ke liye aap kis desh mein padhna chahte hain? Neeche se chunein ya koi aur desh likhein.`
+        : `Which country are you considering for ${choice.head}? Pick one below, or type another.`;
+      return { response: emptyResponse(input, "ok", question), claimSourceKinds: [], noToolReply: true, countryChips: choice.chips };
+    }
+    if (!site) return undefined;
     const reading = timedStage("site_search", async () => { const body = await site.search(search); return { found: parseSiteSearch(body), empty: isEmptySiteSearch(body) }; }).catch(() => undefined);
     const gate = screen ?? (input.mode === "anonymous" && screenCfg?.anonymous === "no_source" ? noSourceScreen(input.text) : undefined);
     if (gate) {

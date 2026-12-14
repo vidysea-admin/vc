@@ -3376,6 +3376,37 @@
       log.insertBefore(menu,typing);
       log.scrollTop=log.scrollHeight;
     }
+    // 14 Dec: a reloaded records answer is stored as one neutral line (rows are never stored), which read as "ask again" and looked like missing
+    // data. Each such turn that is still showing the stored line gets a short fixed line in the student's script and a button that sends the
+    // same question again (a fresh live read; nothing is replayed on load).
+    var LIVE_LINES={
+      en:{shortlist:"Your shortlist is read live from your account.",categories:"Your career categories are read live from your account.",records:"Your records are read live from your account.",again:"Show again"},
+      "hi-Latn":{shortlist:"Aapki shortlist aapke account se live padhi jaati hai.",categories:"Aapki career categories aapke account se live padhi jaati hain.",records:"Aapke records aapke account se live padhe jaate hain.",again:"Phir dikhao"},
+      hi:{shortlist:"\u0906\u092a\u0915\u0940 \u0936\u0949\u0930\u094d\u091f\u0932\u093f\u0938\u094d\u091f \u0906\u092a\u0915\u0947 \u0916\u093e\u0924\u0947 \u0938\u0947 \u0932\u093e\u0907\u0935 \u092a\u0922\u093c\u0940 \u091c\u093e\u0924\u0940 \u0939\u0948\u0964",
+        categories:"\u0906\u092a\u0915\u0940 \u0915\u0930\u093f\u092f\u0930 \u0915\u0948\u091f\u0947\u0917\u0930\u0940 \u0906\u092a\u0915\u0947 \u0916\u093e\u0924\u0947 \u0938\u0947 \u0932\u093e\u0907\u0935 \u092a\u0922\u093c\u0940 \u091c\u093e\u0924\u0940 \u0939\u0948\u0902\u0964",
+        records:"\u0906\u092a\u0915\u0947 \u0930\u093f\u0915\u0949\u0930\u094d\u0921 \u0906\u092a\u0915\u0947 \u0916\u093e\u0924\u0947 \u0938\u0947 \u0932\u093e\u0907\u0935 \u092a\u0922\u093c\u0947 \u091c\u093e\u0924\u0947 \u0939\u0948\u0902\u0964",
+        again:"\u092b\u093f\u0930 \u0926\u093f\u0916\u093e\u090f\u0901"}
+    };
+    function replayRecordButtons() {
+      if (!auth || !authValid || readOnlyChat || !ownsSelectedThread()) return;
+      hist.forEach(function (a,i) {
+        var q=hist[i-1];
+        if (!q || q.cls!=="me" || a.cls!=="bot" || !/^(?:Your portal records|Career categories) are checked live\./.test(a.text) || /14416|Tele-MANAS/i.test(a.text)) return;
+        var lang=/[\u0900-\u097f]/.test(q.text)?"hi":/(?:^|[^\p{L}])(?:mujhe|meri|mera|mere|dikhao|batao|kya|hai|hain)(?![\p{L}])/iu.test(q.text)?"hi-Latn":"en";
+        var kind=/^Career categories/.test(a.text)?"categories":(/shortlist|\u0936\u0949\u0930\u094d\u091f\u0932\u093f\u0938\u094d\u091f/i.test(q.text)?"shortlist":"records");
+        var line=LIVE_LINES[lang][kind], question=q.text;
+        a.node.textContent=line;a.text=line;
+        var btn=el(doc,"button","pagebtn",LIVE_LINES[lang].again);
+        btn.type="button";
+        btn.addEventListener("click",async function(){
+          if (btn.disabled || busy || pendingTurn || dead || destroyed || !authValid || readOnlyChat || !ownsSelectedThread() || input.value.trim()) return;
+          btn.disabled=true;
+          try {input.value=question;await submitAuthenticated(true);} finally {btn.disabled=false;}
+        });
+        a.node.appendChild(btn);
+      });
+      log.scrollTop=log.scrollHeight;
+    }
     var freshChoice;
     function retireFreshChoice() {
       if (freshChoice && freshChoice.parentNode) freshChoice.parentNode.removeChild(freshChoice);
@@ -3479,6 +3510,7 @@
       else if (await refreshProfile() && !destroyed && epoch===threadEpoch) {
         profileCheckedAt=profileNow();
         offerFreshRead();
+        replayRecordButtons();
       } else if (checkingPortal) { revokePortal(); if(!destroyed)setBusy(false); return false; }
       if (destroyed || epoch !== threadEpoch) return false;
       setBusy(false); return true;

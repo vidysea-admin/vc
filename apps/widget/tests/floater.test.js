@@ -6341,3 +6341,32 @@ test("T055.13 a recent proxy login must still own the chat before New Chat or se
     }finally{q.h.destroy();}
   }
 });
+
+// 14 Dec: a reloaded records answer is stored as one neutral line (no rows). The chat must not say "ask again"; it shows a short line and a
+// "Show again" button that sends the same question again.
+const STORED_RECORDS="Your portal records are checked live. Ask again to see the current result.";
+const showAgainBtn=q=>q.log.find(n=>n.tagName==="BUTTON"&&/^(?:Show again|Phir dikhao|फिर दिखाएँ)$/.test(n.textContent));
+test("14 Dec replayed records turn: a neutral line and a Show again button that re-asks the same question",async()=>{
+  const cases=[
+    ["Show my shortlist as a table with fees","Your shortlist is read live from your account.","Show again"],
+    ["Show my completed assessments in a list","Your records are read live from your account.","Show again"],
+    ["मेरी शॉर्टलिस्ट टेबल में दिखाओ","आपकी शॉर्टलिस्ट आपके खाते से लाइव पढ़ी जाती है।","फिर दिखाएँ"],
+    ["meri shortlist table mein dikhao","Aapki shortlist aapke account se live padhi jaati hai.","Phir dikhao"],
+  ];
+  for(const [question,line,label] of cases){
+    const {q,fetcher}=shortlistPanel({restoreTurns:resumeTurns(question,STORED_RECORDS)});
+    await q.h.ready;q.h.open();
+    try {
+      assert.match(q.log.textContent,new RegExp(line.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")),question);
+      assert.doesNotMatch(q.log.textContent,/Ask again to see the current result/);
+      const b=showAgainBtn(q);
+      assert.ok(b,question);assert.equal(b.textContent,label);
+      assert.equal(fetcher.calls.filter(c=>c.url.endsWith("/turns")).length,0,"no replay on load");
+      b.fire("click");await tick(40);
+      const sent=fetcher.calls.filter(c=>c.url.endsWith("/turns"));
+      assert.equal(sent.length,1,question);
+      assert.equal(JSON.parse(sent[0].init.body).text,question);
+      assert.doesNotMatch(JSON.stringify(q.h.history()),/Sample University/);
+    } finally {q.h.destroy();}
+  }
+});
