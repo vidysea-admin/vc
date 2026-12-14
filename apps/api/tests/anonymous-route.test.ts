@@ -1426,7 +1426,7 @@ test("W14 understand: a vidysea-dev guest turn logs one text-free chat_understan
   const lines: Record<string, unknown>[] = [];
   const answer = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en" };
   const understand = { provider: { kind: "mock" as const, model: "u-fake", generate: async () => answer } as never, onTurn: (e: unknown) => { lines.push(e as Record<string, unknown>); } };
-  // Shadow starts the call only where the guest sign-in gate fires, so the text is a gated one.
+  // Review cycle 5: a guest call starts only after the privacy judge said "general", so both worlds carry the same judge.
   const text = "What are my options?";
   const fake = createFakeMongoClient();
   const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
@@ -1434,8 +1434,9 @@ test("W14 understand: a vidysea-dev guest turn logs one text-free chat_understan
   const origin = "https://dev-new.vidysea.com";
   const partner = await addPartner(store, { id: "vidysea-dev", name: "Vidysea dev", origins: [origin] }, { pepper });
   const headers = { "x-vc-key": partner.keys.pub, origin };
-  const base = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }) } });
-  const on = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), understand } });
+  const judge = lazyGuestJudge();
+  const base = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), guestPrivacyJudge: { provider: judge.provider as never } } });
+  const on = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), guestPrivacyJudge: { provider: judge.provider as never }, understand } });
   try {
     const a = await base.handler(anonRequest({ text }, { headers, ip: "198.51.100.41" }));
     const b = await on.handler(anonRequest({ text }, { headers, ip: "198.51.100.42" }));

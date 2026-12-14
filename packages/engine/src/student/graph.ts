@@ -4722,7 +4722,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           readers: ran.out ? [...ran.out.readers] : [], page: ran.out?.page ?? null, refersTo: ran.out?.refersTo ?? null, lang: ran.out?.lang ?? null,
           ms: ran.ms, timedOut: ran.status === "timeout",
         };
-        (deps.understand?.onTurn ?? ((e: UnderstandEvent) => console.info(JSON.stringify(e))))(event);
+        const sunk = (deps.understand?.onTurn ?? ((e: UnderstandEvent) => console.info(JSON.stringify(e))))(event) as unknown;
+        if (sunk instanceof Promise) sunk.catch(() => undefined);
       };
       // Both handlers are inside try/catch and the chain ends in a catch, so nothing can surface as an unhandled rejection.
       understand.run.then((ran) => { try { write(ran); } catch { /* logging never changes the reply */ } }).catch(() => undefined);
@@ -4966,6 +4967,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           judgeReason = judgedWithReason.reason;
           judgeAttempts = judgedWithReason.attempts;
           let judged = judgedWithReason.verdict;
+          // W14 review cycle 6: the understand call keys on the judge's own verdict, never on a site_help verdict downgraded below.
+          const judgeOwnVerdict = judged?.verdict;
           // FU-5 live 1 Dec (rev 00039): site_help with no site cue in the question is a misjudged general ask. It is downgraded only when its
           // mask passes the same guard as a "general" verdict (placeholders only); otherwise it is the fail-closed fallback below.
           // Vidysea retest f9d5fa3b (4 Dec, F3): "How do I become an architect?" then "How much does it cost?" got Vidysea's package prices.
@@ -4991,7 +4994,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (judged) {
             gateLog(judged.verdict, "answer");
             // Unit 3 (c): context only resolves the topic of the masked question; the context itself goes no further (it is dropped from the input).
-            const ownMasked = restoreListPronoun(input.text, keepJudgedCountries(input.text, judged.masked, finalGuestMask(judged.masked, floor.spans, floor.masked)));
+            const judgeMask = finalGuestMask(judged.masked, floor.spans, floor.masked);
+            const ownMasked = restoreListPronoun(input.text, keepJudgedCountries(input.text, judged.masked, judgeMask));
             // VC-80: the item names carried from the previous answer pass the same redactors as the question (PathLynks guests: the model-question set).
             const redactItem = (s: string) => (pathlynksGuest ? guestModelQuestion(s, deps.speakers) : redactPersonalIdentifiers(s, deps.speakers, []));
             const masked = resolveGuestFollowUp(ownMasked, await timedStage("context", () => clearedContext), redactItem).slice(0, MAX_STUDENT_TEXT);
@@ -5004,7 +5008,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             }
             const { context: _context, ...withoutContext } = input;
             const maskedInput = { ...withoutContext, text: masked };
-            understand?.afterGeneralVerdict(judged.verdict, masked);
+            // W14 review cycle 6: the judge's own mask of this question only; never the follow-up text, which carries earlier turns' words.
+            understand?.afterGeneralVerdict(judgeOwnVerdict ?? "", judgeMask);
             // 6 Dec (PL-57): the earlier turns are dropped below, so the intent tools are picked here. A bare next-step follow-up ("Okay, what should
             // I do first?") takes the earlier question's tools, unless that question was a stress turn or one the topic guard keeps tool-free. Only
             // closed catalog ids cross into the state; no earlier text does.

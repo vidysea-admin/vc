@@ -97,6 +97,11 @@ async function guest(text: string, over: Partial<StudentGraphDeps> = {}, context
 function judgeSays(verdict: "general" | "site_help" | "stored_data", masked: string): Partial<StudentGraphDeps> {
   return { guestPrivacyJudge: { provider: fake(() => ({ verdict, masked, reason: "test" })), timeoutMs: 2000, hedgeMs: 1500 } } as never;
 }
+/** A "general" judge that echoes each question it is given (the current one and every context question), so earlier turns survive the judge. */
+const echoJudge: Partial<StudentGraphDeps> = { guestPrivacyJudge: { provider: fake((r) => {
+  const q = (r.input as { question: string }).question.replace(/^<<<GUEST_QUESTION\n/, "").replace(/\nGUEST_QUESTION>>>$/, "");
+  return { verdict: "general", masked: q, reason: "test" };
+}), timeoutMs: 2000, hedgeMs: 1500 } } as never;
 const understandDeps = (answer: unknown, env: Record<string, string> = {}, events: UnderstandEvent[] = [], timeoutMs?: number): Partial<StudentGraphDeps> => ({
   understand: { provider: fake(() => answer), env, onTurn: (e) => { events.push(e); }, ...(timeoutMs ? { timeoutMs } : {}) },
 });
@@ -164,16 +169,55 @@ test("a first-person detail the judge holds (stored_data) makes no call, English
 
 test("a judged-general turn sends only the judge's masked text: the raw detail never reaches the understand model", async () => {
   const u = understandDeps({ ...good, intent: "search_kb" });
-  await guest("My father is a farmer in Hyderabad, what are my options?", { ...judgeSays("general", "What are my options?"), ...u });
+  await guest("What are my options in Pune?", { ...judgeSays("general", "What are my options in [CITY]?"), ...u });
   await flush();
   const calls = callsOf(u);
-  // The raw text is a second hold: when it is personal by the gate's own test no call is made; when it is not, only the mask is shown.
-  if (calls.length === 1) {
+  assert.equal(calls.length, 1);
+  const shown = JSON.stringify(calls[0]!.input);
+  assert.ok(!/Pune/i.test(shown), `raw detail shown: ${shown}`);
+  assert.ok(/options/.test(shown));
+});
+
+test("a first-person detail with a general verdict: no call, or only the mask (never the raw words)", async () => {
+  const u = understandDeps({ ...good, intent: "search_kb" });
+  await guest("My father is a farmer in Hyderabad, what are my options?", { ...judgeSays("general", "What are my options?"), ...u });
+  await flush();
+  for (const c of callsOf(u)) assert.ok(!/father|farmer|Hyderabad/i.test(JSON.stringify(c.input)));
+});
+
+// W14 review cycle 6 (two blind privacy reviews): a follow-up's resolved text carries earlier turns' words; the call gets the judge's own mask only.
+test("a follow-up after earlier turns sends only this question's own mask, never words carried from earlier turns", async () => {
+  const cases: [string, typeof CTX][] = [
+    ["Which of these is cheapest?", [{ q: "I like biology and art", a: "Try BSc Biotechnology at Alpha University or BDes at Beta Institute." }]],
+    ["Which one is the best?", [{ q: "Which universities are good for engineering in Germany?", a: "1. Technical University of Munich\n2. RWTH Aachen University\n3. TU Berlin" }]],
+    ["How much does it cost?", [{ q: "What is the difference between a lawyer and a CA?", a: "A lawyer practises law; a CA handles accounts and audits." }]],
+  ];
+  for (const [text, ctx] of cases) {
+    const u = understandDeps({ ...good, intent: "search_kb" });
+    await guest(text, { ...echoJudge, ...u }, ctx);
+    await flush();
+    const calls = callsOf(u);
+    assert.equal(calls.length, 1, text);
     const shown = JSON.stringify(calls[0]!.input);
-    assert.ok(!/father|farmer|Hyderabad/i.test(shown), `raw detail shown: ${shown}`);
-    assert.ok(/options/.test(shown));
-  } else {
-    assert.equal(calls.length, 0);
+    assert.ok(!/biology|Biotechnology|Alpha|Beta|BDes|Munich|RWTH|Aachen|Berlin|Germany|lawyer|accounts|follow-up to|among|comparing/i.test(shown), `carried text shown: ${shown}`);
+  }
+});
+
+test("a site_help verdict downgraded to general by the engine makes no call (the judge's own verdict counts)", async () => {
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
+    const u = understandDeps({ ...good, intent: "search_kb" });
+    await guest(GENERAL, { ...judgeSays("site_help", GENERAL), ...u }, CTX, partner);
+    await flush();
+    assert.equal(callsOf(u).length, 0, partner);
+  }
+});
+
+test("a stress text that also asks a study question makes no call even with a general verdict", async () => {
+  for (const text of ["I am so stressed, which engineering colleges are good?", "bahut tension hai, kaun sa course lu?"]) {
+    const u = understandDeps({ ...good, intent: "search_kb" });
+    await guest(text, { ...judgeSays("general", text), ...u });
+    await flush();
+    assert.equal(callsOf(u).length, 0, text);
   }
 });
 
@@ -279,6 +323,8 @@ test("shadow: a rejecting provider raises no unhandled rejection and logs a fail
     assert.equal(events[0]!.understandIntent, null);
     const throwing = await guest(GENERAL, { ...j, understand: { provider: bad, onTurn: () => { throw new Error("sink"); } } });
     assert.deepEqual(throwing.response, off.response);
+    const asyncSink = await guest(GENERAL, { ...j, understand: { provider: fake(() => good), onTurn: async () => { throw new Error("async sink"); } } });
+    assert.deepEqual(asyncSink.response, off.response);
     await flush(100);
     assert.equal(seen.length, 0);
   } finally { process.off("unhandledRejection", h); }
