@@ -127,3 +127,26 @@ test("C1 VC catalog: an act needs its tick box; links go only to the platform's 
     assert.ok(UiSurfaceSchema.safeParse(vcSurface(c)).success, host);
   }
 });
+
+test("C1 review: invisible and direction-control characters are refused, and a label of only those is blank", () => {
+  const edit = (fn: (c: Comp[]) => void) => { const c = JSON.parse(JSON.stringify(vcOk())) as Comp[]; fn(c); return vcSurface(c); };
+  const bad: Record<string, unknown[]> = {
+    "right-to-left override in label": edit((c) => { (c[0] as any).label = "Open \u202Ereversed"; }),
+    "zero-width-only label": edit((c) => { (c[0] as any).label = "\u200b\u200b"; }),
+    "zero-width plus space label": edit((c) => { (c[0] as any).purpose = " \u200b \ufeff "; }),
+    "C1 control in chip": edit((c) => { (c[1] as any).items[0].label = "a\u0085b"; }),
+    "isolate in name": edit((c) => { (c[3] as any).button.action.inputs.programme_name = "Prog\u2066ramme"; }),
+    "BOM in chip ask": edit((c) => { (c[1] as any).items[0].ask = "\ufeffhello"; }),
+  };
+  for (const [name, ui] of Object.entries(bad)) assert.equal(UiSurfaceSchema.safeParse(ui).success, false, name);
+  assert.ok(UiSurfaceSchema.safeParse(vcSurface(vcOk())).success, "plain text still passes");
+});
+
+test("C1 review: the widget's UI_HOSTS equal the schema's UI_LINK_HOSTS", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { UI_LINK_HOSTS } = await import("../src/index.js");
+  const src = readFileSync(new URL("../../../apps/widget/src/vc-widget.js", import.meta.url), "utf8");
+  const m = /var UI_HOSTS = (\[[^\]]*\]);/.exec(src);
+  assert.ok(m, "UI_HOSTS found in the widget");
+  assert.deepEqual(JSON.parse(m![1]), [...UI_LINK_HOSTS]);
+});

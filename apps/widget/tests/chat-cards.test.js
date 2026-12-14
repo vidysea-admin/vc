@@ -192,6 +192,7 @@ test("C1 widget: ConfirmCard act: nothing runs before the press, a tick box gate
   q.h.destroy();
 });
 
+const ticks = (q) => q.log.findAll((n) => n.tagName === "INPUT");
 async function programmePress(o) {
   const q = page(Object.assign({ signed: true, search: "?vc_save=1", hostAction: { type: "open", url: DE_URL, label: "Bachelor engineering programmes in Germany" } }, o || {}));
   await q.ask("i want btech from germany");
@@ -204,8 +205,11 @@ test("C1 widget: each programme card has a Shortlist button; a press sends one P
   assert.equal(q.shortCalls().length, 0, "no press, no call");
   assert.equal(q.reads(), 0, "no press, no cookie read");
   await q.press("Shortlist");
+  assert.equal(q.shortCalls().length, 0, "an untouched tick box sends nothing");
+  ticks(q)[0].checked = true;
+  await q.press("Shortlist");
   const c = q.shortCalls();
-  assert.equal(c.length, 1);
+  assert.equal(c.length, 1, "tick then press sends once");
   assert.deepEqual(JSON.parse(c[0].init.body), { programme_id: H24("b"), university_id: H24("a"), programme_name: "BEng Course 1", university_name: "University 1" });
   assert.equal(c[0].init.headers.Authorization, "Bearer " + JWT);
   assert.ok(q.btn("Shortlisted"));
@@ -215,12 +219,14 @@ test("C1 widget: each programme card has a Shortlist button; a press sends one P
 
 test("C1 widget: 409 says already in the shortlist; any other answer says could not do this here and links the page", async () => {
   const dup = await programmePress({ short: () => resp(409, {}) });
+  ticks(dup)[0].checked = true;
   await dup.press("Shortlist");
   assert.match(dup.log.textContent, /already in your shortlist/i);
   assert.equal(dup.events[0].detail.status, 409);
   dup.h.destroy();
   for (const answer of [() => resp(500, {}), () => resp(403, {}), () => { throw new Error("net " + JWT); }, () => resp(404, {})]) {
     const q = await programmePress({ short: answer });
+    ticks(q)[0].checked = true;
     await q.press("Shortlist");
     assert.match(q.log.textContent, /could not do this here/i);
     const link = q.log.findAll((n) => n.tagName === "A" && n.textContent === "Open the page")[0];
@@ -233,6 +239,7 @@ test("C1 widget: 409 says already in the shortlist; any other answer says could 
 test("C1 widget: no login (a guest), two logins or a malformed one: the sign-in line replaces the button and nothing is sent", async () => {
   for (const cookie of ["theme=x", "access_token=a.b.c; access_token=d.e.f", "access_token=notatoken"]) {
     const q = await programmePress({ cookie });
+    ticks(q)[0].checked = true;
     await q.press("Shortlist");
     assert.equal(q.shortCalls().length, 0, cookie);
     assert.match(q.log.textContent, /Sign in on the site to do this\./, cookie);
@@ -288,11 +295,13 @@ test("C1 widget: the button and the result lines follow the reply script (en, hi
   for (const [message, label, done] of cases) {
     const q = await programmePress({ message });
     assert.ok(q.btn(label), label);
+    ticks(q)[0].checked = true;
     await q.press(label);
     assert.ok(q.btn(done), done);
     q.h.destroy();
   }
   const fail = await programmePress({ message: "यह रहा जो मुझे मिला।", short: () => resp(500, {}) });
+  ticks(fail)[0].checked = true;
   await fail.press("शॉर्टलिस्ट करें");
   assert.match(fail.log.textContent, /यहाँ यह नहीं हो सका/);
   assert.ok(fail.log.findAll((n) => n.tagName === "A" && n.textContent === "पेज खोलें").length === 1);
@@ -302,6 +311,7 @@ test("C1 widget: the button and the result lines follow the reply script (en, hi
 test("C1 widget: vc:host-action carries the status for a 200, 409, 500 and a lost connection", async () => {
   for (const [answer, status, ok] of [[() => resp(200, {}), 200, true], [() => resp(409, {}), 409, false], [() => resp(500, {}), 500, false], [() => { throw new Error("net"); }, 0, false]]) {
     const q = await programmePress({ short: answer });
+    ticks(q)[0].checked = true;
     await q.press("Shortlist");
     assert.equal(q.events.length, 1, String(status));
     assert.deepEqual(q.events[0].detail, { id: "shortlist.add", ok, status });
@@ -340,6 +350,23 @@ test("C1 widget: a chip works once; after the press it is disabled", async () =>
   q.h.destroy();
 });
 
+test("C1 widget: a chip press the send refuses leaves the chip enabled", async () => {
+  const q = page({ ui: surface([chips]) });
+  await q.ask();
+  const first = q.btn("Costs"), second = q.btn("Documents");
+  first.fire("click"); second.fire("click"); // the second press comes while the first send is open
+  await tick(40);
+  assert.equal(first.disabled, true, "the started send disables its chip");
+  assert.equal(second.disabled, false, "the refused press leaves its chip enabled");
+  q.h.destroy();
+  const gone = page({ ui: surface([chips]) });
+  await gone.ask();
+  const c = gone.btn("Costs");
+  gone.h.destroy();
+  c.fire("click"); await tick(20);
+  assert.equal(c.disabled, false, "a closed chat refuses and the chip stays enabled");
+});
+
 test("C1 widget: a crisis or sign-in reply that carries ui draws nothing", async () => {
   for (const state of ["escalated", "sign_in_required"]) {
     const q = page({ state, ui: surface([toolCard, chips]), message: "Please talk to someone." });
@@ -350,17 +377,47 @@ test("C1 widget: a crisis or sign-in reply that carries ui draws nothing", async
   }
 });
 
-test("C1 widget: a card button opens only an address on the page's own site (rule 6)", async () => {
+test("C1 widget: a card button opens the page's own site in this tab, another platform host in a new tab, any other host not at all (rule 6)", async () => {
   const other = Object.assign({}, toolCard, { open: { href: "https://www.vidysea.com/x" } }); // a platform host, but not this page's host
   const q = page({ ui: surface([other, chips]) });
   await q.ask();
-  assert.equal(q.log.findAll((n) => n.tagName === "A" && /uibtn/.test(n.className)).length, 0, "no link to another host");
-  assert.equal(q.log.findAll((n) => /uicard/.test(n.className)).length, 1, "the card text still shows");
+  const links = q.log.findAll((n) => n.tagName === "A" && /uibtn/.test(n.className));
+  assert.equal(links.length, 1, "a link to the other platform host is drawn");
+  assert.equal(links[0].target, "_blank");
+  assert.equal(links[0].rel, "noopener noreferrer");
+  assert.equal(links[0].href, "https://www.vidysea.com/x");
   q.h.destroy();
   const own = page({ ui: surface([Object.assign({}, toolCard, { open: { href: SITE + "/x" } })]) });
   await own.ask();
-  assert.equal(own.log.findAll((n) => n.tagName === "A" && /uibtn/.test(n.className)).length, 1, "own site link is drawn");
+  const ol = own.log.findAll((n) => n.tagName === "A" && /uibtn/.test(n.className));
+  assert.equal(ol.length, 1, "own site link is drawn");
+  assert.ok(!ol[0].target, "same tab");
   own.h.destroy();
+});
+
+test("C1 widget: ConfirmCard act shows only the programme and university that will be sent, not the server fields", async () => {
+  const q = page({ signed: true, search: "?vc_save=1", ui: surface([confirm(actShort(), { tickBox: "I want this", fields: [{ label: "Programme", value: "MSc Data Science" }, { label: "Extra", value: "Something else" }] })]) });
+  await q.ask();
+  const text = q.log.textContent;
+  assert.ok(text.indexOf("BEng Course 1") >= 0 && text.indexOf("University 1") >= 0, "the sent names are shown");
+  assert.equal(text.indexOf("MSc Data Science"), -1, "the server field is not shown");
+  assert.equal(text.indexOf("Something else"), -1);
+  q.h.destroy();
+});
+
+test("C1 widget: invisible and direction-control text drops the surface (right-to-left override, zero-width only)", async () => {
+  const bads = [
+    surface([Object.assign({}, toolCard, { label: "Search \u202Eevil" })]),
+    surface([Object.assign({}, toolCard, { purpose: "\u200b\u200b" })]),
+    surface([Object.assign({}, chips, { items: [{ label: "x\u0085y", ask: "ok" }] })]),
+    surface([confirm(actShort(Object.assign({}, INPUTS, { programme_name: "Prog\u2066x" })), { tickBox: "ok" })]),
+  ];
+  for (const ui of bads) {
+    const q = page({ signed: true, search: "?vc_save=1", ui });
+    await q.ask();
+    assert.equal(q.log.findAll((n) => /uicard|uichips/.test(n.className)).length, 0);
+    q.h.destroy();
+  }
 });
 
 test("C1 widget: the tick box has one drawing, shared by the switch card and the ConfirmCard (rule 2)", () => {

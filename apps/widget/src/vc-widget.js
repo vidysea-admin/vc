@@ -453,8 +453,9 @@
   // Unit C1 action table: an action id the server may name -> the backend call this browser makes, the only input fields, and the page that shows the
   // result. The server sends {id, inputs} and nothing else; an unknown id, a missing or extra field, or a bad value drops the whole surface.
   var HEX24 = /^[a-f0-9]{24}$/;
-  var NO_CTL = /^[^\u0000-\u001f\u007f]*$/;
-  function nameOk(v) { return typeof v === "string" && /\S/.test(v) && v.length <= 120 && NO_CTL.test(v); }
+  var NO_CTL = /^[^\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]*$/;
+  var INVIS = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+  function nameOk(v) { return typeof v === "string" && /\S/.test(v.replace(INVIS, "")) && v.length <= 120 && NO_CTL.test(v); }
   // Cards open only the platform's own sites (exact hosts, https, no user info, no port); the same list the server checks.
   var UI_HOSTS = ["dev-new.vidysea.com", "www.vidysea.com", "vidysea.com", "preprodpathlynks.vidysea.com", "pathlynks.vidysea.com"];
   function siteHref(u) {
@@ -550,7 +551,7 @@
     }
     var seen = Object.create(null), count = 0, vc = UI_CATALOG_VC.test(cs.catalogId);
     function httpsOk(u) { return typeof u === "string" && /^https:\/\/[^\s<>"'\\]+$/.test(u) && siteHref(u) ? sanitizeUrl(u) : ""; }
-    function strOk(v, max) { return typeof v === "string" && /\S/.test(v) && v.length <= max && NO_CTL.test(v); }
+    function strOk(v, max) { return typeof v === "string" && /\S/.test(v.replace(INVIS, "")) && v.length <= max && NO_CTL.test(v); }
     function idOk(k) { return typeof k === "string" && UI_ID.test(k); }
     function walk(id, depth) {
       if (!idOk(id) || !(id in byId) || id in seen || depth > 8) return null;
@@ -1366,7 +1367,7 @@
     wrap.appendChild(bubble);
     shadow.appendChild(wrap);
 
-    var busy = false, dead = !!auth && !authValid, waitTimer = null, greeted = false, readOnlyChat = false;
+    var meCount = 0, busy = false, dead = !!auth && !authValid, waitTimer = null, greeted = false, readOnlyChat = false;
     var hist = []; // the one in-memory history both modes share: {node, cls, text}; never stored, never sent to the pop-out window
 
     function add(cls, text) {
@@ -1374,6 +1375,7 @@
       if (landingMenu && cls!=="note") removeLanding();
       if (freshChoice && cls!=="note") retireFreshChoice();
       var d = el(doc, "div", "m " + cls);
+      if (cls === "me") meCount += 1;
       d.textContent = text; // never innerHTML
       log.insertBefore(d, typing);
       hist.push({ node: d, cls: cls, text: text });
@@ -1586,13 +1588,15 @@
       return p;
     }
     // A card button opens only an address on this page's own site (same host, https); anything else gets no link at all.
+    // A platform host (UI_HOSTS) that is not this page's host opens in a new tab.
     function openLink(cls, label, href) {
-      var same = false;
-      try { var u = new URL(href); same = !!pageHost && u.host === pageHost && u.protocol === "https:"; } catch (e) { same = false; }
-      if (!same) return null;
+      var same = false, ok = false;
+      try { var u = new URL(href); ok = u.protocol === "https:" && !u.username && !u.password && !u.port && UI_HOSTS.indexOf(u.hostname) >= 0; same = ok && !!pageHost && u.host === pageHost; } catch (e) { same = false; ok = false; }
+      if (!same && !ok) return null;
       var a = el(doc, "a", cls, label);
       a.href = href;
-      a.addEventListener("click", markReopen);
+      if (same) a.addEventListener("click", markReopen);
+      else { a.target = "_blank"; a.rel = "noopener noreferrer"; }
       return a;
     }
     function uiNode(n) {
@@ -1610,7 +1614,7 @@
         n.items.forEach(function (c) {
           var cb = el(doc, "button", "uibtn chip", c.label);
           cb.type = "button";
-          cb.addEventListener("click", function () { if (cb.disabled || busy || dead || destroyed || waitTimer) return; cb.disabled = true; return askNow(c.ask); });
+          cb.addEventListener("click", function () { if (cb.disabled || busy || dead || destroyed || waitTimer) return; var m0 = meCount, p = askNow(c.ask); if (meCount > m0) cb.disabled = true; return Promise.resolve(p).then(function () { if (meCount > m0) cb.disabled = true; }); });
           cr.appendChild(cb);
         });
         return cr;
@@ -1623,7 +1627,12 @@
       if (n.t === "ConfirmCard") {
         var cf = el(doc, "div", "uicard confirm");
         cf.appendChild(el(doc, "p", "uitext h5", n.title));
-        n.fields.forEach(function (f) { cf.appendChild(el(doc, "p", "uitext body", f.label + ": " + f.value)); });
+        var lines = n.fields;
+        if (!n.open && !n.ask && n.act) { // an action card shows only what will be sent
+          var hiC = /[\u0900-\u097f]/.test(n.title);
+          lines = [{ label: hiC ? "कोर्स" : "Programme", value: n.act.inputs.programme_name }, { label: hiC ? "विश्वविद्यालय" : "University", value: n.act.inputs.university_name }];
+        }
+        lines.forEach(function (f) { cf.appendChild(el(doc, "p", "uitext body", f.label + ": " + f.value)); });
         var tick = null;
         if (n.tick) {
           var tb = tickBox("uitick", n.tick);
@@ -2831,8 +2840,8 @@
     // 2xx "done", 409 "already there", 401 or no login the sign-in line, anything else "could not do this here" with the page link.
     var ACT_TEXT = {
       "shortlist.add": {
-        en: { label: "Shortlist", busy: "Adding to your shortlist...", done: "Shortlisted", dup: "Already in your shortlist.", signin: "Sign in on the site to do this.", fail: "Could not do this here.", page: "Open the page" },
-        hi: { label: "शॉर्टलिस्ट करें", busy: "शॉर्टलिस्ट में जोड़ रहा हूँ...", done: "शॉर्टलिस्ट हो गया", dup: "यह पहले से आपकी शॉर्टलिस्ट में है।", signin: "यह करने के लिए साइट पर साइन इन करें।", fail: "यहाँ यह नहीं हो सका।", page: "पेज खोलें" }
+        en: { label: "Shortlist", busy: "Adding to your shortlist...", done: "Shortlisted", dup: "Already in your shortlist.", signin: "Sign in on the site to do this.", fail: "Could not do this here.", page: "Open the page", tick: "I want to add this to my shortlist" },
+        hi: { label: "शॉर्टलिस्ट करें", busy: "शॉर्टलिस्ट में जोड़ रहा हूँ...", done: "शॉर्टलिस्ट हो गया", dup: "यह पहले से आपकी शॉर्टलिस्ट में है।", signin: "यह करने के लिए साइट पर साइन इन करें।", fail: "यहाँ यह नहीं हो सका।", page: "पेज खोलें", tick: "मैं इसे अपनी शॉर्टलिस्ट में जोड़ना चाहता/चाहती हूँ" }
       }
     };
     function raiseHostAction(id, status) {
@@ -2848,6 +2857,7 @@
       if (!t || !actionOk({ type: "act", id: id, inputs: inputs })) return;
       var text = ACT_TEXT[id][lang] || ACT_TEXT[id].en;
       say.setAttribute("role", "status");
+      if (!allowed) { var tbx = tickBox("uitick", text.tick), tbox = tbx.box; card.appendChild(tbx.label); allowed = function () { return !!tbox.checked; }; }
       var btn = el(doc, "button", "uibtn primary", label), row = el(doc, "div", "actrow"), pageLink = null, working = false, finished = false;
       btn.type = "button";
       row.appendChild(btn); row.appendChild(say); card.appendChild(row);
