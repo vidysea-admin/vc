@@ -71,6 +71,7 @@ function deps(over: Partial<StudentGraphDeps> = {}): StudentGraphDeps {
     ...over,
   } as never;
 }
+const flush = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const CTX = [{ q: "I like biology and art", a: "Here are some fields that mix both." }];
 async function guest(text: string, over: Partial<StudentGraphDeps> = {}, context: typeof CTX | undefined = CTX, partner = "vidysea-dev") {
   return runStudentTurn(deps(over), { mode: "anonymous", text, publicPartner: partner, ...(context ? { context } : {}) } as never);
@@ -86,6 +87,7 @@ test("shadow: the same turn with understand on and off gives an identical reply;
     const on = await guest(text, understandDeps({ ...good, intent: "search_kb" }, {}, events));
     assert.deepEqual(on.response, off.response, text);
   }
+  await flush();
   assert.equal(events.length, 3, "one line per turn");
   for (const e of events) {
     assert.equal(e.event, "chat_understand");
@@ -110,6 +112,7 @@ test("shadow: a tenant that is not a test tenant makes no call and no line", asy
   await runStudentTurn(deps({ ...u, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }) }), {
     mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "some-real-site" }, threadId: "t-1", turnId: "u-1", text: "How much is tuition in Canada?",
   } as never);
+  await flush();
   assert.equal(events.length, 0);
   assert.equal((u.understand!.provider as unknown as { calls: unknown[] }).calls.length, 0);
 });
@@ -122,11 +125,48 @@ test("shadow: a slow answer does not delay the reply past the deadline, and is l
   const took = Date.now() - started;
   const off = await guest("What are my options?");
   assert.deepEqual(on.response, off.response);
-  assert.ok(took < 1500, `took ${took} ms`);
+  assert.ok(took < 500, `took ${took} ms`);
+  await flush(250);
   assert.equal(events.length, 1);
   assert.equal(events[0]!.timedOut, true);
   assert.equal(events[0]!.understandIntent, null);
   assert.equal(events[0]!.agree, false);
+});
+
+test("shadow: a provider that answers after 2000 ms does not delay the reply; the line appears when it settles", async () => {
+  const events: UnderstandEvent[] = [];
+  const late = fake(() => new Promise((r) => setTimeout(() => r(good), 2000)));
+  const started = Date.now();
+  const on = await guest("What are my options?", { understand: { provider: late, timeoutMs: 5000, onTurn: (e) => { events.push(e); } } });
+  const took = Date.now() - started;
+  const off = await guest("What are my options?");
+  assert.deepEqual(on.response, off.response);
+  assert.ok(took < 500, `took ${took} ms`);
+  assert.equal(events.length, 0, "not yet");
+  await flush(2300);
+  assert.equal(events.length, 1);
+  assert.equal(events[0]!.understandIntent, "explore");
+  assert.equal(events[0]!.timedOut, false);
+});
+
+test("shadow: a rejecting provider raises no unhandled rejection and logs a failed line", async () => {
+  const seen: unknown[] = [];
+  const h = (e: unknown) => { seen.push(e); };
+  process.on("unhandledRejection", h);
+  try {
+    const events: UnderstandEvent[] = [];
+    const bad = fake(() => Promise.reject(new Error("boom")));
+    const on = await guest("What are my options?", { understand: { provider: bad, onTurn: (e) => { events.push(e); } } });
+    const off = await guest("What are my options?");
+    assert.deepEqual(on.response, off.response);
+    await flush(100);
+    assert.equal(events.length, 1);
+    assert.equal(events[0]!.understandIntent, null);
+    const throwing = await guest("What are my options?", { understand: { provider: bad, onTurn: () => { throw new Error("sink"); } } });
+    assert.deepEqual(throwing.response, off.response);
+    await flush(100);
+    assert.equal(seen.length, 0);
+  } finally { process.off("unhandledRejection", h); }
 });
 
 test("shadow: a failing log sink never changes the reply", async () => {
@@ -143,6 +183,7 @@ test("shadow: a signed-in turn is logged with role signed, the reply unchanged",
   const off = await run({});
   const on = await run(understandDeps({ ...good, intent: "search_kb" }, {}, events));
   assert.deepEqual(on.response, off.response);
+  await flush();
   assert.equal(events.length, 1);
   assert.equal(events[0]!.role, "signed");
   assert.equal(events[0]!.site, "vidysea-dev");
@@ -160,6 +201,7 @@ test("live: 'What are my options?' after interests, intent explore and no reader
   const events: UnderstandEvent[] = [];
   const out = await guest("What are my options?", understandDeps({ ...good, intent: "explore" }, LIVE, events));
   assert.notEqual(out.response.state, "sign_in_required");
+  await flush();
   assert.equal(events[0]!.gateDropped, true);
   assert.equal(events[0]!.mode, "live");
 });
@@ -170,6 +212,7 @@ test("live: 'show my shortlist' with a reader stays gated", async () => {
   const out = await guest("show my shortlist", understandDeps({ ...good, intent: "vidysea_shortlisted_programmes", readers: ["vidysea_shortlisted_programmes"] }, LIVE, events));
   assert.equal(out.response.state, "sign_in_required");
   assert.deepEqual(out.response, base.response);
+  await flush();
   assert.equal(events[0]!.gateDropped, false);
   // even a wrong "no reader" intent from the model does not open an own-data ask that the rules gate in the judge-less path with an identifier
   const withId = await guest("What are my options? my phone is 9876543210", understandDeps({ ...good, intent: "explore" }, LIVE));

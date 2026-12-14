@@ -4684,9 +4684,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   const withUnderstand = async <T,>(s: State, body: (understand: UnderstandHandle | undefined) => Promise<T>): Promise<T> => {
     const understand = startUnderstand(s.input);
     const out = await body(understand);
+    // Never awaited here: shadow and off return the route decision at once. The line is written when the call settles (it has its own deadline).
+    // Only live mode awaits, inside `allowsGateDrop`, and only where the guest sign-in gate would otherwise fire.
     if (understand) {
-      try {
-        const ran = await understand.run;
+      const write = (ran: UnderstandRun) => {
         const o = out as { result?: { response?: { state?: string }; selectedTool?: string }; tool?: string } | undefined;
         const rulesIntent = o?.result?.response?.state === "sign_in_required" ? "sign_in_required" : o?.result?.selectedTool ?? o?.tool ?? "none";
         const event: UnderstandEvent = {
@@ -4697,9 +4698,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           ms: ran.ms, timedOut: ran.status === "timeout", gateDropped: understand.gateDropped,
         };
         (deps.understand?.onTurn ?? ((e: UnderstandEvent) => console.info(JSON.stringify(e))))(event);
-      } catch {
-        // logging never changes the reply
-      }
+      };
+      // Both handlers are inside try/catch and the chain ends in a catch, so nothing can surface as an unhandled rejection.
+      understand.run.then((ran) => { try { write(ran); } catch { /* logging never changes the reply */ } }).catch(() => undefined);
     }
     return out;
   };

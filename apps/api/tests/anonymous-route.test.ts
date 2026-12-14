@@ -1441,6 +1441,7 @@ test("W14 understand: a vidysea-dev guest turn logs one text-free chat_understan
     assert.equal(a.status, 200);
     assert.equal(b.status, 200);
     assert.deepEqual(JSON.parse(b.body), JSON.parse(a.body));
+    await new Promise((r) => setTimeout(r, 50));
     assert.equal(lines.length, 1);
     assert.equal(lines[0]!.event, "chat_understand");
     assert.equal(lines[0]!.site, "vidysea-dev");
