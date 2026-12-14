@@ -1014,8 +1014,9 @@ export const STUDENT_TOOLS: readonly StudentTool[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// W14: "understand" - one typed model call per turn that reads what the turn means (ids only). Shadow = logged, never used; live = one use only
-// (the guest sign-in gate, see `understandAllowsGateDrop`). It writes no reply, no link, no address and no student id.
+// W14: "understand" - one typed model call per turn that reads what the turn means (ids only). Shadow only: logged, never used. It writes no
+// reply, no link, no address and no student id. Review cycle 5: the live gate drop is removed (a guest call now needs the privacy judge's
+// "general" verdict, and a turn with that verdict is never gated, so the drop could no longer fire).
 // ---------------------------------------------------------------------------
 
 /**
@@ -1170,14 +1171,17 @@ export async function understandTurn(provider: LlmProvider, input: UnderstandTur
   return (await runUnderstand(provider, input, opts)).out;
 }
 
-export type UnderstandMode = "off" | "shadow" | "live";
+export type UnderstandMode = "off" | "shadow";
 export const UNDERSTAND_MODE_ENV = "VC_UNDERSTAND_MODE";
 /** The two test tenants default to shadow; every other tenant, real sites included, is off. Nothing needs a hosted setting to reach shadow. */
 const UNDERSTAND_DEFAULT_TENANTS: readonly string[] = ["pathlynks-preprod", "vidysea-dev"];
-const isUnderstandMode = (v: string): v is UnderstandMode => v === "off" || v === "shadow" || v === "live";
+/** Review cycle 5: the usual spellings of "off" all mean off (an unreadable value keeps the default, so "disabled" must not leave shadow on). */
+const UNDERSTAND_OFF_WORDS: readonly string[] = ["off", "false", "0", "no", "none", "disabled", "disable"];
+const readUnderstandMode = (v: string): UnderstandMode | undefined => (UNDERSTAND_OFF_WORDS.includes(v) ? "off" : v === "shadow" ? "shadow" : undefined);
 /**
- * Mode for a tenant. `VC_UNDERSTAND_MODE` may override: a bare mode ("live") applies to the two test tenants only; "tenant=mode,tenant=mode"
- * names tenants one by one. Anything unreadable is ignored (the default stays). A tenant that is not named stays at its default.
+ * Mode for a tenant. `VC_UNDERSTAND_MODE` may override: a bare mode ("off") applies to the two test tenants only; "tenant=mode,tenant=mode"
+ * names tenants one by one. Off, false, 0, no, none and disabled all mean off. Anything else unreadable (including the retired "live") is
+ * ignored (the default stays). A tenant that is not named stays at its default.
  */
 export function resolveUnderstandMode(site: string | undefined, env: Record<string, string | undefined> = {}): UnderstandMode {
   if (site === undefined || site.trim() === "") return "off";
@@ -1189,20 +1193,16 @@ export function resolveUnderstandMode(site: string | undefined, env: Record<stri
   const pairs: [string, UnderstandMode][] = [];
   for (const part of raw.split(",").map((x) => x.trim()).filter((x) => x !== "")) {
     if (!part.includes("=")) {
-      if (isUnderstandMode(part) && isTest) mode = part;
+      const m = readUnderstandMode(part);
+      if (m && isTest) mode = m;
       continue;
     }
     const bits = part.split("=").map((x) => x.trim());
-    if (bits.length === 2 && bits[0] !== "" && isUnderstandMode(bits[1]!)) pairs.push([bits[0]!, bits[1] as UnderstandMode]);
+    const m = bits.length === 2 ? readUnderstandMode(bits[1]!) : undefined;
+    if (bits[0] !== "" && m) pairs.push([bits[0]!, m]);
   }
   for (const [tenant, m] of pairs) if (tenant === id) mode = m;
   return mode;
-}
-
-/** The one live use: a guest turn the rules would gate is answered as a general guest answer only for these intents and with no reader named. */
-const UNDERSTAND_GATE_DROP_INTENTS: readonly string[] = ["search_kb", "explore", "rank_options"];
-export function understandAllowsGateDrop(out: UnderstandOutput | null): boolean {
-  return out !== null && UNDERSTAND_GATE_DROP_INTENTS.includes(out.intent) && out.readers.length === 0;
 }
 
 /** One text-free line per turn: ids, flags and times only. */
@@ -1222,7 +1222,6 @@ export interface UnderstandEvent {
   lang: string | null;
   ms: number;
   timedOut: boolean;
-  gateDropped: boolean;
 }
 
 export const CAPABILITY_MANIFEST_SKILL = "vc-capabilities";
@@ -1466,8 +1465,8 @@ export interface StudentGraphDeps {
   /** PL-31 / VC-63: one text-free line per guest privacy-gate decision. Default: a JSON console.info line (see guestGateLine). */
   onGuestGate?: (event: GuestGateEvent) => void;
   /**
-   * W14 "understand": one typed model call per turn, run beside the existing first step. Per tenant it is off, shadow (one text-free
-   * `chat_understand` line per turn, the reply never changes) or live (only: a guest sign-in gate is dropped, see `understandAllowsGateDrop`).
+   * W14 "understand": one typed model call per guest turn. Per tenant it is off or shadow (one text-free `chat_understand` line per turn,
+   * the reply never changes). A guest turn calls it only after the privacy judge said "general", with the judge's masked text and no history.
    * The mode comes from `resolveUnderstandMode(tenant, env)`. Absent = off. `timeoutMs` defaults to UNDERSTAND_TURN_TIMEOUT_MS.
    */
   understand?: { provider: LlmProvider; env?: Record<string, string | undefined>; timeoutMs?: number; onTurn?: (event: UnderstandEvent) => void };
@@ -3897,8 +3896,8 @@ export function trimAtBoundary(message: string, room: number): string {
   return (space > 0 ? head.slice(0, space) : head).trimEnd();
 }
 const PERSONAL_DETAIL_REASONS: ReadonlySet<string> = new Set(["own_numbers_hindi", "own_circumstances", "described_person", "self_description", "phone_number", "email_address", "score_conversion", "private_account_data"]);
-/** W14 review cycle 4: the one personal test for guest text, shared by the sign-in gate (`gateDrop`) and the understand call (the current turn
- *  before any start, live or shadow, and every history question and reply). Identifiers, own numbers, stress, crisis, saved-data and own-data asks,
+/** W14 review cycle 4: the one personal test for guest text. Review cycle 5: the understand call uses it as a second hold, on the raw turn and
+ *  on the judge's mask, after the judge's "general" verdict. Identifiers, own numbers, stress, crisis, saved-data and own-data asks,
  *  and the classifier's personal-detail reasons (own facts with no frame count even with ; < > or --, unlike the gate's copy choice). */
 // Review D: "compare two universities" counts tools' targets, not the visitor's numbers. (Module level since W14 review cycle 4.)
 function hasOwnNumbers(text: string): boolean {
@@ -4670,10 +4669,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return { ...result, response: TurnResponseSchema.parse(response) };
   };
 
-  // W14 "understand": see StudentGraphDeps.understand. Started at the top of the route node, in parallel with detection, the judge and retrieval.
-  // Shadow: one text-free line after the route decided; the decision is never read from it. Live: only `allowsGateDrop` reads it.
-  // Guests only. Live: the call starts early (after the small-talk return). Shadow: it starts only at a gate site (`atGate`), never awaited.
-  // Signed-in turns make no call. Nothing here may throw into the turn.
+  // W14 "understand": see StudentGraphDeps.understand. Shadow only: one text-free line after the route decided; the decision is never read from it.
+  // Review cycle 5 (two blind privacy reviews): a guest call starts ONLY in the judged path, after the privacy judge returned "general", and it is
+  // given the judge's masked question (the same text every later search and answer call gets) and no history at all. No verdict (no judge,
+  // timeout, error, mask guard), stored_data, site_help or a text the gate treats as personal makes no call. Signed-in turns make no call.
+  // Nothing here may throw into the turn.
   const startUnderstand = (input: StudentTurnInput) => {
     try {
       const cfg = deps.understand;
@@ -4682,45 +4682,24 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const mode = resolveUnderstandMode(site, cfg.env ?? {});
       if (mode === "off" || site === undefined) return undefined;
       let run: Promise<UnderstandRun> | undefined;
-      let gateDropped = false;
-      let rulesAtGate: string | undefined;
-      // Review cycle 4: a personal current turn never starts the call, whichever path asks for it (live early start, shadow gate, live gate drop).
-      const held = (() => { try { return guestTextIsPersonal(input.text); } catch { return true; } })();
-      const begin = (): Promise<UnderstandRun> | undefined => {
-        if (held) return undefined;
-        if (run) return run;
-        try {
-          const scrub = (t: string) => maskGuestIdentifiers(t).masked;
-          // Review cycles 3 and 4: an earlier turn whose question or reply the guest gate would treat as personal is left out of the history;
-          // only the judge ever sees such text.
-          run = runUnderstand(cfg.provider, {
-            site: site === "vidysea-dev" ? "vidysea" : site === "pathlynks-preprod" ? "pathlynks" : site,
-            role: "guest",
-            history: (input.context ?? []).slice(-3).filter((c) => !guestTextIsPersonal(c.q) && !guestTextIsPersonal(c.a)).map((c) => ({ q: scrub(c.q), a: scrub(c.a) })),
-            text: scrub(input.text),
-          }, { timeoutMs: cfg.timeoutMs ?? UNDERSTAND_TURN_TIMEOUT_MS });
-        } catch {
-          run = Promise.resolve({ status: "error", out: null, ms: 0 } as UnderstandRun);
-        }
-        return run;
-      };
+      // A throw in the personal test counts as personal.
+      const personal = (t: string) => { try { return guestTextIsPersonal(t); } catch { return true; } };
       return {
         site, mode, guest: true as const,
         get run() { return run; },
-        get gateDropped() { return gateDropped; },
-        get rulesAtGate() { return rulesAtGate; },
-        /** Live only: the early start. Shadow starts at the gate. */
-        beginEarly() { if (mode === "live") begin(); },
-        /** The rules are about to answer with the sign-in gate: remember that as the rules' decision and (shadow) start the call now. */
-        atGate() { rulesAtGate = "sign_in_required"; begin(); },
-        /** The one live use. True only in live mode, when the answer came in time with intent search_kb / explore / rank_options and no reader. */
-        async allowsGateDrop(): Promise<boolean> {
-          if (mode !== "live") return false;
-          const started = begin();
-          if (!started) return false;
-          const ok = understandAllowsGateDrop((await started).out);
-          if (ok) gateDropped = true;
-          return ok;
+        /** The judge said "general": start the call (once) on the judge's masked question. The raw text is checked too, as a second hold. */
+        afterGeneralVerdict(verdict: string, maskedText: string) {
+          if (run || verdict !== "general" || personal(input.text) || personal(maskedText)) return;
+          try {
+            run = runUnderstand(cfg.provider, {
+              site: site === "vidysea-dev" ? "vidysea" : site === "pathlynks-preprod" ? "pathlynks" : site,
+              role: "guest",
+              history: [],
+              text: maskGuestIdentifiers(maskedText).masked,
+            }, { timeoutMs: cfg.timeoutMs ?? UNDERSTAND_TURN_TIMEOUT_MS });
+          } catch {
+            run = Promise.resolve({ status: "error", out: null, ms: 0 } as UnderstandRun);
+          }
         },
       };
     } catch {
@@ -4731,18 +4710,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   const withUnderstand = async <T,>(s: State, body: (understand: UnderstandHandle | undefined) => Promise<T>): Promise<T> => {
     const understand = startUnderstand(s.input);
     const out = await body(understand);
-    // Never awaited here: shadow and off return the route decision at once. The line is written when the call settles (it has its own deadline).
-    // Only live mode awaits, inside `allowsGateDrop`, and only where the guest sign-in gate would otherwise fire.
+    // Never awaited: the route decision returns at once. The line is written when the call settles (it has its own deadline).
     if (understand?.run) {
       const write = (ran: UnderstandRun) => {
         const o = out as { result?: { response?: { state?: string }; selectedTool?: string }; tool?: string } | undefined;
-        const rulesIntent = understand.rulesAtGate ?? (o?.result?.response?.state === "sign_in_required" ? "sign_in_required" : o?.result?.selectedTool ?? o?.tool ?? "none");
+        const rulesIntent = o?.result?.response?.state === "sign_in_required" ? "sign_in_required" : o?.result?.selectedTool ?? o?.tool ?? "none";
         const event: UnderstandEvent = {
           level: "info", event: "chat_understand", ts: (deps.now ? deps.now() : new Date()).toISOString(),
           site: understand.site, role: "guest", mode: understand.mode,
           rulesIntent, understandIntent: ran.out?.intent ?? null, agree: ran.out !== null && ran.out.intent === rulesIntent,
           readers: ran.out ? [...ran.out.readers] : [], page: ran.out?.page ?? null, refersTo: ran.out?.refersTo ?? null, lang: ran.out?.lang ?? null,
-          ms: ran.ms, timedOut: ran.status === "timeout", gateDropped: understand.gateDropped,
+          ms: ran.ms, timedOut: ran.status === "timeout",
         };
         (deps.understand?.onTurn ?? ((e: UnderstandEvent) => console.info(JSON.stringify(e))))(event);
       };
@@ -4793,7 +4771,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           result: { response: emptyResponse(input, "ok", smallTalk), claimSourceKinds: [] },
         };
       }
-      understand?.beginEarly();
       // LK5: the model safety screen starts first, so it runs in parallel with detection, retrieval and the answer call. finish awaits it.
       const screen = screenOn(input.mode)
         ? safetyScreen(
@@ -4926,33 +4903,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const firstGuestTurn = (input.context?.length ?? 0) === 0;
         const gaveDetail = asClassified.reasons.some((r) => PERSONAL_DETAIL_REASONS.has(r) || (r === "own_facts_no_frame" && !/[;<>]|--/.test(input.text)) || (r === "own_numbers" && OWN_NUMBER_DETAIL.test(input.text)));
         // Review A (00049): an own-data ask that also carries an identifier keeps the personal-details line (callers pass ownData only with no span).
-        // W14: the sign-in gate is about to fire. Shadow: start the call (logged, never awaited). Live, the only use: the gate is dropped for the pattern gate on a
-        // general ask when understand (in time) says search_kb / explore / rank_options with no reader. It stays gated on a stronger signal: the judge's stored_data
-        // (`strong`), a saved-data ask, an own-data ask, a personal detail, stress, an identifier or an own number. The turn then goes on exactly like the judged general
-        // guest path: masked text, guestMasked, the context folded in and then dropped.
-        const gateDrop = async (strong = false) => {
-          if (!understand) return undefined;
-          // Review cycle 3 (two blind reviews): a turn held back as personal never reaches the understand model, in shadow or live. The call
-          // (shadow: logged only) starts after every privacy exit.
-          if (strong || gaveDetail || guestTextIsPersonal(input.text)) return undefined;
-          const floor = maskGuestIdentifiers(input.text);
-          understand.atGate();
-          if (!(await understand.allowsGateDrop())) return undefined;
-          const redactItem = (t: string) => (pathlynksGuest ? guestModelQuestion(t, deps.speakers) : redactPersonalIdentifiers(t, deps.speakers, []));
-          const turns = needsGuestContext(input.text, input.context) ? await guestContext(input.context).catch(() => []) : [];
-          const masked = resolveGuestFollowUp(floor.masked, turns, redactItem).slice(0, MAX_STUDENT_TEXT);
-          const { context: _context, ...withoutContext } = input;
-          const priorQ = input.context?.at(-1)?.q;
-          const carryCtx = priorQ !== undefined && !stressSignal(priorQ) && !catalogToolGuard(priorQ) ? input.context : undefined;
-          const guestCarryTools = intentToolsForTurn(masked, input.publicPartner, carryCtx).map((t) => t.id);
-          return {
-            ...langState, input: { ...withoutContext, text: masked }, tool: "search_kb" as const, guestMasked: true, guestNoTool: catalogToolGuard(input.text), guestCarryTools,
-            ...(pathlynksGuest ? { guestInvite: firstGuestTurn } : {}),
-          };
-        };
-        const guestSignIn = async (ownData = false, strong = false) => {
-          const dropped = await gateDrop(strong);
-          if (dropped) return dropped;
+        const guestSignIn = async (ownData = false) => {
           await count("sign_in_required");
           const copy = guestSignInCopy(input, gaveDetail, langState.replyLang ?? "en", ownData);
           return { ...langState, result: { response: emptyResponse(input, "sign_in_required", copy), claimSourceKinds: [] } };
@@ -5029,7 +4980,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           if (judged?.verdict === "stored_data") {
             gateLog("stored_data", "sign_in");
-            return guestSignIn(floor.spans.length === 0 && !isStoreOrChangeAsk(input.text), true);
+            return guestSignIn(floor.spans.length === 0 && !isStoreOrChangeAsk(input.text));
           }
           if (judged?.verdict === "site_help") {
             gateLog("site_help", "site_help");
@@ -5053,6 +5004,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             }
             const { context: _context, ...withoutContext } = input;
             const maskedInput = { ...withoutContext, text: masked };
+            understand?.afterGeneralVerdict(judged.verdict, masked);
             // 6 Dec (PL-57): the earlier turns are dropped below, so the intent tools are picked here. A bare next-step follow-up ("Okay, what should
             // I do first?") takes the earlier question's tools, unless that question was a stress turn or one the topic guard keeps tool-free. Only
             // closed catalog ids cross into the state; no earlier text does.
@@ -5116,8 +5068,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               result: { response: { ...emptyResponse(input, "ok", library.message), sources: library.sources, signInSuggested: true }, selectedTool: "navigate_steps", claimSourceKinds: [] },
             };
           }
-          const dropped = await gateDrop();
-          if (dropped) return dropped;
           await count("sign_in_required");
           // Review 8 / review D: the "personal details" text only when the visitor actually gave one (a digit, own facts, a described person, contact
           // details); a first-person or prediction ask, a number word ("compare two universities") or an unread word gets the neutral rephrase text.
