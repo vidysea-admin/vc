@@ -1,0 +1,369 @@
+"use strict";
+// 13 Dec 2026 (Unit C1): cards and buttons in the chat: ToolCard, Chips, StepList, ConfirmCard and the action table (shortlist.add). Fake DOM, fake fetch, invented data.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const W = require("../src/vc-widget.js");
+
+class FakeEl {
+  constructor(tag, doc) {
+    this.tagName = String(tag).toUpperCase(); this.ownerDocument = doc; this.children = []; this.parentNode = null;
+    this.attrs = {}; this.handlers = {}; this.style = { _p: {}, setProperty(k, v) { this._p[k] = v; } };
+    this.className = ""; this.hidden = false; this.disabled = false; this.value = ""; this._text = "";
+    this.scrollTop = 0; this.scrollHeight = 0;
+  }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+  hasAttribute(k) { return k in this.attrs; }
+  appendChild(c) { if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = this; this.children.push(c); return c; }
+  insertBefore(c, ref) { if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i < 0) this.children.push(c); else this.children.splice(i, 0, c); return c; }
+  removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); c.parentNode = null; return c; }
+  attachShadow() { this.shadowRoot = new FakeEl("#shadow", this.ownerDocument); return this.shadowRoot; }
+  addEventListener(t, fn) { (this.handlers[t] = this.handlers[t] || []).push(fn); }
+  removeEventListener() {}
+  focus() { if (this.ownerDocument) this.ownerDocument.lastFocus = this; }
+  setPointerCapture() {} releasePointerCapture() {} hasPointerCapture() { return true; }
+  get textContent() { return this._text + this.children.map((c) => c.textContent).join(""); }
+  set textContent(v) { this.children = []; this._text = String(v); }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 380, height: 540, right: 380, bottom: 540 }; }
+  fire(type, init) {
+    const ev = Object.assign({ type, target: this, button: 0, defaultPrevented: false, stopped: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { this.stopped = true; } }, init || {});
+    for (let n = this; n && !ev.stopped; n = n.parentNode) for (const fn of (n.handlers[type] || []).slice()) fn(ev);
+    return ev;
+  }
+  find(pred) { if (pred(this)) return this; for (const c of this.children) { const r = c.find ? c.find(pred) : null; if (r) return r; } return null; }
+  findAll(pred, out) { out = out || []; if (pred(this)) out.push(this); for (const c of this.children) if (c.findAll) c.findAll(pred, out); return out; }
+}
+function makeDoc() {
+  const doc = { activeElement: null, readyState: "complete", createElement(tag) { return new FakeEl(tag, doc); }, createElementNS(ns, tag) { const e = new FakeEl(tag, doc); e.ns = ns; return e; }, createTextNode(t) { return { nodeType: 3, textContent: String(t), children: [], parentNode: null }; } };
+  Object.defineProperty(doc, "cookie", { configurable: true, get() { doc.cookieRead = true; return ""; }, set() { doc.cookieRead = true; } });
+  doc.documentElement = new FakeEl("html", doc); doc.documentElement.lang = "en";
+  doc.body = new FakeEl("body", doc); doc.documentElement.appendChild(doc.body);
+  doc.querySelectorAll = () => [];
+  return doc;
+}
+const resp = (status, body, raw) => ({ status, ok: status >= 200 && status < 300, headers: { get: () => null }, json: async () => { if (raw) throw new Error("not json"); return body; } });
+const byClass = (root, cls) => root.find((n) => (" " + n.className + " ").indexOf(" " + cls + " ") >= 0);
+const allCls = (root, cls) => root.findAll((n) => (" " + n.className + " ").indexOf(" " + cls + " ") >= 0);
+const tick = (ms) => new Promise((r) => setTimeout(r, ms || 15));
+
+const SITE = "https://dev-new.vidysea.com";
+const API = "https://devapinew.vidysea.com";
+const SHORT = API + "/api/v1/student/shortlist";
+const VC_CAT = "https://vidysea.com/a2ui/vc-catalog/v1.json";
+const BASIC_CAT = "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json";
+const H24 = (c) => c.repeat(24);
+const JWT = "aaaa.bbbb.cccc";
+const INPUTS = { programme_id: H24("b"), university_id: H24("a"), programme_name: "BEng Course 1", university_name: "University 1" };
+const surface = (comps, cat) => [
+  { version: "v0.9", createSurface: { surfaceId: "vc_cards", catalogId: cat || VC_CAT } },
+  { version: "v0.9", updateComponents: { surfaceId: "vc_cards", components: [{ id: "root", component: "Column", children: comps.map((c) => c.id) }].concat(comps) } },
+];
+const toolCard = { id: "t0", component: "ToolCard", label: "University Search", purpose: "Find programmes.", open: { href: SITE + "/search", label: "Open" } };
+const chips = { id: "ch", component: "Chips", items: [{ label: "Costs", ask: "What will it cost?" }, { label: "Documents", ask: "What documents do I need?" }] };
+const steps = { id: "st", component: "StepList", steps: ["Pick a country", "Shortlist three programmes"] };
+const confirm = (action, extra) => Object.assign({ id: "cf", component: "ConfirmCard", title: "Shortlist this programme?", fields: [{ label: "Programme", value: "BEng Course 1" }], button: { label: "Shortlist", action } }, extra || {});
+const actShort = (inputs) => ({ type: "act", id: "shortlist.add", inputs: inputs || INPUTS });
+const uni = (i) => ({ id: H24("a"), slug: "uni-" + i, name: "University " + i, city: "Berlin", country: "Germany", courses: [{ course_id: H24("b"), course_slug: "course-" + i, course_name: "BEng Course " + i }] });
+const DE_URL = SITE + "/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor";
+
+function page(o) {
+  o = Object.assign({ cookie: "theme=x; access_token=" + JWT, ui: null, hostAction: null, short: () => resp(200, { ok: true }), origin: SITE, signed: false, search: "", state: "ok", message: "Here is what I found." }, o || {});
+  const doc = makeDoc(), all = [], events = [];
+  let cookie = o.cookie, reads = 0;
+  Object.defineProperty(doc, "cookie", { configurable: true, get() { reads += 1; return cookie; }, set() { throw new Error("cookie write"); } });
+  doc.dispatchEvent = (e) => { events.push(e); return true; };
+  const win = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {}, open() { return null; }, resizeTo() {}, history: { pushState() {} },
+    location: { origin: o.origin, pathname: "/", search: o.search, assign() {} }, CustomEvent: function (type, init) { this.type = type; this.detail = init && init.detail; this.bubbles = init && init.bubbles; } };
+  const fetchImpl = async (u, init) => {
+    all.push({ u: String(u), init });
+    if (String(u) === SHORT) return o.short(u, init);
+    if (String(u).indexOf("/api/v1/exploration/") >= 0) return resp(200, { data: { universities: [uni(1), uni(2)], total: 2 } });
+    if (u === "/student/vc-token") return resp(200, { token: "site.tok.A", expiresAt: new Date(Date.now() + 600000).toISOString(), studentId: "stu-1" });
+    if (String(u).endsWith("/profile")) return resp(200, { memory: { items: [] } });
+    if (String(u).endsWith("/threads")) return init && init.method === "POST" ? resp(201, { threadId: "owned-1" }) : resp(200, { threads: [] });
+    return resp(200, Object.assign({ state: o.state, message: o.message, claims: [], sources: [], ui: o.ui }, o.hostAction ? { hostAction: o.hostAction } : {}));
+  };
+  const base = { ok: true, errors: [], title: "Career Counsellor", color: "#1f5fbf", voice: false, warnings: [], theme: "light", layout: "float" };
+  const cfg = o.signed
+    ? Object.assign(base, { mode: "token", key: "", turnUrl: "", tokenUrl: "/student/vc-token", apiBase: "https://vc.example.org", voiceProxy: "", site: "" })
+    : Object.assign(base, { mode: "key", key: "vck_pub_acme_SECRETSECRETSECRET", turnUrl: "https://vc.example.org/v1/public/chat/turns", site: "acme" });
+  const h = W.mount(cfg, doc, fetchImpl, { win, nudgeMs: [0, 0], profilePollMs: [] });
+  const shadow = h.host.shadowRoot;
+  const q = { h, doc, win, all, events, shadow, log: byClass(shadow, "log"), input: shadow.find((n) => n.tagName === "TEXTAREA"), reads: () => reads, setCookie: (v) => { cookie = v; } };
+  q.btn = (label) => q.log.find((n) => n.tagName === "BUTTON" && n.textContent === label);
+  q.ask = async (text) => { q.h.open(); await tick(20); q.input.value = text || "hello"; q.input.fire("keydown", { key: "Enter", shiftKey: false, isComposing: false }); await tick(40); };
+  q.press = async (label) => { const b = q.btn(label); assert.ok(b, "button " + label); b.fire("click"); await tick(25); };
+  q.shortCalls = () => q.all.filter((c) => c.u === SHORT);
+  return q;
+}
+
+test("C1 widget: ToolCard, Chips, StepList and ConfirmCard each render from the reply JSON, text only", async () => {
+  const q = page({ ui: surface([toolCard, chips, steps, confirm({ type: "ask", text: "Compare them" }, { tickBox: "Yes, go ahead" })]) });
+  await q.ask();
+  const t = q.log.textContent;
+  assert.match(t, /University Search/); assert.match(t, /Find programmes\./);
+  const open = q.log.findAll((n) => n.tagName === "A" && n.textContent === "Open")[0];
+  assert.equal(open.href, SITE + "/search");
+  assert.deepEqual(q.log.findAll((n) => /\bchip\b/.test(n.className)).map((n) => n.textContent), ["Costs", "Documents"]);
+  assert.equal(q.log.findAll((n) => n.tagName === "LI").length, 2);
+  assert.match(t, /Shortlist this programme\?/); assert.match(t, /Programme: BEng Course 1/); assert.match(t, /Yes, go ahead/);
+  q.h.destroy();
+});
+
+test("C1 widget: hostile text is shown as text, never as markup", async () => {
+  const hostile = Object.assign({}, toolCard, { label: "<img src=x onerror=alert(1)>", purpose: "<script>alert(2)</script>" });
+  const q = page({ ui: surface([hostile]) });
+  await q.ask();
+  assert.match(q.log.textContent, /<img src=x onerror=alert\(1\)>/);
+  assert.equal(q.log.findAll((n) => n.tagName === "IMG" || n.tagName === "SCRIPT").length, 0);
+  q.h.destroy();
+});
+
+test("C1 widget: an unknown component, a javascript link or a VC component under the basic catalog drops the whole surface", async () => {
+  const bad = [
+    surface([toolCard, { id: "z", component: "Carousel", items: [] }]),
+    surface([Object.assign({}, toolCard, { open: { href: "javascript:alert(1)" } })]),
+    surface([Object.assign({}, toolCard, { open: { href: "http://dev-new.vidysea.com/search" } })]),
+    surface([Object.assign({}, toolCard, { onclick: "x" })]),
+    surface([toolCard], BASIC_CAT),
+    surface([Object.assign({}, chips, { items: [1, 2, 3, 4].map((n) => ({ label: "l" + n, ask: "q" + n })) })]),
+  ];
+  for (const ui of bad) {
+    const q = page({ ui });
+    await q.ask();
+    assert.match(q.log.textContent, /Here is what I found\./);
+    assert.equal(q.log.findAll((n) => /uicard|uichips|uisteps/.test(n.className)).length, 0);
+    q.h.destroy();
+  }
+});
+
+test("C1 widget: an unknown action id, an extra input or a bad value drops the confirm surface", async () => {
+  const bad = [
+    actShort(INPUTS) && { type: "act", id: "shortlist.remove", inputs: INPUTS },
+    actShort(Object.assign({}, INPUTS, { token: "x" })),
+    actShort(Object.assign({}, INPUTS, { programme_id: "../../x" })),
+    actShort({ programme_id: INPUTS.programme_id, university_id: INPUTS.university_id, programme_name: "n" }),
+    { type: "act", id: "shortlist.add", inputs: INPUTS, url: "https://x.example/" },
+    { type: "post", href: "https://x.example/" },
+  ];
+  for (const a of bad) {
+    const q = page({ signed: true, search: "?vc_save=1", ui: surface([confirm(a, { tickBox: "ok" })]) });
+    await q.ask();
+    assert.equal(q.log.findAll((n) => /uicard/.test(n.className)).length, 0, JSON.stringify(a));
+    assert.equal(q.btn("Shortlist"), null);
+    q.h.destroy();
+  }
+});
+
+test("C1 widget: a Chips press sends that question as the visitor's own message", async () => {
+  const q = page({ ui: surface([chips]) });
+  await q.ask();
+  const before = q.all.length;
+  await q.press("Costs");
+  const sent = q.all.slice(before).find((c) => c.u.indexOf("/chat/turns") >= 0);
+  assert.ok(sent, "a turn was sent");
+  assert.equal(JSON.parse(sent.init.body).text, "What will it cost?");
+  q.h.destroy();
+});
+
+test("C1 widget: ConfirmCard act: nothing runs before the press, a tick box gates it, one exact request, login only to the site", async () => {
+  const q = page({ signed: true, search: "?vc_save=1", ui: surface([confirm(actShort(), { tickBox: "I want this" })]) });
+  await q.ask();
+  assert.equal(q.shortCalls().length, 0, "nothing runs by itself");
+  assert.equal(q.reads(), 0, "the login is not read before the press");
+  await q.press("Shortlist");
+  assert.equal(q.shortCalls().length, 0, "the tick box is still empty");
+  q.log.find((n) => n.tagName === "INPUT").checked = true;
+  await q.press("Shortlist");
+  const calls = q.shortCalls();
+  assert.equal(calls.length, 1);
+  const init = calls[0].init;
+  assert.equal(init.method, "POST");
+  assert.deepEqual(JSON.parse(init.body), INPUTS);
+  assert.equal(init.headers.Authorization, "Bearer " + JWT);
+  assert.equal(init.credentials, "omit");
+  assert.equal(init.redirect, "error");
+  for (const c of q.all) if (c.u !== SHORT) assert.equal(JSON.stringify(c).indexOf(JWT), -1, "the login never reaches another call: " + c.u);
+  assert.equal(q.shadow.textContent.indexOf(JWT), -1);
+  assert.ok(q.btn("Shortlisted"), "the button shows Shortlisted");
+  assert.equal(q.events.length, 1);
+  assert.equal(q.events[0].type, "vc:host-action");
+  assert.deepEqual(q.events[0].detail, { id: "shortlist.add", ok: true, status: 200 });
+  q.h.destroy();
+});
+
+async function programmePress(o) {
+  const q = page(Object.assign({ signed: true, search: "?vc_save=1", hostAction: { type: "open", url: DE_URL, label: "Bachelor engineering programmes in Germany" } }, o || {}));
+  await q.ask("i want btech from germany");
+  return q;
+}
+
+test("C1 widget: each programme card has a Shortlist button; a press sends one POST with the closed fields; 200 shows Shortlisted", async () => {
+  const q = await programmePress();
+  assert.equal(q.log.findAll((n) => n.tagName === "BUTTON" && n.textContent === "Shortlist").length, 2);
+  assert.equal(q.shortCalls().length, 0, "no press, no call");
+  assert.equal(q.reads(), 0, "no press, no cookie read");
+  await q.press("Shortlist");
+  const c = q.shortCalls();
+  assert.equal(c.length, 1);
+  assert.deepEqual(JSON.parse(c[0].init.body), { programme_id: H24("b"), university_id: H24("a"), programme_name: "BEng Course 1", university_name: "University 1" });
+  assert.equal(c[0].init.headers.Authorization, "Bearer " + JWT);
+  assert.ok(q.btn("Shortlisted"));
+  assert.equal(q.log.findAll((n) => n.tagName === "BUTTON" && n.textContent === "Shortlist").length, 1, "the other card is untouched");
+  q.h.destroy();
+});
+
+test("C1 widget: 409 says already in the shortlist; any other answer says could not do this here and links the page", async () => {
+  const dup = await programmePress({ short: () => resp(409, {}) });
+  await dup.press("Shortlist");
+  assert.match(dup.log.textContent, /already in your shortlist/i);
+  assert.equal(dup.events[0].detail.status, 409);
+  dup.h.destroy();
+  for (const answer of [() => resp(500, {}), () => resp(403, {}), () => { throw new Error("net " + JWT); }, () => resp(404, {})]) {
+    const q = await programmePress({ short: answer });
+    await q.press("Shortlist");
+    assert.match(q.log.textContent, /could not do this here/i);
+    const link = q.log.findAll((n) => n.tagName === "A" && n.textContent === "Open the page")[0];
+    assert.equal(link.href, SITE + "/student/shortlisted-programmes");
+    assert.equal(q.log.textContent.indexOf(JWT), -1);
+    q.h.destroy();
+  }
+});
+
+test("C1 widget: no login (a guest), two logins or a malformed one: the sign-in line replaces the button and nothing is sent", async () => {
+  for (const cookie of ["theme=x", "access_token=a.b.c; access_token=d.e.f", "access_token=notatoken"]) {
+    const q = await programmePress({ cookie });
+    await q.press("Shortlist");
+    assert.equal(q.shortCalls().length, 0, cookie);
+    assert.match(q.log.textContent, /Sign in on the site to do this\./, cookie);
+    q.h.destroy();
+  }
+});
+
+test("C1 widget: on a site that is not Vidysea there is no act button and nothing is sent", async () => {
+  const q = page({ origin: "https://example.org", signed: true, search: "?vc_save=1", ui: surface([confirm(actShort(), { tickBox: "ok" })]) });
+  await q.ask();
+  assert.equal(q.btn("Shortlist"), null);
+  assert.equal(q.all.filter((c) => c.u.indexOf("shortlist") >= 0).length, 0);
+  assert.equal(q.reads(), 0);
+  q.h.destroy();
+});
+
+test("C1 widget: pressing twice while the call is open sends one request", async () => {
+  let release;
+  const q = page({ signed: true, search: "?vc_save=1", ui: surface([confirm(actShort(), { tickBox: "ok" })]), short: () => new Promise((r) => { release = () => r(resp(200, {})); }) });
+  await q.ask();
+  q.log.find((n) => n.tagName === "INPUT").checked = true;
+  const b = q.btn("Shortlist");
+  b.fire("click"); b.fire("click"); await tick(20);
+  release(); await tick(20);
+  assert.equal(q.shortCalls().length, 1);
+  q.h.destroy();
+});
+
+test("C1 widget: an act button needs a tick box; without one the whole surface is dropped", async () => {
+  const q = page({ signed: true, search: "?vc_save=1", ui: surface([confirm(actShort())]) });
+  await q.ask();
+  assert.equal(q.log.findAll((n) => /uicard/.test(n.className)).length, 0);
+  assert.equal(q.btn("Shortlist"), null);
+  q.h.destroy();
+});
+
+test("C1 widget: the Shortlist actions stay behind the Save gate (signed-in window, vc_save=1): off for guests, key mode and other pages", async () => {
+  for (const o of [{}, { signed: true }, { search: "?vc_save=1" }]) {
+    const q = page(Object.assign({ hostAction: { type: "open", url: DE_URL, label: "x" }, ui: surface([confirm(actShort(), { tickBox: "ok" })]) }, o));
+    await q.ask("i want btech from germany");
+    assert.equal(q.log.findAll((n) => n.tagName === "BUTTON" && n.textContent === "Shortlist").length, 0, JSON.stringify(o));
+    assert.equal(q.shortCalls().length, 0);
+    assert.equal(q.reads(), 0);
+    q.h.destroy();
+  }
+});
+
+test("C1 widget: the button and the result lines follow the reply script (en, hi)", async () => {
+  const cases = [
+    ["Here is what I found.", "Shortlist", "Shortlisted"],
+    ["यह रहा जो मुझे मिला।", "शॉर्टलिस्ट करें", "शॉर्टलिस्ट हो गया"],
+  ];
+  for (const [message, label, done] of cases) {
+    const q = await programmePress({ message });
+    assert.ok(q.btn(label), label);
+    await q.press(label);
+    assert.ok(q.btn(done), done);
+    q.h.destroy();
+  }
+  const fail = await programmePress({ message: "यह रहा जो मुझे मिला।", short: () => resp(500, {}) });
+  await fail.press("शॉर्टलिस्ट करें");
+  assert.match(fail.log.textContent, /यहाँ यह नहीं हो सका/);
+  assert.ok(fail.log.findAll((n) => n.tagName === "A" && n.textContent === "पेज खोलें").length === 1);
+  fail.h.destroy();
+});
+
+test("C1 widget: vc:host-action carries the status for a 200, 409, 500 and a lost connection", async () => {
+  for (const [answer, status, ok] of [[() => resp(200, {}), 200, true], [() => resp(409, {}), 409, false], [() => resp(500, {}), 500, false], [() => { throw new Error("net"); }, 0, false]]) {
+    const q = await programmePress({ short: answer });
+    await q.press("Shortlist");
+    assert.equal(q.events.length, 1, String(status));
+    assert.deepEqual(q.events[0].detail, { id: "shortlist.add", ok, status });
+    q.h.destroy();
+  }
+});
+
+test("C1 widget: links go only to the platform's own hosts; user-info, look-alike hosts, other ports and control characters drop the surface", async () => {
+  const hrefs = ["https://dev-new.vidysea.com@evil.example/search", "https://dev-new.vidysea.com.evil.example/", "https://evil.example/", "https://dev-new.vidysea.com:8443/search", "https://user:pw@dev-new.vidysea.com/search"];
+  const bads = hrefs.map((href) => surface([Object.assign({}, toolCard, { open: { href } })]));
+  bads.push(surface([Object.assign({}, toolCard, { label: "bad\u0007label" })]), surface([Object.assign({}, chips, { items: [{ label: "x", ask: "a\nb" }] })]), surface([Object.assign({}, toolCard, { purpose: "   " })]));
+  bads.push(surface([confirm({ type: "open", href: "https://evil.example/" })]));
+  for (const ui of bads) {
+    const q = page({ ui });
+    await q.ask();
+    assert.equal(q.log.findAll((n) => /uicard/.test(n.className)).length, 0, JSON.stringify(ui[1].updateComponents.components[1]).slice(0, 80));
+    q.h.destroy();
+  }
+  for (const host of ["www.vidysea.com", "preprodpathlynks.vidysea.com", "pathlynks.vidysea.com"]) {
+    const q = page({ ui: surface([Object.assign({}, toolCard, { open: { href: "https://" + host + "/x" } })]) });
+    await q.ask();
+    assert.equal(q.log.findAll((n) => /uicard/.test(n.className)).length, 1, host);
+    q.h.destroy();
+  }
+});
+
+test("C1 widget: a chip works once; after the press it is disabled", async () => {
+  const q = page({ ui: surface([chips]) });
+  await q.ask();
+  const before = q.all.length;
+  const b = q.btn("Costs");
+  b.fire("click"); await tick(40);
+  assert.equal(b.disabled, true);
+  b.fire("click"); await tick(40);
+  assert.equal(q.all.slice(before).filter((c) => c.u.indexOf("/chat/turns") >= 0).length, 1);
+  q.h.destroy();
+});
+
+test("C1 widget: a crisis or sign-in reply that carries ui draws nothing", async () => {
+  for (const state of ["escalated", "sign_in_required"]) {
+    const q = page({ state, ui: surface([toolCard, chips]), message: "Please talk to someone." });
+    await q.ask();
+    const drawn = q.log.findAll((n) => /uicard|uichips/.test(n.className)).length;
+    assert.equal(drawn, 0, state);
+    q.h.destroy();
+  }
+});
+
+test("C1 widget: a card button opens only an address on the page's own site (rule 6)", async () => {
+  const other = Object.assign({}, toolCard, { open: { href: "https://www.vidysea.com/x" } }); // a platform host, but not this page's host
+  const q = page({ ui: surface([other, chips]) });
+  await q.ask();
+  assert.equal(q.log.findAll((n) => n.tagName === "A" && /uibtn/.test(n.className)).length, 0, "no link to another host");
+  assert.equal(q.log.findAll((n) => /uicard/.test(n.className)).length, 1, "the card text still shows");
+  q.h.destroy();
+  const own = page({ ui: surface([Object.assign({}, toolCard, { open: { href: SITE + "/x" } })]) });
+  await own.ask();
+  assert.equal(own.log.findAll((n) => n.tagName === "A" && /uibtn/.test(n.className)).length, 1, "own site link is drawn");
+  own.h.destroy();
+});
+
+test("C1 widget: the tick box has one drawing, shared by the switch card and the ConfirmCard (rule 2)", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "vc-widget.js"), "utf8");
+  assert.equal((src.match(/\.type\s*=\s*"checkbox"/g) || []).length, 1);
+});

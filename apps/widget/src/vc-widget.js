@@ -448,7 +448,35 @@
   // surface, never part of it. Output is a small tree: {t:"Card"|"Column"|"Row", kids} | {t:"Text", text, v} | {t:"Button", label, open|ask, primary}.
   // The catalog id is an identifier the widget compares, never an address it loads (no URL literal in this file).
   var UI_CATALOG = /^https:\/\/a2ui\.org\/specification\/v0_9\/catalogs\/basic\/catalog\.json$/;
+  var UI_CATALOG_VC = /^https:\/\/vidysea\.com\/a2ui\/vc-catalog\/v1\.json$/;
   var UI_ID = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+  // Unit C1 action table: an action id the server may name -> the backend call this browser makes, the only input fields, and the page that shows the
+  // result. The server sends {id, inputs} and nothing else; an unknown id, a missing or extra field, or a bad value drops the whole surface.
+  var HEX24 = /^[a-f0-9]{24}$/;
+  var NO_CTL = /^[^\u0000-\u001f\u007f]*$/;
+  function nameOk(v) { return typeof v === "string" && /\S/.test(v) && v.length <= 120 && NO_CTL.test(v); }
+  // Cards open only the platform's own sites (exact hosts, https, no user info, no port); the same list the server checks.
+  var UI_HOSTS = ["dev-new.vidysea.com", "www.vidysea.com", "vidysea.com", "preprodpathlynks.vidysea.com", "pathlynks.vidysea.com"];
+  function siteHref(u) {
+    try { var x = new URL(u); return x.protocol === "https:" && !x.username && !x.password && !x.port && UI_HOSTS.indexOf(x.hostname) >= 0; } catch (e) { return false; }
+  }
+  var ACTIONS = {
+    "shortlist.add": {
+      path: "/api/v1/student/shortlist", page: "/student/shortlisted-programmes",
+      fields: ["programme_id", "university_id", "programme_name", "university_name"],
+      valid: function (i) { return HEX24.test(i.programme_id) && HEX24.test(i.university_id) && nameOk(i.programme_name) && nameOk(i.university_name); }
+    }
+  };
+  function actionOk(a) {
+    if (!a || typeof a !== "object" || a.type !== "act" || !keysOnly(a, ["type", "id", "inputs"]) || typeof a.id !== "string" || !own(ACTIONS, a.id)) return null;
+    var t = ACTIONS[a.id], i = a.inputs;
+    if (!i || typeof i !== "object" || Array.isArray(i) || Object.keys(i).length !== t.fields.length) return null;
+    for (var k = 0; k < t.fields.length; k += 1) if (!own(i, t.fields[k]) || typeof i[t.fields[k]] !== "string") return null;
+    if (!t.valid(i)) return null;
+    var inputs = {};
+    t.fields.forEach(function (f) { inputs[f] = i[f]; });
+    return { id: a.id, inputs: inputs };
+  }
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function keysOnly(o, allowed) { return Object.keys(o).every(function (k) { return allowed.indexOf(k) >= 0; }); }
   // 5 Dec 2026 (Umesh: whatever the student does in VC must happen on the site too): the one page action a reply may carry, "open" with an https
@@ -511,7 +539,7 @@
     if (!c || typeof c !== "object" || !u || typeof u !== "object" || c.version !== "v0.9" || u.version !== "v0.9") return null;
     if (!keysOnly(c, ["version", "createSurface"]) || !keysOnly(u, ["version", "updateComponents"])) return null;
     var cs = c.createSurface, uc = u.updateComponents;
-    if (!cs || !uc || typeof cs !== "object" || typeof uc !== "object" || typeof cs.catalogId !== "string" || !UI_CATALOG.test(cs.catalogId) || !keysOnly(cs, ["surfaceId", "catalogId"]) || !keysOnly(uc, ["surfaceId", "components"]) || typeof cs.surfaceId !== "string" || !UI_ID.test(cs.surfaceId) || cs.surfaceId !== uc.surfaceId) return null;
+    if (!cs || !uc || typeof cs !== "object" || typeof uc !== "object" || typeof cs.catalogId !== "string" || !(UI_CATALOG.test(cs.catalogId) || UI_CATALOG_VC.test(cs.catalogId)) || !keysOnly(cs, ["surfaceId", "catalogId"]) || !keysOnly(uc, ["surfaceId", "components"]) || typeof cs.surfaceId !== "string" || !UI_ID.test(cs.surfaceId) || cs.surfaceId !== uc.surfaceId) return null;
     var list = uc.components;
     if (!Array.isArray(list) || !list.length || list.length > 48) return null;
     var byId = Object.create(null), n = 0;
@@ -520,12 +548,51 @@
       if (!x || typeof x !== "object" || typeof x.id !== "string" || !UI_ID.test(x.id) || x.id in byId) return null;
       byId[x.id] = x; n += 1;
     }
-    var seen = Object.create(null), count = 0;
+    var seen = Object.create(null), count = 0, vc = UI_CATALOG_VC.test(cs.catalogId);
+    function httpsOk(u) { return typeof u === "string" && /^https:\/\/[^\s<>"'\\]+$/.test(u) && siteHref(u) ? sanitizeUrl(u) : ""; }
+    function strOk(v, max) { return typeof v === "string" && /\S/.test(v) && v.length <= max && NO_CTL.test(v); }
     function idOk(k) { return typeof k === "string" && UI_ID.test(k); }
     function walk(id, depth) {
       if (!idOk(id) || !(id in byId) || id in seen || depth > 8) return null;
       seen[id] = 1; count += 1;
       var x = byId[id];
+      // The four VC components: only under the VC catalog, leaves of the tree, every field checked.
+      if (x.component === "ToolCard" || x.component === "Chips" || x.component === "StepList" || x.component === "ConfirmCard") {
+        if (!vc) return null;
+        if (x.component === "ToolCard") {
+          if (!keysOnly(x, ["id", "component", "label", "purpose", "open"]) || !strOk(x.label, 300) || !strOk(x.purpose, 300) || !x.open || typeof x.open !== "object" || !keysOnly(x.open, ["href", "label"]) || (own(x.open, "label") && !strOk(x.open.label, 30))) return null;
+          var oh = httpsOk(x.open.href);
+          return oh && /^https:/.test(oh) ? { t: "ToolCard", label: x.label, purpose: x.purpose, open: oh, openLabel: own(x.open, "label") ? x.open.label : "Open" } : null;
+        }
+        if (x.component === "Chips") {
+          if (!keysOnly(x, ["id", "component", "items"]) || !Array.isArray(x.items) || !x.items.length || x.items.length > 3) return null;
+          var items = [];
+          for (var ci = 0; ci < x.items.length; ci += 1) {
+            var it = x.items[ci];
+            if (!it || typeof it !== "object" || !keysOnly(it, ["label", "ask"]) || !strOk(it.label, 60) || !strOk(it.ask, 200)) return null;
+            items.push({ label: it.label, ask: it.ask.trim() });
+          }
+          return { t: "Chips", items: items };
+        }
+        if (x.component === "StepList") {
+          if (!keysOnly(x, ["id", "component", "steps"]) || !Array.isArray(x.steps) || !x.steps.length || x.steps.length > 8 || !x.steps.every(function (z) { return strOk(z, 300); })) return null;
+          return { t: "StepList", steps: x.steps.slice() };
+        }
+        if (!keysOnly(x, ["id", "component", "title", "fields", "tickBox", "button"]) || !strOk(x.title, 300) || !Array.isArray(x.fields) || x.fields.length > 8 || (own(x, "tickBox") && !strOk(x.tickBox, 200))) return null;
+        var fields = [];
+        for (var fi = 0; fi < x.fields.length; fi += 1) {
+          var fd = x.fields[fi];
+          if (!fd || typeof fd !== "object" || !keysOnly(fd, ["label", "value"]) || !strOk(fd.label, 60) || !strOk(fd.value, 200)) return null;
+          fields.push({ label: fd.label, value: fd.value });
+        }
+        var bt = x.button, ba = bt && typeof bt === "object" ? bt.action : null;
+        if (!bt || typeof bt !== "object" || !keysOnly(bt, ["label", "action"]) || !strOk(bt.label, 60) || !ba || typeof ba !== "object") return null;
+        var cc = { t: "ConfirmCard", title: x.title, fields: fields, tick: own(x, "tickBox") ? x.tickBox : "", label: bt.label };
+        if (ba.type === "open" && keysOnly(ba, ["type", "href"])) { var bh = httpsOk(ba.href); if (!bh || !/^https:/.test(bh)) return null; cc.open = bh; }
+        else if (ba.type === "ask" && keysOnly(ba, ["type", "text"]) && strOk(ba.text, 200)) cc.ask = ba.text.trim();
+        else { var act = ba.type === "act" ? actionOk(ba) : null; if (!act || !cc.tick) return null; cc.act = act; }
+        return cc;
+      }
       if (x.component === "Text") {
         if (!keysOnly(x, ["id", "component", "text", "variant"]) || typeof x.text !== "string" || !x.text || x.text.length > 300) return null;
         if (own(x, "variant") && ["h5", "body", "caption"].indexOf(x.variant) < 0) return null;
@@ -949,7 +1016,8 @@
       ".vc-records{font-size:13px;line-height:1.4;width:100%;border-collapse:collapse;table-layout:fixed;overflow-wrap:anywhere;white-space:normal}.vc-records caption{font-size:14px;font-weight:700;text-align:start;padding-bottom:8px}.vc-records td,.vc-records th{border-bottom:1px solid var(--line);padding:7px 5px;vertical-align:top;text-align:start}.vc-records th{background:var(--card);color:var(--ink);font-weight:600}.vc-records+p{margin-top:8px}.vc-ranks tr>:first-child{width:18%}.vc-ranks tr>:last-child{width:26%}.vc-ranks td:last-child{font-variant-numeric:tabular-nums}",
       ".uisurf{display:flex;flex-direction:column;gap:8px;margin-top:8px;max-width:100%}.uicol{display:flex;flex-direction:column;gap:6px}.uirow{display:flex;flex-wrap:wrap;gap:6px}",
       ".uicard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);color:var(--ink);overflow-wrap:anywhere}.uitext{margin:0;font-size:13px;line-height:1.4}.uitext.h5{font-weight:700;font-size:14px}.uitext.caption{font-size:12px;opacity:.8}",
-      ".saverow{margin-top:6px}.savebtns{display:flex;flex-wrap:wrap;gap:8px}.savebtns .uibtn{min-height:40px}",
+      ".uichips{display:flex;flex-wrap:wrap;gap:6px}.uibtn.chip{background:transparent;color:inherit}.uisteps{margin:0;padding-left:20px}.uitick{display:block;margin:6px 0;font-size:13px}",
+      ".saverow,.actrow{margin-top:6px}.actrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.savebtns{display:flex;flex-wrap:wrap;gap:8px}.savebtns .uibtn{min-height:40px}",
       ".uibtn{align-self:flex-start;display:inline-block;padding:6px 14px;min-height:32px;box-sizing:border-box;border-radius:999px;border:1px solid var(--c);background:transparent;color:inherit;font:inherit;font-weight:700;font-size:13px;text-decoration:none;cursor:pointer}.uibtn.primary{background:var(--c);color:var(--ct)}",
       ".signin{display:inline-block;padding:6px 16px;border-radius:999px;background:var(--c);color:var(--ct);font-weight:700;text-decoration:none}",
       ".mic{flex:none;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--line-2);border-radius:999px;background:var(--mic-bg);color:var(--navy);cursor:pointer;font:inherit;font-weight:600}",
@@ -1508,8 +1576,69 @@
     }
     // Unit C1: draw a checked A2UI tree (normalizeUi). Text only through textContent. vc_open: a link; this site's own pages open in the same
     // tab, any other site in a new tab with no opener. vc_ask: sends its text as the visitor's next question.
+    function askNow(text) { // as if the visitor typed it; a draft in the box stays
+      if (busy || dead || destroyed || waitTimer) return;
+      var draft = input.value;
+      input.value = text;
+      var p = submit();
+      if (!input.value) input.value = draft;
+      updateCount();
+      return p;
+    }
+    // A card button opens only an address on this page's own site (same host, https); anything else gets no link at all.
+    function openLink(cls, label, href) {
+      var same = false;
+      try { var u = new URL(href); same = !!pageHost && u.host === pageHost && u.protocol === "https:"; } catch (e) { same = false; }
+      if (!same) return null;
+      var a = el(doc, "a", cls, label);
+      a.href = href;
+      a.addEventListener("click", markReopen);
+      return a;
+    }
     function uiNode(n) {
       if (n.t === "Text") return el(doc, "p", "uitext " + n.v, n.text);
+      if (n.t === "ToolCard") {
+        var tc = el(doc, "div", "uicard tool");
+        tc.appendChild(el(doc, "p", "uitext h5", n.label));
+        tc.appendChild(el(doc, "p", "uitext body", n.purpose));
+        var tl = openLink("uibtn primary", n.openLabel, n.open);
+        if (tl) tc.appendChild(tl);
+        return tc;
+      }
+      if (n.t === "Chips") {
+        var cr = el(doc, "div", "uichips");
+        n.items.forEach(function (c) {
+          var cb = el(doc, "button", "uibtn chip", c.label);
+          cb.type = "button";
+          cb.addEventListener("click", function () { if (cb.disabled || busy || dead || destroyed || waitTimer) return; cb.disabled = true; return askNow(c.ask); });
+          cr.appendChild(cb);
+        });
+        return cr;
+      }
+      if (n.t === "StepList") {
+        var ol = el(doc, "ol", "uisteps");
+        n.steps.forEach(function (t) { ol.appendChild(el(doc, "li", "uitext body", t)); });
+        return ol;
+      }
+      if (n.t === "ConfirmCard") {
+        var cf = el(doc, "div", "uicard confirm");
+        cf.appendChild(el(doc, "p", "uitext h5", n.title));
+        n.fields.forEach(function (f) { cf.appendChild(el(doc, "p", "uitext body", f.label + ": " + f.value)); });
+        var tick = null;
+        if (n.tick) {
+          var tb = tickBox("uitick", n.tick);
+          tick = tb.box;
+          cf.appendChild(tb.label);
+        }
+        if (n.open) { var ol2 = openLink("uibtn primary", n.label, n.open); if (ol2) cf.appendChild(ol2); }
+        else if (n.ask) {
+          var ab = el(doc, "button", "uibtn primary", n.label);
+          ab.type = "button";
+          ab.addEventListener("click", function () { if (tick && !tick.checked) return; return askNow(n.ask); });
+          cf.appendChild(ab);
+        } else addAct(cf, n.label, n.act.id, n.act.inputs, function () { return !!tick && !!tick.checked; }, /[\u0900-\u097f]/.test(n.title) ? "hi" : "en");
+        return cf;
+      }
       if (n.t === "Button") {
         var cls = "uibtn" + (n.primary ? " primary" : "");
         if (n.open) {
@@ -1523,15 +1652,7 @@
         }
         var b = el(doc, "button", cls, n.label);
         b.type = "button";
-        b.addEventListener("click", function () {
-          if (busy || dead || destroyed || waitTimer) return;
-          var draft = input.value;
-          input.value = n.ask;
-          var p = submit();
-          if (!input.value) input.value = draft; // a draft the visitor was typing stays in the box
-          updateCount();
-          return p;
-        });
+        b.addEventListener("click", function () { return askNow(n.ask); });
         return b;
       }
       var box = el(doc, "div", n.t === "Card" ? "uicard" : n.t === "Row" ? "uirow" : "uicol");
@@ -1804,11 +1925,17 @@
           a[2].label!=="I want to continue on "+site+"." || a[4].text!=="Switch to "+site) return;
       return {vy:vy,label:a[2].label,caption:a[4].text};
     }
+    // The one tick-box drawing: an unchecked checkbox in a label (the switch card and the ConfirmCard both use it).
+    function tickBox(cls,text) {
+      var label=el(doc,"label",cls), box=el(doc,"input","");
+      box.type="checkbox"; box.checked=false;
+      label.appendChild(box); label.appendChild(doc.createTextNode(" "+text));
+      return {label:label,box:box};
+    }
     function offerSwitch(j,card,bubbleEl) {
-      var wrap=el(doc,"div","uicard"), label=el(doc,"label","uitext"), box=el(doc,"input","");
+      var wrap=el(doc,"div","uicard"), tb=tickBox("uitext",card.label), label=tb.label, box=tb.box;
       var go=el(doc,"button","uibtn primary",card.caption), note=el(doc,"p","uitext caption","");
-      box.type="checkbox"; box.checked=false; go.type="button"; go.disabled=true;
-      label.appendChild(box); label.appendChild(doc.createTextNode(" "+card.label));
+      go.type="button"; go.disabled=true;
       wrap.appendChild(label); wrap.appendChild(go); wrap.appendChild(note); bubbleEl.appendChild(wrap);
       j.card=wrap;
       var pressing=false;
@@ -2648,7 +2775,10 @@
       return found.length === 1 && found[0].length <= 8192 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(found[0]) ? found[0] : "";
     }
     // The site's status code, 0 for no answer, 401 when there is no usable login.
-    async function sendSave(item) {
+    async function sendSave(item) { return sendCall("/api/v1/student/favourites/", item); }
+    // One call from this browser to the site's own API (closed origin map) with the student's own login, read now and used only for this call: it goes to
+    // that API in the Authorization header and nowhere else (never to VC, never logged, never kept).
+    async function sendCall(path, item) {
       var timer = null;
       try {
         var f = fetchImpl || (root.fetch && root.fetch.bind(root)), login = siteLogin();
@@ -2657,7 +2787,7 @@
         var late = new Promise(function (resolve) { timer = setTimeout(function () { if (ctl) ctl.abort(); resolve(null); }, 10000); });
         var init = { method: "POST", credentials: "omit", redirect: "error", cache: "no-store", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Bearer " + login }, body: JSON.stringify(item) };
         if (ctl) init.signal = ctl.signal;
-        var res = await Promise.race([f(SEARCH_API[pageOrigin] + "/api/v1/student/favourites/", init), late]);
+        var res = await Promise.race([f(SEARCH_API[pageOrigin] + path, init), late]);
         return res && typeof res.status === "number" ? res.status : 0;
       } catch (e) { return 0; } // the error is dropped: it may name the request
       finally { if (timer) clearTimeout(timer); }
@@ -2697,6 +2827,48 @@
       }
       show("", [saveBtn()]);
     }
+    // Unit C1: a button that runs one action of the table (ACTIONS) when pressed, and never before. The status line stays in place; the answer is
+    // 2xx "done", 409 "already there", 401 or no login the sign-in line, anything else "could not do this here" with the page link.
+    var ACT_TEXT = {
+      "shortlist.add": {
+        en: { label: "Shortlist", busy: "Adding to your shortlist...", done: "Shortlisted", dup: "Already in your shortlist.", signin: "Sign in on the site to do this.", fail: "Could not do this here.", page: "Open the page" },
+        hi: { label: "शॉर्टलिस्ट करें", busy: "शॉर्टलिस्ट में जोड़ रहा हूँ...", done: "शॉर्टलिस्ट हो गया", dup: "यह पहले से आपकी शॉर्टलिस्ट में है।", signin: "यह करने के लिए साइट पर साइन इन करें।", fail: "यहाँ यह नहीं हो सका।", page: "पेज खोलें" }
+      }
+    };
+    function raiseHostAction(id, status) {
+      try {
+        var C = win.CustomEvent || root.CustomEvent, d = doc.dispatchEvent ? doc : win.dispatchEvent ? win : null;
+        if (d && typeof C === "function") d.dispatchEvent(new C("vc:host-action", { bubbles: true, detail: { id: id, ok: status >= 200 && status < 300, status: status } }));
+      } catch (e) { /* the signal is optional */ }
+    }
+    function addAct(card, label, id, inputs, allowed, lang) {
+      // The same gate as Save (signed-in window on the dev site, opened with ?vc_save=1) until a real press has been checked against the site.
+      if (!saveOn) return;
+      var t = own(ACTIONS, id) ? ACTIONS[id] : null, say = el(doc, "p", "uitext caption", "");
+      if (!t || !actionOk({ type: "act", id: id, inputs: inputs })) return;
+      var text = ACT_TEXT[id][lang] || ACT_TEXT[id].en;
+      say.setAttribute("role", "status");
+      var btn = el(doc, "button", "uibtn primary", label), row = el(doc, "div", "actrow"), pageLink = null, working = false, finished = false;
+      btn.type = "button";
+      row.appendChild(btn); row.appendChild(say); card.appendChild(row);
+      btn.addEventListener("click", async function () {
+        if (working || finished || destroyed || (allowed && !allowed())) return;
+        working = true; say.textContent = text.busy;
+        var body = {};
+        t.fields.forEach(function (f) { body[f] = inputs[f]; });
+        var status = Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin) ? await sendCall(t.path, body) : 0;
+        working = false;
+        if (destroyed) return;
+        if (status >= 200 && status < 300) { finished = true; btn.textContent = text.done; btn.disabled = true; say.textContent = ""; }
+        else if (status === 409) { finished = true; say.textContent = text.dup; btn.disabled = true; }
+        else if (status === 401) { finished = true; row.removeChild(btn); say.textContent = text.signin; addSignIn(row); }
+        else {
+          say.textContent = text.fail;
+          if (!pageLink && pageOrigin) { pageLink = el(doc, "a", "uibtn", text.page); pageLink.href = pageOrigin + t.page; pageLink.addEventListener("click", markReopen); row.appendChild(pageLink); }
+        }
+        raiseHostAction(id, status);
+      });
+    }
     function programmeCardsFor(data) {
       var cards = [];
       if (!data || typeof data !== "object") return cards;
@@ -2709,7 +2881,9 @@
         var uname = cardStr(u.name, 120), cname = cardStr(c.course_name, 120) || uname;
         if (!cname) continue;
         var where = [cardStr(u.city, 60), cardStr(u.country, 60)].filter(Boolean).join(", ");
-        cards.push({ title: cname, sub: [uname, where].filter(Boolean).join(" · "), href: cardLink(c, u), save: saveItem(c, u, cname, uname) });
+        var cid = typeof c.course_id === "string" ? c.course_id : "", uid = typeof u.id === "string" ? u.id : "";
+        cards.push({ title: cname, sub: [uname, where].filter(Boolean).join(" · "), href: cardLink(c, u), save: saveItem(c, u, cname, uname),
+          short: HEX24.test(cid) && HEX24.test(uid) && uname ? { programme_id: cid, university_id: uid, programme_name: cname, university_name: uname } : null });
       }
       return cards;
     }
@@ -2744,7 +2918,7 @@
         var data = body.data;
         var cards = programmeCardsFor(data);
         if (!cards.length) return;
-        var hi = /[ऀ-ॿ]/.test(message || "");
+        var hi = /[ऀ-ॿ]/.test(message || ""), lang = hi ? "hi" : "en";
         var wrap = el(doc, "div", "uisurf progs");
         wrap.appendChild(el(doc, "p", "uitext h5", hi ? "Vidysea खोज से" : "From Vidysea search"));
         cards.forEach(function (c) {
@@ -2757,6 +2931,7 @@
             a.addEventListener("click", markReopen);
             card.appendChild(a);
           }
+          if (c.short) addAct(card, ACT_TEXT["shortlist.add"][lang].label, "shortlist.add", c.short, null, lang);
           if (saveOn && c.save) addSave(card, c.save, hi);
           wrap.appendChild(card);
         });

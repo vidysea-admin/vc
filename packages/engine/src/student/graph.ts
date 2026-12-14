@@ -5061,7 +5061,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           && !carriesEarlierQuestion(s.input.text)
           ? siteSearchFor(s.input.text, singleDestination(s.input.text), { nearest: r.sources.some((x) => x.id === "vidysea-search-nearest") })
           : undefined;
-        const ui = toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search);
+        // 13 Dec: an answered ("ok") reply with tools also carries 2-3 fixed next-question chips.
+        const ui = toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search, r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text) } : undefined);
         // A guest is only moved to a page that needs no sign-in, and nobody to the other site (its card opens it in a new tab).
         const page = openPage && toolSite(openPage) === platformOfPartner(partner) && !(guest && openPage.auth === "signed-in") ? { url: toolUrl(openPage), label: openPage.label } : undefined;
         const action = search ? { url: search.url, label: search.label } : page;

@@ -1389,9 +1389,9 @@ test("C1: a Vidysea guest's tool-location ask comes back with a tool card whose 
   const r = await ask(w, "Where can I compare universities?", { headers: { "x-vc-key": vidysea.keys.pub, origin: vOrigin }, ip: "203.0.113.71" });
   assert.equal(r.status, 200);
   assert.equal(r.json.state, "ok");
-  const ui = r.json.ui as [unknown, { updateComponents: { components: { component: string; action?: { event: { name: string; context: { url: string } } } }[] } }];
+  const ui = r.json.ui as [unknown, { updateComponents: { components: { component: string; open?: { href: string } }[] } }];
   assert.ok(Array.isArray(ui) && ui.length === 2, "ui present");
-  const urls = ui[1].updateComponents.components.filter((c) => c.component === "Button").map((c) => c.action!.event.context.url);
+  const urls = ui[1].updateComponents.components.filter((c) => c.component === "ToolCard").map((c) => c.open!.href);
   const catalogUrls = (r.json.sources as { id: string; url: string }[]).filter((s) => /^(?:catalog-|vidysea-public-)/.test(s.id)).map((s) => s.url);
   assert.ok(urls.length >= 1);
   assert.deepEqual(urls, catalogUrls);

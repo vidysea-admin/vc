@@ -13,7 +13,11 @@ import { z } from "zod";
 
 export const A2UI_VERSION = "v0.9" as const;
 export const A2UI_BASIC_CATALOG_V09 = "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json" as const;
+/** VC's own closed catalog (cards and buttons the chat draws): the basic components plus ToolCard, Chips, StepList and ConfirmCard. */
+export const A2UI_VC_CATALOG_V1 = "https://vidysea.com/a2ui/vc-catalog/v1.json" as const;
 export const UI_MAX_COMPONENTS = 48;
+/** The closed list of actions a button can run in the host page (`act`). The widget holds the table (method, path, fields); the server sends only id and inputs. */
+export const UI_ACT_IDS = ["shortlist.add"] as const;
 
 const Id = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/);
 const ShortText = z.string().min(1).max(300);
@@ -30,12 +34,48 @@ const ButtonComponent = z.object({
   action: z.object({ event: z.discriminatedUnion("name", [OpenEvent, AskEvent]) }).strict(),
 }).strict();
 
-export const UiComponentSchema = z.discriminatedUnion("component", [CardComponent, ColumnComponent, RowComponent, TextComponent, ButtonComponent]);
+
+const Hex24 = z.string().regex(/^[a-f0-9]{24}$/);
+/** New-component text: not blank, no control characters (the widget checks the same). */
+const Txt = (max: number) => z.string().min(1).max(max).regex(/\S/).regex(/^[^\u0000-\u001f\u007f]*$/);
+const Name = Txt(120);
+/** Cards open only the platform's own sites: exact https hosts, no user info (a look-alike or "host@evil" address fails). */
+export const UI_LINK_HOSTS = ["dev-new.vidysea.com", "www.vidysea.com", "vidysea.com", "preprodpathlynks.vidysea.com", "pathlynks.vidysea.com"] as const;
+const SiteUrl = HttpsUrl.refine((u) => {
+  try { const x = new URL(u); return x.protocol === "https:" && x.username === "" && x.password === "" && (UI_LINK_HOSTS as readonly string[]).includes(x.hostname) && x.port === ""; } catch { return false; }
+}, "link host not allowed");
+/** Button actions of the VC catalog: open (a link), ask (a follow-up question), act (an action id and its inputs; nothing else). */
+export const UiActionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("open"), href: SiteUrl }).strict(),
+  z.object({ type: z.literal("ask"), text: Txt(200) }).strict(),
+  z.object({
+    type: z.literal("act"), id: z.literal("shortlist.add"),
+    inputs: z.object({ programme_id: Hex24, university_id: Hex24, programme_name: Name, university_name: Name }).strict(),
+  }).strict(),
+]);
+export type UiAction = z.infer<typeof UiActionSchema>;
+const ToolCardComponent = z.object({ id: Id, component: z.literal("ToolCard"), label: Txt(300), purpose: Txt(300), open: z.object({ href: SiteUrl, label: Txt(30).optional() }).strict() }).strict();
+const ChipsComponent = z.object({
+  id: Id, component: z.literal("Chips"),
+  items: z.array(z.object({ label: Txt(60), ask: Txt(200) }).strict()).min(1).max(3),
+}).strict();
+const StepListComponent = z.object({ id: Id, component: z.literal("StepList"), steps: z.array(Txt(300)).min(1).max(8) }).strict();
+const ConfirmCardComponent = z.object({
+  id: Id, component: z.literal("ConfirmCard"), title: Txt(300),
+  fields: z.array(z.object({ label: Txt(60), value: Txt(200) }).strict()).max(8),
+  tickBox: Txt(200).optional(),
+  button: z.object({ label: Txt(60), action: UiActionSchema }).strict(),
+}).strict();
+
+export const UiComponentSchema = z.discriminatedUnion("component", [
+  CardComponent, ColumnComponent, RowComponent, TextComponent, ButtonComponent,
+  ToolCardComponent, ChipsComponent, StepListComponent, ConfirmCardComponent,
+]);
 export type UiComponent = z.infer<typeof UiComponentSchema>;
 
 const CreateSurface = z.object({
   version: z.literal(A2UI_VERSION),
-  createSurface: z.object({ surfaceId: Id, catalogId: z.literal(A2UI_BASIC_CATALOG_V09) }).strict(),
+  createSurface: z.object({ surfaceId: Id, catalogId: z.union([z.literal(A2UI_BASIC_CATALOG_V09), z.literal(A2UI_VC_CATALOG_V1)]) }).strict(),
 }).strict();
 const UpdateComponents = z.object({
   version: z.literal(A2UI_VERSION),
@@ -67,6 +107,10 @@ export const BasicUiSurfaceSchema = z.tuple([CreateSurface, UpdateComponents]).s
     for (const k of kids) walk(k, depth + 1);
   };
   walk("root", 0);
+  // An act button needs its tick box: the student must tick before anything runs.
+  for (const c of byId.values()) if (c.component === "ConfirmCard" && c.button.action.type === "act" && c.tickBox === undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `act needs a tick box (${c.id})` });
+  // The four VC components belong to the VC catalog only; a surface that names the basic catalog may not carry them.
+  if (create.createSurface.catalogId === A2UI_BASIC_CATALOG_V09 && [...byId.values()].some((c) => !["Card", "Column", "Row", "Text", "Button"].includes(c.component))) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "VC component under the basic catalog" });
   if (seen.size !== byId.size) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "unreachable component" });
 });
 // T-055.9. A handoff has one fixed layout. A destination is a public tool
