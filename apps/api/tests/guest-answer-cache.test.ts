@@ -9,10 +9,10 @@ import { MockProvider } from "@vc/providers";
 import { VC_DB_NAME } from "@vc/db";
 import { createFakeMongoClient } from "@vc/db/testing";
 import { addPartner, createMongoPartnerStore, createPartnerRegistry } from "../src/partners.js";
-import { GuestAnswerCache, guestCacheQuestion, guestCacheTenantsFromEnv, timeSensitiveQuestion, GUEST_CACHE_TENANTS_ENV, GUEST_CACHE_MAX_ENV, GUEST_CACHE_HARD_MAX, ANONYMOUS_PATH } from "../src/anonymous.js";
+import { GuestAnswerCache, guestCacheQuestion, guestCacheTenantsFromEnv, timeSensitiveQuestion, GUEST_CACHE_TENANTS_ENV, GUEST_CACHE_MAX_ENV, GUEST_CACHE_HARD_MAX, GUEST_CACHE_DEFAULT_TTL_MS, GUEST_CACHE_MAX_TTL_MS, GUEST_CACHE_TTL_ENV, ANONYMOUS_PATH } from "../src/anonymous.js";
 import { SEARCH_EMPTY, anonWorld, ask, kbAnswerProvider, recordingKb } from "./anonymous-fixtures.js";
 
-const Q = "What are the tuition fees for public universities in Germany?";
+const Q = "What are the tuition costs for public universities in Germany?";
 const ON = { [GUEST_CACHE_TENANTS_ENV]: "public" };
 const calls = (w: ReturnType<typeof anonWorld>) => w.kb.calls.length + (w.provider as MockProvider).calls.length;
 
@@ -24,7 +24,7 @@ test("same public question twice: the second costs 0 provider and KB calls and g
     assert.ok(a.json.sources.length > 0);
     const before = calls(w);
     assert.ok(before > 0);
-    const b = await ask(w, "  what are the TUITION fees for public universities in germany ??  ", { ip: "203.0.113.9" });
+    const b = await ask(w, "  what are the TUITION costs for public universities in germany ??  ", { ip: "203.0.113.9" });
     assert.equal(calls(w), before, "a hit makes no model or KB call");
     assert.deepEqual(b.json, a.json);
     assert.equal(b.status, 200);
@@ -46,7 +46,7 @@ test("switch off (unset or tenant not listed): nothing is cached", async () => {
 });
 
 test("a question with a name, phone or school is never stored", async () => {
-  for (const q of ["My number is 9876543210, what are the tuition fees for public universities in Germany?", "I am Arjun Mehrotra, what are the tuition fees for public universities in Germany?", "I study at Delhi Public School, what are tuition fees in Germany?"]) {
+  for (const q of ["My number is 9876543210, what are the tuition costs for public universities in Germany?", "I am Arjun Mehrotra, what are the tuition costs for public universities in Germany?", "I study at Delhi Public School, what are tuition costs in Germany?"]) {
     const ref: { cache?: { readonly size: number } } = {};
     const w = anonWorld({ env: ON, deps: { guestCacheRef: ref } });
     try {
@@ -109,7 +109,7 @@ test("a different reply language misses", async () => {
   try {
     await ask(w, Q);
     const before = calls(w);
-    await ask(w, "germany me public university ki tuition fees kitni hoti hai?", { ip: "203.0.113.9" });
+    await ask(w, "germany me public university ki tuition kharcha kitna hota hai?", { ip: "203.0.113.9" });
     assert.ok(calls(w) > before);
   } finally { w.cleanup(); }
 });
@@ -207,7 +207,7 @@ test("over-long text skips the cache; limits are clamped; an oversized entry is 
     const r = await ask(w, long);
     assert.equal(r.status, 400);
   } finally { w.cleanup(); }
-  assert.equal(GUEST_CACHE_HARD_MAX, 5000);
+  assert.equal(GUEST_CACHE_HARD_MAX, 2000);
   const ref: { cache?: { readonly size: number } } = {};
   const big = anonWorld({ env: { ...ON, [GUEST_CACHE_MAX_ENV]: "999999999" }, deps: { guestCacheRef: ref } });
   big.cleanup();
@@ -222,7 +222,7 @@ test("a hit for a Hindi (Hinglish) question writes the same chat-log row and usa
   const chatLog = { append: async (e: any) => { appended.push(e); }, hasRows: async () => false, recent: async () => [] };
   const { w, opts } = await partnerWorld("vidysea-dev", origin, { VC_GUEST_CACHE_TENANTS: "vidysea-dev", VC_GUEST_LOG_TENANTS: "vidysea-dev", VC_GUEST_CLAIM_KEY: CLAIM }, { chatLog, usage, onChatLogWrite: (p: Promise<void>) => { pending.push(p); }, siteSearchTenants: ["vidysea-dev"] });
   try {
-    const body = { text: "germany me public university ki tuition fees kitni hoti hai?", chatId: "Abcdefghij0123456789_-xy" };
+    const body = { text: "germany me public university ki tuition ka kharcha kitna hota hai?", chatId: "Abcdefghij0123456789_-xy" };
     const send = async (ip: string) => {
       const res = await w.handler({ method: "POST", url: ANONYMOUS_PATH, headers: { "content-type": "application/json", ...opts.headers }, remoteAddress: ip, readBody: async () => JSON.stringify(body) });
       await Promise.all(pending);
@@ -301,7 +301,7 @@ test("a: clean once, then the same question with a name: the second is neither s
 });
 
 test("a: stress, hopeless, sign-in and off-topic turns are never stored", async () => {
-  for (const q of ["I am so stressed and hopeless about exams, what are tuition fees for public universities in Germany?", "Please write me a poem about the moon", "Show me my saved grades and assessment results."]) {
+  for (const q of ["I am so stressed and hopeless about exams, what are tuition costs for public universities in Germany?", "Please write me a poem about the moon", "Show me my saved grades and assessment results."]) {
     const ref: Ref = {};
     const w = anonWorld({ env: ON, deps: { guestCacheRef: ref } });
     try {
@@ -383,7 +383,7 @@ test("d: the entry limit is honoured on the route: the oldest entry leaves when 
   const ref: Ref = {};
   const w = anonWorld({ env: { ...ON, [GUEST_CACHE_MAX_ENV]: "2" }, deps: { guestCacheRef: ref } });
   try {
-    const qs = ["What are the fees in Germany?", "What are the tuition fees in Germany?", "What are the study fees in Germany?"];
+    const qs = ["What are the costs in Germany?", "What are the tuition costs in Germany?", "What are the study costs in Germany?"];
     for (const [i, q] of qs.entries()) await ask(w, q, { ip: `203.0.113.${20 + i}` });
     assert.equal(ref.cache!.size, 2);
     const before = calls(w);
@@ -406,6 +406,9 @@ test("g: a hit answered to a streaming guest has the same status, headers and bo
     assert.equal(calls(w), before, "a hit");
     assert.equal(sse.status, 200);
     assert.equal(sse.body, plain.body);
+    // widget (apps/widget/src/vc-widget.js:697-698, 714): only a text/event-stream reply is read as SSE; any other content type goes to res.json(), so plain JSON is accepted.
+    assert.ok(!/event-stream/iu.test(String(sse.headers?.["content-type"] ?? "")), "a hit is plain JSON");
+    assert.equal(sse.headers?.["content-type"], plain.headers?.["content-type"]);
     assert.deepEqual(Object.keys(sse.json).sort(), Object.keys(plain.json).sort());
   } finally { w.cleanup(); }
 });
@@ -415,9 +418,79 @@ test("h: case, spacing and trailing punctuation hit; a changed word misses", asy
   try {
     await ask(w, Q);
     const before = calls(w);
-    await ask(w, "WHAT  are the tuition fees for public universities in Germany...", { ip: "203.0.113.8" });
+    await ask(w, "WHAT  are the tuition costs for public universities in Germany ?", { ip: "203.0.113.8" });
     assert.equal(calls(w), before);
-    await ask(w, "What are the tuition fees for private universities in Germany?", { ip: "203.0.113.9" });
+    await ask(w, "What are the tuition costs for private universities in Germany?", { ip: "203.0.113.9" });
     assert.ok(calls(w) > before);
   } finally { w.cleanup(); }
+});
+
+async function neverCached(q: string, env: Record<string, string> = ON): Promise<void> {
+  const ref: { cache?: { readonly size: number } } = {};
+  const w = anonWorld({ env, deps: { guestCacheRef: ref } });
+  try {
+    await ask(w, q);
+    assert.equal(ref.cache!.size, 0, `stored: ${q}`);
+    const before = calls(w);
+    await ask(w, q, { ip: "203.0.113.9" });
+    assert.equal(ref.cache!.size, 0, `stored on the second ask: ${q}`);
+    // when the engine answered the first ask with a model or KB call, the second ask must call it again (some personal questions are answered with no call at all)
+    if (before > 0) assert.ok(calls(w) > before, `served from cache: ${q}`);
+  } finally { w.cleanup(); }
+}
+
+test("privacy: a question the engine mask or classifier flags is neither stored nor served", async () => {
+  for (const q of [
+    "Riya Sharma wants to do BCA, good?",
+    "riya sharma ke liye BCA kaisa hai",
+    "contact riya at riya dot sharma at gmail dot com about BCA",
+    "My friend Aman Verma lives in Jaipur, can he do BCA",
+    "I am a 12th student from Jaipur interested in law",
+    "I got 87% in class 10, which stream?",
+  ]) await neverCached(q);
+});
+
+test("freshness: default TTL is 60 minutes, a configured TTL is capped at 24 hours", async () => {
+  assert.equal(GUEST_CACHE_DEFAULT_TTL_MS, 60 * 60 * 1000);
+  assert.equal(GUEST_CACHE_MAX_TTL_MS, 24 * 60 * 60 * 1000);
+  const w = anonWorld({ env: ON });
+  try {
+    await ask(w, Q);
+    w.clock.ms += 61 * 60 * 1000;
+    const before = calls(w);
+    await ask(w, Q, { ip: "203.0.113.9" });
+    assert.ok(calls(w) > before, "expired after 61 minutes by default");
+  } finally { w.cleanup(); }
+  const c = anonWorld({ env: { ...ON, [GUEST_CACHE_TTL_ENV]: String(30 * 24 * 60 * 60 * 1000) } });
+  try {
+    await ask(c, Q);
+    c.clock.ms += 25 * 60 * 60 * 1000;
+    const before = calls(c);
+    await ask(c, Q, { ip: "203.0.113.9" });
+    assert.ok(calls(c) > before, "a 30 day TTL is capped to 24 hours");
+  } finally { c.cleanup(); }
+});
+
+test("freshness: date, fee, rank, schedule and similar questions are never cached", async () => {
+  for (const q of ["when is JEE Main exam", "what is the NEET cutoff for AIIMS", "fee of IIT Bombay", "ranking of universities in Germany", "NEET परीक्षा कब है"]) {
+    assert.equal(timeSensitiveQuestion(guestCacheQuestion(q)), true, q);
+    await neverCached(q);
+  }
+  for (const q of ["dates for exam", "exam schedule", "intake for MBA", "cut-off marks", "seats in medical colleges", "admit card download", "admissions in Canada", "upcoming exams", "new rules for visa", "rank of a college", "rankings of colleges"]) {
+    assert.equal(timeSensitiveQuestion(guestCacheQuestion(q)), true, q);
+  }
+});
+
+test("memory: bad env values fall back to the defaults or caps and the cache still works", async () => {
+  for (const [ttl, max] of [["-5", "-1"], ["0", "0"], ["abc", "abc"], ["0.5", "0.5"], ["1e400", "1e400"], ["999999999999999999", "999999999999999999"]]) {
+    const ref: { cache?: { readonly size: number } } = {};
+    const w = anonWorld({ env: { ...ON, [GUEST_CACHE_TTL_ENV]: ttl!, [GUEST_CACHE_MAX_ENV]: max! }, deps: { guestCacheRef: ref } });
+    try {
+      await ask(w, Q);
+      assert.equal(ref.cache!.size, 1, `${ttl}/${max}`);
+      const before = calls(w);
+      await ask(w, Q, { ip: "203.0.113.9" });
+      assert.equal(calls(w), before, `${ttl}/${max}: hit`);
+    } finally { w.cleanup(); }
+  }
 });

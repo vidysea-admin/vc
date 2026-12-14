@@ -46,6 +46,8 @@ import {
   MAX_STUDENT_TEXT,
   detectLanguageOffline,
   guestModelQuestion,
+  maskGuestIdentifiers,
+  classifyQuestion,
   runStudentTurn,
   compileStudentGraph,
   TURN_STAGES,
@@ -188,9 +190,11 @@ export function guestLogTenantsFromEnv(env: Record<string, string | undefined>):
 export const GUEST_CACHE_TENANTS_ENV = "VC_GUEST_CACHE_TENANTS";
 export const GUEST_CACHE_TTL_ENV = "VC_GUEST_CACHE_TTL_MS";
 export const GUEST_CACHE_MAX_ENV = "VC_GUEST_CACHE_MAX";
-export const GUEST_CACHE_DEFAULT_TTL_MS = 6 * 60 * 60 * 1000;
+export const GUEST_CACHE_DEFAULT_TTL_MS = 60 * 60 * 1000;
+/** A configured TTL above this is capped to it. */
+export const GUEST_CACHE_MAX_TTL_MS = 24 * 60 * 60 * 1000;
 export const GUEST_CACHE_DEFAULT_MAX = 500;
-export const GUEST_CACHE_HARD_MAX = 5000;
+export const GUEST_CACHE_HARD_MAX = 2000;
 /** An entry whose serialised size is above this is not stored. */
 export const GUEST_CACHE_MAX_ENTRY_BYTES = 32 * 1024;
 
@@ -198,8 +202,8 @@ export const GUEST_CACHE_MAX_ENTRY_BYTES = 32 * 1024;
  * Questions whose right answer changes with the clock (dates, deadlines, results, "now"): never looked up, never stored. English, Hinglish and Devanagari.
  * A false positive only costs a miss.
  */
-const TIME_SENSITIVE_LATIN_RE = /\b(?:now|today|tonight|tomorrow|yesterday|currently|current|latest|recent|recently|open|opens|opening|closed|closes|closing|last date|deadline|deadlines|registration|registrations|result|results|this year|next year|this month|next month|this week|20\d\d|abhi|aaj|kal|kab tak|kab|antim tithi|last tareekh)\b/iu;
-const TIME_SENSITIVE_DEVANAGARI_RE = /(?:अभी|आज|कल|अंतिम\s*तिथि|आखिरी\s*तारीख|आखिरी\s*तिथि|कब तक|परिणाम|रिज़ल्ट|रिजल्ट|पंजीकरण|रजिस्ट्रेशन|इस साल|अगले साल|इस वर्ष)/u;
+const TIME_SENSITIVE_LATIN_RE = /\b(?:now|today|tonight|tomorrow|yesterday|currently|current|latest|recent|recently|open|opens|opening|closed|closes|closing|last date|deadline|deadlines|registration|registrations|result|results|this year|next year|this month|next month|this week|20\d\d|date|dates|when|schedule|intake|cutoff|cut-off|seats|fee|fees|rank|ranking|rankings|admit card|admission|admissions|upcoming|new rules|abhi|aaj|kal|kab tak|kab|antim tithi|last tareekh)\b/iu;
+const TIME_SENSITIVE_DEVANAGARI_RE = /(?:अभी|आज|कल|कब|अंतिम\s*तिथि|आखिरी\s*तारीख|आखिरी\s*तिथि|कब तक|परिणाम|रिज़ल्ट|रिजल्ट|पंजीकरण|रजिस्ट्रेशन|इस साल|अगले साल|इस वर्ष)/u;
 export function timeSensitiveQuestion(q: string): boolean {
   return TIME_SENSITIVE_LATIN_RE.test(q) || TIME_SENSITIVE_DEVANAGARI_RE.test(q);
 }
@@ -219,7 +223,8 @@ export function guestCacheTenantsFromEnv(env: Record<string, string | undefined>
 
 const positiveInt = (raw: string | undefined, fallback: number): number => {
   const n = raw === undefined || raw.trim() === "" ? NaN : Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+  const f = Math.floor(n);
+  return Number.isFinite(f) && f >= 1 ? f : fallback;
 };
 
 /** The normalised, already-redacted question: lower-case, collapsed spaces, trailing punctuation stripped. */
@@ -906,7 +911,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       // never fail the start because the logger failed
     }
   }
-  const guestCache = guestCacheTenants.size > 0 && !screenOn ? new GuestAnswerCache<GuestCacheEntry>(positiveInt(env[GUEST_CACHE_TTL_ENV], GUEST_CACHE_DEFAULT_TTL_MS), Math.min(GUEST_CACHE_HARD_MAX, positiveInt(env[GUEST_CACHE_MAX_ENV], GUEST_CACHE_DEFAULT_MAX)), deps.nowMs ?? Date.now) : undefined;
+  const guestCache = guestCacheTenants.size > 0 && !screenOn ? new GuestAnswerCache<GuestCacheEntry>(Math.min(GUEST_CACHE_MAX_TTL_MS, positiveInt(env[GUEST_CACHE_TTL_ENV], GUEST_CACHE_DEFAULT_TTL_MS)), Math.min(GUEST_CACHE_HARD_MAX, positiveInt(env[GUEST_CACHE_MAX_ENV], GUEST_CACHE_DEFAULT_MAX)), deps.nowMs ?? Date.now) : undefined;
   if (deps.guestCacheRef !== undefined && guestCache !== undefined) deps.guestCacheRef.cache = guestCache;
   const logBudget = new Map<string, { start: number; count: number }>();
   const usageBudgetState = new Map<string, { start: number; count: number }>();
@@ -1090,7 +1095,7 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         const cacheTenant = partnerId ?? "public";
         if (guestCache !== undefined && guestCacheTenants.has(cacheTenant) && level === "none" && text.length <= MAX_STUDENT_TEXT && !stressSignal(text) && !(options.success && options.data.context?.length)) {
           const redacted = guestModelQuestion(text, deps.speakers);
-          if (redacted === text) {
+          if (redacted === text && maskGuestIdentifiers(text).spans.length === 0 && classifyQuestion(text).class === "generic") {
             const q = guestCacheQuestion(redacted);
             if (q !== "" && !timeSensitiveQuestion(q)) {
               const lang = detectLanguageOffline(text).lang;
