@@ -2451,3 +2451,44 @@ Known limits:
 **Approved-by:** Umesh (relayed UMESH-SAYS via goal-41, 8 Dec: option A and the default push rule)
 
 **Changes-authorized:** none (release record; partner allowedOrigins changed through updatePartner, undo in the key record)
+
+## D-235 | 2026-12-14 | type: decision | status: ACTIVE
+
+**What:** Goal re-baseline of 14 Dec 2026 for Virtual Counsellor.
+1. The goal is the standing rule for every role (guest and signed-in) on both test sites: every scorecard row at least 9, the role overall at least 9.5, coverage 100%, no open P0, scored by fresh graders on the tester's rubric. The fixed test set is a check before each push, not the judge. The end goal is not cut down to fit a date. The 15 Dec date is missed and status reports say so.
+2. Scope is the 23 gap rows of the 14 Dec plan: the 15 parts of the earlier plans, go-live on the real sites, a team admin view, and five parts found by re-reading the north star (sounding board, conclude and keep the decision, reasoned advice from the student's own history, remembering what the student said, the front door in full). [ASSUMPTION] The counsellor's own screen and voice come after December; Umesh can change this.
+3. A reply carries the fact with its source, one reason tied to the student, and one question back or 2 to 3 options. Greetings, site help and safety replies keep their short form. Four sounding-board rows join the scorecard; no role is done without them.
+4. One build stream. This Claude session and its sub-agents build all 23 rows. Codex stops building in this directory after one handover note. This replaces the split agreed with Codex on 13 Dec (that split was never recorded in this file).
+5. Three status words: built (code and tests pass), released (on the hosted test site), proven (seen working for a signed-in test student there, and the log row shows it). Only proven counts as done. A lane with a release unproven for more than 24 hours releases nothing new.
+6. Go-live on the real sites comes only after both test sites are done (every row 9, coverage 100%, no open P0, two-login isolation checked on the hosted site). Then three steps (guest, team accounts, students), each on Umesh's own yes that day. Until then the dev-only rule of D-234 stands.
+7. No new word patterns for understanding the student until the offline question-set numbers are in. Safety guards are excepted.
+8. Signed-in proof: Umesh signs the test student in, in the browser window the session drives. The session runs every signed-in check and scoring walk in that account, limited to chat messages, opening pages and the chat's own buttons. It never types a password or a code.
+9. Scores are re-run on fixed days (15, 19, 24, 28 and 31 Dec), not after each patch, with the coverage and the P0 count beside every score.
+
+**Why:** Umesh asked on 14 Dec for the current scorecard, every gap against the end goal, a grill on the goal and a plan of what remains. Measured that day: guest 8.2 (PathLynks pre-prod, rubric, 13 Dec) and 8.8 (Vidysea dev, fixed test set, 10 Dec); signed-in 6.5 (7 Dec) and 7.7 (8 Dec), both older than the builds that made the student's records arrive. No role is done. The goal board, the score files and the plan no longer agreed, and two build streams pushed to one branch. His grill answers: the goal is not reduced ("we have to be totally honest and need to acheive the goal end to end asap"); everything is built side by side with sub-agents; the real sites and an admin view are in scope; a reply gives both the fact and the reasoning; test sites first, then step by step; all building goes to Claude ("Sab Claude ko"); he signs the test student in and the session tests in that account. His two named risks: built but not proven, and quality staying under 9.
+
+**Result:** Plan approved by Umesh through the plan dialog on 14 Dec 2026. Grill notes: brainstorms/2026-12-14-vc-goal-rebaseline.md (Q1 to Q8, pre-mortem, devil's advocate). Checked the same day on the live build babd2220: full API suite 1,360 tests, 1,359 pass; the one failure (the host-proxy single-copy check) came from a stray local export folder inside the worktree and that test file passes 70 of 70 with the folder moved out; API type check clean. Still open on this date: the signed-in proof of the live build, the trusted baseline for all four site-and-role lines, and the new goal-board rows. Every date in the plan is the session's estimate; Umesh named none.
+
+**Links:** D-151; D-181; D-177; D-178; D-179; D-180; D-234; T-055; T-077; brainstorms/2026-12-14-vc-goal-rebaseline.md; qa/feedback-inbox.md (entry of 14 Dec 2026)
+
+**Approved-by:** Umesh (14 Dec 2026, plan approval dialog; grill answers Q1 to Q8 the same day)
+
+**Changes-authorized:** none
+
+## D-236 | 2026-12-14 | type: decision | status: ACTIVE
+
+**What:** The signed profile reader that is live (T-055.14, commit babd2220, apps/api/src/partners.ts) is the reader of record for both test sites. The session's own unpushed reader commit (8a79e70d, local branch w13-tolerant-reader) is dropped: it stays local and is not merged or pushed. What the live reader does, read from the code on 14 Dec:
+- On the PathLynks pre-prod tenant the wide reply is read in a tolerant way: a section that is missing or unusable is left out and named, an unknown top-level field is only counted, and the rest of the reply is still used. The name stays capped at 200 characters and a breach still refuses that student's turn.
+- What was left out is logged as partner_profile_drift (warn) with fixed section names and a count only (site, dropped, absent, unknownFields). No value and no student id is logged. An observer that throws or rejects does not break the read.
+- The body cap for the tolerant read is 65,536 bytes, the same as the Vidysea dev reply.
+- On both test sites each student turn gets its own signed read; a read that finishes late can answer its own turn only, and a turn never takes another student's read.
+- The strict reader for every other tenant is unchanged.
+Follow-up unit: the five reader test cases that exist only in the dropped commit (26 tests there, 21 on live in apps/api/tests/partner-profile.test.ts) are ported onto the live reader, test-first, with two blind reviewers because it is a student-data path.
+
+**Why:** Two build streams wrote the same reader on 13-14 Dec. Codex's version went live first (05:08 IST, 14 Dec) and covers the same rules, so pushing the second one would replace working live code with a parallel copy. Before either version, one new or changed field in the PathLynks reply refused that student's chat turn, so PathLynks could not add a field without breaking the chat first. The PathLynks backend session was asked to add no new top-level field until a tolerant reader is live and proven.
+
+**Result:** Live since revision 00180 of the hosted service. On babd2220: full API suite 1,360 tests, 1,359 pass plus the one environment-caused failure described in D-235; API type check clean. Not yet proven: no signed-in chat turn has run on this build on the hosted service, so the reader's log line for a real test student has not been read. The PathLynks backend session gets the "reader is live" note only after that proof.
+
+**Links:** D-229 (its part 3, the wider PathLynks reply; the tolerant read applies to the pre-prod tenant only); D-235; D-151; T-055; T-077; apps/api/src/partners.ts; apps/api/src/index.ts; apps/api/tests/partner-profile.test.ts; apps/api/tests/chat-profile.test.ts; apps/api/tests/signed-list-state.test.ts
+
+**Changes-authorized:** none
