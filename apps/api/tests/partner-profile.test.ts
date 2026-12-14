@@ -817,6 +817,9 @@ test("Vidysea test site (d): truncated missing or malformed means every list may
   const ok1 = await readV(vbody());
   assert.doesNotMatch(ok1.get("shortlist")!, /more not shown/);
   assert.ok(ok1.empty!.includes("visa_applications"));
+  // Review 14 Dec (data safety): a marker naming an unknown field could be a renamed list, so nothing is proven empty.
+  const renamed = await readV(vbody({ futureList: 1, truncated: ["futureList"] }));
+  assert.deepEqual(renamed.empty, [], "a marker for a field VC does not know proves no list complete");
 });
 
 test("Vidysea test site (e): core fields stay strict; a refused read sends no drift report", async () => {

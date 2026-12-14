@@ -1206,9 +1206,10 @@ function verifiedEmptyLists(profile:Record<string,unknown>):readonly string[] {
   const markers=profile.truncated;
   // The test site may send a missing or malformed marker list: then no list is proven complete.
   if (!Array.isArray(markers) || !markers.every(k=>typeof k==="string")) return [];
-  // Do not infer a complete list when an unknown marker could refer to it.
-  if (markers.some(k=>!(/^[a-zA-Z]+(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?$/.test(k) &&
-      Object.hasOwn(profile,k.split(".")[0]!)))) return [];
+  // Do not infer a complete list when an unknown marker could refer to it. A marker must name a section VC knows
+  // (review 14 Dec): the tolerant reader lets unknown fields through, and one may be a renamed list.
+  if (markers.some(k=>{ const root=k.split(".")[0]!;
+    return !(/^[a-zA-Z]+(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?$/.test(k) && VIDYSEA_KNOWN_KEYS.has(root) && Object.hasOwn(profile,root)); })) return [];
   const cut = new Set(markers.map(k => k.split(".")[0]));
   return Object.freeze(Object.entries(EMPTY_LIST_KEYS).flatMap(([section,key]) => {
     const rows=profile[section];
