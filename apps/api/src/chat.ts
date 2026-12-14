@@ -434,7 +434,7 @@ export interface ChatApiDeps {
    * P1 LK7 (D-105): the language and safety parts of the student graph's deps, passed through unchanged to every variant of the graph
    * (the model language detector, the reply-language allow-list, the LK5 safety screen). Absent = the offline script test and no screen.
    */
-  graph?: Pick<StudentGraphDeps, "detectLanguage" | "replyLangs" | "safetyScreen" | "grounding" | "siteSearchTenants" | "siteSearch">;
+  graph?: Pick<StudentGraphDeps, "detectLanguage" | "replyLangs" | "safetyScreen" | "grounding" | "siteSearchTenants" | "siteSearch" | "understand">;
   /** H6: per-thread and per-day cap on grounded calls (and the spend guard); over a cap the turn falls back to the model-only guidance. Absent = uncapped. */
   groundingBudget?: GroundingBudget;
   now?: () => Date;
@@ -791,6 +791,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         ...(deps.graph?.safetyScreen ? { safetyScreen: deps.graph.safetyScreen } : {}),
         ...(deps.graph?.siteSearchTenants ? { siteSearchTenants: deps.graph.siteSearchTenants } : {}),
         ...(deps.graph?.siteSearch ? { siteSearch: deps.graph.siteSearch } : {}),
+        ...(deps.graph?.understand ? { understand: deps.graph.understand } : {}),
         ...(deps.graph?.grounding
           ? { grounding: deps.groundingBudget ? deps.groundingBudget.bind(deps.graph.grounding, () => groundingThread.getStore() ?? "unknown") : deps.graph.grounding }
           : {}),

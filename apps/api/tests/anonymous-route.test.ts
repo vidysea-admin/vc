@@ -1420,3 +1420,31 @@ test("5 Dec site search: a Vidysea guest's 'i want btech from germany' reply car
     } finally { w.cleanup(); }
   }
 });
+
+// W14 "understand": the route passes deps.understand to the graph. The default for vidysea-dev is shadow: one text-free line, the reply unchanged.
+test("W14 understand: a vidysea-dev guest turn logs one text-free chat_understand line and the reply is the same as without it", async () => {
+  const lines: Record<string, unknown>[] = [];
+  const answer = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en" };
+  const understand = { provider: { kind: "mock" as const, model: "u-fake", generate: async () => answer } as never, onTurn: (e: unknown) => { lines.push(e as Record<string, unknown>); } };
+  const text = "How much are tuition fees for public universities in Germany?";
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-understand";
+  const origin = "https://dev-new.vidysea.com";
+  const partner = await addPartner(store, { id: "vidysea-dev", name: "Vidysea dev", origins: [origin] }, { pepper });
+  const headers = { "x-vc-key": partner.keys.pub, origin };
+  const base = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }) } });
+  const on = anonWorld({ deps: { partners: createPartnerRegistry({ store, pepper }), understand } });
+  try {
+    const a = await base.handler(anonRequest({ text }, { headers, ip: "198.51.100.41" }));
+    const b = await on.handler(anonRequest({ text }, { headers, ip: "198.51.100.42" }));
+    assert.equal(a.status, 200);
+    assert.equal(b.status, 200);
+    assert.deepEqual(JSON.parse(b.body), JSON.parse(a.body));
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0]!.event, "chat_understand");
+    assert.equal(lines[0]!.site, "vidysea-dev");
+    assert.equal(lines[0]!.role, "guest");
+    assert.ok(!/tuition|germany/i.test(JSON.stringify(lines[0])));
+  } finally { base.cleanup(); on.cleanup(); }
+});

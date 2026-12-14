@@ -827,6 +827,10 @@ export async function startApi(
   const fastGuard = fastGuardWiring(env, baseDeps, httpSetup
     ? { screen: classifierProvider ?? httpSetup.provider, screenTimeoutMs: classifierConfig!.timeoutMs, judge: httpSetup.studentProvider }
     : { screenTimeoutMs: 0 });
+  // W14 "understand": the fast-guard Gemini Flash provider (the safety screen's, else the guest judge's). Needs no new setting: with neither fast-guard
+  // switch set there is no provider and the step is off. The mode per tenant is decided in the engine (shadow for the two test tenants, off elsewhere).
+  const understandProvider = fastGuard.screen?.provider ?? fastGuard.judge?.provider;
+  const understandWiring = understandProvider ? { understand: { provider: understandProvider, env } } : {};
   const screenBaseProvider = httpSetup ? (fastGuard.screen?.provider ?? classifierProvider ?? httpSetup.provider) : undefined;
   const screenFallbackEff = fastGuard.screen ? fastGuard.screen.fallback : screenFallback;
   const anonymousScreen = anonymousFlag ? anonymousSafetyScreenFromEnv(env) : false;
@@ -908,6 +912,7 @@ export async function startApi(
         ...(a.careerLibrary ? { careerLibrary: a.careerLibrary } : {}),
         // Second owner decision, 30 Nov 2026: the guest-privacy judge runs on the router role model (ROLE_SKILLS.router); the rules provider cannot judge,
         // so there every PathLynks / Vidysea guest turn takes the fail-closed fallback.
+        ...understandWiring,
         ...(fastGuard.judge
           ? { guestPrivacyJudge: fastGuard.judge }
           : httpSetup.studentProvider.kind !== "rules" ? { guestPrivacyJudge: { provider: httpSetup.studentProvider } } : {}),
@@ -988,6 +993,7 @@ export async function startApi(
         ...(httpSetup && textChain ? { detectLanguage: createModelLanguageDetector(httpSetup.studentProvider) } : {}),
         replyLangs: parseReplyLangs(env.VC_REPLY_LANGS),
         ...(grounding ? { grounding } : {}),
+        ...understandWiring,
         siteSearchTenants: siteSearchTenantsFromEnv(env),
         ...(http?.siteSearch ? { siteSearch: http.siteSearch } : {}),
         ...(chatScreenOption === false

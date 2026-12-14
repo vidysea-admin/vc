@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { stripBom } from "./dataset.js";
-import { STUDENT_TOOLS, textForMatching } from "../src/student/graph.js";
+import { EXTRA_INTENTS, INTENTS, RECORDS, textForMatching } from "../src/student/graph.js";
 import { classifyIntent, isOffTopicQuestion, isSavedDataAsk, publicSmallTalkReply } from "../src/student/classify.js";
 import { detectLanguageOffline, isOutOfScopeQuestion } from "../src/student/lang.js";
 import { crisisGuard, stressSignal } from "../src/guards/crisis.js";
@@ -21,29 +21,8 @@ import { portalJourney, shortlistFollowUp } from "../src/tools/portal-journey.js
 // Closed lists, derived from the code
 // ---------------------------------------------------------------------------
 
-/**
- * Ids the engine has no tool for but a turn can still mean. Added (not bent into a code id):
- * - off_topic: the fixed topic decline (graph.ts anonymous branch, isOutOfScopeQuestion / isOffTopicQuestion);
- * - small_talk: a greeting or "what can you do" (classify.ts publicSmallTalkReply);
- * - distress_support: stress or distress, handled by the crisis guard before any route (guards/crisis.ts).
- */
-export const EXTRA_INTENTS = ["off_topic", "small_talk", "distress_support"] as const;
-
-/** Every tool the student graph registers (graph.ts STUDENT_TOOLS, which must equal StudentIntentTool plus two KB tools) plus the extra ids. */
-export const INTENTS: readonly string[] = [
-  ...STUDENT_TOOLS.map((t) => t.name as string).filter((n) => n !== "ask_knowledge_base" && n !== "get_session"),
-  ...EXTRA_INTENTS,
-];
-
-/**
- * The student's own records: the Vidysea and PathLynks readers (graph.ts VidyseaToolName / PathlynksToolName) and `profile_view`
- * (the confirmed facts the chat remembers, e.g. the saved career goal). "none" means no own record is read.
- */
-export const RECORDS: readonly string[] = [
-  "none",
-  ...INTENTS.filter((n) => n.startsWith("vidysea_") || n.startsWith("pathlynks_")),
-  "profile_view",
-];
+// The closed intent and record lists live in src/student/graph.ts (the W14 understand step uses them); re-exported here for the harness.
+export { EXTRA_INTENTS, INTENTS, RECORDS };
 
 /** failed-row: from a scorecard row graded fail or partly; regression: passed in one graded run and failed in another; probe: a diagnostic question with no failure recorded here; reworded: another way to say a known question; unseen: a made-up question written without sight of any contender or failure, never used to tune. */
 export const ORIGINS = ["failed-row", "regression", "probe", "reworded", "unseen"] as const;

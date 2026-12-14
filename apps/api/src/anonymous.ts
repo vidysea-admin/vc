@@ -708,6 +708,8 @@ export interface AnonymousApiDeps {
   careerLibrary?: StudentGraphDeps["careerLibrary"];
   /** Second owner decision, 30 Nov 2026: the guest-privacy judge for pathlynks-preprod and vidysea-dev guests (see StudentGraphDeps.guestPrivacyJudge). */
   guestPrivacyJudge?: StudentGraphDeps["guestPrivacyJudge"];
+  /** W14: the "understand" step (shadow by default for the two test tenants, see StudentGraphDeps.understand). Absent = off. */
+  understand?: StudentGraphDeps["understand"];
   /** p1-nosource-grounded G1: Gemini with Google Search grounding for a no-source question (VC_GROUNDING=gemini). It receives the redacted question only. Absent = off. */
   grounding?: GroundedAnswerer;
   /** H6: per-client and per-day cap on grounded calls (and the spend guard). Over a cap the turn falls back to the model-only guidance. Absent = uncapped. */
@@ -853,6 +855,7 @@ export function buildAnonymousGraphDeps(deps: AnonymousApiDeps, onForbidden?: (p
     ...(deps.grounding ? { grounding: deps.groundingBudget ? deps.groundingBudget.bind(deps.grounding, () => groundingClient.getStore() ?? "unknown") : deps.grounding } : {}),
     ...(deps.careerLibrary ? { careerLibrary: { search: (terms: string) => deps.careerLibrary!.search(terms), categories: () => deps.careerLibrary!.categories() } } : {}),
     ...(deps.guestPrivacyJudge ? { guestPrivacyJudge: deps.guestPrivacyJudge } : {}),
+    ...(deps.understand ? { understand: deps.understand } : {}),
     ...(deps.siteSearchTenants ? { siteSearchTenants: deps.siteSearchTenants } : {}),
     ...(deps.siteSearch ? { siteSearch: deps.siteSearch } : {}),
     recordGap: forbidden("recordGap"),
