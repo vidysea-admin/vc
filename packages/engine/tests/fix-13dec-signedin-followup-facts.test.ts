@@ -147,3 +147,52 @@ test("PL-75: 'Is PathLynks free?' answers yes first, with each sentence once", (
     assert.equal(new Set(sentences).size, sentences.length, `${q}: a sentence repeats`);
   }
 });
+
+// Fix cycle 1 (review of the PL-67 line): strict values, dedupe against the text the student sees, never alone, partial dedupe, other turn kinds.
+test("PL-67 fix 1: a saved value with any word that is not a country name shows no line", async () => {
+  for (const value of ["Canada maybe", "Canada pending", "Canada preferred", "Maybe Canada", "Canada is too expensive", "German Colony", "Britain Nagar", "in Canada"]) {
+    const { out } = await run(ASK, GENERIC_NO_CANADA, { facts: countryFact(value) });
+    assert.equal(out.response.message, GENERIC_NO_CANADA, value);
+  }
+  const ok = await run(ASK, GENERIC_NO_CANADA, { facts: countryFact("canada") });
+  assert.match(ok.out.response.message ?? "", /Your saved target country is Canada\.$/u);
+});
+
+test("PL-67 fix 2: the already-named check reads the text the student sees, after the chat-length cut", async () => {
+  const third = "Many things matter here. Budget and course fit come first. Canada is one popular option for Indian students.";
+  const { out } = await run(ASK, third);
+  const msg = out.response.message ?? "";
+  assert.doesNotMatch(msg.split("\n\n")[0]!, /Canada/u, "the cut dropped the third sentence");
+  assert.match(msg, /\n\nYour saved target country is Canada\.$/u, msg);
+  const early = await run(ASK, "Canada is one popular option. Budget and course fit come first. Many things matter here.");
+  assert.doesNotMatch(early.out.response.message ?? "", /Your saved target/u);
+});
+
+test("PL-67 fix 3: the line never stands alone and never changes the out-of-scope decision", async () => {
+  for (const answer of ["OUT_OF_SCOPE", "Out of scope."]) {
+    const withFact = await run(ASK, answer);
+    const without = await run(ASK, answer, { facts: [FACTS[1]!] });
+    assert.doesNotMatch(withFact.out.response.message ?? "", /Your saved target/u, answer);
+    assert.equal(withFact.out.response.message, without.out.response.message, answer);
+    assert.equal(guidance(withFact.provider).length, guidance(without.provider).length, answer);
+  }
+});
+
+test("PL-67 fix 4: when the answer names some saved countries, the line names only the missing ones", async () => {
+  const { out } = await run(ASK, "The USA has many universities and flexible courses.", { facts: countryFact("USA, UK") });
+  const msg = out.response.message ?? "";
+  assert.match(msg, /\n\nYour saved target country is UK\.$/u, msg);
+  const both = await run(ASK, "The USA and the UK both have many universities.", { facts: countryFact("USA, UK") });
+  assert.doesNotMatch(both.out.response.message ?? "", /Your saved target/u);
+});
+
+test("PL-67 fix 5: a guest turn, a crisis turn and a stress turn get no saved-country line", async () => {
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: GENERIC_NO_CANADA } as never } });
+  const d: StudentGraphDeps = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false };
+  const guest = await runStudentTurn(d, { mode: "anonymous", text: ASK, publicPartner: "pathlynks-preprod" } as never);
+  assert.doesNotMatch(guest.response.message ?? "", /Your saved target/u);
+  for (const text of ["I want to end my life. " + ASK, "I feel so stressed and hopeless. " + ASK]) {
+    const { out } = await run(text, GENERIC_NO_CANADA);
+    assert.doesNotMatch(out.response.message ?? "", /Your saved target/u, text);
+  }
+});

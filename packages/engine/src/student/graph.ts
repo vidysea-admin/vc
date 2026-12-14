@@ -3964,9 +3964,10 @@ function savedCountries(input: StudentTurnInput): string[] | undefined {
     const names: string[] = [];
     let ok = true;
     for (const part of parts) {
-      const found = countriesInLocalized(part);
-      if (found.length !== 1) { ok = false; break; }
-      if (!names.includes(found[0]!)) names.push(found[0]!);
+      // Every word of the part must belong to one country name or alias ("Canada maybe", "German Colony" are not country names).
+      const found = exactCountryName(part);
+      if (found === undefined) { ok = false; break; }
+      if (!names.includes(found)) names.push(found);
     }
     if (ok && names.length > 0) return names;
   }
@@ -3982,8 +3983,11 @@ function savedCountryLine(input: StudentTurnInput, replyLang: ReplyLang, answer 
   if (input.mode !== "authenticated" || !COUNTRY_OWN_ASK_RES.some((re) => re.test(input.text.normalize("NFKC")))) return undefined;
   const saved = savedCountries(input);
   if (!saved) return undefined;
-  if (answer !== "") { const named = new Set(countriesInLocalized(answer)); if (saved.every((c) => named.has(c))) return undefined; }
-  const names = saved.map(titleCase);
+  // Only the saved countries the shown answer does not already name are listed.
+  const named = new Set(answer !== "" ? countriesInLocalized(answer) : []);
+  const missing = saved.filter((c) => !named.has(c));
+  if (missing.length === 0) return undefined;
+  const names = missing.map(titleCase);
   const many = names.length > 1;
   const lang = answer !== "" ? (/\p{Script=Devanagari}/u.test(answer) ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en") : replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
   return lang === "hi" ? `आपके सेव किए हुए लक्ष्य देश: ${joinNames(names, "और")}।`
@@ -6382,11 +6386,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
         }
       }
-      // PL-67: the saved-country line rides in the suffix, past the chat-length cut, so it never uses up the answer's sentences.
-      const savedLine = savedCountryLine(input, replyLang, text);
-      if (savedLine) suffix = `${String.fromCharCode(10).repeat(2)}${savedLine}${suffix}`;
       const guarded = guardedGuidance(text, input, priorFlag, replyLang, suffix);
-      const message = guarded !== undefined && where !== "" && guarded.length + where.length <= STUDENT_MESSAGE_MAX - 400 ? guarded + where : guarded;
+      let message = guarded !== undefined && where !== "" && guarded.length + where.length <= STUDENT_MESSAGE_MAX - 400 ? guarded + where : guarded;
+      // PL-67: added only after every guard and the out-of-scope check, to an answer that survived them (never alone), and only for the saved
+      // countries the text the student will see does not already name. It sits past the chat-length cut, so it never uses up the answer's sentences.
+      if (message !== undefined) {
+        const savedLine = savedCountryLine(input, replyLang, message);
+        if (savedLine && message.length + savedLine.length + 2 <= STUDENT_MESSAGE_MAX - 400) message = `${message}${String.fromCharCode(10).repeat(2)}${savedLine}`;
+      }
       // Source trail step 5: the model's own knowledge, no relevant source found; the widget says so in the sources area.
       if (message !== undefined) return { message, sources: [], modelKnowledge: true };
     }
