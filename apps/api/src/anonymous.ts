@@ -43,6 +43,7 @@ import {
   TELE_MANAS_LINE,
   crisisGuard,
   stressSignal,
+  MAX_STUDENT_TEXT,
   detectLanguageOffline,
   guestModelQuestion,
   runStudentTurn,
@@ -189,6 +190,27 @@ export const GUEST_CACHE_TTL_ENV = "VC_GUEST_CACHE_TTL_MS";
 export const GUEST_CACHE_MAX_ENV = "VC_GUEST_CACHE_MAX";
 export const GUEST_CACHE_DEFAULT_TTL_MS = 6 * 60 * 60 * 1000;
 export const GUEST_CACHE_DEFAULT_MAX = 500;
+export const GUEST_CACHE_HARD_MAX = 5000;
+/** An entry whose serialised size is above this is not stored. */
+export const GUEST_CACHE_MAX_ENTRY_BYTES = 32 * 1024;
+
+/**
+ * Questions whose right answer changes with the clock (dates, deadlines, results, "now"): never looked up, never stored. English, Hinglish and Devanagari.
+ * A false positive only costs a miss.
+ */
+const TIME_SENSITIVE_LATIN_RE = /\b(?:now|today|tonight|tomorrow|yesterday|currently|current|latest|recent|recently|open|opens|opening|closed|closes|closing|last date|deadline|deadlines|registration|registrations|result|results|this year|next year|this month|next month|this week|20\d\d|abhi|aaj|kal|kab tak|kab|antim tithi|last tareekh)\b/iu;
+const TIME_SENSITIVE_DEVANAGARI_RE = /(?:अभी|आज|कल|अंतिम\s*तिथि|आखिरी\s*तारीख|आखिरी\s*तिथि|कब तक|परिणाम|रिज़ल्ट|रिजल्ट|पंजीकरण|रजिस्ट्रेशन|इस साल|अगले साल|इस वर्ष)/u;
+export function timeSensitiveQuestion(q: string): boolean {
+  return TIME_SENSITIVE_LATIN_RE.test(q) || TIME_SENSITIVE_DEVANAGARI_RE.test(q);
+}
+
+/** What a hit restores: the public response plus the turn facts the log and usage rows read. */
+export interface GuestCacheEntry {
+  response: ReturnType<typeof AnonymousTurnResponseSchema.parse>;
+  replyLang: string | undefined;
+  detectedLang: string | undefined;
+  claimSourceKinds: unknown[];
+}
 
 /** Same pattern as VC_GUEST_LOG_TENANTS: unset, empty or only blanks = the cache is off. */
 export function guestCacheTenantsFromEnv(env: Record<string, string | undefined>): ReadonlySet<string> {
@@ -625,6 +647,7 @@ export type AnonymousLogLine =
   | { level: "error"; event: "guest_chat_log_failed"; ts: string }
   | { level: "warn"; event: "guest_chat_log_skipped"; ts: string }
   | { level: "warn"; event: "guest_chat_log_disabled"; ts: string }
+  | { level: "warn"; event: "guest_cache_disabled"; reason: "safety_screen_on"; ts: string }
   | { level: "error"; event: "guest_chat_history_failed"; ts: string }
   | { level: "error"; event: "anonymous_usage_failed"; ts: string }
   | { level: "error"; event: "anonymous_forbidden_write"; write: string; ts: string }
@@ -874,7 +897,16 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
     }
   }
   const guestCacheTenants = guestCacheTenantsFromEnv(env);
-  const guestCache = guestCacheTenants.size > 0 ? new GuestAnswerCache<ReturnType<typeof AnonymousTurnResponseSchema.parse>>(positiveInt(env[GUEST_CACHE_TTL_ENV], GUEST_CACHE_DEFAULT_TTL_MS), positiveInt(env[GUEST_CACHE_MAX_ENV], GUEST_CACHE_DEFAULT_MAX), deps.nowMs ?? Date.now) : undefined;
+  // w13 review: the LK5 model safety screen runs inside the engine; a hit would skip it, so with it on the cache refuses to run.
+  const screenOn = deps.safetyScreen !== undefined || anonymousSafetyScreenFromEnv(env);
+  if (screenOn && guestCacheTenants.size > 0) {
+    try {
+      log({ level: "warn", event: "guest_cache_disabled", reason: "safety_screen_on", ts: new Date().toISOString() });
+    } catch {
+      // never fail the start because the logger failed
+    }
+  }
+  const guestCache = guestCacheTenants.size > 0 && !screenOn ? new GuestAnswerCache<GuestCacheEntry>(positiveInt(env[GUEST_CACHE_TTL_ENV], GUEST_CACHE_DEFAULT_TTL_MS), Math.min(GUEST_CACHE_HARD_MAX, positiveInt(env[GUEST_CACHE_MAX_ENV], GUEST_CACHE_DEFAULT_MAX)), deps.nowMs ?? Date.now) : undefined;
   if (deps.guestCacheRef !== undefined && guestCache !== undefined) deps.guestCacheRef.cache = guestCache;
   const logBudget = new Map<string, { start: number; count: number }>();
   const usageBudgetState = new Map<string, { start: number; count: number }>();
@@ -1056,11 +1088,11 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
         // w13: the guest answer cache. The lookup sits AFTER the safety screen that is run here: `level` (crisisGuard on the full text, above) must be "none" and
         // stressSignal must be false, else the turn goes to the engine, which answers it. Only a first-turn, context-free, unmasked question of a listed tenant is looked up.
         const cacheTenant = partnerId ?? "public";
-        if (guestCache !== undefined && guestCacheTenants.has(cacheTenant) && level === "none" && !stressSignal(text) && !(options.success && options.data.context?.length)) {
+        if (guestCache !== undefined && guestCacheTenants.has(cacheTenant) && level === "none" && text.length <= MAX_STUDENT_TEXT && !stressSignal(text) && !(options.success && options.data.context?.length)) {
           const redacted = guestModelQuestion(text, deps.speakers);
           if (redacted === text) {
             const q = guestCacheQuestion(redacted);
-            if (q !== "") {
+            if (q !== "" && !timeSensitiveQuestion(q)) {
               const lang = detectLanguageOffline(text).lang;
               cacheKey = GuestAnswerCache.keyOf(cacheTenant, lang, invite !== false, publicPage, q);
               const hit = guestCache.get(cacheKey);
@@ -1073,7 +1105,8 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
                 }
                 cacheHit = true;
                 usageMeter = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
-                result = { response: { state: hit.state, ...(hit.message !== undefined ? { message: hit.message } : {}), claims: hit.claims, sources: hit.sources, ...(hit.answerBasis !== undefined ? { answerBasis: hit.answerBasis } : {}), ...(hit.signInSuggested === true ? { signInSuggested: true as const } : {}), ...(hit.ui !== undefined ? { ui: hit.ui } : {}), ...(hit.hostAction !== undefined ? { hostAction: hit.hostAction } : {}) }, claimSourceKinds: [] } as never;
+                const h = hit.response;
+                result = { response: { state: h.state, ...(h.message !== undefined ? { message: h.message } : {}), claims: h.claims, sources: h.sources, ...(h.answerBasis !== undefined ? { answerBasis: h.answerBasis } : {}), ...(h.signInSuggested === true ? { signInSuggested: true as const } : {}), ...(h.ui !== undefined ? { ui: h.ui } : {}), ...(h.hostAction !== undefined ? { hostAction: h.hostAction } : {}) }, claimSourceKinds: hit.claimSourceKinds, ...(hit.replyLang !== undefined ? { replyLang: hit.replyLang } : {}), ...(hit.detectedLang !== undefined ? { detectedLang: hit.detectedLang } : {}) } as never;
               }
             }
           }
@@ -1087,7 +1120,10 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       const parsed = AnonymousTurnResponseSchema.safeParse({ state: r.state, ...(r.message !== undefined ? { message: r.message } : {}), claims: r.claims, sources: r.sources, ...(r.answerBasis !== undefined ? { answerBasis: r.answerBasis } : {}), ...(r.signInSuggested === true ? { signInSuggested: true as const } : {}), ...(r.ui !== undefined ? { ui: r.ui } : {}), ...(r.hostAction !== undefined ? { hostAction: r.hostAction } : {}) });
       if (!parsed.success) throw new TypeError("AnonymousResponseInvalid");
       // w13: store only a clean, sourced, unescalated answer of a screened, unmasked, context-free question (cacheKey is set only for those).
-      if (guestCache !== undefined && cacheKey !== undefined && !cacheHit && parsed.data.state === "ok" && parsed.data.sources.length > 0 && result.retryable !== true && (result.guardLevel === undefined || result.guardLevel === "none") && !/14416|Tele-MANAS/iu.test(parsed.data.message ?? "")) guestCache.set(cacheKey, parsed.data);
+      if (guestCache !== undefined && cacheKey !== undefined && !cacheHit && parsed.data.state === "ok" && parsed.data.answerBasis !== "web" && parsed.data.sources.length > 0 && result.retryable !== true && (result.guardLevel === undefined || result.guardLevel === "none") && !/14416|Tele-MANAS/iu.test(parsed.data.message ?? "")) {
+        const entry: GuestCacheEntry = { response: parsed.data, replyLang: result.replyLang, detectedLang: result.detectedLang, claimSourceKinds: result.claimSourceKinds };
+        if (JSON.stringify(entry).length <= GUEST_CACHE_MAX_ENTRY_BYTES) guestCache.set(cacheKey, entry);
+      }
       const safeLog = (line: AnonymousLogLine) => {
         try {
           log(line);

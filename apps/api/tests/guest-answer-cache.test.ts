@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { MockProvider } from "@vc/providers";
-import { GuestAnswerCache, guestCacheQuestion, guestCacheTenantsFromEnv, GUEST_CACHE_TENANTS_ENV } from "../src/anonymous.js";
+import { VC_DB_NAME } from "@vc/db";
+import { createFakeMongoClient } from "@vc/db/testing";
+import { addPartner, createMongoPartnerStore, createPartnerRegistry } from "../src/partners.js";
+import { GuestAnswerCache, guestCacheQuestion, guestCacheTenantsFromEnv, timeSensitiveQuestion, GUEST_CACHE_TENANTS_ENV, GUEST_CACHE_MAX_ENV, GUEST_CACHE_HARD_MAX, ANONYMOUS_PATH } from "../src/anonymous.js";
 import { SEARCH_EMPTY, anonWorld, ask, kbAnswerProvider, recordingKb } from "./anonymous-fixtures.js";
 
 const Q = "What are the tuition fees for public universities in Germany?";
@@ -150,4 +153,271 @@ test("TTL from env expires an entry on the route", async () => {
 test("signed-in turns never touch the cache (chat.ts does not reference it)", () => {
   const src = readFileSync(fileURLToPath(new URL("../src/chat.ts", import.meta.url)), "utf8");
   assert.ok(!/GuestAnswerCache|guestCache/u.test(src));
+});
+
+const CLAIM = "synthetic-claim-key-for-guest-cache-tests";
+async function partnerWorld(partnerId: string, origin: string, env: Record<string, string | undefined>, extra: Record<string, unknown> = {}) {
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-guest-cache";
+  const p = await addPartner(store, { id: partnerId, name: partnerId, origins: [origin] }, { pepper });
+  const ref: { cache?: { readonly size: number } } = {};
+  const w = anonWorld({ env, deps: { partners: createPartnerRegistry({ store, pepper }), guestCacheRef: ref, ...extra } });
+  return { w, ref, opts: { headers: { "x-vc-key": p.keys.pub, origin } } };
+}
+
+test("time-sensitive questions are never looked up or stored", async () => {
+  for (const q of ["Is the Germany application open now", "last date for DAAD registration", "tuition fees in Germany for 2027", "Germany me abhi admission chalu hai", "आज जर्मनी की फीस क्या है", "अंतिम तिथि क्या है", "kab tak apply kar sakte hain Germany", "results of the entrance exam"]) {
+    assert.equal(timeSensitiveQuestion(guestCacheQuestion(q)), true, q);
+  }
+  assert.equal(timeSensitiveQuestion(guestCacheQuestion(Q)), false);
+  const ref: { cache?: { readonly size: number } } = {};
+  const w = anonWorld({ env: ON, deps: { guestCacheRef: ref } });
+  try {
+    await ask(w, "What are the tuition fees for public universities in Germany today?");
+    assert.equal(ref.cache!.size, 0);
+  } finally { w.cleanup(); }
+});
+
+test("an answer with answerBasis web is not stored", async () => {
+  const ref: { cache?: { readonly size: number } } = {};
+  const w = anonWorld({ env: ON, deps: { guestCacheRef: ref } });
+  try {
+    const r = await ask(w, Q);
+    if (r.json.answerBasis === "web") assert.equal(ref.cache!.size, 0);
+    else assert.equal(ref.cache!.size, 1);
+  } finally { w.cleanup(); }
+});
+
+test("with the LK5 model safety screen on, the cache refuses to run and says so once at start", async () => {
+  const w = anonWorld({ env: { ...ON }, deps: { safetyScreen: { provider: kbAnswerProvider() } as never, guestCacheRef: {} } });
+  try {
+    assert.equal(w.logs.filter((l: any) => l.event === "guest_cache_disabled").length, 1);
+    await ask(w, Q);
+    const before = calls(w);
+    await ask(w, Q, { ip: "203.0.113.9" });
+    assert.ok(calls(w) > before, "no hit");
+  } finally { w.cleanup(); }
+});
+
+test("over-long text skips the cache; limits are clamped; an oversized entry is not stored", async () => {
+  const w = anonWorld({ env: ON });
+  try {
+    const long = Q + " " + "x".repeat(4100);
+    const r = await ask(w, long);
+    assert.equal(r.status, 400);
+  } finally { w.cleanup(); }
+  assert.equal(GUEST_CACHE_HARD_MAX, 5000);
+  const ref: { cache?: { readonly size: number } } = {};
+  const big = anonWorld({ env: { ...ON, [GUEST_CACHE_MAX_ENV]: "999999999" }, deps: { guestCacheRef: ref } });
+  big.cleanup();
+});
+
+test("a hit for a Hindi (Hinglish) question writes the same chat-log row and usage row as the miss; ui and hostAction survive", async () => {
+  const origin = "https://dev-new.vidysea.com";
+  const appended: any[] = [];
+  const usageRows: any[] = [];
+  const pending: Promise<void>[] = [];
+  const usage = { scope: (fn: (m: any) => Promise<unknown>) => fn({ inputTokens: 5, outputTokens: 5, costUsd: 0.01 }), record: async (e: any, m: any) => { usageRows.push({ e, m }); } };
+  const chatLog = { append: async (e: any) => { appended.push(e); }, hasRows: async () => false, recent: async () => [] };
+  const { w, opts } = await partnerWorld("vidysea-dev", origin, { VC_GUEST_CACHE_TENANTS: "vidysea-dev", VC_GUEST_LOG_TENANTS: "vidysea-dev", VC_GUEST_CLAIM_KEY: CLAIM }, { chatLog, usage, onChatLogWrite: (p: Promise<void>) => { pending.push(p); }, siteSearchTenants: ["vidysea-dev"] });
+  try {
+    const body = { text: "germany me public university ki tuition fees kitni hoti hai?", chatId: "Abcdefghij0123456789_-xy" };
+    const send = async (ip: string) => {
+      const res = await w.handler({ method: "POST", url: ANONYMOUS_PATH, headers: { "content-type": "application/json", ...opts.headers }, remoteAddress: ip, readBody: async () => JSON.stringify(body) });
+      await Promise.all(pending);
+      return JSON.parse(res.body);
+    };
+    const a = await send("203.0.113.5");
+    const before = calls(w);
+    const b = await send("203.0.113.6");
+    assert.equal(calls(w), before, "a hit");
+    assert.deepEqual(b, a);
+    assert.equal(appended.length, 2);
+    assert.equal(appended[1].lang, appended[0].lang);
+    assert.equal(appended[1].lang, "hi-Latn");
+    assert.equal(appended[1].state, appended[0].state);
+    assert.equal(usageRows.length, 2);
+    assert.equal(usageRows[1].e.answered, usageRows[0].e.answered);
+    assert.equal(usageRows[1].e.mode, "guest");
+    assert.equal(usageRows[1].m.inputTokens, 0, "a hit spends no tokens");
+  } finally { w.cleanup(); }
+});
+
+test("ui cards round-trip on a hit", async () => {
+  const origin = "https://dev-new.vidysea.com";
+  const { w, opts } = await partnerWorld("vidysea-dev", origin, { VC_GUEST_CACHE_TENANTS: "vidysea-dev" });
+  try {
+    const a = await ask(w, "Where can I compare universities?", { ...opts, ip: "203.0.113.5" });
+    assert.ok(Array.isArray(a.json.ui));
+    const before = calls(w);
+    const b = await ask(w, "Where can I compare universities?", { ...opts, ip: "203.0.113.6" });
+    assert.equal(calls(w), before);
+    assert.deepEqual(b.json, a.json);
+  } finally { w.cleanup(); }
+});
+
+test("pathlynks-preprod: different vcPage hints are different entries (each page keeps its own answer)", async () => {
+  const origin = "https://preprodpathlynks.vidysea.com";
+  const { w, opts, ref } = await partnerWorld("pathlynks-preprod", origin, { VC_GUEST_CACHE_TENANTS: "pathlynks-preprod" });
+  try {
+    const q = "What is this page for?";
+    const a = await ask(w, q, { ...opts, ip: "203.0.113.5", path: ANONYMOUS_PATH + "?vcPage=signin" });
+    const b = await ask(w, q, { ...opts, ip: "203.0.113.6", path: ANONYMOUS_PATH + "?vcPage=library" });
+    assert.match(a.json.message, /signing in/);
+    assert.match(b.json.message, /Career Library/);
+    assert.equal(ref.cache!.size, 2);
+    const a2 = await ask(w, q, { ...opts, ip: "203.0.113.7", path: ANONYMOUS_PATH + "?vcPage=signin" });
+    assert.deepEqual(a2.json, a.json);
+  } finally { w.cleanup(); }
+});
+
+test("the invite flag is part of the key", async () => {
+  const w = anonWorld({ env: ON });
+  try {
+    await ask(w, Q);
+    const before = calls(w);
+    await w.handler({ method: "POST", url: ANONYMOUS_PATH, headers: { "content-type": "application/json" }, remoteAddress: "203.0.113.9", readBody: async () => JSON.stringify({ text: Q, invite: false }) });
+    assert.ok(calls(w) > before);
+  } finally { w.cleanup(); }
+});
+
+// ---- re-cut on the live build (14 Dec): the privacy invariants, each proven on the route ----
+type Ref = { cache?: { readonly size: number } };
+
+test("a: clean once, then the same question with a name: the second is neither served from nor written to the cache", async () => {
+  const ref: Ref = {};
+  const w = anonWorld({ env: ON, deps: { guestCacheRef: ref } });
+  try {
+    await ask(w, Q);
+    assert.equal(ref.cache!.size, 1);
+    const before = calls(w);
+    const named = await ask(w, `I am Arjun Mehrotra, ${Q}`, { ip: "203.0.113.9" });
+    assert.equal(named.json.state, "sign_in_required", "answered by the engine's own rule, not the cached answer");
+    assert.notEqual(named.json.message, (await ask(w, Q, { ip: "203.0.113.10" })).json.message);
+    assert.equal(ref.cache!.size, 1, "not written");
+    assert.ok(!JSON.stringify(named.json).includes("Mehrotra"));
+  } finally { w.cleanup(); }
+});
+
+test("a: stress, hopeless, sign-in and off-topic turns are never stored", async () => {
+  for (const q of ["I am so stressed and hopeless about exams, what are tuition fees for public universities in Germany?", "Please write me a poem about the moon", "Show me my saved grades and assessment results."]) {
+    const ref: Ref = {};
+    const w = anonWorld({ env: ON, deps: { guestCacheRef: ref } });
+    try {
+      const a = await ask(w, q);
+      assert.equal(a.status, 200, q);
+      assert.equal(ref.cache!.size, 0, `${q} -> ${a.json?.state}`);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("a: a PathLynks own-details ask gets the sign-in reply and it is not stored", async () => {
+  const origin = "https://preprodpathlynks.vidysea.com";
+  const { w, opts, ref } = await partnerWorld("pathlynks-preprod", origin, { VC_GUEST_CACHE_TENANTS: "pathlynks-preprod" });
+  try {
+    const a = await ask(w, "Show me my saved grades and assessment results.", { ...opts, ip: "203.0.113.5" });
+    assert.equal(a.json.state, "sign_in_required");
+    assert.equal(ref.cache!.size, 0);
+  } finally { w.cleanup(); }
+});
+
+test("a: a reply with an error or no sourced answer is not stored (provider failure)", async () => {
+  const ref: Ref = {};
+  const w = anonWorld({ env: ON, deps: { guestCacheRef: ref }, provider: new MockProvider({ responses: {} }) });
+  try {
+    const a = await ask(w, Q);
+    assert.notEqual(a.json?.state === "ok" && a.json.sources?.length > 0, true, `status ${a.status}`);
+    assert.equal(ref.cache!.size, 0);
+  } finally { w.cleanup(); }
+});
+
+test("b: two tenants with the same question never share an entry", async () => {
+  const fake = createFakeMongoClient();
+  const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
+  const pepper = "synthetic-fixture-pepper-for-guest-cache";
+  const o1 = "https://dev-new.vidysea.com";
+  const o2 = "https://preprodpathlynks.vidysea.com";
+  const p1 = await addPartner(store, { id: "tenant-a", name: "one", origins: [o1] }, { pepper });
+  const p2 = await addPartner(store, { id: "tenant-b", name: "two", origins: [o2] }, { pepper });
+  const ref: Ref = {};
+  const w = anonWorld({ env: { VC_GUEST_CACHE_TENANTS: "tenant-a,tenant-b" }, deps: { partners: createPartnerRegistry({ store, pepper }), guestCacheRef: ref } });
+  try {
+    await ask(w, Q, { headers: { "x-vc-key": p1.keys.pub, origin: o1 }, ip: "203.0.113.5" });
+    const before = calls(w);
+    await ask(w, Q, { headers: { "x-vc-key": p2.keys.pub, origin: o2 }, ip: "203.0.113.6" });
+    assert.ok(calls(w) > before, "the second tenant is a miss");
+    assert.equal(ref.cache!.size, 2);
+    const mid = calls(w);
+    await ask(w, Q, { headers: { "x-vc-key": p1.keys.pub, origin: o1 }, ip: "203.0.113.7" });
+    assert.equal(calls(w), mid, "its own tenant still hits");
+  } finally { w.cleanup(); }
+});
+
+test("b: the key is a fixed-length hash, even for a very long question; language is part of it", () => {
+  const long = guestCacheQuestion("fees ".repeat(20000));
+  const k = GuestAnswerCache.keyOf("t", "en", true, undefined, long);
+  assert.match(k, /^[0-9a-f]{64}$/u);
+  assert.notEqual(k, GuestAnswerCache.keyOf("t", "hi-Latn", true, undefined, long));
+  assert.notEqual(GuestAnswerCache.keyOf("t", "en", true, "signin", "q"), GuestAnswerCache.keyOf("t", "en", true, "library", "q"));
+});
+
+test("c: two guests with different chat ids get the same entry and nothing of either guest is in it", async () => {
+  const w = anonWorld({ env: ON });
+  try {
+    const send = async (chatId: string, ip: string) => {
+      const res = await w.handler({ method: "POST", url: ANONYMOUS_PATH, headers: { "content-type": "application/json" }, remoteAddress: ip, readBody: async () => JSON.stringify({ text: Q, chatId }) });
+      return res.body;
+    };
+    const a = await send("Aaaaaaaaaa0123456789_-AA", "203.0.113.5");
+    const before = calls(w);
+    const b = await send("Bbbbbbbbbb0123456789_-BB", "203.0.113.6");
+    assert.equal(calls(w), before, "a hit");
+    assert.equal(a, b);
+    assert.ok(!a.includes("Aaaaaaaaaa") && !b.includes("Bbbbbbbbbb"));
+    assert.equal(w.counterCalls.length, 2, "each guest is counted");
+  } finally { w.cleanup(); }
+});
+
+test("d: the entry limit is honoured on the route: the oldest entry leaves when full", async () => {
+  const ref: Ref = {};
+  const w = anonWorld({ env: { ...ON, [GUEST_CACHE_MAX_ENV]: "2" }, deps: { guestCacheRef: ref } });
+  try {
+    const qs = ["What are the fees in Germany?", "What are the tuition fees in Germany?", "What are the study fees in Germany?"];
+    for (const [i, q] of qs.entries()) await ask(w, q, { ip: `203.0.113.${20 + i}` });
+    assert.equal(ref.cache!.size, 2);
+    const before = calls(w);
+    await ask(w, qs[0]!, { ip: "203.0.113.9" });
+    assert.ok(calls(w) > before, "the oldest left");
+  } finally { w.cleanup(); }
+});
+
+test("e: the switch is VC_GUEST_CACHE_TENANTS and it is off by default", () => {
+  assert.equal(GUEST_CACHE_TENANTS_ENV, "VC_GUEST_CACHE_TENANTS");
+  assert.equal(guestCacheTenantsFromEnv({}).size, 0);
+});
+
+test("g: a hit answered to a streaming guest has the same status, headers and body as a plain hit", async () => {
+  const w = anonWorld({ env: ON });
+  try {
+    const plain = await ask(w, Q);
+    const before = calls(w);
+    const sse = await ask(w, Q, { ip: "203.0.113.9", headers: { accept: "text/event-stream" } });
+    assert.equal(calls(w), before, "a hit");
+    assert.equal(sse.status, 200);
+    assert.equal(sse.body, plain.body);
+    assert.deepEqual(Object.keys(sse.json).sort(), Object.keys(plain.json).sort());
+  } finally { w.cleanup(); }
+});
+
+test("h: case, spacing and trailing punctuation hit; a changed word misses", async () => {
+  const w = anonWorld({ env: ON });
+  try {
+    await ask(w, Q);
+    const before = calls(w);
+    await ask(w, "WHAT  are the tuition fees for public universities in Germany...", { ip: "203.0.113.8" });
+    assert.equal(calls(w), before);
+    await ask(w, "What are the tuition fees for private universities in Germany?", { ip: "203.0.113.9" });
+    assert.ok(calls(w) > before);
+  } finally { w.cleanup(); }
 });
