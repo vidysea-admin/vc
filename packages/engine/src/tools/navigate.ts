@@ -2302,11 +2302,15 @@ const COUNTRY_CHOICES: readonly string[] = ["Germany", "Canada", "United Kingdom
  * site search on the next turn. Never the student's words.
  */
 const PROGRAMME_SEARCH_CUE = /(?<![\p{L}\p{N}])(?:universit(?:y|ies)|colleges?|courses?|programmes?|programs?|show me|find|list)(?![\p{L}\p{N}])|यूनिवर्सिटी|विश्वविद्यालय|कॉलेज|कोर्स|प्रोग्राम/iu;
+const OWN_CONTEXT_ASK = /(?<![\p{L}\p{N}])(?:thesis|notes?|resume|cv|friends?|life|steps?|topics?|projects?|internships?|jobs?)(?![\p{L}\p{N}])/iu;
 export function programmeCountryChoice(text: string): { head: string; chips: { label: string; ask: string }[] } | undefined {
   const words = readProgrammeWords(text);
   if (!words || words.level === undefined) return undefined;
   // A level alone ("what is a PhD", "tips for my masters thesis") is not a programme search: it needs a field the text names itself, or a search cue.
-  if (fieldIn(text) === undefined && !PROGRAMME_SEARCH_CUE.test(text.normalize("NFC"))) return undefined;
+  const t = text.normalize("NFC");
+  // Review 2 (14 Dec): a search word next to the student's own work ("find my masters notes", "list the steps", "undergrad life") is no programme search.
+  if (OWN_CONTEXT_ASK.test(t)) return undefined;
+  if (fieldIn(text) === undefined && (!PROGRAMME_SEARCH_CUE.test(t) || /(?<![\p{L}\p{N}])my(?![\p{L}\p{N}])/iu.test(t))) return undefined;
   const head = [words.level, words.field].filter((x) => x !== undefined).join(" ");
   return { head, chips: COUNTRY_CHOICES.map((c) => ({ label: c, ask: `${head} programmes in ${c}` })) };
 }

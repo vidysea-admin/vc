@@ -90,3 +90,14 @@ test("the country question does not promise that a typed country keeps the level
   const out = await signedIn("show me btech in computer science programs");
   assert.doesNotMatch(out.response.message ?? "", /type another/i);
 });
+
+test("review 2: a level with a search word but an own-context ask (notes, thesis, resume, friends, life, steps, 'my') gets no country question", () => {
+  for (const t of [
+    "find my masters notes", "find friends in masters", "find a good masters thesis topic", "I am doing btech, any courses for resume",
+    "tell me about the courses in my masters", "I want to do masters, list the steps", "show me undergrad life",
+    "tips for my masters thesis in computer science",
+  ]) assert.equal(programmeCountryChoice(t), undefined, t);
+  for (const t of ["show me masters", "btech colleges", "I want to do my masters in computer science", "mujhe masters ke liye university dikhao", "find mba programs"]) {
+    assert.ok(programmeCountryChoice(t), t);
+  }
+});
