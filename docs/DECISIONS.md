@@ -2492,3 +2492,18 @@ Follow-up unit: the five reader test cases that exist only in the dropped commit
 **Links:** D-229 (its part 3, the wider PathLynks reply; the tolerant read applies to the pre-prod tenant only); D-235; D-151; T-055; T-077; apps/api/src/partners.ts; apps/api/src/index.ts; apps/api/tests/partner-profile.test.ts; apps/api/tests/chat-profile.test.ts; apps/api/tests/signed-list-state.test.ts
 
 **Changes-authorized:** none
+
+## D-237 | 2026-12-14 | type: decision | status: ACTIVE
+
+**What:** First release under the 14 Dec re-baseline (D-235): three reviewed lanes go to the hosted test build together, on top of babd2220.
+- Lane C, the reader safety net (apps/api/src/partners.ts): on the Vidysea dev tenant the profile reply is read past an unknown or damaged section instead of refusing the turn. A list is reported as verified empty only when the site sent it empty and every truncated marker names a section VC knows and that is present in the reply; an unknown marker means no list is proven empty.
+- Lane D, the chat box (apps/widget/src/vc-widget.js, packages/schemas/src/ui-catalog.ts, packages/engine/src/tools/catalog.ts): server-sent chips, steps and a confirm card, programme cards, and the scroll fix (PL-65). A programme card's Shortlist needs its own tick box, checked at press time, and stays behind the existing save switch (signed in, test site, ?vc_save=1); it is not switched on for students until one real press on a test student. A confirm card with an action shows only what will be sent. Card text refuses control, direction and invisible characters (Hindi zero-width joiner and non-joiner are allowed). Links open only on the closed host list; another platform host opens in a new tab with noopener.
+- Lane E, the guest answer cache (apps/api/src/anonymous.ts): in memory only, off unless the hosted setting VC_GUEST_CACHE_TENANTS names the site. That setting is NOT added in this release. It caches only questions the engine classes as generic with no masked span, never time-sensitive asks (dates, fees, cutoffs, seats, rankings, admissions, "kab"), for 60 minutes by default and at most 24 hours, at most 2,000 answers.
+
+**Why:** These are the lanes the 14 Dec plan started first because they were already built (rows 1, 6, 11, 12). Releasing them together keeps one push and one proof slot, as the plan requires.
+
+**Result:** Reviews: lane C two blind reviewers APPROVE plus a delta review APPROVE; lane D cycle 2 security APPROVE and regression WARNING (Hindi ZWJ/ZWNJ refused), fixed test-first in 8fb64294; lane E cycle 2 privacy APPROVE (21 personal-detail probes, none cacheable) and correctness APPROVE. Tests on the release branch (14 Dec, 14:41-14:45 IST): API 1,413 pass 0 fail; engine 3,475 tests, 3,430 pass 0 fail 45 skip; schemas 146 pass 0 fail; widget 524 tests, 515 pass 0 fail 9 skip; type checks clean in API, engine and schemas. Status after push: released, not proven. Proof needs a signed-in test student on both test sites; the guest cache needs Umesh's yes for the hosted setting before it does anything.
+
+**Links:** D-235; D-236; D-151; D-196; T-055; PL-65; apps/api/src/partners.ts; apps/api/src/anonymous.ts; apps/widget/src/vc-widget.js; packages/schemas/src/ui-catalog.ts; packages/engine/src/tools/catalog.ts; apps/api/tests/partner-profile.test.ts; apps/api/tests/guest-answer-cache.test.ts; apps/widget/tests/chat-cards.test.js
+
+**Changes-authorized:** none
