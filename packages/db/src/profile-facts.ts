@@ -300,13 +300,24 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
       const id = preferenceIdentity(row.key) as string;
       groups.set(id, [...(groups.get(id) ?? []), row]);
     }
-    // 14 Dec (live 00185): a row that only restates, in another case, a value already saved on a sibling row is not a change.
-    // A proposed row of that kind is dropped; a confirmed row loses that pending change. Then it cannot win the dedupe below.
-    const savedIn = (group: ProfileFactDoc[], value: string) => group.some(s => s.status === "confirmed" && sameFactValue(s.value, value));
+    // 14 Dec (live 00185): a row that only restates, in another case, the value the reader shows as saved is not a change.
+    // "Saved" is the shown confirmed row only (the newest decision, same tie-break as below), never an older sibling.
+    // A proposed row of that kind is dropped, and so is a proposed row made before that decision (overtaken, so it cannot
+    // resurface later as an offer the student never saw); a confirmed row loses a restating pending change.
+    const shownSaved = new Map<string, ProfileFactDoc>();
+    for (const [id, group] of groups) {
+      const saved = group.filter(r => r.status === "confirmed").map(r => { const { pendingChange: _p, proposalPending: _q, ...bare } = r; return bare as ProfileFactDoc; })
+        .sort(compareFactRows)[0];
+      if (saved) shownSaved.set(id, saved);
+    }
+    const time = (v: string | undefined) => Date.parse(v ?? "") || 0;
     visible = visible.flatMap(row => {
-      const group = groups.get(preferenceIdentity(row.key) as string) ?? [row];
+      const saved = shownSaved.get(preferenceIdentity(row.key) as string);
       const next = row.pendingChange?.value ?? (row.status === "confirmed" ? undefined : row.value);
-      if (next === undefined || !savedIn(group, next)) return [row];
+      if (next === undefined || saved === undefined) return [row];
+      const overtaken = row.status !== "confirmed" && saved.factId !== row.factId
+        && time(row.pendingChange?.proposedAt ?? row.proposedAt) < time(saved.decidedAt);
+      if (!overtaken && !sameFactValue(saved.value, next)) return [row];
       if (row.status !== "confirmed") return [];
       const { pendingChange: _restated, proposalPending: _pending, ...kept } = row;
       return [kept as ProfileFactDoc];

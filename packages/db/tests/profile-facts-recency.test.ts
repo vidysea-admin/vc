@@ -246,3 +246,57 @@ test("a confirmed alias row whose pending change only restates a sibling's saved
   assert.equal(rows[0]?.value, "Doctor");
   assert.equal(rows[0]?.pendingChange, undefined);
 });
+
+// Review of the fix above: only the SHOWN saved value counts, never an older confirmed sibling.
+test("a change back to a value an older confirmed sibling still holds is offered (proposed row)", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "goal", "career_goal", "Doctor", "confirmed", "2024-05-20T00:00:00.000Z");
+  await seed(site, "old", "intended_career", "Teacher", "confirmed", "2024-05-01T00:00:00.000Z");
+  await site.collection("profile_facts").insertOne({
+    _id: "new", factId: "new", studentId, key: "desired_career", value: "teacher", status: "proposed", source: "chat",
+    proposedAt: then.toISOString(), pendingChange: { candidateId: "c1", version: "v1", value: "teacher", proposedAt: then.toISOString() },
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; pendingChange?: { value: string } }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.factId, "new");
+  assert.equal(rows[0]?.pendingChange?.value, "teacher");
+});
+
+test("a change back to a value an older confirmed sibling still holds is offered (pending on the shown row)", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "old", "intended_career", "Doctor", "confirmed", "2024-05-01T00:00:00.000Z");
+  await site.collection("profile_facts").insertOne({
+    _id: "goal", factId: "goal", studentId, key: "career_goal", value: "Nurse", status: "confirmed", source: "chat",
+    proposedAt: then.toISOString(), decidedAt: "2024-05-20T00:00:00.000Z",
+    pendingChange: { candidateId: "c1", version: "v1", value: "doctor", proposedAt: then.toISOString() },
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; value: string; pendingChange?: { value: string } }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.factId, "goal");
+  assert.equal(rows[0]?.value, "Nurse");
+  assert.equal(rows[0]?.pendingChange?.value, "doctor");
+});
+
+test("a proposed alias row made before the latest saved decision does not resurface as an offer", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "goal", "career_goal", "Nurse", "confirmed", "2024-07-01T00:00:00.000Z");
+  await site.collection("profile_facts").insertOne({
+    _id: "alias", factId: "alias", studentId, key: "intended_career", value: "doctor", status: "proposed", source: "chat",
+    proposedAt: then.toISOString(), pendingChange: { candidateId: "c1", version: "v1", value: "doctor", proposedAt: then.toISOString() },
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; value: string; pendingChange?: unknown }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.factId, "goal");
+  assert.equal(rows[0]?.value, "Nurse");
+  assert.equal(rows[0]?.pendingChange, undefined);
+});
+
+test("a new proposal after that decision lands on the shown row and is offered", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "goal", "career_goal", "Nurse", "confirmed", "2024-05-20T00:00:00.000Z");
+  const p = await proposeProfileFact(site, { studentId, key: "intended_career", value: "doctor", threadId: "t1" }, { now: then });
+  assert.equal(p?.factId, "goal");
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; pendingChange?: { value: string } }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.pendingChange?.value, "doctor");
+});
