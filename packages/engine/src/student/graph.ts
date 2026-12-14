@@ -6165,9 +6165,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const askGate = screen ?? (input.mode === "anonymous" && screenCfg?.anonymous === "no_source" ? noSourceScreen(input.text) : undefined);
       if (askGate && !(await timedStage("screen_wait", () => askGate).then((v) => v.verdict !== "possible", () => false))) return undefined;
       const askLang = replyLangIs(lang.reply, "hi") ? "hi" : replyLangIs(lang.reply, "hi-Latn") ? "hi-Latn" : "en";
-      const question = askLang === "hi" ? `${choice.head} के लिए आप किस देश में पढ़ना चाहते हैं? नीचे से चुनें या कोई और देश लिखें।`
-        : askLang === "hi-Latn" ? `${choice.head} ke liye aap kis desh mein padhna chahte hain? Neeche se chunein ya koi aur desh likhein.`
-        : `Which country are you considering for ${choice.head}? Pick one below, or type another.`;
+      const question = askLang === "hi" ? `${choice.head} के लिए आप किस देश में पढ़ना चाहते हैं? नीचे से चुनें।`
+        : askLang === "hi-Latn" ? `${choice.head} ke liye aap kis desh mein padhna chahte hain? Neeche se chunein.`
+        : `Which country are you considering for ${choice.head}? Pick one below.`;
       return { response: emptyResponse(input, "ok", question), claimSourceKinds: [], noToolReply: true, countryChips: choice.chips };
     }
     if (!site) return undefined;

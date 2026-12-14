@@ -38,7 +38,7 @@ test("programmeCountryChoice: nothing for no level, two levels, a visa or fee as
   for (const t of ["hello", "computer science", "MBA vs MS", "student visa for masters"]) {
     assert.equal(programmeCountryChoice(t), undefined, t);
   }
-  assert.ok(programmeCountryChoice("btech"));
+  assert.equal(programmeCountryChoice("btech"), undefined, "a level alone is not a programme search");
 });
 
 test("signed in on Vidysea: a level + field ask without a country gets the question and the chips, not a generic answer", async () => {
@@ -71,4 +71,22 @@ test("no country question for another tenant, the switch off, a named country, I
   assert.doesNotMatch(crisis.response.message ?? "", /which country/i);
   const named = await signedIn("show me btech in computer science programs in Germany");
   assert.equal(named.response.hostAction?.url, "https://dev-new.vidysea.com/search?q=Bachelor%20computer%20science%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor");
+});
+
+// Review 14 Dec: a study level alone is not a programme search; these plain questions keep their normal answer.
+test("a level alone in a plain question never gets the country question", async () => {
+  for (const t of ["what is a PhD", "tips for my masters thesis", "I am doing btech, need help with my resume", "tell me about undergrad life"]) {
+    assert.equal(programmeCountryChoice(t), undefined, t);
+    const out = await signedIn(t);
+    assert.equal(chips(out.response.ui).length, 0, t);
+    assert.doesNotMatch(out.response.message ?? "", /which country are you considering/i, t);
+  }
+  // a level with a programme cue still asks
+  assert.ok(programmeCountryChoice("show me masters"));
+  assert.ok(programmeCountryChoice("btech colleges"));
+});
+
+test("the country question does not promise that a typed country keeps the level and field", async () => {
+  const out = await signedIn("show me btech in computer science programs");
+  assert.doesNotMatch(out.response.message ?? "", /type another/i);
 });

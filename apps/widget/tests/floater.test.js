@@ -6370,3 +6370,12 @@ test("14 Dec replayed records turn: a neutral line and a Show again button that 
     } finally {q.h.destroy();}
   }
 });
+
+test("14 Dec review: a trailing shortlist turn that got the fresh-read button gets no second Show again button",async()=>{
+  const {q}=shortlistPanel({restoreTurns:shortlistRestore.map((t,i)=>i===1?{...t,text:STORED_RECORDS}:t)});
+  await q.h.ready;q.h.open();
+  try {
+    assert.ok(refreshBtn(q));
+    assert.ok(!showAgainBtn(q));
+  } finally {q.h.destroy();}
+});

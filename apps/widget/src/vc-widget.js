@@ -3391,6 +3391,7 @@
       if (!auth || !authValid || readOnlyChat || !ownsSelectedThread()) return;
       hist.forEach(function (a,i) {
         var q=hist[i-1];
+        if (freshChoice && freshChoice.parentNode===a.node) return; // offerFreshRead already gave this turn its own button
         if (!q || q.cls!=="me" || a.cls!=="bot" || !/^(?:Your portal records|Career categories) are checked live\./.test(a.text) || /14416|Tele-MANAS/i.test(a.text)) return;
         var lang=/[\u0900-\u097f]/.test(q.text)?"hi":/(?:^|[^\p{L}])(?:mujhe|meri|mera|mere|dikhao|batao|kya|hai|hain)(?![\p{L}])/iu.test(q.text)?"hi-Latn":"en";
         var kind=/^Career categories/.test(a.text)?"categories":(/shortlist|\u0936\u0949\u0930\u094d\u091f\u0932\u093f\u0938\u094d\u091f/i.test(q.text)?"shortlist":"records");
