@@ -66,6 +66,13 @@ function preferenceIdentity(key: string) {
   return HOBBY_ALIAS.test(key.trim()) ? "hobby" : canonicalPreferenceKey(key);
 }
 
+// 14 Dec: "Doctor" and "doctor" are one value. A text that differs from the saved one only in letter case or spacing
+// is not a change, so no "Should I change ... from "Doctor" to "doctor"?" question is raised.
+function sameFactValue(saved: string, next: string): boolean {
+  const norm = (v: string) => v.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  return norm(saved) === norm(next);
+}
+
 function currentEnough(f: ProfileFactDoc, now: number): boolean {
   // Legacy rows can still carry aliases such as careerInterest. Apply the same
   // clock to the stored spelling as to the key used for retrieval.
@@ -154,7 +161,15 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
         wroteProposal = true;
         return;
       }
-      if (!existing || (existing.status === "confirmed" && existing.value === value && currentEnough(existing, Date.parse(at)))) return;
+      if (!existing) return;
+      if (existing.status === "confirmed" && sameFactValue(existing.value, value) && currentEnough(existing, Date.parse(at))) {
+        // The student restated the saved value: a different change still waiting is dropped, as a "no" would drop it.
+        if (existing.pendingChange) await factsOf(db).updateOne(
+          { _id: factId, studentId: input.studentId, status: "confirmed", proposalToken: existing.proposalToken ?? { $exists: false },
+            "pendingChange.candidateId": existing.pendingChange.candidateId } as never,
+          { $set: { proposalToken }, $unset: { pendingChange: "", proposalPending: "" } } as never, op);
+        return;
+      }
       const updated = await factsOf(db).updateOne(
         { _id: factId, studentId: input.studentId, status: existing.status,
           proposalToken: existing.proposalToken ?? { $exists: false }, decidedAt: existing.decidedAt ?? { $exists: false } } as never,

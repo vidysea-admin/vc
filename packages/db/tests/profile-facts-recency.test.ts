@@ -29,3 +29,38 @@ test("weekly availability expires with or without a qualifying prefix, while a s
   assert.equal((await recentProfileFacts(site, studentId, +then)).length, 3);
   assert.deepEqual((await recentProfileFacts(site, studentId, +then + year)).map(f => f.key), ["career_goal"]);
 });
+
+// 14 Dec (PathLynks signed-in retest): a saved goal "Doctor" drew "Should I change career goal from "Doctor" to "doctor"?".
+// A value that differs from the confirmed one only in letter case or spacing is the same value: no change is proposed.
+test("a confirmed value is not re-proposed when the new text differs only in case or spacing; a real change still is", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  const fact = await proposeProfileFact(site, { studentId, key: "career_goal", value: "Doctor" }, { now: then });
+  assert.ok(fact);
+  await decideProfileFact(site, { studentId, factId: fact.factId, action: "confirm", value: "Doctor" }, { now: then });
+  for (const same of ["doctor", "DOCTOR", "  doctor ", "Doctor"]) {
+    await proposeProfileFact(site, { studentId, key: "career_goal", value: same }, { now: then });
+    const row = (await listProfileFacts(site, { studentId }))[0] as { value: string; pendingChange?: unknown };
+    assert.equal(row.pendingChange, undefined, JSON.stringify(same) + " is the saved value, so nothing is pending");
+    assert.equal(row.value, "Doctor", "the saved spelling is kept");
+  }
+  await proposeProfileFact(site, { studentId, key: "career_goal", value: "dentist" }, { now: then });
+  const changed = (await site.collection("profile_facts").findOne({ factId: fact.factId } as never)) as { pendingChange?: { value: string } } | null;
+  assert.equal(changed?.pendingChange?.value, "dentist", "a different value is still proposed");
+});
+
+// 14 Dec review: restating the saved value while a different change waits ("dentist") clears that change, as a "no" would,
+// so the stale question is not raised again on a turn that never mentioned it.
+test("restating the confirmed value in other case clears a different pending change; the returned row has nothing pending", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "vidysea-dev");
+  const fact = await proposeProfileFact(site, { studentId, key: "career_goal", value: "Doctor", threadId: "t1" }, { now: then });
+  assert.ok(fact);
+  await decideProfileFact(site, { studentId, factId: fact.factId, action: "confirm", value: "Doctor" }, { now: then });
+  const waiting = await proposeProfileFact(site, { studentId, key: "career_goal", value: "dentist", threadId: "t1" }, { now: then });
+  assert.equal((waiting as { pendingChange?: { value: string } } | null)?.pendingChange?.value, "dentist");
+  const back = await proposeProfileFact(site, { studentId, key: "career_goal", value: "DOCTOR", threadId: "t1" }, { now: then });
+  assert.equal((back as { pendingChange?: unknown } | null)?.pendingChange, undefined, "the returned row has no pending change");
+  const row = (await site.collection("profile_facts").findOne({ factId: fact.factId } as never)) as { value: string; status: string; pendingChange?: unknown; proposalPending?: unknown } | null;
+  assert.equal(row?.pendingChange, undefined, "the stale 'dentist' change is gone from the store");
+  assert.equal(row?.proposalPending, undefined);
+  assert.equal(row?.value, "Doctor"); assert.equal(row?.status, "confirmed");
+});
