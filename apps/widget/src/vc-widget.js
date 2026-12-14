@@ -3170,13 +3170,14 @@
       memoryListeners.splice(0).forEach(function (off) { off(); });
       // T-068: two parts. asks holds the "Should I remember this?" cards and is always on screen; facts is the "What I remember" list, a sheet the header button opens.
       var hadFocus = host.shadowRoot && host.shadowRoot.activeElement, onHead = !!hadFocus && hadFocus === askHeadNow; // 3 Dec: a rebuild must not drop focus from the drop-down header
+      var hadCard = !!askHeadNow; // 14 Dec: a card already on screen keeps the state the student gave it
       askHeadNow = null;
       memory.textContent = '';
       var asks = el(doc,'div','asks'), facts = factsSheet(), rows = 0;
       memory.appendChild(asks); memory.appendChild(facts);
       if (!r.ok || !r.body || !r.body.memory || !Array.isArray(r.body.memory.items)) {
         clearEvidence();accountLines=undefined;
-        asks.appendChild(el(doc,'p','warn','Memory unavailable. Please refresh before making a decision.')); return false;
+        asks.appendChild(el(doc,'p','warn','Memory unavailable. Please refresh before making a decision.')); keepLogEnd(); return false;
       }
       var choices = [], valid = [], firstRow = null, askCard = null, askHead = null, askBody = null, askCount = null, askN = 0;
       r.body.memory.items.slice(0,100).forEach(function (item) {
@@ -3240,10 +3241,18 @@
       else { var pic = memoryPicture(doc, valid); facts.insertBefore(pic.svg, firstRow); if (pic.note) facts.insertBefore(pic.note, firstRow); if (memOpen) fitPicture(); }
       if (choices.length === 1) pendingChoice = choices[0];
       if (!askCard) askOpen = true; // nothing pending: the next new item arrives open
+      // 14 Dec (live, Vidysea dev): the card is published some seconds after the reply and sits above the conversation. On a short panel an
+      // open card left the reply a strip of about 100 px, so a NEW card arrives folded there (its header still shows the count). With room
+      // to spare it still arrives open (3 Dec).
+      if (askCard && !hadCard && askOpen && log.clientHeight && log.clientHeight < 160) { askOpen = false; askHead.setAttribute('aria-expanded','false'); askBody.hidden = true; }
+      keepLogEnd();
       askHeadNow = askHead;
       if (onHead && askHead && askHead.focus) { var nowFocus = host.shadowRoot && host.shadowRoot.activeElement; if (!nowFocus || nowFocus === hadFocus) askHead.focus(); }
       return true;
     }
+    // 14 Dec (live, Vidysea dev): the memory box grows above the conversation after the reply has landed. The conversation gets shorter but
+    // keeps its scroll position, so the newest reply slid out of view under the save card. A conversation that was at its newest line stays there.
+    function keepLogEnd() { if (logAtBottom && !panel.hidden) log.scrollTop = log.scrollHeight; }
     // t057 run8 C6: the server publishes a proposed fact some seconds AFTER the reply (detached extraction), so the refresh right after the turn misses it.
     var profilePollTimers = [], profilePollMs = (env && Array.isArray(env.profilePollMs)) ? env.profilePollMs : [6000, 15000, 30000, 60000];
     function pollProfileAfterTurn() {

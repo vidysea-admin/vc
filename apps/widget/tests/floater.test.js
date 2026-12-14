@@ -1602,6 +1602,43 @@ test("3 Dec (real browser): the folded save card is one line and gives its room 
   t.diagnostic("SAVE-CARD [conversation, memory box] px " + JSON.stringify(seen));
 });
 
+test("14 Dec (live, Vidysea dev): a save card published after the reply never hides that reply; on a short panel it arrives folded", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const seen = {};
+  try {
+    for (const [w, h, layout] of [[375, 667], [360, 640], [1280, 800], [1280, 800, "page"]]) {
+      const { ctx, page, errors } = await rbPage(browser, { w, h });
+      const label = (layout || "float") + " " + w + "x" + h;
+      try {
+        // one saved fact, no card yet; two long answers so the conversation scrolls, and it sits at its newest line
+        await page.evaluate(rbFixture, { auth: true, facts: 1, pollMs: [600], layout, send: layout === "page" ? ["long one", "long two", "long three", "long four", "long five"] : ["long one", "long two"] });
+        const read = () => page.evaluate(() => { const sh = window.__h.host.shadowRoot, log = sh.querySelector(".log"), lr = log.getBoundingClientRect();
+          const bots = [...log.querySelectorAll(".bot")].filter((m) => /END-OF-REPLY/.test(m.textContent)), last = bots[bots.length - 1];
+          const rg = document.createRange(), tn = last && [...last.querySelectorAll("*"), last].map((n) => [...n.childNodes]).flat().find((n) => n.nodeType === 3 && /END-OF-REPLY/.test(n.data));
+          let endVisible = false;
+          if (tn) { const i = tn.data.indexOf("END-OF-REPLY"); rg.setStart(tn, i); rg.setEnd(tn, i + 12); const r = rg.getBoundingClientRect(); endVisible = r.height > 0 && r.top >= lr.top - 0.5 && r.bottom <= lr.bottom + 0.5; }
+          const ask = sh.querySelector(".ask-head");
+          return { scrolls: log.scrollHeight > log.clientHeight, gap: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), endVisible, logH: Math.round(lr.height), card: !!ask, expanded: ask ? ask.getAttribute("aria-expanded") : null }; });
+        const before = await read();
+        assert.equal(before.scrolls, true, label + ": the fixture conversation scrolls"); assert.equal(before.card, false, label + ": no card yet");
+        assert.equal(before.endVisible, true, label + ": the newest reply's last words are on screen before the card");
+        // the server publishes two pending items some seconds after the reply (as on the live site); the poll brings them
+        await page.evaluate(async () => { window.__rb.items = window.__rb.items.concat([{ factId: "p1", key: "preferred_country", value: "Germany", status: "proposed", source: "chat", readOnly: false }, { factId: "p2", key: "intended_degree", value: "Master", status: "proposed", source: "chat", readOnly: false }]); await new Promise((r) => setTimeout(r, 1100)); });
+        const after = await read();
+        assert.equal(after.card, true, label + ": the save card is there");
+        assert.ok(after.gap <= 2, label + ": the conversation stays at its newest line, " + after.gap + " px short");
+        assert.equal(after.endVisible, true, label + ": the newest reply's last words are still on screen");
+        if (after.expanded === "true") assert.ok(after.logH >= 160, label + ": an open card leaves at least 160 px of conversation, got " + after.logH);
+        if (w === 1280 && layout === "page") assert.equal(after.expanded, "true", label + ": with room to spare the card still arrives open (3 Dec)");
+        assert.deepEqual(errors, [], label + ": no page error");
+        seen[label] = { before: before.logH, after: after.logH, expanded: after.expanded };
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); }
+  t.diagnostic("SAVE-CARD-AFTER-REPLY " + JSON.stringify(seen));
+});
+
 test("T-068 memory: an empty memory says so in the list, and a memory that cannot be read is said outside the closed list", async () => {
   let fail = false;
   const f = authFetch((url) => (url.endsWith("/profile") ? (fail ? resp(503, {}) : resp(200, { memory: { items: [] } })) : null));
@@ -1841,6 +1878,7 @@ const rbFixture = async function (spec) {
     const t = String(text || "").toLowerCase();
     if (/crisis/.test(t)) return rs(200, { state: "escalated", message: "I am really sorry you are feeling this way. You are not alone.", claims: [], sources: [] });
     if (/nosource/.test(t)) return rs(200, { state: "no_sourced_answer", message: "I could not find a sourced answer to that.", claims: [], sources: [{ id: "w1", kind: "web", title: "Example govt page", url: "https://example.org/page" }] });
+    if (/^long/.test(t)) return rs(200, { state: "ok", message: Array.from({ length: 14 }, (_, i) => "Line " + (i + 1) + " of a long answer about universities in Germany.").join(" ") + " END-OF-REPLY", claims: [], sources: [] });
     if (/boom/.test(t)) return rs(500, { error: "internal", helpline: "Tele-MANAS 14416 (24x7) · Emergency 112" });
     if (/claims/.test(t)) return rs(200, { state: "ok", message: "Computer Science is a strong option if you like problem solving.", claims: [{ text: "Fees vary by college", sourceIds: ["a"], status: "verified" }, { text: "Placement rates differ by year", sourceIds: ["w"], status: "unverified" }], sources: [{ id: "a", kind: "toc", title: "Course guide" }, { id: "w", kind: "web", title: "AICTE", url: "https://www.aicte-india.org/" }], profileFactsUsed: [{ key: "grade", value: "12th", source: "pathlynks" }] });
     return rs(200, { state: "ok", message: "Hello from VC.", claims: [], sources: [] });
