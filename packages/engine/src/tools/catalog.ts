@@ -1449,36 +1449,65 @@ export function isOfficialSource(s: { title?: string | undefined; url?: string |
 }
 // 14 Dec (w14-official-sources): closed map of study-abroad exam / body -> official domains. Only domains known to be the body's own site.
 // Left out on purpose (not certain): dmat.de, any gmac.com alias, any regional TOEFL/IELTS test-centre site.
-export interface ExamBody { readonly id: string; readonly name: string; readonly re: RegExp; readonly domains: readonly string[]; readonly link: string }
+export interface ExamBody { readonly id: string; readonly name: string; readonly re: { test(text: string): boolean }; readonly aliases: readonly string[]; readonly weak?: readonly string[]; readonly domains: readonly string[]; readonly link: string }
 const EXAM_WORD = (words: string): RegExp => new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${words})(?![\p{L}\p{N}])`, "iu");
+// Review 1 (14 Dec): a short alias that is also an ordinary word or name (PTE Ltd, SOA the IT term) counts only in upper case or beside an exam word.
+const WEAK_CTX = String.raw`exams?|test|score|academic|certificate|india`;
+function weakWord(alias: string, extra = ""): { test(text: string): boolean } {
+  const upper = new RegExp(String.raw`(?<![\p{L}\p{N}])${alias.toUpperCase()}(?![\p{L}\p{N}])`, "u");
+  const near = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${alias}\s+(?:${WEAK_CTX})|(?:${WEAK_CTX})\s+${alias})(?![\p{L}\p{N}])`, "iu");
+  return { test: (t) => upper.test(t) || near.test(t) || (extra !== "" && new RegExp(extra, "iu").test(t)) };
+}
+const either = (a: { test(t: string): boolean }, b: { test(t: string): boolean }): { test(t: string): boolean } => ({ test: (t) => a.test(t) || b.test(t) });
+const ACTUARY = EXAM_WORD(String.raw`actuar(?:y|ies|ial)`);
 export const EXAM_BODIES: readonly ExamBody[] = Object.freeze([
-  { id: "gast", name: "g.a.s.t. (TestAS / dMAT)", re: EXAM_WORD(String.raw`d-?mat|testas|g\.?a\.?s\.?t\.?`), domains: ["gast.de", "testas.de"], link: "https://www.gast.de/" },
-  { id: "aps", name: "APS India", re: EXAM_WORD(String.raw`aps(?:\s+india)?`), domains: ["aps-india.de"], link: "https://www.aps-india.de/" },
-  { id: "gmat", name: "GMAT", re: EXAM_WORD("gmat"), domains: ["mba.com"], link: "https://www.mba.com/" },
-  { id: "gre", name: "GRE", re: EXAM_WORD("gre"), domains: ["ets.org"], link: "https://www.ets.org/gre.html" },
-  { id: "toefl", name: "TOEFL", re: EXAM_WORD("toefl"), domains: ["ets.org"], link: "https://www.ets.org/toefl.html" },
-  { id: "ielts", name: "IELTS", re: EXAM_WORD("ielts"), domains: ["ielts.org"], link: "https://www.ielts.org/" },
-  { id: "pte", name: "PTE Academic", re: EXAM_WORD("pte"), domains: ["pearsonpte.com"], link: "https://www.pearsonpte.com/" },
-  { id: "daad", name: "DAAD", re: EXAM_WORD("daad"), domains: ["daad.de"], link: "https://www.daad.de/en/" },
-  { id: "uniassist", name: "uni-assist", re: EXAM_WORD(String.raw`uni-?assist`), domains: ["uni-assist.de"], link: "https://www.uni-assist.de/en/" },
-  { id: "iai", name: "Institute of Actuaries of India", re: EXAM_WORD(String.raw`iai|actuar(?:y|ies|ial)`), domains: ["actuariesindia.org"], link: "https://www.actuariesindia.org/" },
-  { id: "ifoa", name: "Institute and Faculty of Actuaries", re: EXAM_WORD(String.raw`ifoa|actuar(?:y|ies|ial)`), domains: ["actuaries.org.uk"], link: "https://actuaries.org.uk/" },
-  { id: "soa", name: "Society of Actuaries", re: EXAM_WORD(String.raw`soa|actuar(?:y|ies|ial)`), domains: ["soa.org"], link: "https://www.soa.org/" },
-  { id: "ucat", name: "UCAT", re: EXAM_WORD("ucat"), domains: ["ucat.ac.uk"], link: "https://www.ucat.ac.uk/" },
+  { id: "gast", name: "g.a.s.t. (TestAS / dMAT)", re: EXAM_WORD(String.raw`d-?mat|testas|g\.?a\.?s\.?t\.?`), aliases: ["dmat", "d-mat", "testas", "gast", "g.a.s.t"], domains: ["gast.de", "testas.de"], link: "https://www.gast.de/" },
+  { id: "aps", name: "APS India", re: weakWord("aps"), aliases: ["aps"], weak: ["aps"], domains: ["aps-india.de"], link: "https://www.aps-india.de/" },
+  { id: "gmat", name: "GMAT", re: EXAM_WORD("gmat"), aliases: ["gmat"], domains: ["mba.com"], link: "https://www.mba.com/" },
+  { id: "gre", name: "GRE", re: EXAM_WORD("gre"), aliases: ["gre"], domains: ["ets.org"], link: "https://www.ets.org/gre.html" },
+  { id: "toefl", name: "TOEFL", re: EXAM_WORD("toefl"), aliases: ["toefl"], domains: ["ets.org"], link: "https://www.ets.org/toefl.html" },
+  { id: "ielts", name: "IELTS", re: EXAM_WORD("ielts"), aliases: ["ielts"], domains: ["ielts.org"], link: "https://www.ielts.org/" },
+  { id: "pte", name: "PTE Academic", re: weakWord("pte"), aliases: ["pte"], weak: ["pte"], domains: ["pearsonpte.com"], link: "https://www.pearsonpte.com/" },
+  { id: "daad", name: "DAAD", re: EXAM_WORD("daad"), aliases: ["daad"], domains: ["daad.de"], link: "https://www.daad.de/en/" },
+  { id: "uniassist", name: "uni-assist", re: EXAM_WORD(String.raw`uni-?assist`), aliases: ["uni-assist", "uniassist"], domains: ["uni-assist.de"], link: "https://www.uni-assist.de/en/" },
+  { id: "iai", name: "Institute of Actuaries of India", re: either(EXAM_WORD("iai"), ACTUARY), aliases: ["iai"], domains: ["actuariesindia.org"], link: "https://www.actuariesindia.org/" },
+  { id: "ifoa", name: "Institute and Faculty of Actuaries", re: either(EXAM_WORD("ifoa"), ACTUARY), aliases: ["ifoa"], domains: ["actuaries.org.uk"], link: "https://actuaries.org.uk/" },
+  { id: "soa", name: "Society of Actuaries", re: either(weakWord("soa"), ACTUARY), aliases: ["soa"], weak: ["soa"], domains: ["soa.org"], link: "https://www.soa.org/" },
+  { id: "ucat", name: "UCAT", re: EXAM_WORD("ucat"), aliases: ["ucat"], domains: ["ucat.ac.uk"], link: "https://www.ucat.ac.uk/" },
 ]);
 /** The mapped exams / bodies a question names (closed names only). */
 export function examBodiesIn(text: string): ExamBody[] {
   const t = (text ?? "").normalize("NFKC");
   return EXAM_BODIES.filter((b) => b.re.test(t));
 }
+const NAME_CUE = /(?:^|\s)(?:my\s+name\s+is|name\s+is|called|named|i\s+am|i'm|im|mera\s+naam|naam|friend|student|brother|sister|मेरा\s+नाम|नाम)$/u;
+/**
+ * Review 1 (14 Dec): the guest masker turns an unknown lowercase word into [NAME]. A masked token is put back only when the typed token equals one
+ * alias of the closed map exactly (a weak alias also needs upper case or an exam word beside it) and no name cue stands just before it. Returns
+ * the map's own constant alias, never the typed text.
+ */
+export function examAliasToRestore(typed: string, before: readonly string[], after: readonly string[]): string | undefined {
+  const lower = typed.toLowerCase();
+  const body = EXAM_BODIES.find((b) => b.aliases.includes(lower));
+  if (body === undefined) return undefined;
+  if (NAME_CUE.test(before.join(" ").toLowerCase().replace(/[?.!,]+(?=\s|$)/gu, ""))) return undefined;
+  if (body.weak?.includes(lower)) {
+    const ctx = new RegExp(`^(?:${WEAK_CTX})$`, "iu");
+    const near = [before[before.length - 1], after[0]].some((w) => w !== undefined && ctx.test(w.replace(/[?.!,]+$/u, "")));
+    if (!(typed === typed.toUpperCase() || near)) return undefined;
+  }
+  return body.aliases.find((a) => a === lower);
+}
 const hostMatches = (host: string, domain: string): boolean => host === domain || host.endsWith(`.${domain}`);
-/** True when the source's shown domain (title) or link host is one of these bodies' official domains. */
+/** True when the source's link host is one of these bodies' official domains. The title counts only on the grounding redirect host (its link is opaque; the title is the shown domain). */
 export function isExamOfficialSource(s: { title?: unknown; url?: unknown }, bodies: readonly ExamBody[]): boolean {
   if (bodies.length === 0) return false;
   const hosts: string[] = [];
+  let linkHost = "";
+  try { if (typeof s?.url === "string") linkHost = new URL(s.url).hostname.toLowerCase().replace(/^www\./, ""); } catch { /* not a link */ }
+  if (linkHost !== "") hosts.push(linkHost);
   const t = typeof s?.title === "string" ? s.title.trim().toLowerCase() : "";
-  if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(t)) hosts.push(t.replace(/^www\./, ""));
-  try { if (typeof s?.url === "string") hosts.push(new URL(s.url).hostname.toLowerCase().replace(/^www\./, "")); } catch { /* not a link */ }
+  if (linkHost === "vertexaisearch.cloud.google.com" && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(t)) hosts.push(t.replace(/^www\./, ""));
   return hosts.some((h) => bodies.some((b) => b.domains.some((d) => hostMatches(h, d))));
 }
 // PL-G-021 (10 Dec): Russian universities' own pages and the official Study in Russia portal. Review B: a Russia answer usually lists

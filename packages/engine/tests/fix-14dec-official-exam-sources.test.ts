@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
-import { examBodiesIn, EXAM_BODIES } from "../src/tools/catalog.js";
+import { GUEST_PRIVACY_JUDGE_SKILL, restoreListPronoun, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { examBodiesIn, EXAM_BODIES, isExamOfficialSource } from "../src/tools/catalog.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
 
 type Web = { text: string; sources: { url: string; title: string }[] };
@@ -78,7 +78,7 @@ test("only a forum came back + mapped exam: official link and the counselling pa
 
 test("no source at all + mapped exam (APS): official link and counsellor route", async () => {
   const w = world({ text: TXT, sources: [] });
-  const out = await w.run("when can I book the aps appointment");
+  const out = await w.run("when can I book the APS appointment");
   assert.equal(out.response.state, "no_sourced_answer");
   assert.ok(urls(out).some((x) => /aps-india\.de/.test(x)), JSON.stringify(out.response.sources));
   assert.ok(urls(out).some((x) => /\/packages$/.test(x)));
@@ -86,7 +86,7 @@ test("no source at all + mapped exam (APS): official link and counsellor route",
 
 test("PathLynks guest: official link, no Vidysea packages page", async () => {
   const w = world({ text: TXT, sources: [] });
-  const out = await w.run("when can I book the aps appointment", "pathlynks-preprod");
+  const out = await w.run("when can I book the APS appointment", "pathlynks-preprod");
   assert.ok(urls(out).some((x) => /aps-india\.de/.test(x)));
   assert.ok(!urls(out).some((x) => /\/packages$/.test(x)));
 });
@@ -100,12 +100,60 @@ test("unmapped topic with no source: unchanged (no official link, no packages pa
 
 test("stress turn naming an exam: no official-link fallback", async () => {
   const w = world({ text: TXT, sources: [] });
-  const out = await w.run("I am so stressed and anxious about the GMAT, I cannot sleep");
+  const out = await w.run("I am so stressed and anxious, when is the GMAT date, I cannot sleep");
   assert.ok(!urls(out).some((x) => /mba\.com|\/packages$/.test(x)), JSON.stringify(out.response.sources));
 });
 
 test("crisis turn naming an exam: crisis reply, no official-link fallback", async () => {
   const w = world({ text: TXT, sources: [] });
-  const out = await w.run("I want to kill myself because I failed the GMAT");
+  const out = await w.run("I want to kill myself, when is the GMAT date");
   assert.ok(!urls(out).some((x) => /mba\.com|\/packages$/.test(x)), JSON.stringify(out.response.sources));
+});
+
+test("review 1: a person's name that equals an exam alias stays masked; the exam word is restored only on its own", () => {
+  assert.equal(restoreListPronoun("My name is Soa", "My name is [NAME]"), "My name is [NAME]");
+  assert.equal(restoreListPronoun("my friend Gast wants to study", "my friend [NAME] wants to study"), "my friend [NAME] wants to study");
+  assert.equal(restoreListPronoun("I am Pte and I want dates", "I am [NAME] and I want dates"), "I am [NAME] and I want dates");
+  assert.equal(restoreListPronoun("mera naam Aps hai", "mera naam [NAME] hai"), "mera naam [NAME] hai");
+  assert.equal(restoreListPronoun("my friend Priya.Soa wants dates", "my friend [NAME] wants dates"), "my friend [NAME] wants dates");
+  assert.equal(restoreListPronoun("when is the dmat exam", "when is the [NAME] exam"), "when is the dmat exam");
+  assert.equal(restoreListPronoun("when is the DMAT exam?", "when is the [NAME] exam?"), "when is the dmat exam?");
+  assert.equal(restoreListPronoun("SOA exam dates", "[NAME] exam dates"), "soa exam dates");
+});
+
+test("review 2: bare PTE / SOA / APS need upper case or an exam word beside them", () => {
+  assert.deepEqual(examBodiesIn("Nanyang Pte Ltd internship dates"), []);
+  assert.deepEqual(examBodiesIn("soa architecture dates"), []);
+  assert.deepEqual(examBodiesIn("aps school fees"), []);
+  assert.deepEqual(examBodiesIn("PTE dates").map((b) => b.id), ["pte"]);
+  assert.deepEqual(examBodiesIn("pte exam dates").map((b) => b.id), ["pte"]);
+  assert.deepEqual(examBodiesIn("aps certificate").map((b) => b.id), ["aps"]);
+  assert.ok(examBodiesIn("SOA exams").some((b) => b.id === "soa"));
+});
+
+test("review 2: Nanyang Pte Ltd internship dates gets no hint and no fallback", async () => {
+  const w = world({ text: TXT, sources: [] });
+  const out = await w.run("Nanyang Pte Ltd internship dates");
+  assert.ok(!urls(out).some((x) => /pearsonpte|\/packages$/.test(x)), JSON.stringify(out.response.sources));
+  assert.ok(!w.seen.some((q) => /official site/i.test(q)), w.seen.join(" | "));
+});
+
+test("review 3: a source is official by its link host only, except the grounding redirect host whose title is the shown domain", () => {
+  const b = examBodiesIn("GMAT dates");
+  assert.equal(isExamOfficialSource({ url: "https://blog.example.org/x", title: "mba.com" }, b), false);
+  assert.equal(isExamOfficialSource({ url: "https://www.mba.com/exams", title: "blog" }, b), true);
+  assert.equal(isExamOfficialSource({ url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc", title: "mba.com" }, b), true);
+  assert.equal(isExamOfficialSource({ url: "https://evil.example.org/mba.com", title: "mba.com" }, b), false);
+});
+
+test("review 4: the fallback needs a narrow dates cue; exam syllabus gets none; Hinglish and Hindi text", async () => {
+  const w = world({ text: TXT, sources: [] });
+  const syl = await w.run("GRE exam syllabus");
+  assert.ok(!urls(syl).some((x) => /ets\.org|\/packages$/.test(x)), JSON.stringify(syl.response.sources));
+  const hl = await w.run("GMAT exam ki date kab hai");
+  assert.ok(urls(hl).some((x) => /mba\.com/.test(x)), JSON.stringify(hl.response));
+  assert.match(msg(hl), /official site dekhein/);
+  const hi = await w.run("GMAT परीक्षा की तारीख कब है");
+  assert.ok(urls(hi).some((x) => /mba\.com/.test(x)), JSON.stringify(hi.response));
+  assert.match(msg(hi), /आधिकारिक साइट/);
 });
