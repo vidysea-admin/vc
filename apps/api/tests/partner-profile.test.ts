@@ -459,3 +459,256 @@ test("T-055.14: late response cannot repopulate the cache after a newer read or 
     else assert.equal((await r.facts(SID))[1]?.value,"11");
   }
 });
+
+// ---------------------------------------------------------------------------
+// Part 1 (w14): scenarios of the older tolerant-reader tests ported to the LIVE reader behaviour.
+// ---------------------------------------------------------------------------
+type ProfileDrift = { site: string; dropped: string[]; absent: string[]; unknownFields: number };
+
+test("PL-own-data hostile (live, w14): a strict tenant refuses a missing, extra or mistyped section, a progress block or a body over 16 KiB; pre-prod still refuses another student, an oversize name or a body over 64 KiB; raw JSON and line breaks are cleaned", async () => {
+  const big = wide({ savedCareers: Array.from({ length: 4000 }, () => "y".repeat(10)) }); // about 52 KB
+  const strict: Array<[string, string]> = [
+    ["missing key", (() => { const o = JSON.parse(wide()) as Record<string, unknown>; delete o.chosenSubjects; return body(o); })()],
+    ["extra key", wide({ email: "x" })],
+    ["list not array", wide({ savedCareers: "Doctor" })],
+    ["assessments not object", wide({ assessments: [3, 5] })],
+    ["truncated not strings", wide({ truncated: [1] })],
+    ["progress block", wide({ progress: { completedTitles: [], extracurriculars: [], learningStyle: null, nextStep: null } })],
+    ["body over 16 KiB", big],
+  ];
+  for (const [label, text] of strict) {
+    const drift: ProfileDrift[] = [];
+    await assert.rejects(reader(fakeFetch(() => new Response(text, { status: 200 })).f, { tenantId: "pathlynks", onDrift: (d) => drift.push(d) }).facts(SID), label);
+    assert.deepEqual(drift, [], `${label}: a strict tenant never reports drift`);
+  }
+  const refuse: Array<[string, string]> = [
+    ["other student", wide({ studentId: "11111111-1111-4111-8111-111111111111" })],
+    ["oversize name", wide({ name: "x".repeat(500) })],
+    ["body over 64 KiB", wide({ savedCareers: Array.from({ length: 7000 }, () => "y".repeat(10)) })], // about 91 KB
+  ];
+  for (const [label, text] of refuse) {
+    const { f } = fakeFetch(() => new Response(text, { status: 200 }));
+    await assert.rejects(reader(f).facts(SID), label);
+  }
+  const saved = (await reader(fakeFetch(() => new Response(big, { status: 200 })).f).facts(SID)).find((x) => x.key === "saved_careers")!.value;
+  assert.match(saved, /; \+3988 more$/, "pre-prod reads the 52 KB body and bounds the list");
+  const { f } = fakeFetch(() => new Response(wide({ savedCareers: ['{"a":1}', "Doc\ntor", 7, null, { x: 1 }], careerMatches: [{ category: "Health\u0000care", fit: "high", careers: "Doctor" }] }), { status: 200 }));
+  const facts = await reader(f).facts(SID);
+  assert.equal(facts.find((x) => x.key === "saved_careers")!.value, "Doc tor; 7");
+  assert.equal(facts.find((x) => x.key === "career_matches")!.value, "Health care (fit: high)");
+});
+
+test("T-077 (w14): signed progress is bounded, owned and separate from self-reported preferences; a block that breaks a rule is left out alone and reported (13 Dec)", async()=>{
+  const progress = { completedTitles:["Learning Style","Multiple Intelligence","Personality"],learningStyle:"Visual",
+    nextStep:"Master NCERT Biology Chapters",extracurriculars:["Science Club"] };
+  const read=async(changes:Record<string,unknown>)=>{
+    const drift:ProfileDrift[]=[]; let shape:string|undefined;
+    const facts=await reader(fakeFetch(()=>new Response(wide(changes),{status:200})).f,{onDrift:(d)=>drift.push(d)}).facts(SID,(_r,s)=>{shape=s;});
+    return {facts,drift,shape,get:(k:string)=>facts.find(x=>x.key===k)?.value};
+  };
+  const good=await read({progress});
+  assert.equal(good.shape,"progress");
+  assert.deepEqual(good.drift,[]);
+  assert.match(good.get("assessment_status")??"",/Multiple Intelligence/);
+  assert.equal(good.get("assessment_learning_style"),"Visual");
+  assert.equal(good.get("quest_next_step"),progress.nextStep);
+  assert.equal(good.get("quest_extracurriculars"),"Science Club");
+  for(const bad of [{...progress,extra:true},{...progress,completedTitles:["Personality","Personality"]},
+    {...progress,learningStyle:"unexpected"}, {...progress,nextStep:"https://untrusted.invalid"},
+    {...progress,extracurriculars:["Chess Club. Secret Contact"]}, null, "progress",
+    {...progress,completedTitles:["Learning Style"]}]) {
+    const r=await read({progress:bad});
+    const label=JSON.stringify(bad);
+    assert.equal(r.shape,"expanded",label);
+    assert.equal(r.get("assessment_status"),"3 assessments completed, 2 started and not finished",label);
+    for(const k of ["assessment_learning_style","quest_next_step","quest_extracurriculars"]) assert.equal(r.get(k),undefined,`${label}: ${k}`);
+    assert.deepEqual(r.drift,[{site:"pathlynks-preprod",dropped:["progress"],absent:[],unknownFields:0}],label);
+    assert.ok(!JSON.stringify(r.facts).includes("Secret Contact"),label);
+  }
+  const noCount=await read({progress,assessments:null});
+  assert.equal(noCount.get("assessment_status"),undefined);
+  assert.equal(noCount.get("quest_next_step"),undefined,"titles without an assessment count leave the whole block out");
+  assert.deepEqual(noCount.drift.map((d)=>d.dropped),[["progress"]]);
+  await assert.rejects(read({progress,studentId:"wrong-owner"}));
+});
+
+// ---------------------------------------------------------------------------
+// 13 Dec tolerant reader (PathLynks pre-prod only): the four core fields still refuse when wrong. Any other section that is missing, broken or new is
+// left out alone and reported to onDrift (fixed section names and a count, never a value, a site field name or the student id), so a site change no
+// longer refuses the student's whole turn. Strict tenants keep the old exact rules (tests above).
+// ---------------------------------------------------------------------------
+const readPL = async (text: string, extra: Partial<Parameters<typeof createPartnerProfileReader>[0]> = {}) => {
+  const drift: ProfileDrift[] = [];
+  let shape: string | undefined;
+  const facts = await reader(fakeFetch(() => new Response(text, { status: 200 })).f, { onDrift: (d) => drift.push(d), ...extra }).facts(SID, (_r, s) => { shape = s; });
+  return { facts, drift, shape, keys: facts.map((x) => x.key), get: (k: string) => facts.find((x) => x.key === k)?.value };
+};
+const core = (o: Record<string, unknown> = {}) => body({ studentId: UUID, name: "Asha Rao", grade: "10", verifiedAdult: false, ...o });
+const withoutKeys = (...drop: string[]) => { const o = JSON.parse(wide()) as Record<string, unknown>; for (const k of drop) delete o[k]; return body(o); };
+const ALL_KEYS = ["name", "grade", "career_matches", "saved_careers", "compare_list", "assessment_status", "chosen_subjects"];
+
+test("Tolerant reader: an unknown top-level field is read past and counted; its name and value never reach the facts or the report", async () => {
+  const r = await readPL(wide({ hobbies: ["SECRET-CONTACT"], parentPhoneNote: "SECRET-CONTACT", progressV2: { nextStep: "SECRET-CONTACT" } }));
+  assert.equal(r.shape, "expanded");
+  assert.deepEqual(r.keys, ALL_KEYS);
+  assert.deepEqual(r.drift, [{ site: "pathlynks-preprod", dropped: [], absent: [], unknownFields: 3 }]);
+  const seen = JSON.stringify(r.facts) + JSON.stringify(r.drift);
+  for (const s of ["SECRET-CONTACT", "hobbies", "parentPhoneNote", "progressV2", UUID]) assert.ok(!seen.includes(s), s);
+});
+
+test("Tolerant reader: a broken section is left out alone and named; the rest of the reply is still read", async () => {
+  const cases: Array<[string, Record<string, unknown>, string, string | undefined]> = [
+    ["saved careers not a list", { savedCareers: "Doctor" }, "savedCareers", "saved_careers"],
+    ["assessments a list", { assessments: [3, 5] }, "assessments", "assessment_status"],
+    ["assessments over the total", { assessments: { completed: 7, total: 5 } }, "assessments", "assessment_status"],
+    ["assessments not whole numbers", { assessments: { completed: 1.5, total: 5 } }, "assessments", "assessment_status"],
+    ["career matches an object", { careerMatches: {} }, "careerMatches", "career_matches"],
+    ["subjects null", { chosenSubjects: null }, "chosenSubjects", "chosen_subjects"],
+  ];
+  for (const [label, change, section, lost] of cases) {
+    const r = await readPL(wide(change));
+    assert.equal(r.shape, "expanded", label);
+    assert.deepEqual(r.keys, ALL_KEYS.filter((k) => k !== lost), label);
+    assert.deepEqual(r.drift, [{ site: "pathlynks-preprod", dropped: [section], absent: [], unknownFields: 0 }], label);
+  }
+  const cut = await readPL(wide({ truncated: [1] }));
+  assert.deepEqual(cut.keys, ALL_KEYS, "a broken cut list keeps every list");
+  assert.deepEqual(cut.drift[0]?.dropped, ["truncated"]);
+  assert.match(cut.get("career_matches")!, /; more not shown$/, "without a valid cut list every list is read as possibly cut");
+  assert.equal(cut.get("saved_careers"), "Doctor; Physiotherapist; more not shown");
+  assert.equal(cut.get("compare_list"), "Doctor; Pharmacist; more not shown");
+  assert.equal(cut.get("chosen_subjects"), "Physics, Chemistry, Biology, more not shown");
+  const several = await readPL(wide({ savedCareers: 5, assessments: "3 of 5", newThing: 1 }));
+  assert.deepEqual(several.drift, [{ site: "pathlynks-preprod", dropped: ["savedCareers", "assessments"], absent: [], unknownFields: 1 }]);
+});
+
+// Reviews A+B (13 Dec): a list whose entries all changed shape (saved careers sent as objects, say) gave no fact and no drift report, so the change was
+// invisible in the log, and the reply type still said "expanded".
+test("Tolerant reader: a list sent with entries the reader cannot use is named dropped; a partly readable or empty list is not; strict tenants are unchanged", async () => {
+  const cases: Array<[string, Record<string, unknown>, string, string]> = [
+    ["career matches all unreadable", { careerMatches: [null, { category: "Design" }] }, "careerMatches", "career_matches"],
+    ["saved careers sent as objects", { savedCareers: [{ title: "Doctor" }, { title: "Nurse" }] }, "savedCareers", "saved_careers"],
+    ["compare list of objects and nulls", { compareList: [{ id: 7 }, null, true] }, "compareList", "compare_list"],
+    ["subjects sent as objects", { chosenSubjects: [{ subject: "Physics" }] }, "chosenSubjects", "chosen_subjects"],
+  ];
+  for (const [label, change, section, lost] of cases) {
+    const r = await readPL(wide(change));
+    assert.equal(r.shape, "expanded", label);
+    assert.deepEqual(r.keys, ALL_KEYS.filter((k) => k !== lost), label);
+    assert.deepEqual(r.drift, [{ site: "pathlynks-preprod", dropped: [section], absent: [], unknownFields: 0 }], label);
+  }
+  const partly = await readPL(wide({ savedCareers: ["Doctor", { title: "Nurse" }] }));
+  assert.equal(partly.get("saved_careers"), "Doctor");
+  assert.deepEqual(partly.drift, [], "a partly readable list keeps what it can and is not drift");
+  const empty = await readPL(wide({ savedCareers: [], compareList: [], chosenSubjects: [] }));
+  assert.deepEqual(empty.keys, ["name", "grade", "career_matches", "assessment_status"]);
+  assert.equal(empty.shape, "expanded");
+  assert.deepEqual(empty.drift, [], "an empty list is the student's real 'none yet', never drift");
+  const junk = JSON.parse(wide({ careerMatches: [null], savedCareers: [{}], compareList: [{}], chosenSubjects: [{}] })) as Record<string, unknown>;
+  delete junk.assessments;
+  const nothing = await readPL(body(junk));
+  assert.equal(nothing.shape, "basic", "no usable section left, so the account summary never claims an expanded profile");
+  assert.deepEqual(nothing.keys, ["name", "grade"]);
+  assert.deepEqual(nothing.drift, [{ site: "pathlynks-preprod", dropped: ["careerMatches", "savedCareers", "compareList", "chosenSubjects"], absent: ["assessments"], unknownFields: 0 }]);
+  let strictShape: string | undefined;
+  const strict = await reader(fakeFetch(() => new Response(wide({ savedCareers: [{ title: "Doctor" }] }), { status: 200 })).f, { tenantId: "pathlynks" }).facts(SID, (_r, s) => { strictShape = s; });
+  assert.deepEqual(strict.map((x) => x.key), ALL_KEYS.filter((k) => k !== "saved_careers"), "a strict tenant reads as before");
+  assert.equal(strictShape, "expanded");
+});
+
+// Difference from the older test: live names an absent "truncated" before "assessments" (the order preprodSections checks them); the older test expected the reverse.
+test("Tolerant reader: a missing section is named absent and never invented; with no valid section left the reply type is basic", async () => {
+  const one = await readPL(core({ careerMatches: [{ category: "Healthcare", fit: 82, careers: ["Doctor"] }] }));
+  assert.equal(one.shape, "expanded");
+  assert.deepEqual(one.keys, ["name", "grade", "career_matches"]);
+  assert.match(one.get("career_matches")!, /^Healthcare \(fit: 82, careers: Doctor\); more not shown$/);
+  assert.deepEqual(one.drift, [{ site: "pathlynks-preprod", dropped: [], absent: ["savedCareers", "compareList", "chosenSubjects", "truncated", "assessments"], unknownFields: 0 }]);
+  const bare = await readPL(core({ futureField: { a: 1 } }));
+  assert.equal(bare.shape, "basic");
+  assert.deepEqual(bare.keys, ["name", "grade"]);
+  assert.deepEqual(bare.drift, [{ site: "pathlynks-preprod", dropped: [], absent: ["careerMatches", "savedCareers", "compareList", "chosenSubjects", "truncated", "assessments"], unknownFields: 1 }]);
+  const noCut = await readPL(withoutKeys("truncated"));
+  assert.deepEqual(noCut.drift[0]?.absent, ["truncated"]);
+  assert.equal(noCut.get("saved_careers"), "Doctor; Physiotherapist; more not shown");
+  const noAssessments = await readPL(withoutKeys("assessments"));
+  assert.equal(noAssessments.shape, "expanded");
+  assert.equal(noAssessments.get("assessment_status"), undefined);
+  assert.deepEqual(noAssessments.drift[0]?.absent, ["assessments"]);
+});
+
+test("Tolerant reader: a missing or broken core field still refuses the whole read, with no drift report", async () => {
+  const cases: Array<[string, string]> = [
+    ["other student", wide({ studentId: "11111111-1111-4111-8111-111111111111", futureField: 1 })],
+    ["upper-case echo", wide({ studentId: UUID.toUpperCase() })],
+    ["name not a string", wide({ name: 5 })],
+    ["name over 200 letters", wide({ name: "x".repeat(201) })],
+    ["grade missing", withoutKeys("grade")],
+    ["verifiedAdult missing, a new field instead", body({ ...(JSON.parse(withoutKeys("verifiedAdult")) as object), futureField: true })],
+    ["verifiedAdult a string", wide({ verifiedAdult: "false" })],
+  ];
+  for (const [label, text] of cases) {
+    const drift: ProfileDrift[] = [];
+    await assert.rejects(reader(fakeFetch(() => new Response(text, { status: 200 })).f, { onDrift: (d) => drift.push(d) }).facts(SID), label);
+    assert.deepEqual(drift, [], label);
+  }
+});
+
+test("Tolerant reader: pre-prod reads a body of exactly 64 KiB and refuses one byte more; a strict tenant keeps 16 KiB", async () => {
+  const base = wide({ savedCareers: [""] });
+  const exact = wide({ savedCareers: ["y".repeat(65_536 - Buffer.byteLength(base))] });
+  assert.equal(Buffer.byteLength(exact), 65_536);
+  const r = await readPL(exact);
+  assert.equal(r.get("saved_careers"), "y".repeat(300));
+  assert.deepEqual(r.drift, []);
+  await assert.rejects(readPL(wide({ savedCareers: ["y".repeat(65_537 - Buffer.byteLength(base))] })), "one byte over 64 KiB");
+  await assert.rejects(reader(fakeFetch(() => new Response(wide({ savedCareers: ["y".repeat(20_000)] }), { status: 200 })).f, { tenantId: "pathlynks" }).facts(SID), "a strict tenant keeps 16 KiB");
+  await assert.rejects(readPL(ok({ name: "x".repeat(5000) })), "the 4-key body keeps its 4 KiB cap");
+});
+
+test("Tolerant reader: today's three reply types read exactly as before and report nothing", async () => {
+  const basic = await readPL(ok());
+  assert.equal(basic.shape, "basic");
+  assert.deepEqual(basic.keys, ["name", "grade"]);
+  const expanded = await readPL(wide());
+  assert.equal(expanded.shape, "expanded");
+  assert.deepEqual(expanded.keys, ALL_KEYS);
+  assert.equal(expanded.get("career_matches"), "Healthcare (fit: 82, careers: Doctor, Nurse); Design (fit: 64)");
+  const progress = await readPL(wide({ progress: { completedTitles: [], extracurriculars: ["Science Club"], learningStyle: null, nextStep: "Finish the stream quiz" } }));
+  assert.equal(progress.shape, "progress");
+  assert.equal(progress.get("quest_next_step"), "Finish the stream quiz");
+  assert.deepEqual([...basic.drift, ...expanded.drift, ...progress.drift], []);
+});
+
+test("Tolerant reader: partnerProfileReadersFromEnv passes onDrift through; a cached read reports nothing again; a throwing observer never breaks the read", async () => {
+  const drift: ProfileDrift[] = [];
+  let calls = 0;
+  const m = partnerProfileReadersFromEnv({ VC_PATHLYNKS_PREPROD_PROFILE_URL: BASE, VC_PROFILE_SIGNING_KEY: PRIV }, { onDrift: (d) => drift.push(d),
+    fetch: (async () => { calls++; return new Response(wide({ futureField: true }), { status: 200 }); }) as unknown as typeof fetch });
+  const r = m.get("pathlynks-preprod")!;
+  assert.ok((await r.facts(SID)).some((x) => x.key === "career_matches"));
+  let cached: boolean | undefined;
+  let shape: string | undefined;
+  await r.facts(SID, (_r, s, c) => { shape = s; cached = c; });
+  assert.equal(calls, 1);
+  assert.equal(cached, true);
+  assert.equal(shape, "expanded");
+  assert.deepEqual(drift, [{ site: "pathlynks-preprod", dropped: [], absent: [], unknownFields: 1 }]);
+  const thrower = reader(fakeFetch(() => new Response(wide({ futureField: 1 }), { status: 200 })).f, { onDrift: () => { throw new Error("observer down"); } });
+  assert.deepEqual((await thrower.facts(SID)).map((x) => x.key), ALL_KEYS);
+});
+
+// Review A (13 Dec): only a synchronous throw was caught. An async observer that rejects would become an unhandled rejection, which stops the process.
+test("Tolerant reader: an async observer that rejects never breaks the read and leaves no unhandled rejection", async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (e: unknown) => { unhandled.push(e); };
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    const r = reader(fakeFetch(() => new Response(wide({ futureField: 1 }), { status: 200 })).f, { onDrift: async () => { throw new Error("observer down"); } });
+    assert.deepEqual((await r.facts(SID)).map((x) => x.key), ALL_KEYS);
+    await new Promise((res) => setImmediate(res));
+    await new Promise((res) => setImmediate(res));
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+});
