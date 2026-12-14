@@ -55,6 +55,23 @@ test("mode resolution: the two test tenants are shadow, any other tenant is off,
   assert.equal(resolveUnderstandMode("vidysea-dev", { [UNDERSTAND_MODE_ENV]: "garbage" }), "shadow");
 });
 
+test("mode resolution: env parsing is forgiving about case, space and commas, and strict about shape", () => {
+  const m = (site: string, v: string) => resolveUnderstandMode(site, { [UNDERSTAND_MODE_ENV]: v });
+  assert.equal(m("vidysea-dev", "  LIVE  "), "live");
+  assert.equal(m("vidysea-dev", "live,"), "live");
+  assert.equal(m("vidysea-dev", ",,vidysea-dev=live,"), "live");
+  assert.equal(m("vidysea-dev", "vidysea-dev="), "shadow", "an empty mode is ignored");
+  assert.equal(m("vidysea-dev", "vidysea-dev=live=x"), "shadow", "a malformed pair is rejected");
+  assert.equal(m("vidysea-dev", "=live"), "shadow");
+  assert.equal(m("vidysea-dev", "live,pathlynks-preprod=off"), "live", "a bare value mixed with pairs still applies to the test tenants");
+  assert.equal(m("pathlynks-preprod", "live,pathlynks-preprod=off"), "off");
+  assert.equal(m("some-real-site", "live,some-real-site=live"), "live");
+  assert.equal(m("some-real-site", "live"), "off");
+  assert.equal(m("Vidysea-Dev", "vidysea-dev=live"), "live", "tenant ids compare case-insensitively on the site side");
+  assert.equal(m("vidysea-dev", "VIDYSEA-DEV=Live"), "live", "and on the env side");
+  assert.equal(m("SOME-real-site", "some-REAL-site=shadow"), "shadow");
+});
+
 test("the gate drop needs an answer in time, one of three intents and no reader", () => {
   assert.equal(understandAllowsGateDrop(null), false);
   for (const intent of ["search_kb", "explore", "rank_options"]) assert.equal(understandAllowsGateDrop({ ...good, intent }), true, intent);
@@ -88,7 +105,8 @@ test("shadow: the same turn with understand on and off gives an identical reply;
     assert.deepEqual(on.response, off.response, text);
   }
   await flush();
-  assert.equal(events.length, 3, "one line per turn");
+  assert.equal(events.length, 2, "shadow starts the call only where the sign-in gate fires: the two gated turns, not the tuition question");
+  assert.ok(events.every((e) => e.rulesIntent === "sign_in_required"));
   for (const e of events) {
     assert.equal(e.event, "chat_understand");
     assert.equal(e.level, "info");
@@ -175,18 +193,33 @@ test("shadow: a failing log sink never changes the reply", async () => {
   assert.deepEqual(on.response, off.response);
 });
 
-test("shadow: a signed-in turn is logged with role signed, the reply unchanged", async () => {
-  const events: UnderstandEvent[] = [];
-  const run = (over: Partial<StudentGraphDeps>) => runStudentTurn(deps({ ...over, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }) }), {
-    mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text: "How much is tuition in Canada?",
-  } as never);
-  const off = await run({});
-  const on = await run(understandDeps({ ...good, intent: "search_kb" }, {}, events));
+test("a signed-in turn makes no understand call in shadow and in live, and the reply is unchanged", async () => {
+  for (const env of [{}, { [UNDERSTAND_MODE_ENV]: "live" }]) {
+    const events: UnderstandEvent[] = [];
+    const run = (over: Partial<StudentGraphDeps>) => runStudentTurn(deps({ ...over, kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }) }), {
+      mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text: "What are my options?",
+    } as never);
+    const off = await run({});
+    const u = understandDeps({ ...good, intent: "explore" }, env, events);
+    const on = await run(u);
+    assert.deepEqual(on.response, off.response);
+    await flush();
+    assert.equal(events.length, 0);
+    assert.equal((u.understand!.provider as unknown as { calls: unknown[] }).calls.length, 0);
+  }
+});
+
+test("small talk makes no understand call, even in live", async () => {
+  const u = understandDeps(good, { [UNDERSTAND_MODE_ENV]: "live" });
+  await guest("hello", u, undefined);
+  assert.equal((u.understand!.provider as unknown as { calls: unknown[] }).calls.length, 0);
+});
+
+test("a throwing understand setup never breaks the turn", async () => {
+  const off = await guest("What are my options?");
+  const bad = { understand: { provider: null as never, env: { get [UNDERSTAND_MODE_ENV](): string { throw new Error("env"); } } as never } };
+  const on = await guest("What are my options?", bad);
   assert.deepEqual(on.response, off.response);
-  await flush();
-  assert.equal(events.length, 1);
-  assert.equal(events[0]!.role, "signed");
-  assert.equal(events[0]!.site, "vidysea-dev");
 });
 
 // ---- live: the guest sign-in gate ----
@@ -250,4 +283,65 @@ test("live: a signed-in turn is unchanged", async () => {
   const off = await run({});
   const on = await run(understandDeps({ ...good, intent: "explore" }, LIVE));
   assert.deepEqual(on.response, off.response);
+});
+
+// Each condition alone: the plain rules gate the text, understand says explore with no reader, and the turn must stay gated.
+async function staysGated(text: string, partner = "vidysea-dev", over: Partial<StudentGraphDeps> = {}) {
+  const events: UnderstandEvent[] = [];
+  const base = await guest(text, over, CTX, partner);
+  assert.equal(base.response.state, "sign_in_required", `premise: the rules gate ${text}: ${base.response.state}`);
+  const out = await guest(text, { ...over, ...understandDeps({ ...good, intent: "explore" }, LIVE, events) }, CTX, partner);
+  assert.deepEqual(out.response, base.response, text);
+  await flush();
+  assert.equal(events.length, 1, text);
+  assert.equal(events[0]!.rulesIntent, "sign_in_required");
+  assert.equal(events[0]!.gateDropped, false, text);
+}
+
+test("live: stress alone keeps the gate", async () => { await staysGated("Honestly I feel so stressed, what are my options?"); });
+test("live: an identifier span alone keeps the gate", async () => { await staysGated("What are my options? I live in Pune"); });
+test("live: an own number alone keeps the gate", async () => { await staysGated("With 62 marks in 12th, which course should I pick?"); });
+test("live: an own-data ask keeps the gate", async () => { await staysGated("show my saved grades, what are my options?"); });
+test("live: the judge's stored_data keeps the gate", async () => {
+  const judge = new MockProvider({ responses: { "guest-privacy-judge": { verdict: "stored_data", masked: "What are my options?", reason: "own_data" } as never } });
+  await staysGated("What are my options?", "vidysea-dev", { guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 } });
+});
+test("live: a personal detail on PathLynks keeps the gate", async () => {
+  await staysGated("My daughter has diabetes, which course should I pick?", "pathlynks-preprod");
+});
+
+test("live: PathLynks guest, general ask: the gate is dropped, the invite follows the first turn, the KB sees masked text only", async () => {
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const events: UnderstandEvent[] = [];
+  const ctx = [{ q: "I like biology and art", a: "Options: Biotechnology, Genetics. Call 9876543210 for more." }];
+  for (const context of [undefined, ctx]) {
+    const base = await guest("What should I do after school?", {}, context, "pathlynks-preprod");
+    assert.equal(base.response.state, "sign_in_required");
+    const out = await guest("What should I do after school?", { ...understandDeps({ ...good, intent: "rank_options" }, LIVE, events), kb }, context, "pathlynks-preprod");
+    assert.notEqual(out.response.state, "sign_in_required", "pathlynks");
+  }
+  await flush();
+  assert.equal(events.length, 2);
+  assert.ok(events.every((e) => e.gateDropped));
+  assert.ok(kb.calls.length > 0, "the KB was searched");
+  assert.ok(!JSON.stringify(kb.calls).includes("9876543210"), "no raw context reaches the KB");
+});
+
+test("live: the second drop site (Vidysea classifier gate) drops with masked text", async () => {
+  const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+  const events: UnderstandEvent[] = [];
+  const out = await guest("Which course is best for me?", { ...understandDeps({ ...good, intent: "search_kb" }, LIVE, events), kb });
+  const base = await guest("Which course is best for me?");
+  assert.equal(base.response.state, "sign_in_required");
+  assert.notEqual(out.response.state, "sign_in_required");
+  assert.ok(kb.calls.length > 0);
+});
+
+test("live: a provider that hangs past the 2.5 s default keeps the gate and the turn finishes in about 3 s", async () => {
+  const hang = fake(() => new Promise(() => undefined));
+  const started = Date.now();
+  const out = await guest("What are my options?", { understand: { provider: hang, env: LIVE } });
+  const took = Date.now() - started;
+  assert.equal(out.response.state, "sign_in_required");
+  assert.ok(took >= 2000 && took < 3500, `took ${took} ms`);
 });

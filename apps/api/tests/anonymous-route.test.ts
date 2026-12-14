@@ -1426,7 +1426,8 @@ test("W14 understand: a vidysea-dev guest turn logs one text-free chat_understan
   const lines: Record<string, unknown>[] = [];
   const answer = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en" };
   const understand = { provider: { kind: "mock" as const, model: "u-fake", generate: async () => answer } as never, onTurn: (e: unknown) => { lines.push(e as Record<string, unknown>); } };
-  const text = "How much are tuition fees for public universities in Germany?";
+  // Shadow starts the call only where the guest sign-in gate fires, so the text is a gated one.
+  const text = "What are my options?";
   const fake = createFakeMongoClient();
   const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
   const pepper = "synthetic-fixture-pepper-for-understand";
@@ -1446,6 +1447,6 @@ test("W14 understand: a vidysea-dev guest turn logs one text-free chat_understan
     assert.equal(lines[0]!.event, "chat_understand");
     assert.equal(lines[0]!.site, "vidysea-dev");
     assert.equal(lines[0]!.role, "guest");
-    assert.ok(!/tuition|germany/i.test(JSON.stringify(lines[0])));
+    assert.ok(!/options/i.test(JSON.stringify(lines[0])));
   } finally { base.cleanup(); on.cleanup(); }
 });
