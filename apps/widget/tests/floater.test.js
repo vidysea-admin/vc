@@ -121,7 +121,7 @@ function setup(cfgOver, opts) {
   if (opts.location) win.location = opts.location; // 5 Dec: a full fake location (origin, pathname, assign) for the site search
   if (opts.history) win.history = opts.history;
   const fetchImpl = opts.fetch || (async () => okReply("Hello from VC."));
-  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, now: opts.now, profilePollMs: opts.profilePollMs, nudgeMs: opts.nudgeMs || [0, 0] });
+  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, now: opts.now, profilePollMs: opts.profilePollMs, listRetryMs: opts.listRetryMs, nudgeMs: opts.nudgeMs || [0, 0] });
   const shadow = h.host.shadowRoot;
   const q = {
     h, doc, win, shadow,
@@ -6166,7 +6166,7 @@ async function idlePortal13(direct, mode) {
   };
   world.vc=route;
   const transport=direct?world.fetch:authFetch(route);
-  const q=setup(direct?DX_CFG():AUTH_CFG(),{location:site.loc,fetch:transport,now:()=>world.now,profilePollMs:[]});
+  const q=setup(direct?DX_CFG():AUTH_CFG(),{location:site.loc,fetch:transport,now:()=>world.now,profilePollMs:[],listRetryMs:[]});
   await q.h.ready;q.h.open();
   const calls=direct?world.calls:transport.calls;
   calls.length=0;started=true;

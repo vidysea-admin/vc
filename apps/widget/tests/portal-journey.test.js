@@ -85,11 +85,12 @@ async function world(response,o={}) {
       if (o.change==="hidden") head.hidden=true;
       if (o.change==="background") doc.hidden=true;
     }
+    if(url.endsWith("/threads") && o.busy && o.busy.left!==0){if(o.busy.left>0)o.busy.left--;return {ok:false,status:o.busy.status||429,headers:{get(){return null;}},json:async()=>({error:"rate_limited"})};}
     const body=url.endsWith("/profile")?{memory:{items:[]}}:url.endsWith("/threads")?{threads:[{threadId:o.lost?"else":id}]}:
       url.endsWith("/turns")?{state:"ok",claims:[],sources:[],...response}:{threadId:id,turns:o.history||[]};
     return {ok:true,status:200,headers:{get(){return null;}},json:async()=>body};
   };
-  const h=W.mount({ok:true,mode:"proxy",turnUrl:base+"/threads",authenticated:{basePath:base},title:"VC",color:"#1f5fbf",voice:false},doc,fetcher,{win,profilePollMs:[],nudgeMs:[0,0]});
+  const h=W.mount({ok:true,mode:"proxy",turnUrl:base+"/threads",authenticated:{basePath:base},title:"VC",color:"#1f5fbf",voice:false},doc,fetcher,{win,profilePollMs:[],nudgeMs:[0,0],listRetryMs:[1,1]});
   await h.ready; h.open();
   const tree=h.host.shadowRoot,input=tree.find(n=>n.tagName==="TEXTAREA"),out=tree.find(n=>n.className==="log");
   const ask=async text=>{
@@ -270,4 +271,27 @@ test("T055.11 no confirmation on synthetic saves, errors, stale ownership or mis
       assert.deepEqual(w.actions,["form"],variant);
     } finally {w.h.destroy();}
   }
+});
+
+// r37 P0 (R37-1): a busy thread list (429 or 5xx) is not a login problem. One short retry, then the turn goes out.
+for(const status of [429,503]) test("a busy thread list is retried and the turn is still sent "+status,async()=>{
+  const o={}, w=await world({message:"Here is your next step."},o);
+  try {
+    o.busy={left:1,status};
+    await w.ask("What is my next step?");
+    for(let i=0;i<60 && !w.calls.some(c=>c[0].endsWith("/turns"));i++) await new Promise(r=>setTimeout(r,3));
+    assert.ok(w.calls.some(c=>c[0].endsWith("/turns")),"turn sent after the retry");
+    assert.doesNotMatch(w.out.textContent,/couldn't verify this chat|check your login/i);
+  } finally {w.h.destroy();}
+});
+test("a thread list that stays busy never sends the turn and never blames the login",async()=>{
+  const o={}, w=await world({message:"x"},o);
+  try {
+    o.busy={left:-1,status:429};
+    await w.ask("What is my next step?");
+    for(let i=0;i<40;i++) await new Promise(r=>setTimeout(r,3));
+    assert.ok(!w.calls.some(c=>c[0].endsWith("/turns")),"no unverified turn");
+    assert.doesNotMatch(w.out.textContent,/check your login/i);
+    assert.match(w.out.textContent,/busy|try again/i);
+  } finally {w.h.destroy();}
 });

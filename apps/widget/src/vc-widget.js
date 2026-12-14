@@ -3089,12 +3089,21 @@
       });
       threadSelect.value = selectedThread;
     }
+    var listRetryMs = (env && Array.isArray(env.listRetryMs)) ? env.listRetryMs : [1500, 4000], busyList = false;
+    function listBusy(r) { return !!r && !r.ok && (r.status === 429 || r.status >= 500) && authValid; }
     async function refreshThreads() {
       var passive=signedPortal() && !!selectedThread && !busy;
       if (passive && direct) {
         try { await direct.tokens.renew(); } catch (err) { return revokePortal(); }
       }
+      // r37 P0 (R37-1): a busy list (429 or 5xx) says nothing about who is signed in. Retry it briefly;
+      // ownership is still proven only by a good list, so a list that stays busy never sends a turn.
       var r = await resource('/threads');
+      for (var lr=0; !destroyed && listBusy(r) && lr<listRetryMs.length; lr++) {
+        await new Promise(function (done) { setTimeout(done, listRetryMs[lr]); });
+        r = await resource('/threads');
+      }
+      busyList = !destroyed && listBusy(r);
       if (!destroyed) listConsent = !!r.consent; // each list answer sets it, so a later non-consent failure clears it
       if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return passive ? revokePortal() : false;
       ownedThreads = r.body.threads.slice(0,50).filter(function (t) { return t && validId(t.threadId); });
@@ -3586,6 +3595,7 @@
       memory.textContent=''; ownedThreads=[]; drawThreads();
       input.value='';updateCount();
       if (consentNeeded || listConsent) showConsentNote();
+      else if (busyList) { busyList=false; add('err',"The chat is busy right now. Please try again in a moment."); }
       else add('err',"I couldn't verify this chat. Please check your login and try again.");
       return false;
     }
