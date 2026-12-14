@@ -105,7 +105,7 @@ test("shadow: the same turn with understand on and off gives an identical reply;
     assert.deepEqual(on.response, off.response, text);
   }
   await flush();
-  assert.equal(events.length, 2, "shadow starts the call only where the sign-in gate fires: the two gated turns, not the tuition question");
+  assert.equal(events.length, 1, "shadow starts the call only where the sign-in gate fires on a general ask: not the tuition question, and not the saved-data ask (review cycle 3)");
   assert.ok(events.every((e) => e.rulesIntent === "sign_in_required"));
   for (const e of events) {
     assert.equal(e.event, "chat_understand");
@@ -344,4 +344,32 @@ test("live: a provider that hangs past the 2.5 s default keeps the gate and the 
   const took = Date.now() - started;
   assert.equal(out.response.state, "sign_in_required");
   assert.ok(took >= 2000 && took < 3500, `took ${took} ms`);
+});
+
+// Review cycle 3 (two blind reviews, 14 Dec): a turn the gate holds back as personal never reaches the understand model, and an earlier personal
+// question is never in the history it is shown.
+test("shadow: a gated turn with a personal detail, an own number or a saved-data ask makes no call and no line", async () => {
+  for (const text of ["My marks are 62 and I have asthma, show my saved grades", "With 62 marks in 12th, which course should I pick?", "show my saved universities"]) {
+    const events: UnderstandEvent[] = [];
+    const u = understandDeps({ ...good, intent: "search_kb" }, {}, events);
+    await guest(text, u);
+    await flush();
+    assert.equal((u.understand!.provider as unknown as { calls: unknown[] }).calls.length, 0, text);
+    assert.equal(events.length, 0, text);
+  }
+});
+
+test("shadow: an earlier personal question is left out of the history the model is shown", async () => {
+  const u = understandDeps({ ...good, intent: "search_kb" });
+  const ctx = [
+    { q: "I scored 82 percent in 12th and my name is Riya", a: "Thanks. Here are some fields to look at." },
+    { q: "I like biology and art", a: "Here are some fields that mix both." },
+  ];
+  await guest("What are my options?", u, ctx);
+  await flush();
+  const calls = (u.understand!.provider as unknown as { calls: { input: unknown }[] }).calls;
+  assert.equal(calls.length, 1, "the general gated ask still makes its one shadow call");
+  const shown = JSON.stringify(calls[0]!.input);
+  assert.ok(!/82|Riya/.test(shown), "the personal earlier question is not shown");
+  assert.ok(/biology/.test(shown), "a general earlier question still is");
 });

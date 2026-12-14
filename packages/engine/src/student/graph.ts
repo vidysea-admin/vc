@@ -4673,10 +4673,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (run) return run;
         try {
           const scrub = (t: string) => maskGuestIdentifiers(t).masked;
+          // Review cycle 3: an earlier question the guest gate would hold back as personal (identifier, own number or detail, stress, crisis,
+          // saved data) is left out of the history with its reply; only the judge ever sees such text.
+          const personal = (q: string) =>
+            maskGuestIdentifiers(q).spans.length > 0 || OWN_NUMBER_DETAIL.test(q) || hasOwnNumbers(q) || stressSignal(q) || crisisGuard(q).level !== "none" || isSavedDataAsk(q);
           run = runUnderstand(cfg.provider, {
             site: site === "vidysea-dev" ? "vidysea" : site === "pathlynks-preprod" ? "pathlynks" : site,
             role: "guest",
-            history: (input.context ?? []).slice(-3).map((c) => ({ q: scrub(c.q), a: scrub(c.a) })),
+            history: (input.context ?? []).slice(-3).filter((c) => !personal(c.q)).map((c) => ({ q: scrub(c.q), a: scrub(c.a) })),
             text: scrub(input.text),
           }, { timeoutMs: cfg.timeoutMs ?? UNDERSTAND_TURN_TIMEOUT_MS });
         } catch {
@@ -4910,10 +4914,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // guest path: masked text, guestMasked, the context folded in and then dropped.
         const gateDrop = async (strong = false) => {
           if (!understand) return undefined;
-          understand.atGate();
+          // Review cycle 3 (two blind reviews): a turn held back as personal never reaches the understand model, in shadow or live. The call
+          // (shadow: logged only) starts after every privacy exit.
           if (strong || gaveDetail || stressSignal(input.text) || isSavedDataAsk(input.text) || guestOwnDataAsk(input.text)) return undefined;
           const floor = maskGuestIdentifiers(input.text);
           if (floor.spans.length > 0 || hasOwnNumbers(input.text)) return undefined;
+          understand.atGate();
           if (!(await understand.allowsGateDrop())) return undefined;
           const redactItem = (t: string) => (pathlynksGuest ? guestModelQuestion(t, deps.speakers) : redactPersonalIdentifiers(t, deps.speakers, []));
           const turns = needsGuestContext(input.text, input.context) ? await guestContext(input.context).catch(() => []) : [];
