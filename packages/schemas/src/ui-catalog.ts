@@ -39,8 +39,8 @@ const Hex24 = z.string().regex(/^[a-f0-9]{24}$/);
 /** New-component text: not blank, no control characters (the widget checks the same). */
 // Invisible and direction-control characters are rejected too (C1 and format controls, zero-width, bidi overrides and isolates, BOM); a label with only whitespace after removing them is rejected.
 const Txt = (max: number) => z.string().min(1).max(max)
-  .regex(/^[^\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]*$/)
-  .refine((v) => /\S/.test(v.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")));
+  .regex(/^[^\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\ufff9-\ufffb]*$/)
+  .refine((v) => /\S/.test(v.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\ufff9-\ufffb]/g, "")));
 const Name = Txt(120);
 /** Cards open only the platform's own sites: exact https hosts, no user info (a look-alike or "host@evil" address fails). */
 export const UI_LINK_HOSTS = ["dev-new.vidysea.com", "www.vidysea.com", "vidysea.com", "preprodpathlynks.vidysea.com", "pathlynks.vidysea.com"] as const;

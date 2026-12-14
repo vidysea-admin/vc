@@ -142,6 +142,18 @@ test("C1 review: invisible and direction-control characters are refused, and a l
   assert.ok(UiSurfaceSchema.safeParse(vcSurface(vcOk())).success, "plain text still passes");
 });
 
+test("C1 review 2: Hindi with ZWJ/ZWNJ passes; ZWJ-only, soft hyphen, word joiner and Arabic letter mark are refused", () => {
+  const edit = (fn: (c: Comp[]) => void) => { const c = JSON.parse(JSON.stringify(vcOk())) as Comp[]; fn(c); return vcSurface(c); };
+  assert.ok(UiSurfaceSchema.safeParse(edit((c) => { (c[0] as any).label = "\u0915\u094d\u200d\u0937"; (c[0] as any).purpose = "\u0936\u094d\u0930\u0940\u200c\u0932\u0902\u0915\u093e"; })).success, "ZWJ/ZWNJ Hindi");
+  const bad: Record<string, unknown[]> = {
+    "ZWJ-only label": edit((c) => { (c[0] as any).label = "\u200d\u200c"; }),
+    "soft hyphen": edit((c) => { (c[0] as any).label = "Op\u00aden"; }),
+    "word joiner": edit((c) => { (c[0] as any).purpose = "a\u2060b"; }),
+    "Arabic letter mark": edit((c) => { (c[0] as any).purpose = "a\u061cb"; }),
+  };
+  for (const [name, ui] of Object.entries(bad)) assert.equal(UiSurfaceSchema.safeParse(ui).success, false, name);
+});
+
 test("C1 review: the widget's UI_HOSTS equal the schema's UI_LINK_HOSTS", async () => {
   const { readFileSync } = await import("node:fs");
   const { UI_LINK_HOSTS } = await import("../src/index.js");

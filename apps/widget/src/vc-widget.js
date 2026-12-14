@@ -453,8 +453,8 @@
   // Unit C1 action table: an action id the server may name -> the backend call this browser makes, the only input fields, and the page that shows the
   // result. The server sends {id, inputs} and nothing else; an unknown id, a missing or extra field, or a bad value drops the whole surface.
   var HEX24 = /^[a-f0-9]{24}$/;
-  var NO_CTL = /^[^\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]*$/;
-  var INVIS = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+  var NO_CTL = /^[^\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\ufff9-\ufffb]*$/;
+  var INVIS = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\ufff9-\ufffb]/g;
   function nameOk(v) { return typeof v === "string" && /\S/.test(v.replace(INVIS, "")) && v.length <= 120 && NO_CTL.test(v); }
   // Cards open only the platform's own sites (exact hosts, https, no user info, no port); the same list the server checks.
   var UI_HOSTS = ["dev-new.vidysea.com", "www.vidysea.com", "vidysea.com", "preprodpathlynks.vidysea.com", "pathlynks.vidysea.com"];

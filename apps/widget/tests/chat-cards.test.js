@@ -420,6 +420,29 @@ test("C1 widget: invisible and direction-control text drops the surface (right-t
   }
 });
 
+test("C1 review 2: Hindi with a zero-width joiner or non-joiner keeps its card; soft hyphen and word joiner still drop it", async () => {
+  const good = surface([Object.assign({}, toolCard, { label: "\u0915\u094d\u200d\u0937 search", purpose: "\u0936\u094d\u0930\u0940\u200c\u0932\u0902\u0915\u093e" })]);
+  const g = page({ signed: true, search: "?vc_save=1", ui: good });
+  await g.ask();
+  assert.equal(g.log.findAll((n) => /uicard/.test(n.className)).length, 1, "ZWJ/ZWNJ Hindi is valid text");
+  g.h.destroy();
+  for (const bad of [{ label: "\u200d\u200c" }, { label: "Search\u00adx" }, { purpose: "a\u2060b" }, { purpose: "a\u061cb" }]) {
+    const q = page({ signed: true, search: "?vc_save=1", ui: surface([Object.assign({}, toolCard, bad)]) });
+    await q.ask();
+    assert.equal(q.log.findAll((n) => /uicard/.test(n.className)).length, 0, JSON.stringify(bad));
+    q.h.destroy();
+  }
+});
+
+test("C1 review 2: tick, untick, press sends nothing", async () => {
+  const q = await programmePress();
+  ticks(q)[0].checked = true;
+  ticks(q)[0].checked = false;
+  await q.press("Shortlist");
+  assert.equal(q.shortCalls().length, 0);
+  q.h.destroy();
+});
+
 test("C1 widget: the tick box has one drawing, shared by the switch card and the ConfirmCard (rule 2)", () => {
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "vc-widget.js"), "utf8");
   assert.equal((src.match(/\.type\s*=\s*"checkbox"/g) || []).length, 1);
