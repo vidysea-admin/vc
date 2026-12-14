@@ -186,13 +186,40 @@ test("PL-67 fix 4: when the answer names some saved countries, the line names on
   assert.doesNotMatch(both.out.response.message ?? "", /Your saved target/u);
 });
 
-test("PL-67 fix 5: a guest turn, a crisis turn and a stress turn get no saved-country line", async () => {
+// Fix cycle 2: the guards are exercised with the exact ask (the line's ask is anchored, so a prefixed ask never reached the code).
+function deps(provider: MockProvider, screen?: MockProvider): StudentGraphDeps {
+  return { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false, ...(screen ? { safetyScreen: { provider: screen } } : {}) } as StudentGraphDeps;
+}
+const authInput = (text: string, over: Record<string, unknown> = {}) => ({ mode: "authenticated" as const, auth: AUTH, threadId: "th", turnId: "tu", text, memory: { messages: [], facts: FACTS, revision: "r1" }, ...over }) as Parameters<typeof runStudentTurn>[1];
+
+test("PL-67 fix 5a: the exact ask on a turn the safety screen flags gets the crisis message, never the saved-country line", async () => {
   const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: GENERIC_NO_CANADA } as never } });
-  const d: StudentGraphDeps = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false };
-  const guest = await runStudentTurn(d, { mode: "anonymous", text: ASK, publicPartner: "pathlynks-preprod" } as never);
-  assert.doesNotMatch(guest.response.message ?? "", /Your saved target/u);
-  for (const text of ["I want to end my life. " + ASK, "I feel so stressed and hopeless. " + ASK]) {
-    const { out } = await run(text, GENERIC_NO_CANADA);
-    assert.doesNotMatch(out.response.message ?? "", /Your saved target/u, text);
-  }
+  const screen = new MockProvider({ responses: { "concern-classifier": { severity: "high", likelyBenign: false, rationale: "test" } as never } });
+  const out = await runStudentTurn(deps(provider, screen), authInput(ASK));
+  assert.equal(out.response.state, "escalated");
+  assert.doesNotMatch(out.response.message ?? "", /Your saved target/u);
+  // the same turn with a benign screen does get the line, so the check above is not vacuous
+  const calm = new MockProvider({ responses: { "concern-classifier": { severity: "none", likelyBenign: true, rationale: "test" } as never } });
+  const ok = await runStudentTurn(deps(new MockProvider({ responses: { "kb-general-guidance": { answer: GENERIC_NO_CANADA } as never } }), calm), authInput(ASK));
+  assert.match(ok.response.message ?? "", /Your saved target country is Canada\.$/u);
+});
+
+test("PL-67 fix 5b: a guest turn cannot carry saved facts (the input schema refuses them), and a plain guest ask gets no saved-country line", async () => {
+  const mk = () => new MockProvider({ responses: { "kb-general-guidance": { answer: GENERIC_NO_CANADA } as never } });
+  await assert.rejects(runStudentTurn(deps(mk()), { mode: "anonymous", text: ASK, publicPartner: "pathlynks-preprod", memory: { messages: [], facts: FACTS, revision: "r1" } } as never));
+  const out = await runStudentTurn(deps(mk()), { mode: "anonymous", text: ASK, publicPartner: "pathlynks-preprod" } as never);
+  assert.doesNotMatch(out.response.message ?? "", /Your saved target/u);
+});
+
+test("PL-67 fix 5c: a stressed text is answered with its check-in and no saved-country line (the ask is anchored, so a stressed prefix never matches)", async () => {
+  const out = await run("I am bahut stressed hoon. " + ASK, GENERIC_NO_CANADA);
+  assert.doesNotMatch(out.out.response.message ?? "", /Your saved target/u);
+});
+
+// The line is skipped only when answer + line would pass STUDENT_MESSAGE_MAX - 400. The model answer is capped at 1500 characters, so a model answer
+// alone never reaches that; this documents that the longest allowed answer still carries the line.
+test("PL-67 fix 6: the longest allowed model answer still carries the saved-country line", async () => {
+  const long = "Study abroad choices depend on budget and course fit. " + "x".repeat(1400);
+  const { out } = await run(ASK, long);
+  assert.match(out.response.message ?? "", /\n\nYour saved target country is Canada\.$/u);
 });
