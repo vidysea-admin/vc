@@ -1573,6 +1573,8 @@ test("3 Dec (real browser): the folded save card is one line and gives its room 
         await page.evaluate(rbFixture, { auth: true, facts: 24, pollMs: [600] }); // 6 pending items
         const read = () => page.evaluate(() => { const sh = window.__h.host.shadowRoot, r = (s) => sh.querySelector(s).getBoundingClientRect(), b = sh.querySelector(".ask-body"), a = sh.querySelector(".ask-arrow").getBoundingClientRect();
           return { rows: sh.querySelectorAll(".ask-row").length, memH: r(".memory").height, logH: r(".log").height, headH: r(".ask-head").height, bodyH: b.hidden ? 0 : b.getBoundingClientRect().height, bodyScroll: b.scrollHeight, expanded: sh.querySelector(".ask-head").getAttribute("aria-expanded"), arrow: a.width > 0 && a.height > 0 }; });
+        // 14 Dec: on a cramped panel the card now arrives folded (the reply keeps its room); the student opens it with one click
+        if ((await read()).expanded === "false") await page.evaluate(() => window.__h.host.shadowRoot.querySelector(".ask-head").click());
         const open = await read();
         assert.equal(open.rows, 6, label + ": six pending items in the fixture"); assert.equal(open.expanded, "true");
         assert.ok(open.bodyH <= 150 && open.bodyScroll > open.bodyH, label + ": the open list is capped and scrolls, got " + open.bodyH + " of " + open.bodyScroll);
@@ -1637,6 +1639,57 @@ test("14 Dec (live, Vidysea dev): a save card published after the reply never hi
     }
   } finally { await browser.close(); }
   t.diagnostic("SAVE-CARD-AFTER-REPLY " + JSON.stringify(seen));
+});
+
+test("14 Dec (live, Vidysea dev, 674 px window): a save card built while the chat was closed arrives folded on a cramped panel when the chat opens; a student's own open or fold is kept", async (t) => {
+  const browser = await rbLaunch(t);
+  if (!browser) return;
+  const seen = {};
+  try {
+    for (const [w, h, layout] of [[375, 667], [360, 640], [1280, 674], [1280, 800, "page"]]) {
+      const { ctx, page, errors } = await rbPage(browser, { w, h });
+      const label = (layout || "float") + " " + w + "x" + h;
+      try {
+        await page.evaluate(rbFixture, { auth: true, facts: 24, pollMs: [600], layout, noOpen: true }); // 6 pending items, chat closed
+        await page.evaluate(() => new Promise((r) => setTimeout(r, 700)));
+        const read = () => page.evaluate(() => { const sh = window.__h.host.shadowRoot, hd = sh.querySelector(".ask-head");
+          return { card: !!hd, expanded: hd ? hd.getAttribute("aria-expanded") : null, logH: Math.round(sh.querySelector(".log").getBoundingClientRect().height) }; });
+        assert.equal((await read()).card, true, label + ": the card was built while the chat was closed");
+        await page.evaluate(() => window.__h.open());
+        const shown = await read();
+        if (shown.expanded === "true") assert.ok(shown.logH >= 160, label + ": an open card leaves at least 160 px of conversation, got " + shown.logH);
+        if (layout === "page") assert.equal(shown.expanded, "true", label + ": with room to spare the card still arrives open (3 Dec)");
+        else assert.equal(shown.expanded, "false", label + ": on the floating panel the card arrives folded");
+        // a sent turn brings the 600 ms profile poll, which rebuilds the card; the test counts the profile reads to prove the rebuild ran
+        const turn = () => page.evaluate(async () => { const sh = window.__h.host.shadowRoot, ta = sh.querySelector("textarea"), n = window.__rb.profileReads || 0;
+          ta.value = "hello"; ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true, cancelable: true }));
+          for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 20)); const ty = sh.querySelector(".typing"); if (ty && ty.hidden && i > 1) break; }
+          await new Promise((r) => setTimeout(r, 1100)); return (window.__rb.profileReads || 0) - n; });
+        const click = () => page.evaluate(() => window.__h.host.shadowRoot.querySelector(".ask-head").click());
+        // the student opens it (on the floating panel) and it stays open over a real rebuild, even on a cramped panel
+        if (shown.expanded === "false") {
+          await click(); assert.equal((await read()).expanded, "true", label + ": one click opens it");
+          assert.ok(await turn() >= 1, label + ": the profile was read again after the turn (a rebuild ran)");
+          assert.equal((await read()).expanded, "true", label + ": the student's own open survives a rebuild");
+        }
+        // the student folds it, and it stays folded over a real rebuild (on the page layout it had arrived open)
+        await click(); assert.equal((await read()).expanded, "false", label + ": one click folds it");
+        assert.ok(await turn() >= 1, label + ": a second rebuild ran");
+        assert.equal((await read()).expanded, "false", label + ": the student's own fold survives a rebuild");
+        // nothing pending: the card goes, and the student's earlier choice is forgotten; the next new item arrives open, or folded when cramped
+        await page.evaluate(() => { window.__rb.items = window.__rb.items.map((it) => Object.assign({}, it, { status: "confirmed" })); });
+        await turn(); assert.equal((await read()).card, false, label + ": with nothing pending there is no card");
+        await page.evaluate(() => { window.__rb.items = window.__rb.items.concat([{ factId: "n1", key: "preferred_country", value: "Germany", status: "proposed", source: "chat", readOnly: false }]); });
+        await turn(); const again = await read();
+        assert.equal(again.card, true, label + ": the new item brings the card back");
+        assert.equal(again.expanded, layout === "page" ? "true" : "false", label + ": the new card follows the room rule, not the old choice");
+        if (again.expanded === "true") assert.ok(again.logH >= 160, label + ": an open card leaves at least 160 px, got " + again.logH);
+        assert.deepEqual(errors, [], label + ": no page error");
+        seen[label] = shown;
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); }
+  t.diagnostic("SAVE-CARD-ON-REVEAL " + JSON.stringify(seen));
 });
 
 test("T-068 memory: an empty memory says so in the list, and a memory that cannot be read is said outside the closed list", async () => {
@@ -1888,6 +1941,7 @@ const rbFixture = async function (spec) {
     init = init || {};
     if (!spec.auth) return reply(JSON.parse(init.body).text);
     if (url === BASE + "/profile") {
+      state.profileReads = (state.profileReads || 0) + 1;
       if (state.memFail) return rs(500, {});
       const memory = { items: state.items };
       if (state.nodes) memory.nodes = state.nodes;
@@ -3212,14 +3266,15 @@ test("T-SI-1 (real browser): with pending 'Save to your profile?' items both the
   if (!browser) return;
   let runs = 0; const seen = {};
   try {
-    for (const layout of [undefined, "page"]) for (const chats of [false, true]) for (const [w, h] of [[360, 640], [375, 667], [375, 560], [375, 500], [375, 430], [360, 421], [1280, 520], [1280, 559], [1280, 800]]) {
+    for (const layout of [undefined, "page"]) for (const chats of [false, true]) for (const [w, h] of [[360, 640], [375, 667], [375, 560], [375, 500], [375, 430], [360, 480], [360, 421], [1280, 520], [1280, 559], [1280, 800]]) {
       const { ctx, page, errors } = await rbPage(browser, { w, h });
       const label = [layout || "float", chats ? "chats" : "no-sheet", w + "x" + h].join(" ");
       try {
         await page.evaluate(rbFixture, { auth: true, facts: 12, layout });
         if (chats) await page.evaluate(() => window.__h.host.shadowRoot.querySelector('[aria-label="Past chats"]').click());
         const g = await page.evaluate(rbGeom);
-        const m = await page.evaluate(() => { const sh = window.__h.host.shadowRoot; return { asks: sh.querySelectorAll(".ask").length, memH: sh.querySelector(".memory").getBoundingClientRect().height }; });
+        const m = await page.evaluate(() => { const sh = window.__h.host.shadowRoot, mb = sh.querySelector(".memory").getBoundingClientRect(), hd = sh.querySelector(".ask-head"), hr = hd ? hd.getBoundingClientRect() : null;
+          return { asks: sh.querySelectorAll(".ask").length, memH: mb.height, folded: !!hd && hd.getAttribute("aria-expanded") === "false", headH: hr ? hr.height : 0, headInside: !!hr && hr.top >= mb.top - 0.5 && hr.bottom <= mb.bottom + 2, headOut: hr ? Math.round(hr.bottom - mb.bottom) : null, scrolls: sh.querySelector(".memory").scrollHeight > sh.querySelector(".memory").clientHeight + 1, memVisible: mb.height >= 1 }; });
         assert.ok(m.asks > 0, label + ": the fixture has a pending save card");
         assert.equal(g.inside, true, label + ": the helpline lines are inside the panel"); assert.equal(g.uncovered, true, label + ": and uncovered"); assert.equal(g.formInside, true, label + ": the composer is inside");
         assert.ok(g.logH >= (chats ? 35 : 50), label + ": the conversation keeps room (it was 24), got " + g.logH);
@@ -3229,14 +3284,20 @@ test("T-SI-1 (real browser): with pending 'Save to your profile?' items both the
         // 3 Dec: the open card's list is capped at 140 px (the drop-down), so the box starts smaller and the conversation gains at every size
         // (floating 375x667: 79 -> 89 px; page 360x640: 166 -> 214). At the two tightest floating sizes the box is 3-4 px under the old 38
         // (360x421: 37, 375x560 with Past chats open: 35); folding the card frees the room there. The floor here is 34.
-        if (!chats || layout === "page" || panelH >= 380) assert.ok(m.memH >= 34, label + ": the save card keeps room (it was 12-29 with a fixed floor), got " + m.memH);
+        // 14 Dec: on a cramped floating panel the card now arrives folded (one line, its header), which gives the conversation the room; a folded
+        // card keeps room when its header is visible (measured: at 375x560 the box ends 1 px above the header's bottom edge). An open card keeps the 34 px floor.
+        const roomy = !chats || layout === "page" || panelH >= 380;
+        if (m.folded && roomy) { assert.equal(m.headInside, true, label + ": the folded card's header is visible (at most its 1 px bottom edge clipped), out by " + m.headOut); assert.ok(m.headH >= 20, label + ": the folded header is a tappable line, got " + m.headH); }
+        // Cramped (floating, Past chats open, panel under 380 px): no floor. The box either yields fully (the known limit above) or its folded header stays reachable by scrolling.
+        else if (m.folded) assert.ok(m.headInside || (m.scrolls && m.memVisible) || !m.memVisible, label + ": a folded header is visible, scrollable into view, or the box has fully yielded to the picker; never half-clipped and stuck (out by " + m.headOut + ", box " + m.memH + ")");
+        else if (!m.folded && roomy) assert.ok(m.memH >= 34, label + ": the save card keeps room (it was 12-29 with a fixed floor), got " + m.memH);
         assert.deepEqual(errors, [], label + ": no page error");
-        seen[label] = [Math.round(g.logH), Math.round(m.memH)];
+        seen[label] = [Math.round(g.logH), Math.round(m.memH), m.folded ? "folded" : "open"];
         runs++;
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); }
-  assert.equal(runs, 36);
+  assert.equal(runs, 40);
   t.diagnostic("T-SI-1 [conversation, save card] px " + JSON.stringify(seen));
 });
 

@@ -1047,6 +1047,12 @@
       ".memory input{min-height:34px;max-width:100%;margin:0 6px 4px 0;padding:0 8px;font:inherit;font-size:.85rem;color:var(--ink);background:var(--card);border:1px solid var(--line-2);border-radius:10px}",
       ".asks{padding:10px 12px 2px}",
       ".asks:empty{display:none}",
+      // 14 Dec: a folded card is one line; on short panels the box shrank under it and hid half the header. Folded, the box keeps the line;
+      // under 480 px high it does so only while Past chats is closed (with the list open there is no room for both, and the box scrolls).
+      "@media (min-height:480px){.memory:has(.ask-head[aria-expanded=false]){min-height:50px}}",
+      ".asks:has(.ask-head[aria-expanded=false]){padding-top:4px}",
+      ".asks:has(.ask-head[aria-expanded=false]) .ask{margin-bottom:4px}",
+      "@media (max-height:479.98px){.sessions[hidden]~.memory:has(.ask-head[aria-expanded=false]){min-height:42px}.ask .ask-head[aria-expanded=false]{min-height:34px}.asks:has(.ask-head[aria-expanded=false]){padding-top:1px}}",
       ".ask{margin-bottom:8px;padding:2px 12px;background:var(--card);border:1px solid var(--used-line);border-left:4px solid #8b5cf6;border-radius:12px;box-shadow:0 1px 2px rgba(10,30,68,.06)}",
       ".ask strong,.facts>strong{display:block;margin-bottom:4px;color:var(--navy)}",
       // 3 Dec: the card is a drop-down. The header button is the whole first line (title, count, arrow); the rows below it are capped at about two items and scroll, so an open card never takes the conversation's room
@@ -1322,7 +1328,7 @@
     panel.appendChild(memory);
     // One sheet at a time. factsBox is the What I remember list inside the memory box. Its header button names it in aria-controls,
     // so it is there under the same id before the memory has loaded, during a chat switch and after every rebuild by refreshProfile.
-    var chatsOpen = false, memOpen = false, factsBox = null, askOpen = true, askHeadNow = null; // askOpen: the Save to your profile? drop-down, in memory only; askHeadNow: its header button in the current build
+    var chatsOpen = false, memOpen = false, factsBox = null, askOpen = true, askHeadNow = null, askBodyNow = null, askTouched = false; // askOpen: the Save to your profile? drop-down, in memory only; askHeadNow: its header button in the current build
     function factsSheet(note) {
       factsBox = el(doc, "div", "facts"); factsBox.id = "vc-facts"; factsBox.hidden = !memOpen;
       factsBox.appendChild(el(doc, "strong", "", "What I remember"));
@@ -3170,8 +3176,7 @@
       memoryListeners.splice(0).forEach(function (off) { off(); });
       // T-068: two parts. asks holds the "Should I remember this?" cards and is always on screen; facts is the "What I remember" list, a sheet the header button opens.
       var hadFocus = host.shadowRoot && host.shadowRoot.activeElement, onHead = !!hadFocus && hadFocus === askHeadNow; // 3 Dec: a rebuild must not drop focus from the drop-down header
-      var hadCard = !!askHeadNow; // 14 Dec: a card already on screen keeps the state the student gave it
-      askHeadNow = null;
+      askHeadNow = null; askBodyNow = null;
       memory.textContent = '';
       var asks = el(doc,'div','asks'), facts = factsSheet(), rows = 0;
       memory.appendChild(asks); memory.appendChild(facts);
@@ -3205,7 +3210,7 @@
             askBody = el(doc,'div','ask-body'); askBody.id = 'vc-ask-body'; askHead.setAttribute('aria-controls','vc-ask-body');
             var head = askHead, body = askBody;
             var show = function () { head.setAttribute('aria-expanded', askOpen ? 'true' : 'false'); body.hidden = !askOpen; };
-            listen(head,'click',function () { askOpen = !askOpen; show(); },memoryListeners);
+            listen(head,'click',function () { askOpen = !askOpen; askTouched = true; show(); },memoryListeners);
             askCard.appendChild(askHead); askCard.appendChild(askBody); asks.appendChild(askCard); show();
           }
           askN++; askCount.textContent = String(askN); askHead.setAttribute('aria-label','Save to your profile? ' + askN + (askN === 1 ? ' item' : ' items'));
@@ -3240,18 +3245,21 @@
       if (!rows) facts.appendChild(el(doc,'p','','Nothing saved yet.'));
       else { var pic = memoryPicture(doc, valid); facts.insertBefore(pic.svg, firstRow); if (pic.note) facts.insertBefore(pic.note, firstRow); if (memOpen) fitPicture(); }
       if (choices.length === 1) pendingChoice = choices[0];
-      if (!askCard) askOpen = true; // nothing pending: the next new item arrives open
+      if (!askCard) { askOpen = true; askTouched = false; } // nothing pending: the next new item arrives open
       // 14 Dec (live, Vidysea dev): the card is published some seconds after the reply and sits above the conversation. On a short panel an
       // open card left the reply a strip of about 100 px, so a NEW card arrives folded there (its header still shows the count). With room
       // to spare it still arrives open (3 Dec).
-      if (askCard && !hadCard && askOpen && log.clientHeight && log.clientHeight < 160) { askOpen = false; askHead.setAttribute('aria-expanded','false'); askBody.hidden = true; }
+      // 14 Dec, second live check (Vidysea dev, a 674 px tall window): a card built while the panel was closed arrived open on reveal and left
+      // the reply about 110 px. The fold now runs on every rebuild and on reveal, until the student opens or folds the card themselves.
+      askHeadNow = askHead; askBodyNow = askBody;
+      foldAskIfCramped();
       keepLogEnd();
-      askHeadNow = askHead;
       if (onHead && askHead && askHead.focus) { var nowFocus = host.shadowRoot && host.shadowRoot.activeElement; if (!nowFocus || nowFocus === hadFocus) askHead.focus(); }
       return true;
     }
     // 14 Dec (live, Vidysea dev): the memory box grows above the conversation after the reply has landed. The conversation gets shorter but
     // keeps its scroll position, so the newest reply slid out of view under the save card. A conversation that was at its newest line stays there.
+    function foldAskIfCramped() { if (askHeadNow && askBodyNow && !askTouched && askOpen && !panel.hidden && log.clientHeight && log.clientHeight < 160) { askOpen = false; askHeadNow.setAttribute('aria-expanded','false'); askBodyNow.hidden = true; } }
     function keepLogEnd() { if (logAtBottom && !panel.hidden) log.scrollTop = log.scrollHeight; }
     // t057 run8 C6: the server publishes a proposed fact some seconds AFTER the reply (detached extraction), so the refresh right after the turn misses it.
     var profilePollTimers = [], profilePollMs = (env && Array.isArray(env.profilePollMs)) ? env.profilePollMs : [6000, 15000, 30000, 60000];
@@ -3998,6 +4006,7 @@
       if (destroyed) return;
       if (geom) { var v0 = vp(); applyGeom(clampRect(geom, v0.w, v0.h)); }
       panel.hidden = false;
+      foldAskIfCramped();
       // PL-65: history drawn while the panel was hidden had no height to scroll to; the first open, or a log left at the bottom, shows the latest
       // message. A student who scrolled up to older messages and closed the panel is not jumped down on reopen.
       if (!everRevealed || logAtBottom) log.scrollTop = log.scrollHeight;
