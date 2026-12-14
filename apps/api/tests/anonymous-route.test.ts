@@ -1431,7 +1431,7 @@ test("W14 understand: a vidysea-dev guest turn logs one text-free chat_understan
   const fake = createFakeMongoClient();
   const store = createMongoPartnerStore(fake.client.db(VC_DB_NAME));
   const pepper = "synthetic-fixture-pepper-for-understand";
-  const origin = "https://dev-new.vidysea.com";
+  const origin = "https://vidysea.synthetic.test";
   const partner = await addPartner(store, { id: "vidysea-dev", name: "Vidysea dev", origins: [origin] }, { pepper });
   const headers = { "x-vc-key": partner.keys.pub, origin };
   const judge = lazyGuestJudge();
