@@ -38,6 +38,7 @@ export {
   crisisMessageFor,
   createModelLanguageDetector,
   detectLanguageOffline,
+  providerApologyFor,
   detectScript,
   fixedText,
   isNonEnglish,

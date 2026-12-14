@@ -117,7 +117,7 @@ import {
   type TurnResponse,
 } from "@vc/schemas";
 import {
-  PROVIDER_APOLOGY_TEXT,
+  providerApologyFor,
   StudentInputInvalidError,
   TELE_MANAS_LINE,
   TURN_STAGES,
@@ -1600,7 +1600,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
                   // Text-free: only the budget, never the student's words.
                   logEvent("turn_deadline_hit", { deadlineMs: turnDeadlineMs });
                   const apology = {
-                    response: TurnResponseSchema.parse({ turnId, state: "ok", message: PROVIDER_APOLOGY_TEXT, claims: [], sources: [], profileFactsUsed: [] }),
+                    response: TurnResponseSchema.parse({ turnId, state: "ok", message: providerApologyFor(text), claims: [], sources: [], profileFactsUsed: [] }),
                     selectedTool: "search_kb" as const,
                     retryable: true,
                     claimSourceKinds: [],

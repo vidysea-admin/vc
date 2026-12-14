@@ -40,6 +40,11 @@ export const PROVIDER_APOLOGY_BY_LANG: Readonly<Record<"en" | "hi" | "hi-Latn", 
   hi: "माफ़ कीजिए, मैं अभी जवाब तैयार नहीं कर पाया। कृपया फिर से पूछें।",
   "hi-Latn": "Maaf kijiye, main abhi jawab taiyaar nahi kar paaya. Please dobara poochhiye.",
 });
+/** PL-72 (13 Dec): the apology in the language the student wrote, read from the text alone (the turn deadline fires before any model call finishes). */
+export function providerApologyFor(text: string): string {
+  const reply = resolveReplyLang(detectLanguageOffline(text), ["en", "hi", "hi-Latn"], text);
+  return PROVIDER_APOLOGY_BY_LANG[reply as "en" | "hi" | "hi-Latn"] ?? PROVIDER_APOLOGY_TEXT;
+}
 export const SIGN_IN_REQUIRED_TEXT =
   "This sounds like a question about your own situation. Please sign in so I can help with it properly.";
 export const TELE_MANAS_LINE = "If things feel heavy, Tele-MANAS on 14416 is free and open 24x7.";
@@ -915,7 +920,7 @@ export const GENERAL_GUIDANCE_PROMPT = [
   "Your whole reply must be ONE JSON object and nothing else, exactly like {\"answer\": \"...\", \"inScope\": true}: all of the prose goes inside the answer string, with no text before or after the object and no markdown fence.",
   "Give a direct, useful answer. Typical timelines and steps are welcome; say \"about\", \"usually\" or \"typically\" for anything that varies by university, course or year.",
   NO_UNSOURCED_FIGURES_LINE,
-  "When the question compares options or asks which option is shortest, easiest, cheapest, best or pays the most, start with the direct answer: in one short sentence say which option generally comes out on top for that measure and why, then a short line on the others if there is room. It is a general comparison, not a choice for the student: leave the decision to them.",
+  "When the question compares options or asks which option is shortest, easiest, cheapest, best or pays the most, start with the direct answer: in one short sentence say which option generally comes out on top for that measure and why, then a short line on the others if there is room. It is a general comparison, not a choice for the student: leave the decision to them, except when the student asks which is best FOR THEM and memory holds a confirmed fact that bears on it (a career goal, an interest, a target country): then pick the option that fits that fact, and name the fact and its saved value.",
   CHAT_LENGTH_LINE,
   PRODUCT_FIRST_LINE,
   "Plain sentences only: no headings, lists or tables.",
