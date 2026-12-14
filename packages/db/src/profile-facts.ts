@@ -295,6 +295,22 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
   let visible = raw.filter(row => canonicalPreferenceKey(row.key) !== null);
   if (!input.forContext) {
     // 14 Dec: legacy rows stored under an alias ("intended_career") and the canonical row ("career_goal") are one public fact.
+    const groups = new Map<string, ProfileFactDoc[]>();
+    for (const row of visible) {
+      const id = preferenceIdentity(row.key) as string;
+      groups.set(id, [...(groups.get(id) ?? []), row]);
+    }
+    // 14 Dec (live 00185): a row that only restates, in another case, a value already saved on a sibling row is not a change.
+    // A proposed row of that kind is dropped; a confirmed row loses that pending change. Then it cannot win the dedupe below.
+    const savedIn = (group: ProfileFactDoc[], value: string) => group.some(s => s.status === "confirmed" && sameFactValue(s.value, value));
+    visible = visible.flatMap(row => {
+      const group = groups.get(preferenceIdentity(row.key) as string) ?? [row];
+      const next = row.pendingChange?.value ?? (row.status === "confirmed" ? undefined : row.value);
+      if (next === undefined || !savedIn(group, next)) return [row];
+      if (row.status !== "confirmed") return [];
+      const { pendingChange: _restated, proposalPending: _pending, ...kept } = row;
+      return [kept as ProfileFactDoc];
+    });
     const best = new Map<string, ProfileFactDoc>();
     for (const row of visible) {
       const id = preferenceIdentity(row.key) as string;

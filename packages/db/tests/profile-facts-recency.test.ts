@@ -196,3 +196,53 @@ test("ties on status and time are explicit: the canonical-key row wins, then the
   rows = await listProfileFacts(site2, { studentId });
   assert.deepEqual(rows.map(r => r.value), ["k"]);
 });
+
+// 14 Dec live store (17:57 check on 00185): a confirmed career_goal "Doctor" (with a case-only change stored before the fix)
+// and a proposed legacy intended_career "doctor". The proposed alias row won the dedupe and was offered as "career goal: doctor".
+test("a proposed alias row that only restates the saved value in another case is never offered", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  const pc = (value: string) => ({ candidateId: "c-" + value, version: "v1", value, proposedAt: then.toISOString() });
+  await site.collection("profile_facts").insertOne({
+    _id: "goal", factId: "goal", studentId, key: "career_goal", value: "Doctor", status: "confirmed", source: "chat",
+    proposedAt: then.toISOString(), decidedAt: "2024-05-20T00:00:00.000Z", pendingChange: pc("doctor"),
+  } as never);
+  await site.collection("profile_facts").insertOne({
+    _id: "alias", factId: "alias", studentId, key: "intended_career", value: "doctor", status: "proposed", source: "chat",
+    proposedAt: then.toISOString(), pendingChange: pc(" DOCTOR "),
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; value: string; status: string; pendingChange?: unknown }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.factId, "goal");
+  assert.equal(rows[0]?.value, "Doctor");
+  assert.equal(rows[0]?.status, "confirmed");
+  assert.equal(rows[0]?.pendingChange, undefined, "nothing to confirm: the value is already saved");
+  assert.deepEqual((await listProfileFacts(site, { studentId, status: "proposed" })).length, 0);
+});
+
+test("a proposed alias row with a real new value is still offered over the saved one", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "goal", "career_goal", "Doctor", "confirmed", "2024-05-20T00:00:00.000Z");
+  await site.collection("profile_facts").insertOne({
+    _id: "alias", factId: "alias", studentId, key: "intended_career", value: "dentist", status: "proposed", source: "chat",
+    proposedAt: then.toISOString(), pendingChange: { candidateId: "c1", version: "v1", value: "dentist", proposedAt: then.toISOString() },
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; pendingChange?: { value: string } }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.factId, "alias");
+  assert.equal(rows[0]?.pendingChange?.value, "dentist");
+});
+
+test("a confirmed alias row whose pending change only restates a sibling's saved value offers nothing", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "goal", "career_goal", "Doctor", "confirmed", "2024-05-20T00:00:00.000Z");
+  await site.collection("profile_facts").insertOne({
+    _id: "alias", factId: "alias", studentId, key: "intended_career", value: "Teacher", status: "confirmed", source: "chat",
+    proposedAt: then.toISOString(), decidedAt: "2024-05-01T00:00:00.000Z",
+    pendingChange: { candidateId: "c1", version: "v1", value: "doctor", proposedAt: then.toISOString() },
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; value: string; pendingChange?: unknown }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.factId, "goal");
+  assert.equal(rows[0]?.value, "Doctor");
+  assert.equal(rows[0]?.pendingChange, undefined);
+});
