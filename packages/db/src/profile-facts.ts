@@ -258,6 +258,11 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
   if (after?.pendingCompensations !== undefined && after.pendingCompensations !== 0) throw new Error("StudentMemoryRevisionPending: proposal cleanup pending or unavailable");
   await assertStudentNotFenced(db,input.studentId);
   return rows.filter(row => canonicalPreferenceKey(row.key) !== null).map(row => {
+    // 14 Dec: a change stored before the case fix ("Doctor" -> "doctor") is the saved value, so no reader offers it.
+    if (row.proposalPending === undefined && row.status === "confirmed" && row.pendingChange && sameFactValue(row.value, row.pendingChange.value)) {
+      const { pendingChange: _same, ...kept } = row;
+      return kept;
+    }
     if (row.proposalPending === undefined) return row;
     const { pendingChange: _candidate, proposalPending: _pending, ...active } = row;
     return active;

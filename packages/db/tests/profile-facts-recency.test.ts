@@ -64,3 +64,24 @@ test("restating the confirmed value in other case clears a different pending cha
   assert.equal(row?.proposalPending, undefined);
   assert.equal(row?.value, "Doctor"); assert.equal(row?.status, "confirmed");
 });
+
+// 14 Dec live check on revision 00183: a case-only change stored BEFORE the fix ("Doctor" -> "doctor") was still listed on the
+// save card, because no later turn proposed that key again. Readers never see a pending change that equals the saved value.
+test("a stored pending change that differs from the confirmed value only in case or spacing is not listed; a real one is", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  const at = then.toISOString();
+  const pending = (value: string, id: string) => ({ candidateId: id, version: id, value, proposedAt: at, source: "chat" });
+  await site.collection("profile_facts").insertOne({
+    _id: "legacy-goal", factId: "legacy-goal", studentId, key: "career_goal", value: "Doctor",
+    status: "confirmed", source: "chat", proposedAt: at, decidedAt: at, pendingChange: pending("  doctor ", "c1"),
+  } as never);
+  await site.collection("profile_facts").insertOne({
+    _id: "legacy-country", factId: "legacy-country", studentId, key: "target_country", value: "Canada",
+    status: "confirmed", source: "chat", proposedAt: at, decidedAt: at, pendingChange: pending("New Zealand", "c2"),
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ key: string; value: string; pendingChange?: { value: string } }>;
+  const goal = rows.find(r => r.key === "career_goal");
+  assert.equal(goal?.value, "Doctor");
+  assert.equal(goal?.pendingChange, undefined, "a case-only change is not offered");
+  assert.equal(rows.find(r => r.key === "target_country")?.pendingChange?.value, "New Zealand", "a real change still is");
+});
