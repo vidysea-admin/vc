@@ -300,3 +300,41 @@ test("a new proposal after that decision lands on the shown row and is offered",
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.pendingChange?.value, "doctor");
 });
+
+// 14 Dec review cycle 2 follow-ups.
+test("a pending change on an older confirmed alias row made before the latest saved decision is not offered", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "saved", "career_goal", "Nurse", "confirmed", "2024-07-01T00:00:00.000Z");
+  await site.collection("profile_facts").insertOne({
+    _id: "old", factId: "old", studentId, key: "intended_career", value: "Teacher", status: "confirmed", source: "chat", proposedAt: then.toISOString(),
+    decidedAt: "2024-05-01T00:00:00.000Z", pendingChange: { candidateId: "c1", version: "v1", value: "dentist", proposedAt: "2024-04-01T00:00:00.000Z" },
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; value: string; pendingChange?: { value: string } }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.value, "Nurse");
+  assert.equal(rows[0]?.pendingChange, undefined);
+});
+
+test("a proposal whose time cannot be read is still offered (its age is unknown, so it is never treated as overtaken)", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await seed(site, "saved", "career_goal", "Nurse", "confirmed", "2024-07-01T00:00:00.000Z");
+  await site.collection("profile_facts").insertOne({
+    _id: "p", factId: "p", studentId, key: "intended_career", value: "dentist", status: "proposed", source: "chat", proposedAt: "garbage",
+    pendingChange: { candidateId: "c1", version: "v1", value: "dentist", proposedAt: "garbage" },
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ factId: string; value: string; status: string }>;
+  assert.ok(rows.some(r => r.value === "dentist"));
+});
+
+test("a saved row with no decision time falls back to its proposal time when judging an older proposal", async () => {
+  const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+  await site.collection("profile_facts").insertOne({
+    _id: "saved", factId: "saved", studentId, key: "career_goal", value: "Nurse", status: "confirmed", source: "chat", proposedAt: "2024-07-01T00:00:00.000Z",
+  } as never);
+  await site.collection("profile_facts").insertOne({
+    _id: "p", factId: "p", studentId, key: "intended_career", value: "dentist", status: "proposed", source: "chat", proposedAt: "2024-04-01T00:00:00.000Z",
+    pendingChange: { candidateId: "c2", version: "v1", value: "dentist", proposedAt: "2024-04-01T00:00:00.000Z" },
+  } as never);
+  const rows = (await listProfileFacts(site, { studentId })) as Array<{ value: string }>;
+  assert.deepEqual(rows.map(r => r.value), ["Nurse"]);
+});
