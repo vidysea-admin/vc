@@ -54,7 +54,7 @@ import { loadSkill } from "../skills/loader.js";
 import { portalMatchRequest, portalPlan, readConfirmedGoal, type PreferenceKey } from "../tools/portal-index.js";
 import { journeyReply, portalJourney, shortlistFollowUp } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
-import { type CatalogTool, counsellorPackagesPage, examAliasToRestore, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
+import { type CatalogTool, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
   ANONYMOUS_CRISIS_MESSAGE,
   ANONYMOUS_NO_ANSWER_TEXT,
@@ -2108,7 +2108,7 @@ export function isStoreOrChangeAsk(text: string): boolean {
   return /(?:^|[^\p{L}])(?:remember|save|store|update|change|edit|delete|remove|erase|add|set|badal|badlo|hatao|mitao|yaad\s+rakh)(?=[^\p{L}]|$)/iu.test(text.normalize("NFKC"));
 }
 /** 14 Dec: the dates / registration / exam-list cue that lets a named exam get the official-link fallback ("IELTS score" does not). */
-const EXAM_DATES_CUE = /(?<![\p{L}\p{N}\p{M}])(?:dates?|registration|register|registering|deadlines?|schedule|slots?|sittings?|book(?:ing)?|appointments?|exams|kab|तारीख़?|कब|रजिस्ट्रेशन)(?![\p{L}\p{N}\p{M}])/iu;
+const EXAM_DATES_CUE = /(?<![\p{L}\p{N}\p{M}])(?:dates?|registration|register|registering|deadlines?|slots?|sittings?|appointments?|तारीख़?|रजिस्ट्रेशन)(?![\p{L}\p{N}\p{M}])/iu;
 /** VC-72 (00049): question-and-answer forums and homework-help sites. */
 export function isForumSource(s: { url?: unknown; title?: unknown } | null | undefined): boolean {
   let host = "";
@@ -2238,9 +2238,6 @@ function restoreFixedWords(raw: string, masked: string): string {
     if (!bare) return w;
     const typed = r[i]!.replace(/[?.!,]+$/u, "");
     const rw = typed.toLowerCase();
-    // 14 Dec: a closed exam / body name ("dmat", "testas", "aps") is never a person; the floor masked it and the web call lost the exam.
-    const examAlias = examAliasToRestore(typed, r.slice(Math.max(0, i - 3), i), r.slice(i + 1, i + 3));
-    if (examAlias !== undefined) return `${examAlias}${bare[1]}`;
     // A capitalised word may be a name ("Best wants to be a pilot"); only a lowercase comparison word or count noun is put back.
     if (i > 0 && typed !== rw) return w;
     if (i > 0 && LIST_ASK_WORDS.has(rw)) return `${rw}${bare[1]}`;

@@ -1480,24 +1480,6 @@ export function examBodiesIn(text: string): ExamBody[] {
   const t = (text ?? "").normalize("NFKC");
   return EXAM_BODIES.filter((b) => b.re.test(t));
 }
-const NAME_CUE = /(?:^|\s)(?:my\s+name\s+is|name\s+is|called|named|i\s+am|i'm|im|mera\s+naam|naam|friend|student|brother|sister|मेरा\s+नाम|नाम)$/u;
-/**
- * Review 1 (14 Dec): the guest masker turns an unknown lowercase word into [NAME]. A masked token is put back only when the typed token equals one
- * alias of the closed map exactly (a weak alias also needs upper case or an exam word beside it) and no name cue stands just before it. Returns
- * the map's own constant alias, never the typed text.
- */
-export function examAliasToRestore(typed: string, before: readonly string[], after: readonly string[]): string | undefined {
-  const lower = typed.toLowerCase();
-  const body = EXAM_BODIES.find((b) => b.aliases.includes(lower));
-  if (body === undefined) return undefined;
-  if (NAME_CUE.test(before.join(" ").toLowerCase().replace(/[?.!,]+(?=\s|$)/gu, ""))) return undefined;
-  if (body.weak?.includes(lower)) {
-    const ctx = new RegExp(`^(?:${WEAK_CTX})$`, "iu");
-    const near = [before[before.length - 1], after[0]].some((w) => w !== undefined && ctx.test(w.replace(/[?.!,]+$/u, "")));
-    if (!(typed === typed.toUpperCase() || near)) return undefined;
-  }
-  return body.aliases.find((a) => a === lower);
-}
 const hostMatches = (host: string, domain: string): boolean => host === domain || host.endsWith(`.${domain}`);
 /** True when the source's link host is one of these bodies' official domains. The title counts only on the grounding redirect host (its link is opaque; the title is the shown domain). */
 export function isExamOfficialSource(s: { title?: unknown; url?: unknown }, bodies: readonly ExamBody[]): boolean {

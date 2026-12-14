@@ -54,20 +54,22 @@ test("forum dropped: a forum source never shows; a blog stays", async () => {
 
 test("official ranked first, and the web call is hinted with the official domain", async () => {
   const w = world({ text: TXT, sources: [
-    { url: "https://msingermany.com/dmat-dates", title: "msingermany.com" },
-    { url: "https://www.gast.de/en/dmat-dates", title: "gast.de" },
+    { url: "https://gmatprep.example.org/gmat-dates", title: "gmatprep.example.org" },
+    { url: "https://www.mba.com/exams/gmat-exam/register", title: "mba.com" },
     { url: "https://www.quora.com/q", title: "quora.com" },
   ] });
-  const out = await w.run("what is the registration date for dmat");
+  // review cycle 2: the exam word must survive the guest masker for the ranking (gmat does; a rare one such as dmat is masked as a possible name
+  // and, with the alias restore removed for privacy, gets no ranking for guests; signed-in turns are not masked).
+  const out = await w.run("what is the registration date for gmat");
 
-  assert.equal(urls(out)[0], "https://www.gast.de/en/dmat-dates", JSON.stringify(out.response.sources));
+  assert.equal(urls(out)[0], "https://www.mba.com/exams/gmat-exam/register", JSON.stringify(out.response.sources));
   assert.ok(!urls(out).some((u) => u.includes("quora.com")));
-  assert.ok(w.seen.some((q) => /gast\.de/.test(q)), w.seen.join(" | "));
+  assert.ok(w.seen.some((q) => /mba\.com/.test(q)), w.seen.join(" | "));
 });
 
 test("only a forum came back + mapped exam: official link and the counselling packages page, still no_sourced_answer", async () => {
   const w = world({ text: TXT, sources: [{ url: "https://www.reddit.com/r/x", title: "reddit.com" }] });
-  const out = await w.run("exams for actuaries");
+  const out = await w.run("registration dates for actuaries exams");
   assert.equal(out.response.state, "no_sourced_answer");
   const u = urls(out);
   assert.ok(u.some((x) => /actuariesindia\.org/.test(x)), JSON.stringify(out.response.sources));
@@ -110,15 +112,30 @@ test("crisis turn naming an exam: crisis reply, no official-link fallback", asyn
   assert.ok(!urls(out).some((x) => /mba\.com|\/packages$/.test(x)), JSON.stringify(out.response.sources));
 });
 
-test("review 1: a person's name that equals an exam alias stays masked; the exam word is restored only on its own", () => {
-  assert.equal(restoreListPronoun("My name is Soa", "My name is [NAME]"), "My name is [NAME]");
-  assert.equal(restoreListPronoun("my friend Gast wants to study", "my friend [NAME] wants to study"), "my friend [NAME] wants to study");
-  assert.equal(restoreListPronoun("I am Pte and I want dates", "I am [NAME] and I want dates"), "I am [NAME] and I want dates");
-  assert.equal(restoreListPronoun("mera naam Aps hai", "mera naam [NAME] hai"), "mera naam [NAME] hai");
-  assert.equal(restoreListPronoun("my friend Priya.Soa wants dates", "my friend [NAME] wants dates"), "my friend [NAME] wants dates");
-  assert.equal(restoreListPronoun("when is the dmat exam", "when is the [NAME] exam"), "when is the dmat exam");
-  assert.equal(restoreListPronoun("when is the DMAT exam?", "when is the [NAME] exam?"), "when is the dmat exam?");
-  assert.equal(restoreListPronoun("SOA exam dates", "[NAME] exam dates"), "soa exam dates");
+test("review 2 (cycle 2): a masked word is never put back as an exam name, whatever surrounds it; a name that equals an alias stays masked", () => {
+  const cases: [string, string][] = [
+    ["My name is Soa", "My name is [NAME]"],
+    ["my friend Gast wants to study", "my friend [NAME] wants to study"],
+    ["Hi Gast, dmat dates", "Hi [NAME], dmat dates"],
+    ["call me Gast", "call me [NAME]"],
+    ["this is Gast", "this is [NAME]"],
+    ["I’m Gast", "I’m [NAME]"],
+    ["my name’s Gast", "my name’s [NAME]"],
+    ["mera naam hai Gast", "mera naam hai [NAME]"],
+    ["Mr Gast asks", "Mr [NAME] asks"],
+    ["Gast here", "[NAME] here"],
+    ["my name is Priya Gast and when is dmat", "my name is [NAME] [NAME] and when is dmat"],
+    ["Priya Soa exam", "[NAME] [NAME] exam"],
+    ["when is the DMAT exam?", "when is the [NAME] exam?"],
+    ["SOA exam dates", "[NAME] exam dates"],
+  ];
+  for (const [raw, masked] of cases) assert.equal(restoreListPronoun(raw, masked), masked, raw);
+});
+
+test("review 2 (cycle 2): the no-source fallback reads the closed exam name from the raw text (constants only), so a masked exam word still gets the official link", async () => {
+  const w = world({ text: TXT, sources: [] });
+  const out = await w.run("When is the DMAT registration date?");
+  assert.ok(urls(out).some((x) => /gast\.de/.test(x)), JSON.stringify(out.response.sources));
 });
 
 test("review 2: bare PTE / SOA / APS need upper case or an exam word beside them", () => {
@@ -150,6 +167,10 @@ test("review 4: the fallback needs a narrow dates cue; exam syllabus gets none; 
   const w = world({ text: TXT, sources: [] });
   const syl = await w.run("GRE exam syllabus");
   assert.ok(!urls(syl).some((x) => /ets\.org|\/packages$/.test(x)), JSON.stringify(syl.response.sources));
+  for (const t of ["Which book is best for GRE?", "GRE study schedule", "GRE score kab milega?", "GMAT exams difficulty"]) {
+    const o = await w.run(t);
+    assert.ok(!urls(o).some((x) => /ets\.org|mba\.com|\/packages$/.test(x)), `${t}: ${JSON.stringify(o.response.sources)}`);
+  }
   const hl = await w.run("GMAT exam ki date kab hai");
   assert.ok(urls(hl).some((x) => /mba\.com/.test(x)), JSON.stringify(hl.response));
   assert.match(msg(hl), /official site dekhein/);
