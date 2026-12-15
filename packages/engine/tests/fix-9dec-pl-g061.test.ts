@@ -103,3 +103,23 @@ test("PL-G-061 re-check 2: an amount that is itself tuition is still no funds fi
     assert.equal(figureRepeatedIn("What do I need for a Canada study visa?", r), undefined, r);
   }
 });
+
+// G8 (15 Dec, live 1688f099, Vidysea dev signed-in): the curated Canada.ca figure page was appended after the web sources, so a
+// consultancy page showed first. A curated official page now stands before the first non-official web source.
+test("G8: the curated official figure page is listed before the blog web sources", async () => {
+  const out = await guest("For a Canadian study permit you need an acceptance letter and first-year tuition. For upkeep outside Quebec you show CAN$23,448 a year.", BLOGS)("What do I need for a Canada student visa?");
+  const urls = out.response.sources.map((s) => s.url ?? "");
+  const official = urls.findIndex((u) => /canada\.ca/.test(u));
+  const blog = urls.findIndex((u) => u.startsWith(REDIRECT));
+  assert.ok(official >= 0 && blog >= 0, JSON.stringify(urls));
+  assert.ok(official < blog, JSON.stringify(urls));
+});
+
+test("G8 review: the curated work-rule page is listed before the blog web sources", async () => {
+  const out = await guest("Students in Canada can usually work up to 24 hours a week off campus during term.", BLOGS)("Can I work while studying in Canada?");
+  const urls = out.response.sources.map((s) => s.url ?? "");
+  const official = urls.findIndex((u) => /canada\.ca/.test(u));
+  const blog = urls.findIndex((u) => u.startsWith(REDIRECT));
+  assert.ok(official >= 0 && blog >= 0, JSON.stringify(urls));
+  assert.ok(official < blog, JSON.stringify(urls));
+});

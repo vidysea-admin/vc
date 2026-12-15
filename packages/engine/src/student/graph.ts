@@ -1758,6 +1758,12 @@ export const COMPETITOR_SOURCE = /(?:immigration|immigrate|consultan|overseas|ab
 // open rule such as uni-*.de or *.ac.xx); an official title vouches only beside the grounding redirect or an official link host; a trailing
 // dot is dropped first.
 const GROUNDING_REDIRECT_HOST = "vertexaisearch.cloud.google.com";
+// G8 (15 Dec, live 1688f099): a curated official page (figure, work rule) stands before the first non-official web source, not after the
+// consultancy and blog pages. With no such web source (library or tool answers) it is appended as before.
+function withOfficialFirst(sources: readonly Source[], add: readonly Source[]): Source[] {
+  const i = sources.findIndex((x) => x.id.startsWith("web:") && !isOfficialWebSource(x));
+  return i < 0 ? [...sources, ...add] : [...sources.slice(0, i), ...add, ...sources.slice(i)];
+}
 /**
  * 15 Dec: a grounding item is official when its link host is on the official list, or, only beside the grounding redirect, when its shown domain
  * (the title) is. A title alone on any other link never counts. A malformed item (null, a string, a bad link) is never official and never throws.
@@ -5525,7 +5531,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const inviteRoom = s.guestInvite ? guestInviteLines(s.replyLang ?? "en").join("\n").length + 4 : 0;
         if (fig && !message.includes(fig.source.url) && message.length + 2 + line.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
           const src = figureSource(fig);
-          const sources = result.response.sources.some((x) => x.id === src.id) ? result.response.sources : [...result.response.sources, src];
+          const sources = result.response.sources.some((x) => x.id === src.id) ? result.response.sources : withOfficialFirst(result.response.sources, [src]);
           // PL-G-066 (8 Dec): the English no-source line does not stand above the official figure; the state (D-110) is unchanged.
           const body = withoutNoSourceText(message);
           // B1-4 (9 Dec, live rev 00134, Vidysea G10 turn 2): when no model text is left (the reply was only the no-source line), the reply IS
@@ -5545,14 +5551,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const body = withoutNoSourceText(pairMsg);
           const add = pairMissing.map(figureSource).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
           const onlyOfficial = body === "" && result.response.state === "no_sourced_answer";
-          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines.join("\n\n"), sources: [...result.response.sources, ...add], ...(onlyOfficial ? { state: "ok" as const } : {}) } };
+          result = { ...result, response: { ...result.response, message: (body === "" ? "" : body + "\n\n") + pairLines.join("\n\n"), sources: withOfficialFirst(result.response.sources, add), ...(onlyOfficial ? { state: "ok" as const } : {}) } };
         }
         // PL-G-061 / PL-G-072 (8 Dec): a curated figure the reply repeats (from the model hint) shows its official source, not only a blog.
         // Only on a web answer (every source a web page) with no official page shown: a model-only answer keeps its no-source state (D-110),
         // and a library answer keeps its own sources.
         const webOnly = result.response.sources.length > 0 && result.response.sources.every((x) => x.kind === "web");
         const named = !webOnly || result.response.sources.some(isOfficialSource) ? [] : figuresNamedIn(result.response.message ?? "").map(figureSource).filter((src) => !result.response.sources.some((x) => x.id === src.id || x.url === src.url));
-        if (named.length > 0) result = { ...result, response: { ...result.response, sources: [...result.response.sources, ...named] } };
+        if (named.length > 0) result = { ...result, response: { ...result.response, sources: withOfficialFirst(result.response.sources, named) } };
         // PL-G-060 (9 Dec, rescore): a reply that gives work hours for Ireland, Australia, the UK or Canada (a work-while-studying ask) gets the
         // official, dated rule and its government page, so a blog is never the only source for the hours. A reply with no hours figure is unchanged.
         const work = fig ? undefined : workRuleFor(s.input.text);
@@ -5561,7 +5567,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const wline = workLine(work, s.replyLang ?? "en");
           if (workMsg.length + 2 + wline.length <= STUDENT_MESSAGE_MAX - 400 - inviteRoom) {
             const wsrc = workSource(work);
-            const wsources = result.response.sources.some((x) => x.id === wsrc.id) ? result.response.sources : [...result.response.sources, wsrc];
+            const wsources = result.response.sources.some((x) => x.id === wsrc.id) ? result.response.sources : withOfficialFirst(result.response.sources, [wsrc]);
             result = { ...result, response: { ...result.response, message: workMsg + "\n\n" + wline, sources: wsources } };
           }
         }
