@@ -108,11 +108,15 @@ test("graph R37-11: a first compare ask gets the shortlisted programmes in the m
   await run("vidysea-dev");
   const toModel = provider.calls.map((c) => JSON.stringify(c.input)).join("\n");
   assert.match(toModel, /MA Theatre & Performance Studies at University of Hamburg/u, toModel.slice(0, 600));
+  // Live 16 Dec: the model paraphrased the tail and led with the saved major; a fixed hint says what the brackets are.
+  assert.match(toModel, /names the programme this student shortlisted at each university/u);
+  assert.doesNotMatch(toModel.replace(/names the programme this student shortlisted at each university[^"]*/u, ""), /names the programme this student shortlisted/u);
+  for (const c of kb.calls) assert.doesNotMatch(c.arg, /shortlisted at each/u, c.arg);
   for (const c of kb.calls) assert.doesNotMatch(c.arg, /Theatre|Tourism|shortlist:/u, c.arg);
   for (const c of grounded.calls) assert.doesNotMatch(JSON.stringify(c), /Theatre|Tourism/u);
   provider.calls.length = 0;
   await run("pathlynks-preprod");
-  assert.doesNotMatch(provider.calls.map((c) => JSON.stringify(c.input)).join("\n"), /Theatre/u);
+  assert.doesNotMatch(provider.calls.map((c) => JSON.stringify(c.input)).join("\n"), /Theatre|shortlisted at each/u);
 });
 
 test("R37-11 review B: a bare city, or a different university sharing a word, carries nothing; Uni Hamburg does", () => {
@@ -163,4 +167,39 @@ test("R37-11 review B: the programme cleaner's limits hold at their edges, and c
   for (const ok of ["Executive MBA in Information Systems", "Politics, Public Administration and Economics"]) assert.match(tail(ok), new RegExp(`on your shortlist: ${ok} at Zeppelin University\\)$`, "u"), ok);
   for (const rest of ["; +3 more", "; more not shown"]) assert.match(withNamedShortlistProgrammes(ask, `Sociology, Politics and Economics (at: Zeppelin University, decision: pending)${rest}`), /Sociology, Politics and Economics at Zeppelin University\)$/u, rest);
   assert.equal(withNamedShortlistProgrammes(ask, "Sociology, Politics and Economics (at: Zeppelin Univ..."), ask);
+});
+
+test("graph R37-11 hint: no named shortlisted university, no hint", async () => {
+  const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: "MODEL" } as never } });
+  const deps: StudentGraphDeps = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 } }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, rankable: false };
+  for (const text of ["Compare TU Munich and RWTH Aachen for me", "Is Hamburg safe for students?"]) {
+    await runStudentTurn(deps, { mode: "authenticated", auth: { role: "student", studentId: "syn-stu-9", tenantId: "vidysea-dev" }, threadId: "th", turnId: "tu", text,
+      memory: { messages: [], facts: [{ key: "shortlist", value: SHORTLIST, source: "vidysea" }], revision: "r1" } } as never);
+    assert.doesNotMatch(provider.calls.map((c) => JSON.stringify(c.input)).join("\n"), /shortlisted at each|on your shortlist/u, text);
+  }
+});
+
+test("graph R37-11 review B: the kb-answer call gets the evidence-only hint, never the compare-by-name hint", async () => {
+  const { studentProvider } = await import("./student-fixtures.js");
+  const provider = studentProvider();
+  const deps: StudentGraphDeps = { kb: fakeKb(), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG };
+  const run = (text: string) => runStudentTurn(deps, { mode: "authenticated", auth: { role: "student", studentId: "syn-stu-9", tenantId: "vidysea-dev" }, threadId: "th", turnId: "tu", text,
+    memory: { messages: [], facts: [{ key: "shortlist", value: SHORTLIST, source: "vidysea" }], revision: "r1" } } as never);
+  await run(COMPARE);
+  const kbAnswer = provider.calls.filter((c) => c.skillName === "kb-answer").map((c) => (c.input as { question: string }).question);
+  assert.ok(kbAnswer.length >= 1, "the turn reached kb-answer");
+  for (const q of kbAnswer) {
+    assert.match(q, /Theatre & Performance Studies/u);
+    assert.match(q, /state only what the evidence says/u);
+    assert.doesNotMatch(q, /Compare those programmes by name/u);
+  }
+  // Review A: tail plus hint stays within MAX_STUDENT_TEXT (4000) for a long question.
+  provider.calls.length = 0;
+  const long = `${"I am thinking about this carefully. ".repeat(108)}${COMPARE}`;
+  assert.ok(long.length > 3900 && long.length <= 4000, String(long.length));
+  await run(long);
+  for (const c of provider.calls) {
+    const q = (c.input as { question?: string }).question;
+    if (typeof q === "string" && c.skillName === "kb-answer") assert.ok(q.length <= 4000, `${c.skillName} ${q.length}`);
+  }
 });

@@ -3437,6 +3437,12 @@ function liveShortlistItems(value: string | undefined, redact: ((s: string) => s
  * Only cleaned names cross; the tail is cut from every KB, rewrite and web query (withoutLiveShortlist). */
 const PROGRAMME_GENERIC_WORDS = new Set("studies science sciences master masters bachelor bachelors programme program degree honours".split(" "));
 const UNI_GENERIC_WORDS = new Set("university universities of the and for at in college institute school polytechnic technology technical".split(" "));
+/** R37-11 live (16 Dec): the fixed hints that say what the tail's brackets are (no student word, no digit). The general-guidance call compares the
+ * programmes by name; the kb-answer call keeps its evidence-only rule (review B) and only uses the programme to pick and name what the evidence covers. */
+const SHORTLIST_PROGRAMME_HINT = " (The part in brackets after \"on your shortlist\" names the programme this student shortlisted at each university named. Compare those programmes by name, one fact and one reason each tied to this student; the shortlisted programme comes before the saved major.)";
+const SHORTLIST_PROGRAMME_KB_HINT = " (The part in brackets after \"on your shortlist\" names the programme this student shortlisted at each university named. Name that programme when the evidence is about its university; state only what the evidence says.)";
+/** Review A (16 Dec): the tail leaves room for the longer hint, so tail plus hint stays within MAX_STUDENT_TEXT. */
+const SHORTLIST_HINT_ROOM = Math.max(SHORTLIST_PROGRAMME_HINT.length, SHORTLIST_PROGRAMME_KB_HINT.length);
 /** R37-11 (live 16 Dec): a site programme name is longer than a chat item ("Bachelor of Science in Sociology, Politics and Economics", "... (B.A.)"),
  * so the tail cleans it on its own: bracketed parts dropped, commas allowed, at most 12 words and 90 characters; the same unsafe-word, detail and
  * redaction floors as cleanNamedItem. */
@@ -3477,7 +3483,7 @@ export function withNamedShortlistProgrammes(text: string, shortlist: string | u
   while (keep.length >= 1 && ` (on your shortlist: ${keep.join("; ")})`.length > NAMED_ADDED_MAX) keep.pop();
   if (keep.length === 0) return text;
   const out = `${text.trimEnd()} (on your shortlist: ${keep.join("; ")})`;
-  return out.length > MAX_STUDENT_TEXT ? text : out;
+  return out.length > MAX_STUDENT_TEXT - SHORTLIST_HINT_ROOM ? text : out;
 }
 /** Signed-in turns: the same named-item carry, with the previous turns read from the stored conversation (user message, then its assistant reply). */
 export function resolveSignedInFollowUp(text: string, messages: ReadonlyArray<{ role: "user" | "assistant"; text: string }>, redact?: (s: string) => string,
@@ -6456,6 +6462,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const live = input.memory.facts.filter((f) => f.source === "vidysea" && f.key === "shortlist");
     return live.length === 1 ? withNamedShortlistProgrammes(input.text, live[0]!.value, (s) => redactPersonalIdentifiers(s, deps.speakers, [])) : input.text;
   }
+  /** R37-11 live (16 Dec): with the tail the model still led with the saved major and paraphrased the programmes, because nothing said what the
+   * brackets are. The hint goes with the tail to the model calls only (general guidance, its Hindi retry, kb-answer); KB search and web never see it. */
+  function shortlistHintFor(input: StudentTurnInput, kb = false): string {
+    return shortlistForModel(input) === input.text ? "" : kb ? SHORTLIST_PROGRAMME_KB_HINT : SHORTLIST_PROGRAMME_HINT;
+  }
   /** A PathLynks guest turn (the only turns whose model and web text go through guestModelQuestion; review J). */
   function pathlynksGuestTurn(input: StudentTurnInput): boolean {
     return input.mode === "anonymous" && input.publicPartner === "pathlynks-preprod";
@@ -6726,11 +6737,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       deps.grounding && profileAskWithFacts(input) ? expertGuidance(input, priorFlag, replyLang, judged, startFirstWeb(input, replyLang, judged, true), true, typed) : undefined;
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
     // Review (1 Dec): the model-only path gets the same fixed comparison hint (closed vocabulary), so T-2/T-3 hold when grounding is down.
-    let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
+    let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + shortlistHintFor(input), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
     if (plain?.kind === "declined") return (await webAfter()) ?? "declined";
     // B1-2 (H8, 5 Dec): a Hindi model answer in another script is asked again once with the Devanagari rule, when time allows.
     if (plain?.kind === "answer" && replyLang === "hi" && foreignScriptForHi(plain.text) && left() - TURN_BUDGET_MARGIN_MS >= GROUNDED_MIN_CALL_MS) {
-      const again = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + " " + HI_SCRIPT_RULE, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
+      const again = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + shortlistHintFor(input) + " " + HI_SCRIPT_RULE, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
       if (again?.kind === "answer" && !foreignScriptForHi(again.text)) plain = again;
     }
     if (plain?.kind === "answer") {
@@ -7106,7 +7117,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         skillPrompt: kbAnswerPrompt+"\n"+MEMORY_DATA_RULE,
         // the tolerant LK5 fields (.catch) widen the schema INPUT type to unknown; the OUTPUT type is what the provider hands back
         outputSchema: KbAnswerOutputSchema as z.ZodType<z.output<typeof KbAnswerOutputSchema>>,
-        input: { ...memoryData(input),question: guestText, evidence, priorFlag: authenticated ? priorFlag : false, replyLang: lang.reply,
+        input: { ...memoryData(input),question: guestText + shortlistHintFor(input, true), evidence, priorFlag: authenticated ? priorFlag : false, replyLang: lang.reply,
           ...(input.mode === "authenticated" && input.quest ? { quest: input.quest } : {}) },
       }));
     } catch {
