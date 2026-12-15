@@ -1104,8 +1104,8 @@ export interface WidgetRoute {
   cacheControl: string;
 }
 
-/** Five minutes on every address: on Cloud Run the bytes behind a `.v1` name change with each deploy, so nginx's one-year immutable value for the versioned names would pin old widget code in browsers. */
-const WIDGET_CACHE = "public, max-age=300";
+/** No-cache with the strong ETag (G9, 15 Dec): the browser keeps the file but asks again on each page load and gets a body-less 304 while it is unchanged. On Cloud Run the bytes behind a `.v1` name change with each deploy, so nginx's one-year immutable value would pin old widget code, and the earlier 5-minute value kept it for up to 5 minutes after a release. */
+const WIDGET_CACHE = "public, no-cache";
 /** The three nginx aliases (nginx-vc.conf: `location = /widget/vc-widget.v1.js`, `/widget/vc-widget.js`, `/widget/vc-widget-voice.v1.js`). */
 export const WIDGET_ROUTES: readonly WidgetRoute[] = [
   { path: "/widget/vc-widget.v1.js", file: "vc-widget.js", logName: "apps/widget/src/vc-widget.js", cacheControl: WIDGET_CACHE },
@@ -1131,7 +1131,7 @@ const WIDGET_PREFIX = "/widget/";
  * widget-served-by-api: the chat-window script, for hosts without nginx (Cloud Run). Mounted OUTERMOST in startApi next to the health routes, so it needs no
  * key, login or go-live gate and never reaches the anonymous limiter. The route matches the RAW request path (query and fragment cut off, as nginx's
  * `location =` does) against the fixed table: any other path under /widget/ is 404, whatever the method, and no path text becomes a file name.
- * GET and HEAD answer 200 with the file's bytes; other methods on a known path answer 405 with Allow. Headers: Cache-Control `public, max-age=300` on all three
+ * GET and HEAD answer 200 with the file's bytes; other methods on a known path answer 405 with Allow. Headers: Cache-Control `public, no-cache` on all three
  * addresses, a strong ETag (first 32 hex characters of the sha256 of the file's bytes, in double quotes; it comes only from the file), X-Content-Type-Options:
  * nosniff, a JavaScript Content-Type (plus charset=utf-8: the files hold non-ASCII text). A GET or HEAD whose If-None-Match names that ETag (comma list, a `W/`
  * prefix ignored, or a lone `*`) answers 304 with no body and the same ETag, Cache-Control and nosniff headers. No CORS or CORP header: the widget loads its

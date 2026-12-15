@@ -367,12 +367,12 @@ test("T057: VC_KB_TIMEOUT_MS is optional and bounded; an out-of-range value refu
 
 // ---- widget-served-by-api: the chat-window script is served by the API itself (Cloud Run has no nginx) ----------------------------------------
 // Ground truth: the three nginx aliases in infra/ubuntu/nginx-vc.conf (lines 159-175; the paths and files) and the script tag in docs/partner-integration.md.
-// Cache differs on purpose (C1 amendment): all three answer max-age=300, because on Cloud Run the bytes behind a .v1 name change with each deploy.
+// Cache differs on purpose (C1 amendment; G9 15 Dec): all three answer `public, no-cache` with the ETag, because on Cloud Run the bytes behind a .v1 name change with each deploy and a 5-minute cache kept the old widget after a release.
 const WIDGET_SRC_DIR = fileURLToPath(new URL("../../widget/src/", import.meta.url));
 const NGINX_ALIASES: ReadonlyArray<{ path: string; file: string; cache: string }> = [
-  { path: "/widget/vc-widget.v1.js", file: "vc-widget.js", cache: "public, max-age=300" },
-  { path: "/widget/vc-widget.js", file: "vc-widget.js", cache: "public, max-age=300" },
-  { path: "/widget/vc-widget-voice.v1.js", file: "voice.js", cache: "public, max-age=300" },
+  { path: "/widget/vc-widget.v1.js", file: "vc-widget.js", cache: "public, no-cache" },
+  { path: "/widget/vc-widget.js", file: "vc-widget.js", cache: "public, no-cache" },
+  { path: "/widget/vc-widget-voice.v1.js", file: "voice.js", cache: "public, no-cache" },
 ];
 const WIDGET_ENV = { MONGODB_URL: "mongodb://fake-host/ignored", VC_GATE_APPROVER: "Umesh", VC_JWT_ISSUER: "https://issuer.synthetic.test", VC_JWT_ALGORITHMS: "HS256", VC_JWT_HS256_SECRET: "j".repeat(40) };
 type RawReply = { status: number; headers: Record<string, string | string[] | undefined>; body: Buffer };
@@ -537,12 +537,12 @@ test("C3: the docs name the three served script addresses and how a site points 
   const a7 = partA.slice(partA.indexOf("## A7."), partA.indexOf("## A8."));
   assert.ok(a7.includes("GET B/widget/vc-widget.v1.js") && a7.includes("vc_widget_file_missing") && a7.includes("data-vc-api"), "A7 has the script up-check, its failure line and the address rule");
   assert.ok(doc("docs/partner-integration.md").includes("the VC API serves the script at `https://VC_HOST/widget/vc-widget.v1.js`"));
-  assert.ok(a7.includes("cache-control: public, max-age=300") && a7.includes("If-None-Match") && !a7.includes("31536000"), "A7 expects the 5-minute cache, the ETag and the 304");
-  assert.ok(partA.includes("public, max-age=300") && !partA.includes("immutable"), "A1 says 5 minutes and no longer claims immutable");
+  assert.ok(a7.includes("cache-control: public, no-cache") && a7.includes("If-None-Match") && !a7.includes("31536000"), "A7 expects the no-cache header, the ETag and the 304");
+  assert.ok(partA.includes("public, no-cache") && !partA.includes("immutable"), "A1 says no-cache and no longer claims immutable");
   const guide = doc("docs/partner-integration.md");
-  assert.ok(guide.includes("Cache-Control: public, max-age=300") && guide.includes("`ETag`") && guide.includes("a site does not need to redeploy"), "section 1 says 5 minutes with an ETag");
+  assert.ok(guide.includes("Cache-Control: public, no-cache") && guide.includes("`ETag`") && guide.includes("a site does not need to redeploy"), "section 1 says no-cache with an ETag");
   assert.ok(guide.includes("exists only on the Ubuntu and nginx runbook") && guide.includes("NEXT_PUBLIC_VC_WIDGET_SCRIPT_URL=https://<vc-origin>/widget/vc-widget.v1.js") && guide.includes("NEXT_PUBLIC_VC_WIDGET_BASE_URL=https://<vc-origin>/widget`"), "S13 gives the Cloud Run values");
-  assert.ok(/5 minutes[^\r\n]*ETag/.test(doc("apps/widget/README.md")), "README says 5 minutes with an ETag");
+  assert.ok(/no-cache[^\r\n]*ETag/.test(doc("apps/widget/README.md")), "README says no-cache with an ETag");
   // The rule the docs state: with no data-vc-api, the chat calls go to the origin of the script's own src.
   const { createRequire } = await import("node:module");
   const widget = createRequire(import.meta.url)("../../widget/src/vc-widget.js") as { parseConfig: (d: Record<string, string>, src: string) => { ok: boolean; turnUrl: string } };
@@ -580,16 +580,16 @@ async function rawWithHeader(port: number, method: string, path: string, headers
 }
 
 for (const mode of ["loopback", "cloud-run"] as const) {
-  test(`C1 (${mode}): every address caches for 5 minutes and carries a strong ETag; If-None-Match naming it answers 304 without a body`, async () => {
+  test(`C1 (${mode}): every address answers no-cache and carries a strong ETag; If-None-Match naming it answers 304 without a body`, async () => {
     await withWidgetApi(mode, async (port) => {
       for (const a of NGINX_ALIASES) {
         const bytes = readFileSync(join(WIDGET_SRC_DIR, a.file));
         const etag = etagOf(bytes);
-        assert.equal(a.cache, "public, max-age=300");
+        assert.equal(a.cache, "public, no-cache");
         for (const method of ["GET", "HEAD"]) {
           const ok = await rawRequest(port, method, a.path);
           assert.equal(ok.status, 200);
-          assert.equal(ok.headers["cache-control"], "public, max-age=300", `${method} ${a.path}`);
+          assert.equal(ok.headers["cache-control"], "public, no-cache", `${method} ${a.path}`);
           assert.equal(ok.headers["etag"], etag, `${method} ${a.path}: first 32 hex of sha256 of the file, double-quoted`);
           assert.match(String(ok.headers["etag"]), /^"[0-9a-f]{32}"$/);
           const same = (value: string) => rawWithHeader(port, method, a.path, { "if-none-match": value });
@@ -598,7 +598,7 @@ for (const mode of ["loopback", "cloud-run"] as const) {
             assert.equal(r.status, 304, `${method} ${a.path} If-None-Match: ${value}`);
             assert.equal(r.body.length, 0);
             assert.equal(r.headers["etag"], etag);
-            assert.equal(r.headers["cache-control"], "public, max-age=300");
+            assert.equal(r.headers["cache-control"], "public, no-cache");
             assert.equal(r.headers["x-content-type-options"], "nosniff");
           }
           for (const value of ['"0123456789abcdef0123456789abcdef"', etag.slice(0, -2) + '"', `${etag}x`, "", "x*", "W/", "**"]) {
