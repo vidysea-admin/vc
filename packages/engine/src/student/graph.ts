@@ -3413,7 +3413,7 @@ const SHORTLIST_WORD_RE = /short\s?list|शॉर्ट\s?लिस्ट|शा
 /** A receipt whose question also names another record kind is not a shortlist receipt (review A, 15 Dec). */
 const OTHER_RECORD_RE = /applica|apply|applied|visa|scholarship|journey|favou?rite|आवेदन|वीज़?ा|छात्रवृत्ति/iu;
 /** R37-7: the carried shortlist names; this tail is for the model only and is cut from every KB, rewrite and web query (review B, 15 Dec). */
-const LIVE_SHORTLIST_TAIL_RE = / \(among your shortlist: [^()]*\)?$/u;
+const LIVE_SHORTLIST_TAIL_RE = / \((?:among|on) your shortlist: [^()]*\)?$/u;
 export const withoutLiveShortlist = (text: string): string => text.replace(LIVE_SHORTLIST_TAIL_RE, "");
 const LIVE_SHORTLIST_MARK = "\u0000live-shortlist";
 /** The options of the live Vidysea shortlist fact ("P (at: U); P2 (at: U2)"): its universities, or its programmes when they share one university. */
@@ -3430,6 +3430,38 @@ function liveShortlistItems(value: string | undefined, redact: ((s: string) => s
   // Every row at one valid university: the programmes are the options.
   const programmes = pick(rows.map((r) => cleanNamedItem(r.programme, redact)));
   return universities.length === 1 && cleaned.every((u) => u !== undefined) && programmes.length >= 2 && programmes.length === rows.length ? programmes.slice(0, NAMED_ITEM_MAX) : [];
+}
+/** R37-11 (16 Dec): the shortlisted programme at each university of the live Vidysea shortlist that the ask names ("Compare University of
+ * Hamburg and University of Canterbury", "Hamburg ka MA Theatre ..."), added for the model only. The match is against the student's own record,
+ * never a word list: the full university name, or every word of it that is not a generic institution word (at least 4 letters, not a country).
+ * Only cleaned names cross; the tail is cut from every KB, rewrite and web query (withoutLiveShortlist). */
+const PROGRAMME_GENERIC_WORDS = new Set("studies science sciences master masters bachelor bachelors programme program degree honours".split(" "));
+const UNI_GENERIC_WORDS = new Set("university universities of the and for at in college institute school polytechnic technology technical".split(" "));
+export function withNamedShortlistProgrammes(text: string, shortlist: string | undefined, redact?: (s: string) => string): string {
+  if (!shortlist || LIVE_SHORTLIST_TAIL_RE.test(text) || shortlist.length > 2000 || /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//iu.test(shortlist)) return text;
+  const lowerText = text.toLowerCase();
+  const hasWord = (w: string) => new RegExp(`(?:^|[^\\p{L}])${w.toLowerCase().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?=[^\\p{L}]|$)`, "u").test(lowerText);
+  const named: string[] = [];
+  for (const part of shortlist.split(/;\s+/u).slice(0, FACT_LIST_MAX_ROWS)) {
+    const m = /^(.*?)\s\(at:\s*([^()]*?)(?:,\s*(?:decision|fit):[^()]*)?\)$/u.exec(part.trim());
+    if (!m) continue;
+    const university = cleanNamedItem(m[2]!, redact), programme = cleanNamedItem(m[1]!, redact);
+    if (!university || !programme) continue;
+    const core = university.split(" ").filter((w) => !UNI_GENERIC_WORDS.has(w.toLowerCase()));
+    // Review B: the short form counts only with a sign that the institution is meant: a word of the shortlisted programme ("Hamburg ka MA
+    // Theatre"), or "uni"/"university" right next to it ("Uni Hamburg"). "Is Hamburg safe?" and "Toronto Metropolitan University" carry nothing;
+    // "Hamburg University of Applied Sciences" is another school, so "<city> university of" does not count.
+    const core0 = core[0]?.toLowerCase().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&") ?? "";
+    const uniNext = core.length === 1 && new RegExp(`(?:^|[^\\p{L}])(?:uni\\p{L}*\\s+(?:of\\s+)?${core0}|${core0}\\s+uni\\p{L}*(?!\\s+of(?=[^\\p{L}]|$)))(?=[^\\p{L}]|$)`, "u").test(lowerText);
+    const programmeWord = programme.split(" ").some((w) => w.length >= 5 && !PROGRAMME_GENERIC_WORDS.has(w.toLowerCase()) && hasWord(w));
+    const byCore = core.length > 0 && core.every((w) => w.length >= 4 && countriesInLocalized(w).length === 0 && hasWord(w)) && (uniNext || programmeWord);
+    if (hasWord(university) || byCore) named.push(`${programme} at ${university}`);
+  }
+  const keep = [...new Set(named)].slice(0, NAMED_ITEM_MAX);
+  while (keep.length >= 1 && ` (on your shortlist: ${keep.join("; ")})`.length > NAMED_ADDED_MAX) keep.pop();
+  if (keep.length === 0) return text;
+  const out = `${text.trimEnd()} (on your shortlist: ${keep.join("; ")})`;
+  return out.length > MAX_STUDENT_TEXT ? text : out;
 }
 /** Signed-in turns: the same named-item carry, with the previous turns read from the stored conversation (user message, then its assistant reply). */
 export function resolveSignedInFollowUp(text: string, messages: ReadonlyArray<{ role: "user" | "assistant"; text: string }>, redact?: (s: string) => string,
@@ -6400,6 +6432,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     return guestWebQuestion(text, deps.speakers);
   }
+  /** R37-11 (16 Dec): the model's copy of a signed-in Vidysea question, with the shortlisted programme at each shortlisted university it names.
+   * Never written into input.text (reviews A/B): tool paths, the safety screen and escalation keep the student's own words; the KB search,
+   * rewrite and web text drop it (withoutLiveShortlist). */
+  function shortlistForModel(input: StudentTurnInput): string {
+    if (input.mode !== "authenticated" || input.auth.tenantId !== "vidysea-dev" || !input.memory) return input.text;
+    const live = input.memory.facts.filter((f) => f.source === "vidysea" && f.key === "shortlist");
+    return live.length === 1 ? withNamedShortlistProgrammes(input.text, live[0]!.value, (s) => redactPersonalIdentifiers(s, deps.speakers, [])) : input.text;
+  }
   /** A PathLynks guest turn (the only turns whose model and web text go through guestModelQuestion; review J). */
   function pathlynksGuestTurn(input: StudentTurnInput): boolean {
     return input.mode === "anonymous" && input.publicPartner === "pathlynks-preprod";
@@ -6670,11 +6710,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       deps.grounding && profileAskWithFacts(input) ? expertGuidance(input, priorFlag, replyLang, judged, startFirstWeb(input, replyLang, judged, true), true, typed) : undefined;
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
     // Review (1 Dec): the model-only path gets the same fixed comparison hint (closed vocabulary), so T-2/T-3 hold when grounding is down.
-    let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text) + guidanceHint(input.text), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
+    let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
     if (plain?.kind === "declined") return (await webAfter()) ?? "declined";
     // B1-2 (H8, 5 Dec): a Hindi model answer in another script is asked again once with the Devanagari rule, when time allows.
     if (plain?.kind === "answer" && replyLang === "hi" && foreignScriptForHi(plain.text) && left() - TURN_BUDGET_MARGIN_MS >= GROUNDED_MIN_CALL_MS) {
-      const again = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text) + guidanceHint(input.text) + " " + HI_SCRIPT_RULE, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
+      const again = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input)) + guidanceHint(input.text) + " " + HI_SCRIPT_RULE, replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
       if (again?.kind === "answer" && !foreignScriptForHi(again.text)) plain = again;
     }
     if (plain?.kind === "answer") {
@@ -6972,7 +7012,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
     // Only closed public country vocabulary can cross the follow-up resolver seam; no historical utterance or private fact is sent.
     // Review G, 30 Nov: a PathLynks guest's text is redacted (marks and class kept) before the KB search, the English rewrite and kb-answer.
-    const guestText = pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text;
+    const guestText = pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : shortlistForModel(input);
     // R37-7 review B: the student's own shortlist names reach the model (guestText) only, never the KB search, /ask, the rewrite or the web.
     const searchText = withoutLiveShortlist(guestText);
     // Review K (C), defence in depth: a PathLynks guest's KB search is rebuilt from topic tokens only (plus at most two stated marks or a
