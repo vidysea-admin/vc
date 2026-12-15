@@ -3,7 +3,7 @@
  * The guest judge may name up to two ids; the engine renders fixed lines from this table (never model text). No link is invented: every
  * entry reads its label, purpose, auth and link from an existing recipe (see tests/tool-catalog.test.ts).
  */
-import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiSurfaceSchema, type Source, type UiComponent, type UiSurface } from "@vc/schemas";
+import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiComponentSchema, UiSurfaceSchema, type Source, type UiComponent, type UiSurface } from "@vc/schemas";
 import { crisisGuard } from "../guards/crisis.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, type SiteSearch } from "./navigate.js";
 import { countriesInLocalized } from "../student/lang.js";
@@ -992,7 +992,7 @@ export function toolsInSources(sources: readonly Source[]): CatalogTool[] {
  * signed-in tool, and the Open link to the catalog's own page address). With `chips`, 2-3 fixed next-question Chips follow. Fixed catalog text,
  * never model text; validated before it is returned (undefined when there is no tool or the surface would not validate).
  */
-export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean, search?: SiteSearch, chips?: { lang: Lang; place?: string }): UiSurface | undefined {
+export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: boolean, search?: SiteSearch, chips?: { lang: Lang; place?: string; items?: readonly { label: string; ask: string }[] }): UiSurface | undefined {
   const purpose = (t: CatalogTool) => (lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose);
   // 5 Dec: the site search card comes first; a plain search-page tool card would open the same page with the generic query, so it is dropped.
   const cards = [
@@ -1002,11 +1002,14 @@ export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: bo
       .map((t) => ({ title: t.label, text: purpose(t) + (guest && t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""), url: toolUrl(t) })),
   ];
   if (cards.length === 0) return undefined;
-  const components: UiComponent[] = [{ id: "root", component: "Column", children: [...cards.map((_, i) => `card${i}`), ...(chips ? ["next"] : [])] }];
+  // 14 Dec (reply shape): `chips.items` are the guarded options of a guidance answer; they replace the fixed next-question chips. An item that
+  // would not validate is dropped alone; with none left the surface simply has no chips.
+  const chipItems = chips ? (chips.items ? validChipItems(chips.items) : nextQuestionChips(tools, chips.lang, chips.place)) : [];
+  const components: UiComponent[] = [{ id: "root", component: "Column", children: [...cards.map((_, i) => `card${i}`), ...(chipItems.length > 0 ? ["next"] : [])] }];
   cards.forEach((c, i) => {
     components.push({ id: `card${i}`, component: "ToolCard", label: c.title.slice(0, 300), purpose: c.text.slice(0, 300), open: { href: c.url, label: OPEN[lang] } });
   });
-  if (chips) components.push({ id: "next", component: "Chips", items: nextQuestionChips(tools, chips.lang, chips.place) });
+  if (chipItems.length > 0) components.push({ id: "next", component: "Chips", items: chipItems });
   const surface = [
     { version: A2UI_VERSION, createSurface: { surfaceId: "vc_tools", catalogId: A2UI_VC_CATALOG_V1 } },
     { version: A2UI_VERSION, updateComponents: { surfaceId: "vc_tools", components } },
@@ -1014,9 +1017,16 @@ export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: bo
   const parsed = UiSurfaceSchema.safeParse(surface);
   return parsed.success ? parsed.data : undefined;
 }
+/** 14 Dec (reply shape): at most 3 chip items, each one that validates on its own (label 1..60, ask 1..200, no control or invisible characters). */
+function validChipItems(items: readonly { label: string; ask: string }[]): { label: string; ask: string }[] {
+  const ok = items.filter((it) => UiComponentSchema.safeParse({ id: "next", component: "Chips", items: [it] }).success);
+  return ok.slice(0, 3).map((it) => ({ label: it.label, ask: it.ask }));
+}
 /** 14 Dec: a surface of only the Chips (the programme ask that names no country: one question, 3 country chips). Fixed text; undefined if it would not validate. */
 export function chipsOnlyUi(items: readonly { label: string; ask: string }[]): UiSurface | undefined {
-  const components: UiComponent[] = [{ id: "root", component: "Column", children: ["next"] }, { id: "next", component: "Chips", items: [...items] }];
+  const valid = validChipItems(items);
+  if (valid.length === 0) return undefined;
+  const components: UiComponent[] = [{ id: "root", component: "Column", children: ["next"] }, { id: "next", component: "Chips", items: valid }];
   const surface = [
     { version: A2UI_VERSION, createSurface: { surfaceId: "vc_tools", catalogId: A2UI_VC_CATALOG_V1 } },
     { version: A2UI_VERSION, updateComponents: { surfaceId: "vc_tools", components } },

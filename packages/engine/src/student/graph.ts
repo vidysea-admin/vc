@@ -122,6 +122,7 @@ import {
   rewriteToEnglishQuery,
   type CrisisCatalog,
   type DetectedLanguage,
+  type GuidanceNext,
   type GuidanceOutcome,
   type LanguageDetector,
   type ReplyLang,
@@ -320,6 +321,18 @@ const PATHLYNKS_DEFAULT_TIMEOUT_MS = 5_000;
 const PATHLYNKS_MAX_ROWS_SHOWN = 10;
 const PATHLYNKS_VALUE_MAX_CHARS = 120;
 const PATHLYNKS_MESSAGE_MAX = 3_000;
+/** 14 Dec (G5, reply shape): the one fixed question that ends a non-empty Vidysea shortlist reply, per reply language. */
+export const SHORTLIST_NEXT_QUESTION = {
+  en: "Which matters most to you when choosing among these: fees, deadlines or documents?",
+  "hi-Latn": "In mein se chunte waqt aapke liye sabse zyada kya matter karta hai: fees, deadlines ya documents?",
+  hi: "इनमें से चुनते समय आपके लिए सबसे ज़रूरी क्या है: फीस, डेडलाइन या दस्तावेज़?",
+} as const;
+/** The 3 fixed chips (label, ask) beside it. Each ask is an existing fixed next-question ask (tools/catalog.ts NEXT_QUESTIONS), so it already routes to a reply. */
+export const SHORTLIST_NEXT_CHIPS = {
+  en: [["Fees", "How do I compare the tuition fees of two universities?"], ["Deadlines", "What are the usual application deadlines?"], ["Documents", "What documents do I need to apply to a university?"]],
+  "hi-Latn": [["Fees", "Do universities ki tuition fees kaise compare karun?"], ["Deadlines", "Application ki aam deadlines kya hoti hain?"], ["Documents", "University mein apply karne ke liye kaun se documents chahiye?"]],
+  hi: [["फीस", "दो विश्वविद्यालयों की ट्यूशन फीस की तुलना कैसे करूँ?"], ["डेडलाइन", "आवेदन की आम डेडलाइन क्या होती हैं?"], ["दस्तावेज़", "विश्वविद्यालय में आवेदन के लिए कौन से दस्तावेज़ चाहिए?"]],
+} as const satisfies Record<"en" | "hi-Latn" | "hi", readonly (readonly [string, string])[]>;
 /** Columns never shown back, whatever the table holds. */
 const PATHLYNKS_HIDDEN_KEYS = /pass|secret|token|hash|salt|student_?id|tenant|^id$|_id$/i;
 const ESCAPE_REGEX = /[.*+?^${}()|[\]\\]/g;
@@ -4258,6 +4271,8 @@ export interface StudentTurnResult {
   noToolReply?: boolean;
   /** 14 Dec (internal, removed in `finish`): the country chips of a programme ask that names no country; `finish` draws them when the reply is clean. */
   countryChips?: { label: string; ask: string }[];
+  /** 14 Dec (reply shape, internal, removed in `finish`): the guarded 2-3 options of a guidance answer (or the fixed shortlist chips), label = ask = the option text. `countryChips` win when both are set. */
+  nextChips?: { label: string; ask: string }[];
   /** 7 Dec: the site page this reply opens (the widget moves there by itself). Set only by the fixed open replies; never part of the released result. */
   openPage?: CatalogTool;
   /** T-055.9: release a fresh owner control only after the final safety checks. */
@@ -4548,6 +4563,9 @@ export const TURN_STAGES = ["lang", "judge", "rewrite", "kb_search", "kb_ask", "
 export type TurnStage = (typeof TURN_STAGES)[number];
 /** B2-2: the first web call of a no-source answer, started early; "skip" = no call (no grounding, no budget, a "possible" screen). */
 type FirstWeb = GuidanceOutcome | undefined | "skip";
+/** The guarded question back (`ask`, its own paragraph, added by `noAnswer`) and options (`chips`) of a guidance answer (reply shape, 14 Dec). */
+type GuidanceNextStep = { ask?: string; chips?: { label: string; ask: string }[] };
+type GuidanceAnswer = { message: string; sources: Source[]; modelKnowledge?: true; next?: GuidanceNextStep };
 /** B2-2: work a turn starts before its library search ends (guests 5 Dec, signed-in 7 Dec). */
 interface EarlyGuestWork { noSource?: Promise<SafetyScreenVerdict>; web?: Promise<FirstWeb> }
 const turnProbeScope = new AsyncLocalStorage<StudentTurnProbe>();
@@ -5406,7 +5424,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
-      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, countryChips, arrivalSearch, ...held } = s.result;
+      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, countryChips, arrivalSearch, nextChips: heldNextChips, ...held } = s.result;
+      let nextChips = heldNextChips;
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
@@ -5446,6 +5465,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const { answerBasis: _was, ...rest } = result.response;
             // With the JoSAA link and no guidance answer (the reply was only the no-answer line), the turn is answered, as in B1-4: the
             // no_answer count / gap noAnswer already wrote stays. A guidance answer is decided by the `guidanceAnswer` block below.
+            nextChips = undefined; // the fixed fee reply replaced the guidance text: it carries no question back and no options
             const answered = fee.sources.length > 0 && !guidanceAnswer;
             result = { ...result, response: { ...rest, message: fee.message, sources: fee.sources, ...(fee.sources.length > 0 ? { answerBasis: "web" as const } : {}), ...(answered ? { state: "ok" as const } : {}) } };
           }
@@ -5599,8 +5619,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           ? siteSearchFor(s.input.text, singleDestination(s.input.text), { nearest: r.sources.some((x) => x.id === "vidysea-search-nearest") })
           : undefined;
         // 13 Dec: an answered ("ok") reply with tools also carries 2-3 fixed next-question chips.
+        // 14 Dec (reply shape): the guarded options of a guidance answer replace the fixed chips (and show on their own when no tool card is drawn).
+        const modelChips = nextChips && nextChips.length > 0 ? nextChips : undefined;
         const ui = (countryChips && r.state === "ok" ? chipsOnlyUi(countryChips) : undefined)
-          ?? toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search, r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text) } : undefined);
+          ?? toolCardsUi(tools, search ? s.replyLang ?? "en" : cardLang, guest, search, modelChips ? { lang: s.replyLang ?? "en", items: modelChips }
+            : r.state === "ok" ? { lang: s.replyLang ?? "en", place: singleDestination(s.input.text) } : undefined)
+          ?? (modelChips ? chipsOnlyUi(modelChips) : undefined);
         // A guest is only moved to a page that needs no sign-in, and nobody to the other site (its card opens it in a new tab).
         const page = openPage && toolSite(openPage) === platformOfPartner(partner) && !(guest && openPage.auth === "signed-in") ? { url: toolUrl(openPage), label: openPage.label } : undefined;
         const action = search ? { url: search.url, label: search.label } : page;
@@ -5773,11 +5797,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       return done((guide ? `You have no shortlisted programmes on Vidysea yet. Here is how to start:\n${guide}` : "You have no shortlisted programmes on Vidysea yet.").slice(0, PATHLYNKS_MESSAGE_MAX));
     }
     const head = { hi: "Vidysea पर आपकी शॉर्टलिस्ट:", "hi-Latn": "Vidysea par aapki shortlist:", en: "Your shortlisted programmes on Vidysea:" }[language];
+    // 14 Dec (G5, reply shape): a non-empty shortlist reply ends with one fixed question back (before the page link line) and 3 fixed chips whose
+    // asks are existing fixed next-question asks. Fixed text per language, never model text.
+    const nextQuestion = SHORTLIST_NEXT_QUESTION[language];
     const listed = (body:string):StudentTurnResult => {
-      if (!page) return done(body.slice(0,PATHLYNKS_MESSAGE_MAX));
+      const chips = SHORTLIST_NEXT_CHIPS[language].map(([label,ask])=>({label,ask}));
+      if (!page) return {...done((body.slice(0,PATHLYNKS_MESSAGE_MAX-nextQuestion.length-2)+"\n\n"+nextQuestion).slice(0,PATHLYNKS_MESSAGE_MAX)),nextChips:chips};
       const link = renderDataPageLink(page,language);
-      const message = body.slice(0,PATHLYNKS_MESSAGE_MAX-link.line.length-2)+"\n\n"+link.line;
-      return {response:{...emptyResponse(input,"ok",message),sources:link.sources},selectedTool:tool,claimSourceKinds:[],noToolReply:true,livePortalResult:"shortlist"};
+      const message = body.slice(0,PATHLYNKS_MESSAGE_MAX-link.line.length-nextQuestion.length-4)+"\n\n"+nextQuestion+"\n\n"+link.line;
+      return {response:{...emptyResponse(input,"ok",message),sources:link.sources},selectedTool:tool,claimSourceKinds:[],noToolReply:true,livePortalResult:"shortlist",nextChips:chips};
     };
     if (!compare && !signed) {
       const yn = (b: unknown) => (typeof b === "boolean" ? (b ? "yes" : "no") : undefined);
@@ -6247,7 +6275,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return reply(guidance.message + nl + off.line, off.sources, guidance.modelKnowledge === true);
         }
       }
-      return { ...reply(guidance.message, guidance.sources, guidance.modelKnowledge === true), guidanceAnswer: { searchFailed } };
+      // 14 Dec (reply shape): the question back is its own paragraph after everything the answer holds (past the chat-length cut), and only
+      // here, on a plain guidance answer: never after a fixed fallback above. It must fit with the room the finish node keeps.
+      const ask = guidance.next?.ask;
+      const nl = String.fromCharCode(10).repeat(2);
+      const asked = ask !== undefined && guidance.message.length + nl.length + ask.length <= STUDENT_MESSAGE_MAX - 400;
+      const shown = asked ? `${guidance.message}${nl}${ask}` : guidance.message;
+      return {
+        ...reply(shown, guidance.sources, guidance.modelKnowledge === true),
+        guidanceAnswer: { searchFailed },
+        ...(guidance.next?.chips ? { nextChips: guidance.next.chips } : {}),
+      };
     }
     // Live check 10 Dec: a fee ask about a named college whose web range had no official source says so and points to the official page.
     // 077 (10 Dec): on a guest turn whose text holds a mask placeholder ("IIT [CITY]") this early reply is skipped: it would read the masked
@@ -6432,7 +6470,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * (D-110), unchanged. A grounded decline gets the model-only second opinion (PL-51).The model safety screen still runs on the student's text in `finish`, and a "possible" verdict
    * replaces this reply with the fixed crisis message.
    */
-  async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, judged = false, firstWeb?: Promise<FirstWeb>, profileFallback = false): Promise<{ message: string; sources: Source[]; modelKnowledge?: true } | "declined" | undefined> {
+  async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, judged = false, firstWeb?: Promise<FirstWeb>, profileFallback = false): Promise<GuidanceAnswer | "declined" | undefined> {
     const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
     // T-057 r2: the fallbacks see what is left of the overall turn budget, so they stop before the deadline instead of after it.
     const remainingFn = turnProbeScope.getStore()?.remainingMs;
@@ -6447,6 +6485,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // B2-2 (5 Dec): the first web call may already be running (started by the library step once the screen cleared); it is the same call.
     // Skipped when the finish node appends the curated official figure for this ask.
     // 077 review A/B: the range label says "listed under Sources" only when a web source survives the filters that decide what is shown.
+    // 14 Dec (reply shape): the model's question back and options, guarded alone; never on a flagged thread or a stress turn. `askOk` is false
+    // when the answer already ends with a question of its own (the interests reflection line).
+    const nextStepFor = (raw: GuidanceNext | undefined, askOk = true): GuidanceNextStep | undefined => {
+      if (raw === undefined || priorFlag || stressSignal(input.text)) return undefined;
+      const safe = safeNextStep(raw, replyLang, { texts: [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT], labels: [] });
+      const ask = askOk ? safe.ask : undefined;
+      return ask === undefined && safe.options.length === 0 ? undefined
+        : { ...(ask !== undefined ? { ask } : {}), ...(safe.options.length > 0 ? { chips: safe.options.map((o) => ({ label: o, ask: o })) } : {}) };
+    };
     const amountsChecked = (text: string, from: readonly GroundedSource[]): string | undefined =>
       // Blog-amount gap (9 Dec): a reply that matches a curated figure still goes through the guard; only the figure's own amounts pass.
       withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", `${amountGuardHint(input.text, text)} ${(() => { const f = figureForReply(input.text, text); return f ? figureAmounts(f) : ""; })()}`, webSources(from, input.text).length > 0);
@@ -6528,13 +6575,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (message !== undefined) {
           const sources = figLost ? [...webSources(grounded.sources, input.text), figureSource(fig)] : webSources(grounded.sources, input.text);
           // Step 5 also covers a web answer that came back with no usable source: nothing is shown, so the note says so.
-          return sources.length > 0 ? { message, sources } : { message, sources, modelKnowledge: true };
+          const next = nextStepFor(grounded.next, reflection === "");
+          return { message, sources, ...(sources.length > 0 ? {} : { modelKnowledge: true as const }), ...(next ? { next } : {}) };
         }
       }
     }
     // 8 Dec review: a profile ask whose model answer failed gets the web answer it would have had before, once, when time is left.
     if (profileFallback) return undefined;
-    const webAfter = async (): Promise<{ message: string; sources: Source[]; modelKnowledge?: true } | "declined" | undefined> =>
+    const webAfter = async (): Promise<GuidanceAnswer | "declined" | undefined> =>
       deps.grounding && profileAskWithFacts(input) ? expertGuidance(input, priorFlag, replyLang, judged, startFirstWeb(input, replyLang, judged, true), true) : undefined;
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
     // Review (1 Dec): the model-only path gets the same fixed comparison hint (closed vocabulary), so T-2/T-3 hold when grounding is down.
@@ -6582,7 +6630,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (savedLine && message.length + savedLine.length + 2 <= STUDENT_MESSAGE_MAX - 400) message = `${message}${String.fromCharCode(10).repeat(2)}${savedLine}`;
       }
       // Source trail step 5: the model's own knowledge, no relevant source found; the widget says so in the sources area.
-      if (message !== undefined) return { message, sources: [], modelKnowledge: true };
+      if (message !== undefined) {
+        const next = nextStepFor(plain.next);
+        return { message, sources: [], modelKnowledge: true, ...(next ? { next } : {}) };
+      }
     }
     return webAfter();
   }
@@ -6591,7 +6642,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * Repair R3 / U6h fix1 M4c: a follow-up question is shown only when it is ONE sentence ending in "?", at most
    * FOLLOW_UP_MAX_CHARS long, plainly a question (no-script guard), free of the forbidden crisis phrases and with no facts in it.
    */
-  function safeFollowUp(raw: string | undefined, restricted: { texts: string[]; labels: string[] }): string | undefined {
+  function safeFollowUp(raw: string | undefined, restricted: { texts: string[]; labels: string[] }, allowCountries = false): string | undefined {
     const f = raw?.trim();
     if (!f || !f.endsWith("?") || f.length > FOLLOW_UP_MAX_CHARS) return undefined;
     const body = f.slice(0, -1);
@@ -6601,10 +6652,39 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (!noScriptGuard({ type: "clarify", prompt: f }).ok || violatesCrisisRules(f)) return undefined;
     // P1 W3 (U6h leftover 1): the answer path drops a spelled-out figure ("five thousand euros") exactly as the coach filter does.
     if (/\p{N}/u.test(f) || numberMentions(f).length > 0) return undefined;
-    if (countriesIn(f).length > 0) return undefined;
+    if (!allowCountries && countriesIn(f).length > 0) return undefined;
     if (findPersonalIdentifiers(f, deps.speakers, restricted.labels).length > 0) return undefined;
     if (restricted.texts.some((t) => hasVerbatimRun(f, t))) return undefined;
     return noQuoteGuard(f, deps.speakers, restricted.labels).text;
+  }
+
+  /**
+   * 14 Dec (reply shape): the question back and the tappable options of a model-written guidance answer, each checked alone; one that fails is dropped
+   * and the answer is never refused for it. The ask passes what `safeFollowUp` applies, except that it may name a country ("Have you also looked at
+   * Ireland?"), and carries no link or promise. An option is 2..60 characters on one line with no figure, link, personal detail or crisis phrase, at
+   * most 3, no repeat (case-insensitive), and in the reply language's script (hi: no foreign script; hi-Latn and en: no Devanagari).
+   */
+  function safeNextStep(raw: GuidanceNext | undefined, replyLang: ReplyLang, restricted: { texts: string[]; labels: string[] }): { ask?: string; options: string[] } {
+    const deva = new RegExp(DEVANAGARI_CHAR_CLASS, "u");
+    const scriptOk = (t: string): boolean => (replyLang === "hi" ? !foreignScriptForHi(t) : !deva.test(t));
+    const askRaw = raw?.ask?.trim();
+    const safeAsk = askRaw && scriptOk(askRaw) && !hasExplicitLink(askRaw) && !promisesOutcome(askRaw) ? safeFollowUp(askRaw, restricted, true) : undefined;
+    const ask = safeAsk !== undefined && safeAsk === askRaw ? safeAsk : undefined;
+    const options: string[] = [];
+    const seen = new Set<string>();
+    for (const item of Array.isArray(raw?.options) ? raw!.options! : []) {
+      if (options.length >= 3) break;
+      const o = typeof item === "string" ? item.trim() : "";
+      if (o.length < 2 || o.length > 60 || /[\n\r\u2028\u2029]/u.test(o) || /\p{N}/u.test(o) || numberMentions(o).length > 0) continue;
+      if (!scriptOk(o) || hasExplicitLink(o) || violatesCrisisRules(o) || promisesOutcome(o)) continue;
+      if (findPersonalIdentifiers(o, deps.speakers, restricted.labels).length > 0 || restricted.texts.some((t) => hasVerbatimRun(o, t))) continue;
+      if (noQuoteGuard(o, deps.speakers, restricted.labels).text !== o) continue;
+      const key = o.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      options.push(o);
+    }
+    return { ...(ask !== undefined ? { ask } : {}), options };
   }
 
   /** Repair 1 (M3): the localized follow-up passes what `safeFollowUp` applies to the English one, plus the language-neutral comparison with it. */

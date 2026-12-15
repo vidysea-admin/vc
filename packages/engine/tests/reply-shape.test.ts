@@ -1,0 +1,245 @@
+// 14 Dec 2026 (owner decision, the reply shape): a model-written guidance answer = the fact, one reason tied to the student, then ONE short
+// question back and/or 2-3 tappable options. The question is its own paragraph after the chat-length cut; the options are Chips in response.ui.
+// Fixed replies (greeting, decline, crisis, stress, sign-in, the fixed fallbacks) keep their short form. G5: the Vidysea shortlist reply ends with
+// one fixed question and 3 fixed chips whose asks route to a real reply.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
+import { groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance } from "../src/student/lang.js";
+import { GUEST_PRIVACY_JUDGE_SKILL, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { type NavCatalogue } from "../src/tools/navigate.js";
+import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
+
+const AUTH = { role: "student" as const, studentId: "syn-stu-9", tenantId: "sandbox" };
+const FACTS = [{ key: "target_country", value: "Canada", source: "student-confirmed" as const }];
+const Q = "Which stream is better after 10th, science or commerce?";
+const ANSWER = "Science keeps more doors open for engineering and medicine. Commerce suits business and finance careers.";
+const ASK = "What matters most to you in choosing a stream?";
+type Chip = { label: string; ask: string };
+type Comp = { component: string; items?: Chip[] };
+const comps = (ui: unknown): Comp[] => ((ui as [unknown, { updateComponents: { components: Comp[] } }] | undefined)?.[1]?.updateComponents.components) ?? [];
+const chipsOf = (ui: unknown): Chip[] => comps(ui).find((c) => c.component === "Chips")?.items ?? [];
+
+type Over = { text?: string; guidance?: Record<string, unknown>; grounded?: string; groundedSources?: { title: string; url: string }[]; facts?: typeof FACTS; flagged?: boolean; screen?: unknown };
+async function run(over: Over = {}) {
+  const provider = new MockProvider({ responses: { "kb-general-guidance": (over.guidance ?? { answer: ANSWER, ask: ASK, options: ["Compare science and commerce"] }) as never } });
+  const deps = { kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW,
+    hasPriorFlag: over.flagged ? async () => true : NO_PRIOR_FLAG, rankable: false, ...(over.grounded !== undefined ? { grounding: new MockGroundedAnswerer(async () => ({ text: over.grounded!, sources: over.groundedSources ?? [] })) } : {}),
+    ...(over.screen ? { safetyScreen: { provider: over.screen } } : {}) } as unknown as StudentGraphDeps;
+  const out = await runStudentTurn(deps, { mode: "authenticated", auth: AUTH, threadId: "th", turnId: "tu", text: over.text ?? Q, memory: { messages: [], facts: over.facts ?? FACTS, revision: "r1" } } as never);
+  return { out, msg: out.response.message ?? "", provider, chips: chipsOf(out.response.ui) };
+}
+const lastPara = (m: string) => m.split("\n\n").at(-1)!;
+
+// ---- prompts ----
+test("both guidance prompts carry the reply-shape line; the JSON prompt names ask and options, the grounded one the NEXT / OPTIONS lines", () => {
+  assert.match(REPLY_SHAPE_LINE, /One reason tied to THIS student/u);
+  assert.ok(GENERAL_GUIDANCE_PROMPT.includes(REPLY_SHAPE_LINE));
+  assert.ok(GROUNDED_GUIDANCE_PROMPT.includes(REPLY_SHAPE_LINE));
+  assert.match(GENERAL_GUIDANCE_PROMPT, /"ask"/u);
+  assert.match(GENERAL_GUIDANCE_PROMPT, /"options"/u);
+  assert.match(GENERAL_GUIDANCE_PROMPT, /Remember: output only the JSON object .*"ask"\?: string, "options"\?: string\[\]/u);
+  assert.match(GROUNDED_GUIDANCE_PROMPT, /NEXT: /u);
+  assert.match(GROUNDED_GUIDANCE_PROMPT, /OPTIONS: /u);
+  assert.ok(groundedSystemPrompt("hi").includes("NEXT: "));
+});
+
+// ---- lang.ts: parsing ----
+test("grounded: trailing NEXT / OPTIONS lines are parsed and cut off the text", () => {
+  const r = splitGroundedNext(`${ANSWER}\nNEXT: ${ASK}\nOPTIONS: Compare science and commerce | Tell me about careers | Show me exams`);
+  assert.equal(r.text, ANSWER);
+  assert.deepEqual(r.next, { ask: ASK, options: ["Compare science and commerce", "Tell me about careers", "Show me exams"] });
+  const reversed = splitGroundedNext(`${ANSWER}\n\nOPTIONS: A one | B two\nNEXT: ${ASK}\n`);
+  assert.equal(reversed.text, ANSWER);
+  assert.deepEqual(reversed.next, { ask: ASK, options: ["A one", "B two"] });
+  assert.deepEqual(splitGroundedNext(`${ANSWER}\nNEXT: ${ASK}`).next, { ask: ASK });
+  assert.equal(splitGroundedNext(ANSWER).next, undefined);
+});
+
+test("grounded: malformed markers are dropped from the text and give no next; the marker words never remain", () => {
+  for (const bad of [`${ANSWER}\nNEXT:`, `${ANSWER}\nOPTIONS: |  | `, `${ANSWER}\nNEXT: a?\nNEXT: b?`, `${ANSWER} NEXT: ${ASK}`, `${ANSWER}\nNEXT: ${ASK}\nMore text after.`,
+    `${ANSWER}\nOPTIONS: x\ny\nOPTIONS: z`]) {
+    const r = splitGroundedNext(bad);
+    assert.equal(r.next, undefined, bad);
+    assert.doesNotMatch(r.text, /\b(?:NEXT|OPTIONS):/u, bad);
+    assert.ok(r.text.startsWith("Science keeps more doors open"), bad);
+  }
+  // lower-case words are not markers
+  assert.equal(splitGroundedNext(`${ANSWER}\nnext: ${ASK}`).text, `${ANSWER}\nnext: ${ASK}`);
+});
+
+test("groundedGuidance returns the parsed next and a text without the markers; generalGuidance passes ask and options through", async () => {
+  const g = await groundedGuidance(new MockGroundedAnswerer(async () => ({ text: `${ANSWER}\nNEXT: ${ASK}\nOPTIONS: One | Two`, sources: [] })), { question: Q, replyLang: "en" });
+  assert.ok(g?.kind === "answer");
+  assert.equal(g.text, ANSWER);
+  assert.deepEqual(g.next, { ask: ASK, options: ["One", "Two"] });
+  const m = await generalGuidance(new MockProvider({ responses: { "kb-general-guidance": { answer: ANSWER, ask: ASK, options: ["One", "Two"] } as never } }), { question: Q, replyLang: "en" });
+  assert.ok(m?.kind === "answer");
+  assert.deepEqual(m.next, { ask: ASK, options: ["One", "Two"] });
+  // a bad ask / options never fails the answer
+  const bad = await generalGuidance(new MockProvider({ responses: { "kb-general-guidance": { answer: ANSWER, ask: "x".repeat(900), options: "not a list" } as never } }), { question: Q, replyLang: "en" });
+  assert.ok(bad?.kind === "answer");
+  assert.equal(bad.text, ANSWER);
+  assert.equal(bad.next, undefined);
+});
+
+// ---- graph: model-only (JSON) path ----
+test("JSON path: the ask is the last paragraph; the options are Chips in response.ui; the answer is cut to two sentences first", async () => {
+  const long = "Science keeps more doors open for engineering and medicine. Commerce suits business and finance careers. Arts suits writers and designers. Pick by interest.";
+  const r = await run({ guidance: { answer: long, ask: ASK, options: ["Compare science and commerce", "Tell me about arts"] } });
+  const paras = r.msg.split("\n\n");
+  assert.equal(paras[0], "Science keeps more doors open for engineering and medicine. Commerce suits business and finance careers.", "the two-sentence cut holds");
+  assert.equal(lastPara(r.msg), ASK);
+  assert.doesNotMatch(r.msg, /Arts suits|Pick by interest/u);
+  assert.deepEqual(r.chips, [{ label: "Compare science and commerce", ask: "Compare science and commerce" }, { label: "Tell me about arts", ask: "Tell me about arts" }]);
+  assert.equal(r.out.response.state, "no_sourced_answer");
+});
+
+test("JSON path: the ask comes after the saved-country line", async () => {
+  const r = await run({ text: "Which country do I want to study in?", guidance: { answer: "It depends on your budget and course.", ask: "Have you also looked at Ireland?" } });
+  assert.match(r.msg, /\n\nYour saved target country is Canada\.\n\nHave you also looked at Ireland\?$/u, r.msg);
+});
+
+test("an ask may name a country; an ask with digits, two sentences, a phone number, a link or a newline is dropped alone and the answer stays", async () => {
+  assert.equal(lastPara((await run({ guidance: { answer: ANSWER, ask: "Have you also looked at Ireland?" } })).msg), "Have you also looked at Ireland?");
+  for (const ask of ["Is 2 lakh your budget?", "Fees matter. What is your budget?", "Call 9876543210 now?", "Have you seen https://example.com/x?", "Which one?\nAnd why?", "Is it five thousand euros?", "What is your budget; which city?",
+    "x".repeat(210) + "?", "You should pick science", "क्या आप विज्ञान चुनेंगे?"]) {
+    const r = await run({ guidance: { answer: ANSWER, ask } });
+    assert.equal(r.msg, ANSWER, ask);
+    assert.equal(r.out.response.state, "no_sourced_answer", ask);
+  }
+});
+
+test("options: more than 3 are cut to 3, a case-insensitive duplicate goes, figures, links and wrong-script options are dropped one by one", async () => {
+  const r = await run({ guidance: { answer: ANSWER, options: ["Compare A and B", "compare a and b", "Costs in 2 years", "See example.com", "Show me exams", "Tell me careers", "Pick four"] } });
+  assert.deepEqual(r.chips.map((c) => c.label), ["Compare A and B", "Show me exams", "Tell me careers"]);
+  assert.equal(r.msg, ANSWER, "options only: no ask paragraph");
+  // English and Hinglish: no Devanagari
+  for (const [text, lang] of [["Which stream is better after 10th, science or commerce?", "en"], ["10th ke baad science ya commerce, kaunsa better hai?", "hi-Latn"]] as const) {
+    const x = await run({ text, guidance: { answer: ANSWER, ask: "आप क्या चुनेंगे?", options: ["विज्ञान चुनें", "Compare both"] } });
+    assert.deepEqual(x.chips.map((c) => c.label), ["Compare both"], lang);
+    assert.equal(x.msg.includes("आप क्या चुनेंगे"), false, lang);
+  }
+  // Hindi: no other script; Latin terms and Devanagari stay
+  const hi = await run({ text: "10वीं के बाद साइंस या कॉमर्स, कौन सा बेहतर है?", guidance: { answer: "साइंस से इंजीनियरिंग और मेडिकल के रास्ते खुलते हैं।", ask: "आपके लिए सबसे ज़रूरी क्या है?", options: ["ਪੰਜਾਬੀ ਚੁਣੋ", "साइंस और कॉमर्स की तुलना", "Tell me careers"] } });
+  assert.equal(lastPara(hi.msg), "आपके लिए सबसे ज़रूरी क्या है?");
+  assert.deepEqual(hi.chips.map((c) => c.label), ["साइंस और कॉमर्स की तुलना", "Tell me careers"]);
+});
+
+test("a crisis, stress, decline or flagged-thread turn gets no ask and no chips", async () => {
+  const crisis = await run({ text: "I want to kill myself, which stream should I pick?" });
+  assert.equal(crisis.out.response.state, "escalated");
+  assert.equal(crisis.out.response.ui, undefined);
+  assert.doesNotMatch(crisis.msg, new RegExp(ASK, "u"));
+  const stress = await run({ text: "I am so stressed and anxious about exams, which stream should I pick?" });
+  assert.equal(stress.out.response.ui, undefined);
+  assert.doesNotMatch(stress.msg, new RegExp(ASK, "u"));
+  const decline = await run({ guidance: { answer: "", inScope: false, ask: ASK, options: ["Compare A and B"] } });
+  assert.equal(decline.out.response.ui, undefined);
+  assert.doesNotMatch(decline.msg, new RegExp(ASK, "u"));
+  const flagged = await run({ flagged: true });
+  assert.doesNotMatch(flagged.msg, new RegExp(ASK, "u"));
+  assert.equal(flagged.out.response.ui, undefined);
+  // the same turn unflagged does show them, so the checks above are not vacuous
+  const calm = await run();
+  assert.equal(lastPara(calm.msg), ASK);
+  assert.equal(calm.chips.length, 1);
+  // a screen that flags the turn: the crisis message, no ask
+  const flaggedScreen = new MockProvider({ responses: { "concern-classifier": { severity: "high", likelyBenign: false, rationale: "test" } as never } });
+  const screened = await run({ screen: flaggedScreen });
+  assert.equal(screened.out.response.state, "escalated");
+  assert.equal(screened.out.response.ui, undefined);
+  assert.doesNotMatch(screened.msg, new RegExp(ASK, "u"));
+});
+
+// ---- graph: grounded path ----
+test("grounded path: NEXT / OPTIONS are shown as the ask and the chips, and the marker words never reach the student", async () => {
+  const r = await run({ grounded: `${ANSWER}\nNEXT: ${ASK}\nOPTIONS: Compare science and commerce | Tell me about arts` });
+  assert.equal(r.msg, `${ANSWER}\n\n${ASK}`);
+  assert.deepEqual(r.chips.map((c) => c.label), ["Compare science and commerce", "Tell me about arts"]);
+  assert.doesNotMatch(JSON.stringify(r.out.response), /NEXT:|OPTIONS:/u);
+  const bad = await run({ grounded: `${ANSWER}\nNEXT:\nOPTIONS: |` });
+  assert.equal(bad.msg, ANSWER);
+  assert.equal(bad.chips.length, 0);
+});
+
+// ---- graph: tools use the model options; country chips keep priority ----
+function guestDeps(guidance: Record<string, unknown>, tools: string[], sources: { title: string; url: string }[] = []): StudentGraphDeps {
+  const judge: LlmProvider = {
+    kind: "mock", model: "judge-fake",
+    generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+      assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
+      const d = (req.input as { question: string }).question;
+      return { verdict: "general", masked: d.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length), reason: "career_question", tools } as T;
+    },
+  };
+  const text = String(guidance.answer ?? "") + (guidance.nextLines ? `\n${guidance.nextLines}` : "");
+  return {
+    kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider: new MockProvider({ responses: { "kb-general-guidance": guidance as never } }),
+    skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, recordGap: async () => undefined, countAnonymous: async () => undefined,
+    grounding: new MockGroundedAnswerer(async () => ({ text, sources })), guestPrivacyJudge: { provider: judge },
+  } as unknown as StudentGraphDeps;
+}
+const GERMANY = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution.";
+test("a guidance answer with tool cards uses the model options instead of the fixed chips; without options the fixed chips stay", async () => {
+  const withOptions = await runStudentTurn(guestDeps({ answer: GERMANY, nextLines: `NEXT: ${ASK}\nOPTIONS: Compare Germany and Ireland | Show me scholarships` }, ["university_finder"]),
+    { mode: "anonymous", text: "how can I apply for Germany", publicPartner: "vidysea-dev" } as never);
+  assert.equal(withOptions.response.state, "ok");
+  assert.ok(comps(withOptions.response.ui).some((c) => c.component === "ToolCard"), "tool cards stay");
+  assert.deepEqual(chipsOf(withOptions.response.ui).map((c) => c.ask), ["Compare Germany and Ireland", "Show me scholarships"]);
+  assert.ok((withOptions.response.message ?? "").includes(`\n\n${ASK}`));
+  const fixed = await runStudentTurn(guestDeps({ answer: GERMANY }, ["university_finder"]), { mode: "anonymous", text: "how can I apply for Germany", publicPartner: "vidysea-dev" } as never);
+  assert.equal(fixed.response.state, "ok");
+  assert.ok(chipsOf(fixed.response.ui).length >= 2 && chipsOf(fixed.response.ui).every((c) => c.ask.length > 25), "fixed next-question chips");
+});
+
+test("country chips keep priority over the model options", async () => {
+  const deps = { ...guestDeps({ answer: GERMANY, ask: ASK, options: ["Compare Germany and Ireland", "Show me scholarships"] }, []), siteSearchTenants: ["vidysea-dev"] } as StudentGraphDeps;
+  const out = await runStudentTurn(deps, { mode: "authenticated", auth: { role: "student", studentId: "s1", tenantId: "vidysea-dev" }, threadId: "t", turnId: "u", text: "show me btech in computer science programs", memory: { messages: [], facts: [], revision: "r" } } as never);
+  const items = chipsOf(out.response.ui);
+  assert.equal(items.length, 3);
+  assert.ok(items.every((c) => /^Bachelor computer science programmes in /.test(c.ask)), items.map((c) => c.ask).join("|"));
+  assert.ok(!(out.response.message ?? "").includes(ASK));
+});
+
+// ---- G5: the shortlist reply ----
+const HUB = { routes: ["/student/journey-details", "/ai-university-finder-study-abroad", "/search"].map((path) => ({ path, file: "x" })) } as NavCatalogue;
+const DEV = { role: "student" as const, studentId: "stu-A", tenantId: "vidysea-dev" };
+const ROWS = [{ programme_name: "MSc Physics", university_name: "Synthetic University" }, { programme_name: "MSc Data Science", university_name: "Example Institute" }];
+function shortlistDeps(rows: unknown[]): StudentGraphDeps {
+  const port = { getStudentProfile: async () => ({ ok: true, rows: [] }), getProfileAssessment: async () => ({ ok: true, rows: [] }), getShortlistedProgrammes: async () => ({ ok: true, rows }) };
+  return { kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynksTimeoutMs: 100, vidysea: port, rankable: false, navCatalogue: async () => HUB } as unknown as StudentGraphDeps;
+}
+const ask = (deps: StudentGraphDeps, text: string) => runStudentTurn(deps, { mode: "authenticated", auth: DEV, threadId: "th-1", turnId: "tu-1", text } as never);
+
+test("G5: a non-empty shortlist reply ends with the fixed question (before the page link line) in all three languages, with 3 fixed chips", async () => {
+  for (const [text, lang] of [["show my shortlist", "en"], ["meri shortlist dikhao", "hi-Latn"], ["मेरी शॉर्टलिस्ट दिखाओ", "hi"]] as const) {
+    const out = await ask(shortlistDeps(ROWS), text);
+    const msg = out.response.message ?? "";
+    assert.ok(msg.includes(`\n\n${SHORTLIST_NEXT_QUESTION[lang]}\n\n`), `${lang}: ${msg}`);
+    assert.ok(msg.indexOf(SHORTLIST_NEXT_QUESTION[lang]) < msg.indexOf("/student/journey-details"), `${lang}: the question goes before the link line`);
+    assert.ok(msg.length <= 3000, lang);
+    assert.deepEqual(chipsOf(out.response.ui).map((c) => [c.label, c.ask]), SHORTLIST_NEXT_CHIPS[lang].map(([l, a]) => [l, a]), lang);
+  }
+  // the empty shortlist reply is unchanged: no question, no chips
+  const empty = await ask(shortlistDeps([]), "show my shortlist");
+  assert.match(empty.response.message ?? "", /no shortlisted programmes on Vidysea yet/u);
+  assert.doesNotMatch(empty.response.message ?? "", /matters most/u);
+  assert.equal(chipsOf(empty.response.ui).length, 0);
+  // compare asks keep their rows block and end with the question too
+  const cmp = await ask(shortlistDeps(ROWS), "compare my shortlist");
+  assert.ok((cmp.response.message ?? "").startsWith("Your shortlisted programmes on Vidysea:\n- MSc Physics at Synthetic University\n- MSc Data Science at Example Institute"));
+  assert.match(cmp.response.message ?? "", /2 programmes at 2 universities\./u);
+});
+
+test("G5: each fixed chip ask, run as a signed-in vidysea-dev turn, gets a real (non-fallback) answer", async () => {
+  for (const lang of ["en", "hi-Latn", "hi"] as const) {
+    for (const [label, text] of SHORTLIST_NEXT_CHIPS[lang]) {
+      const out = await runStudentTurn({ kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynksTimeoutMs: 100, rankable: false, navCatalogue: async () => HUB } as unknown as StudentGraphDeps,
+        { mode: "authenticated", auth: DEV, threadId: "th-1", turnId: "tu-1", text, memory: { messages: [], facts: [], revision: "r1" } } as never);
+      assert.equal(out.response.state, "ok", `${lang}/${label}: ${out.response.message}`);
+      assert.ok((out.response.message ?? "").length > 20, `${lang}/${label}`);
+      assert.notEqual(out.response.state, "no_sourced_answer", `${lang}/${label}`);
+    }
+  }
+});
