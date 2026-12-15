@@ -1758,6 +1758,24 @@ export const COMPETITOR_SOURCE = /(?:immigration|immigrate|consultan|overseas|ab
 // open rule such as uni-*.de or *.ac.xx); an official title vouches only beside the grounding redirect or an official link host; a trailing
 // dot is dropped first.
 const GROUNDING_REDIRECT_HOST = "vertexaisearch.cloud.google.com";
+/**
+ * 15 Dec: a grounding item is official when its link host is on the official list, or, only beside the grounding redirect, when its shown domain
+ * (the title) is. A title alone on any other link never counts. A malformed item (null, a string, a bad link) is never official and never throws.
+ */
+function isOfficialWebSource(item: unknown): boolean {
+  if (typeof item !== "object" || item === null) return false;
+  const { url, title } = item as { url?: unknown; title?: unknown };
+  if (typeof url !== "string") return false;
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return false;
+  }
+  if (host !== GROUNDING_REDIRECT_HOST) return isOfficialSource({ url });
+  const t = typeof title === "string" ? title.trim().toLowerCase() : "";
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(t) && isOfficialSource({ title: t });
+}
 export function isCompetitorSource(s: { title?: string | undefined; url?: string | undefined }): boolean {
   const title = (s.title ?? "").trim().toLowerCase().replace(/\.$/, "");
   let host = "";
@@ -6392,7 +6410,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // 14 Dec (w14-official-sources): forum and homework-help pages are dropped, never shown (they were only sorted last before). When the ask names a
     // mapped exam or body (closed map), that body's official domain ranks first.
     const bodies = examBodiesIn(ask);
-    const ordered = raw.filter((x) => !isForumSource(x)).sort((a, b) => Number(isExamOfficialSource(b, bodies)) - Number(isExamOfficialSource(a, bodies)));
+    // 15 Dec (after D-238): then any official page (government, embassy, university, official study body), so an aggregator never stands above
+    // it. A stable sort keeps the grounding order inside each rank; nothing is dropped here.
+    const rank = (x: GroundedSource): number => (isExamOfficialSource(x, bodies) ? 2 : isOfficialWebSource(x) ? 1 : 0);
+    const ordered = raw.filter((x) => !isForumSource(x)).sort((a, b) => rank(b) - rank(a));
     for (const item of ordered) {
       if (out.length >= WEB_SOURCES_MAX) break;
       if (typeof item?.url !== "string" || item.url.length > 2048) continue;

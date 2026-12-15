@@ -178,3 +178,57 @@ test("review 4: the fallback needs a narrow dates cue; exam syllabus gets none; 
   assert.ok(urls(hi).some((x) => /mba\.com/.test(x)), JSON.stringify(hi.response));
   assert.match(msg(hi), /आधिकारिक साइट/);
 });
+
+// 15 Dec (after D-238 went live): only an ask that names a mapped exam/body (DAAD, GMAT ...) had its official site ranked first; any other ask
+// showed aggregator pages ahead of the government page. Any official page (government, embassy, university, official study body) now ranks
+// ahead of the rest, after an asked body's own site. Nothing is dropped. An official title counts only beside the grounding redirect.
+const webUrls = (out: { response: { sources?: { id?: string; url?: string }[] } }) => (out.response.sources ?? []).filter((s) => (s.id ?? "").startsWith("web:")).map((s) => s.url ?? "");
+const R = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/";
+const VISA = "how long does a student visa for Canada take to process";
+test("official ranked first for an ask naming no mapped body: canada.ca through the redirect goes ahead of aggregator pages", async () => {
+  const w = world({ text: TXT, sources: [
+    { url: `${R}a1`, title: "studentnews.example.com" },
+    { url: `${R}a2`, title: "dailycampus.example.org" },
+    { url: `${R}a3`, title: "canada.ca" },
+  ] });
+  const out = await w.run(VISA);
+  assert.deepEqual(webUrls(out), [`${R}a3`, `${R}a1`, `${R}a2`], JSON.stringify(out.response.sources));
+});
+
+test("a title that only claims an official domain on a non-redirect link does not rank first", async () => {
+  const w = world({ text: TXT, sources: [
+    { url: "https://studyblog.example.org/visa", title: "studyblog.example.org" },
+    { url: "https://visa-hub.example.com/x", title: "canada.ca" },
+    { url: "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada.html", title: "Study in Canada" },
+  ] });
+  const out = await w.run(VISA);
+  assert.deepEqual(webUrls(out), ["https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada.html", "https://studyblog.example.org/visa", "https://visa-hub.example.com/x"], JSON.stringify(out.response.sources));
+});
+
+test("an asked exam body's own site stays ahead of another official page, which goes ahead of the rest", async () => {
+  const w = world({ text: TXT, sources: [
+    { url: "https://gmatprep.example.org/gmat", title: "gmatprep.example.org" },
+    { url: "https://www.canada.ca/en/immigration.html", title: "canada.ca" },
+    { url: "https://www.mba.com/exams/gmat-exam/register", title: "mba.com" },
+  ] });
+  const out = await w.run("what is the registration date for gmat");
+  assert.deepEqual(webUrls(out), ["https://www.mba.com/exams/gmat-exam/register", "https://www.canada.ca/en/immigration.html", "https://gmatprep.example.org/gmat"], JSON.stringify(out.response.sources));
+});
+
+test("a malformed grounding item next to an official page never throws and is dropped", async () => {
+  const w = world({ text: TXT, sources: [null, "x", { url: `${R}b1`, title: "blog.example.org" }, { url: `${R}b2`, title: "canada.ca" }] as never });
+  const out = await w.run(VISA);
+  assert.deepEqual(webUrls(out), [`${R}b2`, `${R}b1`], JSON.stringify(out.response.sources));
+});
+
+test("a lookalike or hostile host never ranks as official (review 15 Dec)", async () => {
+  const w = world({ text: TXT, sources: [
+    { url: "https://studyblog.example.org/visa", title: "studyblog.example.org" },
+    { url: "https://canada.ca.evil-site.example/x", title: "canada.ca" },
+    { url: "https://canada.ca@evil-host.example/y", title: "canada.ca" },
+    { url: "https://WWW.CANADA.CA/en/study.html", title: "Study" },
+  ] });
+  const out = await w.run(VISA);
+  assert.equal(webUrls(out)[0], "https://www.canada.ca/en/study.html", JSON.stringify(out.response.sources));
+  assert.deepEqual(webUrls(out).slice(1, 3), ["https://studyblog.example.org/visa", "https://canada.ca.evil-site.example/x"]);
+});

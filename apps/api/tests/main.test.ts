@@ -1246,7 +1246,7 @@ test("settings file: the committed config/vc-settings.json applies cleanly and e
   const { loadGroundingBudget, loadTextChainConfig } = await import("@vc/providers");
   const { loadConcernClassifierConfig } = await import("@vc/engine");
   const budget = loadGroundingBudget(env);
-  assert.equal(budget.maxPerSession, 10000);
+  assert.equal(budget.maxPerSession, 50); // D-239: 50 web searches per caller (a signed-in chat thread, or a guest address per UTC day), a tenth of the daily 500
   assert.equal(budget.maxPerDay, 500);
   const chain = loadTextChainConfig({ ...env, VC_TEXT_CHAIN: "default", OLLAMA_API_KEY: "synthetic" });
   assert.equal(chain?.hopTimeoutMs, 12000);

@@ -2521,3 +2521,17 @@ Follow-up unit: the five reader test cases that exist only in the dropped commit
 **Approved-by:** Umesh
 
 **Changes-authorized:** none
+
+## D-239 | 2026-12-15 | type: decision | status: ACTIVE
+
+**What:** (1) Web grounding sources are ordered: the site of an exam or body the student named, then any official page (government, embassy, university, official study body from the closed official list), then the rest. Nothing is dropped, and the order within each rank is kept. A shown domain counts as official only next to the grounding redirect link. (2) `config/vc-settings.json` lowers `VC_GROUNDING_MAX_PER_SESSION` from 10000 to 50. The daily cap stays at 500. A caller is a signed-in chat thread, or a guest's network address per UTC day (on Cloud Run, the forwarded address). 50 rather than 30, because guests behind one school or college network share one counter; one caller can still use at most a tenth of the day.
+
+**Why:** In the live check of D-238 (15 Dec), two of three sources were aggregator pages. Before this change, only asks that named a mapped body (DAAD, GMAT and so on) got the official page first. The 10000 per-session cap was set for validation (29 Nov), and it let one caller use up the daily 500.
+
+**Result:** Engine and API tests pass; type checks are clean; two blind reviews were run. Live check after the push.
+
+**Links:** D-238, D-168, push-queue
+
+**Approved-by:** Umesh (15 Dec, chat: "haan, dono fix bana aur push kar")
+
+**Changes-authorized:** config/vc-settings.json, docs/DEVOPS-HANDOVER.md
