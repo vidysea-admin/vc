@@ -1650,6 +1650,8 @@ export const ERASURE_PLAN: readonly ErasureStep[] = [
   // unified-history (unit E): the site-account -> VC person link carries a flat top-level studentId and is written through that site's tenant
   // scope, so erasing a student on a site removes that site's link (the person row and the other site's data stay).
   { collection: COLLECTION_NAMES.vc_person_links, phase: 1, filter: byStudent, residue: byStudent },
+  // G6 part 2B: the one-time arrival note is keyed and filtered by the same flat studentId.
+  { collection: COLLECTION_NAMES.vc_arrivals, phase: 1, filter: byStudent, residue: byStudent },
   { collection: COLLECTION_NAMES.facts, phase: 2, filter: factsById, residue: byStudent }, // active AND retired
   { collection: COLLECTION_NAMES.sessions, phase: 2, filter: sessionsById, residue: byStudent },
   { collection: COLLECTION_NAMES.scribe_resolutions, phase: 2, filter: claimsByThread, residue: byStudent },

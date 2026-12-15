@@ -354,9 +354,10 @@ test("ISS-t-013r-c0-3: the transcript is a planned collection with a studentId i
   }
 });
 
-test("D-177/H4: the only expiry indexes in the plan are guest_chat_log.at at 30 days and the guest-only turn_usage.expiresAt, and guest_chat_log has a UNIQUE { chatId, seq }", () => {
+test("D-177/H4 + G6 2B: the only expiry indexes in the plan are vc_arrivals.expiresAt (the 10-minute switch note), guest_chat_log.at at 30 days and the guest-only turn_usage.expiresAt, and guest_chat_log has a UNIQUE { chatId, seq }", () => {
   const ttl = INDEX_PLAN.filter((s) => Object.prototype.hasOwnProperty.call(s, "expireAfterSeconds"));
   assert.deepEqual(ttl.map((s) => [s.collection, s.keys, s.expireAfterSeconds, s.partialFilterExpression]), [
+    [COLLECTION_NAMES.vc_arrivals, { expiresAt: 1 }, 0, undefined],
     [COLLECTION_NAMES.guest_chat_log, { at: 1 }, 30 * 24 * 60 * 60, undefined],
     [COLLECTION_NAMES.turn_usage, { expiresAt: 1 }, 0, { mode: "guest" }],
   ]);

@@ -155,7 +155,12 @@ export const QuestContextSchema = z.object({
 export type QuestContext = z.infer<typeof QuestContextSchema>;
 export const ThreadCreateRequestSchema=z.object({quest:QuestContextSchema.optional()}).strict();
 export const ThreadMetadataSchema=z.object({threadId:z.string().min(1).max(128),createdAt:z.string().datetime(),lastActivityAt:z.string().datetime(),textStored:z.boolean(),quest:QuestContextSchema.optional()}).strict();
-export const ThreadListSchema=z.object({threads:z.array(ThreadMetadataSchema).max(50),nextCursor:z.string().max(1024).optional()}).strict();
+/** G6 part 2B: a one-time note for a linked student who just switched here from the other site's university-search card: the closed-list
+ * label and a same-site "/search?..." path. The widget only offers it as a button; nothing opens by itself.
+ * The path rule is looser than @vc/db ARRIVAL_PATH on purpose: the API returns only notes that passed isArrival, and the widget
+ * re-checks the strict shape. */
+export const ArrivalSearchSchema=z.object({label:z.string().min(1).max(160),path:z.string().regex(/^\/search\?[^\s#]{1,400}$/)}).strict();
+export const ThreadListSchema=z.object({threads:z.array(ThreadMetadataSchema).max(50),nextCursor:z.string().max(1024).optional(),arrival:ArrivalSearchSchema.optional()}).strict();
 
 export const TurnRequestSchema = z
   .object({

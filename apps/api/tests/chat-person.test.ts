@@ -441,3 +441,149 @@ test("E concurrent turns of one student share one pairing read", async () => {
     w.cleanup();
   }
 });
+
+// G6 part 2B (15 Dec, Umesh): a university-search card on PathLynks leaves one short note for the SAME student's linked Vidysea account.
+// Vidysea's thread list hands it back once (10 minutes, single use); nothing opens by itself, the widget only offers a button.
+const SEARCH = "i want btech from germany";
+const ARRIVAL = { label: "Bachelor engineering programmes in Germany",
+  path: "/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor" };
+async function askOnPl(w: ReturnType<typeof world>, text = SEARCH) {
+  const pt = await tokenFor(PL, PT);
+  const thread = await newThread(w, pt, PL);
+  const res = await call(w, "POST", turnsPath(PL, thread), { token: pt, body: { text } });
+  assert.equal(res.status, 200, res.body);
+  await settle();
+  return res;
+}
+
+test("G6 2B: a linked student's search card on PathLynks reaches Vidysea's thread list once", async () => {
+  const w = world(fakePairing());
+  try {
+    const res = await askOnPl(w);
+    assert.equal(res.json.ui?.[1].updateComponents.components[3].action.event.context.destination, "vy_search", res.body);
+    assert.equal(res.json.arrival, undefined, "the PathLynks reply itself never carries the note");
+    const vt = await tokenFor(VID, VT);
+    const first = await listIds(w, vt, VID);
+    assert.equal(first.status, 200, first.body);
+    assert.deepEqual(first.json.arrival, ARRIVAL);
+    const again = await listIds(w, vt, VID);
+    assert.equal(again.json.arrival, undefined, "single use");
+    assert.equal(all(w, COLLECTION_NAMES.vc_arrivals).length, 0);
+  } finally { w.cleanup(); }
+});
+
+test("G6 2B: no note without a link, for another card, or for a non-search ask", async () => {
+  for (const [pairing, text] of [[fakePairing({ toPl: {}, toVid: {} }), SEARCH], [fakePairing(), "switch to vidysea"],
+    [fakePairing(), "What is my next activity?"], [fakePairing(), "my brother wants btech in germany"]] as const) {
+    const w = world(pairing);
+    try {
+      await askOnPl(w, text);
+      assert.equal(all(w, COLLECTION_NAMES.vc_arrivals).length, 0, text);
+      const vt = await tokenFor(VID, VT);
+      assert.equal((await listIds(w, vt, VID)).json.arrival, undefined, text);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("G6 2B: the note expires after 10 minutes, PathLynks never reads or spends it, another student never sees it", async () => {
+  const w = world(fakePairing());
+  try {
+    await askOnPl(w);
+    const pt = await tokenFor(PL, PT);
+    assert.equal((await listIds(w, pt, PL)).json.arrival, undefined, "PathLynks list never returns it");
+    const other = await tokenFor(OTHER_VID, VT);
+    await newThread(w, other, OTHER_VID);
+    assert.equal((await listIds(w, other, OTHER_VID)).json.arrival, undefined, "another Vidysea student never gets it");
+    const stored = all(w, COLLECTION_NAMES.vc_arrivals);
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0]!.studentId, VID);
+    assert.deepEqual(Object.keys(stored[0]!).filter((k) => k !== "_id" && k !== "tenantId").sort(),
+      ["createdAt", "expiresAt", "fromStudentId", "fromTenantId", "label", "path", "studentId"], "closed field list");
+    assert.doesNotMatch(JSON.stringify(stored), /Riya|9876|btech/i, "no student text is stored");
+    w.clock.ms += 10 * 60_000 + 1;
+    const vt = await tokenFor(VID, VT);
+    assert.equal((await listIds(w, vt, VID)).json.arrival, undefined, "expired");
+  } finally { w.cleanup(); }
+});
+
+test("G6 2B: a refused read (minor without consent on Vidysea) neither returns nor spends the note", async () => {
+  const w = world(fakePairing());
+  try {
+    await askOnPl(w);
+    const vt = await studentToken(minor(VID, VT));
+    const res = await listIds(w, vt, VID);
+    assert.equal(res.json?.arrival, undefined);
+    assert.equal(all(w, COLLECTION_NAMES.vc_arrivals).length, 1, "a refused read does not spend the note");
+  } finally { w.cleanup(); }
+});
+
+test("G6 2B: a minor without consent on PathLynks leaves no note", async () => {
+  const w = world(fakePairing());
+  try {
+    const pt = await studentToken(minor(PL, PT));
+    const thread = await newThread(w, pt, PL).catch(() => undefined);
+    if (thread) await call(w, "POST", turnsPath(PL, thread), { token: pt, body: { text: SEARCH } });
+    await settle();
+    assert.equal(all(w, COLLECTION_NAMES.vc_arrivals).length, 0);
+  } finally { w.cleanup(); }
+});
+
+test("G6 2B: a crisis message that also asks a search leaves no note", async () => {
+  const w = world(fakePairing());
+  try {
+    const pt = await tokenFor(PL, PT);
+    const thread = await newThread(w, pt, PL);
+    await call(w, "POST", turnsPath(PL, thread), { token: pt, body: { text: "I want to kill myself. i want btech from germany" } });
+    await settle();
+    assert.equal(all(w, COLLECTION_NAMES.vc_arrivals).length, 0);
+  } finally { w.cleanup(); }
+});
+
+test("G6 2B: a turn sent with the site's partner key (not a signed student) leaves no note", async () => {
+  const PRE = "preprod.33333333-aaaa-4bbb-8ccc-000000000003"; // the only proxy subject that gets the switch card
+  const p = fakePairing({ toPl: { [VID]: PRE }, toVid: { [PRE]: VID } });
+  const w = chatWorld({ deps: { persons: { vidyseaTenantId: VT, pathlynksTenantId: PT, pairing: p.pairing, proxyTenants: [PT] },
+    partners: { authenticate: async () => ({ partnerId: PT, name: "Synthetic", allowedOrigins: [] }) } } as never });
+  try {
+    const pt = await tokenFor(PRE, PT);
+    const thread = await newThread(w, pt, PRE);
+    const res = await call(w, "POST", turnsPath(PRE, thread), { token: "vck_synthetic", headers: { "x-vc-student-id": PRE, "x-vc-student-age": "19" }, body: { text: SEARCH } });
+    await settle();
+    assert.equal(res.status, 200, res.body);
+    assert.equal(res.json.ui?.[1].updateComponents.components[3].action.event.context.destination, "vy_search", "the card itself is still sent: " + res.body.slice(0, 400));
+    assert.equal(all(w, COLLECTION_NAMES.vc_arrivals).length, 0);
+  } finally { w.cleanup(); }
+});
+
+test("G6 2B: a link removed or moved to another PathLynks account after the note was left gives nothing", async () => {
+  for (const change of ["removed", "moved"] as const) {
+    const map = { toPl: { [VID]: PL } as Record<string, string>, toVid: { [PL]: VID } as Record<string, string> };
+    const w = world(fakePairing(map));
+    try {
+      await askOnPl(w);
+      assert.equal(all(w, COLLECTION_NAMES.vc_arrivals).length, 1);
+      if (change === "removed") { delete map.toPl[VID]; delete map.toVid[PL]; }
+      else { map.toPl[VID] = "pl-student-7002"; delete map.toVid[PL]; map.toVid["pl-student-7002"] = VID; }
+      const vt = await tokenFor(VID, VT);
+      const res = await listIds(w, vt, VID);
+      assert.equal(res.status, 200, res.body);
+      assert.equal(res.json.arrival, undefined, change);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("G6 2B: a later page of the list never spends the note; the first page does", async () => {
+  const w = world(fakePairing());
+  try {
+    const vt = await tokenFor(VID, VT);
+    await newThread(w, vt, VID); w.clock.ms += 1000; await newThread(w, vt, VID); w.clock.ms += 1000;
+    const page1 = await listIds(w, vt, VID, "?limit=1");
+    assert.ok(page1.json.nextCursor, page1.body);
+    await askOnPl(w);
+    const page2 = await listIds(w, vt, VID, `?limit=1&cursor=${encodeURIComponent(page1.json.nextCursor)}`);
+    assert.equal(page2.status, 200, page2.body);
+    assert.equal(page2.json.arrival, undefined);
+    assert.equal(all(w, COLLECTION_NAMES.vc_arrivals).length, 1, "not spent by a later page");
+    assert.deepEqual((await listIds(w, vt, VID)).json.arrival, ARRIVAL);
+  } finally { w.cleanup(); }
+});

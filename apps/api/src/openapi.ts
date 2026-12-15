@@ -499,7 +499,7 @@ export const STUDENT_API_DRAFT = {
       QuestContext:{type:"object",additionalProperties:false,required:["role","island"],properties:{role:{enum:["greeter","ikigai","cadence","coach","decide"]},island:{enum:["hub","dashboard","help","know-yourself","career-selection","profile-building","university-selection"]}}},
       ThreadCreateRequest:{type:"object",additionalProperties:false,properties:{quest:ref("QuestContext")}},
       ThreadMetadata:{type:"object",additionalProperties:false,required:["threadId","createdAt","lastActivityAt","textStored"],properties:{threadId:idStr,createdAt:dateTime,lastActivityAt:dateTime,textStored:{type:"boolean"},quest:ref("QuestContext")}},
-      ThreadList:{type:"object",additionalProperties:false,required:["threads"],properties:{threads:{type:"array",maxItems:50,items:ref("ThreadMetadata")},nextCursor:str({maxLength:1024})}},
+      ThreadList:{type:"object",additionalProperties:false,required:["threads"],properties:{threads:{type:"array",maxItems:50,items:ref("ThreadMetadata")},nextCursor:str({maxLength:1024}),arrival:{type:"object",additionalProperties:false,required:["label","path"],description:"G6 part 2B: a one-time university search carried over from the linked account on the other site; offered as a button only",properties:{label:str({minLength:1,maxLength:160}),path:str({pattern:"^/search\\?[^\\s#]{1,400}$"})}}}},
       ProfileResponse: {
         type: "object",
         additionalProperties: false,

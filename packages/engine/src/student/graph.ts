@@ -4237,6 +4237,9 @@ export interface StudentTurnResult {
   liveCareerRanking?: true;
   /** Internal marker for owner-scoped results. Keep these values out of saved turns and extraction. */
   livePortalResult?: "shortlist"|"activity"|"linked"|"assessment"|"vidysea_list";
+  /** G6 part 2B: the closed-list Vidysea search of a released vy_search switch card (a same-site "/search?..." path, never the student's
+   * words). The API keeps it only as a one-time note for the linked Vidysea account; it is never stored with the turn or sent to a model. */
+  arrivalSearch?: { label: string; path: string };
   /** Direct owner recall only. The API checks the signed pairing before a cross-site read. */
   preferenceKeys?: readonly PreferenceKey[];
   /** Only the authenticated chat handler can describe this turn's actual profile delivery. */
@@ -5356,7 +5359,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           if (vySearch) {
             const lang = langState.replyLang === "hi" || langState.replyLang === "hi-Latn" ? langState.replyLang : "en";
             const {message,ui} = vidyseaSearchSwitch(vySearch.label, lang);
-            return { ...langState, result: { response:emptyResponse(input,"ok",message), selectedTool:"navigate_steps", claimSourceKinds:[], noToolReply:true, journeyAction:{ui} } };
+            const at = new URL(vySearch.url);
+            return { ...langState, result: { response:emptyResponse(input,"ok",message), selectedTool:"navigate_steps", claimSourceKinds:[], noToolReply:true, journeyAction:{ui},
+              arrivalSearch:{ label:vySearch.label, path:at.pathname+at.search } } };
           }
         }
       }
@@ -5401,7 +5406,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
-      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, countryChips, ...held } = s.result;
+      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, countryChips, arrivalSearch, ...held } = s.result;
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
       // with the fixed crisis message. Only a real "possible" raises the flag log and the escalation; an outage is reported text-free.
@@ -5601,7 +5606,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const action = search ? { url: search.url, label: search.label } : page;
         if (ui || action) done = { ...done, response: TurnResponseSchema.parse({ ...r, ...(ui ? { ui } : {}), ...(action ? { hostAction: { type: "open", ...action } } : {}) }) };
         if (journeyAction && !guest && r.state==="ok" && !ui && !action)
-          done = { ...done, response:TurnResponseSchema.parse({...r,...journeyAction}) };
+          done = { ...done, response:TurnResponseSchema.parse({...r,...journeyAction}), ...(arrivalSearch && journeyAction.ui ? { arrivalSearch } : {}) };
       }
       // 8 Dec (PL-70, Umesh: option c): a PathLynks reply never links the Vidysea dev site. Every Vidysea link (text, sources, cards) points to
       // the production site, which serves the same pages. The Vidysea dev widget keeps its own site's links.

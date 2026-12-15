@@ -103,6 +103,9 @@ export const COLLECTION_NAMES = {
   // site's tenant-scoped Db so a site's erasure removes its own link. Both live only in the virtual_counsellor database.
   vc_persons: "vc_persons",
   vc_person_links: "vc_person_links",
+  // G6 part 2B: at most one short arrival note per site account ({ _id: studentId, studentId, label, path, createdAt, expiresAt }), written
+  // through that site's tenant-scoped Db when the other site offered a switch to this site's university search. Read once, then deleted.
+  vc_arrivals: "vc_arrivals",
   // Name constants only — owned by the university-kb unit (ARCHITECTURE Q1).
   universities: "universities",
   courses: "courses",

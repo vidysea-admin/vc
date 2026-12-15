@@ -6428,3 +6428,98 @@ test("14 Dec review: a trailing shortlist turn that got the fresh-read button ge
     assert.ok(!showAgainBtn(q));
   } finally {q.h.destroy();}
 });
+
+// G6 part 2B (15 Dec, Umesh): after a switch from PathLynks, Vidysea's thread list may carry a one-time note with the closed-list search the
+// student asked for. The chat shows one fixed line and one button; the site search opens only when the student presses it, only on this site.
+const ARRIVAL_2B={label:"Bachelor engineering programmes in Germany",
+  path:"/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor"};
+async function arrival2B(arrival,{path="/student/journey-details",origin,auth=true}={}){
+  const p=sitePage(path);
+  if(origin)p.loc.origin=origin;
+  let first=true;
+  const f=authFetch((url,init)=>{
+    if(url.endsWith("/threads")&&init.method==="GET"){const body={threads:[{threadId:"owned-1"}],...(first&&arrival?{arrival}:{})};first=false;return resp(200,body);}
+  });
+  const q=siteSetup(p,f,tabSession(),auth?AUTH_CFG():{});
+  await q.h.ready;
+  return {p,q,f,btn:()=>q.log.find(n=>n.tagName==="BUTTON"&&n.textContent==="Open university search")};
+}
+test("G6 2B: the carried-over search is offered once with a fixed line, and opens only on a press",async()=>{
+  const {p,q,f,btn}=await arrival2B(ARRIVAL_2B);
+  q.h.open();
+  try {
+    assert.match(q.log.textContent,/You asked on PathLynks about Bachelor engineering programmes in Germany\./);
+    assert.deepEqual(p.loc.assigned,[],"nothing opens by itself");
+    const b=btn();assert.ok(b);
+    b.fire("click");b.fire("click");await tick(30);
+    assert.deepEqual(p.loc.assigned,[SITE+ARRIVAL_2B.path]);
+    assert.equal(f.calls.filter(c=>c.url.endsWith("/turns")).length,0);
+    assert.equal(q.log.findAll(n=>n.tagName==="BUTTON"&&n.textContent==="Open university search").length,0,"the card goes after the press");
+  } finally {q.h.destroy();}
+});
+test("G6 2B: a note with any other path, a cross-site address, markup, or on PathLynks or for a guest shows nothing",async()=>{
+  const bad=["//evil.example/search?q=x&countries=y","https://evil.example/search?q=x&countries=y","/settings?q=x&countries=y",
+    "/search?q=x&countries=y#frag","/search?q=a%20b&countries=y&next=/settings","/search?q=x\n&countries=y","javascript:alert(1)"];
+  for(const path of bad){
+    const {p,q,btn}=await arrival2B({label:ARRIVAL_2B.label,path});q.h.open();
+    try {assert.equal(btn(),null,path);assert.deepEqual(p.loc.assigned,[]);} finally {q.h.destroy();}
+  }
+  for(const label of ["<img src=x onerror=alert(1)>","x".repeat(200),""]){
+    const {q,btn}=await arrival2B({label,path:ARRIVAL_2B.path});q.h.open();
+    try {assert.equal(btn(),null,label);assert.doesNotMatch(q.log.textContent,/onerror/);} finally {q.h.destroy();}
+  }
+  for(const opts of [{origin:"https://preprod.pathlynks.example",path:"/dashboard"},{auth:false}]){
+    const {p,q,btn}=await arrival2B(ARRIVAL_2B,opts);q.h.open();
+    try {assert.equal(btn(),null,JSON.stringify(opts));assert.deepEqual(p.loc.assigned,[]);} finally {q.h.destroy();}
+  }
+});
+test("G6 2B: a note that comes with a later list read is still offered once, never twice",async()=>{
+  const p=sitePage("/student/journey-details");
+  let n=0;
+  const f=authFetch((url,init)=>{
+    if(url.endsWith("/threads")&&init.method==="GET"){n++;return resp(200,{threads:[{threadId:"owned-1"}],...(n===2?{arrival:ARRIVAL_2B}:{})});}
+  });
+  const q=siteSetup(p,f,tabSession(),AUTH_CFG());
+  await q.h.ready;q.h.open();
+  const count=()=>q.log.findAll(n=>n.tagName==="BUTTON"&&n.textContent==="Open university search").length;
+  try {
+    assert.equal(count(),0);
+    assert.equal(typeof q.h.refreshThreads,"function","the handle exposes refreshThreads");
+    await q.h.refreshThreads();
+    assert.equal(count(),1,"offered after the later read");
+    await q.h.refreshThreads();
+    assert.equal(count(),1,"not offered again");
+    assert.deepEqual(p.loc.assigned,[]);
+  } finally {q.h.destroy();}
+});
+test("G6 2B: a note sent on every list read still gives one card per page load, even after the card is gone",async()=>{
+  const p=sitePage("/student/journey-details");
+  const f=authFetch((url,init)=>{
+    if(url.endsWith("/threads")&&init.method==="GET")return resp(200,{threads:[{threadId:"owned-1"}],arrival:ARRIVAL_2B});
+  });
+  const q=siteSetup(p,f,tabSession(),AUTH_CFG());
+  await q.h.ready;q.h.open();
+  const cards=()=>q.log.findAll(n=>n.tagName==="BUTTON"&&n.textContent==="Open university search");
+  try {
+    assert.equal(cards().length,1);
+    cards()[0].fire("click");await tick(30);
+    assert.equal(cards().length,0);
+    await q.h.refreshThreads();await q.h.refreshThreads();
+    assert.equal(cards().length,0,"never shown twice");
+    assert.deepEqual(p.loc.assigned,[SITE+ARRIVAL_2B.path]);
+  } finally {q.h.destroy();}
+});
+test("G6 2B: a note read after a failed first list read is still offered",async()=>{
+  const p=sitePage("/student/journey-details");
+  let n=0;
+  const f=authFetch((url,init)=>{
+    if(url.endsWith("/threads")&&init.method==="GET"){n++;return n===1?resp(400,{error:"bad"}):resp(200,{threads:[{threadId:"owned-1"}],arrival:ARRIVAL_2B});}
+  });
+  const q=siteSetup(p,f,tabSession(),AUTH_CFG());
+  await q.h.ready;q.h.open();
+  try {
+    await q.h.refreshThreads();
+    assert.equal(q.log.findAll(n=>n.tagName==="BUTTON"&&n.textContent==="Open university search").length,1);
+    assert.deepEqual(p.loc.assigned,[]);
+  } finally {q.h.destroy();}
+});

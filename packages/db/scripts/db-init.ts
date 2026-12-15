@@ -210,6 +210,8 @@ export const INDEX_PLAN: IndexSpec[] = [
   { collection: COLLECTION_NAMES.vc_person_links, keys: { tenantId: 1, studentId: 1 }, name: "vc_person_links_tenantId_studentId", unique: true },
   { collection: COLLECTION_NAMES.vc_person_links, keys: { vcPersonId: 1 }, name: "vc_person_links_vcPersonId" },
   { collection: COLLECTION_NAMES.vc_person_links, keys: { studentId: 1 }, name: "vc_person_links_studentId" },
+  // G6 part 2B: an arrival note nobody reads is removed after it expires (lookups are by _id, so no other index).
+  { collection: COLLECTION_NAMES.vc_arrivals, keys: { expiresAt: 1 }, name: "vc_arrivals_expiry", expireAfterSeconds: 0 },
   { collection: COLLECTION_NAMES.vc_persons, keys: { status: 1 }, name: "vc_persons_status" },
   // vc-admin-control S2: the Admin Console collections (src/admin-store.ts). None is tenant-scoped or student-bearing, none is unique
   // beyond the built-in _id (admin_users._id IS the lower-cased email, so email uniqueness needs no extra index) and none expires.

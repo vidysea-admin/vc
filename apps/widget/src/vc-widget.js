@@ -3118,9 +3118,14 @@
       if (!destroyed) listConsent = !!r.consent; // each list answer sets it, so a later non-consent failure clears it
       if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return passive ? revokePortal() : false;
       ownedThreads = r.body.threads.slice(0,50).filter(function (t) { return t && validId(t.threadId); });
+      // G6 part 2B: a one-time note from the server, only on Vidysea, with the closed-list search the student asked for on PathLynks.
+      if (!arrivalSearch && pageOrigin===portalPages[1].origin) arrivalSearch=arrivalNote(r.body.arrival);
       if (passive && !readOnlyChat && !ownsSelectedThread()) { revokePortal(); return true; }
       if (selectedThread && !ownsSelectedThread()) clearEvidence();
-      drawThreads(); return true;
+      drawThreads();
+      // G6 2B: a note picked up by a later list read (after the opening steps) is still offered once.
+      if (arrivalReady && arrivalSearch && !busy) offerArrival(true);
+      return true;
     }
     // t057 run8 C6: the API decides a candidate only from the thread that proposed it (profile-facts requireCandidateThread -> 409 memory_changed); a threadless candidate never matches
     function foreignCandidate(item) {
@@ -3343,6 +3348,40 @@
     function removeLanding() {
       if (landingMenu && landingMenu.parentNode) landingMenu.parentNode.removeChild(landingMenu);
       landingMenu=null;
+    }
+    // G6 part 2B (15 Dec): after a switch from PathLynks, one fixed line and one button. The search opens only on the press,
+    // only on this Vidysea origin, and only for a path of the closed shape; the label is shown as text, never as markup.
+    var arrivalSearch=null, arrivalReady=false, arrivalOffered=false; // one card per page load
+    var ARRIVAL_PATH=/^\/search\?q=[A-Za-z0-9%._-]{1,300}&countries=[A-Za-z0-9%._-]{1,80}(?:&degree_level=(?:Bachelor|Master|Doctorate|Diploma))?$/;
+    function arrivalNote(a) {
+      if (!a || typeof a!=="object" || typeof a.label!=="string" || typeof a.path!=="string") return null;
+      if (!/^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/.test(a.label) || !ARRIVAL_PATH.test(a.path)) return null;
+      return {label:a.label,path:a.path};
+    }
+    function offerArrival(replace) {
+      var vy=portalPages[1], note=arrivalSearch;
+      if (!note || arrivalOffered || !auth || !authValid || dead || destroyed || pendingTurn || readOnlyChat || listConsent || consentNeeded ||
+          !win.location || pageOrigin!==vy.origin) return false;
+      var latest=hist[hist.length-1];
+      if (latest && (latest.cls==="crisis" || /14416|Tele-MANAS/i.test(latest.text))) return false; // never under a crisis reply
+      if (landingMenu && !replace) return false;
+      if (landingMenu) removeLanding(); // a later note takes the welcome menu's place, only once every guard has passed
+      arrivalSearch=null; arrivalOffered=true;
+      var card=el(doc,"div","uicard");
+      card.appendChild(el(doc,"p","uitext","You asked on PathLynks about "+note.label+"."));
+      var btn=el(doc,"button","pagebtn","Open university search"), pressed=false;
+      btn.type="button";
+      btn.addEventListener("click",function(){
+        if (pressed || destroyed || dead || !authValid || landingMenu!==card || pageOrigin!==win.location.origin) return;
+        pressed=true;
+        try { win.location.assign(vy.origin+note.path); } catch (ignore) {}
+        removeLanding();
+      });
+      card.appendChild(btn);
+      landingMenu=card;
+      log.insertBefore(card,typing);
+      log.scrollTop=log.scrollHeight;
+      return true;
     }
     function offerLanding() {
       if (landingMenu || !auth || !authValid || dead || destroyed || readOnlyChat ||
@@ -4325,6 +4364,7 @@
     refreshControls();
     var ready = (async function () {
       if (!auth || !authValid) return false;
+      arrivalReady=true; // G6 2B: from here a captured note may be offered by any later quiet list read (busy blocks the first)
       setBusy(true);
       var loaded = await refreshThreads();
       if (destroyed) return false;
@@ -4333,17 +4373,20 @@
       if (!loaded && listConsent) { showConsentNote(); return false; } // no thread yet: the first Send starts one
       if (!loaded) { status.textContent = 'Could not load your chats. Please refresh or start a new chat.'; setSheets(true, false); return false; }
       if (!ownedThreads.length && reopenPortal) {
+        arrivalReady=true; offerArrival();
         verifyPortal(portalPages.find(function (p) { return p.origin === pageOrigin; }));
         return true; // A read-only page check must never create a chat.
       }
       if (!ownedThreads.length) {
         if (keepClosed) reveal(false);
         var created=await newThread();
-        if (created && !reopen) offerLanding();
+        arrivalReady=true;
+        if (created && !offerArrival() && !reopen) offerLanding();
         return created;
       }
       var shown = await selectThread(ownedThreads[0].threadId);
-      if (shown && !reopen) offerLanding();
+      arrivalReady=true;
+      if (shown && !offerArrival() && !reopen) offerLanding();
       if (shown && activityArrival && ownsSelectedThread() && hist.length>=2) {
         var k=({n:"next",f:"form",l:"log"})[activityArrival[2]], last=hist[hist.length-1], ask=hist[hist.length-2];
         var arrived=journeyScope();

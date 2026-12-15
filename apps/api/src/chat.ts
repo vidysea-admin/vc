@@ -74,6 +74,8 @@ import {
   MIN_AUDIT_HMAC_KEY_LENGTH,
   isPersonSubject,
   mergePersonHistory,
+  leaveArrival,
+  takeArrival,
   resolvePerson,
   type ChatThreadDoc,
   type ResolvedPerson,
@@ -1850,7 +1852,16 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           // The closed schema excludes all URLs and arbitrary commands. The
           // current host may only offer a handoff to the opposite portal.
           const destination = switchCard[1].updateComponents.components[3].action.event.context.destination;
-          if (destination.startsWith(portalOwner ? "vy_" : "pl_")) response = { ...response, ui: switchCard };
+          if (destination.startsWith(portalOwner ? "vy_" : "pl_")) {
+            response = { ...response, ui: switchCard };
+            // G6 part 2B: only the trusted engine field, only for vy_search, and only for the account this turn's pairing linked.
+            const search = destination === "vy_search" && "arrivalSearch" in result ? result.arrivalSearch : undefined;
+            const other = who.other;
+            if (search && portalOwner && who.signedStudent && other && deps.persons && other.tenantId === deps.persons.vidyseaTenantId)
+              await leaveArrival(deps.dbForTenant(other.tenantId), { studentId: other.studentId, from: { tenantId: ctx.tenantId, studentId: ctx.studentId },
+                label: search.label, path: search.path, now: who.now })
+                .catch(() => logEvent("chat_arrival_failed"));
+          }
         } else if (portalOwner) {
           if (activityCheck && result.selectedTool === "pathlynks_year_plan") response = { ...response, activityCheck };
           else if (matchCheck && result.selectedTool === "pathlynks_career_fit") response = { ...response, matchCheck };
@@ -1972,11 +1983,17 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           {db,tenantId:ctx.tenantId,studentId:ctx.studentId},
           {db:deps.dbForTenant(other.tenantId),tenantId:other.tenantId,studentId:other.studentId},
         ], raw ? Number(raw) : 20, cursor) : await ownPage();
+        let linkedNow = false;
         if (other) {
           const fresh = await pairedSite(ctx);
           if (!fresh || fresh.tenantId !== other.tenantId || fresh.studentId !== other.studentId) page = await ownPage();
+          else linkedNow = true;
         }
-        return respond(200,ThreadListSchema.parse({threads:page.items.map(({threadId,createdAt,lastActivityAt,textStored,quest})=>({threadId,createdAt,lastActivityAt,textStored,...(quest?{quest}:{})})),...(page.nextCursor?{nextCursor:page.nextCursor}:{})}));
+        // G6 part 2B: a signed Vidysea student who is linked right now spends their own one-time note, on the first page only (never a
+        // cursor page, a proxy session or PathLynks), and only a note left by the account linked right now.
+        const arrival = linkedNow && other && !cursor && who.signedStudent && deps.persons && ctx.tenantId === deps.persons.vidyseaTenantId
+          ? await takeArrival(db, { studentId: ctx.studentId, from: { tenantId: other.tenantId, studentId: other.studentId }, now: who.now }).catch(() => { logEvent("chat_arrival_failed"); return null; }) : null;
+        return respond(200,ThreadListSchema.parse({threads:page.items.map(({threadId,createdAt,lastActivityAt,textStored,quest})=>({threadId,createdAt,lastActivityAt,textStored,...(quest?{quest}:{})})),...(page.nextCursor?{nextCursor:page.nextCursor}:{}),...(arrival?{arrival}:{})}));
       }
       case "createChatThread": {
         let raw:string;try{raw=await req.readBody(MAX_CHAT_BODY_BYTES);}catch(err){if(err instanceof BodyTooLargeError)return fail(413,"body_too_large");throw err;}

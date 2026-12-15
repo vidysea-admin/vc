@@ -151,3 +151,16 @@ test("G6: an unverified PathLynks session gets the normal answer, never the swit
   assert.equal(out.response.ui,undefined);
   assert.doesNotMatch(out.response.message??"",/couldn't verify/);
 });
+
+// G6 part 2B (15 Dec, Umesh): the same closed-list search travels with the card as a trusted result field, so the API can leave a one-time
+// note for the linked Vidysea account. It is only ever a same-site "/search?..." path built from the closed lists, never the student's words.
+test("G6 2B: the vy_search card carries the closed-list search path; nothing else does",async()=>{
+  const out=await turn(pl,"i want btech from germany");
+  assert.equal(out.arrivalSearch?.label,"Bachelor engineering programmes in Germany");
+  assert.equal(out.arrivalSearch?.path,"/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor");
+  const named=await anyTurn(pl,"i want btech from germany, my name is Riya Sharma 9876543210");
+  assert.doesNotMatch(JSON.stringify(named.arrivalSearch??{}),/Riya|9876/);
+  for (const [site,text] of [[pl,"What is my next activity?"],[pl,"my brother wants btech in germany"],[vy,"i want btech from germany"]] as const)
+    assert.equal((await anyTurn(site,text)).arrivalSearch,undefined,text);
+  assert.equal((await anyTurn(pl,"i want btech from germany",true)).arrivalSearch,undefined);
+});
