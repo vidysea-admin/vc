@@ -118,7 +118,7 @@ import {
   withChatRoutes,
   type ChatApiDeps,
 } from "./chat.js";
-import { devPairingFromEnv } from "./dev-pairing.js";
+import { devPairingFromEnv, profilePairingFromReaders } from "./dev-pairing.js";
 import {
   VoiceConfigError,
   assertVoiceGoLive,
@@ -1049,7 +1049,8 @@ export async function startApi(
   const partnerProfiles = chatSetup || voiceSetup ? partnerProfileReadersFromEnv(env, {
     onDrift: event => adminLog({level: "warn", event: "partner_profile_drift", ...event}),
     onConfigError: (message) => adminLog({ level: "error", event: "partner_profile_config", message }) }) : new Map<string, PartnerProfileReader>();
-  const personsDeps = chatSetup ? devPairingFromEnv(env, partnerProfiles) : undefined;
+  // G6: the attested test pair wins when set; otherwise Vidysea's own signed reply is the pairing source on the two test sites.
+  const personsDeps = chatSetup ? devPairingFromEnv(env, partnerProfiles) ?? profilePairingFromReaders(partnerProfiles, tenant => tenantScopedDb(db, tenant)) : undefined;
   const liveProfile: ChatApiDeps["profile"] = platformRuntimes.size || partnerProfiles.size ? {
     async facts(who,notice,turn) {
       const partnerProfile = partnerProfiles.get(who.tenantId);

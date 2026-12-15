@@ -371,6 +371,11 @@ export interface ChatPersonDeps {
   keepMs?: number;
   /** Deadline for one pairing read. Default 3000 ms. */
   timeoutMs?: number;
+  /**
+   * G6: tenants whose partner-key (proxy) turns may be linked. The partner's server vouches for the student; the pairing itself still comes only
+   * from `pairing`. Absent: proxy turns never get a person.
+   */
+  proxyTenants?: readonly string[];
 }
 
 export interface ChatApiDeps {
@@ -872,7 +877,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   /** The signed-in student's VC person; on the first linked turn the two sites' history is merged under it (once). Null = unlinked: every failure lands here. */
   async function personFor(who: Who): Promise<ResolvedPerson | null> {
     if (who.ctx.minor && !who.ctx.guardianConsent) return null;
-    if (!deps.persons || !who.signedStudent) return null;
+    if (!deps.persons || (!who.signedStudent && !deps.persons.proxyTenants?.includes(who.ctx.tenantId))) return null;
     const { ctx } = who;
     if (deps.persons.acceptsSubject && !deps.persons.acceptsSubject(ctx)) return null;
     if (!isPersonSubject({ tenantId: ctx.tenantId, studentId: ctx.studentId })) return null; // a guest-like id never gets a person, and no pairing read is made for it
@@ -1301,7 +1306,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const delivery:DeliveryLine|undefined = eligibleProfileTurn
       ? {level:"info",event:"chat_profile_delivery",ts:now.toISOString(),site,
          identity:who.signedStudent?"student":"proxy",reader:deps.profile?"custom":"missing",
-         pairing:!who.signedStudent?"unsupported":!deps.persons?"off":who.other?"linked":"unlinked",context:"disabled"}
+         pairing:!deps.persons?"off":!who.signedStudent&&!deps.persons.proxyTenants?.includes(site)?"unsupported":who.other?"linked":"unlinked",context:"disabled"}
       : undefined;
     // A new server-local identity for each eligible POST. No client-supplied key,
     // personal values or linked records. Re-run policy checks on every use.

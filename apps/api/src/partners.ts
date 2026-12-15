@@ -1220,6 +1220,11 @@ function verifiedEmptyLists(profile:Record<string,unknown>):readonly string[] {
 export interface PartnerProfileReader {
   tenantId: string;
   facts(studentId: string, notice?:ProfileReadNotice, turn?: object): Promise<{ key: string; value: string; source: "pathlynks" | "vidysea" }[]>;
+  /**
+   * G6, Vidysea test site only: the PathLynks account (`preprod.<uuid>`) that Vidysea's own SSO snapshot names for this student, or null.
+   * A fresh signed read; a failed read throws (the caller treats it as "not paired"). Never a chat fact.
+   */
+  pairedAccount?(studentId: string): Promise<string | null>;
 }
 
 /** Review A: the body is read with a running byte cap (after an early Content-Length check), so a huge or endless body never sits in memory. */
@@ -1271,6 +1276,8 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
     at: number;
     shape: ProfileShape;
     emptyLists?: readonly string[];
+    /** G6: the paired PathLynks uuid from the Vidysea test site's snapshot. */
+    paired?: string;
     facts: { key: string; value: string; source: "pathlynks" | "vidysea" }[];
   };
   const cache = new Map<string, Entry>();
@@ -1313,6 +1320,12 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
 
   return {
     tenantId: cfg.tenantId,
+    ...(vidyseaDev ? { async pairedAccount(studentId: string) {
+      const uuid = PROFILE_STUDENT_ID.exec(String(studentId))?.[1];
+      if (uuid === undefined) throw new Error("partner profile: not a student id");
+      const entry = await getEntry(uuid);
+      return entry.paired ? `preprod.${entry.paired}` : null;
+    } } : {}),
     async facts(studentId, notice, scope) {
       const uuid = PROFILE_STUDENT_ID.exec(String(studentId))?.[1];
       if (uuid === undefined) throw new Error("partner profile: not a student id");
@@ -1382,7 +1395,8 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
     const emptyLists=vidyseaDev ? verifiedEmptyLists(o) : undefined;
     // After every check, so a refused read never reports drift.
     if (vidyseaDrift) notifyDrift(cfg.onDrift, vidyseaDrift);
-    return { at: nowMs(), shape, facts, ...(emptyLists ? { emptyLists } : {}) };
+    const paired = vidyseaDev ? snapshotPairing(o.pathlynksSnapshot) : undefined;
+    return { at: nowMs(), shape, facts, ...(emptyLists ? { emptyLists } : {}), ...(paired ? { paired } : {}) };
   }
 }
 
@@ -1393,6 +1407,15 @@ export function createPartnerProfileReader(cfg: PartnerProfileReaderConfig): Par
 // timezone and raw JSON blobs are never passed on. Only the "name" fact may carry the word name in its key: chat treats such keys as the student's own name.
 // ---------------------------------------------------------------------------
 const VIDYSEA_PROFILE_BODY_MAX = 65_536;
+const PAIRED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** G6: `pathlynksSnapshot.pathlynks_student_id` (Vidysea's own SSO pairing) as a lower-case uuid, or undefined. */
+function snapshotPairing(snap: unknown): string | undefined {
+  if (!snap || typeof snap !== "object" || Array.isArray(snap)) return undefined;
+  const raw = (snap as Record<string, unknown>).pathlynks_student_id;
+  if (typeof raw !== "string") return undefined;
+  const id = raw.toLowerCase();
+  return PAIRED_UUID.test(id) ? id : undefined;
+}
 const VIDYSEA_LISTS = ["testScores", "academicHistory", "workExperience", "shortlist", "journeyMaps", "milestones", "applications", "visaApplications", "favourites", "savedScholarships"] as const;
 const VIDYSEA_OPTIONAL_OBJECTS = ["aiProfileAssessment", "furtherProfileAssessment", "pathlynksSnapshot"] as const;
 const VIDYSEA_KEYS = ["studentId", "name", "profile", ...VIDYSEA_LISTS, ...VIDYSEA_OPTIONAL_OBJECTS, "truncated"].sort().join(",");

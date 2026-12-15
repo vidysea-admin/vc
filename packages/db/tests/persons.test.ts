@@ -259,3 +259,35 @@ test("a concurrent first sign-in that loses the link race leaves no orphan perso
   assert.equal(loser?.personId, winner.personId);
   assert.equal(fakeDb.collection(COLLECTION_NAMES.vc_persons).all().length, 1, "the loser's person row was removed");
 });
+
+test("G6: linkedAccountsOf names the other site's accounts of the same person, and nothing before a link", async () => {
+  const { linkedAccountsOf } = await import("../src/index.js");
+  const { deps } = setup();
+  assert.deepEqual(await linkedAccountsOf(deps, PL, VID.tenantId), [], "no link row yet");
+  await resolvePerson(deps, PL);
+  assert.deepEqual(await linkedAccountsOf(deps, PL, VID.tenantId), [], "an unlinked person has no other account");
+  await resolvePerson(deps, { ...VID, paired: PL });
+  assert.deepEqual(await linkedAccountsOf(deps, PL, VID.tenantId), [VID.studentId]);
+  assert.deepEqual(await linkedAccountsOf(deps, VID, PL.tenantId), [PL.studentId]);
+  assert.deepEqual(await linkedAccountsOf(deps, PL, PL.tenantId), [], "never the same site");
+  assert.deepEqual(await linkedAccountsOf(deps, { tenantId: PL.tenantId, studentId: "guest-1" }, VID.tenantId), []);
+});
+
+test("G6: a second account on the other site is returned as a candidate, not hidden", async () => {
+  const { linkedAccountsOf } = await import("../src/index.js");
+  const { deps } = setup();
+  await resolvePerson(deps, { ...VID, paired: PL });
+  const second = { tenantId: VID.tenantId, studentId: "11111111-aaaa-bbbb-cccc-000000000002" };
+  await resolvePerson(deps, { ...second, paired: PL });
+  assert.deepEqual((await linkedAccountsOf(deps, PL, VID.tenantId)).sort(), [VID.studentId, second.studentId].sort());
+});
+
+test("G6: an account left on a person that merged away is still a candidate (older second account wins the merge)", async () => {
+  const { linkedAccountsOf } = await import("../src/index.js");
+  const { deps } = setup();
+  const second = { tenantId: VID.tenantId, studentId: "11111111-aaaa-bbbb-cccc-000000000003" };
+  await resolvePerson(deps, second);
+  await resolvePerson(deps, { ...VID, paired: PL });
+  await resolvePerson(deps, { ...second, paired: PL });
+  assert.deepEqual((await linkedAccountsOf(deps, PL, VID.tenantId)).sort(), [VID.studentId, second.studentId].sort());
+});

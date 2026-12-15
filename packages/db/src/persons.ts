@@ -157,6 +157,37 @@ export async function resolvePerson(deps: PersonDeps, input: SiteSubject & { pai
 }
 
 /**
+ * G6: the other site's accounts linked to this account's person, or to a person merged into it (at most `max`, default 4), or [] (no link yet, a guest-like id, the same
+ * site). A link row is not authority on its own: the caller re-confirms each candidate with the platform before use, so an old account that
+ * once shared the person never blocks the one the platform names today.
+ */
+export async function linkedAccountsOf(deps: PersonDeps, site: SiteSubject, otherTenantId: string, max = 4): Promise<string[]> {
+  if (!isPersonSubject(site) || !TENANT_ID_PATTERN.test(otherTenantId) || otherTenantId === site.tenantId || otherTenantId === PERSON_TENANT) return [];
+  const own = await linksOf(deps, site.tenantId).findOne({ _id: site.studentId, studentId: site.studentId });
+  if (!own) return [];
+  // A merge re-points only the two accounts it knows, so an account can stay on a person that merged into this one. Follow those
+  // persons (bounded depth and fan-out) so such an account is still a candidate.
+  const people = [own.vcPersonId];
+  for (let depth = 0, frontier = people.slice(); depth < 3 && frontier.length > 0 && people.length < 16; depth++) {
+    const next: string[] = [];
+    for (const id of frontier) {
+      for (const p of await personsOf(deps).find({ mergedInto: id, status: "merged" } as never).limit(4).toArray()) {
+        if (typeof p._id === "string" && !people.includes(p._id)) { people.push(p._id); next.push(p._id); }
+      }
+    }
+    frontier = next;
+  }
+  const out: string[] = [];
+  for (const id of people) {
+    for (const r of await linksOf(deps, otherTenantId).find({ vcPersonId: id }).limit(max).toArray()) {
+      if (typeof r.studentId === "string" && !out.includes(r.studentId)) out.push(r.studentId);
+      if (out.length >= max) return out;
+    }
+  }
+  return out;
+}
+
+/**
  * Merges the two sites' chat history under the person, at most once: every thread and turn of each linked account is tagged with the person
  * id (no row is copied, so there are no duplicates; a tagged row is not written again). The person's `historyMergedAt` marks it done, so a
  * later call is one read. A person that absorbs another is re-marked, so its newly joined account is merged too.

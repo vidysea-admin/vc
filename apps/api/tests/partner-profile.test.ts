@@ -918,3 +918,24 @@ test("Vidysea test site (g): every other tenant keeps the strict key set and ref
   // The PathLynks test site is unchanged by this: its own tolerant rules, not the Vidysea ones.
   await assert.rejects(reader(fakeFetch(() => new Response(JSON.stringify(vbody()), { status: 200 })).f).facts(SID));
 });
+
+const PLUUID = "9c0ffee0-1234-4abc-8def-0123456789ab";
+test("G6: the Vidysea test reader names the paired PathLynks account from its own snapshot, and never as a fact", async () => {
+  const reply = (snap: unknown) => fakeFetch(() => new Response(body(vbody({ pathlynksSnapshot: snap })), { status: 200 })).f;
+  const r = vreader(reply({ grade_label: "Class 12", pathlynks_student_id: PLUUID }));
+  assert.equal(await r.pairedAccount!(SID), "preprod." + PLUUID);
+  const facts = await r.facts(SID);
+  assert.ok(!JSON.stringify(facts).includes(PLUUID), "the paired id is not a chat fact");
+  assert.equal(await vreader(reply({ pathlynks_student_id: PLUUID.toUpperCase() })).pairedAccount!(SID), "preprod." + PLUUID);
+  for (const bad of [null, [1], {}, { pathlynks_student_id: "" }, { pathlynks_student_id: 7 }, { pathlynks_student_id: "pl-1" }, { pathlynks_student_id: PLUUID + "x" }, { pathlynks_student_id: "preprod." + PLUUID }])
+    assert.equal(await vreader(reply(bad)).pairedAccount!(SID), null, JSON.stringify(bad));
+  await assert.rejects(vreader(fakeFetch(() => new Response("", { status: 503 })).f).pairedAccount!(SID), "an outage is an error, not 'no pairing'");
+  await assert.rejects(vreader(reply({})).pairedAccount!("guest-1"));
+});
+
+test("G6: only the Vidysea test reader offers a pairing", async () => {
+  const { f } = fakeFetch(() => new Response(ok(), { status: 200 }));
+  assert.equal(reader(f).pairedAccount, undefined);
+  const strict = createPartnerProfileReader({ tenantId: "vidysea", url: VBASE, audience: "vidysea-profile", privateKeyPem: PRIV, source: "vidysea", shape: "vidysea", fetch: f });
+  assert.equal(strict.pairedAccount, undefined);
+});

@@ -1,6 +1,7 @@
 import { LINKED_FACTS_DEADLINE_MS, type LinkedSiteFact } from "@vc/engine";
-import type { SiteSubject } from "@vc/db";
-import type { ChatPersonDeps } from "./chat.js";
+import { linkedAccountsOf, type SiteSubject } from "@vc/db";
+
+import type { ChatApiDeps, ChatPersonDeps } from "./chat.js";
 import type { PartnerProfileReader } from "./partners.js";
 
 const VID = "vidysea-dev";
@@ -31,7 +32,53 @@ export function devPairingFromEnv(
       getPathlynksPairing: async id => ({ ok: true, rows: id === vid ? [{ pathlynksStudentId: pl }] : [] }),
       getVidyseaPairing: async id => ({ ok: true, rows: id === pl ? [{ vidyseaUserId: vid }] : [] }),
     },
-    async readLinkedProfile(site) {
+    readLinkedProfile: linkedProfileReader(acceptsSubject, readers),
+  };
+}
+
+/**
+ * G6. One student, two test sites, with no operator attestation: Vidysea's own signed reply names the PathLynks account its SSO paired with this
+ * student (`pathlynksSnapshot.pathlynks_student_id`). A Vidysea turn links on that. A PathLynks turn (a proxy turn: the PathLynks server vouches
+ * for the student) finds the Vidysea account VC already linked, then asks Vidysea again and keeps the link only while Vidysea still names this
+ * PathLynks account. Nothing comes from a token claim, a header, an email or env. Off unless both test-site readers exist.
+ */
+export function profilePairingFromReaders(
+  readers: ReadonlyMap<string, PartnerProfileReader>,
+  dbForTenant: ChatApiDeps["dbForTenant"],
+): ChatPersonDeps | undefined {
+  const vidReader = readers.get(VID);
+  const plReader = readers.get(PL);
+  const named = vidReader?.tenantId === VID ? vidReader.pairedAccount?.bind(vidReader) : undefined;
+  if (!named || plReader?.tenantId !== PL) return undefined;
+  const acceptsSubject = (site: SiteSubject) => (site.tenantId === VID || site.tenantId === PL) && TEST_SUBJECT.test(site.studentId);
+  return {
+    vidyseaTenantId: VID, pathlynksTenantId: PL, acceptsSubject, proxyTenants: [PL],
+    pairing: {
+      async getPathlynksPairing(id) {
+        if (!TEST_SUBJECT.test(id)) return { ok: true, rows: [] };
+        try {
+          const other = await named(id);
+          return { ok: true, rows: other && TEST_SUBJECT.test(other) ? [{ pathlynksStudentId: other }] : [] };
+        } catch { return { ok: false }; }
+      },
+      async getVidyseaPairing(id) {
+        if (!TEST_SUBJECT.test(id)) return { ok: true, rows: [] };
+        try {
+          // Every Vidysea account VC once linked to this person is only a candidate. The one Vidysea names for this PathLynks account today wins;
+          // none or more than one means unlinked.
+          const candidates = (await linkedAccountsOf({ dbForTenant }, { tenantId: PL, studentId: id }, VID)).filter(c => TEST_SUBJECT.test(c));
+          const confirmed: string[] = [];
+          for (const c of candidates) if ((await named(c)) === id) confirmed.push(c);
+          return { ok: true, rows: confirmed.length === 1 ? [{ vidyseaUserId: confirmed[0] }] : [] };
+        } catch { return { ok: false }; }
+      },
+    },
+    readLinkedProfile: linkedProfileReader(acceptsSubject, readers),
+  };
+}
+
+function linkedProfileReader(acceptsSubject: (site: SiteSubject) => boolean, readers: ReadonlyMap<string, PartnerProfileReader>): NonNullable<ChatPersonDeps["readLinkedProfile"]> {
+  return async function readLinkedProfile(site) {
       if (!acceptsSubject(site)) return [];
       const reader = readers.get(site.tenantId);
       if (!reader || reader.tenantId !== site.tenantId) return [];
@@ -51,6 +98,5 @@ export function devPairingFromEnv(
         return out;
       } catch { return []; }
       finally { if (timer) clearTimeout(timer); }
-    },
   };
 }
