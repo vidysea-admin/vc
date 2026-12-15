@@ -123,6 +123,7 @@ import {
   type CrisisCatalog,
   type DetectedLanguage,
   type GuidanceNext,
+  likelyPersonName,
   type GuidanceOutcome,
   type LanguageDetector,
   type ReplyLang,
@@ -4273,6 +4274,8 @@ export interface StudentTurnResult {
   countryChips?: { label: string; ask: string }[];
   /** 14 Dec (reply shape, internal, removed in `finish`): the guarded 2-3 options of a guidance answer (or the fixed shortlist chips), label = ask = the option text. `countryChips` win when both are set. */
   nextChips?: { label: string; ask: string }[];
+  /** 15 Dec (reply shape, internal, removed in `finish`): the question paragraph a guidance answer ended with, so the fee fallback reads the answer without it. */
+  nextAsk?: string;
   /** 7 Dec: the site page this reply opens (the widget moves there by itself). Set only by the fixed open replies; never part of the released result. */
   openPage?: CatalogTool;
   /** T-055.9: release a fresh owner control only after the final safety checks. */
@@ -5393,7 +5396,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       return { ...langState, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
     }))
-    .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", judged: s.guestMasked === true }, s.screen) }))
+    .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", judged: s.guestMasked === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) }))
     .addNode(STUDENT_NODES.coach, async (s: State) => ({ result: await coach(s.input, Boolean(s.priorFlag)) }))
     .addNode(STUDENT_NODES.explore, async (s: State) => ({ result: await explore(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) }))
     .addNode(STUDENT_NODES.tool, async (s: State) => {
@@ -5424,7 +5427,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
       if (!s.result) throw new Error("student graph reached finish without a result");
-      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, countryChips, arrivalSearch, nextChips: heldNextChips, ...held } = s.result;
+      const { noSourceReply, noToolReply, guidanceAnswer, openPage, screenOutage, journeyAction, recordRows, countryChips, arrivalSearch, nextChips: heldNextChips, nextAsk, ...held } = s.result;
       let nextChips = heldNextChips;
       let result: StudentTurnResult = held;
       // LK5: nothing is released before the screen has answered. "Possible", an error, a timeout or invalid output replaces the reply
@@ -5456,7 +5459,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // a longer guidance reply (hostel life, admission, scholarship) is kept. Any other linked source (web or library) keeps the reply.
         const linked = result.response.sources.some((x) => typeof x.url === "string" && /^https?:\/\//i.test(x.url) && !/^(?:catalog-|vidysea-public-)/.test(x.id));
         const onlyNoAnswer = (Object.values(NO_SOURCED_ANSWER_BY_LANG) as string[]).includes(msg);
-        const body = withoutToolLines(msg).trim();
+        const answerMsg = nextAsk !== undefined && msg.endsWith(nextAsk) ? msg.slice(0, msg.length - nextAsk.length).trim() : msg;
+        const body = withoutToolLines(answerMsg).trim();
         const thinFee = body.length > 0 && body.length <= 160 && !/[.!?।]\s+\S/u.test(body) && /\bfees?\b|फ़?फीस|शुल्क/iu.test(body);
         if (!linked && (onlyNoAnswer || hasMoneyAmount(msg) || thinFee)) {
           const feeLang = replyLangIs(s.replyLang, "hi") ? "hi" : replyLangIs(s.replyLang, "hi-Latn") ? "hi-Latn" : "en";
@@ -5800,7 +5804,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // 14 Dec (G5, reply shape): a non-empty shortlist reply ends with one fixed question back (before the page link line) and 3 fixed chips whose
     // asks are existing fixed next-question asks. Fixed text per language, never model text.
     const nextQuestion = SHORTLIST_NEXT_QUESTION[language];
-    const listed = (body:string):StudentTurnResult => {
+    const listed = (body:string, withNext = true):StudentTurnResult => {
+      if (!withNext) {
+        // The compare reply is unchanged by the reply shape: no question, no chips.
+        if (!page) return done(body.slice(0,PATHLYNKS_MESSAGE_MAX));
+        const plain = renderDataPageLink(page,language);
+        return {response:{...emptyResponse(input,"ok",body.slice(0,PATHLYNKS_MESSAGE_MAX-plain.line.length-2)+"\n\n"+plain.line),sources:plain.sources},selectedTool:tool,claimSourceKinds:[],noToolReply:true,livePortalResult:"shortlist"};
+      }
       const chips = SHORTLIST_NEXT_CHIPS[language].map(([label,ask])=>({label,ask}));
       if (!page) return {...done((body.slice(0,PATHLYNKS_MESSAGE_MAX-nextQuestion.length-2)+"\n\n"+nextQuestion).slice(0,PATHLYNKS_MESSAGE_MAX)),nextChips:chips};
       const link = renderDataPageLink(page,language);
@@ -5833,7 +5843,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       else lines.push(count+" programmes at "+universities+" universities.");
       if (!signed && (out.truncated || out.rows.length>count)) lines.push("Only the visible records are compared.");
     }
-    return {...listed(lines.join("\n")),...(recordRows ? {recordRows} : {})};
+    return {...listed(lines.join("\n"), !compare),...(recordRows ? {recordRows} : {})};
   }
 
   async function pathlynksTool(input: StudentTurnInput, requested: PathlynksToolName | VidyseaToolName): Promise<StudentTurnResult> {
@@ -6225,7 +6235,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * grounding links (if any) are `sources` entries of kind `web`. A failure, a timeout or an output the guards refuse is the fixed refusal text,
    * so the turn never errors.
    */
-  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork): Promise<StudentTurnResult> {
+  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork, typed?: string): Promise<StudentTurnResult> {
     // 2 Dec: the gap (or no_answer) is written here for every reply except a general guidance answer, whose write `finish` makes or skips.
     const settle = () => recordNoAnswer(input, searchFailed);
     // PL-G-014 (9 Dec): a Hindi or Hinglish turn gets the line in its own language; English keeps the exact fixed text.
@@ -6259,7 +6269,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return crisisResult(input, undefined, lang, true);
       }
     }
-    const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web);
+    const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web, false, typed);
     if (guidance === "declined") { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
     if (guidance) {
       // PL-G-072 (10 Dec): no web source survived; a scholarship ask about one listed country gets the official scholarships page.
@@ -6277,13 +6287,30 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       // 14 Dec (reply shape): the question back is its own paragraph after everything the answer holds (past the chat-length cut), and only
       // here, on a plain guidance answer: never after a fixed fallback above. It must fit with the room the finish node keeps.
-      const ask = guidance.next?.ask;
+      // The question appears once: a trailing question sentence in the answer paragraph goes (the ask stays) unless nothing else would be left
+      // (the ask goes); an ask the message already holds goes.
+      let ask = guidance.next?.ask;
+      let message = guidance.message;
+      if (ask !== undefined) {
+        const norm = (t: string): string => t.toLowerCase().replace(/[\s.!?\u0964]+$/u, "").trim();
+        const paras = message.split("\n\n");
+        const head = paras[0]!.trimEnd();
+        if (/[?\uFF1F]$/u.test(head)) {
+          const bodyOnly = head.replace(/[?\uFF1F]+$/u, "");
+          const cut = [...bodyOnly.matchAll(/[.!?\u0964]+\s+/gu)].at(-1);
+          const kept = cut ? bodyOnly.slice(0, cut.index! + cut[0].trimEnd().length).trim() : "";
+          if (kept !== "") message = [kept, ...paras.slice(1)].join("\n\n");
+          else ask = undefined;
+        }
+        if (ask !== undefined && norm(message).includes(norm(ask))) ask = undefined;
+      }
       const nl = String.fromCharCode(10).repeat(2);
-      const asked = ask !== undefined && guidance.message.length + nl.length + ask.length <= STUDENT_MESSAGE_MAX - 400;
-      const shown = asked ? `${guidance.message}${nl}${ask}` : guidance.message;
+      const asked = ask !== undefined && message.length + nl.length + ask.length <= STUDENT_MESSAGE_MAX - 400;
+      const shown = asked ? `${message}${nl}${ask}` : message;
       return {
         ...reply(shown, guidance.sources, guidance.modelKnowledge === true),
         guidanceAnswer: { searchFailed },
+        ...(asked ? { nextAsk: ask } : {}),
         ...(guidance.next?.chips ? { nextChips: guidance.next.chips } : {}),
       };
     }
@@ -6470,7 +6497,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * (D-110), unchanged. A grounded decline gets the model-only second opinion (PL-51).The model safety screen still runs on the student's text in `finish`, and a "possible" verdict
    * replaces this reply with the fixed crisis message.
    */
-  async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, judged = false, firstWeb?: Promise<FirstWeb>, profileFallback = false): Promise<GuidanceAnswer | "declined" | undefined> {
+  async function expertGuidance(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, judged = false, firstWeb?: Promise<FirstWeb>, profileFallback = false, typed?: string): Promise<GuidanceAnswer | "declined" | undefined> {
     const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
     // T-057 r2: the fallbacks see what is left of the overall turn budget, so they stop before the deadline instead of after it.
     const remainingFn = turnProbeScope.getStore()?.remainingMs;
@@ -6488,7 +6515,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // 14 Dec (reply shape): the model's question back and options, guarded alone; never on a flagged thread or a stress turn. `askOk` is false
     // when the answer already ends with a question of its own (the interests reflection line).
     const nextStepFor = (raw: GuidanceNext | undefined, askOk = true): GuidanceNextStep | undefined => {
-      if (raw === undefined || priorFlag || stressSignal(input.text)) return undefined;
+      if (raw === undefined || priorFlag || stressSignal(typed ?? input.text)) return undefined;
       const safe = safeNextStep(raw, replyLang, { texts: [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT], labels: [] });
       const ask = askOk ? safe.ask : undefined;
       return ask === undefined && safe.options.length === 0 ? undefined
@@ -6583,7 +6610,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // 8 Dec review: a profile ask whose model answer failed gets the web answer it would have had before, once, when time is left.
     if (profileFallback) return undefined;
     const webAfter = async (): Promise<GuidanceAnswer | "declined" | undefined> =>
-      deps.grounding && profileAskWithFacts(input) ? expertGuidance(input, priorFlag, replyLang, judged, startFirstWeb(input, replyLang, judged, true), true) : undefined;
+      deps.grounding && profileAskWithFacts(input) ? expertGuidance(input, priorFlag, replyLang, judged, startFirstWeb(input, replyLang, judged, true), true, typed) : undefined;
     if (left() < GENERAL_MIN_REMAINING_MS) return undefined;
     // Review (1 Dec): the model-only path gets the same fixed comparison hint (closed vocabulary), so T-2/T-3 hold when grounding is down.
     let plain = await timedStage("model", () => generalGuidance(deps.provider, { question: (pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text) + guidanceHint(input.text), replyLang, ...memoryData(input) }, Math.min(timeoutMs, left() - TURN_BUDGET_MARGIN_MS)));
@@ -6666,17 +6693,21 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    */
   function safeNextStep(raw: GuidanceNext | undefined, replyLang: ReplyLang, restricted: { texts: string[]; labels: string[] }): { ask?: string; options: string[] } {
     const deva = new RegExp(DEVANAGARI_CHAR_CLASS, "u");
-    const scriptOk = (t: string): boolean => (replyLang === "hi" ? !foreignScriptForHi(t) : !deva.test(t));
-    const askRaw = raw?.ask?.trim();
-    const safeAsk = askRaw && scriptOk(askRaw) && !hasExplicitLink(askRaw) && !promisesOutcome(askRaw) ? safeFollowUp(askRaw, restricted, true) : undefined;
+    const latinOnly = /^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u;
+    const hiOnly = /^[\p{Script=Devanagari}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u;
+    const scriptOk = (t: string): boolean => (replyLang === "hi" ? !foreignScriptForHi(t) && hiOnly.test(t) : !deva.test(t) && latinOnly.test(t));
+    const unmark = (t: string): string => t.replace(/^\s*(?:NEXT|OPTIONS):\s*/u, "").trim();
+    const badText = (t: string): boolean => /\[[A-Z_]+\]/u.test(t) || likelyPersonName(t);
+    const askRaw = raw?.ask === undefined ? undefined : unmark(raw.ask);
+    const safeAsk = askRaw && scriptOk(askRaw) && !badText(askRaw) && !hasExplicitLink(askRaw) && !promisesOutcome(askRaw) ? safeFollowUp(askRaw, restricted, true) : undefined;
     const ask = safeAsk !== undefined && safeAsk === askRaw ? safeAsk : undefined;
     const options: string[] = [];
     const seen = new Set<string>();
     for (const item of Array.isArray(raw?.options) ? raw!.options! : []) {
       if (options.length >= 3) break;
-      const o = typeof item === "string" ? item.trim() : "";
+      const o = typeof item === "string" ? unmark(item) : "";
       if (o.length < 2 || o.length > 60 || /[\n\r\u2028\u2029]/u.test(o) || /\p{N}/u.test(o) || numberMentions(o).length > 0) continue;
-      if (!scriptOk(o) || hasExplicitLink(o) || violatesCrisisRules(o) || promisesOutcome(o)) continue;
+      if (!scriptOk(o) || badText(o) || hasExplicitLink(o) || violatesCrisisRules(o) || promisesOutcome(o)) continue;
       if (findPersonalIdentifiers(o, deps.speakers, restricted.labels).length > 0 || restricted.texts.some((t) => hasVerbatimRun(o, t))) continue;
       if (noQuoteGuard(o, deps.speakers, restricted.labels).text !== o) continue;
       const key = o.toLowerCase();
@@ -6846,7 +6877,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
   }
 
-  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
+  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean; typed?: string }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
     const fromSite = siteTried ? undefined : await siteSearchAnswer(input, priorFlag, lang, screen);
     if (fromSite) return fromSite;
     const authenticated = input.mode === "authenticated";
@@ -6908,18 +6939,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
     let ask: AskToolOutput | undefined;
     if (hits.length === 0) {
-      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early);
+      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early, lang.typed);
       try {
         ask = await timedStage("kb_ask", () => askKb(publicQuestion));
       } catch {
-        return noAnswer(input, priorFlag, lang.reply, screen, true, lang.judged === true, early);
+        return noAnswer(input, priorFlag, lang.reply, screen, true, lang.judged === true, early, lang.typed);
       }
       // Serve rule re-checked on the engine side (U6h P4): answered, verdict "correct", insufficient_coverage
       // false, internal sources, no web. Anything the engine cannot confirm is the fixed no-answer.
-      if (!isServedAsk(ask)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
+      if (!isServedAsk(ask)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early, lang.typed);
       // Review A (3 Dec): the signed-in /ask answer gets the same destination check as the search hits.
       const askDest = singleDestination(input.text);
-      if (askDest !== undefined && !hitFitsDestination(ask.answer, askDest)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
+      if (askDest !== undefined && !hitFitsDestination(ask.answer, askDest)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early, lang.typed);
     }
 
     // U6h M3: names and phones are redacted from WhatsApp/unknown hit text and from the /ask answer BEFORE they are
@@ -6955,7 +6986,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     });
     // D-092: anonymous mode never shows an unverified claim; authenticated mode flags it (spec item 4).
     const allShown = authenticated ? guarded.claims : guarded.claims.filter((c) => c.status !== "unverified");
-    if (!allShown.some((c) => c.status !== "unverified")) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
+    if (!allShown.some((c) => c.status !== "unverified")) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early, lang.typed);
     // Owner, 28 Nov 2026 (WhatsApp-length replies): at most CHAT_MAX_SENTENCES claims, verified ones first, in the model's order otherwise.
     const shown = [...allShown.filter((c) => c.status !== "unverified"), ...allShown.filter((c) => c.status === "unverified")].slice(0, CHAT_MAX_SENTENCES);
 
@@ -6963,15 +6994,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const followUp = authenticated ? safeFollowUp(draft.followUp, guarded.restricted) : undefined;
     let message = [...shown.map((c) => (c.status === "unverified" ? `${c.text} (unverified)` : c.text)), ...(followUp ? [followUp] : [])].join(" ");
     // Repair R2a: the FINAL message is checked against every restricted text of the turn (fail closed).
-    if (guarded.restricted.texts.some((t) => hasVerbatimRun(message, t))) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
+    if (guarded.restricted.texts.some((t) => hasVerbatimRun(message, t))) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early, lang.typed);
     message = noQuoteGuard(message, deps.speakers, guarded.restricted.labels).text;
     // S13 fix-b: the same promised-outcome floor for KB-sourced text (an injected "visa guaranteed" must not pass); fail closed to the fixed no-answer.
-    if (promisesOutcome(message)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
+    if (promisesOutcome(message)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early, lang.typed);
     const englishViolatesCrisisRules = authenticated && priorFlag && violatesCrisisRules(message);
     const localized = localizedMessage(draft, shown, followUp, guarded.restricted, lang.reply);
     message = localized !== undefined && !promisesOutcome(localized) ? localized : message;
     // B1-2 (H8, 5 Dec): a Hindi KB answer with letters of another script is not shown; the no-answer path takes over.
-    if (lang.reply === "hi" && foreignScriptForHi(message)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early);
+    if (lang.reply === "hi" && foreignScriptForHi(message)) return noAnswer(input, priorFlag, lang.reply, screen, false, lang.judged === true, early, lang.typed);
     // Repair 1 (M2): the forbidden-pattern check also runs on the text actually shown, i.e. after the localized swap.
     if (authenticated && priorFlag && (englishViolatesCrisisRules || violatesCrisisRules(message))) {
       return { response: emptyResponse(input, "ok", STUDENT_CRISIS_MESSAGE), selectedTool: "search_kb", claimSourceKinds: [] };

@@ -922,7 +922,7 @@ export const EXAM_IN_INDIA_LINE =
  * or 2-3 short options the student can tap. Both guidance prompts carry this line; the engine guards and shows the question and the options.
  */
 export const REPLY_SHAPE_LINE =
-  "Reply shape: (1) the fact. (2) One reason tied to THIS student, kept inside the same short answer: when memory holds confirmed facts, name the saved fact and its saved value; with no saved facts, use only what the student said in this chat; when nothing is known about the student, add no reason and never invent one. (3) Then ONE short question back (why that choice, what matters most to them, or whether they have considered an alternative) or 2 to 3 short options the student can tap; both may be given. The question and the options are separate from the answer text and do not count towards its length.";
+  "Reply shape: (1) the fact. (2) One reason tied to THIS student, kept inside the same short answer: when memory holds confirmed facts, name the saved fact and its saved value; with no saved facts, use only what the student said in this chat; when nothing is known about the student, add no reason and never invent one. (3) Then ONE short question back (why that choice, what matters most to them, or whether they have considered an alternative) or 2 to 3 short options the student can tap; both may be given. The question and the options are separate from the answer text and do not count towards its length. The answer itself must not contain a question: the question goes only in \"ask\" (or NEXT), never inside the answer text.";
 export const GENERAL_GUIDANCE_PROMPT = [
   "You are the Virtual Counsellor, an experienced career and study counsellor for Indian school and college students (careers, streams, courses, entrance exams and colleges, in India and abroad), answering a student's general question. No verified source was found for it, so answer from your own expert knowledge, the way a good counsellor would, and do not say the figures come from Vidysea. If the question asks who you are or what you can do, say you are the Virtual Counsellor, an AI guide that helps students explore careers, streams, courses and colleges; never call yourself a study-abroad counsellor.",
   `${TOPIC_SCOPE_LINE}: reply {"answer": "", "inScope": false}.`,
@@ -955,7 +955,7 @@ export const GROUNDED_GUIDANCE_PROMPT = [
   "Reply in plain prose only: no JSON, no markdown, no headings, lists or tables, no bracketed numbers or citation marks.",
   CHAT_LENGTH_LINE,
   REPLY_SHAPE_LINE,
-  "After the answer, you may add as the very last lines, each on its own line: NEXT: <one short question back, one sentence ending in a question mark, no figures> and OPTIONS: <a> | <b> | <c> (up to 3 short choices, under 60 characters each, no question marks, no figures, no links, each written as the student's own next message in the reply language). Use these exact upper-case words only for these lines, never inside the answer.",
+  "The answer itself must not contain a question: the question goes only in NEXT. After the answer, you may add as the very last lines, each on its own line: NEXT: <one short question back, one sentence ending in a question mark, no figures> and OPTIONS: <a> | <b> | <c> (up to 3 short choices, under 60 characters each, no question marks, no figures, no links, each written as the student's own next message in the reply language). Use these exact upper-case words only for these lines, never inside the answer.",
   PRODUCT_FIRST_LINE,
   "Give a direct, useful answer. Typical timelines and steps are welcome; say \"about\", \"usually\" or \"typically\" for anything that varies by university, course or year.",
   GROUNDED_FIGURES_LINE,
@@ -1006,6 +1006,20 @@ const GeneralGuidanceOutputSchema = z.object({
   options: z.array(z.string().max(200)).max(12).optional().catch(undefined),
 });
 
+/** Words that make a capitalised pair a place, course, exam or similar and not a person (reply-shape output guard). */
+const NAME_PAIR_OK = new Set(["india","indian","canada","canadian","germany","german","ireland","irish","australia","australian","usa","uk","uae","us","united","states","kingdom","new","zealand","france","french","japan","singapore","dubai","europe","asia","delhi","mumbai","bombay","chennai","madras","kanpur","kharagpur","roorkee","bangalore","bengaluru","hyderabad","pune","kolkata","computer","science","sciences","data","engineering","medicine","medical","business","finance","law","arts","commerce","design","management","technology","information","artificial","intelligence","machine","learning","civil","mechanical","electrical","electronics","biology","chemistry","physics","maths","mathematics","economics","psychology","architecture","nursing","pharmacy","agriculture","public","private","state","central","national","international","open","entrance","exam","exams","college","colleges","university","universities","institute","institutes","school","schools","board","career","careers","jobs","job","fees","fee","budget","scholarship","scholarships","visa","study","abroad","master","masters","bachelor","bachelors","diploma","degree","course","courses","programme","programmes","program","programs","top","best","english","hindi","hinglish","class","stream","streams","first","second","third","final","year","years","summer","winter","fall","spring","north","south","east","west","middle","tamil","nadu","uttar","pradesh","madhya","andhra","himachal","kerala","gujarat","punjab","rajasthan","maharashtra","karnataka","bengal","south","korea","hong","kong","sri","lanka","saudi","arabia"]);
+/**
+ * Reply-shape output guard: true when a short model-written line looks like it names a person: an honorific (Dr, Mr, Mrs, Ms, Prof, Shri, Smt)
+ * before a capitalised word, or two consecutive capitalised words after the first word that are neither acronyms nor on a small allow-list of
+ * course, place and exam words.
+ */
+export function likelyPersonName(text: string): boolean {
+  if (/\b(?:Dr|Mr|Mrs|Ms|Prof|Professor|Shri|Smt)\b\.?\s+\p{Lu}/u.test(text)) return true;
+  const words = text.split(/[^\p{L}\p{M}'\u2019.-]+/u).map((w) => w.replace(/^[.'\u2019-]+|[.'\u2019-]+$/gu, "")).filter((w) => w !== "");
+  const cap = (w: string | undefined): boolean => w !== undefined && /^\p{Lu}\p{Ll}/u.test(w) && !NAME_PAIR_OK.has(w.toLowerCase());
+  for (let i = 1; i + 1 < words.length; i++) if (cap(words[i]) && cap(words[i + 1])) return true;
+  return false;
+}
 /** The model's question back and tappable options, raw: `safeNextStep` in the graph guards them before the student sees anything. */
 export type GuidanceNext = { ask?: string; options?: string[] };
 /** What a guidance attempt produced: an answer to be guarded (grounded ones carry their links), a decline, or nothing usable. */
@@ -1037,10 +1051,11 @@ export function splitGroundedNext(raw: string): { text: string; next?: GuidanceN
       else options = items;
     }
   }
+  // Only a marker that starts a line counts; a mid-line "NEXT:" is ordinary answer text and sets nothing.
   const rest = lines.map((l) => {
-    if (!/\b(?:NEXT|OPTIONS):/u.test(l)) return l;
+    if (!/^\s*(?:NEXT|OPTIONS):/u.test(l)) return l;
     bad = true;
-    return l.replace(/\s*\b(?:NEXT|OPTIONS):.*$/u, "");
+    return "";
   }).join("\n");
   const next: GuidanceNext = { ...(ask !== undefined ? { ask } : {}), ...(options !== undefined ? { options } : {}) };
   return { text: rest, ...(!bad && (next.ask !== undefined || next.options !== undefined) ? { next } : {}) };

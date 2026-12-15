@@ -57,7 +57,7 @@ test("grounded: trailing NEXT / OPTIONS lines are parsed and cut off the text", 
 });
 
 test("grounded: malformed markers are dropped from the text and give no next; the marker words never remain", () => {
-  for (const bad of [`${ANSWER}\nNEXT:`, `${ANSWER}\nOPTIONS: |  | `, `${ANSWER}\nNEXT: a?\nNEXT: b?`, `${ANSWER} NEXT: ${ASK}`, `${ANSWER}\nNEXT: ${ASK}\nMore text after.`,
+  for (const bad of [`${ANSWER}\nNEXT:`, `${ANSWER}\nOPTIONS: |  | `, `${ANSWER}\nNEXT: a?\nNEXT: b?`, `${ANSWER}\nNEXT: ${ASK}\nMore text after.`,
     `${ANSWER}\nOPTIONS: x\ny\nOPTIONS: z`]) {
     const r = splitGroundedNext(bad);
     assert.equal(r.next, undefined, bad);
@@ -230,6 +230,13 @@ test("G5: a non-empty shortlist reply ends with the fixed question (before the p
   const cmp = await ask(shortlistDeps(ROWS), "compare my shortlist");
   assert.ok((cmp.response.message ?? "").startsWith("Your shortlisted programmes on Vidysea:\n- MSc Physics at Synthetic University\n- MSc Data Science at Example Institute"));
   assert.match(cmp.response.message ?? "", /2 programmes at 2 universities\./u);
+  // the compare reply is unchanged: no question, no chips
+  assert.doesNotMatch((cmp.response.message ?? "").replace(/https?:\S+/gu, ""), /matters most|\?/u);
+  // the shortlist question text itself, before the link line
+  const en = (await ask(shortlistDeps(ROWS), "show my shortlist")).response.message ?? "";
+  assert.ok(SHORTLIST_NEXT_QUESTION.en.length > 10 && SHORTLIST_NEXT_QUESTION.en.endsWith("?"));
+  assert.ok(en.includes(SHORTLIST_NEXT_QUESTION.en));
+  assert.ok(en.indexOf(SHORTLIST_NEXT_QUESTION.en) > 0 && en.indexOf(SHORTLIST_NEXT_QUESTION.en) < en.indexOf("/student/journey-details"));
 });
 
 test("G5: each fixed chip ask, run as a signed-in vidysea-dev turn, gets a real (non-fallback) answer", async () => {
@@ -242,4 +249,70 @@ test("G5: each fixed chip ask, run as a signed-in vidysea-dev turn, gets a real 
       assert.notEqual(out.response.state, "no_sourced_answer", `${lang}/${label}`);
     }
   }
+});
+
+// ---- review fixes ----
+test("fix 1: a guest turn whose typed text is stressed (masked to [NAME]) gets no ask and no chips", async () => {
+  const judge: LlmProvider = { kind: "mock", model: "judge-fake", generate: async <T,>(): Promise<T> => ({ verdict: "general", masked: "I am so [NAME], which stream should I pick?", reason: "career_question", tools: [] }) as T };
+  const deps = { ...guestDeps({ answer: ANSWER, ask: ASK, options: ["Compare science and commerce"] }, []), guestPrivacyJudge: { provider: judge } } as StudentGraphDeps;
+  const out = await runStudentTurn(deps, { mode: "anonymous", text: "I am so stressed, which stream should I pick?", publicPartner: "vidysea-dev" } as never);
+  assert.doesNotMatch(out.response.message ?? "", new RegExp(ASK, "u"));
+  assert.equal(chipsOf(out.response.ui).length, 0);
+});
+
+test("fix 2-4: placeholders, person names and wrong-script items are dropped from the ask and the options", async () => {
+  for (const ask of ["Is [CITY] where you want to study?", "Would [NAME] help you decide?", "Should we ask Dr. Anil Mehta about this?", "Do you want to talk to Priya Sharma?", "क्या आप चुनेंगे?", "هل تريد ذلك؟", "你想选哪个吗?"]) {
+    assert.equal((await run({ guidance: { answer: ANSWER, ask } })).msg, ANSWER, ask);
+  }
+  const r = await run({ guidance: { answer: ANSWER, options: ["Compare [NAME] and Ireland", "Ask Dr. Anil Mehta", "Talk to Priya Sharma", "Ask Prof Rao", "مقارنة", "比较一下", "ਪੰਜਾਬੀ", "Compare with US or Canada", "Check total budget and fees", "Explore job prospects by field"] } });
+  assert.deepEqual(r.chips.map((c) => c.label), ["Compare with US or Canada", "Check total budget and fees", "Explore job prospects by field"]);
+  const hl = await run({ text: "10th ke baad science ya commerce, kaunsa better hai?", guidance: { answer: ANSWER, options: ["Arabic اختر", "Science aur commerce compare karo", "Career options batao"] } });
+  assert.deepEqual(hl.chips.map((c) => c.label), ["Science aur commerce compare karo", "Career options batao"]);
+  const hi = await run({ text: "10वीं के बाद साइंस या कॉमर्स, कौन सा बेहतर है?", guidance: { answer: "साइंस से इंजीनियरिंग और मेडिकल के रास्ते खुलते हैं।", options: ["中文", "साइंस और कॉमर्स की तुलना", "Tell me careers"] } });
+  assert.deepEqual(hi.chips.map((c) => c.label), ["साइंस और कॉमर्स की तुलना", "Tell me careers"]);
+});
+
+test("fix 5: the question appears once: the answer's own trailing question or an ask it already holds is dropped", async () => {
+  const q = "Which factor matters more to you, tuition or work?";
+  const same = await run({ guidance: { answer: `Canada fits well. ${q}`, ask: q } });
+  assert.equal(same.msg.split("?").length - 1, 1, same.msg);
+  assert.ok(same.msg.includes(q));
+  const diff = await run({ guidance: { answer: `Canada fits well. ${q}`, ask: "Have you also looked at Ireland?" } });
+  assert.equal(diff.msg, "Canada fits well.\n\nHave you also looked at Ireland?");
+  const hi = await run({ text: "10वीं के बाद साइंस या कॉमर्स, कौन सा बेहतर है?", guidance: { answer: "साइंस से इंजीनियरिंग के रास्ते खुलते हैं। आप कौन सा चुनेंगे?", ask: "आपके लिए सबसे ज़रूरी क्या है?" } });
+  assert.equal(hi.msg, "साइंस से इंजीनियरिंग के रास्ते खुलते हैं।\n\nआपके लिए सबसे ज़रूरी क्या है?");
+  // an answer that is only a question: the ask goes instead
+  const only = await run({ guidance: { answer: "Which stream do you like?", ask: ASK } });
+  assert.equal(only.msg, "Which stream do you like?");
+  // case and trailing punctuation do not hide a repeat
+  const rep = await run({ guidance: { answer: `Canada fits well. Tuition is lower in some provinces. ${q.toUpperCase()}`, ask: q } });
+  assert.equal(rep.msg.split("?").length - 1, 1, rep.msg);
+  assert.match(GENERAL_GUIDANCE_PROMPT, /answer itself must not contain a question/u);
+  assert.match(GROUNDED_GUIDANCE_PROMPT, /answer itself must not contain a question/u);
+});
+
+test("fix 6: the ask paragraph does not hide a thin fee reply from the official-page fee fallback", async () => {
+  const base = await run({ text: "IIT hostel fees kitni hai?", guidance: { answer: "IIT hostel fees are modest." } });
+  assert.match(base.msg, /josaa/iu, base.msg);
+  const withAsk = await run({ text: "IIT hostel fees kitni hai?", guidance: { answer: "IIT hostel fees are modest.", ask: "What is your budget?" } });
+  assert.match(withAsk.msg, /josaa/iu, withAsk.msg);
+  assert.doesNotMatch(withAsk.msg, /What is your budget/u);
+});
+
+test("fix 7: NEXT / OPTIONS are markers only at the start of a line; a mid-line one stays in the text and sets nothing", () => {
+  const mid = splitGroundedNext(`${ANSWER} The NEXT: step is yours.\nNEXT: ${ASK}`);
+  assert.equal(mid.text, `${ANSWER} The NEXT: step is yours.`);
+  assert.deepEqual(mid.next, { ask: ASK });
+  const only = splitGroundedNext(`Read the OPTIONS: list carefully. ${ANSWER}`);
+  assert.equal(only.text, `Read the OPTIONS: list carefully. ${ANSWER}`);
+  assert.equal(only.next, undefined);
+  const indented = splitGroundedNext(`${ANSWER}\n  NEXT: ${ASK}`);
+  assert.equal(indented.text, ANSWER);
+  assert.deepEqual(indented.next, { ask: ASK });
+});
+
+test("fix 7b: a JSON ask or option that starts with a NEXT: / OPTIONS: marker has it stripped", async () => {
+  const r = await run({ guidance: { answer: ANSWER, ask: `NEXT: ${ASK}`, options: ["OPTIONS: Compare science and commerce"] } });
+  assert.equal(lastPara(r.msg), ASK);
+  assert.deepEqual(r.chips.map((c) => c.label), ["Compare science and commerce"]);
 });
