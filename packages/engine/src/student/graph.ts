@@ -649,6 +649,21 @@ const PATHLYNKS_LIST_FACT = {
   pathlynks_assessment: { key: "assessment_status", title: { en: "Your PathLynks assessments:", "hi-Latn": "Aapke PathLynks assessments:", hi: "आपके PathLynks असेसमेंट:" } },
 } as const satisfies Partial<Record<PathlynksToolName, { key: string; title: Record<"en" | "hi-Latn" | "hi", string> }>>;
 const FACT_LIST_MAX_ROWS = 10;
+/** 15 Dec (reply shape): the one question back that ends the own career-match list reply. Hindi and Hinglish not human-vetted. */
+export const CAREER_FIT_QUESTION = {
+  en: "Which of these feels closest to what you enjoy?",
+  "hi-Latn": "Inme se kaunsa aapke interest ke sabse kareeb lagta hai?",
+  hi: "इनमें से कौन सा आपकी रुचि के सबसे करीब लगता है?",
+} as const;
+/** The one reason line, built only from the record rows: the top match with its fit, and "close" when the next fit is within 2 points. Hindi and Hinglish not human-vetted. */
+export function careerFitReason(lang: "en" | "hi-Latn" | "hi", top: { name: string; fit: string }, close: boolean): string {
+  const { name, fit } = top;
+  return {
+    en: `Your strongest match is ${name} (fit ${fit})${close ? "; the next few are close, so what you enjoy should decide" : ""}.`,
+    "hi-Latn": `Aapka sabse strong match ${name} hai (fit ${fit})${close ? "; agle kuch bhi kareeb hain, isliye aapko kya pasand hai wahi tay karega" : ""}.`,
+    hi: `आपका सबसे मज़बूत मैच ${name} है (फिट ${fit})${close ? "; अगले कुछ भी करीब हैं, इसलिए आपकी रुचि ही तय करेगी" : ""}।`,
+  }[lang];
+}
 // A recorded preference suggests an experiment, never a fixed ability or diagnosis.
 const LEARNING_TRIALS = new Map([
   ["Visual", "Try drawing a diagram of one topic, then redraw it from memory and check what you missed."],
@@ -6035,8 +6050,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const lang = dataPageLang(input.text);
         const moreLine = factListMoreLine(list, lang);
         const link = page ? renderDataPageLink(page, lang) : undefined;
-        const message = [factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine, ...(link ? ["", link.line] : [])].join("\n").slice(0, PATHLYNKS_MESSAGE_MAX);
-        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [] };
+        // 15 Dec (reply shape): the own career-match list gets one reason from its rows, one question and the top names as chips; never on a stress or crisis turn.
+        const shape = pageTool === "pathlynks_career_fit" && !stressSignal(input.text) && crisisGuard(input.text).level === "none" ? careerFitShape(list.rows, lang) : undefined;
+        const head = [factCfg.title[lang], ...list.rows.map((r) => `- ${r}`), ...moreLine].join("\n");
+        // The page link comes before the reason and the question, so the question is the last line.
+        const linkPart = link ? `\n\n${link.line}` : "";
+        const tail = shape ? `${shape.reason ? `\n\n${shape.reason}` : ""}\n\n${CAREER_FIT_QUESTION[lang]}` : "";
+        const message = (head.slice(0, Math.max(0, PATHLYNKS_MESSAGE_MAX - tail.length - linkPart.length)) + linkPart + tail).slice(0, PATHLYNKS_MESSAGE_MAX);
+        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [], ...(shape ? { nextChips: shape.chips } : {}) };
       }
       if (!page) return done(PATHLYNKS_UNAVAILABLE_TEXT);
       // This tool has no detected reply language: Devanagari text gets the Hindi line, everything else English.
@@ -6690,6 +6711,30 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (findPersonalIdentifiers(f, deps.speakers, restricted.labels).length > 0) return undefined;
     if (restricted.texts.some((t) => hasVerbatimRun(f, t))) return undefined;
     return noQuoteGuard(f, deps.speakers, restricted.labels).text;
+  }
+
+  /**
+   * 15 Dec (reply shape): the reason line and the top-name chips of the own career-match list. Only rows with a name that passes `safeNextStep` as an option
+   * and a numeric fit count; undefined when none does. The names are the chips (label = ask), at most 3.
+   */
+  function careerFitShape(rows: readonly string[], lang: "en" | "hi-Latn" | "hi"): { reason?: string; chips: { label: string; ask: string }[] } | undefined {
+    const seen = new Set<string>();
+    const parsed = rows.map((r) => {
+      const name = r.split(" — ")[0]!.trim();
+      const fit = /\bfit:\s*(\d{1,3}(?:\.\d)?)\b/u.exec(r)?.[1];
+      return { name, fit };
+    }).filter((r): r is { name: string; fit: string } => r.fit !== undefined && r.name !== "" && Number(r.fit) <= 100)
+      .filter((r) => !seen.has(r.name.toLowerCase()) && (seen.add(r.name.toLowerCase()), true))
+      .sort((a, b) => Number(b.fit) - Number(a.fit));
+    const opts = { texts: [GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT], labels: [] };
+    const safe = safeNextStep({ options: parsed.map((r) => r.name) }, lang, opts);
+    const ok = safe.options.map((n) => parsed.find((r) => r.name.toLowerCase() === n.toLowerCase())).filter((r): r is { name: string; fit: string } => r !== undefined);
+    if (ok.length === 0) return undefined;
+    // The reason names the student's real top match only; when that row is not safe to show, no reason line (chips and the question stay).
+    const top = parsed[0]!;
+    const topOk = safeNextStep({ options: [top.name] }, lang, opts).options.length > 0;
+    const close = parsed.length > 1 && Number(top.fit) - Number(parsed[1]!.fit) <= 2;
+    return { ...(topOk ? { reason: careerFitReason(lang, top, close) } : {}), chips: ok.map((r) => ({ label: r.name, ask: r.name })) };
   }
 
   /**

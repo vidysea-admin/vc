@@ -18,7 +18,7 @@ import { addPartner, createMongoPartnerStore } from "../src/partners.js";
 import { createJwtVerifier, jwtConfigFromEnv } from "../src/auth.js";
 import { CRISIS_TEXT, GERMANY_QUESTION, adult, call, chatWorld, cleanupGates, gatesFixture, kbAnswerProvider, minor, newThread, profilePath, recordingKb, settle, studentToken, studentVerifier, threadsPath, turnsPath, SKILLS_DIR, SPEAKERS } from "./chat-fixtures.js";
 import { generateKeyPairSync } from "node:crypto";
-import { CHAIN_ENV, GOOD_CLAIM, assertRefusedNamingB13, chainRequestInput, realB13IsSigned, realGatesWithB13Pending, stubOllamaFetch, stubOllamaRouted } from "./anonymous-fixtures.js";
+import { CHAIN_ENV, GOOD_CLAIM, SEARCH_EMPTY, assertRefusedNamingB13, chainRequestInput, realB13IsSigned, realGatesWithB13Pending, stubOllamaFetch, stubOllamaRouted } from "./anonymous-fixtures.js";
 import { MockProvider, RulesProvider, isRetryableProviderError } from "@vc/providers";
 import { PROVIDER_APOLOGY_TEXT, STUDENT_CRISIS_MESSAGE, createStudentFactExtractor, detectLanguageOffline, loadSkill } from "@vc/engine";
 import { CHAIN_MONTHLY_CAP_ENV, ChainBudgetExhaustedError, ChainSpendCapError, createChainSpendGuard, parseChainMonthlyCap } from "../src/index.js";
@@ -2159,6 +2159,59 @@ test("memory prompt: never added to a stress reply; asked on the next ordinary a
  const next=await request("POST",turnsPath("stu-1",threadId),{text:GERMANY_QUESTION,clientTurnId:"after-stress"});assert.equal(next.status,200);
  assert.match(next.json.message,/Should I remember [a-z ]+ as "Canada"\?/,"asked on the next ordinary answer");
  }finally{await new Promise<void>((r,j)=>server.close(e=>e?j(e):r()));w.cleanup();}
+});
+
+// 15 Dec (reply shape): an answer that already ends with a question to the student (a guidance answer's ask paragraph) carries no second
+// (memory) question; the card still shows. The question stays unasked, so a later plain answer carries it once.
+const SHAPE_Q = "Which stream is better after 10th, science or commerce?";
+const SHAPE_ASK = "What matters most to you in choosing a stream?";
+function shapeProvider(withAsk: boolean) {
+  const p = kbAnswerProvider();
+  p.setResponse("kb-general-guidance", { answer: "Science keeps more doors open for engineering and medicine. Commerce suits business and finance careers.", ...(withAsk ? { ask: SHAPE_ASK, options: ["Compare science and commerce", "Show me exams"] } : {}) } as never);
+  return p;
+}
+async function shapeWorld(provider: ReturnType<typeof kbAnswerProvider>) {
+  const {proposeProfileFact}=await import("@vc/db");const {createApiServer}=await import("../src/server.js");
+  const w=chatWorld({provider,kb:recordingKb(SEARCH_EMPTY),deps:{memoryPolicyForTenant:enabledPolicy}}),server=createApiServer(w.handler);
+  await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
+  const token=await studentToken(adult()),db=w.deps.dbForTenant("tenant-a");
+  const base="http://127.0.0.1:"+(server.address() as any).port;
+  const request=async(method:string,path:string,body?:unknown)=>{const res=await fetch(base+path,{method,headers:{authorization:"Bearer "+token,"content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});return {status:res.status,json:await res.json() as any};};
+  const threadId=(await request("POST",threadsPath("stu-1"))).json.threadId;
+  await proposeProfileFact(db,{studentId:"stu-1",key:"preferred_country",value:"Canada",threadId});
+  const ask=(text:string,id:string)=>request("POST",turnsPath("stu-1",threadId),{text,clientTurnId:id});
+  return {ask,w,close:async()=>{await new Promise<void>((r,j)=>server.close(e=>e?j(e):r()));w.cleanup();}};
+}
+const MEM_Q=/Should I remember [a-z ]+ as "Canada"\?/;
+
+test("memory prompt: not appended after an answer that ends with a question; the card is still fed", async () => {
+ const s=await shapeWorld(shapeProvider(true));
+ try {const r=await s.ask(SHAPE_Q,"rs-0");assert.equal(r.status,200);
+ assert.ok((r.json.message as string).endsWith(SHAPE_ASK),"the answer ends with its own question: "+r.json.message);
+ assert.ok(r.json.memoryConfirmation?.promptId,"the card is fed");
+ assert.doesNotMatch(r.json.message,/Please confirm or say no|Should I (remember|change)/,"no second question");
+ const paras=(r.json.message as string).split(/\n\s*\n/).map((x:string)=>x.trim()).filter(Boolean);
+ assert.equal(paras.filter(x=>/[?？]$/u.test(x)).length,1,"one question paragraph");
+ }finally{await s.close();}
+});
+
+test("memory prompt: an answer with no trailing question still gets the memory question appended", async () => {
+ const s=await shapeWorld(shapeProvider(false));
+ try {const r=await s.ask(SHAPE_Q,"rp-0");assert.equal(r.status,200);
+ assert.match(r.json.message,MEM_Q);assert.ok(r.json.memoryConfirmation?.promptId);
+ }finally{await s.close();}
+});
+
+test("memory prompt: a question-ending answer leaves the question unasked; the next plain answer asks it once", async () => {
+ const provider=shapeProvider(true);const s=await shapeWorld(provider);
+ try {const one=await s.ask(SHAPE_Q,"t1");
+ assert.doesNotMatch(one.json.message,/Please confirm or say no/);assert.ok(one.json.memoryConfirmation);
+ provider.setResponse("kb-general-guidance",{answer:"Science keeps more doors open for engineering and medicine. Commerce suits business and finance careers."} as never);
+ const two=await s.ask(SHAPE_Q+" Tell me again.","t2");
+ assert.equal((two.json.message.match(MEM_Q)??[]).length,1,"asked once on the plain answer: "+two.json.message);
+ const three=await s.ask(SHAPE_Q+" And once more.","t3");
+ assert.doesNotMatch(three.json.message,/Please confirm or say no/,"not asked a second time");
+ }finally{await s.close();}
 });
 
 // Review 3 Dec: stress text sent together with the memory card's reference is answered by the graph (check-in and helpline), never by a bare

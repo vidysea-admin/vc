@@ -1758,8 +1758,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
               const r = t.response as { message?: unknown; memoryConfirmation?: { promptId?: unknown } } | undefined;
               return t.role === "assistant" && r?.memoryConfirmation?.promptId === prompt.promptId && typeof r.message === "string" && r.message.includes(question);
             });
+          // 15 Dec (reply shape): an answer that already ends with a question to the student, or carries option chips, gets no second question
+          // written in; the card (memoryConfirmation) still shows. Not written means not "asked", so a later plain answer carries it once.
+          const questionPara = (response.message ?? "").split(/\n\s*\n/u).map((x) => x.trim()).filter(Boolean).pop();
+          const hasQuestion = response.message !== undefined && questionPara !== undefined && /[?？]["'”’)\]]*$/u.test(questionPara);
+          const hasChips = response.message !== undefined && JSON.stringify(response.ui ?? []).includes('"component":"Chips"');
           const message = memoryReply !== undefined ? response.message ?? question
-            : asked ? response.message! : [response.message, question].filter(Boolean).join(NL2);
+            : asked || hasQuestion || hasChips ? response.message! : [response.message, question].filter(Boolean).join(NL2);
           response = TurnResponseSchema.parse({ ...response, ...(message.length <= 8000 ? { message } : {}), memoryConfirmation: prompt });
         }
       }

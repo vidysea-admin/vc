@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance } from "../src/student/lang.js";
-import { GUEST_PRIVACY_JUDGE_SKILL, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -363,4 +363,86 @@ test("fix 7b: a JSON ask or option that starts with a NEXT: / OPTIONS: marker ha
   const r = await run({ guidance: { answer: ANSWER, ask: `NEXT: ${ASK}`, options: ["OPTIONS: Compare science and commerce"] } });
   assert.equal(lastPara(r.msg), ASK);
   assert.deepEqual(r.chips.map((c) => c.label), ["Compare science and commerce"]);
+});
+
+// ---- career-fit own-record list: fact, one reason from the rows, one question, the top names as chips (15 Dec) ----
+const PLP = { role: "student" as const, studentId: "stu-A", tenantId: "pathlynks-preprod" };
+const MATCH_Q = { en: "what are my top career matches", "hi-Latn": "Mere career matches ke hisaab se mere liye kaunsa career sahi rahega?" } as const;
+const CF_QUESTION = CAREER_FIT_QUESTION;
+test("career fit: the fixed question and the Hindi reason lines (no Devanagari ask routes to this tool, so these are checked directly)", () => {
+  assert.equal(CF_QUESTION.en, "Which of these feels closest to what you enjoy?");
+  assert.equal(CF_QUESTION["hi-Latn"], "Inme se kaunsa aapke interest ke sabse kareeb lagta hai?");
+  assert.equal(CF_QUESTION.hi, "इनमें से कौन सा आपकी रुचि के सबसे करीब लगता है?");
+  assert.match(careerFitReason("hi", { name: "Healthcare", fit: "90" }, false), /Healthcare.*90/u);
+  assert.match(careerFitReason("hi", { name: "Healthcare", fit: "90" }, true), /करीब/u);
+  assert.doesNotMatch(careerFitReason("hi-Latn", { name: "Healthcare", fit: "90" }, false), /kareeb/u);
+});
+function plAsk(text: string, value: string | undefined) {
+  const deps = { kb: fakeKb(), provider: studentProvider(), skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG, pathlynksTimeoutMs: 100 } as unknown as StudentGraphDeps;
+  const facts = value === undefined ? [] : [{ key: "career_matches", value, source: "pathlynks" as const }];
+  return runStudentTurn(deps, { mode: "authenticated", auth: PLP, threadId: "th-1", turnId: "tu-1", text, memory: { messages: [], facts, revision: "r1" } } as never);
+}
+const FAR = "Technology Computing and IT (fit: 97); Sales Marketing and Public Relations (fit: 90); Healthcare (fit: 80); +4 more";
+const CLOSE = "Technology Computing and IT (fit: 97); Sales Marketing and Public Relations (fit: 96); Healthcare (fit: 80); +4 more";
+const noLinks = (m: string) => m.replace(/https?:\S+/gu, "").replace(/\/[a-z][\w/-]*/gu, "");
+
+test("career fit (hi-Latn): list kept, a reason with the top row and its fit, one question, the top names as chips, the card stays", async () => {
+  const out = await plAsk(MATCH_Q["hi-Latn"], CLOSE);
+  const m = out.response.message ?? "";
+  assert.match(m, /^PathLynks par aapke top career matches:\n- Technology Computing and IT — fit: 97\n- Sales Marketing and Public Relations — fit: 96\n- Healthcare — fit: 80\n\.\.\.aur 4 aur hain\./u, m);
+  assert.match(m, /Technology Computing and IT hai \(fit 97\)/u, m);
+  assert.equal(m.split(CF_QUESTION["hi-Latn"]).length - 1, 1, m);
+  assert.equal((noLinks(m).match(/\?/gu) ?? []).length, 1, m);
+  assert.deepEqual(chipsOf(out.response.ui).map((c) => [c.label, c.ask]), [["Technology Computing and IT", "Technology Computing and IT"], ["Sales Marketing and Public Relations", "Sales Marketing and Public Relations"], ["Healthcare", "Healthcare"]]);
+  assert.ok(comps(out.response.ui).some((c) => c.component === "ToolCard"), "the My Matches card stays");
+});
+
+test("career fit (en, hi): the question per language; the close clause only when the next fit is within 2 points", async () => {
+  const close = (await plAsk(MATCH_Q.en, CLOSE)).response.message ?? "";
+  assert.match(close, /Your strongest match is Technology Computing and IT \(fit 97\); the next few are close, so what you enjoy should decide\./u, close);
+  assert.ok(close.includes(CF_QUESTION.en), close);
+  const far = (await plAsk(MATCH_Q.en, FAR)).response.message ?? "";
+  assert.match(far, /Your strongest match is Technology Computing and IT \(fit 97\)\./u, far);
+  assert.doesNotMatch(far, /are close/u, far);
+});
+
+test("career fit: a stressed turn gets the list as before, with no reason, question or chips", async () => {
+  const out = await plAsk("I am so stressed, what are my top career matches", CLOSE);
+  const m = out.response.message ?? "";
+  assert.doesNotMatch(m, /strongest match|closest to what you enjoy/u, m);
+  assert.equal(chipsOf(out.response.ui).length, 0);
+});
+
+test("career fit: no rows or no usable row leaves the reply as before", async () => {
+  for (const value of [undefined, "+3 more"]) {
+    const m = (await plAsk(MATCH_Q.en, value)).response.message ?? "";
+    assert.doesNotMatch(m, /strongest match|closest to what you enjoy/u, String(value));
+  }
+  const noFit = (await plAsk(MATCH_Q.en, "Healthcare; Design")).response.message ?? "";
+  assert.doesNotMatch(noFit, /strongest match|closest to what you enjoy/u, noFit);
+});
+
+test("career fit: a row name that fails validation is never a chip or the reason's name", async () => {
+  const long = "X".repeat(70);
+  const out = await plAsk(MATCH_Q.en, `Group 4 careers (fit: 99); ${long} (fit: 98); Healthcare (fit: 90); Design (fit: 80)`);
+  const m = out.response.message ?? "";
+  assert.deepEqual(chipsOf(out.response.ui).map((c) => c.label), ["Healthcare", "Design"]);
+  // the real top row (fit 99) is not safe to show, so no reason names a lower row as "strongest"; chips and the question stay
+  assert.doesNotMatch(m, /strongest match/u, m);
+  assert.ok(m.trimEnd().endsWith(CF_QUESTION.en), m);
+});
+
+test("career fit: the reason names the highest fit even when rows are unsorted; fit over 100 and duplicate names are dropped", async () => {
+  const out = await plAsk(MATCH_Q.en, "Design (fit: 80); Bogus (fit: 250); Healthcare (fit: 91); healthcare (fit: 99); Law (fit: 90)");
+  const m = out.response.message ?? "";
+  assert.match(m, /Your strongest match is Healthcare \(fit 91\); the next few are close/u, m);
+  assert.doesNotMatch(m, /fit 250|fit 99/u, m);
+  assert.deepEqual(chipsOf(out.response.ui).map((c) => c.label), ["Healthcare", "Law", "Design"]);
+});
+
+test("career fit: the question is the last line, after the page link", async () => {
+  const m = (await plAsk(MATCH_Q.en, FAR)).response.message ?? "";
+  assert.ok(m.trimEnd().endsWith(CF_QUESTION.en), m);
+  const hl = (await plAsk(MATCH_Q["hi-Latn"], FAR)).response.message ?? "";
+  assert.ok(hl.trimEnd().endsWith(CF_QUESTION["hi-Latn"]), hl);
 });
