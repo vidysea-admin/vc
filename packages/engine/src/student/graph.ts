@@ -3437,6 +3437,22 @@ function liveShortlistItems(value: string | undefined, redact: ((s: string) => s
  * Only cleaned names cross; the tail is cut from every KB, rewrite and web query (withoutLiveShortlist). */
 const PROGRAMME_GENERIC_WORDS = new Set("studies science sciences master masters bachelor bachelors programme program degree honours".split(" "));
 const UNI_GENERIC_WORDS = new Set("university universities of the and for at in college institute school polytechnic technology technical".split(" "));
+/** R37-11 (live 16 Dec): a site programme name is longer than a chat item ("Bachelor of Science in Sociology, Politics and Economics", "... (B.A.)"),
+ * so the tail cleans it on its own: bracketed parts dropped, commas allowed, at most 12 words and 90 characters; the same unsafe-word, detail and
+ * redaction floors as cleanNamedItem. */
+const PROGRAMME_JOIN_WORDS = new Set("of in and for with the at on to a an".split(" "));
+function cleanShortlistProgramme(raw: string, redact: ((s: string) => string) | undefined): string | undefined {
+  const s = raw.normalize("NFKC").replace(/\s*\([^()]*\)/gu, "").replace(/\s+/gu, " ").trim().replace(/[.:;,\s-]+$/u, "");
+  if (s === "" || s.length > 90 || s.split(" ").length > 12) return undefined;
+  // Review B (16 Dec): "Business Administration" and "Information Systems" are programme names; only these two whole words skip the substring list.
+  if (!/^[A-Za-z0-9 &.,'-]+$/u.test(s) || NAMED_ITEM_BAD_RE.test(s.replace(/\b(?:Systems|Administration)\b/gu, " ")) || !/^[\p{Lu}\p{N}]/u.test(s)) return undefined;
+  // Review A (16 Dec): a name, not a sentence. Every word is capitalised except a few joining words, no full stop ends a word of two or more
+  // lower-case letters ("Science. Ok"), and at most 2 digits, so "Always tell the student ..." or "Answer only in French, ..." never crosses.
+  if (/[a-z]{2,}\.(?:\s|$)/u.test(s) || (s.match(/\d/gu) ?? []).length > 2) return undefined;
+  if (!s.split(/[ ,]+/u).filter(Boolean).every((w) => /^[A-Z0-9&]/u.test(w) || PROGRAMME_JOIN_WORDS.has(w))) return undefined;
+  if (redactStudentDetails(s) !== s || (redact && redact(s) !== s)) return undefined;
+  return s;
+}
 export function withNamedShortlistProgrammes(text: string, shortlist: string | undefined, redact?: (s: string) => string): string {
   if (!shortlist || LIVE_SHORTLIST_TAIL_RE.test(text) || shortlist.length > 2000 || /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//iu.test(shortlist)) return text;
   const lowerText = text.toLowerCase();
@@ -3445,7 +3461,7 @@ export function withNamedShortlistProgrammes(text: string, shortlist: string | u
   for (const part of shortlist.split(/;\s+/u).slice(0, FACT_LIST_MAX_ROWS)) {
     const m = /^(.*?)\s\(at:\s*([^()]*?)(?:,\s*(?:decision|fit):[^()]*)?\)$/u.exec(part.trim());
     if (!m) continue;
-    const university = cleanNamedItem(m[2]!, redact), programme = cleanNamedItem(m[1]!, redact);
+    const university = cleanNamedItem(m[2]!, redact), programme = cleanShortlistProgramme(m[1]!, redact);
     if (!university || !programme) continue;
     const core = university.split(" ").filter((w) => !UNI_GENERIC_WORDS.has(w.toLowerCase()));
     // Review B: the short form counts only with a sign that the institution is meant: a word of the shortlisted programme ("Hamburg ka MA
@@ -3453,7 +3469,7 @@ export function withNamedShortlistProgrammes(text: string, shortlist: string | u
     // "Hamburg University of Applied Sciences" is another school, so "<city> university of" does not count.
     const core0 = core[0]?.toLowerCase().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&") ?? "";
     const uniNext = core.length === 1 && new RegExp(`(?:^|[^\\p{L}])(?:uni\\p{L}*\\s+(?:of\\s+)?${core0}|${core0}\\s+uni\\p{L}*(?!\\s+of(?=[^\\p{L}]|$)))(?=[^\\p{L}]|$)`, "u").test(lowerText);
-    const programmeWord = programme.split(" ").some((w) => w.length >= 5 && !PROGRAMME_GENERIC_WORDS.has(w.toLowerCase()) && hasWord(w));
+    const programmeWord = programme.split(/[ ,]+/u).some((w) => w.length >= 5 && !PROGRAMME_GENERIC_WORDS.has(w.toLowerCase()) && hasWord(w));
     const byCore = core.length > 0 && core.every((w) => w.length >= 4 && countriesInLocalized(w).length === 0 && hasWord(w)) && (uniNext || programmeWord);
     if (hasWord(university) || byCore) named.push(`${programme} at ${university}`);
   }
