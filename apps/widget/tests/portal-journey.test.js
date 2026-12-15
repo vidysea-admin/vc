@@ -30,8 +30,8 @@ const elt=(tag,t)=>{const n=new Node(tag);n.textContent=t;return n;};
 const checks={next:"Check your current step in Profile Building.",form:"Review your activity in Profile Building before saving.",log:"Check your log book in Profile Building."};
 const prompts={next:"What is my next activity on PathLynks?",form:"Open my activity upload form on PathLynks.",log:"Open my log book."};
 const activity=k=>({activityCheck:k,message:checks[k]});
-function handoff(vy) {
-  const site=vy?"Vidysea":"PathLynks", destination=vy?"vy_shortlist":"pl_assessments";
+function handoff(vy,dest) {
+  const site=vy?"Vidysea":"PathLynks", destination=dest||(vy?"vy_shortlist":"pl_assessments");
   return {message:"Switch to "+site+".",ui:[
     {version:"v0.9",createSurface:{surfaceId:"vc_switch",catalogId:"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"}},
     {version:"v0.9",updateComponents:{surfaceId:"vc_switch",components:[
@@ -187,6 +187,20 @@ test("only an exact positive request for this destination can receive a switch",
   }
   for(const text of ["Which universities have I shortlisted on Vidysea?","Open my Vidysea shortlist","Meri Vidysea shortlist dikhao"]){
     const w=await world(handoff(true));await w.ask(text);assert.ok(w.ack(),text);w.h.destroy();
+  }
+});
+// G6 part 2 (15 Dec): the server offers Vidysea's university search for a programme search asked on PathLynks. The student never named
+// Vidysea, so the card is accepted only for vy_search, only on the PathLynks page, and never for someone else's search.
+test("G6: an implicit university-search switch is shown on PathLynks only, still needs the tick and the press",async()=>{
+  for(const text of ["i want btech from germany","Masters in computer science in Canada","mujhe germany se btech karna hai","Master's in Germany","what's the best btech in germany"]){
+    const w=await world(handoff(true,"vy_search"));await w.ask(text);assert.ok(w.ack(),text);
+    await w.go().fire("click");assert.deepEqual(w.switches,[],text);
+    w.ack().checked=true;await w.ack().fire("change");await w.go().fire("click");assert.deepEqual(w.switches,["native"],text);w.h.destroy();
+  }
+  for(const [reply,text,origin] of [[handoff(true,"vy_search"),"i want btech from germany",VY],[handoff(true,"vy_search"),"my friend wants btech in germany"],
+    [handoff(true,"vy_search"),"their son wants masters in canada"],[handoff(true,"vy_search"),"my mom wants a masters in canada"],[handoff(true,"vy_search"),"Rahul's btech in germany"],
+    [handoff(true,"vy_search"),"mere bhai ko germany mein btech karna hai"],[handoff(true),"Open Rahul's Vidysea shortlist"],[handoff(true,"vy_journey"),"i want btech from germany"],[handoff(true),"i want btech from germany"]]){
+    const w=await world(reply,{origin});await w.ask(text);assert.equal(!!w.ack(),false,text);w.h.destroy();
   }
 });
 test("shortlist verification is never a combined switch or activity control",async()=>{

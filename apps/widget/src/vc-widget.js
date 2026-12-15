@@ -1934,9 +1934,14 @@
           a[3].child!=="caption" || a[3].variant!=="primary" || !keysOnly(a[4],["id","component","text"]) ||
           a[4].id!=="caption" || a[4].component!=="Text") return;
       var vy=pageOrigin===portalPages[0].origin, site=vy?"Vidysea":"PathLynks", q=plainRequest(question);
+      // G6 part 2 (15 Dec): a programme search asked on PathLynks may get Vidysea's university search without naming Vidysea. Only that one
+      // destination, only on the PathLynks page and only when the question asks for no other switch; never for someone else's search.
+      var implicit=vy && ctx.destination==="vy_search" && requestedSwitch(q,vy)===undefined;
       if ((!vy && pageOrigin!==portalPages[1].origin) ||
-          requestedSwitch(q,vy)!==ctx.destination ||
-          !(vy?/\bvidysea\b/:/\bpathlynks\b/).test(q) || /['’]s\b|\b(?:someone|another|his|her|their|friend)\b/.test(q) ||
+          (!implicit && requestedSwitch(q,vy)!==ctx.destination) ||
+          (!implicit && !(vy?/\bvidysea\b/:/\bpathlynks\b/).test(q)) ||
+          /\b(?!(?:master|bachelor|doctor|what|who|where|that|there|here|it|let)['’]s\b)\w+['’]s\b/.test(q) ||
+          /\b(?:someone|another|his|her|their|friend|dost|son|daughter|beta|beti|brother|bhai|sister|behen|cousin|mom|mother|mummy|dad|father|papa|parents?|uncle|aunt|wife|husband|child|kid)\b/.test(q) ||
           a[2].label!=="I want to continue on "+site+"." || a[4].text!=="Switch to "+site) return;
       return {vy:vy,label:a[2].label,caption:a[4].text};
     }

@@ -112,3 +112,42 @@ test("T-055.9 neither guest replies nor a blocked safety screen can carry contro
     }
   }
 });
+
+// G6 part 2 (15 Dec, Umesh): a university or programme search asked on PathLynks belongs to Vidysea. The reply is a fixed line naming the
+// closed-list search and the same signed switch card to vy_search; nothing opens until the student ticks and presses.
+test("G6: a programme search on PathLynks offers the switch to Vidysea's university search, in the student's language",async()=>{
+  for(const [text,lang] of [["i want btech from germany","en"],["Masters in computer science in Canada","en"],
+    ["mujhe germany se btech karna hai","hi-Latn"]] as const) {
+    const {selectedTool,response}=await turn(pl,text);
+    assert.equal(selectedTool,"navigate_steps",text);
+    assert.equal(response.ui?.[0].createSurface.surfaceId,"vc_switch",text);
+    const go=response.ui?.[1].updateComponents.components[3];
+    assert.deepEqual(go?.component==="Button" && go.action.event,{name:"vc_switch",context:{destination:"vy_search"}},text);
+    assert.match(response.message??"",/Vidysea/,text);
+    assert.match(response.message??"",/Germany|Canada/,text);
+    assert.doesNotMatch(response.message??"",/https?:|www\./i,text);
+    if (lang==="hi-Latn") assert.match(response.message??"",/\b(?:hai|par|ke liye)\b/i,text);
+  }
+});
+
+async function anyTurn(tenantId:string, text:string, blocked=false) {
+  return runStudentTurn({kb:fakeKb(),provider:studentProvider(),skillsDir:SKILLS_DIR,speakers:SPEAKERS,now:()=>NOW,hasPriorFlag:NO_PRIOR_FLAG,blockPortalJourney:blocked},
+    {mode:"authenticated",auth:{role:"student",tenantId,studentId:"syn-owner"},threadId:"t",turnId:"r",text,memory:{revision:"r",messages:[],facts:[]}});
+}
+test("G6: no Vidysea switch for a PathLynks ask that is not a programme search, a stressed ask, or on Vidysea itself",async()=>{
+  for(const text of ["What is my next activity?","Which career suits me?","I am so stressed about btech in germany, I can't sleep",
+    "What is a PhD?","Tell me about Germany","my brother wants btech in germany","mere bhai ko germany mein btech karna hai",
+    "Rahul's btech in germany","my mom wants a masters in canada","show my matches for btech in germany","I did btech, can I work in Germany"]) {
+    const {response}=await anyTurn(pl,text);
+    const dest=response.ui?.[1]?.updateComponents.components[3];
+    assert.ok(!(dest?.component==="Button" && (dest.action.event as {context?:{destination?:string}}).context?.destination==="vy_search"),text);
+  }
+  const vyTurn=await anyTurn(vy,"i want btech from germany");
+  assert.notEqual(vyTurn.response.ui?.[0]?.createSurface.surfaceId,"vc_switch");
+});
+
+test("G6: an unverified PathLynks session gets the normal answer, never the switch card or a false sign-in line",async()=>{
+  const out=await anyTurn(pl,"i want btech from germany",true);
+  assert.equal(out.response.ui,undefined);
+  assert.doesNotMatch(out.response.message??"",/couldn't verify/);
+});

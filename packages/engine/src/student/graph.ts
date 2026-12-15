@@ -52,7 +52,7 @@ import { noScriptGuard } from "../guards/no-script.js";
 import { findPersonalIdentifiers, hasVerbatimRun, noQuoteGuard, redactPersonalIdentifiers, type SpeakersFile } from "../guards/no-quote.js";
 import { loadSkill } from "../skills/loader.js";
 import { portalMatchRequest, portalPlan, readConfirmedGoal, type PreferenceKey } from "../tools/portal-index.js";
-import { journeyReply, portalJourney, shortlistFollowUp } from "../tools/portal-journey.js";
+import { journeyReply, portalJourney, shortlistFollowUp, vidyseaSearchSwitch } from "../tools/portal-journey.js";
 export { pageForDataTool, renderDataPage };
 import { type CatalogTool, TOOL_CATALOG, counsellorPackagesPage, examBodiesIn, isExamOfficialSource, namedFeeFallback, SCHOLARSHIP_ASK, SCHOLARSHIP_PAGES, scholarshipSource, fundsHint, hasCuratedFigure, workHint, workRuleFor, workLine, workSource, statesWorkHours, figureAmounts, figureForReply, figureRepeatedIn, figuresNamedIn, isOfficialSource, isNamedOfficialHost, splitAmountTail, withoutUnsourcedAmounts, hasMoneyAmount, RUPEE_RANGE_HINT, isOpenCommand, isOwnMatchesAsk, pageToOpen, renderSubjectChoice, subjectChoicePage, consentStatusAsk, renderConsentStatus, leadFor, figureFor, figureHint, figureLine, figureSource, figuresForCompare, PAIR_LEAD, fitToolLines, intentToolsFor, intentToolsForTurn, toolCardsUi, chipsOnlyUi, toolSite, toolsInSources, pageForDataTool, parseJudgeTools, platformOfPartner, renderDataPage, renderDataPageLink, renderToolLocation, toolLocation, toolSource, barePageSources, toolUrl, toolsForSite, toolNamedIn, withoutToolLines } from "../tools/catalog.js";
 import {
@@ -5345,6 +5345,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true, ...(isOpenCommand(input.text) && located.widgetMounted !== false ? { openPage: located } : {}) } };
         }
         if (plan?.kind === "read") return { ...langState, tool: plan.tool, priorFlag: await readPriorFlag(input) };
+        // G6 part 2 (15 Dec, Umesh): a programme search on PathLynks pre-prod offers the switch to Vidysea's university search. It runs after every
+        // PathLynks answer above, so own matches, plans and pages win. The label comes from the closed lists of `siteSearchFor`, never the
+        // student's words. Only the student's own wish or a general ask (the classifier refuses a name, a relative or "my matches"); stressed,
+        // out-of-scope and carried-over asks keep their path, and an unverified session gets the normal answer (a search needs no student data).
+        const typed = s.typedText ?? input.text;
+        if (input.auth.tenantId === "pathlynks-preprod" && !deps.blockPortalJourney && !stressSignal(typed) && !isOutOfScopeQuestion(typed)
+          && isProgrammeListAsk(typed) && !carriesEarlierQuestion(typed) && (isProgrammeWish(typed) || classifyQuestion(typed).class === "generic")) {
+          const vySearch = siteSearchFor(typed, singleDestination(typed));
+          if (vySearch) {
+            const lang = langState.replyLang === "hi" || langState.replyLang === "hi-Latn" ? langState.replyLang : "en";
+            const {message,ui} = vidyseaSearchSwitch(vySearch.label, lang);
+            return { ...langState, result: { response:emptyResponse(input,"ok",message), selectedTool:"navigate_steps", claimSourceKinds:[], noToolReply:true, journeyAction:{ui} } };
+          }
+        }
       }
       // VC-80: a signed-in follow-up ("Which has better placements?", "isme salary kitni milti hai?") names the items of the previous answer in the
       // question both the grounded and the model-only paths see. The intent is read from the typed text; only bounded item names are added.

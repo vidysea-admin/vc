@@ -139,7 +139,12 @@ export function journeyReply(plan: Plan, facts: readonly Fact[]): {message:strin
     : destination==="pl_assessments" ? "PathLynks assessment status" : undefined;
   const value = plan.read && label && factValue(facts,site.toLowerCase(),label);
   const message = value ? label+"\n"+value : "Switch to "+site+" to open "+DESTINATIONS[destination]+".";
-  return {message,...(value ? {livePortalResult:"linked" as const}:{}),ui:[
+  return {message,...(value ? {livePortalResult:"linked" as const}:{}),ui:switchUi(destination)};
+}
+
+function switchUi(destination: Destination): NonNullable<TurnResponse["ui"]> {
+  const site = destination.startsWith("vy_") ? "Vidysea" : "PathLynks";
+  return [
     {version:A2UI_VERSION,createSurface:{surfaceId:"vc_switch",catalogId:A2UI_BASIC_CATALOG_V09}},
     {version:A2UI_VERSION,updateComponents:{surfaceId:"vc_switch",components:[
       {id:"root",component:"Card",child:"actions"},
@@ -148,5 +153,18 @@ export function journeyReply(plan: Plan, facts: readonly Fact[]): {message:strin
       {id:"go",component:"Button",child:"caption",variant:"primary",action:{event:{name:"vc_switch",context:{destination}}}},
       {id:"caption",component:"Text",text:"Switch to "+site},
     ]}},
-  ]};
+  ];
+}
+
+/**
+ * G6 part 2 (15 Dec, Umesh): a programme search asked on PathLynks belongs to Vidysea's university search. The reply is one fixed line that
+ * names the search (closed-list words only, from `siteSearchFor`) and the same switch card as an explicit switch ask, to `vy_search`. No link:
+ * the student ticks the box and presses Switch; nothing opens by itself (2 Dec, Q3a).
+ */
+export function vidyseaSearchSwitch(label: string, lang: "en"|"hi"|"hi-Latn"): {message:string; ui:NonNullable<TurnResponse["ui"]>} {
+  // The line never promises the card: the API or the widget may still withhold it (no box is named).
+  const message = lang==="hi-Latn" ? label+" ke liye university search Vidysea par hai. Wahan switch karke dekh sakte hain."
+    : lang==="hi" ? label+" के लिए यूनिवर्सिटी सर्च Vidysea पर है। वहाँ स्विच करके देख सकते हैं।"
+    : "University search for "+label+" is on Vidysea. You can switch to Vidysea to see it there.";
+  return {message,ui:switchUi("vy_search")};
 }

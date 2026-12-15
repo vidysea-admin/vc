@@ -16,11 +16,13 @@ const next = "What is my next activity on PathLynks?";
 const form = "Open my activity upload form on PathLynks.";
 const shortlist = "Which universities have I shortlisted on Vidysea?";
 const assessments = "Open my PathLynks assessments";
-const transient = /activityCheck|vc_switch|vy_shortlist|pl_assessments|hostAction/;
+const transient = /activityCheck|vc_switch|vy_shortlist|vy_search|pl_assessments|hostAction/;
 
 for (const [site, text, expected] of [
   [pl, next, "next"], [pl, form, "form"], [pl, "Open my log book.", "log"],
   [pl, shortlist, "vy_shortlist"], [pl, "Open my Vidysea shortlist.", "vy_shortlist"],
+  // G6 part 2 (15 Dec): a programme search on PathLynks gets the switch to Vidysea's university search.
+  [pl, "i want btech from germany", "vy_search"],
   [vy, assessments, "pl_assessments"], [vy, "Which PathLynks assessments have I completed?", "pl_assessments"],
 ] as const) test("T-055.9 authorised live reply only: " + text, async () => {
   const extracted: unknown[] = [];
