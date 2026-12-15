@@ -399,7 +399,7 @@ Voice stays off until Umesh says go: `VC_VOICE_ENABLED=true`, `VC_VOICE_MODEL`, 
 | `VC_ADMIN_MASTER_KEY` | base64 of exactly 32 random bytes. Any other length stops startup. Creates the admin store without mounting the admin API, and enables the usage log. Secret. |
 | `VC_USD_INR_RATE` | number for the cost dashboard |
 | `GITHUB_TOKEN` | optional; source navigation only. Secret. |
-| `VC_GROUNDING` | Web grounding for a question the KB cannot source. Default off: unset, empty or `off` is off; exactly `gemini` turns it on and then needs `GEMINI_API_KEY` (any other value stops the start). Only then is the Gemini egress of section 3 needed. Optional: `VC_GROUNDING_MODEL`, `VC_GROUNDING_MAX_PER_SESSION` (default 5), `VC_GROUNDING_MAX_PER_DAY` (default 500). Leave off unless Umesh says (row 26). |
+| `VC_GROUNDING` | Web grounding for a question the KB cannot source. Default off: unset, empty or `off` is off; exactly `gemini` turns it on and then needs `GEMINI_API_KEY` (any other value stops the start). Only then is the Gemini egress of section 3 needed. Optional: `VC_GROUNDING_MODEL`, `VC_GROUNDING_MAX_PER_SESSION` (default 5), `VC_GROUNDING_MAX_PER_DAY` (default 500). On since 15 Dec (D-238, Umesh): `config/vc-settings.json` sets it to `gemini` and wins over this variable, so the service needs `GEMINI_API_KEY` and the Gemini egress. To turn it off, set `off` in that file and push (row 26). |
 | `VC_API_PORT` | default 8080; nginx points at 8080, so leave it |
 | `VC_SPEAKERS_FILE` | `/etc/vc/speakers.json`. If set and the file is missing or invalid the launcher refuses to start. With no file, delete the line. |
 | `VC_KB_TIMEOUT_MS`, `VC_KB_BREAKER_FAILS`, `VC_KB_BREAKER_COOLDOWN_MS`, `VC_KB_ROUTE` | KB client tuning (`VC_KB_TIMEOUT_MS` is 1000 to 30000) |
@@ -756,7 +756,7 @@ Nothing here is guessed. Each row needs an answer from the owner shown. "Blocks 
 | 23 | The KB chat key `VC_KB_API_KEY` (4d) and the student-JWT values (row 14) must be in hand before C2 starts | Umesh / KB team | no (M2) |
 | 24 | Which admin-store variable Umesh sets for M2: `VC_ADMIN_MASTER_KEY` (store and usage log, no admin API) or `VC_ADMIN_JWT_SECRET` (also mounts the admin API), or both (4d) | Umesh | no (M2) |
 | 25 | The exact printed shape of the Mongo roles probe (section 5 step 10). The shape given is derived from the command, not from a run | DevOps (send the real output once) | no |
-| 26 | Whether `VC_GROUNDING=gemini` (web grounding) is on at go-live; default is off | Umesh | no |
+| 26 | Whether `VC_GROUNDING=gemini` (web grounding) is on at go-live; default is off. Answered 15 Dec (D-238): on, set in `config/vc-settings.json` | Umesh | no |
 | 27 | Keep or remove the three unversioned `/widget/*.js` aliases in `infra/ubuntu/nginx-vc.conf` that serve `apps/widget/src` directly (section 7). Removing them is a change to that file, which this runbook does not make | Umesh | no |
 
 Answered from code, so not open: Ubuntu 22.04 or 24.04 and Node 22 are decided (section 5); no trust-proxy setting exists (the API reads `X-Real-IP` only); `VC_ERASURE_AUTO_DELETE` defaults to false; the Postgres host, database and user are fixed in `config/sources.json` (section 4d); an empty `VC_RESERVED_TENANT_IDS` only warns (4d); `VC_GROUNDING` is off by default (4e); the gate clock limit is 5 minutes (section 6).

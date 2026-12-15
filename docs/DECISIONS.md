@@ -2507,3 +2507,17 @@ Follow-up unit: the five reader test cases that exist only in the dropped commit
 **Links:** D-235; D-236; D-151; D-196; T-055; PL-65; apps/api/src/partners.ts; apps/api/src/anonymous.ts; apps/widget/src/vc-widget.js; packages/schemas/src/ui-catalog.ts; packages/engine/src/tools/catalog.ts; apps/api/tests/partner-profile.test.ts; apps/api/tests/guest-answer-cache.test.ts; apps/widget/tests/chat-cards.test.js
 
 **Changes-authorized:** none
+
+## D-238 | 2026-12-15 | type: decision | status: ACTIVE
+
+**What:** Web grounding is switched on for the hosted VC service. config/vc-settings.json now sets VC_GROUNDING to "gemini", and the settings file (D-168) may hold that one word-valued key. VC_GROUNDING accepts exactly "gemini" or "off" there; any other value, case or type refuses startup (Cloud Run keeps the previous revision). The number rule for the other keys is unchanged. This answers DEVOPS-HANDOVER row 26 (on). The existing caps stay: 10,000 grounded calls per caller and 500 per UTC day, plus the monthly USD cap; over a cap the turn falls back to the model-only answer. The startup guard of p1-grounding-hardening H2 is unchanged: grounding never runs on a path without the safety screen. New with this switch (privacy review finding): a turn whose text carries a stress or crisis signal (stressSignal, crisisGuard) never goes to the web search; it keeps the model-only answer (packages/engine/src/student/graph.ts startFirstWeb).
+
+**Why:** Umesh, 15 Dec, in chat: quality and scores were not rising while grounding was off, because a question the library cannot source (dates, deadlines, fees) got no web source. His order: turn grounding on. Live check the same day: a signed-in Vidysea dev answer listed under Sources only "From my own knowledge", so no web search ran. Doing it through the committed settings file keeps the change a reviewed push with a one-line undo, and needs no console change.
+
+**Result:** Two blind reviews. Config review APPROVE. Privacy review WARNING with four findings: (1) stress turns reached the web, fixed test-first (packages/engine/tests/grounding-stress-skip.test.ts red before, green after; the 43 engine test files that touch grounding 899 pass 0 fail; engine type check clean). Accepted for now and reported to Umesh, not fixed in this push: (2) for signed-in and Vidysea turns the web question gets only the deterministic redaction floor, so a name not introduced as one, a spelled-out phone number, or health and family-income words can reach Google Search; the same text already goes to Gemini for the model-only answer today; (3) one over-redaction false positive (a health word masked as a name); (4) the per-session cap of 10,000 lets one caller use the whole daily 500. Tests first: the new VC_GROUNDING test and the committed-file test failed before the change and pass after; apps/api tests/main.test.ts 62 pass 0 fail; API type check clean. Undo: set "off" in config/vc-settings.json and push, or revert the commit. Status after push: released, not proven until a no-source question on a test site shows web sources.
+
+**Links:** D-168; D-235; D-151; T-055; apps/api/src/main.ts; apps/api/tests/main.test.ts; config/vc-settings.json; docs/DEVOPS-HANDOVER.md; deploy/cloudrun.env.template; packages/engine/src/student/graph.ts; packages/engine/tests/grounding-stress-skip.test.ts
+
+**Approved-by:** Umesh
+
+**Changes-authorized:** none

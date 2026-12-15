@@ -6479,6 +6479,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const grounding = deps.grounding;
     const remaining = turnRemainingMs();
     const groundedBudgetMs = remaining - TURN_BUDGET_MARGIN_MS;
+    // D-238 review (15 Dec): a turn with a stress or crisis signal never sends its text to the web search; the model-only answer stays.
+    if (stressSignal(input.text) || crisisGuard(input.text).level !== "none") return Promise.resolve("skip");
     if (!grounding || groundedBudgetMs < GROUNDED_MIN_CALL_MS || (!profileFallback && profileAskWithFacts(input))) return Promise.resolve("skip");
     const timeoutMs = deps.expertTimeoutMs ?? GENERAL_GUIDANCE_TIMEOUT_MS;
     return timedStage("web", () => groundedGuidance(grounding, { question: firstWebQuestion(input, judged), replyLang }, Math.min(timeoutMs, GROUNDED_TIMEOUT_MAX_MS, groundedBudgetMs)));

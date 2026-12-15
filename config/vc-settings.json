@@ -1,6 +1,7 @@
 {
   "version": 1,
   "settings": {
+    "VC_GROUNDING": "gemini",
     "VC_GROUNDING_MAX_PER_SESSION": 10000,
     "VC_GROUNDING_MAX_PER_DAY": 500,
     "VC_TEXT_CHAIN_HOP_TIMEOUT_MS": 12000,

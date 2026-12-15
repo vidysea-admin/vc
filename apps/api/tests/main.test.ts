@@ -1205,6 +1205,24 @@ test("settings file: hostile and malformed files are refused before anything is 
   }
 });
 
+// D-238 (Umesh, 15 Dec): grounding is switched on through the same reviewed file. VC_GROUNDING takes exactly "gemini" or "off";
+// any other value refuses startup, so a typo never silently turns grounding off or on.
+test("settings file: VC_GROUNDING takes exactly gemini or off, and refuses anything else naming the key only", () => {
+  for (const v of ["gemini", "off"]) {
+    const env: Record<string, string | undefined> = { VC_GROUNDING: v === "off" ? "gemini" : undefined };
+    const r = applySettingsFile(env, JSON.stringify({ version: 1, settings: { VC_GROUNDING: v } }));
+    assert.equal(env.VC_GROUNDING, v);
+    assert.deepEqual(r.applied, ["VC_GROUNDING"]);
+  }
+  for (const v of ["on", "Gemini", "GEMINI", "", " gemini", "gemini\n", "gemini\nX=1", "true", 1, true, null]) {
+    const env: Record<string, string | undefined> = { VC_GROUNDING: "off" };
+    assert.throws(() => applySettingsFile(env, JSON.stringify({ version: 1, settings: { VC_GROUNDING: v } })), (e: Error) => e instanceof LauncherConfigError && /VC_GROUNDING must be "gemini" or "off"/.test(e.message), String(v));
+    assert.deepEqual(env, { VC_GROUNDING: "off" });
+  }
+  // a number key still refuses a word: the grounding rule is per key, not a looser rule for every key
+  assert.throws(() => applySettingsFile({}, JSON.stringify({ version: 1, settings: { VC_GROUNDING_MAX_PER_DAY: "gemini" } })), /VC_GROUNDING_MAX_PER_DAY must be a positive whole number/);
+});
+
 test("settings file: the list holds no secret-shaped name, and readSettingsFile treats only a missing file as absent", () => {
   for (const k of SETTINGS_FILE_KEYS) assert.doesNotMatch(k, /KEY|SECRET|TOKEN|PASSWORD|PEPPER|URL|PEM|PRIVATE|MONGO/, k);
   const dir = mkdtempSync(join(tmpdir(), "vc-settings-"));
@@ -1224,6 +1242,7 @@ test("settings file: the committed config/vc-settings.json applies cleanly and e
   const env: Record<string, string | undefined> = {};
   const { applied } = applySettingsFile(env, raw);
   assert.ok(applied.includes("VC_GROUNDING_MAX_PER_SESSION"));
+  assert.equal(env.VC_GROUNDING, "gemini"); // D-238: grounding is on
   const { loadGroundingBudget, loadTextChainConfig } = await import("@vc/providers");
   const { loadConcernClassifierConfig } = await import("@vc/engine");
   const budget = loadGroundingBudget(env);
