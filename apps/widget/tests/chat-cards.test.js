@@ -276,8 +276,8 @@ test("C1 widget: an act button needs a tick box; without one the whole surface i
   q.h.destroy();
 });
 
-test("C1 widget: the Shortlist actions stay behind the Save gate (signed-in window, vc_save=1): off for guests, key mode and other pages", async () => {
-  for (const o of [{}, { signed: true }, { search: "?vc_save=1" }]) {
+test("C1 widget: the Shortlist actions need a signed-in window on the dev site: off for guests and key mode, even with vc_save=1", async () => {
+  for (const o of [{}, { search: "?vc_save=1" }, { signed: true, origin: "https://other.example.test" }, { signed: true, origin: "https://other.example.test", search: "?vc_save=1" }]) {
     const q = page(Object.assign({ hostAction: { type: "open", url: DE_URL, label: "x" }, ui: surface([confirm(actShort(), { tickBox: "ok" })]) }, o));
     await q.ask("i want btech from germany");
     assert.equal(q.log.findAll((n) => n.tagName === "BUTTON" && n.textContent === "Shortlist").length, 0, JSON.stringify(o));
@@ -285,6 +285,16 @@ test("C1 widget: the Shortlist actions stay behind the Save gate (signed-in wind
     assert.equal(q.reads(), 0);
     q.h.destroy();
   }
+});
+
+// 15 Dec 2026 (G1): the first real press was checked on the dev site (200, the programme appeared on the shortlist page), so the Shortlist button
+// no longer needs ?vc_save=1. Save (favourites) keeps that gate until its own press is checked.
+test("G1 widget: a signed-in window on the dev site shows Shortlist without vc_save=1; Save stays behind vc_save=1", async () => {
+  const q = page({ signed: true, hostAction: { type: "open", url: DE_URL, label: "x" }, ui: surface([confirm(actShort(), { tickBox: "ok" })]) });
+  await q.ask("i want btech from germany");
+  assert.ok(q.log.findAll((n) => n.tagName === "BUTTON" && n.textContent === "Shortlist").length >= 1);
+  assert.equal(q.log.findAll((n) => n.tagName === "BUTTON" && n.textContent === "Save").length, 0);
+  q.h.destroy();
 });
 
 test("C1 widget: the button and the result lines follow the reply script (en, hi)", async () => {

@@ -5567,6 +5567,35 @@ test("SS-2: no line for a plain reopen (an Open link), a page other than /search
     q.h.destroy();
   }
 });
+// G4 (15 Dec, live): after the chat moved the page to /search the reopened chat showed the line but no programme cards. The cards are drawn
+// once under the newest answer from this page's own search address (the closed-list words VC built), never for a plain reopen.
+test("G4: landing on the search the chat opened draws the programme cards once under the newest answer; a plain reopen draws none", async () => {
+  for (const marker of ["s", ""]) {
+    const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()) + marker);
+    const page = searchLanding(DE_SEARCH);
+    const calls = [];
+    const uni = { id: "a".repeat(24), slug: "uni-1", name: "University 1", city: "Berlin", country: "Germany", courses: [{ course_id: "b".repeat(24), course_slug: "course-1", course_name: "BEng Course 1" }] };
+    const q = siteSetup(page, async (url, init) => {
+      if (String(url).indexOf("/api/v1/exploration/college_results_v2") >= 0) { calls.push(JSON.parse(init.body)); return resp(200, { success: true, data: { universities: [uni], total: 7 } }); }
+      return url.endsWith("/history") ? resp(200, { turns: [{ q: "i want btech from germany", a: "Germany has many public universities.", state: "ok" }] }) : okReply("x");
+    }, tab);
+    await tick(40);
+    const cards = q.log.findAll((n) => hasCls(n, "prog"));
+    if (marker === "s") {
+      assert.equal(calls.length, 1, "one search call");
+      assert.equal(calls[0].user_question, "Bachelor engineering programmes in Germany");
+      assert.deepEqual(calls[0].filters, { countries: ["Germany"] });
+      assert.equal(cards.length, 1);
+      assert.match(cards[0].textContent, /BEng Course 1/);
+      const bot = q.log.findAll((n) => hasCls(n, "bot")).at(-1);
+      assert.ok(bot.findAll((n) => hasCls(n, "prog")).length === 1, "under the newest answer");
+    } else {
+      assert.equal(calls.length, 0, "a plain reopen makes no search call");
+      assert.equal(cards.length, 0);
+    }
+    q.h.destroy();
+  }
+});
 test("SS-2: a signed-in student landing on the search sees the line under the newest answer of the thread", async () => {
   const tab = tabSession(); tab.store.set("vc-reopen", String(Date.now()) + "s");
   const page = searchLanding(DE_SEARCH);
@@ -5985,6 +6014,26 @@ test("T055.12 a verified shortlist preserves exact columns, notes and a comparis
     opts.switched=true;await q.h.refreshThreads();
     assert.equal(recordTable12(q),null);
     assert.doesNotMatch(q.log.textContent,/Synthetic University|MSc Design/);
+  }finally{q.h.destroy();}
+});
+test("G3: after the shortlist changes, the next shortlist ask still answers; clearing the old answer's hold does not fail its own account check",async()=>{
+  const opts={reply:programmes12(),restoreTurns:[]};
+  const {q}=shortlistPanel(opts);
+  await q.h.ready;q.h.open();
+  try {
+    await sendText(q,"Which universities have I shortlisted?");
+    assert.ok(recordTable12(q));
+    // A Shortlist press on the site adds a programme: the panel's count moves, so the first answer's hold is stale.
+    q.doc.getElementById("shortlist-scope").querySelectorAll("h3")[0].textContent="Your Shortlist (2)";
+    await sendText(q,"Which universities have I shortlisted?");
+    assert.doesNotMatch(q.log.textContent,/couldn't verify this account/);
+    assert.equal(q.log.findAll(n=>n.tagName==="TABLE").length,1);
+    // The move must not loosen the owner check: a stale hold plus a lost thread still shows no record.
+    q.doc.getElementById("shortlist-scope").querySelectorAll("h3")[0].textContent="Your Shortlist (3)";
+    opts.switched=true;
+    await sendText(q,"Which universities have I shortlisted?");
+    assert.equal(q.log.findAll(n=>n.tagName==="TABLE").length,0);
+    assert.doesNotMatch(q.log.textContent,/Synthetic University/);
   }finally{q.h.destroy();}
 });
 test("T055.12 never trust new rows, mixed instructions, partial tables or an old owner",async()=>{

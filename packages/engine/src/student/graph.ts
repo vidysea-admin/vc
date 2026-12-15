@@ -240,6 +240,8 @@ const COACH_FALLBACK =
  * changes it (D-123), so the student is told so and given the page. No claim about what the page offers beyond holding the shortlist.
  */
 export const SHORTLIST_CHAT_CHANGE_TEXT = "I can't change your shortlist from the chat yet. Your shortlist is on this page:";
+/** G2 (15 Dec): an add ask that builds the site search. The search opens and the chat shows matching programmes, each with a Shortlist button. */
+export const SHORTLIST_SEARCH_ADD_TEXT = "Here are matching programmes from Vidysea search. Tick the box and press Shortlist on the one you want to add.";
 
 const TOOL_MESSAGES: Record<Exclude<StudentToolName, "search_kb" | "ask_knowledge_base" | "get_session" | "coach_draft_feedback" | "explore" | PathlynksToolName | VidyseaToolName | "navigate_steps">, string> = {
   kb_source_detail: "Here is where my last answer came from.",
@@ -6143,6 +6145,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const { steps, routes } = navigateSteps(catalogue, input.text);
     // 3 Dec (T-SI-4): an ask to change the shortlist gets the honest line first. "Remove" gets the page only: the steps describe adding.
     const change = shortlistChangeAsk(input.text);
+    // G2 (15 Dec, live): an add ask that names a programme and one country, on a partner with the site search on, opens that search (the finish
+    // node adds the action from the same closed-list words) and points to the cards' Shortlist button. The chat itself still changes nothing.
+    if (change === "add" && platformOfPartner(input.auth.tenantId) === "vidysea" && (deps.siteSearchTenants ?? []).includes(input.auth.tenantId)
+      && !carriesEarlierQuestion(input.text) && !stressSignal(input.text) && siteSearchFor(input.text, singleDestination(input.text)) !== undefined) {
+      return done(SHORTLIST_SEARCH_ADD_TEXT);
+    }
     if (change !== undefined && routes.length === 1 && routes[0]!.endsWith("section=shortlisted")) {
       return done(change === "remove" ? `${SHORTLIST_CHAT_CHANGE_TEXT}\n${steps[0]}` : `${SHORTLIST_CHAT_CHANGE_TEXT}\n${steps.join("\n")}`);
     }

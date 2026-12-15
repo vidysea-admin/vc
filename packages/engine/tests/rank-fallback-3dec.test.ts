@@ -13,7 +13,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyIntent } from "../src/student/classify.js";
-import { SHORTLIST_CHAT_CHANGE_TEXT, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { SHORTLIST_CHAT_CHANGE_TEXT, SHORTLIST_SEARCH_ADD_TEXT, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { navigateSteps, type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -398,4 +398,27 @@ test("compare my shortlist from the live fact: brackets, commas and a cut row ar
     { mode: "authenticated", auth: DEV, threadId: "th-1", turnId: "tu-1", text: "compare my shortlist", memory: { messages: [], facts: [{ key: "shortlist", value, source: "vidysea" }], revision: "r1" } } as never);
   assert.ok(out.response.message.startsWith("Your shortlisted programmes on Vidysea:\n- BSc (Hons) Computer Science at University of Leeds\n- MS CS at University of California, Berkeley\n- MBA (Executive)\n- MSc at Imperial College London (ICL)\n- B.Tech at Indian Institute of Technology (IIT) Delhi\n- MSc Data Science at Example Institute\n"), out.response.message);
   assert.doesNotMatch(out.response.message, /\(at:|decision:|shortl\.\.\./);
+});
+
+// G2 (15 Dec, live on Vidysea dev): "add <programme> in <country> to my shortlist" said "I can't change your shortlist" while the page moved to
+// the search. The chat's Shortlist button works now, so on a partner with the site search switched on the ask gets a line that points to the
+// programme cards and the search action; the student presses Shortlist. "Remove" asks, asks with no country, and other partners are unchanged.
+test("G2: an add-to-shortlist ask naming a programme and a country, on a site-search partner, opens the search and points to the Shortlist button", async () => {
+  const on = { vidysea: vidyseaPort().port, navCatalogue: async () => HUB, siteSearchTenants: ["vidysea-dev"] } as Partial<StudentGraphDeps>;
+  for (const text of ["add master computer science in Germany to my shortlist", "please add MS in computer science in Germany to my shortlist"]) {
+    const out = await devAsk(on, text);
+    assert.equal(out.response.state, "ok", text);
+    assert.doesNotMatch(out.response.message, new RegExp(SHORTLIST_CHAT_CHANGE_TEXT.slice(0, 20)), text);
+    assert.equal(out.response.message.split("\n")[0], SHORTLIST_SEARCH_ADD_TEXT, text);
+    assert.match(out.response.hostAction?.url ?? "", /\/search\?q=Master%20computer%20science%20programmes%20in%20Germany&countries=Germany&degree_level=Master$/, text);
+    assert.doesNotMatch(out.response.message, /\b(added|done|saved it|I have)\b/i, text);
+  }
+  // unchanged: remove, no country, a partner without the site search
+  const rm = await devAsk(on, "remove master computer science in Germany from my shortlist");
+  assert.ok(rm.response.message.startsWith(SHORTLIST_CHAT_CHANGE_TEXT), rm.response.message);
+  const noPlace = await devAsk(on, "add TU Munich to my shortlist");
+  assert.ok(noPlace.response.message.startsWith(SHORTLIST_CHAT_CHANGE_TEXT), noPlace.response.message);
+  const off = await devAsk({ vidysea: vidyseaPort().port, navCatalogue: async () => HUB }, "add master computer science in Germany to my shortlist");
+  assert.ok(off.response.message.startsWith(SHORTLIST_CHAT_CHANGE_TEXT), off.response.message);
+  assert.equal(off.response.hostAction, undefined);
 });

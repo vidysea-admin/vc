@@ -2766,6 +2766,10 @@
     // off unless the page was opened with ?vc_save=1, until the first real press has been checked.
     var saveOn = false;
     try { saveOn = authValid && Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin) && new URLSearchParams(win.location.search || "").get("vc_save") === "1"; } catch (e) { saveOn = false; }
+    // 15 Dec 2026 (G1): the first real Shortlist press was checked on the dev site (200, the programme then showed on the shortlist page), so the
+    // Shortlist action needs only a signed-in window on the dev site. Save keeps the vc_save=1 gate until its own press is checked.
+    var actOn = false;
+    try { actOn = authValid && Object.prototype.hasOwnProperty.call(SEARCH_API, pageOrigin); } catch (e) { actOn = false; }
     // The closed fields of the call, from the search data: ids are 24 hex characters, names are the card's own short text.
     function saveItem(c, u, cname, uname) {
       var hex = /^[a-f0-9]{24}$/, cid = typeof c.course_id === "string" && hex.test(c.course_id) ? c.course_id : "", uid = typeof u.id === "string" && hex.test(u.id) ? u.id : "";
@@ -2857,8 +2861,8 @@
       } catch (e) { /* the signal is optional */ }
     }
     function addAct(card, label, id, inputs, allowed, lang) {
-      // The same gate as Save (signed-in window on the dev site, opened with ?vc_save=1) until a real press has been checked against the site.
-      if (!saveOn) return;
+      // A signed-in window on the dev site (G1, 15 Dec).
+      if (!actOn) return;
       var t = own(ACTIONS, id) ? ACTIONS[id] : null, say = el(doc, "p", "uitext caption", "");
       if (!t || !actionOk({ type: "act", id: id, inputs: inputs })) return;
       var text = ACT_TEXT[id][lang] || ACT_TEXT[id].en;
@@ -2991,6 +2995,8 @@
         if (h.cls === "bot" || h.cls === "note") {
           var line = (/[ऀ-ॿ]/.test(h.text || "") ? "साइट पर खोला: " : "Opened on the site: ") + q;
           h.node.appendChild(el(doc, "p", "uitext caption opened", line));
+          // G4 (15 Dec): the cards were skipped when the reply moved the page; draw them here once, from this page's own search address.
+          if (pageOrigin) showProgrammeCards({ url: pageOrigin + "/search" + search }, h.node, h.text);
           return line; // SS-4: the same line is the note above the button on a narrow screen
         }
       }
@@ -3700,13 +3706,15 @@
       }
       var turn = pendingTurn;
       resetJourney();
+      // G3 (15 Dec): drop an earlier answer's stale hold BEFORE this turn notes its scope. clearEvidence bumps scopeVersion; done after,
+      // it failed this turn's own account checks ("I couldn't verify this account") on the first ask after the shortlist or page changed.
+      if (recentEvidence && !evidenceInScope(recentEvidence)) clearEvidence();
+      else retireEvidenceControl();
       var composerAction = fromComposer === true && !turn.attempted, actionScope = scopeVersion;
       var actionOwner = composerAction && win.location && (pageOrigin===portalPages[0].origin || pageOrigin===portalPages[1].origin) ? journeyScope() : null;
       if (actionOwner && portalHere(activityPage) && activityIntent(turn.text)) {
         try {actionOwner.station=activitySnapshot(activityIntent(turn.text));} catch (ignore) {actionOwner=null;}
       }
-      if (recentEvidence && !evidenceInScope(recentEvidence)) clearEvidence();
-      else retireEvidenceControl();
       pendingEvidence = !turn.attempted ? submittedScope : null;
       turn.attempted = true;
       if (turn.freshOnRetry) { turn.id = (root.crypto && root.crypto.randomUUID ? root.crypto.randomUUID() : 'turn-' + Date.now() + '-' + Math.random().toString(36).slice(2)); delete turn.freshOnRetry; }
