@@ -3192,8 +3192,8 @@ const SHORT_INSTITUTIONS = ("UBC UNSW RMIT UTS ANU MIT LSE NUS NTU UCL UCLA NYU 
 const SHORT_INSTITUTION_PAIRS = ["ETH Zurich", "RWTH Aachen", ...["Munich", "Berlin", "Delft", "Dresden", "Darmstadt", "Wien", "Eindhoven", "Dortmund"].map((c) => `TU ${c}`)];
 const SHORT_INSTITUTION_RE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...SHORT_INSTITUTION_PAIRS.map((p) => p.replace(" ", "[ \\t]+")), ...SHORT_INSTITUTIONS, TUM_LISTED].join("|")})(?![\\p{L}\\p{N}]|-\\p{L})`, "gu");
 const INSTITUTION_RE = new RegExp(
-  "(?<![\\p{L}\\p{N}])(?:(?:[\\p{Lu}][\\p{L}.'&-]*\\s+){0,3}(?:University|College|Institute|School|Polytechnic)(?![\\p{L}])(?:\\s+of\\s+[\\p{Lu}][\\p{L}.'-]*(?:\\s+[\\p{Lu}][\\p{L}.'-]*){0,2}|(?<=College)\\s+[\\p{Lu}][\\p{L}]+)?" +
-  "|(?:IIT|NIT|IIM|IIIT|BITS)(?:\\s+[\\p{Lu}][\\p{L}]+)?)(?![\\p{L}\\p{N}])", "gu");
+  "(?<![\\p{L}\\p{N}])(?:(?:[\\p{Lu}][\\p{L}.'&-]*[ \\t]+){0,3}(?:University|College|Institute|School|Polytechnic)(?![\\p{L}])(?:[ \\t]+of[ \\t]+[\\p{Lu}][\\p{L}.'-]*(?:[ \\t]+[\\p{Lu}][\\p{L}.'-]*){0,2}|(?<=College)[ \\t]+[\\p{Lu}][\\p{L}]+)?" +
+  "|(?:IIT|NIT|IIM|IIIT|BITS)(?:[ \\t]+[\\p{Lu}][\\p{L}]+)?)(?![\\p{L}\\p{N}])", "gu");
 const PICK_REF_RE = /\b(?:that|this)\s+one\b|\b(?:isme|ismein|usme|usmein|iska|iski|iske|uska|uski|uske|isse|usse)\b|इसमें|उसमें|इसका|इसकी|उसका|उसकी/iu;
 const WHICH_PICK_RE = /^\s*which\s+(?:one\s+|of\s+(?:them|these|those)\s+)?(?:has|have|is|are|offers?|gives?|pays?|costs?)\b/iu;
 const WHICH_PICK_NOUN_RE = /\b(?:courses?|careers?|countr(?:y|ies)|colleges?|universit(?:y|ies)|degrees?|programm?es?|streams?|fields?|subjects?|way|time|month|exam|city|cities)\b/iu;
@@ -3352,20 +3352,58 @@ function carryNamedItems(current: string, context: readonly GuestContextTurn[], 
   while (keep.length >= 2 && ` (among ${keep.join(", ")}${inWhere})`.length > NAMED_ADDED_MAX) keep.pop();
   return keep.length >= 2 ? `${base} (among ${keep.join(", ")}${inWhere})` : undefined;
 }
+/** The stored receipt of a live-record turn (apps/api chat.ts): it holds no rows by design. */
+const LIVE_RECEIPT_RE = /^Your portal records are checked live\./u;
+const SHORTLIST_WORD_RE = /short\s?list|शॉर्ट\s?लिस्ट|शार्ट\s?लिस्ट/iu;
+/** A receipt whose question also names another record kind is not a shortlist receipt (review A, 15 Dec). */
+const OTHER_RECORD_RE = /applica|apply|applied|visa|scholarship|journey|favou?rite|आवेदन|वीज़?ा|छात्रवृत्ति/iu;
+/** R37-7: the carried shortlist names; this tail is for the model only and is cut from every KB, rewrite and web query (review B, 15 Dec). */
+const LIVE_SHORTLIST_TAIL_RE = / \(among your shortlist: [^()]*\)?$/u;
+export const withoutLiveShortlist = (text: string): string => text.replace(LIVE_SHORTLIST_TAIL_RE, "");
+const LIVE_SHORTLIST_MARK = "\u0000live-shortlist";
+/** The options of the live Vidysea shortlist fact ("P (at: U); P2 (at: U2)"): its universities, or its programmes when they share one university. */
+function liveShortlistItems(value: string | undefined, redact: ((s: string) => string) | undefined): string[] {
+  if (!value || value.length > 2000 || /[\u0000-\u001f\u007f<>@]|https?:|www\.|:\/\//iu.test(value)) return [];
+  const rows = value.split(/;\s+/u).slice(0, FACT_LIST_MAX_ROWS).map((part) => /^(.*?)\s\(at:\s*([^()]*?)(?:,\s*(?:decision|fit):[^()]*)?\)$/u.exec(part.trim()))
+    .filter((m): m is RegExpExecArray => m !== null).map((m) => ({ programme: m[1]!.trim(), university: m[2]!.trim() }));
+  const pick = (xs: Array<string | undefined>) => [...new Set(xs.filter((x): x is string => x !== undefined))];
+  const cleaned = rows.map((r) => cleanNamedItem(r.university, redact));
+  const universities = pick(cleaned);
+  // A row without a valid university would make the list look whole when it is not.
+  if (cleaned.some((u) => u === undefined)) return [];
+  if (universities.length >= 2) return universities.slice(0, NAMED_ITEM_MAX);
+  // Every row at one valid university: the programmes are the options.
+  const programmes = pick(rows.map((r) => cleanNamedItem(r.programme, redact)));
+  return universities.length === 1 && cleaned.every((u) => u !== undefined) && programmes.length >= 2 && programmes.length === rows.length ? programmes.slice(0, NAMED_ITEM_MAX) : [];
+}
 /** Signed-in turns: the same named-item carry, with the previous turns read from the stored conversation (user message, then its assistant reply). */
-export function resolveSignedInFollowUp(text: string, messages: ReadonlyArray<{ role: "user" | "assistant"; text: string }>, redact?: (s: string) => string): string {
+export function resolveSignedInFollowUp(text: string, messages: ReadonlyArray<{ role: "user" | "assistant"; text: string }>, redact?: (s: string) => string,
+  live?: { shortlist?: string }): string {
   const kind = namedFollowUpKind(text);
   const turns: GuestContextTurn[] = [];
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i]!;
     if (m.role !== "user") continue;
     const next = messages[i + 1];
-    if (next?.role === "assistant") { turns.push({ q: m.text.slice(0, GUEST_CONTEXT_Q_MAX), a: withoutToolLines(next.text).slice(0, GUEST_CONTEXT_A_MAX * 3) }); i++; }
+    if (next?.role === "assistant") {
+      // R37-7: a live record is stored as a neutral receipt with no rows; when it answered a shortlist ask, the shortlist read live on this
+      // turn stands in for what was shown.
+      const receipt = LIVE_RECEIPT_RE.test(next.text) && SHORTLIST_WORD_RE.test(m.text) && !OTHER_RECORD_RE.test(m.text);
+      turns.push({ q: m.text.slice(0, GUEST_CONTEXT_Q_MAX), a: receipt ? LIVE_SHORTLIST_MARK : withoutToolLines(next.text).slice(0, GUEST_CONTEXT_A_MAX * 3) }); i++;
+    }
     else if (m.text !== text) turns.push({ q: m.text.slice(0, GUEST_CONTEXT_Q_MAX), a: "" });
   }
   if (turns.length === 0) return text;
-  const named = kind ? carryNamedItems(text, turns.slice(-6), kind, redact, false) : undefined;
-  return named ?? carrySignedInTopic(text, turns);
+  const recent = turns.slice(-6);
+  if (kind && kind !== "pick" && namedSourceTurn(recent)?.a === LIVE_SHORTLIST_MARK) {
+    const items = liveShortlistItems(live?.shortlist, redact);
+    const keep = [...items];
+    while (keep.length >= 2 && ` (among your shortlist: ${keep.join(", ")})`.length > NAMED_ADDED_MAX) keep.pop();
+    return keep.length >= 2 ? `${text.trimEnd()} (among your shortlist: ${keep.join(", ")})` : text;
+  }
+  const plain = turns.map((t) => (t.a === LIVE_SHORTLIST_MARK ? { ...t, a: "" } : t));
+  const named = kind ? carryNamedItems(text, plain.slice(-6), kind, redact, false) : undefined;
+  return named ?? carrySignedInTopic(text, plain);
 }
 /** "I am from Nepal", "I live in Canada", "as an Indian student", "main Nepal se hoon", "मैं नेपाल से हूँ". "btech from Germany" is a destination and stays. */
 const HOME_PHRASE_RES = [
@@ -5309,7 +5347,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // VC-80: a signed-in follow-up ("Which has better placements?", "isme salary kitni milti hai?") names the items of the previous answer in the
       // question both the grounded and the model-only paths see. The intent is read from the typed text; only bounded item names are added.
       if (input.mode === "authenticated" && input.memory?.messages.length) {
-        const carried = resolveSignedInFollowUp(input.text, input.memory.messages, (s) => redactPersonalIdentifiers(s, deps.speakers, [])).slice(0, MAX_STUDENT_TEXT);
+        const liveShortlist = input.auth.tenantId === "vidysea-dev" ? input.memory.facts.filter((f) => f.source === "vidysea" && f.key === "shortlist") : [];
+        const carried = resolveSignedInFollowUp(input.text, input.memory.messages, (s) => redactPersonalIdentifiers(s, deps.speakers, []),
+          liveShortlist.length === 1 ? { shortlist: liveShortlist[0]!.value } : undefined).slice(0, MAX_STUDENT_TEXT);
         if (carried !== input.text) return { ...langState, input: { ...input, text: carried }, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
       }
       return { ...langState, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
@@ -6204,7 +6244,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
 
   /** G1 + H1: the question as it may leave for the web: listed speakers, self-introduced names (any case), ages, schools and colleges, street addresses, PIN codes, dates of birth, phone and ID numbers, e-mail addresses and links replaced, bounded. This is a deterministic floor, not a guarantee that free text holds no personal detail; nothing else about the student goes with it. */
-  function webQuestion(text: string, pathlynksGuest = false): string {
+  function webQuestion(rawText: string, pathlynksGuest = false): string {
+    const text = withoutLiveShortlist(rawText);
     if (!pathlynksGuest) {
       // Review J: Vidysea and no-partner turns keep the bedb5d09 web query exactly.
       return redactStudentDetails(
@@ -6713,12 +6754,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Only closed public country vocabulary can cross the follow-up resolver seam; no historical utterance or private fact is sent.
     // Review G, 30 Nov: a PathLynks guest's text is redacted (marks and class kept) before the KB search, the English rewrite and kb-answer.
     const guestText = pathlynksGuestTurn(input) ? modelQuestion(input.text).slice(0, MAX_STUDENT_TEXT) : input.text;
+    // R37-7 review B: the student's own shortlist names reach the model (guestText) only, never the KB search, /ask, the rewrite or the web.
+    const searchText = withoutLiveShortlist(guestText);
     // Review K (C), defence in depth: a PathLynks guest's KB search is rebuilt from topic tokens only (plus at most two stated marks or a
     // class), so a name the gate missed never reaches the KB. kb-answer still gets guestText (the redacted question).
     // Answer-quality batch (2 Dec, r19): that rebuild dropped the ask itself ("What does a CA do?" searched as "accountant", an SOP question as
     // "career options"). A question the guest-privacy judge masked (`lang.judged`) is searched as guestText, as for a Vidysea guest; the
     // topic-only rebuild stays for a turn with no judge verdict (the fail-closed whitelist path).
-    let publicQuestion=pathlynksGuestTurn(input) && !lang.judged ? pathlynksTopicQuery(guestText, { marks: true }) : guestText;
+    let publicQuestion=pathlynksGuestTurn(input) && !lang.judged ? pathlynksTopicQuery(guestText, { marks: true }) : searchText;
     if(input.mode==="authenticated"&&input.memory?.messages.length){
       const countries=[...new Set(input.memory.messages.flatMap(m=>countriesIn(m.text)))];
       if(countries.length>0){
