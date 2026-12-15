@@ -1007,7 +1007,7 @@ const GeneralGuidanceOutputSchema = z.object({
 });
 
 /** Words that make a capitalised pair a place, course, exam or similar and not a person (reply-shape output guard). */
-const NAME_PAIR_OK = new Set(["india","indian","canada","canadian","germany","german","ireland","irish","australia","australian","usa","uk","uae","us","united","states","kingdom","new","zealand","france","french","japan","singapore","dubai","europe","asia","delhi","mumbai","bombay","chennai","madras","kanpur","kharagpur","roorkee","bangalore","bengaluru","hyderabad","pune","kolkata","computer","science","sciences","data","engineering","medicine","medical","business","finance","law","arts","commerce","design","management","technology","information","artificial","intelligence","machine","learning","civil","mechanical","electrical","electronics","biology","chemistry","physics","maths","mathematics","economics","psychology","architecture","nursing","pharmacy","agriculture","public","private","state","central","national","international","open","entrance","exam","exams","college","colleges","university","universities","institute","institutes","school","schools","board","career","careers","jobs","job","fees","fee","budget","scholarship","scholarships","visa","study","abroad","master","masters","bachelor","bachelors","diploma","degree","course","courses","programme","programmes","program","programs","top","best","english","hindi","hinglish","class","stream","streams","first","second","third","final","year","years","summer","winter","fall","spring","north","south","east","west","middle","tamil","nadu","uttar","pradesh","madhya","andhra","himachal","kerala","gujarat","punjab","rajasthan","maharashtra","karnataka","bengal","south","korea","hong","kong","sri","lanka","saudi","arabia"]);
+const NAME_PAIR_OK = new Set(["india","indian","canada","canadian","germany","german","ireland","irish","australia","australian","usa","uk","uae","us","united","states","kingdom","new","zealand","france","french","japan","singapore","dubai","europe","asia","delhi","mumbai","bombay","chennai","madras","kanpur","kharagpur","roorkee","bangalore","bengaluru","hyderabad","pune","kolkata","computer","science","sciences","data","engineering","medicine","medical","business","finance","law","arts","commerce","design","management","technology","information","artificial","intelligence","machine","learning","civil","mechanical","electrical","electronics","biology","chemistry","physics","maths","mathematics","economics","psychology","architecture","nursing","pharmacy","agriculture","public","private","state","central","national","international","open","entrance","exam","exams","college","colleges","university","universities","institute","institutes","school","schools","board","career","careers","jobs","job","fees","fee","budget","scholarship","scholarships","visa","study","abroad","master","masters","bachelor","bachelors","diploma","degree","course","courses","programme","programmes","program","programs","top","best","english","hindi","hinglish","class","stream","streams","first","second","third","final","year","years","summer","winter","fall","spring","north","south","east","west","middle","tamil","nadu","uttar","pradesh","madhya","andhra","himachal","kerala","gujarat","punjab","rajasthan","maharashtra","karnataka","bengal","south","korea","hong","kong","sri","lanka","saudi","arabia","great","britain","arab","emirates","hindu","banaras"]);
 /**
  * Reply-shape output guard: true when a short model-written line looks like it names a person: an honorific (Dr, Mr, Mrs, Ms, Prof, Shri, Smt)
  * before a capitalised word, or two consecutive capitalised words after the first word that are neither acronyms nor on a small allow-list of
@@ -1027,8 +1027,9 @@ export type GuidanceOutcome = { kind: "answer"; text: string; sources: GroundedS
 
 /**
  * Reply shape, grounded path: the trailing `NEXT: <question>` and `OPTIONS: <a> | <b>` lines (exact upper-case markers, each on its own line, at the
- * very end) are cut off the text and returned. Any other marker left in the text (mid-text, inline, duplicated, empty) is dropped from the text and
- * the whole `next` is dropped with it: the marker words never reach the student.
+ * very end) are cut off the text and returned. A line-start marker anywhere else (mid-text, duplicated, empty) is dropped from the text and the
+ * whole `next` is dropped with it. An upper-case marker in the middle of a line is cut from the marker to the end of that line, the text before
+ * it stays, and nothing is taken from the cut part. The marker words never reach the student.
  */
 export function splitGroundedNext(raw: string): { text: string; next?: GuidanceNext } {
   const lines = raw.split("\n");
@@ -1051,11 +1052,15 @@ export function splitGroundedNext(raw: string): { text: string; next?: GuidanceN
       else options = items;
     }
   }
-  // Only a marker that starts a line counts; a mid-line "NEXT:" is ordinary answer text and sets nothing.
+  // A marker that starts a line anywhere but the end drops the whole next. A mid-line upper-case marker is cut with the rest of its line and
+  // sets nothing (the cut part is never used as ask or options); lower case or mid-word ("RENEXT:") is ordinary text.
   const rest = lines.map((l) => {
-    if (!/^\s*(?:NEXT|OPTIONS):/u.test(l)) return l;
-    bad = true;
-    return "";
+    if (/^\s*(?:NEXT|OPTIONS):/u.test(l)) {
+      bad = true;
+      return "";
+    }
+    const mid = /(?<![\p{L}\p{N}])(?:NEXT|OPTIONS):/u.exec(l);
+    return mid ? l.slice(0, mid.index).trimEnd() : l;
   }).join("\n");
   const next: GuidanceNext = { ...(ask !== undefined ? { ask } : {}), ...(options !== undefined ? { options } : {}) };
   return { text: rest, ...(!bad && (next.ask !== undefined || next.options !== undefined) ? { next } : {}) };

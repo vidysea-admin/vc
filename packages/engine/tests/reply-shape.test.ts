@@ -299,16 +299,64 @@ test("fix 6: the ask paragraph does not hide a thin fee reply from the official-
   assert.doesNotMatch(withAsk.msg, /What is your budget/u);
 });
 
-test("fix 7: NEXT / OPTIONS are markers only at the start of a line; a mid-line one stays in the text and sets nothing", () => {
+test("fix 7: a marker at the start of a line is the next; a mid-line upper-case marker and what follows it on that line are cut and set nothing", () => {
   const mid = splitGroundedNext(`${ANSWER} The NEXT: step is yours.\nNEXT: ${ASK}`);
-  assert.equal(mid.text, `${ANSWER} The NEXT: step is yours.`);
+  assert.equal(mid.text, `${ANSWER} The`);
   assert.deepEqual(mid.next, { ask: ASK });
-  const only = splitGroundedNext(`Read the OPTIONS: list carefully. ${ANSWER}`);
-  assert.equal(only.text, `Read the OPTIONS: list carefully. ${ANSWER}`);
+  const only = splitGroundedNext(`Fees are about X. NEXT: Which country?`);
+  assert.equal(only.text, "Fees are about X.");
   assert.equal(only.next, undefined);
+  const opt = splitGroundedNext(`Read this. OPTIONS: A | B\nMore text here.`);
+  assert.equal(opt.text, "Read this.\nMore text here.");
+  assert.equal(opt.next, undefined);
+  // lower case and mid-word are ordinary text
+  const lower = splitGroundedNext(`Say next: step and RENEXT: here.`);
+  assert.equal(lower.text, `Say next: step and RENEXT: here.`);
   const indented = splitGroundedNext(`${ANSWER}\n  NEXT: ${ASK}`);
   assert.equal(indented.text, ANSWER);
   assert.deepEqual(indented.next, { ask: ASK });
+});
+
+test("fix 7c: the marker words never reach the student on a grounded turn with a mid-line marker", async () => {
+  const out = await runStudentTurn(guestDeps({ answer: "Fees are about X. NEXT: Which country?" }, ["university_finder"]), { mode: "anonymous", text: "how can I apply for Germany", publicPartner: "vidysea-dev" } as never);
+  assert.doesNotMatch(out.response.message ?? "", /NEXT:/u);
+});
+
+test("fix 8: the trailing question is found past abbreviations (U.S., Rs., Dr., e.g.), in any paragraph, and in Hindi", async () => {
+  const us = "Do you want to study in the U.S. or Canada?";
+  // (an ask that itself holds "U.S. " is refused by the one-sentence ask guard, so the ask is a different one)
+  const a = await run({ guidance: { answer: `Canada is strong for tech. ${us}`, ask: "Have you looked at Ireland?" } });
+  assert.equal(a.msg, "Canada is strong for tech.\n\nHave you looked at Ireland?");
+  const rs = "Is Rs. 5 lakh your yearly budget?";
+  const b = await run({ guidance: { answer: `Canada is strong for tech. ${rs}`, ask: "Have you looked at Ireland?" } });
+  assert.equal(b.msg, "Canada is strong for tech.\n\nHave you looked at Ireland?");
+  const dr = await run({ guidance: { answer: "Canada is strong for tech, e.g. in Waterloo. Would Dr. Rao's advice, i.e. a second view, help you decide?", ask: "Have you looked at Ireland?" } });
+  assert.equal(dr.msg, "Canada is strong for tech, e.g. in Waterloo.\n\nHave you looked at Ireland?");
+  const hi = await run({ text: "10वीं के बाद साइंस या कॉमर्स, कौन सा बेहतर है?", guidance: { answer: "साइंस से इंजीनियरिंग के रास्ते खुलते हैं। कॉमर्स से बिज़नेस के रास्ते खुलते हैं। आप कौन सा चुनेंगे?", ask: "आपके लिए सबसे ज़रूरी क्या है?" } });
+  assert.equal(hi.msg, "साइंस से इंजीनियरिंग के रास्ते खुलते हैं। कॉमर्स से बिज़नेस के रास्ते खुलते हैं।\n\nआपके लिए सबसे ज़रूरी क्या है?");
+  const para2 = await run({ guidance: { answer: "Canada is strong for tech.\n\nTuition varies by province. Which province do you prefer?", ask: "Have you looked at Ireland?" } });
+  assert.equal(para2.msg, "Canada is strong for tech.\n\nTuition varies by province.\n\nHave you looked at Ireland?");
+});
+
+test("fix 9: a short ask (under 4 words) is not matched as a substring of the answer", async () => {
+  const r = await run({ guidance: { answer: "Canada fits well. Many students ask about the budget for a year.", ask: "Your budget?" } });
+  assert.equal(r.msg, "Canada fits well. Many students ask about the budget for a year.\n\nYour budget?");
+  const r2 = await run({ guidance: { answer: "Canada fits well. Many students ask about the budget for a year.", ask: "budget?" } });
+  assert.equal(lastPara(r2.msg), "budget?");
+});
+
+test("fix 10: place words made of two capitalised words are kept in the ask and options", async () => {
+  const r = await run({ guidance: { answer: ANSWER, ask: "Would you like to Study in Great Britain?", options: ["Compare United Arab Emirates and Canada", "Check Hong Kong and South Korea fees", "Ask about New Zealand visas"] } });
+  assert.equal(lastPara(r.msg), "Would you like to Study in Great Britain?");
+  assert.deepEqual(r.chips.map((c) => c.label), ["Compare United Arab Emirates and Canada", "Check Hong Kong and South Korea fees", "Ask about New Zealand visas"]);
+});
+
+test("fix 1b: a stressed ask on the rank_options fallback, the vidysea tool without a port and the navigate fallback gets no ask and no chips", async () => {
+  for (const text of ["I am so stressed about exams, rank my options", "I am so stressed, rank my programmes", "I am so stressed, where do I find the fee page for the course"]) {
+    const r = await run({ text });
+    assert.equal(chipsOf(r.out.response.ui).length, 0, text);
+    assert.doesNotMatch(r.msg, new RegExp(ASK, "u"), text);
+  }
 });
 
 test("fix 7b: a JSON ask or option that starts with a NEXT: / OPTIONS: marker has it stripped", async () => {

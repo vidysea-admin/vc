@@ -5407,18 +5407,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const listFromProfile = isNativeListTool(s.tool) && s.input.mode === "authenticated" && platformOfPartner(s.input.auth.tenantId) === "vidysea";
         if (!deps.vidysea && VIDYSEA_ONLY_TOOLS.has(s.tool as string) && !listFromProfile) {
           if (s.tool === "vidysea_progress" && deps.pathlynks?.getQuestProfile) return { result: await pathlynksTool(s.input, "pathlynks_quest_progress") };
-          return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
+          return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
         }
         return { result: await timedStage("site_data", () => pathlynksTool(s.input, s.tool as PathlynksToolName | VidyseaToolName)) };
       }
-      if (s.tool === "navigate_steps") return { result: await navigateTool(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
+      if (s.tool === "navigate_steps") return { result: await navigateTool(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
       // 3 Dec (T-SI-4): with no ranking behind it the placeholder line would be the whole reply. The ask goes to the knowledge base instead.
       if (s.tool==="rank_options" && s.input.mode==="authenticated" && OWN_SHORTLIST_RE.test(s.input.text) &&
           (platformOfPartner(s.input.auth.tenantId) || (deps.vidysea && deps.rankable===false))) {
         return {result:await shortlistAnswer(s.input,true)};
       }
       if (s.tool === "rank_options" && deps.rankable === false) {
-        return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) };
+        return { result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) };
       }
       const tool = s.tool as keyof typeof TOOL_MESSAGES;
       // PL-67: a profile view that asks for the saved country names it in front of the fixed line.
@@ -6194,7 +6194,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * vc-admin-control S6/VA14: `navigate_steps`. Text steps from the stored catalogue only (`navigateSteps` returns nothing outside it); a
    * missing, failing or empty catalogue is the fixed "I don't know that page yet". It never clicks or fetches anything.
    */
-  async function navigateTool(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
+  async function navigateTool(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; typed?: string }, screen?: Promise<SafetyScreenVerdict>): Promise<StudentTurnResult> {
     const done = (message: string): StudentTurnResult => ({ response: emptyResponse(input, "ok", message), selectedTool: "navigate_steps", claimSourceKinds: [] });
     // route-fix-1: anonymous = public recipes only (ToolRecipe.auth "public"); every other ask keeps the sign-in text.
     if (input.mode !== "authenticated") return (await publicNavigate(input)) ?? { response: emptyResponse(input, "sign_in_required", ANONYMOUS_SIGN_IN_TEXT), claimSourceKinds: [] };
@@ -6294,15 +6294,22 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (ask !== undefined) {
         const norm = (t: string): string => t.toLowerCase().replace(/[\s.!?\u0964]+$/u, "").trim();
         const paras = message.split("\n\n");
-        const head = paras[0]!.trimEnd();
-        if (/[?\uFF1F]$/u.test(head)) {
-          const bodyOnly = head.replace(/[?\uFF1F]+$/u, "");
-          const cut = [...bodyOnly.matchAll(/[.!?\u0964]+\s+/gu)].at(-1);
-          const kept = cut ? bodyOnly.slice(0, cut.index! + cut[0].trimEnd().length).trim() : "";
-          if (kept !== "") message = [kept, ...paras.slice(1)].join("\n\n");
+        const tail = paras[paras.length - 1]!.trimEnd();
+        if (/[?\uFF1F]$/u.test(tail)) {
+          // The last sentence ends in "?": find where it starts, skipping full stops that belong to an abbreviation ("U.S.", "Rs.", "Dr.", "e.g.").
+          const bodyOnly = tail.replace(/[?\uFF1F]+$/u, "");
+          let cutAt = -1;
+          for (const m of bodyOnly.matchAll(/([.!?\u0964]+)\s+/gu)) {
+            if (m[1] === "." && /(?:^|[\s(\u201C"'])(?:\p{L}(?:\.\p{L})*|rs|dr|mr|mrs|ms|prof|vs|st|sr|jr)$/iu.test(bodyOnly.slice(0, m.index))) continue;
+            cutAt = m.index! + m[1]!.length;
+          }
+          const kept = cutAt >= 0 ? bodyOnly.slice(0, cutAt).trim() : "";
+          if (kept !== "") message = [...paras.slice(0, -1), kept].join("\n\n");
+          else if (paras.length > 1) message = paras.slice(0, -1).join("\n\n").trimEnd();
           else ask = undefined;
         }
-        if (ask !== undefined && norm(message).includes(norm(ask))) ask = undefined;
+        // An ask the answer already holds goes; a short ask (under 4 words) is never matched as a piece of the text.
+        if (ask !== undefined && norm(ask).split(/\s+/u).length >= 4 && norm(message).includes(norm(ask))) ask = undefined;
       }
       const nl = String.fromCharCode(10).repeat(2);
       const asked = ask !== undefined && message.length + nl.length + ask.length <= STUDENT_MESSAGE_MAX - 400;
