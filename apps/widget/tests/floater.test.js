@@ -6523,3 +6523,53 @@ test("G6 2B: a note read after a failed first list read is still offered",async(
     assert.deepEqual(p.loc.assigned,[]);
   } finally {q.h.destroy();}
 });
+
+const TA=h=>h.host.shadowRoot.find(n=>n.tagName==='TEXTAREA');const PN=h=>byClass(h.host.shadowRoot,'panel');
+// R37-12 (16 Dec): the host page destroys the chat and mounts a new one when its own state changes (a layout claims the page, the
+// sign-in settles). The student's open panel and unsent question come back on the new chat if it mounts within a few seconds.
+test('R37-12 remount: an open panel and an unsent question come back after the host destroys and mounts again',()=>{
+  const doc=makeDoc(),win=makeWin(1280,800);let t=1000;const now=()=>t;
+  const a=W.mount(KEY_CFG(),doc,async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+  a.open();const ia=TA(a);ia.value='Which universities have I shortlisted?';
+  a.destroy();t+=800;
+  const b=W.mount(KEY_CFG(),makeDoc(),async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+    assert.equal(PN(b).hidden,false,'the panel is open again');
+  assert.equal(TA(b).value,'Which universities have I shortlisted?','the unsent question is back');
+  b.destroy();t+=500;
+  const c=W.mount(KEY_CFG(),makeDoc(),async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+  assert.equal(PN(c).hidden,false,'still open: b was open when destroyed');
+  c.close();c.destroy();t+=500;
+  const d=W.mount(KEY_CFG(),makeDoc(),async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+  assert.equal(PN(d).hidden,true,'closed chat stays closed');d.destroy();
+});
+test('R37-12 remount: nothing comes back after the time limit, and a signed-in draft never reaches a guest chat',async()=>{
+  const doc=makeDoc(),win=makeWin(1280,800);let t=1000;const now=()=>t;
+  const a=W.mount(KEY_CFG(),doc,async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+  a.open();TA(a).value='late';a.destroy();t+=4000;
+  const b=W.mount(KEY_CFG(),makeDoc(),async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+  assert.equal(PN(b).hidden,true);assert.equal(TA(b).value,'');b.destroy();
+  const s=W.mount(KEY_CFG(AUTH_CFG()),makeDoc(),authFetch(),{win,now,nudgeMs:[0,0]});await s.ready;
+  s.open();TA(s).value='my private question';s.destroy();t+=300;
+  const g=W.mount(KEY_CFG(),makeDoc(),async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+  assert.equal(PN(g).hidden,true,'sign-out: the guest chat starts closed');
+  assert.equal(TA(g).value,'','sign-out: the draft is dropped');g.destroy();
+  const g2=W.mount(KEY_CFG(),makeDoc(),async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+  g2.open();TA(g2).value='guest question';g2.destroy();t+=300;
+  const s2=W.mount(KEY_CFG(AUTH_CFG()),makeDoc(),authFetch(),{win,now,nudgeMs:[0,0]});await s2.ready;
+  assert.equal(TA(s2).value,'guest question','guest to signed-in keeps the draft, as the guest chat itself is carried (D-177)');s2.destroy();
+});
+test('R37-12 remount: nothing is carried after a guest crisis reply, or in the page layout',()=>{
+  const doc=makeDoc(),win=makeWin(1280,800);const store=new Map();
+  win.sessionStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+  let t=1000;const now=()=>t;
+  store.set('vc-guest-crisis','1');
+  const a=W.mount(KEY_CFG(),doc,async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+  a.open();TA(a).value='after a crisis reply';a.destroy();
+  assert.equal(win.__vcWidgetCarry,null,'crisis: nothing is left on the window');t+=300;
+  store.delete('vc-guest-crisis');
+  const b=W.mount(KEY_CFG(),makeDoc(),async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+  assert.equal(PN(b).hidden,true);assert.equal(TA(b).value,'');b.destroy();t+=300;
+  const p=W.mount(KEY_CFG({layout:'page'}),makeDoc(),async()=>okReply('x'),{win,now,nudgeMs:[0,0]});
+  TA(p).value='page draft';p.destroy();
+  assert.equal(win.__vcWidgetCarry,null,'page layout: nothing is left on the window');
+});

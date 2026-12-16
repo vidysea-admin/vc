@@ -363,6 +363,7 @@
   // pressed (a plain click only: a ctrl/shift/middle click opens another tab and this one stays as it is); read and removed by the next mount in the tab.
   // Review B: the marker is the time of the press (no text) and counts for REOPEN_MAX_MS only, so a marker left by a link the page handled itself never
   // opens the chat later. After a crisis reply the tab keeps NO_RESTORE_KEY ("1") and never reads its chat back (the crisis row may not have been logged).
+  var CARRY_KEY = "__vcWidgetCarry", CARRY_MS = 3000; // R37-12: what an open chat leaves for a remount, page memory only
   var REOPEN_KEY = "vc-reopen";
   var REOPEN_MAX_MS = 120000;
   var NO_RESTORE_KEY = "vc-guest-crisis";
@@ -864,6 +865,7 @@
       // An idle chat needs the site's current login, even while a previously
       // issued token is valid. Never fall back to that token on this check.
       renew: ask,
+      who: function () { return studentId; }, // R37-12: the student this window served ("" before the first token)
       // stale: the token a call just got a 401 with; a newer fresh one already fetched for another call is reused
       get: function (stale) {
         if (gone) return Promise.reject(new Error("closed"));
@@ -1208,6 +1210,9 @@
     var layout = cfg.layout === "page" ? "page" : "float";
     wrap.setAttribute("data-theme", theme);
     wrap.setAttribute("data-layout", layout);
+    var carryNow = env && typeof env.now === "function" ? env.now : Date.now;
+    function carryWho() { try { return direct && direct.tokens && typeof direct.tokens.who === "function" ? String(direct.tokens.who() || "") : ""; } catch (e) { return ""; } }
+    function carryPath() { try { return String((win.location || {}).pathname || ""); } catch (e) { return ""; } } // R37-12: same page only
     var page = layout === "page"; // T-073: one page, open from mount and filling the viewport: nothing to open, close, move or resize
 
     var bubble = el(doc, "button", "bubble");
@@ -3947,6 +3952,10 @@
       listeners.splice(0).concat(memoryListeners.splice(0)).forEach(function (off) { off(); });
       if (observer) observer.disconnect();
       clearHistory(); selectedThread = ''; ownedThreads = []; pendingTurn = null; pendingChoice = null; guestTurns = [];
+      // R37-12 (16 Dec): the host page may destroy this chat and mount a new one when its own state changes (a layout claims the page,
+      // the sign-in settles). An open panel and the unsent text are held in this page's memory only (never storage) for the next mount.
+      try { win[CARRY_KEY] = page || tabRead(win, NO_RESTORE_KEY) === "1" ? null : { at: carryNow(), open: !panel.hidden, draft: input.value, auth: !!auth, path: carryPath(), who: carryWho() }; var held = win[CARRY_KEY];
+        if (held && typeof setTimeout === "function") { var drop = setTimeout(function () { if (win[CARRY_KEY] === held) win[CARRY_KEY] = null; }, CARRY_MS); if (drop && typeof drop.unref === "function") drop.unref(); } } catch (e) { /* frozen window */ }
       input.value = ''; memory.textContent = ''; factsBox = null; threadSelect.textContent = ''; status.textContent = '';
       if (host.parentNode) host.parentNode.removeChild(host);
       root.__vcWidgetMounted = false;
@@ -4361,6 +4370,16 @@
         }, function () { /* never thrown: restoreGuest catches */ });
       }
     }
+    // R37-12: take what the chat before this one left (one use). It comes back only within CARRY_MS, never from a signed-in chat into a
+    // guest one (sign-out drops it), and only for the floating layout. The student still presses Send; nothing is sent by itself.
+    var carried = null, carriedDraft = "", carriedOpen = false;
+    try { carried = win[CARRY_KEY] || null; win[CARRY_KEY] = null; } catch (e) { carried = null; }
+    if (carried && !page && !dead && carryNow() - carried.at >= 0 && carryNow() - carried.at <= CARRY_MS && !(carried.auth && !auth) && carried.path === carryPath()) {
+      if (typeof carried.draft === "string" && carried.draft.trim() && carried.draft.length <= MAX_TEXT) carriedDraft = carried.draft;
+      if (carriedDraft && !auth) { input.value = carriedDraft; updateCount(); carriedDraft = ""; }
+      if (carried.open && carried.auth) carriedOpen = true; // review 2: a signed-in chat reopens only for the same student (checked after ready)
+      else if (carried.open && panel.hidden && !keepClosed) reveal(false); // review A: no focus steal (a phone keyboard); keepClosed wins
+    }
     refreshControls();
     var ready = (async function () {
       if (!auth || !authValid) return false;
@@ -4410,6 +4429,14 @@
       if (shown && reopenSearch && !page) { var line = showOpenedHere(); if (keepClosed) showOpenedNote(line); } else if (keepClosed) reveal(false); // SS-2: after the newest turns are drawn (SS-1)
       return shown;
     })();
+    // R37-12: a signed-in chat loads its thread first (which empties the box); the carried text goes back after that, into an empty box only.
+    // Reviews A+B: a signed-in draft goes back only to the same student (the token's student id on both sides); unknown either side = dropped.
+    if (carriedDraft || carriedOpen) ready.then(function () {
+      var same = !carried.auth || (!!carried.who && carryWho() === carried.who);
+      if (same && carriedOpen && !destroyed && panel.hidden && !keepClosed) reveal(false);
+      if (same && carriedDraft && !destroyed && !dead && !input.value) { input.value = carriedDraft; updateCount(); }
+      carriedDraft = ""; carriedOpen = false;
+    }, function () { carriedDraft = ""; carriedOpen = false; });
     return {
       host: host, open: open, close: shut, attachVoice: attachVoice, setMode: setMode, voiceFailed: voiceFailed,
       ready: ready, destroy: destroy, refreshProfile: refreshProfile, refreshThreads: refreshThreads, selectThread: selectThread, newThread: newThread,

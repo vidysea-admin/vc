@@ -457,3 +457,32 @@ test("C1 widget: the tick box has one drawing, shared by the switch card and the
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "vc-widget.js"), "utf8");
   assert.equal((src.match(/\.type\s*=\s*"checkbox"/g) || []).length, 1);
 });
+
+// R37-12 reviews A+B (16 Dec): a signed-in draft carried over a host remount goes back only to the same student (the token's student id).
+test("R37-12 remount: a signed-in draft returns for the same student and never for a different one", async () => {
+  const win = { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {}, open() { return null; }, resizeTo() {}, history: { pushState() {} },
+    location: { origin: SITE, pathname: "/student/shortlisted-programmes", search: "", assign() {} } };
+  let who = "stu-1";
+  const fetchImpl = async (u, init) => {
+    if (u === "/student/vc-token") return resp(200, { token: "site.tok." + who, expiresAt: new Date(Date.now() + 600000).toISOString(), studentId: who });
+    if (String(u).endsWith("/profile")) return resp(200, { memory: { items: [] } });
+    if (String(u).endsWith("/threads")) return init && init.method === "POST" ? resp(201, { threadId: "owned-1" }) : resp(200, { threads: [] });
+    return resp(200, { state: "ok", message: "x", claims: [], sources: [] });
+  };
+  const cfg = () => ({ ok: true, errors: [], title: "Career Counsellor", color: "#1f5fbf", voice: false, warnings: [], theme: "light", layout: "float",
+    mode: "token", key: "", turnUrl: "", tokenUrl: "/student/vc-token", apiBase: "https://vc.example.org", voiceProxy: "", site: "" });
+  const mk = async () => { const doc = makeDoc(); Object.defineProperty(doc, "cookie", { configurable: true, get() { return "access_token=" + JWT; }, set() {} });
+    const h = W.mount(cfg(), doc, fetchImpl, { win, nudgeMs: [0, 0], profilePollMs: [] }); await h.ready; await tick(20);
+    return { h, input: h.host.shadowRoot.find((n) => n.tagName === "TEXTAREA"), panel: byClass(h.host.shadowRoot, "panel") }; };
+  const a = await mk(); a.h.open(); a.input.value = "Which universities have I shortlisted?"; a.h.destroy();
+  const b = await mk();
+  assert.equal(b.panel.hidden, false, "same student: the chat is open again");
+  assert.equal(b.input.value, "Which universities have I shortlisted?", "same student: the draft is back");
+  b.input.value = "student one private draft"; b.h.destroy(); who = "stu-2";
+  const c = await mk();
+  assert.equal(c.input.value, "", "a different student never sees the draft");
+  assert.equal(c.panel.hidden, true, "a different student: the chat does not reopen either");
+  c.h.destroy(); assert.equal(win.__vcWidgetCarry && win.__vcWidgetCarry.draft, "", "c left an empty draft");
+  win.location.pathname = "/student/reports";
+  const d = await mk(); assert.equal(d.panel.hidden, true, "another page: the panel stays closed"); d.h.destroy();
+});
