@@ -1626,12 +1626,16 @@
       else { a.target = "_blank"; a.rel = "noopener noreferrer"; }
       return a;
     }
-    function uiNode(n) {
+    function uiNode(n, guestLines) {
       if (n.t === "Text") return el(doc, "p", "uitext " + n.v, n.text);
       if (n.t === "ToolCard") {
         var tc = el(doc, "div", "uicard tool");
         tc.appendChild(el(doc, "p", "uitext h5", n.label));
-        tc.appendChild(el(doc, "p", "uitext body", n.purpose));
+        // Some guest answers already describe the tool on a line of its own.
+        // Keep the full description whenever any qualification or wording differs.
+        if (!guestLines || guestLines.indexOf(n.label + ": " + n.purpose) < 0) {
+          tc.appendChild(el(doc, "p", "uitext body", n.purpose));
+        }
         var tl = openLink("uibtn primary", n.openLabel, n.open);
         if (tl) tc.appendChild(tl);
         return tc;
@@ -1692,13 +1696,13 @@
         return b;
       }
       var box = el(doc, "div", n.t === "Card" ? "uicard" : n.t === "Row" ? "uirow" : "uicol");
-      n.kids.forEach(function (k) { box.appendChild(uiNode(k)); });
+      n.kids.forEach(function (k) { box.appendChild(uiNode(k, guestLines)); });
       return box;
     }
-    function addUi(bubbleEl, ui) {
+    function addUi(bubbleEl, ui, guestMessage) {
       if (!ui || !bubbleEl) return;
       var wrap = el(doc, "div", "uisurf");
-      wrap.appendChild(uiNode(ui));
+      wrap.appendChild(uiNode(ui, guestMessage ? guestMessage.split(/\r?\n/) : null));
       bubbleEl.appendChild(wrap);
     }
     // B2-1 step 1: the provisional lead line, drawn before the typing card, and taken out again when the answer (or an error) arrives. It is not kept
@@ -1763,7 +1767,7 @@
         if (r.state === "ok" && r.signInSuggested === true) addSignIn(bubbleEl);
       }
       // Unit C1: cards only on an answer (never on a crisis, sign-in or error reply; escalated returned above)
-      if (r.state === "ok" || r.state === "no_sourced_answer") addUi(bubbleEl, r.ui);
+      if (r.state === "ok" || r.state === "no_sourced_answer") addUi(bubbleEl, r.ui, auth ? null : m);
       if (r.state === "ok" && r.claims.length) {
         var ul = el(doc, "ul", "claims");
         ul.setAttribute("role", "list"); // list-style:none drops the list role in some browsers

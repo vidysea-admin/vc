@@ -81,7 +81,7 @@ function page(o) {
     if (u === "/student/vc-token") return resp(200, { token: "site.tok.A", expiresAt: new Date(Date.now() + 600000).toISOString(), studentId: "stu-1" });
     if (String(u).endsWith("/profile")) return resp(200, { memory: { items: [] } });
     if (String(u).endsWith("/threads")) return init && init.method === "POST" ? resp(201, { threadId: "owned-1" }) : resp(200, { threads: [] });
-    return resp(200, Object.assign({ state: o.state, message: o.message, claims: [], sources: [], ui: o.ui }, o.hostAction ? { hostAction: o.hostAction } : {}));
+    return resp(200, Object.assign({ state: o.state, message: o.message, claims: [], sources: o.sources || [], ui: o.ui }, o.hostAction ? { hostAction: o.hostAction } : {}));
   };
   const base = { ok: true, errors: [], title: "Career Counsellor", color: "#1f5fbf", voice: false, warnings: [], theme: "light", layout: "float" };
   const cfg = o.signed
@@ -96,6 +96,58 @@ function page(o) {
   q.shortCalls = () => q.all.filter((c) => c.u === SHORT);
   return q;
 }
+
+test("T-077 guest cards show each exact description once and retain the tools", async () => {
+  const other = { ...toolCard, id: "t1", label: "Subject Selection", purpose: "Select subjects. (after sign-in)" };
+  const message = "Explore these options.\r\nUniversity Search: Find programmes.\r\nSubject Selection: Select subjects.";
+  for (const [state, sources] of [
+    ["ok", []], ["no_sourced_answer", []],
+    ["no_sourced_answer", [{ id: "ref", kind: "web", title: "Reference", url: "https://www.bls.gov/reference" }]],
+  ]) {
+    const ui = surface([toolCard, other, chips]);
+    const before = JSON.stringify(ui);
+    const q = page({ state, sources, message, ui });
+    await q.ask();
+    assert.equal(q.log.textContent.split("Find programmes.").length, 2);
+    assert.ok(q.log.textContent.includes(other.purpose));
+    assert.deepEqual(q.log.findAll(n => n.tagName === "A" && n.textContent === "Open").map(n => n.href), [SITE + "/search", SITE + "/search"]);
+    assert.equal(JSON.stringify(ui), before);
+    assert.ok(q.btn("Costs"));
+    q.h.destroy();
+  }
+});
+
+test("T-077 guest cards use visible lines after page extraction, including Hindi", async () => {
+  const hi = { ...toolCard, label: "कोर्स", purpose: "अपना कोर्स खोजें।" };
+  const q = page({ message: "कोर्स: अपना कोर्स खोजें।", ui: surface([hi]) });
+  await q.ask();
+  assert.equal(q.log.textContent.split(hi.purpose).length, 2);
+  q.h.destroy();
+  const link = SITE + "/search";
+  const withUrl = page({ message: "University Search: Find programmes. " + link, ui: surface([toolCard]),
+    sources: [{ id: "page", kind: "web", title: toolCard.label, url: link }] });
+  await withUrl.ask();
+  assert.ok(!withUrl.log.textContent.includes(link));
+  assert.equal(withUrl.log.textContent.split(toolCard.purpose).length, 2);
+  withUrl.h.destroy();
+});
+
+test("T-077 guest cards preserve near matches, signed-in text and invalid UI fallback", async () => {
+  const line = "University Search: Find programmes.";
+  for (const message of ["More " + line, line + " Extra", "Different: Find programmes.", "University Search:  Find programmes.", "University Search: Find programmes!", "university Search: Find programmes.", line]) {
+    const q = page({ message, signed: message === line, ui: surface([toolCard]) });
+    await q.ask();
+    assert.equal(q.log.textContent.split(toolCard.purpose).length, message.includes(toolCard.purpose) ? 3 : 2, message);
+    q.h.destroy();
+  }
+  for (const ui of [null, surface([{ ...toolCard, open: {} }])]) {
+    const q = page({ message: line, ui });
+    await q.ask();
+    assert.ok(q.log.textContent.includes(line));
+    assert.equal(q.log.findAll(n => n.tagName === "A" && n.textContent === "Open").length, 0);
+    q.h.destroy();
+  }
+});
 
 test("C1 widget: ToolCard, Chips, StepList and ConfirmCard each render from the reply JSON, text only", async () => {
   const q = page({ ui: surface([toolCard, chips, steps, confirm({ type: "ask", text: "Compare them" }, { tickBox: "Yes, go ahead" })]) });
