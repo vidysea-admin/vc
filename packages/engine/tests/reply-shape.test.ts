@@ -238,6 +238,31 @@ function guestDeps(guidance: Record<string, unknown>, tools: string[], sources: 
     grounding: new MockGroundedAnswerer(async () => ({ text, sources })), guestPrivacyJudge: { provider: judge },
   } as unknown as StudentGraphDeps;
 }
+test("T-09: both PathLynks guest guidance requests distinguish stream fit from a measurable comparison", async () => {
+  const text = "Science lu ya commerce? mujhe maths theek-thaak aata hai aur business mein interest hai";
+  const answer = "Commerce mein business ka profit aur kharcha samajh sakte ho. Science mein experiments ke data par maths laga kar dekh sakte ho.";
+  const ask = "Maths mein data samajhna aasaan lagta hai ya abhi practice chahiye?";
+  for (const web of [true, false]) {
+    const base = guestDeps({ answer, ask, inScope: true, nextLines: "NEXT: " + ask }, []);
+    const deps = { ...base, grounding: web ? base.grounding : undefined,
+      detectLanguage: async () => ({ lang: "hi", script: "latin", confidence: 0.99, source: "model" } as const) };
+    const out = await runStudentTurn(deps, { mode: "anonymous", publicPartner: "pathlynks-preprod", text });
+    const grounded = (base.grounding as MockGroundedAnswerer).calls;
+    const plain = (base.provider as MockProvider).calls.filter((c) => c.skillName === "kb-general-guidance");
+    assert.equal(grounded.length, web ? 1 : 0);
+    assert.equal(plain.length, web ? 0 : 1);
+    assert.equal(web ? grounded[0]!.question : (plain[0]!.input as { question: string }).question, text);
+    const prompt = web ? grounded[0]!.systemPrompt : plain[0]!.skillPrompt;
+    assert.match(prompt, /each stream/i);
+    assert.match(prompt, /one short question.*confidence/i);
+    assert.match(prompt, /explicit measure/i);
+    assert.doesNotMatch(prompt, /When the question compares options or asks/);
+    if (!web) assert.match(prompt, /confirmed fact.*saved value/);
+    assert.ok(out.response.message?.startsWith(answer + "\n\n" + ask));
+    assert.equal(out.response.message?.split(ask).length, 2);
+  }
+});
+
 const GERMANY = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution.";
 test("a guidance answer with tool cards uses the model options instead of the fixed chips; without options the fixed chips stay", async () => {
   const withOptions = await runStudentTurn(guestDeps({ answer: GERMANY, nextLines: `NEXT: ${ASK}\nOPTIONS: Compare Germany and Ireland | Show me scholarships` }, ["university_finder"]),
