@@ -15,3 +15,15 @@ Message hash = first 16 hex of sha256 over the stable failure text (paths, timin
 | flaky (load only) | tests/student-classify.test.ts :: "TF-5 (ReDoS): classifyIntent stays linear on hostile input built from the new rule vocabulary" | 4ae3d85b382fc27f44763c8dfc0aa55a831ef42d | 344b42c27404aaa7 | red once in the full-suite run (timing assertion); the file alone passes 14/14 on base and on head |
 
 Source logs for the full run: the first checker's scratchpad logs (packages_engine.test.log, base.b18.log); my own base runs: l2/base.scribe.log, l2/base.b18.log, l2/head.scribe.log (this session's scratchpad).
+
+## T-077 comparison check, 17 December 2026
+
+Baseline SHA 7f023999e3fe5eb0804884455f112b97a5b6baa5. The prior 4ae3d85b test blob above differs. This is a fresh measurement. The worktree ran the same classifier file separately before and after restoring the candidate prompt, verifying the file hashes. The new reply-shape test file was outside that run. No threshold change or test skip.
+
+| Kind | Test node id (package packages/engine) | Test file blob | Message hash | Evidence |
+|---|---|---|---|---|
+| Timing failure on both revisions | tests/student-classify.test.ts :: "TF-5 (ReDoS): classifyIntent stays linear on hostile input built from the new rule vocabulary" | 90d70db7207a97accfaa4c96d4652849f73729f8 | 947b9dee08d8e3c9 | D:/vc/.tmp/vc-t09-class-baseline17.tap and vc-t09-class-actual17.tap. Each returned 68 passed and one failed. Baseline 2.40 and 17.22 ms. Candidate 2.23 and 14.79 ms. |
+
+Command in packages/engine was node --import tsx --test --test-reporter=tap --test-concurrency=1 tests/student-classify.test.ts. Hash uses the normalized assertion message with each numeric value replaced by <n>. This is an outstanding check, with no release waiver.
+
+At 2fcc3898 TF-5 passed in the 214-test run and in three new processes in packages/engine. Each node --import tsx --test --test-name-pattern="TF-5" tests/student-classify.test.ts returned 4 passed, 0 failed. See D:/vc/.tmp/vc-t09-timing-{1,2,3}.log. No threshold change or release waiver.
