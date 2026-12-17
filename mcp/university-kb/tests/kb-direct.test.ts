@@ -573,6 +573,11 @@ test("T-077: polite direct searches preserve score, partial matches and consent 
   assert.equal(plain.hits[0]?.score, 1);
   const question = "Could you please tell me what the visa requirements are?";
   assert.deepEqual(await port.searchKb(question), plain);
+  assert.deepEqual(await port.searchKb("Please, aren't these the visa requirements?"),
+    await port.searchKb("Aren't these the visa requirements?"));
+  assert.deepEqual(await port.searchKb("Please, isn't it about visa requirements?"), plain);
+  assert.deepEqual(await port.searchKb("Don’t students have visa requirements, please?"),
+    await port.searchKb("Don't students have visa requirements?"));
   const partial = await port.searchKb("Please, what are the visa requirements for France?");
   assert.equal(partial.status, "ok");
   if (partial.status !== "ok") throw new Error("unreachable");
