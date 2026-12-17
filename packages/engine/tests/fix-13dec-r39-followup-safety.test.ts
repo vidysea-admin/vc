@@ -10,6 +10,24 @@ const NEET = [{ q: "Tell me about NEET", a: "NEET is the medical entrance." }];
 const GOAL_STEP = [{ q: "Mujhe doctor banna hai", a: "Achha lakshya hai." }, { q: "uske liye kaunsa exam dena padega?", a: "NEET-UG dena hoga." }];
 const VISA = [{ q: "What is the post-study work visa in the UK?", a: "The Graduate Route." }];
 
+test("bare next steps carry only the latest redacted question, never an answer or an older topic", () => {
+  const latest = { q: "Germany or Ireland for computer science with PrivateName?", a: "SecretAnswer" };
+  for (const step of ["Fine, what is my next step?", "Ab mujhe kya karun?", "मेरा अगला कदम?"]) {
+    assert.equal(needsGuestContext(step, [latest]), true, step);
+    const out = resolveGuestFollowUp(step, [...NEET, latest], q => q.replace("PrivateName", "[name]"));
+    assert.match(out, /Germany or Ireland/);
+    assert.doesNotMatch(out, /PrivateName|SecretAnswer|NEET/);
+    for (const bad of [{ ...latest, a: "" }, { q: "I feel hopeless", a: "Help" }, { q: step, a: "OK" },
+      { q: "Show my saved shortlist", a: "Sign in" }, { q: "How do I sign in to PathLynks?", a: "Click" }]) {
+      assert.equal(resolveGuestFollowUp(step, [...NEET, bad]), step, bad.q);
+    }
+    assert.equal(resolveGuestFollowUp(step, []), step);
+  }
+  for (const text of ["What should I do next if my visa is rejected?", "What is my next step for medicine?", "What is my next step? I feel hopeless"]) {
+    assert.equal(resolveGuestFollowUp(text, [latest]), text);
+  }
+});
+
 test("r39 safety: a distressed ask carries nothing on any path and keeps the context judge closed", () => {
   const cases: [string, typeof NEET][] = [
     ["taiyari kaise karun uski, sab bekaar lagta hai", NEET], ["uske liye kaunsa exam, sab bekaar lagta hai?", GOAL_STEP.slice(0, 1)],

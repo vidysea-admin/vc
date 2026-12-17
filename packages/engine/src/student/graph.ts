@@ -2781,7 +2781,7 @@ function newTermAsk(text: string, context: readonly GuestContextTurn[] | undefin
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
   // r39: a distressed ask never opens the context judge (it carries nothing either; see carryPreviousQuestion).
-  (context?.length ?? 0) > 0 && !distressAsk(text) && !newTermAsk(text, context) && (listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []));
+  (context?.length ?? 0) > 0 && !distressAsk(text) && !newTermAsk(text, context) && (isNextStepAsk(text, true) || listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []));
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -3611,6 +3611,12 @@ function carrySignedInTopic(text: string, turns: readonly GuestContextTurn[]): s
 export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestContextTurn[], redact?: (s: string) => string): string {
   // r39 (safety): an ask that shows crisis, stress or distress goes out as typed; no earlier question, list or topic is attached to it.
   if (rawContext.length === 0 || distressAsk(typed) || newTermAsk(typed, rawContext)) return typed;
+  if (isNextStepAsk(typed, true)) {
+    const last = rawContext.at(-1)!;
+    if (!last.a.trim() || distressAsk(last.q) || isSavedDataAsk(last.q) || isNextStepAsk(last.q, true) ||
+        SITE_NAMED_RE.test(last.q) || siteHelpCue(last.q)) return typed;
+    return carryPreviousQuestion(typed, [last], redact) ?? typed;
+  }
   // Vidysea scorecard (3 Dec): the appended tool lines are not part of the answer; "AI University Finder" was carried as an option.
   const context = rawContext.map((t) => ({ ...t, a: withoutToolLines(t.a) }));
   // 00050a: a typo of the leading "which" or of the list pronoun is read as the word; the question comes back exactly as typed unless it resolved.
@@ -4766,12 +4772,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * on it in the crisis node): a saved-data ask is dropped, then the judge, alone; only a "general" verdict survives, as its masked text with the
    * floor spans masked again. Each a is masked. No judge, a timeout, an error or any other verdict = the turn is dropped. Never throws.
    */
-  const guestContext = async (turns: readonly GuestContextTurn[] | undefined): Promise<GuestContextTurn[]> => {
+  const guestContext = async (turns: readonly GuestContextTurn[] | undefined, current: string): Promise<GuestContextTurn[]> => {
     if (!turns || turns.length === 0 || !deps.guestPrivacyJudge || guestJudgePrompt === undefined) return [];
     const judge = deps.guestPrivacyJudge;
+    // Slice before filtering. A rejected last turn must never uncover an older topic.
+    const step = isNextStepAsk(current, true);
     const kept = await Promise.all(
-      turns.slice(-GUEST_CONTEXT_MAX_TURNS).map(async (turn): Promise<GuestContextTurn | undefined> => {
+      turns.slice(step ? -1 : -GUEST_CONTEXT_MAX_TURNS).map(async (turn): Promise<GuestContextTurn | undefined> => {
         if (crisisGuard(turn.q).level !== "none" || isSavedDataAsk(turn.q)) return undefined;
+        if (step && (!turn.a.trim() || distressAsk(turn.q) || isNextStepAsk(turn.q, true) || SITE_NAMED_RE.test(turn.q) || siteHelpCue(turn.q))) return undefined;
         const floor = maskGuestIdentifiers(turn.q);
         // Vidysea retest bfee29bf (4 Dec, F12 intermittent): one stalled context judge call held the turn up to its timeout and then dropped the
         // earlier question, so the follow-up was answered bare. It now uses the same hedged call as the question's own judge.
@@ -4781,6 +4790,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // dropped the turn in 2 of 3 identical runs. site_help resolves a follow-up too, under the same mask guard as the FU-5 downgrade above.
         const usable = verdict?.verdict === "general" || (verdict?.verdict === "site_help" && verdict.masked !== "" && maskedOnlyReplaces(turn.q, verdict.masked));
         if (!usable) return undefined;
+        if (step && (verdict.verdict !== "general" || !verdict.masked.trim() || !maskedOnlyReplaces(turn.q, verdict.masked))) return undefined;
         return { q: finalGuestMask(verdict.masked, floor.spans, floor.masked), a: maskGuestIdentifiers(turn.a).masked };
       }),
     );
@@ -5162,7 +5172,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           .catch(() => ({ verdict: undefined, reason: "error" as const, attempts: 1 as const }))
           .finally(() => { judgeOwnMs = Date.now() - judgeStart; })
         : undefined;
-      const earlyContext = judgedGuest && needsGuestContext(input.text, input.context) ? guestContext(input.context).catch(() => []) : undefined;
+      const earlyContext = judgedGuest && needsGuestContext(input.text, input.context) ? guestContext(input.context, input.text).catch(() => []) : undefined;
       const detected = await timedStage("lang", () => detectLanguage(input.text));
       knownLang = { detected: detected.lang, reply: resolveReplyLang(detected, replyLangs, input.text) };
       const langState = { detectedLang: detected.lang, replyLang: resolveReplyLang(detected, replyLangs, input.text), ...(screen ? { screen } : {}) };
@@ -5265,7 +5275,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // Unit 3 (a): each context q is judged ALONE (never with the current question), in parallel with it; only a "general" q survives.
           // A turn whose fixed-exit check matched but which was not answered by a fixed exit starts its judges here, as before this change.
           const clearedContext: Promise<GuestContextTurn[]> = earlyContext ??
-            (needsGuestContext(input.text, input.context) ? guestContext(input.context) : Promise.resolve([]));
+            (needsGuestContext(input.text, input.context) ? guestContext(input.context, input.text) : Promise.resolve([]));
           const lateStart = Date.now();
           const judgedWithReason = earlyJudge
             ? await earlyJudge
@@ -5313,7 +5323,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const ownMasked = restoreListPronoun(input.text, keepJudgedCountries(input.text, judged.masked, judgeMask));
             // VC-80: the item names carried from the previous answer pass the same redactors as the question (PathLynks guests: the model-question set).
             const redactItem = (s: string) => (pathlynksGuest ? guestModelQuestion(s, deps.speakers) : redactPersonalIdentifiers(s, deps.speakers, []));
-            const masked = resolveGuestFollowUp(ownMasked, await timedStage("context", () => clearedContext), redactItem).slice(0, MAX_STUDENT_TEXT);
+            const cleared = await timedStage("context", () => clearedContext);
+            const rawStep = isNextStepAsk(input.text, true);
+            const maskedStep = isNextStepAsk(ownMasked, true);
+            const step = rawStep || maskedStep;
+            const masked = (rawStep === maskedStep ? resolveGuestFollowUp(ownMasked, cleared, redactItem) : ownMasked).slice(0, MAX_STUDENT_TEXT);
             // vidysea-53 P2 (00042): "Which of these is the cheapest?" with nothing to point at asks what to compare (fixed text, no model call).
             // 00050a: an ordinal ("the second one", "doosra wala") that resolved nothing asks which one is meant, never the topic decline.
             if (masked === ownMasked && (bareListReference(masked) || ordinalReference(masked))) {
@@ -5328,10 +5342,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             // 6 Dec (PL-57): the earlier turns are dropped below, so the intent tools are picked here. A bare next-step follow-up ("Okay, what should
             // I do first?") takes the earlier question's tools, unless that question was a stress turn or one the topic guard keeps tool-free. Only
             // closed catalog ids cross into the state; no earlier text does.
-            const priorQ = input.context?.at(-1)?.q;
-            const carryCtx = priorQ !== undefined && !stressSignal(priorQ) && !catalogToolGuard(priorQ) ? input.context : undefined;
-            const guestCarryTools = intentToolsForTurn(masked, input.publicPartner, carryCtx).map((t) => t.id);
-            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool: catalogToolGuard(input.text), guestCarryTools };
+            const toolContext = step ? cleared : input.context;
+            const priorQ = toolContext?.at(-1)?.q;
+            const carryCtx = priorQ !== undefined && !stressSignal(priorQ) && !catalogToolGuard(priorQ) ? toolContext : undefined;
+            const guestNoTool = catalogToolGuard(input.text) || (step && (masked === ownMasked || !carryCtx || catalogToolGuard(lastQ)));
+            const guestCarryTools = guestNoTool ? [] : intentToolsForTurn(masked, input.publicPartner, carryCtx).map((t) => t.id);
+            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools };
             if (classifyQuestion(masked).class !== "generic") {
               const library = deps.careerLibrary ? await careerLibraryReply(masked) : undefined;
               if (library) {
@@ -5342,7 +5358,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                 };
               }
             }
-            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: firstGuestTurn, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool: catalogToolGuard(input.text), guestCarryTools };
+            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: firstGuestTurn, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools };
           }
           // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
           // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
@@ -7029,7 +7045,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const authenticated = input.mode === "authenticated";
     // Review (7 Dec): a text with the saved shortlist added goes to the web only when the library has no answer, never early.
     const early: EarlyGuestWork = earlyWeb ? earlyGuestWork(input, lang.reply, lang.judged === true, screen) : {};
-    emitLead(input, lang.reply, screen ?? early.noSource);
+    // Only the final reply has checked tool exclusions for the previous question.
+    if (authenticated || !(isNextStepAsk(lang.typed ?? "", true) || isNextStepAsk(input.text, true))) {
+      emitLead(input, lang.reply, screen ?? early.noSource);
+    }
     // Anonymous: structurally search-only, whatever the port offers (A15c, B24.6).
     const searchKb = deps.kb.searchKb.bind(deps.kb);
     const askKb = authenticated ? deps.kb.askKnowledgeBase?.bind(deps.kb) : undefined;

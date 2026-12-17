@@ -108,6 +108,60 @@ const understandDeps = (answer: unknown, env: Record<string, string> = {}, event
 const callsOf = (u: Partial<StudentGraphDeps>) => (u.understand!.provider as unknown as { calls: { input: unknown }[] }).calls;
 const GENERAL = "What are my options?";
 
+test("next step uses the immediately preceding general question on both portals, never its answer or shadow history", async () => {
+  const text = "Fine, what is my next step?";
+  const comparison = "Germany or Ireland for masters in computer science?";
+  for (const partner of ["pathlynks-preprod", "vidysea-dev"]) {
+    for (const verdict of ["general", "stored_data"]) {
+      const provider = fake(() => ({ answer: "Compare the courses and costs.", inScope: true }));
+      const u = understandDeps(good);
+      const judge = fake(r => {
+        const q = (r.input as { question: string }).question.split("\n")[1]!;
+        return { verdict: q === text ? verdict : "general", masked: q, reason: "test" };
+      });
+      await guest(text, { provider, guestPrivacyJudge: { provider: judge }, ...u }, [
+        { q: "Tell me about architecture", a: "OldAnswer" }, { q: comparison, a: "SecretAnswer" },
+      ], partner);
+      await flush();
+      const sent = JSON.stringify(provider.calls.map(call => (call as {input: unknown}).input));
+      assert.match(sent, /Germany or Ireland for masters/i, partner + verdict);
+      assert.doesNotMatch(sent, /SecretAnswer|OldAnswer|Tell me about architecture/);
+      assert.doesNotMatch(JSON.stringify(callsOf(u)), /Germany|Ireland|SecretAnswer|OldAnswer/);
+      assert.doesNotMatch(JSON.stringify(judge.calls), /architecture|SecretAnswer|OldAnswer/);
+    }
+  }
+});
+
+test("next step refuses intervening turns and respects tool exclusions in the lead and final reply", async () => {
+  const text = "What should I do next?";
+  for (const [scenario, q] of [
+    ["stored_data", "Which career suits me?"], ["timeout", "Which career suits me?"],
+    ["site_help", "Which career suits me?"], ["unanswered", "Which career suits me?"],
+    ["distress", "I feel hopeless about my career"], ["saved", "Show my saved shortlist"],
+    ["step", "What is my next step?"], ["mask", "Which career suits me?"],
+    ["guard", "What is the application fee for engineering after 12th?"],
+  ] as const) {
+    const judge = fake(r => {
+      const ask = (r.input as { question: string }).question.split("\n")[1]!;
+      if (ask === q && scenario === "timeout") return new Promise((_, reject) => r.signal?.addEventListener("abort", () => reject(new Error("timeout"))));
+      const verdict = ask === q && (scenario === "site_help" || scenario === "stored_data") ? scenario : "general";
+      return { verdict, masked: ask === q && scenario === "mask" ? "Unrelated topic" : ask, reason: "test" };
+    });
+    const provider = fake(() => ({ answer: "Tell me about your interests.", inScope: true }));
+    const leads: unknown[] = [];
+    const out = await runStudentTurn(deps({ provider, guestPrivacyJudge: { provider: judge, timeoutMs: 100, hedgeMs: 60 } }), {
+      mode: "anonymous", publicPartner: "pathlynks-preprod", text,
+      context: [{ q: "Germany or Ireland for masters?", a: "OldAnswer" }, { q, a: scenario === "unanswered" ? "" : "SecretAnswer" }],
+    }, { onLead: lead => leads.push(...lead.tools) });
+    assert.deepEqual(leads, [], scenario);
+    const sent = JSON.stringify(provider.calls.map(call => (call as {input: unknown}).input));
+    assert.doesNotMatch(sent, /Germany|Ireland|SecretAnswer|OldAnswer|Unrelated topic/, scenario);
+    if (scenario !== "guard") assert.doesNotMatch(sent, /follow-up to:/i, scenario);
+    else assert.match(sent, /application fee/i);
+    assert.doesNotMatch(JSON.stringify(out.response), /career.library|career.discovery|vidysea_discover/i, scenario);
+  }
+});
+
 test("shadow: a judged-general guest turn gives an identical reply with understand on and off, and one text-free line", async () => {
   for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
     const events: UnderstandEvent[] = [];

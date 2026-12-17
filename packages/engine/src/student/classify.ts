@@ -661,10 +661,13 @@ const NEXT_STEP_RES: RegExp[] = [
   /\bab\s+(?:mujhe\s+)?kya\s+kar(?:na|u|un|oon)\b/iu,
   /(?:मेरा|अगला)\s+(?:अगला\s+)?(?:कदम|स्टेप)/u,
 ];
-export function isNextStepAsk(text: string): boolean {
+export function isNextStepAsk(text: string, bareOnly = false): boolean {
   const t = (text ?? "").normalize("NFKC").replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
   if (t.length === 0 || t.length > 200 || isSavedDataAsk(t)) return false;
-  return NEXT_STEP_RES.some((re) => re.test(t));
+  if (!bareOnly) return NEXT_STEP_RES.some((re) => re.test(t));
+  // A qualified question ("what should I do next if ...") supplies its own topic.
+  const bare = t.replace(/^(?:fine|ok(?:ay)?)[\s,.!]+/iu, "").replace(/[?!.।]+$/u, "").trim();
+  return NEXT_STEP_RES.some(re => re.exec(bare)?.[0] === bare);
 }
 
 /** Indian cities the topic vocabulary knows only as institute campuses ("IIT Kanpur"); elsewhere they are where the student lives. */
