@@ -138,7 +138,7 @@ import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
 export const withProductionVidyseaLinks = (text: string): string => text.replace(DEV_VIDYSEA_ORIGIN, VIDYSEA_PRODUCTION);
-import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
+import { CAREER_LIBRARY_FREE_LINE, CAREER_LIBRARY_SIGN_IN_LINE, CAREER_LIBRARY_TIMEOUT_MS, NAVIGATE_LOCKED_TEXT, SITE_SEARCH_TIMEOUT_MS, fitsSiteSearch, isEmptySiteSearch, isProgrammeListAsk, parseSiteSearch, siteSearchBroadMatch, siteSearchBroadText, siteSearchNoneText, siteSearchEvidence, siteSearchText, type SiteSearchClient, careerCategoryAnswer, careerLibraryAnswer, parseCareerCategoryRows, parseCareerLibraryRows, type CareerLibraryClient, NAVIGATE_UNKNOWN_TEXT, PATHLYNKS_PUBLIC_PAGE_IDS, VIDYSEA_RECIPES, isPublicRecipeAsk, isSignInToolAsk, isVcSelfAsk, guestToolPromo, navigateSteps, shortlistChangeAsk, withoutProgrammeWords, siteSearchFor, programmeCountryChoice, fieldIn, pathlynksPublicGuidance, pathlynksSiteHelp, signInToolReply, siteHelpCue, vidyseaOverviewGuidance, vidyseaPricingGuidance, vidyseaPublicGuidance, vidyseaSiteHelp, vcSelfInLang, type NavCatalogue } from "../tools/navigate.js";
 import {
   DEFAULT_STALE_AFTER_MONTHS,
   countriesIn,
@@ -5163,8 +5163,20 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // Review (4 Dec): nor does a turn one of the fixed exits below answers (site guidance, a sign-in tool or SOP ask, an off-topic ask, a tool
       // location), so those turns make no judge call, as before. Only the catalogue-backed public recipe (publicNav) can still leave one unread.
       const matchText = textForMatching(input.text);
-      const fixedExit = input.mode === "anonymous" && ((input.publicPartner === "pathlynks-preprod" ? pathlynksPublicGuidance(input.text, input.publicPage) !== undefined
-        : input.publicPartner === "vidysea-dev" && vidyseaPublicGuidance(input.text) !== undefined) ||
+      const directGuidance = input.mode !== "anonymous" ? undefined
+        : input.publicPartner === "pathlynks-preprod" ? pathlynksPublicGuidance(input.text, input.publicPage)
+        : input.publicPartner === "vidysea-dev" ? vidyseaPublicGuidance(input.text) : undefined;
+      let guidance = directGuidance;
+      if (!guidance && input.mode === "anonymous" && input.publicPartner === "vidysea-dev" &&
+          /^\s*(?:is (?:it|that) free|how much does it cost)\??\s*$/i.test(input.text)) {
+        // Only the last answered site overview supplies the referent. Never render history or infer a price.
+        const last = input.context?.at(-1);
+        if (typeof last?.q === "string" && typeof last.a === "string" && last.a.trim() && vidyseaOverviewGuidance(last.q)) {
+          const pricing = vidyseaPricingGuidance("pricing");
+          if (pricing) guidance = { ...pricing, message: "You can explore universities without an account. For counselling, check what the package includes and what it costs.\n" + pricing.message };
+        }
+      }
+      const fixedExit = input.mode === "anonymous" && (guidance !== undefined ||
         isSignInToolAsk(matchText) || /\b(?:sops?|statement\s+of\s+purpose|personal\s+statement)\b/i.test(matchText) ||
         isOutOfScopeQuestion(matchText) || isOffTopicQuestion(matchText) ||
         (maskGuestIdentifiers(input.text).spans.length === 0 && toolLocation(input.text, input.publicPartner) !== undefined));
@@ -5186,15 +5198,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // No student data is read or stored; a missing page or catalogue falls through to the existing sign-in / KB handling below.
         // Review 8: markup, emoji and invisible characters ("best universities in <b>Canada</b>", "compare two colleges 😀") are not part of the ask. The
         // cleaned copy is used ONLY to match a tool or an off-topic ask; the privacy classifier below still reads the original text.
-        const guidance = input.publicPartner === "pathlynks-preprod"
-          ? pathlynksPublicGuidance(input.text, input.publicPage)
-          : input.publicPartner === "vidysea-dev" ? vidyseaPublicGuidance(input.text) : undefined;
         if (guidance) {
           await count("answered");
           return {
             ...langState,
             result: {
               response: { ...emptyResponse(input, "ok", siteHelpInScript(guidance.message, guidance.sources, langState.replyLang)), sources: guidance.sources },
+              ...(!directGuidance ? { noToolReply: true } : {}),
               selectedTool: "navigate_steps",
               claimSourceKinds: [],
             },

@@ -1373,6 +1373,25 @@ test("unit 3 context: a valid context is accepted; oversize or malformed context
   } finally { w.cleanup(); }
 });
 
+test("J8: Vidysea overview then pricing returns the four sources without a judge call", async () => {
+  const { w, judge, headers } = await vidyseaGuestWorld();
+  try {
+    const opts = { headers, ip: "198.51.100.31" };
+    const q = "What is Vidysea?";
+    const first = await w.handler(anonRequest({ text: q }, opts));
+    const a = JSON.parse(first.body).message;
+    assert.match(a, /Vidysea helps/);
+    const res = await w.handler(anonRequest({ text: "is it free?", context: [{ q, a }], invite: false }, opts));
+    assert.equal(res.status, 200);
+    const reply = JSON.parse(res.body);
+    assert.match(reply.message, /counselling.*package/i);
+    assert.deepEqual(reply.sources.map((x: { url: string }) => new URL(x.url).pathname),
+      ["/packages", "/contact", "/services/counselling-for-study-abroad", "/student/packages"]);
+    assert.equal(reply.hostAction, undefined);
+    assert.deepEqual(judge.calls, []);
+  } finally { w.cleanup(); }
+});
+
 test("unit 3 context: a Vidysea guest follow-up is resolved with the context topic; no partner ignores context entirely", async () => {
   const { w, judge, headers } = await vidyseaGuestWorld();
   try {
