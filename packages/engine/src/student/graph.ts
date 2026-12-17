@@ -5409,9 +5409,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               const previous = cleared.at(-1);
               const bareCost = /^(?:how much (?:does|will|would) (?:it|that) cost|what (?:is|are) the costs?|what about (?:the )?costs?)$/.test(ask);
               let topic = "";
-              if (bareCost && previous?.adjacentGeneral && previous.q === input.context?.at(-1)?.q &&
-                  masked === input.text.trimEnd() + ' (follow-up to: "' + previous.q + '")') {
-                topic = previous.q.trim().toLowerCase().replace(/[?.!]$/, "").replace(/^(?:tell me about|i want to|i am interested in) /, "");
+              if (bareCost && previous?.adjacentGeneral && previous.q === input.context?.at(-1)?.q) {
+                // resolveFixedFollowUp may carry only a destination. Require that
+                // exact suffix and a matching country in the verified last turn.
+                const destination = singleDestination(previous.q);
+                const prefix = input.text.trimEnd();
+                if (masked === prefix + ' (follow-up to: "' + previous.q + '")' ||
+                    (destination && masked === prefix + " (for studying in " + titleCase(destination) + ")")) {
+                  topic = previous.q.trim().toLowerCase().replace(/[?.!]$/, "").replace(/^(?:tell me about|i want to|i am interested in) /, "");
+                }
               } else if (masked === input.text) {
                 const direct = ask.replace(/ for (?:indian|international|non-eu) students$/, "");
                 topic = /^(?:how much|what) (?:does|would|will) (.+) cost$/.exec(direct)?.[1]
@@ -5599,7 +5605,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       return { ...langState, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
     }))
-    .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", judged: s.guestMasked === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) }))
+    .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", judged: s.guestMasked === true, hasStudyBudget: !!s.studyBudget, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) }))
     .addNode(STUDENT_NODES.coach, async (s: State) => ({ result: await coach(s.input, Boolean(s.priorFlag)) }))
     .addNode(STUDENT_NODES.explore, async (s: State) => ({ result: await explore(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) }))
     .addNode(STUDENT_NODES.tool, async (s: State) => {
@@ -6510,7 +6516,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * grounding links (if any) are `sources` entries of kind `web`. A failure, a timeout or an output the guards refuse is the fixed refusal text,
    * so the turn never errors.
    */
-  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork, typed?: string): Promise<StudentTurnResult> {
+  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork, typed?: string, hasStudyBudget = false): Promise<StudentTurnResult> {
     // 2 Dec: the gap (or no_answer) is written here for every reply except a general guidance answer, whose write `finish` makes or skips.
     const settle = () => recordNoAnswer(input, searchFailed);
     // PL-G-014 (9 Dec): a Hindi or Hinglish turn gets the line in its own language; English keeps the exact fixed text.
@@ -6600,6 +6606,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // the answer state and the counts. A follow-up resolved from context ("and the hostel fee?" after IIT Bombay) has no placeholder and keeps it.
     const fee = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/u.test(input.text) ? undefined : namedFeeFallback(input.text, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en");
     if (fee) return { ...reply(fee.message, fee.sources), guidanceAnswer: { searchFailed } };
+    // If the amount guard removed all guidance, let the verified budget
+    // replace this placeholder before the single answered/no_answer count.
+    if (hasStudyBudget && !searchFailed && judged && input.mode === "anonymous") {
+      return { ...reply(refusal), guidanceAnswer: { searchFailed } };
+    }
     await settle();
     const off = officialFallback(input, replyLang);
     return off ? reply(`${refusal}${String.fromCharCode(10).repeat(2)}${off.line}`, off.sources, "reference_only") : reply(refusal);
@@ -7199,7 +7210,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
   }
 
-  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean; typed?: string }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
+  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean; typed?: string; hasStudyBudget?: boolean }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
     const fromSite = siteTried ? undefined : await siteSearchAnswer(input, priorFlag, lang, screen);
     if (fromSite) return fromSite;
     const authenticated = input.mode === "authenticated";
@@ -7264,7 +7275,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
     let ask: AskToolOutput | undefined;
     if (hits.length === 0) {
-      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early, lang.typed);
+      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early, lang.typed, lang.hasStudyBudget);
       try {
         ask = await timedStage("kb_ask", () => askKb(publicQuestion));
       } catch {

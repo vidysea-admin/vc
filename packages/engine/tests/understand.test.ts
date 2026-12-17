@@ -293,7 +293,29 @@ test("Study budget: give separate dated tuition and living estimates after empty
   }
 });
 
+test("Study budget: destination-only continuations cannot present unverified tuition as a priced answer", async () => {
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
+    for (const [prior, amount, host] of [
+      [dutchStudy, "€1,500", "www.studyinnl.org"],
+      [{ q: "Tell me about a master's in Ireland", a: "Options" }, "€21,050", "www.educationinireland.com"],
+    ] as const) {
+      for (const text of ["What about the cost?", "What about costs?", "How much will it cost?"]) {
+        const counts: string[] = [];
+        const { response } = await guest(text, { ...echoJudge, now: studyBudgetDay,
+          provider: fake(() => ({ answer: "Tuition is €77,777 and living costs are €6,666 monthly.", inScope: true })),
+          countAnonymous: async k => { counts.push(k); } }, [prior], partner);
+        assert.ok(response.message?.includes(amount), partner + " " + text + " " + response.message);
+        assert.doesNotMatch(response.message!, /77,777|6,666/);
+        assert.equal(new URL(response.sources[0]!.url!).hostname, host);
+        assert.equal(response.answerBasis, "web");
+        assert.deepEqual(counts, ["answered"]);
+      }
+    }
+  }
+});
+
 test("Study budget: never recover an older question after rejection, masking or a site-help verdict", async () => {
+  for (const text of ["how much does it cost?", "What about the cost?"])
   for (const verdict of ["site_help", "stored_data", "masked", "blank", "different", "currentSiteHelp", "general"]) {
     let priorCalls = 0;
     const judge = fake(r => {
@@ -305,11 +327,21 @@ test("Study budget: never recover an older question after rejection, masking or 
         masked: latest && verdict === "masked" ? "[NAME]" : q, reason: "test" };
     });
     const last = verdict === "blank" ? { ...dutchStudy, a: "" } : verdict === "different" ? { q: "I like music", a: "OK" } : { ...dutchStudy };
-    const { response } = await guest("how much does it cost?", { now: studyBudgetDay, provider: fake(() => genericCost),
+    const { response } = await guest(text, { now: studyBudgetDay, provider: fake(() => genericCost),
       guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 } }, [dutchStudy, last]);
     if (verdict === "general") assert.match(response.message!, /€30,000/);
     else assert.doesNotMatch(response.message!, /€30,000/, verdict);
     assert.equal(judge.calls.length, 3);
+  }
+});
+
+test("Study budget: an unavailable search or a topic decline never becomes a verified budget", async () => {
+  const failed = fakeKb({ anonymous: true, search: () => { throw new Error("unavailable"); } });
+  for (const mode of ["failed", "decline"]) {
+    const { response } = await guest("What about the cost?", { ...echoJudge, now: studyBudgetDay,
+      ...(mode === "failed" ? { kb: failed } : {}),
+      provider: fake(() => mode === "failed" ? genericCost : { answer: "", inScope: false }) }, [dutchStudy]);
+    assert.doesNotMatch(JSON.stringify(response), /studyinnl|€30,000/);
   }
 });
 
