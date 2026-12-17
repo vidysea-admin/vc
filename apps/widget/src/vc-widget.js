@@ -1162,6 +1162,9 @@
     doc = doc || root.document;
     var win = (env && env.win) || root;
     var auth = cfg.authenticated || null, authBase = auth && auth.basePath;
+    // Guest controls follow the student's last question, never the answer or a stored preference.
+    var guestHindi = !auth && isHindi(pageLang(doc));
+    var hindiLetter = /(?=\p{L})\p{Script=Devanagari}/u, latinLetter = /(?=\p{L})\p{Script=Latin}/u;
     var authValid = !!(auth && cfg.mode === "proxy" && typeof authBase === "string" &&
       /^\/(?![\/\\])[^\\?#%\s]*$/.test(authBase) && !/[\u0000-\u001f\u007f]/.test(authBase) &&
       !authBase.split("/").some(function (s) { return s === "." || s === ".."; }));
@@ -1415,8 +1418,14 @@
       sendBtn.disabled = off || readOnlyChat;
       modeVoice.disabled = readOnlyChat;
       input.readOnly = readOnlyChat;
-      input.placeholder = readOnlyChat ? "Read-only chat" : "Type your question";
+      input.placeholder = readOnlyChat ? "Read-only chat" : guestHindi ? "अपना सवाल लिखें" : "Type your question";
       if (auth) sendBtn.textContent = pendingTurn ? "Retry" : "Send";
+      else {
+        input.setAttribute("aria-label", guestHindi ? "आपका संदेश" : "Your message");
+        input.setAttribute("lang", guestHindi ? "hi" : "en");
+        sendBtn.setAttribute("lang", guestHindi ? "hi" : "en");
+        sendBtn.textContent = guestHindi ? "भेजें" : "Send";
+      }
       input.disabled = dead || destroyed;
       if (!dead && !busy && !waitTimer) status.textContent = "";
     }
@@ -1579,7 +1588,10 @@
       // answer counts as context; an unanswered turn keeps its question with an empty answer, the newest one only, as live turns do.
       list.forEach(function (t, i) {
         if (!t || typeof t.q !== "string" || typeof t.a !== "string" || !t.q || t.state === "escalated") return;
-        add("me", t.q.slice(0, MAX_TEXT));
+        var question = t.q.slice(0, MAX_TEXT);
+        if (hindiLetter.test(question)) guestHindi = true;
+        else if (latinLetter.test(question)) guestHindi = false;
+        add("me", question);
         var r = normalizeReply({ state: t.state, message: t.a.slice(0, 8000), sources: t.sources, claims: [] });
         if (t.a || r.state !== "ok") showReply(r);
         var answered = !!t.a && typeof t.state === "string" && (r.state === "ok" || (r.state === "no_sourced_answer" && r.sources.some(function (s) { return s.href && !s.page; })));
@@ -1588,6 +1600,7 @@
         n += 1;
       });
       guestTurns = guestTurns.slice(-CONTEXT_TURNS);
+      if (n) refreshControls();
       return n;
     }
     // Unit C1: draw a checked A2UI tree (normalizeUi). Text only through textContent. vc_open: a link; this site's own pages open in the same
@@ -3971,6 +3984,8 @@
       var text = input.value.trim();
       if (!text || busy || dead || waitTimer) return;
       if (text.length > MAX_TEXT) { add("err", TOO_LONG_TEXT); return; } // the API rejects over 4000 with a 400; keep the text in the box
+      if (hindiLetter.test(text)) guestHindi = true;
+      else if (latinLetter.test(text)) guestHindi = false;
       add("me", text);
       input.value = ""; updateCount();
       setBusy(true, LOOKING_TEXT);

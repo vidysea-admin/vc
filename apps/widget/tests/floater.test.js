@@ -114,6 +114,7 @@ const KEY_CFG = (extra) => Object.assign({ ok: true, errors: [], mode: "key", ke
 function setup(cfgOver, opts) {
   opts = opts || {};
   const doc = makeDoc();
+  if (opts.pageLang) doc.documentElement.lang = opts.pageLang;
   const win = makeWin(opts.vw || 1280, opts.vh || 800);
   if (opts.observer) win.MutationObserver=opts.observer;
   if (opts.sessionStorage) win.sessionStorage = opts.sessionStorage; // D-177: set before the mount, as a real tab's is
@@ -576,6 +577,49 @@ test("VA18 unchanged: 401 shows 'Chat unavailable' and disables the box; 429 sho
     assert.match(byClass(r.shadow, "status").textContent, /Please wait 17 s/);
     assert.equal(r.input.value, "slow down", "the message is given back");
   } finally { globalThis.setInterval = si; globalThis.clearInterval = ci; }
+});
+
+test("T-077 guest composer follows accepted questions and keeps neutral turns in the same language", async () => {
+  const q = setup({}, {fetch: async () => okReply("An English reply")});
+  const send = byClass(q.shadow, "send");
+  assert.equal(q.input.placeholder, "Type your question");
+  assert.equal(send.textContent, "Send");
+  for (const text of ["१२३।", "क".repeat(4001)]) {
+    await sendText(q, text);
+    assert.equal(send.textContent, "Send");
+  }
+  for (const text of ["MBA कहाँ करूँ?", "१२३।", "42?", "🙂"]) {
+    await sendText(q, text);
+    assert.equal(q.input.placeholder, "अपना सवाल लिखें");
+    assert.equal(q.input.getAttribute("aria-label"), "आपका संदेश");
+    assert.equal(send.textContent, "भेजें");
+    assert.equal(send.getAttribute("lang"), "hi");
+    assert.equal(q.input.getAttribute("lang"), "hi");
+  }
+  const other = setup();
+  assert.equal(byClass(other.shadow, "send").textContent, "Send");
+  other.h.destroy();
+  await sendText(q, "How much?");
+  assert.equal(q.input.getAttribute("aria-label"), "Your message");
+  assert.equal(q.input.placeholder, "Type your question");
+  assert.equal(send.textContent, "Send");
+  assert.equal(q.input.getAttribute("lang"), "en");
+  assert.equal(send.getAttribute("lang"), "en");
+  q.h.destroy();
+});
+
+test("T-077 guest composer starts in the page language and never changes signed-in retry", async () => {
+  const q = setup({}, {pageLang:"hi-IN"});
+  assert.equal(q.input.getAttribute("aria-label"), "आपका संदेश");
+  assert.equal(byClass(q.shadow, "send").textContent, "भेजें");
+  q.h.destroy();
+  const f = authFetch(url => url.endsWith("/turns") ? resp(503,{}) : null);
+  const a = setup(AUTH_CFG(), {pageLang:"hi-IN",fetch:f});
+  await a.h.ready;
+  await sendText(a, "मेरा सवाल");
+  assert.equal(a.input.getAttribute("aria-label"), "Your message");
+  assert.equal(byClass(a.shadow, "send").textContent, "Retry");
+  a.h.destroy();
 });
 
 test("VA18 unchanged: Esc closes the panel, focus returns to the bubble, and the roles/labels are kept", () => {
@@ -4542,6 +4586,29 @@ test("3 Dec reopen: a same-site Open leaves only the marker; a modified click or
   assert.equal(tab2.store.has("vc-reopen"), false, "another site opens in a new tab; nothing to reopen here");
   o.h.destroy();
 });
+test("T-077 guest composer follows rendered history but never a stale response", async () => {
+  for (const late of [false, true]) {
+    const tab = tabSession(REOPEN_ID);
+    tab.store.set("vc-reopen", String(Date.now()));
+    let release;
+    const history = new Promise(resolve => { release = resolve; });
+    const q = setup({}, {sessionStorage:tab.storage, fetch:async url => url.endsWith("/history") ? history : okReply("Fine")});
+    await tick(20);
+    if (late) await sendText(q, "Find universities");
+    release(resp(200, {turns:[
+      {q:"How?",a:"Fine",state:"ok"},
+      {q:"खर्च कितना है?",a:"Answer",state:"ok"},
+      {q:"१२३।",a:"Answer",state:"ok"},
+      {q:"Ignored",a:"Skip",state:"escalated"},
+      {q:"Invalid",a:null,state:"ok"}
+    ]}));
+    await tick(20);
+    assert.equal(byClass(q.shadow,"send").textContent, late ? "Send" : "भेजें");
+    assert.equal(q.input.getAttribute("lang"), late ? "en" : "hi");
+    q.h.destroy();
+  }
+});
+
 test("3 Dec reopen: a guest's next page opens the chat with the same turns read back, no welcome card, and they are context for the next question", async () => {
   const tab = tabSession(REOPEN_ID); tab.store.set("vc-reopen", String(Date.now()));
   const calls = [];
