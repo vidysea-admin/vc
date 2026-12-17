@@ -1,99 +1,56 @@
-# Verdict: FAIL
+# W04 — Independent checker A
 
-Cycle checked: 1
+**Verdict: PASS**
+Cycle checked: 2
 Policy-Version: proportional-verification/2026-11-22.19
-Unit: T-077 W04 guest next steps
-Tier: L — independent checker A
-Base: `123a5869f8218897d792e7cd6bab31e9878610c3`
-Head: `73fa621f052972d1005345cc9df512812cdbf944`
+Tier: L
+HEAD: `2a78620469dae9c75dfcf8f878014fb5ca4b45a8`
+Base: `123a5869`
+Repair: `dc81006d`
 
-## CHECK-PLAN
+### Findings
 
-Verify B2 guest next-step resolution, latest answered general question selection, shadow isolation, provisional leads and final tool exclusions on both portals using synthetic providers.
+No blocking findings within the requested scope.
 
-## SCOREBOARD
-
-| Check | Result |
+| Acceptance check | Result |
 |---|---|
-| Requested regression tests | PASS — 42/42 |
-| Independent synthetic matrix | FAIL — 112/128 passed |
-| English and Devanagari variants | PASS |
-| Hinglish including `Mera next step kya hai?` | PASS |
-| Hinglish `Next step kya hai?` | FAIL |
-| Shadow isolation | PASS |
-| Provisional leads | PASS — zero emitted |
-| Final tool exclusions | FAIL |
+| Both Hinglish phrases as current and previous turns | PASS |
+| Germany named-topic retention on both portals | PASS |
+| Rejected, unanswered and older history exclusion | PASS |
+| Guarded final tool suppression | PASS |
+| Provisional lead suppression | PASS |
+| Shadow history isolation | PASS |
+| Qualified next-step questions remain independent | PASS |
 
-## FAILURES
+### Commands and evidence
 
-**B2 — Bare Hinglish next-step detection loses context and bypasses tool exclusions on both portals.**
-
-`packages/engine/src/student/classify.ts:661,671–675` consumes `kya` in the initial match, leaving `hai` as the suffix. The suffix validator consequently rejects the bare question.
-
-Independently reproduced on `pathlynks-preprod` and `vidysea-dev`.
-
-1. After an answered general question, `What about studying computer science in Germany?`, asking `Next step kya hai?` sends only the current question to the answer provider. The previous question receives no context judgment.
-2. After `What is the application fee for engineering after 12th?`, the same follow-up produces a Career Library link despite the prior topic exclusion when the synthetic judge suggests that tool.
-3. When `Next step kya hai?` is itself the preceding answered turn, `What next?` incorrectly carries that topicless question.
-
-Affected downstream locations are `graph.ts:2784`, `3614–3618`, `4784–4788` and `5332–5354`.
-
-The positive control `Mera next step kya hai?` carries Germany and suppresses the application-fee tool correctly.
-
-## Commands and evidence
-
-Working directory `D:\vc\.worktrees\vc-dec17\packages\engine`.
+From `.worktrees/vc-dec17/packages/engine`:
 
 ```powershell
 node --import tsx --test tests/understand.test.ts tests/fix-13dec-r39-followup-safety.test.ts tests/lead-every-answer.test.ts
 ```
 
-```text
-tests 42
-pass 42
-fail 0
-cancelled 0
-skipped 0
-duration_ms 16277.9672
-Exit 0
-```
+Exit 0. **42 passed, 0 failed, 0 skipped** in 17.53 seconds.
 
-Independent synthetic graph matrix executed through `node --import tsx --input-type=module -`, covering eight phrases, eight context scenarios and both portals.
+Independent synthetic graph probes using `node --import tsx --input-type=module -` with fake providers and KB:
 
-```text
-total=128 shadows=98 leads=0 failures=16
-Next step kya hai? failures=16
-Other seven phrases failures=0
-Exit 1
-```
+- 60 scenarios across both portals, 0 failures.
+- 52 shadow calls, all restricted to the current question.
+- Zero provisional leads.
+- 16 permitted tool-bearing responses.
+- Two qualified-question controls passed.
+- B2 falsification passed GREEN → RED → GREEN by removing and restoring an intervening step in synthetic input.
 
-Minimal independently executed reproduction:
+The initial probe incorrectly expected shadow calls after stored-data verdicts and provider calls during distress escalation. Corrected those expectations against the implementation and reran successfully.
 
 ```powershell
-@'
-import {isNextStepAsk as step} from './src/student/classify.ts';
-import {needsGuestContext as needs,resolveGuestFollowUp as resolve} from './src/student/graph.ts';
-const t='Next step kya hai?', ctx=[{q:'What about studying computer science in Germany?',a:'Answered'}];
-console.log(step(t),step(t,true),needs(t,ctx),resolve(t,ctx));
-console.log(resolve('What next?',[{q:t,a:'Answered'}]));
-'@ | node --import tsx --input-type=module -
+node D:/ai_os/.claude/skills/maker/tools/tick.mjs --route 123a5869..2a786204 --root .
 ```
 
-```text
-true false false Next step kya hai?
-What next? (follow-up to: "Next step kya hai?")
-```
+Returned `floor=L`, `dual=true`, triggered by student data. The installed Codex tick adapter rejected `--route`, so the shared tick implementation supplied the classification.
 
-## CHECKED-STATE
+All six supplied source hashes and both protocol hashes matched. Final HEAD remained unchanged and the scoped Git diff exited 0.
 
-All six supplied SHA-256 hashes matched before and after checking. HEAD remained unchanged. An unrelated concurrent modification appeared in `fix-14dec-official-exam-sources.test.ts`, outside the executed test set. The judged source and requested tests remained unchanged.
+**Scope:** Local synthetic verification only. No source mutations, other verdict access, external calls, hosted verification or deployment. This verdict covers checker A only.
 
-## REMAINING
-
-Repair bare Hinglish recognition and add regression assertions covering both current and preceding `Next step kya hai?` turns, including guarded final tool selection. Recheck the affected behavior independently.
-
-LIVE-BROWSER: Not applicable under the synthetic-only handoff.
-ISSUES-WRITTEN: None. Coordinator owns recording.
-No source edits, external calls, deployment or full-suite execution.
-
-Metrics: start=2026-12-17T12:47:51+05:30 end=2026-12-17T12:49:53+05:30 wall_min=2.03 agent_min=2.03 blocked_min=0 suite_runs=0 repeat_runs=0 mutations=0 cycle=1 resumes=0 tokens=unavailable builder_min=11 check_min=2.03 maker_tokens=unavailable checker_tokens=unavailable policy=proportional-verification/2026-11-22.19
+Metrics: start=2026-12-17T12:56:54+05:30 end=2026-12-17T13:00:01+05:30 wall_min=3.12 agent_min=3.12 blocked_min=0 suite_runs=0 repeat_runs=0 mutations=0 cycle=2 resumes=0 tokens=unavailable builder_min=unavailable check_min=3.12 maker_tokens=unavailable checker_tokens=unavailable policy=proportional-verification/2026-11-22.19 check_s=187 mutants=0 defects_unit=0 defects_6c=0

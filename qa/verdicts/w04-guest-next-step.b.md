@@ -1,39 +1,20 @@
-# W04 T-077 — Independent checker B
+# W04 — Independent checker B
 
-**Verdict: FAIL**
-Cycle checked: 1
+**Verdict: PASS**
+Cycle checked: 2
 Policy-Version: proportional-verification/2026-11-22.19
 Tier: L
-Base: `123a5869f8218897d792e7cd6bab31e9878610c3`
-Head: `73fa621f052972d1005345cc9df512812cdbf944`
+HEAD: `2a78620469dae9c75dfcf8f878014fb5ca4b45a8`
+Base: `123a5869`
+Repair: `dc81006d`
 
-## Findings
+## Checked state
 
-**B2 — Bare Hinglish next steps lose context and bypass tool exclusions on both portals.**
+Both commits are ancestors of HEAD. All six supplied file hashes and the installed checker protocol hash matched. No active pause. HEAD remained unchanged.
 
-| Follow-up | Expected | Observed |
-|---|---|---|
-| Mera next step kya hai? | Carry Germany topic | PASS |
-| Next step kya? | Carry Germany topic | PASS |
-| Next step kya hai? | Carry Germany topic | FAIL |
-| Ab mujhe kya karna hai? | Carry Germany topic | FAIL |
-| So what should I do next? | Carry Germany topic | PASS |
-| What next? | Carry Germany topic | PASS |
-| अब आगे क्या करूँ? | Carry Germany topic | PASS |
-| मेरा अगला कदम क्या है? | Carry Germany topic | PASS |
+## Commands and results
 
-**Reproduction:** Supply an answered general question, `What about studying computer science in Germany?`, followed by either failing phrase. The context judge receives only the current question. Neither answer-provider input contains Germany.
-
-With an application-fee question or an unanswered previous turn and a synthetic judge suggesting Career Library, both failing phrases also produce inappropriate final sources.
-
-- PathLynks returns `catalog-career_library`.
-- Vidysea returns `catalog-vidysea_career_library`.
-
-**Root cause:** `packages/engine/src/student/classify.ts:661–675` consumes `kya` or `karna` and rejects the remaining `hai` in bare-only matching. Consequently, `graph.ts:2784` skips context resolution and `graph.ts:5332–5354` skips the next-step tool exclusions.
-
-## Verification evidence
-
-Executed from `.worktrees/vc-dec17/packages/engine`:
+Executed from `.worktrees/vc-dec17/packages/engine` with `TSX_DISABLE_CACHE=1`.
 
 ```powershell
 node --import tsx --test tests/understand.test.ts tests/fix-13dec-r39-followup-safety.test.ts tests/lead-every-answer.test.ts
@@ -45,28 +26,34 @@ pass 42
 fail 0
 cancelled 0
 skipped 0
-duration_ms 16491.5054
+duration_ms 16563.6573
 exit 0
 ```
 
-Independent synthetic falsification executed through `node --import tsx --input-type=module -` using in-memory fixtures, fake providers and the real `runStudentTurn` graph.
+Independent synthetic graph probes used `node --import tsx --input-type=module -` with in-memory fake providers, KB, privacy judge, safety screen, shadow observer and lead callback.
 
-| Probe | Cases | Failed |
-|---|---:|---:|
-| Multilingual context and exclusion matrix | 38 | 4 |
-| Downstream tool exclusions | 24 | 12 |
-| **Total** | **62** | **16** |
+## Scoreboard
 
-Both independent graph probes exited 1. No previous-answer or older-topic leakage was observed in the tested shadow and answer-provider inputs. Zero provisional leads were emitted across the 62 cases.
+| B2/B24 affected behavior | Result |
+|---|---|
+| Both Hinglish phrases as current questions | PASS |
+| Both phrases as preceding questions | PASS |
+| Named Germany topic retained | PASS |
+| Rejected, unanswered and ambiguous history excluded | PASS |
+| Stored-data, site-help, invalid-mask and timeout handling | PASS |
+| Guarded final tools suppressed | PASS |
+| No provisional lead or shadow-history leak | PASS |
+| Crisis escalation preserved | PASS |
 
-**CHECKED-STATE:** HEAD and all six supplied SHA-256 hashes matched before and after verification. An unrelated test-file change appeared during checking, outside the five reviewed files.
+Both `pathlynks-preprod` and `vidysea-dev` were exercised.
 
-**SCOREBOARD:** 0/1 changed acceptance criteria passed.
+**Falsification[B2]** — 52 synthetic scenarios and two positive controls. The controls produced the expected portal-specific career tools and lead callbacks. No forbidden history, answer, lead or guarded tool appeared in the affected scenarios.
 
-**REMAINING:** Repair bare Hinglish recognition and rerun the failing context and final-tool cases on both portals.
+The initial probe incorrectly expected ordinary provider activity in four distress cases. A focused rerun confirmed all four returned `escalated` with zero judge, answer-provider, KB, shadow or lead calls, consistent with `graph.ts:5071–5082`.
 
-**LIVE-BROWSER:** Excluded by the synthetic-only handoff.
+**Failures:** None within the assigned scope.
+**Remaining:** None for this synthetic check. Hosted acceptance remains separate.
+**Live-browser:** Excluded by handoff.
+**Issues-written:** None. Coordinator records this verdict. No files or Git state modified.
 
-**ISSUES-WRITTEN:** None. Coordinator owns verdict persistence. No edits, external calls, delegation, or deployment performed.
-
-Metrics: start=2026-12-17T12:47:51+05:30 end=2026-12-17T12:49:58+05:30 wall_min=2.12 agent_min=2.12 blocked_min=0 suite_runs=0 repeat_runs=0 mutations=0 cycle=1 resumes=0 tokens=unavailable builder_min=unavailable check_min=2.12 maker_tokens=unavailable checker_tokens=unavailable policy=proportional-verification/2026-11-22.19
+Metrics: start=2026-12-17T12:56:57+05:30 end=2026-12-17T12:59:46+05:30 wall_min=2.82 agent_min=2.82 blocked_min=0 suite_runs=0 repeat_runs=1 mutations=0 cycle=2 resumes=0 tokens=unavailable builder_min=unavailable check_min=2.82 maker_tokens=unavailable checker_tokens=unavailable policy=proportional-verification/2026-11-22.19
