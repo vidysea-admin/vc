@@ -1,52 +1,99 @@
-## Verdict: FAIL
+# Verdict: FAIL
 
-Cycle checked: 0
+Cycle checked: 1
 Policy-Version: proportional-verification/2026-11-22.19
-Head: `7c84117f71800c10f46308bdc5c6a9654e8f9b45`
-Base: `123a5869`
-Tier: L — student data
+Unit: T-077 W04 guest next steps
+Tier: L — independent checker A
+Base: `123a5869f8218897d792e7cd6bab31e9878610c3`
+Head: `73fa621f052972d1005345cc9df512812cdbf944`
 
-### Finding — B2, high severity
+## CHECK-PLAN
 
-**Bare Hindi and Hinglish next-step questions lose context and bypass tool exclusions on both portals.**
+Verify B2 guest next-step resolution, latest answered general question selection, shadow isolation, provisional leads and final tool exclusions on both portals using synthetic providers.
 
-Reproduced through `runStudentTurn` with synthetic providers on `pathlynks-preprod` and `vidysea-dev`.
+## SCOREBOARD
 
-| Current question | Previous general topic retained | Guarded tool suppressed |
-|---|---|---|
-| What should I do next? | Yes | Yes |
-| मेरा अगला कदम क्या है? | No | No |
-| Mera next step kya hai? | No | No |
+| Check | Result |
+|---|---|
+| Requested regression tests | PASS — 42/42 |
+| Independent synthetic matrix | FAIL — 112/128 passed |
+| English and Devanagari variants | PASS |
+| Hinglish including `Mera next step kya hai?` | PASS |
+| Hinglish `Next step kya hai?` | FAIL |
+| Shadow isolation | PASS |
+| Provisional leads | PASS — zero emitted |
+| Final tool exclusions | FAIL |
 
-With `Germany or Ireland for computer science?` as the previous answered question, both failing variants sent only the current question to KB search and the answer provider. The context judge received zero previous questions.
+## FAILURES
 
-With `What is the application fee for engineering after 12th?` as the previous question and a mock judge suggesting the portal’s Career Library, both variants returned the catalog link despite the topic exclusion.
+**B2 — Bare Hinglish next-step detection loses context and bypasses tool exclusions on both portals.**
 
-**Cause:** `packages/engine/src/student/classify.ts:662,669–670` requires an exact full match, but the patterns omit the trailing `क्या है` and `kya hai`. Both examples return `isNextStepAsk(text) === true` and `isNextStepAsk(text, true) === false`. Consequently, `graph.ts:2784,5327–5330,5348` skips context clearance and the next-step tool guard.
+`packages/engine/src/student/classify.ts:661,671–675` consumes `kya` in the initial match, leaving `hai` as the suffix. The suffix validator consequently rejects the bare question.
 
-### Independent checks
+Independently reproduced on `pathlynks-preprod` and `vidysea-dev`.
 
-```text
-cd packages/engine
+1. After an answered general question, `What about studying computer science in Germany?`, asking `Next step kya hai?` sends only the current question to the answer provider. The previous question receives no context judgment.
+2. After `What is the application fee for engineering after 12th?`, the same follow-up produces a Career Library link despite the prior topic exclusion when the synthetic judge suggests that tool.
+3. When `Next step kya hai?` is itself the preceding answered turn, `What next?` incorrectly carries that topicless question.
+
+Affected downstream locations are `graph.ts:2784`, `3614–3618`, `4784–4788` and `5332–5354`.
+
+The positive control `Mera next step kya hai?` carries Germany and suppresses the application-fee tool correctly.
+
+## Commands and evidence
+
+Working directory `D:\vc\.worktrees\vc-dec17\packages\engine`.
+
+```powershell
 node --import tsx --test tests/understand.test.ts tests/fix-13dec-r39-followup-safety.test.ts tests/lead-every-answer.test.ts
 ```
 
 ```text
-exit 0
-tests 41
-pass 41
+tests 42
+pass 42
 fail 0
+cancelled 0
 skipped 0
-duration_ms 9989.8469
+duration_ms 16277.9672
+Exit 0
 ```
 
-- Synthetic control matrix — **54/54 passed** across both portals, including three languages, rejected context, invalid masks, unanswered turns, distress, saved data, repeated steps and tool exclusions.
-- Additional full-graph language probes — **8/24 passed, 16 failed**. Topic loss reproduced even without judge-suggested tools.
-- All five supplied source/manifest hashes and the checker protocol hash matched. HEAD remained unchanged.
+Independent synthetic graph matrix executed through `node --import tsx --input-type=module -`, covering eight phrases, eight context scenarios and both portals.
 
-**SCOREBOARD:** B2 0/1 accepted.
-**REMAINING:** Repair bare-question recognition and add full-graph regression coverage for both failing variants, preserving qualified-question rejection.
-**LIVE-BROWSER:** Excluded by synthetic-only scope.
-**ISSUES-WRITTEN:** None. Read-only verdict for coordinator recording.
+```text
+total=128 shadows=98 leads=0 failures=16
+Next step kya hai? failures=16
+Other seven phrases failures=0
+Exit 1
+```
 
-Metrics: start=2026-12-17T12:40:18+05:30 end=2026-12-17T12:42:47+05:30 wall_min=2.48 agent_min=unavailable blocked_min=0 suite_runs=1 repeat_runs=0 mutations=0 cycle=0 resumes=0 tokens=unavailable builder_min=unavailable check_min=2.48 maker_tokens=unavailable checker_tokens=unavailable policy=proportional-verification/2026-11-22.19
+Minimal independently executed reproduction:
+
+```powershell
+@'
+import {isNextStepAsk as step} from './src/student/classify.ts';
+import {needsGuestContext as needs,resolveGuestFollowUp as resolve} from './src/student/graph.ts';
+const t='Next step kya hai?', ctx=[{q:'What about studying computer science in Germany?',a:'Answered'}];
+console.log(step(t),step(t,true),needs(t,ctx),resolve(t,ctx));
+console.log(resolve('What next?',[{q:t,a:'Answered'}]));
+'@ | node --import tsx --input-type=module -
+```
+
+```text
+true false false Next step kya hai?
+What next? (follow-up to: "Next step kya hai?")
+```
+
+## CHECKED-STATE
+
+All six supplied SHA-256 hashes matched before and after checking. HEAD remained unchanged. An unrelated concurrent modification appeared in `fix-14dec-official-exam-sources.test.ts`, outside the executed test set. The judged source and requested tests remained unchanged.
+
+## REMAINING
+
+Repair bare Hinglish recognition and add regression assertions covering both current and preceding `Next step kya hai?` turns, including guarded final tool selection. Recheck the affected behavior independently.
+
+LIVE-BROWSER: Not applicable under the synthetic-only handoff.
+ISSUES-WRITTEN: None. Coordinator owns recording.
+No source edits, external calls, deployment or full-suite execution.
+
+Metrics: start=2026-12-17T12:47:51+05:30 end=2026-12-17T12:49:53+05:30 wall_min=2.03 agent_min=2.03 blocked_min=0 suite_runs=0 repeat_runs=0 mutations=0 cycle=1 resumes=0 tokens=unavailable builder_min=11 check_min=2.03 maker_tokens=unavailable checker_tokens=unavailable policy=proportional-verification/2026-11-22.19
