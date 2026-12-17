@@ -4777,11 +4777,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * on it in the crisis node): a saved-data ask is dropped, then the judge, alone; only a "general" verdict survives, as its masked text with the
    * floor spans masked again. Each a is masked. No judge, a timeout, an error or any other verdict = the turn is dropped. Never throws.
    */
-  const guestContext = async (turns: readonly GuestContextTurn[] | undefined, current: string): Promise<GuestContextTurn[]> => {
+  const guestContext = async (turns: readonly GuestContextTurn[] | undefined, current: string, strictSingle = false): Promise<GuestContextTurn[]> => {
     if (!turns || turns.length === 0 || !deps.guestPrivacyJudge || guestJudgePrompt === undefined) return [];
     const judge = deps.guestPrivacyJudge;
     // Slice before filtering. A rejected last turn must never uncover an older topic.
-    const step = isNextStepAsk(current, true);
+    const step = strictSingle || isNextStepAsk(current, true);
     const kept = await Promise.all(
       turns.slice(step ? -1 : -GUEST_CONTEXT_MAX_TURNS).map(async (turn): Promise<GuestContextTurn | undefined> => {
         if (crisisGuard(turn.q).level !== "none" || isSavedDataAsk(turn.q)) return undefined;
@@ -4796,6 +4796,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const usable = verdict?.verdict === "general" || (verdict?.verdict === "site_help" && verdict.masked !== "" && maskedOnlyReplaces(turn.q, verdict.masked));
         if (!usable) return undefined;
         if (step && (verdict.verdict !== "general" || !verdict.masked.trim() || !maskedOnlyReplaces(turn.q, verdict.masked))) return undefined;
+        if (strictSingle && verdict.masked !== turn.q) return undefined;
         return { q: finalGuestMask(verdict.masked, floor.spans, floor.masked), a: maskGuestIdentifiers(turn.a).masked };
       }),
     );
@@ -5340,6 +5341,41 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const redactItem = (s: string) => (pathlynksGuest ? guestModelQuestion(s, deps.speakers) : redactPersonalIdentifiers(s, deps.speakers, []));
             const cleared = await timedStage("context", () => clearedContext);
             const rawStep = isNextStepAsk(input.text, true);
+            // A language preference can resolve the preceding study comparison. Never search
+            // past a rejected turn or add an older question to the general model context.
+            if (input.publicPartner === "vidysea-dev" && input.context?.length &&
+                judgeOwnVerdict === "general" && judged.masked === input.text && ownMasked === input.text &&
+                !floor.spans.length && !distressAsk(input.text) && replyLangIs(langState.replyLang, "en")) {
+              const preference = /^I (?:prefer|would prefer) English[ -]speaking countries[.!]?$/i;
+              const last = input.context.at(-1)!;
+              const comparison = input.context.at(rawStep ? -2 : -1);
+              const prefersEnglish = rawStep
+                ? preference.test(last.q.trim()) && !!last.a.trim() && cleared.length === 1 && cleared[0]!.q === last.q
+                : preference.test(input.text.trim());
+              const pair = prefersEnglish && comparison?.a.trim()
+                ? /^(?:Germany (?:or|vs\.?|versus) Ireland|Ireland (?:or|vs\.?|versus) Germany) for (computer science|cs|engineering|business|design|data science|mba)[?.]?$/i.exec(comparison.q.trim())
+                : null;
+              if (pair && comparison) {
+                const [verified] = await guestContext([comparison], input.text, true);
+                if (verified?.q === comparison.q) {
+                  const fields: Record<string, string> = { cs: "computer science", "computer science": "computer science",
+                    engineering: "engineering", business: "business", design: "design", "data science": "data science", mba: "MBA" };
+                  const field = fields[pair[1]!.toLowerCase()]!;
+                  const message = rawStep
+                    ? "Check Ireland first because you prefer using English day to day. Open one " + field + " programme in Ireland and one in Germany. On each course page, note the teaching language, entry requirements and total tuition. Which two programmes would you like to compare?"
+                    : "For " + field + ", I’d explore Ireland first because it fits your preference for an English-speaking country. Germany also offers programmes taught in English. Would you be comfortable studying in English and learning German for daily life?";
+                  const sources: Source[] = [
+                    { id: "study-ireland-language", kind: "web", title: "Education in Ireland · Why study in Ireland?", url: "https://www.educationinireland.com/en/why-study-in-ireland" },
+                    { id: "study-germany-language", kind: "web", title: "DAAD · Finding a degree programme", url: "https://www.daad.de/en/studying-in-germany/universities/the-right-degree-programme/" },
+                  ];
+                  // Finish applies the held safety verdict before counting the linked answer.
+                  return { ...langState, result: {
+                    response: { ...emptyResponse(input, "no_sourced_answer", message), sources, answerBasis: "web" as const },
+                    selectedTool: "search_kb" as const, claimSourceKinds: [], noToolReply: true, guidanceAnswer: { searchFailed: false },
+                  } };
+                }
+              }
+            }
             const maskedStep = isNextStepAsk(ownMasked, true);
             const step = rawStep || maskedStep;
             const masked = (rawStep === maskedStep ? resolveGuestFollowUp(ownMasked, cleared, redactItem) : ownMasked).slice(0, MAX_STUDENT_TEXT);

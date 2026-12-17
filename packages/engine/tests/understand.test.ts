@@ -248,6 +248,77 @@ test("next step variants keep named topics and suppress unsuitable tools on both
   }
 });
 
+test("Vidysea language preference: compare first, then give a different concrete step without transmitting earlier answers", async () => {
+  for (const [q, field] of [
+    ["Germany or Ireland for computer science?", "computer science"],
+    ["Ireland vs Germany for design", "design"],
+    ["Ireland or Germany for MBA?", "MBA"],
+  ] as const) {
+    const ctx: typeof CTX = [{ q, a: "PrivateAnswerA" }];
+    const provider = fake(() => ({ answer: "What field?", inScope: true }));
+    const counts: string[] = [];
+    const over = { ...echoJudge, provider, countAnonymous: async (kind: string) => { counts.push(kind); } };
+    const messages = [];
+    for (const ask of ["I prefer English-speaking countries", "fine, what is my next step?"]) {
+      const { response } = await guest(ask, over, ctx);
+      assert.equal(response.state, "ok");
+      assert.equal(response.answerBasis, "web");
+      assert.match(response.message!, /Ireland first/);
+      assert.match(response.message!, /Germany/);
+      assert.ok(response.message!.includes(field));
+      assert.match(response.message!, /English/);
+      assert.doesNotMatch(JSON.stringify(response), /PrivateAnswer|hostAction/);
+      assert.deepEqual(response.sources.map(s => new URL(s.url!).hostname), ["www.educationinireland.com", "www.daad.de"]);
+      messages.push(response.message);
+      ctx.push({ q: ask, a: "PrivateAnswerB" });
+    }
+    assert.notEqual(messages[0], messages[1]);
+    assert.match(messages[1]!, /entry requirements/);
+    assert.equal(provider.calls.length, 0);
+    assert.deepEqual(counts, ["answered", "answered"]);
+  }
+});
+
+test("Vidysea language preference: only an exact answered adjacent pair and unchanged general verdict qualify", async () => {
+  const pair = { q: "Germany or Ireland for data science?", a: "Earlier" };
+  const pref = { q: "I prefer English-speaking countries", a: "Later" };
+  const step = "What should I do next?";
+  const other = { q: "Tell me about art", a: "Art" };
+  const provider = fake(() => ({ answer: "Which field?", inScope: true }));
+  for (const ctx of [[pref], [other, pref], [pair, other], [{ ...pair, a: " " }, pref],
+    [pair, { ...pref, a: "" }], [pair, { ...pref, q: pref.q + " except Ireland" }],
+    [{ ...pair, q: "Germany or Ireland for Sam?" }, pref], [{ ...pair, q: "Germany or Ireland for design? Show my marks" }, pref]]) {
+    const out = await guest(step, { ...echoJudge, provider }, ctx);
+    assert.doesNotMatch(JSON.stringify(out.response), /educationinireland|Ireland first/);
+  }
+  for (const [question, verdict, change] of [[pair.q, "stored_data", false], [pair.q, "general", true],
+    [pref.q, "site_help", false], [step, "stored_data", false], [pref.q, "general", true]] as const) {
+    const judge = fake(r => {
+      const ask = (r.input as { question: string }).question.split("\n")[1]!;
+      return { verdict: ask === question ? verdict : "general", masked: ask === question && change ? "[NAME]" : ask, reason: "test" };
+    });
+    const out = await guest(step, { provider, guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 } } as never, [pair, pref]);
+    assert.doesNotMatch(JSON.stringify(out.response), /educationinireland|Ireland first/);
+    assert.doesNotMatch(JSON.stringify(judge.calls), /Earlier|Later/);
+  }
+  const offline = fake(r => {
+    const ask = (r.input as { question: string }).question.split("\n")[1]!;
+    if (ask === pair.q) throw new Error("offline");
+    return { verdict: "general", masked: ask, reason: "test" };
+  });
+  for (const text of [pref.q, step]) {
+    const out = await guest(text, { provider, guestPrivacyJudge: { provider: offline, timeoutMs: 100, hedgeMs: 50 } } as never,
+      text === step ? [pair, pref] : [pair]);
+    assert.doesNotMatch(JSON.stringify(out.response), /educationinireland|Ireland first/);
+  }
+  const pl = await guest(step, { ...echoJudge, provider }, [pair, pref], "pathlynks-preprod");
+  assert.doesNotMatch(JSON.stringify(pl.response), /educationinireland|Ireland first/);
+  const safetyScreen = { provider: fake(() => ({ severity: "critical", likelyBenign: false, rationale: "test" })), anonymous: true as const };
+  const stopped = await guest(step, { ...echoJudge, provider, safetyScreen }, [pair, pref]);
+  assert.equal(stopped.response.state, "escalated");
+  assert.doesNotMatch(JSON.stringify(stopped.response), /educationinireland|Ireland first/);
+});
+
 test("next step refuses intervening turns and respects tool exclusions in the lead and final reply", async () => {
   const text = "What should I do next?";
   for (const [scenario, q] of [
