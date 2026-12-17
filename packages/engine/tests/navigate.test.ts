@@ -464,10 +464,10 @@ const REFRESH_ROWS: RefreshRow[] = [
   { id: "university_finder", path: "/search", auth: "public",
     yes: ["best universities in Canada", "find universities in Germany", "top colleges in Australia"],
     no: ["tell me about the best universities for computer science in the UK with scholarships", "how can I find universities in Germany with GRE 320", "what is a university"] },
-  { id: "college_compare", path: "/college-compare", auth: "public",
+  { id: "college_compare", path: "/college-compare", auth: "student",
     yes: ["compare two universities", "I want to compare colleges", "how do I compare two colleges"],
     no: ["compare Canada and Australia for studying", "which is better, a college or a university", "compare the cost of living in Germany and France"] },
-  { id: "course_compare", path: "/course-compare", auth: "public",
+  { id: "course_compare", path: "/course-compare", auth: "student",
     yes: ["compare two courses", "compare programmes", "how do I compare two programs"],
     no: ["compare the syllabus of two MBA courses in detail", "which course is better for me", "what is a course"] },
   { id: "discover", path: "/discover", auth: "public",
@@ -581,7 +581,8 @@ test("tool-refresh: anonymous visitors (publicOnly) get the public page for ever
 
 test("tool-refresh: the public tools are auth public and the sign-in tools are auth student", () => {
   const pub = VIDYSEA_RECIPES.filter((r) => r.auth === "public").map((r) => r.id);
-  for (const id of ["ai_finder", "know_your_chances", "neet_predictor", "mbbs_abroad", "university_finder", "college_compare", "course_compare", "discover", "career_library"]) assert.ok(pub.includes(id), id);
+  for (const id of ["ai_finder", "know_your_chances", "neet_predictor", "mbbs_abroad", "university_finder", "discover", "career_library"]) assert.ok(pub.includes(id), id);
+  for (const id of ["college_compare", "course_compare"]) assert.equal(recipeById(id)!.auth, "student", id);
   for (const id of ["gpa_calculator", "scholarship_finder", "cost_calculator", "loan_estimator", "profile_strength", "sop_checker", "doc_quality_checker", "visa_readiness", "offer_comparison", "predeparture_checklist", "document_checklist"]) {
     assert.equal(recipeById(id)!.auth, "student", id);
     assert.ok(recipeById(id)!.path.startsWith("/student/"), id);

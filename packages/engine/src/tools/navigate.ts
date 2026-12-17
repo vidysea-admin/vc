@@ -268,6 +268,7 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
     path: "/student/journey-details",
     section: "compare",
     auth: "student",
+    namedWhenAnonymous: true,
     steps: [
       "Tick Compare on up to 6 cards in University Explorer.",
       "Open Compare from the sidebar.",
@@ -508,7 +509,7 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
     ],
   },
   {
-    // Public.
+    // Both Compare pages mount the same signed-in workspace.
     id: "college_compare",
     pattern: anyOf(
       String.raw`${V_CMP_LEAD}${V_UNI}${V_TAIL}`,
@@ -519,7 +520,8 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
     label: "College Compare",
     purpose: "Put colleges or universities side by side on rankings, fees and more.",
     path: "/college-compare",
-    auth: "public",
+    auth: "student",
+    namedWhenAnonymous: true,
     steps: [
       "Open College Compare.",
       "Add the colleges or universities you want to compare.",
@@ -527,7 +529,7 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
     ],
   },
   {
-    // Public.
+    // Both Compare pages mount the same signed-in workspace.
     id: "course_compare",
     pattern: anyOf(
       String.raw`${V_CMP_LEAD}(?:courses?|programmes?|programs?)${V_TAIL}`,
@@ -538,7 +540,8 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
     label: "Course Compare",
     purpose: "Put courses or programmes side by side to find the best fit for your goals.",
     path: "/course-compare",
-    auth: "public",
+    auth: "student",
+    namedWhenAnonymous: true,
     steps: [
       "Open Course Compare.",
       "Add the courses or programmes you want to compare.",
@@ -1601,8 +1604,8 @@ const vidyseaOverview = new RegExp(V_LEAD + siteOverviewAsk("vidysea", VIDYSEA_G
 const vidyseaHindiOverview = /^\s*(?:(?:यह\s+)?vidysea\s+प्लेट[फ़फ]ॉर्म\s+क्या\s+करता\s+है(?:\s+और\s+छात्र\s+इससे\s+क्या\s+कर\s+सकते\s+हैं)?|vidysea\s+(?:क्या\s+(?:है|करता\s+है)|के\s+बारे\s+में\s+बताओ))[\s?।]*$/iu;
 const vidyseaGuestPages = [
   ["University Finder", "/search", String.raw`university\s+finder`, "Search universities and programmes and filter the results."],
-  ["College Compare", "/college-compare", String.raw`college\s+compare`, "Compare colleges side by side."],
-  ["Course Compare", "/course-compare", String.raw`course\s+compare`, "Compare study programmes side by side."],
+  ["College Compare", "/college-compare", String.raw`college\s+compare`, "Sign in to compare colleges side by side."],
+  ["Course Compare", "/course-compare", String.raw`course\s+compare`, "Sign in to compare study programmes side by side."],
   ["Career Library", "/career-library", String.raw`career\s+library`, "Browse careers by category and learn what each involves."],
   ["Career Discovery Quiz", "/discover", String.raw`career\s+discovery\s+quiz`, "Explore career areas with the discovery quiz."],
   ["Know Your Chances", "/ai-university-finder-study-abroad", String.raw`know\s+your\s+chances`, "Explore the university finder and its admissions guidance."],
@@ -1727,7 +1730,7 @@ function vidyseaVcSelf(): { message: string; sources: Source[] } {
   const finder = vidyseaPublicTools[0]!.source;
   const compare = vidyseaPublicTools[1]!.source;
   return {
-    message: `I'm the Virtual Counsellor on Vidysea, an AI guide for study and careers. I can help you choose a career and a course, and answer questions about universities, admissions, exams like IELTS, visas, scholarships and costs, in India and abroad. Search universities and programmes in University Finder (${finder.url}) or compare colleges in College Compare (${compare.url}). Sign in for advice on your own case. You make the decisions.`,
+    message: `I'm the Virtual Counsellor on Vidysea, an AI guide for study and careers. I can help you choose a career and a course, and answer questions about universities, admissions, exams like IELTS, visas, scholarships and costs, in India and abroad. Search universities and programmes in University Finder (${finder.url}) or sign in to compare colleges in College Compare (${compare.url}). Sign in for advice on your own case. You make the decisions.`,
     sources: [finder, compare, vidyseaAbout],
   };
 }
@@ -1737,7 +1740,7 @@ function vidyseaVcSelf(): { message: string; sources: Source[] } {
  * (PathLynks, Vidysea, Career Library, University Finder ...) and links stay as written. Fixed text, not human-vetted yet.
  * Returns undefined for any other message, which then keeps the lead-line path.
  */
-const VIDYSEA_SELF_RE = /^I'm the Virtual Counsellor on Vidysea, .* in University Finder \((https:\/\/[^\s)]+)\) or compare colleges in College Compare \((https:\/\/[^\s)]+)\)\. Sign in for advice on your own case\. You make the decisions\.$/u;
+const VIDYSEA_SELF_RE = /^I'm the Virtual Counsellor on Vidysea, .* in University Finder \((https:\/\/[^\s)]+)\) or sign in to compare colleges in College Compare \((https:\/\/[^\s)]+)\)\. Sign in for advice on your own case\. You make the decisions\.$/u;
 export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | undefined {
   // r35 (12 Dec): the PathLynks overview, home, Career Library and counsellor answers are translated whole, so no English body follows the
   // lead line. Hindi and Hinglish text NOT human-vetted yet.
@@ -1757,8 +1760,8 @@ export function vcSelfInLang(message: string, lang: "hi" | "hi-Latn"): string | 
     // Review B nit (6 Dec): only the site's own links are carried into the translated text.
     if (!finder!.startsWith(`${VIDYSEA_PREPROD}/`) || !compare!.startsWith(`${VIDYSEA_PREPROD}/`)) return undefined;
     return lang === "hi"
-      ? `मैं Vidysea पर Virtual Counsellor हूँ, पढ़ाई और करियर के लिए एक AI गाइड। मैं करियर और कोर्स चुनने में मदद कर सकता हूँ, और भारत और विदेश की यूनिवर्सिटी, एडमिशन, IELTS जैसी परीक्षाओं, वीज़ा, स्कॉलरशिप और खर्च के सवालों के जवाब दे सकता हूँ। University Finder (${finder}) में यूनिवर्सिटी और प्रोग्राम खोजिए या College Compare (${compare}) में कॉलेजों की तुलना कीजिए। अपने मामले पर सलाह के लिए साइन इन करें। फ़ैसले आप ही लेते हैं।`
-      : `Main Vidysea par Virtual Counsellor hoon, padhai aur career ke liye ek AI guide. Main career aur course chunne mein madad kar sakta hoon, aur India aur abroad ki universities, admissions, IELTS jaise exams, visa, scholarships aur kharche ke sawaalon ke jawab de sakta hoon. University Finder (${finder}) mein universities aur programmes dhoondhiye ya College Compare (${compare}) mein colleges compare kijiye. Apne case par salah ke liye sign in karein. Faisle aap hi lete hain.`;
+      ? `मैं Vidysea पर Virtual Counsellor हूँ, पढ़ाई और करियर के लिए एक AI गाइड। मैं करियर और कोर्स चुनने में मदद कर सकता हूँ, और भारत और विदेश की यूनिवर्सिटी, एडमिशन, IELTS जैसी परीक्षाओं, वीज़ा, स्कॉलरशिप और खर्च के सवालों के जवाब दे सकता हूँ। University Finder (${finder}) में यूनिवर्सिटी और प्रोग्राम खोजिए या साइन इन करके College Compare (${compare}) में कॉलेजों की तुलना कीजिए। अपने मामले पर सलाह के लिए साइन इन करें। फ़ैसले आप ही लेते हैं।`
+      : `Main Vidysea par Virtual Counsellor hoon, padhai aur career ke liye ek AI guide. Main career aur course chunne mein madad kar sakta hoon, aur India aur abroad ki universities, admissions, IELTS jaise exams, visa, scholarships aur kharche ke sawaalon ke jawab de sakta hoon. University Finder (${finder}) mein universities aur programmes dhoondhiye ya sign in karke College Compare (${compare}) mein colleges compare kijiye. Apne case par salah ke liye sign in karein. Faisle aap hi lete hain.`;
   }
   return undefined;
 }
@@ -1850,7 +1853,7 @@ const PATHLYNKS_CROSS_OVERVIEW = `PathLynks is Vidysea's career discovery site. 
 const PATHLYNKS_CROSS_LIBRARY = `The PathLynks Career Library is public (${PATHLYNKS_PREPROD}/career-library). Pick a category and open a career to see what it involves.`;
 const PATHLYNKS_CROSS_DISCOVERY = `Try the public, picture-based PathLynks Career Discovery quiz (${PATHLYNKS_PREPROD}/discover) to explore possible career areas.`;
 const PATHLYNKS_CROSS_QUEST = `Career Quest is the PathLynks student journey for discovering your strengths, choosing a career, and building your profile. Sign in on PathLynks (${PATHLYNKS_PREPROD}/signin) to use it.`;
-const VIDYSEA_CROSS_OVERVIEW = `Vidysea helps students explore study options on its own site. Use University Finder (${VIDYSEA_PREPROD}${openPath("/search")}) to search universities and programmes, or College Compare (${VIDYSEA_PREPROD}/college-compare) to compare colleges side by side.`;
+const VIDYSEA_CROSS_OVERVIEW = `Vidysea helps students explore study options on its own site. Use University Finder (${VIDYSEA_PREPROD}${openPath("/search")}) to search universities and programmes, or sign in to use College Compare (${VIDYSEA_PREPROD}/college-compare) to compare colleges side by side.`;
 
 /** The PathLynks answer for the Vidysea widget, or undefined (the question must name PathLynks and not Vidysea; whole-question patterns). */
 function pathlynksCrossGuidance(text: string): { message: string; sources: Source[] } | undefined {
@@ -1901,8 +1904,8 @@ export function vidyseaOverviewGuidance(text: string): { message: string; source
   if (!hindiOverview && !vidyseaOverview.test(text)) return undefined;
   return {
     message: hindiOverview
-      ? "Vidysea छात्रों को पढ़ाई के विकल्प खोजने में मदद करता है। University Finder में विश्वविद्यालय और कोर्स खोजें, या College Compare में कॉलेजों की तुलना करें।"
-      : "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or College Compare to compare colleges side by side.",
+      ? "Vidysea छात्रों को पढ़ाई के विकल्प खोजने में मदद करता है। University Finder में विश्वविद्यालय और कोर्स खोजें, या साइन इन करके College Compare में कॉलेजों की तुलना करें।"
+      : "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or sign in to use College Compare to compare colleges side by side.",
     sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
   };
 }
@@ -1964,7 +1967,12 @@ export function guestToolPromo(
   const title = tool.source.title ?? "";
   // 9 Dec review: the Career Library lives on PathLynks, so it is named as Vidysea's career discovery site, not as a Vidysea page.
   if (i === 3) return { line: CAREER_PROMO_LINE[replyLang](title, tool.source.url ?? ""), source: tool.source };
-  return { line: PROMO_LINE[replyLang](title, what, tool.source.url ?? ""), source: tool.source };
+  const line = PROMO_LINE[replyLang](title, what, tool.source.url ?? "");
+  if (i === 1 || i === 2) {
+    const note = { en: "Sign in first.", hi: "पहले साइन इन करें।", "hi-Latn": "Pehle sign in karein." }[replyLang];
+    return { line: note + " " + line, source: tool.source };
+  }
+  return { line, source: tool.source };
 }
 
 /**
@@ -2041,7 +2049,7 @@ export function vidyseaSiteHelp(text: string): { message: string; sources: Sourc
   }
   if (VC_SELF_LOOSE.test(t)) return vidyseaVcSelf();
   return {
-    message: "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or College Compare to compare colleges side by side.",
+    message: "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or sign in to use College Compare to compare colleges side by side.",
     sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
   };
 }

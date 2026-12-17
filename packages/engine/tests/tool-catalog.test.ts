@@ -32,7 +32,7 @@ function judge(reply: Reply) {
 }
 const withTools = (tools: unknown) => (q: string) => ({ verdict: "general", masked: q, reason: "career_question", ...(tools === undefined ? {} : { tools }) });
 
-async function turn(text: string, partner: "vidysea-dev" | "pathlynks-preprod", j: ReturnType<typeof judge>, lang?: string, answer?: string, groundedSources: { title: string; url: string }[] = []) {
+async function turn(text: string, partner: "vidysea-dev" | "pathlynks-preprod", j: ReturnType<typeof judge>, lang?: string, answer?: string, groundedSources: { title: string; url: string }[] = [], compareInvite?: boolean) {
   const counter: string[] = [];
   const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
   const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: answer ?? (lang === "hi" ? "जर्मनी की सरकारी यूनिवर्सिटी में आम तौर पर ट्यूशन फीस नहीं लगती।" : GUIDANCE), ...(answer === "" ? { inScope: false } : {}) } as never } });
@@ -42,11 +42,36 @@ async function turn(text: string, partner: "vidysea-dev" | "pathlynks-preprod", 
     kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
     recordGap: async () => undefined, countAnonymous: async (k) => void counter.push(k),
     careerLibrary: lib as never, grounding: grounded, guestPrivacyJudge: { provider: j.provider },
+    ...(compareInvite === undefined ? {} : { navCatalogue: async () => ({ routes: ["/college-compare", "/course-compare", "/student/journey-details", "/search"].map(path => ({ path, file: "fixture" })) }) }),
   };
-  const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner } as never);
+  const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner, ...(compareInvite === undefined ? {} : { invite: compareInvite }) } as never);
   return { msg: out.response.message ?? "", sources: out.response.sources, out, modelCalls: provider.calls.length, counter };
 }
 const SIGN_IN_LINE = guestInviteLines("en")[1];
+
+test("Vidysea Compare requires sign-in and never moves a guest to a login dialog", async () => {
+  for (const [id, q] of [["college_compare", "Where can I compare universities?"], ["course_compare", "Open Course Compare"]] as const) {
+    const r = await turn(q, "vidysea-dev", judge(withTools([id])));
+    assert.equal(r.out.response.hostAction, undefined, q);
+    assert.doesNotMatch(r.msg, /without signing in/i);
+    assert.match(r.msg, /sign[ -]?in/i, r.msg);
+    assert.equal(catalogTool(id)!.auth, "signed-in");
+  }
+  for (const [q, note] of [["Where can I compare universities?", /sign[ -]in/i], ["Open Course Compare", /sign[ -]in/i], ["College compare kahan hai?", /sign[ -]in/i], ["कॉलेज की तुलना कहाँ करूँ?", /साइन[ -]?इन/u]] as const) {
+    for (const invite of [true, false]) {
+      const r = await turn(q, "vidysea-dev", judge(withTools([])), undefined, undefined, [], invite);
+      assert.equal(r.out.response.hostAction, undefined, q);
+      if (invite) assert.match(r.msg, note, q);
+      else {
+        assert.doesNotMatch(r.msg, /sign[ -]in|साइन[ -]?इन/iu, q);
+        assert.ok(!r.out.response.ui || openUrls(r.out.response.ui).every(url => !/\/(?:college|course)-compare/u.test(url)), q);
+      }
+    }
+  }
+  const finder = await turn("Where is University Finder?", "vidysea-dev", judge(withTools(["university_finder"])));
+  assert.equal(catalogTool("university_finder")!.auth, "guest");
+  assert.match(finder.msg, /University Finder/);
+});
 
 test("catalog: closed, frozen, and every link comes from an existing recipe", () => {
   assert.ok(Object.isFrozen(TOOL_CATALOG));
@@ -299,13 +324,13 @@ test("fix 2: no-tool replies (out-of-scope decline, sign-in-required, crisis, st
 });
 
 test("fix 3: with a long answer the second tool is dropped first, then the first; the answer is never shortened", () => {
-  const t1 = catalogTool("university_finder")!, t2 = catalogTool("college_compare")!, t3 = catalogTool("applications")!;
+  const t1 = catalogTool("university_finder")!, t2 = catalogTool("ai_finder")!, t3 = catalogTool("applications")!;
   const sign = guestInviteLines("en")[1];
   const BUDGET = 7600;
   const x1 = renderToolLines([t1], "en")!.length + 2, x2 = renderToolLines([t1, t2], "en")!.length + 2;
   const fill = (n: number) => "Public universities in Germany usually charge no tuition fee. ".repeat(Math.ceil(n / 62)).slice(0, n).replace(/\s+$/u, ".");
   const both = fitToolLines(fill(BUDGET - x2), [t1, t2], "en", sign, BUDGET)!;
-  assert.deepEqual(both.picked.map((t) => t.id), ["university_finder", "college_compare"]);
+  assert.deepEqual(both.picked.map((t) => t.id), ["university_finder", "ai_finder"]);
   const one = fitToolLines(fill(BUDGET - x2 + 5), [t1, t2], "en", sign, BUDGET)!;
   assert.deepEqual(one.picked.map((t) => t.id), ["university_finder"]);
   assert.equal(fitToolLines(fill(BUDGET - x1 + 5), [t1, t2], "en", sign, BUDGET), undefined, "not even one fits: the answer goes out alone");

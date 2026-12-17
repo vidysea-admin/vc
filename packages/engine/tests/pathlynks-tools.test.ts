@@ -1102,11 +1102,10 @@ test("RF1-3: navigateSteps with publicOnly serves auth:public recipes and nothin
 
 // tool-refresh (28 Nov): a question an existing site tool already answers gets that tool first (name, one-line purpose, link); an anonymous visitor asking for a
 // sign-in tool gets the tool named plus the sign-in line (no link); the student's own numbers keep the plain sign-in text and are never echoed.
-const REFRESH_GRAPH_CATALOGUE: NavCatalogue = { routes: ["/", "/search", "/mbbs/student", "/college-compare", "/ai-university-finder-study-abroad", "/subject-selection", "/student/tools/[code]", "/student/sop-architect", "/student/journey-details"].map((path) => ({ path, file: "x" })) };
+const REFRESH_GRAPH_CATALOGUE: NavCatalogue = { routes: ["/", "/search", "/mbbs/student", "/college-compare", "/course-compare", "/ai-university-finder-study-abroad", "/subject-selection", "/student/tools/[code]", "/student/sop-architect", "/student/journey-details"].map((path) => ({ path, file: "x" })) };
 
 test("tool-refresh: an anonymous public-tool ask gets the tool reply with its link, counted as answered, no KB read", async () => {
   const cases: Array<[string, RegExp]> = [
-    ["compare two universities", /^College Compare: .+ \(\/college-compare\)/],
     ["MBBS abroad options", /^MBBS Abroad Search: .+ \(\/mbbs\/student\)/],
     ["what are my chances at UK universities", /^Know Your Chances: .+ \(\/ai-university-finder-study-abroad\)/],
   ];
@@ -1121,13 +1120,13 @@ test("tool-refresh: an anonymous public-tool ask gets the tool reply with its li
 });
 
 test("tool-refresh: an anonymous ask for a student-only tool names the tool and says sign-in is needed, with no link", async () => {
-  for (const text of ["how can I find scholarships for Germany", "which subjects should I take for engineering", "where can I find the loan estimator"]) {
+  for (const text of ["compare two universities", "compare two courses", "how can I find scholarships for Germany", "which subjects should I take for engineering", "where can I find the loan estimator"]) {
     const counted: string[] = [];
     const out = await runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE, countAnonymous: async (k) => void counted.push(k) }), anon(text));
     assert.equal(out.response.state, "sign_in_required", text);
     const m = out.response.message ?? "";
     assert.match(m, /sign in/i, text);
-    assert.match(m, /^(Scholarship Finder|Subject Selection|Loan & Finance Estimator): /, text);
+    assert.match(m, /^(Compare|College Compare|Course Compare|Scholarship Finder|Subject Selection|Loan & Finance Estimator): /, text);
     assert.doesNotMatch(m, /\(\/|https?:|\/student\//, text);
     assert.deepEqual(counted, ["sign_in_required"], text);
   }
@@ -1204,7 +1203,7 @@ test("review 8: anonymous tool matching - chances asks for Indian exams or nonse
   assert.match((await run("what are my chances of getting into TU Munich")).response.message ?? "", /\/ai-university-finder-study-abroad/);
   for (const t of ["AI University Finder", "open AI university finder", "ai university finder tool"]) assert.match((await run(t)).response.message ?? "", /^AI University Finder: .*\(\/ai-university-finder-study-abroad\)/, t);
   for (const t of ["university finder", "where is the university finder", "best universities in <b>Canada</b>"]) assert.match((await run(t)).response.message ?? "", /\(\/search\?q=universities\)/, t);
-  for (const t of ["compare two colleges 😀", "compare\u200Btwo colleges"]) assert.match((await run(t)).response.message ?? "", /\(\/college-compare\)/, t);
+  for (const t of ["compare two colleges 😀", "compare\u200Btwo colleges"]) assert.match((await run(t)).response.message ?? "", /^Compare: .+sign in/i, t);
 });
 
 test("review 8: a refusal for shape or vocabulary only does not claim personal details; a personal ask keeps the sign-in text", async () => {
@@ -1220,7 +1219,7 @@ test("review 8: a refusal for shape or vocabulary only does not claim personal d
   // "main 12th mein 60% laya" is read as English by the offline language check (a known gap), so it keeps the English text.
   for (const t of ["main 12th mein 60% laya", "Can a mother with two kids study in Canada?", "Is Germany possible without money?"]) assert.equal((await run(t)).response.message, ANONYMOUS_SIGN_IN_TEXT, t);
   assert.equal((await run("mere papa ki income kam hai, mujhe kahan padhna chahiye?")).response.message, ANONYMOUS_SIGN_IN_TEXT_HI_LATN);
-  assert.match((await run("how do I compare two universities")).response.message ?? "", /\(\/college-compare\)/);
+  assert.match((await run("how do I compare two universities")).response.message ?? "", /^Compare: .+sign in/i);
   assert.match((await run("search universities in Germany")).response.message ?? "", /\(\/search\?q=universities\)/);
   assert.match((await run("help me write my SOP")).response.message ?? "", /^SOP Checker: /);
   const conv = await run("convert 85 percent to gpa");
@@ -1231,7 +1230,7 @@ test("review 8: a refusal for shape or vocabulary only does not claim personal d
 
 test("review F: compare asks with any count, SOP review asks, and the personal-details text only for a real detail", async () => {
   const run = async (text: string) => runStudentTurn(deps({ kb: fakeKb({ anonymous: true }), navCatalogue: async () => REFRESH_GRAPH_CATALOGUE }), anon(text));
-  for (const t of ["I want to compare three universities", "compare five colleges", "compare 5 universities"]) assert.match((await run(t)).response.message ?? "", /\(\/college-compare\)/, t);
+  for (const t of ["I want to compare three universities", "compare five colleges", "compare 5 universities"]) assert.match((await run(t)).response.message ?? "", /^Compare: .+sign in/i, t);
   for (const t of ["check my SOP", "review my SOP", "I need help writing SOP"]) assert.match((await run(t)).response.message ?? "", /^SOP Checker: /, t);
   for (const t of ["alert(1)", "<script>alert(1)</script>"]) assert.notEqual((await run(t)).response.message, ANONYMOUS_SIGN_IN_TEXT, t);
   assert.equal((await run("My father has cancer, which college?")).response.message, ANONYMOUS_SIGN_IN_TEXT);

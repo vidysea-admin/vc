@@ -204,6 +204,11 @@ test("Vidysea guest answers the observed public questions only for its verified 
       assert.equal(result.status, 200, question);
       assert.equal(result.json.state, "ok", question);
       assert.ok(result.json.sources.some((source: { url?: string }) => source.url === ((path as string).startsWith("http") ? path : origin + path)), question);
+      if (path === "/college-compare" || path === "/course-compare") {
+        assert.match(result.json.message, /sign[ -]?in/i, question);
+        assert.doesNotMatch(result.json.message, /without signing in/i, question);
+        assert.equal(result.json.hostAction, undefined, question);
+      }
       assert.equal(result.json.threadId, undefined, question);
     }
     // 30 Nov live pass: refused as personal on the live service before this fix.

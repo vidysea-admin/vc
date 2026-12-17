@@ -20,6 +20,11 @@ test("tool promo: a Vidysea guest who wants to look at universities or programme
 });
 
 test("tool promo: compare asks go to College Compare / Course Compare, career asks to Career Library", () => {
+  for (const lang of ["en", "hi", "hi-Latn"] as const) {
+    for (const q of ["Where can I compare two colleges?", "How do I compare MBA courses?"]) {
+      assert.match(guestToolPromo("vidysea-dev", q, lang)?.line ?? "", /sign[ -]?in|साइन[ -]?इन/iu, q);
+    }
+  }
   assert.equal(guestToolPromo("vidysea-dev", "Where can I compare two colleges?", "en")?.source.url, `${BASE}/college-compare`);
   assert.equal(guestToolPromo("vidysea-dev", "How do I compare MBA courses?", "en")?.source.url, `${BASE}/course-compare`);
   assert.equal(guestToolPromo("vidysea-dev", "Which careers can I explore after 12th?", "en")?.source.url, "https://preprodpathlynks.vidysea.com/career-library");
