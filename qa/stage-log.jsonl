@@ -78,3 +78,5 @@
 {"slug":"guest-composer","ts":"2026-12-17T16:05:11.3348073+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
 {"slug":"overview-role","ts":"2026-12-17T16:07:35.8873765+05:30","ran":true,"minutes":7,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Independent review required after local tests"}
 {"slug":"overview-role","ts":"2026-12-17T16:13:17.9757042+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
+{"slug":"language-preference","ts":"2026-12-17T16:19:58.8931686+05:30","ran":true,"minutes":5,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Independent review required after local tests"}
+{"slug":"language-preference","ts":"2026-12-17T16:38:44.1749208+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
