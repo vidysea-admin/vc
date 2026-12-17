@@ -76,3 +76,5 @@
 {"tokens":null,"slug":"mobile-guest-layout","ts":"2026-12-17T15:27:30.3121144+05:30","ran":true,"minutes":4,"end_goal_version":null,"why":"dual mobile guest layout PASS","stage":"check","request":"20261217-vc"}
 {"slug":"guest-composer","ts":"2026-12-17T16:00:00.3127120+05:30","ran":true,"minutes":11,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Language and accessibility gap. Paired independent checks required after 547 widget passes."}
 {"slug":"guest-composer","ts":"2026-12-17T16:05:11.3348073+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
+{"slug":"overview-role","ts":"2026-12-17T16:07:35.8873765+05:30","ran":true,"minutes":7,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Independent review required after local tests"}
+{"slug":"overview-role","ts":"2026-12-17T16:13:17.9757042+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
