@@ -914,9 +914,15 @@ const plStageTokens = new WeakMap<readonly string[], readonly boolean[]>();
 function plStageMarkAt(clean: readonly string[], k: number): boolean {
   return plStageTokens.get(clean)?.[k] === true;
 }
-const plClauseCache = new WeakMap<readonly string[], { closedAt: boolean[]; askAt: boolean[] }>();
+type PlClauseFacts = {
+  closedAt: boolean[];
+  askAt: boolean[];
+  foreignVeto: boolean;
+  nonclosedDestinations: ReadonlySet<string>;
+};
+const plClauseCache = new WeakMap<readonly string[], PlClauseFacts>();
 /** Per token: is its clause (between punctuation) made of closed words only, and does that clause ask a question. Cached per token array. */
-function plClosedClauses(clean: readonly string[]): { closedAt: boolean[]; askAt: boolean[] } {
+function plClosedClauses(clean: readonly string[]): PlClauseFacts {
   const hit = plClauseCache.get(clean);
   if (hit) return hit;
   const closedAt: boolean[] = new Array(clean.length).fill(false);
@@ -932,7 +938,18 @@ function plClosedClauses(clean: readonly string[]): { closedAt: boolean[]; askAt
     for (let j = start; j < k; j++) { closedAt[j] = ok; askAt[j] = ask; }
     start = k + 1;
   }
-  const out = { closedAt, askAt };
+  // Compute these once per question, even when a destination occurs in many comparisons.
+  // Review 3: anywhere in the text, a residence word or a person (own, family, a masked name) means the country may be where someone is.
+  // 00045 live: "Australia me MBA" uses Hinglish "me"/"mai" (in), not the pronoun; only that one position, before a study noun, is exempt.
+  // 00045 review B: a past or perfect form ("MBA kiya", "kar chuka", "mil gaya", "graduated") means study done there, so it vetoes too.
+  // Review A2: every "me"/"mai" that sits between a destination and a study noun is the postposition ("Germany aur Dubai me MBA").
+  const postposition = (k: number): boolean => (clean[k] === "me" || clean[k] === "mai") && PL_FOREIGN_DESTINATIONS.has(clean[k - 1] ?? "") && PL_STUDY_FRAME_NOUNS.has(clean[k + 1] ?? "");
+  // Review A3: "cost of living" is a cost, not a residence ("cost of living in Canada for MBA students").
+  const costOfLiving = (k: number): boolean => clean[k] === "living" && clean[k - 1] === "of" && clean[k - 2] === "cost";
+  const foreignVeto = clean.some((w, k) => !postposition(k) && !costOfLiving(k) && (PL_FOREIGN_RESIDENCE_CUES.has(w) || PL_FOREIGN_PAST_CUES.has(w) ||
+    PL_FOREIGN_PLACE_CUES.has(w)));
+  const nonclosedDestinations = new Set(clean.filter((w, k) => PL_FOREIGN_DESTINATIONS.has(w) && !closedAt[k]));
+  const out = { closedAt, askAt, foreignVeto, nonclosedDestinations };
   plClauseCache.set(clean, out);
   return out;
 }
@@ -963,19 +980,10 @@ function plPresentLocative(clean: readonly string[], i: number): boolean {
 
 /** See plDestinationOk: the narrow frames in which a foreign country is the study destination asked about. */
 function plForeignStudyFrame(clean: readonly string[], i: number): boolean {
-  // Review 3: anywhere in the text, a residence word or a person (own, family, a masked name) means the country may be where someone is.
-  // 00045 live: "Australia me MBA" uses Hinglish "me"/"mai" (in), not the pronoun; only that one position, before a study noun, is exempt.
-  // 00045 review B: a past or perfect form ("MBA kiya", "kar chuka", "mil gaya", "graduated") means study done there, so it vetoes too.
-  // Review A2: every "me"/"mai" that sits between a destination and a study noun is the postposition ("Germany aur Dubai me MBA").
-  const postposition = (k: number): boolean => (clean[k] === "me" || clean[k] === "mai") && PL_FOREIGN_DESTINATIONS.has(clean[k - 1] ?? "") && PL_STUDY_FRAME_NOUNS.has(clean[k + 1] ?? "");
-  // Review A3: "cost of living" is a cost, not a residence ("cost of living in Canada for MBA students").
-  const costOfLiving = (k: number): boolean => clean[k] === "living" && clean[k - 1] === "of" && clean[k - 2] === "cost";
-  if (clean.some((w, k) => !postposition(k) && !costOfLiving(k) && (PL_FOREIGN_RESIDENCE_CUES.has(w) || PL_FOREIGN_PAST_CUES.has(w) ||
-    PL_FOREIGN_PLACE_CUES.has(w)))) return false;
   // Review A2 (00045): a veto list cannot name every way to say where someone is ("I'm in Dubai", "working in Canada", "visa laga hai"), so
   // the country counts only when EVERY clause it appears in is made of closed words alone (plClosedClauses); any other word drops it.
   const closed = plClosedClauses(clean);
-  if (clean.some((w, k) => w === clean[i] && !closed.closedAt[k])) return false;
+  if (closed.foreignVeto || closed.nonclosedDestinations.has(clean[i]!)) return false;
   if (plForeignBaseFrame(clean, i)) return true;
   // Review A3: a country with its own Hinglish postposition ("..., Dubai me MBA", "Canada ka student") must frame itself; it never borrows.
   if (PL_HI_POSTPOSITIONS.has(clean[i + 1] ?? "")) return false;
@@ -1323,9 +1331,13 @@ const PL_DEMONYM_COUNTRY: ReadonlyMap<string, string> = new Map([
 /** Exported for tests: the text pathlynksTopicQuery tokenises (Devanagari closed words in Roman, demonym + university noun as country). */
 export function plClosedRoman(text: string): string {
   // The Devanagari stage "12वीं के बाद" becomes the Roman stage "12th ke baad", which plStageSpans reads as the same asked stage.
-  let t = (text ?? "").normalize("NFKC").replace(/(?<![\p{L}\p{N}])(12|10)\s*(?:वीं|वी)?\s*के\s*बाद(?![\p{L}\p{M}])/gu, " $1th ke baad ");
-  for (const [re, r] of PL_DEVANAGARI_CLOSED_RES) t = t.replace(re, ` ${r} `);
-  t = t.replace(PL_DEVANAGARI_KE, " ke ");
+  let t = (text ?? "").normalize("NFKC");
+  // Each of these replacements needs a Devanagari character in the normalized input.
+  if (/[\u0900-\u097f]/u.test(t)) {
+    t = t.replace(/(?<![\p{L}\p{N}])(12|10)\s*(?:वीं|वी)?\s*के\s*बाद(?![\p{L}\p{M}])/gu, " $1th ke baad ");
+    for (const [re, r] of PL_DEVANAGARI_CLOSED_RES) t = t.replace(re, ` ${r} `);
+    t = t.replace(PL_DEVANAGARI_KE, " ke ");
+  }
   // Review B (00050): a demonym that describes a person ("I am a British college student", "my friend is a Japanese college student") is
   // nationality, an own detail: it is mapped only when no article/possessive/copula comes right before it and no "student" follows the noun.
   t = t.replace(PL_DEMONYM_RE, (m: string, d: string, sp: string, noun: string, off: number, whole: string) => {

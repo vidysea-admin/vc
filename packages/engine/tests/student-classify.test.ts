@@ -1899,6 +1899,19 @@ test("00045 live (PathLynks guest): a coordinated country, Hinglish study frames
   const t0 = performance.now();
   pathlynksTopicQuery(chain);
   assert.ok(performance.now() - t0 < 100, "chain too slow");
+  // A nonclosed occurrence drops just that destination. A residence cue vetoes both.
+  const pair = "MBA in Germany vs Canada";
+  assert.equal(pathlynksTopicQuery(pair), "mba germany canada");
+  for (const [country, kept] of [["Germany", "canada"], ["Canada", "germany"]]) {
+    assert.equal(pathlynksTopicQuery(`${pair}? ${country} is sunny`), "mba " + kept);
+    assert.equal(pathlynksTopicQuery(`${country} is sunny? ${pair}`), "mba " + kept);
+  }
+  assert.equal(pathlynksTopicQuery(pair + "? I live in Germany"), "mba");
+  assert.equal(pathlynksTopicQuery(pair), "mba germany canada", "vetoes stay within one question");
+  assert.equal(pathlynksTopicQuery(pair + "? cost of living in Canada"), "mba germany canada cost");
+  for (const word of ["me", "mai"]) {
+    assert.equal(pathlynksTopicQuery(`Germany ${word} MBA kitna hai?`), "germany mba");
+  }
   // The gate keeps its own rule: none of the new frames changes what isPathlynksGeneralAsk decides.
   for (const q of ["Dubai mein hoon", "Main Dubai mein rehta hoon"]) assert.equal(isPathlynksGeneralAsk(q), false, q);
 });

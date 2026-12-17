@@ -5,6 +5,13 @@ import assert from "node:assert/strict";
 import { pathlynksTopicQuery, plClosedRoman } from "../src/student/classify.js";
 
 test("PL-34: Hindi, Hinglish and demonym asks keep the country and the noun", () => {
+  assert.equal(plClosedRoman("  MBA   in   Canada "), "MBA in Canada");
+  assert.equal(plClosedRoman("Ｇｅｒｍａｎ universities"), "germany universities");
+  assert.equal(plClosedRoman("my German university"), "my German university");
+  assert.equal(plClosedRoman("German universities और कनाडा"), "germany universities और canada");
+  assert.equal(plClosedRoman("12वीं के बाद जर्मनी में MBA"), "12th ke baad germany mein MBA");
+  assert.equal(plClosedRoman("के"), "ke");
+  assert.equal(plClosedRoman("11वीं के बाद"), "11वीं के बाद");
   const cases: [string, RegExp[]][] = [
     ["जर्मनी में सबसे सस्ती यूनिवर्सिटी कौन सी है?", [/\bgermany\b/, /\buniversity\b/, /\bcheapest\b/]],
     ["Germany mein sabse sasti university kaunsi hai?", [/\bgermany\b/, /\buniversity\b/, /\bcheapest\b/]],
