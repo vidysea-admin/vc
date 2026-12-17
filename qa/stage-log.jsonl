@@ -74,3 +74,5 @@
 {"tokens":null,"slug":"decision-next","ts":"2026-12-17T14:59:18.3448804+05:30","ran":true,"minutes":7,"end_goal_version":null,"why":"dual comparison follow-up repair PASS","stage":"check","request":"20261217-vc"}
 {"tokens":null,"slug":"mobile-guest-layout","ts":"2026-12-17T15:22:52.5380396+05:30","ran":true,"minutes":11,"end_goal_version":null,"why":"T068 T073 phone visibility and actual linked versus unsourced parity fixture","stage":"build","request":"20261217-vc"}
 {"tokens":null,"slug":"mobile-guest-layout","ts":"2026-12-17T15:27:30.3121144+05:30","ran":true,"minutes":4,"end_goal_version":null,"why":"dual mobile guest layout PASS","stage":"check","request":"20261217-vc"}
+{"slug":"guest-composer","ts":"2026-12-17T16:00:00.3127120+05:30","ran":true,"minutes":11,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Language and accessibility gap. Paired independent checks required after 547 widget passes."}
+{"slug":"guest-composer","ts":"2026-12-17T16:05:11.3348073+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
