@@ -86,3 +86,5 @@
 {"slug":"study-budget","ts":"2026-12-17T17:41:07.4411568+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 0 needs repair"}
 {"slug":"study-budget","ts":"2026-12-17T18:16:06.1030977+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 1 needs repair"}
 {"slug":"study-budget","ts":"2026-12-17T18:28:01.3105774+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 2 needs repair"}
+{"slug":"guest-scholarship-lists","ts":"2026-12-17T18:42:20.4949478+05:30","ran":true,"minutes":14,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Independent review required after local tests"}
+{"slug":"guest-scholarship-lists","ts":"2026-12-17T18:49:09.0541476+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
