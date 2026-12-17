@@ -248,6 +248,103 @@ test("next step variants keep named topics and suppress unsuitable tools on both
   }
 });
 
+const studyBudgetDay = () => new Date("2026-12-17T12:00:00Z");
+const dutchStudy = { q: "Tell me about studying in the Netherlands", a: "EarlierPrivateAnswer" };
+const genericCost = { answer: "Tuition varies by university.", inScope: true,
+  nextLines: "NEXT: What matters most in choosing a stream?\nOPTIONS: Compare streams | Show me scholarships" };
+
+test("Study budget: give separate dated tuition and living estimates after empty retrieval", async () => {
+  for (const [text, country, prior] of [
+    ["Ireland masters cost for Indian students?", "Ireland", []],
+    ["How much does a master's in Ireland cost?", "Ireland", []],
+    ["What does it cost to study in the Netherlands?", "Netherlands", []],
+    ["how much does it cost?", "Netherlands", [dutchStudy]],
+    ["What is the cost?", "Ireland", [{ q: "Tell me about a master's in Ireland", a: "Options" }]],
+  ] as const) {
+    const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+    const counts: string[] = [];
+    let gaps = 0;
+    const provider = fake(() => genericCost);
+    const { response } = await guest(text, { ...echoJudge, provider, kb, now: studyBudgetDay,
+      countAnonymous: async k => { counts.push(k); }, recordGap: async () => { gaps++; } },
+      [...prior], country === "Ireland" ? "pathlynks-preprod" : "vidysea-dev");
+    assert.ok(kb.calls.some(c => c.tool === "search_kb" && c.arg.includes(country)), text);
+    assert.doesNotMatch(JSON.stringify([provider.calls, kb.calls]), /EarlierPrivateAnswer/);
+    assert.equal(response.state, "ok", text);
+    assert.equal(response.answerBasis, "web", text);
+    assert.deepEqual(response.claims, []);
+    const message = response.message!;
+    assert.match(message, /17 Dec 2026/);
+    assert.doesNotMatch(JSON.stringify(response), /Tuition varies|choosing a stream|Compare streams|€10,000|€833/);
+    const official = response.sources.slice(0, 2).map(s => s.url);
+    if (country === "Ireland") {
+      assert.match(message, /2025.26.*non-EU.*€14,000.*€40,000.*€15,000.*€30,000/i);
+      assert.match(message, /Dublin.*€21,050.*€27,050.*year/i);
+      assert.equal(/sign in/i.test(message), prior.length === 0, text);
+      assert.deepEqual(official, ["https://www.educationinireland.com/en/plan-your-study-abroad/postgraduate-tuition-fees", "https://www.tcd.ie/study/international/welcome/cost-of-living/"]);
+    } else {
+      assert.match(message, /€9,000.*€20,000.*€12,000.*€30,000/);
+      assert.match(message, /€1,000.*€1,500.*month/);
+      assert.match(message, /European Economic Area/);
+      assert.deepEqual(official, ["https://www.studyinnl.org/finances/tuition-fees", "https://www.studyinnl.org/finances/daily-student-expenses-and-cost-of-living-in-the-netherlands"]);
+    }
+    assert.deepEqual(counts, ["answered"]);
+    assert.equal(gaps, 0);
+  }
+});
+
+test("Study budget: never recover an older question after rejection, masking or a site-help verdict", async () => {
+  for (const verdict of ["site_help", "stored_data", "masked", "blank", "different", "currentSiteHelp", "general"]) {
+    let priorCalls = 0;
+    const judge = fake(r => {
+      const q = (r.input as { question: string }).question.split("\n")[1]!;
+      const isPrior = q === dutchStudy.q;
+      const latest = isPrior && ++priorCalls === 2;
+      const blocked = latest && (verdict === "stored_data" || verdict === "site_help");
+      return { verdict: blocked ? verdict : !isPrior && verdict === "currentSiteHelp" ? "site_help" : "general",
+        masked: latest && verdict === "masked" ? "[NAME]" : q, reason: "test" };
+    });
+    const last = verdict === "blank" ? { ...dutchStudy, a: "" } : verdict === "different" ? { q: "I like music", a: "OK" } : { ...dutchStudy };
+    const { response } = await guest("how much does it cost?", { now: studyBudgetDay, provider: fake(() => genericCost),
+      guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 } }, [dutchStudy, last]);
+    if (verdict === "general") assert.match(response.message!, /€30,000/);
+    else assert.doesNotMatch(response.message!, /€30,000/, verdict);
+    assert.equal(judge.calls.length, 3);
+  }
+});
+
+test("Study budget: keep other places, exact fees, visas, personal records and dated intake questions separate", async () => {
+  for (const text of ["Northern Ireland masters cost?", "Ireland vs Germany masters cost?", "Ireland masters visa fees?",
+    "Ireland masters cost for 2027?", "Ireland masters cost at University College Cork?", "My tuition balance in the Netherlands?",
+    "How much does it cost to work in the Netherlands?", "Ireland masters cost? I feel hopeless", "How much does it cost?"]) {
+    const { response } = await guest(text, { ...echoJudge, now: studyBudgetDay, provider: fake(() => genericCost) }, []);
+    assert.doesNotMatch(response.message ?? "", /€30,000|€21,050/, text);
+  }
+  const source = { title: "Study options", url: "https://www.studyinnl.org/finances/tuition-fees" };
+  const answer = "The university publishes fees for each programme in the Netherlands. Check the exact fee for your intake.";
+  const out = await guest("how much does it cost?", { ...echoJudge, now: studyBudgetDay,
+    grounding: new MockGroundedAnswerer(async () => ({ text: answer, sources: [source] })), provider: fake(() => genericCost) }, [dutchStudy]);
+  assert.ok(out.response.message?.includes(answer));
+  assert.doesNotMatch(out.response.message!, /€30,000/);
+});
+
+test("Study budget: screening still decides whether advice can be released", async () => {
+  for (const anonymous of ["no_source", true] as const) for (const mode of ["critical", "offline", "none"]) {
+    const screen = fake(() => {
+      if (mode === "offline") throw new Error("offline");
+      return { severity: mode, likelyBenign: mode === "none", rationale: "fixture" };
+    });
+    const { response } = await guest("how much does it cost?", { ...echoJudge, now: studyBudgetDay, provider: fake(() => genericCost),
+      safetyScreen: { anonymous, provider: screen } }, [dutchStudy]);
+    assert.equal(screen.calls.length, 1);
+    if (mode === "none") assert.match(response.message!, /€30,000/);
+    else {
+      assert.equal(response.state, mode === "critical" ? "escalated" : "no_sourced_answer");
+      assert.doesNotMatch(JSON.stringify(response), /studyinnl|€30,000/);
+    }
+  }
+});
+
 test("Vidysea language preference: compare first, then give a different concrete step without transmitting earlier answers", async () => {
   for (const [q, field] of [
     ["Germany or Ireland for computer science?", "computer science"],

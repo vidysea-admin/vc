@@ -4719,6 +4719,8 @@ export const StudentTurnState = Annotation.Root({
   guestNoTool: last<boolean | undefined>(),
   // 6 Dec (PL-57): intent tool ids picked while the earlier turns were still known (closed catalog ids only).
   guestCarryTools: last<readonly string[] | undefined>(),
+  // A verified topic for an empty search. No previous message is stored here.
+  studyBudget: last<"ie-masters" | "nl" | undefined>(),
   /** Second owner decision, 30 Nov: the turn's input text is the judge's masked question; finish scrubs any placeholder from the reply. */
   guestMasked: last<boolean | undefined>(),
   /** PL-58 r28: the text as typed (after validation), read only by the stress lines in finish; never sent anywhere. */
@@ -4777,13 +4779,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * on it in the crisis node): a saved-data ask is dropped, then the judge, alone; only a "general" verdict survives, as its masked text with the
    * floor spans masked again. Each a is masked. No judge, a timeout, an error or any other verdict = the turn is dropped. Never throws.
    */
-  const guestContext = async (turns: readonly GuestContextTurn[] | undefined, current: string, strictSingle = false): Promise<GuestContextTurn[]> => {
+  type CheckedTurn = GuestContextTurn & { adjacentGeneral: boolean };
+  const guestContext = async (turns: readonly GuestContextTurn[] | undefined, current: string, strictSingle = false): Promise<CheckedTurn[]> => {
     if (!turns || turns.length === 0 || !deps.guestPrivacyJudge || guestJudgePrompt === undefined) return [];
     const judge = deps.guestPrivacyJudge;
     // Slice before filtering. A rejected last turn must never uncover an older topic.
     const step = strictSingle || isNextStepAsk(current, true);
     const kept = await Promise.all(
-      turns.slice(step ? -1 : -GUEST_CONTEXT_MAX_TURNS).map(async (turn): Promise<GuestContextTurn | undefined> => {
+      turns.slice(step ? -1 : -GUEST_CONTEXT_MAX_TURNS).map(async (turn, i, window): Promise<CheckedTurn | undefined> => {
         if (crisisGuard(turn.q).level !== "none" || isSavedDataAsk(turn.q)) return undefined;
         if (step && (!turn.a.trim() || distressAsk(turn.q) || isNextStepAsk(turn.q, true) || SITE_NAMED_RE.test(turn.q) || siteHelpCue(turn.q))) return undefined;
         const floor = maskGuestIdentifiers(turn.q);
@@ -4797,10 +4800,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         if (!usable) return undefined;
         if (step && (verdict.verdict !== "general" || !verdict.masked.trim() || !maskedOnlyReplaces(turn.q, verdict.masked))) return undefined;
         if (strictSingle && verdict.masked !== turn.q) return undefined;
-        return { q: finalGuestMask(verdict.masked, floor.spans, floor.masked), a: maskGuestIdentifiers(turn.a).masked };
+        // Test position before filtering. An identical earlier question cannot stand
+        // in for a rejected last turn, even when both supplied answers are equal.
+        const adjacentGeneral = i === window.length - 1 && verdict.verdict === "general" &&
+          verdict.masked === turn.q && !floor.spans.length && !!turn.a.trim() && !distressAsk(turn.q);
+        return { q: finalGuestMask(verdict.masked, floor.spans, floor.masked), a: maskGuestIdentifiers(turn.a).masked, adjacentGeneral };
       }),
     );
-    return kept.filter((turn): turn is GuestContextTurn => turn !== undefined);
+    return kept.filter((turn): turn is CheckedTurn => turn !== undefined);
   };
 
   const onWriteError =
@@ -5290,7 +5297,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // above. Every later KB search, rewrite, kb-answer, guidance, Career Library and web call gets the masked text (the input is replaced).
           // Unit 3 (a): each context q is judged ALONE (never with the current question), in parallel with it; only a "general" q survives.
           // A turn whose fixed-exit check matched but which was not answered by a fixed exit starts its judges here, as before this change.
-          const clearedContext: Promise<GuestContextTurn[]> = earlyContext ??
+          const clearedContext: Promise<CheckedTurn[]> = earlyContext ??
             (needsGuestContext(input.text, input.context) ? guestContext(input.context, input.text) : Promise.resolve([]));
           const lateStart = Date.now();
           const judgedWithReason = earlyJudge
@@ -5392,6 +5399,29 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const maskedStep = isNextStepAsk(ownMasked, true);
             const step = rawStep || maskedStep;
             const masked = (rawStep === maskedStep ? resolveGuestFollowUp(ownMasked, cleared, redactItem) : ownMasked).slice(0, MAX_STUDENT_TEXT);
+            // Recognise a general study budget, never a named programme, a visa,
+            // a comparison or an individual student's fee. Keep retrieval first.
+            let studyBudget: "ie-masters" | "nl" | undefined;
+            if ((input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
+                judgeOwnVerdict === "general" && judged.masked === input.text && ownMasked === input.text &&
+                !floor.spans.length && !distressAsk(input.text) && replyLangIs(langState.replyLang, "en")) {
+              const ask = input.text.trim().toLowerCase().replace(/[?.!]$/, "").trim();
+              const previous = cleared.at(-1);
+              const bareCost = /^(?:how much (?:does|will|would) (?:it|that) cost|what (?:is|are) the costs?|what about (?:the )?costs?)$/.test(ask);
+              let topic = "";
+              if (bareCost && previous?.adjacentGeneral && previous.q === input.context?.at(-1)?.q &&
+                  masked === input.text.trimEnd() + ' (follow-up to: "' + previous.q + '")') {
+                topic = previous.q.trim().toLowerCase().replace(/[?.!]$/, "").replace(/^(?:tell me about|i want to|i am interested in) /, "");
+              } else if (masked === input.text) {
+                const direct = ask.replace(/ for (?:indian|international|non-eu) students$/, "");
+                topic = /^(?:how much|what) (?:does|would|will) (.+) cost$/.exec(direct)?.[1]
+                  ?? /^(?:how much|what) (?:does|would|will) it cost to (.+)$/.exec(direct)?.[1]
+                  ?? /^(?:(?:what is|what's) the )?costs? of (.+)$/.exec(direct)?.[1]
+                  ?? /^(.+) costs?$/.exec(direct)?.[1] ?? "";
+              }
+              if (/^(?:(?:doing |do )?(?:a )?(?:master['’]?s|ms|msc)(?: degree)? in ireland|ireland (?:master['’]?s|ms|msc))$/.test(topic)) studyBudget = "ie-masters";
+              if (/^(?:(?:study|studying|higher education|(?:a )?(?:bachelor['’]?s|master['’]?s)(?: degree)?) in (?:the )?netherlands|netherlands study)$/.test(topic)) studyBudget = "nl";
+            }
             // vidysea-53 P2 (00042): "Which of these is the cheapest?" with nothing to point at asks what to compare (fixed text, no model call).
             // 00050a: an ordinal ("the second one", "doosra wala") that resolved nothing asks which one is meant, never the topic decline.
             if (masked === ownMasked && (bareListReference(masked) || ordinalReference(masked))) {
@@ -5411,7 +5441,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const carryCtx = priorQ !== undefined && !stressSignal(priorQ) && !catalogToolGuard(priorQ) ? toolContext : undefined;
             const guestNoTool = catalogToolGuard(input.text) || (step && (masked === ownMasked || !carryCtx || catalogToolGuard(lastQ)));
             const guestCarryTools = guestNoTool ? [] : intentToolsForTurn(masked, input.publicPartner, carryCtx).map((t) => t.id);
-            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools };
+            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools, studyBudget };
             if (classifyQuestion(masked).class !== "generic") {
               const library = deps.careerLibrary ? await careerLibraryReply(masked) : undefined;
               if (library) {
@@ -5422,7 +5452,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                 };
               }
             }
-            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: firstGuestTurn, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools };
+            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: firstGuestTurn, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools, studyBudget };
           }
           // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
           // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
@@ -5660,6 +5690,32 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
         }
       }
+      // Replace only unlinked model guidance. Never attach these citations to
+      // model prose. The usual linked-answer settlement below owns the count.
+      const useBudget = s.studyBudget && s.input.mode === "anonymous" && s.guestMasked &&
+        guidanceAnswer && !guidanceAnswer.searchFailed && noSourceReply && !noToolReply && !screenOutage &&
+        verdict?.verdict !== "possible" && !distressAsk(s.input.text) && result.response.state === "no_sourced_answer" &&
+        !result.response.claims.length && !result.response.sources.length &&
+        !/14416|Tele-MANAS/.test(result.response.message ?? "");
+      if (useBudget) {
+        const ireland = s.studyBudget === "ie-masters";
+        const message = ireland
+          ? "For a master’s in Ireland, budget for tuition and living costs separately.\n\n" +
+            "Education in Ireland’s 2025/26 non-EU tuition examples were €14,000–€40,000 for business and €15,000–€30,000 for engineering. Check your course page for your intake.\n\n" +
+            "In Dublin, Trinity estimates €21,050–€27,050 per year for postgraduate living costs, including accommodation but excluding tuition (checked 17 Dec 2026).\n\nWhich subject and city are you considering?"
+          : "For the Netherlands, Study in NL gives these estimates (checked 17 Dec 2026).\n\n" +
+            "Tuition for students outside the European Union and European Economic Area averages €9,000–€20,000 for a bachelor’s and €12,000–€30,000 for a master’s. Check your programme’s fee for your intake and fee category.\n\n" +
+            "Living costs average €1,000–€1,500 per month, separate from tuition.\n\nWhich degree and city are you considering?";
+        const sources: Source[] = ireland ? [
+          { id: "ie-postgraduate-tuition", kind: "web", title: "Education in Ireland · Postgraduate tuition 2025/26", url: "https://www.educationinireland.com/en/plan-your-study-abroad/postgraduate-tuition-fees" },
+          { id: "ie-dublin-living", kind: "web", title: "Trinity College Dublin · Annual living costs", url: "https://www.tcd.ie/study/international/welcome/cost-of-living/" },
+        ] : [
+          { id: "nl-tuition", kind: "web", title: "Study in NL · Tuition by fee category", url: "https://www.studyinnl.org/finances/tuition-fees" },
+          { id: "nl-living", kind: "web", title: "Study in NL · Monthly living costs", url: "https://www.studyinnl.org/finances/daily-student-expenses-and-cost-of-living-in-the-netherlands" },
+        ];
+        nextChips = undefined;
+        result = { ...result, response: { ...emptyResponse(s.input, "no_sourced_answer", message), sources, answerBasis: "web" } };
+      }
       // Live 26c4bad6 (10 Dec, goal-66 bucket B): "IIT ki hostel fees kitni hai?" got a generic rupee range with no source, and with the guest
       // masker's [NAME] in place of "IIT" the route never saw the college. A fee ask about one named college whose reply still shows an amount
       // with no linked source, or is only the no-answer line, now gets the fixed official-page reply. It reads the typed question; the reply
@@ -5690,7 +5746,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       // B2-3 (5 Dec): a money ask about Germany or the UK gets the curated figure as a fixed line, with its official source, guest and
       // signed-in alike, on both sites (a fact, not a site tool). Never on a decline, crisis, stress, helpline or sign-in reply.
-      if (!noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/14416|Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
+      if (!useBudget && !noToolReply && (result.response.state === "ok" || result.response.state === "no_sourced_answer") && !/14416|Tele-MANAS/.test(result.response.message ?? "") && verdict?.verdict !== "possible" && !stressSignal(s.typedText ?? s.input.text)) {
         const message = (result.response.message ?? "").trimEnd();
         // 8 Dec (fix item 1): also when the question asked no amount but the reply names one for that place (PL-G-061, PL-G-071).
         // PL-G-061 (9 Dec, live): "जीवनयापन हेतु सालाना CAN$23,448" is not a funds word figureForReply knows, so the amount stood with no check
