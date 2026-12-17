@@ -134,10 +134,10 @@ test("next step uses the immediately preceding general question on both portals,
 
 test("next step variants keep named topics and suppress unsuitable tools on both portals", async () => {
   for (const partner of ["pathlynks-preprod", "vidysea-dev"]) {
-    for (const text of ["Mera next step kya hai?", "मेरा अगला कदम क्या है?", "What next?", "So, what should I do next?", "Ab aage kya karun?", "अब आगे क्या करूँ?", "What is my next step for medicine?"]) {
+    for (const text of ["Mera next step kya hai?", "मेरा अगला कदम क्या है?", "What next?", "So, what should I do next?", "Ab aage kya karun?", "अब आगे क्या करूँ?", "What is my next step for medicine?", "Next step kya hai?", "Ab mujhe kya karna hai?", "Next step kya?"]) {
       for (const [q, a] of [
         ["What about studying computer science in Germany?", "Answered"],
-        ["Which career suits me?", ""], ["So, what should I do next?", "Answered"],
+        ["Which career suits me?", ""], ["So, what should I do next?", "Answered"], ["Next step kya hai?", "Answered"], ["Ab mujhe kya karna hai?", "Answered"],
         ["What about it?", "Answered"], ["What is the application fee for engineering after 12th?", "Answered"],
       ] as const) {
         const provider = fake(() => ({ answer: "Compare requirements.", inScope: true }));

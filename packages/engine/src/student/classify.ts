@@ -671,7 +671,11 @@ export function isNextStepAsk(text: string, bareOnly = false): boolean {
   const bare = t.replace(/^(?:fine|ok(?:ay)?|so|then|alright)[\s,.!]+/iu, "").replace(/[?!.।]+$/u, "").trim();
   return NEXT_STEP_RES.some(re => {
     const match = re.exec(bare);
-    return match?.index === 0 && /^(?:\s+(?:kya\s+hai|क्या\s+है))?$/iu.test(bare.slice(match[0].length));
+    if (match?.index !== 0) return false;
+    const rest = bare.slice(match[0].length);
+    if (/^(?:\s+(?:kya\s+hai|क्या\s+है))?$/iu.test(rest)) return true;
+    // "Next step kya" and "ab mujhe kya karna" already include the question word.
+    return /\b(?:kya|karna)$/iu.test(match[0]) && /^\s+(?:hai|है)$/iu.test(rest);
   });
 }
 
