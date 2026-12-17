@@ -5226,6 +5226,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         : input.publicPartner === "pathlynks-preprod" ? pathlynksPublicGuidance(input.text, input.publicPage)
         : input.publicPartner === "vidysea-dev" ? vidyseaPublicGuidance(input.text) : undefined;
       let guidance = directGuidance;
+      // A guest can ask where to click, but cannot view or change a saved list here.
+      const shortlistHelp = !guidance && input.mode === "anonymous" && input.publicPartner === "vidysea-dev" &&
+        /^(?:how (?:do i|can i|to) shortlist (?:an? )?(?:universit(?:y|ies)|colleges?|courses?|program(?:me)?s?) (?:here|on vidysea|on this (?:site|website|platform))|(?:vidysea (?:par|pe)|yahan|yahaan) (?:university|college|course|program(?:me)?) shortlist kaise (?:karu[nm]?|kare[nm]?)|(?:यहाँ|यहां|Vidysea पर) (?:यूनिवर्सिटी|कॉलेज|कोर्स|विश्वविद्यालय) कैसे शॉर्टलिस्ट (?:करूँ|करूं|करें))[?।!]?$/iu.test(input.text.trim().replace(/\s+/gu, " "))
+        ? vidyseaPublicGuidance("open University Finder") : undefined;
+      if (shortlistHelp) guidance = shortlistHelp;
       if (!guidance && input.mode === "anonymous" && input.publicPartner === "vidysea-dev" &&
           /^\s*(?:is (?:it|that) free|how much does it cost)\??\s*$/i.test(input.text)) {
         // Only the last answered site overview supplies the referent. Never render history or infer a price.
@@ -5259,10 +5264,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // cleaned copy is used ONLY to match a tool or an off-topic ask; the privacy classifier below still reads the original text.
         if (guidance) {
           await count("answered");
+          const message = shortlistHelp ? {
+            en: "Open University Finder, choose the university and select the programme you want to save.\n\nSign in, then choose Shortlist on the programme. If the button already says Shortlisted, leave it as it is. Clicking it again can remove the programme.\n\nOpen Shortlisted in the sidebar to check your list.",
+            "hi-Latn": "University Finder kholein, university chunein aur uska programme select karein.\n\nSign in karke programme par Shortlist dabayein. Agar Shortlisted dikh raha hai, dobara na dabayein. Programme list se hat sakta hai.\n\nApni list dekhne ke liye sidebar mein Shortlisted kholein.",
+            hi: "University Finder खोलें। यूनिवर्सिटी चुनें और उसमें अपना कोर्स खोलें।\n\nसाइन इन करके कोर्स पर Shortlist दबाएँ। अगर पहले से Shortlisted लिखा है तो दोबारा न दबाएँ। इससे कोर्स सूची से हट सकता है।\n\nअपनी सूची देखने के लिए साइडबार में Shortlisted खोलें।",
+          }[langState.replyLang] : siteHelpInScript(guidance.message, guidance.sources, langState.replyLang);
           return {
             ...langState,
             result: {
-              response: { ...emptyResponse(input, "ok", siteHelpInScript(guidance.message, guidance.sources, langState.replyLang)), sources: guidance.sources },
+              response: { ...emptyResponse(input, "ok", message), sources: guidance.sources },
               ...(!directGuidance ? { noToolReply: true } : {}),
               selectedTool: "navigate_steps",
               claimSourceKinds: [],
