@@ -320,57 +320,6 @@ test("T-069: contentWordsQuery keeps the content words of a question, in order, 
   for (const [question, expected] of cases) assert.equal(contentWordsQuery(question), expected, question);
 });
 
-test("T-077: polite questions keep precisely the same search terms as their plain equivalents", () => {
-  const plain = "Do public universities in Germany charge tuition?";
-  const expected = contentWordsQuery(plain);
-  for (const question of [
-    "Please, do public universities in Germany charge tuition?",
-    "  PLEASE do public universities in Germany charge tuition?  ",
-    "Could you please tell me if public universities in Germany charge tuition?",
-    "Would you tell me, do public universities in Germany charge tuition?",
-    "Do public universities in Germany charge tuition, please?",
-  ]) assert.equal(contentWordsQuery(question), expected, question);
-  assert.equal(contentWordsQuery("Can you tell me what courses don't require maths, please?"),
-    contentWordsQuery("What courses don't require maths?"));
-  for (const negative of [
-    "Isn't tuition free", "Don’t public universities in Germany charge tuition",
-    "Doesn't Germany charge tuition", "Aren't applications open", "Won’t fees change",
-    "Can't students apply", "Shouldn't I apply", "Haven't applications closed",
-    "Shall I apply for a visa", "Do I need a visa", "Don't students need a visa",
-    "Do the universities accept applications", "Do international students pay fees",
-  ]) {
-    const plainTerms = contentWordsQuery(negative + "?");
-    assert.equal(contentWordsQuery("Please, " + negative + "?"), plainTerms, negative);
-    assert.equal(contentWordsQuery(negative + ", please?"), plainTerms, negative);
-  }
-  assert.equal(contentWordsQuery("Please, what is the?"), "Please, what is the?");
-  assert.equal(contentWordsQuery("Could you please tell me if it is?"), "Could you please tell me if it is?");
-});
-
-test("T-077: retain embedded courtesy words, imperatives and non-English questions", () => {
-  for (const [question, expected] of [
-    ["Please upload my transcript", "please upload transcript"],
-    ["Please do not tell my teacher", "please tell teacher"],
-    ["Please don't tell my teacher", "please tell teacher"],
-    ["Please don’t upload the transcript.", "please upload transcript"],
-    ["Please don't tell my teacher?", "please tell teacher"],
-    ["Please don't email my teacher?", "please email teacher"],
-    ["Please don't ever tell my teacher?", "please ever tell teacher"],
-    ["Please don’t publish my transcript?", "please publish transcript"],
-    ["Please don’t email my transcript?", "please email transcript"],
-    ["Please don’t ever share my grades?", "please ever share grades"],
-    ["Please do forward this?", "please forward"],
-    ["Please do it?", "please"],
-    ["Please do the upload?", "please upload"],
-    ["Don't email my transcript, please?", "email transcript please"],
-    ["Can you please tell my teacher?", "please tell teacher"],
-    ["What does Tell Me Why mean?", "tell mean"],
-    ["How do I please a client?", "please client"],
-    ["Translate the word please", "translate word please"],
-    ["Please, जर्मनी में फीस क्या है?", "please जर्मनी में फीस क्या है"],
-  ] as const) assert.equal(contentWordsQuery(question), expected, question);
-});
-
 test("T-069: a question with no content word, or text in another script, is not emptied", () => {
   assert.equal(contentWordsQuery("What is the?"), "What is the?");
   assert.equal(contentWordsQuery("   "), "   ");
@@ -400,23 +349,6 @@ test("T-069: route ON: /route still gets the full question; the /search fallback
     assert.equal(r.status, "ok");
     assert.deepEqual(seen, [
       { path: "/route", q: "What are the fees for MBBS in India?" },
-      { path: "/search", q: "fees mbbs india" },
-    ]);
-  } finally {
-    await server.close();
-  }
-});
-
-test("T-077: a polite question reaches /route intact before lexical fallback", async () => {
-  // A 404 puts /route on cooldown, so this case needs its own client.
-  const { handler, seen } = searchRecorder();
-  const server = await startFakeKb(handler);
-  try {
-    const port = createStudentKbPort({ client: createKnowledgeBaseClient({ baseUrl: server.url, apiKey: "k" }), routeEnabled: true });
-    const question = "Could you please tell me what the fees are for MBBS in India?";
-    assert.equal((await port.searchKb(question)).status, "ok");
-    assert.deepEqual(seen, [
-      { path: "/route", q: question },
       { path: "/search", q: "fees mbbs india" },
     ]);
   } finally {

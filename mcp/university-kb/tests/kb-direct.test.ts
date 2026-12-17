@@ -563,33 +563,6 @@ test("C10 shape: the student port built on the direct client is search-only and 
   assert.equal(r.hits[0]!.sourceId, "src1");
 });
 
-test("T-077: polite direct searches preserve score, partial matches and consent withdrawal", async () => {
-  const data = controlData();
-  const { kb } = client(data);
-  const port = createStudentKbPort({ client: kb, routeEnabled: false });
-  const plain = await port.searchKb("What are the visa requirements?");
-  assert.equal(plain.status, "ok");
-  if (plain.status !== "ok") throw new Error("unreachable");
-  assert.equal(plain.hits[0]?.score, 1);
-  const question = "Could you please tell me what the visa requirements are?";
-  assert.deepEqual(await port.searchKb(question), plain);
-  assert.deepEqual(await port.searchKb("Please, aren't these the visa requirements?"),
-    await port.searchKb("Aren't these the visa requirements?"));
-  assert.deepEqual(await port.searchKb("Please, isn't it about visa requirements?"), plain);
-  assert.deepEqual(await port.searchKb("Shall I get the visa requirements, please?"), plain);
-  const request = await port.searchKb("Please don't ever share my visa requirements?");
-  assert.equal(request.status, "ok");
-  if (request.status === "ok") assert.equal(request.hits[0]?.score, 2 / 5);
-  assert.deepEqual(await port.searchKb("Don’t students have visa requirements, please?"),
-    await port.searchKb("Don't students have visa requirements?"));
-  const partial = await port.searchKb("Please, what are the visa requirements for France?");
-  assert.equal(partial.status, "ok");
-  if (partial.status !== "ok") throw new Error("unreachable");
-  assert.equal(partial.hits[0]?.score, 2 / 3);
-  data.sources = [source("src1", "recording", T, { consent: { given: false } })];
-  assert.deepEqual(await port.searchKb(question), { status: "ok", hits: [], dropped: 0 });
-});
-
 test("C10 shape: failures use only the existing reason values, and no detail carries a query, a text or a driver message", async () => {
   const seen: string[] = [];
   const cases: [string, ReturnType<typeof client>][] = [

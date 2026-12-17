@@ -206,19 +206,7 @@ const SEARCH_FILLER_WORDS: ReadonlySet<string> = new Set(
  * trailing 's removed, filler words dropped. A text with no content word left is returned unchanged (never emptied).
  */
 export function contentWordsQuery(text: string): string {
-  // Every distinct term counts toward the required full match. Drop courtesy phrases only at
-  // the edges of an English question. "tell" and "please" can themselves be the subject.
-  const trimmed = text.trim();
-  const introduced = trimmed.replace(/^(?:can|could|would)\s+you\s+(?:please\s+)?tell\s+me(?:\s*,\s*|\s+)/iu, "");
-  const question = introduced === trimmed ? trimmed.replace(/^please(?:\s*,\s*|\s+)/iu, "") : introduced;
-  const auxiliary = /^(?:does|did|is|are|was|were|can|could|would|should|will|shall|have|has|had|must|may|might|(?:does|did|is|are|was|were|ca|could|would|should|wo|sha|have|has|had|must|might|need)n['’]t)\s/iu;
-  // "Do" and "don't" also introduce instructions, even with a trailing question mark.
-  // Require a clear subject here and keep ambiguous requests unchanged.
-  const doQuestion = /^do(?:n['’]t)?\s+(?:i|you|we|they|(?:the\s+|these\s+|those\s+)?(?:(?:public|private|international|local|foreign|indian|german|uk|us|canadian|australian|british|american|graduate|undergraduate|postgraduate)\s+){0,3}(?:students|universities|colleges|schools|applicants|courses|programs|programmes|degrees|scholarships|fees|loans|visas|employers|applications|requirements|rules|deadlines))\s+\S/iu;
-  const interrogative = /^(?:what|where|when|which|who|whose|whom|why|how)(?:\s|['’]s\s)/iu.test(question)
-    || (introduced !== trimmed && /^if\s/iu.test(question))
-    || (question.endsWith("?") && (auxiliary.test(question) || doQuestion.test(question)));
-  const words = (interrogative ? question.replace(/,\s*please[?!.]?$/iu, "") : text)
+  const words = text
     .split(/\s+/)
     .map((w) =>
       w
