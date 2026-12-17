@@ -92,3 +92,6 @@
 {"slug":"analyst-pay","ts":"2026-12-17T19:08:10.4482987+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 0 needs repair"}
 {"slug":"analyst-pay","ts":"2026-12-17T19:28:31.4418432+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 1 needs repair"}
 {"slug":"analyst-pay","ts":"2026-12-17T19:39:51.2488235+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 2 needs repair"}
+{"slug":"guest-shortlist-help","ts":"2026-12-17T19:44:31.1740081+05:30","ran":true,"minutes":5,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Independent review required after local tests"}
+{"slug":"guest-shortlist-help","ts":"2026-12-17T19:50:25.3713839+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 0 needs repair"}
+{"slug":"guest-shortlist-help","ts":"2026-12-17T19:57:32.6681190+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
