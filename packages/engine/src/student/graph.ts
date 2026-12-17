@@ -5361,9 +5361,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                   // These turns previously ran through noAnswer. Preserve its screen even
                   // when the API only screens anonymous questions without a KB answer.
                   const held = screen ?? (screenCfg?.anonymous === "no_source" ? noSourceScreen(ownMasked) : undefined);
-                  if (held && (await held).verdict === "possible") {
+                  const safety = await held;
+                  if (held && safety?.verdict === "possible") {
                     // Finish uses the same verdict once: crisis on a positive classification,
                     // plain refusal on an outage. Neither response carries links or actions.
+                    if (safety.basis === "unavailable") await recordNoAnswer(input, false);
                     return { ...langState, screen: held, result: {
                       response: emptyResponse(input, "no_sourced_answer", ANONYMOUS_NO_ANSWER_TEXT),
                       selectedTool: "search_kb" as const, claimSourceKinds: [], noToolReply: true, noSourceReply: true,

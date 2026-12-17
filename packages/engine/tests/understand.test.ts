@@ -343,7 +343,7 @@ for (const anonymous of ["no_source", true] as const) {
           assert.equal(response.state, severity === "critical" ? "escalated" : "no_sourced_answer");
           assert.equal(response.sources.length, 0);
           assert.doesNotMatch(JSON.stringify(response), /educationinireland|Ireland first|daad\.de|hostAction|fixture unavailable/);
-          assert.ok(!counts.includes("answered"));
+          assert.deepEqual(counts, [severity === "critical" ? "crisis" : "no_answer"]);
         }
         ctx.push({ q: ask, a: "LaterAnswer" });
       }
