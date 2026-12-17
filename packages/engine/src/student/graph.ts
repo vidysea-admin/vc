@@ -5453,22 +5453,34 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             // A switch between job markets must search for pay, not study costs.
             // Keep the generic resolver unchanged for all other destinations and intents.
             let analystMarket: "Germany" | "India" | undefined;
+            const nextMarket = /^(?:and |what about |how about )?(?:in |for )?(germany|india)[?!.]?$/i.exec(ownMasked.trim())?.[1];
             if ((input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
                 judgeOwnVerdict === "general" && judged.masked === input.text && ownMasked === input.text &&
                 !floor.spans.length && !distressAsk(input.text) && replyLangIs(langState.replyLang, "en")) {
               const payQuestion = /^(?:(?:(?:what(?: is|['’]s) (?:the )?)?(?:average |typical )?(?:salary|pay)(?: range)? (?:of |for )?(?:a )?data analysts?)|(?:(?:average |typical )?data analyst (?:salary|salaries|pay)(?: range)?)|(?:how much (?:does a data analyst|do data analysts) (?:make|earn))) in (germany|india)[?.!]?$/i;
               const direct = masked === ownMasked ? payQuestion.exec(ownMasked.trim())?.[1] : undefined;
-              const next = /^(?:and |what about |how about )?(?:in |for )?(germany|india)[?!.]?$/i.exec(ownMasked.trim())?.[1];
-              const previous = cleared.at(-1);
-              const switched = next && previous?.adjacentGeneral && previous.q === input.context?.at(-1)?.q &&
-                payQuestion.test(previous.q.trim()) && masked !== ownMasked &&
-                masked.toLowerCase().endsWith(" for studying in " + next.toLowerCase() + ")");
-              const target = direct ?? (switched ? next : undefined);
-              if (target) {
-                analystMarket = target.toLowerCase() === "india" ? "India" : "Germany";
-                if (switched) masked = "What is the salary of a data analyst in " + analystMarket + "?";
+              // Bare "India?" lacks a generic follow-up cue. Check just the last
+              // question on this path, never retry an already rejected context.
+              const latest = input.context?.at(-1);
+              const rolePay = /^(senior|junior) data analyst salary in (?:germany|india)[?.!]?$/i;
+              const previous = nextMarket && latest?.a.trim() && (payQuestion.test(latest.q.trim()) || rolePay.test(latest.q.trim())) &&
+                !needsGuestContext(input.text, input.context)
+                ? (await guestContext(input.context, input.text, true)).at(-1) : cleared.at(-1);
+              if (direct) analystMarket = direct.toLowerCase() === "india" ? "India" : "Germany";
+              if (nextMarket && previous?.adjacentGeneral && previous.q === latest?.q &&
+                  (masked === ownMasked || masked.toLowerCase().endsWith(" for studying in " + nextMarket.toLowerCase() + ")"))) {
+                const market = nextMarket.toLowerCase() === "india" ? "India" : "Germany";
+                // Keep a specific role in retrieval. Never give it the all-level benchmark.
+                const level = rolePay.exec(previous.q.trim())?.[1]?.toLowerCase();
+                if (payQuestion.test(previous.q.trim())) analystMarket = market;
+                if (level || analystMarket) masked = "What is the salary of a " + (level ? level + " " : "") + "data analyst in " + market + "?";
               }
             }
+            // A filtered last turn may leave an older subject in the generic
+            // carry. Do not send that stale job topic to retrieval or guidance.
+            if (nextMarket && cleared.length > 0 && !analystMarket && masked !== ownMasked &&
+                (judgeOwnVerdict !== "general" || !cleared.at(-1)?.adjacentGeneral || cleared.at(-1)?.q !== input.context?.at(-1)?.q) &&
+                /\bdata analysts?\b/i.test(masked) && /\b(?:salary|salaries|pay|earn|make)\b/i.test(masked)) masked = ownMasked;
             // Recognise a general study budget, never a named programme, a visa,
             // a comparison or an individual student's fee. Keep retrieval first.
             let studyBudget: "ie-masters" | "nl" | undefined;

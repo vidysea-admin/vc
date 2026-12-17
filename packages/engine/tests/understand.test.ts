@@ -259,6 +259,10 @@ test("Analyst pay: local units, dated sources and employment search after a dest
       ["How much does a data analyst earn in Germany?", "", "Germany"],
       ["Typical data analyst salary in India?", "", "India"],
       ["and in India?", analystDE, "India"],
+      ["India?", analystDE, "India"],
+      ["In India?", analystDE, "India"],
+      ["Germany?", "Data analyst salary in India", "Germany"],
+      ["In Germany?", "Data analyst salary in India", "Germany"],
       ["What about Germany?", "Data analyst salary in India", "Germany"],
     ] as const) {
       const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
@@ -307,6 +311,13 @@ test("Analyst pay: exclude personal details, specific roles, stale topics and no
     ...judgeSays("general", "How much do [NAME] analysts earn in Germany?"), provider: fake(() => payDraft),
   }, []);
   assert.doesNotMatch(JSON.stringify(masked.response), /entgeltatlas|5,924/);
+  for (const text of ["and in India?", "India?"]) for (const level of ["senior", "junior"]) {
+    const scopedKb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+    const specific = await guest(text, { ...echoJudge, kb: scopedKb, provider: fake(() => payDraft) },
+      [{ q: level + " data analyst salary in Germany", a: "Roles differ." }]);
+    assert.equal(scopedKb.calls[0]!.arg, "What is the salary of a " + level + " data analyst in India?");
+    assert.doesNotMatch(JSON.stringify(specific.response), /indeed\.com|6,11,817/);
+  }
   for (const text of ["My data analyst salary in Germany?", "Senior data analyst salary in India",
     "Data analyst salary in India and Germany?", "Data analyst salary in Germany in 2028?",
     "Data analyst salary in Berlin, Germany?", "Data scientist salary in Germany?", "and in India?"]) {
@@ -323,9 +334,11 @@ test("Analyst pay: exclude personal details, specific roles, stale topics and no
         masked: last && kind === "masked" ? "[NAME]" : q, reason: "test" };
     });
     const last = kind === "blank" ? { ...prior, a: "" } : kind === "different" ? { q: "What is design?", a: "OK" } : prior;
-    const { response } = await guest("and in India?", { guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 },
+    const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+    const { response } = await guest("and in India?", { kb, guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 },
       provider: fake(() => payDraft) }, [prior, last]);
     assert.doesNotMatch(JSON.stringify(response), /entgeltatlas|indeed\.com|6,11,817/, kind);
+    assert.doesNotMatch(JSON.stringify(kb.calls), /salary|analyst/i, kind);
   }
 });
 
