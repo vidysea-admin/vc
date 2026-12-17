@@ -1795,7 +1795,22 @@ export function isCompetitorSource(s: { title?: string | undefined; url?: string
   const hostHit = host !== "" && COMPETITOR_SOURCE.test(host) && !hostOfficial;
   return titleHit || hostHit;
 }
-export function plainReplyText(text: string): string {
+export function plainReplyText(text: string, guestAnswer = false): string {
+  if (guestAnswer && text.includes("|") && !/```|~~~/u.test(text)) {
+    // Treat a complete, blank-line-delimited list as prose. Never turn its
+    // contents into controls or infer table headings, numbers or expressions.
+    const blocks = text.split(/((?:\r?\n){2,})/u);
+    for (let i = 0; i < blocks.length; i += 2) {
+      const block = blocks[i]!;
+      const eol = block.includes("\r\n") ? "\r\n" : "\n";
+      const rows = block.split(eol);
+      if (rows.length < 2 || rows.length > 3 || !rows.every(row =>
+        /^\| [\p{L}\p{M}]{2,}(?: [\p{L}\p{M}]+)+[.?!।]? \|$/u.test(row))) continue;
+      blocks[i] = rows.map(row => "• " + row.slice(2, -2)).join(eol);
+      if (i > 0) blocks[i - 1] = eol + eol;
+    }
+    text = blocks.join("");
+  }
   return text
     .replace(/^[ \t]*#{1,6}[ \t]+/gm, "")
     .replace(/^([ \t]*)[*+][ \t]+/gm, "$1• ")
@@ -3123,12 +3138,42 @@ export function singleDestination(question: string): string | undefined {
  * answer is a fixed intro, up to three scholarship names read from the official page itself, and the page's fixed line with its link.
  * Undefined when the ask is not about scholarships or names no single listed country (the turn is then unchanged).
  */
-export function scholarshipFallback(question: string, replyLang: ReplyLang | undefined): { message: string; sources: Source[] } | undefined {
+export function scholarshipFallback(question: string, replyLang: ReplyLang | undefined, standaloneGuest = false): { message: string; sources: Source[] } | undefined {
   if (!SCHOLARSHIP_ASK.test(question)) return undefined;
   const dest = singleDestination(question);
   const page = dest === undefined ? undefined : SCHOLARSHIP_PAGES[dest];
   if (page === undefined) return undefined;
   const lang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
+  // A published regional deadline is not a decision about the student's
+  // nationality, fee status or admission. Use only a standalone, generic ask.
+  if (standaloneGuest && dest === "ireland") {
+    const q = question.trim().replace(/[?!.।]$/u, "").trim();
+    const general = /^(?:(?:are there|what|which|list|show me)(?: any)? )?scholarships?(?: are)?(?: available)? (?:for (?:indian students|indians) in ireland|in ireland for (?:indian students|indians))$/i.test(q) ||
+      /^ireland scholarships? for (?:indian students|indians)$/i.test(q) ||
+      /^ireland me(?:in)? indian students ke liye scholarships?(?: hain?(?: kya)?| milti hain?)?$/i.test(q) ||
+      /^आयरलैंड में भारतीय छात्रों के लिए (?:स्कॉलरशिप|छात्रवृत्ति)(?: हैं(?: क्या)?| मिलती हैं)?$/u.test(q);
+    if (general) {
+      const message = {
+        en: "Two options for Indian students, checked 17 Dec 2026.\n\n" +
+          "University College Dublin (UCD) Global Excellence covers 50% or 100% of tuition, excluding living costs. You need to be self-funded, pay non-EU fees and have an offer or conditional offer for an eligible full-time Dublin course starting in September 2027.\n\n" +
+          "For Indian citizens (Irish time)\n• Taught graduate scholarship deadline is 28 Feb 2027. Without an offer, apply for the course by 5 Feb 2027.\n• Undergraduate scholarship deadline is 31 Mar 2027.\n\n" +
+          "The Government of Ireland International Education Scholarship is for postgraduate study. The 2027 call details were still pending at the last check. Confirm the current rules on the official pages.\n\nWhich degree and subject are you considering?",
+        "hi-Latn": "Indian students ke liye do options, 17 Dec 2026 ko check kiye.\n\n" +
+          "University College Dublin (UCD) Global Excellence mein 50% ya 100% tuition fee cover hoti hai. Rehne ka kharch alag hai. Aapko self-funded hona chahiye, non-EU fees category mein hona chahiye aur September 2027 mein Dublin mein shuru hone wale eligible full-time course ka offer ya conditional offer chahiye.\n\n" +
+          "Indian citizens ke liye deadlines (Ireland ka samay)\n• Taught graduate scholarship ke liye 28 Feb 2027. Offer nahi hai to course ke liye 5 Feb 2027 tak apply karein.\n• Undergraduate scholarship ke liye 31 Mar 2027.\n\n" +
+          "Government of Ireland International Education Scholarship postgraduate padhai ke liye hai. Check karte waqt 2027 ki details nahi aayi thi. Official pages par latest rules dekhein.\n\nAap kis degree aur subject ke baare mein soch rahe hain?",
+        hi: "भारतीय छात्रों के लिए दो विकल्प हैं। जानकारी 17 दिसंबर 2026 को जाँची गई।\n\n" +
+          "यूनिवर्सिटी कॉलेज डबलिन (UCD) की Global Excellence स्कॉलरशिप में 50% या 100% ट्यूशन फ़ीस मिलती है। रहने का खर्च अलग है। आप अपनी पढ़ाई का खर्च खुद उठा रहे हों और non-EU फ़ीस श्रेणी में हों। डबलिन में सितंबर 2027 में शुरू होने वाले पात्र पूर्णकालिक कोर्स का ऑफ़र या सशर्त ऑफ़र चाहिए।\n\n" +
+          "भारतीय नागरिकों के लिए अंतिम तारीखें (आयरलैंड के समय के अनुसार)\n• कक्षाओं वाले स्नातकोत्तर कोर्स की स्कॉलरशिप के लिए 28 फ़रवरी 2027। ऑफ़र नहीं मिला है तो कोर्स के लिए 5 फ़रवरी 2027 तक आवेदन करें।\n• स्नातक की स्कॉलरशिप के लिए 31 मार्च 2027।\n\n" +
+          "आयरलैंड सरकार की अंतरराष्ट्रीय शिक्षा स्कॉलरशिप स्नातकोत्तर पढ़ाई के लिए है। जाँच के समय 2027 की सूचना आना बाकी थी। आधिकारिक पन्नों पर ताज़ा नियम देखें।\n\nआप किस डिग्री और विषय पर विचार कर रहे हैं?",
+      }[lang];
+      return { message, sources: [
+        scholarshipSource(page),
+        { id: "ucd-global-excellence", kind: "web", title: "UCD Global Excellence · Deadlines 2027/28", url: "https://www.ucd.ie/global/study-at-ucd/scholarshipsfinances/scholarships/globalexcellencescholarships/" },
+        { id: "ucd-global-excellence-terms", kind: "web", title: "UCD · Eligibility and regional rules 2027/28 (PDF)", url: "https://www.ucd.ie/global/t4media/GE%20Scholarship%20Terms%20&%20Conditions%202027%2028%20.pdf" },
+      ] };
+    }
+  }
   const names = page.names.slice(0, 3).join("; ");
   const body = {
     en: `Scholarships open to international students are listed on the official page below. Those listed there include: ${names}. Check each one's eligibility and deadline on that page.`,
@@ -4723,6 +4768,7 @@ export const StudentTurnState = Annotation.Root({
   studyBudget: last<"ie-masters" | "nl" | undefined>(),
   /** Second owner decision, 30 Nov: the turn's input text is the judge's masked question; finish scrubs any placeholder from the reply. */
   guestMasked: last<boolean | undefined>(),
+  standaloneGeneral: last<boolean | undefined>(),
   /** PL-58 r28: the text as typed (after validation), read only by the stress lines in finish; never sent anywhere. */
   typedText: last<string | undefined>(),
 });
@@ -4939,7 +4985,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     let response = result.response;
     // Browser pass 29 Nov: the chat window writes text as plain text, so model markdown showed as "**Abitur**" and "*   item". Emphasis marks
     // and heading marks are removed and list stars become bullets; the fixed crisis message is never touched.
-    if (response.state !== "escalated" && response.message) response = { ...response, message: plainReplyText(response.message) };
+    if (response.state !== "escalated" && response.message) {
+      const guestAnswer = input.mode === "anonymous" && (response.state === "ok" || response.state === "no_sourced_answer") &&
+        response.message.includes("|") && !stressSignal(typed);
+      response = { ...response, message: plainReplyText(response.message, guestAnswer) };
+    }
     // P1 W3 / D-093 3A: ordinary stress language ("pressure bahut hai") is not a crisis flag. The turn is answered as usual with a
     // soft check-in and Tele-MANAS 14416. D-110: the order is the empathy line first, then the reply (the answer, the sign-in or the
     // help sentence), then the helpline; a reply that already carries 14416 gets only the check-in in front. The helpline is added
@@ -5454,7 +5504,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const carryCtx = priorQ !== undefined && !stressSignal(priorQ) && !catalogToolGuard(priorQ) ? toolContext : undefined;
             const guestNoTool = catalogToolGuard(input.text) || (step && (masked === ownMasked || !carryCtx || catalogToolGuard(lastQ)));
             const guestCarryTools = guestNoTool ? [] : intentToolsForTurn(masked, input.publicPartner, carryCtx).map((t) => t.id);
-            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools, studyBudget };
+            const standaloneGeneral = judgeOwnVerdict === "general" && !floor.spans.length &&
+              judged.masked === input.text && ownMasked === input.text && maskedInput.text === input.text;
+            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools, studyBudget, standaloneGeneral };
             if (classifyQuestion(masked).class !== "generic") {
               const library = deps.careerLibrary ? await careerLibraryReply(masked) : undefined;
               if (library) {
@@ -5465,7 +5517,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                 };
               }
             }
-            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: firstGuestTurn, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools, studyBudget };
+            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: firstGuestTurn, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools, studyBudget, standaloneGeneral };
           }
           // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
           // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
@@ -5612,7 +5664,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       return { ...langState, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
     }))
-    .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", judged: s.guestMasked === true, hasStudyBudget: !!s.studyBudget, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) }))
+    .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", judged: s.guestMasked === true, hasStudyBudget: !!s.studyBudget, standaloneGeneral: s.standaloneGeneral === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) }))
     .addNode(STUDENT_NODES.coach, async (s: State) => ({ result: await coach(s.input, Boolean(s.priorFlag)) }))
     .addNode(STUDENT_NODES.explore, async (s: State) => ({ result: await explore(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) }))
     .addNode(STUDENT_NODES.tool, async (s: State) => {
@@ -6523,7 +6575,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * grounding links (if any) are `sources` entries of kind `web`. A failure, a timeout or an output the guards refuse is the fixed refusal text,
    * so the turn never errors.
    */
-  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork, typed?: string, hasStudyBudget = false): Promise<StudentTurnResult> {
+  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork, typed?: string, hasStudyBudget = false, standaloneGeneral = false): Promise<StudentTurnResult> {
     // 2 Dec: the gap (or no_answer) is written here for every reply except a general guidance answer, whose write `finish` makes or skips.
     const settle = () => recordNoAnswer(input, searchFailed);
     // PL-G-014 (9 Dec): a Hindi or Hinglish turn gets the line in its own language; English keeps the exact fixed text.
@@ -6559,10 +6611,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
     const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web, false, typed);
     if (guidance === "declined") { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
+    // Retain an independently sourced scholarship answer even if the model's
+    // whole draft was discarded. Keep the single-page fallback guidance-only.
+    const standaloneGuest = standaloneGeneral && input.mode === "anonymous" && judged && typed === input.text && !priorFlag && !searchFailed &&
+      (input.publicPartner === "pathlynks-preprod" || input.publicPartner === "vidysea-dev");
+    if (guidance ? !guidance.sources.length : standaloneGuest) {
+      const sch = scholarshipFallback(input.text, replyLang, standaloneGuest);
+      if (sch && (guidance || sch.sources.length > 1)) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
+    }
     if (guidance) {
-      // PL-G-072 (10 Dec): no web source survived; a scholarship ask about one listed country gets the official scholarships page.
-      const sch = guidance.sources.length === 0 ? scholarshipFallback(input.text, replyLang) : undefined;
-      if (sch) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
       // 14 Dec: a named exam / body with no source to show gets the official link and the counselling route. Not a guidance answer: the state
       // stays no_sourced_answer (the official link is no source for the model's text).
       const off = guidance.sources.length === 0 ? officialFallback(input, replyLang) : undefined;
@@ -7221,7 +7278,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
   }
 
-  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean; typed?: string; hasStudyBudget?: boolean }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
+  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean; typed?: string; hasStudyBudget?: boolean; standaloneGeneral?: boolean }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
     const fromSite = siteTried ? undefined : await siteSearchAnswer(input, priorFlag, lang, screen);
     if (fromSite) return fromSite;
     const authenticated = input.mode === "authenticated";
@@ -7286,7 +7343,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
     let ask: AskToolOutput | undefined;
     if (hits.length === 0) {
-      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early, lang.typed, lang.hasStudyBudget);
+      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early, lang.typed, lang.hasStudyBudget, lang.standaloneGeneral);
       try {
         ask = await timedStage("kb_ask", () => askKb(publicQuestion));
       } catch {

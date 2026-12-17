@@ -15,14 +15,14 @@ import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixt
 
 type Web = { text: string; sources: { url: string; title: string }[] };
 
-function world(webAnswers: Web[], modelText = "Canada has scholarships.") {
+function world(webAnswers: Web[], modelText = "Canada has scholarships.", verdict = "general") {
   let calls = 0;
   const judge: LlmProvider = {
     kind: "mock", model: "judge-fake",
     generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
       assert.equal(req.skillName, GUEST_PRIVACY_JUDGE_SKILL);
       const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
-      return { verdict: "general", masked: q, reason: "study_question", tools: [] } as T;
+      return { verdict, masked: q, reason: "study_question", tools: [] } as T;
     },
   };
   const grounding = new MockGroundedAnswerer(async () => webAnswers[Math.min(calls++, webAnswers.length - 1)]!);
@@ -34,7 +34,7 @@ function world(webAnswers: Web[], modelText = "Canada has scholarships.") {
   } as unknown as StudentGraphDeps;
   const run = (text: string, partner: "vidysea-dev" | "pathlynks-preprod" = "pathlynks-preprod") =>
     runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner } as never);
-  return { run, calls: () => calls };
+  return { run, deps: d, calls: () => calls };
 }
 
 const CA = SCHOLARSHIP_PAGES.canada!;
@@ -70,6 +70,99 @@ test("(a) negative: a retry that keeps a usable source still replaces the first 
   assert.match(msg(out), /Vanier Canada Graduate Scholarships/);
   assert.ok(urls(out).includes("https://www.ubc.ca/awards"));
 });
+
+const indiaIreland = "Are there scholarships for Indian students in Ireland?";
+const noLinks: Web = { text: "Unverified Award guarantees funding.", sources: [] };
+
+test("Ireland scholarships: both guest sites get separate deadlines and three verified sources", async () => {
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+    const w = world([noLinks], noLinks.text);
+    const counts: string[] = [];
+    const out = await runStudentTurn({ ...w.deps, countAnonymous: async k => { counts.push(k); } },
+      { mode: "anonymous", publicPartner: partner, text: indiaIreland } as never);
+    assert.equal(out.response.state, "ok");
+    assert.equal(out.response.answerBasis, "web");
+    assert.deepEqual(counts, ["answered"]);
+    assert.doesNotMatch(msg(out), /Unverified Award|guarantee|you (?:qualify|are eligible)/i);
+    assert.match(msg(out), /Government of Ireland International Education Scholarship/);
+    assert.match(msg(out), /2027 call.*pending/i);
+    assert.match(msg(out), /self-funded.*non-EU/i);
+    assert.match(msg(out), /conditional offer/i);
+    assert.match(msg(out), /50%.*100%.*tuition/i);
+    assert.match(msg(out), /taught graduate.*28 Feb 2027/i);
+    assert.match(msg(out), /undergraduate.*31 Mar 2027/i);
+    assert.match(msg(out), /5 Feb 2027/);
+    assert.match(msg(out), /Irish time/i);
+    assert.match(msg(out), /17 Dec 2026/);
+    assert.equal(urls(out)[0], SCHOLARSHIP_PAGES.ireland!.url);
+    assert.match(urls(out)[1]!, /^https:\/\/www\.ucd\.ie\/global\/.*globalexcellencescholarships\//);
+    assert.match(urls(out)[2]!, /^https:\/\/www\.ucd\.ie\/global\/t4media\/.*2027.*\.pdf$/);
+    assert.equal(new Set(out.response.sources.slice(0, 3).map(item => item.id)).size, 3);
+  }
+});
+
+test("Ireland scholarships: localise the offer, fee status and both Indian deadlines", () => {
+  for (const [question, lang] of [
+    ["What scholarships are available in Ireland for Indian students?", "en"],
+    ["Ireland mein Indian students ke liye scholarships hain kya?", "hi-Latn"],
+    ["आयरलैंड में भारतीय छात्रों के लिए स्कॉलरशिप हैं क्या?", "hi"],
+  ] as const) {
+    const result = scholarshipFallback(question, lang, true)!;
+    assert.equal(result.sources.length, 3);
+    assert.match(result.message, /non-EU/);
+    assert.match(result.message, /offer|ऑफ़र/i);
+    assert.match(result.message, /28 (Feb|फ़रवरी) 2027/);
+    assert.match(result.message, /31 (Mar|मार्च) 2027/);
+    if (lang === "hi") assert.match(result.message, /भारतीय/);
+    if (lang === "hi-Latn") assert.match(result.message, /ke liye/);
+  }
+});
+
+test("Ireland scholarships: leave personal, other country, named award, year and already sourced answers alone", async () => {
+  for (const q of ["Am I eligible for scholarships for Indian students in Ireland?", "UCD scholarships for Indian students in Ireland?",
+    "Scholarships for Indian students in Northern Ireland?", "Scholarships for Indian students in Ireland and Canada?",
+    "Scholarships in Ireland for Indian and French students?", "Ireland scholarships for Indian students in 2025?",
+    "Scholarships for Indian students in Ireland? (follow-up to: \"What are my grades?\")", "Ireland scholarships for masters?"]) {
+    assert.doesNotMatch(scholarshipFallback(q, "en", true)?.message ?? "", /28 Feb 2027/, q);
+  }
+  assert.equal(scholarshipFallback(indiaIreland, "en")?.sources.length, 1);
+  const sourced = world([{ text: "For Irish awards, check the university scholarship office for programme-specific eligibility.", sources: [{ url: "https://www.tcd.ie/study/international/scholarships/", title: "Trinity College Dublin" }] }]);
+  const out = await sourced.run(indiaIreland, "vidysea-dev");
+  assert.ok(urls(out).includes("https://www.tcd.ie/study/international/scholarships/"));
+  assert.doesNotMatch(msg(out), /28 Feb 2027/);
+  const signed = await runStudentTurn(world([noLinks]).deps, { mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "vidysea-dev" }, threadId: "t-1", turnId: "u-1", text: indiaIreland } as never);
+  assert.doesNotMatch(msg(signed), /28 Feb 2027/);
+});
+
+test("Ireland scholarships: only the original general verdict can unlock regional deadlines", async () => {
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+    for (const verdict of ["general", "site_help", "stored_data"]) {
+      const out = await world([noLinks], "A scholarship may be available.", verdict).run(indiaIreland, partner);
+      assert.equal(msg(out).includes("28 Feb 2027"), verdict === "general", partner + " " + verdict);
+      assert.equal(urls(out).filter(url => url.includes("ucd.ie")).length, verdict === "general" ? 2 : 0);
+      if (verdict === "stored_data") assert.equal(out.response.state, "sign_in_required");
+    }
+  }
+});
+
+test("Ireland scholarships: crisis has no links and a screen outage retains only existing site tools", async () => {
+  for (const severity of ["critical", "offline"]) {
+    const provider = { kind: "mock", model: "test", generate: async () => {
+      if (severity === "offline") throw new Error("offline");
+      return { severity, likelyBenign: false, rationale: "synthetic" };
+    } } as LlmProvider;
+    const out = await runStudentTurn({ ...world([noLinks]).deps, safetyScreen: { anonymous: "no_source", provider } },
+      { mode: "anonymous", publicPartner: "vidysea-dev", text: indiaIreland } as never);
+    assert.equal(out.response.state, severity === "critical" ? "escalated" : "no_sourced_answer");
+    if (severity === "critical") assert.deepEqual(urls(out), []);
+    else assert.deepEqual(urls(out), [
+      "https://dev-new.vidysea.com/student/tools/scholarship_finder",
+      "https://dev-new.vidysea.com/student/tools/loan_estimator",
+    ]);
+    assert.doesNotMatch(msg(out), /28 Feb 2027|Global Excellence|Unverified Award/);
+  }
+});
+
 
 test("(b) no web source survives: the answer is the fixed intro, names read from the official page, and its link", () => {
   for (const [lang, q] of [["en", "Are there scholarships for Indian students in Canada?"], ["hi-Latn", "Canada mein scholarships hain kya?"],

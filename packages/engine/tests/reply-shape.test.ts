@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { groundedSystemPrompt, GENERAL_GUIDANCE_PROMPT, GROUNDED_GUIDANCE_PROMPT, REPLY_SHAPE_LINE, splitGroundedNext, generalGuidance, groundedGuidance } from "../src/student/lang.js";
-import { CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { CAREER_FIT_QUESTION, careerFitReason, GUEST_PRIVACY_JUDGE_SKILL, plainReplyText, SHORTLIST_NEXT_CHIPS, SHORTLIST_NEXT_QUESTION, runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
 import { type NavCatalogue } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -162,6 +162,64 @@ test("grounded path: NEXT / OPTIONS are shown as the ask and the chips, and the 
   assert.equal(bad.msg, ANSWER);
   assert.equal(bad.chips.length, 0);
 });
+
+const hindiItems = ["ट्यूशन फीस की गणना कैसे करें", "बैंक लोन या सेविंग्स के विकल्प", "वीज़ा के अन्य दस्तावेज़"];
+const pipeOptions = hindiItems.map(item => "| " + item + " |").join("\n");
+
+test("Guest list: format a complete isolated block and retain item text and line endings", () => {
+  for (const eol of ["\n", "\r\n"]) {
+    for (const items of [hindiItems, ["Compare degree options?", "Compare living costs."]]) {
+      const raw = "Intro" + eol.repeat(5) + items.map(item => "| " + item + " |").join(eol) + eol.repeat(2) + "Source";
+      const expected = "Intro" + eol.repeat(2) + items.map(item => "• " + item).join(eol) + eol.repeat(2) + "Source";
+      assert.equal(plainReplyText(raw, true), expected);
+      assert.equal(plainReplyText(raw), raw);
+      assert.equal(plainReplyText(expected, true), expected);
+    }
+  }
+});
+
+test("Guest list: leave tables, markup, code, numbers, singletons, mixed and ambiguous rows unchanged", () => {
+  for (const block of [
+    "| One idea |", "| One idea |\n| Other | topic |", "| One idea |\n| --- |\n| Second idea |",
+    "| One idea |\n| Second idea |\n| Third idea |\n| Fourth idea |", "| First idea |\n| Last idea |\n| Broken",
+    "| x + y |\n| z + t |", "| A or B? |\n| 65 USD |", "| x |\n| y |", "| first |\n| last |",
+    "| https://example.org/path |\n| Show options |", "| Ask me |\n| open(x) |", "| Plan A |\n| › Play |",
+    "~~~\n\n" + pipeOptions + "\n\n~~~", "```\n\n" + pipeOptions + "\n\n```",
+    "no blank line\n" + pipeOptions, pipeOptions + "\ncontinued sentence", "A | B and C | D",
+  ]) assert.equal(plainReplyText(block, true), plainReplyText(block), block);
+});
+
+test("Guest list: plain-text conversion preserves existing sources, claims, chips and actions", async () => {
+  const lines = ["Compare tuition fees", "Compare living costs"];
+  const before = lines.map(item => "| " + item + " |").join("\n");
+  const after = lines.map(item => "• " + item).join("\n");
+  const pair = [];
+  for (const body of [before, after]) {
+    const guidance = { answer: "Consider both costs.\n\n" + body, nextLines: "NEXT: What matters most?\nOPTIONS: Compare funding | Explain the course" };
+    const d = guestDeps(guidance, ["university_finder"], [{ title: "Study costs", url: "https://www.studyinnl.org/finances/tuition-fees" }]);
+    const { response } = await runStudentTurn(d, { mode: "anonymous", text: "Tell me about studying abroad", publicPartner: "vidysea-dev" } as never);
+    assert.ok(response.message?.includes(after), response.message);
+    assert.ok(response.sources.some(s => s.title === "Study costs"));
+    assert.ok(comps(response.ui).some(c => c.component === "ToolCard"));
+    assert.equal(chipsOf(response.ui).length, 2);
+    const { message, ...rest } = response;
+    pair.push(rest);
+  }
+  assert.deepEqual(pair[0], pair[1]);
+});
+
+test("Guest list: signed-in guidance retains the original list and a crisis bypasses it", async () => {
+  const answer = "Consider these ideas.\n\n| Compare tuition fees |\n| Compare living costs |";
+  const signed = await run({ guidance: { answer } });
+  assert.ok(signed.msg.includes("| Compare tuition fees |"), signed.msg);
+  const deps = guestDeps({ answer }, []);
+  const crisis = await runStudentTurn(deps, { mode: "anonymous", text: "I want to kill myself", publicPartner: "vidysea-dev" } as never);
+  assert.equal(crisis.response.state, "escalated");
+  assert.doesNotMatch(crisis.response.message ?? "", /Compare tuition fees|•/);
+  const stress = await runStudentTurn(deps, { mode: "anonymous", text: "I feel overwhelmed", publicPartner: "vidysea-dev" } as never);
+  assert.doesNotMatch(stress.response.message ?? "", /• Compare tuition fees/);
+});
+
 
 // ---- graph: tools use the model options; country chips keep priority ----
 function guestDeps(guidance: Record<string, unknown>, tools: string[], sources: { title: string; url: string }[] = []): StudentGraphDeps {
