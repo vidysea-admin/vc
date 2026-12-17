@@ -132,6 +132,35 @@ test("next step uses the immediately preceding general question on both portals,
   }
 });
 
+test("next step variants keep named topics and suppress unsuitable tools on both portals", async () => {
+  for (const partner of ["pathlynks-preprod", "vidysea-dev"]) {
+    for (const text of ["Mera next step kya hai?", "मेरा अगला कदम क्या है?", "What next?", "So, what should I do next?", "Ab aage kya karun?", "अब आगे क्या करूँ?", "What is my next step for medicine?"]) {
+      for (const [q, a] of [
+        ["What about studying computer science in Germany?", "Answered"],
+        ["Which career suits me?", ""], ["So, what should I do next?", "Answered"],
+        ["What about it?", "Answered"], ["What is the application fee for engineering after 12th?", "Answered"],
+      ] as const) {
+        const provider = fake(() => ({ answer: "Compare requirements.", inScope: true }));
+        const judge = fake(r => {
+          const ask = (r.input as { question: string }).question.split("\n")[1]!;
+          return { verdict: "general", masked: ask, reason: "test", tools: [partner === "vidysea-dev" ? "vidysea_career_library" : "career_library"] };
+        });
+        const out = await guest(text, { provider, guestPrivacyJudge: { provider: judge } }, [{ q, a }], partner);
+        const sent = JSON.stringify(provider.calls.map(call => (call as { input: unknown }).input));
+        const label = [partner, q, text].join(" / ");
+        if (text.includes("medicine")) {
+          assert.doesNotMatch(sent, /follow-up to:|Germany/i, label);
+        } else if (q.includes("Germany")) {
+          assert.match(sent, /Germany/i, label);
+        } else {
+          assert.doesNotMatch(JSON.stringify(out.response), /career.library|career.discovery|vidysea_discover/i, label);
+          if (!q.includes("fee")) assert.doesNotMatch(sent, /follow-up to:/i, label);
+        }
+      }
+    }
+  }
+});
+
 test("next step refuses intervening turns and respects tool exclusions in the lead and final reply", async () => {
   const text = "What should I do next?";
   for (const [scenario, q] of [

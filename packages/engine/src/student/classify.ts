@@ -15,6 +15,7 @@
  */
 
 import { INTEREST_CATEGORY_IDS, QUEST_TASK_PATTERNS, VIDYSEA_RECIPES } from "../tools/navigate.js";
+import { NEXT_STEP_RE } from "../tools/catalog.js";
 import { HINGLISH_MARKERS } from "./lang.js";
 import { ownShortlistQuestion } from "../tools/portal-journey.js";
 
@@ -666,8 +667,12 @@ export function isNextStepAsk(text: string, bareOnly = false): boolean {
   if (t.length === 0 || t.length > 200 || isSavedDataAsk(t)) return false;
   if (!bareOnly) return NEXT_STEP_RES.some((re) => re.test(t));
   // A qualified question ("what should I do next if ...") supplies its own topic.
-  const bare = t.replace(/^(?:fine|ok(?:ay)?)[\s,.!]+/iu, "").replace(/[?!.।]+$/u, "").trim();
-  return NEXT_STEP_RES.some(re => re.exec(bare)?.[0] === bare);
+  if (NEXT_STEP_RE.test(t)) return true;
+  const bare = t.replace(/^(?:fine|ok(?:ay)?|so|then|alright)[\s,.!]+/iu, "").replace(/[?!.।]+$/u, "").trim();
+  return NEXT_STEP_RES.some(re => {
+    const match = re.exec(bare);
+    return match?.index === 0 && /^(?:\s+(?:kya\s+hai|क्या\s+है))?$/iu.test(bare.slice(match[0].length));
+  });
 }
 
 /** Indian cities the topic vocabulary knows only as institute campuses ("IIT Kanpur"); elsewhere they are where the student lives. */

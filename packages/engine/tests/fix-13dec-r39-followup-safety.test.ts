@@ -12,7 +12,7 @@ const VISA = [{ q: "What is the post-study work visa in the UK?", a: "The Gradua
 
 test("bare next steps carry only the latest redacted question, never an answer or an older topic", () => {
   const latest = { q: "Germany or Ireland for computer science with PrivateName?", a: "SecretAnswer" };
-  for (const step of ["Fine, what is my next step?", "Ab mujhe kya karun?", "मेरा अगला कदम?"]) {
+  for (const step of ["Fine, what is my next step?", "Ab mujhe kya karun?", "मेरा अगला कदम?", "मेरा अगला कदम क्या है?", "Mera next step kya hai?", "So, what should I do next?", "What next?", "Ab aage kya karun?", "अब आगे क्या करूँ?"]) {
     assert.equal(needsGuestContext(step, [latest]), true, step);
     const out = resolveGuestFollowUp(step, [...NEET, latest], q => q.replace("PrivateName", "[name]"));
     assert.match(out, /Germany or Ireland/);
@@ -22,6 +22,9 @@ test("bare next steps carry only the latest redacted question, never an answer o
       assert.equal(resolveGuestFollowUp(step, [...NEET, bad]), step, bad.q);
     }
     assert.equal(resolveGuestFollowUp(step, []), step);
+    for (const q of ["What about it?", "So, what should I do next?"]) {
+      assert.equal(resolveGuestFollowUp(step, [{ q, a: "Yes" }]), step);
+    }
   }
   for (const text of ["What should I do next if my visa is rejected?", "What is my next step for medicine?", "What is my next step? I feel hopeless"]) {
     assert.equal(resolveGuestFollowUp(text, [latest]), text);

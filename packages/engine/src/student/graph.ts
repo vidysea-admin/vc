@@ -3843,7 +3843,12 @@ function carryPreviousQuestion(current: string, context: readonly GuestContextTu
   // Review (4 Dec): an earlier turn that was itself a bare follow-up ("Aur fees kitni?") names no topic; carrying it helps nothing.
   // Privacy review (7 Dec): a stress turn is never carried, nor a greeting.
   // Fix item 2 review (8 Dec): nor a crisis turn the stress check misses ("I want to die", Hindi and Hinglish lines).
-  if (!last || crisisGuard(last.q).level !== "none" || stressSignal(last.q) || publicSmallTalkReply(last.q) !== undefined || /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(last.q) || pronounCostFollowUp(last.q)) return undefined;
+  if (!last || crisisGuard(last.q).level !== "none" || stressSignal(last.q) || publicSmallTalkReply(last.q) !== undefined || pronounCostFollowUp(last.q)) return undefined;
+  if (/^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(last.q)) {
+    if (!isNextStepAsk(current, true) || !/^\s*(?:what|how)\s+about\b/iu.test(last.q)) return undefined;
+    const topic = last.q.replace(/^\s*(?:what|how)\s+about\b/iu, "");
+    if (!countriesInLocalized(topic).length && !pathlynksSubjectWords(topic).some(w => !FOLLOW_UP_TOPIC.has(w))) return undefined;
+  }
   let q = last.q.normalize("NFKC").replace(/\s+/gu, " ").trim();
   if (redact) q = redact(q).replace(/\s+/gu, " ").trim();
   if (q === "" || CARRY_BAD_RE.test(q) || q.toLowerCase() === current.trim().toLowerCase()) return undefined;
@@ -5303,7 +5308,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           }
           // r37 P0 (15 Dec): "fine, what is my next step?" after a chat asks VC to conclude from this chat. With earlier turns, no identifier
           // and no saved-data words, a stored_data verdict on it is answered as general; the reply works from the chat, never saved data.
-          if (judged?.verdict === "stored_data" && lastQ !== "" && floor.spans.length === 0 && isNextStepAsk(input.text)) {
+          if (judged?.verdict === "stored_data" && lastQ !== "" && floor.spans.length === 0 && (isNextStepAsk(input.text) || isNextStepAsk(input.text, true))) {
             judged = { ...judged, verdict: "general", masked: input.text };
           }
           if (judged?.verdict === "stored_data") {
