@@ -101,3 +101,23 @@ The user assigned Codex the test release stream. The 9e118864 to 548c7c88 change
 | packages/engine | `node --import tsx --test --test-reporter=tap evals/student-turns.test.ts` | 11 pass, 0 fail, live model comparison skipped |
 
 The integration check in qa/verdicts/vc-release17-6c.md covers 811 scoped checks and collection across 319 files. Visible localhost Chrome rendered three synthetic turns on each portal configuration. The second turn preserved the comparison. The final reply withheld an unsupported GMAT date. Recheck the deployed revision on both test origins and grade guest and signed-in journeys separately. Still open are identity proof, two-account isolation, the designated university form and the timed draft. Never submit.
+
+## T-077 guest candidate on 17 December 2026
+
+The second candidate starts at ade21b39. Four changes passed separate paired checks.
+
+| Change | Source | Independent evidence in qa/verdicts |
+|---|---|---|
+| Guest Compare guidance keeps both Vidysea account pages behind sign-in. Exact Hindi Course Compare questions work without navigating away. | 013be784 and aec51f95 | compare-login.md and compare-login.b.md |
+| A bare pricing question immediately after an answered Vidysea overview returns four package and contact sources. | c88e920b | guest-pricing.md and guest-pricing.b.md |
+| A bare next step after an explicit two-country study question can replace an unsourced generic intake prompt. Useful follow-up questions and options are preserved. | d32c2d41 and 15fb93fb | decision-next.md and decision-next.b.md |
+| Floating guest chat gets more reading space on portrait phones. The colour check exercises both a linked web answer and a sourceless note. | 189219fc | mobile-guest-layout.md and mobile-guest-layout.b.md |
+
+| Where | Command | Output |
+|---|---|---|
+| Repository | `python contracts/verify_contracts.py` | No frozen contracts, pass by vacuity |
+| packages/engine | `node ./node_modules/typescript/bin/tsc --noEmit --pretty false` | Exit 0 |
+| packages/engine | `node --import tsx --test --test-reporter=tap evals/student-turns.test.ts` with live calls disabled | 11 pass, 0 fail, 1 skipped. On 285 questions, rules matched 53.3% of intent labels and 73.0% of record labels. |
+| apps/widget | `node --import tsx --test --test-reporter=tap --test-concurrency=4 tests/*.test.js` with local Playwright resolved via NODE_PATH and the ten paths expanded | 544 pass, 0 fail, 0 skipped |
+
+The integration evidence covers 509 engine, 131 API and 544 widget tests. Discovery checked 319 files. Local visible Chrome at 360 × 640 measured 313 px inside the guest log. Long answers can still start above the visible area. Unapproved course-owner masking, APS changes and partner identity work are excluded. The two-account isolation test, student sign-in and the specified form remain open. No applications may be submitted.
