@@ -1080,6 +1080,8 @@
       ".map text{font-size:12px;fill:var(--ink)}",
       ".map .vt{fill:var(--muted)}",
       "@media (max-width:480px){.panel{left:8px;right:8px;width:auto;bottom:calc(80px + var(--lift,0px))}.root{right:12px;bottom:calc(12px + var(--lift,0px))}.head.full{gap:4px;padding-left:12px}.head.full .mark{display:none}.head.full h2{font-size:.9rem}.head.full .hbtn{width:34px}.head.full .mode{padding:0 7px;font-size:.75rem}}",
+      // Guest answers need room above the composer. Signed-in panels keep their existing save-card geometry.
+      "@media (max-width:480px) and (orientation:portrait){.root[data-layout=float][data-guest] .panel{height:max(240px,min(560px,calc(100vh - 100px - var(--lift,0px))));height:max(240px,min(560px,calc(100dvh - 100px - var(--lift,0px))))}}",
       // a short viewport (a phone on its side, a small laptop window, the keyboard up): the fixed rows tighten so the footer with the helpline stays inside the panel; the two sheets scroll instead (F1)
       "@media (max-height:420px){.head{padding-top:4px;padding-bottom:8px}.log{padding:3px 12px}.status{min-height:0}form{margin:2px 8px 4px}.foot{padding:3px 28px 4px;line-height:1.3}.sessions{flex:0 1 auto;min-height:0;overflow-y:auto;padding:4px 12px}.memory{min-height:0}.map,.mapnote{display:none}}",
     ].join("\n");
@@ -1210,6 +1212,7 @@
     var layout = cfg.layout === "page" ? "page" : "float";
     wrap.setAttribute("data-theme", theme);
     wrap.setAttribute("data-layout", layout);
+    if (!auth) wrap.setAttribute("data-guest", "");
     var carryNow = env && typeof env.now === "function" ? env.now : Date.now;
     function carryWho() { try { return direct && direct.tokens && typeof direct.tokens.who === "function" ? String(direct.tokens.who() || "") : ""; } catch (e) { return ""; } }
     function carryPath() { try { return String((win.location || {}).pathname || ""); } catch (e) { return ""; } } // R37-12: same page only

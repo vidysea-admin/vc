@@ -1930,6 +1930,7 @@ const rbFixture = async function (spec) {
   const reply = (text) => {
     const t = String(text || "").toLowerCase();
     if (/crisis/.test(t)) return rs(200, { state: "escalated", message: "I am really sorry you are feeling this way. You are not alone.", claims: [], sources: [] });
+    if (/plain-refusal/.test(t)) return rs(200, { state: "no_sourced_answer", message: "No source available for this question.", claims: [], sources: [] });
     if (/nosource/.test(t)) return rs(200, { state: "no_sourced_answer", message: "I could not find a sourced answer to that.", claims: [], sources: [{ id: "w1", kind: "web", title: "Example govt page", url: "https://example.org/page" }] });
     if (/^long/.test(t)) return rs(200, { state: "ok", message: Array.from({ length: 14 }, (_, i) => "Line " + (i + 1) + " of a long answer about universities in Germany.").join(" ") + " END-OF-REPLY", claims: [], sources: [] });
     if (/boom/.test(t)) return rs(500, { error: "internal", helpline: "Tele-MANAS 14416 (24x7) · Emergency 112" });
@@ -2073,7 +2074,7 @@ const RB_AUTH_LIST = [
 const RB_WARN_LIST = [["warn", ".memory .warn", ["backgroundColor", "borderTopColor", "color"]]];
 // The three fixtures that together show every element of the lists above.
 const RB_PARITY_SPECS = {
-  anon: { voice: true, send: ["claims", "nosource", "crisis", "boom"], listName: "RB_ANON_LIST" },
+  anon: { voice: true, send: ["claims", "nosource", "plain-refusal", "crisis", "boom"], listName: "RB_ANON_LIST" },
   auth: { auth: true, facts: 4, send: ["claims"], sheet: "mem", listName: "RB_AUTH_LIST" },
   warn: { auth: true, facts: 0, memFail: true, listName: "RB_WARN_LIST" },
 };
@@ -2105,6 +2106,15 @@ test("T-073 light parity (real browser): computed colours of the sampled element
             await page.evaluate(rbFixture, spec);
             const got = await page.evaluate(rbSample, RB_LISTS[spec.listName]);
             const label = name + " / system " + scheme + " / theme " + (theme === undefined ? "(none)" : theme);
+            if (name === "anon") {
+              const roles = await page.evaluate(() => {
+                const replies = [...window.__h.host.shadowRoot.querySelectorAll(".log .m")];
+                const web = replies.find(n => n.textContent.includes("I could not find a sourced answer to that."));
+                const plain = replies.find(n => n.textContent.includes("No source available for this question."));
+                return [web?.matches(".bot"), !!web?.querySelector('a[href="https://example.org/page"]'), plain?.matches(".note")];
+              });
+              assert.deepEqual(roles, [true, true, true], label + ": linked answer and sourceless note are distinct");
+            }
             for (const [elName, want] of Object.entries(PARITY_V120[name])) {
               assert.ok(got[elName], label + ": " + elName + " is on the page");
               assert.deepEqual(got[elName], want, label + ": " + elName);
@@ -2302,6 +2312,7 @@ test("30 Nov layout: the floater opens bottom-anchored at about 60% height (floo
   assert.match(panel, /bottom:calc\(84px \+ var\(--lift,0px\)\)/, "anchored to the bottom");
   assert.match(panel, /height:max\(240px,min\(max\(380px,min\(560px,62vh\)\),calc\(100vh - 100px - var\(--lift,0px\)\)\)\)/, "about 60% of the screen, at most 560 px");
   assert.match(panel, /height:max\(240px,min\(max\(380px,min\(560px,62dvh\)\)/, "the dvh form too");
+  assert.match(css, /@media \(max-width:480px\) and \(orientation:portrait\)\{\.root\[data-layout=float\]\[data-guest\] \.panel\{[^}]*100vh - 100px - var\(--lift,0px\)[^}]*100dvh - 100px - var\(--lift,0px\)/, "guest portrait phone float uses the available room and respects host lift");
   assert.equal(W.MIN_H, 380, "the CSS floor above matches the resize floor");
   assert.ok(css.includes(".root:not([data-layout=page]) .log>:first-child{margin-top:auto}"), "floater messages start at the bottom of the log");
   const welcome = cssRules(css).find((r) => r.sel === ".welcome");
