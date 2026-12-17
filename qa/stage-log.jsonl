@@ -95,3 +95,9 @@
 {"slug":"guest-shortlist-help","ts":"2026-12-17T19:44:31.1740081+05:30","ran":true,"minutes":5,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Independent review required after local tests"}
 {"slug":"guest-shortlist-help","ts":"2026-12-17T19:50:25.3713839+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 0 needs repair"}
 {"slug":"guest-shortlist-help","ts":"2026-12-17T19:57:32.6681190+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
+{"slug":"kb-courtesy","ts":"2026-12-17T20:15:57.6477094+05:30","ran":true,"minutes":8,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Independent review required after local tests"}
+{"slug":"kb-courtesy","ts":"2026-12-17T20:22:50.2313972+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 0 needs repair"}
+{"slug":"kb-courtesy","ts":"2026-12-17T20:32:44.9178804+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 1 needs repair"}
+{"slug":"kb-claim-layout","ts":"2026-12-17T20:42:24.9742543+05:30","ran":true,"minutes":16,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Independent review required after local tests"}
+{"slug":"kb-courtesy","ts":"2026-12-17T20:44:48.9138643+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 2 STALLED. Owner recovery required."}
+{"slug":"kb-claim-layout","ts":"2026-12-17T20:47:59.5423336+05:30","ran":true,"minutes":null,"request":"20261217-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
