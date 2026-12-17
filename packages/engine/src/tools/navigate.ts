@@ -169,6 +169,11 @@ const V_GRADE_TARGET = String.raw`(?:a\s+|the\s+)?(?:percentage|percent|(?:us\s+
 const V_MBBS_COUNTRIES = String.raw`(?:russia|china|ukraine|georgia|kazakhstan|kyrgyzstan|uzbekistan|armenia|philippines|nepal|bangladesh|egypt|poland|romania|vietnam|turkey|mauritius)`;
 /** Review 8 (28 Nov): "will I get into IIT / heaven / the army", "chances of clearing JEE" are not a study-abroad finder ask. */
 const V_NOT_ABROAD_CHANCE = String.raw`(?!.*\b(?:jee|neet|upsc|ias|ips|ssc|nda|cds|gate|clat|cuet|cat|iits?|iims?|aiims|nits?|iiits?|du|bits|army|navy|air\s+force|police|heaven|hell|team|government\s+jobs?|govt\s+jobs?|bank|railways?|relationship|love|clearing|crack(?:ing)?|qualify(?:ing)?)\b)`;
+// Check a possible request before scanning for exclusions. Reuse the same words to consume it below.
+const V_CHANCE_ASK = String.raw`(?:what\s+(?:are|is)|tell\s+me|check|know|find\s+out|show\s+me|calculate|see)`;
+const V_CHANCE_ADMISSION = String.raw`${V_CAN}(?:(?:will|can|could)\s+i\s+get\s+(?:admission|a\s+seat)\s+(?:in|into|to|at)|(?:will|can|could)\s+i\s+get\s+into|do\s+i\s+have\s+a\s+(?:good\s+|fair\s+)?chance\s+(?:of\s+getting\s+(?:in|into)|at|in|for))`;
+const V_CHANCE_OF = String.raw`(?:what\s+(?:are|is)\s+)?(?:the\s+)?(?:admission\s+)?chances?\s+of`;
+const V_CHANCE_HI = String.raw`(?:${V_W}(?:\s+${V_W})?\s+(?:me|mein|ke\s+liye)\s+)?(?:mere|mera|meri)`;
 const V_CMP_LEAD = String.raw`${V_LEAD}${V_CAN}${V_HELP}${V_WANT}compare\s+(?:two\s+|three\s+|four\s+|five\s+|[2-9]\s+|10\s+|multiple\s+|different\s+|some\s+|a\s+few\s+|these\s+)?`;
 
 /** The "best universities in Canada" ask. One pattern, shared by the signed-in University Explorer and the public University Finder (the classifier and `navigateSteps` read it from both). */
@@ -438,11 +443,11 @@ export const VIDYSEA_RECIPES: readonly ToolRecipe[] = [
     // Public. The homepage "Know Your Chances" card hands over to the AI University Finder (its CTA route is this page); the finder is the page that works logged out.
     id: "know_your_chances",
     pattern: anyOf(
-      String.raw`${V_LEAD}${V_NOT_ABROAD_CHANCE}${V_CAN}(?!.*\b(?:visa|jobs?|loans?|scholarships?|rain|win|pass|placement|permanent|pr)\b)(?:what\s+(?:are|is)|tell\s+me|check|know|find\s+out|show\s+me|calculate|see)\s+(?:about\s+)?my\s+(?:admission\s+)?chances?(?:\s+(?:of|at|in|for|to)(?:\s+(?:getting|get))?(?:\s+(?:in|into|to|at))?)?(?:\s+(?:the\s+)?${V_W}(?:\s+${V_W})?){0,2}${V_TAIL}`,
-      String.raw`${V_LEAD}${V_NOT_ABROAD_CHANCE}${V_CAN}(?:(?:will|can|could)\s+i\s+get\s+(?:admission|a\s+seat)\s+(?:in|into|to|at)|(?:will|can|could)\s+i\s+get\s+into|do\s+i\s+have\s+a\s+(?:good\s+|fair\s+)?chance\s+(?:of\s+getting\s+(?:in|into)|at|in|for))\s+(?:the\s+)?${V_W}(?:\s+${V_W})?${V_TAIL}`,
-      String.raw`${V_LEAD}${V_NOT_ABROAD_CHANCE}(?:what\s+(?:are|is)\s+)?(?:the\s+)?(?:admission\s+)?chances?\s+of\s+(?:getting\s+(?:in|into|admission\s+(?:in|into|to|at))|admission\s+(?:in|into|to|at))\s+(?:the\s+)?${V_W}(?:\s+${V_W})?${V_TAIL}`,
+      String.raw`${V_LEAD}(?=${V_CAN}${V_CHANCE_ASK})${V_NOT_ABROAD_CHANCE}${V_CAN}(?!.*\b(?:visa|jobs?|loans?|scholarships?|rain|win|pass|placement|permanent|pr)\b)${V_CHANCE_ASK}\s+(?:about\s+)?my\s+(?:admission\s+)?chances?(?:\s+(?:of|at|in|for|to)(?:\s+(?:getting|get))?(?:\s+(?:in|into|to|at))?)?(?:\s+(?:the\s+)?${V_W}(?:\s+${V_W})?){0,2}${V_TAIL}`,
+      String.raw`${V_LEAD}(?=${V_CHANCE_ADMISSION})${V_NOT_ABROAD_CHANCE}${V_CHANCE_ADMISSION}\s+(?:the\s+)?${V_W}(?:\s+${V_W})?${V_TAIL}`,
+      String.raw`${V_LEAD}(?=${V_CHANCE_OF})${V_NOT_ABROAD_CHANCE}${V_CHANCE_OF}\s+(?:getting\s+(?:in|into|admission\s+(?:in|into|to|at))|admission\s+(?:in|into|to|at))\s+(?:the\s+)?${V_W}(?:\s+${V_W})?${V_TAIL}`,
       String.raw`${V_LEAD}${V_OPEN}know\s+your\s+chances(?:\s+tool)?${V_TAIL}`,
-      String.raw`${V_LEAD}${V_NOT_ABROAD_CHANCE}(?:${V_W}(?:\s+${V_W})?\s+(?:me|mein|ke\s+liye)\s+)?(?:mere|mera|meri)\s+(?:admission\s+)?chances?\s+(?:kitne|kya|kaise)(?:\s+(?:hain|hai|hote\s+hain|rahenge))?${V_TAIL}`,
+      String.raw`${V_LEAD}(?=${V_CHANCE_HI})${V_NOT_ABROAD_CHANCE}${V_CHANCE_HI}\s+(?:admission\s+)?chances?\s+(?:kitne|kya|kaise)(?:\s+(?:hain|hai|hote\s+hain|rahenge))?${V_TAIL}`,
     ),
     label: "Know Your Chances",
     purpose: "Share your grades, budget and target country in AI University Finder to see which universities fit you.",

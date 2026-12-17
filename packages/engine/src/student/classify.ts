@@ -2350,7 +2350,8 @@ const INTENT_RULES: [StudentIntentTool, RegExp][] = [
   ["pathlynks_assessment", /\bassessments?\b.{0,40}\b(status|done|complete[d]?|finish(ed)?|pending|results?|score|progress|taken|submitted)\b|\b(did|have)\s+i\b.{0,25}\b(complete[d]?|finish(ed)?|take|taken|do|done|submit(ted)?)\b.{0,25}\b(assessment|test|quiz)\b/i],
   ["pathlynks_profile", /\bpathlynks\b.{0,20}\b(profile|details|account|info)\b|\bmy\b.{0,10}\bpathlynks\b/i],
   ["profile_view", /\bwhat do you know about me\b|\b(show|see|view)\b.*\bmy (profile|details|facts)\b|\bmy profile\b\s*\??$|मेरे बारे में क्या/i],
-  ["rank_options", new RegExp(String.raw`\bcompare\b.*\b(these|those|them|both|the two|my (options|choices|shortlist|universities)|the options|options)\b|\b(vs\.?|versus)\b|\bwhich of (these|those|them)\b|\brank (these|them|those|my)\b|\bbest (one|option) for me\b|\bmy shortlist\b|\bshortlist (these|them|those)\b` +
+  // A later "compare" can start its own match. Search each same-line span just once.
+  ["rank_options", new RegExp(String.raw`\bcompare\b(?:(?!\bcompare\b).)*\b(these|those|them|both|the two|my (options|choices|shortlist|universities)|the options|options)\b|\b(vs\.?|versus)\b|\bwhich of (these|those|them)\b|\brank (these|them|those|my)\b|\bbest (one|option) for me\b|\bmy shortlist\b|\bshortlist (these|them|those)\b` +
     // 3 Dec (Umesh, live): the Roman Hindi and Hindi "my shortlist" asks ("meri shortlist compare karo", "मेरी शॉर्टलिस्ट की तुलना करो") are compare
     // asks too; "show my shortlist" forms are caught by vidysea_shortlisted_programmes above.
     String.raw`|\bmeri\s+short\s?list\b.{0,40}\b(?:compare|tulna|rank|vs|best)\b|\b(?:compare|tulna|rank)\b.{0,40}\bmeri\s+short\s?list\b` +
@@ -2363,6 +2364,13 @@ const INTENT_RULES: [StudentIntentTool, RegExp][] = [
   ["explore", STATED_CHOICE_RE],
   ["explore", WHICH_SHOULD_RE],
 ];
+
+// Only service and progress rules sharing this exact optional prefix can skip it.
+// Keep their original expressions and flags for the rest of the question.
+const LEADING_GREETING = new RegExp(SVC_LEAD, "i");
+const GREETING_RULES = new Set(
+  [...SERVICE_ASK_RULES, ...OWN_PROGRESS_RULES.map(([, re]) => re)].filter(re => re.source.startsWith(SVC_LEAD)),
+);
 
 // profile_confirm only for a short confirmation utterance (<= 6 words, no question mark).
 const CONFIRM = /\b(yes|haan|ha|yep|yeah)\b.*\b(right|correct|sahi|confirm)\b|\bconfirm (it|that|this)\b|^\s*(yes|haan|ha)\s*[,.!]?\s*(that'?s|it'?s|thats)?\s*(right|correct|sahi)\b/i;
@@ -2384,6 +2392,7 @@ export function classifyIntent(text: string): StudentIntentTool {
   if (ownShortlistQuestion(t)) return "vidysea_shortlisted_programmes";
   // T-070: "just tell me" (and its Hindi / Hinglish forms) turns the two explore rules off; every other rule is unchanged, so the turn gets today's answer.
   const direct = wantsDirectAnswer(t);
+  const withoutGreeting = t.replace(LEADING_GREETING, "");
   for (const [tool, re] of INTENT_RULES) {
     if (tool === "explore" && direct) continue;
     if (tool === "profile_view" && isConfirmation(t)) return "profile_confirm";
@@ -2393,7 +2402,7 @@ export function classifyIntent(text: string): StudentIntentTool {
       if (re.test(t.replace(/\bcareer\s+goals?\b/gi, "goal"))) return tool;
       continue;
     }
-    if (re.test(t)) return tool;
+    if (re.test(withoutGreeting !== t && GREETING_RULES.has(re) ? withoutGreeting : t)) return tool;
   }
   return "search_kb";
 }

@@ -177,6 +177,12 @@ const KB_STAYS: [string, string][] = [
   ["I want to study in Canada but what is the visa fee and the processing time", "search_kb"],
   ["How do I compare IELTS and PTE scores?", "search_kb"],
   ["compare these two universities", "rank_options"],
+  ["compare comparison these ideas", "rank_options"],
+  ["Compare compare\u2028these", "search_kb"],
+  ["compare them\ncompare", "rank_options"],
+  ["compare\ncompare those", "rank_options"],
+  ["compare,COMPARE both", "rank_options"],
+  ["compare\nthese", "search_kb"],
   ["compare universities in Germany and France on tuition and living cost", "search_kb"],
   ["How do I apply for a student visa for Canada?", "search_kb"],
   ["how do I start an application for Germany with a 6.5 IELTS", "search_kb"],
@@ -202,6 +208,22 @@ test("TF-5: KB questions that share words with the tools still reach search_kb (
 });
 
 test("TF-5: the Pathlynks quest and service rules are unchanged", () => {
+  // Greetings belong only to the rules which explicitly accept them. Other intents retain their original priority.
+  for (const [text, expected] of [
+    ["Hi, hey! please so what should I do next?", "vidysea_progress"],
+    ["Hi,\nhello. my applications", "vidysea_applications"],
+    ["Hi! my applications for Canada", "search_kb"],
+    ["Hi, hey, actually my applications", "search_kb"],
+    ["o\u212A explain my assessment results", "pathlynks_report"],
+    ["hi. o\u212A my applications", "vidysea_applications"],
+    ["Hi! मैं जानना चाहता हूँ मेरी सीखने की शैली क्या है", "pathlynks_report"],
+    ["hello mera learning style kya hai", "pathlynks_report"],
+    ["Hi! just tell me which stream should I choose", "search_kb"],
+    ["Hey, delete my data and compare these", "data_erasure"],
+    ["Hi! show my saved careers", "pathlynks_saved_careers"],
+    ["Hi! which stream should I choose", "explore"],
+    ["Hello   what services do you offer", "navigate_steps"],
+  ] as const) assert.equal(classifyIntent(text), expected, text);
   for (const q of ["how do I compare careers", "career selection", "do you help with loans", "where is the journey map", "what services do you offer"]) assert.equal(classifyIntent(q), "navigate_steps", q);
   assert.equal(classifyIntent("What careers did I save?"), "pathlynks_saved_careers");
 });
