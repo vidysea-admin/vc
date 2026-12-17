@@ -311,10 +311,13 @@ test("Analyst pay: exclude personal details, specific roles, stale topics and no
     ...judgeSays("general", "How much do [NAME] analysts earn in Germany?"), provider: fake(() => payDraft),
   }, []);
   assert.doesNotMatch(JSON.stringify(masked.response), /entgeltatlas|5,924/);
-  for (const text of ["and in India?", "India?"]) for (const level of ["senior", "junior"]) {
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"])
+  for (const text of ["and in India?", "India?", "In India?"]) for (const level of ["senior", "junior"])
+  for (const q of [level + " data analyst salary in Germany", "What is the salary of a " + level + " data analyst in Germany?",
+    "How much does a " + level + " data analyst earn in Germany?"]) {
     const scopedKb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
     const specific = await guest(text, { ...echoJudge, kb: scopedKb, provider: fake(() => payDraft) },
-      [{ q: level + " data analyst salary in Germany", a: "Roles differ." }]);
+      [{ q, a: "Roles differ." }], partner);
     assert.equal(scopedKb.calls[0]!.arg, "What is the salary of a " + level + " data analyst in India?");
     assert.doesNotMatch(JSON.stringify(specific.response), /indeed\.com|6,11,817/);
   }
@@ -323,6 +326,14 @@ test("Analyst pay: exclude personal details, specific roles, stale topics and no
     "Data analyst salary in Berlin, Germany?", "Data scientist salary in Germany?", "and in India?"]) {
     const { response } = await guest(text, { ...echoJudge, provider: fake(() => payDraft) }, []);
     assert.doesNotMatch(JSON.stringify(response), /entgeltatlas|indeed\.com|5,924|6,11,817/, text);
+  }
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"])
+  for (const verb of ["earn", "make"]) {
+    const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+    await guest("and in India?", { ...echoJudge, kb, provider: fake(() => payDraft) },
+      [{ q: "How much does a data analyst " + verb + " in Germany?", a: "Earlier" },
+        { q: "What are my saved courses?", a: "Sign in." }], partner);
+    assert.equal(kb.calls[0]?.arg, "and in India?");
   }
   for (const kind of ["blank", "stored_data", "site_help", "masked", "different", "current"]) {
     let seen = 0;

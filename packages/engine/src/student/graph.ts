@@ -5449,38 +5449,42 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             }
             const maskedStep = isNextStepAsk(ownMasked, true);
             const step = rawStep || maskedStep;
-            let masked = (rawStep === maskedStep ? resolveGuestFollowUp(ownMasked, cleared, redactItem) : ownMasked).slice(0, MAX_STUDENT_TEXT);
-            // A switch between job markets must search for pay, not study costs.
-            // Keep the generic resolver unchanged for all other destinations and intents.
-            let analystMarket: "Germany" | "India" | undefined;
+            // Do not ask the generic resolver to recover a job from an older
+            // turn. Topic extraction can discard the pay verb and seniority.
             const nextMarket = /^(?:and |what about |how about )?(?:in |for )?(germany|india)[?!.]?$/i.exec(ownMasked.trim())?.[1];
-            if ((input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
-                judgeOwnVerdict === "general" && judged.masked === input.text && ownMasked === input.text &&
-                !floor.spans.length && !distressAsk(input.text) && replyLangIs(langState.replyLang, "en")) {
+            const latest = input.context?.at(-1);
+            const recent = cleared.at(-1);
+            const general = judgeOwnVerdict === "general" && judged.masked === input.text &&
+              ownMasked === input.text && !floor.spans.length && !distressAsk(input.text);
+            const topics = nextMarket && cleared.some(turn => /\bdata analysts?\b/i.test(turn.q))
+              ? general && recent?.adjacentGeneral && recent.q === latest?.q ? [recent] : []
+              : cleared;
+            let masked = (rawStep === maskedStep ? resolveGuestFollowUp(ownMasked, topics, redactItem) : ownMasked).slice(0, MAX_STUDENT_TEXT);
+            let analystMarket: "Germany" | "India" | undefined;
+            if (general && (input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
+                replyLangIs(langState.replyLang, "en")) {
               const payQuestion = /^(?:(?:(?:what(?: is|['’]s) (?:the )?)?(?:average |typical )?(?:salary|pay)(?: range)? (?:of |for )?(?:a )?data analysts?)|(?:(?:average |typical )?data analyst (?:salary|salaries|pay)(?: range)?)|(?:how much (?:does a data analyst|do data analysts) (?:make|earn))) in (germany|india)[?.!]?$/i;
               const direct = masked === ownMasked ? payQuestion.exec(ownMasked.trim())?.[1] : undefined;
-              // Bare "India?" lacks a generic follow-up cue. Check just the last
-              // question on this path, never retry an already rejected context.
-              const latest = input.context?.at(-1);
-              const rolePay = /^(senior|junior) data analyst salary in (?:germany|india)[?.!]?$/i;
-              const previous = nextMarket && latest?.a.trim() && (payQuestion.test(latest.q.trim()) || rolePay.test(latest.q.trim())) &&
-                !needsGuestContext(input.text, input.context)
-                ? (await guestContext(input.context, input.text, true)).at(-1) : cleared.at(-1);
               if (direct) analystMarket = direct.toLowerCase() === "india" ? "India" : "Germany";
-              if (nextMarket && previous?.adjacentGeneral && previous.q === latest?.q &&
+              if (nextMarket && latest?.a.trim() &&
                   (masked === ownMasked || masked.toLowerCase().endsWith(" for studying in " + nextMarket.toLowerCase() + ")"))) {
-                const market = nextMarket.toLowerCase() === "india" ? "India" : "Germany";
-                // Keep a specific role in retrieval. Never give it the all-level benchmark.
-                const level = rolePay.exec(previous.q.trim())?.[1]?.toLowerCase();
-                if (payQuestion.test(previous.q.trim())) analystMarket = market;
-                if (level || analystMarket) masked = "What is the salary of a " + (level ? level + " " : "") + "data analyst in " + market + "?";
+                // Use the same question grammar for all levels. The optional
+                // level is a closed retrieval qualifier, never a pay estimate.
+                const level = /\b(senior|junior) (?=data analysts?\b)/i.exec(latest.q);
+                const subject = level ? latest.q.replace(level[0], "") : latest.q;
+                if (payQuestion.test(subject.trim())) {
+                  // A bare country lacks the generic context cue. Check only
+                  // the latest turn, and never retry an existing rejection.
+                  const previous = needsGuestContext(input.text, input.context)
+                    ? recent : (await guestContext(input.context, input.text, true)).at(-1);
+                  if (previous?.adjacentGeneral && previous.q === latest.q) {
+                    const market = nextMarket.toLowerCase() === "india" ? "India" : "Germany";
+                    if (!level) analystMarket = market;
+                    masked = "What is the salary of a " + (level?.[0].toLowerCase() ?? "") + "data analyst in " + market + "?";
+                  }
+                }
               }
             }
-            // A filtered last turn may leave an older subject in the generic
-            // carry. Do not send that stale job topic to retrieval or guidance.
-            if (nextMarket && cleared.length > 0 && !analystMarket && masked !== ownMasked &&
-                (judgeOwnVerdict !== "general" || !cleared.at(-1)?.adjacentGeneral || cleared.at(-1)?.q !== input.context?.at(-1)?.q) &&
-                /\bdata analysts?\b/i.test(masked) && /\b(?:salary|salaries|pay|earn|make)\b/i.test(masked)) masked = ownMasked;
             // Recognise a general study budget, never a named programme, a visa,
             // a comparison or an individual student's fee. Keep retrieval first.
             let studyBudget: "ie-masters" | "nl" | undefined;
