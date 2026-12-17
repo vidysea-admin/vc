@@ -211,13 +211,13 @@ export function contentWordsQuery(text: string): string {
   const trimmed = text.trim();
   const introduced = trimmed.replace(/^(?:can|could|would)\s+you\s+(?:please\s+)?tell\s+me(?:\s*,\s*|\s+)/iu, "");
   const question = introduced === trimmed ? trimmed.replace(/^please(?:\s*,\s*|\s+)/iu, "") : introduced;
-  // Detect inversion without changing negation tokens. Even with a question mark,
-  // "please don't tell ..." is a request, not a question about the subject.
-  const auxiliary = /^(?:do|does|did|is|are|was|were|can|could|would|should|will|have|has|had|must|may|might|(?:do|does|did|is|are|was|were|ca|could|would|should|wo|have|has|had|must|might|need)n['’]t)\s/iu;
-  const directive = /^(?:do\s+not\b|do(?:n['’]t)?\s+(?:tell|show|send|share|upload|save|submit|delete|change|contact|call|ask|give|help|explain)\b)/iu;
+  const auxiliary = /^(?:does|did|is|are|was|were|can|could|would|should|will|shall|have|has|had|must|may|might|(?:does|did|is|are|was|were|ca|could|would|should|wo|sha|have|has|had|must|might|need)n['’]t)\s/iu;
+  // "Do" and "don't" also introduce instructions, even with a trailing question mark.
+  // Require a clear subject here and keep ambiguous requests unchanged.
+  const doQuestion = /^do(?:n['’]t)?\s+(?:i|you|we|they|(?:the\s+|these\s+|those\s+)?(?:(?:public|private|international|local|foreign|indian|german|uk|us|canadian|australian|british|american|graduate|undergraduate|postgraduate)\s+){0,3}(?:students|universities|colleges|schools|applicants|courses|programs|programmes|degrees|scholarships|fees|loans|visas|employers|applications|requirements|rules|deadlines))\s+\S/iu;
   const interrogative = /^(?:what|where|when|which|who|whose|whom|why|how)(?:\s|['’]s\s)/iu.test(question)
     || (introduced !== trimmed && /^if\s/iu.test(question))
-    || (question.endsWith("?") && auxiliary.test(question) && !directive.test(question));
+    || (question.endsWith("?") && (auxiliary.test(question) || doQuestion.test(question)));
   const words = (interrogative ? question.replace(/,\s*please[?!.]?$/iu, "") : text)
     .split(/\s+/)
     .map((w) =>

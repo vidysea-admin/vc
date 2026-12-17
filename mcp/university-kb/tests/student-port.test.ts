@@ -336,6 +336,8 @@ test("T-077: polite questions keep precisely the same search terms as their plai
     "Isn't tuition free", "Don’t public universities in Germany charge tuition",
     "Doesn't Germany charge tuition", "Aren't applications open", "Won’t fees change",
     "Can't students apply", "Shouldn't I apply", "Haven't applications closed",
+    "Shall I apply for a visa", "Do I need a visa", "Don't students need a visa",
+    "Do the universities accept applications", "Do international students pay fees",
   ]) {
     const plainTerms = contentWordsQuery(negative + "?");
     assert.equal(contentWordsQuery("Please, " + negative + "?"), plainTerms, negative);
@@ -352,6 +354,15 @@ test("T-077: retain embedded courtesy words, imperatives and non-English questio
     ["Please don't tell my teacher", "please tell teacher"],
     ["Please don’t upload the transcript.", "please upload transcript"],
     ["Please don't tell my teacher?", "please tell teacher"],
+    ["Please don't email my teacher?", "please email teacher"],
+    ["Please don't ever tell my teacher?", "please ever tell teacher"],
+    ["Please don’t publish my transcript?", "please publish transcript"],
+    ["Please don’t email my transcript?", "please email transcript"],
+    ["Please don’t ever share my grades?", "please ever share grades"],
+    ["Please do forward this?", "please forward"],
+    ["Please do it?", "please"],
+    ["Please do the upload?", "please upload"],
+    ["Don't email my transcript, please?", "email transcript please"],
     ["Can you please tell my teacher?", "please tell teacher"],
     ["What does Tell Me Why mean?", "tell mean"],
     ["How do I please a client?", "please client"],
