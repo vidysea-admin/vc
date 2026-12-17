@@ -188,3 +188,13 @@ Across 319 test files and 11 package runs, 7,429 passed, 46 skipped, 0 failed. E
 With VC_WEB_MODE=demo and telemetry off, `node ./node_modules/next/dist/bin/next build --webpack` in apps/web exited 0 again (vc-web-final17.log). In the final comparison rerun, all six turns rendered at 375 and 1366 px. At each width, the initial synthetic question had no sourced answer. Both follow-ups displayed sources and passed fresh screening (vc-language-c2final17.json). This does not verify hosted KB retrieval.
 
 The independent workbook verdict in D:/vc/.goal/verdicts/vc-accept17-r0.md is **failed, 1 of 9**. Phone and desktop browser coverage passed. The hosted revision, scores, complete coverage, critical issue closure, two-account isolation and timed draft remain unproven or below target. Among the 31 tracked journeys, 2 passed, 18 were partial, 4 failed and 7 were blocked. The workbook includes four guest P0s, 18 guest P1s and five operational P0s. T-077 stays in progress. No application was submitted.
+
+### T-077 widget follow-up, 17 December 2026
+
+At 17:04 IST the remote branch was still 560339c5. The default service was still pinned to 00209-ham. Do not switch traffic or release 560339c5.
+
+The combined changes through 17c270ef passed the independent local integration check in D:/vc/.goal/verdicts/vc-local-17-integrated.md. The later local widget commit 6cae7f13 removes a repeated guest card description only if the same label and purpose occupy an entire line in the displayed answer. Both independent guest-card-description checks passed. Each checker reran the affected tests. In synthetic Chrome the reply height fell from 617 to 508 px at 375 px and from 537 to 464 px at 1366 px. Both links remained. Keyboard selection sent the next question and retained prior text at 360, 375 and 1366 px. This does not resolve scrolling. Evidence in D:/vc/.tmp/vc-card-{baseline,compare,history}17.json and PNGs.
+
+Using the same full widget command as before, the ten test files now returned 550 passed, 0 failed, 0 skipped. Replace the earlier 547 with 550 using D:/vc/.tmp/vc-full17-cards.tap. This gives 7,432 passed, 46 skipped and 0 failed across the latest package runs. The same 46 skips remain. Hosted scores and unresolved findings have not been regraded.
+
+T-15 is open. In a synthetic guest graph test, three bare score questions following a Canada IELTS and TOEFL comparison reached search_kb without the tests or country. With an empty KB and deliberately unsupported model thresholds, all three replies displayed the numbers even though the response state was no_sourced_answer. This local result requires a verified correction. No hosted score claim follows from the mock model.
