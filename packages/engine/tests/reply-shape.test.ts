@@ -238,14 +238,25 @@ function guestDeps(guidance: Record<string, unknown>, tools: string[], sources: 
     grounding: new MockGroundedAnswerer(async () => ({ text, sources })), guestPrivacyJudge: { provider: judge },
   } as unknown as StudentGraphDeps;
 }
-test("T-09: both PathLynks guest guidance requests distinguish stream fit from a measurable comparison", async () => {
-  const text = "Science lu ya commerce? mujhe maths theek-thaak aata hai aur business mein interest hai";
-  const answer = "Commerce mein business ka profit aur kharcha samajh sakte ho. Science mein experiments ke data par maths laga kar dekh sakte ho.";
-  const ask = "Maths mein data samajhna aasaan lagta hai ya abhi practice chahiye?";
+for (const { name, text, lang, answer, ask } of [
+  {
+    name: "T-09: both PathLynks guest guidance requests distinguish stream fit from a measurable comparison",
+    text: "Science lu ya commerce? mujhe maths theek-thaak aata hai aur business mein interest hai",
+    lang: "hi",
+    answer: "Commerce mein business ka profit aur kharcha samajh sakte ho. Science mein experiments ke data par maths laga kar dekh sakte ho.",
+    ask: "Maths mein data samajhna aasaan lagta hai ya abhi practice chahiye?",
+  },
+  ...["Which stream should I choose after 10th if I like computers?", "I like computers. Which stream should I choose after class 10?"].map(text => ({
+    name: "T-02: explore an interest before choosing a stream — " + text,
+    text, lang: "en" as const,
+    answer: "Science could suit you if you like testing how sensors work. Commerce could fit if you enjoy using spreadsheets to study sales.",
+    ask: "What do you enjoy most about using computers?",
+  })),
+] as const) test(name, async () => {
   for (const web of [true, false]) {
     const base = guestDeps({ answer, ask, inScope: true, nextLines: "NEXT: " + ask }, []);
     const deps = { ...base, grounding: web ? base.grounding : undefined,
-      detectLanguage: async () => ({ lang: "hi", script: "latin", confidence: 0.99, source: "model" } as const) };
+      detectLanguage: async () => ({ lang, script: "latin", confidence: 0.99, source: "model" } as const) };
     const out = await runStudentTurn(deps, { mode: "anonymous", publicPartner: "pathlynks-preprod", text });
     const grounded = (base.grounding as MockGroundedAnswerer).calls;
     const plain = (base.provider as MockProvider).calls.filter((c) => c.skillName === "kb-general-guidance");
@@ -255,6 +266,9 @@ test("T-09: both PathLynks guest guidance requests distinguish stream fit from a
     const prompt = web ? grounded[0]!.systemPrompt : plain[0]!.skillPrompt;
     assert.match(prompt, /each stream/i);
     assert.match(prompt, /one short question.*confidence/i);
+    assert.match(prompt, /no named stream.*no explicit measure.*no relevant confirmed fact/i);
+    assert.match(prompt, /two possible streams.*activity.*each.*do not rank or recommend/i);
+    assert.match(prompt, /what they enjoy about that interest/i);
     assert.match(prompt, /explicit measure/i);
     assert.doesNotMatch(prompt, /When the question compares options or asks/);
     if (!web) assert.match(prompt, /confirmed fact.*saved value/);
