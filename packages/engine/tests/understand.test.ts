@@ -319,6 +319,38 @@ test("Vidysea language preference: only an exact answered adjacent pair and unch
   assert.doesNotMatch(JSON.stringify(stopped.response), /educationinireland|Ireland first/);
 });
 
+for (const anonymous of ["no_source", true] as const) {
+  for (const severity of ["critical", "offline", "none"] as const) {
+    test("Vidysea language preference: screen " + anonymous + " " + severity + " before releasing either answer", async () => {
+      const ctx = [{ q: "Ireland or Germany for CS?", a: "EarlierAnswer" }];
+      for (const ask of ["I prefer English-speaking countries", "What should I do next?"]) {
+        const screen = fake(() => {
+          if (severity === "offline") throw new Error("fixture unavailable");
+          return { severity, likelyBenign: severity === "none", rationale: "test" };
+        });
+        const counts: string[] = [];
+        const { response } = await guest(ask, {
+          ...echoJudge, safetyScreen: { anonymous, provider: screen },
+          countAnonymous: async kind => { counts.push(kind); },
+        }, ctx);
+        assert.equal(screen.calls.length, 1, ask);
+        assert.doesNotMatch(JSON.stringify(screen.calls), /EarlierAnswer|LaterAnswer/);
+        if (severity === "none") {
+          assert.equal(response.state, "ok");
+          assert.match(response.message!, /Ireland first/);
+          assert.deepEqual(counts, ["answered"]);
+        } else {
+          assert.equal(response.state, severity === "critical" ? "escalated" : "no_sourced_answer");
+          assert.equal(response.sources.length, 0);
+          assert.doesNotMatch(JSON.stringify(response), /educationinireland|Ireland first|daad\.de|hostAction|fixture unavailable/);
+          assert.ok(!counts.includes("answered"));
+        }
+        ctx.push({ q: ask, a: "LaterAnswer" });
+      }
+    });
+  }
+}
+
 test("next step refuses intervening turns and respects tool exclusions in the lead and final reply", async () => {
   const text = "What should I do next?";
   for (const [scenario, q] of [

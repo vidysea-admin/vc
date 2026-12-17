@@ -5358,6 +5358,17 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
               if (pair && comparison) {
                 const [verified] = await guestContext([comparison], input.text, true);
                 if (verified?.q === comparison.q) {
+                  // These turns previously ran through noAnswer. Preserve its screen even
+                  // when the API only screens anonymous questions without a KB answer.
+                  const held = screen ?? (screenCfg?.anonymous === "no_source" ? noSourceScreen(ownMasked) : undefined);
+                  if (held && (await held).verdict === "possible") {
+                    // Finish uses the same verdict once: crisis on a positive classification,
+                    // plain refusal on an outage. Neither response carries links or actions.
+                    return { ...langState, screen: held, result: {
+                      response: emptyResponse(input, "no_sourced_answer", ANONYMOUS_NO_ANSWER_TEXT),
+                      selectedTool: "search_kb" as const, claimSourceKinds: [], noToolReply: true, noSourceReply: true,
+                    } };
+                  }
                   const fields: Record<string, string> = { cs: "computer science", "computer science": "computer science",
                     engineering: "engineering", business: "business", design: "design", "data science": "data science", mba: "MBA" };
                   const field = fields[pair[1]!.toLowerCase()]!;
