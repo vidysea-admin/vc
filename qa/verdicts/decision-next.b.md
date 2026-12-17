@@ -1,42 +1,28 @@
-# Verdict: FAIL
+# Verdict: PASS
 
-Cycle checked: 0
+Cycle checked: 1
 Policy-Version: proportional-verification/2026-11-22.19
-Head: `d32c2d411725a4563ce6d20224e76f9d21a298c2`
-Base: `13b34dcb3de95180f59b647d7b6afb11da1d40cd`
-Tier: L | Independent checker B
+HEAD: `15fb93fb8cfae5ff798b995aade4ce97e4596e2b`
+Repair base: `caa90f7d`
+Tier: L — independent checker B
 
-## Check plan
+**CHECK-PLAN:** B2/SB4 guest comparison continuity, actionable advice preservation, useful questions and options, and exact generic intake replays.
 
-Verify actual answered carry, generic intake replacement, useful answer preservation, sourcing, safety and downstream options on both guest portals. SERIAL: shared test lane.
+**CHECKED-STATE:** All three supplied file hashes and the checker protocol hash matched. `git diff --stat caa90f7d HEAD` confirmed two changed files, 32 insertions and 7 deletions.
 
-## Blocking findings
+**Falsification[B2]:** An independent, read-only `node -` probe extracted the old and repaired matching expressions using `git show caa90f7d:packages/engine/src/student/graph.ts` and the current source. The repair base failed 6 of 15 cases. HEAD passed **15/15**, including all seven recorded intake variants, actionable advice after introductions, useful follow-up questions, mixed options, and a generic label with a useful underlying action.
 
-**F1 — Useful advice is overwritten.** `packages/engine/src/student/graph.ts:5592–5605`
+| Evidence | Result |
+|---|---:|
+| Independent decision-logic probe | 15/15 PASS |
+| `decision-c1-red-engine.tap` | Both SB4 tests failed before repair |
+| `decision-c1-verified-engine.tap` | 223 passed, 0 failed, including SB4 |
+| `decision-c1-verified-api.tap` | 55 passed, 0 failed |
 
-With answered prior `Germany or Ireland for masters?` and current `What should I do next?`, both portals replaced these useful provider answers with the fixed comparison message:
+**Verification limitation:** The independent engine rerun using `bash ../../scripts/vc-testlock.sh node --import tsx --test --test-reporter=tap --test-concurrency=3 --test-name-pattern=SB4 tests/understand.test.ts` was blocked by the shared test lock, exit 75. Sandbox escalation also failed. Engine and API execution results above are reused TAP evidence as authorized. The independent probe exercised the changed decision logic directly.
 
-- “Share your interests with both programme coordinators and ask about internships.”
-- “Tell me your interests and then email both departments to ask about lab placements.”
+**FAILURES:** None identified within the assigned repair criteria.
 
-The intake expression accepts arbitrary trailing words after `your interests`. Both actionable recommendations disappear. The unanswered-prior control preserved the original advice.
+**LIVE-BROWSER:** Out of scope. No external calls, source edits, delegation or deployment.
 
-**F2 — Generic intake survives qualifying carry.** `packages/engine/src/student/graph.ts:5592`
-
-Same prior and current question, with provider answer “Tell me your current grade and interests.” Both portals returned that generic intake unchanged. Provider input confirmed the prior comparison was carried. Removing `current` produced the intended comparison and chips.
-
-## Execution evidence
-
-- `git rev-parse HEAD` → exact manifest SHA. All three supplied source hashes matched.
-- `git diff --stat 13b34dcb..HEAD` → two files, 103 insertions, one deletion.
-- Saved `D:/vc/.tmp/decision-verified17-{engine,api}.tap` → engine 223 passed, API 55 passed, zero failures. Reused as supporting evidence.
-- From `packages/engine`, `node --import tsx --test --test-reporter=tap --test-name-pattern='SB4:|next step uses' tests/understand.test.ts` → 3 passed, 0 failed.
-- Independent `node --import tsx --input-type=module -` synthetic harness using `runStudentTurn`, `fakeKb`, echo privacy judge and mock provider → **14 passed, 6 failed**, exit 1 across both portals. The six failures reproduce F1 and F2.
-- Falsification B2: generic intake → actionable provider answer → original generic intake produced **green → red → green** on both portals. Inputs varied in memory, with no source edits.
-- Sourced, unanswered, masked and three-country controls preserved their expected responses. Crisis input escalated without prior carry. No synthetic prior-answer echo observed.
-
-Source inspection and evidence review took approximately 35 seconds, focused tests 12 seconds, independent probes and analysis 59 seconds, final integrity verification 4 seconds.
-
-No full suite, hosted calls, deployment, source changes or other verdict consulted.
-
-Metrics: start=2026-12-17T14:44:59+05:30 end=2026-12-17T14:46:49+05:30 wall_min=1.83 agent_min=unavailable blocked_min=0 suite_runs=0 repeat_runs=0 mutations=0 cycle=0 resumes=0 tokens=unavailable policy=proportional-verification/2026-11-22.19 check_s=110 mutants=0 defects_unit=2 defects_6c=0
+Metrics: start=2026-12-17T14:53:04+05:30 end=2026-12-17T14:57:59+05:30 wall_min=4.92 agent_min=unavailable blocked_min=1 suite_runs=0 repeat_runs=0 mutations=0 cycle=1 resumes=0 tokens=unavailable builder_min=12 check_min=4.92 maker_tokens=unavailable checker_tokens=unavailable policy=proportional-verification/2026-11-22.19
