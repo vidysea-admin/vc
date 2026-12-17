@@ -206,7 +206,15 @@ const SEARCH_FILLER_WORDS: ReadonlySet<string> = new Set(
  * trailing 's removed, filler words dropped. A text with no content word left is returned unchanged (never emptied).
  */
 export function contentWordsQuery(text: string): string {
-  const words = text
+  // Every distinct term counts toward the required full match. Drop courtesy phrases only at
+  // the edges of an English question. "tell" and "please" can themselves be the subject.
+  const trimmed = text.trim();
+  const introduced = trimmed.replace(/^(?:can|could|would)\s+you\s+(?:please\s+)?tell\s+me(?:\s*,\s*|\s+)/iu, "");
+  const question = introduced === trimmed ? trimmed.replace(/^please(?:\s*,\s*|\s+)/iu, "") : introduced;
+  const interrogative = /^(?:what|where|when|which|who|whose|whom|why|how)(?:\s|['’]s\s)/iu.test(question)
+    || (introduced !== trimmed && /^if\s/iu.test(question))
+    || (question.endsWith("?") && /^(?:do|does|did|is|are|can|could|would|should|will|have|has)(?!\s+not\b)\s/iu.test(question));
+  const words = (interrogative ? question.replace(/,\s*please[?!.]?$/iu, "") : text)
     .split(/\s+/)
     .map((w) =>
       w
