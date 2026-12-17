@@ -5456,8 +5456,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             ...(livePortalResult ? {livePortalResult}:{}),
           } };
         }
-        // 3 Dec (C-S1): "What is Vidysea?" from a signed-in student on a Vidysea site gets the same fixed overview a guest gets (site help, no student data).
-        const overview = platformOfPartner(input.auth.tenantId) === "vidysea" ? vidyseaOverviewGuidance(textForMatching(input.text)) : undefined;
+        // C-S1: the same public sources apply, but a signed-in student can use Compare directly.
+        const overview = platformOfPartner(input.auth.tenantId) === "vidysea" ? vidyseaOverviewGuidance(textForMatching(input.text), "student") : undefined;
         if (overview) {
           return { ...langState, result: { response: { ...emptyResponse(input, "ok", siteHelpInScript(overview.message, overview.sources, langState.replyLang)), sources: overview.sources }, selectedTool: "navigate_steps", claimSourceKinds: [], noToolReply: true } };
         }

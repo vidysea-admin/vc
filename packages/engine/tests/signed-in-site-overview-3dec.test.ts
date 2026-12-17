@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runStudentTurn, type StudentGraphDeps } from "../src/student/graph.js";
+import { vidyseaPublicGuidance } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
 function ask(text: string, tenantId: string) {
@@ -19,6 +20,19 @@ test("signed-in on Vidysea: 'What is Vidysea?' gets the site overview with its s
   assert.doesNotMatch(en.response.message, /sign in/i, "no sign-in note for a signed-in student");
   const hi = await ask("Vidysea क्या है?", "vidysea-dev");
   assert.match(hi.response.message, /^Vidysea छात्रों को/, hi.response.message);
+});
+
+test("T-077: only guests need the sign-in instruction for College Compare in both languages", async () => {
+  for (const [question, login] of [["Vidysea क्या है?", /साइन इन/], ["What is Vidysea?", /sign in/i]] as const) {
+    const guest = vidyseaPublicGuidance(question);
+    assert.ok(guest);
+    assert.match(guest.message, /College Compare/);
+    assert.match(guest.message, login);
+    const { response } = await ask(question, "vidysea-dev");
+    assert.match(response.message, /College Compare/);
+    assert.doesNotMatch(response.message, /sign in|साइन इन/i);
+    assert.deepEqual(response.sources, guest.sources);
+  }
 });
 
 test("the overview stays on its own site: a PathLynks student asking about Vidysea is not given it, and a study question is not", async () => {

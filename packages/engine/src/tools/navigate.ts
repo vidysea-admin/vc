@@ -1898,14 +1898,19 @@ function vidyseaCrossSiteHelp(t: string): { message: string; sources: Source[] }
 }
 
 /** The fixed Vidysea overview ("what is Vidysea"), for a guest or a signed-in student on a Vidysea site. Site help only, no student data. */
-export function vidyseaOverviewGuidance(text: string): { message: string; sources: Source[] } | undefined {
+export function vidyseaOverviewGuidance(text: string, role: "guest" | "student" = "guest"): { message: string; sources: Source[] } | undefined {
   if (text.length > INTENT_MAX_CHARS) return undefined;
   const hindiOverview = vidyseaHindiOverview.test(text);
   if (!hindiOverview && !vidyseaOverview.test(text)) return undefined;
-  return {
-    message: hindiOverview
+  const message = role === "student"
+    ? hindiOverview
+      ? "Vidysea छात्रों को पढ़ाई के विकल्प खोजने में मदद करता है। University Finder में विश्वविद्यालय और कोर्स खोजें, या College Compare में कॉलेजों की तुलना करें।"
+      : "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or College Compare to compare colleges side by side."
+    : hindiOverview
       ? "Vidysea छात्रों को पढ़ाई के विकल्प खोजने में मदद करता है। University Finder में विश्वविद्यालय और कोर्स खोजें, या साइन इन करके College Compare में कॉलेजों की तुलना करें।"
-      : "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or sign in to use College Compare to compare colleges side by side.",
+      : "Vidysea helps students explore study options. Use University Finder to search universities and programmes, or sign in to use College Compare to compare colleges side by side.";
+  return {
+    message,
     sources: [vidyseaAbout, vidyseaPublicTools[0]!.source, vidyseaPublicTools[1]!.source],
   };
 }
