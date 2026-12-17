@@ -10,6 +10,25 @@ const KEPT = ("नर्सिंग पायलट एमबीबीएस �
   "अर्थशास्त्र एनिमेशन फिजियोथेरेपी डेटा इंजीनियरिंग बीटेक एमटेक एमबीए एमएस बीएससी एमएससी बीकॉम बीबीए पीएचडी नीट जेईई " +
   "रूस यूक्रेन जॉर्जिया कजाकिस्तान किर्गिस्तान फिलीपींस नेपाल बांग्लादेश न्यूज़ीलैंड जर्मनी कनाडा ऑस्ट्रेलिया").split(" ");
 
+test("only an exact Hindi Course Compare location question exempts the course noun", () => {
+  for (const noun of ["कोर्स", "कोर्सों", "पाठ्यक्रम", "पाठ्यक्रमों", "प्रोग्राम", "प्रोग्रामों"]) {
+    const q = `${noun} की तुलना कहाँ करें?`;
+    assert.deepEqual(maskGuestIdentifiers(q), { masked: q, spans: [] }, q);
+  }
+  for (const name of ["प्रिया", "प्रीतिप्रोग्राम", "अनजाना"]) {
+    assert.deepEqual(maskGuestIdentifiers(`${name} की तुलना कहाँ करें?`), {
+      masked: "[NAME] की तुलना कहाँ करें?", spans: [{ text: name, tag: "NAME" }],
+    });
+  }
+  assert.deepEqual(maskGuestIdentifiers("प्रोग्राम की तुलना कहाँ करें? 9876501234"), {
+    masked: "[NAME] की तुलना कहाँ करें? [CONTACT]",
+    spans: [{ text: "9876501234", tag: "CONTACT" }, { text: "प्रोग्राम", tag: "NAME" }],
+  });
+  assert.deepEqual(maskGuestIdentifiers("प्रोग्राम की तुलना कहाँ करें? और कुछ भी"), {
+    masked: "[NAME] की तुलना कहाँ करें? और कुछ भी", spans: [{ text: "प्रोग्राम", tag: "NAME" }],
+  });
+});
+
 test("Hindi subject, degree, exam and country words in the की slot are kept", () => {
   for (const w of KEPT) {
     const q = `जर्मनी में ${w} की पढ़ाई के लिए क्या योग्यता चाहिए?`;

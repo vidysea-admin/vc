@@ -32,7 +32,7 @@ function judge(reply: Reply) {
 }
 const withTools = (tools: unknown) => (q: string) => ({ verdict: "general", masked: q, reason: "career_question", ...(tools === undefined ? {} : { tools }) });
 
-async function turn(text: string, partner: "vidysea-dev" | "pathlynks-preprod", j: ReturnType<typeof judge>, lang?: string, answer?: string, groundedSources: { title: string; url: string }[] = [], compareInvite?: boolean) {
+async function turn(text: string, partner: "vidysea-dev" | "pathlynks-preprod", j: ReturnType<typeof judge> | null, lang?: string, answer?: string, groundedSources: { title: string; url: string }[] = [], compareInvite?: boolean) {
   const counter: string[] = [];
   const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
   const provider = new MockProvider({ responses: { "kb-general-guidance": { answer: answer ?? (lang === "hi" ? "जर्मनी की सरकारी यूनिवर्सिटी में आम तौर पर ट्यूशन फीस नहीं लगती।" : GUIDANCE), ...(answer === "" ? { inScope: false } : {}) } as never } });
@@ -41,7 +41,7 @@ async function turn(text: string, partner: "vidysea-dev" | "pathlynks-preprod", 
   const d: StudentGraphDeps = {
     kb, provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS, now: () => NOW, hasPriorFlag: NO_PRIOR_FLAG,
     recordGap: async () => undefined, countAnonymous: async (k) => void counter.push(k),
-    careerLibrary: lib as never, grounding: grounded, guestPrivacyJudge: { provider: j.provider },
+    careerLibrary: lib as never, grounding: grounded, ...(j ? { guestPrivacyJudge: { provider: j.provider } } : {}),
     ...(compareInvite === undefined ? {} : { navCatalogue: async () => ({ routes: ["/college-compare", "/course-compare", "/student/journey-details", "/search"].map(path => ({ path, file: "fixture" })) }) }),
   };
   const out = await runStudentTurn(d, { mode: "anonymous", text, publicPartner: partner, ...(compareInvite === undefined ? {} : { invite: compareInvite }) } as never);
@@ -66,6 +66,16 @@ test("Vidysea Compare requires sign-in and never moves a guest to a login dialog
         assert.doesNotMatch(r.msg, /sign[ -]in|साइन[ -]?इन/iu, q);
         assert.ok(!r.out.response.ui || openUrls(r.out.response.ui).every(url => !/\/(?:college|course)-compare/u.test(url)), q);
       }
+    }
+  }
+  for (const q of ["कोर्स की तुलना कहाँ करूँ?", "कोर्स की तुलना कहाँ करें?", "मैं कोर्स की तुलना कहाँ कर सकता हूँ?", "प्रोग्राम की तुलना कहां कर सकती हूं?"]) {
+    for (const invite of [true, false]) {
+      const r = await turn(q, "vidysea-dev", null, undefined, undefined, [], invite);
+      assert.equal(r.out.response.state, "ok", q);
+      assert.equal(r.out.response.hostAction, undefined, q);
+      assert.ok(r.sources.some(s => s.url === VIDYSEA_PREPROD + "/course-compare"), q);
+      assert.equal(/साइन[ -]?इन/u.test(r.msg), invite, r.msg);
+      assert.equal(r.modelCalls, 0);
     }
   }
   const finder = await turn("Where is University Finder?", "vidysea-dev", judge(withTools(["university_finder"])));

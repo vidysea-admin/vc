@@ -1136,7 +1136,9 @@ const LOCATION_NEGATIVE = /\b(?:got|change|edit|update|delet(?:e|ed|ing)|remov(?
 // 3 Dec (Vidysea T-TC-1, S9): Hindi location asks, each anchored at both ends with fixed alternations. Not human-vetted.
 const HI_WHERE = String.raw`(?:कहाँ|कहां)`;
 const HI_CAN = String.raw`(?:कर\s+(?:सकता|सकती|सकते)\s+(?:हूँ|हूं|हैं)|करूँ|करूं|करें|करना\s+है)`;
+export const HINDI_COURSE_COMPARE_LOCATION = new RegExp(String.raw`^\s*(?:मैं\s+)?(कोर्सों|कोर्स|पाठ्यक्रमों|पाठ्यक्रम|प्रोग्रामों|प्रोग्राम)\s+(?:की\s+)?(?:तुलना|कम्पेयर|कंपेयर)\s+${HI_WHERE}\s+${HI_CAN}[\s?.!।]*$`, "u");
 const HINDI_LOCATION: readonly { re: RegExp; vidysea?: string; pathlynks?: string }[] = [
+  { re: HINDI_COURSE_COMPARE_LOCATION, vidysea: "course_compare" },
   { re: new RegExp(String.raw`^\s*(?:मैं\s+)?(?:विश्वविद्यालयों|यूनिवर्सिटीज़|यूनिवर्सिटीज|यूनिवर्सिटी|कॉलेजों|कॉलेज)\s+(?:की\s+)?(?:तुलना|कम्पेयर|कंपेयर)\s+${HI_WHERE}\s+${HI_CAN}[\s?.!।]*$`, "u"), vidysea: "college_compare" },
   { re: new RegExp(String.raw`^\s*(?:मेरी|मेरा)\s+(?:शॉर्टलिस्ट|शार्टलिस्ट|शोर्टलिस्ट)\s+${HI_WHERE}\s+(?:है|मिलेगी|देखूं|देखूँ)[\s?.!।]*$`, "u"), vidysea: "shortlist" },
   { re: new RegExp(String.raw`^\s*(?:स्कॉलरशिप|स्कालरशिप)\s+(?:फाइंडर|फ़ाइंडर)\s+${HI_WHERE}\s+(?:है|मिलेगा)[\s?.!।]*$`, "u"), vidysea: "scholarship_finder" },

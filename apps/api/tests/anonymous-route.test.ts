@@ -211,6 +211,14 @@ test("Vidysea guest answers the observed public questions only for its verified 
       }
       assert.equal(result.json.threadId, undefined, question);
     }
+    for (const invite of [true, false]) {
+      const res = await w.handler(anonRequest({ text: "प्रोग्राम की तुलना कहाँ करें?", invite }, { ...opts, ip: "203.0.113.81" }));
+      const reply = JSON.parse(res.body);
+      assert.equal(reply.state, "ok");
+      assert.equal(reply.hostAction, undefined);
+      assert.ok(reply.sources.some((s: { url?: string }) => s.url === origin + "/course-compare"));
+      assert.equal(/साइन[ -]?इन/u.test(reply.message), invite);
+    }
     // 30 Nov live pass: refused as personal on the live service before this fix.
     for (const question of ["What does Vidysea help students with?", "What can I do here?", "How does Vidysea help me choose a university?", "vidysea kya karta hai"]) {
       const result = await ask(w, question, { ...opts, ip: "203.0.113.24" });

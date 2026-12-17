@@ -15,7 +15,7 @@
  */
 
 import { INTEREST_CATEGORY_IDS, QUEST_TASK_PATTERNS, VIDYSEA_RECIPES } from "../tools/navigate.js";
-import { NEXT_STEP_RE } from "../tools/catalog.js";
+import { HINDI_COURSE_COMPARE_LOCATION, NEXT_STEP_RE } from "../tools/catalog.js";
 import { HINGLISH_MARKERS } from "./lang.js";
 import { ownShortlistQuestion } from "../tools/portal-journey.js";
 
@@ -1935,6 +1935,8 @@ export function maskGuestIdentifiers(text: string): { masked: string; spans: Gue
   // A word in a subject slot ("Can Abhi become", "suits Rahi who", "Abhi ko") is a person: [NAME].
   const possessors = new Set(gmPossessorSlots(t));
   for (const word of new Set([...pathlynksSubjectSlotViolations(t), ...possessors])) {
+    // Only a complete tool question names this course noun unambiguously.
+    if (word === HINDI_COURSE_COMPARE_LOCATION.exec(text)?.[1]) continue;
     if (GM_TAG_WORD.test(word.toUpperCase()) || /\p{N}/u.test(word) || GM_SLOT_NOT_PERSON.has(word.normalize("NFC")) || gmLowerCollective(t, word) || GM_SLOT_COST_WORD.has(word.toLowerCase()) || GM_PLACE_ADVERB.has(word.toLowerCase()) || gmAmountUnit(t, word) || gmKeptPair(word) || gmBarePronoun(t, word) || PL_DESTINATIONS.has(word) || GM_KEPT_WORDS.has(word) || GM_KEPT_RES.some((re) => re.test(word))) continue;
     // Review E: a base verb ("study", "love") is a name only when capitalised, and then only that exact form is masked ("I love biology" stays).
     const base = GM_VERB_AFTER_NAME.has(word.toLowerCase()); // review G: inflected verbs too ("Can Said become")
