@@ -248,6 +248,112 @@ test("next step variants keep named topics and suppress unsuitable tools on both
   }
 });
 
+const analystDE = "What is the salary of a data analyst in Germany?";
+const payDraft = { inScope: true, answer: "Data analyst salaries vary by location and experience." };
+
+test("Analyst pay: local units, dated sources and employment search after a destination switch", async () => {
+  for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
+    for (const [text, prior, country] of [
+      [analystDE, "", "Germany"],
+      ["Data analyst salary in India", "", "India"],
+      ["How much does a data analyst earn in Germany?", "", "Germany"],
+      ["Typical data analyst salary in India?", "", "India"],
+      ["and in India?", analystDE, "India"],
+      ["What about Germany?", "Data analyst salary in India", "Germany"],
+    ] as const) {
+      const kb = fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true });
+      const counts: string[] = [];
+      const provider = fake(() => payDraft);
+      let gaps = 0;
+      const out = await guest(text, { ...echoJudge, kb, provider, countAnonymous: async k => { counts.push(k); },
+        recordGap: async () => { gaps++; } }, prior ? [{ q: prior, a: "EarlierPrivateAnswer" }] : [], partner);
+      const query = kb.calls.find(c => c.tool === "search_kb")?.arg ?? "";
+      const label = partner + " " + text + " " + query;
+      assert.match(query, /data analyst/i, label);
+      assert.ok(query.includes(country), label);
+      assert.doesNotMatch(query, /studying|EarlierPrivateAnswer/i);
+      assert.doesNotMatch(JSON.stringify(provider.calls), /EarlierPrivateAnswer/);
+      const { response } = out;
+      const message = response.message ?? "";
+      assert.equal(response.state, "ok", label);
+      assert.equal(response.answerBasis, "web", label);
+      assert.deepEqual(out.claimSourceKinds, []);
+      assert.deepEqual(counts, ["answered"]);
+      assert.equal(gaps, 0);
+      assert.match(message, /17 Dec 2026/, label);
+      assert.doesNotMatch(message, /salaries vary by location/i);
+      if (country === "Germany") {
+        assert.match(message, /€4,732.*€7,357/);
+        assert.match(message, /median.*€5,924/i);
+        assert.match(message, /gross.*month|month.*gross/i);
+        assert.match(message, /group.*data analysts/i);
+        assert.match(message, /2025/);
+        assert.equal(response.sources[0]?.url, "https://web.arbeitsagentur.de/entgeltatlas/beruf/138079?alter=1");
+      } else {
+        assert.match(message, /₹3,00,759.*₹12,44,584/);
+        assert.match(message, /average.*₹6,11,817/i);
+        assert.match(message, /annual|per year/i);
+        assert.match(message, /459.*posting/);
+        assert.match(message, /5 Dec 2026/);
+        assert.equal(response.sources[0]?.url, "https://in.indeed.com/career/data-analyst/salaries");
+      }
+    }
+  }
+});
+
+test("Analyst pay: exclude personal details, specific roles, stale topics and non-general verdicts", async () => {
+  const prior = { q: analystDE, a: "EarlierPrivateAnswer" };
+  const masked = await guest("How much do data analysts earn in Germany?", {
+    ...judgeSays("general", "How much do [NAME] analysts earn in Germany?"), provider: fake(() => payDraft),
+  }, []);
+  assert.doesNotMatch(JSON.stringify(masked.response), /entgeltatlas|5,924/);
+  for (const text of ["My data analyst salary in Germany?", "Senior data analyst salary in India",
+    "Data analyst salary in India and Germany?", "Data analyst salary in Germany in 2028?",
+    "Data analyst salary in Berlin, Germany?", "Data scientist salary in Germany?", "and in India?"]) {
+    const { response } = await guest(text, { ...echoJudge, provider: fake(() => payDraft) }, []);
+    assert.doesNotMatch(JSON.stringify(response), /entgeltatlas|indeed\.com|5,924|6,11,817/, text);
+  }
+  for (const kind of ["blank", "stored_data", "site_help", "masked", "different", "current"]) {
+    let seen = 0;
+    const judge = fake(r => {
+      const q = (r.input as {question:string}).question.split("\n")[1]!;
+      const last = q === analystDE && ++seen === 2;
+      return { verdict: last && (kind === "stored_data" || kind === "site_help") ? kind :
+        kind === "current" && q !== analystDE ? "site_help" : "general",
+        masked: last && kind === "masked" ? "[NAME]" : q, reason: "test" };
+    });
+    const last = kind === "blank" ? { ...prior, a: "" } : kind === "different" ? { q: "What is design?", a: "OK" } : prior;
+    const { response } = await guest("and in India?", { guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 },
+      provider: fake(() => payDraft) }, [prior, last]);
+    assert.doesNotMatch(JSON.stringify(response), /entgeltatlas|indeed\.com|6,11,817/, kind);
+  }
+});
+
+test("Analyst pay: preserve sourced guidance, sign-in, screening, declines and failures", async () => {
+  const url = "https://www.stepstone.de/gehalt/Data-Analyst.html";
+  const sourced = await guest(analystDE, { ...echoJudge, provider: fake(() => payDraft),
+    grounding: new MockGroundedAnswerer(async () => ({ text: "German data analyst salaries depend on experience, sector and location.", sources: [{ title: "Stepstone", url }] })) }, []);
+  assert.ok(sourced.response.sources.some(s => s.url === url));
+  assert.doesNotMatch(JSON.stringify(sourced.response), /entgeltatlas|5,924/);
+  const signed = await runStudentTurn(deps({ provider: fake(() => payDraft) }), {
+    mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: "vidysea-dev" },
+    threadId: "t-1", turnId: "u-1", text: analystDE,
+  } as never);
+  assert.doesNotMatch(JSON.stringify(signed.response), /entgeltatlas|5,924/);
+  for (const mode of ["critical", "offline", "declined", "failed", "noDraft"]) {
+    const { response } = await guest(analystDE, { ...echoJudge, provider: fake(() => {
+      if (mode === "noDraft") throw new Error("offline");
+      return { ...payDraft, inScope: mode !== "declined" };
+    }), ...(mode === "failed" ? { kb: fakeKb({ anonymous: true, search: () => { throw new Error("unavailable"); } }) } : {}),
+    safetyScreen: { anonymous: "no_source", provider: fake(() => {
+      if (mode === "offline") throw new Error("offline");
+      return { severity: mode === "critical" ? "critical" : "none", likelyBenign: mode !== "critical", rationale: "fixture" };
+    }) } }, []);
+    if (mode === "critical") assert.equal(response.state, "escalated");
+    assert.doesNotMatch(JSON.stringify(response), /entgeltatlas|5,924/, mode);
+  }
+});
+
 const studyBudgetDay = () => new Date("2026-12-17T12:00:00Z");
 const dutchStudy = { q: "Tell me about studying in the Netherlands", a: "EarlierPrivateAnswer" };
 const genericCost = { answer: "Tuition varies by university.", inScope: true,

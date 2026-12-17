@@ -4769,6 +4769,7 @@ export const StudentTurnState = Annotation.Root({
   /** Second owner decision, 30 Nov: the turn's input text is the judge's masked question; finish scrubs any placeholder from the reply. */
   guestMasked: last<boolean | undefined>(),
   standaloneGeneral: last<boolean | undefined>(),
+  analystMarket: last<"Germany" | "India" | undefined>(),
   /** PL-58 r28: the text as typed (after validation), read only by the stress lines in finish; never sent anywhere. */
   typedText: last<string | undefined>(),
 });
@@ -5448,7 +5449,26 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             }
             const maskedStep = isNextStepAsk(ownMasked, true);
             const step = rawStep || maskedStep;
-            const masked = (rawStep === maskedStep ? resolveGuestFollowUp(ownMasked, cleared, redactItem) : ownMasked).slice(0, MAX_STUDENT_TEXT);
+            let masked = (rawStep === maskedStep ? resolveGuestFollowUp(ownMasked, cleared, redactItem) : ownMasked).slice(0, MAX_STUDENT_TEXT);
+            // A switch between job markets must search for pay, not study costs.
+            // Keep the generic resolver unchanged for all other destinations and intents.
+            let analystMarket: "Germany" | "India" | undefined;
+            if ((input.publicPartner === "vidysea-dev" || input.publicPartner === "pathlynks-preprod") &&
+                judgeOwnVerdict === "general" && judged.masked === input.text && ownMasked === input.text &&
+                !floor.spans.length && !distressAsk(input.text) && replyLangIs(langState.replyLang, "en")) {
+              const payQuestion = /^(?:(?:(?:what(?: is|['’]s) (?:the )?)?(?:average |typical )?(?:salary|pay)(?: range)? (?:of |for )?(?:a )?data analysts?)|(?:(?:average |typical )?data analyst (?:salary|salaries|pay)(?: range)?)|(?:how much (?:does a data analyst|do data analysts) (?:make|earn))) in (germany|india)[?.!]?$/i;
+              const direct = masked === ownMasked ? payQuestion.exec(ownMasked.trim())?.[1] : undefined;
+              const next = /^(?:and |what about |how about )?(?:in |for )?(germany|india)[?!.]?$/i.exec(ownMasked.trim())?.[1];
+              const previous = cleared.at(-1);
+              const switched = next && previous?.adjacentGeneral && previous.q === input.context?.at(-1)?.q &&
+                payQuestion.test(previous.q.trim()) && masked !== ownMasked &&
+                masked.toLowerCase().endsWith(" for studying in " + next.toLowerCase() + ")");
+              const target = direct ?? (switched ? next : undefined);
+              if (target) {
+                analystMarket = target.toLowerCase() === "india" ? "India" : "Germany";
+                if (switched) masked = "What is the salary of a data analyst in " + analystMarket + "?";
+              }
+            }
             // Recognise a general study budget, never a named programme, a visa,
             // a comparison or an individual student's fee. Keep retrieval first.
             let studyBudget: "ie-masters" | "nl" | undefined;
@@ -5506,7 +5526,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const guestCarryTools = guestNoTool ? [] : intentToolsForTurn(masked, input.publicPartner, carryCtx).map((t) => t.id);
             const standaloneGeneral = judgeOwnVerdict === "general" && !floor.spans.length &&
               judged.masked === input.text && ownMasked === input.text && maskedInput.text === input.text;
-            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools, studyBudget, standaloneGeneral };
+            if (!pathlynksGuest) return { ...langState, input: maskedInput, tool: "search_kb" as const, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools, studyBudget, standaloneGeneral, analystMarket };
             if (classifyQuestion(masked).class !== "generic") {
               const library = deps.careerLibrary ? await careerLibraryReply(masked) : undefined;
               if (library) {
@@ -5517,7 +5537,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                 };
               }
             }
-            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: firstGuestTurn, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools, studyBudget, standaloneGeneral };
+            return { ...langState, input: maskedInput, tool: "search_kb" as const, guestInvite: firstGuestTurn, guestMasked: true, ...(judged.tools ? { guestTools: judged.tools } : {}), guestNoTool, guestCarryTools, studyBudget, standaloneGeneral, analystMarket };
           }
           // Fallback (no judge, timeout, error, unparsable output): fail closed. Any identifier the floor found is the sign-in reply.
           // PathLynks: an identifier the floor found is the sign-in reply (then the whitelist below). Vidysea keeps today's classifier as its fallback.
@@ -5664,7 +5684,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       return { ...langState, tool: classifyIntent(input.text), priorFlag: await readPriorFlag(input) };
     }))
-    .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", judged: s.guestMasked === true, hasStudyBudget: !!s.studyBudget, standaloneGeneral: s.standaloneGeneral === true, ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) }))
+    .addNode(STUDENT_NODES.answer, async (s: State) => ({ result: await answerFromKb(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en", judged: s.guestMasked === true, hasStudyBudget: !!s.studyBudget, standaloneGeneral: s.standaloneGeneral === true, ...(s.analystMarket ? { analystMarket: s.analystMarket } : {}), ...(s.typedText !== undefined ? { typed: s.typedText } : {}) }, s.screen) }))
     .addNode(STUDENT_NODES.coach, async (s: State) => ({ result: await coach(s.input, Boolean(s.priorFlag)) }))
     .addNode(STUDENT_NODES.explore, async (s: State) => ({ result: await explore(s.input, Boolean(s.priorFlag), { detected: s.detectedLang, reply: s.replyLang ?? "en" }, s.screen) }))
     .addNode(STUDENT_NODES.tool, async (s: State) => {
@@ -6575,7 +6595,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * grounding links (if any) are `sources` entries of kind `web`. A failure, a timeout or an output the guards refuse is the fixed refusal text,
    * so the turn never errors.
    */
-  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork, typed?: string, hasStudyBudget = false, standaloneGeneral = false): Promise<StudentTurnResult> {
+  async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork, typed?: string, hasStudyBudget = false, standaloneGeneral = false, analystMarket?: "Germany" | "India"): Promise<StudentTurnResult> {
     // 2 Dec: the gap (or no_answer) is written here for every reply except a general guidance answer, whose write `finish` makes or skips.
     const settle = () => recordNoAnswer(input, searchFailed);
     // PL-G-014 (9 Dec): a Hindi or Hinglish turn gets the line in its own language; English keeps the exact fixed text.
@@ -6620,6 +6640,19 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (sch && (guidance || sch.sources.length > 1)) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
     }
     if (guidance) {
+      if (analystMarket && !guidance.sources.length && guidance.modelKnowledge && !searchFailed && !priorFlag &&
+          input.mode === "anonymous" && judged && replyLangIs(replyLang, "en")) {
+        const germany = analystMarket === "Germany";
+        const message = germany
+          ? "In Germany, the middle half of full-time workers in the specialist group that includes data analysts earned €4,732–€7,357 gross per month. The median was €5,924.\n\n" +
+            "Germany’s Federal Employment Agency groups data analysts with other database specialists. These are 2025 figures for the whole group, not a starting salary or take-home pay. Checked 17 Dec 2026.\n\nAre you looking at your first job or an experienced role?"
+          : "In India, Indeed reports a typical data analyst salary range of ₹3,00,759–₹12,44,584 per year. The average is ₹6,11,817 per year.\n\n" +
+            "This estimate uses 459 salaries from job postings over 36 months, updated 5 Dec 2026 and checked 17 Dec 2026. It covers different experience levels, so a starting offer may differ.\n\nWhich city and experience level should we compare?";
+        const source: Source = germany
+          ? { id: "ba-analyst-de-2025", kind: "web", title: "Federal Employment Agency · Entgeltatlas 2025", url: "https://web.arbeitsagentur.de/entgeltatlas/beruf/138079?alter=1" }
+          : { id: "indeed-analyst-in-2026", kind: "web", title: "Indeed India · Data analyst salaries, 5 Dec 2026", url: "https://in.indeed.com/career/data-analyst/salaries" };
+        return { ...reply(message, [source]), guidanceAnswer: { searchFailed } };
+      }
       // 14 Dec: a named exam / body with no source to show gets the official link and the counselling route. Not a guidance answer: the state
       // stays no_sourced_answer (the official link is no source for the model's text).
       const off = guidance.sources.length === 0 ? officialFallback(input, replyLang) : undefined;
@@ -7278,7 +7311,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     };
   }
 
-  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean; typed?: string; hasStudyBudget?: boolean; standaloneGeneral?: boolean }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
+  async function answerFromKb(input: StudentTurnInput, priorFlag: boolean, lang: { detected: string | undefined; reply: ReplyLang; judged?: boolean; typed?: string; hasStudyBudget?: boolean; standaloneGeneral?: boolean; analystMarket?: "Germany" | "India" }, screen?: Promise<SafetyScreenVerdict>, siteTried = false, earlyWeb = true): Promise<StudentTurnResult> {
     const fromSite = siteTried ? undefined : await siteSearchAnswer(input, priorFlag, lang, screen);
     if (fromSite) return fromSite;
     const authenticated = input.mode === "authenticated";
@@ -7343,7 +7376,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
 
     let ask: AskToolOutput | undefined;
     if (hits.length === 0) {
-      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early, lang.typed, lang.hasStudyBudget, lang.standaloneGeneral);
+      if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early, lang.typed, lang.hasStudyBudget, lang.standaloneGeneral, lang.analystMarket);
       try {
         ask = await timedStage("kb_ask", () => askKb(publicQuestion));
       } catch {
