@@ -10,7 +10,7 @@ import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixt
 
 type Web = { text: string; sources: { url: string; title: string }[] };
 
-function world(web: Web, modelText = "The next sitting is in March.") {
+function world(web: Web | undefined, modelText = "The next sitting is in March.") {
   const seen: string[] = [];
   const judge: LlmProvider = {
     kind: "mock", model: "judge-fake",
@@ -20,7 +20,7 @@ function world(web: Web, modelText = "The next sitting is in March.") {
       return { verdict: "general", masked: q, reason: "study_question", tools: [] } as T;
     },
   };
-  const grounding = new MockGroundedAnswerer(async (req: { question: string }) => { seen.push(req.question); return web; });
+  const grounding = web && new MockGroundedAnswerer(async (req: { question: string }) => { seen.push(req.question); return web; });
   const provider = { kind: "mock", model: "m", generate: async <T,>(): Promise<T> => ({ answer: modelText, inScope: true }) as T } as LlmProvider;
   const d = {
     kb: fakeKb({ search: { status: "ok", hits: [], dropped: 0 }, anonymous: true }), provider, skillsDir: SKILLS_DIR, speakers: SPEAKERS,
@@ -34,6 +34,26 @@ function world(web: Web, modelText = "The next sitting is in March.") {
 const urls = (out: { response: { sources?: { url?: string }[] } }) => (out.response.sources ?? []).map((s) => s.url ?? "");
 const msg = (out: { response: { message?: string } }) => out.response.message ?? "";
 const TXT = "The TestAS and dMAT sittings are listed on the official page. Check the registration window there before you book.";
+
+for (const partner of ["vidysea-dev", "pathlynks-preprod"] as const) {
+  for (const [scenario, web, plain] of [
+    ["no web sources", { text: "Registration opens on 17 May 2031.", sources: [] }, "Registration opens on 18 May 2031."],
+    ["rejected source", { text: "Registration opens on 17 May 2031.", sources: [{ title: "reddit.com", url: "https://www.reddit.com/r/exam" }] }, "Registration opens on 18 May 2031."],
+    ["model only", undefined, "Registration opens on 18 May 2031."],
+    ["no guidance", undefined, ""],
+  ] as const) {
+    test(`exam fallback on ${partner}: ${scenario} cannot attribute an invented date to the official portal`, async () => {
+      const w = world(web && { ...web, sources: [...web.sources] }, plain);
+      const out = await w.run("What is the GMAT registration date?", partner);
+      assert.equal(out.response.state, "no_sourced_answer");
+      assert.doesNotMatch(msg(out), /2031|registration opens/i);
+      assert.match(msg(out), /could not confirm/i);
+      assert.equal(urls(out)[0], "https://www.mba.com/");
+      assert.equal(urls(out).some(url => url.endsWith("/packages")), partner === "vidysea-dev");
+      assert.equal(out.response.answerBasis, undefined);
+    });
+  }
+}
 
 test("map: closed exam names resolve; unmapped topics and unrelated words do not", () => {
   assert.deepEqual(examBodiesIn("what is the registration date for dmat").map((b) => b.id), ["gast"]);

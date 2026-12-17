@@ -6340,8 +6340,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // PL-G-014 (9 Dec): a Hindi or Hinglish turn gets the line in its own language; English keeps the exact fixed text.
     const refusal = replyLangIs(replyLang, "hi") ? NO_SOURCED_ANSWER_BY_LANG.hi : replyLangIs(replyLang, "hi-Latn") ? NO_SOURCED_ANSWER_BY_LANG["hi-Latn"]
       : input.mode === "authenticated" ? NO_SOURCED_ANSWER_TEXT : ANONYMOUS_NO_ANSWER_TEXT;
-    const reply = (message: string, sources: Source[] = [], modelKnowledge = false): StudentTurnResult => ({
-      response: { ...emptyResponse(input, "no_sourced_answer", message), sources, ...(modelKnowledge ? { answerBasis: "model_knowledge" as const } : sources.some((s) => s.kind === "web") ? { answerBasis: "web" as const } : {}) },
+    const reply = (message: string, sources: Source[] = [], basis: "model_knowledge" | "reference_only" | "auto" = "auto"): StudentTurnResult => ({
+      response: { ...emptyResponse(input, "no_sourced_answer", message), sources, ...(basis === "model_knowledge" ? { answerBasis: basis } : basis === "auto" && sources.some((s) => s.kind === "web") ? { answerBasis: "web" as const } : {}) },
       selectedTool: "search_kb",
       claimSourceKinds: [],
       noSourceReply: true,
@@ -6373,16 +6373,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (guidance) {
       // PL-G-072 (10 Dec): no web source survived; a scholarship ask about one listed country gets the official scholarships page.
       const sch = guidance.sources.length === 0 ? scholarshipFallback(input.text, replyLang) : undefined;
-      if (sch) return { ...reply(sch.message, sch.sources, false), guidanceAnswer: { searchFailed } };
+      if (sch) return { ...reply(sch.message, sch.sources), guidanceAnswer: { searchFailed } };
       // 14 Dec: a named exam / body with no source to show gets the official link and the counselling route. Not a guidance answer: the state
       // stays no_sourced_answer (the official link is no source for the model's text).
       const off = guidance.sources.length === 0 ? officialFallback(input, replyLang) : undefined;
       if (off) {
-        const nl = String.fromCharCode(10).repeat(2);
-        if (guidance.message.length + nl.length + off.line.length <= STUDENT_MESSAGE_MAX - 400) {
-          await settle();
-          return reply(guidance.message + nl + off.line, off.sources, guidance.modelKnowledge === true);
-        }
+        // The portal is a place to check, not evidence for a date generated without sources.
+        await settle();
+        return reply(off.line, off.sources, "reference_only");
       }
       // 14 Dec (reply shape): the question back is its own paragraph after everything the answer holds (past the chat-length cut), and only
       // here, on a plain guidance answer: never after a fixed fallback above. It must fit with the room the finish node keeps.
@@ -6414,7 +6412,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const asked = ask !== undefined && message.length + nl.length + ask.length <= STUDENT_MESSAGE_MAX - 400;
       const shown = asked ? `${message}${nl}${ask}` : message;
       return {
-        ...reply(shown, guidance.sources, guidance.modelKnowledge === true),
+        ...reply(shown, guidance.sources, guidance.modelKnowledge ? "model_knowledge" : "auto"),
         guidanceAnswer: { searchFailed },
         ...(asked ? { nextAsk: ask } : {}),
         ...(guidance.next?.chips ? { nextChips: guidance.next.chips } : {}),
@@ -6425,10 +6423,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // text and lose the campus, and its link would stop the finish node's own fee reply, which reads the typed text and keeps the stress check,
     // the answer state and the counts. A follow-up resolved from context ("and the hostel fee?" after IIT Bombay) has no placeholder and keeps it.
     const fee = /\[(?:NAME|SCHOOL|CITY|CONTACT|ID)\]/u.test(input.text) ? undefined : namedFeeFallback(input.text, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en");
-    if (fee) return { ...reply(fee.message, fee.sources, false), guidanceAnswer: { searchFailed } };
+    if (fee) return { ...reply(fee.message, fee.sources), guidanceAnswer: { searchFailed } };
     await settle();
     const off = officialFallback(input, replyLang);
-    return off ? reply(`${refusal}${String.fromCharCode(10).repeat(2)}${off.line}`, off.sources) : reply(refusal);
+    return off ? reply(`${refusal}${String.fromCharCode(10).repeat(2)}${off.line}`, off.sources, "reference_only") : reply(refusal);
   }
 
   /** D-110: the content-gap write of a no-source turn. T-057 r2: a KB outage (the search itself failed) is not a content gap, so it writes no gap record. */
