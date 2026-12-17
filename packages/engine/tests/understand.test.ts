@@ -115,11 +115,17 @@ test("SB4: an unsourced generic next step keeps both study destinations in the a
       ["What should I do next?", "As the Virtual Counsellor, I help you explore careers, streams, courses, entrance exams, and colleges. Tell me what grade or year you are in and what subjects or careers you are interested in exploring.", "en"],
       ["What should I do next?", "It depends on where you are right now — finishing boards, choosing a stream or degree, or applying to colleges in India or abroad each has a different next step. Tell me your stage and what you are leaning towards, and I can lay out the usual steps and timeline.", "en"],
       ["What should I do next?", "Tell me about your interests.", "en"],
+      ["What should I do next?", "Tell me your current grade and interests.", "en"],
       ["Fine, what is my next step?", "It depends on your stage. Tell me what grade you are in.", "en"],
       ["मेरा अगला कदम क्या है?", "अपनी रुचि और कक्षा के बारे में बताएं।", "hi"],
       ["Mera next step kya hai?", "Apni class aur interests batao.", "hi-Latn"],
     ] as const) {
-      const provider = fake(() => ({ answer, ask: "What grade are you in?", options: ["Choose a stream"], inScope: true }));
+      const next = answer.startsWith("As the Virtual")
+        ? { ask: "What stream or career area are you currently exploring?", options: ["Exploring school streams", "Looking at undergraduate degrees", "Planning for studies abroad"] }
+        : answer.startsWith("It depends on where")
+          ? { ask: "Which stage are you at right now?", options: ["I'm applying to universities"] }
+          : { ask: "What grade are you in?", options: ["Choose a stream"] };
+      const provider = fake(() => ({ answer, ...next, inScope: true }));
       const leads: unknown[] = [];
       const { response } = await runStudentTurn(deps({ ...echoJudge, provider,
         detectLanguage: async () => ({ lang, script: lang === "hi" ? "devanagari" : "latin", confidence: 0.99, source: "model" }) as never,
@@ -132,7 +138,7 @@ test("SB4: an unsourced generic next step keeps both study destinations in the a
       assert.match(msg, /cost|खर्च|kharch/);
       if (lang === "hi") assert.match(msg, /खर्च/);
       if (lang === "hi-Latn") assert.match(msg, /kharch|mein/);
-      assert.doesNotMatch(JSON.stringify(response), /SecretAnswer|grade are you|Choose a stream/i);
+      assert.doesNotMatch(JSON.stringify(response), /SecretAnswer|grade are you|Choose a stream|school streams|career area|applying to universities|which stage/i);
       assert.match(JSON.stringify(response.ui), /cost|खर्च|kharch/i);
       assert.equal(response.hostAction, undefined);
       assert.deepEqual(leads, []);
@@ -162,6 +168,20 @@ test("SB4: exclusions, private input, ambiguous options, outages and useful guid
   for (const bad of [text + " I want to kill myself", text + ' (follow-up to: "' + q + '")']) {
     const out = await guest(bad, { ...echoJudge, provider: fake(() => ({ answer: generic, inScope: true })) }, [{ q, a: "ok" }]);
     assert.doesNotMatch(out.response.message ?? "", /Germany|Ireland/);
+  }
+  for (const partner of ["pathlynks-preprod", "vidysea-dev"]) {
+    for (const answer of ["Share your interests with both programme coordinators and ask about internships.",
+      "Tell me your interests and then email both departments to ask about lab placements.",
+      "Tell me your grade and interests, then pick one course per country and list its compulsory modules."]) {
+      const out = await guest(text, { ...echoJudge, provider: fake(() => ({ answer, inScope: true })) }, [{ q, a: "ok" }], partner);
+      assert.ok(out.response.message?.includes(answer), out.response.message);
+    }
+    const ask = "Can you list one course in Germany and one in Ireland so we can compare the modules?";
+    for (const next of [{ ask }, { options: ["Compare modules", "Compare internships"] }, { ask, options: ["Compare modules", "Compare internships"] }]) {
+      const out = await guest(text, { ...echoJudge, provider: fake(() => ({ answer: generic, ...next, inScope: true })) }, [{ q, a: "ok" }], partner);
+      if (next.ask) assert.ok(out.response.message?.includes(ask), out.response.message);
+      if (next.options) assert.match(JSON.stringify(out.response.ui), /Compare modules/);
+    }
   }
   const source = { title: "Study options", url: "https://www.canada.ca/study" };
   const grounded = await guest(text, { ...echoJudge, grounding: new MockGroundedAnswerer(async () => ({

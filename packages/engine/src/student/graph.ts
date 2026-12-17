@@ -5587,11 +5587,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           const b = exactCountryName(pair[2]!);
           const msg = (result.response.message ?? "").trim();
           const body = nextAsk && msg.endsWith(nextAsk) ? msg.slice(0, -nextAsk.length).trim() : msg;
-          // Only a restart of intake, optionally preceded by a generic introduction.
-          const prompt = body.replace(/^(?:as (?:the |your )?virtual counsellor,? i (?:can )?help you explore [\p{L} ,]{1,100}|it depends on (?:your stage|where you are right now(?: [—-] finishing boards, [\p{L} ,]{1,110} each has a different next step)?))[.!]\s+/iu, "");
-          const intake = /^(?:what (?:class|grade|stage|year) are you in|(?:please )?(?:tell me|share) (?:about )?(?:your (?:grade|class|interests|stage|stream)|what (?:grade|class|stage|year)|where you are)(?: [\p{L} ,]{1,145})?|apni (?:class|interests) [a-z ]{1,50}batao|अपनी (?:कक्षा|रुचि)[\p{L}\p{M} ]{1,60}बताएं)[?.!।]?$/iu.test(prompt)
-            && !/eligib|requirement|deadline|shortlist|compare|research|budget|apply|tuition|scholarship|website|first|can[’']?t|cannot|sorry|unable|admission|cost|check |देख|खर्च|फीस/iu.test(prompt);
-          if (a && b && a !== b && countriesInLocalized(prior).length === 2 && intake) {
+          // A restart can include a generic introduction, but never drop an actionable
+          // sentence, follow-up or option. Unknown wording keeps the original response.
+          const prompt = body.replace(/^(?:as (?:the |your )?virtual counsellor,? i (?:can )?help you explore careers, streams, courses, entrance exams, and colleges|it depends on (?:your stage|where you are right now(?: [—-] finishing boards, choosing a stream or degree, or applying to colleges in india or abroad each has a different next step)?))[.!]\s+/iu, "");
+          const stage = /^(?:what (?:class|grade|stage|year|stream)(?: or (?:grade|year|career))? are you (?:in|at)(?: right now)?|which (?:class|grade|stage|year|stream) are you (?:in|at)(?: right now)?|what stream or career(?: area)? are you (?:currently )?(?:exploring|considering))[?.!]*$/iu;
+          const intake = stage.test(prompt) ||
+            /^(?:please )?(?:tell me|share) (?:about )?(?:your (?:current )?(?:grade|class|interests|stage|stream|year)(?: and (?:your )?(?:grade|class|interests|stage|stream|year))?|what (?:grade|class|stage|year)(?: or year)? you are in(?: and what subjects or careers you are interested in exploring)?|your stage and what you are leaning towards, and i can lay out the usual steps and timeline)[?.!]?$/iu.test(prompt) ||
+            /^(?:apni (?:class|interests)(?: aur interests)? batao|अपनी (?:कक्षा|रुचि)(?: और कक्षा)? के बारे में बताएं)[?.!।]?$/iu.test(prompt);
+          const genericNext = (!nextAsk || stage.test(nextAsk)) && (!nextChips || nextChips.every(c =>
+            [c.label, c.ask].every(t => /^(?:choose a stream|explore careers|exploring school streams|looking at undergraduate degrees|planning for studies abroad|i['’]m applying to universities)$/iu.test(t))));
+          if (a && b && a !== b && countriesInLocalized(prior).length === 2 && intake && genericNext) {
             const [left, right] = [a, b].map(c => /^(?:usa|uk|uae)$/u.test(c) ? c.toUpperCase() : c.replace(/\b[a-z]/gu, x => x.toUpperCase()));
             const hi = replyLangIs(s.replyLang, "hi");
             const latin = replyLangIs(s.replyLang, "hi-Latn");
