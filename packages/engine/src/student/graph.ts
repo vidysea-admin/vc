@@ -5227,9 +5227,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         : input.publicPartner === "vidysea-dev" ? vidyseaPublicGuidance(input.text) : undefined;
       let guidance = directGuidance;
       // A guest can ask where to click, but cannot view or change a saved list here.
-      const shortlistHelp = !guidance && input.mode === "anonymous" && input.publicPartner === "vidysea-dev" &&
-        /^(?:how (?:do i|can i|to) shortlist (?:an? )?(?:universit(?:y|ies)|colleges?|courses?|program(?:me)?s?) (?:here|on vidysea|on this (?:site|website|platform))|(?:vidysea (?:par|pe)|yahan|yahaan) (?:university|college|course|program(?:me)?) shortlist kaise (?:karu[nm]?|kare[nm]?)|(?:यहाँ|यहां|Vidysea पर) (?:यूनिवर्सिटी|कॉलेज|कोर्स|विश्वविद्यालय) कैसे शॉर्टलिस्ट (?:करूँ|करूं|करें))[?।!]?$/iu.test(input.text.trim().replace(/\s+/gu, " "))
-        ? vidyseaPublicGuidance("open University Finder") : undefined;
+      // Ignore only terminal punctuation. A second request must take its own route.
+      const howTo = !guidance && input.mode === "anonymous" && input.publicPartner === "vidysea-dev"
+        ? input.text.trim().replace(/\s+/gu, " ").replace(/[?.!।？！… ]+$/u, "") : "";
+      const shortlistHelp = (
+        /^how (?:do i|can i|should i|to) shortlist (?:an? )?(?:universit(?:y|ies)|colleges?|courses?|program(?:me)?s?) (?:here(?: on vidysea)?|on (?:vidysea|this (?:site|website|platform|portal)))$/i.test(howTo) ||
+        /^(?:main )?(?:vidysea (?:par|pe)|yaha(?:a)?n(?: par| pe)?) (?:university|college|course|program(?:me)?)(?: ko)? (?:shortlist kaise|kaise shortlist) (?:kar(?:u|oo|e|ei)[nm]?|kar sakt[ai] h(?:u|oo)n?)$/i.test(howTo) ||
+        /^(?:मैं )?(?:यहाँ(?: पर)?|यहां(?: पर)?|Vidysea पर) (?:यूनिवर्सिटी|कॉलेज|कोर्स|विश्वविद्यालय)(?: को)? (?:कैसे शॉर्टलिस्ट|शॉर्टलिस्ट कैसे) (?:करूँ|करूं|करें|कर सकत[ाी] हूँ|कर सकत[ाी] हूं)$/iu.test(howTo)
+      ) ? vidyseaPublicGuidance("open University Finder") : undefined;
       if (shortlistHelp) guidance = shortlistHelp;
       if (!guidance && input.mode === "anonymous" && input.publicPartner === "vidysea-dev" &&
           /^\s*(?:is (?:it|that) free|how much does it cost)\??\s*$/i.test(input.text)) {
