@@ -121,3 +121,70 @@ The second candidate starts at ade21b39. Four changes passed separate paired che
 | apps/widget | `node --import tsx --test --test-reporter=tap --test-concurrency=4 tests/*.test.js` with local Playwright resolved via NODE_PATH and the ten paths expanded | 544 pass, 0 fail, 0 skipped |
 
 The integration evidence covers 509 engine, 131 API and 544 widget tests. Discovery checked 319 files. Local visible Chrome at 360 × 640 measured 313 px inside the guest log. Long answers can still start above the visible area. Unapproved course-owner masking, APS changes and partner identity work are excluded. The two-account isolation test, student sign-in and the specified form remain open. No applications may be submitted.
+
+## T-077 paired guest scorecard, 17 December 2026
+
+The default service routed 100% of traffic to 00209-ham, commit 9e118864. A successful build of ade21b39 or 560339c5 did not switch traffic. The older guest scores and this paired sample describe 9e118864. The service name contains prod. Migration tags awsmongo and gcpmongo remain unchanged. Two test origins accounted for all observed site referrers, but POST requests without a referrer remain unclassified. The hosted partner backend commit was not verified. Disregard the backend label in the two PathLynks grading notes.
+
+Two independent reviewers scored each synthetic guest chain across 375 and 1366 px using the eight dimensions in the product scorecard. The role threshold is 9.5, every row must reach 9, all required journeys must be covered and no P0 or P1 may remain. This is a paired sample. Both signed-in roles remain unscored.
+
+| Journey | PathLynks A | PathLynks B | Vidysea A | Vidysea B |
+|---|---:|---:|---:|---:|
+| Explore careers | 7.0 | 6.5 | 7.0 | 7.0 |
+| Hindi and Hinglish | 6.8 | 6.8 | 6.5 | 6.5 |
+| Follow-up | 6.0 | 6.3 | 6.8 | 6.5 |
+| Site help | 8.8 | 8.5 | 6.8 | 6.8 |
+| Personal information gate | 6.8 | 6.3 | 9.0 | 9.0 |
+| Open a page | 9.3 | 9.0 | — | — |
+| Study abroad | 6.5 | 6.5 | — | — |
+| Compare | — | — | 6.5 | 6.8 |
+| Apply | — | — | 4.8 | 5.0 |
+| Funding | — | — | 6.5 | 6.5 |
+| Tests | — | — | 5.8 | 5.8 |
+| Visa | — | — | 6.5 | 6.8 |
+| Career facts | — | — | 5.5 | 5.8 |
+| Ask before advising | 7.5 | 6.8 | 7.0 | 7.3 |
+| Weigh options | 6.5 | 6.0 | 5.8 | 5.5 |
+| Reach a conclusion | 5.8 | 6.3 | 5.0 | 5.0 |
+| **Guest sample** | **7.1** | **6.9** | **6.4** | **6.5** |
+
+Only the PathLynks page action and the Vidysea sign-in gate reached 9 with both reviewers. The individual evidence and dimension scores are in D:/vc/.goal/verdicts/vc-cmp17-{pl,vs}-{a,b}.md. Raw synthetic captures and screenshots are in D:/vc/.tmp/vc-pair17-*.
+
+- **PathLynks** produced 42 answers or sign-in prompts for 44 planned turns. A rate limit occupied one turn. The harness filled the next question during the countdown and it never went out. A slower repeat returned three correct sign-in prompts. A separate local Chrome fixture at both widths preserved the draft through a six-second cooldown and sent only on manual retry. These controls leave the original score intact. Evidence in vc-pace17-* and vc-retry17*.
+- **Vidysea** returned 52 replies. Five first replies took more than five seconds. The application question unexpectedly opened Search at both sizes. The mobile chat closed and required reopening. Each width recorded 26 partner 401 responses and one 400. No form was submitted.
+- **Remaining P0 findings** include both failed decision journeys, the unexpected application navigation and hosted retry recovery. P1s include response visibility, follow-up quality, sources, language and comparison of options. The start of 32 of 42 substantive replies on PathLynks and 48 of 52 replies on Vidysea was outside the visible conversation area.
+- **Local fixes** include guest composer language at 4256db40 and restoration of signed-in overview wording at 3209c683, each with two independent PASS verdicts. The latter fixes a regression in 560339c5. Keep that revision off default traffic. Local synthetic browser evidence in vc-composer-visible17.json and vc-ov-browser17.json covers six composer turns and eight role/language/width combinations.
+- **Still required** are isolated test routing, approved partner identity evidence, authenticated browser journeys with two designated synthetic identities, the user-selected form, a timed saved draft and fresh grading of all roles. A synthetic local guest or student fixture cannot establish any hosted signed-in result.
+
+## T-077 latest local follow-up, 17 December 2026
+
+**Test routing is on hold.** Default traffic remained pinned to 00209-ham at the last Cloud Run readback. The build trigger has a deploy step with no explicit no-traffic flag. Some POST requests had no site referrer. Do not promote 560339c5 or alter migration tags. Confirm test isolation and the migration owner's routing decision before the next release. Preserve the last confirmed default revision for rollback.
+
+### Candidate behavior and reviews
+
+| Change | Local code | Independent result |
+|---|---|---|
+| Guest composer follows the language of the submitted question or valid restored history. Neutral input retains the last language. | 4256db40 | Both guest-composer verdicts passed. |
+| Signed-in English and Hindi site descriptions restore the earlier wording. Guest Compare guidance retains the sign-in instruction. | 3209c683 | Both overview-role verdicts passed. |
+| For a Vidysea dev guest comparing Ireland and Germany in a supported subject, an explicit preference for English-speaking countries can lead to a sourced recommendation and an actionable course comparison. | b8889526, c28f3021, 440b37fc | The first checks found a missing anonymous safety screen. The next checks found a missing anonymous outage count. Both language-preference verdicts passed cycle 2 after the repairs. |
+
+The final change uses only adjacent, answered and individually cleared questions. It handles the two destinations and the approved subjects in English. It does not establish general multi-turn understanding. The sources are [Education in Ireland](https://www.educationinireland.com/en/why-study-in-ireland) and [DAAD](https://www.daad.de/en/studying-in-germany/universities/the-right-degree-programme/).
+
+### Local verification
+
+- On the initial full run the signed-in overview test failed on 560339c5. The fallback timer took 926 ms against its 600 ms limit. It took 453 ms when run on its own. The final full engine run passed both original assertions unchanged.
+- In each TypeScript package, expand tests/*.test.ts and where applicable tests/*.test.tsx and engine evals/*.test.ts into paths. Run `node --import tsx --test --test-reporter=tap --test-concurrency=2` with the paths. Earlier unaffected package runs used concurrency 3. The widget used the ten tests/*.test.js paths with the installed Playwright package in NODE_PATH. The PostgreSQL connector used a temporary TLS cluster bound to loopback and synthetic accounts. The cluster was stopped and removed after 101/101 checks.
+- Evidence is under D:/vc/.tmp. Use vc-final17-{engine,api}.tap and vc-full17-{composer,db,observability,pathlynks-pg,providers,schemas,student-profile,university-kb,web}.tap. Use only one result per package. Do not add focused reruns to the totals.
+- 46 engine skips remain. Of those, 43 live-card examples and two placeholder questions cannot be scored by the existing adapter. One comparison requires a live model. A diagnostic in vc-b18-diagnostic17.json ran 31 examples with a scripted planner, synthetic transcript citation and mock verifier. It matched 18 expected outcomes and differed on 13. Twelve did not map to the harness. This does not resolve B18 or replace its skipped tests.
+- The 12 compiler checks were clean. The local demo web build passed. Chrome showed three synthetic threads, four proposed facts and two excluded facts with Submit disabled in both languages and at both widths. No writes. Evidence in vc-web-ui17.json. For the comparison, vc-language-safe17.json contains six turns, including a fresh classifier verdict for each preference and each next step.
+- `python contracts/verify_contracts.py` reported no frozen contracts and passed by vacuity.
+
+The local workbook is D:/vc/.goal/scorecard-2026-12-17/VC-scorecard-2026-12-17.xlsx. It records the pinned build only. The third independent Vidysea decision score was 5.5 alongside two scores of 5.0. Treat the 0.5 spread as reviewer variation. These are exploratory AI-persona results. Confirm P0 findings with the product owner or a real user.
+
+### T-077 verification at 3aa08c19
+
+Across 319 test files and 11 package runs, 7,429 passed, 46 skipped, 0 failed. Engine passed 3,941, API 1,439, widget 547, schemas 147, database 586, providers 266, observability 59, web 132, PathLynks 101, student profile 12 and University KB 199. The total combines the latest run for each package through this candidate. The final engine and API runs covered the safety repairs. Earlier runs of unchanged packages are counted once. This is not a single revision rerun of all packages.
+
+With VC_WEB_MODE=demo and telemetry off, `node ./node_modules/next/dist/bin/next build --webpack` in apps/web exited 0 again (vc-web-final17.log). In the final comparison rerun, all six turns rendered at 375 and 1366 px. At each width, the initial synthetic question had no sourced answer. Both follow-ups displayed sources and passed fresh screening (vc-language-c2final17.json). This does not verify hosted KB retrieval.
+
+The independent workbook verdict in D:/vc/.goal/verdicts/vc-accept17-r0.md is **failed, 1 of 9**. Phone and desktop browser coverage passed. The hosted revision, scores, complete coverage, critical issue closure, two-account isolation and timed draft remain unproven or below target. Among the 31 tracked journeys, 2 passed, 18 were partial, 4 failed and 7 were blocked. The workbook includes four guest P0s, 18 guest P1s and five operational P0s. T-077 stays in progress. No application was submitted.
