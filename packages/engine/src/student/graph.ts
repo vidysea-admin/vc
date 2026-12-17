@@ -5416,7 +5416,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                 const prefix = input.text.trimEnd();
                 if (masked === prefix + ' (follow-up to: "' + previous.q + '")' ||
                     (destination && masked === prefix + " (for studying in " + titleCase(destination) + ")")) {
-                  topic = previous.q.trim().toLowerCase().replace(/[?.!]$/, "").replace(/^(?:tell me about|i want to|i am interested in) /, "");
+                  topic = previous.q.trim().toLowerCase().replace(/[?.!]$/, "");
                 }
               } else if (masked === input.text) {
                 const direct = ask.replace(/ for (?:indian|international|non-eu) students$/, "");
@@ -5425,8 +5425,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                   ?? /^(?:(?:what is|what's) the )?costs? of (.+)$/.exec(direct)?.[1]
                   ?? /^(.+) costs?$/.exec(direct)?.[1] ?? "";
               }
-              if (/^(?:(?:doing |do )?(?:a )?(?:master['’]?s|ms|msc)(?: degree)? in ireland|ireland (?:master['’]?s|ms|msc))$/.test(topic)) studyBudget = "ie-masters";
-              if (/^(?:(?:study|studying|higher education|(?:a )?(?:bachelor['’]?s|master['’]?s)(?: degree)?) in (?:the )?netherlands|netherlands study)$/.test(topic)) studyBudget = "nl";
+              // Strip only introductory wording. Keep every subject, institution,
+              // extra destination or date so a specific ask cannot become generic.
+              const study = topic.replace(/\s+/g, " ")
+                .replace(/^(?:tell me (?:more )?about|i (?:want|plan|hope|would like) to|i['’]d like to|i(?: am|['’]m) (?:interested in|considering|looking at|planning to)) /, "");
+              const degree = study.replace(/^(?:study(?:ing)?(?: for)?|pursue|pursuing|do|doing|take|taking|apply(?:ing)? for) /, "")
+                .replace(/^(?:an? |my )/, "");
+              if (/^(?:(?:master['’]?s|ms|msc)(?: degree)? in ireland|ireland (?:master['’]?s|ms|msc))$/.test(degree)) studyBudget = "ie-masters";
+              if (/^(?:(?:study|studying|higher education) in (?:the )?netherlands|netherlands study)$/.test(study) ||
+                  /^(?:bachelor['’]?s|master['’]?s|ms|msc|bsc)(?: degree)? in (?:the )?netherlands$/.test(degree)) studyBudget = "nl";
             }
             // vidysea-53 P2 (00042): "Which of these is the cheapest?" with nothing to point at asks what to compare (fixed text, no model call).
             // 00050a: an ordinal ("the second one", "doosra wala") that resolved nothing asks which one is meant, never the topic decline.
@@ -6940,7 +6947,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // turn with no engine hint must not unlock unsourced amounts: the guard runs then too, and with no hint it keeps no amount.
       // PL-G-021 review A (10 Dec): the published-range fee hint asks the model for a foreign-currency range; with no source shown, the guard
       // removes it on this path.
-      if (rupeeRangeHint(input.text) !== "" || figuresForCompare(input.text).length === 2 || TYPED_RANGE_KEY.test(input.text) ||
+      // A rejected context or a failed search must not let the model supply
+      // unsupported euro prices, even if only the bare cost question remains.
+      const euroBudget = input.mode === "anonymous" && /(?:€|\b(?:eur|euros?)\b)/i.test(text) &&
+        /\b(?:costs?|tuition|fees?|budget|how much|expenses?)\b/i.test(input.text);
+      if (euroBudget || rupeeRangeHint(input.text) !== "" || figuresForCompare(input.text).length === 2 || TYPED_RANGE_KEY.test(input.text) ||
         guidanceHint(input.text).includes(FEE_RANGE_MARK)) {
         const lang = replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en";
         const kept = withoutUnsourcedAmounts(text, [], lang, amountGuardHint(input.text, text));
