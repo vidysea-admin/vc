@@ -5571,6 +5571,41 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (s.guestMasked && typeof result.response.message === "string") {
         result = { ...result, response: { ...result.response, message: scrubGuestPlaceholders(result.response.message) } };
       }
+      // A bare next step can get a fresh intake question even after a verified comparison.
+      // Only replace unsourced intake prompts, before tool attribution and answer accounting.
+      if (s.input.mode === "anonymous" && s.guestMasked && s.typedText && isNextStepAsk(s.typedText, true) &&
+          guidanceAnswer && !guidanceAnswer.searchFailed && noSourceReply && !noToolReply && !screenOutage &&
+          verdict?.verdict !== "possible" && result.response.state === "no_sourced_answer" &&
+          result.response.sources.length === 0 && !distressAsk(s.input.text)) {
+        const prefix = s.typedText.trimEnd() + ' (follow-up to: "';
+        const prior = s.input.text.startsWith(prefix) && s.input.text.endsWith('")')
+          ? s.input.text.slice(prefix.length, -2) : "";
+        // The carry is capped upstream. Require two complete country names and a study goal.
+        const pair = prior.length <= PREV_Q_CARRY_MAX && /^([\p{L}\p{M} .-]{2,40}?) (?:or|vs\.?|versus|ya|या) ([\p{L}\p{M} .-]{2,40}?) (?:for (?:a |an |my )?(?:master['’]?s|ms|msc|mba|bachelor['’]?s|bsc|phd|study abroad|higher studies|undergrad(?:uate)?|postgrad(?:uate)?)(?: in (?:computer science|cs|engineering|business|data science|management|finance|medicine|law|design|psychology))?|(?:masters?|ms|mba|मास्टर्स|एमबीए) (?:ke liye|के लिए))\??$/iu.exec(prior);
+        if (pair) {
+          const a = exactCountryName(pair[1]!);
+          const b = exactCountryName(pair[2]!);
+          const msg = (result.response.message ?? "").trim();
+          const body = nextAsk && msg.endsWith(nextAsk) ? msg.slice(0, -nextAsk.length).trim() : msg;
+          // Only a restart of intake, optionally preceded by a generic introduction.
+          const prompt = body.replace(/^(?:as (?:the |your )?virtual counsellor,? i (?:can )?help you explore [\p{L} ,]{1,100}|it depends on (?:your stage|where you are right now(?: [—-] finishing boards, [\p{L} ,]{1,110} each has a different next step)?))[.!]\s+/iu, "");
+          const intake = /^(?:what (?:class|grade|stage|year) are you in|(?:please )?(?:tell me|share) (?:about )?(?:your (?:grade|class|interests|stage|stream)|what (?:grade|class|stage|year)|where you are)(?: [\p{L} ,]{1,145})?|apni (?:class|interests) [a-z ]{1,50}batao|अपनी (?:कक्षा|रुचि)[\p{L}\p{M} ]{1,60}बताएं)[?.!।]?$/iu.test(prompt)
+            && !/eligib|requirement|deadline|shortlist|compare|research|budget|apply|tuition|scholarship|website|first|can[’']?t|cannot|sorry|unable|admission|cost|check |देख|खर्च|फीस/iu.test(prompt);
+          if (a && b && a !== b && countriesInLocalized(prior).length === 2 && intake) {
+            const [left, right] = [a, b].map(c => /^(?:usa|uk|uae)$/u.test(c) ? c.toUpperCase() : c.replace(/\b[a-z]/gu, x => x.toUpperCase()));
+            const hi = replyLangIs(s.replyLang, "hi");
+            const latin = replyLangIs(s.replyLang, "hi-Latn");
+            const message = hi
+              ? "पहले " + left + " और " + right + " में एक-एक कोर्स चुनें। दोनों की आधिकारिक वेबसाइट पर योग्यता और पढ़ाई व रहने का कुल खर्च देखें। आपके लिए क्या ज़्यादा ज़रूरी है?"
+              : latin
+                ? left + " aur " + right + " mein ek-ek course chuno. Dono ki official site par eligibility aur fees ke saath rehne ka kharch dekho. Pehle kya compare karein?"
+                : "Pick one programme in " + left + " and one in " + right + ". On each university’s website, check whether you meet the entry requirements and add tuition and living costs for the full course. Which should we compare first, eligibility or total cost?";
+            const choices = hi ? ["योग्यता की तुलना करें", "कुल खर्च की तुलना करें"] : latin ? ["Eligibility compare karo", "Total kharch compare karo"] : ["Compare eligibility", "Compare total cost"];
+            nextChips = choices.map(label => ({ label, ask: label + " (" + left + " vs " + right + ")" }));
+            result = { ...result, response: { ...result.response, message } };
+          }
+        }
+      }
       // Live 26c4bad6 (10 Dec, goal-66 bucket B): "IIT ki hostel fees kitni hai?" got a generic rupee range with no source, and with the guest
       // masker's [NAME] in place of "IIT" the route never saw the college. A fee ask about one named college whose reply still shows an amount
       // with no linked source, or is only the no-answer line, now gets the fixed official-page reply. It reads the typed question; the reply

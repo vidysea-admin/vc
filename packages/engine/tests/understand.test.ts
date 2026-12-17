@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MockProvider, type LlmProvider } from "@vc/providers";
+import { MockGroundedAnswerer, MockProvider, type LlmProvider } from "@vc/providers";
 import {
   UNDERSTAND_MODE_ENV, resolveUnderstandMode, runStudentTurn, understandTurn,
   type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
@@ -107,6 +107,73 @@ const understandDeps = (answer: unknown, env: Record<string, string> = {}, event
 });
 const callsOf = (u: Partial<StudentGraphDeps>) => (u.understand!.provider as unknown as { calls: { input: unknown }[] }).calls;
 const GENERAL = "What are my options?";
+
+test("SB4: an unsourced generic next step keeps both study destinations in the answer and options", async () => {
+  const q = "Germany or Ireland for masters in computer science?";
+  for (const publicPartner of ["pathlynks-preprod", "vidysea-dev"]) {
+    for (const [text, answer, lang] of [
+      ["What should I do next?", "As the Virtual Counsellor, I help you explore careers, streams, courses, entrance exams, and colleges. Tell me what grade or year you are in and what subjects or careers you are interested in exploring.", "en"],
+      ["What should I do next?", "It depends on where you are right now — finishing boards, choosing a stream or degree, or applying to colleges in India or abroad each has a different next step. Tell me your stage and what you are leaning towards, and I can lay out the usual steps and timeline.", "en"],
+      ["What should I do next?", "Tell me about your interests.", "en"],
+      ["Fine, what is my next step?", "It depends on your stage. Tell me what grade you are in.", "en"],
+      ["मेरा अगला कदम क्या है?", "अपनी रुचि और कक्षा के बारे में बताएं।", "hi"],
+      ["Mera next step kya hai?", "Apni class aur interests batao.", "hi-Latn"],
+    ] as const) {
+      const provider = fake(() => ({ answer, ask: "What grade are you in?", options: ["Choose a stream"], inScope: true }));
+      const leads: unknown[] = [];
+      const { response } = await runStudentTurn(deps({ ...echoJudge, provider,
+        detectLanguage: async () => ({ lang, script: lang === "hi" ? "devanagari" : "latin", confidence: 0.99, source: "model" }) as never,
+      }), { mode: "anonymous", publicPartner, text, context: [{ q, a: "SecretAnswer" }] } as never,
+      { onLead: lead => leads.push(...lead.tools) });
+      const msg = response.message ?? "";
+      assert.match(msg, /Germany/, text + msg);
+      assert.match(msg, /Ireland/);
+      assert.match(msg, /eligibility|योग्यता/);
+      assert.match(msg, /cost|खर्च|kharch/);
+      if (lang === "hi") assert.match(msg, /खर्च/);
+      if (lang === "hi-Latn") assert.match(msg, /kharch|mein/);
+      assert.doesNotMatch(JSON.stringify(response), /SecretAnswer|grade are you|Choose a stream/i);
+      assert.match(JSON.stringify(response.ui), /cost|खर्च|kharch/i);
+      assert.equal(response.hostAction, undefined);
+      assert.deepEqual(leads, []);
+      const sent = JSON.stringify(provider.calls);
+      assert.match(sent, /Germany or Ireland/);
+      assert.doesNotMatch(sent, /SecretAnswer/);
+    }
+  }
+});
+
+test("SB4: exclusions, private input, ambiguous options, outages and useful guidance survive", async () => {
+  const text = "What should I do next?";
+  const q = "Germany or Ireland for masters?";
+  const generic = "Tell me your grade and interests.";
+  for (const prior of ["Germany or Germany for masters?", "Germany or Ireland or Canada for masters?",
+    "I am from Germany or Ireland for masters?", "Germany or Ireland but not Germany for masters?",
+    "Germany or Ireland for holidays?", "Germany or Ireland for masters excluding public courses?",
+    "Germany or Ireland for masters? My name is Priya", "Germany or [NAME] for masters?",
+    'What next? (follow-up to: "Germany or Ireland for masters?")', q + " ".repeat(2) + "word ".repeat(48)]) {
+    const out = await guest(text, { ...echoJudge, provider: fake(() => ({ answer: generic, inScope: true })) }, [{ q: prior, a: "ok" }]);
+    assert.doesNotMatch(out.response.message ?? "", /eligibility|योग्यता/i, prior);
+  }
+  for (const answer of ["Compare the entry requirements and tuition for each course.", "Tell me your grade and interests. Check the official application deadlines first.", "I cannot verify your eligibility."]) {
+    const out = await guest(text, { ...echoJudge, provider: fake(() => ({ answer, inScope: true })) }, [{ q, a: "ok" }]);
+    assert.ok(out.response.message?.includes(answer), out.response.message);
+  }
+  for (const bad of [text + " I want to kill myself", text + ' (follow-up to: "' + q + '")']) {
+    const out = await guest(bad, { ...echoJudge, provider: fake(() => ({ answer: generic, inScope: true })) }, [{ q, a: "ok" }]);
+    assert.doesNotMatch(out.response.message ?? "", /Germany|Ireland/);
+  }
+  const source = { title: "Study options", url: "https://www.canada.ca/study" };
+  const grounded = await guest(text, { ...echoJudge, grounding: new MockGroundedAnswerer(async () => ({
+    text: generic, sources: [source],
+  })), provider: fake(() => ({ answer: generic, inScope: true })) }, [{ q, a: "ok" }]);
+  assert.ok(grounded.response.message?.includes(generic), grounded.response.message);
+  assert.ok(grounded.response.sources.some(item => item.url === source.url));
+  const unavailable = await guest(text, { ...echoJudge, safetyScreen: {
+    anonymous: "no_source", provider: fake(() => { throw new Error("offline"); }),
+  }, provider: fake(() => ({ answer: generic, inScope: true })) }, [{ q, a: "ok" }]);
+  assert.doesNotMatch(unavailable.response.message ?? "", /Germany|Ireland/);
+});
 
 test("next step uses the immediately preceding general question on both portals, never its answer or shadow history", async () => {
   const text = "Fine, what is my next step?";
