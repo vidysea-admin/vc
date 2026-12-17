@@ -1461,6 +1461,68 @@ test("T-068 sheets: the What I remember list is there before the memory has load
   q.h.destroy();
 });
 
+test("T-077 answer card: exact claims appear once, preserving history, whitespace, references and follow-up order", async () => {
+  const first = "Compare tuition.\n  Include the deposit.";
+  const second = "Review the dates.";
+  const suffix = "\n\nWhich intake?\nNext step";
+  for (const texts of [[first], [first, second]]) {
+    const message = texts.join(" ") + (texts.length === 1 ? "" : suffix);
+    const body = { state: "ok", message,
+      claims: texts.map((text, i) => ({ text, status: "verified", sourceIds: [i ? "bad" : "guide"] })),
+      sources: [{ id: "guide", title: "Guide", url: "https://example.org/guide" },
+        { id: "bad", title: "Notice", url: "javascript:alert(1)" }] };
+    const q = setup({}, { fetch: async () => resp(200, body) });
+    try {
+      q.h.open(); await sendText(q, "How should I compare courses?");
+      const card = q.log.findAll(hasClass("bot")).pop();
+      assert.equal(q.h.history().at(-1).text, message);
+      const rows = byClass(card, "claims").children;
+      assert.equal(rows.length, texts.length);
+      texts.forEach((text, i) => {
+        assert.equal(card.textContent.split(text).length, 2, "claim is present exactly once");
+        assert.equal(byClass(rows[i], "ct").textContent, text);
+      });
+      const guide = byClass(rows[0], "chip");
+      assert.equal(guide.href, "https://example.org/guide");
+      assert.equal(guide.rel, "noopener noreferrer");
+      assert.equal(byClass(card, "src").tagName, "DETAILS");
+      assert.ok(!byClass(card, "src").open);
+      if (texts.length > 1) {
+        assert.equal(byClass(rows[1], "chip").tagName, "SPAN");
+        assert.ok(card.textContent.indexOf(suffix) > card.textContent.indexOf(second));
+        assert.ok(card.textContent.indexOf(suffix) < card.textContent.indexOf("Sources"));
+      }
+    } finally { q.h.destroy(); }
+  }
+});
+
+test("T-077 answer card: differing, partial and unverified messages keep the separate claim and warning", async () => {
+  const text = "Fees vary.";
+  for (const [message, status] of [[text + " Check first.", "verified"], [text + "\nMore", "verified"],
+    ["Fees vary!", "verified"], [text, "unverified"]]) {
+    const q = setup({}, { fetch: async () => resp(200, { state: "ok", message, claims: [{ text, status }] }) });
+    try {
+      q.h.open(); await sendText(q, "What are the fees?");
+      const card = q.log.findAll(hasClass("bot")).pop();
+      assert.ok(card.textContent.startsWith(message + text));
+      assert.equal(byClass(card, "ct").textContent, text);
+      if (status === "unverified") assert.equal(byClass(card, "flag").textContent, "Not verified");
+    } finally { q.h.destroy(); }
+  }
+});
+
+test("T-077 answer card: signed live evidence retains its independent display line", async () => {
+  const message = "Check your saved programmes.";
+  const { q } = shortlistPanel({ restoreTurns: [], reply: { message, claims: [{ text: message, status: "verified" }] } });
+  try {
+    await q.h.ready; q.h.open(); await sendText(q, "Which university have I shortlisted?");
+    const card = q.log.findAll(hasClass("bot")).pop();
+    assert.equal(byClass(card, "ct").textContent, message);
+    assert.equal(card.children[0].tagName, "DIV");
+    assert.equal(byClass(card.children[0], "claims"), null);
+  } finally { q.h.destroy(); }
+});
+
 test("T-068 answer card: each claim is a row with its own source chips; a web source is a safe link; an unverified claim is tagged; the sources row lists every source", async () => {
   const body = {
     state: "ok", message: "Pick by fit.",

@@ -974,6 +974,9 @@
       ".claims li{position:relative;padding-left:16px}",
       ".claims li::before{content:\"\";position:absolute;left:1px;top:.5em;width:7px;height:7px;border-radius:50%;background:#3cb2fb}",
       ".claims li.uv::before{background:#eaaa43}",
+      ".claims.answer{margin:0;font-size:inherit;color:inherit;white-space:pre-wrap}",
+      ".claims.answer li:only-child{padding-left:0}",
+      ".claims.answer li:only-child::before{content:none}",
       ".ct{display:block}",
       ".refs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}",
       ".chip{display:inline-block;max-width:100%;padding:2px 9px;border-radius:10px;background:var(--chip-bg);border:1px solid var(--chip-line);color:var(--navy);font-size:.75rem;font-weight:600;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}",
@@ -1730,7 +1733,7 @@
         add("crisis", (m || "It sounds like you may be going through a hard time.") + "\n" + HELP);
         return;
       }
-      var bubbleEl;
+      var bubbleEl, claimSlot;
       // PL-23 (1 Dec): a web-grounded answer (no knowledge-base claim, but real links) is an answer, not a "could not find" note
       var webAnswer = r.state === "no_sourced_answer" && !!m && r.sources.some(function (s) { return s.href && !s.page; });
       if (r.state === "no_sourced_answer" && !webAnswer) { bubbleEl = add("note", m || "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing."); addPageButtons(bubbleEl, pages.buttons); }
@@ -1742,6 +1745,18 @@
         var ranking = evidence && evidence.ranking, liveRecord=evidence && evidence.liveRecord;
         var neutral = liveRecord ? "Ask again to check your current records." : "Career categories are checked live. Ask again to see your current matches.";
         bubbleEl = add("bot", ranking || liveRecord ? neutral : m || "(no reply)");
+        // The graph often builds the message from the claims. Render that paragraph
+        // once, with its references. Keep add()'s full history text and live evidence intact.
+        if (!evidence && r.state === "ok" && r.claims.length &&
+            r.claims.every(function (c) { return !c.unverified && c.text.trim(); })) {
+          var paragraph = r.claims.map(function (c) { return c.text; }).join(" ");
+          if (m === paragraph || m.indexOf(paragraph + "\n\n") === 0) {
+            bubbleEl.textContent = "";
+            claimSlot = el(doc, "div");
+            bubbleEl.appendChild(claimSlot);
+            if (m.length > paragraph.length) bubbleEl.appendChild(el(doc, "span", "", m.slice(paragraph.length)));
+          }
+        }
         if (evidence && r.state === "ok") {
           var localLine = el(doc,"div","",m);
           bubbleEl.textContent = "";
@@ -1769,7 +1784,7 @@
       // Unit C1: cards only on an answer (never on a crisis, sign-in or error reply; escalated returned above)
       if (r.state === "ok" || r.state === "no_sourced_answer") addUi(bubbleEl, r.ui, auth ? null : m);
       if (r.state === "ok" && r.claims.length) {
-        var ul = el(doc, "ul", "claims");
+        var ul = el(doc, "ul", claimSlot ? "claims answer" : "claims");
         ul.setAttribute("role", "list"); // list-style:none drops the list role in some browsers
         r.claims.forEach(function (c) {
           var li = el(doc, "li", c.unverified ? "uv" : "");
@@ -1783,7 +1798,7 @@
           }
           ul.appendChild(li);
         });
-        bubbleEl.appendChild(ul);
+        (claimSlot || bubbleEl).appendChild(ul);
       }
       // r36 review: the engine's page-only source (a bare path made a link) is not a source of the answer, so it is never listed.
       var listed = r.sources.filter(function (s) { return !s.page; });
