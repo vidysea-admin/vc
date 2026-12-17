@@ -87,3 +87,17 @@ exit 0
 ~~~
 
 These counts cover 5,683 passes and 55 skipped tests. They cannot establish a hosted score or prove data sync across real services.
+
+## T-077 guest release verification on 17 December 2026
+
+The user assigned Codex the test release stream. The 9e118864 to 548c7c88 change covers the latest eligible guest question for next steps and reference-only exam fallback. The separate APS India work remains held. No hosted acceptance follows from the local checks.
+
+| Working directory | Command | Observed output |
+|---|---|---|
+| Repository | `python contracts/verify_contracts.py` | verify_contracts: no frozen contracts yet (research phase) -- PASS by vacuity |
+| packages/engine | `node ./node_modules/typescript/bin/tsc --noEmit --pretty false` | exit 0 |
+| packages/engine | `node --import tsx --test --test-reporter=tap tests/fix-14dec-official-exam-sources.test.ts tests/understand.test.ts` | 57 pass, 0 fail, 0 skipped |
+| apps/api | `node --import tsx --test --test-reporter=tap tests/anonymous-lead-sse.test.ts` | 5 pass, 0 fail, 0 skipped |
+| packages/engine | `node --import tsx --test --test-reporter=tap evals/student-turns.test.ts` | 11 pass, 0 fail, live model comparison skipped |
+
+The integration check in qa/verdicts/vc-release17-6c.md covers 811 scoped checks and collection across 319 files. Visible localhost Chrome rendered three synthetic turns on each portal configuration. The second turn preserved the comparison. The final reply withheld an unsupported GMAT date. Recheck the deployed revision on both test origins and grade guest and signed-in journeys separately. Still open are identity proof, two-account isolation, the designated university form and the timed draft. Never submit.
