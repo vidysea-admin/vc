@@ -936,7 +936,7 @@ export const GENERAL_GUIDANCE_PROMPT = [
   NO_UNSOURCED_FIGURES_LINE,
   STREAM_FIT_LINE,
   MEASURE_COMPARISON_LINE,
-  "Independently, if the student asks which is best FOR THEM and memory holds a relevant confirmed fact about their goal, interest or destination, recommend the option that fits that fact. Name the fact and its saved value. Leave the final decision to the student.",
+  "When the student asks which is best FOR THEM and memory holds a confirmed fact that bears on it (a career goal, an interest, a target country), pick the option that fits that fact, and name the fact and its saved value. Leave the final decision to the student.",
   CHAT_LENGTH_LINE,
   PRODUCT_FIRST_LINE,
   "Plain sentences only: no headings, lists or tables.",
