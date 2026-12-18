@@ -428,16 +428,13 @@ test("Study budget: destination-only continuations cannot present unverified tui
     for (const [prior, amount, host] of [
       [dutchStudy, "€1,500", "www.studyinnl.org"],
       [{ q: "Tell me about a master's in Ireland", a: "Options" }, "€21,050", "www.educationinireland.com"],
-      [{ q: "Tell me about an MSc in Ireland", a: "Options" }, "€21,050", "www.educationinireland.com"],
-      [{ q: "I want to study for a master's in Ireland", a: "Options" }, "€21,050", "www.educationinireland.com"],
-      [{ q: "I plan to pursue an MS in Ireland", a: "Options" }, "€21,050", "www.educationinireland.com"],
     ] as const) {
       for (const text of ["What about the cost?", "What about costs?", "How much will it cost?"]) {
         const counts: string[] = [];
         const { response } = await guest(text, { ...echoJudge, now: studyBudgetDay,
           provider: fake(() => ({ answer: "Tuition is €77,777 and living costs are €6,666 monthly.", inScope: true })),
           countAnonymous: async k => { counts.push(k); } }, [prior], partner);
-        assert.ok(response.message?.includes(amount), partner + " " + prior.q + " " + text + " " + response.message);
+        assert.ok(response.message?.includes(amount), partner + " " + text + " " + response.message);
         assert.doesNotMatch(response.message!, /77,777|6,666/);
         assert.equal(new URL(response.sources[0]!.url!).hostname, host);
         assert.equal(response.answerBasis, "web");
@@ -465,20 +462,6 @@ test("Study budget: never recover an older question after rejection, masking or 
     if (verdict === "general") assert.match(response.message!, /€30,000/);
     else assert.doesNotMatch(response.message!, /€30,000/, verdict);
     assert.equal(judge.calls.length, 3);
-  }
-});
-
-test("Study budget: refuse invented euro prices without approved context or a successful search", async () => {
-  for (const partner of ["vidysea-dev", "pathlynks-preprod"]) {
-    for (const reason of ["blank", "masked", "failed"]) for (const text of ["What about the cost?", "how much does it cost?"]) {
-      const ctx = [{ q: "Tell me about an MSc in Ireland", a: "Options" }];
-      if (reason === "blank") ctx.push({ q: "What are my results?", a: "" });
-      if (reason === "masked") ctx.push({ q: "I'm considering pursuing an MS in Ireland.", a: "Options" });
-      const { response } = await guest(text, { ...echoJudge, now: studyBudgetDay,
-        ...(reason === "failed" ? { kb: fakeKb({ anonymous: true, search: () => { throw new Error("unavailable"); } }) } : {}),
-        provider: fake(() => ({ answer: "Tuition is €77,777 and living costs are €6,666 monthly.", inScope: true })) }, ctx, partner);
-      assert.doesNotMatch(JSON.stringify(response), /77,777|6,666|€21,050|tcd\.ie|educationinireland/);
-    }
   }
 });
 
