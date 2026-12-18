@@ -312,8 +312,64 @@ for (const text of [
   const evidence = response.sources.filter((s) => !s.id.startsWith("catalog-"));
   assert.deepEqual(evidence.map((s) => new URL(s.url!).hostname).sort(),
     text.startsWith("Which") ? ["www.canada.ca", "www.legislation.gov.au"] : []);
-  assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
+  if (text.startsWith("Which")) assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
+  else {
+    assert.match(response.message!, /Canada/i);
+    assert.match(response.message!, /Australia/i);
+    assert.match(response.message!, /computer science.*degree.*annual.*tuition/i);
+    assert.match(response.message!, /\n\nWould you prefer a research thesis or an industry project\?/);
+  }
   assert.equal(response.message?.split(ask).length, 2);
+});
+
+const waterlooCS = { title: "Master of Mathematics (Computer Science)", url: "https://cs.uwaterloo.ca/computer-science/current-graduate-students/overview-degree-programs/master-mathematics-computer-science" };
+const uqCS = { title: "Master of Computer Science", url: "https://study.uq.edu.au/study-options/programs/master-computer-science-5522" };
+for (const [name, sources, web, answer] of [
+  ["invented fees", [], true, "CAD 18,000 and AUD 22,000 per year."],
+  ["invented fees", [], false, "In Canada tuition is CAD 18,000. In Australia it is AUD 22,000."],
+  ["invented recognition", [], true, "Canada accepts every Indian degree. Australia is cheaper."],
+  ["one country", [uqCS], true, "Canada accepts every Indian degree."],
+  ["same country twice", [uqCS, { ...uqCS, url: "https://www.sydney.edu.au/courses/master-computer-science" }], true, "Canada accepts every Indian degree."],
+  ["official non-course pages", [{ title: "Home", url: "https://www.canada.ca/" }, { title: "Visa", url: "https://www.homeaffairs.gov.au/" }], true, "Australia is cheaper."],
+  ["invalid source", [uqCS, { ...waterlooCS, url: "http://cs.uwaterloo.ca/computer-science" }], true, "Australia is cheaper."],
+  ["unrelated programme", [uqCS, { title: "History degree", url: "https://uwaterloo.ca/history/degree" }], true, "Australia is cheaper."],
+] as const) test(`T-12: reject ${name} on ${web ? "web" : "model"}`, async () => {
+  const base = guestDeps({ answer, ask: "Can I assume cheap tuition?", options: ["Select Fictional Campus"],
+    nextLines: "NEXT: Can I assume cheap tuition?\nOPTIONS: Select Fictional Campus | Accept every degree", inScope: true }, [], [...sources]);
+  const { response } = await runStudentTurn({ ...base, grounding: web ? base.grounding : undefined },
+    { mode: "anonymous", publicPartner: "vidysea-dev", text: "Compare masters in computer science in Canada and Australia for an Indian student" });
+  assert.doesNotMatch(JSON.stringify(response), /18,000|22,000|cheaper|every Indian|Fictional Campus|assume cheap|every degree|uwaterloo|uq\.edu|sydney\.edu|canada\.ca|homeaffairs/);
+  assert.match(response.message!, /Canada.*Australia.*computer science/i);
+  assert.match(response.message!, /degree.*annual.*tuition/i);
+  assert.equal(response.message?.split("?").length, 2);
+  assert.equal(response.answerBasis, "model_knowledge");
+  assert.equal((base.grounding as MockGroundedAnswerer).calls.length, web ? 1 : 0);
+  assert.equal((base.provider as MockProvider).calls.filter(c => c.skillName === "kb-general-guidance").length, web ? 0 : 1);
+});
+
+for (const [text, expected] of [
+  ["Compare a master's in engineering in the UK and Australia", /UK and Australia.*engineering/],
+  ["Compare MS in CS in the US and Canada", /USA and Canada.*computer science/],
+  ["Compare MBA in Australia and Canada", /Australia and Canada.*business/],
+  ["Compare masters in computer science in Canada and Australia for a student from India", /Canada and Australia.*computer science/],
+  ["कनाडा और ऑस्ट्रेलिया में कंप्यूटर साइंस मास्टर्स की तुलना करें", /थीसिस.*फीस/],
+] as const) test("T-12: canonical destinations and study fields — " + text, async () => {
+  const base = guestDeps({ answer: "Every degree is accepted.", inScope: true }, []);
+  const hi = /क/u.test(text);
+  const { response } = await runStudentTurn({ ...base, grounding: undefined,
+    detectLanguage: async () => ({ lang: hi ? "hi" : "en", script: hi ? "devanagari" : "latin", confidence: 0.99, source: "model" } as const) },
+    { mode: "anonymous", publicPartner: "vidysea-dev", text });
+  assert.match(response.message!, expected);
+  assert.doesNotMatch(response.message!, /Every degree/);
+});
+
+test("T-12: two relevant university pages retain the guarded answer and its own question", async () => {
+  const answer = "Waterloo in Canada offers a thesis option. Check course structure and international tuition at Queensland in Australia.";
+  const ask = "Which research area interests you?";
+  const { response } = await runStudentTurn(guestDeps({ answer, nextLines: "NEXT: " + ask }, [], [waterlooCS, uqCS]),
+    { mode: "anonymous", publicPartner: "vidysea-dev", text: "Compare masters in computer science in Canada and Australia for an Indian student" });
+  assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
+  assert.deepEqual(response.sources.filter(s => s.id.startsWith("web:")).map(s => s.url), [uqCS.url, waterlooCS.url]);
 });
 
 const GERMANY = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution.";
