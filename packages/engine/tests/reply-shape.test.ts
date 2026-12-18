@@ -277,6 +277,45 @@ for (const { name, text, lang, answer, ask } of [
   }
 });
 
+for (const text of [
+  "Compare masters in computer science in Canada and Australia for an Indian student",
+  "For an Indian student, how does a master's in computer science in Australia compare with Canada?",
+  "Which is cheaper for a master's in computer science, Canada or Australia?",
+]) for (const web of [true, false]) test(`T-12: Vidysea ${web ? "web without sources" : "model"} — ${text}`, async () => {
+  const answer = text.startsWith("Which")
+    ? "Neither country is always cheaper. Compare annual international tuition on both universities' course pages."
+    : "For Canada, check the CS thesis option, Indian degree equivalence and annual international tuition. For Australia, check the same three items alongside any coursework option.";
+  const ask = "Would you prefer a research thesis or an industry project?";
+  const base = guestDeps({ answer, ask, inScope: true, nextLines: "NEXT: " + ask }, []);
+  const deps = { ...base, grounding: web ? base.grounding : undefined,
+    detectLanguage: async () => ({ lang: "en", script: "latin", confidence: 0.99, source: "model" } as const) };
+  const { response } = await runStudentTurn(deps, { mode: "anonymous", publicPartner: "vidysea-dev", text });
+  const grounded = (base.grounding as MockGroundedAnswerer).calls;
+  const plain = (base.provider as MockProvider).calls.filter((c) => c.skillName === "kb-general-guidance");
+  assert.equal(grounded.length, web ? 1 : 0);
+  assert.equal(plain.length, web ? 0 : 1);
+  const question = web ? grounded[0]!.question : (plain[0]!.input as { question: string }).question;
+  if (text.startsWith("Which")) {
+    assert.ok(question.startsWith(text + " Official figures to use for the two places:"));
+    assert.match(question, /do not say which place is cheaper from them alone/);
+  } else assert.equal(question, text);
+  const prompt = web ? grounded[0]!.systemPrompt : plain[0]!.skillPrompt;
+  assert.match(prompt, /explicit measure.*cheapest.*direct answer/i);
+  assert.match(prompt, /same degree and subject.*two countries.*explicit measure or winner.*takes priority/i);
+  assert.match(prompt, /one parallel sentence per country.*course structure.*degree recognition.*international tuition/i);
+  assert.match(prompt, /same period.*currency and year.*cheaper without comparable evidence/i);
+  assert.match(prompt, /without evidence.*checks for both.*one missing constraint.*ask or NEXT/i);
+  if (web) assert.match(prompt, /official university pages for each programme/i);
+  else assert.doesNotMatch(prompt, /search official university pages for each programme/i);
+  assert.equal(response.state, "ok");
+  // No web result was supplied. The graph adds tool links and, for cost questions, curated visa sources.
+  const evidence = response.sources.filter((s) => !s.id.startsWith("catalog-"));
+  assert.deepEqual(evidence.map((s) => new URL(s.url!).hostname).sort(),
+    text.startsWith("Which") ? ["www.canada.ca", "www.legislation.gov.au"] : []);
+  assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
+  assert.equal(response.message?.split(ask).length, 2);
+});
+
 const GERMANY = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution.";
 test("a guidance answer with tool cards uses the model options instead of the fixed chips; without options the fixed chips stay", async () => {
   const withOptions = await runStudentTurn(guestDeps({ answer: GERMANY, nextLines: `NEXT: ${ASK}\nOPTIONS: Compare Germany and Ireland | Show me scholarships` }, ["university_finder"]),
