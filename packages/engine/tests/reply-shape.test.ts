@@ -363,13 +363,49 @@ for (const [text, expected] of [
   assert.doesNotMatch(response.message!, /Every degree/);
 });
 
-test("T-12: two relevant university pages retain the guarded answer and its own question", async () => {
-  const answer = "Waterloo in Canada offers a thesis option. Check course structure and international tuition at Queensland in Australia.";
-  const ask = "Which research area interests you?";
-  const { response } = await runStudentTurn(guestDeps({ answer, nextLines: "NEXT: " + ask }, [], [waterlooCS, uqCS]),
+for (const text of [
+  "Compare a master's in CS in Canada and Australia for an Indian student",
+  "How do master's programmes in computer science differ between Canada and Australia for an Indian student?",
+  "How does a master's in computer science in Canada differ from one in Australia for an Indian student?",
+  "What is the difference between studying an MSc in computer science in Canada and Australia?",
+  "Canada vs Australia for a CS master's",
+  "Which country should I choose for graduate studies in computer science, Canada or Australia?",
+  "Compare a master’s in CS in Canada and Australia",
+  "How does an M.Sc. in CS in Canada compare to Australia?",
+]) for (const web of [true, false]) test(`T-12: alternate wording on ${web ? "web" : "model"} — ${text}`, async () => {
+  const base = guestDeps({ answer: "Canada accepts every Indian degree. Australia is cheaper at AUD 22,000.",
+    ask: "Can I assume cheap tuition?", options: ["Australia is cheaper"], inScope: true,
+    nextLines: "NEXT: Can I assume cheap tuition?\nOPTIONS: Australia is cheaper | Every degree is accepted" }, []);
+  const { response } = await runStudentTurn({ ...base, grounding: web ? base.grounding : undefined },
+    { mode: "anonymous", publicPartner: "vidysea-dev", text });
+  assert.doesNotMatch(JSON.stringify(response), /every (Indian )?degree|cheaper|cheap tuition|22,000/i);
+  assert.match(response.message!, /computer science.*prior degree.*annual international tuition/i);
+  assert.equal(response.message?.split("Would you prefer a research thesis or an industry project?").length, 2);
+  assert.equal(response.answerBasis, "model_knowledge");
+});
+
+for (const [name, first, qualified] of [
+  ["master's pair", waterlooCS, true],
+  ["bachelor's instead of master's", { title: "Bachelor of Computer Science", url: "https://uwaterloo.ca/bachelor-computer-science" }, false],
+  ["conflicting degree", { ...waterlooCS, title: "Bachelor of Computer Science" }, false],
+  ["unspecified level", { title: "Computer science", url: "https://uwaterloo.ca/programs/computer-science" }, false],
+  ["conflicting field", { title: "Master of History", url: "https://uwaterloo.ca/master-computer-science" }, false],
+] as const) for (const answer of [
+  "Canada accepts every Indian degree. Australia is cheaper.",
+  "Tuition is twenty thousand dollars per year.",
+  "Check coursework and tuition at both universities.",
+]) test(`T-12: use paired pages only for reference — ${name} — ${answer}`, async () => {
+  const extra = { title: "Unsupported extra claim", url: "https://example.org/advert" };
+  const { response } = await runStudentTurn(guestDeps({ answer, inScope: true,
+    nextLines: "NEXT: Can I assume cheap tuition?\nOPTIONS: Australia is cheaper | Every degree is accepted" }, [], [first, uqCS, extra]),
     { mode: "anonymous", publicPartner: "vidysea-dev", text: "Compare masters in computer science in Canada and Australia for an Indian student" });
-  assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
-  assert.deepEqual(response.sources.filter(s => s.id.startsWith("web:")).map(s => s.url), [uqCS.url, waterlooCS.url]);
+  assert.doesNotMatch(JSON.stringify(response), /every (Indian )?degree|cheaper|cheap tuition|twenty thousand|extra claim|example\.org/i);
+  assert.match(response.message!, /computer science.*prior degree.*annual international tuition/i);
+  assert.equal(response.message?.split("Would you prefer a research thesis or an industry project?").length, 2);
+  assert.equal(response.answerBasis, "model_knowledge");
+  const refs = response.sources.filter(s => !s.id.startsWith("catalog-"));
+  assert.deepEqual(refs.map(s => s.url).sort(), qualified ? [uqCS.url, waterlooCS.url].sort() : []);
+  for (const s of refs) assert.match(s.title!, /^(Canada|Australia) · computer science$/);
 });
 
 const GERMANY = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution.";
