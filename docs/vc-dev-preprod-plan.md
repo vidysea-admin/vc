@@ -388,3 +388,28 @@ The T-03 plan requires a revision for signed-in isolation, exact financial analy
 T-12 STALLED after both reviewers rejected cycle 2. One reproduced an unsupported comparison despite an explicit request to avoid picking a winner. Another did so with the wording “stack up against”. Both found postgraduate diplomas or certificates treated as master's references and unrelated preparation or deadline answers replaced. See qa/verdicts/programme-comparison-guidance.c2.a.md and .c2.b.md.
 
 Local rollback 36863a9f restored graph.ts and reply-shape.test.ts to their state at 605b5ff3. The failed candidate, test cases and evidence remain in Git. Only the unaccepted prompt change remains on this branch. `git diff --exit-code 605b5ff3 HEAD -- packages/engine` returned 0 at the rollback. A synthetic `node --import tsx --input-type=module` probe with runStudentTurn printed “restored” for both the preparation and deadline questions on both answer paths, exit 0. The rollback leaves the original sourcing gap open. No third repair or release. Future work needs an owner decision and a way to verify claims against actual programme evidence beyond metadata.
+
+### T-077 trial activity and hosted replay, 18 December 2026
+
+Local commit 6de0ea76 changes what both guidance prompts request after a choice between two fields. They ask for a small project, a task in each field, a reason for trying both and one reflection question. Existing privacy rules continue to restrict the provider to the most recent eligible question. Earlier interests and answers were excluded.
+
+packages/engine node --import tsx --test --test-reporter=tap --test-concurrency=1 --test-name-pattern="T-08:" tests/reply-shape.test.ts -> 4 missing-instruction failures before, then 4 passed, 0 failed, 0 skipped. D:/vc/.tmp/vc-t08-{red,green}18.tap.
+
+packages/engine node --import tsx --test --test-reporter=tap --test-concurrency=1 tests/reply-shape.test.ts tests/fu34-comparison-ask.test.ts tests/fix-13dec-r39-followup-safety.test.ts tests/fix-13dec-signedin-followup-facts.test.ts tests/followup-signedin-7dec.test.ts tests/grounding-stress-skip.test.ts tests/lang.test.ts tests/pl27-reply-lang.test.ts tests/scope-advice-3dec.test.ts tests/judge-fallback-8dec.test.ts tests/pl-guest-own-question.test.ts tests/pl03-guest-list-followup.test.ts -> 209 passed, 0 failed, 0 skipped. node ./node_modules/typescript/bin/tsc --noEmit --pretty false -> exit 0. apps/api node --import tsx --test --test-reporter=tap --test-concurrency=1 tests/anonymous-route.test.ts tests/anonymous-lead-sse.test.ts -> 60 passed, 0 failed, 0 skipped. python contracts/verify_contracts.py -> PASS by vacuity. D:/vc/.tmp/vc-t08-{engine,api}18.tap and vc-t08-proof18.txt. Existing five euro budget reds and T-12 release hold unchanged.
+
+D:/vc/.tmp/vc-t08-recheck18.json and 4 PNGs at 375 and 1366 px in local visible Chrome. First two messages synthetic, final turn real guest graph with mock providers. Both pairs each showed a project and one question. Original design response started 514 and 400 px above view. Initial harness expected ok on the second pair. Rechecked no_sourced_answer with no links as observed before the edit. No hosted score. The original case uses design and computer science. The other pair is architecture and engineering. Neither a mock answer nor prompt delivery establishes that a hosted model obeys it.
+
+The separate hosted replay used visible Chrome in fresh guest contexts. There was no release. Both sites still reproduced the problems described by the 17 December independent graders. At 1366 px the T-08 final answer asked about career direction again. The T-12 answer focused on work permits and residency. At 375 px T-08 asked about a career or stream again and T-12 led with immigration, work visas and weather. Neither width produced a small project or a like-for-like academic comparison. No scores were adjusted.
+
+| Case | Viewport | Observed turn times in ms | Answer starts above the viewport in px |
+|---|---|---|---|
+| T-08 | 1366 | 4365, 3184, 3758 | 157, 350, 46 |
+| T-08 | 375 | 3410, 3323, 4080 | 228, 577, 101 |
+| T-12 | 1366 | 3552 | 494 |
+| T-12 | 375 | 4930 | 822 |
+
+D:/vc/.tmp/vc-guest18-recheck.txt and vc-guest18-mobile.txt contain the observations. See the matching vc-guest18-T08 and T12 PNGs and mobile variants. The initial multiline CLI attempt had a syntax error before any chat. The desktop output collector exited 1 after returning all four results and writing the screenshots. The mobile command completed with exit 0. These timings include browser polling and rendering.
+
+Both T-08 independent reviewers passed the local prompt scope. Each independently reran 14 selected cases and verified 19 hashes. Reviewer A also passed 23 regression checks and B passed 14. See qa/verdicts/field-trial-guidance.md and .b.md.
+
+Two additional public guest replays in visible Chrome at 375 and 1366 px used nine seconds between messages. T-04 returned a sign-in prompt on all six questions and showed no record. No throttle occurred, so the retry path remains unverified. In T-24 both widths dropped the original country pair on the second message and missed the next step on the third. See D:/vc/.tmp/vc-guest18-{desktop,mobile}-priority.txt and the T04 and T24 PNGs. In the four hosted cases there were 20 answers. All 14 substantive replies began above view and the six sign-in replies were visible. No new hosted scoring, no synthetic account pairing, no application submission.

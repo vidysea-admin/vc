@@ -114,3 +114,5 @@
 {"slug":"programme-comparison-guidance","ts":"2026-12-18T10:09:07.6803921+05:30","ran":true,"minutes":null,"request":"20261218-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 1 needs repair"}
 {"slug":"programme-comparison-guidance","ts":"2026-12-18T10:15:55.5541695+05:30","ran":true,"minutes":47,"request":"20261218-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Cycle 2 submitted for independent check"}
 {"slug":"programme-comparison-guidance","ts":"2026-12-18T10:21:06.6053742+05:30","ran":true,"minutes":null,"request":"20261218-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Cycle 2 needs repair"}
+{"slug":"field-trial-guidance","ts":"2026-12-18T10:26:10.7384742+05:30","ran":true,"minutes":3,"request":"20261218-vc","end_goal_version":null,"tokens":null,"stage":"build","why":"Independent review required after local tests"}
+{"slug":"field-trial-guidance","ts":"2026-12-18T10:30:34.0650802+05:30","ran":true,"minutes":null,"request":"20261218-vc","end_goal_version":null,"tokens":null,"stage":"check","why":"Paired local verdicts PASS"}
