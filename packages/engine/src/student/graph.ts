@@ -6958,43 +6958,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       return ask === undefined && safe.options.length === 0 ? undefined
         : { ...(ask !== undefined ? { ask } : {}), ...(safe.options.length > 0 ? { chips: safe.options.map((o) => ({ label: o, ask: o })) } : {}) };
     };
-    // T-12: two programme claims need two relevant university pages. A model answer,
-    // a catalogue link or one country's visa page cannot establish either comparison.
-    const degreeLevels = [
-      /\b(?:master(?:['’]?s)?|m\.?\s?sc|ms|mba|mmath|postgraduate)\b|मास्टर्स|स्नातकोत्तर/iu,
-      /\b(?:bachelor(?:['’]?s)?|b\.?\s?sc|undergraduate)\b|स्नातक(?!ोत्तर)/iu,
-      /\b(?:ph\.?d|doctorate|doctoral)\b/iu,
-    ];
-    const openComparison = input.mode === "anonymous" && !priorFlag && !stressSignal(input.text)
-      && /\b(?:compar(?:e|es|ing|ison|isons|ed)|contrast|differ(?:s|ent|ences?)?|versus|vs|between|or)\b|तुलना|बनाम/iu.test(input.text)
-      // The degree word can itself be masked. Never recover a masked token to guess the level.
-      && (degreeLevels.some(level => level.test(input.text)) || /\b(?:degrees?|graduate studies)\b|\[NAME\]/iu.test(input.text))
-      && !/\(among|\(follow-up to:|\b(?:except|exclude|excluding|not|without|best|better|worse|easiest|shortest|longest|highest|hardest|salary|duration|jobs?|scholarships?|visa|ranking|rankings|cheaper|cheapest|winner)\b/iu.test(input.text)
-      && !FEE_COST_ASK.test(input.text) && !DOCS_ASK.test(input.text)
-      && !SITE_TOOL_ASK.test(input.text.replace(/\bsoftware engineering\b/giu, ""));
-    const subject = openComparison ? input.text.replace(/\bmba\b/giu, "business")
-      .replace(/\bc\.?s\b\.?/giu, "computer science") : "";
-    const field = subject ? fieldIn(subject) : undefined;
-    const names = field ? input.text.replace(/\bIndians?\b/giu, " ").replace(/भारतीय/gu, " ") : "";
-    const home = names ? homeCountries(names.replace(/\b(?:differ(?:s|ent)?|apart)\s+from\b/giu, " ")) : [];
-    const places = names ? [...new Set([...countriesInLocalized(names), ...shortPlaces(names)]
-      .filter(c => !home.includes(c)).map(c => UK_PARTS.has(c) ? "uk" : c))] : [];
-    let comparison: GuidanceAnswer | undefined;
-    if (field && places.length === 2 && !places.includes("georgia")) {
-      const lower = names.replace(/\bUS\b/gu, "USA").toLowerCase();
-      if (places.every(c => lower.includes(c))) places.sort((a, b) => lower.indexOf(a) - lower.indexOf(b));
-      const a = titleCase(places[0]!);
-      const b = titleCase(places[1]!);
-      const [line, ask] = replyLang === "hi"
-        ? [`${a} और ${b} में ${field} का एक-एक कोर्स चुनें। दोनों विश्वविद्यालयों से डिग्री की मान्यता, थीसिस या कोर्सवर्क और एक ही साल की वार्षिक अंतरराष्ट्रीय फीस की पुष्टि करें।`, "आप शोध करना चाहेंगे या उद्योग से जुड़ा प्रोजेक्ट?"]
-        : replyLang === "hi-Latn"
-          ? [`${a} aur ${b} mein ${field} ka ek-ek course chunein. Dono universities se degree ki manyata, thesis ya coursework aur ek hi saal ki annual international fees check karein.`, "Aap research thesis karna chahenge ya industry project?"]
-          : [`In ${a} and ${b}, pick one ${field} programme each. Check each university's page for recognition of your prior degree, thesis or coursework options and annual international tuition in local currency for the same year.`, "Would you prefer a research thesis or an industry project?"];
-      const message = guardedGuidance(line, input, priorFlag, replyLang);
-      const next = nextStepFor({ ask });
-      if (!message) return undefined;
-      comparison = { message, sources: [], modelKnowledge: true, ...(next ? { next } : {}) };
-    }
     const amountsChecked = (text: string, from: readonly GroundedSource[]): string | undefined =>
       // Blog-amount gap (9 Dec): a reply that matches a curated figure still goes through the guard; only the figure's own amounts pass.
       withoutUnsourcedAmounts(text, from, replyLangIs(replyLang, "hi") ? "hi" : replyLangIs(replyLang, "hi-Latn") ? "hi-Latn" : "en", `${amountGuardHint(input.text, text)} ${(() => { const f = figureForReply(input.text, text); return f ? figureAmounts(f) : ""; })()}`, webSources(from, input.text).length > 0);
@@ -7048,40 +7011,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           : "";
         // score-pl-guest-8 (8 Dec, PL-G-059/064/069): a money amount stays only when an official page is shown or the curated figure gave it; an
         // answer that was only amounts falls through to the model-only path. It runs before the reflection line, so that question stays last.
-        if (comparison && field) {
-          // A URL is a reference, never proof of a generated claim. Keep only academic
-          // pages that name this field and level, labelled from closed vocabulary.
-          if (!guardedGuidance(grounded.text, input, priorFlag, replyLang)) return undefined;
-          const requested = degreeLevels.filter(re => re.test(input.text));
-          if (requested.length !== 1) return comparison;
-          const refs = new Map<string, Source>();
-          for (const src of webSources(grounded.sources, input.text)) {
-            const url = new URL(src.url!);
-            const host = url.hostname;
-            if (host === GROUNDING_REDIRECT_HOST || !src.title) continue;
-            const path = url.pathname.replace(/[-_]+/gu, " ");
-            const levels = degreeLevels.filter(re => re.test(src.title + " " + path));
-            if (levels.length !== 1 || levels[0] !== requested[0]) continue;
-            // A faculty may precede the specialisation in brackets.
-            if (!src.title.split(/[()]/u).some(t => fieldIn(t) === field)
-                || !path.split("/").some(t => fieldIn(t) === field)) continue;
-            let place: string | undefined;
-            if (/(?:^|\.)(?:uwaterloo|ubc|utoronto|mcgill|ualberta|sfu|uottawa)\.ca$/u.test(host)) place = "canada";
-            else if (isOfficialWebSource(src)) {
-              if (/\.edu\.au$/u.test(host)) place = "australia";
-              else if (/\.ac\.uk$/u.test(host)) place = "uk";
-              else if (/\.ac\.nz$/u.test(host)) place = "new zealand";
-              else if (/(?:^|\.)(?:(?:tum|lmu|rwth-aachen|fu-berlin|hu-berlin|uni-[a-z-]+|tu-[a-z-]+)\.de|kit\.edu)$/u.test(host)
-                  && !/(?:^|\.)uni-assist\.de$/u.test(host)) place = "germany";
-              else if (/\.edu$/u.test(host)) place = "usa";
-              else if (/(?:^|\.)(?:tcd|ucd|dcu|ucc|ul|universityofgalway|maynoothuniversity|tudublin)\.ie$/u.test(host)) place = "ireland";
-            }
-            if (place && places.includes(place) && !refs.has(place)) {
-              refs.set(place, { ...src, title: `${titleCase(place)} · ${field}` });
-            }
-          }
-          return refs.size === 2 ? { ...comparison, sources: places.map(c => refs.get(c)!) } : comparison;
-        }
         const kept = amountsChecked(grounded.text, grounded.sources);
         // PL-G-064 live (8 Dec, rev 00117): the chat-length cut keeps two sentences, so the fixed amount line rides in the suffix, not the text.
         // 010 (9 Dec): the tail also holds the estimate label and the where-to-check line, so they ride past the cut together.
@@ -7132,7 +7061,6 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // score-pl-guest-9 (9 Dec, PL-G-014): on a rupee-hint turn the model may give a generic rupee range, so its answer goes through the same
       // amount guard as a web answer (no sources): the range stays, a single exact amount goes, and the check line rides past the chat cut.
       let text = plain.text;
-      if (comparison) return guardedGuidance(text, input, priorFlag, replyLang) ? comparison : undefined;
       let suffix = "";
       let where = "";
       // PL-G-070 review D (10 Dec): a two-place cost compare also guards the model's own amounts; only the two official figures stay.
