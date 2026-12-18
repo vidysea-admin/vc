@@ -316,6 +316,42 @@ for (const text of [
   assert.equal(response.message?.split(ask).length, 2);
 });
 
+for (const { context, text, answer, ask } of [
+  {
+    context: [{ q: "I like computers and drawing", a: "PrivateAnswerA" }, { q: "should I pick design or computer science?", a: "PrivateAnswerB" }],
+    text: "fine, what is my next step?",
+    answer: "Sketch a quiz screen for design and code one working button for computer science. Trying both shows whether you prefer shaping the layout or making it respond.",
+    ask: "Which part would you want to improve first?",
+  },
+  {
+    context: [{ q: "I like sketching and maths", a: "PrivateAnswerA" }, { q: "Should I choose architecture or engineering?", a: "PrivateAnswerB" }],
+    text: "What should I do next?",
+    answer: "Draw a model bridge for architecture and test a folded paper span for engineering. Trying both helps you compare planning its shape with testing its strength.",
+    ask: "Which task would you most enjoy repeating?",
+  },
+]) for (const web of [true, false]) test(`T-08: PathLynks ${web ? "web" : "model"} field trial — ${text}`, async () => {
+  const base = guestDeps({ answer, ask, inScope: true, nextLines: "NEXT: " + ask }, []);
+  const deps = { ...base, grounding: web ? base.grounding : undefined,
+    detectLanguage: async () => ({ lang: "en", script: "latin", confidence: 0.99, source: "model" } as const) };
+  const { response } = await runStudentTurn(deps, { mode: "anonymous", publicPartner: "pathlynks-preprod", text, context });
+  const grounded = (base.grounding as MockGroundedAnswerer).calls;
+  const plain = (base.provider as MockProvider).calls.filter(c => c.skillName === "kb-general-guidance");
+  assert.equal(grounded.length, web ? 1 : 0);
+  assert.equal(plain.length, web ? 0 : 1);
+  const question = web ? grounded[0]!.question : (plain[0]!.input as { question: string }).question;
+  assert.equal(question, `${text} (follow-up to: "${context[1]!.q}")`);
+  const sent = JSON.stringify([grounded, plain, response]);
+  assert.ok(!sent.includes(context[0]!.q));
+  assert.doesNotMatch(sent, /PrivateAnswer/);
+  const prompt = web ? grounded[0]!.systemPrompt : plain[0]!.skillPrompt;
+  assert.match(prompt, /next step.*two fields.*one small reversible project/i);
+  assert.match(prompt, /one concrete task per field.*why trying both.*decision/i);
+  assert.match(prompt, /one reflection question.*ask or NEXT/i);
+  assert.match(prompt, /do not assume.*restart/i);
+  assert.ok(response.message?.startsWith(answer + "\n\n" + ask));
+  assert.equal(response.message?.split(ask).length, 2);
+});
+
 const GERMANY = "Public universities in Germany usually charge no tuition, but most ask for a semester contribution.";
 test("a guidance answer with tool cards uses the model options instead of the fixed chips; without options the fixed chips stay", async () => {
   const withOptions = await runStudentTurn(guestDeps({ answer: GERMANY, nextLines: `NEXT: ${ASK}\nOPTIONS: Compare Germany and Ireland | Show me scholarships` }, ["university_finder"]),
