@@ -2868,7 +2868,50 @@ const BUDGET_AMOUNT = String.raw`(?:rs\.?\s*|₹\s*|inr\s*)?(?:\d+(?:\.\d+)?|ek|
 const BUDGET_FOLLOW_UP_RE = new RegExp(String.raw`^\s*(?:and|aur|what\s+about|how\s+about)\s+(?:(?:in|with|for|under|within)\s+)?${BUDGET_AMOUNT}(?:\s+(?:me|mein|main|ka|ke|tak|budget))?[\s?.!]*$`, "iu");
 /** Follow-up row (10 Dec): "do lakh me ho jayega?" after "Russia me MBBS karna hai" asks whether the earlier plan fits the amount. Whole-message shape only. */
 const BUDGET_FIT_RE = new RegExp(String.raw`^\s*(?:kya\s+)?${BUDGET_AMOUNT}\s+(?:me|mein|main|tak|ke\s+andar)\s+(?:ho\s+ja(?:ye|e|y)ga|ho\s+jaega|hoga|ho\s+sakta\s+hai|chalega|manage\s+ho\s+ja(?:ye|e)ga|possible\s+hai)[\s?.!]*$`, "iu");
+/**
+ * P0-f (19 Dec walk): "What documents do I need?" right after "How do I apply for a masters in Germany?" lost the country. A short question
+ * with a fixed topic word, no country, no subject of its own and no own-data cue is shaped as a follow-up; the caller still checks that the
+ * earlier turn named exactly one country (topicAskCarries). Score and band words count only beside an exam named earlier.
+ */
+const TOPIC_ASK_RE = /\b(?:documents?|papers|visas?|fees?|tuition|costs?|scholarships?|deadlines?|intakes?|eligibility|requirements?|ielts|toefl|pte|salary|jobs?|loans?|accommodation)\b|\bdocuments?\b|दस्तावेज़?|दस्तावेज|कागज़ात|कागजात|वीज़ा|वीजा|फीस|स्कॉलरशिप/iu;
+const TOPIC_WORK_RE = /\bwork\b/iu;
+const TOPIC_SCORE_RE = /\b(?:scores?|bands?)\b|स्कोर|बैंड/iu;
+const EXAM_WORD_RE = /^(?:ielts|toefl|pte|gre|gmat|duolingo|sat)$/u;
+const TOPIC_FRAME = new Set(("what which how much many is are the a an do does i need needed required require there any enough minimum min for of " +
+  "kya kaun kaunse kitna kitni kitne chahiye chahie hai hain lagta lagti lagega lagegi lagenge hoga hogi ka ki ke me mein liye and aur also " +
+  "कौन से क्या कितना कितनी कितने चाहिए है हैं लगेगा लगेगी होगा होगी का की के में और").split(" "));
+function topicAskShape(text: string): boolean {
+  const t = text.normalize("NFKC");
+  if (t.trim().split(/\s+/u).length > 8 || countriesIn(t).length > 0 || countriesInLocalized(t).length > 0) return false;
+  if (listReference(t) || /\b(?:them|those|these|they)\b/iu.test(t) || OWN_POSSESSIVE_RE.test(t) || isSavedDataAsk(t) || guestOwnDataAsk(t) || SITE_NAMED_RE.test(t)) return false;
+  if (distressAsk(t) || crisisGuard(t).level !== "none" || stressSignal(t)) return false;
+  if (pathlynksSubjectWords(t).some((w) => !FOLLOW_UP_TOPIC.has(w))) return false;
+  // Closed frame: every word is a question-frame word, a topic word or an allow-listed subject word, so any own object ("at IIT",
+  // "for a passport", "visit Paris", "guaranteed", "best") makes it a question of its own.
+  const subj = new Set(pathlynksSubjectWords(t));
+  const tokens = t.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? [];
+  if (!tokens.every((w) => TOPIC_FRAME.has(w) || FOLLOW_UP_TOPIC.has(w) || subj.has(w) || TOPIC_ASK_RE.test(w) || TOPIC_SCORE_RE.test(w) || w === "work")) return false;
+  const work = TOPIC_WORK_RE.test(t) && !/\b(?:does|do|did|doesn'?t|will)\b[^?]*\bwork\b/iu.test(t);
+  return TOPIC_ASK_RE.test(t) || TOPIC_SCORE_RE.test(t) || work;
+}
+/** The earlier question must name exactly one country; a score ask also needs an exam word there. Returns that question's country. */
+function topicAskCarries(text: string, lastQ: string): boolean {
+  if (!topicAskShape(text) || countriesInLocalized(withoutHomeCountry(lastQ)).length !== 1) return false;
+  // An exam or score ask is about the earlier question only when that question named an exam too.
+  const examAsk = TOPIC_SCORE_RE.test(text) || /\b(?:ielts|toefl|pte)\b/iu.test(text);
+  return !examAsk || followUpTopicWords(lastQ).some((w) => EXAM_WORD_RE.test(w));
+}
+/** Allow-listed words only (subject, exam) plus the one country of an earlier question; emails and links are cut first, words are not repeated. */
+function topicCarryAbout(rawQ: string): string {
+  const q = withoutHomeCountry(rawQ).replace(/\S*@\S*|(?:https?:\/\/|www\.)\S+/giu, " ");
+  const where = countriesInLocalized(q);
+  const words = [...new Set([...pathlynksSubjectWords(q), ...followUpTopicWords(q).filter((w) => EXAM_WORD_RE.test(w))])].slice(0, FOLLOW_UP_TOPIC_MAX);
+  return [words.join(" "), where.length === 1 ? `studying in ${titleCase(where[0]!)}` : ""].filter((x) => x !== "").join(", ");
+}
 function guestCarryShape(text: string): boolean {
+  return guestCarryShapeBase(text) || topicAskShape(text);
+}
+function guestCarryShapeBase(text: string): boolean {
   const kind = namedFollowUpKind(text);
   if (kind === "pick" || pronounCostFollowUp(text) || BUDGET_FOLLOW_UP_RE.test(text) || BUDGET_FIT_RE.test(text)) return true;
   return kind === undefined && /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(text) && countriesIn(text).length === 0 &&
@@ -3650,6 +3693,11 @@ function carrySignedInTopic(text: string, turns: readonly GuestContextTurn[]): s
   // career and subject words and one country name cross.
   const q = context[context.length - 1]!.q;
   const where = countriesInLocalized(q);
+  if (!guestCarryShapeBase(text)) {
+    if (!topicAskCarries(text, q)) return text;
+    const topicAbout = topicCarryAbout(q);
+    return topicAbout === "" ? text : `${text.trimEnd()} ${SIGNED_IN_CARRY}${topicAbout})`;
+  }
   const about = [pathlynksSubjectWords(q).slice(0, FOLLOW_UP_TOPIC_MAX).join(" "), where.length === 1 ? `studying in ${titleCase(where[0]!)}` : ""].filter((x) => x !== "").join(", ");
   return about === "" ? text : `${text.trimEnd()} ${SIGNED_IN_CARRY}${about})`;
 }
@@ -3730,8 +3778,15 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     const lastQ = context[context.length - 1]?.q ?? "";
     if (countriesIn(lastQ).length === 0 && pathlynksSubjectWords(lastQ).length === 0) return typed;
   }
-  if (guestCarryShape(fixed)) {
+  if (guestCarryShapeBase(fixed)) {
     return carryPreviousQuestion(fixed, context, redact) ?? typed;
+  }
+  // P0-f: a bare topic ask carries only allow-listed words and one country, never the earlier question's own words.
+  const topicLast = carryTarget(context)?.q ?? "";
+  if (topicLast !== "" && topicAskCarries(fixed, topicLast) && crisisGuard(topicLast).level === "none" && !stressSignal(topicLast) &&
+      publicSmallTalkReply(topicLast) === undefined && !distressAsk(topicLast)) {
+    const topicAbout = topicCarryAbout(topicLast);
+    if (topicAbout !== "") return `${fixed.trimEnd()} ${SIGNED_IN_CARRY}${topicAbout})`;
   }
   return typed;
 }
@@ -5424,7 +5479,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // A follow-up-shaped turn with earlier turns, which does not name the site, is about the earlier question, not the site.
           // Review (4 Dec): after a question about the site itself ("How do I sign up on Vidysea?") the follow-up is about the site; the verdict stands.
           const lastQ = input.context?.at(-1)?.q ?? "";
-          const carryFollowUp = lastQ !== "" && guestCarryShape(fixListTypos(input.text)) && !SITE_NAMED_RE.test(input.text) &&
+          const carryFollowUp = lastQ !== "" && (guestCarryShapeBase(fixListTypos(input.text)) || topicAskCarries(fixListTypos(input.text), lastQ)) && !SITE_NAMED_RE.test(input.text) &&
             !SITE_NAMED_RE.test(lastQ) && !siteHelpCue(lastQ, input.publicPage);
           if (judged?.verdict === "site_help" && (!siteHelpCue(input.text, input.publicPage) || carryFollowUp)) {
             judged = judged.masked !== "" && maskedOnlyReplaces(input.text, judged.masked) ? { ...judged, verdict: "general" } : undefined;
