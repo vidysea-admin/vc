@@ -2535,3 +2535,18 @@ Follow-up unit: the five reader test cases that exist only in the dropped commit
 **Approved-by:** Umesh (15 Dec, chat: "haan, dono fix bana aur push kar")
 
 **Changes-authorized:** config/vc-settings.json, docs/DEVOPS-HANDOVER.md
+
+## D-240 | 2026-12-19 | type: decision | status: ACTIVE
+
+**What:** Three decisions from Umesh on 19 Dec. (1) The end-to-end plan in .goal/vc-plan-2026-12-19.md becomes the working plan. It covers Phase 0 (unblock testing), Phase 1 (full walk at 100% coverage), Phase 2 (P0 fixes P0-a..f), Phase 3 (lanes B/E/D/F/J/I/H/L/N) and Phase 4 (gated go-live in January). (2) Cloud Run traffic for vidysea-prod-vc moves from 00209 (9e118864, tag gcpmongo) to 00210-vt8 (d8a549c9). (3) The AIOS outbound guard (D:/ai_os/.claude/hooks/web-query-check.ps1) gets a narrow exception. The VC test-student aliases (+vcqa1, +vcqa2, +vcqa-parent) may be typed only on preprodpathlynks.vidysea.com and dev-new.vidysea.com.
+
+**Why:** The scorecard on 19 Dec was about 6.7/10, with 0 of 30 journeys at 9 and incomplete coverage. The 67 commits after 9e118864 could not be scored while traffic stayed pinned to the old build. Signed-in testing still needed Umesh for two reasons. First, the guard refused every typed email, including the test aliases. Second, PathLynks pre-prod opens signed-in VC only for a student linked to a parent account, which is the site's own rule, so a test parent account is needed.
+
+**Result:**
+- /ready returns 200 on 00210-vt8, and the widget hash is b7c0e60c5d5f. Rollback: gcloud run services update-traffic vidysea-prod-vc --region asia-south1 --project vidysea-prod --to-tags gcpmongo=100.
+- The guard exception is committed in D:/ai_os as 2de5636. Fixtures TA1-TA26 pass. Two blind reviewers raised findings and all were fixed.
+- Status: released, not yet proven. The proof comes from Phase 1.
+
+**Links:** .goal/vc-plan-2026-12-19.md; .goal/scorecard-2026-12-19/; .goal/push-queue.md (19 Dec row); D:/ai_os commit 2de5636; D:/ai_os/decisions/log.md (19 Dec entry)
+
+**Approved-by:** Umesh, in chat on 2026-12-19: plan approved; "Narrow exception (Recommended)"; "Move to new build (Recommended)".
