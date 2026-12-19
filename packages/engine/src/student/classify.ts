@@ -2361,7 +2361,7 @@ const INTENT_RULES: [StudentIntentTool, RegExp][] = [
   ["pathlynks_report", /\bmy\s+(pathlynks|combined|assessment|career)\s+(combined\s+)?report\b(?!\s*(status|available|card))|\bmy\s+(strengths|areas? to (grow|improve)|weak(nesses|\s+areas))\b.{0,30}\b(report|pathlynks|assessment)\b|\b(report|pathlynks|assessment)\b.{0,30}\bmy\s+(strengths|areas? to (grow|improve)|weak(nesses|\s+areas))\b|\b(summari[sz]e|summary of|explain)\b.{0,20}\bmy\b.{0,20}\b(pathlynks|combined|assessment)\b.{0,15}\breport\b/i],
   ["pathlynks_assessment", /\bassessments?\b.{0,40}\b(status|done|complete[d]?|finish(ed)?|pending|results?|score|progress|taken|submitted)\b|\b(did|have)\s+i\b.{0,25}\b(complete[d]?|finish(ed)?|take|taken|do|done|submit(ted)?)\b.{0,25}\b(assessment|test|quiz)\b/i],
   ["pathlynks_profile", /\bpathlynks\b.{0,20}\b(profile|details|account|info)\b|\bmy\b.{0,10}\bpathlynks\b/i],
-  ["profile_view", /\bwhat do you know about me\b|\b(show|see|view)\b.*\bmy (profile|details|facts)\b|\bmy profile\b\s*\??$|मेरे बारे में क्या/i],
+  ["profile_view", /\bwhat\s+(?:all\s+)?(?:do|did|have)\s+you\s+(?:actually\s+|really\s+)?(?:know|remember|remembered|saved?|stored?|noted?)\s+(?:so\s+far\s+)?(?:about|of)\s+me\b|\bdo\s+you\s+remember\s+(?:anything|something)\s+about\s+me\b|\b(?:show|tell|list)\b.{0,25}\b(?:everything|all|what)\s+(?:that\s+)?you\s+(?:remember|know|have\s+saved|saved)\s+about\s+me\b|\bwhat(?:'s|\s+is)\s+in\s+my\s+memory\b|\bmere\s+(?:baare|bare)\s+(?:mein|me)\s+kya(?:\s+kya)?\s+(?:yaad|pata|jaante|jante)\b|\bkya\s+(?:tumhe|tumhein|aapko|aap\s+ko|tum\s+ko)\s+mere\s+(?:baare|bare)\s+(?:mein|me)\s+(?:kuch\s+)?(?:yaad|pata)\b|\bwhat do you know about me\b|\b(show|see|view)\b.*\bmy (profile|details|facts)\b|\bmy profile\b\s*\??$|मेरे बारे में क्या/i],
   // A later "compare" can start its own match. Search each same-line span just once.
   ["rank_options", new RegExp(String.raw`\bcompare\b(?:(?!\bcompare\b).)*\b(these|those|them|both|the two|my (options|choices|shortlist|universities)|the options|options)\b|\b(vs\.?|versus)\b|\bwhich of (these|those|them)\b|\brank (these|them|those|my)\b|\bbest (one|option) for me\b|\bmy shortlist\b|\bshortlist (these|them|those)\b` +
     // 3 Dec (Umesh, live): the Roman Hindi and Hindi "my shortlist" asks ("meri shortlist compare karo", "मेरी शॉर्टलिस्ट की तुलना करो") are compare
@@ -2397,6 +2397,8 @@ function wantsDirectAnswer(t: string): boolean {
   return JUST_TELL_ME_RULES.some((re) => re.test(t));
 }
 
+const PROFILE_COMPOUND_RE = /\?\s*\S|\balso\b|\bremember that\b|\band\s+(?:the|what|how|tell|show)\b/i;
+
 export function classifyIntent(text: string): StudentIntentTool {
   // 3 Dec (review): a phone keyboard types the curly apostrophe ("what’s my visa"); it is read as the straight one, so both route the same way.
   const t = (text ?? "").normalize("NFC").replace(/[\u2018\u2019]/g, "'");
@@ -2408,6 +2410,8 @@ export function classifyIntent(text: string): StudentIntentTool {
   for (const [tool, re] of INTENT_RULES) {
     if (tool === "explore" && direct) continue;
     if (tool === "profile_view" && isConfirmation(t)) return "profile_confirm";
+    // P0-a: a second clause with its own ask ("... and also the fees of MIT", "... also remember that I like drones") goes the normal way.
+    if (tool === "profile_view" && PROFILE_COMPOUND_RE.test(t)) continue;
     // A saved career goal is a personal preference. Keep any separate request
     // for bookmarked careers in the same question visible to this rule.
     if (tool === "pathlynks_saved_careers" && /\bcareer\s+goals?\b/i.test(t)) {

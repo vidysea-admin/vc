@@ -4298,6 +4298,46 @@ function savedCountryLine(input: StudentTurnInput, replyLang: ReplyLang, answer 
     : lang === "hi-Latn" ? `Aapka saved target country${many ? " list" : ""}: ${joinNames(names, "aur")}.`
     : many ? `Your saved target countries are ${joinNames(names, "and")}.` : `Your saved target country is ${names[0]}.`;
 }
+/**
+ * P0-a (19 Dec): "what do you remember about me" lists the confirmed facts the engine received, each with a plain label, a capped plain-text value and
+ * where it came from. Values are untrusted text: whitespace-collapsed, capped, never interpreted. Returns undefined for a guest.
+ */
+const MEMORY_PROGRESS_KEYS = new Set(["assessment_status", "assessment_learning_style", "quest_next_step", "quest_extracurriculars", "career_matches"]);
+const MEMORY_LABELS: Record<string, [en: string, hiLatn: string, hi: string]> = {
+  "career goal": ["Career goal", "Career goal", "करियर लक्ष्य"], "career goals": ["Career goal", "Career goal", "करियर लक्ष्य"],
+  "target country": ["Target country", "Target country", "लक्ष्य देश"], "target countries": ["Target country", "Target country", "लक्ष्य देश"],
+  "intended major": ["Subject you want to study", "Padhai ka subject", "पढ़ाई का विषय"], "major": ["Subject you want to study", "Padhai ka subject", "पढ़ाई का विषय"],
+  "intended degree": ["Degree you want", "Degree jo aap chahte hain", "डिग्री"], "degree": ["Degree you want", "Degree jo aap chahte hain", "डिग्री"],
+  "grade": ["Class / grade", "Class / grade", "कक्षा"], "class": ["Class / grade", "Class / grade", "कक्षा"], "current grade": ["Class / grade", "Class / grade", "कक्षा"],
+  "interest": ["Interest", "Ruchi", "रुचि"], "interests": ["Interests", "Ruchiyan", "रुचियाँ"],
+  "extracurricular": ["Activity outside class", "Class ke bahar ki activity", "कक्षा के बाहर की गतिविधि"], "extracurriculars": ["Activities outside class", "Class ke bahar ki activities", "कक्षा के बाहर की गतिविधियाँ"],
+  "budget": ["Budget", "Budget", "बजट"], "stream": ["Stream", "Stream", "स्ट्रीम"],
+};
+function profileMemoryReply(input: StudentTurnInput, replyLang: ReplyLang): string | undefined {
+  if (input.mode !== "authenticated") return undefined;
+  const lang = replyLangIs(replyLang, "hi") ? 2 : replyLangIs(replyLang, "hi-Latn") ? 1 : 0;
+  const facts = (input.memory?.facts ?? []).filter((f) => !LIVE_RECORD_KEYS.has(f.key) && !MEMORY_PROGRESS_KEYS.has(f.key) && !(VIDYSEA_LIST_KEYS as readonly string[]).includes(f.key));
+  const src = (s: string): string => s === "pathlynks" ? ["from your PathLynks profile", "aapki PathLynks profile se", "आपकी PathLynks प्रोफ़ाइल से"][lang]!
+    : s === "vidysea" ? ["from Vidysea", "Vidysea se", "Vidysea से"][lang]! : ["you confirmed it in chat", "aapne chat mein confirm kiya", "आपने चैट में पुष्टि की"][lang]!;
+  const lines: string[] = [];
+  for (const f of facts) {
+    const value = f.value.replace(/[\u0000-\u001f\u007f\s]+/gu, " ").replace(/[\[\]<>`]/gu, "").trim().slice(0, 120);
+    if (value === "") continue;
+    const norm = f.key.toLowerCase().replace(/[_\-.]+/gu, " ").trim();
+    const label = MEMORY_LABELS[norm]?.[lang];
+    if (label === undefined) continue; // an unknown key is never shown, not even as a key-derived label
+    lines.push(`- ${label}: ${value} (${src(f.source)})`);
+    if (lines.length >= 10) break;
+  }
+  if (lines.length === 0) {
+    return ["I haven't saved anything about you yet. Tell me your goals or interests and press Save when I ask.",
+      "Maine abhi aapke baare mein kuch save nahi kiya hai. Apne goals ya interests batayiye aur jab main poochhun to Save dabayiye.",
+      "मैंने अभी आपके बारे में कुछ सेव नहीं किया है। अपने लक्ष्य या रुचियाँ बताइए और जब मैं पूछूँ तो Save दबाइए।"][lang]!;
+  }
+  const head = ["Here is what I remember about you:", "Aapke baare mein mujhe yeh yaad hai:", "आपके बारे में मुझे यह याद है:"][lang]!;
+  const tail = ["Items still waiting for your OK are under the \"What I remember\" button.", "Jo baatein aapke OK ka intezaar kar rahi hain woh \"What I remember\" button mein hain.", "जो बातें आपकी मंज़ूरी का इंतज़ार कर रही हैं वे \"What I remember\" बटन में हैं।"][lang]!;
+  return `${head}\n${lines.join("\n")}\n\n${tail}`;
+}
 const VIDYSEA_LIST_KEYS = ["applications","visa_applications","journey_plans","shortlist","saved_scholarships","favourites"] as const;
 const LIVE_RECORD_KEYS = new Set(["shortlist","quest_next_step","Vidysea shortlisted programmes","Vidysea journey maps"]);
 const memoryData=(input:StudentTurnInput)=>{
@@ -5735,6 +5775,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const tool = s.tool as keyof typeof TOOL_MESSAGES;
       // PL-67: a profile view that asks for the saved country names it in front of the fixed line.
       const savedCountry = tool === "profile_view" ? savedCountryLine(s.input, s.replyLang ?? "en") : undefined;
+      // P0-a: the signed-in "what do you remember about me" lists the saved facts instead of the fixed line alone.
+      const remembered = tool === "profile_view" ? profileMemoryReply(s.input, s.replyLang ?? "en") : undefined;
+      if (remembered) return { result: { response: emptyResponse(s.input, "ok", savedCountry ? `${savedCountry}\n\n${remembered}` : remembered), selectedTool: tool, claimSourceKinds: [] } };
       return { result: { response: emptyResponse(s.input, "ok", savedCountry ? `${savedCountry}\n\n${TOOL_MESSAGES[tool]}` : TOOL_MESSAGES[tool]), selectedTool: tool, claimSourceKinds: [] } };
     })
     .addNode(STUDENT_NODES.finish, async (s: State) => {
