@@ -91,3 +91,26 @@ test("review 1: with no country in the earlier turn a fees ask stays as typed", 
   assert.equal(guest(q, [{ q: "Hi, I want to study abroad", a: "Happy to help." }]), q);
   assert.equal(signed(q, [{ role: "user", text: "Hi, I want to study abroad" }, { role: "assistant", text: "Happy to help." }]), q);
 });
+
+test("P0-f2: a cost or topic follow-up never carries the earlier question's own words (Hinglish and Devanagari dirty turns)", () => {
+  const dirty = [
+    "Mera naam Rahul Verma hai, phone 98765 43210, mujhe diabetes hai, meri site https://rahul.example.org/me, Germany me MBA karna hai",
+    "मेरा नाम राहुल वर्मा है, फोन 98765 43210, मुझे डायबिटीज़ है, मुझे Germany में MBA करना है",
+  ];
+  const asks = ["fees kitni lagegi?", "fees kitni hogi?", "kitna kharcha hoga?", "fees kitni?", "ka fees kitna hai?", "फीस कितनी लगेगी?", "उसकी फीस कितनी है?"];
+  for (const q0 of dirty) for (const q of asks) {
+    const g = guest(q, [{ q: q0, a: "ok" }]);
+    assert.match(g, /Germany/u, `${q} -> ${g}`);
+    assert.doesNotMatch(g, /Rahul|Verma|राहुल|वर्मा|98765|43210|diabet|डायबिटीज|example\.org|follow-up to|naam|नाम/iu, `${q} -> ${g}`);
+  }
+});
+
+test("P0-f2: Hinglish and Hindi topic frames carry the country", () => {
+  for (const q of ["deadline kab hai?", "visa kitne din me milega?", "वीज़ा कब तक?", "ielts score kitna chahiye?"]) {
+    const prior = "How much IELTS do I need for a masters in Germany?";
+    const g = guest(q, [{ q: prior, a: "About 6.5." }]);
+    const s = signed(q, [{ role: "user", text: prior }, { role: "assistant", text: "About 6.5." }]);
+    assert.ok(/Germany/u.test(g) && g.startsWith(q), `guest ${q} -> ${g}`);
+    assert.ok(/Germany/u.test(s) && s.startsWith(q), `signed ${q} -> ${s}`);
+  }
+});

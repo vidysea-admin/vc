@@ -2873,13 +2873,13 @@ const BUDGET_FIT_RE = new RegExp(String.raw`^\s*(?:kya\s+)?${BUDGET_AMOUNT}\s+(?
  * with a fixed topic word, no country, no subject of its own and no own-data cue is shaped as a follow-up; the caller still checks that the
  * earlier turn named exactly one country (topicAskCarries). Score and band words count only beside an exam named earlier.
  */
-const TOPIC_ASK_RE = /\b(?:documents?|papers|visas?|fees?|tuition|costs?|scholarships?|deadlines?|intakes?|eligibility|requirements?|ielts|toefl|pte|salary|jobs?|loans?|accommodation)\b|\bdocuments?\b|दस्तावेज़?|दस्तावेज|कागज़ात|कागजात|वीज़ा|वीजा|फीस|स्कॉलरशिप/iu;
+const TOPIC_ASK_RE = /\b(?:documents?|papers|visas?|fees?|tuition|costs?|scholarships?|deadlines?|intakes?|eligibility|requirements?|ielts|toefl|pte|salary|jobs?|loans?|accommodation)\b|\bdocuments?\b|दस्तावेज़?|दस्तावेज|कागज़ात|कागजात|वीज\u093Cा|वीज\u095Bा|वीजा|फीस|स्कॉलरशिप/iu;
 const TOPIC_WORK_RE = /\bwork\b/iu;
 const TOPIC_SCORE_RE = /\b(?:scores?|bands?)\b|स्कोर|बैंड/iu;
 const EXAM_WORD_RE = /^(?:ielts|toefl|pte|gre|gmat|duolingo|sat)$/u;
 const TOPIC_FRAME = new Set(("what which how much many is are the a an do does i need needed required require there any enough minimum min for of " +
   "kya kaun kaunse kitna kitni kitne chahiye chahie hai hain lagta lagti lagega lagegi lagenge hoga hogi ka ki ke me mein liye and aur also " +
-  "कौन से क्या कितना कितनी कितने चाहिए है हैं लगेगा लगेगी होगा होगी का की के में और").split(" "));
+  "kab din milega milegi tak कब दिन तक मिलेगा मिलेगी कौन से क्या कितना कितनी कितने चाहिए है हैं लगेगा लगेगी होगा होगी का की के में और").split(" "));
 function topicAskShape(text: string): boolean {
   const t = text.normalize("NFKC");
   if (t.trim().split(/\s+/u).length > 8 || countriesIn(t).length > 0 || countriesInLocalized(t).length > 0) return false;
@@ -2905,7 +2905,7 @@ function topicAskCarries(text: string, lastQ: string): boolean {
 function topicCarryAbout(rawQ: string): string {
   const q = withoutHomeCountry(rawQ).replace(/\S*@\S*|(?:https?:\/\/|www\.)\S+/giu, " ");
   const where = countriesInLocalized(q);
-  const words = [...new Set([...pathlynksSubjectWords(q), ...followUpTopicWords(q).filter((w) => EXAM_WORD_RE.test(w))])].slice(0, FOLLOW_UP_TOPIC_MAX);
+  const words = [...new Set([...pathlynksSubjectWords(q), ...followUpTopicWords(q)])].slice(0, FOLLOW_UP_TOPIC_MAX);
   return [words.join(" "), where.length === 1 ? `studying in ${titleCase(where[0]!)}` : ""].filter((x) => x !== "").join(", ");
 }
 function guestCarryShape(text: string): boolean {
@@ -3779,6 +3779,10 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     if (countriesIn(lastQ).length === 0 && pathlynksSubjectWords(lastQ).length === 0) return typed;
   }
   if (guestCarryShapeBase(fixed)) {
+    // P0-f2: the earlier question's own words never cross; only allow-listed subject and topic words and one country do.
+    // A cost ask whose earlier question holds anything personal (identity or possessive words, digits, an address or a link) carries only
+    // allow-listed words and one country, never the question itself; a clean earlier question still carries as before (masked, judged).
+    if (pronounCostFollowUp(fixed) && PERSONAL_EARLIER_RE.test(carryTarget(context)?.q.normalize("NFKC") ?? "")) return carryPreviousAbout(fixed, context) ?? typed;
     return carryPreviousQuestion(fixed, context, redact) ?? typed;
   }
   // P0-f: a bare topic ask carries only allow-listed words and one country, never the earlier question's own words.
@@ -3934,6 +3938,15 @@ function carryTarget(context: readonly GuestContextTurn[]): GuestContextTurn | u
   while (end > 1 && bare(context[end - 1]!.q)) end--;
   // Only an answered turn is carried (an unanswered one carries nothing, as for lists).
   return namedSourceTurn(context.slice(0, end));
+}
+const PERSONAL_EARLIER_RE = /\b(?:my|mera|meri|mere|mujhe|main|naam|name|phone|mobile|number|email|i\s*am|i'?m|i\s+have|i\s+live|from)\b|मेरा|मेरी|मेरे|मुझे|मैं|नाम|फोन|फ़ोन|नंबर|(?:\d\D*){6,}|@|https?:|www\./iu;
+function carryPreviousAbout(current: string, context: readonly GuestContextTurn[]): string | undefined {
+  // The same safety gates as carryPreviousQuestion, read on the raw earlier question; the raw text itself is never carried.
+  const last = carryTarget(context);
+  if (distressAsk(current) || !last || crisisGuard(last.q).level !== "none" || stressSignal(last.q) || publicSmallTalkReply(last.q) !== undefined ||
+      pronounCostFollowUp(last.q) || /^\s*(?:and|aur|what\s+about|how\s+about)\b/iu.test(last.q) || last.q.toLowerCase().trim() === current.trim().toLowerCase()) return undefined;
+  const about = topicCarryAbout(last.q);
+  return about === "" ? undefined : `${current.trimEnd()} ${SIGNED_IN_CARRY}${about})`;
 }
 function carryPreviousQuestion(current: string, context: readonly GuestContextTurn[], redact: ((s: string) => string) | undefined): string | undefined {
   // r39 (13 Dec, safety): an ask that itself shows crisis, stress or distress ("uski taiyari kaise karun, sab bekaar lagta hai") never carries
