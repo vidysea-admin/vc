@@ -3105,6 +3105,7 @@
     }
     async function resource(path, method, body) {
       if (!authValid || destroyed) return {ok:false,status:0};
+      if (method && method !== 'GET') listCache = {}; // a write (turn, decision, new chat) makes every earlier list read stale
       var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 130000);
       controllers.add(ctl);
       try {
@@ -3120,9 +3121,39 @@
         }
         if (destroyed || ctl.signal.aborted) return {ok:false,status:0};
         // 30 Nov: VC answers a student it treats as a minor without guardian consent 403 consent_required on the thread list, the profile and the decisions; flagged so callers can say so
-        return {ok:res.ok, status:res.status, body:data, consent:res.status === 403 && !!data && data.error === 'consent_required'};
+        var waitMs = 0;
+        if (res.status === 429 || res.status === 503) { // Retry-After in seconds; read only to pace our own re-reads
+          try { var ra = res.headers && typeof res.headers.get === 'function' ? Number(res.headers.get('retry-after')) : NaN; if (ra > 0 && ra < 3600) waitMs = Math.round(ra * 1000); } catch (ignore) {}
+        }
+        return {ok:res.ok, status:res.status, body:data, retryAfterMs:waitMs, consent:res.status === 403 && !!data && data.error === 'consent_required'};
       } catch (e) { if (e && e.signedOut) { clearEvidence(); forgetGuestChat(); } return {ok:false,status:e && e.signedOut ? 401 : 0}; }
-      finally { clearTimeout(timer); controllers.delete(ctl); }
+      finally { clearTimeout(timer); controllers.delete(ctl); if (method && method !== 'GET') listCache = {}; }
+    }
+    // 19 Dec (live): the widget spent the API's 30 reads a minute on its own list and profile reads, so a real turn got 429. A good GET /threads or /profile
+    // is reused for FRESH_MS and concurrent calls share one request. Every write (turn, decision, new chat) and every 401/403 drops the lot, so the check
+    // after a turn always reads again. A failed read is never kept.
+    var listCache = {}, freshMs = (env && typeof env.freshMs === 'number') ? env.freshMs : 5000;
+    var retryCapMs = (env && typeof env.retryAfterCapMs === 'number') ? env.retryAfterCapMs : 15000;
+    var coolUntil = 0, lastListStatus = 0, lastRetryAfterMs = 0;
+    var BUSY_TEXT = "Lots of questions at once \u2014 please wait a few seconds and try again.";
+    function copyRes(r) { return r && r.body !== undefined && r.body !== null ? Object.assign({}, r, {body:JSON.parse(JSON.stringify(r.body))}) : Object.assign({}, r); }
+    function cachedGet(path, force) {
+      var c = listCache[path], t = profileNow();
+      if (!force && c) {
+        if (c.pending) return c.pending.then(copyRes);
+        if (c.res && t >= c.at && t - c.at < freshMs) return Promise.resolve(copyRes(c.res));
+      }
+      var e = {pending:null,res:null,at:0};
+      listCache[path] = e;
+      e.pending = resource(path).then(function (r) {
+        e.pending = null;
+        if (r.ok && listCache[path] === e) { e.res = r; e.at = profileNow(); }
+        else if (listCache[path] === e) delete listCache[path];
+        if (r.status === 429) coolUntil = profileNow() + Math.min(retryCapMs, r.retryAfterMs || 3000);
+        if (r.status === 401 || r.status === 403) listCache = {};
+        return r;
+      });
+      return e.pending.then(copyRes);
     }
     function validId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id); }
     function clearHistory() {
@@ -3142,21 +3173,24 @@
     }
     var listRetryMs = (env && Array.isArray(env.listRetryMs)) ? env.listRetryMs : [1500, 4000], busyList = false;
     function listBusy(r) { return !!r && !r.ok && (r.status === 429 || r.status >= 500) && authValid; }
-    async function refreshThreads() {
+    async function refreshThreads(single, force) {
       var passive=signedPortal() && !!selectedThread && !busy;
       if (passive && direct) {
         try { await direct.tokens.renew(); } catch (err) { return revokePortal(); }
       }
       // r37 P0 (R37-1): a busy list (429 or 5xx) says nothing about who is signed in. Retry it briefly;
       // ownership is still proven only by a good list, so a list that stays busy never sends a turn.
-      var r = await resource('/threads');
-      for (var lr=0; !destroyed && listBusy(r) && lr<listRetryMs.length; lr++) {
-        await new Promise(function (done) { setTimeout(done, listRetryMs[lr]); });
-        r = await resource('/threads');
+      var r = await cachedGet('/threads', !!force);
+      for (var lr=0; !destroyed && !single && listBusy(r) && lr<listRetryMs.length; lr++) {
+        // a 429 is paced by the server's Retry-After (bounded); retrying it at once only deepens the storm
+        var pause = r.status === 429 ? Math.max(listRetryMs[lr], Math.min(retryCapMs, r.retryAfterMs || 0)) : listRetryMs[lr];
+        await new Promise(function (done) { setTimeout(done, pause); });
+        r = await cachedGet('/threads', true);
       }
+      lastListStatus = r.status; lastRetryAfterMs = r.retryAfterMs || 0;
       busyList = !destroyed && listBusy(r);
       if (!destroyed) listConsent = !!r.consent; // each list answer sets it, so a later non-consent failure clears it
-      if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return passive ? revokePortal() : false;
+      if (destroyed || !r.ok || !r.body || !Array.isArray(r.body.threads)) return passive && r.status !== 429 ? revokePortal() : false; // a 429 only says wait: nothing is revoked
       ownedThreads = r.body.threads.slice(0,50).filter(function (t) { return t && validId(t.threadId); });
       // G6 part 2B: a one-time note from the server, only on Vidysea, with the closed-list search the student asked for on PathLynks.
       if (!arrivalSearch && pageOrigin===portalPages[1].origin) arrivalSearch=arrivalNote(r.body.arrival);
@@ -3207,14 +3241,16 @@
       var epoch = ++profileEpoch, thread = selectedThread;
       var passive=signedPortal() && !!thread && !busy;
       var guarded=checkingPortal || passive;
-      if (passive && !await samePortalOwner()) return revokePortal();
-      var r = await resource('/profile');
+      ownerBusy=false;
+      if (passive && !await samePortalOwner()) return ownerBusy ? false : revokePortal();
+      var r = await cachedGet('/profile', !!decision); // a memory decision is compared with a profile read right now
+      if (!destroyed && r.status === 429) { busyList = true; lastListStatus = 429; } // busy, not a login problem
       // t057 run8 C6: the API returns 20 minus the live Vidysea/Pathlynks facts per page and a nextCursor; a proposal on a later page was never shown
       var more = r.ok && r.body && r.body.memory && Array.isArray(r.body.memory.items) ? r.body.memory.nextCursor : undefined;
       for (var pg = 0; typeof more === 'string' && more && pg < 5; pg++) {
         var nx = await resource('/profile?cursor=' + encodeURIComponent(more));
         if (!nx.ok || !nx.body || !nx.body.memory || !Array.isArray(nx.body.memory.items)) {
-          if (guarded) return passive ? revokePortal() : false;
+          if (guarded) return passive && nx.status !== 429 ? revokePortal() : false;
           break;
         }
         r.body.memory.items = r.body.memory.items.concat(nx.body.memory.items);
@@ -3229,7 +3265,7 @@
         if (!r.ok || !Array.isArray(items) || more!==undefined || items.some(function(item){
           return !item || typeof item.key!=="string" || !item.key || typeof item.value!=="string" ||
             typeof item.readOnly!=="boolean" || (!item.readOnly && !validId(item.factId));
-        }) || !await samePortalOwner()) return passive ? revokePortal() : false;
+        }) || !await samePortalOwner()) return passive && r.status !== 429 && !ownerBusy ? revokePortal() : false;
         if (destroyed || epoch!==profileEpoch || thread!==selectedThread) return false;
         if (decision && !sameDecision(items,decision)) return false;
       }
@@ -3327,7 +3363,7 @@
     function foldAskIfCramped() { if (askHeadNow && askBodyNow && !askTouched && askOpen && !panel.hidden && log.clientHeight && log.clientHeight < 160) { askOpen = false; askHeadNow.setAttribute('aria-expanded','false'); askBodyNow.hidden = true; } }
     function keepLogEnd() { if (logAtBottom && !panel.hidden) log.scrollTop = log.scrollHeight; }
     // t057 run8 C6: the server publishes a proposed fact some seconds AFTER the reply (detached extraction), so the refresh right after the turn misses it.
-    var profilePollTimers = [], profilePollMs = (env && Array.isArray(env.profilePollMs)) ? env.profilePollMs : [6000, 15000, 30000, 60000];
+    var profilePollTimers = [], profilePollMs = (env && Array.isArray(env.profilePollMs)) ? env.profilePollMs : [6000, 20000]; // 19 Dec: two follow-up reads, not four (the API allows 30 requests a minute)
     function pollProfileAfterTurn() {
       var thread = selectedThread;
       profilePollTimers.splice(0).forEach(clearTimeout);
@@ -3335,6 +3371,8 @@
       profilePollMs.forEach(function (ms) {
         profilePollTimers.push(setTimeout(function () {
           if (destroyed || busy || thread !== selectedThread) return;
+          var pc = listCache['/profile'];
+          if (profileNow() < coolUntil || (pc && (pc.pending || (pc.res && profileNow() >= pc.at && profileNow() - pc.at < freshMs)))) return; // just read, or the API said wait
           var ae = host.shadowRoot && host.shadowRoot.activeElement;   // never rebuild the panel under a visitor who is typing a correction
           // 3 Dec: the drop-down header keeps focus after a fold. That must not stop a new item (or the count) from arriving: the rebuild
           // goes ahead and refreshProfile puts focus back on the new header.
@@ -3584,13 +3622,14 @@
       }
       retireFreshChoice();
       if (voiceCtl) voiceCtl.stop();
-      var epoch = ++threadEpoch; ++profileEpoch; pendingChoice = null;
+      var epoch = ++threadEpoch; ++profileEpoch; pendingChoice = null; listCache = {}; // a read started for the thread being left must not answer for the new one
       selectedThread = id; readOnlyChat = false; threadSelect.value = id; pendingTurn = null; input.value = ''; clearHistory();
       memoryListeners.splice(0).forEach(function (off) { off(); }); memory.textContent = ''; memory.appendChild(factsSheet("Not loaded yet."));
       setBusy(true);
       var r = await resource('/threads/' + encodeURIComponent(id));
       if (destroyed || epoch !== threadEpoch) return false;
       if (checkingPortal && !await samePortalOwner(!!(r.body && r.body.readOnlySite))) {
+        if (ownerBusy) { ownerBusy=false; selectedThread=''; threadSelect.value=''; if(!destroyed){setBusy(false);add('err',BUSY_TEXT);} return false; } // a 429 list proves nothing about the login
         revokePortal(); if(!destroyed)setBusy(false); return false;
       }
       if (!r.ok || !r.body || r.body.threadId !== id || !Array.isArray(r.body.turns)) {
@@ -3636,7 +3675,7 @@
       if (!ownedThreads.some(function (t) {return t.threadId===meta.threadId;})) ownedThreads.unshift(meta);
       if (readOnlyChat && !input.value) { input.value = priorDraft; updateCount(); }
       readOnlyChat = false;
-      selectedThread = meta.threadId; ++threadEpoch; pendingTurn = null; pendingChoice = null; clearHistory(); drawThreads();
+      listCache = {}; selectedThread = meta.threadId; ++threadEpoch; pendingTurn = null; pendingChoice = null; clearHistory(); drawThreads();
       if (await refreshProfile()) profileCheckedAt=profileNow();
       else if (checkingPortal) { revokePortal(); if(!destroyed)setBusy(false); return false; }
       if (destroyed) return false;
@@ -3659,11 +3698,17 @@
         // A proxy authenticates each request against the host's current
         // session. A recently opened thread can already have changed owners.
         checkingPortal=true;
-        return await samePortalOwner(readOnlyChat) || revokePortal();
+        return await samePortalOwner(readOnlyChat) || (ownerBusyNote() ? false : revokePortal());
       }
       if (!readOnlyChat) return prepareIdleChat(input.value.trim());
       checkingPortal=true;
-      if (!await samePortalOwner(true)) return revokePortal();
+      if (!await samePortalOwner(true)) return ownerBusyNote() ? false : revokePortal();
+      return true;
+    }
+    // The owner check failed only because the list answered 429: say so calmly and keep the chat and the draft. True = handled (the caller returns false, no revoke).
+    function ownerBusyNote() {
+      if (!ownerBusy || destroyed) return false;
+      ownerBusy = false; add('err',BUSY_TEXT);
       return true;
     }
     function needsPortalCheck() {
@@ -3676,7 +3721,7 @@
     // The old student's UI, memory controls and draft must not survive it.
     function revokePortal() {
       if (destroyed) return false;
-      ++profileEpoch;
+      ++profileEpoch; listCache = {};
       profileCheckedAt=undefined;
       profilePollTimers.splice(0).forEach(clearTimeout);
       clearHistory(); forgetGuestChat(); retireFreshChoice();
@@ -3689,6 +3734,12 @@
       else add('err',"I couldn't verify this chat. Please check your login and try again.");
       return false;
     }
+    // A busy list or profile (429/5xx) is not a login problem: keep the chat and the draft, say so calmly, send nothing.
+    function failOrBusy() {
+      if (destroyed) return false;
+      if (busyList && lastListStatus === 429 && !consentNeeded && !listConsent) { busyList=false; add('err',BUSY_TEXT); return false; }
+      return revokePortal();
+    }
     function sameDecision(items,choice) {
       var matches=items.filter(function(item){return item.factId===choice.factId && !item.readOnly;});
       if (matches.length!==1) return false;
@@ -3699,11 +3750,13 @@
       return !!candidate && candidate.candidateId===choice.candidateId && candidate.expectedVersion===choice.expectedVersion &&
         candidate.value===choice.value && candidate.oldValue===choice.oldValue && candidate.key===choice.key;
     }
+    var ownerBusy = false; // the last samePortalOwner failed only because the list answered 429
     async function samePortalOwner(readOnly) {
+      ownerBusy = false;
       if (destroyed || !signedPortal()) return false;
       if (direct) {
         try { await direct.tokens.renew(); } catch (err) { return false; }
-      } else if (!await refreshThreads()) return false;
+      } else if (!await refreshThreads()) { ownerBusy = lastListStatus === 429; return false; }
       return !destroyed && !listConsent && (readOnly ?
         ownedThreads.some(function(t){return t.threadId===selectedThread && !!t.readOnlySite;}) :
         !readOnlyChat && ownsSelectedThread());
@@ -3727,12 +3780,12 @@
         catch (err) { return revokePortal(); }
       }
       if (!current()) return false;
-      if (!await refreshThreads() || !ownsSelectedThread()) return revokePortal();
+      if (!await refreshThreads(false, true) || !ownsSelectedThread()) return failOrBusy(); // always a list read now: ownership may have been revoked inside the freshness window
       if (!current()) return false;
       // No evidence from the old snapshot remains. refreshProfile rebinds
       // the account rows only after the same local thread has been verified.
       accountLines=undefined;
-      if (!await refreshProfile(decision)) return revokePortal();
+      if (!await refreshProfile(decision)) return failOrBusy();
       if (!current()) return false;
       profileCheckedAt=profileNow();
       return true;
@@ -3773,7 +3826,7 @@
           checkingPortal=true;
           pendingEvidence=submittedScope;
           readyToSend=await samePortalOwner();
-          if (!readyToSend) revokePortal();
+          if (!readyToSend) failOrBusy();
           else readyToSend=sendVersion===scopeVersion && !panel.hidden && input.value===draftAtSend && !consentNeeded;
         }
         if (destroyed) return;
@@ -3811,6 +3864,9 @@
       if (signedPortal() && r.ok && r.body && r.body.state==="ok" && own(r.body,"liveRecord")) checkingPortal=true;
       if (checkingPortal && (r.status===401 || r.status===403 || r.status===404 ||
           (r.ok && r.body && r.body.state!=="escalated" && !await samePortalOwner()))) {
+        if (r.ok && ownerBusy && !destroyed) { // the reply is held back (nothing unverified is shown); Retry replays the same turn
+          ownerBusy=false; clearEvidence(); restoreDraft(text); add('err',BUSY_TEXT); setBusy(false); return;
+        }
         revokePortal(); if(!destroyed)setBusy(false); return;
       }
       // G5: the id is dropped only when the server says it is done with it: carried, or "none" (it holds no rows for this tenant). A crisis turn, a timeout or an error never drops it.
@@ -3935,6 +3991,8 @@
           // A deliberate subsequent Retry gets a new key only when server says the snapshot changed.
           if (r.body && r.body.retryWithNewTurn === true && /^(memory_changed|policy_changed|stale_memory|stale_response)$/.test(r.body.error || '')) pendingTurn.freshOnRetry = true;
           add('err','Memory or chat state changed. Review the current choice, then retry your message.');
+        } else if (r.status === 429) {
+          add('err',BUSY_TEXT); // calm busy note; restoreDraft above already put the student's text back
         } else add('err',r.status === 401 || r.status === 403 ? 'Please sign in again. Your question is kept for Retry.' : 'Could not get a reply. Your question is kept for Retry.');
       }
       // The student may type the precise action instead of pressing the
@@ -3942,8 +4000,10 @@
       var request = check && check.learning && recentEvidence && recentEvidence.openReport &&
         /^(?:please\s+)?check\s+my\s+learning\s+style\s+report(?:\s+and\s+(?:tell\s+me\s+)?how\s+(?:i\s+should|should\s+i|can\s+i)\s+use\s+it\s+to\s+study\s+biology)?[?.!]*$/i.test(turn.text)
         ? recentEvidence.openReport : null;
-      var profileOK = await refreshProfile();
-      if (checkingPortal && !profileOK) {
+      var turnBusy = r.status === 429;
+      if (turnBusy) coolUntil = Math.max(coolUntil, profileNow() + Math.min(retryCapMs, r.retryAfterMs || 3000)); // no read of ours while the API says wait
+      var profileOK = turnBusy ? false : await refreshProfile();
+      if (checkingPortal && !profileOK && !turnBusy && !(busyList && !consentNeeded)) { // a busy (429) profile read is not a failed login: the answer already shown stays
         revokePortal();
         if (!destroyed) {
           if (signedReply && signedReply.state==="escalated") showReply(normalizeReply({state:"escalated"}));
@@ -4423,6 +4483,14 @@
       arrivalReady=true; // G6 2B: from here a captured note may be offered by any later quiet list read (busy blocks the first)
       setBusy(true);
       var loaded = await refreshThreads();
+      // 19 Dec (live): a 429 on the first list left a signed-in student with no chats and, by the host's next move, in guest mode. A 429 says nothing
+      // about the login: say so calmly, wait as told (bounded) and read the list up to two more times. Only a real 401/403 ends signed-in mode.
+      for (var sr = 0; !destroyed && !loaded && lastListStatus === 429 && sr < 2; sr++) {
+        if (sr === 0) add('note', BUSY_TEXT);
+        await new Promise(function (done) { setTimeout(done, Math.min(retryCapMs, lastRetryAfterMs || 3000)); });
+        if (destroyed) return false;
+        loaded = await refreshThreads(true); // one read per try: the three above already ran
+      }
       if (destroyed) return false;
       setBusy(false);
       if (!loaded && keepClosed) reveal(false);

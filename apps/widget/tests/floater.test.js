@@ -122,7 +122,7 @@ function setup(cfgOver, opts) {
   if (opts.location) win.location = opts.location; // 5 Dec: a full fake location (origin, pathname, assign) for the site search
   if (opts.history) win.history = opts.history;
   const fetchImpl = opts.fetch || (async () => okReply("Hello from VC."));
-  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, now: opts.now, profilePollMs: opts.profilePollMs, listRetryMs: opts.listRetryMs, nudgeMs: opts.nudgeMs || [0, 0] });
+  const h = W.mount(KEY_CFG(cfgOver), doc, fetchImpl, { win: win, now: opts.now, profilePollMs: opts.profilePollMs, listRetryMs: opts.listRetryMs, freshMs: opts.freshMs === undefined ? 0 : opts.freshMs, nudgeMs: opts.nudgeMs || [0, 0] });
   const shadow = h.host.shadowRoot;
   const q = {
     h, doc, win, shadow,
@@ -2066,7 +2066,7 @@ const rbFixture = async function (spec) {
   if (spec.layout !== undefined) cfg.layout = spec.layout;
   if (spec.auth) Object.assign(cfg, { mode: "proxy", key: "", turnUrl: BASE + "/threads", authenticated: { basePath: BASE }, site: "" });
   else Object.assign(cfg, { mode: "key", key: "vck_demo_key", turnUrl: "http://127.0.0.1:1/v1/public/chat/turns", site: "demo" });
-  const h = window.VCWidget.mount(cfg, document, fx, { profilePollMs: spec.pollMs || [] });
+  const h = window.VCWidget.mount(cfg, document, fx, { profilePollMs: spec.pollMs || [], freshMs: 0 });
   window.__h = h;
   if (spec.auth) await h.ready;
   if (!spec.noOpen) h.open();
@@ -3660,7 +3660,7 @@ function dxMount(w, cfgOver, authOver) {
   const win = makeWin(1280, 800);
   const cfg = DX_CFG(cfgOver);
   if (authOver) cfg.authenticated = authOver;
-  const h = W.mount(cfg, doc, w.fetch, { win, profilePollMs: [], now: () => w.now });
+  const h = W.mount(cfg, doc, w.fetch, { win, profilePollMs: [], freshMs: 0, now: () => w.now });
   const shadow = h.host.shadowRoot;
   return { h, doc, win, shadow, log: byClass(shadow, "log"), input: shadow.find((n) => n.tagName === "TEXTAREA"), status: byClass(shadow, "status") };
 }

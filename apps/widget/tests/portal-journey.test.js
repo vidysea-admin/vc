@@ -75,7 +75,7 @@ async function world(response,o={}) {
   };
   const id=o.id||"thread-private";
   const fetcher=async (url,init)=>{
-    calls.push([url,init.body]);
+    calls.push([url,init.body,o.env&&o.env.now?o.env.now():Date.now()]);
     if(url.endsWith("/turns") && o.replaceAfterSend)o.replaced=true;
     if(url.endsWith("/turns") && o.change){
       if (o.change==="label") {label=elt("span","You are here");label.parentNode=card;}
@@ -85,12 +85,15 @@ async function world(response,o={}) {
       if (o.change==="hidden") head.hidden=true;
       if (o.change==="background") doc.hidden=true;
     }
-    if(url.endsWith("/threads") && o.busy && o.busy.left!==0){if(o.busy.left>0)o.busy.left--;return {ok:false,status:o.busy.status||429,headers:{get(){return null;}},json:async()=>({error:"rate_limited"})};}
+    if(url.endsWith("/threads") && o.busy && o.busy.left!==0){if(o.busy.left>0)o.busy.left--;return {ok:false,status:o.busy.status||429,headers:{get(k){return /retry-after/i.test(k)&&o.busy.retryAfter?String(o.busy.retryAfter):null;}},json:async()=>({error:"rate_limited"})};}
+    if(url.endsWith("/profile") && o.profile401){return {ok:false,status:401,headers:{get(){return null;}},json:async()=>({})};}
+    if(url.endsWith("/profile") && o.busyProfile && o.busyProfile.left!==0){if(o.busyProfile.left>0)o.busyProfile.left--;return {ok:false,status:429,headers:{get(){return null;}},json:async()=>({error:"rate_limited"})};}
+    if(url.endsWith("/turns") && o.turn429){return {ok:false,status:429,headers:{get(){return null;}},json:async()=>({error:"rate_limited"})};}
     const body=url.endsWith("/profile")?{memory:{items:[]}}:url.endsWith("/threads")?{threads:[{threadId:o.lost?"else":id}]}:
       url.endsWith("/turns")?{state:"ok",claims:[],sources:[],...response}:{threadId:id,turns:o.history||[]};
     return {ok:true,status:200,headers:{get(){return null;}},json:async()=>body};
   };
-  const h=W.mount({ok:true,mode:"proxy",turnUrl:base+"/threads",authenticated:{basePath:base},title:"VC",color:"#1f5fbf",voice:false},doc,fetcher,{win,profilePollMs:[],nudgeMs:[0,0],listRetryMs:[1,1]});
+  const h=W.mount({ok:true,mode:"proxy",turnUrl:base+"/threads",authenticated:{basePath:base},title:"VC",color:"#1f5fbf",voice:false},doc,fetcher,{win,profilePollMs:[],nudgeMs:[0,0],listRetryMs:[1,1],freshMs:0,...(o.env||{})});
   await h.ready; h.open();
   const tree=h.host.shadowRoot,input=tree.find(n=>n.tagName==="TEXTAREA"),out=tree.find(n=>n.className==="log");
   const ask=async text=>{
@@ -299,7 +302,7 @@ for(const status of [429,503]) test("a busy thread list is retried and the turn 
   } finally {w.h.destroy();}
 });
 test("a thread list that stays busy never sends the turn and never blames the login",async()=>{
-  const o={}, w=await world({message:"x"},o);
+  const o={}, w=await world({message:"x"},o); 
   try {
     o.busy={left:-1,status:429};
     await w.ask("What is my next step?");
@@ -309,3 +312,174 @@ test("a thread list that stays busy never sends the turn and never blames the lo
     assert.match(w.out.textContent,/busy|try again/i);
   } finally {w.h.destroy();}
 });
+
+// 19 Dec (live): the widget spent the API's 30 requests a minute on its own list and profile reads, so a real turn got 429.
+const count=(w,re)=>w.calls.filter(c=>re.test(c[0])).length;
+const settle=async(w,n)=>{for(let i=0;i<200 && count(w,/\/turns$/)<n;i++) await new Promise(r=>setTimeout(r,3));await new Promise(r=>setTimeout(r,25));};
+test("four turns inside one minute use at most 20 requests and every turn is sent",async()=>{
+  const w=await world({message:"Here is your next step."},{env:{now:()=>1000,freshMs:5000}});
+  try {
+    for(let i=1;i<=4;i++){await w.ask("Question number "+i);await settle(w,i);}
+    assert.equal(count(w,/\/turns$/),4);
+    assert.ok(w.calls.length<=20,"requests: "+w.calls.length);
+    assert.ok(count(w,/\/threads$/)<=6,"thread lists: "+count(w,/\/threads$/));
+    assert.ok(count(w,/\/profile$/)<=7,"profile reads: "+count(w,/\/profile$/));
+  } finally {w.h.destroy();}
+});
+test("a thread list read inside the freshness window is reused, one outside it is read again",async()=>{
+  let clock=1000;
+  const w=await world({message:"ok"},{env:{now:()=>clock,freshMs:5000}});
+  try {
+    await w.ask("First question");await settle(w,1);
+    const before=count(w,/\/threads$/);
+    await w.ask("Second question");await settle(w,2);
+    const reused=count(w,/\/threads$/)-before;
+    clock+=20000;
+    const mid=count(w,/\/threads$/);
+    await w.ask("Third question");await settle(w,3);
+    assert.ok(reused<=1,"second turn re-read the list "+reused+" times");
+    assert.ok(count(w,/\/threads$/)-mid>=1,"a stale list is read again before the turn");
+  } finally {w.h.destroy();}
+});
+test("after a turn the profile is polled at most twice",async()=>{
+  const delays=[],real=global.setTimeout;
+  global.setTimeout=(fn,ms,...a)=>{if(ms>=5000&&ms<100000)delays.push(ms);return real(fn,ms,...a);};
+  const w=await world({message:"ok"},{env:{profilePollMs:undefined,freshMs:5000}});
+  try {await w.ask("Question");await settle(w,1);} finally {global.setTimeout=real;w.h.destroy();}
+  assert.ok(delays.length<=2,"poll timers: "+delays.join(","));
+  assert.ok(delays.length>=1);
+});
+test("a 429 on the turn shows a calm busy note, keeps the text, never says check your login",async()=>{
+  const w=await world({message:"x"},{turn429:true});
+  try {
+    await w.ask("Please help me choose");await settle(w,1);
+    assert.match(w.out.textContent,/Lots of questions at once/);
+    assert.doesNotMatch(w.out.textContent,/check your login|couldn't verify/i);
+    assert.equal(w.input.value,"Please help me choose");
+  } finally {w.h.destroy();}
+});
+test("a 429 on the profile read before a turn is busy, not a login problem, and the draft stays",async()=>{
+  let clock=1000;const o={env:{now:()=>clock}},w=await world({message:"x"},o);
+  try {
+    clock+=61000;o.busyProfile={left:-1};
+    await w.ask("Please help me choose");
+    for(let i=0;i<40;i++) await new Promise(r=>setTimeout(r,3));
+    assert.ok(!w.calls.some(c=>c[0].endsWith("/turns")));
+    assert.match(w.out.textContent,/Lots of questions at once/);
+    assert.doesNotMatch(w.out.textContent,/check your login/i);
+    assert.equal(w.input.value,"Please help me choose");
+  } finally {w.h.destroy();}
+});
+test("a signed-in start whose first list answers 429 waits as told, stays signed in and then loads",async()=>{
+  const w=await world({message:"Here you go."},{busy:{left:3,status:429,retryAfter:1},env:{retryAfterCapMs:5}});
+  try {
+    assert.equal(count(w,/\/threads$/),4,"initial read, two retries, one more try");
+    assert.ok(!w.calls.some(c=>/\/public\//.test(c[0])),"never the anonymous route");
+    assert.doesNotMatch(w.out.textContent,/check your login/i);
+    await w.ask("What is my next step?");await settle(w,1);
+    assert.ok(w.calls.some(c=>/threads\/thread-private\/turns$/.test(c[0])),"turn goes to the owned thread");
+  } finally {w.h.destroy();}
+});
+test("a signed-in start that stays 429 never switches to the anonymous route and shows the busy note",async()=>{
+  const w=await world({message:"x"},{busy:{left:-1,status:429,retryAfter:1},env:{retryAfterCapMs:5}});
+  try {
+    assert.equal(count(w,/\/threads$/),5,"three reads plus at most two more tries");
+    assert.ok(!w.calls.some(c=>/\/public\//.test(c[0])));
+    assert.match(w.out.textContent,/Lots of questions at once/);
+    assert.doesNotMatch(w.out.textContent,/check your login/i);
+  } finally {w.h.destroy();}
+});
+
+// P0-c review: a 429 on any background read (poll, background refresh) only says wait. It never revokes the chat, the memory or the draft.
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const KEPT=/Question one/, LOGIN=/check your login|couldn't verify/i;
+async function polled(o,env){
+  o.env={freshMs:0,...env};const w=await world({message:"Here is your answer."},o);
+  await w.ask("Question one");await settle(w,1);
+  w.input.value="my typed draft";
+  return w;
+}
+for(const [name,flag] of [["profile read of the poll","busyProfile"],["list read of the poll","busy"]]) test("a 429 on the "+name+" keeps the chat, memory and typed text",async()=>{
+  const o={}, w=await polled(o,{profilePollMs:[30]});
+  try {
+    o[flag]=flag==="busy"?{left:-1,status:429,retryAfter:1}:{left:-1};
+    await wait(150);
+    assert.match(w.out.textContent,KEPT);assert.doesNotMatch(w.out.textContent,LOGIN);
+    assert.equal(w.input.value,"my typed draft");
+  } finally {w.h.destroy();}
+});
+test("a 429 on a background refresh keeps the chat, memory and typed text; a later 401 still revokes",async()=>{
+  const o={}, w=await polled(o,{profilePollMs:[]});
+  try {
+    o.busyProfile={left:-1};
+    await w.h.refreshProfile();
+    assert.match(w.out.textContent,KEPT);assert.doesNotMatch(w.out.textContent,LOGIN);assert.equal(w.input.value,"my typed draft");
+    o.busy={left:-1,status:429};o.busyProfile=null;
+    await w.h.refreshProfile();
+    assert.match(w.out.textContent,KEPT);assert.doesNotMatch(w.out.textContent,LOGIN);assert.equal(w.input.value,"my typed draft");
+    o.busy=null;o.profile401=true;
+    await w.h.refreshProfile();
+    assert.match(w.out.textContent,LOGIN);assert.doesNotMatch(w.out.textContent,KEPT);
+  } finally {w.h.destroy();}
+});
+test("after a 429 turn no list or profile read follows until the API's wait is over",async()=>{
+  const w=await world({message:"x"},{turn429:true,env:{freshMs:0,profilePollMs:[30]}});
+  try {
+    await w.ask("Please help me choose");await settle(w,1);await wait(100);
+    const at=w.calls.findIndex(c=>/\/turns$/.test(c[0]));
+    assert.ok(at>=0);
+    assert.deepEqual(w.calls.slice(at+1).map(c=>c[0]),[],"no read after the 429 turn");
+  } finally {w.h.destroy();}
+});
+test("a list read inside the freshness window cannot stand in for ownership before the first turn",async()=>{
+  const w=await world({message:"x"},{env:{now:()=>1000,freshMs:5000}});
+  try {
+    const before=count(w,/\/threads$/);
+    await w.ask("Question one");await settle(w,1);
+    assert.ok(count(w,/\/threads$/)>before,"the first turn read the list again");
+  } finally {w.h.destroy();}
+});
+test("four turns 15 s apart, with the follow-up polls firing, stay under the API's 30 requests in any 60 s and each poll costs at most 2",async()=>{
+  let clock=1000;
+  const w=await world({message:"Here is your next step."},{env:{now:()=>clock,freshMs:5000,profilePollMs:[40]}});
+  try {
+    for(let i=1;i<=4;i++){
+      await w.ask("Question number "+i);await settle(w,i);
+      const seen=w.calls.length;
+      clock+=6000;                  // the 6 s poll fires on its timer, after the clock moved
+      for(let k=0;k<200 && w.calls.length<seen+2;k++) await wait(5);
+      await wait(20);               // the 20 s poll never fires: the next turn (15 s later) clears it
+      clock+=9000;
+    }
+    assert.equal(count(w,/\/turns$/),4);
+    const polls=w.calls.filter(c=>/\/(?:threads|profile)$/.test(c[0]) && [6000,21000,36000,51000].includes(c[2]-1000));
+    assert.ok(polls.length<=8,"poll reads "+polls.length);
+    const t=w.calls.map(c=>c[2]);let worst=0;
+    for(const a of t){worst=Math.max(worst,t.filter(b=>b>=a&&b<a+60000).length);}
+    assert.ok(worst<30,"requests in the worst 60 s window: "+worst+" "+w.calls.map(c=>(c[2]-1000)/1000+c[0].split("/vc")[1]).join(" "));
+  } finally {w.h.destroy();}
+});
+
+// P0-c round 2: opening a past chat or starting a new one runs an owner check. A 429 list there is busy, not a login problem.
+for(const [name,act] of [["opening a past chat",w=>w.h.selectThread("thread-private")],["starting a new chat",w=>w.h.newThread()]]) {
+  test(name+" while the thread list answers 429 keeps the session and says busy",async()=>{
+    const o={}, w=await polled(o,{profilePollMs:[]});
+    try {
+      o.busy={left:-1,status:429};
+      assert.equal(await act(w),false);
+      assert.match(w.out.textContent,KEPT);
+      assert.match(w.out.textContent,/Lots of questions at once/);
+      assert.doesNotMatch(w.out.textContent,LOGIN);
+      assert.equal(w.input.value,"my typed draft");
+    } finally {w.h.destroy();}
+  });
+  test(name+" while the thread list answers 401 still revokes",async()=>{
+    const o={}, w=await polled(o,{profilePollMs:[]});
+    try {
+      o.busy={left:-1,status:401};
+      assert.equal(await act(w),false);
+      assert.match(w.out.textContent,LOGIN);
+      assert.doesNotMatch(w.out.textContent,KEPT);
+    } finally {w.h.destroy();}
+  });
+}
