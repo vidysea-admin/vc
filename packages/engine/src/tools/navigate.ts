@@ -2257,7 +2257,13 @@ const FIELD_WORDS: readonly (readonly [RegExp, string])[] = [
 // Asks about something other than which programmes exist: a visa, a loan, an exam, a document, a job, a comparison. No search is opened.
 const NOT_A_PROGRAMME_SEARCH = wordRe(
   "visas?|loans?|ielts|toefl|pte|gre|gmat|duolingo|sop|lor|scholarships?|jobs?|salary|salaries|part[- ]?time|accommodation|hostels?|work permit|" +
-  "vs\\.?|versus|compare|comparison|difference|वीज़ा|वीजा|लोन|नौकरी|स्कॉलरशिप|छात्रवृत्ति",
+  "vs\\.?|versus|compare|comparison|difference|वीज़ा|वीजा|लोन|नौकरी|स्कॉलरशिप|छात्रवृत्ति|" +
+  // 20 Dec (P0-d): a how-to-apply ask is answered in the chat; opening a search moved the page and lost the chat on a phone.
+  // Review: bare "applications" is a degree name (MCA / BCA = computer applications) and "requirement engineering" a field, so those two
+  // words count only with a how-to word beside them.
+  "apply|applying|application (?:process|form|fee|deadline|steps)|how to apply|admissions?|documents?|docs|" +
+  "(?:admission|entry|visa|document|language|eligibility) requirements?|requirements? for|eligibility|eligible|deadlines?|" +
+  "आवेदन|आवेदनों|अप्लाई|दस्तावेज़|दस्तावेज|दस्तावेज़ों|दस्तावेजों|डॉक्यूमेंट्स?|एडमिशन|प्रवेश",
 );
 const SITE_COUNTRY: Readonly<Record<string, string>> = Object.freeze({ usa: "United States", us: "United States", uk: "United Kingdom", uae: "United Arab Emirates", korea: "South Korea" });
 const siteCountryName = (canon: string): string => SITE_COUNTRY[canon] ?? canon.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase());

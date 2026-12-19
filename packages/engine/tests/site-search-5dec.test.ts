@@ -52,6 +52,25 @@ test("site search: a visa, loan, exam, job or comparison ask opens no search", (
   }
 });
 
+// 20 Dec (P0-d, T-13 walk): "How do I apply for a masters in Germany?" moved the page to an unrelated programme search; on a phone the
+// chat closed and the answer was lost. An apply / admission / documents / deadline ask is a how-to question, not a programme search.
+test("site search: an apply, admission, documents or deadline ask opens no search", () => {
+  for (const text of [
+    "How do I apply for a masters in Germany?", "application process for MS in Canada", "admission requirements for btech in Germany",
+    "documents needed for masters in Germany", "What documents do I need for MBA in the UK?", "deadline for masters in Ireland",
+    "eligibility for MBBS in Russia", "germany me masters ke liye apply kaise kare", "जर्मनी में मास्टर्स के लिए आवेदन कैसे करें",
+  ]) {
+    assert.equal(find(text), undefined, text);
+  }
+  assert.equal(find("मास्टर्स जर्मनी दस्तावेजों"), undefined, "Hindi plural");
+  assert.equal(find("masters in computer science in Canada")?.label, "Master computer science programmes in Canada", "a plain programme ask still searches");
+  // Review: degree and field names that share a word with an apply ask still search.
+  for (const text of ["applied physics masters in Germany", "masters in applied mathematics in Canada", "Master of Computer Applications in Canada",
+    "masters in computer applications in Germany", "requirement engineering masters in Germany"]) {
+    assert.notEqual(find(text), undefined, text);
+  }
+});
+
 test("site search: no word of the student's own text reaches the address (closed lists only)", () => {
   const out = find("I am Ravi Kumar, phone 9876543210, email ravi@example.com, i want btech from germany <script>alert(1)</script>");
   assert.equal(out?.url, DE);
