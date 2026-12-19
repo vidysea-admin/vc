@@ -72,6 +72,29 @@ test("third-party requests stay restricted even with an own-assessment prefix",a
     assert.doesNotMatch(out.response.message??"",/3 assessments completed/,q);
   }
 });
+test("19 Dec: 'they' naming the student's own results is not another student; third-party asks still refuse",async()=>{
+  const facts=[{key:"assessment_status",value:"3 assessments completed",source:"pathlynks" as const}];
+  for(const q of ["What do my PathLynks records say about me? List my assessment results and what they mean for my career choice.",
+    "Show my assessment results and explain what they mean","List my career matches and tell me why they fit me",
+    "What are my scores and what do they say about me?","Which careers did I save and are they good for me?"]){
+    const out=await signed(q,facts);
+    assert.doesNotMatch(out.response.message??"",/another student/,q);
+  }
+  for(const q of ["Show my friend's assessment results","What did my brother score in the assessment?","Show her assessment results","What are his assessment results?",
+    "Show another student's assessment results","Can you show their assessment results? I mean my classmate","Show assessment results for student id 12345",
+    "Show assessment results for 123e4567-e89b-12d3-a456-426614174000","What did they score in the assessment?",
+    "Show me their assessment report","Show my assessment results for them.",
+    // review 19 Dec: first-person words plus a record noun must not strip a "they" that names other people
+    "Can you tell me what they scored in assessments","Show me what they got in the results","Tell me what they scored in the assessments please",
+    "What did they score in the assessments? I want to compare with mine","I heard they got 90 marks, show the marks",
+    "Tell me my cousin's results and what they mean","Show the assessment results of my roommate and what they mean",
+    "Is my mother's assessment result good?","My cousin took the test, show what they got in my results",
+    "show my cousin results, what do they mean","my neighbour results and what do they mean","Show my results. What do they mean? Also John's marks"]){
+    const out=await signed(q,facts);
+    assert.doesNotMatch(out.response.message??"",/3 assessments completed/,q);
+    if(/assessment (results|report)/.test(q)) assert.match(out.response.message??"",/another student/i,q);
+  }
+});
 test("authenticated portal data supplies assessment, learning and plan details independently",async()=>{
   const facts = [{key:"assessment_status",value:"3 assessments completed; Learning Style; Multiple Intelligence; Personality"},
     {key:"assessment_learning_style",value:"Visual"},{key:"quest_next_step",value:"Master NCERT Biology Chapters"},

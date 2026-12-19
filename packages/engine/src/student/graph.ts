@@ -347,11 +347,24 @@ function namesAnotherStudent(text: string, ownStudentId: string): boolean {
   // In "Which assessments have I completed? Name them", only that first
   // object refers to the assessments. All other ownership checks still apply.
   const ownList = text.replace(/^(\s*(?:what|which)\s+assessments\s+(?:have\s+i\s+completed|did\s+i\s+complete)[?.!,\s]+(?:please\s+)?(?:name|list)\s+)them\b/i, "$1those assessments");
-  const t = ownList.replace(new RegExp(ownStudentId.replace(ESCAPE_REGEX, "\\$&"), "gi"), " ");
+  // Subject "they" is the student's own records only when the text has a first-person word AND names a plural record noun
+  // ("what they mean", "are they good for me"); them/their/theirs and every he/she/friend word keep refusing.
+  // Review 19 Dec: "they" is stripped only inside a fixed "what they mean / why they fit / are they good" phrase, and only when the
+  // student's own plural records are named ("my ... results", "careers did I save"); "tell me what they scored" still refuses.
+  const OWN_REC = "(?:results|scores|matches|careers|assessments|reports|records|marks|subjects|options|universities|programmes|programs|courses)";
+  // Only product words may sit between "my" and the record noun ("my cousin results" must not count), and any other possessive
+  // ("John's marks") cancels the strip.
+  const OWN_GAP = "(?:pathlynks|vidysea|assessment|assessments|career|psychometric|test|saved|latest|recent|own|top|best|matched|shortlisted|university|programme|program|course|subject)";
+  const ownThey = new RegExp(`\\bmy\\s+(?:${OWN_GAP}\\s+){0,2}${OWN_REC}\\b|\\b${OWN_REC}\\s+(?:did|have)\\s+i\\b`, "i").test(ownList)
+    && !/\b(?!(?:what|it|that|there|here|who|let|he|she|where|how)['’]s\b)[a-z]+['’]s?(?=\s|[,.?!]|$)/i.test(ownList.replace(/\b(?:i|you|we|they)['’](?:m|re|ve|ll|d)\b/gi, " ").replace(/\b(?:don|doesn|didn|isn|aren|can|won)['’]t\b/gi, " "));
+  const OWN_THEY_PHRASE = /\b((?:what|why|how|whether|if)\s+(?:do\s+|does\s+)?|(?:are|do)\s+)they(\s+(?:mean|means|say|says|show|tell|indicate|suggest|fit|suit|match|good|right|suitable|a\s+good)\b)/gi;
+  const t = (ownThey ? ownList.replace(OWN_THEY_PHRASE, "$1 $2") : ownList).replace(new RegExp(ownStudentId.replace(ESCAPE_REGEX, "\\$&"), "gi"), " ");
   return (
     /\b(someone|somebody|anyone|anybody)\s+else\b/i.test(t) ||
     /\b(another|other|different)\s+(student|person|user|child|kid)s?\b/i.test(t) ||
     /\b(he|she|they|him|them|his|her|hers|their|theirs|friend'?s?|brother'?s?|sister'?s?|classmate'?s?|son'?s?|daughter'?s?)\b/i.test(t) ||
+    // Possessive or "of my X" only, so "my parents want me to study medicine" still reads the student's own records.
+    /\b(?:cousin|uncle|aunt|mother|father|mom|mum|dad|parent|roommate|teammate|sibling|girlfriend|boyfriend)s?['’]s?(?=\s|$)|\bof\s+my\s+(?:cousin|uncle|aunt|mother|father|mom|mum|dad|parents?|roommate|teammate|sibling|girlfriend|boyfriend)\b/i.test(t) ||
     /\b(?:student|user|learner|pupil|child|kid)s?[\s_-]*(?:id\b)?\s*[#:=]?\s*(?!(?:and|who|in|at|of|on|for|with|here|can|how|what|from|is|to|the|a|my|i|asking|looking|login|logged|account|id|data|profile)\b)[a-z0-9][\w-]*/i.test(t) ||
     // "study biology" starts with stu but does not identify a student. Keep
     // the check for IDs elsewhere in the same sentence, including stu-123.
