@@ -2406,11 +2406,15 @@ function wantsDirectAnswer(t: string): boolean {
 
 const PROFILE_COMPOUND_RE = /\?\s*\S|\balso\b|\bremember that\b|\band\s+(?:the|what|how|tell|show)\b/i;
 
+// In a complete request for my programmes and their universities, "their"
+// modifies the programmes. Never infer ownership from a substring or a follow-up.
+export const OWN_PROGRAMME_UNIVERSITIES = /^(?:please\s+)?(?:(?:which|what)\s+(?:programmes|programs|courses)\s+are\s+(?:on|in)\s+my\s+shortlist[?.!,]\s*(?:please\s+)?(?:show(?:\s+me)?|list)\s+their\s+(?:names\s+and\s+)?universities|(?:show(?:\s+me)?|list)\s+(?:the\s+names\s+of\s+)?my\s+shortlisted\s+(?:programmes|programs|courses)\s+and\s+their\s+universities)[.!?]?$/i;
+
 export function classifyIntent(text: string): StudentIntentTool {
   // 3 Dec (review): a phone keyboard types the curly apostrophe ("what’s my visa"); it is read as the straight one, so both route the same way.
   const t = (text ?? "").normalize("NFC").replace(/[\u2018\u2019]/g, "'");
   if (isDraftingRequest(t) || FEEDBACK.test(t) && (DOC_EN.test(t) || /\bdraft\b/i.test(t))) return "coach_draft_feedback";
-  if (ownShortlistQuestion(t)) return "vidysea_shortlisted_programmes";
+  if (ownShortlistQuestion(t) || OWN_PROGRAMME_UNIVERSITIES.test(t.trim())) return "vidysea_shortlisted_programmes";
   // T-070: "just tell me" (and its Hindi / Hinglish forms) turns the two explore rules off; every other rule is unchanged, so the turn gets today's answer.
   const direct = wantsDirectAnswer(t);
   const withoutGreeting = t.replace(LEADING_GREETING, "");

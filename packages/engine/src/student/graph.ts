@@ -133,7 +133,7 @@ import {
   foreignScriptForHi,
   HI_SCRIPT_RULE,
 } from "./lang.js";
-import { REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
@@ -6415,7 +6415,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (deps.blockPortalJourney && platformOfPartner(input.auth.tenantId)) return done("I couldn't verify this student session. Please sign in again.");
     const named = /(?<![\p{L}\p{M}])(?!(?:what|where|who|how|that|it|vidysea)['’]s\b)[\p{L}\p{M}-]+['’]s\b|\b(?:dost|uski|uska|unka|unki)\b/iu;
     if (/\b(?:do not|don['’]t|never)\b/i.test(input.text)) return done("I haven't opened your shortlist.");
-    if (namesAnotherStudent(input.text,input.auth.studentId) || named.test(input.text)) {
+    const ownerText = OWN_PROGRAMME_UNIVERSITIES.test(input.text.trim())
+      ? input.text.replace(/\btheir\b/i, "the") : input.text;
+    if (namesAnotherStudent(ownerText,input.auth.studentId) || named.test(input.text)) {
       return done("I can only show your own Vidysea data, so I can't look up another student's.");
     }
     if (/\b(?:shortlist|shortlisted (?:universities|programmes|programs|courses|colleges))\s+(?:for|of)\s+(?!me\b|my\b|mine\b)[\p{L}\d]/iu.test(input.text))

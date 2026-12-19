@@ -76,6 +76,63 @@ test("ranking connected (rankable true) or not stated: the placeholder the API r
   }
 });
 
+test("S-26: universities of my shortlisted programmes are attributes of my own records", async () => {
+  for (const text of [
+    "Which programmes are on my shortlist? Please show their names and universities.",
+    "List the names of my shortlisted programmes and their universities.",
+    "Show my shortlisted courses and their universities",
+    "Please list my shortlisted programs and their universities.",
+    "Which programs are in my shortlist? List their universities.",
+  ]) {
+    assert.equal(classifyIntent(text), "vidysea_shortlisted_programmes", text);
+    for (const rankable of [true, false]) {
+      const { deps, shortlistCalls } = setup({ rankable });
+      const input = { mode: "authenticated" as const, auth: DEV, threadId: "th-1", turnId: "tu-1", text };
+      const native = await runStudentTurn(deps, input);
+      assert.deepEqual(shortlistCalls, ["shortlist:stu-A"], text);
+      const snapshot = await runStudentTurn({ ...deps, vidysea: undefined }, {
+        ...input, memory: { messages: [], revision: "r1", facts: [
+          { key: "shortlist", value: "MSc Physics (at: Synthetic University)", source: "vidysea" },
+        ] },
+      });
+      for (const out of [native, snapshot]) {
+        assert.equal(out.selectedTool, "vidysea_shortlisted_programmes", text);
+        assert.match(out.response.message, /MSc Physics/);
+        assert.match(out.response.message, /Synthetic University/);
+        assert.doesNotMatch(out.response.message, /compar|another student/i);
+      }
+      assert.deepEqual(snapshot.recordRows?.rows, [["MSc Physics", "Synthetic University"]]);
+    }
+    const { deps, shortlistCalls } = setup();
+    const input = { mode: "authenticated" as const, auth: DEV, threadId: "th-1", turnId: "tu-2", text };
+    const blocked = await runStudentTurn({ ...deps, blockPortalJourney: true }, input);
+    const otherSite = await runStudentTurn(deps, { ...input, auth: { ...DEV, tenantId: "pathlynks-preprod" } });
+    const guest = await runStudentTurn({ ...deps, kb: fakeKb({ anonymous: true }) }, { mode: "anonymous", text, publicPartner: "vidysea-dev" });
+    assert.equal(guest.response.state, "sign_in_required");
+    for (const out of [blocked, otherSite, guest]) {
+      assert.doesNotMatch(JSON.stringify(out), /Synthetic University|MSc Physics|vc_switch|vy_shortlist/);
+    }
+    assert.deepEqual(shortlistCalls, []);
+  }
+});
+
+test("S-26: another person, extra identifiers or actions cannot inherit an own-list exception", async () => {
+  for (const text of [
+    "Show my friend's shortlisted programmes and their universities.",
+    "Show my shortlisted courses and their universities for stu-999",
+    "Which programmes are on my shortlist? Please show their names and universities and Alice's results.",
+    "List the names of my shortlisted programmes and their universities for another student.",
+    "Do not show my shortlisted courses and their universities.",
+    "Show my shortlisted courses and their applications.",
+    "Show my shortlisted programmes and their universities. Send them to my friend.",
+  ]) {
+    const { ask, shortlistCalls } = setup();
+    const out = await ask(text);
+    assert.deepEqual(shortlistCalls, [], text);
+    assert.doesNotMatch(JSON.stringify(out), /MSc Physics|Synthetic University/, text);
+  }
+});
+
 test("'show my shortlist' reads the student's own shortlist, with or without ranking", async () => {
   for (const text of ["show my shortlist", "Show me my shortlist please", "what is in my shortlist?", "what's on my shortlist", "view my shortlist", "meri shortlist dikhao", "what's my shortlist"]) {
     assert.equal(classifyIntent(text), "vidysea_shortlisted_programmes", text);
