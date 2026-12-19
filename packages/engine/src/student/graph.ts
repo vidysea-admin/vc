@@ -718,7 +718,7 @@ async function assessmentEvidence(
   // when selecting the signed result and the requested study activity.
   text = text.replace(/\s+/g, " ").trim();
   const asksLearning = /learning[ -]?style|\bhow\s+i\s+learn\b|\blearn\s+best\b|सीखने|seekhne/i.test(text);
-  const asksNames = /\b(?:which|what|my completed|mere|meri)\s+(?:completed\s+)?assessments?\b|\b(?:name|list)\s+(?:them|my assessments)\b/i.test(text);
+  const asksNames = /\b(?:which|what|my completed|mere|meri)\s+(?:completed\s+)?assessments?\b|\b(?:name|list)\s+(?:them|my assessments)\b|(?:\bkaun\s*se|\bkon\s*se|कौन\s*से|मेरे)\s+(?:completed\s+)?(?:assessments?|असेसमेंट)/iu.test(text);
   const asksStatus = tool === "pathlynks_assessment" || asksNames || /\bassessments?\b.{0,45}\b(?:status|completed|finished|pending|taken)\b/i.test(text);
   const signedStyle = asksLearning ? signedLearningResult(text, memory) : undefined;
   const asksReport = (tool === "pathlynks_report" && !asksLearning) ||

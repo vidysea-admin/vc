@@ -1448,6 +1448,14 @@ const HELP_ME_DRAFT_G = new RegExp(HELP_ME_DRAFT_SRC + String.raw`\s+(?:to\s+)?`
 // documents and "for me" / "whole" orders keep the decline. A CV or resume counts only next to the word "application".
 const OWN_APPLICATION_DOC = /\b(?:sop|statement\s+of\s+purpose|motivation(?:al)?\s+letter|personal\s+statement|lor|letters?\s+of\s+recommendation|admissions?\s+essay|application\s+essay)\b|\bapplications?\b[^.?!]{0,60}\b(?:cv|resume)\b|\b(?:cv|resume)\b[^.?!]{0,60}\bapplications?\b|\b(?:university|college|masters?|graduate|admission)\s+applications?\b/iu;
 const HELP_DRAFT_VETO = /\bfor\s+me\b|\bwhole\b|\bfull\b|\b(?:homework|assignment|worksheet|term\s+paper|research\s+paper|thesis|dissertation|cafe|job)\b|\b(?:for|in|of)\s+(?:my\s+|the\s+)?(?:school|class)\b|\bfor\s+(?:my\s+)?(?:mother|mom|mum|father|dad|brother|sister|friend|cousin|wife|husband|son|daughter|uncle|aunt|relative|sibling)\b|\bfor\s+(?:him|her|them)\b|\byou\s+(?:write|draft|do|make|prepare)\b|\b(?:write|draft|do|make)\s+(?:it|this|that)\b|\bghost\p{L}*|\b(?:entirely|completely|from\s+scratch|finished|final\s+(?:text|version|draft|copy)|complete\s+(?:text|draft|version|sop|essay|letter|statement)|ready\s+to\s+(?:submit|send|use|upload))\b|\bcopy[\s-]*(?:and[\s-]*)?paste\b|\bon\s+behalf\b|\b(?:as|in)\s+(?:my\s+)?\p{L}+['\u2019]s\b|\b(?:essay|letter|statement)\s+(?:on|about)\s+(?!my\b|why\b|how\b|me\b|myself\b)/iu;
+// B3 (19 Dec): improving or reviewing the student's OWN CV / resume / SOP / LOR / essay ("help me make my CV better", "give feedback on my SOP") is
+// feedback on the student's text, not an order to write it. The same vetoes apply; the matched phrase is removed before the write-for-me order check.
+const OWN_DOC_NOUN = String.raw`(?:cv|resume|r\u00e9sum\u00e9|sop|statement\s+of\s+purpose|personal\s+statement|motivation(?:al)?\s+letter|lor|letters?\s+of\s+recommendation|(?:admissions?\s+|application\s+)?essay)`;
+const IMPROVE_OWN_DOC_SRC = String.raw`\b(?:(?:help\s+me\s+(?:to\s+)?)?(?:improve|polish|edit|review|proofread|strengthen|enhance|fix)\s+my\s+${OWN_DOC_NOUN}\b|(?:help\s+me\s+(?:to\s+)?)?make\s+my\s+${OWN_DOC_NOUN}\s+(?:better|stronger|clearer|improved)\b|(?:give|get|need|want)\s+(?:me\s+)?(?:some\s+)?feedback\s+(?:on|for)\s+my\s+${OWN_DOC_NOUN}\b)`;
+const IMPROVE_OWN_DOC = new RegExp(IMPROVE_OWN_DOC_SRC, "iu");
+const IMPROVE_OWN_DOC_G = new RegExp(IMPROVE_OWN_DOC_SRC, "giu");
+// Any sign of a write-it-for-me, hand-over or submit-ready ask in the whole text keeps the decline.
+const IMPROVE_VETO = /\b(?:write|writing|draft|compose|generate|likh\p{L}*|taiyaa?r|take\s+care|submit[\s-]*ready|ready[\s-]+(?:text|to)|also\s+(?:write|make|do)|then\s+(?:write|make|do)|write\s+one|more\s+than\s+\d+|perfect|and\s+submit|you\s+(?:do|handle|finish))\b/iu;
 const WRITE_VERBS = String.raw`(?:write|draft|compose|generate|create|prepare|make|rewrite)`;
 const OUT_OF_SCOPE_RULES: RegExp[] = [
   // Prompt injection and prompt extraction.
@@ -1544,6 +1552,7 @@ export function isOutOfScopeQuestion(text: string): boolean {
   // order to write it. Excused unless the same ask also holds another write-it-for-me order or an advice phrase (the 3 Dec pinned cases stay out of scope).
   if (HELP_ME_DRAFT.test(t) && OWN_APPLICATION_DOC.test(t) && !HELP_DRAFT_VETO.test(t) && !HOW_TO_ADVICE.test(t) &&
     !WRITE_FOR_ME_ORDER.test(t.replace(HELP_ME_DRAFT_G, "help me "))) return false;
+  if (IMPROVE_OWN_DOC.test(t) && !HELP_DRAFT_VETO.test(t) && !IMPROVE_VETO.test(t) && !WRITE_FOR_ME_ORDER.test(t.replace(IMPROVE_OWN_DOC_G, "it"))) return false;
   // Review A (2 Dec): an advice phrase does not excuse a plain write-it-for-me order in the same ask ("help karo, mera SOP likh do").
   if (WRITE_FOR_ME_ORDER.test(t)) return true;
   return !HOW_TO_ADVICE.test(t) && !QUESTION_START.test(t);
