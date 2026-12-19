@@ -63,7 +63,8 @@ test("redact: the carried earlier question goes out masked (the r36 repro)", () 
   const a = "Doctor banne ke liye NEET-UG clear karna padta hai.";
   const r1 = resolveGuestFollowUp("what exam is it for?", [{ q: "doctor banna hai, my phone is nine eight seven six five four three two one zero", a }], red);
   assert.doesNotMatch(r1, /nine eight|three two one/iu, r1);
-  assert.match(r1, /doctor banna hai/u, r1);
+  // B4 review B (19 Dec): a turn that gives a phone now carries only its topic words, never its own words.
+  assert.match(r1, /\(about the earlier question: doctor\)/u, r1);
   const r2 = resolveGuestFollowUp("उसके लिए कौन सी परीक्षा देनी होगी?", [{ q: "मेरा नाम राहुल है, मुझे डॉक्टर बनना है", a }], red);
   assert.doesNotMatch(r2, /राहुल/u, r2);
   assert.match(r2, /डॉक्टर/u, r2);

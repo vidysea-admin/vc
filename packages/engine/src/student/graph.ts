@@ -2850,7 +2850,7 @@ function newTermAsk(text: string, context: readonly GuestContextTurn[] | undefin
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
   // r39: a distressed ask never opens the context judge (it carries nothing either; see carryPreviousQuestion).
-  (context?.length ?? 0) > 0 && !distressAsk(text) && !newTermAsk(text, context) && (isNextStepAsk(text, true) || listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []));
+  (context?.length ?? 0) > 0 && !distressAsk(text) && !newTermAsk(text, context) && (isNextStepAsk(text, true) || listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || topicAskShape(text) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []));
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
 function pronounFollowUp(text: string): boolean {
   // Review (two blind reviewers): a bare pronoun matched chit-chat and new questions ("Is it hard?", "Thank you, that helps", "What is IT?").
@@ -2952,6 +2952,10 @@ function topicAskShape(text: string): boolean {
 const THREAD_EXAM_RE = /\b(?:ielts|toefl|pte)\b/giu;
 const ENGLISH_TEST_RE = /\b(?:english|language)\s+(?:proficiency\s+)?(?:tests?|exams?)\b/iu;
 const sourceTurnUnsafe = (q: string): boolean => crisisGuard(q).level !== "none" || stressSignal(q) || distressAsk(q);
+/** B4 (review A): the older country-lending carries (follow-up, pronoun, bare country) never read a crisis, stress or distress turn, nor one that
+ * holds a name, an address cue or a long number ("Georgia", "Jordan" and "India" can be a name or a street), so nothing is lent out of it. */
+const LENDING_PERSONAL_RE = /\b(?:my\s+name|name\s+is|naam|street|road|lane|call\s+\w+\s+on|phone|mobile|whatsapp)\b|\S@\S|\b\w+\s*(?:\(at\)|\[at\]|\sat\s)\s*\w+\s*(?:\(dot\)|\[dot\]|\sdot\s)\s*\w+/iu;
+const lendingUnsafe = (q: string): boolean => sourceTurnUnsafe(q) || LENDING_PERSONAL_RE.test(q.normalize("NFKC"));
 function threadExams(lastQ: string, earlier: readonly GuestContextTurn[]): string[] {
   // Student questions only (never a model answer), and never a stress or crisis turn.
   const blob = [lastQ, ...earlier.slice(-4).map((t) => t.q)].filter((q) => !sourceTurnUnsafe(q)).join(" ").normalize("NFKC");
@@ -2959,7 +2963,9 @@ function threadExams(lastQ: string, earlier: readonly GuestContextTurn[]): strin
 }
 /** The question whose country is carried: the earlier question when it names exactly one, else (when it names none) the newest recent one that does, still exactly one. A stress or crisis turn stops the look-back. */
 function topicCountrySource(lastQ: string, earlier: readonly GuestContextTurn[]): string | undefined {
-  const n = (q: string) => countriesInLocalized(withoutHomeCountry(q)).length;
+  // B4 (review A): a country word that is also a given name or street ("Georgia", "Jordan", "India") in a turn with name or address cues is no destination.
+  const nameLike = (q: string) => LENDING_PERSONAL_RE.test(q.normalize("NFKC")) && countriesInLocalized(withoutHomeCountry(q)).some((c) => /^(?:georgia|jordan|india|chad|turkey|israel)$/u.test(c));
+  const n = (q: string) => nameLike(q) ? 2 : countriesInLocalized(withoutHomeCountry(q)).length;
   if (n(lastQ) === 1) return lastQ;
   if (n(lastQ) !== 0) return undefined;
   for (const t of earlier.slice(-4).reverse()) {
@@ -2979,7 +2985,10 @@ function topicAskCarries(text: string, lastQ: string, earlier: readonly GuestCon
 function topicCarryAbout(rawQ: string, earlier: readonly GuestContextTurn[] = []): string {
   const src = topicCountrySource(rawQ, earlier) ?? rawQ;
   const q = withoutHomeCountry(rawQ).replace(/\S*@\S*|(?:https?:\/\/|www\.)\S+/giu, " ");
-  const where = countriesInLocalized(withoutHomeCountry(src));
+  const named = countriesInLocalized(withoutHomeCountry(src)).filter((c) => !identityCue(rawQ) || !/^(?:georgia|jordan|india|chad|turkey|israel)$/u.test(c));
+  // B4 review B: a known university names its country ("masters at TU Munich" -> Germany) when the question names none.
+  const uni = named.length === 0 ? universityCountries(rawQ) : [];
+  const where = named.length > 0 ? named : uni;
   const exams = threadExams(rawQ, earlier);
   if (ENGLISH_TEST_RE.test(rawQ)) for (const e of ["ielts", "toefl"]) if (!exams.includes(e)) exams.push(e);
   const words = [...new Set([...pathlynksSubjectWords(q), ...followUpTopicWords(q), ...exams])].slice(0, FOLLOW_UP_TOPIC_MAX);
@@ -3079,6 +3088,8 @@ function countryFollowUpTopic(out: string, current: string, context: readonly Gu
   const countries = countriesIn(current);
   // Review r3: only the latest question's topic; an older topic is stale ("Is Canada safe?" came in between).
   const prevQ = context[context.length - 1]!.q;
+  // B4: only closed-vocabulary topic words cross here and the country is the new one, so a name or address in prevQ cannot leak; a crisis turn still lends nothing.
+  if (sourceTurnUnsafe(prevQ)) return out;
   const words = followUpTopicWords(prevQ);
   // vidysea-cb (1 Dec): "And for Australia?" after "How long is the PGWP?" should answer how long, so a duration ask crosses as a FIXED phrase.
   const howLong = followUpAsksDuration(prevQ) ? "how long the " : "";
@@ -3305,6 +3316,29 @@ export function scholarshipFallback(question: string, replyLang: ReplyLang | und
 /** Short country names written in capitals (US, U.S., USA, NZ, UAE, UK, U.K.), canonical. */
 function shortPlaces(text: string): string[] {
   return [...text.matchAll(/\b(?:US|USA|U\.S\.A?\.?|NZ|UAE|UK|U\.K\.)(?![\p{L}])/gu)].map((m) => (/^U\.?K/u.test(m[0]) ? "uk" : /^N/u.test(m[0]) ? "new zealand" : /^UA/u.test(m[0]) ? "uae" : "usa"));
+}
+/**
+ * B4 (19 Dec, S-31): a well-known university names its country, so "a masters at TU Munich" needs no "which country" question. A small fixed
+ * map of well-known universities (no lookup existed in the engine); canonical country names as countriesInLocalized writes them.
+ */
+const KNOWN_UNIVERSITIES: ReadonlyArray<readonly [RegExp, string]> = [
+  // Full names are case-insensitive; short acronyms are case-sensitive (Hinglish "tum", the name "Anu").
+  [/\b(?:TU|Technical University of|University of|LMU|Ludwig[- ]Maximilian(?:s)? University of?) Munich\b|\bRWTH(?: Aachen)?\b|\bTU Berlin\b|\bTU Darmstadt\b|\bTU Dresden\b|\bHumboldt University\b|\bHeidelberg University\b/iu, "germany"],
+  [/\bTUM\b/u, "germany"],
+  [/\bETH Zurich\b/iu, "switzerland"], [/\bEPFL\b/u, "switzerland"],
+  [/\bTU Delft\b|\bTU Eindhoven\b|\bUniversity of Amsterdam\b/iu, "netherlands"],
+  [/\bUniversity of (?:Oxford|Cambridge|Edinburgh|Manchester|Warwick)\b|\bImperial College\b|\bKing['\u2019]s College London\b/iu, "uk"],
+  [/\bUCL\b|\bLSE\b/u, "uk"],
+  [/\bUniversity of (?:Toronto|British Columbia|Waterloo|Alberta)\b|\bMcGill\b/iu, "canada"], [/\bUBC\b/u, "canada"],
+  [/\bUniversity of (?:Melbourne|Sydney)\b|\bMonash\b/iu, "australia"], [/\bUNSW\b|\bANU\b/u, "australia"],
+  [/\bStanford\b|\bHarvard\b|\bUC Berkeley\b|\bCarnegie Mellon\b|\bColumbia University\b|\bCornell\b/iu, "usa"], [/\bMIT\b|\bCMU\b/u, "usa"],
+  [/\bNTU Singapore\b|\bNanyang Technological University\b/iu, "singapore"], [/\bNUS\b/u, "singapore"],
+  [/\bTrinity College Dublin\b|\bUniversity College Dublin\b/iu, "ireland"], [/\bUCD\b/u, "ireland"],
+  [/\bUniversity of Auckland\b/iu, "new zealand"],
+];
+export function universityCountries(text: string): string[] {
+  const t = text.normalize("NFC");
+  return [...new Set(KNOWN_UNIVERSITIES.filter(([re]) => re.test(t)).map(([, c]) => c))];
 }
 const UK_PARTS = new Set(["england", "scotland", "wales"]);
 /**
@@ -3769,7 +3803,11 @@ function carrySignedInTopic(text: string, turns: readonly GuestContextTurn[]): s
   // Privacy review (7 Dec): never the earlier question's own words (health, family, home town, a missed crisis phrase); only allow-listed
   // career and subject words and one country name cross.
   const q = context[context.length - 1]!.q;
-  const where = countriesInLocalized(q);
+  // B4 (review A/B): only closed-vocabulary words and one country cross here. A turn with a name or address cue keeps a real destination
+  // but never a country that may be a person or a street (India Sharma, Jordan Street); a known university names its country.
+  const personal = LENDING_PERSONAL_RE.test(q.normalize("NFKC"));
+  const named = countriesInLocalized(q).filter((c) => !personal || !/^(?:georgia|jordan|india|chad|turkey|israel)$/u.test(c));
+  const where = named.length > 0 ? named : universityCountries(q);
   if (!guestCarryShapeBase(text)) {
     if (!topicAskCarries(text, q, context.slice(0, -1))) return text;
     const topicAbout = topicCarryAbout(q, context.slice(0, -1));
@@ -3860,6 +3898,8 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
     // A cost ask whose earlier question holds anything personal (identity or possessive words, digits, an address or a link) carries only
     // allow-listed words and one country, never the question itself; a clean earlier question still carries as before (masked, judged).
     if (pronounCostFollowUp(fixed) && PERSONAL_EARLIER_RE.test(carryTarget(context)?.q.normalize("NFKC") ?? "")) return carryPreviousAbout(fixed, context) ?? typed;
+    // B4 (review A): an earlier turn with a name, address cue or long number never rides along as a question, whatever the follow-up shape.
+    if (LENDING_PERSONAL_RE.test(carryTarget(context)?.q.normalize("NFKC") ?? "")) return carryPreviousAbout(fixed, context) ?? typed;
     return carryPreviousQuestion(fixed, context, redact) ?? typed;
   }
   // P0-f: a bare topic ask carries only allow-listed words and one country, never the earlier question's own words.
@@ -4016,6 +4056,13 @@ function carryTarget(context: readonly GuestContextTurn[]): GuestContextTurn | u
   // Only an answered turn is carried (an unanswered one carries nothing, as for lists).
   return namedSourceTurn(context.slice(0, end));
 }
+// B4 review B (19 Dec): identity, not possession. "mere paas 20 lakh ka budget" carries as asked; "I am Rahul", "Priya Sharma from Pune",
+// "Rahul Verma here", "मेरा नाम", a phone-length number, an address or a spelled-out email carries only topic words and one country.
+const IDENTITY_EXTRA_RE = /\b(?:[Ii]\s*[Aa][Mm]|[Ii]'?[Mm]|[Tt]his\s+is|[Mm]yself)\s+\p{Lu}\p{Ll}+|\b\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?\s+(?:here|from|asking)\b|नाम|फोन|फ़ोन|नंबर|पता|(?:\d[\s-]?){10}/u;
+function identityCue(q: string): boolean {
+  const t = q.normalize("NFKC");
+  return LENDING_PERSONAL_RE.test(t) || IDENTITY_EXTRA_RE.test(t);
+}
 const PERSONAL_EARLIER_RE = /\b(?:my|mera|meri|mere|mujhe|main|naam|name|phone|mobile|number|email|i\s*am|i'?m|i\s+have|i\s+live|from)\b|मेरा|मेरी|मेरे|मुझे|मैं|नाम|फोन|फ़ोन|नंबर|(?:\d\D*){6,}|@|https?:|www\./iu;
 function carryPreviousAbout(current: string, context: readonly GuestContextTurn[]): string | undefined {
   // The same safety gates as carryPreviousQuestion, read on the raw earlier question; the raw text itself is never carried.
@@ -4030,6 +4077,9 @@ function carryPreviousQuestion(current: string, context: readonly GuestContextTu
   // an earlier question, on any carry path (step reference, pronoun, preparation, guest carry shape).
   if (distressAsk(current)) return undefined;
   const last = carryTarget(context);
+  // B4 review B (19 Dec, privacy): an earlier question holding anything personal (a name, "I am ...", a phone, Devanagari नाम/फोन, a link)
+  // is never carried as its own words on any path; only allow-listed topic words and one country cross, as P0-f2 does for cost asks.
+  if (last && identityCue(last.q)) return carryPreviousAbout(current, context);
   // Review (4 Dec): an earlier turn that was itself a bare follow-up ("Aur fees kitni?") names no topic; carrying it helps nothing.
   // Privacy review (7 Dec): a stress turn is never carried, nor a greeting.
   // Fix item 2 review (8 Dec): nor a crisis turn the stress check misses ("I want to die", Hindi and Hinglish lines).
@@ -4170,6 +4220,7 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
   // country, closed vocabulary only (followUpTopicWords, countriesIn), the same carry as a bare country follow-up.
   if (out === current && pronounFollowUp(current)) {
     const prevQ = context[context.length - 1]!.q;
+    if (lendingUnsafe(prevQ)) return out;
     const words = followUpTopicWords(prevQ);
     const where = destinationCountries(prevQ);
     // 00050a: a Hinglish duration ask ("ye kitne time ke liye milta hai?") says "how long" in fixed words, as the country follow-up does.
@@ -4181,6 +4232,7 @@ function resolveFixedFollowUp(current: string, context: readonly GuestContextTur
   if (!FOLLOW_UP_RE.test(current) || newTermAsk(current, context)) return out;
   for (let i = context.length - 1; i >= 0; i--) {
     const turn = context[i]!;
+    if (lendingUnsafe(turn.q)) return out;
     // Fix item 3 (8 Dec, VY-G-043): an answer listing several countries lends none ("aur 10 lakh me?" after "kis desh me...?" took France);
     // the question is carried later instead.
     const fromAnswer = countriesIn(turn.a);
@@ -5098,7 +5150,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         // in for a rejected last turn, even when both supplied answers are equal.
         const adjacentGeneral = i === window.length - 1 && verdict.verdict === "general" &&
           verdict.masked === turn.q && !floor.spans.length && !!turn.a.trim() && !distressAsk(turn.q);
-        return { q: finalGuestMask(verdict.masked, floor.spans, floor.masked), a: maskGuestIdentifiers(turn.a).masked, adjacentGeneral };
+        // B4 (19 Dec, T-13/T-15): the floor turned "masters in Germany" into "masters in [CITY]" here (the current question already goes through
+        // keepJudgedCountries), so the carry had no country. The same restore now applies to an earlier question.
+        return { q: keepJudgedCountries(turn.q, verdict.masked, finalGuestMask(verdict.masked, floor.spans, floor.masked)), a: maskGuestIdentifiers(turn.a).masked, adjacentGeneral };
       }),
     );
     return kept.filter((turn): turn is CheckedTurn => turn !== undefined);
@@ -7519,7 +7573,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (!search) {
       // 14 Dec (live, Vidysea dev): a programme ask with a level and no place at all gets one short question and country chips, not a generic answer.
       // India or two places named is left as before (the text names a place, so nothing is asked).
-      const choice = countriesInLocalized(input.text).length === 0 && shortPlaces(input.text).length === 0 ? programmeCountryChoice(input.text) : undefined;
+      const choice = countriesInLocalized(input.text).length === 0 && shortPlaces(input.text).length === 0 && universityCountries(input.text).length === 0 ? programmeCountryChoice(input.text) : undefined;
       if (!choice) return undefined;
       const askGate = screen ?? (input.mode === "anonymous" && screenCfg?.anonymous === "no_source" ? noSourceScreen(input.text) : undefined);
       if (askGate && !(await timedStage("screen_wait", () => askGate).then((v) => v.verdict !== "possible", () => false))) return undefined;

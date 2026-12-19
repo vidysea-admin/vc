@@ -82,7 +82,8 @@ test("fix item 3 review: the budget carry is masked; non-budget asks are left ex
   const c = [{ q: "I am Rahul 9876543210, mere paas 20 lakh ka budget hai, kis desh me masters ho sakta hai?", a: "Germany, France ya Italy." }];
   const out = resolveGuestFollowUp("aur 10 lakh me?", c, mask);
   assert.doesNotMatch(out, /Rahul|9876543210/u, out);
-  assert.match(out, /follow-up to/u, out);
+  // B4 review B (19 Dec): a turn that says who the student is ("I am Rahul", a phone) now carries only topic words, never its own words.
+  assert.match(out, /\(about the earlier question: masters\)/u, out);
   for (const q of ["and the weather there?", "aur 10 lakh rupees se kya hoga dost", "and 5 k in USD"]) assert.equal(resolveGuestFollowUp(q, c, mask), q, q);
 });
 
