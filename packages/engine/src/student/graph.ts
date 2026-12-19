@@ -339,11 +339,29 @@ const PATHLYNKS_HIDDEN_KEYS = /pass|secret|token|hash|salt|student_?id|tenant|^i
 const ESCAPE_REGEX = /[.*+?^${}()|[\]\\]/g;
 
 /**
+ * Hinglish/Hindi third-party records ask. An allow-list of PERSONS (not a deny-list of non-persons): refuse only when the word before
+ * ke/ka/ki is (a) a relation/person word ("Rahul bhai ke marks", "Mehta sir ka result", "Sharma ji ka result"), or (c) a third-person
+ * pronoun directly before a records noun. A bare name ("Rahul ke marks") is a known, safe miss: the port only returns the student's own rows.
+ * "uska/iska result" is left allowed on purpose (ambiguous). "maths ke marks", "CBSE ke results", "Bangalore ke results" stay allowed.
+ */
+const HI_L = "[\\p{L}\\p{M}]";
+const HI_REC = "(?:results?|scores?|marks?|reports?|matche?s?|careers?|assessments?|रिजल्ट|मार्क्स|रिपोर्ट|स्कोर)";
+const HI_PART = "(?:ke|ka|ki|के|का|की)";
+const HI_RELATION = "(?:dost|friend|bhai|bhaiya|behen|behan|didi|papa|mummy|maa|chacha|chachi|mama|mami|uncle|aunty|aunt|cousin|roommate|classmate|padosi|saheli|beta|beti|bete|wife|husband|girlfriend|boyfriend|teacher|sir|madam|दोस्त|भाई|बहन|दीदी|पापा|मम्मी|चाचा|पड़ोसी)";
+const HI_PRONOUN = "(?:uske|unke|inke|unka|uski|unki|उसके|उनके|उसका|उनका|उसकी|उनकी)";
+const HI_PERSON_RE = new RegExp(
+  `(?<!${HI_L})${HI_RELATION}(?!${HI_L})\\s+${HI_PART}(?!${HI_L})\\s+${HI_REC}` +
+  `|(?<!${HI_L})${HI_PRONOUN}(?!${HI_L})\\s+${HI_REC}`, "iu");
+/** "Sharma ji ka result": "ji" is a person cue only after a capitalised word. */
+const HI_JI_RE = new RegExp(`(?<!${HI_L})[A-Z][a-z]+\\s+ji\\s+${HI_PART}(?!${HI_L})\\s+(?=${HI_REC})`, "u");
+const hinglishThirdParty = (t: string): boolean => HI_PERSON_RE.test(t) || HI_JI_RE.test(t);
+
+/**
  * Does the message point at someone other than the signed-in student? A fail-closed convenience for the student, NOT the isolation
  * mechanism: the port is only ever called with the verified id, so even a missed phrase returns the student's OWN rows, never another's.
  * The student's own id in the text is removed first.
  */
-function namesAnotherStudent(text: string, ownStudentId: string): boolean {
+export function namesAnotherStudent(text: string, ownStudentId: string): boolean {
   // In "Which assessments have I completed? Name them", only that first
   // object refers to the assessments. All other ownership checks still apply.
   const ownList = text.replace(/^(\s*(?:what|which)\s+assessments\s+(?:have\s+i\s+completed|did\s+i\s+complete)[?.!,\s]+(?:please\s+)?(?:name|list)\s+)them\b/i, "$1those assessments");
@@ -365,6 +383,8 @@ function namesAnotherStudent(text: string, ownStudentId: string): boolean {
     /\b(he|she|they|him|them|his|her|hers|their|theirs|friend'?s?|brother'?s?|sister'?s?|classmate'?s?|son'?s?|daughter'?s?)\b/i.test(t) ||
     // Possessive or "of my X" only, so "my parents want me to study medicine" still reads the student's own records.
     /\b(?:cousin|uncle|aunt|mother|father|mom|mum|dad|parent|roommate|teammate|sibling|girlfriend|boyfriend)s?['’]s?(?=\s|$)|\bof\s+my\s+(?:cousin|uncle|aunt|mother|father|mom|mum|dad|parents?|roommate|teammate|sibling|girlfriend|boyfriend)\b/i.test(t) ||
+    // Hinglish/Hindi (19 Dec): relation word / capitalised name + ke/ka/ki + records noun, or a third-person pronoun + records noun.
+    hinglishThirdParty(t) ||
     /\b(?:student|user|learner|pupil|child|kid)s?[\s_-]*(?:id\b)?\s*[#:=]?\s*(?!(?:and|who|in|at|of|on|for|with|here|can|how|what|from|is|to|the|a|my|i|asking|looking|login|logged|account|id|data|profile)\b)[a-z0-9][\w-]*/i.test(t) ||
     // "study biology" starts with stu but does not identify a student. Keep
     // the check for IDs elsewhere in the same sentence, including stu-123.
