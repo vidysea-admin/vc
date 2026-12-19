@@ -6275,8 +6275,52 @@ test("T055.12 an invalid table state drops the whole personal reply and preserve
     }finally{q.h.destroy();}
   }
 });
+test("S-26: a signed programme list can name its universities without granting page or history access",async()=>{
+  for(const prompt of [
+    "Which programmes are on my shortlist? Please show their names and universities.",
+    "List the names of my shortlisted programmes and their universities.",
+    "Show my shortlisted courses and their universities",
+    "Please list my shortlisted programs and their universities.",
+    "Which programs are in my shortlist? List their universities.",
+  ]){
+    for (const mode of ["signed","page","switch","revoked","mixed","wrong","partial"]) {
+      const opts={restoreTurns:[]};
+      const reply=programmes12();
+      if(mode==="mixed")reply.shortlistCheck="visible";
+      if(mode==="partial")reply.liveTable.rows.pop();
+      if(mode==="wrong")opts.origin=portalRoutes[0].origin;
+      let posted=false;
+      // shortlistPanel reads reply in the POST handler. Change the account
+      // here so the pre-send checks have already passed.
+      Object.defineProperty(opts,"reply",{get(){
+        posted=true;
+        if(mode==="switch")opts.switched=true;
+        if(mode==="revoked")opts.reject=true;
+        return mode==="page"?undefined:reply;
+      }});
+      const {q}=shortlistPanel(opts);
+      await q.h.ready;q.h.open();
+      try{
+        await sendText(q,prompt);
+        assert.ok(posted,mode);
+        assert.equal(!!recordTable12(q),mode==="signed",mode+" "+prompt);
+        assert.doesNotMatch(q.log.textContent,/Sample University/);
+        assert.doesNotMatch(JSON.stringify(q.h.history()),/Synthetic University/);
+        if(mode==="signed"||mode==="partial")assert.match(q.log.textContent,/Synthetic University/);
+        else assert.doesNotMatch(q.log.textContent,/Synthetic University/);
+      }finally{q.h.destroy();}
+    }
+  }
+});
 test("T055.12 a misrouted signed shortlist is withheld on a negative or unrelated request",async()=>{
-  for (const prompt of ["Do not show my shortlist","Show my friend's shortlist","Where do I start?"]){
+  for (const prompt of ["Do not show my shortlist","Show my friend's shortlist","Where do I start?",
+    "Which programmes are on my shortlist? Please show their names and universities for another student.",
+    "Show my shortlisted courses and their universities for stu-999",
+    "List the names of my shortlisted programmes and their universities. Send them to Priya.",
+    "Do not list my shortlisted programmes and their universities.",
+    "Show my friend's shortlisted courses and their universities", "Show my shortlist and their applications",
+    "Could you show my shortlisted courses and their universities?"
+  ]){
     const {q}=shortlistPanel({reply:programmes12(),restoreTurns:[]});
     await q.h.ready;q.h.open();
     try{

@@ -2358,7 +2358,10 @@
     // The API already selected and authorized the shortlist. This check
     // rejects a misrouted reply. It grants no DOM read, click or tool call.
     function signedShortlistScope(text) {
-      var q=plainRequest(text).replace(/\u2019/g,"'");
+      // Match OWN_PROGRAMME_UNIVERSITIES in the engine on the raw request.
+      // This allows only a signed result, never a read of the visible page.
+      var programmeAttributes=/^(?:please\s+)?(?:(?:which|what)\s+(?:programmes|programs|courses)\s+are\s+(?:on|in)\s+my\s+shortlist[?.!,]\s*(?:please\s+)?(?:show(?:\s+me)?|list)\s+their\s+(?:names\s+and\s+)?universities|(?:show(?:\s+me)?|list)\s+(?:the\s+names\s+of\s+)?my\s+shortlisted\s+(?:programmes|programs|courses)\s+and\s+their\s+universities)[.!?]?$/i.test(text.trim());
+      var q=plainRequest(programmeAttributes ? text.replace(/\btheir\b/i,"the") : text).replace(/\u2019/g,"'");
       if (/\b(?:not|never|don't|dont|mat|nahi|nahin|someone|another|friend|his|her|their|dost|classmate)\b|\bfor (?!me\b|my\b)|\b(?!what's\b|where's\b|vidysea's\b)[\p{L}]+['\u2019]s\b/iu.test(q)) return false;
       if (ownShortlistRequest(text,true)) return true;
       return /\b(?:my|meri|mera|mere)\s+(?:vidysea\s+)?(?:short\s?list(?:ed)?\b|(?:saved|bookmarked)\s+(?:programmes?|programs?|universit(?:y|ies)|courses?|colleges?)\b)/i.test(q);
