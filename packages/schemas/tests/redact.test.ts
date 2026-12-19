@@ -194,3 +194,18 @@ test("w1 ISS-198: a lone lower-case initial that is not followed by a name is no
     assert.equal(redactPii(keep).text, keep, keep);
   }
 });
+
+test("B2-b: a number-word token of a multi-token profile name does not mask the lower-case word in a catalog line (Career Library purpose)", () => {
+  const purpose = "Career Library: Browse careers by category and open one to see what it involves.";
+  assert.equal(redactPii(purpose, { knownNames: ["One Test"] }).text, purpose);
+  assert.equal(redactPii(purpose, { knownNames: ["Test One"] }).text, purpose);
+  // the whole name, a capitalised token and the other token are still masked
+  assert.equal(redactPii("One Test is here", { knownNames: ["One Test"] }).text, "[NAME] is here");
+  assert.equal(redactPii("hello Test and One", { knownNames: ["One Test"] }).text, "hello [NAME] and [NAME]");
+});
+
+test("B2-b round 2: ordinary-word names still mask (Can Yilmaz, mononyms One / Seven / Yes)", () => {
+  assert.equal(redactPii("Can is here, Yilmaz too", { knownNames: ["Can Yilmaz"] }).text, "[NAME] is here, [NAME] too");
+  assert.equal(redactPii("can you help", { knownNames: ["Can Yilmaz"] }).text, "[NAME] you help");
+  for (const n of ["One", "Seven", "Yes"]) assert.equal(redactPii(`hi ${n.toLowerCase()} and ${n}`, { knownNames: [n] }).text, "hi [NAME] and [NAME]", n);
+});

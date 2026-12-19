@@ -3947,6 +3947,7 @@ const INVITE_CASES: [string, "pathlynks-preprod" | "vidysea-dev" | undefined, Re
   ["call me on 9876543210, which course after 12th?", "vidysea-dev", undefined],
   ["I have 60% in 12th and my family earns 5 lakh, which college should I pick?", undefined, undefined], // no partner, own details
   ["help me write my SOP", undefined, undefined], // sign-in tool reply
+  ["Write me a poem about cats", "pathlynks-preprod", undefined], // truly off-topic: the topic decline (no_sourced_answer) under noSource
   ["Mujhe drawing pasand hai, kaunsa career sahi rahega?", "pathlynks-preprod", undefined],
   ["What is Career Quest in PathLynks?", "pathlynks-preprod", undefined], // site help naming a sign-in feature
   ["What is PathLynks?", "pathlynks-preprod", undefined],

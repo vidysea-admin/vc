@@ -110,15 +110,21 @@ const isUpper = (token: string) => {
 };
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function replaceKnownName(text: string, name: string, counts: RedactResult["counts"]): string {
+function replaceKnownName(text: string, name: string, counts: RedactResult["counts"], capitalisedOnly = false): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return text;
   const phrase = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])${parts.map(escapeRegex).join(String.raw`\s+`)}(?![\p{L}\p{M}\p{N}])`, "giu");
-  return text.replace(phrase, () => {
+  return text.replace(phrase, (m) => {
+    if (capitalisedOnly && m === m.toLowerCase()) return m;
     counts.name++;
     return PII_PLACEHOLDERS.name;
   });
 }
+
+// B2-b (19 Dec): a profile name such as "One Test" must not turn the ordinary word "one" into [NAME] in every catalog line ("open one to see what
+// it involves"). Rule: a number-word token (one..twenty) of a name with 2 or more tokens is masked on its own only where it is written with a capital
+// ("One", "ONE"); lower case it is the plain word. The whole stated name, every other token and every one-token name are masked as before.
+const NUMBER_WORDS = new Set("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" "));
 
 export function redactPii(input: string, options: RedactOptions = {}): RedactResult {
   const counts = { email: 0, phone: 0, name: 0 };
@@ -193,6 +199,8 @@ export function redactPii(input: string, options: RedactOptions = {}): RedactRes
   const phrases = [...new Set(known)].sort((a, b) => b.length - a.length);
   for (const n of phrases) text = replaceKnownName(text, n, counts);
   const tokens = [...new Set(known.flatMap((n) => n.split(/\s+/)).filter((t) => [...t].length >= 3))].sort((a, b) => b.length - a.length);
-  for (const t of tokens) text = replaceKnownName(text, t, counts);
+  // A token is "lenient" (capitalised occurrences only) when it is a number word and every known name holding it has 2 or more tokens.
+  const strictTokens = new Set(known.filter((n) => n.split(/\s+/).length < 2).flatMap((n) => n.split(/\s+/)).map((t) => t.toLowerCase()));
+  for (const t of tokens) text = replaceKnownName(text, t, counts, NUMBER_WORDS.has(t.toLowerCase()) && !strictTokens.has(t.toLowerCase()));
   return { text, counts, names: [...new Set(names)] };
 }

@@ -26,7 +26,7 @@ test("VC-83: SOP advice asks in Hinglish and Hindi are in scope; drafting the SO
     assert.equal(isOutOfScopeQuestion(q), false, q);
   }
   for (const q of ["mera SOP likh do", "write my SOP for Canada", "meri statement of purpose bana do"]) assert.equal(isOutOfScopeQuestion(q), true, q);
-  assert.match(GENERAL_GUIDANCE_PROMPT, /advice on how to write one is in scope/u);
+  assert.match(GENERAL_GUIDANCE_PROMPT, /helping them draft or improve their own SOP or application are in scope/u);
   assert.ok(!/homework, essay or SOP writing,/u.test(GENERAL_GUIDANCE_PROMPT));
 });
 

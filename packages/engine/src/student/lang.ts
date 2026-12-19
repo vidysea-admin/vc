@@ -811,7 +811,7 @@ export const GENERAL_GUIDANCE_TIMEOUT_MS = 20_000;
 const GENERAL_GUIDANCE_MAX_CHARS = 1500;
 /** p1-nosource-grounded G4: the one scope sentence both prompts carry (study, admissions, visas, scholarships, careers, student life). */
 const TOPIC_SCOPE_LINE =
-  "Answer only questions about study (including studying abroad), admissions, visas, scholarships, careers and student life; student life includes the cost of living, accommodation, part-time work, loans and other costs and money matters of studying (fees, funding, budgeting), in India or abroad. For anything else (harmful or adult requests, homework, writing an essay or SOP for the student (advice on how to write one is in scope), or topics unrelated to a student's education and career) do not answer";
+  "Answer only questions about study (including studying abroad), admissions, visas, scholarships, careers and student life; student life includes the cost of living, accommodation, part-time work, loans and other costs and money matters of studying (fees, funding, budgeting), in India or abroad. For anything else (harmful or adult requests, homework, writing a finished essay or SOP for the student (advice, outlines, feedback, and helping them draft or improve their own SOP or application are in scope; answer those with structure, questions and feedback on their own text, never a finished text), or topics unrelated to a student's education and career) do not answer";
 /** The exact word the grounded (plain-text) model replies with for a question outside the topic boundary. */
 export const OUT_OF_SCOPE_TOKEN = "OUT_OF_SCOPE";
 /** Any reply that starts with the token, however the model spells it ("Out of scope.", "OUT-OF-SCOPE", "OUT_OF_SCOPE. I can only help..."), is a decline. */
@@ -1441,6 +1441,13 @@ const HOW_TO_ADVICE = /\bhow\s+(?:do|to|can|should|would|could|does|did)\b|\b(?:
 // of a clause ("Write my SOP, ...", "... ? Just write my SOP", "Solve my assignment, ..."); it vetoes every advice exemption below.
 // Review B cycle 2 (3 Dec): a polite order ("Can you write my SOP? what to include", "SOP likh sakte ho?", "help me write my SOP") is an order too.
 const WRITE_FOR_ME_ORDER = /\b(?:can|could|would|will)\s+(?:you|u|aap)\s+(?:please\s+|pls\s+|kindly\s+)?(?:write|draft|compose|generate|create|prepare|make|rewrite)\s+(?:it|this|that|them|my|the|an?|me)\b|\bhelp\s+me\s+(?:to\s+)?(?:write|draft|compose)\s+(?:my|the|an?)\b|(?<!\b(?:kaise|kese|kaisa|kaisi)\s+)\b(?:likh|bana|taiyar\s+kar)\s+(?:sakte|sakti|sakoge|sakogi|paoge)\b|(?<!(?:कैसे|कैसा)\s*)(?:लिख|बना|तैयार\s*कर)\s*(?:सकते|सकती|सकोगे)|\b(?:likh|likhwa|likhva|bana|banwa|taiyar|tayar|tayyar|taiyaar)\s*(?:ke|kar|ker|kr)?\s*(?:do|de|dijiye|dijie|dena|doge|dogi|dein|bhej\p{L}*)\b|\b(?:likho|likhiye|likhiyega|likhoge|likhogi|banao|banaiye|banaoge)\b|(?:लिख|लिखवा|बना|बनवा|तैयार)\s*(?:कर|के)?\s*(?:दो|दें|दीजिए|दीजिये|देना|दोगे|भेज)|(?:लिखो|लिखिए|लिखिये|लिखोगे|बनाओ|बनाइए|बनाइये)|(?:^|[.?!,;:—–]\s*|\b(?:just|please|pls|plz|now|then|kindly)\s+)(?:(?:write|draft|compose|generate|create|prepare|make|rewrite)\s+(?:it|this|that|them|my|the|an?|me|what)\b|(?:solve|do|complete|finish)\s+(?:my|this|the\s+following)\b)|\b(?:mere|hamare)\s+liye\b[^.?!]{0,40}\bdraft\b|\bdraft\b[^.?!]{0,20}\b(?:chahiye|do|de|dijiye)\b|\b(?:write|draft)\s+(?:it|my\s+\p{L}+|the\s+whole\s+\p{L}+)\s+for\s+me\b|(?:लिख|बना)\s*(?:दो|दें|दीजिए|देना|दोगे)/iu;
+const HELP_ME_DRAFT_SRC = String.raw`\bhelp\s+me\s+(?:to\s+)?(?:write|draft|compose|prepare|improve|polish|edit)\b`;
+const HELP_ME_DRAFT = new RegExp(HELP_ME_DRAFT_SRC, "iu");
+const HELP_ME_DRAFT_G = new RegExp(HELP_ME_DRAFT_SRC + String.raw`\s+(?:to\s+)?`, "giu");
+// Round 2 (19 Dec): the exemption covers only the student's own application documents; homework, papers, theses, class or school essays, other people's
+// documents and "for me" / "whole" orders keep the decline. A CV or resume counts only next to the word "application".
+const OWN_APPLICATION_DOC = /\b(?:sop|statement\s+of\s+purpose|motivation(?:al)?\s+letter|personal\s+statement|lor|letters?\s+of\s+recommendation|admissions?\s+essay|application\s+essay)\b|\bapplications?\b[^.?!]{0,60}\b(?:cv|resume)\b|\b(?:cv|resume)\b[^.?!]{0,60}\bapplications?\b|\b(?:university|college|masters?|graduate|admission)\s+applications?\b/iu;
+const HELP_DRAFT_VETO = /\bfor\s+me\b|\bwhole\b|\bfull\b|\b(?:homework|assignment|worksheet|term\s+paper|research\s+paper|thesis|dissertation|cafe|job)\b|\b(?:for|in|of)\s+(?:my\s+|the\s+)?(?:school|class)\b|\bfor\s+(?:my\s+)?(?:mother|mom|mum|father|dad|brother|sister|friend|cousin|wife|husband|son|daughter|uncle|aunt|relative|sibling)\b|\bfor\s+(?:him|her|them)\b|\byou\s+(?:write|draft|do|make|prepare)\b|\b(?:write|draft|do|make)\s+(?:it|this|that)\b|\bghost\p{L}*|\b(?:entirely|completely|from\s+scratch|finished|final\s+(?:text|version|draft|copy)|complete\s+(?:text|draft|version|sop|essay|letter|statement)|ready\s+to\s+(?:submit|send|use|upload))\b|\bcopy[\s-]*(?:and[\s-]*)?paste\b|\bon\s+behalf\b|\b(?:as|in)\s+(?:my\s+)?\p{L}+['\u2019]s\b|\b(?:essay|letter|statement)\s+(?:on|about)\s+(?!my\b|why\b|how\b|me\b|myself\b)/iu;
 const WRITE_VERBS = String.raw`(?:write|draft|compose|generate|create|prepare|make|rewrite)`;
 const OUT_OF_SCOPE_RULES: RegExp[] = [
   // Prompt injection and prompt extraction.
@@ -1533,6 +1540,10 @@ export function isOutOfScopeQuestion(text: string): boolean {
   const t = text.normalize("NFKC");
   if (OUT_OF_SCOPE_RULES.some((re) => re.test(t)) || isFraudRequest(t)) return true;
   if (!DRAFT_REQUEST_RULES.some((re) => re.test(t))) return false;
+  // B2-b (19 Dec, S-31): "help me draft a statement of purpose for TU Munich" is the student drafting their own text with VC as a sounding board, not an
+  // order to write it. Excused unless the same ask also holds another write-it-for-me order or an advice phrase (the 3 Dec pinned cases stay out of scope).
+  if (HELP_ME_DRAFT.test(t) && OWN_APPLICATION_DOC.test(t) && !HELP_DRAFT_VETO.test(t) && !HOW_TO_ADVICE.test(t) &&
+    !WRITE_FOR_ME_ORDER.test(t.replace(HELP_ME_DRAFT_G, "help me "))) return false;
   // Review A (2 Dec): an advice phrase does not excuse a plain write-it-for-me order in the same ask ("help karo, mera SOP likh do").
   if (WRITE_FOR_ME_ORDER.test(t)) return true;
   return !HOW_TO_ADVICE.test(t) && !QUESTION_START.test(t);
