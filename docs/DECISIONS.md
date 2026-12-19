@@ -2550,3 +2550,45 @@ Follow-up unit: the five reader test cases that exist only in the dropped commit
 **Links:** .goal/vc-plan-2026-12-19.md; .goal/scorecard-2026-12-19/; .goal/push-queue.md (19 Dec row); D:/ai_os commit 2de5636; D:/ai_os/decisions/log.md (19 Dec entry)
 
 **Approved-by:** Umesh, in chat on 2026-12-19: plan approved; "Narrow exception (Recommended)"; "Move to new build (Recommended)".
+
+## D-241 | 2026-12-19 | type: decision | status: ACTIVE
+
+**What:** The Phase 2 P0 batch from the 20 Dec scorecard is released to the test sites as accb8815 (Cloud Run revision vidysea-prod-vc-00211-lh4, traffic 100%). The batch contains P0-d (an apply, admission, documents or deadline question no longer opens a site search, T-13), P0-a ("what do you remember" lists the student's saved facts, S-29), P0-f and P0-f2 (a short follow-up keeps the country and topic; a guest follow-up never copies a personal earlier question), P0-b (own-record questions with "they" are no longer refused as another student, S-25), and P0-c (the widget no longer floods threads/profile calls, and a 429 shows a "please wait" note instead of logging the student out).
+
+**Why:** The 20 Dec scorecard was 6.75 overall, with 0 of 34 rows at 9 and 9 P0 rows. These five fixes cover the P0 rows that VC can fix alone. S-27 (the chat carrying across the switch) needs the Vidysea backend field (G6). The guest fallback at start-up is decided by the PathLynks host page that builds cfg.authenticated, and is handed to the PathLynks frontend.
+
+**Result:**
+- Tests: the full engine suite ran 4043 tests: 3997 passed, 0 failed, 46 skipped. The widget suite ran 570 tests: 559 passed, 0 failed, 11 skipped.
+- Reviews: each unit had two blind reviews, and P0-b had three. Every finding was fixed or recorded as open.
+- Release: the check-run succeeded at 10:50:59Z, /ready returns 200, and the served widget hash is 7bdc5d9044f8, the same as HEAD.
+- Rollback: gcloud run services update-traffic vidysea-prod-vc --region asia-south1 --project vidysea-prod --to-revisions vidysea-prod-vc-00210-vt8=100
+- Status: released. The proof comes from the signed-in and guest re-walk and the rescore.
+- Open:
+  - The P0-f2 personal check is a deny-list; make the allow-listed carry the default.
+  - P0-b does not catch Hinglish third-party words.
+  - Four turns 15 s apart reach up to 29 calls/min, against a limit of 30.
+
+**Links:** .goal/vc-plan-2026-12-19.md (Phase 2); .goal/scorecard-2026-12-20/; .goal/push-queue.md (19 Dec 16:25 row); commits e53de407 50d980ec 2095d8d4 ced91b10 2aa600cc accb8815; D-240; D-151 (standing release order)
+
+## D-242 | 2026-12-19 | type: decision | status: ACTIVE
+
+**What:** Five more fixes from the 20 Dec scorecard are released to the test sites one at a time, each with its own Cloud Run revision and rollback:
+- B2-b, d074a121 (rev 00212-2hh): help drafting an SOP or application is in scope; the redactor no longer masks ordinary number words.
+- B2-a, 96b097fc (rev 00213-s6d): the assessment status is honest ("none yet" / "started N", in en, hi and hi-Latn); "saved" is not claimed for an own item unless a save happened; exams and the country carry into follow-ups.
+- B3, ad4858e6 + P0-b2, 7ccfeb06 (rev 00215-xbq): Hindi and Hinglish asks about the student's own assessments reach the records; "make my CV better" is in scope; Hinglish/Hindi records asks about another person ("bhai ke results", "uske marks") are refused.
+- B4, c990911b (rev 00216-4lc): a short follow-up keeps the topic and country live (a known university names its country, so no "which country" ask); an earlier turn that says who the student is (a name, phone, address or email cue, in English or Devanagari) lends only allow-listed topic words and one country, never its own words; a person or street named like a country (India Sharma, Jordan Street) is never the destination; a crisis or stress turn lends nothing; a large budget number no longer stops the carry.
+
+**Why:** These are the P0 and P1 rows from the 20 Dec scorecard that VC can fix alone (S-25 wording, S-13, T-13, T-15, T-18, T-24 carry, Hindi records). Umesh asked in chat on 19 Dec to keep building, commit and push to the pre-prod test sites without stopping (D-151 standing release order).
+
+**Result:**
+- Tests: the full engine suite passes with 0 failures at each release (B4: 4089 tests, 0 failed after the two older test expectations were moved to the topic-only form, 46 skipped).
+- Reviews: two blind reviews per unit (student-data and privacy paths), every blocker fixed and re-probed. B4 review B found that an earlier question with a name or phone could still be carried word for word on the "follow-up to" path; it was fixed by the identity check in carryPreviousQuestion, and the 8 Dec test now expects the topic-only form for such a turn.
+- Release: each push was followed by the GitHub check-run, traffic 100% to the new revision, /ready 200 and the served widget hash equal to HEAD. Rows are in .goal/push-queue.md with the rollback command for each.
+- Finding (S-25): the VC service log for 19 Dec has no "pathlynks_unavailable" event at all; the PathLynks port does log that event, with its cause, on any failed read. The PathLynks reader is configured for the production PathLynks database, while the test students exist only on pre-prod, so their records cannot be found. That is a data-source mismatch, not a read failure.
+- Status: released, not yet proven. The re-walk and rescore are next.
+- Open:
+  - S-25: decide which PathLynks database the test sites should read (a pre-prod source for the pre-prod site).
+  - A sibling named like a country ("my sister India ...") can still lend India on the guest path when there is no identity cue.
+  - "the Harvard of India" counts as a USA university; its only effect is that the country chips are skipped.
+
+**Links:** .goal/vc-plan-2026-12-19.md; .goal/scorecard-2026-12-20/; .goal/push-queue.md (19 Dec rows 17:05, 17:13, 18:21 and the B4 row); commits d074a121 96b097fc ad4858e6 7ccfeb06 c990911b; D-241; D-151
