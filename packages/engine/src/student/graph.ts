@@ -725,7 +725,7 @@ async function assessmentEvidence(
     /\b(?:combined report|assessment results?|assessment scores?)\b/i.test(text) || (asksLearning && !signedStyle);
   const signed = memory?.facts.find(f => f.source === "pathlynks" && f.key === "assessment_status");
   const [summary, ...titles] = (signed?.value ?? "").split(/;\s+/);
-  const count = /^(\d+) assessments? completed(?:, \d+ started and not finished)?$/.exec(summary ?? "");
+  const count = /^(\d+) assessments? completed(?:, (\d+) started and not finished)?$/.exec(summary ?? "");
   type Row = Record<string, unknown>;
   async function read(load: () => Promise<PathlynksResult<Row | null>>) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -754,12 +754,31 @@ async function assessmentEvidence(
   const style = styleConflict ? undefined : signedStyle;
   const learning = asksLearning && !style;
   const biology = learning && /\bbiology\b/i.test(text);
+  // S-25: "none yet" only when nothing is completed AND nothing is started. The signed summary stays authoritative (as styleConflict reads it);
+  // a live row with started work, or a summary with a "started" part, says how many are started instead.
+  const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+  const liveWork = live != null ? Math.max(num(live.inProgress), num(live.totalResponses)) : 0;
+  const signedStarted = count?.[2] !== undefined ? Number(count[2]) : 0;
+  const zeroDone = count ? Number(count[1]) === 0 && (live == null || live.completed === 0) : live != null && live.completed === 0;
+  const startedN = zeroDone ? (live != null ? num(live.inProgress) : 0) || signedStarted : 0;
+  const startedSome = zeroDone && (startedN > 0 || liveWork > 0 || signedStarted > 0);
+  const noAssessments = zeroDone && !startedSome;
+  const noneLang = dataPageLang(text);
+  const NO_ASSESSMENTS_LINE = { en: "You don't have any PathLynks assessments yet; they appear under Know Yourself once your school assigns them.",
+    "hi-Latn": "Aapke paas abhi koi PathLynks assessment nahi hai; school ke assign karne par woh Know Yourself mein dikhenge.",
+    hi: "आपके पास अभी कोई PathLynks असेसमेंट नहीं है; स्कूल के असाइन करने पर वे Know Yourself में दिखेंगे।" }[noneLang];
+  const STARTED_LINE = noneLang === "hi" ? `आपने ${startedN > 0 ? `${startedN} असेसमेंट` : "कुछ असेसमेंट"} शुरू किए हैं पर पूरे नहीं किए; नतीजे देखने के लिए उन्हें Know Yourself में पूरा करें।`
+    : noneLang === "hi-Latn" ? `Aapne ${startedN > 0 ? `${startedN} assessment` : "kuch assessment"} shuru kiye hain par poore nahi kiye; results dekhne ke liye unhe Know Yourself mein poora karein.`
+    : `You've started ${startedN > 0 ? `${startedN} assessment${startedN === 1 ? "" : "s"}` : "some assessments"} but not finished ${startedN === 1 ? "it" : "them"} yet; finish ${startedN === 1 ? "it" : "them"} under Know Yourself to see results.`;
+  let noneSaid = false;
+  const sayNone = () => { if (!noneSaid) { lines.push(startedSome ? STARTED_LINE : NO_ASSESSMENTS_LINE); noneSaid = true; verified = true; } };
   const lines: string[] = [];
   // Track only what the server actually included. A generic exercise, a
   // missing-data message or a request for a screen check is not evidence.
   let verified = !!style;
   if (asksStatus) {
-    if (live != null) {
+    if (noAssessments || startedSome) sayNone();
+    else if (live != null) {
       const statusLine = recordMessage(PATHLYNKS_ALLOWED_COLUMNS.pathlynks_assessment, "Your PathLynks assessment:", "", live);
       if (statusLine) { lines.push(statusLine); verified=true; }
       else if (!asksNames) lines.push("I can't verify which assessments you completed.");
@@ -767,7 +786,8 @@ async function assessmentEvidence(
       lines.push(PATHLYNKS_LIST_FACT.pathlynks_assessment.title[dataPageLang(text)] + "\n- " + summary);
       verified=true;
     } else if (!asksNames) lines.push("I can't verify which assessments you completed.");
-    if (asksNames && hasTitles) { lines.push(titles.map(t => "- " + cleanText(t)).join("\n")); verified=true; }
+    if (noneSaid) { /* the none-yet line already answers the names ask */ }
+    else if (asksNames && hasTitles) { lines.push(titles.map(t => "- " + cleanText(t)).join("\n")); verified=true; }
     else if (asksNames) lines.push(MISSING_ASSESSMENT_NAMES);
   }
   if (style) lines.push(style);
@@ -777,6 +797,7 @@ async function assessmentEvidence(
   if (asksReport) {
     const detail = reportMessage(report ?? null, maxLength - lines.join("\n").length - 1);
     if (detail) { lines.push(detail); verified=true; }
+    else if ((noAssessments || startedSome) && !asksLearning) sayNone();
     else if (!asksLearning || /\bcombined report\b/i.test(text)) lines.push(report === null
       ? "I don't see a Combined Report on your PathLynks account yet."
       : "I can't read your assessment results from the Combined Report right now.");
@@ -2890,7 +2911,7 @@ const TOPIC_ASK_RE = /\b(?:documents?|papers|visas?|fees?|tuition|costs?|scholar
 const TOPIC_WORK_RE = /\bwork\b/iu;
 const TOPIC_SCORE_RE = /\b(?:scores?|bands?)\b|स्कोर|बैंड/iu;
 const EXAM_WORD_RE = /^(?:ielts|toefl|pte|gre|gmat|duolingo|sat)$/u;
-const TOPIC_FRAME = new Set(("what which how much many is are the a an do does i need needed required require there any enough minimum min for of " +
+const TOPIC_FRAME = new Set(("what which how much many is are the a an do does i need needed required require there any enough minimum min for of it this " +
   "kya kaun kaunse kitna kitni kitne chahiye chahie hai hain lagta lagti lagega lagegi lagenge hoga hogi ka ki ke me mein liye and aur also " +
   "kab din milega milegi tak कब दिन तक मिलेगा मिलेगी कौन से क्या कितना कितनी कितने चाहिए है हैं लगेगा लगेगी होगा होगी का की के में और").split(" "));
 function topicAskShape(text: string): boolean {
@@ -2907,18 +2928,41 @@ function topicAskShape(text: string): boolean {
   const work = TOPIC_WORK_RE.test(t) && !/\b(?:does|do|did|doesn'?t|will)\b[^?]*\bwork\b/iu.test(t);
   return TOPIC_ASK_RE.test(t) || TOPIC_SCORE_RE.test(t) || work;
 }
-/** The earlier question must name exactly one country; a score ask also needs an exam word there. Returns that question's country. */
-function topicAskCarries(text: string, lastQ: string): boolean {
-  if (!topicAskShape(text) || countriesInLocalized(withoutHomeCountry(lastQ)).length !== 1) return false;
-  // An exam or score ask is about the earlier question only when that question named an exam too.
+/** Exam names the thread already used (questions and answers, newest turns): a closed list, never free text. */
+const THREAD_EXAM_RE = /\b(?:ielts|toefl|pte)\b/giu;
+const ENGLISH_TEST_RE = /\b(?:english|language)\s+(?:proficiency\s+)?(?:tests?|exams?)\b/iu;
+const sourceTurnUnsafe = (q: string): boolean => crisisGuard(q).level !== "none" || stressSignal(q) || distressAsk(q);
+function threadExams(lastQ: string, earlier: readonly GuestContextTurn[]): string[] {
+  // Student questions only (never a model answer), and never a stress or crisis turn.
+  const blob = [lastQ, ...earlier.slice(-4).map((t) => t.q)].filter((q) => !sourceTurnUnsafe(q)).join(" ").normalize("NFKC");
+  return [...new Set((blob.match(THREAD_EXAM_RE) ?? []).map((w) => w.toLowerCase()))];
+}
+/** The question whose country is carried: the earlier question when it names exactly one, else (when it names none) the newest recent one that does, still exactly one. A stress or crisis turn stops the look-back. */
+function topicCountrySource(lastQ: string, earlier: readonly GuestContextTurn[]): string | undefined {
+  const n = (q: string) => countriesInLocalized(withoutHomeCountry(q)).length;
+  if (n(lastQ) === 1) return lastQ;
+  if (n(lastQ) !== 0) return undefined;
+  for (const t of earlier.slice(-4).reverse()) {
+    if (sourceTurnUnsafe(t.q)) return undefined;
+    if (n(t.q) === 1) return t.q;
+    if (n(t.q) > 1) return undefined;
+  }
+  return undefined;
+}
+/** The earlier question must name exactly one country; a score ask also needs an exam word in the thread or an English-test ask. */
+function topicAskCarries(text: string, lastQ: string, earlier: readonly GuestContextTurn[] = []): boolean {
+  if (!topicAskShape(text) || topicCountrySource(lastQ, earlier) === undefined) return false;
   const examAsk = TOPIC_SCORE_RE.test(text) || /\b(?:ielts|toefl|pte)\b/iu.test(text);
-  return !examAsk || followUpTopicWords(lastQ).some((w) => EXAM_WORD_RE.test(w));
+  return !examAsk || followUpTopicWords(lastQ).some((w) => EXAM_WORD_RE.test(w)) || threadExams(lastQ, earlier).length > 0 || ENGLISH_TEST_RE.test(lastQ);
 }
 /** Allow-listed words only (subject, exam) plus the one country of an earlier question; emails and links are cut first, words are not repeated. */
-function topicCarryAbout(rawQ: string): string {
+function topicCarryAbout(rawQ: string, earlier: readonly GuestContextTurn[] = []): string {
+  const src = topicCountrySource(rawQ, earlier) ?? rawQ;
   const q = withoutHomeCountry(rawQ).replace(/\S*@\S*|(?:https?:\/\/|www\.)\S+/giu, " ");
-  const where = countriesInLocalized(q);
-  const words = [...new Set([...pathlynksSubjectWords(q), ...followUpTopicWords(q)])].slice(0, FOLLOW_UP_TOPIC_MAX);
+  const where = countriesInLocalized(withoutHomeCountry(src));
+  const exams = threadExams(rawQ, earlier);
+  if (ENGLISH_TEST_RE.test(rawQ)) for (const e of ["ielts", "toefl"]) if (!exams.includes(e)) exams.push(e);
+  const words = [...new Set([...pathlynksSubjectWords(q), ...followUpTopicWords(q), ...exams])].slice(0, FOLLOW_UP_TOPIC_MAX);
   return [words.join(" "), where.length === 1 ? `studying in ${titleCase(where[0]!)}` : ""].filter((x) => x !== "").join(", ");
 }
 function guestCarryShape(text: string): boolean {
@@ -3707,8 +3751,8 @@ function carrySignedInTopic(text: string, turns: readonly GuestContextTurn[]): s
   const q = context[context.length - 1]!.q;
   const where = countriesInLocalized(q);
   if (!guestCarryShapeBase(text)) {
-    if (!topicAskCarries(text, q)) return text;
-    const topicAbout = topicCarryAbout(q);
+    if (!topicAskCarries(text, q, context.slice(0, -1))) return text;
+    const topicAbout = topicCarryAbout(q, context.slice(0, -1));
     return topicAbout === "" ? text : `${text.trimEnd()} ${SIGNED_IN_CARRY}${topicAbout})`;
   }
   const about = [pathlynksSubjectWords(q).slice(0, FOLLOW_UP_TOPIC_MAX).join(" "), where.length === 1 ? `studying in ${titleCase(where[0]!)}` : ""].filter((x) => x !== "").join(", ");
@@ -3800,9 +3844,9 @@ export function resolveGuestFollowUp(typed: string, rawContext: readonly GuestCo
   }
   // P0-f: a bare topic ask carries only allow-listed words and one country, never the earlier question's own words.
   const topicLast = carryTarget(context)?.q ?? "";
-  if (topicLast !== "" && topicAskCarries(fixed, topicLast) && crisisGuard(topicLast).level === "none" && !stressSignal(topicLast) &&
+  if (topicLast !== "" && topicAskCarries(fixed, topicLast, context.slice(0, -1)) && crisisGuard(topicLast).level === "none" && !stressSignal(topicLast) &&
       publicSmallTalkReply(topicLast) === undefined && !distressAsk(topicLast)) {
-    const topicAbout = topicCarryAbout(topicLast);
+    const topicAbout = topicCarryAbout(topicLast, context.slice(0, -1));
     if (topicAbout !== "") return `${fixed.trimEnd()} ${SIGNED_IN_CARRY}${topicAbout})`;
   }
   return typed;
@@ -4254,6 +4298,68 @@ function withoutNoSourceText(message: string): string {
   const lines = Object.values(NO_SOURCED_ANSWER_BY_LANG).filter((l) => message.includes(l));
   if (lines.length === 0) return message;
   return lines.reduce((m, l) => m.split(l).join(""), message).replace(/[ \t]{2,}/g, " ").trim().replace(/\n{3,}/g, "\n\n");
+}
+/**
+ * B2-a S-29 (19 Dec): "Correction: it is the coding club... Please update that." got "Got it, I have updated your preference" with nothing saved.
+ * The engine saves nothing itself (saves go through the confirm flow), so on a store / change / correction ask a sentence that claims a save or
+ * an update is dropped and an honest line offers the save. Other asks and other sentences are untouched.
+ */
+// Round 2: the guard runs only when the student corrects or asks VC to remember one of their own facts, never on a how / where / what / can-I question.
+const SAVE_QUESTION_RE = /^\s*(?:(?:hi|hello|hey|ok|okay|so|and|also|please)[\s,]+)*(?:how|where|what|when|why|which|who|can|could|do|does|is|are|should|kaise|kahan|kya|kab|कैसे|कहाँ|क्या)\b|\b(?:how\s+(?:do|can|to|should)|can\s+i|where\s+(?:can|do))\b/iu;
+const REMEMBER_TURN_RE = /\b(?:remember|save|note|keep\s+in\s+mind)\s+(?:down\s+)?(?:that|this|it)\b|\byaad\s+rakh\w*|\b(?:save|note)\s+kar\b|याद\s+रख|सेव\s+कर|नोट\s+कर/iu;
+// Strong cues name the save itself; weak cues ("actually", "instead", "correction", "galat") count only outside a question.
+const CORRECTION_STRONG_RE = /\b(?:update|change|replace|fix)\s+(?:that|it|this)\b|\b(?:update|badal|change)\s+kar\b|अपडेट\s+कर|बदल\s+(?:दो|दीजिए)/iu;
+const CORRECTION_WEAK_RE = /\b(?:correction|actually|instead)\b|\bgalat\b|सुधार|गलत/iu;
+const SAVE_CLAIM_RES = [
+  // English: first person, past or promise, with an object ("I've set it to ...", "I'll remember that", "I have added it to your profile").
+  /\b(?:i|we)(?:['\u2019](?:ve|ll)|\s+(?:have|will))?\s+(?:just\s+|now\s+|already\s+|also\s+)?(?:(?:updated|saved|noted|remembered|changed|recorded|stored|corrected|added|set)\s+(?:down\s+)?(?:it|that|this|your|the\s+(?:change|correction|preference|detail|goal))\b|(?:remember|note|save|update|record|store)\s+(?:down\s+)?(?:it|that|this|your)\b)/iu,
+  // A sentence that opens with the verb: "Saved.", "Done — saved as ...", "Updated to ...", "Got it." / "Noted." alone.
+  /^\s*(?:(?:done|got\s+it|ok(?:ay)?|sure|all\s+set)[\s,.!—–-]*)?(?:saved|updated|noted)\b|^\s*(?:got\s+it|noted|done|all\s+set)[\s,.!]*$/iu,
+  // Hinglish.
+  /\b(?:update|save|note|record|badal|change)\s+(?:kar\s+(?:diya|di|liya|li|diye|dunga|dungi|doonga|doongi|lunga|lungi)|ho\s+(?:gaya|gayi|gaye)|kiya\s+gaya)\b|\byaad\s+rakh\s+(?:liya|li|lunga|lungi|dunga|dungi)\b|\bmaine\s+(?:update|save|note)\b/iu,
+  // Hindi.
+  /(?:अपडेट|सेव|नोट|सहेज|बदल|दर्ज)\s*(?:कर\s*(?:दिया|दी|लिया|ली|दिए|दूँगा|दूंगा|दूँगी|दूंगी|लूँगा|लूंगा)|हो\s*(?:गया|गई|गयी)|किया\s+गया)|याद\s+रख\s*(?:लिया|ली|लूँगा|लूंगा|लूँगी|लूंगी|दूँगा|दूंगा)/u,
+];
+// Passive and state claims count only for the student's own saved item (never a world fact such as a course or a stream, never an agent
+// named with "by <other>" anywhere in the sentence: "Your profile has been updated with new dates by the portal").
+const OWN_NOUN = String.raw`(?:preference|goal|choice|interest|club|favou?rite|target|note|plan|changes?)`;
+const SAVE_VERB = String.raw`(?:updated|saved|noted|changed|recorded|stored|added|set)`;
+const OWN_PASSIVE_RES = [
+  new RegExp(String.raw`^(?:[^.!?]{0,15}[,!\u2014\u2013-]\s*)?(?:your\s+(?:\w+\s+){0,3}${OWN_NOUN}(?:\s+of\s+\w+(?:\s+\w+){0,2})?|the\s+(?:change|correction|preference|detail|goal))\s+(?:has|have|had|was|were|is|are)\s+(?:now\s+|been\s+|just\s+)*${SAVE_VERB}\b`, "iu"),
+  new RegExp(String.raw`^(?:[^.!?]{0,15}[,!\u2014\u2013-]\s*)?(?:everything|all\s+of\s+it|all\s+your\s+changes)\s+(?:has|have|had|was|were|is|are)\s+(?:now\s+|been\s+|just\s+)*(?:saved|noted|recorded|updated)\b`, "iu"),
+  // A bare it / that / this only when the sentence ends at the verb ("It has been saved.", "That is now updated for you.").
+  new RegExp(String.raw`^(?:[^.!?]{0,15}[,!\u2014\u2013-]\s*)?(?:it|that|this)\s+(?:has|have|was|is)\s+(?:now\s+|been\s+|just\s+)*${SAVE_VERB}(?:\s+for\s+you|\s+to\s+\w+(?:\s+\w+)?)?[\s.!]*$`, "iu"),
+  // "Your preference is now saved / the coding club": a save verb or an article after "now"; "is now harder" is a statement of fact.
+  new RegExp(String.raw`\byour\s+(?:\w+\s+){0,2}${OWN_NOUN}\s+(?:is|are)\s+now\s+(?:(?:saved|noted|recorded|updated|stored|set|changed)\b|(?:the|a|an)\s)`, "iu"),
+];
+const BY_OTHER_RE = /\bby\s+(?!me\b|us\b|vc\b)\w+/iu;
+const isSaveClaim = (part: string): boolean => {
+  const t = part.normalize("NFKC");
+  return SAVE_CLAIM_RES.some((re) => re.test(t)) || (!BY_OTHER_RE.test(t) && OWN_PASSIVE_RES.some((re) => re.test(t)));
+};
+const UNSAVED_OFFER_BY_LANG = {
+  en: "I haven't saved or changed anything yet. If you want me to remember it, say \"remember that\" and I'll ask you to confirm.",
+  "hi-Latn": "Maine abhi kuch save ya change nahi kiya hai. Agar aap chahein to bataiye ki ise yaad rakhna hai; aapse confirm kiya jayega.",
+  hi: "अभी मैंने कुछ सेव या बदला नहीं है। अगर आप चाहें तो बताइए कि इसे याद रखना है; आपसे पुष्टि ली जाएगी।",
+} as const;
+const NOTHING_SAVED_BY_LANG = {
+  en: "I haven't saved anything yet.",
+  "hi-Latn": "Maine abhi kuch save nahi kiya hai.",
+  hi: "अभी मैंने कुछ सेव नहीं किया है।",
+} as const;
+export function withoutUnbackedSaveClaims(message: string, typed: string): string {
+  const t = typed.normalize("NFKC");
+  const remember = REMEMBER_TURN_RE.test(t);
+  const question = SAVE_QUESTION_RE.test(t) || /\?\s*$/u.test(t);
+  const correction = CORRECTION_STRONG_RE.test(t) || (CORRECTION_WEAK_RE.test(t) && !question);
+  if (!(remember || correction) || (SAVE_QUESTION_RE.test(t) && !remember) || /^\s*(?:how|where|can\s+i|kaise|कैसे)\b/iu.test(t)) return message;
+  if (!message.split("\n").some((line) => line.split(/(?<=[.!?\u0964])\s+/u).some(isSaveClaim))) return message;
+  const kept = message.split("\n").map((line) => line.split(/(?<=[.!?\u0964])\s+/u).filter((part) => !isSaveClaim(part)).join(" ")).filter((l) => l.trim() !== "").join("\n");
+  const lang: "en" | "hi" | "hi-Latn" = detectScript(message) === "devanagari" || detectScript(t) === "devanagari" ? "hi"
+    : detectLanguageOffline(t).lang === "hi-Latn" || detectLanguageOffline(message).lang === "hi-Latn" ? "hi-Latn" : "en";
+  // A "remember that" turn already asked for the save: never tell the student to ask again.
+  if (remember) return kept === "" ? NOTHING_SAVED_BY_LANG[lang] : kept;
+  return `${UNSAVED_OFFER_BY_LANG[lang]}${kept === "" ? "" : "\n\n" + kept}`;
 }
 /** Unit 2: the reply with every sign-in invitation removed (invite:false). Crisis replies are untouched. */
 function withoutInvites(response: TurnResponse, partner: string | undefined, replyLang: ReplyLang): TurnResponse {
@@ -5111,6 +5217,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const guestAnswer = input.mode === "anonymous" && (response.state === "ok" || response.state === "no_sourced_answer") &&
         response.message.includes("|") && !stressSignal(typed);
       response = { ...response, message: plainReplyText(response.message, guestAnswer) };
+      if (input.mode === "authenticated" && (response.state === "ok" || response.state === "no_sourced_answer")) {
+        response = { ...response, message: withoutUnbackedSaveClaims(response.message ?? "", typed) };
+      }
     }
     // P1 W3 / D-093 3A: ordinary stress language ("pressure bahut hai") is not a crisis flag. The turn is answered as usual with a
     // soft check-in and Tele-MANAS 14416. D-110: the order is the empathy line first, then the reply (the answer, the sign-in or the
@@ -5505,7 +5614,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // A follow-up-shaped turn with earlier turns, which does not name the site, is about the earlier question, not the site.
           // Review (4 Dec): after a question about the site itself ("How do I sign up on Vidysea?") the follow-up is about the site; the verdict stands.
           const lastQ = input.context?.at(-1)?.q ?? "";
-          const carryFollowUp = lastQ !== "" && (guestCarryShapeBase(fixListTypos(input.text)) || topicAskCarries(fixListTypos(input.text), lastQ)) && !SITE_NAMED_RE.test(input.text) &&
+          const carryFollowUp = lastQ !== "" && (guestCarryShapeBase(fixListTypos(input.text)) || topicAskCarries(fixListTypos(input.text), lastQ, input.context?.slice(0, -1) ?? [])) && !SITE_NAMED_RE.test(input.text) &&
             !SITE_NAMED_RE.test(lastQ) && !siteHelpCue(lastQ, input.publicPage);
           if (judged?.verdict === "site_help" && (!siteHelpCue(input.text, input.publicPage) || carryFollowUp)) {
             judged = judged.masked !== "" && maskedOnlyReplaces(input.text, judged.masked) ? { ...judged, verdict: "general" } : undefined;

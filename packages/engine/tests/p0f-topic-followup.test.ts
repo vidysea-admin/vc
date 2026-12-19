@@ -114,3 +114,49 @@ test("P0-f2: Hinglish and Hindi topic frames carry the country", () => {
     assert.ok(/Germany/u.test(s) && s.startsWith(q), `signed ${q} -> ${s}`);
   }
 });
+
+test("B2-a T-15: score ask after an English-test turn carries the country and the exams named earlier in the thread", () => {
+  const a1 = "Canada is a popular choice.";
+  const q2 = "Which English tests are accepted?";
+  const a2 = "Universities there usually accept IELTS or TOEFL.";
+  const q = "what score is enough?";
+  const threads = [
+    [{ q: "I want to study in Canada. Which English tests do I need?", a: a2 }],
+    [{ q: "Is Canada good for a masters?", a: a1 }, { q: q2, a: a2 }],
+  ];
+  for (const t of threads) {
+    const g = guest(q, t);
+    const s = signed(q, t.flatMap((x) => [{ role: "user" as const, text: x.q }, { role: "assistant" as const, text: x.a }]));
+    for (const out of [g, s]) {
+      assert.ok(out.startsWith(q) && /Canada/u.test(out) && /ielts/iu.test(out) && /toefl/iu.test(out), out);
+    }
+  }
+  // no exam anywhere in the thread: stays as typed; own-data stays as typed
+  assert.equal(guest(q, [{ q: "I want to study in Canada", a: a1 }]), q);
+  assert.equal(guest("what is my score?", threads[0]!), "what is my score?");
+  // privacy: the earlier question's own words never cross
+  const dirty = guest(q, [{ q: "My name is Rahul Sharma, phone 9876543210, I want to study in Canada", a: a1 }, { q: q2, a: a2 }]);
+  assert.doesNotMatch(dirty, /Rahul|Sharma|9876|name|phone/iu, dirty);
+});
+
+test("B2-a T-13: a documents ask 'for it' keeps Germany and the level (guest and signed-in)", () => {
+  for (const q of ["what documents do I need for it?", "What documents do I need for this?"]) {
+    const s = signed(q, SIGNED_DE);
+    const g = guest(q, GUEST_DE);
+    assert.ok(s.startsWith(q) && /Germany/u.test(s) && /masters/iu.test(s), `signed ${q} -> ${s}`);
+    assert.ok(g.startsWith(q) && /Germany/u.test(g), `guest ${q} -> ${g}`);
+  }
+});
+
+test("B2-a r2 C: a stress or crisis source turn is never mined, and exams come from student questions only", () => {
+  const q = "what score is enough?";
+  const a2 = "Universities there usually accept IELTS or TOEFL.";
+  for (const bad of ["I am so stressed and anxious about studying in Canada", "I want to end my life, I wanted to study in Canada"]) {
+    const t = [{ q: bad, a: "It is okay." }, { q: "Which English tests are accepted?", a: a2 }];
+    assert.equal(guest(q, t), q, `guest ${bad}`);
+  }
+  // exam named only in a model answer: no exam evidence, so a score ask stays as typed
+  const t = [{ q: "Is Canada good for a masters?", a: "Yes." }, { q: "Which tests are accepted?", a: a2 }];
+  assert.equal(guest(q, t), q);
+  assert.equal(signed(q, t.flatMap((x) => [{ role: "user" as const, text: x.q }, { role: "assistant" as const, text: x.a }])), q);
+});
