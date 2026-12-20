@@ -66,7 +66,9 @@ export function profilePairingFromReaders(
         try {
           // Every Vidysea account VC once linked to this person is only a candidate. The one Vidysea names for this PathLynks account today wins;
           // none or more than one means unlinked.
-          const candidates = (await linkedAccountsOf({ dbForTenant }, { tenantId: PL, studentId: id }, VID)).filter(c => TEST_SUBJECT.test(c));
+          const candidates = await linkedAccountsOf({ dbForTenant }, { tenantId: PL, studentId: id }, VID);
+          // Discarding an unreadable candidate could turn an ambiguous set into a unique match.
+          if (candidates.some(c => !TEST_SUBJECT.test(c))) return { ok: false };
           const confirmed: string[] = [];
           for (const c of candidates) if ((await named(c)) === id) confirmed.push(c);
           return { ok: true, rows: confirmed.length === 1 ? [{ vidyseaUserId: confirmed[0] }] : [] };

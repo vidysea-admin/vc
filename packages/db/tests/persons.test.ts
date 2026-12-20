@@ -292,6 +292,58 @@ test("G6: an account left on a person that merged away is still a candidate (old
   assert.deepEqual((await linkedAccountsOf(deps, PL, VID.tenantId)).sort(), [VID.studentId, second.studentId].sort());
 });
 
+test("SH01: a full candidate budget still checks accounts on later merged people", async () => {
+  const { linkedAccountsOf } = await import("../src/index.js");
+  const { deps } = setup();
+  const root = (await resolvePerson(deps, { ...PL, paired: VID }))!.personId;
+  const people = deps.dbForTenant(PERSON_TENANT).collection<{ _id: string; mergedInto: string; status: string }>(COLLECTION_NAMES.vc_persons);
+  await people.insertOne({ _id: "old", mergedInto: root, status: "merged" });
+  assert.deepEqual(await linkedAccountsOf(deps, PL, VID.tenantId, 1), [VID.studentId]);
+  const links = deps.dbForTenant(VID.tenantId).collection<{ _id: string; studentId: string; vcPersonId: string }>(COLLECTION_NAMES.vc_person_links);
+  await links.insertOne({ _id: "earlier", studentId: "earlier", vcPersonId: "old" });
+  await assert.rejects(linkedAccountsOf(deps, PL, VID.tenantId, 1), /incomplete/i);
+  assert.deepEqual((await linkedAccountsOf(deps, PL, VID.tenantId, 2)).sort(), [VID.studentId, "earlier"].sort());
+  for (const n of [0, -1, 1.5, NaN, Infinity, 2 ** 31 - 1]) {
+    await assert.rejects(linkedAccountsOf(deps, PL, VID.tenantId, n), RangeError);
+  }
+});
+
+test("SH01: exact depth, breadth and total people are accepted, even an extra empty branch is detected", async () => {
+  const { linkedAccountsOf } = await import("../src/index.js");
+  for (const dimension of ["depth", "breadth", "people"]) {
+    const { deps } = setup();
+    const root = (await resolvePerson(deps, { ...PL, paired: VID }))!.personId;
+    const people = deps.dbForTenant(PERSON_TENANT).collection<{ _id: string; mergedInto: string; status: string }>(COLLECTION_NAMES.vc_persons);
+    const ids = [root];
+    const count = dimension === "depth" ? 3 : dimension === "breadth" ? 4 : 15;
+    for (let i = 1; i <= count + 1; i++) {
+      const parent = dimension === "depth" ? i - 1 : dimension === "breadth" ? 0 : Math.floor((i - 1) / 4);
+      const id = "merged-" + i;
+      await people.insertOne({ _id: id, mergedInto: ids[parent]!, status: "merged" });
+      ids.push(id);
+      if (i === count) assert.deepEqual(await linkedAccountsOf(deps, PL, VID.tenantId), [VID.studentId], dimension);
+    }
+    await assert.rejects(linkedAccountsOf(deps, PL, VID.tenantId), /incomplete/i, dimension);
+  }
+});
+
+test("SH01: malformed links and inconsistent person rows are not evidence of an empty or unique match", async () => {
+  const { linkedAccountsOf } = await import("../src/index.js");
+  for (const fault of ["own", "other", "missing", "merged", "active edge", "active child"]) {
+    const { deps } = setup();
+    const root = (await resolvePerson(deps, { ...PL, paired: VID }))!.personId;
+    const people = deps.dbForTenant(PERSON_TENANT).collection<{ _id: string; mergedInto?: string; status: string }>(COLLECTION_NAMES.vc_persons);
+    if (fault === "own" || fault === "other") {
+      const site = fault === "own" ? PL : VID;
+      await deps.dbForTenant(site.tenantId).collection<{ _id: string; studentId: string }>(COLLECTION_NAMES.vc_person_links)
+        .updateOne({ _id: site.studentId }, { $set: { studentId: "mismatch" } });
+    } else if (fault === "missing") await people.deleteMany({ _id: root });
+    else if (fault === "active child") await people.insertOne({ _id: "bad", mergedInto: root, status: "active" });
+    else await people.updateOne({ _id: root }, { $set: { status: fault === "merged" ? "merged" : "active", mergedInto: "elsewhere" } });
+    await assert.rejects(linkedAccountsOf(deps, PL, VID.tenantId), /incomplete/i, fault);
+  }
+});
+
 // G6 part 2B: the one-time arrival note.
 const NOTE = { label: "Bachelor engineering programmes in Germany",
   path: "/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor" };

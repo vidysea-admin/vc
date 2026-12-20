@@ -239,3 +239,82 @@ test("G6: an old Vidysea account on the same person never blocks the one Vidysea
   names.set(vid, null);
   assert.deepEqual(await p.pairing.getVidyseaPairing(pl), { ok: true, rows: [{ vidyseaUserId: vid2 }] }, "Vidysea re-paired: the new account wins");
 });
+
+test("SH01: an inconsistent link or merge stops reverse pairing before any partner lookup", async () => {
+  const { PERSON_TENANT, resolvePerson } = await import("@vc/db");
+  for (const fault of ["own", "child"]) {
+    const { db } = createFakeDb();
+    const dbForTenant = (t: string) => tenantScopedDb(db, t);
+    const { readers, reads } = g6Readers(() => pl);
+    const persons = profilePairingFromReaders(readers, dbForTenant)!;
+    const root = await resolvePerson({ dbForTenant }, { tenantId: pt, studentId: pl, paired: { tenantId: vt, studentId: vid } });
+    if (fault === "own") {
+      await dbForTenant(pt).collection<{ _id: string; studentId: string }>(COLLECTION_NAMES.vc_person_links)
+        .updateOne({ _id: pl }, { $set: { studentId: "mismatch" } });
+    } else {
+      await dbForTenant(PERSON_TENANT).collection<{ _id: string; status: string; mergedInto: string }>(COLLECTION_NAMES.vc_persons)
+        .insertOne({ _id: "bad", status: "active", mergedInto: root!.personId });
+    }
+    assert.deepEqual(await persons.pairing.getVidyseaPairing(pl), { ok: false }, fault);
+    assert.deepEqual(reads, []);
+  }
+});
+
+test("SH01: malformed or excess candidates stop shared history, recovery requires the current pairing", async () => {
+  const { resolvePerson } = await import("@vc/db");
+  const ids = Array.from({ length: 5 }, (_, i) => vid.slice(0, -1) + (i + 1));
+  const confirmed = new Set([vid]);
+  const reads: string[] = [];
+  const readers = new Map<string, PartnerProfileReader>([
+    [vt, { tenantId: vt, facts: async () => [], pairedAccount: async id => { reads.push(id); return confirmed.has(id) ? pl : null; } }],
+    [pt, { tenantId: pt, facts: async () => [] }],
+  ]);
+  let w: ReturnType<typeof chatWorld>;
+  const dbForTenant = (t: string) => w.deps.dbForTenant(t);
+  const persons = profilePairingFromReaders(readers, dbForTenant)!;
+  w = chatWorld({ deps: { persons, partners: { authenticate: async () => ({ partnerId: pt, name: "Synthetic", allowedOrigins: [] }) } } });
+  try {
+    const own = await newThread(w, await studentToken(adult(pl, pt)), pl);
+    const first = await newThread(w, await studentToken(adult(vid, vt)), vid);
+    const list = async () => {
+      const res = await call(w, "GET", threadsPath(pl), { token: "vck_synthetic",
+        headers: { "x-vc-student-id": pl, "x-vc-student-age": "20", "x-vc-guardian-consent": "true" } });
+      assert.equal(res.status, 200);
+      return JSON.stringify(res.json);
+    };
+    const links = dbForTenant(vt).collection<{ _id: string; studentId: string; vcPersonId: string }>(COLLECTION_NAMES.vc_person_links);
+    for (const studentId of ["preprod.invalid", vid + " ", vid.slice(0, -1) + "A"]) {
+      const valid = await resolvePerson({ dbForTenant }, { tenantId: vt, studentId: vid, paired: { tenantId: pt, studentId: pl } });
+      assert.ok(valid?.linked);
+      await links.insertOne({ _id: studentId, studentId, vcPersonId: valid.personId });
+      reads.length = 0;
+      assert.deepEqual(await persons.pairing.getVidyseaPairing(pl), { ok: false });
+      const ownOnly = await list();
+      assert.ok(ownOnly.includes(own) && !ownOnly.includes(first));
+      assert.deepEqual(reads, []);
+      await links.deleteMany({ studentId });
+      const recovered = await list();
+      assert.ok(reads.includes(vid) && recovered.includes(own) && recovered.includes(first));
+    }
+    for (const studentId of ids.slice(0, 4)) {
+      await resolvePerson({ dbForTenant }, { tenantId: vt, studentId, paired: { tenantId: pt, studentId: pl } });
+    }
+    const second = await newThread(w, await studentToken(adult(ids[1]!, vt)), ids[1]!);
+    assert.deepEqual(await persons.pairing.getVidyseaPairing(pl), { ok: true, rows: [{ vidyseaUserId: vid }] });
+    assert.ok((await list()).includes(first));
+    const fifth = ids[4]!;
+    confirmed.add(fifth);
+    await resolvePerson({ dbForTenant }, { tenantId: vt, studentId: fifth, paired: { tenantId: pt, studentId: pl } });
+    reads.length = 0;
+    assert.deepEqual(await persons.pairing.getVidyseaPairing(pl), { ok: false });
+    const blocked = await list();
+    assert.ok(blocked.includes(own) && !blocked.includes(first) && !blocked.includes(second));
+    assert.deepEqual(reads, []);
+    await dbForTenant(vt).collection(COLLECTION_NAMES.vc_person_links).deleteMany({ studentId: fifth });
+    confirmed.clear();
+    confirmed.add(ids[1]!);
+    const restored = await list();
+    assert.ok(reads.includes(ids[1]!));
+    assert.ok(restored.includes(own) && restored.includes(second) && !restored.includes(first));
+  } finally { w.cleanup(); }
+});

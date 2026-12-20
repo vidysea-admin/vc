@@ -157,34 +157,53 @@ export async function resolvePerson(deps: PersonDeps, input: SiteSubject & { pai
 }
 
 /**
- * G6: the other site's accounts linked to this account's person, or to a person merged into it (at most `max`, default 4), or [] (no link yet, a guest-like id, the same
- * site). A link row is not authority on its own: the caller re-confirms each candidate with the platform before use, so an old account that
- * once shared the person never blocks the one the platform names today.
+ * G6: return the other site's complete set of known candidates (default limit 4).
+ * An absent link gives []. Reject an incomplete read so the caller cannot mistake
+ * a partial set for a unique match. Each candidate still needs platform confirmation.
  */
 export async function linkedAccountsOf(deps: PersonDeps, site: SiteSubject, otherTenantId: string, max = 4): Promise<string[]> {
   if (!isPersonSubject(site) || !TENANT_ID_PATTERN.test(otherTenantId) || otherTenantId === site.tenantId || otherTenantId === PERSON_TENANT) return [];
-  const own = await linksOf(deps, site.tenantId).findOne({ _id: site.studentId, studentId: site.studentId });
+  if (!Number.isSafeInteger(max) || max < 1 || max >= 0x7fffffff) throw new RangeError("Invalid candidate limit");
+  const own = await linksOf(deps, site.tenantId).findOne({ _id: site.studentId });
   if (!own) return [];
-  // A merge re-points only the two accounts it knows, so an account can stay on a person that merged into this one. Follow those
-  // persons (bounded depth and fan-out) so such an account is still a candidate.
+  const incomplete = new Error("Incomplete account list");
+  if (own._id !== site.studentId || own.studentId !== site.studentId ||
+      typeof own.vcPersonId !== "string" || !own.vcPersonId.trim()) throw incomplete;
+  const persons = personsOf(deps);
+  const root = await persons.findOne({ _id: own.vcPersonId });
+  if (!root || root._id !== own.vcPersonId || root.status !== "active" || root.mergedInto !== undefined) throw incomplete;
+
+  // A merge can leave accounts on older people. Probe one past each bound,
+  // including the last level, so a full but complete tree remains usable.
   const people = [own.vcPersonId];
-  for (let depth = 0, frontier = people.slice(); depth < 3 && frontier.length > 0 && people.length < 16; depth++) {
+  for (let depth = 0, frontier = people.slice(); frontier.length > 0; depth++) {
     const next: string[] = [];
     for (const id of frontier) {
-      for (const p of await personsOf(deps).find({ mergedInto: id, status: "merged" } as never).limit(4).toArray()) {
-        if (typeof p._id === "string" && !people.includes(p._id)) { people.push(p._id); next.push(p._id); }
+      const room = depth === 3 ? 0 : Math.min(4, 16 - people.length);
+      const children = await persons.find({ mergedInto: id }).limit(room + 1).toArray();
+      if (children.length > room) throw incomplete;
+      for (const p of children) {
+        if (p.status !== "merged" || p.mergedInto !== id || typeof p._id !== "string" ||
+            !p._id.trim() || people.includes(p._id)) throw incomplete;
+        people.push(p._id);
+        next.push(p._id);
       }
     }
     frontier = next;
   }
-  const out: string[] = [];
+  const out = new Set<string>();
+  const links = linksOf(deps, otherTenantId);
   for (const id of people) {
-    for (const r of await linksOf(deps, otherTenantId).find({ vcPersonId: id }).limit(max).toArray()) {
-      if (typeof r.studentId === "string" && !out.includes(r.studentId)) out.push(r.studentId);
-      if (out.length >= max) return out;
+    const remaining = max - out.size;
+    const rows = await links.find({ vcPersonId: id }).limit(remaining + 1).toArray();
+    if (rows.length > remaining) throw incomplete;
+    for (const r of rows) {
+      if (r.vcPersonId !== id || r._id !== r.studentId || out.has(r.studentId) ||
+          !isPersonSubject({ tenantId: otherTenantId, studentId: r.studentId })) throw incomplete;
+      out.add(r.studentId);
     }
   }
-  return out;
+  return [...out];
 }
 
 /**
