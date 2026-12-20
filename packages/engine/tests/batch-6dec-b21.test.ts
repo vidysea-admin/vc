@@ -66,6 +66,10 @@ test("B2-1: leadFor is pure: tools by intent, none for distress or no intent", (
   // Streaming (a), 8 Dec: with no partner there are no tools, but a study ask still gets the plain fixed line.
   assert.deepEqual(leadFor("What is the EMI on a loan?", undefined, "en"), { text: "Working on your answer.", tools: [] });
   assert.notEqual(leadFor("loan", "vidysea-dev", "hi")!.text, leadFor("loan", "vidysea-dev", "en")!.text);
+  const career=leadFor("Which career should I choose?", "pathlynks-preprod", "hi")!.tools;
+  assert.deepEqual(career.map(t=>t.label),["करियर खोज क्विज़ (Career Discovery Quiz)","करियर लाइब्रेरी (Career Library)"]);
+  assert.ok(career.every(t=>Object.isFrozen(t)));
+  assert.equal(leadFor("Which career should I choose?", "pathlynks-preprod", "en")!.tools[0]!.label,"Career Discovery Quiz");
   assert.notEqual(leadFor("loan", "vidysea-dev", "hi-Latn")!.text, leadFor("loan", "vidysea-dev", "en")!.text);
 });
 
@@ -95,9 +99,12 @@ test("B2-1: Hindi and Hinglish asks get the matching language", async () => {
   const hi = await w.run("एजुकेशन लोन की EMI कितनी होगी?");
   assert.equal(hi.leads.length, 1);
   assert.equal(hi.leads[0]!.text, "आपका जवाब तैयार हो रहा है। तब तक यह काम आ सकता है:");
+  assert.equal(hi.leads[0]!.tools[0]!.label,"लोन और खर्च का अनुमान (Loan & Finance Estimator)");
   const hl = await w.run("Education loan ki EMI kitni hogi Canada ke liye?");
   assert.equal(hl.leads.length, 1);
   assert.equal(hl.leads[0]!.text, "Aapka jawab taiyaar ho raha hai. Tab tak yeh kaam aa sakta hai:");
+  assert.equal(hl.leads[0]!.tools[0]!.label,"Loan & Finance Estimator");
+  assert.equal(hl.leads[0]!.tools[0]!.url,hi.leads[0]!.tools[0]!.url);
 });
 
 test("B2-1: no lead for crisis, stress, a sign-in redirect, an off-topic ask or no intent tool", async () => {

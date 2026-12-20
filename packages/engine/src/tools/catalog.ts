@@ -148,6 +148,36 @@ const PAGE_SPEC: readonly (readonly [string, CatalogPlatform, "guest" | "signed-
 const PAGES: ReadonlyMap<string, CatalogTool> = new Map(PAGE_SPEC.map(([id, platform, auth, link, label, purpose, purposeHiLatn, purposeHi]) =>
   [id, Object.freeze({ id, platform, auth, link, label, purpose, purposeHiLatn, purposeHi, intents: Object.freeze([]) as readonly CatalogIntent[], recipe: "" }) as CatalogTool]));
 
+// Presentation only. Keep the name printed on the destination alongside the Hindi name.
+// Source attribution, page matching and host actions still use the original catalog.
+const HINDI_TOOL_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  ai_finder: "AI से यूनिवर्सिटी खोजें", university_finder: "यूनिवर्सिटी खोजें",
+  college_compare: "कॉलेज की तुलना", course_compare: "कोर्स की तुलना",
+  mbbs_guide: "MBBS की गाइड", shortlist: "मेरी शॉर्टलिस्ट", journey_map: "पढ़ाई की योजना",
+  applications: "आवेदन की स्थिति", documents: "दस्तावेज़ों का फ़ोल्डर", profile_strength: "प्रोफ़ाइल की मज़बूती",
+  scholarships: "स्कॉलरशिप", scholarship_finder: "स्कॉलरशिप खोजें", cost_calculator: "खर्च का हिसाब",
+  loan_estimator: "लोन और खर्च का अनुमान", test_requirements: "ज़रूरी परीक्षाएँ",
+  visa: "वीज़ा", visa_readiness: "वीज़ा की तैयारी और अभ्यास इंटरव्यू",
+  vidysea_career_library: "करियर लाइब्रेरी", career_library: "करियर लाइब्रेरी",
+  vidysea_discover: "करियर खोज क्विज़", discover: "करियर खोज क्विज़",
+  my_matches: "मेरे लिए उपयुक्त करियर", subject_selection: "विषय चयन", my_roadmap: "मेरी करियर योजना",
+  page_favourites: "मेरी पसंद", page_tools: "सभी टूल", page_gpa: "GPA कैलकुलेटर",
+  page_offers: "प्रवेश के ऑफ़र", page_test_scores: "परीक्षा के अंक", page_offer_comparison: "ऑफ़र की तुलना",
+  page_document_checklist: "दस्तावेज़ों की सूची", page_doc_quality: "दस्तावेज़ों की जाँच",
+  page_predeparture: "रवाना होने से पहले की सूची", page_sop: "SOP की जाँच", page_packages: "पैकेज",
+  page_vidysea_dashboard: "डैशबोर्ड", page_dashboard: "डैशबोर्ड", page_profile: "मेरी प्रोफ़ाइल",
+  page_assessments: "खुद को जानें", page_report: "मेरी रिपोर्ट", page_quest: "करियर की खोज",
+  page_saved_careers: "पसंदीदा करियर", page_career_compare: "करियर की तुलना",
+  page_academics: "मेरी पढ़ाई", page_resources: "संसाधन लाइब्रेरी",
+});
+
+function displayToolLabel(tool: CatalogTool, lang: Lang): string {
+  const canonical = BY_ID.get(tool.id) ?? PAGES.get(tool.id);
+  if (!canonical) return tool.label;
+  const hindi = lang === "hi" && HINDI_TOOL_NAMES[tool.id];
+  return hindi ? `${hindi} (${canonical.label})` : canonical.label;
+}
+
 /** Only a known id resolves; anything else (including "__proto__" or a number) is undefined. */
 export function catalogTool(id: unknown): CatalogTool | undefined {
   return typeof id === "string" ? BY_ID.get(id) : undefined;
@@ -264,7 +294,10 @@ export function leadFor(text: string, partner: string | undefined, lang: Lang): 
   if (crisisGuard(raw).level !== "none") return undefined;
   if (DISTRESS.test(raw.normalize("NFC").toLowerCase().replace(/़/gu, ""))) return undefined;
   const tools = intentToolsFor(raw, partner);
-  if (tools.length > 0) return { text: LEAD_TEXT[lang] ?? LEAD_TEXT.en, tools };
+  if (tools.length > 0) return {
+    text: LEAD_TEXT[lang] ?? LEAD_TEXT.en,
+    tools: lang === "hi" ? tools.map(t => Object.freeze({ ...t, label: displayToolLabel(t, lang) })) : tools,
+  };
   // Streaming (a), 8 Dec: a study ask that fits no tool still gets the fixed sentence, with no links. Greetings and small talk get none.
   const low = raw.normalize("NFC").toLowerCase().replace(/़/gu, "");
   return STUDY_TOPIC.test(low) && !LOW_MOOD.test(low) ? { text: PLAIN_LEAD_TEXT[lang] ?? PLAIN_LEAD_TEXT.en, tools: [] } : undefined;
@@ -962,7 +995,7 @@ export function renderToolLines(tools: readonly CatalogTool[], lang: Lang): stri
   const site = toolSite(tools[0]!);
   const head = HEAD[site][lang];
   const purpose = (t: CatalogTool) => (lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose);
-  return [head, ...tools.map((t) => `${t.label}: ${purpose(t)} ${toolUrl(t)}${t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""}${toolSite(t) === site ? "" : toolSite(t) === "pathlynks" ? " (PathLynks)" : " (Vidysea)"}`)].join("\n");
+  return [head, ...tools.map((t) => `${displayToolLabel(t, lang)}: ${purpose(t)} ${toolUrl(t)}${t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""}${toolSite(t) === site ? "" : toolSite(t) === "pathlynks" ? " (PathLynks)" : " (Vidysea)"}`)].join("\n");
 }
 
 // ---- Unit C1 (3 Dec, Umesh: "naa button aa rha hai, naa koi google library ui"): the tools a reply names, as A2UI cards with an Open button ----
@@ -999,7 +1032,7 @@ export function toolCardsUi(tools: readonly CatalogTool[], lang: Lang, guest: bo
     ...(search ? [{ title: SEARCH_TITLE[lang], text: search.label, url: search.url }] : []),
     ...tools
       .filter((t) => !(search && t.platform === "vidysea" && t.link.split("?")[0] === "/search"))
-      .map((t) => ({ title: t.label, text: purpose(t) + (guest && t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""), url: toolUrl(t) })),
+      .map((t) => ({ title: displayToolLabel(t, lang), text: purpose(t) + (guest && t.auth === "signed-in" ? " " + AFTER_SIGN_IN[lang] : ""), url: toolUrl(t) })),
   ];
   if (cards.length === 0) return undefined;
   // 14 Dec (reply shape): `chips.items` are the guarded options of a guidance answer; they replace the fixed next-question chips. An item that
@@ -1294,7 +1327,7 @@ const SUBJECT_CHOICE_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = O
   hi: 'इसके लिए PathLynks पर Subject Selection है। "Start with Subject Selection" चुनिए, अपनी पसंद के विषय चुनिए और देखिए वे किन करियर तक ले जाते हैं। फिर अपने दो-तीन पसंदीदा विषय मुझे बताइए, हम साथ में सोचेंगे।',
 });
 export function renderSubjectChoice(t: CatalogTool, lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
-  return { message: `${SUBJECT_CHOICE_TEXT[lang]}\n${t.label}: ${toolUrl(t)}`, sources: [toolSource(t)] };
+  return { message: `${SUBJECT_CHOICE_TEXT[lang]}\n${displayToolLabel(t, lang)}: ${toolUrl(t)}`, sources: [toolSource(t)] };
 }
 // 8 Dec (PL-S-016): "Has my parent approved my consent?" got the off-topic decline. PathLynks owns parent consent and VC cannot read its
 // status, so the reply says that, points to the Parent consent card on the Dashboard and says what to do. Asks about consent in general
@@ -1315,7 +1348,7 @@ const CONSENT_STATUS_TEXT: Readonly<Record<"en" | "hi-Latn" | "hi", string>> = O
 });
 export function renderConsentStatus(lang: "en" | "hi-Latn" | "hi"): { message: string; sources: Source[] } {
   const dashboard = PAGES.get("page_dashboard")!;
-  return { message: `${CONSENT_STATUS_TEXT[lang]}\n${dashboard.label}: ${toolUrl(dashboard)}`, sources: [toolSource(dashboard)] };
+  return { message: `${CONSENT_STATUS_TEXT[lang]}\n${displayToolLabel(dashboard, lang)}: ${toolUrl(dashboard)}`, sources: [toolSource(dashboard)] };
 }
 // "What are my top career matches?": the student's own results, anchored, so "career matches for a biology student" keeps its answer.
 const OWN_MATCHES = [
@@ -1389,13 +1422,13 @@ const CANT_READ: Readonly<Record<CatalogPlatform, Readonly<Record<Lang, string>>
 /** Fixed reply when a signed-in student's data can't be read: one honest line, then the page that shows it (never model text). */
 export function renderDataPage(t: CatalogTool, lang: Lang): { message: string; sources: Source[] } {
   const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
-  return { message: `${CANT_READ[t.platform][lang]}\n${t.label}: ${purpose} ${toolUrl(t)}`, sources: [toolSource(t)] };
+  return { message: `${CANT_READ[t.platform][lang]}\n${displayToolLabel(t, lang)}: ${purpose} ${toolUrl(t)}`, sources: [toolSource(t)] };
 }
 
 /** The one page line (label, purpose, link) under a list read from the site's own profile, with its source. */
 export function renderDataPageLink(t: CatalogTool, lang: Lang): { line: string; sources: Source[] } {
   const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
-  return { line: `${t.label}: ${purpose} ${toolUrl(t)}`, sources: [toolSource(t)] };
+  return { line: `${displayToolLabel(t, lang)}: ${purpose} ${toolUrl(t)}`, sources: [toolSource(t)] };
 }
 
 // Pages that stay locked until a step is done: the fixed line saying when they open, and the page to use meanwhile (a catalog id).
@@ -1414,7 +1447,7 @@ const NONE_HERE: Readonly<Record<string, Readonly<Record<Lang, string>>>> = Obje
   college_compare: Object.freeze({ en: "PathLynks has no tool to compare universities.", "hi-Latn": "PathLynks mein universities compare karne ka tool nahi hai.", hi: "PathLynks में यूनिवर्सिटी की तुलना का टूल नहीं है।" }),
 });
 const noneHere = (t: CatalogTool, from: string, lang: Lang): string => NONE_HERE[t.id]?.[lang] ?? (
-  { en: `${from} has no ${t.label} of its own.`, "hi-Latn": `${from} mein ${t.label} nahi hai.`, hi: `${from} में ${t.label} नहीं है।` }[lang]);
+  { en: `${from} has no ${t.label} of its own.`, "hi-Latn": `${from} mein ${t.label} nahi hai.`, hi: `${from} में ${displayToolLabel(t, lang)} नहीं है।` }[lang]);
 // goal-00 (9 Dec, bucket B): the career pages a Vidysea student asks for live on PathLynks, Vidysea's own career discovery site. The reply says
 // so and never "Vidysea has no Career Library". A signed-in student gets Vidysea's Career Guidance switch (/student/dashboard?explore=career:
 // the site's navbar mints the sign-in and opens PathLynks; SwitchToCareerGuidance.tsx:26-42, vidysea-user-frontend dev). A link only, never a
@@ -1436,10 +1469,10 @@ export function renderToolLocation(t: CatalogTool, lang: Lang, signedIn = false,
   if (from === "vidysea" && ON_PATHLYNKS.has(t.id)) {
     const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
     if (signedIn) {
-      return { message: `${ON_DISCOVERY_SITE[lang](t.label)} ${SWITCH_LINE[lang]} ${VIDYSEA_CAREER_SWITCH_URL}\n${purpose}`,
+      return { message: `${ON_DISCOVERY_SITE[lang](displayToolLabel(t, lang))} ${SWITCH_LINE[lang]} ${VIDYSEA_CAREER_SWITCH_URL}\n${purpose}`,
         sources: [{ id: `catalog-${t.id}`, kind: "web", title: "Career Guidance", url: VIDYSEA_CAREER_SWITCH_URL }] };
     }
-    return { ...shown, message: `${ON_DISCOVERY_SITE[lang](t.label)} ${shown.message}` };
+    return { ...shown, message: `${ON_DISCOVERY_SITE[lang](displayToolLabel(t, lang))} ${shown.message}` };
   }
   return { ...shown, message: `${noneHere(t, from === "vidysea" ? "Vidysea" : "PathLynks", lang)} ${shown.message}` };
 }
@@ -1448,17 +1481,17 @@ function renderToolLocationHere(t: CatalogTool, lang: Lang, signedIn: boolean): 
   const purpose = lang === "hi" ? t.purposeHi : lang === "hi-Latn" ? t.purposeHiLatn : t.purpose;
   const note = t.auth === "signed-in" && !signedIn ? " " + AFTER_SIGN_IN[lang] : "";
   const lead = t.auth === "guest" && !signedIn
-    ?{ en: `You can open ${t.label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${t.label} bina sign-in kiye khol sakte hain.`, hi: `आप ${site} पर ${t.label} बिना साइन-इन किए खोल सकते हैं।` }[lang]
-    : { en: `${t.label} is in your ${site} account${note}.`, "hi-Latn": `${t.label} aapke ${site} account mein hai${note}.`, hi: `${t.label} आपके ${site} अकाउंट में है${note}।` }[lang];
+    ?{ en: `You can open ${t.label} on ${site} without signing in.`, "hi-Latn": `Aap ${site} par ${t.label} bina sign-in kiye khol sakte hain.`, hi: `आप ${site} पर ${displayToolLabel(t, lang)} बिना साइन-इन किए खोल सकते हैं।` }[lang]
+    : { en: `${t.label} is in your ${site} account${note}.`, "hi-Latn": `${t.label} aapke ${site} account mein hai${note}.`, hi: `${displayToolLabel(t, lang)} आपके ${site} अकाउंट में है${note}।` }[lang];
   // 8 Dec (PL-68): My Roadmap ends at /404 until the combined report exists, so the reply says when it opens and links a page that does open.
   const locked = LOCKED_UNTIL[t.id];
   const alt = locked ? catalogTool(locked.alt) : undefined;
   if (t.widgetMounted === false && locked && alt) {
     const altPurpose = lang === "hi" ? alt.purposeHi : lang === "hi-Latn" ? alt.purposeHiLatn : alt.purpose;
-    return { message: `${lead}\n${locked.line[lang]}\n${alt.label}: ${altPurpose} ${toolUrl(alt)}${alt.auth === "signed-in" && !signedIn ? " " + AFTER_SIGN_IN[lang] : ""}`, sources: [toolSource(alt)] };
+    return { message: `${lead}\n${locked.line[lang]}\n${displayToolLabel(alt, lang)}: ${altPurpose} ${toolUrl(alt)}${alt.auth === "signed-in" && !signedIn ? " " + AFTER_SIGN_IN[lang] : ""}`, sources: [toolSource(alt)] };
   }
   if (t.widgetMounted === false) return { message: `${lead}\n${purpose}`, sources: [] };
-  return { message: `${lead}\n${t.label}: ${purpose} ${toolUrl(t)}${note}`, sources: [toolSource(t)] };
+  return { message: `${lead}\n${displayToolLabel(t, lang)}: ${purpose} ${toolUrl(t)}${note}`, sources: [toolSource(t)] };
 }
 
 // ---------------------------------------------------------------------------

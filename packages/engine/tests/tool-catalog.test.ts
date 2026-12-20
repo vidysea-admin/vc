@@ -156,8 +156,11 @@ test("e2e Vidysea: study asks get the judge's tools as fixed lines, in the sourc
     for (const id of ids) {
       const t = catalogTool(id)!;
       const purpose = /[ऀ-ॿ]/u.test(q) ? t.purposeHi : /mujhe/.test(q) ? t.purposeHiLatn : t.purpose;
-      assert.ok(r.msg.includes(`${t.label}: ${purpose} ${toolUrl(t)}`), `${q}: ${id}\n${r.msg}`);
-      assert.ok(r.sources.some((s) => s.url === toolUrl(t)), `${q}: source ${id}`);
+      const label = /[ऀ-ॿ]/u.test(q)
+        ? id === "university_finder" ? "यूनिवर्सिटी खोजें (University Finder)" : "आवेदन की स्थिति (Application Status)"
+        : t.label;
+      assert.ok(r.msg.includes(`${label}: ${purpose} ${toolUrl(t)}`), `${q}: ${id}\n${r.msg}`);
+      assert.ok(r.sources.some((s) => s.url === toolUrl(t) && s.title === t.label), `${q}: source ${id}`);
     }
     const needsSignIn = ids.some((id) => catalogTool(id)!.auth === "signed-in");
     const line = guestInviteLines(/[ऀ-ॿ]/u.test(q) ? "hi" : /mujhe/.test(q) ? "hi-Latn" : "en")[1];
@@ -545,6 +548,40 @@ const uiComps = (ui: unknown): UiC[] => ((ui as [unknown, { updateComponents: { 
 const openUrls = (ui: unknown) => uiComps(ui).filter((c) => c.component === "ToolCard").map((c) => c.open!.href);
 // every shown string of the cards: label, purpose, Open label
 const cardTexts = (ui: unknown) => uiComps(ui).flatMap((c) => [c.label, c.purpose, c.open?.label].filter((x): x is string => typeof x === "string"));
+
+test("T-077 Hindi tool names agree across cards, text and location while preserving the catalog", async () => {
+  const {renderToolLocation, renderDataPageLink, withoutToolLines} = await import("../src/tools/catalog.js");
+  const before = JSON.stringify(TOOL_CATALOG);
+  for (const t of TOOL_CATALOG) {
+    const source = toolSource(t);
+    const ui = toolCardsUi([t],"hi",true)!;
+    assert.ok(UiSurfaceSchema.safeParse(ui).success,t.id);
+    const card = uiComps(ui).find(c=>c.component==="ToolCard")!;
+    const label = card.label!;
+    assert.match(label,/^[\p{Script=Devanagari}A-Z]+.*[\p{Script=Devanagari}]/u,t.id);
+    assert.ok(label.endsWith(" ("+t.label+")") && label.length<=80,t.id);
+    assert.equal(card.open?.href,source.url);
+    assert.equal(source.title,t.label);
+    assert.equal(card.open?.label,"खोलें");
+    assert.equal(card.purpose,t.purposeHi+(t.auth==="signed-in"?" (साइन-इन के बाद)":""));
+    const lines=renderToolLines([t],"hi")!;
+    assert.ok(lines.includes(label+": "+t.purposeHi+" "+toolUrl(t)),t.id);
+    assert.equal(withoutToolLines("उत्तर\n"+lines),"उत्तर",t.id);
+    const location=renderToolLocation(t,"hi");
+    assert.ok(location.message.includes(label),t.id);
+    if(t.widgetMounted!==false){
+      assert.deepEqual(location.sources,[source]);
+      assert.ok(renderDataPageLink(t,"hi").line.startsWith(label+": "));
+    }else assert.ok(!location.message.includes(toolUrl(t)),t.id);
+    for (const lang of ["en","hi-Latn"] as const) {
+      assert.equal(uiComps(toolCardsUi([t],lang,true))[1]!.label,t.label);
+      assert.ok(renderToolLines([t],lang)!.includes(t.label+": "));
+    }
+  }
+  const locked=renderToolLocation(catalogTool("my_roadmap")!,"hi");
+  assert.ok(locked.sources.length===1 && locked.message.includes("("+locked.sources[0]!.title+")"));
+  assert.equal(JSON.stringify(TOOL_CATALOG),before);
+});
 
 test("C1 toolCardsUi: one validated card per tool, fixed catalog text, Open label in the reply language, guest note on a signed-in tool", () => {
   const uf = catalogTool("university_finder")!, app = catalogTool("applications")!;

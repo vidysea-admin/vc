@@ -274,6 +274,10 @@ test("7 Dec: bare Hinglish and Hindi open commands open the page; a negated one 
   for (const [q, path] of [["profile kholo", "/profile"], ["report khol do", "/my-report"], ["मेरी रिपोर्ट खोलो", "/my-report"], ["प्रोफाइल खोलो", "/profile"]] as const) {
     const out = await runStudentTurn(deps(), turn(q, PL));
     assert.equal(out.response.hostAction?.url, PL_SITE + path, q);
+    if(q==="प्रोफाइल खोलो"){
+      assert.equal(out.response.hostAction?.label,"My Profile");
+      assert.match(JSON.stringify(out.response.ui),/मेरी प्रोफ़ाइल \(My Profile\)/u);
+    }
   }
   for (const q of ["profile mat kholo", "Rahul ka profile kholo", "मेरी रिपोर्ट मत खोलो"]) assert.equal(pageToOpen(q, PL), undefined, q);
 });
