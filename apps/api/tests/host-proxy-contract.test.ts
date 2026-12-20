@@ -141,9 +141,16 @@ const caseReq = (c: Case, o: Rq = {}) => rq(c.method, c.path, { body: c.body, ..
 // ===========================================================================
 
 /** The (method, path) pairs the widget's signed-in mode calls, read from the widget source: `resource('...')` templates and the voice mint path. */
-function widgetCalls(): string[] {
-  const src = readFileSync(WIDGET_SRC, "utf8");
+function widgetCalls(src = readFileSync(WIDGET_SRC, "utf8")): string[] {
   const out = new Set<string>();
+  // Only count cached literals while the helper still uses the GET default.
+  const cached = /function cachedGet\(path,\s*force\)\s*\{([\s\S]*?)\n    \}/.exec(src);
+  assert.ok(cached);
+  assert.match(cached[1]!, /e\.pending\s*=\s*resource\(path\)\.then/);
+  assert.match(src, /async function resource\(path, method, body\)\s*\{[^]*?var req = \{method:method \|\| 'GET'/);
+  for (const call of src.matchAll(/cachedGet\(\s*['"](\/[^'"]+)['"]/g)) {
+    out.add("GET " + call[1]!.split("?")[0]);
+  }
   const re = /resource\(\s*((?:'[^']*'|"[^"]*"|\s*\+\s*|encodeURIComponent\([^)]*\))+)\s*(?:,\s*['"]([A-Z]+)['"])?/g;
   for (let m = re.exec(src); m; m = re.exec(src)) {
     let path = "";
@@ -166,6 +173,11 @@ test("HP-1: the seven routes the widget calls are the seven the handler serves",
   assert.deepEqual(hp.ROUTES.map((r: any) => r.id), ["R1", "R2", "R3", "R4", "R5", "R6", "R7"]);
   assert.equal(fromWidget.length, 7, `the widget source read found ${JSON.stringify(fromWidget)}`);
   assert.deepEqual(fromHandler, fromWidget);
+  const src = readFileSync(WIDGET_SRC, "utf8");
+  assert.equal(widgetCalls(src.replaceAll("cachedGet('/threads',", "other('/threads',")).length, 6);
+  assert.notDeepEqual(widgetCalls(src.replaceAll("cachedGet('/threads',", "cachedGet('/other',")),fromHandler);
+  assert.equal(widgetCalls(src+"\ncachedGet('/extra',true)").length,8);
+  assert.throws(()=>widgetCalls(src.replace("resource(path).then","resource(path,'POST').then")));
 });
 
 test("HP-1: each route reaches its upstream route with the method, path and body of the table", async () => {
