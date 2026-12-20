@@ -103,6 +103,7 @@ test("S12: an assistant staged while its final guard is pending cannot be read a
   // Baseline lacks the guard; race completion rather than hanging the red test.
   const reached = await Promise.race([paused.then(() => true), completing.then(() => false)]);
   if (!reached) { assert.fail("completion skipped the final publication guard"); return; }
+  assert.equal((await listChatTurns(a, { studentId: "stu-1", threadId: "th-1", turnId:"turn-1" })).some(row => row.role === "assistant"), false);
   assert.equal((await listChatTurns(a, { studentId: "stu-1", threadId: "th-1" })).some(row => row.role === "assistant"), false);
   assert.equal((await claimChatTurn(a, claimInput())).kind, "in_progress");
   release();
@@ -206,6 +207,13 @@ test("a voice turn and a text turn land in one history in time order (A19)", asy
   }
   const turns = await listChatTurns(a, { studentId: "stu-1", threadId: "th-1" });
   assert.deepEqual(turns.map((x) => `${x.turnId}:${x.role}:${x.channel}`), ["v1:user:voice", "v1:assistant:voice", "t1:user:text", "t1:assistant:text"]);
+  const lookup = {studentId:"stu-1",threadId:"th-1",turnId:"t1"};
+  assert.deepEqual(await listChatTurns(a,lookup),turns.slice(2));
+  assert.deepEqual(await listChatTurns(a,{...lookup,studentId:"stu-2"}),[]);
+  assert.deepEqual(await listChatTurns(a,{...lookup,threadId:"th-2"}),[]);
+  assert.deepEqual(await listChatTurns(a,{...lookup,turnId:"missing"}),[]);
+  await a.collection(COLLECTION_NAMES.chat_turns).updateOne({...lookup,role:"assistant"},{$set:{publicationLease:"wrong"}});
+  assert.deepEqual((await listChatTurns(a,lookup)).map(row=>row.role),["user"]);
 });
 
 test("two tenants using the same student, thread and turn ids never see or collide with each other's chat (A6)", async () => {
@@ -753,6 +761,7 @@ test('S13 expired lease takeover while an old assistant is staged preserves only
  await completeChatTurn(a,{studentId:'stu-1',threadId:'th-1',turnId:'turn-1',leaseToken:next.leaseToken,channel:'text',assistantText:'new answer',response:{...RESPONSE,message:'new answer'}});
  resume();await rejected;
  assert.deepEqual((await listChatTurns(a,{studentId:'stu-1',threadId:'th-1'})).filter(x=>x.role==='assistant').map(x=>x.text),['new answer']);
+ assert.deepEqual((await listChatTurns(a,{studentId:'stu-1',threadId:'th-1',turnId:'turn-1'})).map(x=>x.text),[claimInput().text,'new answer']);
  const replay=await claimChatTurn(a,claimInput());assert.equal(replay.kind,'replay');if(replay.kind==='replay')assert.equal(replay.response.message,'new answer');
 });
 

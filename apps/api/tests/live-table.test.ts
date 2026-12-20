@@ -104,6 +104,98 @@ function intercept(change: (result: StudentTurnResult) => void, record: TurnUsag
   } };
 }
 
+// Ordinary matches can carry names in plain text and option chips without
+// producing table rows. Verify the API boundary for both ways of reading them.
+for (const source of ["signed", "direct", "careers-only"]) {
+  for (const mode of ["live", "missing", "malformed", "withdrawn"]) {
+    test("SH16 plain matches " + source + " / " + mode, async t => {
+      const extracted: unknown[] = [], readers: string[] = [];
+      const blocked = /Engineering|Design|Civil Engineer|Spatial reasoning|Synthetic B|fit: 82|fit: 71/i;
+      let category = "Engineering", usage = 0, thread = "", reportReads = 0, profileReads = 0;
+      const unavailable = async () => ({status:"unavailable" as const});
+      const w = world(pl, {
+        profile:{facts:async()=>{
+          profileReads++;
+          return [{...pl.fact,value:category+" (fit: 82); Synthetic B (fit: 71)"}];
+        }},
+        ...(source==="signed" ? {} : {
+          pathlynksTenantId:pl.tenant,
+          pathlynks:{
+            getStudentProfile:unavailable, getSavedCareers:unavailable, getCompareList:unavailable,
+            getAssessmentStatus:unavailable, getCombinedReportSummary:async()=>{ reportReads++; return unavailable(); },
+            getCategoryFits:async (owner:string)=>{
+              readers.push(owner);
+              return {status:"ok" as const,data:source==="careers-only" ? [] : [{category,fitScore:82}]};
+            },
+            getCareerFits:async (owner:string)=>{
+              readers.push(owner);
+              return {status:"ok" as const,data:[{topCareers:[category==="Engineering"?"Civil Engineer":"Product Designer"]}]};
+            },
+            getTraitScores:async (owner:string)=>{
+              readers.push(owner);
+              return {status:"ok" as const,data:[{trait:"Spatial reasoning",level:"High"}]};
+            },
+          },
+        }),
+        extractFacts:async turn=>{extracted.push(turn.response);return [];},
+        usage:intercept(result=>{
+          assert.equal(result.recordRows,undefined);
+          if (mode==="missing") delete result.liveCareerRanking;
+          if (mode==="malformed") Object.assign(result,{liveCareerRanking:"yes"});
+        },async()=>{
+          usage++;
+          if (mode==="withdrawn") await markChatThreadTextNotStored(w.deps.dbForTenant(pl.tenant),{studentId:id,threadId:thread});
+        }),
+      });
+      t.after(w.cleanup);
+      const token = await studentToken(adult(id,pl.tenant));
+      thread = await newThread(w,token,id);
+      const ask = (clientTurnId:string) => call(w,"POST",turnsPath(id,thread),{
+        token,body:{text:"Show my career matches.",clientTurnId},
+      });
+      const fresh = await ask("match-one");
+      const expected = source==="signed" ? [] : [id,id,id];
+      assert.deepEqual(readers,expected);
+      if (mode==="live") {
+        assert.equal(fresh.status,200);
+        assert.match(fresh.json.message,source==="careers-only" ? /Civil Engineer/ : /Engineering.*82/);
+        if (source==="signed") {
+          assert.match(JSON.stringify(fresh.json.ui ?? []),/Chips.*Engineering/);
+          assert.ok(fresh.json.sources.length>0);
+        } else assert.match(fresh.json.message,/Spatial reasoning.*[\s\S]*Sources: Pathlynks/);
+        category="Design";
+        const readsBeforeRetry = profileReads;
+        const replay = await ask("match-one");
+        assert.equal(replay.status,200);
+        assert.equal(profileReads,readsBeforeRetry);
+        assert.match(replay.json.message,/checked live/);
+        assert.doesNotMatch(replay.body,blocked);
+        assert.deepEqual(readers,expected);
+        assert.equal(usage,1);
+        w.clock.ms+=1500;
+        const updated = await ask("match-two");
+        assert.equal(updated.status,200);
+        assert.ok(profileReads>readsBeforeRetry);
+        assert.match(updated.json.message,/Design/);
+        assert.doesNotMatch(updated.body,/Engineering|Civil Engineer/);
+        assert.deepEqual(readers,[...expected,...expected]);
+        assert.equal(usage,2);
+      } else {
+        assert.equal(fresh.status,mode==="withdrawn" ? 409 : 404);
+        assert.doesNotMatch(fresh.body,blocked);
+        assert.equal(usage,mode==="withdrawn" ? 1 : 0);
+      }
+      await settle();
+      assert.equal(reportReads,0);
+      assert.deepEqual(extracted,[]);
+      const history = await call(w,"GET",threadsPath(id)+"/"+thread,{token});
+      assert.equal(history.status,200);
+      if (mode==="live") assert.match(history.body,/checked live/);
+      assert.doesNotMatch(history.body+everythingStored(w.fakeDb)+JSON.stringify(w.logs),blocked);
+    });
+  }
+}
+
 test("T-055.12 a response field cannot issue a table, including on retryable responses", async () => {
   for (const [retryable, liveTable] of [[false, pl.table], [false, { bad: true }], [true, pl.table]] as const) {
     const extracted: unknown[] = [];

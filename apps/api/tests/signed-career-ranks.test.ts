@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
-import { decideProfileFact, proposeProfileFact } from "@vc/db";
+import { COLLECTION_NAMES, decideProfileFact, listChatTurns, markChatThreadTextNotStored, proposeProfileFact } from "@vc/db";
 import { loadStudentMemoryContext } from "../src/chat.js";
 import { createPartnerProfileReader, DEFAULT_MEMORY_POLICY } from "../src/partners.js";
 import { adult, call, chatWorld, everythingStored, newThread, settle, studentToken, turnsPath } from "./chat-fixtures.js";
@@ -9,16 +9,19 @@ import { adult, call, chatWorld, everythingStored, newThread, settle, studentTok
 const tenant = "pathlynks-preprod", uuid = "11111111-1111-4111-8111-111111111111", id = "preprod." + uuid;
 const privateKeyPem = generateKeyPairSync("ec", { namedCurve:"P-256" }).privateKey.export({type:"pkcs8",format:"pem"}).toString();
 const question = "What are my top 10 career categories and their fit scores?";
-function reader(careerMatches:unknown[], truncated:string[] = []) {
+function reader(careerMatches:unknown[], truncated:string[] = [], onFetch?:()=>void) {
   const data = {studentId:uuid, name:"Tester", grade:"10", verifiedAdult:true, careerMatches,
     savedCareers:[], compareList:[], assessments:null, chosenSubjects:[], truncated};
   return createPartnerProfileReader({tenantId:tenant, url:"https://example.test/students",
-    audience:"pathlynks-preprod-profile", privateKeyPem, source:"pathlynks", fetch:async()=>new Response(JSON.stringify(data))});
+    audience:"pathlynks-preprod-profile", privateKeyPem, source:"pathlynks", fetch:async()=>{
+      onFetch?.();
+      return new Response(JSON.stringify(data));
+    }});
 }
 async function ask(matches:unknown[], truncated:string[] = []) {
   const r = reader(matches,truncated);
   const w = chatWorld({deps:{memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY}),
-    profile:{facts:(who,notice)=>r.facts(who.studentId,notice)}}});
+    profile:{facts:(who,notice,turn)=>r.facts(who.studentId,notice,turn)}}});
   try {
     const token = await studentToken(adult(id,tenant)), thread = await newThread(w,token,id);
     const response = await call(w,"POST",turnsPath(id,thread),{token,body:{text:question}});
@@ -27,6 +30,95 @@ async function ask(matches:unknown[], truncated:string[] = []) {
     assert.doesNotMatch(everythingStored(w.fakeDb),/Synthetic Area|Synthetic Career/);
     return response.json;
   } finally {w.cleanup();}
+}
+
+test("SH16 signed transport only skips an exact published receipt, including during an outage", async t=>{
+  const matches = [{category:"Engineering",fit:82},{category:"Design",fit:71}];
+  let fetches=0, offline=false;
+  const r=reader(matches,[],()=>{fetches++; if(offline) throw Error("synthetic outage");});
+  const w=chatWorld({deps:{memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY}),
+    profile:{facts:(who,notice,turn)=>r.facts(who.studentId,notice,turn)}}});
+  t.after(w.cleanup);
+  const token=await studentToken(adult(id,tenant)), threadId=await newThread(w,token,id);
+  const text="Show my career matches.", clientTurnId="first";
+  const post=(key=clientTurnId,prompt=text)=>call(w,"POST",turnsPath(id,threadId),{token,body:{text:prompt,clientTurnId:key}});
+  const first=await post();
+  assert.equal(first.status,200);
+  assert.match(first.json.message,/Engineering/);
+  assert.equal(fetches,1);
+  offline=true;
+  const retry=await post();
+  assert.equal(retry.status,200);
+  assert.deepEqual(retry.json,{turnId:clientTurnId,state:"ok",message:"Career categories are checked live. Ask again to see your current matches.",claims:[],sources:[],profileFactsUsed:[]});
+  assert.equal(fetches,1);
+  offline=false;
+  matches[0]!.category="Medicine";
+  w.clock.ms+=1500;
+  const next=await post("next");
+  assert.equal(next.status,200);
+  assert.match(next.json.message,/Medicine/);
+  assert.equal(fetches,2);
+  const changed=await post(clientTurnId,"Show my saved careers.");
+  assert.equal(changed.status,409);
+  assert.equal(changed.json.error,"turn_id_conflict");
+  const other="preprod.22222222-2222-4222-8222-222222222222";
+  assert.equal((await call(w,"POST",turnsPath(other,threadId),{
+    token:await studentToken(adult(other,tenant)),body:{text,clientTurnId},
+  })).status,404);
+  offline=true;
+  assert.equal((await post("outage")).status,503);
+  const db=w.deps.dbForTenant(tenant), scope={studentId:id,threadId,turnId:clientTurnId};
+  const saved=(await listChatTurns(db,scope)).find(row=>row.role==="assistant")!;
+  await db.collection(COLLECTION_NAMES.chat_turns).updateOne({...scope,role:"assistant"},
+    {$set:{response:{...saved.response,ui:[]}}});
+  assert.equal((await post()).status,503,"extra fields on a raw receipt require the ordinary preflight");
+  await db.collection(COLLECTION_NAMES.chat_turns).updateOne({...scope,role:"assistant"},{$set:{response:saved.response}});
+  await markChatThreadTextNotStored(db,{studentId:id,threadId});
+  assert.equal((await post()).status,503);
+  assert.doesNotMatch(everythingStored(w.fakeDb),/Engineering|Medicine/);
+});
+
+for(const change of ["policy","revision","storage"] as const) for(const fresh of [false,true]) {
+  test("SH16 rechecks "+change+" after awaiting linked permission on "+(fresh?"fresh disclosure":"receipt retry"),async t=>{
+    let checking=false, pairs=0, withdrawn=false, reads=0;
+    const r=reader([{category:"Engineering",fit:82}],[],()=>{reads++;});
+    let withdraw:()=>Promise<void>;
+    const w=chatWorld({deps:{
+      persons:{vidyseaTenantId:"vidysea-dev",pathlynksTenantId:tenant,
+        pairing:{getPathlynksPairing:async()=>({ok:true,rows:[{pathlynksStudentId:id}]}),
+          getVidyseaPairing:async()=>{
+            if(checking && ++pairs===(fresh?1:2)) await withdraw();
+            return {ok:true,rows:[{vidyseaUserId:"11111111-aaaa-bbbb-cccc-000000000001"}]};
+          }},
+        readLinkedProfile:async()=>[{key:"shortlist",value:"Synthetic college",source:"vidysea"}]},
+      memoryPolicyForTenant:async site=>({...DEFAULT_MEMORY_POLICY,...(site===tenant && withdrawn ? {longTermEnabled:false,maxFacts:0}:{})}),
+      usage:{record:async()=>{if(fresh) checking=true;},scope:run=>run({inputTokens:0,outputTokens:0,costUsd:0})},
+      profile:{facts:(who,notice,turn)=>r.facts(who.studentId,notice,turn)},
+    }});
+    t.after(w.cleanup);
+    const token=await studentToken(adult(id,tenant)), threadId=await newThread(w,token,id);
+    const db=w.deps.dbForTenant(tenant), scope={studentId:id,threadId,turnId:"linked"};
+    const post=()=>call(w,"POST",turnsPath(id,threadId),{token,body:{text:"Show my career matches.",clientTurnId:scope.turnId}});
+    withdraw=async()=>{
+      if(change==="policy") withdrawn=true;
+      if(change==="storage") await markChatThreadTextNotStored(db,{studentId:id,threadId});
+      if(change==="revision") await db.collection(COLLECTION_NAMES.student_usage)
+        .updateOne({_id:"memory:"+id,studentId:id} as never,{$set:{revision:"changed"}});
+    };
+    if (!fresh) {
+      assert.equal((await post()).status,200);
+      checking=true;
+    }
+    const retry=await post();
+    const saved=(await listChatTurns(db,scope)).find(row=>row.role==="assistant")!;
+    assert.match(saved.memorySnapshot!.policy,/^linked-v1:/);
+    assert.match(saved.text,/checked live/);
+    assert.doesNotMatch(everythingStored(w.fakeDb),/Engineering/);
+    assert.equal(pairs,fresh?1:2);
+    assert.equal(retry.status,409);
+    assert.deepEqual(retry.json,fresh?{error:"memory_changed"}:{error:"memory_changed",retryWithNewTurn:true});
+    assert.equal(reads,1);
+  });
 }
 
 test("T-055.11 signed ranks keep all ten names and exact fits ahead of lengthy career examples", async()=>{

@@ -56,6 +56,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, createHmac, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { tenantScopedDb } from "@vc/db";
 import {
   FencedWriterDeadlineError,
@@ -119,6 +120,7 @@ import {
   type TurnResponse,
 } from "@vc/schemas";
 import {
+  CRISIS_MESSAGES,
   providerApologyFor,
   StudentInputInvalidError,
   TELE_MANAS_LINE,
@@ -598,6 +600,8 @@ function matchingRecordRows(raw: unknown, kind: "categories" | "shortlist", mess
   return table.data;
 }
 
+const CAREER_RECEIPT = "Career categories are checked live. Ask again to see your current matches.";
+
 /** A live portal prompt cannot be reissued by a stored response, even a legacy or malformed one. */
 function storedTurnResponse(raw: unknown) {
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
@@ -749,7 +753,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
   // Cycle 2: the same per-turn scope records whether this turn's escalate port was really called and succeeded.
   type Redactors = { full: (s: string) => string; minimal: (s: string) => string; escalated?: boolean; /** S13 fix A3: the graph reported a content gap; it is counted once, after the answer is released. */ gapPending?: boolean };
   const redactionScope = new AsyncLocalStorage<Redactors>();
-  const memoryUseScope=new AsyncLocalStorage<()=>Promise<boolean>>();
+  const memoryUseScope=new AsyncLocalStorage<(use?:"match")=>Promise<boolean>>();
   const memoryProvider:LlmProvider={kind:deps.provider.kind,model:deps.provider.model,async generate<T>(request:GenerateRequest<T>):Promise<T>{
     const hasMemory=typeof request.input==="object"&&request.input!==null&&("memory" in request.input||"memoryDerived" in request.input);
     const valid=memoryUseScope.getStore();
@@ -813,6 +817,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             }
           : {}),
         ...(deps.platformForTenant?.(tenantId) ?? {}),
+        // Compiled graphs are shared. Resolve the current request only at tool use.
+        ...(tenantId==="pathlynks-preprod" ? {
+          blockPortalMatches:async()=>!(await memoryUseScope.getStore()?.("match")),
+        } : {}),
         // S13 fix A3: a gap is counted once per delivered turn. Inside a turn the graph only marks it; runTurn counts it after the release CAS, so a refused
         // (409) or retried turn never counts twice. Outside a turn scope (none today) it is counted at once.
         ...(variant === "quiet" ? {} : { recordGap: () => {
@@ -1099,9 +1107,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       await assertStudentNotFenced(who.db, who.ctx.studentId);
       const mine = await memoryPolicy(who.ctx.tenantId);
       if (snapshot.revision !== await readStudentMemoryRevision(who.db, who.ctx.studentId)) return false;
-      return snapshot.policy.startsWith("linked-v1:")
-        ? await linkedCurrent(who.ctx,mine,snapshot.policy)
-        : snapshot.policy === JSON.stringify(mine);
+      if (!snapshot.policy.startsWith("linked-v1:")) return snapshot.policy === JSON.stringify(mine);
+      if (!await linkedCurrent(who.ctx,mine,snapshot.policy)) return false;
+      // Local permissions can change while the partner verifies the link.
+      return who.ctx.tenantId!=="pathlynks-preprod" || (JSON.stringify(mine) === JSON.stringify(await memoryPolicy(who.ctx.tenantId))
+        && snapshot.revision === await readStudentMemoryRevision(who.db,who.ctx.studentId));
     } catch (err) {
       if (err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError) throw err;
       return false;
@@ -1305,6 +1315,32 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     const eligibleProfileTurn = (site==="vidysea-dev" || site==="pathlynks-preprod") &&
       (who.signedStudent || PREPROD_ASSESSMENT_SUBJECT.test(ctx.studentId)) &&
       !crisis && (!ctx.minor || ctx.guardianConsent) && thread.textStored && !stressSignal(text);
+    // An exact retry can return a constant acknowledgement without re-reading
+    // personal matches. Only IDs reach the DB. Any ambiguity keeps the normal
+    // profile-based name redaction and claim path, including changed inputs.
+    if (site==="pathlynks-preprod" && eligibleProfileTurn && clientTurnId !== undefined &&
+        !overlong && parsed.success && suppliedGuestChatId===undefined &&
+        parsed.data.quest===undefined && parsed.data.memoryConfirmation===undefined) {
+      const scope = {studentId:ctx.studentId, threadId};
+      const rows = await listChatTurns(db,{...scope, turnId:clientTurnId});
+      const user = rows.find(row=>row.role==="user");
+      const assistant = rows.find(row=>row.role==="assistant");
+      const snapshot = assistant?.memorySnapshot;
+      const receipt = {turnId:clientTurnId,state:"ok",message:CAREER_RECEIPT,claims:[],sources:[],profileFactsUsed:[]};
+      if (user?.channel==="text" && user.status==="done" && user.publication==="published" &&
+          typeof user.publicationLease==="string" && user.publicationLease.length>0 &&
+          user.text===text && user.requestHash===sha256(text) &&
+          assistant?.channel==="text" && assistant.publication==="pending" &&
+          assistant.publicationLease===user.publicationLease && assistant.text===CAREER_RECEIPT &&
+          isDeepStrictEqual(assistant.response,receipt) &&
+          typeof snapshot?.revision==="string" && typeof snapshot.policy==="string" && snapshot.policy.length>0) {
+        if (!await replayCurrent(who,snapshot) || !(await getChatThread(db,scope))?.textStored) {
+          return respond(409,{error:"memory_changed",retryWithNewTurn:true});
+        }
+        await assertStudentNotFenced(db,ctx.studentId);
+        return respond(200,receipt);
+      }
+    }
     const delivery:DeliveryLine|undefined = eligibleProfileTurn
       ? {level:"info",event:"chat_profile_delivery",ts:now.toISOString(),site,
          identity:who.signedStudent?"student":"proxy",reader:deps.profile?"custom":"missing",
@@ -1520,6 +1556,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // Memory availability never controls the deterministic crisis path. A failed
       // context read also leaves ordinary turns memory-free, with learning off.
       let policy:MemoryPolicy={...NO_MEMORY_POLICY};
+      let snapshotChanged=false;
       let revision="";
       let memory:Awaited<ReturnType<typeof loadStudentMemoryContext>>|undefined;
       if(!crisis){
@@ -1539,6 +1576,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           }
           const currentPolicy=await memoryPolicy(ctx.tenantId);
           if(JSON.stringify(currentPolicy)!==JSON.stringify(policy)||revision!==await readStudentMemoryRevision(db,ctx.studentId)){
+            snapshotChanged=true;
             policy={...NO_MEMORY_POLICY};memory=undefined;
             if(delivery) delivery.context="changed";
           }
@@ -1558,6 +1596,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         (who.signedStudent || PREPROD_ASSESSMENT_SUBJECT.test(ctx.studentId)) &&
         consentOk && !crisis && !stressSignal(text);
       const portalOwner = ctx.tenantId === "pathlynks-preprod" && journeyOwner;
+      let matchAttempted=false, matchWithdrawn=false;
       let result;
       const turnStartedMs = nowMs();
       // T-057 r2: the graph run's channel to this deadline. `remainingMs` is real elapsed time (the deadline is a real timer, whatever `nowMs` says).
@@ -1575,10 +1614,22 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         // Never change the shared tenant graph to encode a single request's authorisation.
         const sharedGraph = graphDepsFor(ctx.tenantId, db, variant);
         const turnGraph = journeySite && !journeyOwner
-          ? { ...sharedGraph, blockPortalJourney: true, ...(ctx.tenantId === "pathlynks-preprod" ? {blockPortalMatches:true} : {}) }
+          ? { ...sharedGraph, blockPortalJourney: true }
           : sharedGraph;
         const runGraph = () =>
-          memoryUseScope.run(async()=>snapshot !== undefined && await replayCurrent(who,snapshot),()=>redactionScope.run(redactors, () =>
+          memoryUseScope.run(async use=>{
+            if (use!=="match") return snapshot!==undefined && await replayCurrent(who,snapshot);
+            matchAttempted=true;
+            if (!portalOwner || !persistText || leaseToken===undefined) return false;
+            if (snapshotChanged) matchWithdrawn=true;
+            if (!snapshot || matchWithdrawn) return false;
+            if (!await replayCurrent(who,snapshot) || !(await getChatThread(db,{studentId:ctx.studentId,threadId}))?.textStored) {
+              matchWithdrawn=true;
+              return false;
+            }
+            await assertStudentNotFenced(db,ctx.studentId);
+            return true;
+          },()=>redactionScope.run(redactors, () =>
             groundingThread.run(`${ctx.tenantId}|${ctx.studentId}|${threadId}`, () =>
               runStudentTurn(turnGraph, {
                 mode: "authenticated",
@@ -1638,10 +1689,20 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         throw err;
       }
 
+      // The parallel safety screen can supersede a match even after the
+      // initial guard. Its escalation already ran. Preserve only vetted text.
+      const matchHelpline:TurnResponse|undefined = matchAttempted && result.response.state==="escalated"
+        ? {turnId,state:"escalated",claims:[],sources:[],profileFactsUsed:[],
+           message:Object.values(CRISIS_MESSAGES).find(entry=>entry.student===result.response.message)?.student ?? CRISIS_MESSAGES.en.student}
+        : undefined;
+      if (matchWithdrawn) {
+        await abandon();
+        return matchHelpline ? respond(200,matchHelpline) : fail(409,"memory_changed");
+      }
       // The signed output schema allows tables. A response (even a malformed
       // legacy payload) cannot supply one, including on early returns.
       const { liveTable: _untrustedTable, ...incoming } = result.response;
-      const live = TurnResponseSchema.safeParse({ ...incoming, turnId });
+      const live = TurnResponseSchema.safeParse(matchHelpline ?? { ...incoming, turnId });
       if (!live.success) {
         await abandon();
         throw new TypeError("ChatResponseInvalid");
@@ -1656,6 +1717,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       const portalResult = journeySite && "livePortalResult" in result ? result.livePortalResult : undefined;
       let liveRecord: TurnResponse['liveRecord'] = response.state === "ok" ? portalResult : undefined;
       const liveRanking = "liveCareerRanking" in result && result.liveCareerRanking === true;
+      // Ordinary career matches have no table. Never fall through to saved
+      // text or extraction if the engine lost the live/public distinction.
+      if (ctx.tenantId === "pathlynks-preprod" && result.selectedTool === "pathlynks_career_fit" &&
+          (!("liveCareerRanking" in result) || typeof result.liveCareerRanking !== "boolean")) {
+        await abandon();
+        return NOT_FOUND();
+      }
       const recordRows = "recordRows" in result ? result.recordRows : undefined;
       const listKind = portalOwner && liveRanking && !portalResult && result.selectedTool === "pathlynks_career_fit" ? "categories"
         : ctx.tenantId === "vidysea-dev" && !liveRanking && portalResult === "shortlist" &&
@@ -1745,7 +1813,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (result.selectedTool === "rank_options" && persistText && thread.textStored && memory !== undefined) response = await withRanking(who, response, profileTurn);
 
       // 3 Dec retest (T-SF-6): a stress turn carries no memory question or confirmation card; the pending change waits for the next ordinary answer.
-      if (!accountStatus && !liveRecord && !crisis && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
+      if (!matchHelpline && !accountStatus && !liveRecord && !crisis && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
         const prompt = await currentMemoryPrompt(who, threadId);
         if (prompt) {
           const question = memoryQuestion(prompt);
@@ -1769,7 +1837,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         }
       }
 
-      if (!await publicationCurrent()) { await abandon(); return fail(409, "memory_changed"); }
+      if (!await publicationCurrent()) { await abandon(); return matchHelpline ? respond(200,matchHelpline) : fail(409, "memory_changed"); }
 
       let startAfterReply: (() => void) | undefined;
       let storedResponse: TurnResponse | undefined;
@@ -1780,7 +1848,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         // subsequent context receive only this neutral instruction, never rows.
         if (liveRanking || liveRecord || accountStatus) {
           storedResponse = TurnResponseSchema.parse({
-            turnId, state:"ok", message:liveRanking ? "Career categories are checked live. Ask again to see your current matches."
+            turnId, state:"ok", message:liveRanking ? CAREER_RECEIPT
               : "Your portal records are checked live. Ask again to see the current result.",
             claims:[], sources:[], profileFactsUsed:[],
           });
@@ -1793,7 +1861,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             ...(response.profileFactsUsed !== undefined ? { profileFactsUsed: response.profileFactsUsed.map((f) => ({ ...f, value: redact(f.value) })) } : {}),
           });
         }
-        if (!accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined) {
+        if (!matchHelpline && !accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined) {
           const extract = deps.extractFacts;
           const turn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId, text, response };
           startAfterReply = () => proposeFactsDetached(db, now, extract, turn,revision,redact);
@@ -1802,7 +1870,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
 
       // The concern flag is a safety record keyed by (thread, turn): idempotent on a retry, so it is written before publication, never after.
       if (response.state === "concern") await recordStudentFlag(db, { studentId: ctx.studentId, threadId, turnId, kind: "concern" }, { now });
-      if (!await publicationCurrent()) { await abandon(); return fail(409, "memory_changed"); }
+      if (!await publicationCurrent()) { await abandon(); return matchHelpline ? respond(200,matchHelpline) : fail(409, "memory_changed"); }
       if (persistText && leaseToken !== undefined) {
         const stored = storedResponse!;
         try {
@@ -1817,9 +1885,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             : err instanceof TypeError && err.message === "ChatTurnMemoryChanged" ? "memory_changed"
             : err instanceof TypeError && err.message === "ChatThreadTextNotStored" ? "text_not_stored"
             : undefined;
-          if (!crisis || reason === undefined) throw err;
+          if ((!crisis && !matchHelpline) || reason === undefined) throw err;
           logEvent("chat_crisis_publish_withdrawn", { error: reason });
           await abandon();
+          if (matchHelpline) return respond(200,matchHelpline);
         }
       }
       // Stored answers are released by completeChatTurn's final durable CAS.
@@ -1895,6 +1964,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         // after usage accounting, even for a text-only or incomplete result.
         if (!await publicationCurrent() || !(await getChatThread(db, { studentId: ctx.studentId, threadId }))?.textStored)
           return fail(409, "memory_changed");
+        if (listKind==="categories") await assertStudentNotFenced(db,ctx.studentId);
         if (listKind && recordRows && !response.shortlistCheck) {
           const liveTable = matchingRecordRows(recordRows, listKind, response.message);
           if (liveTable) response = { ...response, liveTable };

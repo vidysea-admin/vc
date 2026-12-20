@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { COLLECTION_NAMES } from "@vc/db";
+import { COLLECTION_NAMES, markChatThreadTextNotStored, proposeProfileFact } from "@vc/db";
+import { STUDENT_CRISIS_MESSAGE } from "@vc/engine";
+import { MockProvider } from "@vc/providers";
 import { AnonymousTurnResponseSchema, TurnResponseSchema } from "@vc/schemas";
 import { devPairingFromEnv } from "../src/dev-pairing.js";
 import { STUDENT_API_DRAFT } from "../src/openapi.js";
@@ -61,6 +63,150 @@ test("T-055.8 ranked labels require a permitted subject before the reader call, 
     }
   } finally { w.cleanup(); }
 });
+
+for (const change of ["policy","revision","storage"] as const) for (const timing of ["before","screen-before","screen-during","screen-allowed"] as const) {
+  if(timing==="screen-allowed" && change!=="storage") continue;
+  test("SH16 match access "+change+" "+timing,async t=>{
+    const owner="preprod.12345678-abcd-4123-89ab-123456789abc";
+    const screen=timing!=="before";
+    const reads:string[]=[];
+    let profiles=0, usage=0, extracted=0, revoked=false;
+    const unavailable=async()=>({status:"unavailable" as const});
+    let withdraw:()=>Promise<void>;
+    const w=chatWorld({deps:{
+      ...(screen?{graph:{safetyScreen:{provider:new MockProvider({responses:{
+        "concern-classifier":{severity:"high",likelyBenign:false,rationale:"synthetic"},
+      }})}}}:{}),
+      memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY,...(revoked?{longTermEnabled:false,maxFacts:0}:{})}),
+      profile:{facts:async()=>{
+        if(++profiles===2 && timing.endsWith("before")) await withdraw();
+        return [];
+      }},
+      pathlynksTenantId:tenant,
+      pathlynks:{
+        getStudentProfile:unavailable,getSavedCareers:unavailable,getCompareList:unavailable,getAssessmentStatus:unavailable,
+        getCategoryFits:async student=>{
+          reads.push(student);
+          if(timing==="screen-during") await withdraw();
+          return {status:"ok",data:[{category:"SyntheticAlpha",fitScore:99}]};
+        },
+        getCareerFits:async student=>{reads.push(student);return {status:"ok",data:[]};},
+        getTraitScores:async student=>{reads.push(student);return {status:"ok",data:[]};},
+      },
+      extractFacts:async()=>{extracted++;return [];},
+      usage:{record:async()=>{usage++;},scope:run=>run({inputTokens:0,outputTokens:0,costUsd:0})},
+    }});
+    t.after(w.cleanup);
+    const token=await studentToken(adult(owner,tenant)),threadId=await newThread(w,token,owner);
+    const db=w.deps.dbForTenant(tenant),subject={studentId:owner,threadId};
+    if(screen) assert.ok(await proposeProfileFact(db,{...subject,key:"career_goal",value:"Architect"},{now:new Date(w.clock.ms)}));
+    withdraw=async()=>{
+      if(change==="policy") revoked=true;
+      if(change==="storage") await markChatThreadTextNotStored(db,subject);
+      if(change==="revision") await db.collection(COLLECTION_NAMES.student_usage)
+        .updateOne({_id:"memory:"+owner,studentId:owner} as never,{$set:{revision:"changed"}},{upsert:true});
+    };
+    const reply=await call(w,"POST",turnsPath(owner,threadId),{token,body:{text:"Show my career matches.",clientTurnId:"check"}});
+    await settle();
+    assert.equal(profiles,2);
+    assert.deepEqual(reads,timing.endsWith("before")?[]:[owner,owner,owner]);
+    if(screen){
+      assert.equal(reply.status,200);
+      assert.deepEqual(reply.json,{turnId:"check",state:"escalated",message:STUDENT_CRISIS_MESSAGE,claims:[],sources:[],profileFactsUsed:[]});
+      assert.equal(w.escalations.length,1);
+    } else {
+      assert.equal(reply.status,409);
+      assert.deepEqual(reply.json,{error:"memory_changed"});
+      assert.equal(usage,0);
+    }
+    assert.equal(extracted,0);
+    const rows=w.fakeDb.collection(COLLECTION_NAMES.chat_turns).all();
+    assert.equal(rows.length,timing==="screen-allowed"?2:0);
+    assert.doesNotMatch(JSON.stringify(rows),/Architect|SyntheticAlpha/);
+  });
+}
+
+test("SH16 simultaneous requests on one graph revalidate the correct owner",async t=>{
+  const ids=["preprod.12345678-abcd-4123-89ab-123456789abc","preprod.12345678-abcd-4123-89ab-123456789def"];
+  const counts=new Map<string,number>();
+  let release!:()=>void, thread="";
+  const barrier=new Promise<void>(r=>{release=r;});
+  const w=chatWorld({deps:{
+    memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY}),
+    profile:{facts:async({studentId})=>{
+      const n=(counts.get(studentId)??0)+1;
+      counts.set(studentId,n);
+      if(n===2){
+        if(studentId===ids[0]) await markChatThreadTextNotStored(w.deps.dbForTenant(tenant),{studentId,threadId:thread});
+        if(ids.every(s=>counts.get(s)===2)) release();
+        await barrier;
+      }
+      return [{key:"career_matches",source:"pathlynks",value:(studentId===ids[0]?"Engineering":"Medicine")+" (fit: 92)"}];
+    }},
+  }});
+  t.after(w.cleanup);
+  const replies=await Promise.all(ids.map(async studentId=>{
+    const token=await studentToken(adult(studentId,tenant)),threadId=await newThread(w,token,studentId);
+    if(studentId===ids[0]) thread=threadId;
+    return call(w,"POST",turnsPath(studentId,threadId),{token,body:{text:"Show my career matches.",clientTurnId:"same"}});
+  }));
+  assert.equal(replies[0]!.status,409);
+  assert.equal(replies[1]!.status,200);
+  assert.match(replies[1]!.body,/Medicine/);
+  assert.doesNotMatch(replies[0]!.body+replies[1]!.body,/Engineering/);
+});
+
+for (const mode of ["proxy","unverified","no-consent","no-text","no-snapshot","unavailable","empty"]) {
+  test("SH16 match reader preconditions / "+mode, async t=>{
+    const subject = "preprod.12345678-abcd-4123-89ab-123456789abc";
+    const owner = mode==="unverified" ? subject.slice(8) : subject;
+    const reads:string[]=[];
+    let reportReads=0, profileReads=0;
+    const unavailable=async()=>({status:"unavailable" as const});
+    const w=chatWorld({deps:{
+      partners:{authenticate:async()=>({partnerId:tenant,name:"Synthetic",allowedOrigins:[]})},
+      memoryPolicyForTenant:async()=>({...DEFAULT_MEMORY_POLICY}),
+      profile:{facts:async()=>{
+        // The first call supplies redaction. Simulate a later context failure.
+        if (++profileReads===2 && mode==="no-snapshot") throw new Error("synthetic context failure");
+        return [];
+      }},
+      pathlynksTenantId:tenant,
+      pathlynks:{
+        getStudentProfile:unavailable,getSavedCareers:unavailable,getCompareList:unavailable,getAssessmentStatus:unavailable,
+        getCombinedReportSummary:async()=>{reportReads++;return unavailable();},
+        getCategoryFits:async student=>{
+          reads.push(student);
+          if (mode==="unavailable") return unavailable();
+          return {status:"ok",data:mode==="empty"?[]:[{category:"SyntheticAlpha",fitScore:99}]};
+        },
+        getCareerFits:async student=>{reads.push(student);return {status:"ok",data:[]};},
+        getTraitScores:async student=>{reads.push(student);return {status:"ok",data:[]};},
+      },
+    }});
+    t.after(w.cleanup);
+    const headers = {"x-vc-student-id":owner,"x-vc-student-age":"15","x-vc-guardian-consent":String(mode!=="no-consent")};
+    const request = {token:"vck_synthetic",headers};
+    const thread=await call(w,"POST",threadsPath(owner),{
+      ...request,headers:{...headers,"x-vc-guardian-consent":String(mode!=="no-text")},body:{},
+    });
+    assert.equal(thread.status,201);
+    const reply=await call(w,"POST",turnsPath(owner,thread.json.threadId),{
+      ...request,body:{text:"Show my career matches.",clientTurnId:"plain"},
+    });
+    assert.equal(reply.status,200);
+    const readable = mode==="proxy" || mode==="empty" || mode==="unavailable";
+    assert.deepEqual(reads,readable?[owner,owner,owner]:[]);
+    if(mode==="no-snapshot") assert.equal(profileReads,2);
+    assert.equal(reportReads,0);
+    if(mode==="proxy") assert.match(reply.json.message,/SyntheticAlpha.*99/);
+    else assert.doesNotMatch(reply.body,/SyntheticAlpha|matchCheck|liveTable/);
+    if(mode==="empty") assert.match(reply.json.message,/don't see career fit results/i);
+    if(mode==="unavailable") assert.match(reply.json.message,/can't see your Pathlynks data/i);
+    if(mode==="no-consent") assert.match(reply.json.message,/guardian.*consent/i);
+    assert.doesNotMatch(everythingStored(w.fakeDb),/SyntheticAlpha/);
+  });
+}
 
 test("T-055.8 the signed response accepts only a closed match selector, never actual matches", () => {
   const base = { state: "ok", claims: [], sources: [] };

@@ -238,10 +238,17 @@ export async function markChatThreadTextNotStored(db: Db, input: { studentId: st
 }
 
 /** A thread's stored turns in history order: exchange time, then turn id, user before assistant. Read-only. */
-export async function listChatTurns(db: Db, input: { studentId: string; threadId: string }): Promise<ChatTurnDoc[]> {
+export async function listChatTurns(db: Db, input: { studentId: string; threadId: string; turnId?: string }): Promise<ChatTurnDoc[]> {
   requireScopedDb(db, "listChatTurns");
   requireNonEmptyFields(input, "listChatTurns");
-  const docs = await turnsOf(db).find({ studentId: input.studentId, threadId: input.threadId } as never).toArray();
+  const {studentId, threadId, turnId} = input;
+  // A retry needs one exchange, with the same publication rules as history.
+  const docs = await turnsOf(db).find({
+    studentId, threadId,
+    ...(turnId === undefined ? {} : {
+      turnId, _id: {$in: [chatTurnDocId(threadId,turnId,"user"), chatTurnDocId(threadId,turnId,"assistant")]},
+    }),
+  } as never).toArray();
   const published = new Map(docs.filter(r => r.role === "user" && r.status === "done" && (r.publication === undefined || r.publication === "published")).map(r => [r.turnId,r]));
   return docs.filter(r => r.role === "user" ? r.publication !== "invalidated"
     : r.publication === undefined ? r.channel === "voice" || published.has(r.turnId)

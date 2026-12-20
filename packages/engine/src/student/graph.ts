@@ -1662,7 +1662,7 @@ export interface StudentGraphDeps {
    */
   pathlynks?: PathlynksPort;
   /** Request-scoped denial for pre-production portal matches, including signed memory. */
-  blockPortalMatches?: boolean;
+  blockPortalMatches?: boolean | (()=>Promise<boolean>);
   /** Per-request denial from the API. A host proxy cannot opt into another site's data. */
   blockPortalJourney?: boolean;
   vidysea?: VidyseaReadonlyPort;
@@ -4695,8 +4695,9 @@ export interface StudentTurnResult {
   response: TurnResponse;
   /** Verified fields for this reply only. Never persist or send them to a model. */
   recordRows?: RecordRows;
-  /** The API must not persist or extract labels from this live ranking. */
-  liveCareerRanking?: true;
+  /** Required on preprod fit replies. True means personal, false means a
+   * public fallback. A missing classification must never allow persistence. */
+  liveCareerRanking?: boolean;
   /** Internal marker for owner-scoped results. Keep these values out of saved turns and extraction. */
   livePortalResult?: "shortlist"|"activity"|"linked"|"assessment"|"vidysea_list";
   /** G6 part 2B: the closed-list Vidysea search of a released vy_search switch card (a same-site "/search?..." path, never the student's
@@ -6539,8 +6540,10 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const tool: PathlynksToolName | VidyseaToolName =
       deps.vidysea && (requested === "pathlynks_career_fit" || requested === "pathlynks_report") ? "vidysea_pathlynks_snapshot"
       : !deps.vidysea && requested === "vidysea_pathlynks_snapshot" ? "pathlynks_career_fit" : requested;
-    const done = (message: string): StudentTurnResult => ({ response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [] });
     if (input.mode !== "authenticated") return { response: emptyResponse(input, "sign_in_required", ANONYMOUS_SIGN_IN_TEXT), claimSourceKinds: [] };
+    const preprodFit = tool === "pathlynks_career_fit" && input.auth.tenantId === "pathlynks-preprod";
+    const publicFit = preprodFit ? {liveCareerRanking:false} : {};
+    const done = (message: string): StudentTurnResult => ({ response: emptyResponse(input, "ok", message), selectedTool: tool, claimSourceKinds: [] });
     const studentId = input.auth.studentId;
     if (tool === "vidysea_shortlisted_programmes") return shortlistAnswer(input);
     const native = tool.startsWith("vidysea_");
@@ -6553,12 +6556,14 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       return { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [] };
     };
     const match = tool === "pathlynks_career_fit" ? portalMatchRequest(input.auth.tenantId,input.text) : undefined;
+    const matchesBlocked = preprodFit && (typeof deps.blockPortalMatches==="function"
+      ? await deps.blockPortalMatches() : deps.blockPortalMatches);
     if (match) {
       // The closed request grammar permits only these two referents. Keep
       // every other owner check, including student IDs, in effect.
       const ownerText = input.text.replace(/\b(?:them|they|their)\b/gi,"the matches");
-      if (namesAnotherStudent(ownerText,studentId)) return done(PATHLYNKS_OWN_DATA_ONLY_TEXT);
-      if (deps.blockPortalMatches) return done(PATHLYNKS_UNAVAILABLE_TEXT);
+      if (namesAnotherStudent(ownerText,studentId)) return {...done(PATHLYNKS_OWN_DATA_ONLY_TEXT),...publicFit};
+      if (matchesBlocked || deps.blockPortalJourney) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
       const ranked = match.kind === "categories"
         ? await rankedCategories(studentId,input.memory,deps.pathlynks,deps.pathlynksTimeoutMs ?? PATHLYNKS_DEFAULT_TIMEOUT_MS,match.limit) : undefined;
       const page = pageForDataTool(ranked ? "pathlynks_career_fit" : "pathlynks_assessment",input.auth.tenantId);
@@ -6566,7 +6571,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       const body = ranked?.message ?? (match.kind === "people" ? "I can’t verify your People Like Me matches yet." : "I can’t verify a ranked list of your career categories yet.");
       const message = body + (link ? "\n\n" + link.line : "");
       return {response:{...emptyResponse(input,"ok",message),sources:link?.sources ?? [],...(!ranked ? {matchCheck:match.kind}:{})},
-        ...(ranked ? {liveCareerRanking:true as const} : {}),...(ranked?.recordRows ? {recordRows:ranked.recordRows} : {}),selectedTool:tool,claimSourceKinds:[]};
+        ...(ranked ? {liveCareerRanking:true as const} : publicFit),...(ranked?.recordRows ? {recordRows:ranked.recordRows} : {}),selectedTool:tool,claimSourceKinds:[]};
     }
     if ((tool === "pathlynks_assessment" || tool === "pathlynks_report") && input.auth.tenantId === "pathlynks-preprod") {
       // A named possessive can refer to a different student without an ID.
@@ -6574,7 +6579,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       if (namesAnotherStudent(input.text, studentId) || named.test(input.text)) {
         return { response: emptyResponse(input, "ok", PATHLYNKS_OWN_DATA_ONLY_TEXT), claimSourceKinds: [], noToolReply: true };
       }
-    } else if (namesAnotherStudent(input.text, studentId)) return done(native ? "I can only show your own Vidysea data, so I can't look up another student's." : PATHLYNKS_OWN_DATA_ONLY_TEXT);
+    } else if (namesAnotherStudent(input.text, studentId)) return { ...done(native ? "I can only show your own Vidysea data, so I can't look up another student's." : PATHLYNKS_OWN_DATA_ONLY_TEXT), ...publicFit };
+    if (preprodFit && (matchesBlocked || deps.blockPortalJourney)) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
     if (isQuestTool(tool) && deps.vidysea) return done(QUEST_ON_VIDYSEA_TEXT);
     if (!isPathlynksTool(tool)) {
       const port = deps.vidysea;
@@ -6729,12 +6735,13 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const linkPart = link ? `\n\n${link.line}` : "";
         const tail = shape ? `${shape.reason ? `\n\n${shape.reason}` : ""}\n\n${CAREER_FIT_QUESTION[lang]}` : "";
         const message = (head.slice(0, Math.max(0, PATHLYNKS_MESSAGE_MAX - tail.length - linkPart.length)) + linkPart + tail).slice(0, PATHLYNKS_MESSAGE_MAX);
-        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [], ...(shape ? { nextChips: shape.chips } : {}) };
+        return { response: { ...emptyResponse(input, "ok", message), sources: link?.sources ?? [] }, selectedTool: tool, claimSourceKinds: [],
+          ...(preprodFit ? {liveCareerRanking:true} : {}), ...(shape ? { nextChips: shape.chips } : {}) };
       }
-      if (!page) return done(PATHLYNKS_UNAVAILABLE_TEXT);
+      if (!page) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
       // This tool has no detected reply language: Devanagari text gets the Hindi line, everything else English.
       const shown = renderDataPage(page, new RegExp(DEVANAGARI_CHAR_CLASS, "u").test(input.text) ? "hi" : "en");
-      return { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [] };
+      return { response: { ...emptyResponse(input, "ok", shown.message), sources: shown.sources }, selectedTool: tool, claimSourceKinds: [], ...publicFit };
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -6769,7 +6776,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
       };
       const out = await Promise.race([call(), stop]);
-      if (!out || out.status !== "ok") return done(PATHLYNKS_UNAVAILABLE_TEXT);
+      if (!out || out.status !== "ok") return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
       const data = out.data;
       const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
       let message: string;
@@ -6820,15 +6827,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         }
         case "pathlynks_career_fit": {
           const d = isRecord(data) ? data : undefined;
-          if (!d || !Array.isArray(d.categories) || !Array.isArray(d.careers) || !Array.isArray(d.traits)) return done(PATHLYNKS_UNAVAILABLE_TEXT);
-          message = careerFitMessage(d.categories, d.careers, d.traits) ?? "I don't see career fit results on your Pathlynks account yet. Once you finish the assessment, I can walk you through them.";
-          break;
+          if (!d || !Array.isArray(d.categories) || !Array.isArray(d.careers) || !Array.isArray(d.traits)) return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
+          const personal = careerFitMessage(d.categories, d.careers, d.traits);
+          if (!personal) return {...done("I don't see career fit results on your Pathlynks account yet. Once you finish the assessment, I can walk you through them."),...publicFit};
+          return {...done(personal.slice(0, PATHLYNKS_MESSAGE_MAX)),...(preprodFit ? {liveCareerRanking:true} : {})};
         }
       }
       return done(message.slice(0, PATHLYNKS_MESSAGE_MAX));
     } catch (err) {
       report("pathlynks", err);
-      return done(PATHLYNKS_UNAVAILABLE_TEXT);
+      return {...done(PATHLYNKS_UNAVAILABLE_TEXT),...publicFit};
     } finally {
       if (timer) clearTimeout(timer);
     }
