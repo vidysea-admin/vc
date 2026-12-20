@@ -4087,6 +4087,9 @@
     }
 
     var guestTurns = []; // unit 3: the last guest turns {q, a}, in this page's memory only
+    // History can omit failed or denied turns. Only a complete live question
+    // immediately before a score target can establish which test it means.
+    var liveScoreContext = false;
     var guestAsked = false; // 3 Dec review A: the visitor sent a question on this page (a late read-back is then dropped)
     async function submit(fromComposer) {
       if (auth) return submitAuthenticated(fromComposer);
@@ -4102,9 +4105,13 @@
       var r;
       var ctl = typeof AbortController === "function" ? new AbortController() : null;
       if (ctl) controllers.add(ctl);
+      var target = /^(?:(?:and |aur )?(?:(?:what|which|how many) (?:is )?(?:the )?)?(?:minimum |target |overall |min )?(?:scores?|bands?)(?: (?:(?:is|are) (?:enough|required|needed)|(?:do i|will i) need|should i (?:get|target|aim for)|to aim for|to target|required|needed))?|(?:kitn[aei] |minimum )?(?:score|bands?)(?: kitn[aei])? (?:chahiye|chahie|lagega|chahiye h(?:ai|ain))|(?:कितन[ेीा] |न्यूनतम )?(?:स्कोर|बैंड)(?: कितन[ेीा])? (?:चाहिए|ज़रूरी है|जरूरी है))[?!.।]*$/i.test(text.normalize("NFKC").replace(/\s+/g," "));
+      var gap = target && !liveScoreContext && (guestAsked || guestTurns.length || hist.slice(0,-1).some(function (row) {return row.cls === "me";}));
+      var context = target ? (liveScoreContext ? guestTurns.slice(-1) : []) : guestTurns.slice();
+      liveScoreContext = false;
       guestAsked = true;
       var leadEl = null;
-      try { r = await send(cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, guestTurns.slice(), guestChatId(win), function (lead) { if (!leadEl) leadEl = addLead(lead); }); } finally { if (ctl) controllers.delete(ctl); removeLead(leadEl); if (!destroyed) setBusy(false); }
+      try { r = await send(gap ? Object.assign({},cfg,{signinInvite:false}) : cfg, text, fetchImpl, ctl && ctl.signal, win.location && win.location.pathname, context, guestChatId(win), function (lead) { if (!leadEl) leadEl = addLead(lead); }); } finally { if (ctl) controllers.delete(ctl); removeLead(leadEl); if (!destroyed) setBusy(false); }
       if (destroyed) return;
       if (r.kind === "reply") {
         var shownEl = showReply(r);
@@ -4112,7 +4119,11 @@
         if (r.state === "escalated") { guestTurns = []; tabWrite(win, NO_RESTORE_KEY, "1"); }
         // PL-03 (vidyax R4, 1 Dec): a web answer (no_sourced_answer with linked web sources, shown as an answer) is context too.
         // F12 browser (Vidysea retest of 1017ecc5, 4 Dec): an answer from the model's own knowledge (no sources) is an answer too; the no-answer note never has that basis.
-        else if (r.state === "ok" || (r.state === "no_sourced_answer" && !!r.message && (r.modelKnowledge || (r.sources || []).some(function (s) { return s && s.href && !s.page; })))) { guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: cut(r.message || "", CONTEXT_A_MAX) }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }
+        else if (r.state === "ok" || (r.state === "no_sourced_answer" && !!r.message && (r.modelKnowledge || (r.sources || []).some(function (s) { return s && s.href && !s.page; })))) {
+          guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: cut(r.message || "", CONTEXT_A_MAX) });
+          guestTurns = guestTurns.slice(-CONTEXT_TURNS);
+          liveScoreContext = text.length <= CONTEXT_Q_MAX && !!guestTurns[guestTurns.length-1].a.trim();
+        }
         // vidysea-cb (1 Dec): an unanswered turn still names the topic a follow-up points at ("How long is it valid for?"), so its question is kept with an empty answer; the note is not.
         // Two blind reviews: at most one unanswered turn is kept (the newest), so unanswered turns never push an answered list out of the window.
         else if (r.state === "no_sourced_answer") { guestTurns = guestTurns.filter(function (t) { return t.a !== ""; }); guestTurns.push({ q: cut(text, CONTEXT_Q_MAX), a: "" }); guestTurns = guestTurns.slice(-CONTEXT_TURNS); }

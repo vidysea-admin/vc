@@ -2373,7 +2373,8 @@ export function guestOwnDataAsk(text: string): boolean {
 /** PL-31 / VC-63: why the judge gave no verdict (text-free; goes to the per-turn gate log). */
 export type GuestJudgeReason = "ok" | "timeout" | "error" | "unparsable" | "empty_mask" | "mask_guard" | "not_configured" | "deterministic";
 /** PL-31 / VC-63: the judge call with its outcome reason, so an intermittent sign-in wall can be traced to timeout or error. */
-export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS, cancel?: AbortSignal): Promise<{ verdict?: GuestJudgeVerdict; reason: GuestJudgeReason }> {
+type GuestJudgeOutcome = { verdict?: GuestJudgeVerdict; reason: GuestJudgeReason; restoredCountry?: true };
+export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS, cancel?: AbortSignal): Promise<GuestJudgeOutcome> {
   // 3 Dec: the hedged caller cancels the attempt it no longer needs; a cancelled attempt ends as "error" and is never read.
   // An attempt cancelled before it starts makes no call at all (a provider that ignores the signal could otherwise still answer).
   if (cancel?.aborted) return { reason: "error" };
@@ -2403,7 +2404,7 @@ export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillP
     const { tools: rawTools, ...rest } = parsed.data;
     const tools = parseJudgeTools(rawTools);
     const kept = parsed.data.verdict === "general" ? restoreMaskedCountries(question, masked) : masked;
-    return { verdict: { ...rest, masked: kept, ...(tools ? { tools } : {}) }, reason: "ok" };
+    return { verdict: { ...rest, masked: kept, ...(tools ? { tools } : {}) }, reason: "ok", ...(kept === masked ? {} : { restoredCountry: true }) };
   } catch {
     return { reason: "error" };
   } finally {
@@ -2425,8 +2426,8 @@ export async function judgeGuestQuestionWithReason(provider: LlmProvider, skillP
  * Known and accepted (reviews, 3 Dec): when two attempts are in flight and would disagree, the faster one wins; per sample that is the same
  * non-determinism as one call. `attempts` (1 or 2) goes to the gate log so a slow-judge turn can be told from a single timeout.
  */
-export async function judgeGuestQuestionHedged(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS, hedgeMs: number = GUEST_JUDGE_HEDGE_MS, backup?: LlmProvider): Promise<{ verdict?: GuestJudgeVerdict; reason: GuestJudgeReason; attempts: 1 | 2 }> {
-  type Outcome = { verdict?: GuestJudgeVerdict; reason: GuestJudgeReason };
+export async function judgeGuestQuestionHedged(provider: LlmProvider, skillPrompt: string, question: string, timeoutMs: number = GUEST_JUDGE_TIMEOUT_MS, hedgeMs: number = GUEST_JUDGE_HEDGE_MS, backup?: LlmProvider): Promise<GuestJudgeOutcome & { attempts: 1 | 2 }> {
+  type Outcome = GuestJudgeOutcome;
   const wait = Number.isFinite(hedgeMs) && hedgeMs >= 0 ? hedgeMs : GUEST_JUDGE_HEDGE_MS;
   const started = Date.now();
   const stopFirst = new AbortController();
@@ -2849,6 +2850,7 @@ function newTermAsk(text: string, context: readonly GuestContextTurn[] | undefin
 }
 /** Release review 30 Nov: the context judge calls run only when the current question can use them (a follow-up that names no country, or PL-03 a list reference). */
 export const needsGuestContext = (text: string, context: readonly GuestContextTurn[] | undefined): boolean =>
+  ((context?.length ?? 0) > 0 && BARE_SCORE_TARGET.test(text.normalize("NFKC").trim().replace(/\s+/gu, " "))) ||
   // r39: a distressed ask never opens the context judge (it carries nothing either; see carryPreviousQuestion).
   (context?.length ?? 0) > 0 && !distressAsk(text) && !newTermAsk(text, context) && (isNextStepAsk(text, true) || listReference(text) || ordinalReference(text) || (FOLLOW_UP_RE.test(text) && countriesIn(text).length === 0) || topicAskShape(text) || bareCountryFollowUp(text) || pronounFollowUp(text) || pronounCostFollowUp(text) || BUDGET_FIT_RE.test(text) || namedFollowUpKind(text) !== undefined || referenceStepFollowUp(text) || prepExamFollowUp(text, context ?? []));
 /** FR-VD5: a pronoun follow-up with no topic, subject or country of its own ("How long is it valid for?"). */
@@ -2930,6 +2932,9 @@ const BUDGET_FIT_RE = new RegExp(String.raw`^\s*(?:kya\s+)?${BUDGET_AMOUNT}\s+(?
 const TOPIC_ASK_RE = /\b(?:documents?|papers|visas?|fees?|tuition|costs?|scholarships?|deadlines?|intakes?|eligibility|requirements?|ielts|toefl|pte|salary|jobs?|loans?|accommodation)\b|\bdocuments?\b|दस्तावेज़?|दस्तावेज|कागज़ात|कागजात|वीज\u093Cा|वीज\u095Bा|वीजा|फीस|स्कॉलरशिप/iu;
 const TOPIC_WORK_RE = /\bwork\b/iu;
 const TOPIC_SCORE_RE = /\b(?:scores?|bands?)\b|स्कोर|बैंड/iu;
+// Unqualified targets only. Named programmes and a student's own results
+// still follow their existing routes. Keep the guest widget matcher in sync.
+const BARE_SCORE_TARGET = /^(?:(?:and |aur )?(?:(?:what|which|how many) (?:is )?(?:the )?)?(?:minimum |target |overall |min )?(?:scores?|bands?)(?: (?:(?:is|are) (?:enough|required|needed)|(?:do i|will i) need|should i (?:get|target|aim for)|to aim for|to target|required|needed))?|(?:kitn[aei] |minimum )?(?:score|bands?)(?: kitn[aei])? (?:chahiye|chahie|lagega|chahiye h(?:ai|ain))|(?:कितन[ेीा] |न्यूनतम )?(?:स्कोर|बैंड)(?: कितन[ेीा])? (?:चाहिए|ज़रूरी है|जरूरी है))[?!.।]*$/i;
 const EXAM_WORD_RE = /^(?:ielts|toefl|pte|gre|gmat|duolingo|sat)$/u;
 const TOPIC_FRAME = new Set(("what which how much many is are the a an do does i need needed required require there any enough minimum min for of it this " +
   "kya kaun kaunse kitna kitni kitne chahiye chahie hai hain lagta lagti lagega lagegi lagenge hoga hogi ka ki ke me mein liye and aur also " +
@@ -5131,7 +5136,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (!turns || turns.length === 0 || !deps.guestPrivacyJudge || guestJudgePrompt === undefined) return [];
     const judge = deps.guestPrivacyJudge;
     // Slice before filtering. A rejected last turn must never uncover an older topic.
-    const step = strictSingle || isNextStepAsk(current, true);
+    const score = BARE_SCORE_TARGET.test(current.normalize("NFKC").trim().replace(/\s+/gu, " "));
+    const step = strictSingle || score || isNextStepAsk(current, true);
     const kept = await Promise.all(
       turns.slice(step ? -1 : -GUEST_CONTEXT_MAX_TURNS).map(async (turn, i, window): Promise<CheckedTurn | undefined> => {
         if (crisisGuard(turn.q).level !== "none" || isSavedDataAsk(turn.q)) return undefined;
@@ -5139,14 +5145,16 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         const floor = maskGuestIdentifiers(turn.q);
         // Vidysea retest bfee29bf (4 Dec, F12 intermittent): one stalled context judge call held the turn up to its timeout and then dropped the
         // earlier question, so the follow-up was answered bare. It now uses the same hedged call as the question's own judge.
-        const verdict = (await judgeGuestQuestionHedged(judge.provider, guestJudgePrompt, turn.q, judge.timeoutMs, judge.hedgeMs, judge.backup)
-          .catch(() => ({ verdict: undefined }))).verdict;
+        const outcome = await judgeGuestQuestionHedged(judge.provider, guestJudgePrompt, turn.q, judge.timeoutMs, judge.hedgeMs, judge.backup)
+          .catch(() => undefined);
+        if (score && outcome?.restoredCountry) return undefined;
+        const verdict = outcome?.verdict;
         // vidyax retest 3 Dec: a question about the platform's own tool ("Is there a career quiz I can take?") is often judged site_help, which
         // dropped the turn in 2 of 3 identical runs. site_help resolves a follow-up too, under the same mask guard as the FU-5 downgrade above.
         const usable = verdict?.verdict === "general" || (verdict?.verdict === "site_help" && verdict.masked !== "" && maskedOnlyReplaces(turn.q, verdict.masked));
         if (!usable) return undefined;
         if (step && (verdict.verdict !== "general" || !verdict.masked.trim() || !maskedOnlyReplaces(turn.q, verdict.masked))) return undefined;
-        if (strictSingle && verdict.masked !== turn.q) return undefined;
+        if ((strictSingle || score) && verdict.masked !== turn.q) return undefined;
         // Test position before filtering. An identical earlier question cannot stand
         // in for a rejected last turn, even when both supplied answers are equal.
         const adjacentGeneral = i === window.length - 1 && verdict.verdict === "general" &&
@@ -5689,7 +5697,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           // A follow-up-shaped turn with earlier turns, which does not name the site, is about the earlier question, not the site.
           // Review (4 Dec): after a question about the site itself ("How do I sign up on Vidysea?") the follow-up is about the site; the verdict stands.
           const lastQ = input.context?.at(-1)?.q ?? "";
-          const carryFollowUp = lastQ !== "" && (guestCarryShapeBase(fixListTypos(input.text)) || topicAskCarries(fixListTypos(input.text), lastQ, input.context?.slice(0, -1) ?? [])) && !SITE_NAMED_RE.test(input.text) &&
+          const scoreTarget = BARE_SCORE_TARGET.test(input.text.normalize("NFKC").trim().replace(/\s+/gu, " "));
+          const carryFollowUp = !scoreTarget && lastQ !== "" && (guestCarryShapeBase(fixListTypos(input.text)) || topicAskCarries(fixListTypos(input.text), lastQ, input.context?.slice(0, -1) ?? [])) && !SITE_NAMED_RE.test(input.text) &&
             !SITE_NAMED_RE.test(lastQ) && !siteHelpCue(lastQ, input.publicPage);
           if (judged?.verdict === "site_help" && (!siteHelpCue(input.text, input.publicPage) || carryFollowUp)) {
             judged = judged.masked !== "" && maskedOnlyReplaces(input.text, judged.masked) ? { ...judged, verdict: "general" } : undefined;
@@ -5718,6 +5727,28 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             // VC-80: the item names carried from the previous answer pass the same redactors as the question (PathLynks guests: the model-question set).
             const redactItem = (s: string) => (pathlynksGuest ? guestModelQuestion(s, deps.speakers) : redactPersonalIdentifiers(s, deps.speakers, []));
             const cleared = await timedStage("context", () => clearedContext);
+            if (scoreTarget) {
+              // A general judge may keep a destination which the local floor
+              // masked. Require equality both before and after restoration.
+              const prior = cleared.at(-1);
+              const verified = judgeOwnVerdict === "general" && judged.masked === input.text &&
+                ownMasked === input.text && !floor.spans.length && prior && prior.q === lastQ;
+              const q = verified ? prior.q.normalize("NFKC").trim().toLowerCase().replace(/\s+/gu," ") : "";
+              const country = singleDestination(q);
+              const exams = threadExams(q, []);
+              // Only positive questions naming the test(s) and destination
+              // can lend a topic. In particular, never read the answer text.
+              // Replace the literal name, not the alias used by retrieval
+              // (e.g. United Kingdom becomes UK). Reject literal markers.
+              const label = country && countriesIn(q).find(name => q.includes(name) && exactCountryName(name) === country);
+              const frame = label && !/[#@]/u.test(q) ? q.replace(label, "@").replace(THREAD_EXAM_RE, "#") : "";
+              const eligible = exams.length && !lendingUnsafe(q) &&
+                /^(?:(?:which|what) (?:english )?(?:exam|test) do i need (?:in|for) (?:the )?@[, :] *|(?:for |in )?(?:the )?@ (?:ke liye |में |के लिए )?|(?:is |are |do i need |should i take )?)#(?: *(?:,|\/|or|and|ya|aur|या|और) *#)*(?:(?: (?:accepted|required|needed))? (?:for|in) (?:the )?@| (?:chahiye|चाहिए))?[?.!।]*$/u.test(frame);
+              const text = country && eligible ? ownMasked + " " + SIGNED_IN_CARRY + exams.join(" ") + ", studying in " + titleCase(country) + ")" : ownMasked;
+              const {context: _history,...bare} = input;
+              return { ...langState, input: {...bare,text}, tool:"search_kb" as const, guestMasked:true, guestNoTool:true,
+                guestInvite: pathlynksGuest && firstGuestTurn };
+            }
             const rawStep = isNextStepAsk(input.text, true);
             // A language preference can resolve the preceding study comparison. Never search
             // past a rejected turn or add an older question to the general model context.
@@ -6937,6 +6968,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
    * so the turn never errors.
    */
   async function noAnswer(input: StudentTurnInput, priorFlag: boolean, replyLang: ReplyLang, screen?: Promise<SafetyScreenVerdict>, searchFailed = false, judged = false, early?: EarlyGuestWork, typed?: string, hasStudyBudget = false, standaloneGeneral = false, analystMarket?: "Germany" | "India"): Promise<StudentTurnResult> {
+    const scoreTarget = input.mode === "anonymous" && !!input.publicPartner && BARE_SCORE_TARGET.test((typed ?? input.text).normalize("NFKC").trim().replace(/\s+/gu," "));
     // 2 Dec: the gap (or no_answer) is written here for every reply except a general guidance answer, whose write `finish` makes or skips.
     const settle = () => recordNoAnswer(input, searchFailed);
     // PL-G-014 (9 Dec): a Hindi or Hinglish turn gets the line in its own language; English keeps the exact fixed text.
@@ -6952,7 +6984,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     if (screen) {
       // The screen the route started for this turn (authenticated, or anonymous with anonymous: true) must answer before the text leaves for a
       // model or the web. A "possible" verdict sends nothing: `finish` awaits the same verdict and replaces this placeholder with the crisis message.
-      if ((await timedStage("screen_wait", () => screen)).verdict === "possible") { await settle(); return reply(refusal); }
+      const checked = await timedStage("screen_wait", () => screen);
+      if (checked.verdict === "possible") {
+        if (!scoreTarget || checked.basis === "unavailable") await settle();
+        return reply(refusal);
+      }
     } else if (input.mode === "anonymous" && screenCfg?.anonymous === "no_source") {
       const lang = detectLanguageOffline(input.text).lang;
       // Speed (4 Dec, batch f; live log rev 00084/00085: ~5 s per guest turn outside every timed stage): this wait is now its own stage, so the
@@ -6966,12 +7002,31 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
           await settle();
           return { ...reply(refusal), screenOutage: true };
         }
-        await settle();
+        if (!scoreTarget) await settle();
         return crisisResult(input, undefined, lang, true);
       }
     }
     const guidance = await expertGuidance(input, priorFlag, replyLang, judged, early?.web, false, typed);
     if (guidance === "declined") { await settle(); return { ...reply(fixedText(replyLang, "topicDecline")), noToolReply: true }; }
+    if (scoreTarget) {
+      // An exam provider explains the scoring scale. Only a programme's
+      // admissions requirements can establish the student's actual cutoff.
+      const topic = judged && input.text.includes(SIGNED_IN_CARRY) ? input.text : "";
+      const names = threadExams(topic, []).map(t => t.toUpperCase()).join(" / ");
+      const refs = examBodiesIn(names); // PTE is a weak alias outside an exam context.
+      const country = singleDestination(topic);
+      const label = names && country ? titleCase(country) + " · " + names + "\n\n" : "";
+      const message = replyLangIs(replyLang,"hi")
+        ? "अभी न्यूनतम स्कोर की पुष्टि नहीं हुई है। कोर्स के प्रवेश पेज पर कुल स्कोर और हर सेक्शन की शर्त अलग-अलग देखें।\n\n" +
+          (label ? "आप किस यूनिवर्सिटी का कौन सा प्रोग्राम और कौन सा इंटेक देख रहे हैं?" : "किस परीक्षा, प्रोग्राम और इंटेक की बात कर रहे हैं?")
+        : replyLangIs(replyLang,"hi-Latn")
+        ? "Minimum score abhi confirm nahi hai. Course ke admissions page par overall score aur har section ka minimum alag se dekhein.\n\n" +
+          (label ? "Kis university ka kaunsa programme aur intake dekh rahe hain?" : "Kis test, programme aur intake ki baat kar rahe hain?")
+        : "I can’t confirm a minimum score yet. On the programme’s admissions page, check the overall score and the minimum for each section separately.\n\n" +
+          (label ? "Which university, programme and intake are you considering?" : "Which test, programme and intake do you mean?");
+      await settle();
+      return { ...reply(label + message, refs.map(b => ({id:"official-"+b.id,kind:"web",title:b.domains[0]!,url:b.link})), "reference_only"), noToolReply:true };
+    }
     // Retain an independently sourced scholarship answer even if the model's
     // whole draft was discarded. Keep the single-page fallback guidance-only.
     const standaloneGuest = standaloneGeneral && input.mode === "anonymous" && judged && typed === input.text && !priorFlag && !searchFailed &&
@@ -7655,7 +7710,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     // Review (7 Dec): a text with the saved shortlist added goes to the web only when the library has no answer, never early.
     const early: EarlyGuestWork = earlyWeb ? earlyGuestWork(input, lang.reply, lang.judged === true, screen) : {};
     // Only the final reply has checked tool exclusions for the previous question.
-    if (authenticated || !(isNextStepAsk(lang.typed ?? "", true) || isNextStepAsk(input.text, true))) {
+    const scoreTarget = input.mode === "anonymous" && !!input.publicPartner && BARE_SCORE_TARGET.test((lang.typed ?? input.text).normalize("NFKC").trim().replace(/\s+/gu," "));
+    if (!scoreTarget && (authenticated || !(isNextStepAsk(lang.typed ?? "", true) || isNextStepAsk(input.text, true)))) {
       emitLead(input, lang.reply, screen ?? early.noSource);
     }
     // Anonymous: structurally search-only, whatever the port offers (A15c, B24.6).
@@ -7690,7 +7746,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     let searchFailed = false;
     try {
       // LK5 (D-105 Q2): a non-English turn is searched with a one-off English rewrite (nothing stored); failure uses the original text.
-      const query = lang.detected !== undefined && isNonEnglish(lang.detected) ? await timedStage("rewrite", () => rewriteToEnglishQuery(deps.provider, publicQuestion, deps.rewriteTimeoutMs)) : publicQuestion;
+      const query = scoreTarget && lang.detected !== undefined && isNonEnglish(lang.detected)
+        ? "What score is required?" + (publicQuestion.includes(SIGNED_IN_CARRY) ? " " + publicQuestion.slice(publicQuestion.indexOf(SIGNED_IN_CARRY)) : "")
+        : lang.detected !== undefined && isNonEnglish(lang.detected) ? await timedStage("rewrite", () => rewriteToEnglishQuery(deps.provider, publicQuestion, deps.rewriteTimeoutMs)) : publicQuestion;
       const search = await timedStage("kb_search", () => searchKb(query));
       if (search.status === "ok") {
         hits = search.hits
@@ -7712,6 +7770,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     }
 
     let ask: AskToolOutput | undefined;
+    // A search hit for an unspecified programme cannot establish eligibility.
+    if (scoreTarget) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early, lang.typed);
     if (hits.length === 0) {
       if (!askKb || searchFailed) return noAnswer(input, priorFlag, lang.reply, screen, searchFailed, lang.judged === true, early, lang.typed, lang.hasStudyBudget, lang.standaloneGeneral, lang.analystMarket);
       try {

@@ -4506,6 +4506,53 @@ test("F12 browser: a model-knowledge answer (no sources) is carried with its tex
   assert.deepEqual(bodies[3].context, [{ q: "kitni fees lagegi?", a: "Pilot training costs about 40 to 50 lakh rupees." }, { q: "Tell me about xyzzy", a: "" }], "the note is still not carried");
   q.h.destroy();
 });
+for (const site of ["pathlynks-preprod", "vidysea-dev"]) for (const target of [
+  "Which band should I aim for?", "what minimum score do I need?", "What scores are required?", "kitna score chahiye?", "कितने बैंड चाहिए?"
+]) test("T-15 guest score context requires an uninterrupted live answer / "+site+" / "+target, async () => {
+  const exam="Which exam do I need for Canada, IELTS or TOEFL?";
+  const original=exam.padEnd(499," ")+"?";
+  for(const mode of ["fresh","live","500","501","denied","blank","error","reload","restored denial","linked"]){
+    const bodies=[], tab=tabSession("Abcdefghij0123456789_-xy");
+    const reload=mode==="reload" || mode==="restored denial";
+    const turns=[{q:exam,a:"Compare the requirements.",state:"ok"}];
+    if(reload)tab.store.set("vc-reopen",String(Date.now()));
+    if(mode==="restored denial")turns.push({q:"Show my results",a:"Please sign in.",state:"sign_in_required"});
+    const q=setup({site}, {origin:site==="vidysea-dev"?"https://dev-new.vidysea.com":"https://preprodpathlynks.vidysea.com",
+      sessionStorage:tab.storage,fetch:async(url,init)=>{
+        if(url.endsWith("/history"))return resp(200,{turns});
+        const body=JSON.parse(init.body);
+        bodies.push(body);
+        if(body.text==="Show my results")return resp(200,{state:"sign_in_required",message:"Please sign in."});
+        if(body.text==="Interrupted")return mode==="error"?resp(500,{error:"internal"}):okReply("  ");
+        if(body.text==="Minimum band?")return resp(200,{state:"no_sourced_answer",message:"Which programme?",
+          sources:[{id:"official-ielts",kind:"web",title:"ielts.org",url:"https://www.ielts.org/"}]});
+        return okReply("Compare the requirements.");
+      }});
+    try {
+      await q.h.ready;
+      if(reload){await tick(20);assert.match(q.log.textContent,/Which exam/);}
+      else {
+        q.h.open();
+        if(mode!=="fresh")await sendText(q,mode==="500"?original:mode==="501"?original+"!":exam);
+        if(mode==="denied")await sendText(q,"Show my results");
+        if(mode==="blank"||mode==="error")await sendText(q,"Interrupted");
+        if(mode==="linked")await sendText(q,"Minimum band?");
+      }
+      await sendText(q,target);
+      const body=bodies.at(-1);
+      assert.equal(body.text,target,mode);
+      if(["live","500","linked"].includes(mode)){
+        assert.equal(body.context.length,1,mode);
+        assert.equal(body.context.at(-1).q,mode==="linked"?"Minimum band?":mode==="500"?original:exam,mode);
+        assert.equal(body.invite,undefined,mode);
+      }else{
+        assert.equal(body.context,undefined,mode);
+        assert.equal(body.invite,mode==="fresh"?undefined:false,mode);
+      }
+      assert.doesNotMatch(JSON.stringify([...tab.store]),/Canada|Which programme/);
+    } finally { q.h.destroy(); }
+  }
+});
 test("guest context: a refused turn (sign_in_required) is never carried, not even its question, and earlier context stays", async () => {
   const bodies = [];
   const replies = [
