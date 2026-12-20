@@ -1450,18 +1450,21 @@
     }
     // Owner direction (29 Nov 2026): the Sources list is closed by default (it took too much room) and opens when the visitor clicks it.
     // A native <details> keeps it keyboard and screen-reader accessible with no script.
-    function linksBlock(sources) {
+    function linksBlock(sources, lang) {
       if (!sources.length) return null;
       var box = el(doc, "details", "src");
-      box.appendChild(el(doc, "summary", "lbl", "Sources (" + sources.length + ")"));
+      var label = el(doc, "summary", "lbl", (lang === "hi" ? "स्रोत" : "Sources") + " (" + sources.length + ")");
+      if (lang) label.setAttribute("lang", lang);
+      box.appendChild(label);
       var row = el(doc, "div", "srclist");
       sources.forEach(function (s) { row.appendChild(chip(s.title, s.href)); });
       box.appendChild(row);
       return box;
     }
-    function addSignIn(bubbleEl) {
+    function addSignIn(bubbleEl, lang) {
       if (!auth && cfg.signinInvite !== false && signInPathOk(cfg.signInUrl)) { // guests only, never with the invitation off; the link opens the host's own sign-in page in this tab
-        var signIn = el(doc, "a", "signin", "Sign in");
+        var signIn = el(doc, "a", "signin", lang === "hi" ? "साइन इन करें" : "Sign in");
+        signIn.setAttribute("lang", lang);
         signIn.href = cfg.signInUrl;
         var row = el(doc, "div", "signinrow"); // a block of its own: the button starts a new line below the text in every bubble type, never inline at the end of it
         row.appendChild(signIn);
@@ -1724,6 +1727,8 @@
     }
     function showReply(r, evidence) {
       var m = r.message;
+      // Live and restored guest turns use the question's language, even when a cited title is in English.
+      var lang = auth ? null : guestHindi ? "hi" : "en";
       var pages = { text: m, buttons: [] };
       if (r.state === "ok" || r.state === "no_sourced_answer") {
         // a page a card under the answer already opens gets no second button (its bare address still leaves the text)
@@ -1736,10 +1741,15 @@
       var bubbleEl, claimSlot;
       // PL-23 (1 Dec): a web-grounded answer (no knowledge-base claim, but real links) is an answer, not a "could not find" note
       var webAnswer = r.state === "no_sourced_answer" && !!m && r.sources.some(function (s) { return s.href && !s.page; });
-      if (r.state === "no_sourced_answer" && !webAnswer) { bubbleEl = add("note", m || "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing."); addPageButtons(bubbleEl, pages.buttons); }
+      if (r.state === "no_sourced_answer" && !webAnswer) {
+        bubbleEl = add("note", m || (lang === "hi" ? "मुझे इस सवाल का जवाब किसी स्रोत में नहीं मिला। किसी काउंसलर से पूछें या सवाल दूसरे शब्दों में लिखें।" : "I could not find a sourced answer to that. Please ask a counsellor, or try rephrasing."));
+        if (!m && lang) bubbleEl.setAttribute("lang", lang);
+        addPageButtons(bubbleEl, pages.buttons);
+      }
       else if (r.state === "sign_in_required") {
-        bubbleEl = add("note", m || "Please sign in to continue with this question.");
-        addSignIn(bubbleEl);
+        bubbleEl = add("note", m || (lang === "hi" ? "आगे बढ़ने के लिए साइन इन करें।" : "Please sign in to continue with this question."));
+        if (!m && lang) bubbleEl.setAttribute("lang", lang);
+        addSignIn(bubbleEl, lang);
       }
       else {
         var ranking = evidence && evidence.ranking, liveRecord=evidence && evidence.liveRecord;
@@ -1779,7 +1789,7 @@
         }
         addPageButtons(bubbleEl, pages.buttons);
         // 30 Nov "help, then tell": a guest answer that also invites sign-in gets the same button, under the same guards
-        if (r.state === "ok" && r.signInSuggested === true) addSignIn(bubbleEl);
+        if (r.state === "ok" && r.signInSuggested === true) addSignIn(bubbleEl, lang);
       }
       // Unit C1: cards only on an answer (never on a crisis, sign-in or error reply; escalated returned above)
       if (r.state === "ok" || r.state === "no_sourced_answer") addUi(bubbleEl, r.ui, auth ? null : m);
@@ -1789,7 +1799,11 @@
         r.claims.forEach(function (c) {
           var li = el(doc, "li", c.unverified ? "uv" : "");
           li.appendChild(el(doc, "span", "ct", c.text));
-          if (c.unverified) li.appendChild(el(doc, "span", "flag", "Not verified"));
+          if (c.unverified) {
+            var flag = el(doc, "span", "flag", lang === "hi" ? "पुष्टि नहीं हुई" : "Not verified");
+            if (lang) flag.setAttribute("lang", lang);
+            li.appendChild(flag);
+          }
           var own = (c.refs || []).map(function (i) { return r.sources[i]; }).filter(Boolean);
           if (own.length) {
             var refs = el(doc, "span", "refs");
@@ -1802,10 +1816,23 @@
       }
       // r36 review: the engine's page-only source (a bare path made a link) is not a source of the answer, so it is never listed.
       var listed = r.sources.filter(function (s) { return !s.page; });
-      var links = linksBlock(r.state === "no_sourced_answer" ? listed.filter(function (s) { return s.href; }) : listed);
+      var links = linksBlock(r.state === "no_sourced_answer" ? listed.filter(function (s) { return s.href; }) : listed, lang);
       if (links) bubbleEl.appendChild(links);
       // 2 Dec (Umesh): the "own knowledge" note goes in the same closed Sources dropdown as real sources, not as an open line under the reply
-      else if (r.modelKnowledge && r.state !== "sign_in_required") { var basis = el(doc, "details", "src basis"); basis.appendChild(el(doc, "summary", "lbl", "Sources")); var bl = el(doc, "div", "srclist"); bl.appendChild(el(doc, "span", "basisnote", "From my own knowledge: I did not find a relevant source.")); basis.appendChild(bl); bubbleEl.appendChild(basis); }
+      else if (r.modelKnowledge && r.state !== "sign_in_required") {
+        var basis = el(doc, "details", "src basis");
+        var heading = el(doc, "summary", "lbl", lang === "hi" ? "स्रोत" : "Sources");
+        var bl = el(doc, "div", "srclist");
+        var note = el(doc, "span", "basisnote", lang === "hi" ? "यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।" : "From my own knowledge: I did not find a relevant source.");
+        if (lang) {
+          heading.setAttribute("lang", lang);
+          note.setAttribute("lang", lang);
+        }
+        basis.appendChild(heading);
+        bl.appendChild(note);
+        basis.appendChild(bl);
+        bubbleEl.appendChild(basis);
+      }
       if (auth && r.profile && r.profile.length) { // signed-in only: an anonymous visitor has no profile, whatever a reply carries
         bubbleEl.appendChild(chipRow("used", "From your profile", r.profile.map(function (f) { return chip(f.key + ": " + f.value + (f.from ? " · " + f.from : "")); })));
       }

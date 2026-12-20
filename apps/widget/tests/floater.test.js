@@ -608,6 +608,66 @@ test("T-077 guest composer follows accepted questions and keeps neutral turns in
   q.h.destroy();
 });
 
+test("T-077 guest answer controls follow each question on both sites without translating cited titles", async () => {
+  for (const origin of [PL_ORIGIN, VD_ORIGIN]) {
+    const body = {
+      state:"ok", message:"Original answer", signInSuggested:true,
+      claims:[{text:"Reported claim", status:"unverified", sourceIds:["s"]}],
+      sources:[{id:"s", kind:"web", title:"Course guide", url:"https://example.org/guide"}]
+    };
+    const q = setup({signInUrl:"/signin?next=home"}, {origin,fetch:async()=>resp(200,body)});
+    q.h.open();
+    for (const question of ["MBA की जानकारी दें", "42?", "How much?"]) await sendText(q,question);
+    const cards = q.log.findAll(hasClass("bot")).filter(card=>card.textContent.includes("Original answer"));
+    assert.equal(cards.length,3);
+    for (const [i,card] of cards.entries()) {
+      const hi = i < 2;
+      const src = byClass(card,"src"), flag = byClass(card,"flag"), signin = byClass(card,"signin");
+      assert.equal(src.tagName,"DETAILS");
+      assert.ok(!src.open && !("open" in (src.attrs || {})));
+      assert.equal(src.children[0].tagName,"SUMMARY");
+      assert.equal(src.children[0].textContent,hi?"स्रोत (1)":"Sources (1)");
+      assert.equal(flag.textContent,hi?"पुष्टि नहीं हुई":"Not verified");
+      assert.equal(signin.textContent,hi?"साइन इन करें":"Sign in");
+      for (const label of [src.children[0],flag,signin]) assert.equal(label.getAttribute("lang"),hi?"hi":"en");
+      assert.equal(signin.href,"/signin?next=home");
+      assert.equal(byClass(src,"chip").textContent,"Course guide");
+      assert.equal(byClass(src,"chip").href,body.sources[0].url);
+      assert.match(card.textContent,/Original answer/);
+    }
+    q.h.destroy();
+  }
+});
+
+test("T-077 guest answer controls preserve disclosure, invitation guards and crisis behavior in Hindi",async()=>{
+  for (const cfg of [{signInUrl:"/signin"},{},{signInUrl:"/signin",signinInvite:false}]) {
+    const bodies=[
+      {state:"no_sourced_answer",message:"Advice",answerBasis:"model_knowledge"},
+      {state:"no_sourced_answer",message:""},
+      {state:"sign_in_required",message:""},
+      {state:"escalated",message:"Help",signInSuggested:true,answerBasis:"model_knowledge"}
+    ];
+    const q = setup(cfg,{pageLang:"hi-IN",fetch:async()=>resp(200,{sources:[],claims:[],...bodies.shift()})});
+    q.h.open();
+    for (const question of ["42?","स्रोत?","मेरी सूची","मदद"]) await sendText(q,question);
+    const basis=byClass(q.log,"basis");
+    assert.equal(basis.children[0].textContent,"स्रोत");
+    assert.equal(basis.children[0].getAttribute("lang"),"hi");
+    assert.equal(byClass(basis,"basisnote").textContent,"यह जवाब मेरी अपनी जानकारी पर आधारित है। मुझे कोई प्रासंगिक स्रोत नहीं मिला।");
+    assert.equal(byClass(basis,"basisnote").getAttribute("lang"),"hi");
+    assert.equal(q.log.findAll(hasClass("basis")).length,1);
+    assert.match(q.log.textContent,/मुझे इस सवाल का जवाब किसी स्रोत में नहीं मिला/);
+    assert.match(q.log.textContent,/आगे बढ़ने के लिए साइन इन करें/);
+    const buttons=q.log.findAll(hasClass("signin"));
+    assert.equal(buttons.length,cfg.signInUrl && cfg.signinInvite!==false ? 1 : 0);
+    if (buttons.length) assert.equal(buttons[0].textContent,"साइन इन करें");
+    const crisis=byClass(q.log,"crisis");
+    assert.match(crisis.textContent,/14416/);
+    assert.equal(byClass(crisis,"signin"),null);
+    q.h.destroy();
+  }
+});
+
 test("T-077 guest composer starts in the page language and never changes signed-in retry", async () => {
   const q = setup({}, {pageLang:"hi-IN"});
   assert.equal(q.input.getAttribute("aria-label"), "आपका संदेश");
@@ -4658,14 +4718,15 @@ test("T-077 guest composer follows rendered history but never a stale response",
     await tick(20);
     if (late) await sendText(q, "Find universities");
     release(resp(200, {turns:[
-      {q:"How?",a:"Fine",state:"ok"},
-      {q:"खर्च कितना है?",a:"Answer",state:"ok"},
-      {q:"१२३।",a:"Answer",state:"ok"},
+      {q:"How?",a:"Fine",state:"ok",sources:[{id:"s",kind:"web",title:"Guide",url:"https://example.org/one"}]},
+      {q:"खर्च कितना है?",a:"Answer",state:"ok",sources:[{id:"s",kind:"web",title:"Guide",url:"https://example.org/two"}]},
+      {q:"१२३।",a:"Answer",state:"ok",sources:[{id:"s",kind:"web",title:"Guide",url:"https://example.org/three"}]},
       {q:"Ignored",a:"Skip",state:"escalated"},
       {q:"Invalid",a:null,state:"ok"}
     ]}));
     await tick(20);
     assert.equal(byClass(q.shadow,"send").textContent, late ? "Send" : "भेजें");
+    assert.deepEqual(q.log.findAll(hasClass("src")).map(s=>s.children[0].textContent),late?[]:["Sources (1)","स्रोत (1)","स्रोत (1)"]);
     assert.equal(q.input.getAttribute("lang"), late ? "en" : "hi");
     q.h.destroy();
   }
