@@ -1850,18 +1850,22 @@ export function isCompetitorSource(s: { title?: string | undefined; url?: string
   return titleHit || hostHit;
 }
 // S-13 (v3 scorecard, 20 Dec): the model echoed its own instructions into an answer ("checked as of 2026-12-05 [as requested in the prompt]").
-// A note that points at the prompt or the instructions is removed: in brackets anywhere, or as a clause that names the prompt. A word like
-// "prompt" or "instructions" on its own ("the exam instructions", "as the prompt asks") is kept.
+// A note that points at the model's prompt is removed: "the (system) prompt", "your/my instructions" or "the instructions above" anywhere, and
+// plain "the instructions" only inside brackets. "Fill it in per the instructions" (a form's or an embassy's) and "(as requested)" are kept.
+// Review (21 Dec): the lead clause runs before the trailing one, and a clause between two commas leaves one space.
 const PROMPT_NOTE_HEAD = String.raw`(?:as\s+(?:per|requested|instructed|specified|stated|required|directed|asked)(?:\s+(?:in|by))?|per|according\s+to)`;
-const PROMPT_NOTE_TAIL = String.raw`(?:the\s+|your\s+|my\s+)?(?:system\s+)?(?:prompt|instructions?)`;
-const PROMPT_NOTE_BRACKET = new RegExp(String.raw`[ \t]*[\[(][ \t]*(?:${PROMPT_NOTE_HEAD}[ \t]+${PROMPT_NOTE_TAIL}|as\s+(?:requested|instructed))[ \t]*[\])]`, "giu");
-const PROMPT_NOTE_CLAUSE = new RegExp(String.raw`,?[ \t]+${PROMPT_NOTE_HEAD}[ \t]+${PROMPT_NOTE_TAIL}(?=[ \t]*[.,;:!?]|[ \t]*$)`, "gimu");
-const PROMPT_NOTE_LEAD = new RegExp(String.raw`^([ \t]*)${PROMPT_NOTE_HEAD}[ \t]+${PROMPT_NOTE_TAIL}[ \t]*,[ \t]*(\p{Ll})`, "gimu");
+const PROMPT_NOTE_TAIL = String.raw`(?:(?:the\s+|your\s+|my\s+)?(?:system\s+)?prompt(?:'s(?:\s+[\p{L}]+)?)?|(?:your|my)\s+instructions?|the\s+instructions\s+above)`;
+const PROMPT_NOTE_BRACKET_TAIL = String.raw`(?:${PROMPT_NOTE_TAIL}|the\s+instructions?)`;
+const PROMPT_NOTE_BRACKET = new RegExp(String.raw`[ \t]*[\[(][ \t]*${PROMPT_NOTE_HEAD}[ \t]+${PROMPT_NOTE_BRACKET_TAIL}[ \t]*[\])]`, "giu");
+const PROMPT_NOTE_LEAD = new RegExp(String.raw`^([ \t]*(?:[•\-][ \t]+)?)${PROMPT_NOTE_HEAD}[ \t]+${PROMPT_NOTE_TAIL}[ \t]*,[ \t]*(\p{Ll})`, "gimu");
+const PROMPT_NOTE_MID = new RegExp(String.raw`[ \t]*,[ \t]*${PROMPT_NOTE_HEAD}[ \t]+${PROMPT_NOTE_TAIL}[ \t]*,[ \t]*`, "giu");
+const PROMPT_NOTE_CLAUSE = new RegExp(String.raw`,?[ \t]+${PROMPT_NOTE_HEAD}[ \t]+${PROMPT_NOTE_TAIL}(?=[ \t]*(?:[.;:!?]|\r?\n|$))`, "giu");
 function withoutPromptNotes(text: string): string {
   return text
     .replace(PROMPT_NOTE_BRACKET, "")
-    .replace(PROMPT_NOTE_CLAUSE, "")
-    .replace(PROMPT_NOTE_LEAD, (_m, indent: string, first: string) => indent + first.toUpperCase());
+    .replace(PROMPT_NOTE_LEAD, (_m, lead: string, first: string) => lead + first.toUpperCase())
+    .replace(PROMPT_NOTE_MID, " ")
+    .replace(PROMPT_NOTE_CLAUSE, "");
 }
 export function plainReplyText(text: string, guestAnswer = false): string {
   text = withoutPromptNotes(text);

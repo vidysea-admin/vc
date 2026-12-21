@@ -624,7 +624,15 @@ test("career fit: the question is the last line, after the page link", async () 
 test("S-13: a note about the prompt or the instructions never reaches the student", () => {
   const cases: Array<[string, string]> = [
     ["A blocked account of €11,904, checked as of 2026-12-05 [as requested in the prompt].", "A blocked account of €11,904, checked as of 2026-12-05."],
-    ["Apply via uni-assist (as instructed).", "Apply via uni-assist."],
+    ["Apply via uni-assist (as instructed in the prompt).", "Apply via uni-assist."],
+    ["Apply now (as per your instructions).", "Apply now."],
+    ["Apply now [as instructed in the system prompt].", "Apply now."],
+    ["Apply now (per the prompt's rules).", "Apply now."],
+    ["Apply now, as requested in the instructions above.", "Apply now."],
+    ["The fee is €75, as per the system prompt's guidance.", "The fee is €75."],
+    ["Follow, as stated in the prompt, the plan.", "Follow the plan."],
+    ["As per the system prompt, you must upload a photo.", "You must upload a photo."],
+    ["• As per your instructions, you must upload a photo.", "• You must upload a photo."],
     ["Apply via uni-assist (as per the instructions) and get the APS.", "Apply via uni-assist and get the APS."],
     ["Fees are €0 [per the system prompt], plus a semester contribution.", "Fees are €0, plus a semester contribution."],
     ["The figure is €992 a month, as specified in the prompt.", "The figure is €992 a month."],
@@ -641,5 +649,14 @@ test("S-13: a note about the prompt or the instructions never reaches the studen
     "Follow the instructions on the uni-assist portal.",
     "Your teacher's prompt was clear (as you said).",
     "Write the essay as the prompt asks: 500 words on your goals.",
+    "Fill it in per the instructions.",
+    "Submit the visa form according to the instructions.",
+    "Use the exam portal, according to the instructions.",
+    "Note: per instructions.",
+    "As per the instructions, you must upload a photo.",
+    "• As per the instructions, you must upload a photo.",
+    "First line per the instructions\nsecond line stays",
+    "Answer (as requested) is yes.",
+    "Do it as required by the instructions on the form.",
   ]) assert.equal(plainReplyText(keep), keep, keep);
 });
