@@ -94,7 +94,8 @@ async function world(response,o={}) {
     return {ok:true,status:200,headers:{get(){return null;}},json:async()=>body};
   };
   const h=W.mount({ok:true,mode:"proxy",turnUrl:base+"/threads",authenticated:{basePath:base},title:"VC",color:"#1f5fbf",voice:false},doc,fetcher,{win,profilePollMs:[],nudgeMs:[0,0],listRetryMs:[1,1],freshMs:0,...(o.env||{})});
-  await h.ready; h.open();
+  if(o.onMount)o.onMount(h);
+  await h.ready; if(!o.destroyDuringWait)h.open();
   const tree=h.host.shadowRoot,input=tree.find(n=>n.tagName==="TEXTAREA"),out=tree.find(n=>n.className==="log");
   const ask=async text=>{
     input.value=text;await input.fire("keydown",{key:"Enter"});await tick();
@@ -369,6 +370,32 @@ test("a 429 on the profile read before a turn is busy, not a login problem, and 
     assert.doesNotMatch(w.out.textContent,/check your login/i);
     assert.equal(w.input.value,"Please help me choose");
   } finally {w.h.destroy();}
+});
+for(const [name,seconds,left,reads,expected] of [
+  ["recovers",38,1,2,[38000]],["still busy",38,-1,2,[38000]],
+  ["upper bound",60,1,2,[60000]],["beyond bound",61,1,1,[]],
+  ["short then long",38,2,3,[1000,38000]],["destroyed",38,1,1,[38000]]
+]) test("signed startup long Retry-After "+name,async()=>{
+  let handle,w;
+  const waits=[],timer=global.setTimeout,destroyDuringWait=name==="destroyed";
+  const busy={left,status:429,get retryAfter(){return name==="short then long" && this.left===1 ? 1 : seconds;}};
+  try {
+    global.setTimeout=(fn,ms,...args)=>{
+      if([1000,15000,38000,60000,61000].includes(ms)){
+        waits.push(ms);
+        if(destroyDuringWait)handle.destroy();
+        return timer(fn,0,...args);
+      }
+      return timer(fn,ms,...args);
+    };
+    w=await world({message:"ok"},{busy,onMount:h=>{handle=h;},destroyDuringWait});
+    assert.deepEqual(waits,expected);
+    assert.equal(count(w,/\/threads$/),reads);
+    assert.equal(count(w,/\/public\//),0);
+    assert.equal(count(w,/\/threads\/thread-private$/),left>0 && seconds<=60 && !destroyDuringWait ? 1 : 0);
+    assert.doesNotMatch(w.out.textContent,/check your login/i);
+    if(left<0 || seconds>60)assert.match(w.out.textContent,/Lots of questions at once/);
+  } finally {global.setTimeout=timer;if(handle)handle.destroy();}
 });
 test("a signed-in start whose first list answers 429 waits as told, stays signed in and then loads",async()=>{
   const w=await world({message:"Here you go."},{busy:{left:3,status:429,retryAfter:1},env:{retryAfterCapMs:5}});

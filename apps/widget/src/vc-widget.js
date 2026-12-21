@@ -3163,7 +3163,8 @@
     // is reused for FRESH_MS and concurrent calls share one request. Every write (turn, decision, new chat) and every 401/403 drops the lot, so the check
     // after a turn always reads again. A failed read is never kept.
     var listCache = {}, freshMs = (env && typeof env.freshMs === 'number') ? env.freshMs : 5000;
-    var retryCapMs = (env && typeof env.retryAfterCapMs === 'number') ? env.retryAfterCapMs : 15000;
+    var shortRetryMs = 15000;
+    var retryCapMs = (env && typeof env.retryAfterCapMs === 'number') ? env.retryAfterCapMs : shortRetryMs;
     var coolUntil = 0, lastListStatus = 0, lastRetryAfterMs = 0;
     var BUSY_TEXT = "Lots of questions at once \u2014 please wait a few seconds and try again.";
     function copyRes(r) { return r && r.body !== undefined && r.body !== null ? Object.assign({}, r, {body:JSON.parse(JSON.stringify(r.body))}) : Object.assign({}, r); }
@@ -3203,7 +3204,7 @@
     }
     var listRetryMs = (env && Array.isArray(env.listRetryMs)) ? env.listRetryMs : [1500, 4000], busyList = false;
     function listBusy(r) { return !!r && !r.ok && (r.status === 429 || r.status >= 500) && authValid; }
-    async function refreshThreads(single, force) {
+    async function refreshThreads(single, force, startup) {
       var passive=signedPortal() && !!selectedThread && !busy;
       if (passive && direct) {
         try { await direct.tokens.renew(); } catch (err) { return revokePortal(); }
@@ -3212,6 +3213,8 @@
       // ownership is still proven only by a good list, so a list that stays busy never sends a turn.
       var r = await cachedGet('/threads', !!force);
       for (var lr=0; !destroyed && !single && listBusy(r) && lr<listRetryMs.length; lr++) {
+        // Startup can show a notice and wait out the full quota window in ready.
+        if (startup && r.status === 429 && r.retryAfterMs > shortRetryMs) break;
         // a 429 is paced by the server's Retry-After (bounded); retrying it at once only deepens the storm
         var pause = r.status === 429 ? Math.max(listRetryMs[lr], Math.min(retryCapMs, r.retryAfterMs || 0)) : listRetryMs[lr];
         await new Promise(function (done) { setTimeout(done, pause); });
@@ -4321,7 +4324,9 @@
         crisis: function (c) { var t = c.message ? c.message + "\n" + c.help : c.help; if (crisisLine && !crisisHasMsg) setLine(crisisLine, t); else crisisLine = add("crisis", t); crisisHasMsg = !!c.message; },
         error: function (e) {
           if (auth && e && /^(memory_changed|policy_changed|stale_memory|stale_response)$/.test(e.code || '')) {
-            if (voiceCtl) voiceCtl.stop(); refreshProfile();
+            if (voiceCtl) voiceCtl.stop();
+            setMode("chat");
+            refreshProfile();
           }
           var n = voiceErrorNotice(e, pageLang(doc)); add(n.kind, n.text);
         },
@@ -4523,14 +4528,18 @@
       if (!auth || !authValid) return false;
       arrivalReady=true; // G6 2B: from here a captured note may be offered by any later quiet list read (busy blocks the first)
       setBusy(true);
-      var loaded = await refreshThreads();
+      var loaded = await refreshThreads(false, false, true);
       // 19 Dec (live): a 429 on the first list left a signed-in student with no chats and, by the host's next move, in guest mode. A 429 says nothing
       // about the login: say so calmly, wait as told (bounded) and read the list up to two more times. Only a real 401/403 ends signed-in mode.
       for (var sr = 0; !destroyed && !loaded && lastListStatus === 429 && sr < 2; sr++) {
         if (sr === 0) add('note', BUSY_TEXT);
-        await new Promise(function (done) { setTimeout(done, Math.min(retryCapMs, lastRetryAfterMs || 3000)); });
+        var longWait = lastRetryAfterMs > shortRetryMs;
+        if (lastRetryAfterMs > 60000) break;
+        var delay = longWait ? lastRetryAfterMs : Math.min(retryCapMs, lastRetryAfterMs || 3000);
+        await new Promise(function (done) { setTimeout(done, delay); });
         if (destroyed) return false;
-        loaded = await refreshThreads(true); // one read per try: the three above already ran
+        loaded = await refreshThreads(true);
+        if (longWait) break;
       }
       if (destroyed) return false;
       setBusy(false);

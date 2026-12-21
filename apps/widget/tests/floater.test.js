@@ -976,6 +976,48 @@ test('S12 voice: authenticated mint uses fresh host transport, selected server t
   await new Promise(r=>setImmediate(r));assert.deepEqual(q.h.history(),[]);
 });
 
+for (const [code, guest, restore] of [
+  ["memory_changed", false, true], ["policy_changed", false, true],
+  ["stale_memory", false, true], ["stale_response", false, true],
+  ["voice_busy", false, false], ["policy_changed", true, false],
+]) test(`W12 voice: ${guest ? "guest" : "signed"} ${code} preserves the unsent draft`, async () => {
+  const V = require("../src/voice.js");
+  let socket, stops = 0;
+  class Socket {
+    constructor() { socket = this; this.readyState = 0; }
+    send() {}
+    close() { this.readyState = 3; }
+  }
+  const mint = () => resp(201, { token: "t.s", wsUrl: "wss://vc.invalid/socket", threadId: "owned-1", expiresAt: "2030-01-01T00:00:00Z" });
+  const fetch = authFetch(url => url.endsWith("/voice/session") ? mint() : undefined);
+  const q = setup(guest ? { voice: true } : AUTH_CFG({ voice: true }), { fetch });
+  try {
+    await q.h.ready;
+    q.h.open();
+    q.input.value = "Unsent question";
+    assert.equal(q.h.attachVoice(V, {
+      WebSocket: Socket, fetch: async () => mint(),
+      mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { stops++; } }] }) },
+      audio: { capture() { return () => {}; }, close() {} },
+    }), true);
+    q.h.setMode("voice");
+    byLabel(q.shadow, "Start voice conversation").fire("click");
+    await new Promise(resolve => setImmediate(resolve));
+    socket.readyState = 1;
+    socket.onopen();
+    const focused = q.input.focused;
+    socket.onmessage({ data: JSON.stringify({ type: "error", code, message: "Check current information." }) });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(q.h.mode(), restore ? "chat" : "voice");
+    assert.equal(byLabel(q.shadow, "Chat mode").getAttribute("aria-pressed"), String(restore));
+    assert.equal(stops, restore ? 1 : 0);
+    assert.equal(q.input.value, "Unsent question");
+    assert.equal(q.input.focused, focused);
+    assert.ok(!fetch.calls.some(c => c.url.endsWith("/turns")));
+    if (restore) assert.match(q.log.textContent, /Check current information/);
+  } finally { q.h.destroy(); }
+});
+
 test('t057 run8 voice: a spoken confirm answer that gets no final line is closed by the next confirm prompt, so later words start a new line',async()=>{
   const V=require('../src/voice.js');const f=authFetch();let socket;
   class Socket{constructor(){socket=this;this.readyState=0;}send(){}close(){this.readyState=3;}}
