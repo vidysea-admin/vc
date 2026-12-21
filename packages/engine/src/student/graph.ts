@@ -5753,14 +5753,18 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             // A language preference can resolve the preceding study comparison. Never search
             // past a rejected turn or add an older question to the general model context.
             if (input.publicPartner === "vidysea-dev" && input.context?.length &&
-                judgeOwnVerdict === "general" && judged.masked === input.text && ownMasked === input.text &&
+                judgeOwnVerdict === "general" && judged.masked === input.text && (!rawStep || ownMasked === input.text) &&
                 !floor.spans.length && !distressAsk(input.text) && replyLangIs(langState.replyLang, "en")) {
-              const preference = /^I (?:prefer|would prefer) English[ -]speaking countries[.!]?$/i;
+              // The judge must preserve every character. The local mask alone can fold
+              // a nonbreaking hyphen or horizontal spacing inside this closed grammar.
+              const preference = /^I(?:[ \t]{1,4}would|['’]d)?[ \t]{1,4}prefer[ \t]{1,4}(?:an[ \t]{1,4}English(?:[-\u2010\u2011]|[ \t]{1,4})speaking[ \t]{1,4}country|English(?:[-\u2010\u2011]|[ \t]{1,4})speaking[ \t]{1,4}countries)[.!]?$/i;
               const last = input.context.at(-1)!;
               const comparison = input.context.at(rawStep ? -2 : -1);
-              const prefersEnglish = rawStep
-                ? preference.test(last.q.trim()) && !!last.a.trim() && cleared.length === 1 && cleared[0]!.q === last.q
-                : preference.test(input.text.trim());
+              const original = rawStep ? last.q : input.text;
+              const checked = rawStep ? cleared[0]?.q : ownMasked;
+              const prefersEnglish = (!rawStep || (cleared.length === 1 && cleared[0]!.adjacentGeneral)) &&
+                !original.includes("\u2010") && preference.test(original) && !!checked && preference.test(checked) &&
+                (checked === original || checked === original.replace(/\u2011/g, "\u2010").replace(/[ \t]+/g, " "));
               const pair = prefersEnglish && comparison?.a.trim()
                 ? /^(?:Germany (?:or|vs\.?|versus) Ireland|Ireland (?:or|vs\.?|versus) Germany) for (computer science|cs|engineering|business|design|data science|mba)[?.]?$/i.exec(comparison.q.trim())
                 : null;

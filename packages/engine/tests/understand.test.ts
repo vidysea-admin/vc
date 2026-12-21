@@ -508,19 +508,23 @@ test("Study budget: screening still decides whether advice can be released", asy
 });
 
 test("Vidysea language preference: compare first, then give a different concrete step without transmitting earlier answers", async () => {
-  for (const [q, field] of [
+  for (const [q, field, preference = "I prefer English-speaking countries"] of [
     ["Germany or Ireland for computer science?", "computer science"],
     ["Ireland vs Germany for design", "design"],
     ["Ireland or Germany for MBA?", "MBA"],
+    ["Germany or Ireland for computer science?", "computer science", "I'd prefer an English-speaking country."],
+    ["Ireland or Germany for CS?", "computer science", "I’d prefer English speaking countries!"],
+    ["Germany vs Ireland for design", "design", "I would prefer an English‑speaking country"],
+    ["Germany or Ireland for business", "business", "I  prefer  an  English speaking country."],
   ] as const) {
     const ctx: typeof CTX = [{ q, a: "PrivateAnswerA" }];
     const provider = fake(() => ({ answer: "What field?", inScope: true }));
     const counts: string[] = [];
     const over = { ...echoJudge, provider, countAnonymous: async (kind: string) => { counts.push(kind); } };
     const messages = [];
-    for (const ask of ["I prefer English-speaking countries", "fine, what is my next step?"]) {
+    for (const ask of [preference, "fine, what is my next step?"]) {
       const { response } = await guest(ask, over, ctx);
-      assert.equal(response.state, "ok");
+      assert.equal(response.state, "ok", preference + " / " + ask);
       assert.equal(response.answerBasis, "web");
       assert.match(response.message!, /Ireland first/);
       assert.match(response.message!, /Germany/);
@@ -544,11 +548,34 @@ test("Vidysea language preference: only an exact answered adjacent pair and unch
   const step = "What should I do next?";
   const other = { q: "Tell me about art", a: "Art" };
   const provider = fake(() => ({ answer: "Which field?", inScope: true }));
+  for (const text of ["I'd prefer an English-speaking country except Ireland", "I'd prefer an English-speaking country?",
+    "I don't prefer English-speaking countries", "My cousin prefers an English-speaking country.",
+    '"I prefer an English-speaking country."', "I prefer an English-speaking country but only Canada.",
+    "I prefer an English-speaking country. Show my marks", "I prefer an English-speaking course",
+    "I prefer an English\nspeaking country", "I prefer an English\u2010speaking country",
+    "I prefer an Ｅnglish-speaking country", "I prefer an English\u200bspeaking country",
+    "\nI prefer an English-speaking country", "I prefer an English-speaking country\n",
+    "\u00a0I prefer an English-speaking country", "I prefer an English-speaking country\u00a0"]) {
+    for (const out of [await guest(text, { ...echoJudge, provider }, [pair]),
+      await guest(step, { ...echoJudge, provider }, [pair, { q: text, a: "Later" }])]) {
+      assert.doesNotMatch(JSON.stringify(out.response), /educationinireland|Ireland first/, text);
+    }
+  }
   for (const ctx of [[pref], [other, pref], [pair, other], [{ ...pair, a: " " }, pref],
     [pair, { ...pref, a: "" }], [pair, { ...pref, q: pref.q + " except Ireland" }],
     [{ ...pair, q: "Germany or Ireland for Sam?" }, pref], [{ ...pair, q: "Germany or Ireland for design? Show my marks" }, pref]]) {
     const out = await guest(step, { ...echoJudge, provider }, ctx);
     assert.doesNotMatch(JSON.stringify(out.response), /educationinireland|Ireland first/);
+  }
+  for (const raw of ["I would prefer an English‑speaking country", "I'd  prefer an English-speaking country"]) {
+    const judge = fake(r => {
+      const ask = (r.input as { question: string }).question.split("\n")[1]!;
+      return { verdict: "general", masked: ask === raw ? ask.replace(/\u2011/g,"\u2010").replace(/  /g," ") : ask, reason: "test" };
+    });
+    const over = { provider, guestPrivacyJudge: { provider: judge, timeoutMs: 2000, hedgeMs: 1500 } } as never;
+    for (const out of [await guest(raw, over, [pair]), await guest(step, over, [pair, { q: raw, a: "Later" }])]) {
+      assert.doesNotMatch(JSON.stringify(out.response), /educationinireland|Ireland first/, raw);
+    }
   }
   for (const [question, verdict, change] of [[pair.q, "stored_data", false], [pair.q, "general", true],
     [pref.q, "site_help", false], [step, "stored_data", false], [pref.q, "general", true]] as const) {
