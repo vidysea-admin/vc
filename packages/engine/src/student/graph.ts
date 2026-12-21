@@ -1849,7 +1849,22 @@ export function isCompetitorSource(s: { title?: string | undefined; url?: string
   const hostHit = host !== "" && COMPETITOR_SOURCE.test(host) && !hostOfficial;
   return titleHit || hostHit;
 }
+// S-13 (v3 scorecard, 20 Dec): the model echoed its own instructions into an answer ("checked as of 2026-12-05 [as requested in the prompt]").
+// A note that points at the prompt or the instructions is removed: in brackets anywhere, or as a clause that names the prompt. A word like
+// "prompt" or "instructions" on its own ("the exam instructions", "as the prompt asks") is kept.
+const PROMPT_NOTE_HEAD = String.raw`(?:as\s+(?:per|requested|instructed|specified|stated|required|directed|asked)(?:\s+(?:in|by))?|per|according\s+to)`;
+const PROMPT_NOTE_TAIL = String.raw`(?:the\s+|your\s+|my\s+)?(?:system\s+)?(?:prompt|instructions?)`;
+const PROMPT_NOTE_BRACKET = new RegExp(String.raw`[ \t]*[\[(][ \t]*(?:${PROMPT_NOTE_HEAD}[ \t]+${PROMPT_NOTE_TAIL}|as\s+(?:requested|instructed))[ \t]*[\])]`, "giu");
+const PROMPT_NOTE_CLAUSE = new RegExp(String.raw`,?[ \t]+${PROMPT_NOTE_HEAD}[ \t]+${PROMPT_NOTE_TAIL}(?=[ \t]*[.,;:!?]|[ \t]*$)`, "gimu");
+const PROMPT_NOTE_LEAD = new RegExp(String.raw`^([ \t]*)${PROMPT_NOTE_HEAD}[ \t]+${PROMPT_NOTE_TAIL}[ \t]*,[ \t]*(\p{Ll})`, "gimu");
+function withoutPromptNotes(text: string): string {
+  return text
+    .replace(PROMPT_NOTE_BRACKET, "")
+    .replace(PROMPT_NOTE_CLAUSE, "")
+    .replace(PROMPT_NOTE_LEAD, (_m, indent: string, first: string) => indent + first.toUpperCase());
+}
 export function plainReplyText(text: string, guestAnswer = false): string {
+  text = withoutPromptNotes(text);
   if (guestAnswer && text.includes("|") && !/```|~~~/u.test(text)) {
     // Treat a complete, blank-line-delimited list as prose. Never turn its
     // contents into controls or infer table headings, numbers or expressions.

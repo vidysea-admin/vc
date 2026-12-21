@@ -618,3 +618,28 @@ test("career fit: the question is the last line, after the page link", async () 
   const hl = (await plAsk(MATCH_Q["hi-Latn"], FAR)).response.message ?? "";
   assert.ok(hl.trimEnd().endsWith(CF_QUESTION["hi-Latn"]), hl);
 });
+
+// S-13 (v3 scorecard, 20 Dec): the model echoed its own instructions into a signed-in answer ("checked as of 2026-12-05 [as requested in the prompt]").
+// Every reply's plain-text pass removes a note about the prompt or instructions; ordinary words like "prompt" or "instructions" stay.
+test("S-13: a note about the prompt or the instructions never reaches the student", () => {
+  const cases: Array<[string, string]> = [
+    ["A blocked account of €11,904, checked as of 2026-12-05 [as requested in the prompt].", "A blocked account of €11,904, checked as of 2026-12-05."],
+    ["Apply via uni-assist (as instructed).", "Apply via uni-assist."],
+    ["Apply via uni-assist (as per the instructions) and get the APS.", "Apply via uni-assist and get the APS."],
+    ["Fees are €0 [per the system prompt], plus a semester contribution.", "Fees are €0, plus a semester contribution."],
+    ["The figure is €992 a month, as specified in the prompt.", "The figure is €992 a month."],
+    ["As instructed in the prompt, here is the figure: €11,904.", "Here is the figure: €11,904."],
+    ["Use €11,904 [As Requested In The Prompt]\nNext line.", "Use €11,904\nNext line."],
+  ];
+  for (const [raw, expected] of cases) {
+    assert.equal(plainReplyText(raw), expected, raw);
+    assert.equal(plainReplyText(raw, true), expected, raw);
+  }
+  for (const keep of [
+    "Prompt engineering is a growing career.",
+    "Read the exam instructions carefully before you start.",
+    "Follow the instructions on the uni-assist portal.",
+    "Your teacher's prompt was clear (as you said).",
+    "Write the essay as the prompt asks: 500 words on your goals.",
+  ]) assert.equal(plainReplyText(keep), keep, keep);
+});

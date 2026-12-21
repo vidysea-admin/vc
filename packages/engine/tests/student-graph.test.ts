@@ -4748,3 +4748,11 @@ test("r37: the next-step carve-out needs earlier turns and never opens saved dat
     assert.equal(out.response.state, "sign_in_required", text);
   }
 });
+
+// S-13 (v3 scorecard, 20 Dec): a signed-in answer carried the model's echo of its instructions ("[as requested in the prompt]").
+test("S-13: a signed-in answer that echoes the prompt reaches the student without the echo", async () => {
+  const echoed = D110_GUIDANCE.replace("11,904 euros.", "11,904 euros, checked as of 2026-12-05 [as requested in the prompt].");
+  const { d } = deps({ kb: noSourceKb(), provider: guidanceProvider({ answer: echoed }) });
+  const out = await runStudentTurn(d, turn());
+  assert.equal(out.response.message, D110_GUIDANCE.replace("11,904 euros.", "11,904 euros, checked as of 2026-12-05."));
+});
