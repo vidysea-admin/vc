@@ -22,6 +22,7 @@ import { createFakeDb } from "@vc/db/testing";
 import { STUDENT_CRISIS_MESSAGE } from "@vc/engine";
 import { VoiceSessionResponseSchema } from "@vc/schemas";
 import { DEFAULT_MEMORY_POLICY, addPartner, createMongoPartnerStore, createPartnerRegistry, revokePartner } from "../src/partners.js";
+import { CHAT_ROUTES } from "../src/chat.js";
 import { CRISIS_TEXT, GERMANY_QUESTION, settle } from "./chat-fixtures.js";
 import { voiceWorld } from "./voice-fixtures.js";
 import * as hpNs from "../../widget/host-proxy/vc-host-proxy.js";
@@ -131,6 +132,8 @@ const CASES: Case[] = [
   { route: "R5", method: "GET", path: `/profile?cursor=${CUR}`, up: { method: "GET", path: `/profile?cursor=${CUR}` } },
   { route: "R6", method: "POST", path: `/profile/facts/${F}/decision`, body: { action: "correct", value: "v1", candidateId: "cand1", expectedVersion: "1", threadId: T }, up: { method: "POST", path: `/profile/facts/${F}/decision`, body: { action: "correct", value: "v1", candidateId: "cand1", expectedVersion: "1", threadId: T } } },
   { route: "R7", method: "POST", path: "/voice/session", body: { threadId: T }, up: { method: "POST", path: `/threads/${T}/voice/sessions` } },
+  // Side-by-side: the student pressed the switch; the upstream call always has an empty object body.
+  { route: "R8", method: "POST", path: "/arrival/arm", body: { junk: "dropped" }, up: { method: "POST", path: "/arrival/arm", body: {} } },
 ];
 const ALLOWED_LOG_KEYS = new Set(["event", "route", "status", "upstreamStatus"]);
 const ALLOWED_EVENTS = new Set(["refused", "forwarded", "upstream_failed", "vc_key_rejected", "session_failed"]);
@@ -166,17 +169,21 @@ function widgetCalls(src = readFileSync(WIDGET_SRC, "utf8")): string[] {
   return [...out].sort();
 }
 
-test("HP-1: the seven routes the widget calls are the seven the handler serves", () => {
+test("HP-1: the routes the widget calls are the routes the handler serves (the seven of the signed-in chat, and the arrival arm route the widget adds)", () => {
   const fromWidget = widgetCalls();
   const fromHandler = hp.ROUTES.map((r: any) => `${r.method} ${String(r.path).replace(/\{[a-z]+\}/g, "{}")}`).sort();
-  assert.equal(hp.ROUTES.length, 7);
-  assert.deepEqual(hp.ROUTES.map((r: any) => r.id), ["R1", "R2", "R3", "R4", "R5", "R6", "R7"]);
-  assert.equal(fromWidget.length, 7, `the widget source read found ${JSON.stringify(fromWidget)}`);
-  assert.deepEqual(fromHandler, fromWidget);
+  assert.equal(hp.ROUTES.length, 8);
+  assert.deepEqual(hp.ROUTES.map((r: any) => r.id), ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"]);
+  // The widget's arm call (side-by-side, U2) is the only route the widget may not call yet; every other route is called, and nothing is called that the handler lacks.
+  const armed = fromWidget.includes("POST /arrival/arm");
+  const expectedFromWidget = armed ? fromHandler : fromHandler.filter((r: string) => r !== "POST /arrival/arm");
+  assert.equal(fromWidget.length, expectedFromWidget.length, `the widget source read found ${JSON.stringify(fromWidget)}`);
+  assert.deepEqual(expectedFromWidget, fromWidget);
+  assert.ok(fromHandler.includes("POST /arrival/arm"), "the handler serves the arm route");
   const src = readFileSync(WIDGET_SRC, "utf8");
-  assert.equal(widgetCalls(src.replaceAll("cachedGet('/threads',", "other('/threads',")).length, 6);
+  assert.equal(widgetCalls(src.replaceAll("cachedGet('/threads',", "other('/threads',")).length, fromWidget.length - 1);
   assert.notDeepEqual(widgetCalls(src.replaceAll("cachedGet('/threads',", "cachedGet('/other',")),fromHandler);
-  assert.equal(widgetCalls(src+"\ncachedGet('/extra',true)").length,8);
+  assert.equal(widgetCalls(src+"\ncachedGet('/extra',true)").length,fromWidget.length + 1);
   assert.throws(()=>widgetCalls(src.replace("resource(path).then","resource(path,'POST').then")));
 });
 
@@ -1736,4 +1743,91 @@ test("D3.15: nothing but this test imports the handler, no package entry lists i
   assert.deepEqual(copies.map((f) => f.replace(/\\/g, "/").replace(REPO.replace(/\\/g, "/"), "")), ["apps/widget/host-proxy/vc-host-proxy.js"]);
   assert.deepEqual(readdirSync(here("../../widget/host-proxy")), ["vc-host-proxy.js"]);
   assert.ok(!/require\(|import /.test(readFileSync(HANDLER_FILE, "utf8").replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "")) || !/require\(\s*['"][^.\n]/.test(readFileSync(HANDLER_FILE, "utf8")), "no dependency");
+});
+
+// ===========================================================================
+// Side-by-side: `page`, `outcome` and the arm route
+// ===========================================================================
+const SBS_TURN = `/threads/${T}/turns`;
+const SBS_PAGE = { v: 1, at: "search", state: "ready", q: "masters in canada", shown: 1, rows: [{ name: "Sentinel University Alpha", city: "Toronto" }] };
+
+test("R4 page: a plain object of at most 4000 characters is passed; anything else is dropped and the turn is still sent", async () => {
+  const good = mk();
+  const res = await good.proxy.handle(rq("POST", SBS_TURN, { body: { text: "hello there", clientTurnId: "c-1", page: SBS_PAGE } }));
+  assert.equal(res.status, 200, res.body);
+  assert.deepEqual(JSON.parse(good.f.calls[0]!.init.body), { text: "hello there", clientTurnId: "c-1", page: SBS_PAGE });
+  const exact = { v: 1, at: "other", state: "unreadable", q: "x".repeat(3900 - JSON.stringify({ v: 1, at: "other", state: "unreadable", q: "" }).length) };
+  assert.equal(JSON.stringify(exact).length, 3900);
+  const edge = { ...exact, q: exact.q + "x".repeat(100) };
+  assert.equal(JSON.stringify(edge).length, 4000);
+  const ok = mk();
+  await ok.proxy.handle(rq("POST", SBS_TURN, { body: { text: "hello there", page: edge } }));
+  assert.deepEqual(JSON.parse(ok.f.calls[0]!.init.body).page, edge, "exactly 4000 characters is passed");
+  for (const bad of [{ ...edge, q: edge.q + "x" }, "a string", 12, null, true, [SBS_PAGE], [], undefined]) {
+    const w = mk();
+    const r = await w.proxy.handle(rq("POST", SBS_TURN, { body: { text: "hello there", page: bad } }));
+    assert.equal(r.status, 200, `${JSON.stringify(bad)?.slice(0, 40)}: a bad page never refuses the turn`);
+    assert.equal(w.f.calls.length, 1);
+    assert.deepEqual(JSON.parse(w.f.calls[0]!.init.body), { text: "hello there" }, "the page is dropped");
+  }
+});
+
+test("R4 outcome: only exactly true is passed; false, 'true', 1 and objects are dropped and the turn is still sent", async () => {
+  const w = mk();
+  await w.proxy.handle(rq("POST", SBS_TURN, { body: { text: "Read the page that just opened and tell me what it shows.", outcome: true, page: SBS_PAGE } }));
+  assert.deepEqual(JSON.parse(w.f.calls[0]!.init.body), { text: "Read the page that just opened and tell me what it shows.", page: SBS_PAGE, outcome: true });
+  for (const bad of [false, "true", 1, 0, null, {}, [true]]) {
+    const b = mk();
+    const r = await b.proxy.handle(rq("POST", SBS_TURN, { body: { text: "hello there", outcome: bad } }));
+    assert.equal(r.status, 200, JSON.stringify(bad));
+    assert.deepEqual(JSON.parse(b.f.calls[0]!.init.body), { text: "hello there" }, `${JSON.stringify(bad)} is dropped`);
+  }
+  const extra = mk();
+  await extra.proxy.handle(rq("POST", SBS_TURN, { body: { text: "hello there", outcome: true, tenant: "x", studentId: "other" } }));
+  assert.deepEqual(JSON.parse(extra.f.calls[0]!.init.body), { text: "hello there", outcome: true }, "no other field is allowed through");
+});
+
+test("R8 arm: POST /arrival/arm sends an empty object upstream whatever the browser sent, and refuses a non-object body", async () => {
+  for (const body of [undefined, {}, { armed: true, studentId: "stu-x" }] as const) {
+    const w = mk();
+    const res = await w.proxy.handle(rq("POST", "/arrival/arm", body === undefined ? {} : { body }));
+    assert.equal(res.status, 200, res.body);
+    assert.equal(w.f.calls[0]!.url, UP + "/arrival/arm");
+    assert.equal(w.f.calls[0]!.init.method, "POST");
+    assert.deepEqual(JSON.parse(w.f.calls[0]!.init.body), {});
+    assert.equal(w.f.calls[0]!.init.headers["x-vc-student-id"], SID, "the student comes from the host session only");
+  }
+  const bad = mk();
+  assert.equal((await bad.proxy.handle(rq("POST", "/arrival/arm", { body: "[1]" }))).status, 400);
+  assert.equal(bad.f.calls.length, 0);
+  const get = mk();
+  assert.equal((await get.proxy.handle(rq("GET", "/arrival/arm"))).status, 404, "only POST");
+  assert.equal(get.f.calls.length, 0);
+  const query = mk();
+  assert.equal((await query.proxy.handle(rq("POST", "/arrival/arm?x=1", { body: {} }))).status, 400);
+});
+
+test("R8 arm: through the real chat handler the route reaches a real upstream route (not a not_found)", async () => {
+  const h = await hostWorld();
+  try {
+    h.sessions.set("A", ADULT("stu-a"));
+    const res = await h.as("A", "POST", "/arrival/arm", { body: {} });
+    assert.equal(res.status, 200, res.body);
+    assert.deepEqual(h.json(res), { armed: false }, "a tenant that is not PathLynks arms nothing");
+    assert.equal(h.recorded.length, 1);
+    assert.equal(`${h.recorded[0]!.method} ${new URL(h.recorded[0]!.url).pathname}`, "POST /v1/students/stu-a/chat/arrival/arm");
+  } finally {
+    await h.close();
+  }
+});
+
+test("route list: every route of the API's chat table (and the voice mint) is served by the proxy, and the proxy serves nothing else", () => {
+  const norm = (path: string) => path.replace("/v1/students/{studentId}/chat", "").replace(/\{[A-Za-z]+\}/g, "{}");
+  const api = new Set<string>(CHAT_ROUTES.map((r) => `${r.method} ${norm(r.path)}`));
+  api.add("POST /voice/session"); // the proxy folds the thread id into the body and calls /threads/{tid}/voice/sessions upstream
+  const proxy = new Set<string>(hp.ROUTES.map((r: any) => `${r.method} ${norm(String(r.path))}`));
+  const apiMinusProxy = [...api].filter((r) => !proxy.has(r));
+  const proxyMinusApi = [...proxy].filter((r) => !api.has(r));
+  assert.deepEqual(apiMinusProxy, [], "an API chat route the host proxy does not serve");
+  assert.deepEqual(proxyMinusApi, [], "a proxy route the API does not serve");
 });

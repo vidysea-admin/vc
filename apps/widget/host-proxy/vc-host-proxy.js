@@ -1,7 +1,7 @@
 'use strict';
 // A reference host-side proxy for the Virtual Counsellor signed-in chat routes: copy this one file into the host site's own server code (it is not packaged or served by VC).
 //
-// The widget's signed-in mode (data-vc-manual + VCWidget.init({ authenticated: true, basePath })) calls SEVEN routes on the HOST's own origin, with the host's session cookie.
+// The widget's signed-in mode (data-vc-manual + VCWidget.init({ authenticated: true, basePath })) calls SEVEN routes on the HOST's own origin (an eighth, POST /arrival/arm, is called by the widget on a test site's switch), with the host's session cookie.
 // This handler answers them: it takes the student from the HOST's own session (never from anything the browser sends), builds the upstream request from nothing,
 // attaches the partner SERVER key, and forwards to the VC API under /v1/students/{id}/chat/... . The server key lives only here, on the host's server.
 //
@@ -19,11 +19,15 @@ const ROUTES = Object.freeze([
   Object.freeze({ id: 'R5', method: 'GET', path: '/profile' }),
   Object.freeze({ id: 'R6', method: 'POST', path: '/profile/facts/{fid}/decision' }),
   Object.freeze({ id: 'R7', method: 'POST', path: '/voice/session' }),
+  // Side-by-side: the student pressed the switch to the other site; the note left for them may then open by itself. The body is always {}.
+  Object.freeze({ id: 'R8', method: 'POST', path: '/arrival/arm' }),
 ]);
 
 const DEFAULT_TIMEOUT_MS = Object.freeze({ session: 5000, turn: 110000, other: 15000 });
 const MAX_REQUEST_BODY_BYTES = 65536;
 const MAX_UPSTREAM_BODY_BYTES = 2 * 1024 * 1024;
+// Side-by-side: the open page the widget read (a JSON object); the API validates it strictly, this only bounds it.
+const MAX_PAGE_JSON_CHARS = 4000;
 
 const ID = '[A-Za-z0-9_-]{1,128}';
 const MATCHERS = [
@@ -34,6 +38,7 @@ const MATCHERS = [
   { route: ROUTES[4], re: /^\/profile$/ },
   { route: ROUTES[5], re: new RegExp('^/profile/facts/(' + ID + ')/decision$') },
   { route: ROUTES[6], re: /^\/voice\/session$/ },
+  { route: ROUTES[7], re: /^\/arrival\/arm$/ },
 ];
 
 const STUDENT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -148,9 +153,9 @@ function parseObject(raw, allowEmpty) {
 
 /** The upstream body for each POST route, cut down to the allow-listed fields; null when the browser's body is invalid. */
 function buildBody(route, raw) {
-  const o = parseObject(raw, route.id === 'R2');
+  const o = parseObject(raw, route.id === 'R2' || route.id === 'R8');
   if (o === null) return null;
-  if (route.id === 'R2') return {};
+  if (route.id === 'R2' || route.id === 'R8') return {};
   if (route.id === 'R4') {
     if (!has(o, 'text') || !str(o.text, 1, 4000)) return null;
     const b = { text: o.text };
@@ -160,6 +165,10 @@ function buildBody(route, raw) {
     }
     // D-177 F1: the guest chat id of this tab; only a value of the server's own id format goes upstream, anything else is dropped (the turn is still sent).
     if (has(o, 'guestChatId') && typeof o.guestChatId === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(o.guestChatId)) b.guestChatId = o.guestChatId;
+    // Side-by-side: what the widget read from the open page, and the flag of the one automatic turn after it. A page is passed only as a plain object of
+    // at most 4000 characters as JSON; the flag only when it is exactly true. Anything else is dropped and the turn is still sent.
+    if (has(o, 'page') && isObject(o.page) && JSON.stringify(o.page).length <= MAX_PAGE_JSON_CHARS) b.page = o.page;
+    if (has(o, 'outcome') && o.outcome === true) b.outcome = true;
     return b;
   }
   if (route.id === 'R6') {
@@ -275,7 +284,7 @@ function createVcHostProxy(opts) {
   }
 
   async function handleInner(req) {
-    // 1. the route table: only the seven routes under basePath, nothing else
+    // 1. the route table: only the routes above under basePath, nothing else
     const url = req && typeof req.url === 'string' ? req.url : '';
     const method = req && typeof req.method === 'string' ? req.method : '';
     let rest = null;
@@ -352,6 +361,7 @@ function createVcHostProxy(opts) {
     else if (route.id === 'R4') target = base + '/threads/' + params[1] + '/turns';
     else if (route.id === 'R5') target = base + '/profile' + (query === null ? '' : '?' + query);
     else if (route.id === 'R6') target = base + '/profile/facts/' + params[1] + '/decision';
+    else if (route.id === 'R8') target = base + '/arrival/arm';
     else target = base + '/threads/' + requestedThread + '/voice/sessions';
     if (isPost && route.id !== 'R7') sendBody = JSON.stringify(upstreamBody);
 
