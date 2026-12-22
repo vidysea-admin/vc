@@ -1380,7 +1380,7 @@ const DECIDE_MOVE_GLOSS: Readonly<Record<(typeof MOVES)[number], string>> = {
   answer: "a factual question (fees or rules of a country, what a course is, an exam, how a tool works), the student's own saved records, small talk, or anything no other move fits",
   ask_why: "the student tells you a wish or a plan ('I want to study X', 'I want to go to Y for X') without asking to see anything, and neither the turns nor known say why; ask what draws them to it, with 2 or 3 likely reasons in options",
   cross_question: "one missing or conflicting fact would change the search or the advice; ask for that one fact",
-  suggest_alternatives: "the student is stuck or open, asks what else there is, or finds what they saw too costly or not fitting and asks for something else; put 3 to 5 courses, fields or countries beside their own idea in options, a short reason for each in reasons, and ask one question",
+  suggest_alternatives: "the student is stuck or open, asks what else there is, turns down a country or a course without naming another, or finds what they saw too costly or not fitting and asks for something else; put 3 to 5 courses, fields or countries beside their own idea in options, a short reason for each in reasons, and ask one question",
   open_page: "the student asks to see, find, list or search colleges, universities or courses, types a search ('BTech colleges in X', 'X under 10 lakh'), changes an earlier search, or has answered the counsellor's question about a wish; a course, field or level is known from this turn or an earlier one, even when the budget or the country is missing",
   summarise_page: "page is given and the student asks about the results on it: what they show, how many, which is cheapest, best ranked or nearest, why it is empty, also when the page may not hold the answer",
   help_conclude: "the student is choosing between universities or courses they name or have already seen, or asks which of two is better",
@@ -1397,13 +1397,13 @@ export const DECIDE_PROMPT = [
   "page = the one id from the page ids below that the student wants to find or open, never an intent id or a reader id, or null; refersTo = last_answer when 'it / these / that / the second one' or a short answer points at the last reply,",
   "earlier_turn when it points at an earlier turn, else none; lang = en, hi (Devanagari script) or hinglish (Hindi in Roman letters).",
   `move = one of: ${MOVES.map((m) => `${m} (${DECIDE_MOVE_GLOSS[m]})`).join("; ")}.`,
-  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text names two or more universities or courses to choose between: help_conclude. (3) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (4) a question for a fact, a rule, an exam, a visa, a loan, a career, the student's own saved records or how a tool works: answer. (5) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (6) the text answers the counsellor's last question, however short, and a course, field or level is known: open_page. (7) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (8) otherwise the move whose description fits.",
+  "How to choose the move, the first line that fits wins: (1) stress or distress: answer. (2) the text names two or more universities or courses to choose between: help_conclude. (3) page is given and the text asks about its results ('which one is cheapest', 'which has the best rank', 'why only 7', 'what is on this page', 'why is it empty'): summarise_page, whatever the page says about itself. (4) the text asks what to do now or next ('what next', 'ab kya karu'): next_step. (5) the text answers the counsellor's last question, however short ('job chances after it', 'my cousin is there'), and a course, field or level is known: open_page. (6) a question for a fact, a rule, an exam, a visa, a loan, a career, the student's own saved records or how a tool works: answer. (7) the student does not know what to study, or the text turns down a country or a course and names no other ('not Germany', 'Germany nahi, koi aur desh', 'other courses than this'), or asks which other countries or courses there are: suggest_alternatives. (8) the text asks for colleges, universities or courses in any words ('show', 'find me', 'list', 'universities offering X', 'colleges in Y', a course with a budget), says 'just show me' or 'open it', or changes the last search: open_page, on the first turn too, never a question first. (9) the text only tells a wish or a plan ('I want to do BTech from Germany', 'mujhe Canada se masters karna hai'): ask_why, because a counsellor first learns the reason and the student can still open the search with one press; when the reason is already in the text ('because ...'), open_page. (10) otherwise the move whose description fits.",
   "Ask only when the answer would change what is shown or advised, and never ask for something the text, the turns, known or the page already say. Never more than one question. Stress or distress is always answer with intent distress_support.",
-  "searchText = for open_page and for a question about a search: the student's own words over the whole chat as one short search phrase in Latin script (translate Hindi), with the course, the level, the country and the budget they gave, adding nothing they did not say and leaving out their reasons; at most 200 characters; no name of a person, no contact detail, no link. Null for every other move.",
+  "searchText = for open_page and for a question about a search: the student's own words over the whole chat as one short search phrase in Latin script (translate Hindi), with the course, the level, the country and the budget they gave, adding nothing they did not say and leaving out their reasons and any country they turned down; at most 200 characters; no name of a person, no contact detail, no link. Null for every other move.",
   "countries = only the countries the student named for this search, with the full English name (United Kingdom, United States), at most 3; empty list when none.",
   "question = null, or one plain sentence of 8 to 220 characters in the student's language that ends with '?'. It states no fact, figure, rank or opinion, gives no advice, and has no colon, dash, bracket or side clause; a budget amount may stand in it only as the student wrote it, and a period is 'per year' or 'full course', never counted in years. ask_why, cross_question and suggest_alternatives need it; open_page may have one; null otherwise.",
   "options = at most 3 short answers to that question, or for suggest_alternatives 4 or 5 alternatives (never fewer than 3) that are courses, fields or countries and never a university; each at most 60 characters, plain names or words with no figure, link or claim; empty list when none.",
-  "reasons = for suggest_alternatives only: one reason for each option, in the same order, in the student's language, 3 to 14 plain words. It says how the option ties to what the student said, or gives general guidance on what the study is like. No figure, cost, rank, salary, job claim, demand, promise, comparison word (better, more, lower) or link, nothing about a named university, and nothing about the student's background, marks, skills or goals unless they told it. Empty list for every other move.",
+  "reasons = for suggest_alternatives only: one reason for each option, in the same order, in the student's language, 3 to 14 plain words. It says how the option ties to what the student said, or gives general guidance on what the study is like. For a country it says only its teaching language, where it lies, or how it ties to what the student said, and nothing on visas, work, industry, quality or reputation. No figure, cost, rank, salary, job claim, demand, promise, comparison word (better, more, lower) or link, nothing about a named university, and nothing about the student's background, marks, skills or goals unless they told it. Empty list for every other move.",
   "picks = for save_to_pathlynks only: at most 3 university names the student named, exactly as written; empty list otherwise.",
   `intent ids: ${describeIds(INTENTS, UNDERSTAND_GLOSS)}.`,
   `reader ids: ${describeIds(READER_IDS, UNDERSTAND_READER_GLOSS)}.`,
@@ -5385,14 +5385,17 @@ const UNIVERSITY_NAMED_RE = /(?<![\p{L}\p{M}])(?:universit\w*|college|institutes
 const UNIVERSITY_LETTERS_RE = /\b(?:MIT|ETH|TUM|TU|ANU|UBC|NUS|NTU|BITS)\b/u;
 const namesUniversity = (s: string): boolean => UNIVERSITY_NAMED_RE.test(s) || UNIVERSITY_LETTERS_RE.test(s);
 const GENERAL_UNIVERSITIES_RE = /(?<![\p{L}\p{M}])(?:many|most|some|several|kai|bahut\s+si|कई|बहुत\s+सी)\s+(?:universities|colleges|यूनिवर्सिटी|कॉलेज)(?![\p{L}\p{M}])/giu;
-const LANGUAGE_WORDS = new Set("english french german spanish italian dutch japanese korean hindi indian european asian europe asia".split(" "));
+const LANGUAGE_WORDS = new Set("english french german spanish italian dutch japanese korean hindi indian european asian europe asia northern southern eastern western central".split(" "));
 /** A claim about the student themselves ("match your academic background"). It may stand only when the student spoke of that thing. */
 const OWN_CLAIM_RE = /(?<![\p{L}\p{M}])(?:your|aap(?:ke|ki|ka)|आपक[ेीा])\s+(?:[\p{L}\p{M}]+\s+){0,2}?(background|profile|qualifications?|marks|grades|strengths?|skills?|abilit(?:y|ies)|experience|personality|career|goals?|anubhav|yogyata|बैकग्राउंड|प्रोफ़ाइल|प्रोफाइल|मार्क्स|कौशल|अनुभव|योग्यता|पृष्ठभूमि|करियर|लक्ष्य)(?![\p{L}\p{M}])/iu;
+/** What the model may not say of a country by itself: visas, work, industry, quality and reputation need a source. Its teaching language and its place do not. */
+const COUNTRY_CLAIM_RE = /(?<![\p{L}\p{M}])(?:immigra\w*|visas?|permits?|work\w*|careers?|opportunit\w*|industr\w*|sectors?|econom\w*|hubs?|tech|post[\s-]?study|pathways?|scholarships?|renowned|reput\w*|recogni[sz]ed|prestig\w*|qualit\w*|strong|great|excellent|good|vibrant|diverse|extensive|popular|known|welcom\w*|friendly|safe\w*|world[\s-]?class|research|institut\w*|prospects?|rojgar|rozgar|mauk[ei]|avsar|mashhoor|achh?[aei]|वीज़ा|वीजा|रोज़गार|रोजगार|अवसर|मौक[ाेों]+|प्रसिद्ध|मशहूर|अच्छ[ाेी]|बेहतरीन|बढ़िया|संसाधन|सुविधा\S*|स्कॉलरशिप|छात्रवृत्ति\S*|इंडस्ट्री|काम)(?![\p{L}\p{M}])/iu;
 /** The reason as it may be shown beside its option, or undefined. `known` = the words the student or the options hold: any other capitalised word reads as a name. */
-function alternativeReason(raw: string | undefined, known: string): string | undefined {
+function alternativeReason(raw: string | undefined, known: string, ofCountry: boolean): string | undefined {
   if (raw === undefined || hasHiddenChars(raw)) return undefined;
   const reason = deobfuscate(raw, true).trim().replace(/[.।]+$/u, "");
   if (reason.length < 8 || reason.length > 110 || /[()[\]{}<>"“”:;\n]/u.test(reason) || /[.!।]\s/u.test(reason) || countQuestionMarks(reason) > 0) return undefined;
+  if (ofCountry && COUNTRY_CLAIM_RE.test(reason)) return undefined;
   if (EXPLORE_REASON_BAD_RE.test(reason.replace(/\brather\s+than\b/giu, " ")) || REASON_CLAIM_RE.test(reason) || EXPLORE_STEER_RE.test(reason) || numberMentions(reason).length > 0) return undefined;
   if (LINK_RE.test(reason) || hasExplicitLink(reason) || promisesOutcome(reason) || violatesCrisisRules(reason) || likelyPersonName(reason)) return undefined;
   // The masker's guess at a name or a home city misreads plain words ("dono", "if") and is not used: a name shows as the unknown capitalised word below.
@@ -8033,23 +8036,29 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return undefined;
     }
   }
-  /** Three to five alternatives beside the student's own idea, each with its reason, and one question. Fewer than three that pass the rules = the path the turn had. */
+  /** Three to five alternatives beside the student's own idea, each with its reason, and one question. When fewer than three hold a reason that may be shown, the other good
+   *  names join them by name alone: a bare list still answers the student. Fewer than three good names = the path the turn had. */
   function alternativesReply(d: DecideOutput, t: MoveTurn): Moved | undefined {
     const { input, lang } = t;
     const known = exploreWords([...ownWords(t), ...d.options].join(" "));
     const typed = exploreWords(ownWords(t).join(" "));
     const taken = new Set<string>();
-    const options: { name: string; reason: string }[] = [];
+    const ruledOut = COUNTRY_RULED_OUT_RE.test(input.text) ? countriesInLocalized(input.text) : [];
+    const named: { name: string; reason?: string }[] = [];
     d.options.forEach((raw, i) => {
-      const name = alternativeName(raw), reason = alternativeReason(d.reasons?.[i], known);
-      if (name === undefined || reason === undefined || moveChips([name], lang).nextChips === undefined) return;
-      const written = `${name} ${reason}`;
-      if (lang === "hi" ? !/\p{Script=Devanagari}/u.test(reason) || foreignScriptForHi(written) : /\p{Script=Devanagari}/u.test(written)) return;
-      if (lang === "en" && HINGLISH_MARKER_RE.test(reason)) return;
+      const name = alternativeName(raw);
+      if (name === undefined || moveChips([name], lang).nextChips === undefined || (lang !== "hi" && /\p{Script=Devanagari}/u.test(name))) return;
+      const countries = countriesInLocalized(name);
+      if (countries.some((c) => ruledOut.includes(c))) return;
+      const reason = alternativeReason(d.reasons?.[i], known, countries.length > 0);
+      const readable = reason !== undefined && (lang === "hi" ? /\p{Script=Devanagari}/u.test(reason) && !foreignScriptForHi(`${name} ${reason}`)
+        : !/\p{Script=Devanagari}/u.test(reason) && !(lang === "en" && HINGLISH_MARKER_RE.test(reason)));
       const key = name.replace(/[^\p{L}\p{M}]/gu, "").toLowerCase();
-      if (!taken.has(key)) options.push({ name, reason });
+      if (!taken.has(key)) named.push({ name, ...(readable ? { reason } : {}) });
       taken.add(key);
     });
+    const reasoned = named.filter((o) => o.reason !== undefined);
+    const options = reasoned.length >= 3 ? reasoned : named;
     if (options.length < 3) return undefined;
     // T-070 R5: the question never holds up one option the student did not name.
     const asked = moveQuestion(d.question, t);

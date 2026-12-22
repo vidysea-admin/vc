@@ -5028,9 +5028,35 @@ test("suggest alternatives: a reason may speak of the student's own skills only 
   assert.doesNotMatch((await sideWorld({ move }).signed(WIDEN)).response.message ?? "", /Biotechnology/);
 });
 
-test("suggest alternatives: with fewer than three good options, or with no reasons, the turn keeps the path it had", async () => {
-  for (const move of [decision({ ...FIVE, options: FIVE.options.slice(0, 2), reasons: FIVE.reasons!.slice(0, 2) }), decision({ ...FIVE, reasons: undefined }), decision({ ...FIVE, options: ["Biology", "biology", "Biology"], reasons: FIVE.reasons!.slice(0, 3) })])
+test("suggest alternatives: with fewer than three good names the turn keeps the path it had", async () => {
+  for (const move of [decision({ ...FIVE, options: FIVE.options.slice(0, 2), reasons: FIVE.reasons!.slice(0, 2) }), decision({ ...FIVE, options: ["Biology", "biology", "Biology"], reasons: FIVE.reasons!.slice(0, 3) })])
     for (const who of ["signed", "guest"] as const) assert.deepEqual((await sideWorld({ move })[who](WIDEN)).response, await answered(who, WIDEN));
+});
+
+const NOT_GERMANY = "not Germany, suggest other countries for the same course";
+const COUNTRIES = decision({ move: "suggest_alternatives", question: "Which of these other countries would you like to look at first?", options: ["United Kingdom", "Canada", "Ireland", "Germany", "France"],
+  reasons: ["Courses are taught in English", "Welcoming immigration policies and post study work pathways", "Popular destination for tech studies with great career prospects.", "Taught in English too", "Strong technical institutes with affordable study options."] });
+
+test("suggest alternatives: a good name whose reason is refused stands by its name alone when fewer than three hold a reason; never an unrelated answer", async () => {
+  for (const who of ["signed", "guest"] as const) {
+    const message = (await sideWorld({ move: COUNTRIES })[who](NOT_GERMANY)).response.message ?? "";
+    assert.deepEqual(message.split("\n").filter((l) => l.startsWith("- ")), ["- United Kingdom (Courses are taught in English)", "- Canada", "- Ireland", "- France"], who);
+    assert.ok(message.endsWith("\n\nWhich of these would you like to look at first?"), message);
+    const bare = (await sideWorld({ move: decision({ ...FIVE, reasons: undefined }) })[who](WIDEN)).response.message ?? "";
+    assert.deepEqual(bare.split("\n").filter((l) => l.startsWith("- ")), FIVE.options.map((o) => `- ${o}`), who);
+  }
+});
+
+test("suggest alternatives: what the model claims about a country (visas, work, industry, quality, reputation) is never shown; its teaching language and place are", async () => {
+  const three = { options: ["Netherlands", "Austria", "Belgium", "Denmark"], reasons: ["Many courses are taught in English", "Next door to Germany", "In the middle of Western Europe"] };
+  for (const claim of ["Welcoming immigration pathways", "Easy visa after the course", "Strong tech industry connections", "Known for its tech programs", "Renowned institutions for this course", "Good work options after study", "Offers great opportunities",
+    "Scholarships and a vibrant student life", "Quality education in this field", "A growing hub for technology"]) {
+    const out = await sideWorld({ move: decision({ ...COUNTRIES, ...three, reasons: [...three.reasons, claim] }) }).signed(NOT_GERMANY);
+    assert.deepEqual((out.response.message ?? "").split("\n").filter((l) => l.startsWith("- ")), three.options.slice(0, 3).map((o, i) => `- ${o} (${three.reasons[i]})`), claim);
+  }
+  const hi = decision({ ...COUNTRIES, lang: "hi", question: null, options: ["यूनाइटेड किंगडम", "आयरलैंड", "फ्रांस"], reasons: ["एक प्रसिद्ध विकल्प जहाँ कई कोर्स उपलब्ध हैं", "यहाँ रोजगार के अच्छे अवसर मिलते हैं", "यहाँ पढ़ाई अंग्रेज़ी में भी होती है"] });
+  const said = await sideWorld({ move: hi, over: { detectLanguage: async () => ({ lang: "hi", script: "devanagari", confidence: 1, source: "model" }) as never } }).signed("जर्मनी नहीं, इसी कोर्स के लिए कोई और देश बताइए");
+  assert.match(said.response.message ?? "", /- यूनाइटेड किंगडम\n- आयरलैंड\n- फ्रांस \(यहाँ पढ़ाई अंग्रेज़ी में भी होती है\)/);
 });
 
 test("suggest alternatives: a refused question gives way to a fixed one, and the reply speaks the student's language", async () => {
@@ -5045,6 +5071,7 @@ test("suggest alternatives: a refused question gives way to a fixed one, and the
   assert.doesNotMatch(out.response.message ?? "", /[A-Za-z]{4}/);
   const mixed = await sideWorld({ move: decision({ ...FIVE, ...said }), over: { detectLanguage: async () => ({ lang: "hi", script: "devanagari", confidence: 1, source: "model" }) as never } }).signed(hi);
   assert.doesNotMatch(mixed.response.message ?? "", /rather than a clinic/, "English reasons never go into a Hindi reply");
+  assert.match(mixed.response.message ?? "", /- बायोटेक्नोलॉजी\n- पब्लिक हेल्थ\n- न्यूट्रिशन/);
 });
 
 const COMPARING = "Help me choose between University of Alberta and Simon Fraser University";
