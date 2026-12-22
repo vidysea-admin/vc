@@ -69,6 +69,23 @@ test("an over-long or empty input is handled without throwing", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Live 22 Dec: "shows 601-700 (2027)" was stored as "shows [PHONE])". A rank band with its year in brackets is not a phone number.
+test("a rank band with its year stays readable, and a phone number written near that shape is still replaced", () => {
+  for (const kept of ["Albstadt shows 601-700 (2027).", "rank 1001-1200 (2026) and 801–1000 (2027)", "ranks 201-250 (2025), 601-700 (2026)"]) {
+    const out = redactPii(kept);
+    assert.equal(out.text, kept);
+    assert.equal(out.counts.phone, 0, kept);
+  }
+  for (const [raw, want] of [
+    ["call 601-700 (2027 now", "call [PHONE] now"], // no closing bracket
+    ["call 987-654 (3210)", "call [PHONE])"], // not a year
+    ["call 987-654 (2027)", "call [PHONE])"], // the second figure is not above the first
+    ["call 1234-5678 (2027)", "call [PHONE])"], // a band runs from a figure ending in 1 to one ending in 0
+    ["call 5551-6666 (2030)", "call [PHONE])"],
+    ["call +91 601-700 (2027)", "call [PHONE])"], // more digits before it
+  ] as const) assert.equal(redactPii(raw).text, want, raw);
+});
+
 // p1-u8r A1: lower-case self-introductions (typed on a phone, no capital letters)
 // ---------------------------------------------------------------------------
 

@@ -6667,8 +6667,37 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             gateLog("stored_data", "sign_in");
             return guestSignIn(floor.spans.length === 0 && !isStoreOrChangeAsk(input.text));
           }
+          // The chat decides its next move for a guest. `only`: nothing but that move is taken, the caller keeps its own reply for every other one.
+          const guestMove = async (said: string, ownMasked: string, only?: DecideOutput["move"]) => {
+            const seen = await timedStage("context", async () => (await (decideContext ?? guestContext(s.input.mode === "anonymous" ? s.input.context : undefined, input.text, false, true))).map(({ q, a }) => ({ q, a })));
+            const ran = await understand?.decide({ text: said, history: seen, ...(input.page ? { page: pageEvidence(cleanPage(input.page, input)) } : {}) });
+            const out = decisionOf(ran, said, input);
+            if (!out || (only && out.move !== only)) return undefined;
+            langState.decided = true;
+            if (out.move === "answer") return undefined;
+            // Nothing made here is released, and no further model is asked, before the safety screen has answered.
+            const held = screen ?? (screenCfg?.anonymous === "no_source" ? noSourceScreen(ownMasked) : undefined);
+            const safety = await held;
+            if (held && safety?.verdict === "possible") {
+              if (safety.basis === "unavailable") await recordNoAnswer(input, false);
+              return { ...langState, screen: held, result: {
+                response: emptyResponse(input, "no_sourced_answer", ANONYMOUS_NO_ANSWER_TEXT),
+                selectedTool: "search_kb" as const, claimSourceKinds: [], noToolReply: true, noSourceReply: true,
+              } };
+            }
+            const moved = await applyMove(out, { input: { ...input, text: said }, typed: s.typedText ?? input.text, lang: langState.replyLang, seen });
+            if (!moved) return undefined;
+            understand?.markApplied();
+            await count("answered");
+            return { ...langState, ...(held ? { screen: held } : {}), guestMasked: true, ...moved };
+          };
           if (judged?.verdict === "site_help") {
             gateLog("site_help", "site_help");
+            // "Take me back to PathLynks" names a site, so the judge calls it site help; whether it asks to go there is the chat's to decide.
+            if (guestDecides && floor.spans.length === 0 && judged.masked.trim() === input.text.trim() && GOING_WORDS.test(input.text) && SITE_NAMES.test(input.text) && !personalSpanIn(input.text)) {
+              const over = await guestMove(input.text, input.text, "switch_site");
+              if (over) return over;
+            }
             const help = pathlynksGuest ? pathlynksSiteHelp(input.text, input.publicPage) : vidyseaSiteHelp(input.text);
             await count("answered");
             return { ...langState, result: { response: { ...emptyResponse(input, "ok", siteHelpInScript(help.message, help.sources, langState.replyLang)), sources: help.sources }, selectedTool: "navigate_steps", claimSourceKinds: [] } };
@@ -6685,30 +6714,8 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const said = withDestinationCity(input.text, ownMasked, judged.masked, floor.spans);
             // Beside an open page a "site_help" with no site cue is about that page; its mask passed the same guard as a "general" one just above.
             if (guestDecides && (judgeOwnVerdict === "general" || input.page !== undefined) && !personalSpanIn(said)) {
-              const seen = await timedStage("context", async () => (await (decideContext ?? guestContext(s.input.mode === "anonymous" ? s.input.context : undefined, input.text, false, true))).map(({ q, a }) => ({ q, a })));
-              const ran = await understand?.decide({ text: said, history: seen, ...(input.page ? { page: pageEvidence(cleanPage(input.page, input)) } : {}) });
-              const out = decisionOf(ran, said, input);
-              if (out) {
-                langState.decided = true;
-                if (out.move !== "answer") {
-                  // Nothing made here is released, and no further model is asked, before the safety screen has answered.
-                  const held = screen ?? (screenCfg?.anonymous === "no_source" ? noSourceScreen(ownMasked) : undefined);
-                  const safety = await held;
-                  if (held && safety?.verdict === "possible") {
-                    if (safety.basis === "unavailable") await recordNoAnswer(input, false);
-                    return { ...langState, screen: held, result: {
-                      response: emptyResponse(input, "no_sourced_answer", ANONYMOUS_NO_ANSWER_TEXT),
-                      selectedTool: "search_kb" as const, claimSourceKinds: [], noToolReply: true, noSourceReply: true,
-                    } };
-                  }
-                  const moved = await applyMove(out, { input: { ...input, text: said }, typed: s.typedText ?? input.text, lang: langState.replyLang, seen });
-                  if (moved) {
-                    understand?.markApplied();
-                    await count("answered");
-                    return { ...langState, ...(held ? { screen: held } : {}), guestMasked: true, ...moved };
-                  }
-                }
-              }
+              const moved = await guestMove(said, ownMasked);
+              if (moved) return moved;
             }
             const cleared = await timedStage("context", () => clearedContext);
             if (scoreTarget) {
@@ -8332,7 +8339,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       case "save_to_pathlynks":
         return saveReply(d, t);
       case "switch_site":
-        return switchReply(t, d.readers.length > 0);
+        return switchReply(d, t);
       default:
         return undefined;
     }
@@ -8423,10 +8430,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
   }
   /** "Take me back to PathLynks", in any words: the switch card to the other site (the tick and the press are the student's). A text that names only the site it is on is
    *  told so first. A guest has no switch: an open page of the other site as a card, and the line that the chat does not go along. */
-  function switchReply(t: MoveTurn, reads: boolean): Moved | undefined {
+  function switchReply(d: DecideOutput, t: MoveTurn): Moved | undefined {
     // The AI picked the move. Only a clear wrong pick is dropped: no going word and no site named, something to save, or the student's own record asked for.
-    if (SAVING_WORDS.test(t.typed) || !GOING_WORDS.test(t.typed) && (reads || !SITE_NAMES.test(t.typed))) return undefined;
-    const { input, lang } = t;
+    if (SAVING_WORDS.test(t.typed) || !GOING_WORDS.test(t.typed) && (d.readers.length > 0 || !SITE_NAMES.test(t.typed))) return undefined;
+    const { input } = t;
+    const lang = t.lang === "en" && d.lang === "hinglish" ? "hi-Latn" : t.lang; // "Vidysea par le chalo" is too short for the word check
     const onVidysea = platformOfPartner(input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId) === "vidysea";
     const [here, there] = onVidysea ? ["Vidysea", "PathLynks"] : ["PathLynks", "Vidysea"];
     const words = SWITCH_WORDS[lang];

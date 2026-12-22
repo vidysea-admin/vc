@@ -62,6 +62,12 @@ function digitCount(s: string): number {
 // A digit run with common separators, not glued to a word or another number. Leading "+" / "(" allowed.
 const PHONE_CANDIDATE = /(?<![\p{L}\p{M}\p{N}_])[+(]{0,2}[\d०-९][\d०-९\s().-]{6,}[\d०-९](?![\p{L}\p{M}\p{N}_])/gu;
 
+/** "601-700 (2027" (the closing bracket follows): a university's rank band with its year, from a figure ending in 1 up to one ending in 0. Nothing else about a phone number's shape is let through. */
+function isRankBand(m: string): boolean {
+  const band = /^(\d{0,3}1)-(\d{0,3}0) \(20[2-3]\d$/.exec(m);
+  return band !== null && Number(band[1]) < Number(band[2]);
+}
+
 const NAME_TOKEN = String.raw`\p{L}[\p{L}\p{M}'.-]*`;
 const EN_LEAD = String.raw`(?:my\s+name\s+is|my\s+name['’]s|name\s+is|i\s+am|i['’]m|this\s+is|call\s+me|myself)`;
 // Leads after which a lower-case word may be a name. "this is" and "myself" are ordinary English in lower case, so they need a capital.
@@ -135,9 +141,9 @@ export function redactPii(input: string, options: RedactOptions = {}): RedactRes
         counts.email++;
         return PII_PLACEHOLDERS.email;
       });
-  text = text.replace(PHONE_CANDIDATE, (m) => {
+  text = text.replace(PHONE_CANDIDATE, (m, at: number, whole: string) => {
     const n = digitCount(m);
-    if (n < 10 || n > 15) return m;
+    if (n < 10 || n > 15 || (isRankBand(m) && whole[at + m.length] === ")")) return m;
     counts.phone++;
     return PII_PLACEHOLDERS.phone;
   });

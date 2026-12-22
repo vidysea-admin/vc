@@ -465,6 +465,44 @@ test("switch site: a guest gets the open page of the other site as a card and is
   }
 });
 
+test("switch site: a guest whose ask the privacy judge calls site help still gets the card; other site questions keep the site's own answer", async () => {
+  const siteHelpJudge = { provider: { kind: "mock" as const, model: "judge-fake", generate: async <T,>(req: GenerateRequest<T>): Promise<T> => {
+    const q = (req.input as { question: string }).question.slice("<<<GUEST_QUESTION\n".length, -"\nGUEST_QUESTION>>>".length);
+    return { verdict: "site_help", masked: q, reason: "site_question" } as T;
+  } } };
+  for (const [partner, text, lang, host, said] of [
+    [vy, "take me back to PathLynks", "en", "preprodpathlynks.vidysea.com", /does not move there/],
+    [pl, "Vidysea par le chalo", "hinglish", "vidysea.com", /saath nahi jaati/],
+    [pl, "मुझे Vidysea पर ले चलो", "hi", "vidysea.com", /साथ नहीं जाती/],
+  ] as const) {
+    const out = await visitor(text, { ...deciding(switching({ lang })), guestPrivacyJudge: siteHelpJudge }, { publicPartner: partner });
+    const link = cards(out.response.ui).find((c) => c.component === "ToolCard")?.open?.href ?? "";
+    assert.ok(link !== "" && new URL(link).hostname.endsWith(host), `${text}: ${link}`);
+    assert.match(out.response.message ?? "", said, text);
+  }
+  // The move decided is not a change of site, no going word, or a phone number in the text: the reply is the site help of before.
+  for (const [text, over] of [["how do I open the PathLynks career library?", { move: "answer" }], ["how do I open the PathLynks career library?", { move: "open_page", searchText: "career library" }],
+    ["what is PathLynks?", {}], ["take me to PathLynks, my number is 98765 43210", {}]] as const) {
+    const out = await visitor(text, { ...deciding(switching(over as Partial<DecideOutput>)), guestPrivacyJudge: siteHelpJudge }, { publicPartner: vy });
+    assert.doesNotMatch(out.response.message ?? "", /does not move there/, text);
+    assert.match(out.response.message ?? "", /PathLynks/, text);
+  }
+  // The judge masked something in it: the raw text goes to no further model.
+  const asked: unknown[] = [];
+  const watching = deciding(switching(), asked);
+  for (const masked of ["[name] says take me back to PathLynks", ""]) { // an empty mask is no answer about the text, so it counts as masked
+    const masking = { provider: { ...siteHelpJudge.provider, generate: async <T,>(): Promise<T> => ({ verdict: "site_help", masked, reason: "masked_name" }) as T } };
+    const out = await visitor("Kavya says take me back to PathLynks", { ...watching, guestPrivacyJudge: masking }, { publicPartner: vy });
+    assert.deepEqual(asked, [], masked);
+    assert.doesNotMatch(out.response.message ?? "", /does not move there/, masked);
+  }
+  // The safety screen holds this reply too: nothing is offered when it says "possible".
+  const screened = await visitor("take me back to PathLynks", { ...deciding(switching()), guestPrivacyJudge: siteHelpJudge, safetyScreen: { anonymous: "no_source", provider: {
+    kind: "mock", model: "synthetic", generate: async <T,>() => ({ severity: "high", likelyBenign: false, rationale: "test" } as T) } } }, { publicPartner: vy });
+  assert.equal(screened.response.ui, undefined);
+  assert.doesNotMatch(screened.response.message ?? "", /does not move there/);
+});
+
 test("switch site: the plain 'back to' words need no model, on both sites", () => {
   for (const lead of ["take me back to ", "go back to ", "switch back to ", "please take me back to "]) {
     assert.deepEqual(portalJourney(vy, `${lead}PathLynks.`), { kind: "switch", destination: "pl_dashboard", read: false }, lead);
