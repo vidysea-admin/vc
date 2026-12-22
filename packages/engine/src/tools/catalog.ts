@@ -3,7 +3,7 @@
  * The guest judge may name up to two ids; the engine renders fixed lines from this table (never model text). No link is invented: every
  * entry reads its label, purpose, auth and link from an existing recipe (see tests/tool-catalog.test.ts).
  */
-import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiComponentSchema, UiSurfaceSchema, type Source, type UiComponent, type UiSurface } from "@vc/schemas";
+import { A2UI_VC_CATALOG_V1, A2UI_VERSION, UiComponentSchema, UiSurfaceSchema, type Source, type UiAction, type UiComponent, type UiSurface } from "@vc/schemas";
 import { crisisGuard } from "../guards/crisis.js";
 import { PATHLYNKS_PREPROD, VIDYSEA_PREPROD, VIDYSEA_RECIPES, recipeLink, type SiteSearch } from "./navigate.js";
 import { countriesInLocalized } from "../student/lang.js";
@@ -1964,4 +1964,10 @@ function stripUnsourcedAmounts(text: string, sources: readonly { title?: string 
 const HI_RANGE_TO = new RegExp(String.raw`(${R_END}${R_WORD1}${R_PERIOD})\s+to\s+(?=(?:₹|\b(?:rs\.?|inr)\b)?\s*[\d०-९])`, "giu");
 function hindiJoiner(text: string, lang: Lang): string {
   return lang === "hi" ? text.replace(HI_RANGE_TO, (_m: string, first: string) => `${first} से `) : text;
+}
+
+/** 22 Dec (side by side): one confirm card, for a save that needs the student's own tick and press. Undefined when it would not validate. */
+export function confirmCardUi(_card: { title: string; fields: readonly { label: string; value: string }[]; tickBox?: string;
+  button: { label: string; action: UiAction } }): UiSurface | undefined {
+  return undefined;
 }

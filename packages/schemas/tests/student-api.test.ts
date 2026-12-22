@@ -8,11 +8,13 @@ import {
   AnonymousCounterSchema,
   AnonymousTurnRequestSchema,
   AnonymousTurnResponseSchema,
+  ArrivalSearchSchema,
   AudioFormatSchema,
   ClaimSchema,
   DEFAULT_LIMITS,
   FactDecisionRequestSchema,
   LimitsConfigSchema,
+  PageStateSchema,
   ProfileFactSchema,
   SYNTHETIC_STUDENT_ID_PREFIX,
   TurnRequestSchema,
@@ -267,4 +269,38 @@ test("career goal synonyms share one canonical key; a major is a different fact"
   for (const key of ["intended major", "intended_major", "field of study"])
     assert.equal(canonicalPreferenceKey(key), key.trim());
   assert.equal(canonicalPreferenceKey("career_interest"), "interest");
+});
+
+const PAGE = {
+  v: 1, at: "search", state: "ready", q: "BTech in Germany under 25 lakh", filters: [{ k: "countries", v: "Germany|Canada" }], shown: 8, more: true,
+  rows: [{ name: "Technical University of Berlin", city: "Berlin, Germany", rank: "154 (2024)" }, { name: "दिल्ली विश्‍वविद्यालय", city: "दिल्ली", fee: "3,368 EUR" }],
+  compare: [{ name: "BSc in Computer Science", uni: "Technical University of Berlin" }],
+};
+test("a page snapshot is accepted on both turn requests, with the outcome mark", () => {
+  for (const schema of [TurnRequestSchema, AnonymousTurnRequestSchema]) {
+    const turn = schema.parse({ text: "which one is cheaper", page: PAGE, outcome: true });
+    assert.deepEqual(turn.page, PAGE);
+    assert.equal(turn.outcome, true);
+    assert.equal(schema.safeParse({ text: "hi", outcome: false }).success, false);
+    assert.equal(schema.safeParse({ text: "hi" }).success, true);
+  }
+});
+test("a page snapshot outside the closed shape is refused", () => {
+  const row = { name: "A" };
+  for (const bad of [
+    { ...PAGE, v: 2 }, { ...PAGE, extra: 1 }, { ...PAGE, at: "home" }, { ...PAGE, rows: Array(9).fill(row) }, { ...PAGE, rows: [{ name: "x".repeat(121) }] },
+    { ...PAGE, rows: [{ name: "safe\u202eevil" }] }, { ...PAGE, rows: [{ name: "line\nbreak" }] }, { ...PAGE, rows: [{ ...row, id: "abc" }] },
+    { ...PAGE, filters: [{ k: "A-B", v: "x" }] }, { ...PAGE, shown: 201 }, { ...PAGE, shown: -1 }, { ...PAGE, q: "x".repeat(201) },
+    { ...PAGE, rows: Array(8).fill({ name: "n".repeat(120), city: "c".repeat(80), rank: "r".repeat(40), fee: "f".repeat(60) }), filters: Array(12).fill({ k: "a", v: "v".repeat(120) }) },
+  ]) assert.equal(PageStateSchema.safeParse(bad).success, false, JSON.stringify(bad).slice(0, 90));
+});
+test("the hand-over path holds one query, at most one country list and one level", () => {
+  const ok = (path: string) => ArrivalSearchSchema.safeParse({ label: "Search", path }).success;
+  for (const path of ["/search?q=BTech%20under%2025%20lakh", "/search?q=a&countries=Germany", "/search?q=a&countries=Germany%7CCanada&degree_level=Master", "/search?q=" + "a".repeat(400)])
+    assert.equal(ok(path), true, path);
+  for (const path of ["/search", "/search?q=", "/search?q=a#x", "/search?q=a&q=b", "/search?q=a b", "//evil.test/search?q=a", "https://evil.test/search?q=a", "/search?q=a&countries=",
+    "/search?q=a&degree_level=Other", "/search?q=a&next=/x", "/search?q=<b>", "/search?q=" + "a".repeat(401)])
+    assert.equal(ok(path), false, path);
+  assert.equal(ArrivalSearchSchema.safeParse({ label: "S", path: "/search?q=a", armed: true }).success, true);
+  assert.equal(ArrivalSearchSchema.safeParse({ label: "S", path: "/search?q=a", armed: false }).success, false);
 });

@@ -44,7 +44,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import type { GroundedAnswerer, GroundedSource, LlmProvider } from "@vc/providers";
-import { QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, type Claim, type Source, type TurnResponse } from "@vc/schemas";
+import { PageStateSchema, QuestContextSchema, TurnResponseSchema, canonicalPreferenceKey, type Claim, type Source, type TurnResponse } from "@vc/schemas";
 import { liveScriptReason } from "../cards/verifier.js";
 import { concernStudyAsk, crisisGuard, stressCopingAsk, stressSignal, stressWithoutStudyAsk, type CrisisLevel } from "../guards/crisis.js";
 import { CONCERN_CLASSIFIER_DEFAULT_TIMEOUT_MS, CONCERN_CLASSIFIER_SKILL, safetyScreen, type SafetyScreenVerdict, type Severity } from "../guards/concern-classifier.js";
@@ -4665,6 +4665,8 @@ const memoryData=(input:StudentTurnInput)=>{
     !(input.auth.tenantId==="pathlynks-preprod" && (f.key==="assessment_status" || f.key==="assessment_learning_style")));
   return {memory:{...input.memory,facts}};
 };
+/** 22 Dec (side by side): the open page as the widget read it (untrusted, never stored), and the mark of the one automatic outcome turn. */
+const PAGE_INPUT_FIELDS = { page: PageStateSchema.optional(), outcome: z.literal(true).optional() };
 const StudentTurnInputSchema = z.discriminatedUnion("mode", [
   z
     .object({
@@ -4680,6 +4682,7 @@ const StudentTurnInputSchema = z.discriminatedUnion("mode", [
       memory:InternalMemorySchema.optional(),
       // Internal only. Never accepted from the widget or passed to a model.
       emptyVidyseaLists:z.array(z.enum(VIDYSEA_LIST_KEYS)).max(VIDYSEA_LIST_KEYS.length).optional(),
+      ...PAGE_INPUT_FIELDS,
     })
     .strict(),
   z.object({
@@ -4695,6 +4698,7 @@ const StudentTurnInputSchema = z.discriminatedUnion("mode", [
      * vidysea-dev guest. Every q passes the crisis guard, the stored-data detector, the mask and the judge; every a is masked. Never stored or logged.
      */
     context: z.array(z.object({ q: z.string().min(1).max(GUEST_CONTEXT_Q_MAX), a: z.string().max(GUEST_CONTEXT_A_MAX) }).strict()).max(GUEST_CONTEXT_MAX_TURNS).optional(),
+    ...PAGE_INPUT_FIELDS,
   }).strict(),
 ]);
 export type StudentTurnInput = z.infer<typeof StudentTurnInputSchema>;

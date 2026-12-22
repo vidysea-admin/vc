@@ -17,7 +17,7 @@ export const A2UI_BASIC_CATALOG_V09 = "https://a2ui.org/specification/v0_9/catal
 export const A2UI_VC_CATALOG_V1 = "https://vidysea.com/a2ui/vc-catalog/v1.json" as const;
 export const UI_MAX_COMPONENTS = 48;
 /** The closed list of actions a button can run in the host page (`act`). The widget holds the table (method, path, fields); the server sends only id and inputs. */
-export const UI_ACT_IDS = ["shortlist.add"] as const;
+export const UI_ACT_IDS = ["shortlist.add", "pl.university.add"] as const;
 
 const Id = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/);
 const ShortText = z.string().min(1).max(300);
@@ -38,7 +38,7 @@ const ButtonComponent = z.object({
 const Hex24 = z.string().regex(/^[a-f0-9]{24}$/);
 /** New-component text: not blank, no control characters (the widget checks the same). */
 // Invisible and direction-control characters are rejected too (C1 and format controls, zero-width, bidi overrides and isolates, BOM); a label with only whitespace after removing them is rejected.
-const Txt = (max: number) => z.string().min(1).max(max)
+export const Txt = (max: number) => z.string().min(1).max(max)
   .regex(/^[^\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\ufff9-\ufffb]*$/)
   .refine((v) => /\S/.test(v.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\ufff9-\ufffb]/g, "")));
 const Name = Txt(120);
@@ -48,12 +48,17 @@ const SiteUrl = HttpsUrl.refine((u) => {
   try { const x = new URL(u); return x.protocol === "https:" && x.username === "" && x.password === "" && (UI_LINK_HOSTS as readonly string[]).includes(x.hostname) && x.port === ""; } catch { return false; }
 }, "link host not allowed");
 /** Button actions of the VC catalog: open (a link), ask (a follow-up question), act (an action id and its inputs; nothing else). */
-export const UiActionSchema = z.discriminatedUnion("type", [
+export const UiActionSchema = z.union([
   z.object({ type: z.literal("open"), href: SiteUrl }).strict(),
   z.object({ type: z.literal("ask"), text: Txt(200) }).strict(),
   z.object({
     type: z.literal("act"), id: z.literal("shortlist.add"),
     inputs: z.object({ programme_id: Hex24, university_id: Hex24, programme_name: Name, university_name: Name }).strict(),
+  }).strict(),
+  /** 22 Dec: adds one university to "Your selected universities" on PathLynks, after the student's own tick and press. */
+  z.object({
+    type: z.literal("act"), id: z.literal("pl.university.add"),
+    inputs: z.object({ university_name: Name }).strict(),
   }).strict(),
 ]);
 export type UiAction = z.infer<typeof UiActionSchema>;

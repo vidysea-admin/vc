@@ -16,6 +16,7 @@ const DESTINATIONS = {
   pl_dashboard: "your dashboard",
 } as const;
 type Destination = keyof typeof DESTINATIONS;
+export type SwitchDestination = Destination;
 type Activity = "next" | "form" | "log";
 type Plan = { kind: "switch"; destination: Destination; read: boolean } | { kind: "activity"; action: Activity; read: boolean };
 type Fact = { key: string; value: string; source: string };
@@ -161,10 +162,16 @@ function switchUi(destination: Destination): NonNullable<TurnResponse["ui"]> {
  * names the search (closed-list words only, from `siteSearchFor`) and the same switch card as an explicit switch ask, to `vy_search`. No link:
  * the student ticks the box and presses Switch; nothing opens by itself (2 Dec, Q3a).
  */
-export function vidyseaSearchSwitch(label: string, lang: "en"|"hi"|"hi-Latn"): {message:string; ui:NonNullable<TurnResponse["ui"]>} {
+export function vidyseaSearchSwitch(label: string, lang: "en"|"hi"|"hi-Latn", _quote?: string): {message:string; ui:NonNullable<TurnResponse["ui"]>} {
   // The line never promises the card: the API or the widget may still withhold it (no box is named).
   const message = lang==="hi-Latn" ? label+" ke liye university search Vidysea par hai. Wahan switch karke dekh sakte hain."
     : lang==="hi" ? label+" के लिए यूनिवर्सिटी सर्च Vidysea पर है। वहाँ स्विच करके देख सकते हैं।"
     : "University search for "+label+" is on Vidysea. You can switch to Vidysea to see it there.";
   return {message,ui:switchUi("vy_search")};
+}
+
+/** 22 Dec (side by side): one line plus the switch card, for a page of the other site. */
+export function portalSwitch(destination: SwitchDestination, _lang: "en"|"hi"|"hi-Latn"): {message:string; ui:NonNullable<TurnResponse["ui"]>} {
+  const site = destination.startsWith("vy_") ? "Vidysea" : "PathLynks";
+  return {message:"Switch to "+site+" to open "+DESTINATIONS[destination]+".",ui:switchUi(destination)};
 }

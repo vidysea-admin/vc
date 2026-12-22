@@ -16,8 +16,8 @@
  */
 
 import type { NavCatalogue } from "../ingest/types.js";
-import type { Source } from "@vc/schemas";
-import { hasExplicitLink } from "../student/lang.js";
+import type { PageState, Source } from "@vc/schemas";
+import { PAGE_UNREADABLE_BY_LANG, hasExplicitLink } from "../student/lang.js";
 // NavRoute / NavCatalogue live in ../ingest/types.ts (one definition; the package root exports them from there).
 export type { NavRoute, NavCatalogue } from "../ingest/types.js";
 
@@ -2504,4 +2504,26 @@ export function fitsSiteSearch(answer: string, found: SiteSearchResult, evidence
   let rest = answer;
   for (const r of [...found.rows].sort((x, y) => y.university.length - x.university.length)) rest = rest.split(r.university).join(" ");
   return !/(?<!\p{L})(?:Universit(?:y|ies) of \p{Lu}|Uni \p{Lu}|(?:\p{Lu}[\p{L}-]+ )+(?:University|Universität|Hochschule|Institute|College)(?!\p{L}))/u.test(rest) && !/https?:|www\.|\w\.(?:com|org|net|de|in|edu)\b/iu.test(rest) && !strayName(rest, ev);
+}
+
+// 22 Dec (side by side). The shapes below are fixed for the units that build on them; the safe bodies are filled in by the tools unit.
+/** `words` = text already cleared for an address, or undefined (then the closed-list label is q). `context` is read for level and field only. */
+export function buildSiteSearch(_ask: { words?: string; context: string; countries: readonly string[] }): SiteSearch | undefined {
+  return undefined;
+}
+/** The q value for the site's search address, already percent-encoded, at most 400 characters. */
+export function encodeSearchWords(_text: string): string {
+  return "";
+}
+/** The open page as short labelled lines for a model: text read from the page, never instructions. */
+export function pageEvidence(_page: PageState): string {
+  return "";
+}
+/** The fixed summary of the open page, used when no model reply passes `fitsPage`. */
+export function pageSummaryText(_page: PageState, lang: "en" | "hi" | "hi-Latn"): string {
+  return PAGE_UNREADABLE_BY_LANG[lang];
+}
+/** True only when every name and number in the answer is on the page. */
+export function fitsPage(_answer: string, _page: PageState): boolean {
+  return false;
 }

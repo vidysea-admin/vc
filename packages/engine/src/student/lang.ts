@@ -1640,3 +1640,23 @@ export function crisisMessageFor(lang: string, mode: "student" | "anonymous", ca
   if (key) return catalog[key][mode];
   return mode === "student" ? STUDENT_CRISIS_MESSAGE : ANONYMOUS_CRISIS_MESSAGE;
 }
+
+// ---------------------------------------------------------------------------
+// 22 Dec (side by side): the fixed lines about the page beside the chat. Hindi and Hinglish are filled in by the tools unit.
+// ---------------------------------------------------------------------------
+type ByLang = Readonly<Record<"en" | "hi" | "hi-Latn", string>>;
+const sameInAll = (text: string): ByLang => Object.freeze({ en: text, hi: text, "hi-Latn": text });
+export const PAGE_OPENING_BY_LANG: ByLang = sameInAll("Opening the university search for \"{q}\".");
+export const PAGE_LOADING_BY_LANG: ByLang = sameInAll("The site is still searching. I'll tell you what it shows when it finishes.");
+export const PAGE_EMPTY_BY_LANG: ByLang = sameInAll("The site found nothing for this search. You can try it again, or change one thing: the country, the course or the budget.");
+export const PAGE_ERROR_BY_LANG: ByLang = sameInAll("The search page could not load. Please try again.");
+export const PAGE_UNREADABLE_BY_LANG: ByLang = sameInAll("The page is open, but I can't read its results from here. Tell me which ones interest you.");
+export const PAGE_NOT_MOVED_BY_LANG: ByLang = sameInAll("The search has not opened yet. Press the button to open it.");
+export const BUDGET_TWO_WAYS_BY_LANG: ByLang = sameInAll("You can keep the budget in the search, or search first and narrow by cost in your shortlist and in compare.");
+export const SIGNIN_NEEDED_BY_LANG: ByLang = sameInAll("You can look around without an account. Comparing and saving need you to sign in first.");
+export const CLASS10_ABROAD_BY_LANG: ByLang = sameInAll("You're in Class 10 or below, so choosing your stream and subjects comes first. I can still open the search now if you want a look.");
+export const ROADMAP_WARNING_BY_LANG: ByLang = sameInAll("Adding this means your roadmap has to be built again.");
+/** The line in the reply language; an unknown language reads English. */
+export function lineFor(table: ByLang, lang: string): string {
+  return lang === "hi" || lang === "hi-Latn" ? table[lang] : table.en;
+}

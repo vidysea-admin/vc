@@ -162,3 +162,17 @@ test("C1 review: the widget's UI_HOSTS equal the schema's UI_LINK_HOSTS", async 
   assert.ok(m, "UI_HOSTS found in the widget");
   assert.deepEqual(JSON.parse(m![1]), [...UI_LINK_HOSTS]);
 });
+
+test("adding a university on PathLynks is an act with one name and a tick box", () => {
+  const card = (action: unknown, tickBox?: string): boolean => UiSurfaceSchema.safeParse(vcSurface([
+    { id: "cf", component: "ConfirmCard", title: "Add this university?", fields: [{ label: "University", value: "Example University" }],
+      ...(tickBox ? { tickBox } : {}), button: { label: "Add", action } },
+  ])).success;
+  const add = { type: "act", id: "pl.university.add", inputs: { university_name: "Example University" } };
+  assert.equal(card(add, "I know my roadmap is built again"), true);
+  assert.equal(card(add), false);
+  for (const bad of [
+    { ...add, inputs: { university_name: "Example University", programme_id: IDH } }, { ...add, inputs: {} }, { ...add, id: "shortlist.add" },
+    { ...add, id: "pl.university.remove" }, { ...add, inputs: { university_name: "x".repeat(121) } },
+  ]) assert.equal(card(bad, "Yes"), false, JSON.stringify(bad).slice(0, 80));
+});

@@ -10,7 +10,7 @@
  * Tenant and student identity come from the JWT, never from a body, so every request schema is strict.
  */
 import { z } from "zod";
-import { BasicUiSurfaceSchema, UiSurfaceSchema } from "./ui-catalog.js";
+import { BasicUiSurfaceSchema, Txt, UiSurfaceSchema } from "./ui-catalog.js";
 
 // ---------------------------------------------------------------------------
 // claims[] (spec scope item 4, A1)
@@ -155,11 +155,39 @@ export const QuestContextSchema = z.object({
 export type QuestContext = z.infer<typeof QuestContextSchema>;
 export const ThreadCreateRequestSchema=z.object({quest:QuestContextSchema.optional()}).strict();
 export const ThreadMetadataSchema=z.object({threadId:z.string().min(1).max(128),createdAt:z.string().datetime(),lastActivityAt:z.string().datetime(),textStored:z.boolean(),quest:QuestContextSchema.optional()}).strict();
+/**
+ * 22 Dec 2026 (side by side): what the page beside the chat shows at the moment a message is sent, on the two test sites only. It is
+ * untrusted display data: a bad one is dropped and never fails the turn, it is masked before a model sees it, it is never stored, cached
+ * or logged, and it never grants access to anything.
+ */
+export const PAGE_STATE_MAX_CHARS = 4000;
+export const PageStateSchema = z.object({
+  v: z.literal(1),
+  at: z.enum(["search", "compare", "shortlist", "other"]),
+  state: z.enum(["loading", "ready", "empty", "error", "unreadable"]),
+  /** The page's own ?q=. */
+  q: Txt(200).optional(),
+  filters: z.array(z.object({ k: z.string().regex(/^[a-z_]{1,40}$/), v: Txt(120) }).strict()).max(12).optional(),
+  /** Cards visible now, never "the total". */
+  shown: z.number().int().min(0).max(200).optional(),
+  /** The page offers more, or cards were still arriving. */
+  more: z.boolean().optional(),
+  rows: z.array(z.object({ name: Txt(120), city: Txt(80).optional(), rank: Txt(40).optional(), fee: Txt(60).optional() }).strict()).max(8).optional(),
+  compare: z.array(z.object({ name: Txt(120), uni: Txt(120).optional() }).strict()).max(8).optional(),
+}).strict().refine((p) => JSON.stringify(p).length <= PAGE_STATE_MAX_CHARS, "page state too large");
+export type PageState = z.infer<typeof PageStateSchema>;
+/** The text of the one automatic turn after a page the chat opened has settled. Stored like any message; the widget never draws it. */
+export const OUTCOME_TURN_TEXT = "Read the page that just opened and tell me what it shows.";
+const PAGE_TURN_FIELDS = { page: PageStateSchema.optional(), outcome: z.literal(true).optional() };
+
+/** The one rule for a site-search path the chat may open: a query, then at most one country list and one level, nothing else. */
+export const SITE_SEARCH_PATH_RE =
+  /^\/search\?q=[A-Za-z0-9%._-]{1,400}(?:&countries=[A-Za-z0-9%._-]{1,120})?(?:&degree_level=(?:Bachelor|Master|Doctorate|Diploma))?$/;
 /** G6 part 2B: a one-time note for a linked student who just switched here from the other site's university-search card: the closed-list
- * label and a same-site "/search?..." path. The widget only offers it as a button; nothing opens by itself.
- * The path rule is looser than @vc/db ARRIVAL_PATH on purpose: the API returns only notes that passed isArrival, and the widget
- * re-checks the strict shape. */
-export const ArrivalSearchSchema=z.object({label:z.string().min(1).max(160),path:z.string().regex(/^\/search\?[^\s#]{1,400}$/)}).strict();
+ * label and a same-site search path. `armed` = the student pressed the switch, so the search they asked for may open by itself;
+ * without it the widget only offers a button. */
+export const ArrivalSearchSchema=z.object({label:z.string().min(1).max(160),path:z.string().regex(SITE_SEARCH_PATH_RE),armed:z.literal(true).optional()}).strict();
+export const ArrivalArmedSchema=z.object({armed:z.boolean()}).strict();
 export const ThreadListSchema=z.object({threads:z.array(ThreadMetadataSchema).max(50),nextCursor:z.string().max(1024).optional(),arrival:ArrivalSearchSchema.optional()}).strict();
 
 export const TurnRequestSchema = z
@@ -173,13 +201,15 @@ export const TurnRequestSchema = z
     memoryConfirmation: MemoryConfirmationRefSchema.extend({
       factId: z.string().min(1).max(128), promptId: z.string().min(1).max(128),
     }).strict().optional(),
+    ...PAGE_TURN_FIELDS,
   })
   .strict();
 
 /**
  * 5 Dec 2026 (Umesh: whatever the student does in VC must happen on the site too): one page action for the widget to run on a live reply.
- * Only "open" of the partner site's own search page; the server builds the address from closed lists (study level, field, country), never
- * the student's text. The widget accepts it only for its own page's site and the /search path.
+ * Only "open" of the partner site's own search page; the server builds the address. On the two test sites `q` may hold the student's own
+ * search words after the personal-detail check (22 Dec); elsewhere it holds closed-list words only. The widget accepts it only for its own
+ * page's site and the /search path.
  */
 export const HostActionSchema = z.object({ type: z.literal("open"), url: z.string().url().max(600).regex(/^https:\/\//), label: z.string().min(1).max(200) }).strict();
 export type HostAction = z.infer<typeof HostActionSchema>;
@@ -319,6 +349,7 @@ export const AnonymousTurnOptionsSchema = z
     chatId: z.string().max(128).optional(),
     /** Unit 3: at most the last two guest turns. Used only to resolve the current question's topic; never stored, logged or traced. */
     context: z.array(AnonymousContextTurnSchema).max(ANONYMOUS_CONTEXT_MAX_TURNS).optional(),
+    ...PAGE_TURN_FIELDS,
   })
   .strict();
 export const AnonymousTurnRequestSchema = AnonymousTurnOptionsSchema.extend({ text: z.string().min(1).max(MAX_TURN_TEXT_LENGTH) }).strict();
