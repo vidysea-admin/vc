@@ -5157,3 +5157,66 @@ test("shadow and off modes: none of these moves changes a reply", async () => {
       assert.doesNotMatch(off.response.message ?? "", /rather than a clinic|what the page shows for these|Class 10 or below/);
     }
 });
+
+test("a counsellor's question is never a gate: its last chip opens the search asked before, in three languages, guest and signed in", async () => {
+  const wish = "I want to do a btech in computer science in Canada";
+  const ask = { move: "ask_why" as const, searchText: "btech in computer science in Canada", countries: ["Canada"], options: ["I like coding", "Family is there", "Better jobs"] };
+  for (const [chip, question, over] of [
+    ["Show me the colleges first", "What draws you to computer science?", {}],
+    ["पहले कॉलेज दिखाइए", "कंप्यूटर साइंस में आपको क्या पसंद है?", { detectLanguage: async () => ({ lang: "hi", script: "devanagari", confidence: 1, source: "model" }) as never }],
+  ] as const) for (const who of ["signed", "guest"] as const) {
+    const one = await sideWorld({ move: decision({ ...ask, question }), over })[who](wish);
+    if (chip.startsWith("Show")) {
+      assert.equal(one.response.message, question);
+      assert.deepEqual(chipsIn(one.response.ui).map((c) => c.ask), ["I like coding", "Family is there", chip]);
+    }
+    const seen = (q: string, a: string) => (who === "signed" ? talk([q, a]) : { context: [{ q, a }] });
+    for (const move of [decision({ move: "answer" }), decision({ move: "ask_why", question: "What do you like about it?" })]) {
+      const two = await sideWorld({ move, over })[who](chip, seen(wish, question));
+      assert.match(decodeURIComponent(two.response.hostAction?.url ?? ""), /\/search\?q=.*Canada/, `${who} ${chip} ${move.move}`);
+    }
+    // An answer given in between does not become the search.
+    const later = who === "signed" ? talk([wish, question], ["I like coding", "Do you want a big city?"]) : { context: [{ q: wish, a: question }, { q: "I like coding", a: "Do you want a big city?" }] };
+    assert.match(decodeURIComponent((await sideWorld({ move: decision(), over })[who](chip, later)).response.hostAction?.url ?? ""), /Canada/, `${who} ${chip}: two turns later`);
+  }
+  // The press opens the search even when the decide call fails.
+  const failed = await sideWorld({ move: { nope: 1 } as never }).signed("Show me the colleges first", talk([wish, "What draws you to computer science?"]));
+  assert.match(decodeURIComponent(failed.response.hostAction?.url ?? ""), /Canada/);
+});
+
+test("Class 10: 'Show me the colleges first' still brings the stream line once, and its own chip then opens the search", async () => {
+  const one = await sideWorld({ move: decision() }).signed("Show me the colleges first", talk([TENTH, "What draws you to Canada?"]));
+  assert.equal(one.response.message, CLASS10_ABROAD_BY_LANG.en);
+  assert.equal(one.response.hostAction, undefined);
+  const two = await sideWorld({ move: decision() }).signed("Yes, open the search", talk([TENTH, "What draws you to Canada?"], ["Show me the colleges first", one.response.message!]));
+  assert.match(decodeURIComponent(two.response.hostAction?.url ?? ""), /Canada/);
+});
+
+test("the search words: a long or Hinglish sentence is searched by its short form, which loses and adds nothing", async () => {
+  const q = async (text: string, searchText: string, over: Partial<DecideOutput> = {}) => new URL((await sideWorld({ move: decision({ move: "open_page", searchText, countries: ["Canada"], ...over }) }).signed(text)).response.hostAction?.url ?? "https://x.test/").searchParams.get("q");
+  const long = "Can you please show me some masters in computer science in Canada under 10 lakh";
+  assert.equal(await q(long, ASKED), ASKED);
+  assert.equal(await q("mujhe canada se masters in computer science karna hai", "masters in computer science in canada", { lang: "hinglish" }), "masters in computer science in canada");
+  assert.equal(await q(ASKED, "masters computer science Canada under 10 lakh"), ASKED, "a plain search stays as it was typed");
+  for (const [why, bad] of [
+    ["the budget is lost", "masters in computer science in Canada"], ["the country is lost", "masters in computer science under 10 lakh"], ["a word is added", "top masters in computer science in Canada under 10 lakh"],
+    ["the amount is changed", "masters in computer science in Canada under 20 lakh"], ["a country is added", "masters in computer science in Canada and Germany under 10 lakh"], ["the course is lost", "Canada under 10 lakh"],
+  ] as const) assert.equal(await q(long, bad), long, why);
+  const not = "please show me masters in computer science in any country but not Canada";
+  assert.notEqual(await q(not, "masters in computer science in Canada"), "masters in computer science in Canada", "a country that is ruled out is not searched for");
+});
+
+test("no decision and a question about the open results: the page answers, never general knowledge; anything else keeps the old path", async () => {
+  const bad = { nope: 1 } as never;
+  for (const who of ["signed", "guest"] as const) for (const text of ["Which of these is the cheapest?", "which one has the best rank?", "inme se sabse sasta kaun sa hai", "इनमें से सबसे सस्ता कौन सा है?"]) {
+    const w = sideWorld({ move: bad });
+    const out = await w[who](text, { page: PAGE, ...(who === "signed" ? talk([ASKED, OPENING]) : { context: [{ q: ASKED, a: OPENING }] }) });
+    assert.match(out.response.message ?? "", /University of Alberta/, `${who}: ${text}`);
+    assert.ok(w.model.calls.every((c) => /University of Alberta/.test(JSON.stringify(c.input))), "no call without the page");
+  }
+  for (const [text, page] of [["Which of these is the cheapest?", undefined], ["Which of these is the cheapest?", { v: 1, at: "search", state: "empty", q: ASKED }], ["cheapest masters in Germany", PAGE], ["what is a gap year", PAGE]] as const) {
+    const extra = { ...talk([ASKED, OPENING]), ...(page ? { page } : {}) };
+    assert.deepEqual((await sideWorld({ move: bad }).signed(text, extra)).response, (await sideWorld({ mode: "off" }).signed(text, extra)).response, text);
+  }
+  assert.deepEqual((await sideWorld({ mode: "off" }).signed("Which of these is the cheapest?", { page: PAGE, ...talk([ASKED, OPENING]) })).response, (await sideWorld({ mode: "shadow" }).signed("Which of these is the cheapest?", { page: PAGE, ...talk([ASKED, OPENING]) })).response, "the switch still turns all of it off");
+});

@@ -676,11 +676,14 @@ const vidysea = (text: string, out: DecideOutput, extra: Record<string, unknown>
 const said = (...pairs: [string, string][]) => ({ memory: { revision: "r", facts: [], messages: pairs.flatMap(([q, a]) => [{ role: "user", text: q }, { role: "assistant", text: a }]) } });
 const MG = "masters in data science in Germany";
 
-test("decide: ask_why is one question with its options as chips, and opens nothing", async () => {
+test("decide: ask_why is one question with two of its options and the search as chips, and opens nothing", async () => {
   const out = await vidysea(MG, dec({ move: "ask_why", searchText: MG, countries: ["Germany"], question: "What draws you to data science?", options: ["Good jobs", "I like maths", "My friends chose it"] }));
   assert.equal(out.response.message, "What draws you to data science?");
   assert.equal(out.response.hostAction, undefined);
-  assert.deepEqual(chipsOf(out.response.ui), [{ label: "Good jobs", ask: "Good jobs" }, { label: "I like maths", ask: "I like maths" }, { label: "My friends chose it", ask: "My friends chose it" }]);
+  assert.deepEqual(chipsOf(out.response.ui), [{ label: "Good jobs", ask: "Good jobs" }, { label: "I like maths", ask: "I like maths" }, { label: "Show me the colleges first", ask: "Show me the colleges first" }]);
+  // With nothing to search for there is no such chip, and the options stay whole.
+  const open = await vidysea("I want to study abroad", dec({ move: "ask_why", question: "What draws you to another country?", options: ["The courses", "Living there", "My family"] }));
+  assert.deepEqual(chipsOf(open.response.ui).map((c) => c.ask), ["The courses", "Living there", "My family"]);
 });
 
 test("decide: a question may hold the budget the student typed, never one they did not", async () => {

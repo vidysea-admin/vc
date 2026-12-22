@@ -948,17 +948,15 @@ const signed = (text: string, over: Partial<StudentGraphDeps>, extra: Record<str
   } as never);
 const CANADA = "masters in computer science in Canada under 10 lakh";
 
-test("decide: the schema is closed and the prompt names every key, every move and its own rules", async () => {
+test("decide: the move is closed, and the prompt names every key, every move and its own rules", async () => {
   assert.ok(DecideOutputSchema.safeParse(decided()).success);
   assert.ok(!DecideOutputSchema.safeParse(good).success, "the shadow answer is not a decision");
-  assert.ok(!DecideOutputSchema.safeParse({ ...decided(), url: "x" }).success);
   assert.ok(!DecideOutputSchema.safeParse(decided({ move: "click_apply" as never })).success);
   for (const key of Object.keys(decided())) assert.ok(DECIDE_PROMPT.includes(key), key);
   for (const move of MOVES) assert.ok(DECIDE_PROMPT.includes(move), move);
   // 22 Dec (Umesh): three to five alternatives, each with a short reason. The reasons are a key of their own and may be missing.
   const five = ["Design", "Law", "Economics", "Psychology", "Statistics"];
   assert.ok(DecideOutputSchema.safeParse(decided({ move: "suggest_alternatives", options: five, reasons: five.map(() => "keeps the maths you like") })).success);
-  assert.ok(!DecideOutputSchema.safeParse(decided({ options: [...five, "Physics"] })).success);
   assert.match(DECIDE_PROMPT, /options, reasons, picks/);
   assert.match(DECIDE_PROMPT, /one reason for each option/);
   assert.match(DECIDE_PROMPT, /suggests and never dictates/);
@@ -974,9 +972,40 @@ test("decide: the schema is closed and the prompt names every key, every move an
   assert.deepEqual(req.input.known, [{ key: "target_country", value: "Canada" }]);
 });
 
+test("decide: a broken side field is dropped and the move stays; a key of no list never gets through", () => {
+  const read = (over: Record<string, unknown>): DecideOutput => {
+    const r = DecideOutputSchema.safeParse({ ...decided({ move: "open_page", searchText: "masters in Canada", countries: ["Canada"] }), ...over });
+    assert.ok(r.success, JSON.stringify(over));
+    return r.data!;
+  };
+  assert.deepEqual(read({ url: "https://x.test" }), decided({ move: "open_page", searchText: "masters in Canada", countries: ["Canada"] }));
+  assert.equal(read({ lang: "hingilsh" }).lang, "hinglish");
+  assert.equal(read({ lang: "Hinglish" }).lang, "hinglish");
+  assert.equal(read({ lang: 7 }).lang, "en");
+  assert.equal(read({ page: "explore" }).page, null);
+  assert.equal(read({ page: "shortlist" }).page, "shortlist");
+  assert.equal(read({ refersTo: "the last one" }).refersTo, "none");
+  assert.deepEqual(read({ readers: ["vidysea_profile", "nope", "vidysea_profile", 4] }).readers, ["vidysea_profile"]);
+  assert.deepEqual(read({ readers: "vidysea_profile" }).readers, []);
+  assert.equal(read({ intent: "find_colleges" }).intent, "search_kb");
+  // An id of no list never hides distress.
+  for (const intent of ["distress", "student_stress", "crisis_support", " Distress_Support "]) assert.equal(read({ intent }).intent, "distress_support", intent);
+  assert.equal(read({ searchText: "x".repeat(201) }).searchText, null);
+  assert.equal(read({ searchText: "  " }).searchText, null);
+  assert.equal(read({ question: "Why?" }).question, null);
+  assert.equal(read({ question: `${"why ".repeat(60)}?` }).question, null);
+  assert.deepEqual(read({ countries: null }).countries, []);
+  assert.deepEqual(read({ picks: ["University of Alberta", "", { a: 1 }] }).picks, ["University of Alberta"]);
+  // An option that is dropped takes its reason with it.
+  const six = read({ move: "suggest_alternatives", options: ["Design", "x".repeat(61), "Law", "Economics", "Psychology", "Statistics", "Physics"], reasons: ["r1", "r2", "r3", "r4", "r5", "r6", "r7"] });
+  assert.deepEqual(six.options, ["Design", "Law", "Economics", "Psychology", "Statistics"]);
+  assert.deepEqual(six.reasons, ["r1", "r3", "r4", "r5", "r6"]);
+  for (const raw of [null, "open_page", [], {}, { ...decided(), move: "click_apply" }, { ...decided(), move: null }]) assert.ok(!DecideOutputSchema.safeParse(raw).success, JSON.stringify(raw));
+});
+
 test("decide: a timeout, an error and an invalid answer each give the reply of mode off, guest and signed in", async () => {
   const slow = () => new Promise(() => undefined);
-  const bad: [string, () => unknown][] = [["timeout", slow], ["error", () => { throw new Error("boom"); }], ["not json", () => "not json {"], ["an unknown move", () => ({ ...decided(), move: "nope" })], ["an extra key", () => ({ ...decided(), url: "x" })]];
+  const bad: [string, () => unknown][] = [["timeout", slow], ["error", () => { throw new Error("boom"); }], ["not json", () => "not json {"], ["an unknown move", () => ({ ...decided(), move: "nope" })], ["no move", () => ({ intent: "search_kb" })], ["a list", () => [decided()]]];
   for (const text of [GENERAL, "i want btech from germany"]) {
     const j = { ...judgeSays("general", text), siteSearchTenants: ["vidysea-dev"] };
     const off = await guest(text, j);
