@@ -1110,3 +1110,117 @@ test("00050 cross-site: named other site gets its public answer with full links;
   assert.ok(looseV.sources.every((s) => s.url?.startsWith(VS)));
   assert.ok(pathlynksSiteHelp("What do PathLynks and Vidysea each do?").sources.some((s) => s.id.startsWith("pathlynks-")));
 });
+
+// 22 Dec (side by side, U4): encodeSearchWords and buildSiteSearch.
+test("encodeSearchWords: only [A-Za-z0-9%._-] remains, controls and line breaks become spaces, empty gives empty", async () => {
+  const { encodeSearchWords } = await import("../src/tools/navigate.js");
+  const SAFE = /^[A-Za-z0-9%._-]*$/;
+  const text = "masters in Canada (CS) under \u20B910 lakh & it's #1 100% ~ cheap! *\n\tplease\u0000";
+  const q = encodeSearchWords(text);
+  assert.match(q, SAFE);
+  assert.equal(decodeURIComponent(q), "masters in Canada (CS) under \u20B910 lakh & it's #1 100% ~ cheap! * please");
+  assert.equal(encodeSearchWords(""), "");
+  assert.equal(encodeSearchWords("  \n\t "), "");
+  assert.equal(encodeSearchWords("a   b"), "a%20b");
+  // NFC: a decomposed e-acute is composed first
+  assert.equal(encodeSearchWords("Cafe\u0301"), encodeURIComponent("Caf\u00E9"));
+  for (const c of ["!", "'", "(", ")", "*", "~"]) assert.ok(!encodeSearchWords("a" + c + "b").includes(c), c);
+});
+test("encodeSearchWords: 200 characters cut at a word end, 400 encoded characters never cut inside a %XX, one long word gives empty", async () => {
+  const { encodeSearchWords } = await import("../src/tools/navigate.js");
+  const words = Array.from({ length: 60 }, (_, i) => `word${i}`).join(" ");
+  const q200 = decodeURIComponent(encodeSearchWords(words));
+  assert.ok(q200.length <= 200);
+  assert.ok(words.startsWith(q200));
+  assert.ok(/^word\d+$/.test(q200.split(" ").at(-1)!), "ends on a whole word");
+  assert.equal(encodeSearchWords("x".repeat(250)), "");
+  // Hindi: 3-byte letters, 9 characters each when encoded; 150 letters would be over 400 encoded characters
+  const hi = Array.from({ length: 30 }, () => "\u0928\u092E\u0938\u094D\u0924\u0947").join(" ");
+  const out = encodeSearchWords(hi);
+  assert.ok(out.length <= 400);
+  assert.doesNotMatch(out, /%[0-9A-F]?$/);
+  assert.match(out, /^(?:[A-Za-z0-9._-]|%[0-9A-F]{2})*$/);
+  const back = decodeURIComponent(out);
+  assert.ok(hi.startsWith(back));
+  assert.ok(back.split(" ").every((w) => w === "\u0928\u092E\u0938\u094D\u0924\u0947"), "whole words only");
+  assert.equal(encodeSearchWords("\u0928".repeat(60)), "");
+});
+test("buildSiteSearch: the student's own words go in q; every output matches the shared path regex", async () => {
+  const { buildSiteSearch, VIDYSEA_PREPROD } = await import("../src/tools/navigate.js");
+  const { SITE_SEARCH_PATH_RE } = await import("@vc/schemas");
+  const words = "masters in data science in Canada under 10 lakh";
+  const s = buildSiteSearch({ words, context: words, countries: ["canada"] })!;
+  assert.ok(s);
+  const path = s.url.slice(VIDYSEA_PREPROD.length);
+  assert.equal(path, "/search?q=masters%20in%20data%20science%20in%20Canada%20under%2010%20lakh&countries=Canada&degree_level=Master");
+  assert.match(path, SITE_SEARCH_PATH_RE);
+  assert.ok(s.url.startsWith(VIDYSEA_PREPROD + "/search?q="));
+  const nasty = "btech in Germany (cheap) & it's 100% #1 ~ \u20B95 lakh";
+  const n = buildSiteSearch({ words: nasty, context: nasty, countries: ["germany"] })!;
+  assert.match(n.url.slice(VIDYSEA_PREPROD.length), SITE_SEARCH_PATH_RE);
+  assert.ok(!/[#' ()]/.test(n.url.slice(VIDYSEA_PREPROD.length)));
+});
+test("buildSiteSearch: no words uses the closed-list label for q; countries one, two (one %7C value), four (three kept), India none", async () => {
+  const { buildSiteSearch, VIDYSEA_PREPROD } = await import("../src/tools/navigate.js");
+  const { SITE_SEARCH_PATH_RE } = await import("@vc/schemas");
+  const p = (s: { url: string } | undefined) => s!.url.slice(VIDYSEA_PREPROD.length);
+  const one = buildSiteSearch({ context: "btech", countries: ["germany"] });
+  assert.equal(one!.label, "Bachelor engineering programmes in Germany");
+  assert.equal(p(one), "/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor");
+  const two = buildSiteSearch({ context: "btech", countries: ["germany", "canada"] });
+  assert.equal(two!.label, "Bachelor engineering programmes in Germany and Canada");
+  assert.ok(p(two).includes("&countries=Germany%7CCanada&degree_level=Bachelor"));
+  const four = buildSiteSearch({ context: "btech", countries: ["germany", "canada", "italy", "france", "germany"] });
+  assert.ok(p(four).includes("&countries=Germany%7CCanada%7CItaly"));
+  assert.equal(four!.label, "Bachelor engineering programmes in Germany and Canada and Italy");
+  assert.ok(!p(four).includes("France"));
+  const dup = buildSiteSearch({ context: "btech", countries: ["Germany", "germany", " GERMANY "] });
+  assert.ok(p(dup).includes("&countries=Germany&"));
+  const none = buildSiteSearch({ context: "btech", countries: [] });
+  assert.equal(none!.label, "Bachelor engineering programmes");
+  assert.ok(!p(none).includes("countries"));
+  const india = buildSiteSearch({ context: "btech", countries: ["india"] });
+  assert.ok(!p(india).includes("countries"));
+  assert.equal(india!.label, "Bachelor engineering programmes");
+  const usa = buildSiteSearch({ context: "mba", countries: ["usa", "uk"] });
+  assert.ok(p(usa).includes("countries=United%20States%7CUnited%20Kingdom"));
+  for (const s of [one, two, four, dup, none, india, usa]) { assert.match(p(s), SITE_SEARCH_PATH_RE); assert.ok(s!.label.length <= 160); assert.match(s!.label, /^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/); }
+});
+test("buildSiteSearch: degree_level only for exactly one level; unknown field still builds; nothing known gives undefined", async () => {
+  const { buildSiteSearch, VIDYSEA_PREPROD } = await import("../src/tools/navigate.js");
+  const p = (s: { url: string } | undefined) => s!.url.slice(VIDYSEA_PREPROD.length);
+  assert.ok(!p(buildSiteSearch({ context: "engineering", countries: ["germany"] })).includes("degree_level"));
+  assert.ok(!p(buildSiteSearch({ context: "bachelor or master in law", countries: ["germany"] })).includes("degree_level"));
+  assert.ok(p(buildSiteSearch({ context: "mba", countries: ["germany"] })).endsWith("&degree_level=Master"));
+  // an unknown field: the words carry it, the label stays closed-list
+  const unk = buildSiteSearch({ words: "masters in quantum cooking in Germany", context: "masters in quantum cooking in Germany", countries: ["germany"] })!;
+  assert.equal(unk.label, "Master programmes in Germany");
+  assert.ok(p(unk).startsWith("/search?q=masters%20in%20quantum%20cooking%20in%20Germany&countries=Germany&degree_level=Master"));
+  // nothing known and no words: nothing to open
+  assert.equal(buildSiteSearch({ context: "hello there", countries: [] }), undefined);
+  assert.equal(buildSiteSearch({ words: "", context: "hello there", countries: [] }), undefined);
+  // the NOT_A_PROGRAMME_SEARCH list does not refuse: the caller has decided
+  assert.ok(buildSiteSearch({ words: "btech in Germany with scholarships", context: "btech in Germany with scholarships", countries: ["germany"] }));
+});
+test("buildSiteSearch: an empty or unusable words value falls back to the label; 600 characters is the limit", async () => {
+  const { buildSiteSearch, VIDYSEA_PREPROD } = await import("../src/tools/navigate.js");
+  const { SITE_SEARCH_PATH_RE } = await import("@vc/schemas");
+  const p = (s: { url: string } | undefined) => s!.url.slice(VIDYSEA_PREPROD.length);
+  assert.ok(p(buildSiteSearch({ words: "   ", context: "btech", countries: ["germany"] })).startsWith("/search?q=Bachelor%20engineering%20programmes%20in%20Germany"));
+  assert.ok(p(buildSiteSearch({ words: "x".repeat(300), context: "btech", countries: ["germany"] })).startsWith("/search?q=Bachelor%20engineering"));
+  const long = Array.from({ length: 80 }, (_, i) => `wd${i}`).join(" ");
+  const s = buildSiteSearch({ words: long, context: "btech", countries: ["germany", "canada", "italy"] })!;
+  assert.ok(s.url.length <= 600);
+  assert.match(p(s), SITE_SEARCH_PATH_RE);
+  // a Hindi sentence the caller passes through is encoded and still matches
+  const hi = buildSiteSearch({ words: "\u091C\u0930\u094D\u092E\u0928\u0940 \u092E\u0947\u0902 btech", context: "btech germany", countries: ["germany"] })!;
+  assert.match(p(hi), SITE_SEARCH_PATH_RE);
+});
+test("siteSearchFor keeps its exact output", async () => {
+  const { siteSearchFor } = await import("../src/tools/navigate.js");
+  assert.deepEqual(siteSearchFor("btech in germany", "germany"), {
+    url: "https://dev-new.vidysea.com/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor",
+    label: "Bachelor engineering programmes in Germany",
+  });
+  assert.equal(siteSearchFor("btech", "india"), undefined);
+});

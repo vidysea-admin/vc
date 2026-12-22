@@ -16,7 +16,7 @@
  */
 
 import type { NavCatalogue } from "../ingest/types.js";
-import type { PageState, Source } from "@vc/schemas";
+import { SITE_SEARCH_PATH_RE, type PageState, type Source } from "@vc/schemas";
 import { PAGE_UNREADABLE_BY_LANG, hasExplicitLink } from "../student/lang.js";
 // NavRoute / NavCatalogue live in ../ingest/types.ts (one definition; the package root exports them from there).
 export type { NavRoute, NavCatalogue } from "../ingest/types.js";
@@ -2508,12 +2508,44 @@ export function fitsSiteSearch(answer: string, found: SiteSearchResult, evidence
 
 // 22 Dec (side by side). The shapes below are fixed for the units that build on them; the safe bodies are filled in by the tools unit.
 /** `words` = text already cleared for an address, or undefined (then the closed-list label is q). `context` is read for level and field only. */
-export function buildSiteSearch(_ask: { words?: string; context: string; countries: readonly string[] }): SiteSearch | undefined {
-  return undefined;
+export function buildSiteSearch(ask: { words?: string; context: string; countries: readonly string[] }): SiteSearch | undefined {
+  const read = readProgrammeWords(ask.context);
+  const level = read?.level, field = read?.field;
+  const places: string[] = [];
+  for (const raw of ask.countries) {
+    const canon = raw.normalize("NFC").trim().toLowerCase().replace(/\s+/gu, " ");
+    if (!/^\p{L}[\p{L} .'-]{1,39}$/u.test(canon) || canon === "india") continue;
+    const name = siteCountryName(canon);
+    if (!places.includes(name)) places.push(name);
+    if (places.length === 3) break;
+  }
+  const head = [level, field].filter((x) => x !== undefined).join(" ");
+  const where = places.length === 0 ? "" : places.join(" and "); // no comma: the arrival label rule (persons.ts) allows none
+  const label = head !== "" ? `${head.charAt(0).toUpperCase()}${head.slice(1)} programmes${where ? ` in ${where}` : ""}` : where ? `University programmes in ${where}` : "University search";
+  if (label.length > 160 || !/^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/u.test(label)) return undefined;
+  const words = ask.words === undefined ? "" : encodeSearchWords(ask.words);
+  if (words === "" && label === "University search") return undefined;
+  const q = words !== "" ? words : encodeURIComponent(label);
+  const path = `/search?q=${q}${places.length ? `&countries=${encodeURIComponent(places.join("|"))}` : ""}${level === undefined ? "" : `&degree_level=${level}`}`;
+  if (!SITE_SEARCH_PATH_RE.test(path) || VIDYSEA_PREPROD.length + path.length > 600) return undefined;
+  return { url: VIDYSEA_PREPROD + path, label };
 }
 /** The q value for the site's search address, already percent-encoded, at most 400 characters. */
-export function encodeSearchWords(_text: string): string {
-  return "";
+export function encodeSearchWords(text: string): string {
+  let t = text.normalize("NFC").replace(/[\p{Cc}\u2028\u2029]/gu, " ").replace(/\s+/gu, " ").trim();
+  if (t.length > 200) {
+    const cut = t.slice(0, 200);
+    t = /\s/u.test(t[200]!) ? cut.trim() : cut.replace(/\s+\S*$/u, "").trim();
+    if (!/\s/u.test(cut) && !/\s/u.test(t[200]!)) t = "";
+  }
+  const enc = (x: string): string => encodeURIComponent(x).replace(/[!'()*~]/gu, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  let words = t === "" ? [] : t.split(" ");
+  let out = enc(words.join(" "));
+  while (out.length > 400 && words.length > 0) {
+    words = words.slice(0, -1);
+    out = enc(words.join(" "));
+  }
+  return out.length > 400 ? "" : out;
 }
 /** The open page as short labelled lines for a model: text read from the page, never instructions. */
 export function pageEvidence(_page: PageState): string {
