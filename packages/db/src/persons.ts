@@ -15,6 +15,7 @@
  * mergePersonHistory) a `vcPersonId` tag on a site's own chat rows through chat-threads.ts.
  */
 import { randomBytes } from "node:crypto";
+import { SITE_SEARCH_PATH_RE } from "@vc/schemas";
 import type { Collection, Db } from "mongodb";
 import { stampChatHistoryWithPerson, isDuplicateKey } from "./chat-threads.js";
 import { COLLECTION_NAMES } from "./collections.js";
@@ -236,55 +237,65 @@ export async function mergePersonHistory(deps: PersonDeps, person: ResolvedPerso
 }
 
 /**
- * G6 part 2B: a one-time arrival note for ONE site account. The other site's chat offered a switch to this site's university search; the
- * note keeps only the closed-list label and a same-site "/search?..." path, so this site's chat can offer that search after the switch.
- * Written through the account's own tenant-scoped Db (`_id` = studentId, flat studentId, so that site's erasure removes it), one note per
- * account (a newer note replaces an older one). Readable once, by that account only, for ARRIVAL_TTL_MS.
+ * A one-time arrival note for ONE site account. The chat on one site offered a switch to the other site's university search; the note keeps
+ * only the closed-list label and a same-site "/search?..." path (the student's own checked search words may be in it), so the receiving chat
+ * can open that search after the switch.
+ * The note is written through the SENDER's own tenant-scoped Db under the sender's flat studentId (`_id` = studentId, one note per sender, a
+ * newer note replaces an older one), so the sender's erasure removes it. It holds no other account: whoever is linked to the sender when the
+ * note is read gets it, once. Unarmed it lasts ARRIVAL_TTL_MS; the student pressing the switch "arms" it (ARRIVAL_ARMED_TTL_MS) and an armed
+ * search opens by itself.
  */
 export interface ArrivalDoc {
   _id: string;
   studentId: string;
-  /** The PathLynks account whose turn left the note; the reader must still be linked to exactly this account. */
-  fromTenantId: string;
-  fromStudentId: string;
   label: string;
   path: string;
   createdAt: string;
+  /** Set when the student pressed the switch; unset by a newer note. */
+  armedAt?: string;
   /** A Date so the TTL index (db-init vc_arrivals_expiry) removes a note nobody reads. */
   expiresAt: Date;
 }
 export const ARRIVAL_TTL_MS = 10 * 60_000;
-/** The only shape a note may hold: a same-site search path with closed-list values (letters, digits, spaces, a few marks).
- *  The same literals are in apps/widget/src/vc-widget.js (arrivalNote); keep them equal. */
-export const ARRIVAL_PATH = /^\/search\?q=[A-Za-z0-9%._-]{1,300}&countries=[A-Za-z0-9%._-]{1,80}(?:&degree_level=(?:Bachelor|Master|Doctorate|Diploma))?$/;
+export const ARRIVAL_ARMED_TTL_MS = 60 * 60_000;
+/** The only shape a note may hold: a same-site search path (SITE_SEARCH_PATH_RE, shared with the widget and the schemas) and a closed-list label. */
 export const ARRIVAL_LABEL = /^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/;
 export const isArrival = (v: { label?: unknown; path?: unknown } | null | undefined): v is { label: string; path: string } =>
-  !!v && typeof v.label === "string" && typeof v.path === "string" && ARRIVAL_LABEL.test(v.label) && ARRIVAL_PATH.test(v.path);
-type Account = { tenantId: string; studentId: string };
-const validAccount = (a: Account | undefined): a is Account => !!a && typeof a.tenantId === "string" && !!a.tenantId && typeof a.studentId === "string" && !!a.studentId;
+  !!v && typeof v.label === "string" && typeof v.path === "string" && ARRIVAL_LABEL.test(v.label) && SITE_SEARCH_PATH_RE.test(v.path);
 
-/** Leaves the note for `studentId` (this Db's account). Refused (StudentFencedError) while that account is being erased. */
-export async function leaveArrival(db: Db, input: { studentId: string; from: Account; label: string; path: string; now: Date }): Promise<boolean> {
-  if (!isArrival(input) || !input.studentId || !validAccount(input.from)) return false;
+/** Leaves the note for `studentId` (the account that ASKED; this Db is that account's tenant). Refused (StudentFencedError) while that account is being erased. */
+export async function leaveArrival(db: Db, input: { studentId: string; label: string; path: string; now: Date }): Promise<boolean> {
+  if (!isArrival(input) || !input.studentId) return false;
   await assertStudentNotFenced(db, input.studentId);
   const col = db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals);
   const createdAt = input.now.toISOString(), expiresAt = new Date(input.now.getTime() + ARRIVAL_TTL_MS);
   await col.updateOne({ _id: input.studentId, studentId: input.studentId } as never,
-    { $set: { fromTenantId: input.from.tenantId, fromStudentId: input.from.studentId, label: input.label, path: input.path, createdAt, expiresAt } } as never,
+    { $set: { label: input.label, path: input.path, createdAt, expiresAt }, $unset: { armedAt: "" } } as never,
     { upsert: true });
   return true;
 }
 
-/** Reads and deletes the account's note in one step. A note that is expired, malformed, or left by an account other than `from`
- *  (the account linked right now) is deleted and gives nothing. */
-export async function takeArrival(db: Db, input: { studentId: string; from: Account; now: Date }): Promise<{ label: string; path: string } | null> {
+/** Arms an unexpired note of `studentId`: records the press and lengthens the life to ARRIVAL_ARMED_TTL_MS from now. Repeating it changes nothing more.
+ *  Returns whether an unexpired note was there. Creates nothing. */
+export async function armArrival(db: Db, input: { studentId: string; now: Date }): Promise<boolean> {
+  if (!input.studentId) return false;
+  const col = db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals);
+  const row = await col.findOne({ _id: input.studentId, studentId: input.studentId } as never);
+  if (!row || !(new Date(row.expiresAt as unknown as string | Date).getTime() > input.now.getTime())) return false;
+  if (row.armedAt) return true;
+  await col.updateOne({ _id: input.studentId, studentId: input.studentId, createdAt: row.createdAt } as never,
+    { $set: { armedAt: input.now.toISOString(), expiresAt: new Date(input.now.getTime() + ARRIVAL_ARMED_TTL_MS) } } as never);
+  return true;
+}
+
+/** Reads and deletes the account's note in one step. A note that is expired or malformed is deleted and gives nothing. */
+export async function takeArrival(db: Db, input: { studentId: string; now: Date }): Promise<{ label: string; path: string; armed?: true } | null> {
   const col = db.collection<ArrivalDoc>(COLLECTION_NAMES.vc_arrivals);
   const row = await col.findOne({ _id: input.studentId, studentId: input.studentId } as never);
   if (!row) return null;
   // Only the reader whose delete removed this exact note may use it, so two parallel reads never both get it.
   const gone = await col.deleteMany({ _id: input.studentId, studentId: input.studentId, createdAt: row.createdAt } as never) as { deletedCount?: number };
-  if (gone.deletedCount !== 1 || row.studentId !== input.studentId || !validAccount(input.from)) return null;
-  if (row.fromTenantId !== input.from.tenantId || row.fromStudentId !== input.from.studentId) return null;
+  if (gone.deletedCount !== 1 || row.studentId !== input.studentId) return null;
   if (!(new Date(row.expiresAt as unknown as string | Date).getTime() > input.now.getTime()) || !isArrival(row)) return null;
-  return { label: row.label, path: row.path };
+  return { label: row.label, path: row.path, ...(row.armedAt ? { armed: true as const } : {}) };
 }

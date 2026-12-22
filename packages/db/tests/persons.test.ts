@@ -344,44 +344,115 @@ test("SH01: malformed links and inconsistent person rows are not evidence of an 
   }
 });
 
-// G6 part 2B: the one-time arrival note.
+// Side-by-side: the one-time arrival note is kept in the SENDER's own tenant database under the sender's id.
 const NOTE = { label: "Bachelor engineering programmes in Germany",
   path: "/search?q=Bachelor%20engineering%20programmes%20in%20Germany&countries=Germany&degree_level=Bachelor" };
-test("G6 2B: erasure removes a real note of that student and keeps another student's", async () => {
+const NOTE_SENTENCE = { label: "Master data science programmes in Canada", path: "/search?q=masters%20in%20data%20science%20in%20Canada%20under%2010%20lakh&countries=Canada&degree_level=Master" };
+test("arrival: erasure removes a real note of the sender and keeps another sender's", async () => {
   const { leaveArrival } = await import("../src/index.js");
   const { deps, fakeDb } = setup();
-  const sdb = deps.dbForTenant(VID.tenantId), now = new Date("2026-12-01T00:00:00Z");
-  const OTHER = "22222222-aaaa-bbbb-cccc-000000000002";
-  assert.equal(await leaveArrival(sdb, { studentId: VID.studentId, from: PL, ...NOTE, now }), true);
-  assert.equal(await leaveArrival(sdb, { studentId: OTHER, from: { tenantId: PL.tenantId, studentId: "pl-student-7002" }, ...NOTE, now }), true);
-  await seedThread(deps, VID, "th-v");
-  await eraseSite(deps, VID, true);
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-01T00:00:00Z");
+  const OTHER = "pl-student-7002";
+  assert.equal(await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now }), true);
+  assert.equal(await leaveArrival(sdb, { studentId: OTHER, ...NOTE, now }), true);
+  await seedThread(deps, PL, "th-p");
+  await eraseSite(deps, PL, true);
   const left = fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all() as unknown as { studentId: string }[];
   assert.deepEqual(left.map((r) => r.studentId), [OTHER]);
 });
-test("G6 2B: a note is refused for an account whose erasure is approved (fence in force)", async () => {
+test("arrival: a note is refused for a sender whose erasure is approved (fence in force)", async () => {
   const { leaveArrival } = await import("../src/index.js");
   const { deps, fakeDb } = setup();
-  await seedThread(deps, VID, "th-v");
-  await eraseSite(deps, VID, false);
-  await assert.rejects(leaveArrival(deps.dbForTenant(VID.tenantId), { studentId: VID.studentId, from: PL, ...NOTE, now: new Date() }));
+  await seedThread(deps, PL, "th-p");
+  await eraseSite(deps, PL, false);
+  await assert.rejects(leaveArrival(deps.dbForTenant(PL.tenantId), { studentId: PL.studentId, ...NOTE, now: new Date() }));
   assert.equal(fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all().length, 0);
 });
-test("G6 2B: two parallel reads give the note once; a newer note replaces an older one; a note from another account gives nothing", async () => {
+test("arrival: the stored note holds the sender's id, no other account and no armedAt", async () => {
+  const { leaveArrival } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  const now = new Date("2026-12-01T00:00:00Z");
+  await leaveArrival(deps.dbForTenant(PL.tenantId), { studentId: PL.studentId, ...NOTE, now });
+  const [row] = fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all() as unknown as Record<string, unknown>[];
+  assert.equal(row!.studentId, PL.studentId);
+  assert.equal("fromTenantId" in row!, false);
+  assert.equal("fromStudentId" in row!, false);
+  assert.equal("armedAt" in row!, false);
+  assert.equal((row!.expiresAt as Date).getTime(), now.getTime() + 10 * 60_000);
+});
+test("arrival: two parallel reads give the note once; a newer note replaces an older one", async () => {
   const { leaveArrival, takeArrival } = await import("../src/index.js");
   const { deps, fakeDb } = setup();
-  const sdb = deps.dbForTenant(VID.tenantId), now = new Date("2026-12-01T00:00:00Z");
-  await leaveArrival(sdb, { studentId: VID.studentId, from: PL, ...NOTE, now });
-  const both = await Promise.all([takeArrival(sdb, { studentId: VID.studentId, from: PL, now }), takeArrival(sdb, { studentId: VID.studentId, from: PL, now })]);
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-01T00:00:00Z");
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now });
+  const both = await Promise.all([takeArrival(sdb, { studentId: PL.studentId, now }), takeArrival(sdb, { studentId: PL.studentId, now })]);
   assert.equal(both.filter(Boolean).length, 1);
-  const newer = { label: "Master computer science programmes in Canada", path: "/search?q=Master%20computer%20science%20programmes%20in%20Canada&countries=Canada&degree_level=Master" };
-  await leaveArrival(sdb, { studentId: VID.studentId, from: PL, ...NOTE, now });
-  await leaveArrival(sdb, { studentId: VID.studentId, from: PL, ...newer, now: new Date(now.getTime() + 1000) });
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now });
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE_SENTENCE, now: new Date(now.getTime() + 1000) });
   assert.equal(fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all().length, 1);
-  assert.deepEqual(await takeArrival(sdb, { studentId: VID.studentId, from: PL, now }), newer);
-  await leaveArrival(sdb, { studentId: VID.studentId, from: PL, ...NOTE, now });
-  assert.equal(await takeArrival(sdb, { studentId: VID.studentId, from: { tenantId: PL.tenantId, studentId: "pl-student-7002" }, now }), null);
-  assert.equal(fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all().length, 0, "a stale note is spent, never kept for the old link");
-  for (const bad of [{ ...NOTE, path: "//evil.example/search?q=x&countries=y" }, { ...NOTE, label: "<b>x</b>" }])
-    assert.equal(await leaveArrival(sdb, { studentId: VID.studentId, from: PL, ...bad, now }), false);
+  assert.deepEqual(await takeArrival(sdb, { studentId: PL.studentId, now }), NOTE_SENTENCE);
+  assert.equal(await takeArrival(sdb, { studentId: PL.studentId, now }), null, "read once");
+  for (const bad of [{ ...NOTE, path: "//evil.example/search?q=x&countries=y" }, { ...NOTE, label: "<b>x</b>" }, { ...NOTE, path: "/search?q=a#frag" }, { ...NOTE, path: "/search?q=a&q=b" }])
+    assert.equal(await leaveArrival(sdb, { studentId: PL.studentId, ...bad, now }), false);
+});
+test("arrival: a note without a country and with the student's own words is accepted", async () => {
+  const { leaveArrival, takeArrival } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-01T00:00:00Z");
+  const noCountry = { label: "University search", path: "/search?q=University%20search" };
+  assert.equal(await leaveArrival(sdb, { studentId: PL.studentId, ...noCountry, now }), true);
+  assert.deepEqual(await takeArrival(sdb, { studentId: PL.studentId, now }), noCountry);
+});
+test("arrival: unarmed lasts 10 minutes, armed lasts 60", async () => {
+  const { leaveArrival, armArrival, takeArrival, ARRIVAL_ARMED_TTL_MS, ARRIVAL_TTL_MS } = await import("../src/index.js");
+  assert.equal(ARRIVAL_TTL_MS, 10 * 60_000);
+  assert.equal(ARRIVAL_ARMED_TTL_MS, 60 * 60_000);
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-01T00:00:00Z");
+  const at = (min: number) => new Date(now.getTime() + min * 60_000);
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now });
+  assert.equal(await takeArrival(sdb, { studentId: PL.studentId, now: at(11) }), null, "unarmed note is gone after 10 minutes");
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now });
+  assert.equal(await armArrival(sdb, { studentId: PL.studentId, now: at(1) }), true);
+  assert.deepEqual(await takeArrival(sdb, { studentId: PL.studentId, now: at(50) }), { ...NOTE, armed: true });
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now });
+  await armArrival(sdb, { studentId: PL.studentId, now: at(1) });
+  assert.equal(await takeArrival(sdb, { studentId: PL.studentId, now: at(62) }), null, "armed note is gone after 60 minutes from arming");
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now });
+  assert.equal((await takeArrival(sdb, { studentId: PL.studentId, now: at(5) }))?.armed, undefined, "an unarmed note carries no armed flag");
+});
+test("arrival: arming twice is harmless; arming with no note, an expired note, or another student's note does nothing", async () => {
+  const { leaveArrival, armArrival, takeArrival } = await import("../src/index.js");
+  const { deps, fakeDb } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-01T00:00:00Z");
+  assert.equal(await armArrival(sdb, { studentId: PL.studentId, now }), false, "no note");
+  assert.equal(fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all().length, 0, "arming creates nothing");
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now });
+  assert.equal(await armArrival(sdb, { studentId: "pl-student-7002", now }), false, "another student");
+  assert.equal(await armArrival(sdb, { studentId: PL.studentId, now: new Date(now.getTime() + 11 * 60_000) }), false, "expired");
+  assert.equal(await armArrival(sdb, { studentId: PL.studentId, now }), true);
+  const [first] = fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all() as unknown as { expiresAt: Date }[];
+  const t1 = first!.expiresAt.getTime();
+  assert.equal(await armArrival(sdb, { studentId: PL.studentId, now }), true);
+  const [second] = fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all() as unknown as { expiresAt: Date }[];
+  assert.equal(second!.expiresAt.getTime(), t1);
+  assert.equal(fakeDb.collection(COLLECTION_NAMES.vc_arrivals).all().length, 1);
+  assert.equal((await takeArrival(sdb, { studentId: PL.studentId, now }))?.armed, true);
+});
+test("arrival: a newer note after arming is unarmed again", async () => {
+  const { leaveArrival, armArrival, takeArrival } = await import("../src/index.js");
+  const { deps } = setup();
+  const sdb = deps.dbForTenant(PL.tenantId), now = new Date("2026-12-01T00:00:00Z");
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE, now });
+  await armArrival(sdb, { studentId: PL.studentId, now });
+  await leaveArrival(sdb, { studentId: PL.studentId, ...NOTE_SENTENCE, now });
+  assert.deepEqual(await takeArrival(sdb, { studentId: PL.studentId, now }), NOTE_SENTENCE);
+});
+test("arrival: a note is read only through the tenant it was written in", async () => {
+  const { leaveArrival, takeArrival } = await import("../src/index.js");
+  const { deps } = setup();
+  const now = new Date("2026-12-01T00:00:00Z");
+  await leaveArrival(deps.dbForTenant(PL.tenantId), { studentId: PL.studentId, ...NOTE, now });
+  assert.equal(await takeArrival(deps.dbForTenant(VID.tenantId), { studentId: PL.studentId, now }), null);
+  assert.deepEqual(await takeArrival(deps.dbForTenant(PL.tenantId), { studentId: PL.studentId, now }), NOTE);
 });
