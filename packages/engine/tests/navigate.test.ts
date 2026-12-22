@@ -1363,3 +1363,48 @@ test("portalSwitch: one line in the language plus the switch card for the destin
   for (const d of ["vy_shortlist", "vy_journey", "vy_applications", "vy_scholarships", "vy_search", "vy_dashboard", "pl_assessments", "pl_activities", "pl_subjects", "pl_matches", "pl_dashboard"] as const)
     for (const lang of ["en", "hi", "hi-Latn"] as const) assert.ok(portalSwitch(d, lang).message.length > 15, `${d} ${lang}`);
 });
+// 22 Dec (side by side, U4 repair): review findings.
+test("buildSiteSearch: words that name no chosen country get ' in <places>' appended; words that name one are left alone", async () => {
+  const { buildSiteSearch, VIDYSEA_PREPROD } = await import("../src/tools/navigate.js");
+  const { SITE_SEARCH_PATH_RE } = await import("@vc/schemas");
+  const p = (s: { url: string } | undefined) => s!.url.slice(VIDYSEA_PREPROD.length);
+  const w = "masters in data science under 10 lakh";
+  const one = buildSiteSearch({ words: w, context: "masters data science", countries: ["Germany"] });
+  assert.ok(p(one).startsWith("/search?q=masters%20in%20data%20science%20under%2010%20lakh%20in%20Germany&countries=Germany"));
+  const two = buildSiteSearch({ words: w, context: "masters data science", countries: ["Germany", "Canada"] });
+  assert.ok(p(two).startsWith("/search?q=masters%20in%20data%20science%20under%2010%20lakh%20in%20Germany%20and%20Canada&countries=Germany%7CCanada"));
+  const usa = buildSiteSearch({ words: w, context: "mba", countries: ["usa"] });
+  assert.ok(p(usa).startsWith("/search?q=masters%20in%20data%20science%20under%2010%20lakh%20in%20United%20States&"));
+  for (const [words, c, keep] of [["mba in USA", "usa", "mba%20in%20USA&"], ["mba in the UK", "uk", "mba%20in%20the%20UK&"], ["mba in America", "usa", "mba%20in%20America&"]] as const) {
+    assert.ok(p(buildSiteSearch({ words, context: "mba", countries: [c] })).startsWith("/search?q=" + keep), words);
+  }
+  const hi = buildSiteSearch({ words: "\u091C\u0930\u094D\u092E\u0928\u0940 \u092E\u0947\u0902 btech", context: "btech", countries: ["germany"] })!;
+  assert.ok(!decodeURIComponent(p(hi)).includes("in Germany"));
+  const long = Array.from({ length: 80 }, (_, i) => `wd${i}`).join(" ");
+  const l = buildSiteSearch({ words: long, context: "btech", countries: ["germany", "canada", "italy"] })!;
+  assert.match(p(l), SITE_SEARCH_PATH_RE);
+  assert.ok(decodeURIComponent(p(l).split("&")[0]!).endsWith(" in Germany and Canada and Italy"));
+});
+test("encodeSearchWords and buildSiteSearch never throw on a lone surrogate", async () => {
+  const { encodeSearchWords, buildSiteSearch } = await import("../src/tools/navigate.js");
+  assert.doesNotThrow(() => encodeSearchWords("abc \uD83D def"));
+  assert.equal(decodeURIComponent(encodeSearchWords("abc \uD83D def")), "abc def");
+  assert.doesNotThrow(() => buildSiteSearch({ words: "abc \uDE00 def", context: "masters", countries: ["Germany"] }));
+  assert.equal(decodeURIComponent(encodeSearchWords("ok \uD83D\uDE00")), "ok \uD83D\uDE00");
+});
+test("buildSiteSearch: countries must be canonical English names; a Devanagari name is dropped (pinned)", async () => {
+  const { buildSiteSearch } = await import("../src/tools/navigate.js");
+  assert.ok(!buildSiteSearch({ context: "masters", countries: ["\u091C\u0930\u094D\u092E\u0928\u0940"] })!.url.includes("countries"));
+});
+test("fitsPage refuses invented price claims; pageEvidence keeps one line per value", async () => {
+  const { fitsPage, pageEvidence } = await import("../src/tools/navigate.js");
+  const page = { at: "search", state: "ready", shown: 3, rows: [{ name: "University of Toronto" }, { name: "McGill University" }, { name: "IIT Delhi" }] } as never;
+  for (const s of ["University of Toronto might fit your price range", "University of Toronto is free of cost", "University of Toronto is low cost", "University of Toronto is pocket-friendly", "University of Toronto is sasta", "University of Toronto has kam kharch"]) assert.equal(fitsPage(s, page), false, s);
+  assert.equal(fitsPage("University of Toronto is on the page", page), true);
+  const ev = pageEvidence({ ...(page as object), q: "x\nstate: empty" } as never);
+  assert.equal(ev.split("\n").filter((l) => l.startsWith("state:")).length, 1);
+});
+test("vidyseaSearchSwitch strips direction controls from the quote", async () => {
+  const { vidyseaSearchSwitch } = await import("../src/tools/portal-journey.js");
+  assert.ok(!/\u202E/.test(vidyseaSearchSwitch("L", "en", "a\u202Eb").message));
+});

@@ -164,7 +164,7 @@ function switchUi(destination: Destination): NonNullable<TurnResponse["ui"]> {
  */
 export function vidyseaSearchSwitch(label: string, lang: "en"|"hi"|"hi-Latn", quote?: string): {message:string; ui:NonNullable<TurnResponse["ui"]>} {
   // 22 Dec: with the student's own search words (already cleared by the caller) the line says what will open; the quote loses quotes, controls and line breaks, and is cut to 160 characters.
-  const q = quote === undefined ? "" : Array.from(quote.normalize("NFC").replace(/[\p{Cc}\u2028\u2029"\u201C\u201D]/gu, " ").replace(/\s+/gu, " ").trim()).slice(0, 160).join("").trim();
+  const q = quote === undefined ? "" : Array.from(quote.normalize("NFC").replace(/[\p{Cc}\p{Cf}\u2028\u2029"\u201C\u201D]/gu, " ").replace(/\s+/gu, " ").trim()).slice(0, 160).join("").trim();
   if (q !== "") {
     const message = lang==="hi-Latn" ? "Vidysea ki university search \""+q+"\" ke liye khul sakti hai. Yeh chat wahan bhi chalti rahegi."
       : lang==="hi" ? "Vidysea की यूनिवर्सिटी सर्च \""+q+"\" के लिए खुल सकती है। यह चैट वहाँ भी चलती रहेगी।"

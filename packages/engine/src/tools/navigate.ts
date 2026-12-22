@@ -17,7 +17,7 @@
 
 import type { NavCatalogue } from "../ingest/types.js";
 import { SITE_SEARCH_PATH_RE, type PageState, type Source } from "@vc/schemas";
-import { PAGE_EMPTY_BY_LANG, PAGE_ERROR_BY_LANG, PAGE_LOADING_BY_LANG, PAGE_UNREADABLE_BY_LANG, hasExplicitLink } from "../student/lang.js";
+import { countriesInLocalized, PAGE_EMPTY_BY_LANG, PAGE_ERROR_BY_LANG, PAGE_LOADING_BY_LANG, PAGE_UNREADABLE_BY_LANG, hasExplicitLink } from "../student/lang.js";
 // NavRoute / NavCatalogue live in ../ingest/types.ts (one definition; the package root exports them from there).
 export type { NavRoute, NavCatalogue } from "../ingest/types.js";
 
@@ -2527,7 +2527,12 @@ export function buildSiteSearch(ask: { words?: string; context: string; countrie
   const where = places.length === 0 ? "" : places.join(" and "); // no comma: the arrival label rule (persons.ts) allows none
   const label = head !== "" ? `${head.charAt(0).toUpperCase()}${head.slice(1)} programmes${where ? ` in ${where}` : ""}` : where ? `University programmes in ${where}` : "University search";
   if (label.length > 160 || !/^[A-Za-z][A-Za-z0-9 .&'()-]{0,159}$/u.test(label)) return undefined;
-  const words = ask.words === undefined ? "" : encodeSearchWords(ask.words);
+  // 22 Dec review: words that name none of the chosen countries get " in <places>" so the site's search does not show India (browser-facts 11).
+  // The countries must already be canonical English names (the closed list): a name in another script is dropped above.
+  const named = ask.words === undefined ? [] : countriesInLocalized(ask.words);
+  const wanted = places.flatMap((n) => countriesInLocalized(n));
+  const suffix = places.length > 0 && !wanted.some((c) => named.includes(c)) ? ` in ${where}` : "";
+  const words = ask.words === undefined ? "" : encodeSearchWords(ask.words, suffix);
   if (words === "" && label === "University search") return undefined;
   const q = words !== "" ? words : encodeURIComponent(label);
   const path = `/search?q=${q}${places.length ? `&countries=${encodeURIComponent(places.join("|"))}` : ""}${level === undefined ? "" : `&degree_level=${level}`}`;
@@ -2535,19 +2540,21 @@ export function buildSiteSearch(ask: { words?: string; context: string; countrie
   return { url: VIDYSEA_PREPROD + path, label };
 }
 /** The q value for the site's search address, already percent-encoded, at most 400 characters. */
-export function encodeSearchWords(text: string): string {
-  let t = text.normalize("NFC").replace(/[\p{Cc}\u2028\u2029]/gu, " ").replace(/\s+/gu, " ").trim();
-  if (t.length > 200) {
-    const cut = t.slice(0, 200);
-    t = /\s/u.test(t[200]!) ? cut.trim() : cut.replace(/\s+\S*$/u, "").trim();
-    if (!/\s/u.test(cut) && !/\s/u.test(t[200]!)) t = "";
+export function encodeSearchWords(text: string, suffix = ""): string {
+  let t = text.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, " ").normalize("NFC").replace(/[\p{Cc}\u2028\u2029]/gu, " ").replace(/\s+/gu, " ").trim();
+  const limit = 200 - suffix.length;
+  if (t.length > limit) {
+    const cut = t.slice(0, limit);
+    t = /\s/u.test(t[limit]!) ? cut.trim() : cut.replace(/\s+\S*$/u, "").trim();
+    if (!/\s/u.test(cut) && !/\s/u.test(t[limit]!)) t = "";
   }
   const enc = (x: string): string => encodeURIComponent(x).replace(/[!'()*~]/gu, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
   let words = t === "" ? [] : t.split(" ");
-  let out = enc(words.join(" "));
+  const full = (w: string[]): string => enc(w.join(" ") + (w.length > 0 ? suffix : ""));
+  let out = full(words);
   while (out.length > 400 && words.length > 0) {
     words = words.slice(0, -1);
-    out = enc(words.join(" "));
+    out = full(words);
   }
   return out.length > 400 ? "" : out;
 }
@@ -2558,11 +2565,12 @@ export function pageEvidence(page: PageState): string {
     `page: ${page.at}`,
     `state: ${page.state}`,
   ];
-  if (page.q) lines.push(`q: ${page.q}`);
-  if (page.filters?.length) lines.push(`filters: ${page.filters.map((f) => `${f.k}=${f.v}`).join("; ")}`);
+  const one = (v: string): string => v.replace(/\s+/gu, " ").trim();
+  if (page.q) lines.push(`q: ${one(page.q)}`);
+  if (page.filters?.length) lines.push(`filters: ${page.filters.map((f) => `${one(f.k)}=${one(f.v)}`).join("; ")}`);
   if (page.shown !== undefined) lines.push(`shown: ${page.shown} cards visible now${page.more ? ", more may follow" : ""}`);
-  if (page.rows?.length) lines.push("rows:", ...page.rows.map((r) => `- ${[r.name, r.city, r.rank ? `rank ${r.rank}` : undefined, r.fee ? `fee ${r.fee}` : undefined].filter(Boolean).join(" | ")}`));
-  if (page.compare?.length) lines.push("compare:", ...page.compare.map((c) => `- ${[c.name, c.uni].filter(Boolean).join(" | ")}`));
+  if (page.rows?.length) lines.push("rows:", ...page.rows.map((r) => `- ${[r.name, r.city, r.rank ? `rank ${r.rank}` : undefined, r.fee ? `fee ${r.fee}` : undefined].filter(Boolean).map((v) => one(String(v))).join(" | ")}`));
+  if (page.compare?.length) lines.push("compare:", ...page.compare.map((c) => `- ${[c.name, c.uni].filter(Boolean).map((v) => one(String(v))).join(" | ")}`));
   return lines.join("\n");
 }
 /** The fixed summary of the open page, used when no model reply passes `fitsPage`. Only names and numbers read from the page; never a total. */
@@ -2587,7 +2595,7 @@ export function pageSummaryText(page: PageState, lang: "en" | "hi" | "hi-Latn"):
   return `The page is showing ${shown} ${one ? "university" : "universities"}${page.more ? " so far" : ""}${q ? ` for "${q}"` : ""}: ${list}.`;
 }
 // An answer may not say the site applied the budget, nor call what is visible the whole result list.
-const BUDGET_APPLIED = /(?:within|under|inside|fits?|fitting|matches?|matching|meets?|suits?|for) (?:your |the |this )?budget|budget (?:was|has been|is|got|were) (?:applied|used|set|taken|included|kept)|(?:filtered|sorted|narrowed|limited) (?:by|for|to) (?:your |the )?(?:budget|cost|price)|affordable|cheap(?:est)?|बजट (?:के )?(?:अंदर|में|के अनुसार|लगा)|budget (?:ke )?(?:andar|mein|ke hisaab|laga)/iu;
+const BUDGET_APPLIED = /(?:within|under|inside|fits?|fitting|matches?|matching|meets?|suits?|for) (?:your |the |this )?budget|budget (?:was|has been|is|got|were) (?:applied|used|set|taken|included|kept)|(?:filtered|sorted|narrowed|limited) (?:by|for|to) (?:your |the )?(?:budget|cost|price)|affordable|cheap(?:est)?|price[- ]range|(?:free|zero) (?:of )?cost|low[- ]cost|pocket[- ]friendly|budget[- ]friendly|(?<![\p{L}\p{M}])(?:sasta|sasti|kam kharch(?:a|e)?)(?![\p{L}\p{M}])|सस्ता|सस्ती|कम खर्च|बजट (?:के )?(?:अंदर|में|के अनुसार|लगा)|budget (?:ke )?(?:andar|mein|ke hisaab|laga)/iu;
 const WHOLE_LIST = /(?<![\p{L}\p{M}])(?:all|every|entire|whole|complete|total(?:ly)?|altogether|sabhi|saare|saari|sare|kul)(?![\p{L}\p{M}])|सभी|सारे|सारी|कुल|पूरी सूची/iu;
 const CURRENCY_AMOUNT = /[€$£₹]\s?\d[\d.,]*|(?<![\p{L}\p{N}])(?:rs\.?|inr|eur|usd|gbp|cad|aud)\s?\d[\d.,]*|\d[\d.,]*\s?(?:lakhs?|crores?|euros?|dollars?|pounds?|rupees?|eur|usd|gbp|cad|aud|inr)(?![\p{L}])|लाख|करोड़/giu;
 /** True only when the answer names at least one row of the page, no other university, only numbers that are on the page, any money amount
