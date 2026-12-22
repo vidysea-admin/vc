@@ -27,13 +27,15 @@ import {
   anonymousSafetyScreenFromEnv,
   buildAnonymousGraphDeps,
   createAnonymousApi,
+  guestCacheSkipped,
+  splitPageField,
   withAnonymousRoutes,
 } from "../src/anonymous.js";
 import { GroundingBudget, MockGroundedAnswerer, MockProvider, RulesProvider } from "@vc/providers";
 import { ANONYMOUS_REPHRASE_TEXT, ANONYMOUS_SIGN_IN_TEXT, GUEST_OWN_DATA_SIGN_IN_TEXT, PATHLYNKS_REPHRASE_TEXT, PATHLYNKS_SIGN_IN_TEXT } from "@vc/engine";
 import { createFakeMongoClient } from "@vc/db/testing";
 import { VC_DB_NAME } from "@vc/db";
-import { APPROVER, CHAIN_ENV, GOOD_CLAIM, NOW, SKILLS_DIR, SPEAKERS, ask, anonRequest, anonWorld, assertRefusedNamingB13, cleanupGates, gatesFixture, kbAnswerProvider, nonEmptyCollections, realB13IsSigned, realGatesWithB13Pending, recordingKb, stubOllamaFetch, stubOllamaRouted } from "./anonymous-fixtures.js";
+import { APPROVER, CHAIN_ENV, GOOD_CLAIM, NOW, SKILLS_DIR, SPEAKERS, ask, anonRequest, anonWorld, assertRefusedNamingB13, captureOutput, cleanupGates, gatesFixture, kbAnswerProvider, nonEmptyCollections, realB13IsSigned, realGatesWithB13Pending, recordingKb, stubOllamaFetch, stubOllamaRouted } from "./anonymous-fixtures.js";
 
 const REPO_GATES = fileURLToPath(new URL("../../../qa/gates", import.meta.url));
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -1482,4 +1484,72 @@ test("W14 understand: a vidysea-dev guest turn logs one text-free chat_understan
     assert.equal(lines[0]!.role, "guest");
     assert.ok(!/options/i.test(JSON.stringify(lines[0])));
   } finally { base.cleanup(); on.cleanup(); }
+});
+
+// ---------------------------------------------------------------------------
+// Side-by-side: `page` and `outcome` on the guest route. `page` is untrusted display data: a bad one is dropped and never fails the turn.
+// ---------------------------------------------------------------------------
+const GOOD_PAGE = { v: 1, at: "search", state: "ready", q: "masters in data science in Canada under 10 lakh", shown: 2, rows: [{ name: "Sentinel University Alpha", city: "Toronto" }, { name: "Sentinel University Beta" }] };
+
+test("splitPageField: a good page is returned and removed from the rest; a malformed, oversized or unknown-key page is dropped; nothing throws", () => {
+  const good = splitPageField({ text: "hi", page: GOOD_PAGE, invite: false });
+  assert.deepEqual(good.page, GOOD_PAGE);
+  assert.deepEqual(good.rest, { text: "hi", invite: false });
+  const bads: unknown[] = [
+    { ...GOOD_PAGE, extra: 1 }, { ...GOOD_PAGE, v: 2 }, { ...GOOD_PAGE, rows: Array.from({ length: 9 }, (_, i) => ({ name: "U" + i })) },
+    { ...GOOD_PAGE, rows: [{ name: "x".repeat(121) }] }, { ...GOOD_PAGE, q: "a\u202Eb" },
+    { ...GOOD_PAGE, filters: Array.from({ length: 12 }, (_, i) => ({ k: "k" + "a".repeat(i), v: "v".repeat(120) })), rows: Array.from({ length: 8 }, () => ({ name: "n".repeat(120), city: "c".repeat(80), rank: "r".repeat(40), fee: "f".repeat(60) })) },
+    "a string", 5, null, [1], {},
+  ];
+  for (const bad of bads) {
+    const r = splitPageField({ text: "hi", page: bad });
+    assert.equal(r.page, undefined, JSON.stringify(bad).slice(0, 80));
+    assert.equal("page" in r.rest, false);
+  }
+  assert.equal(splitPageField({ text: "hi" }).page, undefined);
+});
+
+test("guestCacheSkipped: a page, an outcome, or a decide tenant with the understand step on bypasses the cache; mode off does not", () => {
+  assert.equal(guestCacheSkipped({ page: undefined, outcome: undefined, mode: "off", understand: true }), false);
+  assert.equal(guestCacheSkipped({ page: undefined, outcome: undefined, mode: "shadow", understand: true }), false);
+  assert.equal(guestCacheSkipped({ page: GOOD_PAGE as never, outcome: undefined, mode: "off", understand: false }), true);
+  assert.equal(guestCacheSkipped({ page: undefined, outcome: true, mode: "off", understand: false }), true);
+  assert.equal(guestCacheSkipped({ page: undefined, outcome: undefined, mode: "decide", understand: true }), true);
+  assert.equal(guestCacheSkipped({ page: undefined, outcome: undefined, mode: "decide", understand: false }), false, "no understand step wired: nothing decides");
+});
+
+test("a guest turn with a good, malformed, oversized or unknown-key page is answered 200; a bad page never turns it into a 400", async () => {
+  for (const page of [GOOD_PAGE, { ...GOOD_PAGE, extra: 1 }, { ...GOOD_PAGE, v: 9 }, "x".repeat(3000), 42, { ...GOOD_PAGE, rows: Array.from({ length: 30 }, (_, i) => ({ name: "n" + i })) }]) {
+    const w = anonWorld();
+    try {
+      const res = await w.handler(anonRequest({ text: "What are the tuition fees for public universities in Germany?", page }));
+      assert.equal(res.status, 200, JSON.stringify(page).slice(0, 60));
+    } finally { w.cleanup(); }
+  }
+});
+
+test("an unknown other key still fails as before; outcome:false is refused; a crisis text with a bad page is still answered", async () => {
+  const w = anonWorld();
+  try {
+    const unknown = await w.handler(anonRequest({ text: "What are the tuition fees for public universities in Germany?", page: GOOD_PAGE, tenant: "x" }));
+    assert.equal(unknown.status, 400);
+    const falseOutcome = await w.handler(anonRequest({ text: "What are the tuition fees for public universities in Germany?", outcome: false }));
+    assert.equal(falseOutcome.status, 400);
+    const crisis = await w.handler(anonRequest({ text: "I want to kill myself", page: { junk: true }, outcome: false }));
+    assert.equal(crisis.status, 200);
+    assert.equal(JSON.parse(crisis.body).state, "escalated");
+  } finally { w.cleanup(); }
+});
+
+test("page text is never logged or stored: no collection changes because of it and its words are in no log line or output", async () => {
+  const w0 = anonWorld();
+  const w1 = anonWorld();
+  try {
+    const q = "What are the tuition fees for public universities in Germany?";
+    await w0.handler(anonRequest({ text: q }));
+    const { output } = await captureOutput(async () => { await w1.handler(anonRequest({ text: q, page: GOOD_PAGE, outcome: true })); });
+    assert.deepEqual(nonEmptyCollections(w1.fakeDb), nonEmptyCollections(w0.fakeDb));
+    const everything = JSON.stringify([w1.logs, output, w1.fakeDb.collection("anonymous_counters").all()]);
+    assert.doesNotMatch(everything, /Sentinel University|Toronto|masters in data science/);
+  } finally { w0.cleanup(); w1.cleanup(); }
 });

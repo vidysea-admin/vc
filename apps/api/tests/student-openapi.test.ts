@@ -46,6 +46,7 @@ test("the draft covers chat, voice-session, anonymous, profile and fact-confirm 
     "GET /v1/students/{studentId}/chat/profile": ["student"],
     "GET /v1/students/{studentId}/chat/threads": ["student"],
     "POST /v1/students/{studentId}/chat/profile/facts/{factId}/decision": ["student"],
+    "POST /v1/students/{studentId}/chat/arrival/arm": ["student"],
     "POST /v1/public/chat/turns": [],
     "POST /v1/public/chat/history": [],
   };
@@ -101,6 +102,8 @@ test("component schemas match the Zod shapes (names, required, strictness)", () 
   parity("ProfileResponse", S.ProfileResponseSchema);
   parity("FactDecisionRequest", S.FactDecisionRequestSchema);
   parity("TurnRequest", S.TurnRequestSchema);
+  parity("PageState", S.PageStateSchema);
+  parity("ArrivalArmed", S.ArrivalArmedSchema);
   parity("TurnResponse", S.TurnResponseSchema);
   parity("ThreadCreated", S.ThreadCreatedSchema);
   parity("ThreadTurn", S.ThreadTurnSchema);
@@ -181,4 +184,39 @@ test("T-055.12 owner-only record tables and preference markers are documented on
   assert.deepEqual([rows.minItems,rows.maxItems,rows.items.minItems,rows.items.maxItems], [1,10,2,2]);
   assert.equal(schemas.AnonymousTurnResponse.properties.liveTable, undefined);
   assert.equal(schemas.ThreadTurn.properties.liveTable, undefined);
+});
+
+// Side-by-side: the page the widget read, the outcome flag, the arm route and the hand-over note are documented as the code takes them.
+test("side-by-side: page and outcome are on both turn requests; the arm route and the armed flag are documented; the path limit is the shared one", () => {
+  const sch = draft.components.schemas as Json;
+  for (const name of ["TurnRequest", "AnonymousTurnRequest"]) {
+    assert.deepEqual(sch[name].properties.page, { $ref: "#/components/schemas/PageState" }, name);
+    assert.equal(sch[name].properties.outcome.const, true, name);
+    assert.match(sch[name].properties.outcome.description, /OUTCOME|fixed text|automatic/i, name);
+    assert.ok(!(sch[name].required ?? []).includes("page") && !(sch[name].required ?? []).includes("outcome"), name);
+  }
+  assert.match(sch.PageState.description, /untrusted/i);
+  assert.match(sch.PageState.description, /never stored|not stored/i);
+  assert.equal(sch.PageState.properties.rows.maxItems, 8);
+  assert.equal(sch.PageState.properties.v.const, 1);
+  const arrival = sch.ThreadList.properties.arrival;
+  assert.equal(arrival.properties.armed.const, true);
+  assert.equal(arrival.properties.path.pattern, S.SITE_SEARCH_PATH_RE.source, "the path limit is the shared regex");
+  assert.deepEqual(arrival.required, ["label", "path"]);
+  const arm = draft.paths["/v1/students/{studentId}/chat/arrival/arm"].post;
+  assert.equal(arm.operationId, "armChatArrival");
+  assert.deepEqual(arm["x-roles"], ["student"]);
+  assert.deepEqual(arm.responses["200"].content["application/json"].schema, { $ref: "#/components/schemas/ArrivalArmed" });
+  assert.equal(arm.requestBody.required, false);
+  assert.ok(arm.responses["429"] && arm.responses["401"], "the same errors as the other student routes");
+});
+
+test("side-by-side: the open-page descriptions no longer say the address is never the student's words", () => {
+  const sch = draft.components.schemas as Json;
+  for (const name of ["TurnResponse", "AnonymousTurnResponse"]) {
+    const d = sch[name].properties.hostAction.description as string;
+    assert.doesNotMatch(d, /never from the student's text/i, name);
+    assert.match(d, /student's own search words/i, name);
+    assert.match(d, /personal-detail check/i, name);
+  }
 });

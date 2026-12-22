@@ -15,9 +15,11 @@ import { GATE_FILES, GoLiveRefusedError } from "../src/go-live-gate.js";
 import { CHAT_FLAG_ENV, CHAT_ROUTES, ChatConfigError, MAX_CHAT_BODY_BYTES, chatEnabledFromEnv, createChatApi, withChatRoutes } from "../src/chat.js";
 import { API_ROUTES, BodyTooLargeError, createApiHandler } from "../src/server.js";
 import { createJwtVerifier, createPartnerStudentVerifier, jwtConfigFromEnv } from "../src/auth.js";
-import { addPartner, createMongoPartnerStore, createPartnerRegistry } from "../src/partners.js";
+import { DEFAULT_MEMORY_POLICY, addPartner, createMongoPartnerStore, createPartnerRegistry } from "../src/partners.js";
 import { SignJWT } from "jose";
-import { APPROVER, GERMANY_QUESTION, NOW, adult, call, chatRequest, chatWorld, cleanupGates, everythingStored, gatesFixture, kbAnswerProvider, minor, newThread, profilePath, recordingKb, studentToken, studentVerifier, threadsPath, turnsPath } from "./chat-fixtures.js";
+import { APPROVER, CRISIS_TEXT, GERMANY_QUESTION, NOW, adult, call, chatRequest, chatWorld, cleanupGates, everythingStored, gatesFixture, kbAnswerProvider, minor, newThread, profilePath, recordingKb, settle, studentToken, studentVerifier, threadsPath, turnsPath } from "./chat-fixtures.js";
+import { splitPageField } from "../src/anonymous.js";
+import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import { SKILLS_DIR, SPEAKERS, realGatesWithB13Pending } from "./anonymous-fixtures.js";
 import { GroundingBudget, MockGroundedAnswerer, MockProvider } from "@vc/providers";
 import { STUDENT_CRISIS_MESSAGE, TELE_MANAS_LINE, crisisGuard } from "@vc/engine";
@@ -1125,4 +1127,83 @@ test("5 Dec site search: a signed-in Vidysea 'i want btech from germany' reply c
   } finally {
     w.cleanup();
   }
+});
+
+// ---------------------------------------------------------------------------
+// Side-by-side: `page` and `outcome` on the signed-in turn route. `page` is untrusted display data: a bad one is dropped and never fails the turn.
+// ---------------------------------------------------------------------------
+const SBS_PAGE = { v: 1, at: "search", state: "ready", q: "masters in data science in Canada under 10 lakh", shown: 2, rows: [{ name: "Sentinel University Alpha", city: "Toronto" }, { name: "Sentinel University Beta" }] };
+const sbsPolicy = async () => ({ ...DEFAULT_MEMORY_POLICY });
+async function sbsTurn(w: ReturnType<typeof chatWorld>, token: string, threadId: string, body: Record<string, unknown>) {
+  const res = await call(w, "POST", turnsPath("stu-1", threadId), { token, body });
+  await settle();
+  return res;
+}
+
+test("splitTurnPage: a good page is kept and taken out of the body; a bad one is dropped", () => {
+  assert.deepEqual(splitPageField({ text: "x", page: SBS_PAGE }).page, SBS_PAGE);
+  assert.equal("page" in splitPageField({ text: "x", page: SBS_PAGE }).rest, false);
+  for (const bad of [{ ...SBS_PAGE, extra: 1 }, { ...SBS_PAGE, v: 2 }, { ...SBS_PAGE, rows: Array.from({ length: 9 }, (_, i) => ({ name: "U" + i })) }, "text", 7, null])
+    assert.equal(splitPageField({ text: "x", page: bad }).page, undefined);
+});
+
+test("signed-in: a good, malformed, oversized or unknown-key page is answered 200; an unknown other key is still a 400", async () => {
+  for (const page of [SBS_PAGE, { ...SBS_PAGE, extra: 1 }, { ...SBS_PAGE, v: 2 }, { ...SBS_PAGE, rows: Array.from({ length: 30 }, (_, i) => ({ name: "n" + i })) }, "x".repeat(5000), null, 12]) {
+    const w = chatWorld({ deps: { memoryPolicyForTenant: sbsPolicy } });
+    try {
+      const token = await studentToken(adult());
+      const threadId = await newThread(w, token);
+      const res = await sbsTurn(w, token, threadId, { text: GERMANY_QUESTION, page });
+      assert.equal(res.status, 200, JSON.stringify(page)?.slice(0, 60));
+    } finally { w.cleanup(); }
+  }
+  const w = chatWorld({ deps: { memoryPolicyForTenant: sbsPolicy } });
+  try {
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    assert.equal((await sbsTurn(w, token, threadId, { text: GERMANY_QUESTION, page: SBS_PAGE, tenant: "other" })).status, 400);
+    assert.equal((await sbsTurn(w, token, threadId, { text: GERMANY_QUESTION, outcome: false })).status, 400);
+  } finally { w.cleanup(); }
+});
+
+test("signed-in: a crisis text with a malformed page or outcome is still answered with the fixed crisis reply", async () => {
+  const w = chatWorld({ deps: { memoryPolicyForTenant: sbsPolicy } });
+  try {
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    const res = await sbsTurn(w, token, threadId, { text: CRISIS_TEXT, page: { junk: true }, outcome: false });
+    assert.equal(res.status, 200, res.body);
+    assert.equal(res.json.state, "escalated");
+  } finally { w.cleanup(); }
+});
+
+test("signed-in: page text appears in no stored document and no log line", async () => {
+  const w = chatWorld({ deps: { memoryPolicyForTenant: sbsPolicy } });
+  try {
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    const res = await sbsTurn(w, token, threadId, { text: GERMANY_QUESTION, page: SBS_PAGE, outcome: true });
+    assert.equal(res.status, 200, res.body);
+    assert.doesNotMatch(everythingStored(w.fakeDb), /Sentinel University|Toronto|data science in Canada/);
+    assert.doesNotMatch(JSON.stringify(w.logs), /Sentinel University|Toronto|data science in Canada/);
+  } finally { w.cleanup(); }
+});
+
+test("signed-in: an outcome turn (the fixed text, outcome:true) is stored like any message but learns no fact from the text", async () => {
+  let extracted = 0;
+  const w = chatWorld({ deps: { memoryPolicyForTenant: sbsPolicy, extractFacts: async () => (extracted++, [{ key: "country", value: "Germany" }]) } });
+  try {
+    const token = await studentToken(adult());
+    const threadId = await newThread(w, token);
+    const res = await sbsTurn(w, token, threadId, { text: OUTCOME_TURN_TEXT, outcome: true, page: SBS_PAGE });
+    assert.equal(res.status, 200, res.body);
+    const turns = (await call(w, "GET", `${threadsPath("stu-1")}/${threadId}`, { token })).json.turns;
+    assert.ok(JSON.stringify(turns).includes(OUTCOME_TURN_TEXT), "the turn is stored like any message");
+    assert.equal(extracted, 0, "no fact is learned from the fixed text");
+    assert.equal(w.fakeDb.collection(COLLECTION_NAMES.profile_facts).all().length, 0);
+    // The same call without the flag, or with another text, still learns.
+    await sbsTurn(w, token, threadId, { text: GERMANY_QUESTION, outcome: true });
+    await sbsTurn(w, token, threadId, { text: OUTCOME_TURN_TEXT });
+    assert.equal(extracted, 2, "outcome:true with another text, and the fixed text without the flag, are ordinary turns");
+  } finally { w.cleanup(); }
 });

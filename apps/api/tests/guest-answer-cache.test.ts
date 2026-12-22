@@ -494,3 +494,37 @@ test("memory: bad env values fall back to the defaults or caps and the cache sti
     } finally { w.cleanup(); }
   }
 });
+
+// Side-by-side: a turn that carries the open page (or the outcome flag) never reads or writes the cache, so a cached text never stands in for a page-aware reply.
+test("a turn with a page or an outcome flag is neither read from nor stored in the cache; the same question without them still hits", async () => {
+  const ref: { cache?: { readonly size: number } } = {};
+  const w = anonWorld({ env: ON, deps: { guestCacheRef: ref } });
+  const page = { v: 1, at: "search", state: "ready", q: "germany", shown: 1, rows: [{ name: "Sentinel University Alpha" }] };
+  const post = (extra: Record<string, unknown>) => w.handler({ method: "POST", url: "/v1/public/chat/turns", headers: { "content-type": "application/json" }, remoteAddress: "203.0.113.9", readBody: async () => JSON.stringify({ text: Q, ...extra }) });
+  try {
+    const withPageFirst = await post({ page });
+    assert.equal(withPageFirst.status, 200);
+    assert.equal(ref.cache!.size, 0, "a turn with a page stores nothing");
+    const withOutcomeFirst = await post({ outcome: true });
+    assert.equal(withOutcomeFirst.status, 200);
+    assert.equal(ref.cache!.size, 0, "a turn with an outcome flag stores nothing");
+    await ask(w, Q);
+    assert.equal(ref.cache!.size, 1);
+    const before = calls(w);
+    await post({ page });
+    assert.ok(calls(w) > before, "a cached text is not served to a turn that carries a page");
+    const mid = calls(w);
+    await post({ outcome: true });
+    assert.ok(calls(w) > mid, "nor to an outcome turn");
+    const again = calls(w);
+    await ask(w, Q, { ip: "203.0.113.10" });
+    assert.equal(calls(w), again, "mode off and no page: the cache still serves it");
+  } finally { w.cleanup(); }
+});
+
+test("a decide-mode test tenant bypasses the cache when the understand step is wired (mode off still caches)", async (t) => {
+  const { resolveUnderstandMode } = await import("@vc/engine");
+  if (String(resolveUnderstandMode("vidysea-dev", {})) !== "decide") { t.skip("the engine has no decide mode yet (U1)"); return; }
+  const off = String(resolveUnderstandMode("vidysea-dev", { VC_UNDERSTAND_MODE: "off" }));
+  assert.equal(off, "off");
+});

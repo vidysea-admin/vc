@@ -17,6 +17,7 @@ import {
   FACT_DECISION_ACTIONS,
   MAX_TURN_TEXT_LENGTH,
   PROFILE_FACT_SOURCES,
+  SITE_SEARCH_PATH_RE,
   SOURCE_KINDS,
   SYNTHETIC_STUDENT_ID_PREFIX,
   TURN_CHANNELS,
@@ -407,6 +408,26 @@ const idStr = { type: "string", minLength: 1, maxLength: 128 } as const;
 const dateTime = { type: "string", format: "date-time" } as const;
 
 const studentErrors = { ...errors, "429": { $ref: "#/components/responses/TooManyRequests" } } as const;
+/** What the widget read from the open site page (side-by-side, test tenants only). Mirrors PageStateSchema in @vc/schemas. */
+const pageTxt = (max: number, description?: string) => str({ maxLength: max, ...(description ? { description } : {}) });
+const PAGE_STATE_DOC = {
+  type: "object",
+  additionalProperties: false,
+  required: ["v", "state", "at"],
+  description: "Untrusted display data: the visible text of the site page that is open now (never form values, ids or links), read by the widget and sent with a message so the chat can speak only about what the page shows. A malformed one is dropped and never fails the turn. It is masked before any model sees it, never stored, cached or logged, and never grants access to anything. At most 4000 characters as JSON.",
+  properties: {
+    v: { const: 1 },
+    at: { enum: ["search", "compare", "shortlist", "other"] },
+    state: { enum: ["loading", "ready", "empty", "error", "unreadable"] },
+    q: pageTxt(200, "The page's own ?q="),
+    filters: { type: "array", maxItems: 12, items: { type: "object", additionalProperties: false, required: ["k", "v"], properties: { k: str({ pattern: "^[a-z_]{1,40}$" }), v: pageTxt(120) } } },
+    shown: { type: "integer", minimum: 0, maximum: 200, description: "Cards visible now, never the total" },
+    more: { type: "boolean", description: "The page offers more, or cards were still arriving" },
+    rows: { type: "array", maxItems: 8, items: { type: "object", additionalProperties: false, required: ["name"], properties: { name: pageTxt(120), city: pageTxt(80), rank: pageTxt(40), fee: pageTxt(60) } } },
+    compare: { type: "array", maxItems: 8, items: { type: "object", additionalProperties: false, required: ["name"], properties: { name: pageTxt(120), uni: pageTxt(120) } } },
+  },
+} as const;
+const OUTCOME_DOC = { const: true, description: "Only ever true. Marks the one automatic turn the widget sends after a page the chat opened has settled: its text is the fixed OUTCOME_TURN_TEXT of the schemas package, it is stored like any message, and nothing is learned from it as a student statement." } as const;
 const draftOp = (roles: readonly string[], op: object) => ({ "x-roles": roles, "x-enabled": false, ...op });
 
 const eventId = { type: "string", minLength: 1, maxLength: 128 } as const;
@@ -499,7 +520,9 @@ export const STUDENT_API_DRAFT = {
       QuestContext:{type:"object",additionalProperties:false,required:["role","island"],properties:{role:{enum:["greeter","ikigai","cadence","coach","decide"]},island:{enum:["hub","dashboard","help","know-yourself","career-selection","profile-building","university-selection"]}}},
       ThreadCreateRequest:{type:"object",additionalProperties:false,properties:{quest:ref("QuestContext")}},
       ThreadMetadata:{type:"object",additionalProperties:false,required:["threadId","createdAt","lastActivityAt","textStored"],properties:{threadId:idStr,createdAt:dateTime,lastActivityAt:dateTime,textStored:{type:"boolean"},quest:ref("QuestContext")}},
-      ThreadList:{type:"object",additionalProperties:false,required:["threads"],properties:{threads:{type:"array",maxItems:50,items:ref("ThreadMetadata")},nextCursor:str({maxLength:1024}),arrival:{type:"object",additionalProperties:false,required:["label","path"],description:"G6 part 2B: a one-time university search carried over from the linked account on the other site; offered as a button only",properties:{label:str({minLength:1,maxLength:160}),path:str({pattern:"^/search\\?[^\\s#]{1,400}$"})}}}},
+      ThreadList:{type:"object",additionalProperties:false,required:["threads"],properties:{threads:{type:"array",maxItems:50,items:ref("ThreadMetadata")},nextCursor:str({maxLength:1024}),arrival:{type:"object",additionalProperties:false,required:["label","path"],description:"A one-time university search carried over from the linked account on the other site: offered as a button, or opened by itself when armed (the student pressed the switch)",properties:{label:str({minLength:1,maxLength:160}),path:str({pattern:SITE_SEARCH_PATH_RE.source}),armed:{const:true,description:"Only ever true: the student pressed the switch, so this search may open by itself. Absent: offer a button only."}}}}},
+      ArrivalArmed:{type:"object",additionalProperties:false,required:["armed"],description:"Whether an unexpired hand-over note of this student was there to arm. Always false for a Vidysea student or any other tenant.",properties:{armed:{type:"boolean"}}},
+      PageState:PAGE_STATE_DOC,
       ProfileResponse: {
         type: "object",
         additionalProperties: false,
@@ -522,6 +545,8 @@ export const STUDENT_API_DRAFT = {
           clientTurnId: str({ minLength: 1, maxLength: 128, description: "Idempotency key: a retry returns the same turn" }),
           guestChatId: str({ maxLength: 128, description: "The guest chat id (16-64 characters of A-Z a-z 0-9 _ -) the widget kept for this browser tab, sent once on the first signed-in turn: the student's earlier unclaimed guest turns of the same tenant are copied into this thread. Any other value is ignored" }),
           memoryConfirmation: ref("MemoryConfirmation"),
+          page: ref("PageState"),
+          outcome: OUTCOME_DOC,
           quest: { type: "object", additionalProperties: false, required: ["role", "island"], description: "Presentation context only; no identity, facts or permissions", properties: {
             role: { type: "string", enum: ["greeter", "ikigai", "cadence", "coach", "decide"] },
             island: { type: "string", enum: ["hub", "dashboard", "help", "know-yourself", "career-selection", "profile-building", "university-selection"] },
@@ -584,7 +609,7 @@ export const STUDENT_API_DRAFT = {
             type: "array", minItems: 2, maxItems: 2, items: { type: "object" },
             description: "Server-built A2UI v0.9 createSurface and updateComponents. Catalog (closed): Card, Column, Row, Text, Button, CheckBox, plus the VC catalog ToolCard {label, purpose, open: {href}}, Chips {items: [{label, ask}], 2-3}, StepList {steps}, ConfirmCard {title, fields, tickBox?, button: {label, action}}. A VC button action is only open {href: https}, ask {text} or act {id: shortlist.add, inputs} (the widget runs act in the student's own browser, never the server). Signed vc_switch uses a fixed Card, Column, unchecked CheckBox, primary Button and Text in that order. The button event carries one destination identifier from vy_shortlist, vy_journey, vy_applications, vy_scholarships, vy_search, vy_dashboard, pl_assessments, pl_activities, pl_subjects, pl_matches or pl_dashboard. It requires student confirmation and carries no redirect address or credentials. Built by the server from tool results, never by the model. Absent on crisis, sign-in, helpline and error replies.",
           },
-          hostAction: { type: "object", additionalProperties: false, required: ["type", "url", "label"], properties: { type: { type: "string", enum: ["open"] }, url: { type: "string", format: "uri", maxLength: 600, pattern: "^https://" }, label: { type: "string", minLength: 1, maxLength: 200 } }, description: "Optional page action (5 Dec 2026): open the partner site's own search page beside the chat. The address is built by the server from closed lists (study level, field, one country), never from the student's text. The widget runs it only on a live reply, only for its own page's site and the /search path. Never stored; absent on crisis, sign-in, helpline and error replies." },
+          hostAction: { type: "object", additionalProperties: false, required: ["type", "url", "label"], properties: { type: { type: "string", enum: ["open"] }, url: { type: "string", format: "uri", maxLength: 600, pattern: "^https://" }, label: { type: "string", minLength: 1, maxLength: 200 } }, description: "Optional page action (5 Dec 2026): open the partner site's own search page beside the chat. The address is built by the server from closed lists (study level, field, countries); on the two test tenants it may also hold the student's own search words, only after a personal-detail check (a name, number, e-mail or link keeps them out and the closed-list label is used instead). The widget runs it only on a live reply, only for its own page's site and the /search path. Never stored; absent on crisis, sign-in, helpline and error replies." },
           signInSuggested: { const: true, description: "Only ever true, never set on a signed-in reply: a guest answer that also invites the visitor to sign in for personal guidance" },
         },
       },
@@ -629,6 +654,8 @@ export const STUDENT_API_DRAFT = {
         properties: {
           text: str({ minLength: 1, maxLength: MAX_TURN_TEXT_LENGTH }),
           invite: { type: "boolean", default: true, description: "false: the reply carries no sign-in invitation (a sign_in_required reply asks for the question in a general way instead)" },
+          page: ref("PageState"),
+          outcome: OUTCOME_DOC,
           chatId: str({ maxLength: 128, description: "Optional guest chat id (16-64 characters of A-Z a-z 0-9 _ -). Read only for a partner listed in VC_GUEST_LOG_TENANTS, where the turn is then kept with its real text (D-177); any other value, or an unlisted partner, keeps nothing and the turn is still answered" }),
           context: {
             type: "array",
@@ -656,7 +683,7 @@ export const STUDENT_API_DRAFT = {
           sources: { type: "array", items: ref("Source") },
           answerBasis: { enum: ["model_knowledge", "web"], description: "model_knowledge: the reply came from the model's own knowledge and no relevant source was found. web: no knowledge-base source, the reply is a web-grounded answer with its web sources listed" },
           ui: { type: "array", minItems: 2, maxItems: 2, items: { type: "object" }, description: "Optional A2UI v0.9 surface: a createSurface message then an updateComponents message. Catalog (closed): Card, Column, Row, Text, Button, plus the VC catalog ToolCard {label, purpose, open: {href}}, Chips {items: [{label, ask}], 2-3}, StepList {steps}, ConfirmCard {title, fields, tickBox?, button: {label, action}}. A VC button action is only open {href: https}, ask {text} or act {id: shortlist.add, inputs} (the widget runs act in the student's own browser, never the server). Built by the server from tool results, never by the model. Absent on crisis, sign-in, helpline and error replies." },
-          hostAction: { type: "object", additionalProperties: false, required: ["type", "url", "label"], properties: { type: { type: "string", enum: ["open"] }, url: { type: "string", format: "uri", maxLength: 600, pattern: "^https://" }, label: { type: "string", minLength: 1, maxLength: 200 } }, description: "Optional page action (5 Dec 2026): open the partner site's own search page beside the chat. The address is built by the server from closed lists (study level, field, one country), never from the student's text. The widget runs it only on a live reply, only for its own page's site and the /search path. Never stored; absent on crisis, sign-in, helpline and error replies." },
+          hostAction: { type: "object", additionalProperties: false, required: ["type", "url", "label"], properties: { type: { type: "string", enum: ["open"] }, url: { type: "string", format: "uri", maxLength: 600, pattern: "^https://" }, label: { type: "string", minLength: 1, maxLength: 200 } }, description: "Optional page action (5 Dec 2026): open the partner site's own search page beside the chat. The address is built by the server from closed lists (study level, field, countries); on the two test tenants it may also hold the student's own search words, only after a personal-detail check (a name, number, e-mail or link keeps them out and the closed-list label is used instead). The widget runs it only on a live reply, only for its own page's site and the /search path. Never stored; absent on crisis, sign-in, helpline and error replies." },
           signInSuggested: {
             const: true,
             description: "Only ever true. Set on a PathLynks guest answer (state ok) built from the public Career Library that also invites the visitor to sign in for guidance personal to them; the widget then shows its Sign in button (data-vc-signin-url). Absent on every other reply.",
@@ -785,6 +812,15 @@ export const STUDENT_API_DRAFT = {
         responses: { "200": ok("The updated profile", ref("ProfileResponse")), ...studentErrors },
       }),
     },
+    "/v1/students/{studentId}/chat/arrival/arm": {
+      post: draftOp(["student"], {
+        operationId: "armChatArrival",
+        summary: "The student pressed the switch to the other site: arm the one-time university search left for them so it may open by itself (60 minutes). PathLynks only; any other tenant gets armed:false. Own account only.",
+        parameters: [studentId],
+        requestBody: { required: false, content: { "application/json": { schema: { type: "object", additionalProperties: false, maxProperties: 0 } } } },
+        responses: { "200": ok("Whether a note was armed", ref("ArrivalArmed")), "413": { description: "Body larger than 1 KiB", ...json(ref("AnonymousError")) }, "503": { description: "The note could not be read; the body never carries the cause", ...json(ref("AnonymousError")) }, ...studentErrors },
+      }),
+    },
     "/v1/public/chat/turns": {
       post: draftOp([], {
         operationId: "postAnonymousTurn",
@@ -841,7 +877,7 @@ const PARTNER_SCHEMA_NAMES = [
   "ProfileFact",
   "ProposedFact","PendingProfileChange","MemoryConfirmation","MemoryPrompt",
   "ProfileResponse",
-  "MemoryItem","MemoryGraph","QuestContext","ThreadCreateRequest","ThreadMetadata","ThreadList",
+  "MemoryItem","MemoryGraph","QuestContext","ThreadCreateRequest","ThreadMetadata","ThreadList","ArrivalArmed","PageState",
   "FactDecisionRequest",
   "TurnRequest",
   "TurnResponse",
@@ -1026,6 +1062,15 @@ export const PARTNER_OPENAPI = {
         parameters: [studentId, threadId, ...studentHeaders],
         requestBody: { required: true, ...json(ref("TurnRequest")) },
         responses: { "200": ok("The answer", ref("TurnResponse")), ...studentCommon, "413": pr("StudentTooLarge") },
+      }),
+    },
+    "/v1/students/{studentId}/chat/arrival/arm": {
+      post: studentOp({
+        operationId: "armPartnerChatArrival",
+        summary: "The student pressed the switch to the other site: arm the one-time university search left for them so it may open by itself (60 minutes). Hosted PathLynks sessions only; any other tenant gets armed:false",
+        parameters: [studentId, ...studentHeaders],
+        requestBody: { required: false, content: { "application/json": { schema: { type: "object", additionalProperties: false, maxProperties: 0 } } } },
+        responses: { "200": ok("Whether a note was armed", ref("ArrivalArmed")), ...studentCommon, "413": errorRes("Body larger than 1 KiB", "Error") },
       }),
     },
     "/v1/students/{studentId}/chat/profile": {

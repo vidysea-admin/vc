@@ -34,7 +34,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { fileURLToPath } from "node:url";
-import { AnonymousTurnOptionsSchema, AnonymousTurnResponseSchema, ANONYMOUS_COUNTER_KINDS, GUEST_CHAT_ID_PATTERN, resolveLimits } from "@vc/schemas";
+import { AnonymousTurnOptionsSchema, AnonymousTurnResponseSchema, ANONYMOUS_COUNTER_KINDS, GUEST_CHAT_ID_PATTERN, PageStateSchema, resolveLimits, type PageState } from "@vc/schemas";
 import { GUEST_CLAIM_ERASED, MIN_AUDIT_HMAC_KEY_LENGTH } from "@vc/db";
 import type { AnonymousCounterDoc, GuestChatLogDoc } from "@vc/db";
 import {
@@ -48,6 +48,7 @@ import {
   guestModelQuestion,
   maskGuestIdentifiers,
   classifyQuestion,
+  resolveUnderstandMode,
   runStudentTurn,
   compileStudentGraph,
   TURN_STAGES,
@@ -228,6 +229,27 @@ const positiveInt = (raw: string | undefined, fallback: number): number => {
 };
 
 /** The normalised, already-redacted question: lower-case, collapsed spaces, trailing punctuation stripped. */
+/**
+ * Side-by-side: `page` is what the widget read from the open site page. It is untrusted display data: it never fails a turn, is masked before any model
+ * sees it, and is never stored, cached or logged. This takes it out of the body BEFORE the options schema runs, so a malformed one (unknown key, wrong
+ * version, too many rows, a bidi character, over 4000 characters) is simply dropped and the turn goes on without it.
+ */
+export function splitPageField<T extends Record<string, unknown>>(body: T): { rest: Omit<T, "page">; page: PageState | undefined } {
+  const { page, ...rest } = body;
+  if (page === undefined) return { rest, page: undefined };
+  const checked = PageStateSchema.safeParse(page);
+  return { rest, page: checked.success ? checked.data : undefined };
+}
+
+/**
+ * Side-by-side: the guest answer cache is neither read nor written when the turn carries a page or an outcome (the answer depends on the page), or
+ * when the turn's tenant is in "decide" mode with the understand step wired (the reply may open a search, so an old text would never open it).
+ * `mode` is compared as a string so this compiles whether or not the engine's mode type already holds "decide".
+ */
+export function guestCacheSkipped(input: { page: unknown; outcome: unknown; mode: string; understand: boolean }): boolean {
+  return input.page !== undefined || input.outcome !== undefined || (input.understand && input.mode === "decide");
+}
+
 export function guestCacheQuestion(redacted: string): string {
   return redacted.normalize("NFC").toLowerCase().replace(/\s+/gu, " ").trim().replace(/[\s.!?,;:\u0964\u061F]+$/u, "");
 }
@@ -1031,7 +1053,9 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
       // The body is {"text": <string>} plus the schema's optional fields (AnonymousTurnOptionsSchema: invite). Length is the graph's call (an over-long
       // crisis message must still be scanned before it is refused, U6h L5), so it is not checked here. Any other field, including a tenant or student id, is refused.
       if (typeof json !== "object" || json === null || Array.isArray(json)) return fail(400, "invalid_request");
-      const { text, chatId: suppliedChatId, ...rest } = json as { text?: unknown; chatId?: unknown } & Record<string, unknown>;
+      const { text, chatId: suppliedChatId, ...restWithPage } = json as { text?: unknown; chatId?: unknown } & Record<string, unknown>;
+      // Side-by-side: the page is read apart from the options, so a bad one is dropped and never turns a turn into a 400.
+      const { rest, page } = splitPageField(restWithPage);
       if (typeof text !== "string") return fail(400, "invalid_request");
       // D-177: a chat id is never a reason to refuse a turn. Only a 16-64 character [A-Za-z0-9_-] string counts; anything else is "no chat id".
       const chatId = typeof suppliedChatId === "string" && GUEST_CHAT_ID_PATTERN.test(suppliedChatId) ? suppliedChatId : undefined;
@@ -1090,13 +1114,16 @@ export function createAnonymousApi(deps: AnonymousApiDeps, route: AnonymousRoute
             ...(publicPartner === undefined ? {} : { publicPartner }),
             ...(publicPage === undefined ? {} : { publicPage }),
             ...(invite === false ? { invite: false } : {}),
+            // Side-by-side: the page and the outcome flag reach the graph only for the two guest partners, and are never logged or stored here.
+            ...(publicPartner !== undefined && page !== undefined ? { page } : {}),
+            ...(publicPartner !== undefined && options.success && options.data.outcome ? { outcome: true as const } : {}),
             // Unit 3 (e): context reaches the graph only for the two guest partners; no partner and "pathlynks" ignore it. Never logged here.
             ...(publicPartner !== undefined && options.success && options.data.context?.length ? { context: options.data.context } : {}),
           }, probe));
         // w13: the guest answer cache. The lookup sits AFTER the safety screen that is run here: `level` (crisisGuard on the full text, above) must be "none" and
         // stressSignal must be false, else the turn goes to the engine, which answers it. Only a first-turn, context-free, unmasked question of a listed tenant is looked up.
         const cacheTenant = partnerId ?? "public";
-        if (guestCache !== undefined && guestCacheTenants.has(cacheTenant) && level === "none" && text.length <= MAX_STUDENT_TEXT && !stressSignal(text) && !(options.success && options.data.context?.length)) {
+        if (guestCache !== undefined && guestCacheTenants.has(cacheTenant) && !guestCacheSkipped({ page, outcome: options.success ? options.data.outcome : undefined, mode: String(resolveUnderstandMode(publicPartner, deps.understand?.env ?? {})), understand: deps.understand !== undefined }) && level === "none" && text.length <= MAX_STUDENT_TEXT && !stressSignal(text) && !(options.success && options.data.context?.length)) {
           const redacted = guestModelQuestion(text, deps.speakers);
           if (redacted === text && maskGuestIdentifiers(text).spans.length === 0 && classifyQuestion(text).class === "generic") {
             const q = guestCacheQuestion(redacted);

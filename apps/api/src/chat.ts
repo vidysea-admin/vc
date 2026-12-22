@@ -75,6 +75,7 @@ import {
   MIN_AUDIT_HMAC_KEY_LENGTH,
   isPersonSubject,
   mergePersonHistory,
+  armArrival,
   leaveArrival,
   takeArrival,
   resolvePerson,
@@ -111,6 +112,7 @@ import {
   ThreadCreateRequestSchema,
   ThreadListSchema,
   ThreadSchema,
+  OUTCOME_TURN_TEXT,
   TurnRequestSchema,
   TurnResponseSchema,
   isSyntheticStudentId,
@@ -142,7 +144,7 @@ import {
   type TurnStage,
 } from "@vc/engine";
 import { emitEngineeringAlert, type EngineeringAlert, type GroundingBudget, type GenerateRequest, type LlmProvider } from "@vc/providers";
-import { AnonymousRateLimiter, type GuestChatLogClaimer } from "./anonymous.js";
+import { AnonymousRateLimiter, splitPageField, type GuestChatLogClaimer } from "./anonymous.js";
 import { AuthError, bearerToken, type StudentAuthContext, type StudentJwtVerifier } from "./auth.js";
 import { GATE_APPROVER_ENV, assertGoLive } from "./go-live-gate.js";
 import { NO_MEMORY_POLICY, parseMemoryPolicy, type MemoryPolicy, type ProfileReadNotice, PartnerRegistryUnavailableError, isPartnerKeyToken, partnerStudentFromHeaders, type PartnerRegistry } from "./partners.js";
@@ -160,6 +162,8 @@ export const CHAT_FLAG_ENV = "VC_CHAT_ENABLED";
  * turn route that still carries the helpline, and is never scanned.
  */
 export const MAX_CHAT_BODY_BYTES = 64 * 1024;
+/** The arm route takes `{}` or nothing. */
+const MAX_ARM_BODY_BYTES = 1024;
 export const CHAT_WINDOW_MS = 60_000;
 export const CHAT_MAX_LIMITER_KEYS = 100_000;
 /** p1-u8r M2: per student and thread, one crisis turn in this window is stored, flagged, escalated and counted (a turn of a higher level than the holder's runs in full and takes over the slot: cycle 1 H1). */
@@ -193,6 +197,7 @@ export const CHAT_ROUTES: readonly ApiRoute[] = Object.freeze(
       ["postChatTurn", "POST", "/v1/students/{studentId}/chat/threads/{threadId}/turns"],
       ["getChatProfile", "GET", "/v1/students/{studentId}/chat/profile"],
       ["decideProfileFact", "POST", "/v1/students/{studentId}/chat/profile/facts/{factId}/decision"],
+      ["armChatArrival", "POST", "/v1/students/{studentId}/chat/arrival/arm"],
     ] as const
   ).map(([id, method, path]) => ({ id, method, path, roles: "student" }) as unknown as ApiRoute),
 );
@@ -498,7 +503,7 @@ function defaultLog(line: ChatLogLine): void {
 // ---------------------------------------------------------------------------
 
 const SEG = "([A-Za-z0-9][A-Za-z0-9._-]{0,127})";
-type RouteId = "listChatThreads" | "createChatThread" | "getChatThread" | "postChatTurn" | "getChatProfile" | "decideProfileFact";
+type RouteId = "listChatThreads" | "createChatThread" | "getChatThread" | "postChatTurn" | "getChatProfile" | "decideProfileFact" | "armChatArrival";
 const MATCHERS: ReadonlyArray<{ id: RouteId; method: "GET" | "POST"; re: RegExp; names: readonly string[] }> = [
   { id: "listChatThreads", method: "GET", re: new RegExp(`^/v1/students/${SEG}/chat/threads$`), names: ["studentId"] },
   { id: "createChatThread", method: "POST", re: new RegExp(`^/v1/students/${SEG}/chat/threads$`), names: ["studentId"] },
@@ -506,6 +511,7 @@ const MATCHERS: ReadonlyArray<{ id: RouteId; method: "GET" | "POST"; re: RegExp;
   { id: "postChatTurn", method: "POST", re: new RegExp(`^/v1/students/${SEG}/chat/threads/${SEG}/turns$`), names: ["studentId", "threadId"] },
   { id: "getChatProfile", method: "GET", re: new RegExp(`^/v1/students/${SEG}/chat/profile$`), names: ["studentId"] },
   { id: "decideProfileFact", method: "POST", re: new RegExp(`^/v1/students/${SEG}/chat/profile/facts/${SEG}/decision$`), names: ["studentId", "factId"] },
+  { id: "armChatArrival", method: "POST", re: new RegExp(`^/v1/students/${SEG}/chat/arrival/arm$`), names: ["studentId"] },
 ];
 const CHAT_PREFIX = /^\/v1\/students\/[^/]+\/chat(\/|$)/;
 
@@ -1271,7 +1277,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     if (overlong && level === "none") return fail(400, "invalid_request");
     const bounded = overlong ? text.slice(0, MAX_TURN_TEXT_LENGTH) : text;
     // D-177: the guest chat id is read here and kept out of the schema parse, so a malformed one is ignored and never turns a turn into a 400.
-    const { guestChatId: suppliedGuestChatId, ...objRest } = obj as { guestChatId?: unknown } & Record<string, unknown>;
+    // Side-by-side: `page` (what the widget read from the open site page) is read apart too: a bad one is dropped and never fails the turn; a good one is
+    // display data for this reply only: it is never stored, cached or logged.
+    const { guestChatId: suppliedGuestChatId, ...objWithPage } = obj as { guestChatId?: unknown } & Record<string, unknown>;
+    const { rest: objRest, page: turnPage } = splitPageField(objWithPage);
     const guestChatId = typeof suppliedGuestChatId === "string" && GUEST_CHAT_ID_PATTERN.test(suppliedGuestChatId) ? suppliedGuestChatId : undefined;
     const parsed = TurnRequestSchema.safeParse({ ...objRest, text: bounded });
     let clientTurnId: string | undefined;
@@ -1287,6 +1296,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       if (!salvaged.success) return fail(400, "invalid_request");
       clientTurnId = salvaged.data.clientTurnId;
     }
+
+    // Side-by-side: the one automatic turn after a page settled (the fixed text plus `outcome: true`) is stored like any message but is not a student
+    // statement, so nothing is learned from its text.
+    const outcomeTurn = parsed.success && parsed.data.outcome === true && text === OUTCOME_TURN_TEXT;
 
     // A23: a crisis message is never rate limited; the scan runs on the full text before the limiter is consulted.
     const crisis = level !== "none";
@@ -1638,6 +1651,8 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
                 turnId,
                 text,
                 ...(memory?{memory}:{}),
+                ...(turnPage ? { page: turnPage } : {}),
+                ...(parsed.success && parsed.data.outcome === true ? { outcome: true as const } : {}),
                 ...(journeyOwner && snapshot && delivery?.context==="ready" && emptyVidyseaLists
                   ? {emptyVidyseaLists} : {}),
                 ...(parsed.success && parsed.data.quest ? { quest: parsed.data.quest } : thread.quest ? {quest:thread.quest} : {}),
@@ -1861,7 +1876,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             ...(response.profileFactsUsed !== undefined ? { profileFactsUsed: response.profileFactsUsed.map((f) => ({ ...f, value: redact(f.value) })) } : {}),
           });
         }
-        if (!matchHelpline && !accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined) {
+        if (!matchHelpline && !accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined && !outcomeTurn) {
           const extract = deps.extractFacts;
           const turn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId, text, response };
           startAfterReply = () => proposeFactsDetached(db, now, extract, turn,revision,redact);
@@ -1930,10 +1945,10 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             response = { ...response, ui: switchCard };
             // G6 part 2B: only the trusted engine field, only for vy_search, and only for the account this turn's pairing linked.
             const search = destination === "vy_search" && "arrivalSearch" in result ? result.arrivalSearch : undefined;
-            const other = who.other;
-            if (search && portalOwner && who.signedStudent && other && deps.persons && other.tenantId === deps.persons.vidyseaTenantId)
-              await leaveArrival(deps.dbForTenant(other.tenantId), { studentId: other.studentId, from: { tenantId: ctx.tenantId, studentId: ctx.studentId },
-                label: search.label, path: search.path, now: who.now })
+            // The note sits in the SENDER's own tenant database under the sender's id (no link is needed to leave it: the account linked when it is
+            // read gets it). A signed student, or a hosted PathLynks session of a proxy tenant (the server key names the student), may leave one.
+            if (search && portalOwner && deps.persons && (who.signedStudent || deps.persons.proxyTenants?.includes(ctx.tenantId)))
+              await leaveArrival(deps.dbForTenant(ctx.tenantId), { studentId: ctx.studentId, label: search.label, path: search.path, now: who.now })
                 .catch(() => logEvent("chat_arrival_failed"));
           }
         } else if (portalOwner) {
@@ -2067,7 +2082,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         // G6 part 2B: a signed Vidysea student who is linked right now spends their own one-time note, on the first page only (never a
         // cursor page, a proxy session or PathLynks), and only a note left by the account linked right now.
         const arrival = linkedNow && other && !cursor && who.signedStudent && deps.persons && ctx.tenantId === deps.persons.vidyseaTenantId
-          ? await takeArrival(db, { studentId: ctx.studentId, from: { tenantId: other.tenantId, studentId: other.studentId }, now: who.now }).catch(() => { logEvent("chat_arrival_failed"); return null; }) : null;
+          ? await takeArrival(deps.dbForTenant(other.tenantId), { studentId: other.studentId, now: who.now }).catch(() => { logEvent("chat_arrival_failed"); return null; }) : null;
         return respond(200,ThreadListSchema.parse({threads:page.items.map(({threadId,createdAt,lastActivityAt,textStored,quest})=>({threadId,createdAt,lastActivityAt,textStored,...(quest?{quest}:{})})),...(page.nextCursor?{nextCursor:page.nextCursor}:{}),...(arrival?{arrival}:{})}));
       }
       case "createChatThread": {
@@ -2119,6 +2134,26 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           if (!fresh || fresh.tenantId !== who.other?.tenantId || fresh.studentId !== home.studentId) return NOT_FOUND();
         }
         return respond(200, ThreadSchema.parse({ threadId, turns, ...(home.readOnlySite ? { readOnlySite: home.readOnlySite } : {}), ...(thread.quest?{quest:thread.quest}:{}), ...(thread.textStored === false ? { textStored: false } : {}) }));
+      }
+      case "armChatArrival": {
+        // The student pressed the switch on PathLynks: the unexpired note of THIS student (own tenant, own id) opens by itself on the other site.
+        let raw: string;
+        try { raw = await req.readBody(MAX_ARM_BODY_BYTES); } catch (err) { if (err instanceof BodyTooLargeError) return fail(413, "body_too_large"); throw err; }
+        if (Buffer.byteLength(raw, "utf8") > MAX_ARM_BODY_BYTES) return fail(413, "body_too_large");
+        if (raw.trim()) {
+          let parsedBody: unknown;
+          try { parsedBody = JSON.parse(raw); } catch { return fail(400, "invalid_request"); }
+          if (typeof parsedBody !== "object" || parsedBody === null || Array.isArray(parsedBody)) return fail(400, "invalid_request");
+        }
+        if (!deps.persons || ctx.tenantId !== deps.persons.pathlynksTenantId || (!who.signedStudent && !deps.persons.proxyTenants?.includes(ctx.tenantId)))
+          return respond(200, { armed: false });
+        try {
+          return respond(200, { armed: await armArrival(deps.dbForTenant(ctx.tenantId), { studentId: ctx.studentId, now: who.now }) });
+        } catch (err) {
+          if (err instanceof StudentFencedError) throw err;
+          logEvent("chat_arrival_failed");
+          return fail(503, "unavailable");
+        }
       }
       case "getChatProfile":
         return respond(200, await profileView(who,query.get("cursor")??undefined));

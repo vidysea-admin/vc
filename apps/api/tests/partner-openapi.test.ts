@@ -119,7 +119,7 @@ test("D1: every partner route in the partner, anonymous and chat code is documen
     ...ANONYMOUS_ROUTES.map((r) => key(r.method, r.path)),
     key("GET", PARTNER_OPENAPI_PATH),
   ]);
-  assert.equal(code.size, 9, "6 chat routes + the public turn + the guest read-back (3 Dec) + the openapi route");
+  assert.equal(code.size, 10, "7 chat routes (6 + the arrival arm route) + the public turn + the guest read-back (3 Dec) + the openapi route");
   const documented = new Set(operations().map((o) => key(o.method, o.path)));
   assert.deepEqual([...documented].sort(), [...code].sort());
   for (const v of VOICE_ROUTES) assert.equal(documented.has(key(v.method, v.path)), false, `${v.path} (voice) arrives with pc-voice`);
@@ -166,7 +166,7 @@ test("D1: scope rule: the page key opens only the public turn; the server key op
   const openapi = find("get", PARTNER_OPENAPI_PATH);
   assert.deepEqual(openapi.security, []);
   const studentOps = operations().filter((o) => o.path.startsWith("/v1/students/"));
-  assert.equal(studentOps.length, 6);
+  assert.equal(studentOps.length, 7, "the six chat routes and the arrival arm route");
   for (const { method, path, op } of studentOps) assert.deepEqual(op.security, [{ serverKey: [] }], `${method} ${path}: server key only`);
   const onlyPage = operations().filter((o) => JSON.stringify(o.op.security ?? []).includes("pageKey"));
   assert.deepEqual(onlyPage.map((o) => o.path), ["/v1/public/chat/turns", "/v1/public/chat/history"]);
@@ -265,6 +265,8 @@ test("D1: component schemas match the Zod shapes (names, required, strictness) a
   parity("ProfileResponse", S.ProfileResponseSchema);
   parity("FactDecisionRequest", S.FactDecisionRequestSchema);
   parity("TurnRequest", S.TurnRequestSchema);
+  parity("PageState", S.PageStateSchema);
+  parity("ArrivalArmed", S.ArrivalArmedSchema);
   parity("TurnResponse", S.TurnResponseSchema);
   parity("ThreadCreated", S.ThreadCreatedSchema);
   parity("ThreadTurn", S.ThreadTurnSchema);
@@ -274,7 +276,7 @@ test("D1: component schemas match the Zod shapes (names, required, strictness) a
   const draft = STUDENT_API_DRAFT.components.schemas as unknown as Json;
   for (const name of Object.keys(schemas).filter((n) => n !== "Error")) assert.equal(schemas[name], draft[name], `${name} is derived from the draft, not copied`);
   assert.deepEqual(schemas.Error, OPENAPI_DOCUMENT.components.schemas.Error);
-  assert.deepEqual(Object.keys(schemas).sort(), ["AnonymousError", "AnonymousTurnRequest", "AnonymousTurnResponse", "Claim", "Error", "FactDecisionRequest", "MemoryConfirmation", "MemoryGraph", "MemoryItem", "MemoryPrompt", "PendingProfileChange", "ProfileFact", "ProfileResponse", "ProposedFact", "QuestContext", "Source", "Thread", "ThreadCreateRequest", "ThreadCreated", "ThreadList", "ThreadMetadata", "ThreadTurn", "TurnRequest", "TurnResponse"]);
+  assert.deepEqual(Object.keys(schemas).sort(), ["AnonymousError", "AnonymousTurnRequest", "AnonymousTurnResponse", "ArrivalArmed", "Claim", "Error", "FactDecisionRequest", "MemoryConfirmation", "MemoryGraph", "MemoryItem", "MemoryPrompt", "PageState", "PendingProfileChange", "ProfileFact", "ProfileResponse", "ProposedFact", "QuestContext", "Source", "Thread", "ThreadCreateRequest", "ThreadCreated", "ThreadList", "ThreadMetadata", "ThreadTurn", "TurnRequest", "TurnResponse"]);
 });
 
 test("D1: enums and bounds are the exact Zod values", () => {
@@ -324,4 +326,18 @@ test("signed-in-token-hook R5: the document says the student chat routes also ac
   assert.match(serverKeyText, /never in a browser/, "the server key text still says so");
   assert.match(serverKeyText, /site token/);
   assert.match(serverKeyText, /a server key never gets an access header, not even on a 401/);
+});
+
+test("side-by-side: the partner document carries the arm route, the page and outcome fields, and the armed flag", () => {
+  const arm = (doc.paths as any)["/v1/students/{studentId}/chat/arrival/arm"].post;
+  assert.equal(arm.operationId, "armPartnerChatArrival");
+  assert.deepEqual(arm.security, [{ serverKey: [] }]);
+  assert.deepEqual(arm.responses["200"].content["application/json"].schema, { $ref: "#/components/schemas/ArrivalArmed" });
+  assert.equal(arm.requestBody.required, false);
+  for (const name of ["TurnRequest", "AnonymousTurnRequest"]) {
+    assert.deepEqual((schemas as any)[name].properties.page, { $ref: "#/components/schemas/PageState" }, name);
+    assert.equal((schemas as any)[name].properties.outcome.const, true, name);
+  }
+  assert.equal((schemas as any).ThreadList.properties.arrival.properties.armed.const, true);
+  assert.equal((schemas as any).ThreadList.properties.arrival.properties.path.pattern, S.SITE_SEARCH_PATH_RE.source);
 });
