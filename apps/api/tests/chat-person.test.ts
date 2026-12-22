@@ -709,8 +709,10 @@ const NAME_RE = /riya|sharma/i;
 const nameFacts = (key: string, value: string, source: string) => ({ profile: { facts: async () => [{ key, value, source }], getFacts: async () => [] } as never });
 
 test("the student's own profile name never reaches the note's path (PathLynks) or the open-page address (Vidysea)", async () => {
-  for (const text of ["masters in canada for riya under 10 lakh", "I am riya, masters in canada under 10 lakh", "masters in canada for Riya under 10 lakh", "Riya Sharma masters in canada", "masters in canada for RIYA SHARMA"]) {
-    const pl = decideWorld(decideOut({ countries: ["Canada"] }), nameFacts("student_name", "Riya Sharma", "pathlynks"));
+  for (const text of ["masters in canada for riya under 10 lakh", "I am riya, masters in canada under 10 lakh", "masters in canada for Riya under 10 lakh", "Riya Sharma masters in canada", "masters in canada for RIYA SHARMA", "masters in london for riya"]) {
+    // A city search gets its country behind the words, so the address and the reply do not hold the same sentence.
+    const countries = [/london/.test(text) ? "United Kingdom" : "Canada"];
+    const pl = decideWorld(decideOut({ countries }), nameFacts("student_name", "Riya Sharma", "pathlynks"));
     try {
       const pt = await tokenFor(PL, PT); const th = await newThread(pl.w, pt, PL);
       const res = await call(pl.w, "POST", turnsPath(PL, th), { token: pt, body: { text } }); await settle();
@@ -720,11 +722,13 @@ test("the student's own profile name never reaches the note's path (PathLynks) o
       assert.doesNotMatch(res.body, NAME_RE, `PathLynks reply: ${text} ${res.body.slice(Math.max(0, res.body.search(NAME_RE) - 80), res.body.search(NAME_RE) + 60)}`);
     } finally { pl.w.cleanup(); }
     for (const name of ["Riya Sharma", "riya sharma", "RIYA"]) {
-      const vy = decideWorld(decideOut({ countries: ["Canada"] }), nameFacts("name", name, "vidysea"));
+      const vy = decideWorld(decideOut({ countries }), nameFacts("name", name, "vidysea"));
       try {
         const vt = await tokenFor(VID, VT); const th = await newThread(vy.w, vt, VID);
         const res = await call(vy.w, "POST", turnsPath(VID, th), { token: vt, body: { text } }); await settle();
         assert.equal(res.status, 200, res.body);
+        assert.match(String(res.json.hostAction?.url), /\/search\?q=Master%20programmes%20in%20/, `Vidysea still opens the search, with the fixed words: ${text}`);
+        assert.match(String(res.json.hostAction?.label), /^Master programmes in /, text);
         assert.doesNotMatch(JSON.stringify(res.json.hostAction ?? null), NAME_RE, `Vidysea hostAction (${name}): ${text}`);
         assert.doesNotMatch(res.body, NAME_RE, `Vidysea reply (${name}): ${text}`);
       } finally { vy.w.cleanup(); }

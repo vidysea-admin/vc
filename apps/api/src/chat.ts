@@ -1652,8 +1652,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
                 turnId,
                 text,
                 ...(memory?{memory}:{}),
-                ...(turnPage ? { page: turnPage } : {}),
-                ...(parsed.success && parsed.data.outcome === true ? { outcome: true as const } : {}),
+                // Side by side runs on the two test sites only, as on the guest route.
+                ...(journeySite && turnPage ? { page: turnPage } : {}),
+                ...(journeySite && parsed.success && parsed.data.outcome === true ? { outcome: true as const } : {}),
                 ...(journeyOwner && snapshot && delivery?.context==="ready" && emptyVidyseaLists
                   ? {emptyVidyseaLists} : {}),
                 ...(parsed.success && parsed.data.quest ? { quest: parsed.data.quest } : thread.quest ? {quest:thread.quest} : {}),
@@ -1943,8 +1944,12 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
         const opened = response.hostAction ? { url: response.hostAction.url, label: response.hostAction.label } : "arrivalSearch" in result && result.arrivalSearch ? { url: result.arrivalSearch.path, label: result.arrivalSearch.label } : undefined;
         const nameWords = opened ? nameInSearch(opened.url, redact, allNames) : undefined;
         if (opened && nameWords !== undefined) {
-          try { response = JSON.parse(JSON.stringify(response).split(JSON.stringify(nameWords).slice(1, -1)).join(opened.label)) as typeof response; } catch { /* the address below is still cleaned */ }
-          if (response.hostAction) response = { ...response, hostAction: { ...response.hostAction, url: searchQueryAs(response.hostAction.url, opened.label) } };
+          // The label of the opened page is the student's own words too, and the address may hold a country behind them that the reply does not repeat.
+          const said = "searchSaid" in result ? result.searchSaid : undefined;
+          const plain = said?.plain ?? opened.label;
+          const swaps = [...new Set([nameWords, said?.shown ?? nameWords, said ? opened.label : nameWords])].filter((x) => x !== "" && x !== plain).sort((a, b) => b.length - a.length);
+          try { response = JSON.parse(swaps.reduce((json, x) => json.split(JSON.stringify(x).slice(1, -1)).join(plain), JSON.stringify(response))) as typeof response; } catch { /* the address below is still cleaned */ }
+          if (response.hostAction) response = { ...response, hostAction: { ...response.hostAction, url: searchQueryAs(response.hostAction.url, plain), label: plain } };
         }
       }
       if (journeyOwner && response.state === "ok" && !response.hostAction && controls.length === 1) {

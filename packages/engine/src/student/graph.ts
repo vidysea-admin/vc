@@ -4905,6 +4905,9 @@ export interface StudentTurnResult {
   /** G6 part 2B: the closed-list Vidysea search of a released vy_search switch card (a same-site "/search?..." path, never the student's
    * words). The API keeps it only as a one-time note for the linked Vidysea account; it is never stored with the turn or sent to a model. */
   arrivalSearch?: { label: string; path: string };
+  /** The words a decided search is shown with in the reply, and the closed-list words that stand in for them when the API finds a name the chat knows in them.
+   * For this turn only: never stored, never sent to a model. */
+  searchSaid?: { shown: string; plain: string };
   /** Direct owner recall only. The API checks the signed pairing before a cross-site read. */
   preferenceKeys?: readonly PreferenceKey[];
   /** Only the authenticated chat handler can describe this turn's actual profile delivery. */
@@ -5319,6 +5322,12 @@ function personNameIn(text: string): boolean {
   return words.some((w, i) => /^\p{L}{3,}$/u.test(w) && !/^(?:universit|college|institut|school)/iu.test(words[i + 1] ?? "") && maskGuestIdentifiers(`${w.toLowerCase()} ke baad`).spans.some((x) => x.tag === "NAME"));
 }
 /** The remembered facts model calls may already see (`memoryData`). */
+/** A street address, a house number, a password or a one-time code: never part of a search. */
+const ADDRESS_OR_SECRET_RE = new RegExp([
+  String.raw`\b(?:flat|house|plot|apartment|apt|door|shop|room|block|sector|floor|h\.?\s?no)\s*(?:no\b\.?|number|num\b|#|:)?\s*[a-z]?-?\d{1,3}(?!\d)`, String.raw`\b(?:house|flat|plot)\s*(?:no\b|number)`,
+  String.raw`\b\d+[a-z]?,?\s+(?:\p{L}+\s+){1,2}(?:street|road|rd|lane|avenue|nagar|colony|marg|vihar|gali)\b(?!\s+safety)`,
+  String.raw`\b(?:pass\s?word|passcode|passwd|pwd|otp|one[\s-]time\s+(?:code|password)|login\s+(?:id|code))\b`, String.raw`\bpw\s*[:=]`, String.raw`\bpin\s*(?:code\b|[:=]?\s*\d)`,
+].join("|"), "iu");
 const allowedFacts = (input: StudentTurnInput): readonly { key: string; value: string }[] => memoryData(input).memory?.facts ?? [];
 const NAME_FACT_RE = /^(?:(?:student|full|first|last|middle|preferred|display|nick|sur|user|father|mother|parent)_?)?name$/;
 /**
@@ -5328,7 +5337,7 @@ const NAME_FACT_RE = /^(?:(?:student|full|first|last|middle|preferred|display|ni
 export function searchWordsAreSafe(text: string, input: StudentTurnInput): boolean {
   const t = text.trim();
   if (t === "" || t.length > 200 || hasHiddenChars(t) || !/^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u.test(t)) return false;
-  if (/[[\]<>{}\\|]/u.test(t) || LINK_RE.test(t) || hasExplicitLink(t)) return false;
+  if (/[[\]<>{}\\|]/u.test(t) || LINK_RE.test(t) || hasExplicitLink(t) || ADDRESS_OR_SECRET_RE.test(t)) return false;
   // A year range, an amount in Indian or English groups and a range of round amounts are no phone number; any other seven digits in a row are one, whatever stands between them.
   const amounts = t.replace(/(?<!\d[^\p{L}\p{N}]{0,3})[1-9]\d{1,4}000(?:\s?(?:[-–/]|to|se)\s?[1-9]\d{1,4}000)?(?![^\p{L}\p{N}]{0,3}\d)/gu, " 5 lakh ").replace(/\b20\d\d\s?[-–/]\s?(?:20)?\d\d\b/gu, " ")
     .replace(/(?<![\d,])\d{1,3}(?:,\d{2,3})+(?![\d,]*\d)/gu, (n) => (n.replace(/,/gu, "").length < 10 ? " 5 lakh " : n));
@@ -5353,9 +5362,16 @@ const ABOVE_SAID_RE = /\b(?:above|over|more than|greater than|at ?least|minimum|
 /** Words a short search phrase may hold though the student did not type them: they add nothing to the search. */
 const SEARCH_JOIN_WORDS = new Set("in from of for at the a an and or with under within below upto up to per year course courses degree college colleges university universities programme programmes program programs".split(" "));
 /** Words of the ask itself, beside its level, field, country, budget and figures: a short form without them is another search. */
-const ASK_PART_RE = /\b(?:no|not|non|never|without|except|excluding|but|than|instead|above|over|below|under|more|most|less|least|min(?:imum)?|max(?:imum)?|at|best|top|good|cheap\w*|afford\w*|low|high|scholarships?|fund(?:ed|ing)|free|placements?|jobs?|work|internships?|co-?op|visa|online|offline|distance|part|full|time|one|two|three|four|years?|months?|short|long|gre|gmat|ielts|toefl|pte|sat|experience|gap|public|private|government|govt|english|taught|research|thesis|intake|fall|spring|summer|winter|autumn|ranked|ranking|specialis\w*|specializ\w*|hons|honours|dual|joint|integrated|executive)\b/u;
-/** The reworded text is the sentence with some words left out, in the same order, and nothing of the ask is among them. A word the lists do not know counts as
- *  part of the ask only as a subject: right after "in", "of", "and" or "with" ("masters in robotics in Canada" never loses "robotics"). */
+const ASK_PART_RE = /\b(?:no|not|non|never|without|except|excluding|but|than|instead|above|over|below|under|more|most|less|least|min(?:imum)?|max(?:imum)?|at|best|top|good|cheap\w*|afford\w*|low|high|scholarships?|fund(?:ed|ing)|free|placements?|jobs?|work|internships?|co-?op|visa|online|offline|distance|part|full|time|one|two|three|four|years?|months?|short|long|gre|gmat|ielts|toefl|pte|sat|experience|gap|public|private|government|govt|english|taught|research|thesis|intake|fall|spring|summer|winter|autumn|ranked|ranking|specialis\w*|specializ\w*|hons|honours|dual|joint|integrated|executive|only|sirf|near|close|wom[ae]n|girls?|ladies|boys?|m[ae]n|working|professionals?|evening|weekend)\b/u;
+/** Conditions a long sentence never loses in its short form, however chatty the rest of it is. */
+const CONDITION_RE = /\b(?:wom[ae]n|girls?|ladies|boys?|near|part[\s-]?time|online|distance|evening|weekend|working professionals?|public|private|government|govt|scholarships?|co-?op|(?:one|two|1|2)[\s-]?years?|(?<=\bonly )\w+|\w+ only)\b/u;
+/** Words around an ask that a search does not need. */
+const CHAT_FILLER = new Set(("please pls plz kindly thanks thank you yes ok okay hi hello hey sir maam mam bro bhai yaar ji i we me my am is are was be do does can could would should will like want wanna need looking look find search show tell give get see some any all list options option what which about also now then so just really very " +
+  "study studying pursue apply go going abroad because it that this there mujhe mujhko muje main mai hum ko ka ki ke se mein me hai hain ho hu hoon hun tha karna karni karne karo kare chahiye chahta chahti chahte dikhao dikha dikhaiye dikhana batao bataiye bata dhundo dhoondo dekhna dekho do dena dijiye kar lena wala wale wali aur bhi abhi jo koi kuch padhna padhai jana jaana").split(" "));
+/** A subject by its form: "robotics", "nursing", "biology". */
+const SUBJECT_FORM_RE = /(?:ing|ment|tion|sion|ity|ics|logy|nomy|graphy|istry|ture)$/u;
+/** The reworded text is the sentence with some words left out, in the same order, and nothing of the ask is among them. A word the lists do not know may go only
+ *  where a name stands: before the level ("zorana masters in Canada", but not "robotics masters") or alone after "for" ("for zorana", but not "for nurses"). */
 function onlyDropsFiller(sentence: string, reworded: string): boolean {
   const from = exploreWords(sentence).trim().split(" "), to = exploreWords(reworded).trim().split(" ");
   const start = from.findIndex((w) => saysStudy(w));
@@ -5364,7 +5380,8 @@ function onlyDropsFiller(sentence: string, reworded: string): boolean {
   from.forEach((word, i) => {
     if (word === to[kept]) { kept++; return; }
     lost.push(word);
-    if (start >= 0 && i > start && /^(?:in|of|on|and|with)$/u.test(from[i - 1]!)) subject = true;
+    if (SEARCH_JOIN_WORDS.has(word) || CHAT_FILLER.has(word)) return;
+    if (start < 0 || i < start ? SUBJECT_FORM_RE.test(word) : !(from[i - 1] === "for" && !word.endsWith("s"))) subject = true;
   });
   if (kept < to.length || lost.every((w) => SEARCH_JOIN_WORDS.has(w)) || subject || fieldIn(sentence) !== fieldIn(reworded)) return false;
   const gone = lost.join(" ");
@@ -5388,7 +5405,7 @@ function searchWordsOf(d: DecideOutput, t: MoveTurn): string | undefined {
     const short = repeats && !COUNTRY_RULED_OUT_RE.test(sentence) && !ABOVE_SAID_RE.test(sentence) && namesProgramme(reworded)
       && sentence.split(" ").length - reworded.split(" ").length >= (d.lang !== "en" || HINGLISH_MARKER_RE.test(sentence) ? 1 : 3)
       && numbers(sentence).every((n) => numbers(reworded).includes(n)) && countriesInLocalized(sentence).every((c) => countriesInLocalized(reworded).includes(c))
-      && (!saysBudget(sentence) || saysBudget(reworded))
+      && (!saysBudget(sentence) || saysBudget(reworded)) && (exploreWords(sentence).match(new RegExp(CONDITION_RE.source, "gu")) ?? []).every((x) => exploreWords(reworded).includes(` ${x} `))
       && exploreWords(reworded).trim().split(" ").every((w) => SEARCH_JOIN_WORDS.has(w) || own.some((x) => exploreWords(x).includes(` ${w} `)));
     return short ? reworded : sentence;
   }
@@ -5487,12 +5504,14 @@ function guestSearchIsKnown(q: string, input: StudentTurnInput): boolean {
 }
 /** The open page before a model or a reply uses it: a search text or filter that holds a personal detail, a crisis phrase or a link is dropped, and so is such a row.
  *  A guest's search text must also be a known one (`guestSearchIsKnown`). */
+/** The filters of the site's own filter window, a closed list (the widget reads the same one): a key of the site's MBBS form (category, gender, score) is never read. */
+const PAGE_FILTER_RE = /^(?:countries|country|states?|cities|city|locations|degree_level|programme_level|programs|durations?|university_type|qs_ranking|acceptance_rate|intakes|medium_of_instruction|post_study_work|work_while_study|scholarships_available|living_cost|on_campus_accommodation_cost)$/;
 function cleanPage(page: PageState, input: StudentTurnInput): PageState {
   const bad = (v: string): boolean => crisisGuard(v).level !== "none" || hasExplicitLink(v);
   const guest = input.mode === "anonymous";
   const { q, filters, rows, compare, ...rest } = page;
   const shown = q === undefined || bad(q) || personalSpanIn(q) || personNameIn(q) || (guest && !guestSearchIsKnown(tidyWords(q), input)) ? "" : tidyWords(q);
-  const kept = filters?.filter((f) => !bad(f.v) && !personalSpanIn(f.v) && !(guest && !searchWordsAreSafe(f.v.replace(/\|/gu, ", "), input)));
+  const kept = filters?.filter((f) => PAGE_FILTER_RE.test(f.k) && !bad(f.v) && !personalSpanIn(f.v) && !(guest && !searchWordsAreSafe(f.v.replace(/\|/gu, ", "), input)));
   return {
     ...rest,
     ...(shown === "" ? {} : { q: shown }),
@@ -5560,12 +5579,33 @@ const LANGUAGE_WORDS = new Set("english french german spanish italian dutch japa
 const OWN_CLAIM_RE = /(?<![\p{L}\p{M}])(?:your|aap(?:ke|ki|ka)|आपक[ेीा])\s+(?:[\p{L}\p{M}]+\s+){0,2}?(background|profile|qualifications?|marks|grades|strengths?|skills?|abilit(?:y|ies)|experience|personality|career|goals?|anubhav|yogyata|बैकग्राउंड|प्रोफ़ाइल|प्रोफाइल|मार्क्स|कौशल|अनुभव|योग्यता|पृष्ठभूमि|करियर|लक्ष्य)(?![\p{L}\p{M}])/iu;
 /** What the model may not say of a country by itself: visas, work, industry, quality and reputation need a source. Its teaching language and its place do not. */
 const COUNTRY_CLAIM_RE = /(?<![\p{L}\p{M}])(?:immigra\w*|visas?|permits?|work\w*|careers?|opportunit\w*|industr\w*|sectors?|econom\w*|hubs?|tech|post[\s-]?study|pathways?|scholarships?|renowned|reput\w*|recogni[sz]ed|prestig\w*|qualit\w*|strong|great|excellent|good|vibrant|diverse|extensive|popular|known|welcom\w*|friendly|safe\w*|world[\s-]?class|research|institut\w*|prospects?|rojgar|rozgar|mauk[ei]|avsar|mashhoor|achh?[aei]|वीज़ा|वीजा|रोज़गार|रोजगार|अवसर|मौक[ाेों]+|प्रसिद्ध|मशहूर|अच्छ[ाेी]|बेहतरीन|बढ़िया|संसाधन|सुविधा\S*|स्कॉलरशिप|छात्रवृत्ति\S*|इंडस्ट्री|काम)(?![\p{L}\p{M}])/iu;
+/** What needs a source whatever the option: staying on, how others see the degree, entry rules, how a field is doing. */
+const UNSOURCED_CLAIM_RE = new RegExp([
+  String.raw`(?<![\p{L}\p{M}])(?:scope|boom\w*|expand\w*|openings?|vacanc\w*|employ\w*|compan(?:y|ies)|hir(?:e|es|ed|ing)|recruit\w*|placements?|future|opportunit\w*|prospects?|accept\w*|regard(?:ed)?|recogni[sz]\w*|valid\w*|respected|reput\w*|prestig\w*|sought|trend\w*|shortage`,
+  String.raw`entrance|exams?|ielts|toefl|gre|gmat|pte|sat|admissions?|eligib\w*|require\w*|stay\w*|settl\w*|residen\w*|immigra\w*|permits?|everywhere|worldwide|globally|crime|always\s+needed`,
+  String.raw`reh?n[ae]|ru[ko]\w*|ijaz?a[tz]\w*|bas\s+ja\w*|kampan\w*|pariksha|dakhil\w*|bhavishya|dun(?:iy|y)a\w*|maany\w*|many(?:a|ata)|tarakki|naukri\w*|avsar|mauk[aei]|(?:sab|har)\s+jagah|kaam\s+mil\w*|badh\s+rah\w*`,
+  String.raw`रुक\S*|रोक\S*|रहन[ाे]|बसन[ाे]|इजाज़?त|कंपन\S*|कम्पन\S*|परीक्षा\S*|एंट्रेंस|एग्ज़?ाम|दाख़?िल\S*|भविष्य|दुनिया|मान्य\S*|स्कोप|नौकरिय\S*|नौकरी|अवसर\S*|मौक\S*|(?:सब|हर)\s+जगह|काम\s+मिल\S*|बढ़\s+रह\S*|तरक्की)(?![\p{L}\p{M}])`,
+].join("|"), "iu");
+/** All the words a reason beside a country may be made of: its teaching language, its place, that there are many courses, and how it ties to what the student said. Any
+ *  other word (climate, culture, crime, staying on) is a claim about the country, and the option stands by its name alone. */
+const COUNTRY_REASON_WORDS = new Set((
+  "a an the of in on at to with from for and or as also too well its it is are has have having offers offer offering there here where that which this these you your if want like asked about said mentioned same " +
+  "many most some several various both another other different alternative option options choice choices similar matches match fits fit course courses programme programmes program programs degree degrees subject subjects field university universities college colleges " +
+  "taught teaching teach study studies studying classes language languages spoken speaking medium official main everyday widely mostly often mainly partly fully entirely available " +
+  "close near nearby next door neighbour neighbours neighbor neighbors neighbouring neighboring border borders bordering middle heart centre center part region side short flight rest away far not country countries small large big island nation continent coast " +
+  "yahan yahaan wahan wahaan jahan jahaan kai bahut saare sare saari si se padhai padhne angrezi mein me hai hain hoti hota hote bhi hi ki ke ka ko aur ya ye yeh wo woh ek paas pados padosi desh hissa bhasha wahi yahi usi isi jaisa jaisi alag vikalp milte milti milta liye aap aapke aapko chahte chahti ho to agar jo dono kareeb karib door nahi zyadatar aksar " +
+  "यहाँ यहां वहाँ वहां जहाँ जहां कई बहुत सारे सारी सी से पढ़ाई पढ़ाई पढ़ाए पढ़ने कोर्स अंग्रेज़ी अंग्रेजी अंग्रेज़ी जर्मन फ्रेंच में है हैं होती होता होते भी ही की के का को और या यह ये वह एक पास पड़ोस पड़ोसी देश हिस्सा भाषा वही यही उसी इसी जैसा जैसी अलग विकल्प मिलते मिलती मिलता लिए आप आपके आपको चाहते चाहती हो तो अगर जो दोनों करीब क़रीब दूर नहीं यूरोप एशिया यूनिवर्सिटी विश्वविद्यालय यूनिवर्सिटियाँ उपलब्ध ज़्यादातर अक्सर"
+).normalize("NFC").split(" "));
+function countryReasonOk(reason: string, known: string): boolean {
+  return reason.normalize("NFC").toLowerCase().replace(/[\u2019']s\b/gu, " ").split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean)
+    .every((w) => COUNTRY_REASON_WORDS.has(w) || LANGUAGE_WORDS.has(w) || countriesInLocalized(w).length > 0 || known.includes(` ${w} `));
+}
 /** The reason as it may be shown beside its option, or undefined. `known` = the words the student or the options hold: any other capitalised word reads as a name. */
 function alternativeReason(raw: string | undefined, known: string, ofCountry: boolean): string | undefined {
   if (raw === undefined || hasHiddenChars(raw)) return undefined;
   const reason = deobfuscate(raw, true).trim().replace(/[.।]+$/u, "");
   if (reason.length < 8 || reason.length > 110 || /[()[\]{}<>"“”:;\n]/u.test(reason) || /[.!।]\s/u.test(reason) || countQuestionMarks(reason) > 0) return undefined;
-  if (ofCountry && COUNTRY_CLAIM_RE.test(reason)) return undefined;
+  if (UNSOURCED_CLAIM_RE.test(reason) || (ofCountry && (COUNTRY_CLAIM_RE.test(reason) || !countryReasonOk(reason, known)))) return undefined;
   if (EXPLORE_REASON_BAD_RE.test(reason.replace(/\brather\s+than\b/giu, " ")) || REASON_CLAIM_RE.test(reason) || EXPLORE_STEER_RE.test(reason) || numberMentions(reason).length > 0) return undefined;
   if (LINK_RE.test(reason) || hasExplicitLink(reason) || promisesOutcome(reason) || violatesCrisisRules(reason) || likelyPersonName(reason)) return undefined;
   // The masker's guess at a name or a home city misreads plain words ("dono", "if") and is not used: a name shows as the unknown capitalised word below.
@@ -5654,8 +5694,19 @@ const PAGE_FACT_RE = /(?<![\p{L}\p{M}])(?:cheap\w*|costl\w*|expensive|costs?|fee
 /** Words of someone who may not be well: with no decision, the turn keeps its own path, where the support reply is. */
 const LOW_WORDS_RE = /(?<![\p{L}\p{M}])(?:khatam|khatm|marna|mar\s+ja\w*|jeena|jina|thak\w*|akel[aei]|dar\s+lag\w*|die|dying|hopeless|scared|afraid|give\s+up|खत्म|ख़त्म|मरना|जीना|थक\S*|अकेल[ाेी]|डर)(?![\p{L}\p{M}])/iu;
 /** "Why is nothing coming?", asked beside a search that brought nothing. */
-const NOTHING_SHOWN_RE = /(?<![\p{L}\p{M}])(?:nothing(?:\s+is|'s|\s+was)?\s+(?:coming(?!\s+together)|showing|shown|here|there|found|loading|appearing|on\s+(?:the|this)\s+page)|(?:is|was|are|came|comes|coming|page|it|list)\s+(?:\p{L}+\s+){0,2}(?:empty|blank)|(?:no|zero)\s+(?:results?|universit(?:y|ies)|colleges?|courses?|cards?)|(?:results?|universit(?:y|ies)|colleges?|page)\s+(?:is|are)?\s*(?:not|n't)\s+(?:showing|coming|loading|opening)|ku?ch+h?\s+(?:bhi\s+)?(?:nahi+n?|nhi)\s+(?:aa?|aay[aei]|dikh\w*|mil\w*|khul\w*|hai)|khali\s+(?:kyu?n?|kyon|hai|aa)|कुछ\s+(?:भी\s+)?नहीं\s+(?:आ|दिख|मिल|खुल|है)[\p{L}\p{M}]*|खाली\s+(?:क्यों|है|आ))(?![\p{L}\p{M}])/iu;
-const asksWhyNothing = ({ page, text }: StudentTurnInput): boolean => page !== undefined && page.state !== "ready" && text.length <= 120 && NOTHING_SHOWN_RE.test(text.normalize("NFKC")) && !LOW_WORDS_RE.test(text);
+const NOTHING_SHOWN_RE = new RegExp([
+  String.raw`(?<![\p{L}\p{M}])(?:nothing(?:\s+is|'s|\s+was)?\s+(?:coming(?!\s+together)|showing|shown|here|there|found|loading|appearing|on\s+(?:the|this)\s+page)|(?:is|was|are|came|comes|coming|page|its?|it's|list|why|still)\s+(?:\p{L}+\s+){0,2}(?:empty|blank)|(?:blank|empty)\s+(?:page|screen|list)`,
+  String.raw`(?<!\b(?:show|show\s+me|give|give\s+me|want|need|prefer|like)\s)(?:no|zero)\s+(?:results?|universit(?:y|ies)|colleges?|courses?|cards?)|(?:results?|universit(?:y|ies)|colleges?|page)\s+(?:is|are)?\s*(?:not|n't)\s+(?:showing|coming|loading|opening)`,
+  String.raw`ku?ch+h?\s+(?:bhi\s+)?(?:nahi+n?|nhi)\s+(?:aa?|aay[aei]|dikh\w*|mil\w*|khul\w*)|ku?ch+h?\s+(?:bhi\s+)?(?:dikh\w*|aa?y[aei]|mil[aei]|khul[aei])\s+(?:hi\s+)?(?:nahi+n?|nhi)|(?:yaha+n?|idhar|page|screen|list|isme\w*)\s+(?:\p{L}+\s+){0,2}?ku?ch+h?\s+(?:bhi\s+)?(?:nahi+n?|nhi)`,
+  String.raw`koi\s+(?:bhi\s+)?(?:results?|colleges?|universit(?:y|ies)|courses?|cards?)\s+(?:nahi+n?|nhi)(?!\s+(?:cha|leni|lena|pasand))|(?:nahi+n?|nhi)\s+dikh\s+rah\w*|khali\s+(?:kyu?n?|kyon|hai|aa|page|dikh)|(?:page|screen|list|sab)\s+khali|^\W*khali\W*$`,
+  String.raw`कुछ\s+(?:भी\s+)?नहीं\s+(?:आ|दिख|मिल|खुल)[\p{L}\p{M}]*|(?:यहाँ|यहां|पेज|स्क्रीन|लिस्ट|इसमें)\s+(?:[\p{L}\p{M}]+\s+){0,2}?कुछ\s+(?:भी\s+)?नहीं|कोई\s+(?:भी\s+)?(?:रिज़ल्ट|रिजल्ट|कॉलेज|यूनिवर्सिटी|कोर्स)\s+नहीं(?!\s+चाह)|नहीं\s+दिख\s+रह[\p{L}\p{M}]*|(?:पेज|सब)\s+खाली|खाली\s+(?:क्यों|है|आ))(?![\p{L}\p{M}])`,
+].join("|").normalize("NFKC"), "iu");
+/** "Nothing" said of a life and not of a page: the words that keep such a message away from the page. */
+const NOTHING_IN_LIFE_RE = /(?<![\p{L}\p{M}])(?:nothing\s+left|i\s+have\s+nothing|i\s+have\s+no\s?(?:one|body)|feel\w*|(?:my|mera|meri)\s+(?:mind|head|heart|life|dil|zindagi|dimaa?g)|zindagi|andar|dil|raa?sta|(?:mere|mujhme\w*)\s+paas|मेरे\s+पास|अंदर|ज़?िंदगी|दिल|रास्ता|महसूस)(?![\p{L}\p{M}])/iu;
+const asksWhyNothing = ({ page, text }: StudentTurnInput): boolean => {
+  const said = text.normalize("NFKC");
+  return page !== undefined && page.state !== "ready" && text.length <= 120 && NOTHING_SHOWN_RE.test(said) && !LOW_WORDS_RE.test(text) && !NOTHING_IN_LIFE_RE.test(said);
+};
 const NO_DECISION: DecideOutput = { intent: "search_kb", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [] };
 /** The decided move of this turn. A failed call decides nothing, except that a question which points at the open results is read as one about the page. */
 function decisionOf(ran: DecideRun | undefined, text: string, input: StudentTurnInput): DecideOutput | undefined {
@@ -8412,11 +8463,11 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       }
       const { message, ui } = vidyseaSearchSwitch(search.label, lang, words);
       const at = new URL(search.url);
-      return { result: movedReply(input, message, { selectedTool: "navigate_steps", journeyAction: { ui }, arrivalSearch: { label: search.label, path: at.pathname + at.search } }) };
+      return { result: movedReply(input, message, { selectedTool: "navigate_steps", journeyAction: { ui }, arrivalSearch: { label: search.label, path: at.pathname + at.search }, searchSaid: { shown, plain: search.label } }) };
     }
     const budgetLine = question === undefined && ownWords(t).some(saysBudget) && !lineShown(BUDGET_TWO_WAYS_BY_LANG, t.seen) ? lineFor(BUDGET_TWO_WAYS_BY_LANG, lang) : undefined;
     const message = [lineFor(PAGE_OPENING_BY_LANG, lang).replace("{q}", () => shown), question ?? budgetLine].filter((x) => x !== undefined).join("\n\n");
-    return { result: movedReply(input, message, { selectedTool: "navigate_steps", ...(question === undefined ? {} : moveChips(d.options, lang)) }), openSearch: { ...search, label: shown.slice(0, 200) } };
+    return { result: movedReply(input, message, { selectedTool: "navigate_steps", searchSaid: { shown, plain: search.label }, ...(question === undefined ? {} : moveChips(d.options, lang)) }), openSearch: { ...search, label: shown.slice(0, 200) } };
   }
   /** G5: the no-source safety screen of an anonymous turn, on the (judge-masked) text it is given, as its own timed stage. */
   function noSourceScreen(text: string): Promise<SafetyScreenVerdict> {

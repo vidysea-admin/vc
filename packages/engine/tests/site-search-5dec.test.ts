@@ -375,14 +375,15 @@ test("searchWordsAreSafe: personal statements, home cities, names and phone numb
     "I am from Pune engineering background, masters in Germany", "main delhi se hoon, masters in germany", "delhi ka student hoon, masters in germany", "ek ladka hoon patna se, btech in germany", "I am doing btech in Delhi, masters in Germany", "I study in Pune, masters in Germany", "btech in Ghent, now masters in Germany",
     "I am a student in London, masters in Canada", "I stay in Bandra Mumbai, MBA in UK",
     "Riya Sharma masters in Canada", "riya sharma masters in canada", "my name is riya, btech in germany", "mera naam rahul hai, btech in germany",
-    "my number 98765/43210 masters in canada", "masters in canada 98765/43210", "masters in canada 98765,43210", "masters in Canada 98765-43210", "masters in canada 98/76/54/32/10", "masters in canada 987,654,3210"])
+    "my number 98765/43210 masters in canada", "masters in canada 98765/43210", "masters in canada 98765,43210", "masters in Canada 98765-43210", "masters in canada 98/76/54/32/10", "masters in canada 987,654,3210",
+    "engineering, flat 12 baker street london", "masters in Canada, house no 45", "btech in germany 221b baker street", "masters in Canada plot no. 7 sector 21", "mba canada pw: hunter22secret", "masters in Canada password is hunter22", "masters in Canada otp 4821"])
     assert.equal(searchWordsAreSafe(t, input), false, t);
   for (const t of ["masters in data science in Canada under 10 lakh", "btech from germany", "I want to do masters in Canada", "masters in London", "MBA in Toronto", "btech in Munich", "masters in data science in Sydney", "MBA in New York", "Masters in San Francisco",
     "masters in Berlin Germany", "masters in fine arts in Florence Italy", "masters in Canada under 1500000", "I want to study engineering in Munich", "colleges in Boston for MBA", "universities in Pune for engineering", "masters in public health in Canada", "in Public Health masters Germany", "MSc in cancer biology in UK",
     "masters in disability studies in UK", "MA in Islamic studies in UK", "masters in Robotics in UK", "MBA in family business in Switzerland", "masters in mental health nursing in Australia", "I have completed btech and want MBA in Canada under 20 lakh", "I am in class 12 and want btech in Germany",
     "I am looking for masters in Canada", "I am interested in masters in data science in Germany", "I have a budget of 15 lakh for masters in Germany", "I have 15 lakh, masters in Germany", "my budget is 10,00,000 masters in Canada",
     "masters in Canada budget 5,00,000 - 10,00,000", "masters in Canada budget 500000/600000", "masters in Canada 2026/27", "masters in Canada fall 2026-2027", "I'm planning masters in Canada in Fall 2026", "MS in Los Angeles", "mujhe canada mein masters karna hai", "main germany mein btech karna chahta hoon", "commerce ka student hoon, bba in uk",
-    "Supply Chain masters in Canada", "Quantity Surveying masters in UK", "Game Development in Canada", "Cyber Security masters in Canada", "I scored 80% in 12th, btech in Germany", "i am a commerce student want bba in uk", "MBA in UK with work experience of 2 years"])
+    "Supply Chain masters in Canada", "Quantity Surveying masters in UK", "Game Development in Canada", "Cyber Security masters in Canada", "I scored 80% in 12th, btech in Germany", "i am a commerce student want bba in uk", "MBA in UK with work experience of 2 years", "masters in road safety in UK", "masters in interior and house design in Italy", "2 year masters in Canada"])
     assert.equal(searchWordsAreSafe(t, input), true, t);
 });
 
@@ -411,6 +412,9 @@ test("decide: a short form that only leaves words out is used whatever its lengt
   for (const [text, searchText, want] of [
     ["Riya Sharma masters in Canada", "masters in Canada", "masters in Canada"], ["zorana masters in Canada", "masters in Canada", "masters in Canada"], ["masters in Canada for zorana", "masters in Canada", "masters in Canada"], ["my number 98765/43210 masters in canada", "masters in canada", "masters in canada"],
     ["one year masters in Canada", "masters in Canada", "one year masters in Canada"], ["masters in Canada without thesis", "masters in Canada", "masters in Canada without thesis"], ["masters in robotics in Canada", "masters in Canada", "masters in robotics in Canada"],
+    ["masters in Canada women only", "masters in Canada", "masters in Canada women only"], ["masters in Canada near Toronto", "masters in Canada", "masters in Canada near Toronto"], ["masters in Canada for working professionals", "masters in Canada", "masters in Canada for working professionals"],
+    ["masters only in Canada", "masters in Canada", "masters only in Canada"], ["masters in Canada for nurses", "masters in Canada", "masters in Canada for nurses"], ["masters in Canada coastal campus", "masters in Canada", "masters in Canada coastal campus"], ["robotics masters in Canada", "masters in Canada", "robotics masters in Canada"],
+    ["please show me masters in Canada women only universities now", "masters in Canada", "please show me masters in Canada women only universities now"], ["masters in Canada please", "masters in Canada", "masters in Canada"],
     ["top masters in Canada", "masters in Canada", "top masters in Canada"], ["masters in computer science in Canada", "masters computer science Canada", "masters in computer science in Canada"],
   ] as const) {
     const out = await signedIn(text, deciding(open({ searchText })));
