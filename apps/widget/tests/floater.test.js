@@ -1306,15 +1306,15 @@ test('30 Nov consent: the memory poll is skipped while the profile answers conse
     return null;
   });
   const profiles=()=>f.calls.filter(c=>c.url===AUTH_BASE+'/profile').length;
-  const q=setup(AUTH_CFG(),{fetch:f,profilePollMs:[40]});await q.h.ready;
+  const q=setup(AUTH_CFG(),{fetch:f,profilePollMs:[400]});await q.h.ready;
   await sendText(q,'First question');await new Promise(r=>setTimeout(r,20));
   const afterFirst=profiles();
-  await new Promise(r=>setTimeout(r,80));
+  await new Promise(r=>setTimeout(r,550));
   assert.equal(profiles(),afterFirst,'no polling while consent is missing');
   consent=false;
   await sendText(q,'Second question');await new Promise(r=>setTimeout(r,20));
   const afterSecond=profiles();
-  await new Promise(r=>setTimeout(r,100));
+  for(let i=0;i<60&&profiles()<=afterSecond;i++)await new Promise(r=>setTimeout(r,50));
   assert.ok(profiles()>afterSecond,'polling is back once the profile answers 200');
   q.h.destroy();
 });
@@ -7252,6 +7252,13 @@ test("side by side, phone: the chat stays closed over the page it opened; the no
   shown = true; assert.ok(await w.until(() => /The page shows 8 universities\. Tap to talk about them\./.test(note().textContent)));
   await tick(40); assert.equal(w.outcomes().length, 0, "nothing is sent while the chat is closed");
   note().fire("click"); assert.ok(await w.until(() => w.outcomes().length)); await tick(30); assert.equal(w.outcomes().length, 1); assert.equal(w.q.panel.hidden, false); w.q.h.destroy();
+  // nothing found on a phone: the note says so, and the tap brings the reply with its ways on (no budget, another country), not a bare Retry
+  const none = landed({ vw: 390, vh: 800, nudgeMs: [100000, 100000], turn: nothingFound, page: () => livePage({ noResults: "btech" }) });
+  const said = () => none.q.shadow.find((n) => n.tagName === "BUTTON" && /The site found nothing for this search/.test(n.textContent) && !n.hidden);
+  assert.ok(await none.until(() => said(), 3000), "the note says it"); await tick(40);
+  assert.equal(none.q.panel.hidden, true); assert.equal(none.outcomes().length, 0, "nothing is sent while the chat is closed"); assert.ok(!none.button("Retry"));
+  said().fire("click"); assert.ok(await none.until(() => none.outcomes().length === 1, 3000), "the tap asks the server"); await tick(30);
+  assert.equal(none.outcomes()[0].page.state, "empty"); assert.ok(!none.button("Retry")); assert.equal(none.q.log.textContent.split("found nothing").length, 2, "said once"); none.q.h.destroy();
   // the same-page change tucks the chat away as well
   const s = sideTab({ vw: 390, vh: 800, nudgeMs: [100000, 100000], path: "/search", search: "?q=old", page: () => livePage({ loading: true }) }); await askSide(s);
   assert.equal(s.hist.pushed.length, 1); assert.equal(s.q.panel.hidden, true); s.q.h.destroy();

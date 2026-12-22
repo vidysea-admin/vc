@@ -3218,6 +3218,7 @@
         var fixedLine = function () { sayOutcome(T[p.state], o.tries < 2 ? T.retryBtn : "", function () { retrySearch(o); }); noteOutcome(T[p.state]); };
         // Nothing found: the server says the same line with ways on (no budget, another country), also after a click on the page: there is nothing there to be busy with.
         // A failed page starts no turn.
+        if (p.state === "empty" && panel.hidden) { outcome = o; o.held = true; noteOutcome(T.empty); return; } // a phone, or a closed chat: told, with its ways on, when the student opens it
         if (p.state === "empty" && mayTell(true)) tellOutcome(o, p, fixedLine); else fixedLine();
         return;
       }
