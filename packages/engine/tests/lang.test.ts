@@ -893,3 +893,46 @@ test("30 Nov review L: short Roman Hinglish asks are hi-Latn offline; ten plain 
     "What should I do after 12th?",
   ]) assert.equal(detectOffline30(text).lang, "en", text);
 });
+
+// 22 Dec (side by side, U4): the fixed lines about the page beside the chat.
+test("side-by-side lines: ten tables, three languages each, frozen, no links, digits only in the Class 10 line", async () => {
+  const L = await import("../src/student/lang.js");
+  const tables: Record<string, Readonly<Record<"en" | "hi" | "hi-Latn", string>>> = {
+    PAGE_OPENING_BY_LANG: L.PAGE_OPENING_BY_LANG, PAGE_LOADING_BY_LANG: L.PAGE_LOADING_BY_LANG, PAGE_EMPTY_BY_LANG: L.PAGE_EMPTY_BY_LANG,
+    PAGE_ERROR_BY_LANG: L.PAGE_ERROR_BY_LANG, PAGE_UNREADABLE_BY_LANG: L.PAGE_UNREADABLE_BY_LANG, PAGE_NOT_MOVED_BY_LANG: L.PAGE_NOT_MOVED_BY_LANG,
+    BUDGET_TWO_WAYS_BY_LANG: L.BUDGET_TWO_WAYS_BY_LANG, SIGNIN_NEEDED_BY_LANG: L.SIGNIN_NEEDED_BY_LANG, CLASS10_ABROAD_BY_LANG: L.CLASS10_ABROAD_BY_LANG,
+    ROADMAP_WARNING_BY_LANG: L.ROADMAP_WARNING_BY_LANG,
+  };
+  assert.equal(Object.keys(tables).length, 10);
+  for (const [name, t] of Object.entries(tables)) {
+    assert.ok(Object.isFrozen(t), name);
+    for (const lang of ["en", "hi", "hi-Latn"] as const) {
+      const line = t[lang];
+      assert.ok(line.length > 10, `${name} ${lang}`);
+      assert.ok(!/https?:|www\.|\.com/iu.test(line), `${name} ${lang} has a link`);
+      if (name !== "CLASS10_ABROAD_BY_LANG") assert.ok(!/[0-9०-९]/u.test(line), `${name} ${lang} has a digit`);
+    }
+    assert.notEqual(t.hi, t.en, name);
+    assert.notEqual(t["hi-Latn"], t.en, name);
+    assert.ok(/[\u0900-\u097F]/u.test(t.hi), `${name} hi is Devanagari`);
+    assert.ok(!/[\u0900-\u097F]/u.test(t["hi-Latn"]), `${name} hi-Latn is Roman`);
+    // gender-neutral toward the student: no first-person gendered verb, no gendered "want" forms
+    assert.ok(!/(?:रहा हूँ|रही हूँ|सकता हूँ|सकती हूँ|चाहता|चाहती|ऊँगा|ऊँगी)/u.test(t.hi), `${name} hi gendered`);
+    assert.ok(!/\b(?:chahta|chahti|raha hoon|rahi hoon|sakta hoon|sakti hoon|karunga|karungi|bataunga|bataungi)\b/iu.test(t["hi-Latn"]), `${name} hi-Latn gendered`);
+  }
+  assert.ok(/[0-9]/u.test(L.CLASS10_ABROAD_BY_LANG.en) && /10/u.test(L.CLASS10_ABROAD_BY_LANG.hi) && /10/u.test(L.CLASS10_ABROAD_BY_LANG["hi-Latn"]));
+});
+test("side-by-side lines: PAGE_OPENING has exactly one {q} in every language and the English matches the plan", async () => {
+  const { PAGE_OPENING_BY_LANG, PAGE_EMPTY_BY_LANG } = await import("../src/student/lang.js");
+  for (const lang of ["en", "hi", "hi-Latn"] as const) assert.equal(PAGE_OPENING_BY_LANG[lang].split("{q}").length - 1, 1, lang);
+  assert.equal(PAGE_OPENING_BY_LANG.en, 'Opening the university search for "{q}".');
+  assert.equal(PAGE_EMPTY_BY_LANG.en, "The site found nothing for this search. You can try it again, or change one thing: the country, the course or the budget.");
+});
+test("lineFor: picks the language, unknown language reads English", async () => {
+  const { lineFor, PAGE_ERROR_BY_LANG } = await import("../src/student/lang.js");
+  assert.equal(lineFor(PAGE_ERROR_BY_LANG, "hi"), PAGE_ERROR_BY_LANG.hi);
+  assert.equal(lineFor(PAGE_ERROR_BY_LANG, "hi-Latn"), PAGE_ERROR_BY_LANG["hi-Latn"]);
+  assert.equal(lineFor(PAGE_ERROR_BY_LANG, "en"), PAGE_ERROR_BY_LANG.en);
+  assert.equal(lineFor(PAGE_ERROR_BY_LANG, "ta"), PAGE_ERROR_BY_LANG.en);
+  assert.equal(lineFor(PAGE_ERROR_BY_LANG, ""), PAGE_ERROR_BY_LANG.en);
+});

@@ -1645,17 +1645,48 @@ export function crisisMessageFor(lang: string, mode: "student" | "anonymous", ca
 // 22 Dec (side by side): the fixed lines about the page beside the chat. Hindi and Hinglish are filled in by the tools unit.
 // ---------------------------------------------------------------------------
 type ByLang = Readonly<Record<"en" | "hi" | "hi-Latn", string>>;
-const sameInAll = (text: string): ByLang => Object.freeze({ en: text, hi: text, "hi-Latn": text });
-export const PAGE_OPENING_BY_LANG: ByLang = sameInAll("Opening the university search for \"{q}\".");
-export const PAGE_LOADING_BY_LANG: ByLang = sameInAll("The site is still searching. I'll tell you what it shows when it finishes.");
-export const PAGE_EMPTY_BY_LANG: ByLang = sameInAll("The site found nothing for this search. You can try it again, or change one thing: the country, the course or the budget.");
-export const PAGE_ERROR_BY_LANG: ByLang = sameInAll("The search page could not load. Please try again.");
-export const PAGE_UNREADABLE_BY_LANG: ByLang = sameInAll("The page is open, but I can't read its results from here. Tell me which ones interest you.");
-export const PAGE_NOT_MOVED_BY_LANG: ByLang = sameInAll("The search has not opened yet. Press the button to open it.");
-export const BUDGET_TWO_WAYS_BY_LANG: ByLang = sameInAll("You can keep the budget in the search, or search first and narrow by cost in your shortlist and in compare.");
-export const SIGNIN_NEEDED_BY_LANG: ByLang = sameInAll("You can look around without an account. Comparing and saving need you to sign in first.");
-export const CLASS10_ABROAD_BY_LANG: ByLang = sameInAll("You're in Class 10 or below, so choosing your stream and subjects comes first. I can still open the search now if you want a look.");
-export const ROADMAP_WARNING_BY_LANG: ByLang = sameInAll("Adding this means your roadmap has to be built again.");
+// The Hindi and Hinglish lines are NOT human-vetted yet (like TOPIC_DECLINE_BY_LANG). They are plain words and avoid verb forms that name the speaker's or the student's gender.
+const lines = (en: string, hi: string, hiLatn: string): ByLang => Object.freeze({ en, hi, "hi-Latn": hiLatn });
+export const PAGE_OPENING_BY_LANG: ByLang = lines(
+  "Opening the university search for \"{q}\".",
+  "\"{q}\" के लिए यूनिवर्सिटी सर्च खुल रही है।",
+  "\"{q}\" ke liye university search khul rahi hai.");
+export const PAGE_LOADING_BY_LANG: ByLang = lines(
+  "The site is still searching. I'll tell you what it shows when it finishes.",
+  "साइट अभी खोज रही है। खोज पूरी होते ही यहाँ बताया जाएगा कि पेज पर क्या दिख रहा है।",
+  "Site abhi search kar rahi hai. Search poori hote hi yahan bataya jayega ki page par kya dikh raha hai.");
+export const PAGE_EMPTY_BY_LANG: ByLang = lines(
+  "The site found nothing for this search. You can try it again, or change one thing: the country, the course or the budget.",
+  "साइट को इस खोज के लिए कुछ नहीं मिला। आप इसे दोबारा आज़मा सकते हैं, या एक चीज़ बदल सकते हैं: देश, कोर्स या बजट।",
+  "Site ko is search ke liye kuch nahi mila. Aap ise dobara try kar sakte hain, ya ek cheez badal sakte hain: desh, course ya budget.");
+export const PAGE_ERROR_BY_LANG: ByLang = lines(
+  "The search page could not load. Please try again.",
+  "सर्च पेज खुल नहीं पाया। कृपया दोबारा कोशिश करें।",
+  "Search page load nahi ho paya. Kripya dobara koshish karein.");
+export const PAGE_UNREADABLE_BY_LANG: ByLang = lines(
+  "The page is open, but I can't read its results from here. Tell me which ones interest you.",
+  "पेज खुला है, पर उसके नतीजे यहाँ से पढ़े नहीं जा रहे। बताइए, आपको कौन से विकल्प अच्छे लग रहे हैं।",
+  "Page khula hai, par uske results yahan se padhe nahi ja rahe. Bataiye, aapko kaun se options achhe lag rahe hain.");
+export const PAGE_NOT_MOVED_BY_LANG: ByLang = lines(
+  "The search has not opened yet. Press the button to open it.",
+  "सर्च अभी खुली नहीं है। उसे खोलने के लिए बटन दबाइए।",
+  "Search abhi khuli nahi hai. Use kholne ke liye button dabaiye.");
+export const BUDGET_TWO_WAYS_BY_LANG: ByLang = lines(
+  "You can keep the budget in the search, or search first and narrow by cost in your shortlist and in compare.",
+  "आप बजट को सर्च में रख सकते हैं, या पहले सर्च करके अपनी शॉर्टलिस्ट और कंपेयर में खर्च के हिसाब से छाँट सकते हैं।",
+  "Aap budget ko search mein rakh sakte hain, ya pehle search karke apni shortlist aur compare mein kharch ke hisaab se chhant sakte hain.");
+export const SIGNIN_NEEDED_BY_LANG: ByLang = lines(
+  "You can look around without an account. Comparing and saving need you to sign in first.",
+  "बिना अकाउंट के भी आप देख सकते हैं। कंपेयर करने और सेव करने के लिए पहले साइन इन करना होगा।",
+  "Bina account ke bhi aap dekh sakte hain. Compare karne aur save karne ke liye pehle sign in karna hoga.");
+export const CLASS10_ABROAD_BY_LANG: ByLang = lines(
+  "You're in Class 10 or below, so choosing your stream and subjects comes first. I can still open the search now if you want a look.",
+  "आप कक्षा 10 या उससे नीचे हैं, इसलिए पहले स्ट्रीम और विषय चुनना ज़रूरी है। आप चाहें तो अभी सर्च खोलकर देखी जा सकती है।",
+  "Aap Class 10 ya usse neeche hain, isliye pehle stream aur subjects chunna zaroori hai. Aap chahein to abhi search kholkar dekhi ja sakti hai.");
+export const ROADMAP_WARNING_BY_LANG: ByLang = lines(
+  "Adding this means your roadmap has to be built again.",
+  "इसे जोड़ने पर आपका रोडमैप दोबारा बनाना पड़ेगा।",
+  "Isse jodne par aapka roadmap dobara banana padega.");
 /** The line in the reply language; an unknown language reads English. */
 export function lineFor(table: ByLang, lang: string): string {
   return lang === "hi" || lang === "hi-Latn" ? table[lang] : table.en;
