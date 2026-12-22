@@ -7265,3 +7265,165 @@ test("hand-over: on Vidysea's own signed-in route a newest chat of PathLynks is 
     q.h.destroy();
   }
 });
+
+// ---- 22 Dec 2026 (side by side, step C): the chat beside the page, nothing covered, and the page's own windows left alone ----
+/** The page around the chat has a size: fixed boxes with a rectangle, found by point as a browser finds them. boxes: [{l,t,r,b, position, compare}]. */
+function laidOut(boxes) {
+  const node = (b) => { const n = pn(b.compare ? "button" : "div", b.compare ? { "data-search-compare-fab": "" } : {}, b.compare ? "COMPARE 2" : "bar"); n.box = { left: b.l, top: b.t, right: b.r, bottom: b.b, width: b.r - b.l, height: b.b - b.t }; n.position = b.position || "fixed"; return n; };
+  const all = { nodes: boxes.map(node) };
+  all.set = (next) => { all.nodes = next.map(node); };
+  all.dress = (doc, win) => {
+    const look = doc.querySelectorAll;
+    doc.querySelectorAll = (sel) => { const own = all.nodes.filter((n) => n.matches(sel)); return own.length ? own : look(sel); };
+    doc.elementsFromPoint = (x, y) => all.nodes.filter((n) => x >= n.box.left && x < n.box.right && y >= n.box.top && y < n.box.bottom).concat([doc.body, doc.documentElement]);
+    win.getComputedStyle = (e) => ({ position: e.position || "static", visibility: "visible", opacity: "1", pointerEvents: e === doc.body && all.modal ? "none" : "auto" });
+    win.removeEventListener = (t, fn) => { win.handlers[t] = (win.handlers[t] || []).filter((f) => f !== fn); };
+  };
+  return all;
+}
+const HEADER = { l: 8, t: 8, r: 1351, b: 66 }, FAB_WIDE = { compare: true, l: 1194, t: 544, r: 1342, b: 592 }, FAB_PHONE = { compare: true, l: 210, t: 584, r: 370, b: 640 };
+const dockOf = (w) => w.q.doc.documentElement.find((n) => n.attrs && "data-vc-dock" in n.attrs), rootOf = (w) => byClass(w.q.shadow, "root");
+const isDocked = (w) => { const on = hasCls(rootOf(w), "docked"); assert.equal(!!dockOf(w), on, "the page's rule and the chat's place go together"); return on; };
+const liftOf = (w) => [rootOf(w).style._p["--lift"], w.q.panel.style._p["--lift"]];
+const remeasure = async (w) => { (w.q.win.handlers.scroll || []).slice().forEach((f) => f({ type: "scroll" })); await tick(6); };
+for (const auth of [false, true]) test("dock: from 1280 px the open chat is a column beside the page, below the site's header; closing, a narrow window and destroy undo all of it (" + (auth ? "signed in" : "guest") + ")", async () => {
+  const lay = laidOut([HEADER, FAB_WIDE]), w = sideTab({ auth, vw: 1366, vh: 768, dress: lay.dress });
+  await w.q.h.ready; await tick(6); assert.equal(isDocked(w), false, "closed: the page keeps its full width"); assert.equal(dockOf(w), null);
+  w.q.h.open(); await tick(6); assert.equal(isDocked(w), true);
+  const css = dockOf(w).textContent.replace(/\s+/g, " ");
+  assert.match(css, /html\{width:calc\(100% - 360px\)!important;min-width:0!important\}/); assert.match(css, /button\[data-search-compare-fab\]\{translate:-360px 0!important\}/, "the site's Compare button moves out from under the chat");
+  assert.doesNotMatch(css, /margin/, "a margin does not make the page narrower there");
+  assert.equal(w.q.panel.style.top, "70px", "4 px below the header, so Log in and the menu stay reachable");
+  assert.equal(w.q.panel.style.width, undefined, "the place comes from the stylesheet");
+  w.q.close.fire("click"); assert.equal(isDocked(w), false, "closed: undone"); assert.equal(w.q.panel.style.top, ""); assert.ok(w.q.doc.activeElement === w.q.bubble);
+  w.q.bubble.fire("click"); await tick(6); assert.equal(isDocked(w), true, "opened again");
+  w.q.win.resizeTo(1279, 768); assert.equal(isDocked(w), false, "1279 px"); assert.equal(dockOf(w), null); w.q.win.resizeTo(1280, 768); assert.equal(isDocked(w), true, "1280 px");
+  lay.set([]); await remeasure(w); assert.equal(w.q.panel.style.top, "0px", "the site hides its header on the way down: the column uses that room");
+  lay.set([HEADER]); lay.modal = true; await remeasure(w); assert.equal(w.q.panel.style.top, "0px"); lay.modal = false; await remeasure(w); assert.equal(w.q.panel.style.top, "70px");
+  lay.set([]); lay.modal = true; await remeasure(w); assert.equal(w.q.panel.style.top, "70px", "with a window of the site open nothing behind it can be measured: the last place stays");
+  w.q.h.destroy(); assert.equal(dockOf(w), null, "destroy: undone");
+});
+test("dock: a size or a place the student dragged wins; a plain press on the header changes nothing", async () => {
+  const lay = laidOut([HEADER]), w = sideTab({ vw: 1366, vh: 768, dress: lay.dress }); w.q.h.open(); await tick(6);
+  w.q.head.fire("pointerdown", { clientX: 1100, clientY: 90 }); w.q.head.fire("pointermove", { clientX: 1101, clientY: 91, buttons: 1 }); w.q.head.fire("pointerup", {});
+  assert.equal(isDocked(w), true, "a press is not a drag"); assert.equal(w.q.panel.style.left, undefined);
+  w.q.panel.getBoundingClientRect = () => ({ left: 991, top: 70, width: 360, height: 698, right: 1351, bottom: 768 });
+  w.q.head.fire("pointerdown", { clientX: 1100, clientY: 90 }); w.q.head.fire("pointermove", { clientX: 900, clientY: 130, buttons: 1 }); w.q.head.fire("pointerup", {});
+  assert.equal(isDocked(w), false); assert.equal(dockOf(w), null, "the page gets its width back");
+  assert.deepEqual([w.q.panel.style.left, w.q.panel.style.top, w.q.panel.style.width, w.q.panel.style.height], ["791px", "110px", "360px", "560px"], "a window again, small enough to move about");
+  w.q.win.resizeTo(1400, 800); w.q.close.fire("click"); w.q.bubble.fire("click"); await tick(6); assert.equal(isDocked(w), false, "it stays where the student put it"); w.q.h.destroy();
+});
+test("dock: no other site, layout or setting gets the column", async () => {
+  for (const [name, o] of [["the real site", { origin: "https://www.vidysea.com" }], ["the real PathLynks", { origin: "https://pathlynks.vidysea.com" }], ["switched off", { cfg: { sideBySide: false } }], ["the page layout", { cfg: { layout: "page" } }]]) {
+    const lay = laidOut([HEADER, FAB_WIDE]), w = sideTab(Object.assign({ vw: 1366, vh: 768, dress: lay.dress }, o)); w.q.h.open(); await tick(6);
+    assert.equal(isDocked(w), false, name);
+    for (const type of ["pointerdown", "mousedown", "touchstart", "click", "focusin"]) assert.equal((w.q.h.host.handlers[type] || []).length, 0, name + ": " + type);
+    assert.equal((w.q.win.handlers.focusout || []).length, 0, name); assert.equal(w.q.panel.style._p["--lift"], undefined, name); w.q.h.destroy();
+  }
+  const css = byClass(sideTabOnce().q.shadow, "root").parentNode.children[0].textContent;
+  assert.match(css, /\.root\.docked \.panel\{[^}]*top:70px;right:0;bottom:var\(--lift,0px\);left:auto;width:360px;height:auto/); assert.match(css, /\.root\.docked \.bubble[^{]*\{display:none\}/, "the button would sit on the message box");
+});
+function sideTabOnce() { const w = sideTab(); w.q.h.destroy(); return w; }
+test("nothing covered: below 1280 px the open chat stays above the site's Compare button and any fixed bar, and below its header; the button moves only when it would cover something", async () => {
+  const phone = { vw: 390, vh: 800 }, head = { l: 0, t: 8, r: 390, b: 66 };
+  const lay = laidOut([head, FAB_PHONE]), w = sideTab(Object.assign({ dress: lay.dress }, phone)); await tick(6);
+  assert.deepEqual(liftOf(w), ["0px", "0px"], "closed: they do not touch, nothing moves");
+  w.q.panel.getBoundingClientRect = () => ({ left: 8, right: 382, width: 374, top: 160, bottom: 720, height: 560 });
+  w.q.h.open(); await tick(6); assert.deepEqual(liftOf(w), ["0px", "144px"], "800 - 584 + 8, less the 80 px it already has");
+  assert.equal(w.q.panel.style.maxHeight, "506px", "from the header's edge to the Compare button");
+  lay.set([head]); await remeasure(w); assert.deepEqual(liftOf(w), ["0px", "0px"], "the button went: back to its place"); assert.ok(!w.q.panel.style.maxHeight);
+  lay.set([{ l: 0, t: 590, r: 390, b: 650 }]); await remeasure(w); assert.deepEqual(liftOf(w), ["0px", "138px"], "a bar of the site");
+  for (const [name, b] of [["part of the page that is not fixed", { l: 0, t: 590, r: 390, b: 650, position: "sticky" }], ["taller than a bar", { l: 0, t: 500, r: 390, b: 640 }], ["a small button", { l: 300, t: 590, r: 350, b: 640 }], ["in the upper half", { l: 0, t: 300, r: 390, b: 350 }]]) {
+    lay.set([b]); await remeasure(w); assert.deepEqual(liftOf(w), ["0px", "0px"], name);
+  }
+  lay.set([{ l: 0, t: 700, r: 390, b: 800 }, FAB_PHONE]); await remeasure(w); assert.deepEqual(liftOf(w), ["224px", "224px"], "a cookie banner pushed the round button onto Compare: it goes above both");
+  w.q.win.resizeTo(390, 420); lay.set([{ compare: true, l: 210, t: 204, r: 370, b: 260 }]); await remeasure(w); assert.deepEqual(liftOf(w), ["0px", "0px"], "a very low window has no room for that: the chat stays readable");
+  w.q.h.destroy();
+  const lap = laidOut([Object.assign({}, FAB_WIDE, { l: 1028, r: 1176 })]), d = sideTab({ vw: 1200, vh: 768, dress: lap.dress }); d.q.panel.getBoundingClientRect = () => ({ left: 748, right: 1188, width: 440, top: 200, bottom: 684, height: 484 });
+  d.q.h.open(); await tick(6); assert.deepEqual(liftOf(d), ["0px", "148px"], "768 - 544 + 8, less 84"); d.q.close.fire("click"); await tick(6); assert.deepEqual(liftOf(d), ["0px", "0px"]); d.q.h.destroy();
+  const left = laidOut([{ compare: true, l: 20, t: 544, r: 168, b: 592 }]), e = sideTab({ vw: 1200, vh: 768, dress: left.dress }); e.q.panel.getBoundingClientRect = d.q.panel.getBoundingClientRect; e.q.h.open(); await tick(6); assert.deepEqual(liftOf(e), ["0px", "0px"], "not under the chat"); e.q.h.destroy();
+});
+test("keyboard: on a phone the chat sits on top of the keyboard while its box is in use, and drops back; pinch zoom and other fields do nothing", async () => {
+  const lay = laidOut([FAB_PHONE]), vv = { height: 800, offsetTop: 0, scale: 1, on: {}, addEventListener(t, fn) { (vv.on[t] = vv.on[t] || []).push(fn); }, removeEventListener(t, fn) { vv.on[t] = (vv.on[t] || []).filter((f) => f !== fn); } };
+  const w = sideTab({ vw: 390, vh: 800, dress(doc, win) { lay.dress(doc, win); win.visualViewport = vv; } });
+  w.q.panel.getBoundingClientRect = () => ({ left: 8, right: 382, width: 374, top: 160, bottom: 720, height: 560 });
+  const at = async (height, o) => { Object.assign(vv, { height, offsetTop: 0, scale: 1 }, o || {}); (vv.on.resize || []).slice().forEach((f) => f({ type: "resize" })); await tick(6); return [liftOf(w)[1], w.q.panel.style.maxHeight || ""]; };
+  w.q.h.open(); w.q.shadow.activeElement = w.q.input;
+  assert.deepEqual(await at(460), ["268px", "444px"], "340 px of keyboard, 8 px of air, less the 80 px it already has");
+  assert.deepEqual(await at(460, { offsetTop: 40 }), ["228px", "444px"], "the browser moved the view down by 40 px");
+  assert.deepEqual(await at(800), ["144px", ""], "the keyboard went: above Compare again");
+  assert.deepEqual(await at(400, { scale: 2 }), ["144px", ""], "pinch zoom is not a keyboard"); assert.deepEqual(await at(740), ["144px", ""], "the browser's own bar is not a keyboard");
+  w.q.shadow.activeElement = null; assert.deepEqual(await at(460), ["144px", ""], "the student types in a field of the page");
+  w.q.h.destroy(); assert.equal((vv.on.resize || []).length + (vv.on.scroll || []).length, 0, "nothing left listening");
+});
+test("events: a press or the focus inside the chat never reaches the page's own listeners, so an open filter window of the site stays open", async () => {
+  const lay = laidOut([]), w = sideTab({ vw: 1366, vh: 768, dress: lay.dress }), host = w.q.h.host, seen = [];
+  for (const type of ["pointerdown", "mousedown", "touchstart", "click", "focusin", "wheel", "touchmove", "input", "keydown"]) w.q.doc.body.addEventListener(type, () => seen.push(type));
+  assert.equal(host.style._p["pointer-events"], "auto", "clickable although the site switches presses off for the page");
+  for (const type of ["pointerdown", "mousedown", "touchstart", "click", "focusin", "wheel", "touchmove"]) { const ev = host.fire(type); assert.equal(ev.defaultPrevented, false, type + ": the press itself still works"); }
+  assert.deepEqual(seen, []); host.fire("input"); host.fire("keydown"); assert.deepEqual(seen, ["input", "keydown"], "nothing else is held back");
+  const out = (target, to) => { let stopped = false; (w.q.win.handlers.focusout || []).forEach((f) => f({ type: "focusout", target, relatedTarget: to, stopPropagation() { stopped = true; } })); return stopped; };
+  const field = pn("input", {}), windowOfSite = pn("div", { role: "dialog" }, field), plain = pn("input", {}); pn("main", {}, windowOfSite);
+  assert.equal(out(field, host), true, "from the site's window into the chat: the window does not pull the focus back"); assert.equal(out(field, plain), false); assert.equal(out(field, null), false);
+  assert.equal(out(plain, host), false, "an ordinary field of the page still learns that it was left"); lay.modal = true; assert.equal(out(plain, host), true, "the page is switched off behind a window");
+  w.q.h.destroy(); assert.equal((w.q.win.handlers.focusout || []).length, 0);
+});
+test("compare: a reply that names universities on the page points once to the site's own + Compare; the chat never presses it", async () => {
+  const POINT = /To compare them, press "\+ Compare" on their cards on the page\./, count = (w) => w.q.log.textContent.split(POINT).length - 1;
+  const pageOf = cardsPage(3), w = landed({ page: () => pageOf, turn: (b) => (b.outcome ? null : okReply(b.text === "one" ? "University 1 is in City 1." : "University 1 and University 2 both teach it.")) });
+  assert.ok(await w.until(() => POINT.test(w.q.log.textContent))); assert.equal(count(w), 1);
+  await sendText(w.q, "which ones teach it?"); await tick(10); assert.match(w.q.log.textContent, /both teach it/); assert.equal(count(w), 1, "said once for a search");
+  assert.equal(pageOf.querySelectorAll("button").reduce((n, b) => n + b.clicks, 0), 0, "nothing on the page was pressed"); w.q.h.destroy();
+  for (const [name, o, text] of [
+    ["one university is nothing to compare", {}, "one"],
+    ["the cards have no such button", { page: () => { const p = cardsPage(3); p.querySelectorAll("button").forEach((b) => { b.gone = true; }); return p; } }, "two"],
+    ["the reply says it already", { turn: () => okReply("Use compare to see University 1 and University 2 together.") }, "two"],
+    ["another page", { path: "/courses", search: "", page: () => pn("main", {}) }, "two"],
+    ["switched off", { cfg: { sideBySide: false } }, "two"],
+  ]) {
+    const n = sideTab(Object.assign({ path: "/search", search: "?q=btech", page: () => cardsPage(3), turn: (b) => okReply(b.text === "one" ? "University 1 is in City 1." : "University 1 and University 2 both teach it.") }, o));
+    await askSide(n, text); assert.match(n.q.log.textContent, /University 1/, name); assert.doesNotMatch(n.q.log.textContent, /To compare them/, name); n.q.h.destroy();
+  }
+  const hi = sideTab({ auth: true, path: "/search", search: "?q=btech", page: () => cardsPage(3), turn: () => okReply("पेज पर University 1 और University 2 दिख रही हैं।") }); await askSide(hi, "कौन सी हैं?");
+  assert.match(hi.q.log.textContent, /"\+ Compare"/); assert.doesNotMatch(hi.q.log.textContent, /To compare them/); hi.q.h.destroy();
+});
+
+// The same in a real browser. Every request is answered here, so nothing leaves this machine: the page only carries the site's name.
+test("dock and events (real browser): the page gets narrower without a sideways scroll bar, nothing of the site is covered, and a window of the site stays open", async (t) => {
+  const browser = await rbLaunch(t); if (!browser) return;
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: "reduce" })).newPage();
+    await page.addInitScript(() => { window.__vcWidgetMounted = true; });
+    await page.route("**/*", (route) => (new URL(route.request().url()).pathname === "/search" ? route.fulfill({ contentType: "text/html", body: `<!doctype html><html style="width:100%"><head><style>
+      html,body{margin:0} header{position:fixed;top:8px;left:0;right:0;height:58px;background:#eee;display:flex;justify-content:flex-end} main{padding-top:80px;height:3000px}
+      [data-search-compare-fab]{position:fixed;right:24px;top:544px;width:148px;height:48px;z-index:45} [role=dialog]{position:fixed;left:100px;top:100px;width:400px;height:300px;background:#fff;pointer-events:auto}</style></head>
+      <body><header><button id="login">Log in</button></header><main><div id="col">results</div></main><button data-search-compare-fab>COMPARE 2</button></body></html>` }) : route.fulfill({ status: 404, contentType: "application/json", body: "{}" })));
+    await page.goto("https:" + "//dev-new.vidysea.com/search?q=btech"); await page.addScriptTag({ content: WIDGET_SRC() });
+    await page.evaluate(() => { window.__h = window.VCWidget.mount({ ok: true, errors: [], mode: "key", key: "vck_pub_acme_SECRETSECRETSECRET", turnUrl: "https:" + "//vc.example.org/v1/public/chat/turns", title: "Career Counsellor", color: "#1f5fbf", voice: false, site: "acme" }, document, async () => new Response("{}", { status: 404 }), { win: window, nudgeMs: [100000, 100000] }); });
+    const look = () => page.evaluate(() => {
+      const r = (n) => { const b = n.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width) }; }, s = window.__h.host.shadowRoot, vw = document.documentElement.clientWidth;
+      const top = (n) => { const b = n.getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return hit === n; };
+      return { vw, vh: innerHeight, panel: r(s.querySelector(".panel")), box: r(s.querySelector("textarea")), body: r(document.body), fab: r(document.querySelector("[data-search-compare-fab]")), fabFree: top(document.querySelector("[data-search-compare-fab]")), loginFree: top(document.querySelector("#login")), side: document.documentElement.scrollWidth > vw, bubble: s.querySelector(".bubble").getClientRects().length };
+    });
+    const before = await look(); assert.equal(before.body.w, before.vw); assert.equal(before.fab.r, before.vw - 24);
+    await page.evaluate(() => window.__h.open()); await page.waitForTimeout(80); const open = await look();
+    assert.deepEqual([open.panel.w, open.panel.r, open.panel.t, open.panel.b], [360, open.vw, 70, open.vh], "a column from below the header to the bottom"); assert.equal(open.body.w, open.vw - 360); assert.equal(open.side, false);
+    assert.equal(open.fab.r, open.vw - 24 - 360); assert.equal(open.fabFree, true); assert.equal(open.loginFree, true); assert.equal(open.bubble, 0); assert.ok(open.box.b <= open.vh);
+    // a window as the site draws it: presses are off for the page, a press or the focus outside closes it or is pulled back
+    await page.evaluate(() => {
+      const d = document.createElement("div"); d.setAttribute("role", "dialog"); d.innerHTML = "<input id=in>"; document.body.appendChild(d); document.body.style.pointerEvents = "none"; d.querySelector("input").focus(); window.__closed = 0;
+      const out = (e) => { if (!d.contains(e.target)) window.__closed++; }; document.addEventListener("pointerdown", out); document.addEventListener("focusin", out);
+      document.addEventListener("focusout", (e) => { if (e.relatedTarget && !d.contains(e.relatedTarget)) d.querySelector("input").focus(); });
+    });
+    await page.mouse.click((open.box.l + open.box.r) / 2, (open.box.t + open.box.b) / 2); await page.keyboard.type("hello");
+    const kept = await page.evaluate(() => ({ closed: window.__closed, typed: window.__h.host.shadowRoot.querySelector("textarea").value }));
+    assert.deepEqual(kept, { closed: 0, typed: "hello" }, "the window stays open and the chat can be typed in");
+    await page.evaluate(() => { document.querySelector("[role=dialog]").remove(); document.body.style.pointerEvents = ""; }); await page.evaluate(() => window.__h.close()); const after = await look();
+    assert.deepEqual([after.body, after.fab], [before.body, before.fab], "closed: the page is as it was");
+    for (const [w, h] of [[1200, 768], [390, 800]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.evaluate((phone) => { const f = document.querySelector("[data-search-compare-fab]"); f.style.cssText = phone ? "right:20px;top:584px;width:160px;height:56px" : ""; window.__h.open(); }, w === 390);
+      await page.waitForFunction(() => { const p = window.__h.host.shadowRoot.querySelector(".panel"); return parseInt(p.style.getPropertyValue("--lift"), 10) > 0 && p.getBoundingClientRect().bottom <= document.querySelector("[data-search-compare-fab]").getBoundingClientRect().top; }, null, { timeout: 5000 }).catch(() => {}); // the place is taken on the next drawn frame
+      const s = await look(); assert.equal(s.fabFree, true, w + " px " + JSON.stringify(s)); assert.equal(s.loginFree, true, w + " px"); assert.ok(s.panel.b <= s.fab.t && s.panel.t >= 66 && s.panel.b - s.panel.t >= 240, w + " px " + JSON.stringify(s.panel)); assert.equal(s.body.w, s.vw); await page.evaluate(() => window.__h.close());
+    }
+  } finally { await browser.close(); }
+});
