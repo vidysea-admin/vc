@@ -297,3 +297,72 @@ test("B4 review B: a known university carries its country; the signed-in carry k
   assert.match(si("My name is Alex, masters in Germany"), /masters, studying in Germany/u);
   assert.doesNotMatch(si("My name is India Sharma"), /India|Sharma/u);
 });
+
+// S-31 turn 2 (22 Dec live walk): "What would you fill in for my statement of purpose, from what you know about me?" after a TU Munich
+// application ask asked "which course and university" again. The "my" in the ask stopped every signed-in carry. An application-document ask
+// now carries only the known university (closed list) and its country from the thread.
+const S31_THREAD = [
+  { role: "user" as const, text: "Help me draft my application for a masters in computer science at TU Munich. Draft only, do not submit anything." },
+  { role: "assistant" as const, text: "Here is a draft outline for your TU Munich application: academic record, project work and motivation." },
+];
+test("S-31 turn 2: an own application-document ask carries the known university and its country", () => {
+  for (const ask of [
+    "What would you fill in for my statement of purpose, from what you know about me?",
+    "How should I structure my personal statement?",
+    "What points go in my LOR request?",
+  ]) {
+    const out = resolveSignedInFollowUp(ask, S31_THREAD);
+    assert.ok(out.startsWith(ask) && /TU Munich/u.test(out) && /Germany/u.test(out), out);
+  }
+});
+test("S-31 turn 2 negatives: nothing crosses when it should not", () => {
+  // the ask names its own university
+  const own = "Write my SOP for ETH Zurich";
+  assert.equal(resolveSignedInFollowUp(own, S31_THREAD), own);
+  // an own-data ask that is not an application document
+  const prof = "What is my profile strength?";
+  assert.equal(resolveSignedInFollowUp(prof, S31_THREAD), prof);
+  // no known university or destination in the thread
+  const plain = [{ role: "user" as const, text: "I like computers and maths" }, { role: "assistant" as const, text: "Computer science fits that." }];
+  const sop = "What would you fill in for my statement of purpose?";
+  assert.equal(resolveSignedInFollowUp(sop, plain), sop);
+  // a crisis turn after the university turn cuts the thread
+  const crisis = [...S31_THREAD, { role: "user" as const, text: "I want to kill myself" }, { role: "assistant" as const, text: "Please call Tele-MANAS 14416." }];
+  assert.equal(resolveSignedInFollowUp(sop, crisis), sop);
+  // the student's own words never cross, only the closed university name
+  const out = resolveSignedInFollowUp(sop, S31_THREAD);
+  assert.doesNotMatch(out, /Draft only|do not submit/u);
+  // Review A: a name or an address that is also a country never crosses; a bare country never crosses on this path
+  for (const earlier of ["Hi I am India Sharma, want a masters", "I live at 5 Georgia Avenue, want masters", "I want a masters in Germany"]) {
+    const thread = [{ role: "user" as const, text: earlier }, { role: "assistant" as const, text: "Good plan." }];
+    assert.equal(resolveSignedInFollowUp(sop, thread), sop, earlier);
+  }
+  // Review A: a turn about family, someone else or health carries nothing, even a known university
+  for (const earlier of ["my mother is sick in Germany", "my sister studies at Stanford, she has cancer", "my brother got into TU Munich"]) {
+    const thread = [{ role: "user" as const, text: earlier }, { role: "assistant" as const, text: "I hope things go well." }];
+    assert.equal(resolveSignedInFollowUp(sop, thread), sop, earlier);
+  }
+});
+test("S-31 turn 2 review B: an open choice, another university in the ask, stress or a work SOP carries nothing", () => {
+  const sop = "What would you fill in for my statement of purpose?";
+  for (const earlier of ["Compare TU Munich and RWTH Aachen for my masters", "Should I apply to Stanford or Harvard for CS?", "TU Munich vs ETH Zurich"]) {
+    const thread = [{ role: "user" as const, text: earlier }, { role: "assistant" as const, text: "Both are strong." }];
+    assert.equal(resolveSignedInFollowUp(sop, thread), sop, earlier);
+  }
+  for (const ask of ["Help me with my SOP for IIT Bombay", "my sop for university of tokyo", "I am so stressed about my SOP", "I feel hopeless about my SOP",
+    "Fix my SOP for the lab safety procedure"]) {
+    assert.equal(resolveSignedInFollowUp(ask, S31_THREAD), ask, ask);
+  }
+  // a newer turn with no university does not hide the older university turn; the newest university turn wins
+  const later = [...S31_THREAD, { role: "user" as const, text: "What GPA do I need for that?" }, { role: "assistant" as const, text: "Around 2.5 on the German scale." }];
+  assert.match(resolveSignedInFollowUp(sop, later), /TU Munich, studying in Germany/u);
+  const deadline = [...S31_THREAD, { role: "user" as const, text: "what about the deadline?" }, { role: "assistant" as const, text: "Usually spring." }];
+  assert.match(resolveSignedInFollowUp(sop, deadline), /TU Munich, studying in Germany/u);
+  // review B r2: a newer turn that changes the destination drops the old university
+  for (const change of ["Actually I'd rather study in Canada now", "What about IIT Bombay instead?", "Forget that, I want University of Tokyo",
+    "Is the Netherlands cheaper for a masters?", "What about the US?", "What about Oxford instead?", "Actually Sorbonne seems better",
+    "Let's switch to Toronto"]) {
+    const thread = [...S31_THREAD, { role: "user" as const, text: change }, { role: "assistant" as const, text: "That is an option too." }];
+    assert.equal(resolveSignedInFollowUp(sop, thread), sop, change);
+  }
+});

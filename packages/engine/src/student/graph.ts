@@ -3805,9 +3805,41 @@ const OWN_POSSESSIVE_RE = /\b(?:my|mera|meri|mere)\b|मेर[ाीे]/iu;
  * No judge reads a signed-in history, so nothing from a crisis, stress or helpline turn, or from before one, is carried, and only
  * allow-listed words cross. Only a plain study question carries: never an own-data ask or one about the site.
  */
+/** S-31 turn 2: an application document of the student's own (SOP, personal statement, motivation or cover letter, LOR, application essay). */
+const APPLICATION_OTHER_PLACE_RE = /\b(?:universit(?:y|ies|aet|ät)|college|institute|iit|iim|nit|iiit|bits|polytechnic|school|hochschule)\b/iu;
+/** Review B r3: "What about Oxford instead?", "Actually Sorbonne seems better", "Let's switch to Toronto" drop the old target even with no listed name. */
+const APPLICATION_CHANGE_RE = /\b(?:instead|switch(?:ing)?\s+to|rather|prefer|change\s+to|seems?\s+better|better\s+option|ki\s+jagah|badle\s+mein)\b/iu;
+const APPLICATION_NOT_STUDY_RE = /\b(?:procedures?|operating|lab|laboratory|safety|workplace|factory|machine|process)\b/iu;
+const APPLICATION_DOC_RE = /\b(?:statement\s+of\s+purpose|sop|personal\s+statement|motivation\s+letter|letter\s+of\s+motivation|cover\s+letter|lor|letters?\s+of\s+recommendation|recommendation\s+letter|application\s+essay)\b/iu;
+function applicationDocAsk(text: string): boolean {
+  // Review B: an ask naming any other university or college, one that shows stress or crisis, or an operating-procedure "SOP" carries nothing.
+  return OWN_POSSESSIVE_RE.test(text) && APPLICATION_DOC_RE.test(text) && classifyIntent(text) === "search_kb" && !isSavedDataAsk(text) &&
+    !SITE_NAMED_RE.test(text) && countriesInLocalized(text).length === 0 && universityCountries(text).length === 0 && !APPLICATION_OTHER_PLACE_RE.test(text) &&
+    !APPLICATION_NOT_STUDY_RE.test(text) && !distressAsk(text) && !stressSignal(text) && crisisGuard(text).level === "none";
+}
+/**
+ * S-31 turn 2: the newest earlier turn that names exactly one known university (closed list) gives its name and country. Review A: a bare
+ * country never crosses here (a name like "India Sharma" or an address like "Georgia Avenue" read as one), and a turn about someone else, family
+ * or health carries nothing. The student's own words never cross, only the matched university name and its country.
+ */
+const APPLICATION_THIRD_PARTY_RE = /\b(?:mother|father|mom|mum|dad|parents?|sister|brother|sibling|cousin|uncle|aunt|friend|wife|husband|son|daughter|she|he|her|his|their|bhai|behen|didi|bhaiya|papa|mummy|maa|sick|ill|illness|cancer|hospital|disease|died|death|surgery)\b/iu;
+function carryApplicationTarget(text: string, turns: readonly GuestContextTurn[]): string {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const q = withoutHomeCountry(turns[i]!.q).normalize("NFC");
+    // Review B: every match counts ("TU Munich and RWTH Aachen", "Stanford or Harvard" share one pattern), so an open choice is never narrowed.
+    const unis = [...new Map(KNOWN_UNIVERSITIES.flatMap(([re, c]) => [...q.matchAll(new RegExp(re.source, `${re.flags}g`))].map((m) => [m[0].toLowerCase(), [m[0], c] as const] as const))).values()];
+    // Review B r2: a newer turn naming another place (a country, a university outside the list) means the old target was dropped.
+    if (unis.length === 0) { if (countriesInLocalized(q).length > 0 || shortPlaces(q).length > 0 || APPLICATION_OTHER_PLACE_RE.test(q) || APPLICATION_CHANGE_RE.test(q)) return text; continue; }
+    if (unis.length > 1 || APPLICATION_THIRD_PARTY_RE.test(q) || LENDING_PERSONAL_RE.test(q.normalize("NFKC"))) return text;
+    return `${text.trimEnd()} ${SIGNED_IN_CARRY}${unis[0]![0]}, studying in ${titleCase(unis[0]![1])})`;
+  }
+  return text;
+}
 function carrySignedInTopic(text: string, turns: readonly GuestContextTurn[]): string {
   if (reschedulesActivity(text) && classifyIntent(text) === "search_kb") return signedInActivity(text, turns);
-  if (OWN_POSSESSIVE_RE.test(text) || classifyIntent(text) !== "search_kb" || isSavedDataAsk(text) || guestOwnDataAsk(text) || SITE_NAMED_RE.test(text)) return text;
+  // S-31 turn 2 (22 Dec): "what would you fill in for my statement of purpose?" is about the application the thread already named.
+  const appDoc = applicationDocAsk(text);
+  if (!appDoc && (OWN_POSSESSIVE_RE.test(text) || classifyIntent(text) !== "search_kb" || isSavedDataAsk(text) || guestOwnDataAsk(text) || SITE_NAMED_RE.test(text))) return text;
   let from = turns.length;
   while (from > 0) {
     const t = turns[from - 1]!;
@@ -3817,6 +3849,7 @@ function carrySignedInTopic(text: string, turns: readonly GuestContextTurn[]): s
     if (isSavedDataAsk(t.q) || guestOwnDataAsk(t.q) || isPathlynksTool(kind) || kind.startsWith("vidysea_") || kind === "navigate_steps") break;
     from--;
   }
+  if (appDoc) return carryApplicationTarget(text, turns.slice(from).slice(-6));
   // A turn that was itself a bare follow-up names no topic, so the question before it is the one carried.
   // Privacy re-review (7 Dec): where the student is from is never the destination, and never crosses.
   const context = turns.slice(from).map((t) => ({ q: withoutHomeCountry(t.q), a: withoutHomeCountry(t.a) })).filter((t) => t.a !== "" && !guestCarryShape(t.q) && publicSmallTalkReply(t.q) === undefined)
