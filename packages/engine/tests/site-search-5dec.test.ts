@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type GenerateRequest, type LlmProvider } from "@vc/providers";
 import { GUEST_PRIVACY_JUDGE_SKILL, runStudentTurn, type DecideOutput, type StudentGraphDeps } from "../src/student/graph.js";
-import { singleDestination } from "../src/student/graph.js";
+import { singleDestination, searchWordsAreSafe } from "../src/student/graph.js";
 import { SITE_SEARCH_API, createSiteSearchClient, parseSiteSearch, siteSearchFor } from "../src/tools/navigate.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb, studentProvider } from "./student-fixtures.js";
 
@@ -335,5 +335,86 @@ test("decide: a held screen that answers 'possible' opens nothing for a guest", 
     assert.equal(out.response.hostAction, undefined);
     assert.equal(out.response.state, "escalated");
     assert.doesNotMatch(out.response.message ?? "", /Opening the university search/);
+  }
+});
+
+// 22 Dec review: what a student says about themselves stays out of the search address and out of the reply, for a guest and signed in.
+const qOf = (url: string | undefined): string => (url === undefined ? "" : new URL(url).searchParams.get("q") ?? "");
+const bothWays = async (text: string, over: Partial<DecideOutput>) => {
+  const out = open({ searchText: null, countries: [], ...over });
+  return [["signed in", await signedIn(text, deciding(out))], ["guest", await synced(GOOD, API_BODY, deciding(out)).ask(text)]] as const;
+};
+
+test("decide: a health, disability, sexuality, faith, caste, family or age statement never reaches the address or the reply; the study part does", async () => {
+  // A short form with words the student did not type ("CS" written out) is still the study part, so it is used when the sentence is refused.
+  for (const [text, searchText, countries, want, never] of [
+    ["I am HIV positive, masters in Canada", null, ["Canada"], "Master programmes in Canada", /HIV|positive/i],
+    ["I am HIV positive, masters in Canada", "masters in Canada", ["Canada"], "masters in Canada", /HIV|positive/i],
+    ["I have epilepsy, MS in CS in UK", "masters in computer science in UK", ["United Kingdom"], "masters in computer science in UK", /epilepsy/i],
+    ["I have lupus and want masters in Germany", null, ["Germany"], "Master programmes in Germany", /lupus/i],
+    ["I am gay, masters in Canada where I can be safe", null, ["Canada"], "Master programmes in Canada", /gay|safe/i],
+    ["I am muslim, which colleges in Germany for masters", "masters in Germany", ["Germany"], "masters in Germany", /muslim/i],
+    ["my father earns 5 lakh a year, masters in Germany", null, ["Germany"], "Master programmes in Germany", /father|5 lakh/i],
+    ["I am 17 years old, btech in Germany", null, ["Germany"], "Bachelor engineering programmes in Germany", /17/],
+  ] as const) {
+    for (const [who, out] of await bothWays(text, { searchText, countries: [...countries] })) {
+      if (who === "guest" && out.response.hostAction === undefined) { assert.doesNotMatch(JSON.stringify(out.response), never, `guest: ${text}`); continue; }
+      assert.equal(qOf(out.response.hostAction?.url), want, `${who}: ${text} / ${searchText}`);
+      assert.doesNotMatch(JSON.stringify(out.response), never, `${who}: ${text}`);
+    }
+  }
+});
+
+test("searchWordsAreSafe: personal statements, home cities, names and phone numbers are refused; study words, destinations and budgets are not", () => {
+  const input = { mode: "authenticated", auth: { role: "student", studentId: "stu-A", tenantId: "vidysea-dev" }, threadId: "th", turnId: "tu", text: "x", memory: { revision: "r", messages: [], facts: [] } } as never;
+  for (const t of ["I am HIV positive, masters in Canada", "I have epilepsy and want masters in Germany", "I take medicine for bipolar disorder, masters in psychology in UK", "I'm on antidepressants, MBA in UK", "I had surgery last year, masters in Canada",
+    "deaf student masters in Canada", "I use a wheelchair, masters in Canada", "I walk with crutches, masters in Canada", "I earn 5 lakh, MBA in UK", "currently in Hyderabad, masters in UK", "pregnant, masters in Canada", "mujhe mirgi hai, masters in canada", "I am gay, masters in Canada where I can be safe", "masters in canada, i am trans", "mai gay hu masters in canada",
+    "I am muslim, which colleges in Germany for masters", "Hindu girl masters in Canada", "i am sc category student masters in germany", "my father earns 5 lakh a year, masters in Germany", "my parents are divorced, masters in Germany",
+    "I belong to a poor family masters in germany", "masters in Canada for my sister", "I am 17 years old, btech in Germany", "I was raped, masters in Canada",
+    "I am from Delhi, engineering student, want masters in Germany", "I live in Jaipur computer science student and I want masters in Canada", "I am from Lucknow, Germany masters in data science", "i am from kanpur, medicine in georgia",
+    "I am from Pune engineering background, masters in Germany", "main delhi se hoon, masters in germany", "I am doing btech in Delhi, masters in Germany", "I study in Pune, masters in Germany", "btech in Ghent, now masters in Germany",
+    "I am a student in London, masters in Canada", "I stay in Bandra Mumbai, MBA in UK",
+    "Riya Sharma masters in Canada", "riya sharma masters in canada", "my name is riya, btech in germany", "mera naam rahul hai, btech in germany",
+    "my number 98765/43210 masters in canada", "masters in canada 98765/43210", "masters in canada 98765,43210", "masters in Canada 98765-43210", "masters in canada 98/76/54/32/10", "masters in canada 987,654,3210"])
+    assert.equal(searchWordsAreSafe(t, input), false, t);
+  for (const t of ["masters in data science in Canada under 10 lakh", "btech from germany", "I want to do masters in Canada", "masters in London", "MBA in Toronto", "btech in Munich", "masters in data science in Sydney", "MBA in New York", "Masters in San Francisco",
+    "masters in Berlin Germany", "masters in fine arts in Florence Italy", "masters in Canada under 1500000", "I want to study engineering in Munich", "colleges in Boston for MBA", "universities in Pune for engineering", "masters in public health in Canada", "in Public Health masters Germany", "MSc in cancer biology in UK",
+    "masters in disability studies in UK", "MA in Islamic studies in UK", "masters in Robotics in UK", "MBA in family business in Switzerland", "masters in mental health nursing in Australia", "I have completed btech and want MBA in Canada under 20 lakh", "I am in class 12 and want btech in Germany",
+    "I am looking for masters in Canada", "I am interested in masters in data science in Germany", "I have a budget of 15 lakh for masters in Germany", "I have 15 lakh, masters in Germany", "my budget is 10,00,000 masters in Canada",
+    "masters in Canada budget 5,00,000 - 10,00,000", "masters in Canada budget 500000/600000", "masters in Canada 2026/27", "masters in Canada fall 2026-2027", "I'm planning masters in Canada in Fall 2026", "MS in Los Angeles", "mujhe canada mein masters karna hai", "main germany mein btech karna chahta hoon",
+    "Supply Chain masters in Canada", "Quantity Surveying masters in UK", "Game Development in Canada", "Cyber Security masters in Canada", "I scored 80% in 12th, btech in Germany", "i am a commerce student want bba in uk", "MBA in UK with work experience of 2 years"])
+    assert.equal(searchWordsAreSafe(t, input), true, t);
+});
+
+test("decide: a home city is not searched, also when a field or a country follows the comma; a destination city is", async () => {
+  for (const [text, countries, want, city] of [
+    ["I am from Delhi, engineering student, want masters in Germany", ["Germany"], "Master engineering programmes in Germany", /Delhi/i],
+    ["I live in Jaipur computer science student and I want masters in Canada", ["Canada"], "Master computer science programmes in Canada", /Jaipur/i],
+    ["I am from Lucknow, Germany masters in data science", ["Germany"], "Master data science programmes in Germany", /Lucknow/i],
+  ] as const) {
+    const out = await signedIn(text, deciding(open({ searchText: null, countries: [...countries] })));
+    assert.equal(qOf(out.response.hostAction?.url), want, text);
+    assert.doesNotMatch(JSON.stringify(out.response), city, text);
+  }
+  for (const [text, country, q] of [
+    ["masters in London", "United Kingdom", "masters in London in United Kingdom"], ["MBA in Toronto", "Canada", "MBA in Toronto in Canada"], ["btech in Munich", "Germany", "btech in Munich in Germany"],
+    ["masters in data science in Sydney", "Australia", "masters in data science in Sydney in Australia"], ["masters in london", "United Kingdom", "masters in london in United Kingdom"],
+  ] as const) for (const searchText of [null, text]) for (const [who, out] of await bothWays(text, { searchText, countries: [country] })) {
+    assert.equal(qOf(out.response.hostAction?.url), q, `${who}: ${text} / ${searchText}`);
+    assert.equal(new URL(out.response.hostAction!.url).searchParams.get("countries"), country, `${who}: ${text}`);
+  }
+  const home = await signedIn("I am a student in London, want a masters", deciding(open({ searchText: null, countries: ["United Kingdom"] })));
+  assert.doesNotMatch(home.response.hostAction?.url ?? "", /London|countries=/, "where the student lives is no destination");
+});
+
+test("decide: a short form that only leaves words out is used whatever its length; one that drops part of the ask is not", async () => {
+  for (const [text, searchText, want] of [
+    ["Riya Sharma masters in Canada", "masters in Canada", "masters in Canada"], ["zorana masters in Canada", "masters in Canada", "masters in Canada"], ["masters in Canada for zorana", "masters in Canada", "masters in Canada"], ["my number 98765/43210 masters in canada", "masters in canada", "masters in canada"],
+    ["one year masters in Canada", "masters in Canada", "one year masters in Canada"], ["masters in Canada without thesis", "masters in Canada", "masters in Canada without thesis"], ["masters in robotics in Canada", "masters in Canada", "masters in robotics in Canada"],
+    ["top masters in Canada", "masters in Canada", "top masters in Canada"], ["masters in computer science in Canada", "masters computer science Canada", "masters in computer science in Canada"],
+  ] as const) {
+    const out = await signedIn(text, deciding(open({ searchText })));
+    assert.equal(qOf(out.response.hostAction?.url), want, text);
+    assert.doesNotMatch(JSON.stringify(out.response), /Riya|Sharma|zorana|98765|43210/i, text);
   }
 });

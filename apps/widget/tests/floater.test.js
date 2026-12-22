@@ -6970,8 +6970,12 @@ test("side by side: on /search the address alone changes, the page's own search 
 });
 test("side by side: the student's other filters stay and are named; a new country drops the state and the city; the same country keeps them", async () => {
   for (const [before, want, kept, not] of [
-    ["?q=old&countries=Canada&state=Ontario&city=Toronto&budget_max=20&degree_level=Bachelor&page=3", { countries: "Germany", budget_max: "20" }, /Kept your other filters: .*20/, ["state", "city", "page", "degree_level"]],
-    ["?q=old&countries=Germany&state=Bavaria&ownership=Public%7CPrivate", { countries: "Germany", state: "Bavaria", ownership: "Public|Private" }, /Kept your other filters: /, []],
+    ["?q=old&countries=Canada&state=Ontario&city=Toronto&intakes=winter&degree_level=Bachelor&page=3", { countries: "Germany", intakes: "winter" }, /Kept your other filters: .*winter/, ["state", "city", "page", "degree_level"]],
+    ["?q=old&countries=Germany&state=Bavaria&university_type=Public%7CPrivate", { countries: "Germany", state: "Bavaria", university_type: "Public|Private" }, /Kept your other filters: /, []],
+    // "locations" is the city of the filter window; the programme names and the level belong to the search before
+    ["?q=old&countries=Canada&locations=Toronto&qs_ranking=1-100&programs=MSc%20Physics&programme_level=Master", { countries: "Germany", qs_ranking: "1-100" }, /Kept your other filters: qs ranking: 1-100$/m, ["locations", "programs", "programme_level"]],
+    ["?q=old&countries=Germany&locations=Berlin", { countries: "Germany", locations: "Berlin" }, /Kept your other filters: locations: Berlin/, []],
+    ["?q=old&utm_source=mail&fbclid=IwAR0abc&gclid=Cj0K", { countries: "Germany" }, null, ["utm_source", "fbclid", "gclid"]],
     ["?q=old&countries=Canada", { countries: "Germany" }, null, ["state"]],
   ]) {
     const w = sideTab({ path: "/search", search: before, page: () => livePage({ loading: true }) });
@@ -6982,6 +6986,18 @@ test("side by side: the student's other filters stay and are named; a new countr
     for (const k of not) assert.equal(got.has(k), false, before + " " + k);
     if (kept) assert.match(w.q.log.textContent, kept); else assert.doesNotMatch(w.q.log.textContent, /Kept your other/);
     w.q.h.destroy();
+  }
+});
+test("side by side: a new search from the site's MBBS pages carries nothing of its form, so the page really runs the new search", async () => {
+  // mbbs=1 makes the site ignore the words of the search; these are the addresses its form builds, for India and for abroad (there the same country again)
+  const form = "&neet_score=612&category=SC&state=Bihar&gender=Female";
+  for (const search of ["?q=top%20MBBS%20colleges%20in%20India%20for%20NEET%20score%20612%20SC%20category%20Bihar%20domicile&mbbs=1&destination=india" + form, "?q=top%20MBBS%20colleges%20in%20Germany%20for%20NEET%20score%20612&mbbs=1&destination=abroad&budget_idx=2&countries=Germany" + form]) {
+    const w = sideTab({ path: "/search", search, page: () => livePage({ neet: ["AIIMS Patna"] }) });
+    w.moved = () => { setTimeout(() => { w.page = () => livePage({ loading: true }); }, 12); setTimeout(() => { w.page = () => cardsPage(3); }, 40); };
+    await askSide(w, "btech from germany");
+    assert.deepEqual(w.hist.pushed.map((p) => p[1]), [DE_URL.slice(SITE.length)], search); assert.doesNotMatch(w.q.log.textContent, /Kept your other|612|Bihar/);
+    assert.doesNotMatch(JSON.stringify(w.turns[0].page), /612|SC\b|Bihar|Female|neet|gender/, "the question carries nothing of the form");
+    assert.ok(await w.until(() => w.outcomes().length, 3000)); assert.equal(w.outcomes()[0].page.shown, 3); assert.equal(w.outcomes()[0].page.q, "Bachelor engineering programmes in Germany"); w.q.h.destroy();
   }
 });
 test("side by side: from another page the search loads in this tab; work on the page, a draft in the chat or a page change gives a button that makes the same move", async () => {
@@ -7056,6 +7072,39 @@ test("side by side: after a full load the outcome is told exactly once, guest an
     assert.equal(other.outcomes().length, 0, "another tab has no note"); other.q.h.destroy();
   }
 });
+/** A page told look by look: one poll of the watch is one look at the results column, so a test says what each poll sees. steps: [looks, page]; the last one stays. */
+function byLook(before, steps) {
+  const pages = steps.flatMap(([n, page]) => Array(n).fill(page)), s = { n: 0, on: !before, first: 0 };
+  s.start = () => { s.on = true; };
+  s.page = () => (s.on ? pages[Math.min(Math.max(s.n, 1), pages.length) - 1] : before);
+  s.dress = (doc) => { const all = doc.querySelectorAll; doc.querySelectorAll = (sel) => { if (s.on && sel === "#open-search-results-col") { s.n += 1; s.first = s.first || Date.now(); } return all(sel); }; };
+  return s;
+}
+const newCards = (n) => livePage({ cards: Array.from({ length: n }, (_, i) => ({ name: "New University " + (i + 1) })) });
+const LONG = { inTab: 9000, afterLoad: 9000, say: 9000 };
+test("side by side: the old cards that stay for some looks after the change are never told as the new result", async () => {
+  const s = byLook(cardsPage(5), [[4, cardsPage(5)], [2, livePage({ loading: true })], [1, newCards(3)]]);
+  const w = sideTab({ path: "/search", search: "?q=old", page: s.page, dress: s.dress, sideMs: LONG }); w.moved = s.start; await askSide(w);
+  assert.ok(await w.until(() => w.outcomes().length, 3000)); await tick(60);
+  assert.equal(w.outcomes().length, 1, "once"); assert.deepEqual(w.outcomes()[0].page.rows.map((r) => r.name), ["New University 1", "New University 2", "New University 3"]); w.q.h.destroy();
+});
+test("side by side: cards that come one by one are told when they have stopped coming", async () => {
+  const s = byLook(null, [[1, livePage({ loading: true })], [1, newCards(1)], [1, newCards(2)], [1, newCards(3)]]);
+  const w = landed({ page: s.page, dress: s.dress, sideMs: LONG });
+  assert.ok(await w.until(() => w.outcomes().length, 3000)); await tick(30);
+  assert.equal(w.outcomes().length, 1); assert.equal(w.outcomes()[0].page.shown, 3, "not the first card alone"); w.q.h.destroy();
+});
+/** The server's reply about a page that found nothing: the fixed line, no model call. */
+const nothingFound = (b) => (b.outcome ? okReply("The site found nothing for this search. You can try it again, or change one thing: the country, the course or the budget.") : null);
+test("side by side: a results column with no card yet is not 'nothing found' until it has stayed empty for the hold time", async () => {
+  const early = byLook(null, [[1, livePage({ loading: true })], [10, livePage({ column: true })], [1, newCards(3)]]); // the column comes first, its cards follow
+  const w = landed({ page: early.page, dress: early.dress, sideMs: Object.assign({}, LONG, { hold: 5000 }) });
+  assert.ok(await w.until(() => early.n > 10 && w.outcomes().length, 3000)); assert.equal(w.outcomes()[0].page.shown, 3);
+  assert.doesNotMatch(w.q.log.textContent, /found nothing/); assert.ok(!w.button("Retry")); w.q.h.destroy();
+  const none = byLook(null, [[1, livePage({ column: true })]]);
+  const e = landed({ page: none.page, dress: none.dress, turn: nothingFound, sideMs: Object.assign({}, LONG, { hold: 80 }) });
+  assert.ok(await e.until(() => /The site found nothing for this search\./.test(e.q.log.textContent), 3000)); assert.ok(Date.now() - none.first >= 80, "held first"); assert.equal(e.outcomes().length, 1); assert.equal(e.outcomes()[0].page.state, "empty"); e.q.h.destroy();
+});
 test("side by side: a note that is old, of another chat, of another search or malformed tells nothing", async () => {
   for (const note of [outcomeNote({ t: Date.now() - 130000 }), outcomeNote({ t: Date.now() + 60000 }), outcomeNote({ chat: "Zzzzefghij0123456789_-xy" }), outcomeNote({ path: "/search?q=other" }), outcomeNote({ path: "/course/1" }), "{", "null", "[]", '"x"', outcomeNote({ chat: "" })]) {
     const w = landed({ note }); await tick(80);
@@ -7075,12 +7124,43 @@ test("side by side: no turn by itself under a voice call, a draft, a hidden tab,
     let shown = false;
     const w = landed(Object.assign({ page: () => (shown ? cardsPage(3) : livePage({ loading: true })) }, o));
     await tick(15); if (before) before(w); shown = true; await tick(90);
+    if (asks) assert.ok(await w.until(() => w.button(label), 3000), name + ": the button");
     assert.equal(w.outcomes().length, 0, name);
-    if (asks) assert.ok(w.button(label), name + ": the button");
-    if (name === "the student went on") { w.button(label).fire("click"); await tick(20); assert.equal(w.outcomes().length, 1, "the press asks"); }
+    if (name === "the student went on") { w.button(label).fire("click"); await w.until(() => w.outcomes().length, 3000); assert.equal(w.outcomes().length, 1, "the press asks"); }
     if (name === "draft") assert.equal(w.q.input.value, "half a question");
     w.q.h.destroy();
   }
+});
+test("side by side: a crisis in a voice call ends the watch: whatever line comes after it, the page is not told by itself", async () => {
+  for (const [name, after] of [
+    ["nothing more", () => {}],
+    ["the student's next spoken words", (on) => on.transcript({ role: "user", text: "hello", final: true })],
+    ["voice does not start again", (on) => on.fallback({ reason: "network" })],
+    ["the voice goes on with an ordinary line", (on) => { on.transcript({ role: "user", text: "hello", final: true }); on.transcript({ role: "assistant", text: "I am here with you.", final: true }); }],
+  ]) {
+    let shown = false, st = "idle", on = null;
+    const w = landed({ cfg: { voice: true }, page: () => (shown ? cardsPage(3) : livePage({ loading: true })), sideMs: { afterLoad: 5000, say: 5000 } });
+    assert.equal(w.q.h.attachVoice({ create(d) { on = d.on; return { state: () => st, start() {}, stop() {} }; } }), true);
+    await tick(20); st = "listening"; on.state("listening");
+    on.transcript({ role: "user", text: "I want to end my life", final: true }); on.crisis({ help: "If you are in danger call Tele-MANAS 14416." });
+    after(on); st = "idle"; on.state("idle"); on.ended({ reason: "closed" });
+    shown = true; await tick(90);
+    assert.equal(w.outcomes().length, 0, name); assert.doesNotMatch(w.q.log.textContent, /The page shows/, name); assert.match(w.q.log.textContent, /Tele-MANAS 14416/); w.q.h.destroy();
+  }
+});
+/** A stored signed-in chat: a crisis reply, then more lines. */
+const afterCrisis = (...more) => [["user", "I want to end my life"], ["assistant", "I am sorry. Please call Tele-MANAS on 14416."]].concat(more).map(([role, text], i) => ({ turnId: "t" + i, role, text, at: "2026-10-27T10:00:0" + i + "Z" }));
+const chatOf = (turns) => (url) => (url.endsWith("/threads/owned-1") ? resp(200, { threadId: "owned-1", turns }) : null);
+test("side by side: the student's own words after a crisis reply do not hide it: no turn and no search by itself; a later ordinary reply does", async () => {
+  const w = landed({ auth: true, fetch: chatOf(afterCrisis(["user", "hello"])) }); await w.q.h.ready; w.q.h.open(); assert.ok(await w.until(() => w.button("Tell me what the site found"), 3000)); await tick(30);
+  assert.match(w.q.log.textContent, /14416[\s\S]*hello/); assert.equal(w.outcomes().length, 0); w.q.h.destroy();
+  const later = landed({ auth: true, fetch: chatOf(afterCrisis(["user", "hello"], ["assistant", "Hello. What would you like to study?"])) }); await later.q.h.ready; later.q.h.open();
+  assert.ok(await later.until(() => later.outcomes().length, 3000)); later.q.h.destroy();
+});
+test("side by side: a refresh button that is not the search's own Retry is no failed page and is never pressed", async () => {
+  const other = pn("button", { type: "button", "aria-label": "Refresh notifications" }, pn("svg", { class: "lucide lucide-refresh-cw" }));
+  const w = landed({ page: () => pn("main", {}, other) }); assert.ok(await w.until(() => w.button("Check again"), 3000));
+  assert.doesNotMatch(w.q.log.textContent, /could not load/); assert.ok(!w.button("Retry")); assert.equal(other.clicks, 0); w.q.h.destroy();
 });
 test("side by side: a slow page is said after a while; at the limit there is a Check again button and no turn; cards that are there are used, marked as not all", async () => {
   const w = landed({ page: () => livePage({ loading: true }) });
@@ -7104,7 +7184,17 @@ test("side by side: a 429, a server error and no network leave the chat box unto
     assert.ok(await w.until(() => /The page shows 3 universities/.test(w.q.log.textContent))); assert.ok(!w.button("Tell me what the site found")); w.q.h.destroy();
   }
 });
-test("side by side: nothing found and a failed page are fixed lines with no turn; Retry presses the site's own button, or loads the search again, at most twice", async () => {
+test("side by side: nothing found is told by one turn, so the reply can offer a way on; the chat's own line and Retry stand only when that turn fails or may not start", async () => {
+  const nothing = () => livePage({ noResults: "btech" });
+  const w = landed({ page: nothing, turn: nothingFound });
+  assert.ok(await w.until(() => /The site found nothing for this search\./.test(w.q.log.textContent))); await tick(40);
+  assert.equal(w.outcomes().length, 1); assert.equal(w.outcomes()[0].page.state, "empty"); assert.ok(!w.button("Retry"), "said once");
+  assert.equal(w.q.log.textContent.split("found nothing").length, 2, "one line, not two"); w.q.h.destroy();
+  const busyBox = landed({ page: nothing, turn: nothingFound });
+  busyBox.q.h.open(); busyBox.q.input.value = "half a question";
+  assert.ok(await busyBox.until(() => busyBox.button("Retry"))); assert.equal(busyBox.outcomes().length, 0, "the student is writing"); busyBox.q.h.destroy();
+});
+test("side by side: nothing found with the turn failing, and a failed page, are fixed lines; Retry presses the site's own button, or loads the search again, at most twice", async () => {
   const errorPage = livePage({ error: true }), own = errorPage.querySelector("[data-retry]");
   const w = landed({ page: () => errorPage, sideMs: { inTab: 900, afterLoad: 900 } });
   const searchesAgain = async () => { let seen = 0; w.page = () => { seen++; return livePage({ loading: true }); }; assert.ok(await w.until(() => seen > 0, 900)); w.page = () => errorPage; }; // until the watch has seen it
@@ -7116,11 +7206,12 @@ test("side by side: nothing found and a failed page are fixed lines with no turn
   await searchesAgain();
   assert.ok(await w.until(() => /could not load/.test(w.q.log.textContent))); await tick(30);
   assert.ok(!w.button("Retry"), "two tries are enough"); assert.equal(own.clicks, 2); assert.equal(w.outcomes().length, 0); assert.deepEqual(w.loads, []); w.q.h.destroy();
-  const e = landed({ page: () => livePage({ noResults: "btech" }) });
-  assert.ok(await e.until(() => e.button("Retry"))); assert.match(e.q.log.textContent, /The site found nothing for this search\./); assert.equal(e.outcomes().length, 0);
+  const down = (b) => (b.outcome ? resp(500, {}) : null);
+  const e = landed({ page: () => livePage({ noResults: "btech" }), turn: down });
+  assert.ok(await e.until(() => e.button("Retry"))); assert.match(e.q.log.textContent, /The site found nothing for this search\./); assert.equal(e.outcomes().length, 1);
   e.button("Retry").fire("click"); assert.deepEqual(e.loads, [SITE + "/search" + DE_SEARCH]);
   assert.equal(JSON.parse(e.tab.store.get("vc-outcome")).n, 1, "the next page knows it is a second try"); e.q.h.destroy();
-  const last = landed({ page: () => livePage({ noResults: "btech" }), note: outcomeNote({ n: 2 }) });
+  const last = landed({ page: () => livePage({ noResults: "btech" }), turn: down, note: outcomeNote({ n: 2 }) });
   assert.ok(await last.until(() => /found nothing/.test(last.q.log.textContent))); assert.ok(!last.button("Retry")); last.q.h.destroy();
 });
 test("side by side: a new message, another page or closing the site's search stops the watch", async () => {
@@ -7222,6 +7313,8 @@ test("hand-over: a note that is not armed, or any other mark, gives today's card
   }
   const seen = arrivalTab(ARMED, { last: "If you are in crisis, call Tele-MANAS on 14416." }); await seen.q.h.ready; await tick(10);
   assert.deepEqual(seen.loads, [], "never after a crisis line"); assert.ok(!seen.card()); seen.q.h.destroy();
+  const since = arrivalTab(ARMED), inner = since.o.fetch; since.o.fetch = (url, init) => chatOf(afterCrisis(["user", "hello"]))(url) || inner(url, init); await since.q.h.ready; await tick(10);
+  assert.match(since.q.log.textContent, /14416[\s\S]*hello/); assert.deepEqual(since.loads, [], "nor when the student wrote one more line after it"); assert.ok(!since.card()); since.q.h.destroy();
 });
 test("hand-over: when the newest chat belongs to PathLynks a new chat is started first, so the student can type; never after a crisis line there", async () => {
   const w = arrivalTab(ARMED, { site: "PathLynks" }); await w.q.h.ready; await tick(10);

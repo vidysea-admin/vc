@@ -140,7 +140,7 @@ import {
   foreignScriptForHi,
   HI_SCRIPT_RULE,
 } from "./lang.js";
-import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
+import { OWN_PROGRAMME_UNIVERSITIES, REASON_WORDS_RE, careerLibraryGuestAsk, pathlynksComparisonQuestion, classifyIntent, classifyQuestion, finalGuestMask, isImpersonalGeneralAsk, isPathlynksGeneralAsk, isNextStepAsk, isSavedDataAsk, isStoredDataAsk, maskGuestIdentifiers, pathlynksSubjectWords, fieldOptionItems, firstFieldOptions, pathlynksTopicQuery, pathlynksTopicWords, scrubGuestPlaceholders, exploreRule, isDraftingRequest, isOffTopicQuestion, isScoreOnlyAsk, publicSmallTalkReply, type StudentIntentTool } from "./classify.js";
 import { VIDYSEA_PREPROD, VIDYSEA_PRODUCTION, buildSiteSearch, fitsPage, pageEvidence, pageSummaryText, type SiteSearch } from "../tools/navigate.js";
 const DEV_VIDYSEA_ORIGIN = /https:\/\/dev-new\.vidysea\.com(?![\w-]|\.[\w-])/g; // = VIDYSEA_PREPROD (navigate.ts)
 /** 8 Dec (PL-70): every Vidysea dev-site address in the text becomes the production one; a longer look-alike host is left alone. */
@@ -5204,29 +5204,133 @@ interface MoveTurn { input: StudentTurnInput; typed: string; lang: ReplyLang; se
 type Moved = { result: StudentTurnResult; openSearch?: SiteSearch };
 const DECIDE_BLOCKED_INTENTS = new Set(["distress_support", "off_topic", "data_export", "data_erasure"]);
 
-/** The masker reads a destination ("btech from germany", "in United States") or a field ("in Public Health") as a home city: that span is no personal detail. */
+/** A level or a field of the closed lists stands in these words. */
+const saysStudy = (x: string): boolean => withoutProgrammeWords(x) !== x.normalize("NFC").toLowerCase().replace(/(?<=\p{L})\.(?=\s?\p{L})/gu, "").replace(/\s+/gu, " ").trim();
+const STUDY_PLACE_RE = /\b(?:colleges?|universit(?:y|ies)|unis?|courses?|program(?:me)?s?|degrees?|schools?|institutes?|study|studies|studying|admissions?|scholarships?|go|going|move|moving|m\.?s|m\.?a|b\.?s|b\.?a|ph\.?d|llm|llb|meng|beng)\b/u;
+const PLACE_WISH_RE = /\b(?:want(?:ed)?|wanna|wish|plan(?:ning)?|hop(?:e|ing)|look(?:ing)?|interested|apply(?:ing)?|like|love|going|aim(?:ing)?|dream(?:ing)?|think(?:ing)?|consider(?:ing)?|seek(?:ing)?|search(?:ing)?|prefer|show|find|chaht[aei]|chahiye|karna|karni|jaa?na|padhna)\b/gu;
+/** Words before a place that make it where the student is or was, unless a wish follows them ("I am in class 12 and want btech in"). */
+const HERE_CUE_RE = /\b(?:am|im|i'm|are|was|were|we're|come|comes|hail|student|basically|originally|belong|born|liv(?:e|es|ed|ing)|stay(?:s|ed|ing)?|resid(?:e|es|ing)|based|settled|home(?:town)?|native|city|town|ghar|shehar|sheher|have|had|did|done|completed?|finished|passed|graduated|work(?:ing)?|job|currently|my|mera|meri|mere)\b|(?<!\b(?:of|for|about|after|while)\s)\b(?:doing|pursuing|studying)\b/u;
+const HERE_AFTER_RE = /^\s+(?:se|mein|me|main)\s+(?:h(?:oo?n?|u|un)\b|h(?:ai|ain)\b|reh?a?t[aei]\b|raht[aei]\b|padh(?:t[aei]|\s+rah[aei])\b|(?:[\p{L}\p{M}]+\s+){0,3}(?:kar\s+(?:rah|chuk)[aei]|kiya|ki\s+hai)\b)/u;
+/**
+ * Is the place at `at` where the student wants to study ("masters in London", "colleges in Boston", "London mein masters karna hai") and not where they
+ * live or study now? It needs a study word right before "in <place>", and no home or present-study word in the same clause. A place outside the closed
+ * list of foreign study cities is no destination either when the text also names another country ("btech in Pune, now masters in Germany").
+ */
+function placeIsDestination(flat: string, at: number, length: number): boolean {
+  const before = flat.slice(0, at).toLowerCase(), after = flat.slice(at + length).toLowerCase();
+  const clause = before.split(/[,.;!?\n]/u).at(-1)!;
+  const wish = [...clause.matchAll(PLACE_WISH_RE)].at(-1);
+  if (HERE_CUE_RE.test(wish ? clause.slice(wish.index + wish[0].length) : clause) || HERE_AFTER_RE.test(after)) return false;
+  const lead = /^(.*?)\b(?:in|at|near|to|from|within|around)\s+(?:the\s+)?$/su.exec(clause)?.[1]?.trim().split(/\s+/u).slice(-5).join(" ") ?? "";
+  const hinglish = /^\s+(?:se|mein|me|main)\s+((?:[\p{L}\p{M}.]+\s*){1,5})/u.exec(after)?.[1] ?? "";
+  if (!saysStudy(lead) && !STUDY_PLACE_RE.test(lead) && !saysStudy(hinglish) && !STUDY_PLACE_RE.test(hinglish)) return false;
+  if (STUDY_CITY.has(flat.slice(at, at + length).toLowerCase())) return true;
+  // "masters in Robotics in Germany": the masker's city is the subject, the country follows it.
+  const subject = /^((?:\s+[\p{L}&-]+){0,3})\s+(?:in|from)\s+(?:the\s+)?(\p{L}+(?:\s+\p{L}+){0,2})/u.exec(after);
+  if (subject && countriesInLocalized(subject[2]!).length > 0 && !saysStudy(subject[1]!) && !/\b(?:and|or|then|now|but|want|after)\b/u.test(subject[1]!)) return true;
+  // "Ghent, Belgium" and "Ghent Belgium" are one place, when no level or field follows the country.
+  const next = /^\s*,?\s*(\p{L}[\p{L}\p{M}]*(?:\s+\p{L}[\p{L}\p{M}]*){0,2})/u.exec(after)?.[1]?.split(/\s+/u) ?? [];
+  const own = [3, 2, 1].map((n) => next.slice(0, n)).find((w) => exactCountryName(w.join(" ")) !== undefined && !saysStudy(next.slice(w.length).join(" ")));
+  const rest = `${before} ${own ? after.slice(after.indexOf(own.join(" ")) + own.join(" ").length) : after}`;
+  return !countriesInLocalized(rest).some((c) => c !== "india") && !/\b(?:abroad|videsh|now)\b/u.test(rest);
+}
+/** The foreign study cities (closed list, any letter case) the student names as a destination. */
+function destinationCities(text: string): string[] {
+  const flat = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  return [...STUDY_CITY].filter(([key]) => [...flat.matchAll(new RegExp(`(?<![\\p{L}\\p{M}])${key}(?![\\p{L}\\p{M}])`, "giu"))].some((m) => placeIsDestination(flat, m.index, m[0].length))).map(([, name]) => name);
+}
+/** "in Fall" and "in September" name an intake, no place. */
+const INTAKE_NAME_RE = /^(?:fall|spring|summer|winter|autumn|january|february|march|april|may|june|july|august|september|october|november|december)$/iu;
+/** The masker reads a destination ("btech from germany", "in United States", "masters in London") or a field ("in Public Health") as a home city: that span is no
+ *  personal detail. A word after a comma never joins the place before it, and only a whole country or field name does ("Delhi, engineering" stays a home). */
 function personalSpanIn(text: string): boolean {
   const flat = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
   return maskGuestIdentifiers(flat).spans.some((span) => {
     if (span.tag !== "CITY") return true;
     const at = flat.indexOf(span.text);
-    const next = /^[\s,]*([\p{L}\p{M}]+)/u.exec(at < 0 ? "" : flat.slice(at + span.text.length))?.[1];
-    return ![span.text, ...(next ? [`${span.text} ${next}`] : [])].some((x) => countriesInLocalized(x).some((c) => c !== "india") || (x !== span.text && fieldIn(x) !== undefined));
+    if (countriesInLocalized(span.text).some((c) => c !== "india") || INTAKE_NAME_RE.test(span.text)) return false;
+    if (at < 0) return true;
+    const next = /^(\s+[\p{L}\p{M}]+)?(\s+[\p{L}\p{M}]+)?/u.exec(flat.slice(at + span.text.length)) ?? [];
+    const joined = [next[1], next[1] && next[2] ? next[1] + next[2] : undefined].filter((x) => x !== undefined).map((x) => span.text + x);
+    if (joined.some((x) => (exactCountryName(x) ?? "india") !== "india" || (fieldIn(x) !== undefined && withoutProgrammeWords(x) === ""))) return false;
+    return !placeIsDestination(flat, at, span.text.length);
   });
+}
+/**
+ * The text of a guest's turn for the decided move: the masked one, or the typed one when all the masks hid is a destination ("masters in London"). A city comes
+ * back only from the closed list of foreign study cities, in a text that names no home, and when the judge changed nothing but such a city.
+ */
+function withDestinationCity(typed: string, masked: string, judged: string, floor: readonly { text: string; tag: string }[]): string {
+  if (typed === masked || floor.length === 0 || floor.some((x) => x.tag !== "CITY" || !STUDY_CITY.has(x.text.toLowerCase())) || personalSpanIn(typed)) return masked;
+  return floor.reduce((x, span) => x.replace("[CITY]", () => span.text), judged) === typed ? typed : masked;
+}
+/** A sensitive word as the subject of a course ("MSc in cancer biology", "disability studies", "family business"): blanked before the check below. */
+const STUDIED_TOPIC_RE = /(?<=\b(?:in|of|on|for|and|&|study|studying|masters?|bachelors?|msc|bsc|ma|ba|mba|phd|diploma)\s)(?:cancer|tumou?r|disease|diabetes|autism|disability|deaf|family|gender|women'?s|child(?:ren)?|patient|trauma|violence|abuse|refugee|religio(?:n|us)|islamic|muslim|christian|hindu|buddhist|jewish|jain|sikh|catholic)\s+(?:(?:and|&)\s+[a-z]+\s+)?(?:biology|research|stud(?:y|ies)|sciences?|nursing|genetics|education|therapy|medicine|law|business(?:es)?|psychology|counsell?ing|care|safety|theology|philosophy|history|arts?|architecture|finance|banking|universit(?:y|ies)|colleges?)\b/gu;
+/** Health, disability, sexuality, faith, caste, abuse, family or status words the closed lists of `isStoredDataAsk` do not hold. */
+const SENSITIVE_WORD_RE = new RegExp(String.raw`\b(?:gay|lesbian|bi-?sexual|homosexual|asexual|trans(?:gender|sexual|woman|man)?|queer|lgbt\w*|non-?binary|hijra|kinnar|muslims?|hindus?|sikhs?|christians?|jains?|buddhists?|jew(?:s|ish)?|catholics?|protestants?|atheists?|islam(?:ic)?|religio(?:n|us)|hijab|namaz|church|mosque|castes?|dalits?|brahmins?|adivasi|obc|ews|(?:sc|st|bc)\s*(?:\/\s*(?:sc|st)|category|quota|certificate|student|candidate)|scheduled\s+(?:caste|tribe)s?|rap(?:e|ed)|abus(?:e|ed|ive)|harass\w*|molest\w*|assault\w*|violence|bull(?:y|ied|ying)|divorced?|separated|widow\w*|orphan\w*|adopted|refugee|asylum|married|pregnan\w*|jail|prison|arrested|convicted|patient|diagnos\w*|surger(?:y|ies)\s+(?:last|this|in\s+\d)|anti-?(?:depress|psychotic)\w*|chemo\w*|dialysis|insulin|medicines?\s+(?:daily|every|for)|disab\w*|impair(?:ed|ment)|low\s+vision|hearing\s+loss|hard\s+of\s+hearing|crutches|amputee|special\s+needs|mentally|mental\s+(?:illness|problem|issue|health\s+(?:issue|problem|condition)s?)|addict\w*|alcoholic|obese|overweight|allerg(?:y|ic|ies)|paraly\w*|stammer\w*|stutter\w*|mirgi|lupus|crohn\w*|psoriasis|arthritis|hepatitis|leuka?emia|parkinson\w*|sclerosis|aids|pco[sd]|eczema|sickle\s+cell|thalass?a?emia|ha?emophilia|dyscalculia|dyspraxia|tourette\w*|cerebral\s+palsy|down'?s?\s+syndrome|insomnia|anorexi\w*|bulimi\w*` + String.raw`|(?:heart|kidney|liver|lung)\s+(?:patient|condition|problem|disease|failure|transplant))\b`, "u");
+/** "I" with a verb that is no wish, study or plan ("I take", "I use", "I earn", "I live"): it says something about the student. */
+const OWN_OTHER_VERB_RE = /\bi\s+(?!(?:am|was|have|had|got|want(?:ed)?|wanna|would|wish|plan|hope|need|prefer|like|love|can(?!\s?not|'?t)|could|will|shall|should|may|might|must|think|look|search|seek|apply|require|decided?|intend|aspire|aim|do|did|don'?t|get|go|choose|know|study|studied|pursue|scored|completed|finished|passed|cleared|graduated|also|just|only|really|already|currently|then|and|or|in|to)(?![\p{L}'])|&)[\p{L}]/u;
+/** What "I am", "I have", "my" or "main ... hoon" may be followed by in a search: study, plan, marks, budget. Anything else is a statement about the student. */
+const OWN_STUDY_WORDS = new Set(("looking interested planning seeking searching applying hoping thinking going trying considering willing ready aiming preparing studying pursuing doing completing finishing keen " +
+  "student class grade standard std final first second third last year sem semester passed completed finished done cleared scored graduated graduate graduating undergraduate undergrad postgraduate fresher " +
+  "professional budget money marks percent percentage cgpa gpa score scores ielts toefl pte gre gmat sat jee neet degree course courses career goal aim dream plan plans interest interests field subject " +
+  "subjects stream major option options choice choices preference masters master bachelors bachelor higher further studies study education graduation university universities college colleges eligible " +
+  "chahta chahti chahte karna karni karne jana jaana padhna padhai chahiye soch dekh raha rahi abroad videsh").split(" "));
+const OWN_FILLER = new Set("a an the my own also now just very really currently already recently almost about around only in at of for to on from b total main next current maximum max kya kaun kaunsa kaunse se ke ki ka".split(" "));
+const OWN_FIGURE_RE = /^(?:rs\.?|inr|usd|eur|gbp|cad|aud|[₹$€£])?\s?\d[\d.,]*\s*(?:th\b|%|(?:k|l|lpa|lakhs?|lacs?|crores?|cr|rs|rupees?|inr|usd|euros?|eur|dollars?|pounds?|gbp|cad|aud|percent|percentage|marks|cgpa|gpa|years?\s+(?:of\s+)?(?:work\s+|job\s+)?(?:experience|exp|gap))\b)/u;
+/** The first word of substance after "I am" and the like is a study word, a level, a field or an amount. */
+function ownStudyStatement(rest: string): boolean {
+  let left = rest.trim();
+  for (;;) {
+    const word = /^[\p{L}\p{M}'-]+/u.exec(left)?.[0];
+    if (word === undefined || !OWN_FILLER.has(word)) break;
+    left = left.slice(word.length).trim();
+  }
+  if (left === "") return true;
+  const head = left.split(/\s+/u);
+  return OWN_FIGURE_RE.test(left) || /^(?:10|11|12)(?:th)?\b/u.test(left) || OWN_STUDY_WORDS.has(head[0]!) || saysStudy(head[0]!) || (head.length > 1 && fieldIn(head.slice(0, 2).join(" ")) !== undefined);
+}
+/** Does the text say something about the student that no search needs: health, disability, sexuality, faith, caste, family, age, money trouble, a home, a contact
+ *  detail? A statement of an unknown kind ("I have ...", "my ...") counts too. A refusal costs little: the model's short form or the closed-list label is searched. */
+function ownDetailsIn(text: string): boolean {
+  const low = text.normalize("NFKC").toLowerCase().replace(/[\u2018\u2019]/gu, "'").replace(/\s+/gu, " ").trim().replace(STUDIED_TOPIC_RE, " ");
+  // Two cities side by side ("in Mumbai, Pune", "Delhi and Pune") are no home for a search; the stricter list reads them so.
+  if (SENSITIVE_WORD_RE.test(low) || isStoredDataAsk(low.replace(/,/gu, " ;").replace(/\band\b/gu, "&").replace(/\bnear\b/gu, "by"))) return true;
+  const plain = low.replace(/\bi'?m\b/gu, "i am").replace(/\bi'?ve\b/gu, "i have").replace(/\bi'(?:d|ll)\b/gu, "i would");
+  if (OWN_OTHER_VERB_RE.test(plain) || /\b(?:currently|presently|now)\s+(?:in|at|from)\b/u.test(plain)) return true;
+  for (const m of plain.matchAll(/\bi\s+(?:am|was|have|had|got)\s+([^,;.!?]*)|\b(?:my|mera|meri|mere)\s+([^,;.!?]*)|\b(?:mai|main|mujhe|mujhko)\s+([^,;.!?]*?)\s+(?:hoo?n?|hun|hain?|tha|thi)\b/gu)) {
+    if (m[3] === undefined ? !ownStudyStatement(m[1] ?? m[2] ?? "") : !m[3].split(" ").some((w) => OWN_STUDY_WORDS.has(w)) && !saysStudy(m[3]) && m[3].trim() !== "") return true;
+  }
+  return false;
+}
+/** A person's name in the text: two capitalised words that are no course and no place ("San Francisco", "Milan Italy"), also at its start, or a listed Indian name in any
+ *  letter case. */
+function personNameIn(text: string): boolean {
+  const t = [...STUDY_CITY.keys()].filter((c) => c.includes(" ")).reduce((x, c) => x.replace(new RegExp(`\\b${c}\\b`, "giu"), "in"), text)
+    .replace(/(?<=\p{L}\s)\p{Lu}\p{Ll}+/gu, (w) => (exactCountryName(w) === undefined || /^(?:jordan|chad|georgia|israel)$/iu.test(w) ? w : "in"));
+  if (likelyPersonName(t)) return true;
+  const words = t.split(/\s+/u);
+  const start = words.slice(0, 2).join(" ");
+  if (likelyPersonName(`x ${start}`) && fieldIn(start) === undefined && !/(?:ing|ment|tion|sion|ity|ics|logy|nomy|graphy|istry|ture|ship|work|care|trade|policy|chain|stud(?:y|ies)|courses?|programm?e?s?|arts?|design|media|energy|systems?|law)$/iu.test(start)) return true;
+  // The masker knows common names but reads them only in a name's place: each word is asked about by itself. "Duke University" is a place to study.
+  return words.some((w, i) => /^\p{L}{3,}$/u.test(w) && !/^(?:universit|college|institut|school)/iu.test(words[i + 1] ?? "") && maskGuestIdentifiers(`${w.toLowerCase()} ke baad`).spans.some((x) => x.tag === "NAME"));
 }
 /** The remembered facts model calls may already see (`memoryData`). */
 const allowedFacts = (input: StudentTurnInput): readonly { key: string; value: string }[] => memoryData(input).memory?.facts ?? [];
 const NAME_FACT_RE = /^(?:(?:student|full|first|last|middle|preferred|display|nick|sur|user|father|mother|parent)_?)?name$/;
 /**
  * May these words go into the address of the site's search page? Latin script, at most 200 characters, and no link, address, placeholder, long digit run,
- * personal detail, crisis phrase or name the chat knows the student by. A destination country is not a personal detail.
+ * personal detail or statement, crisis phrase or name the chat knows the student by. A destination country or city is not a personal detail.
  */
 export function searchWordsAreSafe(text: string, input: StudentTurnInput): boolean {
   const t = text.trim();
   if (t === "" || t.length > 200 || hasHiddenChars(t) || !/^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u.test(t)) return false;
   if (/[[\]<>{}\\|]/u.test(t) || LINK_RE.test(t) || hasExplicitLink(t)) return false;
-  if (/(?:\d[\s.()+-]{0,3}){7,}/u.test(t.replace(/\b20\d\d\s?[-–/]\s?20\d\d\b/gu, " "))) return false;
-  if (crisisGuard(t).level !== "none" || personalSpanIn(t) || likelyPersonName(t)) return false;
+  // A year range, an amount in Indian or English groups and a range of round amounts are no phone number; any other seven digits in a row are one, whatever stands between them.
+  const amounts = t.replace(/(?<!\d[^\p{L}\p{N}]{0,3})[1-9]\d{1,4}000(?:\s?(?:[-–/]|to|se)\s?[1-9]\d{1,4}000)?(?![^\p{L}\p{N}]{0,3}\d)/gu, " 5 lakh ").replace(/\b20\d\d\s?[-–/]\s?(?:20)?\d\d\b/gu, " ")
+    .replace(/(?<![\d,])\d{1,3}(?:,\d{2,3})+(?![\d,]*\d)/gu, (n) => (n.replace(/,/gu, "").length < 10 ? " 5 lakh " : n));
+  if (/(?:\d[^\p{L}\p{N}]{0,3}){7,}/u.test(amounts)) return false;
+  if (crisisGuard(t).level !== "none" || personalSpanIn(amounts) || ownDetailsIn(amounts) || personNameIn(t)) return false;
   const words = exploreWords(t);
   const names = (input.mode === "authenticated" ? input.memory?.facts ?? [] : []).filter((f) => NAME_FACT_RE.test(factKeyForm(f.key)));
   return !names.some((f) => exploreWords(f.value).trim().split(" ").some((n) => n.length > 2 && words.includes(` ${n} `)));
@@ -5245,6 +5349,24 @@ const COUNTRY_RULED_OUT_RE = /\b(?:except|exclud(?:e|es|ing)|other than|apart fr
 const ABOVE_SAID_RE = /\b(?:above|over|more than|greater than|at ?least|minimum|exceed\w*|beyond|se (?:zyada|jyada|upar|oopar)|kam se kam)\b|से (?:ज़्यादा|ज्यादा|अधिक|ऊपर)|कम से कम/iu;
 /** Words a short search phrase may hold though the student did not type them: they add nothing to the search. */
 const SEARCH_JOIN_WORDS = new Set("in from of for at the a an and or with under within below upto up to per year course courses degree college colleges university universities programme programmes program programs".split(" "));
+/** Words of the ask itself, beside its level, field, country, budget and figures: a short form without them is another search. */
+const ASK_PART_RE = /\b(?:no|not|non|never|without|except|excluding|but|than|instead|above|over|below|under|more|most|less|least|min(?:imum)?|max(?:imum)?|at|best|top|good|cheap\w*|afford\w*|low|high|scholarships?|fund(?:ed|ing)|free|placements?|jobs?|work|internships?|co-?op|visa|online|offline|distance|part|full|time|one|two|three|four|years?|months?|short|long|gre|gmat|ielts|toefl|pte|sat|experience|gap|public|private|government|govt|english|taught|research|thesis|intake|fall|spring|summer|winter|autumn|ranked|ranking|specialis\w*|specializ\w*|hons|honours|dual|joint|integrated|executive)\b/u;
+/** The reworded text is the sentence with some words left out, in the same order, and nothing of the ask is among them. A word the lists do not know counts as
+ *  part of the ask only as a subject: right after "in", "of", "and" or "with" ("masters in robotics in Canada" never loses "robotics"). */
+function onlyDropsFiller(sentence: string, reworded: string): boolean {
+  const from = exploreWords(sentence).trim().split(" "), to = exploreWords(reworded).trim().split(" ");
+  const start = from.findIndex((w) => saysStudy(w));
+  const lost: string[] = [];
+  let kept = 0, subject = false;
+  from.forEach((word, i) => {
+    if (word === to[kept]) { kept++; return; }
+    lost.push(word);
+    if (start >= 0 && i > start && /^(?:in|of|on|and|with)$/u.test(from[i - 1]!)) subject = true;
+  });
+  if (kept < to.length || lost.every((w) => SEARCH_JOIN_WORDS.has(w)) || subject || fieldIn(sentence) !== fieldIn(reworded)) return false;
+  const gone = lost.join(" ");
+  return !ASK_PART_RE.test(gone) && !COUNTRY_RULED_OUT_RE.test(gone) && !ABOVE_SAID_RE.test(gone) && !saysStudy(gone) && !saysBudget(gone) && !/\d/u.test(latinDigits(gone)) && countriesInLocalized(gone).length === 0;
+}
 /** The words for the search address: the student's own sentence (its short form when it is long), else the model's Latin rewording of it, else undefined (the closed-list label is used). */
 function searchWordsOf(d: DecideOutput, t: MoveTurn): string | undefined {
   const sentence = tidyWords(t.input.text);
@@ -5253,9 +5375,11 @@ function searchWordsOf(d: DecideOutput, t: MoveTurn): string | undefined {
   const numbers = (x: string): string[] => latinDigits(x).match(/\d+/gu) ?? [];
   const reworded = d.searchText === null ? "" : tidyWords(d.searchText);
   const typed = new Set(own.flatMap(numbers));
-  const named = new Set([...own, ...allowedFacts(t.input).map((f) => f.value)].flatMap((x) => countriesInLocalized(x)));
+  const named = new Set([...[...own, ...allowedFacts(t.input).map((f) => f.value)].flatMap((x) => countriesInLocalized(x)), ...cityCountries(d, t)]);
   // The model may only repeat: a number or a country the student never gave is a changed search.
   const repeats = reworded !== "" && searchWordsAreSafe(reworded, t.input) && numbers(reworded).every((n) => typed.has(n)) && countriesInLocalized(reworded).every((c) => named.has(c));
+  // A short form that only leaves out words the search does not need ("zorana masters in Canada") is the better search, however short the cut.
+  if (repeats && namesProgramme(reworded) && onlyDropsFiller(sentence, reworded)) return reworded;
   if (ownOk && namesProgramme(sentence)) {
     // A long or Hindi sentence searches badly as it stands. The short form is used only when it holds the student's own words and loses nothing they asked for.
     const short = repeats && !COUNTRY_RULED_OUT_RE.test(sentence) && !ABOVE_SAID_RE.test(sentence) && namesProgramme(reworded)
@@ -5268,9 +5392,16 @@ function searchWordsOf(d: DecideOutput, t: MoveTurn): string | undefined {
   if (repeats) return reworded;
   return ownOk && countriesInLocalized(sentence).length > 0 ? sentence : undefined;
 }
-/** The countries of the search: those the model read, kept only when the student named them, and the one the sentence itself names. */
+/** "masters in London" names its country by the city: the model's country is kept, one for each city, when the student wrote no country. */
+function cityCountries(d: DecideOutput, t: MoveTurn): string[] {
+  const own = ownWords(t);
+  if (own.some((x) => countriesInLocalized(x).length > 0)) return [];
+  const cities = new Set(own.flatMap(destinationCities)).size;
+  return cities === 0 ? [] : d.countries.map((c) => exactCountryName(c)).filter((c) => c !== undefined).slice(0, cities);
+}
+/** The countries of the search: those the model read, kept only when the student named them (or a city of them), and the one the sentence itself names. */
 function searchCountriesOf(d: DecideOutput, t: MoveTurn): string[] {
-  const named = new Set([...ownWords(t), ...allowedFacts(t.input).map((f) => f.value)].flatMap((x) => countriesInLocalized(x)));
+  const named = new Set([...[...ownWords(t), ...allowedFacts(t.input).map((f) => f.value)].flatMap((x) => countriesInLocalized(x)), ...cityCountries(d, t)]);
   const out = d.countries.map((c) => exactCountryName(c)).filter((c): c is string => c !== undefined && named.has(c));
   const own = COUNTRY_RULED_OUT_RE.test(t.input.text) ? undefined : singleDestination(t.input.text);
   return [...new Set([...out, ...(own ? [own] : [])])].slice(0, 3);
@@ -5317,12 +5448,36 @@ function memoryTurns(input: StudentTurnInput): SeenTurn[] {
   }
   return out.slice(-3);
 }
-/** The open page before a model or a reply uses it: a search text or filter that holds a personal detail, a crisis phrase or a link is dropped, and so is such a row. */
-function cleanPage(page: PageState): PageState {
+/** Does the closed list know every word of this search text: levels, fields, countries, foreign study cities, budgets, years and joining words? */
+function onlyKnownSearchWords(text: string): boolean {
+  const words = exploreWords(withoutProgrammeWords(text.replace(BUDGET_PHRASE_RE, " ").replace(BUDGET_LOOSE_RE, " ").replace(/\b20\d\d\b/gu, " "))).trim().split(" ").filter((w) => w !== "");
+  for (let i = 0; i < words.length;) {
+    const place = [3, 2, 1].find((n) => i + n <= words.length && (STUDY_CITY.has(words.slice(i, i + n).join(" ")) || exactCountryName(words.slice(i, i + n).join(" ")) !== undefined));
+    if (place === undefined && !SEARCH_JOIN_WORDS.has(words[i]!)) return false;
+    i += place ?? 1;
+  }
+  return true;
+}
+/** The search texts this chat opened for a guest, read from its own opening line in the earlier replies. */
+function openedSearches(input: StudentTurnInput): string[] {
+  const res = Object.values(PAGE_OPENING_BY_LANG).map((line) => new RegExp(line.split("{q}").map((x) => x.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("([^\"\\n]{1,300})"), "u"));
+  return (input.mode === "anonymous" ? input.context ?? [] : []).flatMap((c) => res.map((re) => re.exec(c.a)?.[1])).filter((x) => x !== undefined);
+}
+/** A guest types freely into the site's own search box and no privacy judge reads it: the text is used only when this chat opened that search (the site may have the
+ *  country added after it), or when the closed lists know all of it. */
+function guestSearchIsKnown(q: string, input: StudentTurnInput): boolean {
+  if (!searchWordsAreSafe(q, input)) return false;
+  const words = exploreWords(q);
+  return onlyKnownSearchWords(q) || openedSearches(input).some((x) => words.startsWith(exploreWords(x)) && onlyKnownSearchWords(words.slice(exploreWords(x).length)));
+}
+/** The open page before a model or a reply uses it: a search text or filter that holds a personal detail, a crisis phrase or a link is dropped, and so is such a row.
+ *  A guest's search text must also be a known one (`guestSearchIsKnown`). */
+function cleanPage(page: PageState, input: StudentTurnInput): PageState {
   const bad = (v: string): boolean => crisisGuard(v).level !== "none" || hasExplicitLink(v);
+  const guest = input.mode === "anonymous";
   const { q, filters, rows, compare, ...rest } = page;
-  const shown = q === undefined || bad(q) || personalSpanIn(q) || likelyPersonName(q) ? "" : tidyWords(q);
-  const kept = filters?.filter((f) => !bad(f.v) && !personalSpanIn(f.v));
+  const shown = q === undefined || bad(q) || personalSpanIn(q) || personNameIn(q) || (guest && !guestSearchIsKnown(tidyWords(q), input)) ? "" : tidyWords(q);
+  const kept = filters?.filter((f) => !bad(f.v) && !personalSpanIn(f.v) && !(guest && !searchWordsAreSafe(f.v.replace(/\|/gu, ", "), input)));
   return {
     ...rest,
     ...(shown === "" ? {} : { q: shown }),
@@ -6084,14 +6239,21 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
       // 22 Dec (side by side): the fixed text of an outcome turn is no question of the student, so no follow-up rule below may read it as one.
       const input: StudentTurnInput = s.input.mode === "anonymous" && s.input.context?.some((c) => c.q === OUTCOME_TURN_TEXT)
         ? { ...s.input, context: s.input.context.filter((c) => c.q !== OUTCOME_TURN_TEXT) } : s.input;
-      // The one automatic turn after a page settled: nobody typed its text, so no language model, judge, decide call or safety classifier reads it. The
+      // The one automatic turn after a page settled: nobody typed its text, so in no mode does a language model, judge, decide call or safety classifier read it. The
       // reply comes from the page alone, in the language the student last wrote in. A guest's earlier words were not judged here and go to no model.
-      if (understand?.mode === "decide" && input.outcome === true && input.text === OUTCOME_TURN_TEXT) {
+      if (input.outcome === true && input.text === OUTCOME_TURN_TEXT) {
         const said = outcomeLanguage(input);
         const lang = resolveReplyLang(said, replyLangs, said.text);
         const seen = input.mode === "anonymous" ? (input.context ?? []).map(({ q, a }) => ({ q, a })) : memoryTurns(input);
-        const result = input.page ? await pageReply(cleanPage(input.page), { input, typed: input.text, lang, seen }) : movedReply(input, lineFor(PAGE_UNREADABLE_BY_LANG, lang));
-        if (input.mode === "anonymous") await count("answered");
+        const last = lastStudentWords(input) ?? "";
+        const page = input.page ? cleanPage(input.page, input) : undefined;
+        // A page that settles after a crisis or distress message gets no page talk: the fixed support line again, and no model call. That message's own turn
+        // already wrote the flag and the escalation, so this one writes none.
+        const result = crisisGuard(last).level !== "none" ? await crisisResult(input, undefined, said.lang, false)
+          : distressAsk(last) ? movedReply(input, [stressCheckInFor("", last), stressOpenAskFor(last), teleManasLineFor(lang)].join(" "))
+            : page === undefined ? movedReply(input, lineFor(PAGE_UNREADABLE_BY_LANG, lang))
+              : understand?.mode === "decide" ? await pageReply(page, { input, typed: input.text, lang, seen }) : movedReply(input, pageSummaryText(page, lang));
+        if (input.mode === "anonymous" && result.response.state === "ok") await count("answered");
         return { detectedLang: said.lang, replyLang: lang, decided: true, ...(input.mode === "anonymous" ? { guestMasked: true } : {}), result };
       }
       // Q9: the crisis node has already cleared this exact small-talk text. A greeting makes
@@ -6186,7 +6348,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             text: redactPersonalIdentifiers(input.text, deps.speakers, []),
             history: seenTurns.map((x) => ({ q: redactPersonalIdentifiers(x.q, deps.speakers, []), a: redactPersonalIdentifiers(x.a, deps.speakers, []) })),
             known: allowedFacts(input).map((f) => ({ key: f.key, value: f.value })),
-            ...(input.page ? { page: pageEvidence(cleanPage(input.page)) } : {}),
+            ...(input.page ? { page: pageEvidence(cleanPage(input.page, input)) } : {}),
           })
         : undefined;
       const matchText = textForMatching(input.text);
@@ -6392,11 +6554,12 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
             const redactItem = (s: string) => (pathlynksGuest ? guestModelQuestion(s, deps.speakers) : redactPersonalIdentifiers(s, deps.speakers, []));
             // 22 Dec (side by side): the judge said "general" and its mask holds no identifier, so the chat may decide its next move here, before the
             // older follow-up rules ("Which of these is the cheapest?" is about the open page when there is one).
+            const said = withDestinationCity(input.text, ownMasked, judged.masked, floor.spans);
             // Beside an open page a "site_help" with no site cue is about that page; its mask passed the same guard as a "general" one just above.
-            if (guestDecides && (judgeOwnVerdict === "general" || input.page !== undefined) && !personalSpanIn(ownMasked)) {
+            if (guestDecides && (judgeOwnVerdict === "general" || input.page !== undefined) && !personalSpanIn(said)) {
               const seen = await timedStage("context", async () => (await (decideContext ?? guestContext(s.input.mode === "anonymous" ? s.input.context : undefined, input.text, false, true))).map(({ q, a }) => ({ q, a })));
-              const ran = await understand?.decide({ text: ownMasked, history: seen, ...(input.page ? { page: pageEvidence(cleanPage(input.page)) } : {}) });
-              const out = decisionOf(ran, ownMasked, input);
+              const ran = await understand?.decide({ text: said, history: seen, ...(input.page ? { page: pageEvidence(cleanPage(input.page, input)) } : {}) });
+              const out = decisionOf(ran, said, input);
               if (out) {
                 langState.decided = true;
                 if (out.move !== "answer") {
@@ -6410,7 +6573,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
                       selectedTool: "search_kb" as const, claimSourceKinds: [], noToolReply: true, noSourceReply: true,
                     } };
                   }
-                  const moved = await applyMove(out, { input: { ...input, text: ownMasked }, typed: s.typedText ?? input.text, lang: langState.replyLang, seen });
+                  const moved = await applyMove(out, { input: { ...input, text: said }, typed: s.typedText ?? input.text, lang: langState.replyLang, seen });
                   if (moved) {
                     understand?.markApplied();
                     await count("answered");
@@ -8029,9 +8192,9 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
         return { result: movedReply(t.input, question, nextChips.length > 0 ? { nextChips } : {}) };
       }
       case "summarise_page":
-        return t.input.page ? { result: await pageReply(cleanPage(t.input.page), t) } : undefined;
+        return t.input.page ? { result: await pageReply(cleanPage(t.input.page, t.input), t) } : undefined;
       case "help_conclude":
-        return t.input.page ? { result: await compareReply(cleanPage(t.input.page), t) } : undefined;
+        return t.input.page ? { result: await compareReply(cleanPage(t.input.page, t.input), t) } : undefined;
       case "suggest_alternatives":
         return alternativesReply(d, t);
       case "next_step":
@@ -8104,7 +8267,7 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     const { input, lang } = t;
     const guest = input.mode === "anonymous";
     const partner = input.mode === "anonymous" ? input.publicPartner : input.auth.tenantId;
-    const page = input.page ? cleanPage(input.page) : undefined;
+    const page = input.page ? cleanPage(input.page, input) : undefined;
     let id: string | undefined;
     let line = MOVE_WORDS[lang].tool;
     if (platformOfPartner(partner) === "vidysea") {
@@ -8184,13 +8347,15 @@ export function buildStudentGraph(deps: StudentGraphDeps) {
     return pageWording(out, page, t, priorFlag);
   }
   /** What the open page shows, from the page alone (the caller cleaned it). A page that is still loading, empty, broken or unreadable gets its fixed line and no model
-   *  call. An empty page whose search held a budget offers the same search without it. */
+   *  call. An empty search offers another country, and the same search without its budget when it held one. */
   async function pageReply(page: PageState, t: MoveTurn): Promise<StudentTurnResult> {
     const { input, lang } = t;
     const fixed = pageSummaryText(page, lang);
     if (page.state !== "ready" || fixed === lineFor(PAGE_UNREADABLE_BY_LANG, lang)) {
       const again = page.state === "empty" && page.q !== undefined ? withoutBudget(page.q) : undefined;
-      return movedReply(input, fixed, again === undefined ? {} : { nextChips: [{ label: PAGE_CHIPS_BY_LANG[lang].noBudget, ask: again }] });
+      const { noBudget, country } = PAGE_CHIPS_BY_LANG[lang];
+      const nextChips = [...(again === undefined ? [] : [{ label: noBudget, ask: again }]), ...(page.state === "empty" && page.at === "search" ? [{ label: country[0], ask: country[1] }] : [])];
+      return movedReply(input, fixed, nextChips.length > 0 ? { nextChips } : {});
     }
     const automatic = input.text === OUTCOME_TURN_TEXT;
     const asked = !automatic ? input.text : input.mode === "authenticated" ? lastStudentWords(input) ?? "" : page.q ?? "";

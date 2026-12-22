@@ -177,14 +177,16 @@ function searchCard(c) {
   if (c.unseen) card.unseen = true;
   return card;
 }
-/** The live search page in one of its states: { loading, cards, column, more, spin, error, noResults, gate }. Returns the body node. */
+/** The live search page in one of its states: { loading, cards, column, more, spin, error, noResults, gate, neet }. Returns the body node. error: true, or
+ *  the label of its Retry button; neet: the names on the finished India NEET page (it has no results column and no search card). */
 function searchPage(o) {
   const kids = [h("header", {}, h("input", { type: "search", value: o.box || "" }))];
   if (o.loading) kids.push(h("h2", {}, PAGE_LOADING), h("div", { class: "animate-pulse" }));
-  if (o.error) kids.push(h("h2", {}, "Something went wrong"), h("button", { type: "button", "data-retry": "" }, h("svg", { class: "lucide lucide-refresh-cw h-4 w-4" }), "Retry"));
+  if (o.error) kids.push(h("h2", {}, "Something went wrong"), h("button", { type: "button", "data-retry": "" }, h("svg", { class: "lucide lucide-refresh-cw h-4 w-4" }), o.error === true ? "Retry" : o.error));
   if (o.noResults) kids.push(h("p", {}, "No results for \u201c" + o.noResults + "\u201d"));
   if (o.engine) kids.push(h("h2", {}, "We're building a powerful Recommendation Engine to help you find your best-fit school"));
   if (o.gate) kids.push(h("h2", {}, "Create your free account"));
+  if (o.neet) kids.push(h("h2", {}, "Your MBBS college prediction"), ...o.neet.map((name) => h("div", {}, h("h3", {}, name), h("p", {}, "Patna, Bihar"))));
   if (o.cards || o.column) {
     const col = [h("div", { "aria-busy": "true", "aria-label": "Loading summary" }, h("div", { class: "animate-pulse" })), h("h3", {}, "Tuition Fees"), h("h3", {}, "Top Similar Results for you"), ...(o.cards || []).map(searchCard)];
     if (o.spin) col.push(h("p", {}, h("svg", { class: "animate-spin" }), "Finding universities and programmes for you\u2026 cards appear as they load."));
