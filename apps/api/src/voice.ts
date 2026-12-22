@@ -58,6 +58,8 @@ import {
 } from "@vc/db";
 import {
   canonicalPreferenceKey,
+  keptOutOfChat,
+  quoteToKeep,
   VoiceClientEventSchema,
   VoiceServerEventSchema,
   VoiceSessionResponseSchema,
@@ -252,7 +254,7 @@ export type VoiceFactExtractor = (turn: {
   threadId: string;
   turnId: string;
   text: string;
-}) => Promise<ReadonlyArray<{ key: string; value: string; quote?: string; sourceLang?: string }>>;
+}) => Promise<ReadonlyArray<{ key: string; value: string; quote?: string; sourceLang?: string; sensitive?: boolean }>>;
 
 export type VoiceLogLine =
   | { level: "error"; event: string; ts: string; error?: string }
@@ -1032,16 +1034,20 @@ export function createVoiceApi(deps: VoiceApiDeps, route: VoiceRouteConfig): Voi
   async function proposeFacts(c: Conn, turnId: string, text: string): Promise<void> {
     try {
       const start = await memoryState(c);
-      if (!c.persistText || !start.valid || !start.policy.learningEnabled) return;
+      // Nothing is asked that a yes could not keep.
+      const keeps = (p: MemoryPolicy): boolean => p.learningEnabled && p.longTermEnabled && p.maxFacts > 0;
+      if (!c.persistText || !start.valid || !keeps(start.policy)) return;
       const facts = await deps.extractFacts!({ tenantId: c.claims.tenantId, studentId: c.claims.studentId, threadId: c.claims.threadId, turnId, text });
       for (const f of facts.slice(0, VOICE_MAX_PROPOSED_FACTS_PER_TURN)) {
-        if (!isEligibleMemoryFact(f.key) || isChatEventFact(f.key, f.value) || canonicalPreferenceKey(f.key) === null) continue;
+        if (!isEligibleMemoryFact(f.key) || isChatEventFact(f.key, f.value) || (keptOutOfChat(f.key, f.value, f.quote) ?? "marks") !== "marks") continue; // a figure is read back and kept only on a spoken yes (C3)
+        if (f.sensitive && !["target_country", "budget"].includes(canonicalPreferenceKey(f.key) ?? "")) continue; // the model's own "this is private" can only refuse
         const current = await memoryState(c);
-        if (!current.valid || !current.policy.learningEnabled || current.revision !== start.revision || current.signature !== start.signature) return;
+        if (!current.valid || !keeps(current.policy) || current.revision !== start.revision || current.signature !== start.signature) return;
+        const quote = f.quote === undefined ? undefined : quoteToKeep(f.quote);
         // Redact all model-controlled fields with this student's known names before the DB's generic PII guard; neither is logged.
         const proposed = await proposeProfileFact(
           c.db,
-          { studentId: c.claims.studentId, expectedRevision: start.revision, key: redact(c, f.key), value: redact(c, f.value), ...(f.quote !== undefined ? { quote: redact(c, f.quote) } : {}), ...(f.sourceLang !== undefined ? { sourceLang: f.sourceLang } : {}), threadId: c.claims.threadId, turnId },
+          { studentId: c.claims.studentId, expectedRevision: start.revision, key: redact(c, f.key), value: redact(c, f.value), ...(quote !== undefined ? { quote: redact(c, quote) } : {}), ...(f.sourceLang !== undefined ? { sourceLang: f.sourceLang } : {}), threadId: c.claims.threadId, turnId },
           { now: nowDate() },
         );
         const candidate = proposed?.pendingChange;

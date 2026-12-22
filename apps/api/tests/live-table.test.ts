@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COLLECTION_NAMES, markChatThreadTextNotStored } from "@vc/db";
 import type { StudentTurnResult } from "@vc/engine";
+import { MockProvider } from "@vc/providers";
 import type { ChatApiDeps, TurnUsageSink } from "../src/chat.js";
 import { DEFAULT_MEMORY_POLICY, NO_MEMORY_POLICY } from "../src/partners.js";
 import { adult, call, chatWorld, CRISIS_TEXT, everythingStored, minor, newThread, settle, studentToken, threadsPath, turnsPath } from "./chat-fixtures.js";
@@ -91,6 +92,34 @@ for (const site of [pl, vy]) {
         assert.equal(res.json.liveTable, undefined, res.body);
       }
     } finally { w.cleanup(); }
+  });
+}
+
+// 22 Dec: "remember ..." beside a live record. The rows, their receipt and their check stay word for word as they were; the note comes after them.
+const ASK_AND_REMEMBER = { [pl.tenant]: ["Show my career matches.", "Remember that I want to study in Canada, and show my career matches."], [vy.tenant]: [vy.text, vy.text + " Also remember that I want to study in Canada."] } as Record<string, [string, string]>;
+for (const site of [pl, vy]) {
+  test("remember on a live record turn, " + site.tenant + ": the table and its stored receipt are unchanged and the note follows it", async () => {
+    const provider = new MockProvider({ responses: { "student-turn-decide": { intent: "guidance", about: "remember_too", readers: [], page: null, refersTo: "none", lang: "en", move: "answer", searchText: null, countries: [], question: null, options: [], picks: [] } as never } });
+    const heard: string[] = [];
+    const deps = { graph: { understand: { provider, env: {}, onTurn: () => undefined } }, extractFacts: async (t: { text: string }) => { heard.push(t.text); return [{ key: "target_country", value: "Canada" }]; } } as never;
+    const w = world(site, deps), plain = world(site);
+    try {
+      const token = await studentToken(adult(id, site.tenant)), thread = await newThread(w, token, id), other = await newThread(plain, token, id);
+      const [ask, text] = ASK_AND_REMEMBER[site.tenant]!;
+      const without = await call(plain, "POST", turnsPath(id, other), { token, body: { text: ask } });
+      const res = await call(w, "POST", turnsPath(id, thread), { token, body: { text, clientTurnId: "live" } });
+      assert.equal(res.status, 200, res.body);
+      assert.deepEqual(res.json.liveTable, without.json.liveTable);
+      assert.equal(res.json.liveTable !== undefined, site === vy, "the plain PathLynks matches come as text and chips, the Vidysea shortlist as a table");
+      assert.deepEqual(heard, [text]);
+      const note = "\n\nI also noted this:\n\u2022 Target country: Canada\n\nIt is not saved yet. Press Save on the card to keep it.";
+      assert.equal(res.json.message, without.json.message + note, "the note is the last thing, with its own bullet");
+      assert.equal(res.json.memoryConfirmation?.value, "Canada");
+      await settle();
+      const stored = (x: typeof w) => x.fakeDb.collection<{ role: string; response?: { message?: string } }>(COLLECTION_NAMES.chat_turns).all().find((t) => t.role === "assistant")?.response?.message;
+      assert.equal(stored(w), stored(plain), "the stored receipt is the one of the plain question");
+      assert.doesNotMatch(everythingStored(w.fakeDb), privateData);
+    } finally { w.cleanup(); plain.cleanup(); }
   });
 }
 

@@ -1501,7 +1501,7 @@ test("C16: the supersede loop's second pass is needed: a start that took the slo
     skip = 1; // B's start check reads the month (passes); B's re-read after superseding A is held
     rB.client.send({ type: "start", threadId });
     await until(() => readHeld, "B superseded A and is re-reading the month");
-    assert.ok(a.client.of("error").some((e) => e.code === "superseded"));
+    await until(() => a.client.of("error").some((e) => e.code === "superseded"), "A was told it was superseded"); // its frame crosses a socket
     const d = await w.open(adult(), threadId); // D starts while B waits: the slot is free, D takes it and goes live
     assert.equal(w.provider.backends.length, 2);
     dg.arm();

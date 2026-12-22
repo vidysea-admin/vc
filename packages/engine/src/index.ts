@@ -50,6 +50,8 @@ export {
   replyLangIs,
   replyScript,
   resolveReplyLang,
+  lineFor,
+  REMEMBER_LINES,
   rewriteToEnglishQuery,
   STRESS_CHECK_IN_BY_LANG,
   STRESS_OPEN_ASK,

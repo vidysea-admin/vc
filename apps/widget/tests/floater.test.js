@@ -1049,7 +1049,7 @@ test('t057 run8 C6: a candidate proposed in another thread shows no Confirm/Reje
     const box=byClass(q.shadow,'memory');
     assert.equal(box.findAll(n=>n.tagName==='BUTTON'&&/^(Confirm|Reject)$/.test(n.textContent)).length,0,status+': no Confirm/Reject for another thread\'s candidate');
     assert.match(box.textContent,/another chat/,status+': says where it was proposed');
-    assert.ok(byLabel(q.shadow,'Forget target_country'),status+': Forget stays available');
+    assert.ok(byLabel(q.shadow,'Forget target country'),status+': Forget stays available');
     q.h.destroy();
   }
   const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[item('owned-1','proposed')]}}):undefined);
@@ -1070,7 +1070,7 @@ test('t057 run8 C6: the memory panel follows nextCursor, so a proposal past the 
   });
   const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
   const box=byClass(q.shadow,'memory');
-  assert.match(box.textContent,/target_country/,'the second page row is listed');
+  assert.match(box.textContent,/Target country/,'the second page row is listed');
   byLabel(q.shadow,'Save change to target country').fire('click');await new Promise(r=>setTimeout(r,10));
   const d=f.calls.find(c=>c.url.endsWith('/decision'));
   assert.ok(d,'it can be confirmed');
@@ -1085,11 +1085,52 @@ test('t057 run8 C6: a proposal the server publishes after the reply appears in t
   });
   const q=setup(Object.assign(AUTH_CFG(),{}),{fetch:f,profilePollMs:[20,60]});await q.h.ready;
   await sendText(q,'I want Canada');
-  assert.doesNotMatch(byClass(q.shadow,'memory').textContent,/target_country/,'extraction has not published yet at reply time');
+  assert.doesNotMatch(byClass(q.shadow,'memory').textContent,/Target country/,'extraction has not published yet at reply time');
   published=true;await new Promise(r=>setTimeout(r,150));
-  assert.match(byClass(q.shadow,'memory').textContent,/target_country/,'the delayed refresh picked the proposal up');
+  assert.match(byClass(q.shadow,'memory').textContent,/Target country/,'the delayed refresh picked the proposal up');
   assert.ok(byLabel(q.shadow,'Save change to target country')||byLabel(q.shadow,'Save target country'),'it can be confirmed');
   q.h.destroy();
+});
+
+// 22 Dec (freeze list row 1): "What I remember" shows plain names, and a typed yes in any of the three languages belongs to the question right above it.
+test('22 Dec memory: saved details show plain names in the list, the picture and the buttons, never a raw key',async()=>{
+  const row=(key,value)=>({factId:'fact-'+key,key,value,status:'confirmed',source:'chat',readOnly:false});
+  const f=authFetch((url)=>url.endsWith('/profile')?resp(200,{memory:{items:[row('career_goal','pilot'),row('intended_major','computer science'),row('budget','₹25 lakh a year')]}}):null);
+  const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+  const facts=byClass(q.shadow,'facts');
+  for(const line of [/Career goal: pilot/,/Subject you want to study: computer science/,/Budget: ₹25 lakh a year/])assert.match(facts.textContent,line);
+  assert.doesNotMatch(facts.textContent,/career_goal|intended_major|_/);
+  assert.ok(byLabel(q.shadow,'Forget career goal'));assert.ok(byLabel(q.shadow,'Correct value for subject you want to study'));
+  q.h.destroy();
+});
+test('22 Dec memory: a typed yes or no in English, Hinglish or Hindi decides the one waiting change; other words are a message',async()=>{
+  for(const [text,action] of [['yes','confirm'],['Yes, save it.','confirm'],['haan','confirm'],['ji haan','confirm'],['हाँ।','confirm'],['no','reject'],['nahi','reject'],['नहीं','reject'],['ok',''],['yes but tell me about fees','']]){
+    const f=authFetch();const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+    await sendText(q,text);await tick(30);
+    const d=f.calls.find(c=>c.url.endsWith('/decision'));
+    assert.equal(d?JSON.parse(d.init.body).action:'',action,text);
+    assert.equal(f.calls.some(c=>/\/turns$/.test(c.url)),action==='',text+': sent as a message only when it is not a decision');
+    q.h.destroy();
+  }
+});
+test('22 Dec memory: a typed yes after the counsellor asked something else is sent to the counsellor, not to the save card',async()=>{
+  const card='What draws you to design?\n\nI also noted this:\n- Target country: Germany\n\nIt is not saved yet. Press Save on the card to keep it.';
+  const pendingValue=pendingProfile().memory.items[0].pendingChange.value;
+  for(const [last,decides] of [['Do you want to see scholarships too?',false],[card,false],['Here are the fees.',true],
+    ['Do you want to see scholarships in '+pendingValue+' too?',false],['Shall I open the '+pendingValue+' page for you?',false],['Do you want to compare costs next? Tell me yes and I will start.',false],['Tell me yes and I will open the fees page.',false],
+    ['Yes, there are many design schools.',true],['वहाँ और यहाँ की फीस अलग है।',true],['फीस देखनी हो तो हाँ लिखिए।',false],['Fees dekhni ho to haan likhiye.',false],
+    ['To change your target country from "India" to "'+pendingValue+'", press Save on the card.',true],
+    ['क्या मैं "देश" को "India" से बदलकर "'+pendingValue+'" कर दूँ? हाँ या नहीं लिखिए।',true],['"Target country" ko "India" se badalkar "'+pendingValue+'" karne ke liye card par Save dabaiye.',true],
+    ['I noted:\n- Target country: '+pendingValue+'\n\nKya main ise aapki profile mein save kar doon? Haan ya nahi likhiye.',true],['Should I change your target country from "India" to "Japan"? Please confirm or say no.',false],
+    ['Should I change your target country from "India" to "'+pendingValue+'"? Please confirm or say no.',true]]){
+    let n=0;const f=authFetch((url)=>/\/turns$/.test(url)&&n++===0?okReply(last):null);
+    const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
+    await sendText(q,'tell me about design');await tick(30);
+    await sendText(q,'yes');await tick(30);
+    assert.equal(f.calls.some(c=>c.url.endsWith('/decision')),decides,last);
+    assert.equal(f.calls.filter(c=>/\/turns$/.test(c.url)).length,decides?1:2,last);
+    q.h.destroy();
+  }
 });
 
 test('S12 memory: explicit confirm/correct/forget preserve displayed binding and readonly account fields',async()=>{
@@ -1102,13 +1143,13 @@ test('S12 memory: explicit confirm/correct/forget preserve displayed binding and
     }
   });
   const q=setup(AUTH_CFG(),{fetch:f});await q.h.ready;
-  assert.match(byClass(q.shadow,'memory').textContent,/preferred_country: India/);
+  assert.match(byClass(q.shadow,'memory').textContent,/Target country: India/);
   byLabel(q.shadow,'Save change to target country').fire('click');await new Promise(r=>setTimeout(r,10));
   assert.deepEqual(JSON.parse(f.calls.find(c=>c.url.endsWith('/decision')).init.body),{action:'confirm',value:'Germany',candidateId:'candidate-2',expectedVersion:'version-2',threadId:'owned-1'});
-  const edit=byLabel(q.shadow,'Correct value for preferred_country');assert.ok(edit);edit.value='Canada';
-  byLabel(q.shadow,'Correct preferred_country').fire('click');await new Promise(r=>setTimeout(r,10));
-  assert.match(byClass(q.shadow,'memory').textContent,/preferred_country: Canada/);
-  byLabel(q.shadow,'Forget preferred_country').fire('click');await new Promise(r=>setTimeout(r,10));
+  const edit=byLabel(q.shadow,'Correct value for target country');assert.ok(edit);edit.value='Canada';
+  byLabel(q.shadow,'Correct target country').fire('click');await new Promise(r=>setTimeout(r,10));
+  assert.match(byClass(q.shadow,'memory').textContent,/Target country: Canada/);
+  byLabel(q.shadow,'Forget target country').fire('click');await new Promise(r=>setTimeout(r,10));
   assert.doesNotMatch(byClass(q.shadow,'memory').textContent,/Canada|Germany|India/);
   profile={memory:{items:[{key:'grade',value:'12',status:'confirmed',readOnly:true}]}};await q.h.refreshProfile();
   assert.equal(byClass(q.shadow,'memory').findAll(n=>n.tagName==='BUTTON').length,0);q.h.destroy();
@@ -1673,7 +1714,7 @@ test("T-068 answer card: the profile facts an answer used are shown as a From yo
   const used = byClass(q.log, "used");
   assert.ok(used, "the row is on the answer");
   assert.match(used.textContent, /^From your profile/);
-  assert.deepEqual(used.findAll(hasClass("chip")).map((c) => [c.tagName, c.textContent]), [["SPAN", "grade: 12 · Pathlynks"], ["SPAN", "preferred_country: India · you confirmed"]]);
+  assert.deepEqual(used.findAll(hasClass("chip")).map((c) => [c.tagName, c.textContent]), [["SPAN", "Grade: 12 · Pathlynks"], ["SPAN", "Target country: India · you confirmed"]]);
   q.h.destroy();
 });
 
@@ -1698,8 +1739,8 @@ test("T-068 memory (1 Dec redesign): a pending change is one small Save to your 
   assert.deepEqual(byClass(ask, "ask-body").findAll((n) => n.tagName === "BUTTON").map((b) => [b.textContent, b.attrs["aria-label"]]), [["Save", "Save change to target country"], ["Don't save", "Don't save change to target country"]]);
   assert.equal(box.findAll((n) => (" " + n.className + " ").indexOf(" ask ") >= 0).length, 1, "one card, never a stack");
   assert.match(facts.textContent, /^What I remember/);
-  assert.match(facts.textContent, /preferred_country: India/);
-  assert.deepEqual(facts.findAll((n) => n.tagName === "BUTTON").map((b) => b.attrs["aria-label"]), ["Correct preferred_country", "Forget preferred_country"]);
+  assert.match(facts.textContent, /Target country: India/);
+  assert.deepEqual(facts.findAll((n) => n.tagName === "BUTTON").map((b) => b.attrs["aria-label"]), ["Correct target country", "Forget target country"]);
   q.h.destroy();
 });
 
@@ -3129,6 +3170,8 @@ const noteOf = (q) => byClass(q.shadow, "mapnote");
 const factRows = (q) => q.shadow.findAll((n) => n.className === "fact");
 const rowLabel = (row) => row.children[0].textContent.replace(/ \((account|awaiting confirmation)\)$/, "");
 const cutLbl = (s) => { if (s.length <= 14) return s; let c = s.slice(0, 14); if (/[\ud800-\udbff]$/.test(c)) c = c.slice(0, -1); return c + "…"; };
+// The plain name the page shows for a saved key: words apart, first letter large (factName in the widget).
+const plainLbl = (k) => { const w = k.replace(/[-_.\s]+/g, " ").trim(); return w.charAt(0).toUpperCase() + w.slice(1); };
 const item = (i, over) => Object.assign({ factId: "f" + i, key: "interest_" + i, value: "value " + i, status: "confirmed", source: "chat", readOnly: false }, over || {});
 const items = (n, over) => Array.from({ length: n }, (_, i) => item(i, over));
 const tick = (ms) => new Promise((r) => setTimeout(r, ms || 10));
@@ -3172,7 +3215,7 @@ test("T-073 picture: three items give You and three fact nodes joined by three l
   assert.equal(pic.findAll((n) => n.tagName === "LINE").length, 3, "one line from the middle to each node");
   assert.equal(pic.findAll((n) => n.tagName === "CIRCLE").length, 1, "one middle circle");
   const titles = nodesOf(pic).map((n) => n.find((c) => c.tagName === "TITLE").textContent);
-  assert.deepEqual(titles, ["interest_0: India", "interest_1: India", "interest_2: India"], "each node's title is key: value, in list order");
+  assert.deepEqual(titles, ["Interest 0: India", "Interest 1: India", "Interest 2: India"], "each node's title is key: value, in list order");
   assert.deepEqual(factRows(q).map(rowLabel), titles, "the same rows as the list");
   assert.equal(pic.getAttribute("viewBox"), "0 0 320 80", "320 wide, max(64, 8 + 36 x 2 rows) high");
   assert.equal(noteOf(q), null, "no note for three");
@@ -3238,10 +3281,10 @@ test("T-073 picture: at most 8 nodes, in list order, and no number anywhere", as
     const pic = picOf(q);
     const n = Math.min(8, arr.length);
     assert.equal(nodesOf(pic).length, n, name + " items: " + n + " nodes");
-    assert.deepEqual(nodesOf(pic).map((x) => x.find((c) => c.tagName === "TITLE").textContent), arr.slice(0, n).map((it) => it.key + ": " + it.value), name + ": the first 8, in list order");
+    assert.deepEqual(nodesOf(pic).map((x) => x.find((c) => c.tagName === "TITLE").textContent), arr.slice(0, n).map((it) => plainLbl(it.key) + ": " + it.value), name + ": the first 8, in list order");
     assert.equal(factRows(q).length, arr.length, name + ": the list holds every item");
     const allowed = new Set(["You"]);
-    arr.slice(0, n).forEach((it) => { allowed.add(cutLbl(it.key)); allowed.add(cutLbl(it.value)); allowed.add(it.key + ": " + it.value); });
+    arr.slice(0, n).forEach((it) => { allowed.add(cutLbl(plainLbl(it.key))); allowed.add(cutLbl(it.value)); allowed.add(plainLbl(it.key) + ": " + it.value); });
     const strings = textsOf(pic);
     assert.ok(strings.length > 0 && strings.every((s) => allowed.has(s)), name + ": every string is You or a drawn fact's: " + JSON.stringify(strings.filter((s) => !allowed.has(s))));
     const nt = noteOf(q);
@@ -3251,7 +3294,7 @@ test("T-073 picture: at most 8 nodes, in list order, and no number anywhere", as
   }
   // a fact's own digits are allowed as part of its cut text only
   const q = memMount({ items: [item(0, { key: "class", value: "12th" })] }); await q.h.ready; q.h.open();
-  assert.deepEqual(textsOf(picOf(q)).sort(), ["12th", "You", "class", "class: 12th"].sort());
+  assert.deepEqual(textsOf(picOf(q)).sort(), ["12th", "You", "Class", "Class: 12th"].sort());
   q.h.destroy();
 });
 
@@ -3277,7 +3320,7 @@ test("T-073 picture: fact text is text only; hostile values add no element, attr
     assert.equal(pic.findAll((n) => n.tagName === "A").length, 0);
     assert.equal(q.shadow.findAll((n) => n.tagName === "IMG" || n.tagName === "SCRIPT").length, 0, "no element came out of the text");
     const nt = pic.findAll((n) => n.tagName === "TITLE")[0];
-    assert.equal(nt.textContent, key.slice(0, 128) + ": " + value.slice(0, 1000), "the text reached the page through textContent, whole, in the title");
+    assert.equal(nt.textContent, plainLbl(key).slice(0, 128) + ": " + value.slice(0, 1000), "the text reached the page through textContent, whole, in the title");
     q.h.destroy();
     return s;
   }
@@ -3304,10 +3347,10 @@ test("T-073 picture: long and wide labels are cut with an ellipsis, whole charac
     const pic = picOf(q), node = nodesOf(pic)[0];
     const lines = node.findAll((n) => n.tagName === "TEXT").map((n) => n.textContent);
     assert.equal(lines.length, 2, "two text lines");
-    assert.equal(lines[0], cutLbl(key), "the key is cut at 14 characters plus an ellipsis");
+    assert.equal(lines[0], cutLbl(plainLbl(key)), "the key is cut at 14 characters plus an ellipsis");
     assert.equal(lines[1], cutLbl(value), "the value too");
     for (const l of lines) { assert.equal(lone.test(l), false, "never inside a two-unit character: " + JSON.stringify(l)); assert.ok(l.length <= 15); }
-    assert.equal(node.find((n) => n.tagName === "TITLE").textContent, key.slice(0, 128) + ": " + value.slice(0, 1000), "the full text is in the title");
+    assert.equal(node.find((n) => n.tagName === "TITLE").textContent, plainLbl(key).slice(0, 128) + ": " + value.slice(0, 1000), "the full text is in the title");
     q.h.destroy();
   }
   assert.equal(cutLbl("exactly14chars"), "exactly14chars"); assert.equal(cutLbl("fifteen_chars_x"), "fifteen_chars_…");
@@ -3355,16 +3398,16 @@ test("T-073 picture: after Confirm, Reject, Correct, Forget, a poll, a failed de
   const q = memMount(state); await q.h.ready; q.h.open();
   same(q, "start"); assert.equal(nodesOf(picOf(q)).length, 3);
   state.onDecision = (url, init) => { const b = JSON.parse(init.body); if (b.action === "erase") state.items = state.items.filter((x) => url.indexOf("/" + x.factId + "/") < 0); if (b.action === "confirm") state.items = state.items.map((x) => url.indexOf("/" + x.factId + "/") >= 0 ? { ...x, status: "confirmed" } : x); if (b.action === "correct") state.items = state.items.map((x) => url.indexOf("/" + x.factId + "/") >= 0 ? { ...x, value: b.value } : x); };
-  byLabel(q.shadow, "Forget interest_2").fire("click"); await tick(30);
+  byLabel(q.shadow, "Forget interest 2").fire("click"); await tick(30);
   same(q, "after Forget"); assert.equal(nodesOf(picOf(q)).length, 2);
   assert.deepEqual(nodesOf(picOf(q)).map((n) => hasCls(n, "pr")), [false, true]);
   byLabel(q.shadow, "Save interest 1").fire("click"); await tick(30);
   same(q, "after Confirm"); assert.deepEqual(nodesOf(picOf(q)).map((n) => hasCls(n, "pr")), [false, false], "the dash went with the status");
-  const edit = q.shadow.find((n) => n.tagName === "INPUT" && n.attrs["aria-label"] === "Correct value for interest_0");
-  edit.value = "corrected"; byLabel(q.shadow, "Correct interest_0").fire("click"); await tick(30);
-  same(q, "after Correct"); assert.equal(nodesOf(picOf(q)).find((n) => true).find((c) => c.tagName === "TITLE").textContent, "interest_0: corrected");
+  const edit = q.shadow.find((n) => n.tagName === "INPUT" && n.attrs["aria-label"] === "Correct value for interest 0");
+  edit.value = "corrected"; byLabel(q.shadow, "Correct interest 0").fire("click"); await tick(30);
+  same(q, "after Correct"); assert.equal(nodesOf(picOf(q)).find((n) => true).find((c) => c.tagName === "TITLE").textContent, "Interest 0: corrected");
   state.decisionStatus = 409; state.onDecision = () => { state.items = state.items.concat([item(7, { key: "arrived", value: "meanwhile" })]); };
-  byLabel(q.shadow, "Forget interest_0").fire("click"); await tick(30);
+  byLabel(q.shadow, "Forget interest 0").fire("click"); await tick(30);
   same(q, "after a 409"); assert.match(q.shadow.textContent, /Memory changed/); assert.equal(nodesOf(picOf(q)).length, 3, "the list was rebuilt, so the picture is too, with no stale node");
   q.h.destroy();
   // Reject: the default profile carries a pending change; rejecting it leaves one confirmed fact
@@ -3387,7 +3430,7 @@ test("T-073 picture: after Confirm, Reject, Correct, Forget, a poll, a failed de
     st.items = items(2, { key: "fresh", value: "Y" }); await c.h.selectThread("owned-1");
     same(c, "on the new thread"); assert.equal(nodesOf(picOf(c)).length, 2);
     st.holds.shift()(); await old; await tick(10);
-    same(c, "after the stale refresh arrived"); assert.doesNotMatch(c.shadow.textContent, /stale_thread/, "the left thread's refresh is discarded and its picture is not drawn"); assert.equal(pics(c).length, 1);
+    same(c, "after the stale refresh arrived"); assert.doesNotMatch(c.shadow.textContent, /stale[_ ]thread/i, "the left thread's refresh is discarded and its picture is not drawn"); assert.equal(pics(c).length, 1);
     c.h.destroy(); }
 });
 
@@ -3565,7 +3608,7 @@ test("T-073 picture (real browser): the text is at least 10 px with the panel at
         const snap = await page.locator("#vc-facts").ariaSnapshot();
         assert.equal((snap.match(/^\s*- '?img\b/gm) || []).length, 1, "the accessibility tree of the sheet holds one image:\n" + snap);
         assert.ok(snap.indexOf(PIC_LABEL) >= 0, "named with the fixed label");
-        assert.ok(snap.indexOf("interest_0") >= 0, "and the list rows are there");
+        assert.ok(snap.indexOf("Interest 0") >= 0, "and the list rows are there");
         const landed = [];
         await page.evaluate(() => window.__h.host.shadowRoot.querySelector('[aria-label="What I remember"]').focus());
         for (let i = 0; i < 40; i++) { await page.keyboard.press("Tab"); landed.push(await page.evaluate(() => { const a = window.__h.host.shadowRoot.activeElement; return a ? (a.closest && a.closest(".map") ? "IN-PICTURE" : a.tagName) : "none"; })); }
@@ -6644,7 +6687,7 @@ test("T055.13 stale memory controls and typed yes honor current ownership and th
     try{
       if(action==="typed")await sendText(q,"yes");
       else {
-        byLabel(q.shadow,action==="button"?"Save change to target country":"Forget preferred_country").fire("click");
+        byLabel(q.shadow,action==="button"?"Save change to target country":"Forget target country").fire("click");
         await tick(10);
       }
       const decisions=calls.filter(c=>c.url.endsWith("/decision"));

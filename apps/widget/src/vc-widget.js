@@ -31,9 +31,21 @@
   var CONSENT_TEXT = "Your past chats and saved memory need a parent or guardian's consent on this site. Until your parent or guardian gives consent here, I can't answer your questions."; // 403 consent_required on the list, profile or a decision
   var GREETING_TITLE = "Hi, I am the Virtual Counsellor.";
   // 1 Dec (Umesh): a short "Hi" beside the launcher so a visitor notices the chat. Once per page load, never stored.
-  // Plain words for a fact key on the memory card ("preferred_country" reads "target country").
-  var KEY_LABELS = { preferred_country: "target country", target_country: "target country", preferred_course: "course", budget: "budget" };
-  function plainKey(k) { return Object.prototype.hasOwnProperty.call(KEY_LABELS, k) ? KEY_LABELS[k] : String(k).replace(/[-_]+/g, " "); }
+  // Plain words for a fact key on the memory card and in "What I remember" ("preferred_country" reads "target country"); the same names as factLabel
+  // in packages/schemas/src/student-api.ts. A key that is not listed reads as its own words ("career_goal" is "career goal").
+  var KEY_LABELS = { "preferred country": "target country", "preferred course": "course", "budget inr": "budget", "intended major": "subject you want to study", major: "subject you want to study",
+    "intended degree": "degree you want", degree: "degree you want", extracurricular: "activity outside class", extracurriculars: "activities outside class",
+    "target university": "university you like", "target universities": "university you like", "preferred university": "university you like",
+    "target exam": "exam you plan to take", "target exams": "exam you plan to take", "entrance exam": "exam you plan to take", "target intake": "intake" };
+  function plainKey(k) { var words = String(k).replace(/[-_.\s]+/g, " ").trim(); return Object.prototype.hasOwnProperty.call(KEY_LABELS, words.toLowerCase()) ? KEY_LABELS[words.toLowerCase()] : words; }
+  function factName(k) { var words = plainKey(k); return words.charAt(0).toUpperCase() + words.slice(1); }
+  // A typed yes or no, in the words the chat API also takes (confirmationAnswer in apps/api/src/chat.ts); "unsure" for maybe.
+  function yesNo(text) {
+    var t = String(text).trim().toLowerCase().replace(/[.!?\u0964]+$/, "").replace(/[,\s]+/g, " ").trim();
+    if (/^(?:yes(?: please)?|yeah|yep|confirm|(?:yes )?(?:please )?save (?:it|this)(?: please)?|(?:ji )?(?:haan|han|ha)(?: ji)?(?: (?:save )?kar (?:do|dijiye|dena))?|save kar (?:do|dijiye)|(?:जी )?(?:हाँ|हां)(?: जी)?(?: (?:सेव )?कर (?:दो|दीजिए))?|सेव कर (?:दो|दीजिए))$/.test(t)) return "confirm";
+    if (/^(?:no(?: thanks| thank you)?|nope|reject|(?:no )?(?:do not|don't|dont) save(?: (?:it|this))?|(?:ji )?(?:nahi|nahin)(?: ji)?|(?:nahi |nahin )?(?:save )?mat karo|(?:जी )?(?:नहीं|नही)(?: जी)?|ना|(?:नहीं )?(?:सेव )?मत करो)$/.test(t)) return "reject";
+    return /^(?:maybe|perhaps|not sure)$/.test(t) ? "unsure" : "";
+  }
   var NUDGE_TEXT = "Hi! Have a question about careers, courses or colleges? Ask me.";
   var GREETING_BODY = "Ask me about careers, courses and colleges. I am an AI and can make mistakes, so please check important facts with a counsellor.";
   var GREETING = GREETING_TITLE + "\n" + GREETING_BODY;
@@ -1392,9 +1404,9 @@
     var you = svgNode(doc, "text", "you-t", { x: 160, y: mid }); you.textContent = "You"; svg.appendChild(you);
     shown.forEach(function (f, i) {
       var node = svgNode(doc, "svg", f.status === "proposed" ? "node pr" : "node", { x: i % 2 ? 212 : 8, y: 8 + 36 * Math.floor(i / 2), width: 100, height: 32, "aria-hidden": "true" }); // a nested svg clips what is too wide; 32 high so both text boxes (about 17 units tall) lie inside it
-      var title = svgNode(doc, "title", "", {}); title.textContent = f.key.slice(0, 128) + ": " + f.value.slice(0, 1000); node.appendChild(title);
+      var title = svgNode(doc, "title", "", {}); title.textContent = factName(f.key.slice(0, 128)) + ": " + f.value.slice(0, 1000); node.appendChild(title);
       node.appendChild(svgNode(doc, "rect", "", { x: 0.5, y: 0.5, width: 99, height: 31, rx: 6 }));
-      var k = svgNode(doc, "text", "kt", { x: 6, y: 15, lengthAdjust: "spacingAndGlyphs" }); k.textContent = cutLabel(f.key); node.appendChild(k);
+      var k = svgNode(doc, "text", "kt", { x: 6, y: 15, lengthAdjust: "spacingAndGlyphs" }); k.textContent = cutLabel(factName(f.key)); node.appendChild(k);
       var v = svgNode(doc, "text", "vt", { x: 6, y: 28, lengthAdjust: "spacingAndGlyphs" }); v.textContent = cutLabel(f.value); node.appendChild(v);
       svg.appendChild(node);
     });
@@ -2122,7 +2134,7 @@
         bubbleEl.appendChild(basis);
       }
       if (auth && r.profile && r.profile.length) { // signed-in only: an anonymous visitor has no profile, whatever a reply carries
-        bubbleEl.appendChild(chipRow("used", "From your profile", r.profile.map(function (f) { return chip(f.key + ": " + f.value + (f.from ? " · " + f.from : "")); })));
+        bubbleEl.appendChild(chipRow("used", "From your profile", r.profile.map(function (f) { return chip(factName(f.key) + ": " + f.value + (f.from ? " · " + f.from : "")); })));
       }
       log.scrollTop = log.scrollHeight;
       return bubbleEl;
@@ -3850,7 +3862,7 @@
       r.body.memory.items.slice(0,100).forEach(function (item) {
         if (!item || typeof item.key !== 'string' || typeof item.value !== 'string') return;
         var row = el(doc,'div','fact');
-        row.appendChild(el(doc,'p','',item.key.slice(0,128) + ': ' + item.value.slice(0,1000) + (item.readOnly ? ' (account)' : item.status === 'proposed' ? ' (awaiting confirmation)' : '')));
+        row.appendChild(el(doc,'p','',factName(item.key.slice(0,128)) + ': ' + item.value.slice(0,1000) + (item.readOnly ? ' (account)' : item.status === 'proposed' ? ' (awaiting confirmation)' : '')));
         if (item.readOnly) accountLines.push(row.children[0]);
         var choice = candidateFor(item);
         function button(parent, label, action, payload, what) {
@@ -3890,14 +3902,14 @@
         }
         if (!item.readOnly && validId(item.factId)) {
           var edit = el(doc,'input'); edit.type='text'; edit.maxLength=1000; edit.value=item.value;
-          edit.setAttribute('aria-label','Correct value for ' + item.key);
-          var correct = el(doc,'button','','Correct'); correct.type='button'; correct.setAttribute('aria-label','Correct ' + item.key);
+          edit.setAttribute('aria-label','Correct value for ' + label);
+          var correct = el(doc,'button','','Correct'); correct.type='button'; correct.setAttribute('aria-label','Correct ' + label);
           listen(correct,'click',function () {
             var value=edit.value.trim();
             if (value && value.length <= 1000) decideMemory({factId:item.factId,value:value,threadId:selectedThread,shown:item},'correct');
           },memoryListeners);
           row.appendChild(edit); row.appendChild(correct);
-          button(row,'Forget','erase',{factId:item.factId,threadId:selectedThread,shown:item},item.key); // Forget erases the saved fact itself, so its label names the fact, not a pending change
+          button(row,'Forget','erase',{factId:item.factId,threadId:selectedThread,shown:item},label); // Forget erases the saved fact itself, so its label names the fact, not a pending change
         }
         facts.appendChild(row); rows++; valid.push(item); if (!firstRow) firstRow = row;
       });
@@ -3941,6 +3953,22 @@
           refreshProfile();
         }, ms));
       });
+    }
+    // 22 Dec: does the last answer ask something of its own ("Do you want to compare costs next? Tell me yes and I will start.")? A typed yes then belongs
+    // to that, never to the save card. Only the API's own save lines (REMEMBER_LINES in the engine's lang.ts) mean the card: the question under a list, or
+    // the one that names this very value. A plain statement asks nothing, so a yes below it is for the card.
+    var SAVE_ASK = /^(?:Should I save this to your profile\? Say yes or no\.|क्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ\? हाँ या नहीं लिखिए।|Kya main ise aapki profile mein save kar doon\? Haan ya nahi likhiye\.)$/;
+    var SAVE_ITEM_ASK = /^(?:Should I (?:remember|change) [\s\S]+\? Please confirm or say no\.|To change [\s\S]+, press Save on the card\.|क्या मैं "[\s\S]+ (?:याद रखूँ|कर दूँ)\? हाँ या नहीं लिखिए।|"[\s\S]+ करने के लिए कार्ड पर Save दबाइए।|Kya main "[\s\S]+ (?:yaad rakhoon|kar doon)\? Haan ya nahi likhiye\.|"[\s\S]+ karne ke liye card par Save dabaiye\.)$/;
+    function answerAsksElse(value) {
+      for (var i = hist.length - 1; i >= 0; i--) {
+        if (hist[i].cls !== 'bot') continue;
+        var tail = String(hist[i].text || '').trim().split(/\n\s*\n/).pop();
+        if (SAVE_ASK.test(tail)) return false;
+        if (SAVE_ITEM_ASK.test(tail)) return tail.indexOf(value) < 0;
+        tail = tail.replace(/^(?:yes|haan|हाँ|हां)\s*[,.!।:–—-]\s*/i, '');
+        return /[?\uff1f](?=["'\u201d\u2019)\]*_]*(?:\s|$))/.test(tail) || /\bSave\b/.test(tail) || /(?:^|[^A-Za-z\u0900-\u0963])(?:yes|haan|हाँ|हां)(?![A-Za-z\u0900-\u0963])/i.test(tail);
+      }
+      return false;
     }
     async function decideMemory(choice, action) {
       if (destroyed || busy || !choice || choice.threadId !== selectedThread || !selectedThread) return false;
@@ -4383,9 +4411,10 @@
         }
         if (dead) return;
       }
-      if (pendingChoice && /^(yes|no|maybe|perhaps|not sure)[.!?]?$/i.test(text)) {
-        if (!/^(yes|no)[.!?]?$/i.test(text)) { add('note','Please reply yes or no to the exact change shown, or use its buttons.'); return; }
-        var decided = await decideMemory(pendingChoice,/^yes/i.test(text) ? 'confirm' : 'reject');
+      var answer = pendingChoice && !answerAsksElse(pendingChoice.value) ? yesNo(text) : '';
+      if (answer) {
+        if (answer === 'unsure') { add('note','Please reply yes or no to the exact change shown, or use its buttons.'); return; }
+        var decided = await decideMemory(pendingChoice,answer);
         if (decided && input.value.trim() === text) input.value = '';
         return;
       }

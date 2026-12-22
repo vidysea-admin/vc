@@ -140,6 +140,8 @@ export const ExtractInputSchema = z.object({
   sessionEndedAt: z.string().datetime(),
   approvedContext: z.array(ApprovedContextSchema).default([]),
 });
+/** 22 Dec, chat turns only: what the student already saved, so a correction lands on that key. Never evidence for a fact: the quote must still be in the turn. */
+export const KnownFactsSchema = z.array(z.object({ key: z.string().min(1).max(128), value: z.string().max(1000) }).strict()).max(20);
 export const ExtractOutputSchema = z.object({
   facts: z.array(FactSchema),
   dropped: z.array(DroppedFactSchema),

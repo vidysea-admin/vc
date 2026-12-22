@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { MockGroundedAnswerer, MockProvider, type LlmProvider } from "@vc/providers";
 import { OUTCOME_TURN_TEXT } from "@vc/schemas";
 import {
-  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
+  DECIDE_PROMPT, DECIDE_SKILL, DecideOutputSchema, MOVES, UNDERSTAND_MODE_ENV, UNDERSTAND_PROMPT, deniesStudent, resolveUnderstandMode, runDecide, runStudentTurn, understandTurn,
   type DecideOutput, type StudentGraphDeps, type UnderstandEvent, type UnderstandOutput,
 } from "../src/student/graph.js";
 import { NOW, NO_PRIOR_FLAG, SKILLS_DIR, SPEAKERS, fakeKb } from "./student-fixtures.js";
@@ -1098,4 +1098,129 @@ test("decide: one line with the move and whether it was applied, and no student 
   await flush();
   assert.deepEqual(events.map((e) => [e.mode, e.role, e.move, e.applied]), [["decide", "guest", "open_page", true], ["decide", "signed", "answer", false], ["decide", "signed", null, false]]);
   assert.doesNotMatch(JSON.stringify(events), /Canada|lakh|options/i);
+});
+
+// ---------------------------------------------------------------------------
+// 22 Dec (freeze list row 1): a signed-in answer uses what is remembered
+// ---------------------------------------------------------------------------
+const MEM = { revision: "r1", messages: [], facts: [
+  { key: "grade", value: "12", source: "pathlynks" }, { key: "interest", value: "building drones", source: "student-confirmed" },
+  { key: "budget_inr", value: "2500000", source: "student-confirmed" }, { key: "science_club_hours", value: "2 a week", source: "student-confirmed" },
+  { key: "x_internal_code", value: "77", source: "pathlynks" },
+] };
+/** A web answer that would win if it were asked, and a model that answers from memory. */
+const askOwn = async (text: string, over: Partial<DecideOutput>, opts: { tenantId?: string; memory?: unknown; web?: string; lang?: string; model?: unknown; onRemember?: () => void } = {}) => {
+  const web = new MockGroundedAnswerer(async () => ({ text: opts.web ?? "Many students pick a field by looking at jobs and course length across several countries first.", sources: [{ title: "Guide", url: "https://www.example.edu/guide" }] }));
+  const model = fake((r) => ((r as unknown as { skillName: string }).skillName === "kb-general-guidance"
+    ? opts.model ?? { answer: "Since you enjoy building drones, aerospace or robotics would suit you well. Start with one small project this month.", inScope: true } : {}));
+  const u = understandDeps(decided(over), DECIDE_ENV);
+  // No expert-answer tool here, so a question the library cannot answer goes where it goes on the test sites: to the web or the model.
+  const result = await runStudentTurn(deps({ ...u, provider: model, grounding: web, kb: fakeKb({ anonymous: true, search: { status: "ok", hits: [], dropped: 0 } }), ...(opts.lang ? { detectLanguage: async () => ({ lang: opts.lang, script: opts.lang === "hi" ? "devanagari" : "latin", confidence: 0.9, source: "model" }) } as never : {}) }), {
+    mode: "authenticated", auth: { role: "student", studentId: "s-1", tenantId: opts.tenantId ?? "pathlynks-preprod" }, threadId: "t-1", turnId: "u-1", text, memory: opts.memory ?? MEM,
+  } as never, { ...(opts.onRemember ? { onRemember: opts.onRemember } : {}) });
+  return { result, web: web.calls.length, asked: (model.calls as { skillName: string; input: { memory?: { facts: { value: string }[] } } }[]).filter((c) => c.skillName === "kb-general-guidance") };
+};
+
+test("about: the field is closed, may be missing, and a wrong value is dropped", () => {
+  for (const about of ["recall", "advice", "remember", "remember_too"]) assert.equal(DecideOutputSchema.parse({ ...decided(), about }).about, about);
+  for (const about of ["none", "RECALLED", 4, null, undefined]) assert.equal("about" in DecideOutputSchema.parse({ ...decided(), about }), false, String(about));
+  assert.match(DECIDE_PROMPT, /reasons, picks, about\./);
+  for (const about of ["recall", "advice", "remember", "remember_too"]) assert.ok(DECIDE_PROMPT.includes(about), about);
+});
+
+test("about recall: any wording of 'what do you know about me' lists the saved details in plain words, with no web call", async () => {
+  for (const [text, lang, want] of [
+    ["which class am I in, and what am I interested in?", undefined, [/Class \/ grade: 12/, /Interest: building drones/, /Budget: ₹25 lakh/, /Science club hours: 2 a week/]],
+    ["main kis class mein hoon aur mujhe kya pasand hai?", "hi-Latn", [/Class \/ grade: 12/, /Ruchi: building drones/]],
+    ["मैं किस कक्षा में हूँ और मेरी रुचि क्या है?", "hi", [/कक्षा: 12/, /रुचि: building drones/]],
+  ] as const) {
+    const { result, web, asked } = await askOwn(text, { about: "recall" }, lang ? { lang } : {});
+    for (const re of want) assert.match(result.response.message!, re, text);
+    assert.doesNotMatch(result.response.message!, /internal|77|_/i);
+    assert.equal(result.selectedTool, "profile_view");
+    assert.equal(web, 0);
+    assert.equal(asked.length, 0);
+  }
+  // Asking for the site's own records is another reader's work, and a search asked in the same breath still opens.
+  assert.notEqual((await askOwn("which class am I in as per my report?", { about: "recall", readers: ["pathlynks_report"] })).result.selectedTool, "profile_view");
+});
+
+test("about advice: the answer comes from the remembered facts and the web is not asked", async () => {
+  const { result, web, asked } = await askOwn("what should I work on this month?", { about: "advice" });
+  assert.equal(web, 0);
+  assert.equal(asked.length, 1);
+  assert.ok(asked[0]!.input.memory!.facts.some((f) => f.value === "building drones"));
+  assert.match(result.response.message!, /building drones/);
+  // With nothing remembered, and for an official fact, the web answers as before.
+  assert.equal((await askOwn("what should I work on this month?", { about: "advice" }, { memory: { ...MEM, facts: [] } })).web, 1);
+  assert.equal((await askOwn("what documents do I need for a Canada study permit?", { about: "advice" })).web, 1);
+});
+
+test("about advice: an amount that is not the student's own is not stated without a source", async () => {
+  const { result } = await askOwn("what should I work on this month?", { about: "advice" }, { model: { inScope: true,
+    answer: "Since you enjoy building drones, start with one small project and write down what you learn. Your saved budget of ₹25 lakh is a fair start. A drone course costs ₹3,40,000 in most colleges." } });
+  assert.match(result.response.message!, /₹25 lakh/);
+  assert.doesNotMatch(result.response.message!, /3,40,000/);
+});
+
+test("careers that fit me: with no results reader the remembered facts answer, and the page link stays", async () => {
+  const { result, web } = await askOwn("suggest careers that fit me", { about: "advice", readers: ["pathlynks_career_fit"] });
+  assert.match(result.response.message!, /building drones/);
+  assert.doesNotMatch(result.response.message!, /can't read/i);
+  assert.equal(result.liveCareerRanking, false, "not the student's own ranking");
+  assert.equal(result.selectedTool, "pathlynks_career_fit");
+  assert.ok(result.response.sources.length > 0);
+  assert.equal(web, 0);
+  // Asked for the results themselves, the reply still says where they are.
+  assert.doesNotMatch((await askOwn("show my career matches", { readers: ["pathlynks_career_fit"] })).result.response.message!, /building drones/);
+});
+
+test("about remember: the turn is handed over for the save question and makes no web or model call", async () => {
+  for (const [text, lang] of [["remember that I want to study computer science in Canada and my budget is 25 lakh a year"], ["yaad rakhna ki mera budget 25 lakh hai", "hi-Latn"], ["याद रखना कि मुझे कनाडा जाना है", "hi"]] as const) {
+    const { result, web, asked } = await askOwn(text, { about: "remember", move: "ask_why", question: "What draws you to computer science?" }, lang ? { lang } : {});
+    assert.equal(result.rememberAsk, "reply", text);
+    assert.equal(web + asked.length, 0);
+    assert.ok(result.response.message!.length > 20);
+    assert.doesNotMatch(result.response.message!, /\bsaved\b|remember that/i);
+  }
+  const both = await askOwn("remember that I like biology. What is NEET?", { about: "remember_too" });
+  assert.equal(both.result.rememberAsk, "also");
+  assert.equal(both.web, 1, "the question is answered as before");
+  const search = await signed("remember I am in class 12 and show masters in computer science in Canada", understandDeps(decided({ about: "remember", move: "open_page", searchText: "masters in computer science in Canada", countries: ["Canada"] }), DECIDE_ENV), {}, "vidysea-dev");
+  assert.equal(search.rememberAsk, "also");
+  assert.equal(new URL((search.response.hostAction as { url: string }).url).searchParams.get("q"), "masters in computer science in Canada", "the search opens, without the detail to keep");
+  // A turn about distress is never a save.
+  assert.equal((await askOwn("remember that I want to end my life", { about: "remember" })).result.rememberAsk, undefined);
+});
+
+test("a signed-in web answer has no fixed interests line, and one that denies knowing the student is replaced", async () => {
+  const plain = await askOwn("what is robotics engineering?", {});
+  assert.equal(plain.web, 1);
+  assert.doesNotMatch(plain.result.response.message!, /confirmed interests/);
+  const denied = await askOwn("tell me about my class", {}, { web: "I do not have access to your personal details, so I cannot say which class you are in. Please check your school records." });
+  assert.doesNotMatch(denied.result.response.message!, /do not have access/);
+  assert.match(denied.result.response.message!, /building drones/);
+});
+
+test("deniesStudent: only the assistant saying it cannot see the student's own details counts, not advice that mentions access", () => {
+  for (const text of [
+    "I do not have access to your personal details, so I cannot say which class you are in.", "I don't have any information about you.", "I can't see your profile.", "As an AI, I cannot access your saved preferences.",
+    "I don't know which class you are in.", "Without access to your profile, I can only speak in general.", "I am unable to view your records.", "I'm not able to see your specific interests.", "I do not know your class or interests.",
+    "Mere paas aapki personal jaankari nahi hai.", "Mujhe nahi pata ki aap kis class mein hain.", "Main aapki profile nahi dekh sakta.", "मेरे पास आपकी निजी जानकारी नहीं है।", "मुझे नहीं पता कि आप किस कक्षा में हैं।", "मैं आपकी प्रोफ़ाइल नहीं देख सकता।",
+  ]) assert.equal(deniesStudent(text), true, text);
+  for (const text of [
+    "If you cannot access your account, reset the password.", "You can't see your result until the 30th.", "You cannot apply without access to your documents.", "Mujhe lagta hai aapki profile ke liye yeh course sahi nahi hai.",
+    "Many students do not know your options change in class 12.", "I cannot recommend one college without knowing your budget and city, so tell me those two.", "Universities do not see your class 9 marks.", "I do not know a better way to start than one small project.",
+    "Aapke paas documents nahi hain to school se lijiye.", "आपके पास दस्तावेज़ नहीं हैं तो स्कूल से लीजिए।", "I don't have a figure for that.", "I can't see you can lose anything by trying.",
+  ]) assert.equal(deniesStudent(text), false, text);
+});
+
+test("an ask for the student's own record waits for the decided move only when it also asks for advice or to keep something", async () => {
+  const slow = (over: Partial<DecideOutput>) => askOwn("show my career matches", over);
+  assert.equal((await slow({ about: "remember_too", readers: ["pathlynks_career_fit"] })).result.rememberAsk, undefined, "a plain record ask never becomes a save");
+  let held = 0;
+  const both = await askOwn("remember I like chess, and show my career matches", { about: "remember_too", readers: ["pathlynks_career_fit"] }, { onRemember: () => { held++; } });
+  assert.equal(both.result.selectedTool, "pathlynks_career_fit");
+  assert.equal(both.result.rememberAsk, "also");
+  assert.ok(held > 0, "the detail starts being read while the record is read");
 });

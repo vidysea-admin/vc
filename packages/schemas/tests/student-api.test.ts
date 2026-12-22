@@ -304,3 +304,98 @@ test("the hand-over path holds one query, at most one country list and one level
   assert.equal(ArrivalSearchSchema.safeParse({ label: "S", path: "/search?q=a", armed: true }).success, true);
   assert.equal(ArrivalSearchSchema.safeParse({ label: "S", path: "/search?q=a", armed: false }).success, false);
 });
+test("a saved detail has a plain name in the student's language, never its raw key", async () => {
+  const { factLabel, canonicalPreferenceKey } = await import("../src/student-api.js");
+  for (const key of ["budget_inr", "annual_budget_inr", "budget_range"]) assert.equal(canonicalPreferenceKey(key), "budget", key);
+  assert.equal(canonicalPreferenceKey("budget_inr_per_year"), "budget_inr_per_year", "the transcript extractor's own key stays as it is");
+  assert.equal(factLabel("budget_inr"), "Budget");
+  assert.equal(factLabel("intended_major"), "Subject you want to study");
+  assert.equal(factLabel("target-country", "hi"), "लक्ष्य देश");
+  assert.equal(factLabel("careerGoal", "hi-Latn"), "Career goal");
+  assert.equal(factLabel("Interests", "hi"), "रुचि", "interests is stored as interest");
+  assert.equal(factLabel("toString"), undefined);
+  assert.equal(factLabel("science_club_hours_per_week"), undefined);
+});
+test("a rupee budget reads in lakh or crore; anything unclear is left as it came", async () => {
+  const { factValueText } = await import("../src/student-api.js");
+  for (const [value, want, quote] of [
+    ["2500000", "₹25 lakh"], ["25,00,000", "₹25 lakh"], ["2500000", "₹25 lakh a year", "my budget is 25 lakh a year"], ["2500000", "₹25 lakh a year", "मेरा बजट 25 लाख सालाना है"],
+    ["20 lakh", "₹20 lakh"], ["20 lakhs per year", "₹20 lakh a year"], ["12500000", "₹1.25 crore"], ["1.2 crore", "₹1.2 crore"], ["Rs. 50000", "₹50,000"], ["₹25 lakh a year", "₹25 lakh a year"],
+    ["2500000", "₹25 lakh", "25 lakh for the full 4 year course"], ["2500000", "₹25 lakh", "25 lakh poore 4 saal ke liye"], ["2500000", "₹25 lakh", "budget is 25 lakh, I start next year"],
+    ["2500000", "₹25 lakh", "25 lakh in total for 3 years"], ["2500000", "₹25 lakh a year", "25 lakh saal ka hai"], ["1000000", "₹10 lakh a year", "10 lakh per year, 40 lakh in total"],
+    ["30000", "30000 dollars", "around 30k dollars"], ["20000", "20000 euros", "20000 euros a year hai"], ["2500000", "2500000", "25 lakh rupees, not dollars"],
+    ["2500000", "₹25 lakh", "2027 saal ke intake ke liye 25 lakh budget"], ["2500000", "₹25 lakh", "I will take a year off and my budget is 25 lakh"], ["2500000", "₹25 lakh", "25 lakh for a year course"],
+    ["2500000", "₹25 lakh a year", "एक साल का 25 लाख"], ["2500000", "₹25 lakh a year", "25 lpa"], ["50000", "₹50,000 a year", "50000 saal ka"], ["2500000", "₹25 lakh a year", "25 lakh for a year"],
+    ["20-30 lakh", "20-30 lakh"], ["$30000", "$30000"], ["30000 USD", "30000 USD"], ["25", "25"], ["low", "low"], ["0", "0"],
+  ] as const) assert.equal(factValueText("budget_inr", value, quote), want, `${value} | ${quote ?? ""}`);
+  assert.equal(factValueText("target_country", "2500000"), "2500000", "only a budget is an amount");
+});
+test("account and private details are kept out of chat memory whatever key the model gives them; ordinary interests and goals are not", async () => {
+  const { keptOutOfChat } = await import("../src/student-api.js");
+  for (const [key, value, quote] of [
+    ["class", "11"], ["current_class", "11"], ["currentGrade", "11"], ["student_status", "11th", "I am in 11th class"], ["school", "Delhi Public School"], ["favourite_place", "Delhi Public School, Rohini"],
+    ["board", "CBSE"], ["phone_number", "x"], ["roll_number", "1234"], ["aadhaar", "x"],
+    ["studying_in", "XII"], ["current_year", "12"], ["student_level", "12", "main class 12 mein hoon"], ["level", "11", "11वीं कक्षा"],
+  ] as const) assert.equal(keptOutOfChat(key, value, quote), "account", `${key}: ${value}`);
+  for (const [key, value, quote] of [["class_10_percentage", "91"], ["neet_score", "640"], ["academic_performance", "91%", "I got 91%"], ["result", "91", "mere 91 marks aaye"], ["gpa", "3.8"], ["sat_result", "1400"], ["exam_performance", "ninety percent"]] as const)
+    assert.equal(keptOutOfChat(key, value, quote), "marks", `${key}: ${value}`);
+  for (const [key, value] of [
+    ["health_note", "asthma"], ["allergy", "peanuts"], ["health", "epilepsy"], ["note", "has asthma"], ["vision", "weak eyesight"], ["weight", "70 kg"], ["height_cm", "160"], ["personal_note", "allergic to nuts"], ["category", "OBC"], ["background", "OBC category"], ["religion", "x"],
+    ["family_income", "6 lakh"], ["financial_note", "family income is 6 lakh"], ["father_salary", "50000"], ["family_situation", "x"],
+  ] as const) assert.equal(keptOutOfChat(key, value), "private", `${key}: ${value}`);
+  for (const [key, value] of [
+    ["target_country", "Canada"], ["budget_inr", "2500000"], ["interest", "health science"], ["health_science", "yes"], ["medical_school", "yes"], ["political_science", "likes it"], ["career_category", "design"],
+    ["mobile_app_development", "yes"], ["target_score", "650"], ["target_neet_score", "650"], ["extracurricular", "robotics club"], ["interest", "treating asthma"], ["career_goal", "cancer research"], ["career_goal", "school teacher"],
+    ["career_vision", "help patients"], ["studying_in", "Germany"], ["result_wanted", "a design job"],
+    ["target_grade", "A"], ["university_ranking_preference", "top 100"], ["scholarship_need", "50%"], ["learning_style", "visual"], ["why_career_goal", "I want to help patients"], ["target_intake", "fall 2027"], ["hobby", "chess"],
+  ] as const) assert.equal(keptOutOfChat(key, value), undefined, `${key}: ${value}`);
+  for (const [key, value, quote] of [["study_hours_per_day", "3", "3 hours a day after class"], ["weekly_hours", "10", "10 hours outside class"], ["graduation_year", "2027", "I will pass class 12 in 2027"]] as const)
+    assert.equal(keptOutOfChat(key, value, quote), undefined, `${key}: ${value}`);
+});
+// 22 Dec: the model names the key, so a key nobody listed is not kept, and the value is read whatever the key says.
+test("chat memory fails closed: a private detail under any key the model invents is refused, an unlisted key is not kept, and study talk around school and health stays", async () => {
+  const { keptOutOfChat } = await import("../src/student-api.js");
+  for (const [key, value, quote] of [
+    ["education_level", "12th pass"], ["stream", "Class 12 PCM", "I am in class 12 PCM"], ["current_course", "class 11 commerce"], ["academic_year", "12"], ["education_status", "in 11th"], ["study_stage", "XI"],
+    ["ielts_band", "7.5", "My IELTS band is 7.5"], ["english_proficiency", "IELTS 7.5"], ["jee_performance", "AIR 4500"], ["achievement", "95% in class 10 boards"], ["academics", "CGPA 9.2"], ["physics", "45/70"],
+    ["institution", "DPS Rohini", "I study at DPS Rohini"], ["studying_at", "Modern School Barakhamba"], ["education", "Delhi Public School Rohini"], ["institution", "Kendriya Vidyalaya No. 2"], ["institute", "Allen Kota"],
+    ["color_blind", "true"], ["career_constraint", "colour blind"], ["career_barrier", "color blindness"], ["vision", "weak eyesight"], ["has_adhd", "true"], ["learning_need", "dyslexia"], ["limitation", "asthma, cannot study far from home"],
+    ["constraint", "needs insulin every day"], ["study_constraint", "epilepsy"], ["target_country_reason", "asthma"], ["career_reason", "my own epilepsy"], ["heart_condition", "yes"], ["note", "in a wheelchair"],
+    ["community", "Muslim"], ["family_background", "Jain family"], ["category", "BC-A"], ["scholarship_eligibility", "eligible under OBC quota"], ["scholarship_category", "OBC"], ["category", "General"], ["career_note", "OBC candidate"], ["certificate", "EWS certificate holder"],
+    ["family_background", "father earns 6 lakh a year"], ["financial_situation", "low income family"], ["budget_note", "father salary is 40000"], ["parents_occupation", "farmer"], ["family_details", "parents divorced"],
+    ["insta_id", "priya.k_07"], ["pan", "ABCDE1234F"], ["residence", "B-204 Shanti Apartments, Indore"], ["location", "House 12, MG Road, Indore"], ["social_media", "insta: priya.k_07"], ["friend", "Rohit Sharma"], ["identity", "Priya Verma"], ["relationship_status", "single"],
+  ] as const) assert.notEqual(keptOutOfChat(key, value, quote), undefined, `${key}: ${value}`);
+  for (const [key, value] of [["pet_name", "Bruno"], ["zodiac", "Leo"], ["random_fact", "x"], ["called", "Priya"], ["id_code", "12"]] as const) assert.equal(keptOutOfChat(key, value), "other", key);
+  for (const [key, value, quote] of [
+    ["extracurricular", "robotics club", "I go to robotics club at my school"], ["hobby", "music", "I go to music class after school"], ["extracurricular", "football", "I go to football practice at school"], ["interest", "law", "I want to go to law school"],
+    ["target_country", "Germany", "I want to study in Germany after school"], ["target_country", "Canada", "I want to go to Canada for medical school"], ["study_destination", "London", "I want to study in London after high school"],
+    ["medical_aspirant", "yes"], ["preparation", "medical entrance", "I am preparing for medical entrance"], ["passion", "surgery"], ["public_health", "interested"], ["project", "blood pressure monitor"], ["volunteer_work", "teaching disabled children"],
+    ["study_plan", "go abroad after class 12"], ["start_after", "class 12"], ["timeline", "12th", "after 12th"], ["leadership", "school captain"], ["dream_school", "Harvard Business School"], ["college_type", "government medical college"], ["interest", "religion and philosophy"],
+    ["hours_per_week", "5", "I give 5 hours a week to dance class"], ["exam", "JEE Main 2027"], ["goal", "improve maths score to 95%"], ["scholarship", "50% scholarship needed"], ["budget_inr", "2500000", "my budget is 25 lakh, my father earns well"], ["achievement", "first rank in science olympiad"],
+  ] as const) assert.equal(keptOutOfChat(key, value, quote), undefined, `${key}: ${value} | ${quote ?? ""}`);
+});
+// 23 Dec: the model may bundle a private detail into an ordinary wish, in any of the three languages. It is refused under every key, a country and a budget included.
+test("a private detail inside an ordinary wish is refused in English, Hinglish and Hindi, while study talk about the same subject stays", async () => {
+  const { keptOutOfChat } = await import("../src/student-api.js");
+  for (const [key, value] of [
+    ["weakness", "दमा"], ["constraint", "damaa"], ["weakness", "anxiety"], ["weakness", "panic attacks"], ["weakness", "dyscalculia"], ["strength", "overcame depression"], ["goal", "get over depression"], ["preferred_support", "counselling for anxiety"], ["career_goal", "psychologist because of my own depression"], ["target_country", "Canada, has asthma"], ["interest", "मुझे मधुमेह है"],
+    ["scholarship_need", "ओबीसी"], ["target_exam", "UPSC under आरक्षित"], ["preference", "OBC"], ["extracurricular", "Dalit youth group"], ["career_goal", "police, brahmin hoon"],
+    ["target_country", "Canada (Muslim friendly)"], ["preference", "halal food"], ["priority", "prayer room"], ["hobby", "namaz"], ["hobby", "reading Quran"], ["activity", "church choir"], ["extracurricular", "gurdwara seva"], ["hobby", "मंदिर जाना"],
+    ["scholarship_need", "income below 2.5 lakh"], ["scholarship_need", "yes, income 3 lakh"], ["scholarship_need", "पापा की कमाई 6 लाख"], ["budget", "papa ki kamai 6 lakh"], ["budget", "low, single mother"], ["goal", "papa ki kamai 6 lakh se zyada kamana"], ["reason_for_study_abroad", "family is poor"],
+    ["study_plan", "stay near home since mother is paralysed"], ["inspiration", "my grandmother had cancer"], ["role_model", "my father Ramesh"], ["target_university", "where my sister Priya studies"], ["preferred_city", "Toronto, where my father works"], ["constraint", "parents divorce"], ["preference", "gay friendly campus"],
+  ] as const) assert.equal(keptOutOfChat(key, value), "private", `${key}: ${value}`);
+  for (const [key, value] of [["target_country", "Germany, I am 16"], ["career_goal", "engineer (age 16)"], ["goal", "doctor, 17 saal ka hoon"], ["career_goal", "डॉक्टर, कक्षा 12"], ["interest", "क्लास 12 फिजिक्स"], ["interest", "barahvi ki physics"], ["interest", "12वीं की पढ़ाई"], ["birth_year", "2009"]] as const)
+    assert.equal(keptOutOfChat(key, value), "account", `${key}: ${value}`);
+  for (const [key, value] of [["achievement", "99 in maths"], ["skill", "maths 95"]] as const) assert.equal(keptOutOfChat(key, value), "marks", `${key}: ${value}`);
+  for (const [key, value, quote] of [
+    ["interest", "Dalit literature"], ["interest", "temple architecture"], ["career_goal", "LGBT rights lawyer"], ["interest", "religion studies"], ["target_university", "Banaras Hindu University"], ["target_university", "Texas Christian University"], ["target_university", "Temple University"], ["hobby", "reading The Hindu"], ["language", "हिंदी"],
+    ["interest", "cancer research"], ["volunteer_work", "helping children with autism"], ["career_goal", "कैंसर का इलाज खोजना"], ["career_goal", "join my family business"], ["interest", "family medicine"], ["language", "mother tongue Marathi"], ["priority", "close to family"], ["priority", "high salary job"], ["goal", "earn 20 lakh a year"],
+    ["jee_attempt", "2", "second attempt in JEE"], ["exam_attempts", "2"], ["ielts_date", "20", "IELTS on 20 March"], ["neet_year", "2027"], ["sat_date", "15 March 2027"], ["interested_in", "robotics"], ["wants", "study in Japan"], ["english_level", "B2"],
+    ["preparation", "JEE since class 9"], ["preparation_start", "class 11"], ["interest", "class 12 maths syllabus"], ["target_exam", "class 12 boards"], ["achievement", "state rank 3 in karate"], ["achievement", "scored 5 goals"], ["target_course", "3 saal ka course"], ["study_plan", "कक्षा 12 के बाद विदेश"], ["target_university", "International School of Business"],
+  ] as const) assert.equal(keptOutOfChat(key, value, quote), undefined, `${key}: ${value} | ${quote ?? ""}`);
+});
+test("the student's words are kept beside a detail only when they hold nothing the detail may not hold", async () => {
+  const { quoteToKeep } = await import("../src/student-api.js");
+  for (const quote of ["main OBC hoon, police banna hai", "I have polio and want to be an athlete", "my father works in Germany", "मुझे दमा है, डॉक्टर बनना है", "I am in class 12 and love maths", "I got 95% and want to be an engineer", "I am 16, I want Germany", "papa ki kamai kam hai, 10 lakh budget"]) assert.equal(quoteToKeep(quote), undefined, quote);
+  for (const quote of ["I want to study in Germany", "मैं जर्मनी में एमबीए करना चाहता हूँ", "class 12 ke baad Canada jana hai", "I want to treat asthma patients", "20 lakh"]) assert.equal(quoteToKeep(quote), quote);
+});

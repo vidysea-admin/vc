@@ -220,6 +220,30 @@ test("Q14: learning disabled while voice extraction waits discards its result", 
   }, { deps: { memoryPolicyForTenant: async () => ({ shortTermEnabled: true, longTermEnabled: true, learningEnabled: learning, contextMessages: 12, maxFacts: 20 }), extractFacts: async () => { started = true; return new Promise(r => { finish = r; }); } } });
 });
 
+test("a health, caste or class detail said on a call is never proposed, whatever key the model gives it", async () => {
+  await withWorld(async (w, threadId) => {
+    await w.open(adult(), threadId);
+    speak(w, 0, "I like chemistry");
+    await until(() => w.fakeDb.collection<any>("profile_facts").all().length > 0, "the ordinary detail is proposed");
+    await w.voice.settled().catch(() => undefined);
+    assert.deepEqual(w.fakeDb.collection<any>("profile_facts").all().map((f) => f.key), ["interest"]);
+  }, { deps: { extractFacts: async () => [{ key: "health_note", value: "asthma" }, { key: "current_class", value: "11" }, { key: "hobby", value: "group therapy", sensitive: true }, { key: "interest", value: "chemistry" }] } });
+});
+
+test("a call offers no save when the site keeps nothing for long", async () => {
+  for (const off of [{ longTermEnabled: false }, { maxFacts: 0 }]) {
+    let asked = 0;
+    await withWorld(async (w, threadId) => {
+      await w.open(adult(), threadId);
+      speak(w, 0, "I like chemistry");
+      await w.voice.settled().catch(() => undefined);
+      for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
+      assert.equal(asked, 0, JSON.stringify(off));
+      assert.deepEqual(w.fakeDb.collection<any>("profile_facts").all(), [], JSON.stringify(off));
+    }, { deps: { memoryPolicyForTenant: async () => ({ shortTermEnabled: true, longTermEnabled: true, learningEnabled: true, contextMessages: 12, maxFacts: 20, ...off }), extractFacts: async () => { asked++; return [{ key: "interest", value: "chemistry" }]; } } });
+  }
+});
+
 test("Q14: an unconsented minor gets no personal voice or memory tool declarations", async () => {
   await withWorld(async (w, threadId) => {
     await w.open(minorNoConsent(), threadId);

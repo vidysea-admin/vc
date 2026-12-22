@@ -163,7 +163,8 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   if (key === null) throw new TypeError("proposeProfileFact: authoritative account field");
   // A legacy row stored under an alias has its own id. The change goes on THAT row, never a second one the reader would hide.
   const siblings = (await sameKeyRows(db, input.studentId, key)).sort(compareFactRows);
-  const factId = siblings[0]?.factId ?? profileFactId(input.studentId, key);
+  // A saved row comes before one that only waits: a new value beside a saved one is a change of it, never a new detail.
+  const factId = (siblings.find(r => r.status === "confirmed") ?? siblings[0])?.factId ?? profileFactId(input.studentId, key);
   const at = (options.now ?? new Date()).toISOString();
   const origin = {
     ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
@@ -269,7 +270,7 @@ export async function proposeProfileFact(db: Db, input: ProposeProfileFactInput,
   return row as ProfileFactDoc;
 }
 
-export async function listProfileFacts(db: Db, input: { studentId: string; limit?: number; after?: string; status?: ProfileFactStatus; forContext?: boolean }): Promise<ProfileFactDoc[]> {
+export async function listProfileFacts(db: Db, input: { studentId: string; limit?: number; after?: string; status?: ProfileFactStatus; forContext?: boolean; pendingIn?: string }): Promise<ProfileFactDoc[]> {
   requireScopedDb(db, "listProfileFacts");
   requireNonEmptyFields({studentId:input.studentId}, "listProfileFacts");
   await assertStudentNotFenced(db,input.studentId);
@@ -333,6 +334,8 @@ export async function listProfileFacts(db: Db, input: { studentId: string; limit
     }
     visible = visible.filter(row => best.get(preferenceIdentity(row.key) as string) === row)
       .filter(row => (input.status === undefined || row.status === input.status) && (input.after === undefined || row.factId > input.after))
+      // 22 Dec: only the rows with a change waiting in this chat, so more than a page of saved details never hides one.
+      .filter(row => input.pendingIn === undefined || row.pendingChange?.threadId === input.pendingIn)
       .slice(0, limit);
   }
   return visible.map(row => {

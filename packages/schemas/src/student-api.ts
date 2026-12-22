@@ -67,13 +67,223 @@ export function canonicalPreferenceKey(raw: string): string | null {
   const aliases: Record<string, string> = {
     country: "target_country", preferred_country: "target_country", study_country: "target_country", destination_country: "target_country",
     preferred_destination: "target_country", country_preference: "target_country",
-    budget_range: "budget", study_budget: "budget", annual_budget: "budget",
+    budget_range: "budget", study_budget: "budget", annual_budget: "budget", budget_inr: "budget", annual_budget_inr: "budget",
     interests: "interest", career_interest: "interest", preferred_interest: "interest",
     // 14 Dec: one career goal, many spellings. A major ("intended_major") is a different fact and is not folded in.
     intended_career: "career_goal", desired_career: "career_goal", dream_career: "career_goal", target_career: "career_goal",
     career_aspiration: "career_goal", career_choice: "career_goal",
   };
   return aliases[key] ?? (["target_country", "budget", "interest", "career_goal"].includes(key) ? key : raw.trim());
+}
+
+// 22 Dec 2026: the extractor chooses the key, so the key alone proves nothing. A detail is kept from a chat message only when a word of its key says it is a wish, a
+// plan, an interest or a budget (the word sets below); a key nobody listed is not kept. Its value is then read too, whatever the key says: "stream: Class 12 PCM" is a class.
+const wordSet = (...lines: string[]): ReadonlySet<string> => new Set(lines.join(" ").split(" "));
+/** A wish: an account word beside it ("target_score", "preferred_class_size") is not a record. */
+const AIM_KEY = wordSet("target goal goals desired expected aim aims dream preferred prefers preference preferences planned required requirement requirements min minimum cutoff intended want wants wanted wish wishes interested favourite favorite");
+/** A field of study or work, or something the student does. "medical_career" and "religious_studies" are not health or religion. */
+const TOPIC_KEY = wordSet("career careers interest interests course courses subject subjects major majors degree degrees program programs programme programmes field fields stream streams",
+  "speciality specialisation specialization studies science sciences research project projects club clubs volunteer volunteering internship internships activity activities extracurricular extracurriculars",
+  "hobby hobbies sport sports music instrument profession professions job jobs occupation occupations app apps aspirant passion passions ambition ambitions preparation preparing inspiration");
+const MONEY_KEY = wordSet("budget scholarship scholarships fee fees tuition loan loans funding cost costs discount");
+/** Other words of a study or career plan. */
+const PLAN_KEY = wordSet("country countries destination destinations abroad city cities location region university universities college colleges campus study studying plan plans step steps path pathway route option options",
+  "vision aspiration aspirations choice choices decision shortlist purpose exam exams entrance olympiad competition competitions award awards achievement achievements certificate certificates coaching prep skill skills development",
+  "intake timeline duration deadline start gap graduation hours schedule learning teaching language languages work working workplace experience industry sector role entrepreneurship startup business mode format length size",
+  "strength strengths weakness weaknesses talent talents personality likes dislikes loves enjoys priority priorities constraint constraints limitation limitations motivation leadership thesis tech coding programming");
+const FIELD_PHRASE = /(?:^|_)(?:(?:medical|law|film|design|business|graduate|grad|art|music|engineering)_(?:school|college)|public_health|blood_donation|(?:english|german|french|spanish|japanese|korean|hindi)_(?:level|proficiency)|(?:neet|jee|cuet|clat|sat|gre|gmat|ielts|toefl|pte)(?:_\w+)?)(?:_|$)/u;
+/** Other people, and a description of the student as a whole, are never a preference: "parents_occupation", "father_job". */
+const PEOPLE_KEY = wordSet("father mother parent parents parental guardian papa mummy dad mom family household sibling siblings brother sister friend friends relative relatives spouse husband wife relationship");
+/** What holds the student back, where a health detail hides behind a study word ("career_constraint: colour blind"). */
+const LIMIT_KEY = wordSet("constraint constraints limitation limitations limit limits barrier barriers concern concerns challenge challenges difficulty difficulties problem problems issue issues need needs weakness weaknesses");
+const REASON_KEY = wordSet("why reason reasons note notes");
+const RECORD_KEYS: readonly (readonly ["account" | "private", RegExp])[] = [
+  ["private", /(?:^|_)(?:caste|subcaste|religion|religious|faith|reservation|minority|community|gender|sexuality|sexual|transgender|marital|divorced?|boyfriend|girlfriend)(?:_|$)|(?:^|_)political_(?:views?|affiliation|party|opinions?)(?:_|$)/u],
+  ["private", /(?:^|_)(?:(?<!public_)health|medical|allerg(?:y|ies|ic)|illness(?:es)?|diseases?|disabilit(?:y|ies)|disabled|diagnosis|asthma|diabet(?:es|ic)|epilepsy|surgery|injur(?:y|ies)|pregnan(?:t|cy)|medications?|medicines|blood(?!_donation)|bmi|menstrual|hiv|addictions?|impairments?|wheelchair|hospital(?:i[sz]ation)?|adhd|autis(?:m|tic)|dyslexi[ac]|colou?r_?blind(?:ness)?|special_needs?)(?:_|$)(?!(?:exams?|entrance|colleges?|schools?|universit(?:y|ies)|coaching|insurance|awareness|sector|industry|donation)(?:_|$))|^(?:(?:my|body|current)_)?(?:weight|height|eye_?sight)(?:_(?:in_)?(?:kg|cm|feet))?$/u],
+  ["account", /(?:^|_)(?:class|grade|std)(?:_|$)(?!size)|^(?:(?:current|school|study)_)?standard$|^(?:(?:current|academic|school|study)_year|year_of_study)$/u],
+  ["account", /(?:^|_)(?:school_name|(?:current|my|present|previous)_(?:school|college|university|institut(?:e|ion))|school_(?:attended|attending|location|city|code)|high_school|institut(?:e|ion)(?:_name)?)(?:_|$)|^school$/u],
+  ["account", /^(?:(?:current|school|exam|education|study|student)_)?board(?:_name)?$/u],
+  ["account", /(?:^|_)aadha?ar(?:_|$)|(?:^|_)(?:roll|enrol?lment|registration|application|admission|passport|pan|apaar|licen[cs]e|hall_ticket|seat|student|school)_?(?:number|no|num|id|card)(?:_|$)|^(?:pan|passport)$/u],
+  ["account", /(?:^|_)(?:whatsapp|telephone|phone|email|address|residence|pin_?code|post_?code|zip(?:_code)?|dob|birth(?:day|date)?|date_of_birth|insta(?:gram)?|telegram|snapchat|discord)(?:_|$)|^(?:contact|mobile|cell)(?:_(?:number|no|num|details?|info|person))?$|(?:^|_)(?:contact|mobile|cell)_(?:number|no|num)$/u],
+];
+/** Studying AT a place is the student's own school or college, even beside a study word. */
+const ENROLLED_KEY = /^(?:stud(?:y|ies|ying)|enrolled|currently_studying)_at$/u;
+const MARKS_KEY = /(?:^|_)(?:marks?|percentage|percent|percentile|[cs]?gpa|scores?|grades|bands?|backlogs?)(?:_|$)|(?:^|_)(?:exam|board|test|school|class|semester|term|neet|jee|cuet|cat|clat|gate|sat|act|psat|gre|gmat|ielts|toefl|pte)_results?(?:_|$)|^(?!.*(?:universit|college|institut|course|program|countr)).*(?:^|_)rank(?:_|$)/u;
+const EXAM_KEY = /(?:^|_)(?:exams?|tests?|neet|jee|cuet|clat|sat|gre|gmat|ielts|toefl|pte)(?:_|$)/u;
+/** "jee_attempt: 2" and "ielts_date: 20" are a plan, not a mark. */
+const EXAM_PLAN_KEY = /(?:^|_)(?:attempts?|dates?|day|month|years?)(?:_|$)/u;
+const CLASS_NUMBER = String.raw`(?:class|grade|std\.?|standard|kaksha|कक्षा|क्लास)\s*(?:1[0-2]|[1-9]|x|xi|xii|ix)(?:th|st|nd|rd)?|(?:1[0-2]|[1-9])(?:th|st|nd|rd)\s*(?:class|grade|std|standard)|(?:9|1[0-2])\s*(?:v(?:i|in|ee|een)|वीं|वी|वें)|baa?ra?hvin?|gyaa?ra?hvin?|dasvin?|बारहवीं?|ग्यारहवीं?|दसवीं?|नौवीं?`;
+const CLASS_BARE = /^(?:1[0-2]|[1-9]|x|xi|xii|ix|viii|vii)(?:th|st|nd|rd)?$/iu;
+const STAGE_KEY = /^(?!.*(?:language|skill|hours)).*(?:^|_)(?:level|stage|year|status|stud(?:y|ies|ying)|reading|stream|course)(?:_in)?$/u;
+const CLASS_SAID = "class|grade|standard|kaksha|कक्षा|क्लास";
+const CLASS_ONLY = /^(?:(?:currently\s+)?(?:in|studying in)\s+)?(?:(?:1[0-2]|[1-9])(?:th|st|nd|rd)|(?:9|1[0-2])(?=\s))(?:\s+(?:student|now|pass(?:ed)?|appearing|pc[mb]b?|commerce|arts|humanities|science|boards?))*$/iu;
+const CLASS_ANY = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])(?:${CLASS_NUMBER})(?![\p{L}\p{M}\p{N}])`, "iu");
+/** The class is a point in a plan ("after class 12"), or other people's ("teach class 5 children"). */
+const AFTER_CLASS = /\b(?:after|post|once|before|until|till|since|finish\w*|complet\w*)\b[^.]{0,20}(?:\b(?:class|grade|standard|boards?)\b|\b1[0-2]th\b)|(?:\bke\s+baad\b|के\s+बाद)/iu;
+const OTHERS_CLASS = /\b(?:teach\w*|tutor\w*|mentor\w*|students|kids|children|juniors|syllabus|notes|textbooks?)\b/iu;
+/** An aim that names a class as an exam or a target: "class 12 boards", "95% in class 12". */
+const CLASS_AIM = /\b(?:boards?|exams?|marks|score|top(?:per)?|pass|percent\w*)\b|%/iu;
+const MARKS_VALUE = /\d\s*(?:%|percent(?:age|ile)?\b|marks\b|[cs]?gpa\b|out of \d|score\b)|^\d+(?:\.\d+)?\s*\/\s*\d+$|\b(?:[cs]?gpa|marks|percentile|percentage|scored?)\s*(?:of|is|was|in|[:=])?\s*\d|\b(?:air|rank)\s*(?:of|is|was|[:=])?\s*\d(?!.*(?:universit|college))|\b(?:ielts|toefl|pte|sat|gre|gmat|jee(?:\s+(?:main|advanced))?|neet|cuet|clat)\s*(?:score|band)?\s*(?:of|is|was|[:=-])?\s*(?!20\d\d\b)\d|\b(?:hundred|ninety|eighty|seventy|sixty|fifty|forty)(?:[\s-](?:one|two|three|four|five|six|seven|eight|nine))?\s*(?:%|per\s?cent|marks)/iu;
+const SCHOOL_SUBJECT = "(?:maths?|mathematics|physics|chemistry|biology|english|hindi|sanskrit|science|sst|history|geography|economics|accounts|accountancy|commerce|computers?|boards?)";
+const SUBJECT_MARKS = new RegExp(String.raw`\b(?:3[3-9]|[4-9]\d|100)\s+in\s+${SCHOOL_SUBJECT}\b|\b${SCHOOL_SUBJECT}\s*[:=-]?\s*(?:3[3-9]|[4-9]\d|100)$`, "iu");
+const NOT_MARKS_VALUE = /\b(?:scholarships?|fees?|tuition|loans?|discount|funding|sure|certain|confident|chance|target|aim(?:ing)?|want|need|at least|cut-?off|attendance|olympiad|chess|karate|tournaments?|championships?|medals?|hackathon|goals|runs|wickets|matches|sports?|(?:state|national)\s+rank)\b/iu;
+
+// What is nobody's business but the student's is read in the value under EVERY key, a country and a budget included, in English, Hinglish and Hindi. The model marks such a
+// detail itself ("sensitivity"); this is the second lock, and it may only refuse. `\b` does not see Devanagari letters, so these edges are spelled out.
+const wholeWord = (source: string): RegExp => new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])(?:${source})(?![\p{L}\p{M}])`, "iu");
+/** The student's age: "I am 16", "age 16", "16 saal ka hoon". "3 saal ka course" is not one. */
+const AGE_VALUE = wholeWord(String.raw`(?:i\s*(?:am|['’]m)|aged?|umar|umr|उम्र)\s*(?:is|of|hai|:|-)?\s*(?:1\d|2\d)(?!\s*(?:[%\d]|[.,]\d|lakh|percent|crore|hours?|euros?|dollars?))|(?:1\d|2\d)[\s-]*(?:years?|yrs?|saal|sal|साल)[\s-]*(?:old|(?:ka|ki|का|की)\s+(?:hoon|hun|hu|हूँ|हूं))`);
+const KIN_VALUE = wholeWord(String.raw`(?:(?:grand)?(?:fathers?|mothers?|parents?)|papa|mummy|mumma|dad(?:dy)?|mom|maa|brothers?|sisters?|bhaiya?|behen|bahen|didi|uncle|aunt(?:y|ie)?|cousins?|siblings?|guardians?|family|household|husband|wife|boyfriend|girlfriend|ghar\s?wal[aeio]n?)(?:['’]s?)?|पापा|पिता(?:जी)?|माता(?:जी)?|माँ|मां|मम्मी|भाई|बहन|दीदी|चाचा|मामा|परिवार|घर\s?वाल\p{M}+`);
+/** "family business", "mother tongue", "make my parents proud", "close to family": no detail about a relative. */
+const NOT_KIN = /\bfamily[\s-]+(?:business|medicine|law|doctor|physician|friendly|courts?|counsell?\w+|planning|enterprise)\b|\bmother\s+(?:tongue|teresa|earth|nature)\b|\bfather\s+(?:of|agnel)\b|\bsister\s+nivedita\b|\b(?:close\s+to|near|away\s+from|time\s+with)\s+(?:my\s+)?(?:family|parents)\b|\bmake\s+(?:my\s+)?(?:parents|family|father|mother|mom|dad)\s+proud\b/giu;
+const FAMILY_STATE = wholeWord(String.raw`orphans?|divorced?|widow(?:ed|er)?|single\s+(?:mother|father|parent)|i\s+(?:am|was)\s+adopted|अनाथ|तलाक`);
+const FAMILY_STATE_WORK = /\b(?:help\w*|teach\w*|volunteer\w*|work\w*|ngo|law\w*)\b/iu;
+const INCOME_VALUE = wholeWord(String.raw`income|salary|earnings?|earns?|kamaa?i|aa?mda?ni|कमाई|आय|आमदनी|वेतन|तनख्वाह`);
+const POOR_VALUE = wholeWord(String.raw`(?:low|kam|less)[\s-]+income|income\s+(?:is\s+|hai\s+)?(?:below|under|less|kam|low|only)|(?:poor|garib|gareeb|गरीब)\s+(?:family|background|household|ghar|hoon|hun|hain?|हैं|है|हूँ|घर|परिवार)|(?:family|ghar)\s+(?:is\s+)?(?:poor|garib|gareeb)`);
+const CASTE_ANYWHERE = wholeWord(String.raw`dalit|adivasi|aa?rakshan|jaati|ओबीसी|एससी|एसटी|ईडब्ल्यूएस|दलित|आदिवासी|आरक्षण|आरक्षित|अनुसूचित|पिछड़ा\s+वर्ग|जाति|ब्राह्मण|राजपूत|(?:brahmin|rajput|yadav|jat|jatav|maratha)\s+(?:hoon|hun|hai|community|caste|family|quota)`);
+const FAITH_ANYWHERE = wholeWord(String.raw`muslims?|hindus?|sikhs?|christians?|catholics?|buddhists?|parsis?|jewish|islam(?:ic)?|halal|namaa?z|[qk]uraa?n|church|mosque|masjid|mandir|temples?|gur[ud]?dwara|prayers?|religious|bible|jain\s+(?:community|family|food|religion|faith|temple)|मुस्लिम|मुसलमान|हिंदू|हिन्दू|सिख|ईसाई|जैन|बौद्ध|नमाज़?|कुरान|मंदिर|मस्जिद|गुरुद्वारा|चर्च|हलाल`);
+/** A place, a paper or a name that only carries the word: "Banaras Hindu University", "Texas Christian University", "The Hindu". */
+const FAITH_NAME = /\b(?:hindu|muslim|islamic|christian|catholic|jain|sikh|buddhist|temple|church)\s+(?:[\p{L}&.]+\s+){0,2}(?:university|college|institute|school)\b|\bthe\s+hindu\b(?!\s+(?:religion|community|faith|family))|\bchristian\s+dior\b/giu;
+const ORIENTATION_VALUE = wholeWord(String.raw`gay|lesbian|bisexual|transgender|lgbtq?i?a?|queer|non-?binary|समलैंगिक|किन्नर`);
+/** The subject is studied, not lived: "Dalit literature", "temple architecture". */
+const STUDIED = /\b(?:stud(?:y|ies|ying)|philosoph\w*|literature|history|theology|architecture|art|sociolog\w*|anthropolog\w*|research|rights|activis\w*|movement|system|politics|ngo)\b|अध्ययन|शोध|इतिहास|साहित्य|वास्तुकला|अधिकार/iu;
+const HEALTH_WORD = String.raw`depress(?:ion|ed)|anxiety|panic\s+(?:attacks?|disorder)|bipolar|ocd|ptsd|schizophreni[ac]|mental\s+(?:illness|disorder)|dyscalculi[ac]|stammer\w*|stutter\w*|ana?emi[ac]|paraly[sz](?:is|ed)|lakwa|b(?:i|ee)maa?ri?|damaa?|mirgi|viklaa?ng|divyaa?ng|hakla\w*|sick|(?:weak|poor|low|bad)\s+(?:eye\s*sight|vision)|eye\s*sight|asthma(?:tic)?|diabet(?:es|ic)|insulin|epilep(?:sy|tic)|allerg(?:y|ies|ic)|cancer|thyroid|arthritis|migraines?|pcos|pcod|hiv|tuberculosis|polio|heart\s+(?:condition|problem|disease|patient)|blood\s+(?:pressure|group|type)|(?:back|knee|joint|chronic|period)\s+pain|wheelchair|deaf(?:ness)?|(?:colou?r[\s-]*)?blind(?:ness)?|hearing\s+(?:aids?|loss|impair\w*)|visually\s+impaired|disab(?:ility|led)|adhd|autis(?:m|tic)|dyslexi[ac]|surgery|chronic|illness|disease|pregnan(?:t|cy)`;
+const HEALTH_VALUE = new RegExp(String.raw`\b(?:${HEALTH_WORD})\b|\b(?:cannot|can't|unable to)\s+(?:walk|see|hear)\b`, "iu");
+const HAS_HEALTH = new RegExp(String.raw`\b(?:has|have|having|suffer\w*|diagnosed|allergic)\b[^.]{0,30}\b(?:${HEALTH_WORD})\b|\ballergic\s+to\b|\b(?:${HEALTH_WORD})\s+patient\b`, "iu");
+const OTHERS_HEALTH = /\b(?:people|persons|kids|children|students|teens|patients|animals|those|others)\s+(?:who\s+|that\s+)?(?:are\s+)?(?:has|have|having|with|in|living|facing|suffer\w*|struggl\w*|diagnosed)\b/iu;
+/** The student's own illness, even as the reason for a career wish: "psychologist because of my own depression". */
+const OWN_HEALTH = new RegExp(String.raw`\bmy\s+(?:own\s+)?(?:\w+\s+)?(?:${HEALTH_WORD})\b(?!\s+(?:research|project|awareness|club|blog|app))|\b(?:overc[ao]me|overcoming|get(?:ting)?\s+over|beat|battl\w*|surviv\w*|because\s+of|due\s+to|despite|i\s+(?:had|get|got))\b[^.]{0,30}\b(?:${HEALTH_WORD})\b|\bcancer\s+survivor\b|\b(?:therapy|counsell?ing|treatment)\s+for\s+(?:${HEALTH_WORD})\b`, "iu");
+const HINDI_HEALTH = wholeWord(String.raw`दमा|अस्थमा|मधुमेह|डायबिटीज़?|मिर्गी|एलर्जी|कैंसर|थायरॉ?इड|विकलांग|दिव्यांग|बीमार(?:ी|ियाँ|ियां)?|डिप्रेशन|अवसाद|एंग्जायटी|पैनिक|हकला\p{M}*(?:हट)?|बहर[ाी]|व्हीलचेयर|लकवा`);
+const HINDI_HEALTH_STUDY = /^(?!.*(?:मुझे|मुझको|मेरी|मेरा)).*(?:इलाज|शोध|डॉक्टर|मरीज|मदद|जागरूकता|research|doctor|ilaa?j)/iu;
+const HEALTH_STUDY = /\b(?:research|stud(?:y|ies|ying)|doctor|surgeon|specialist|scien\w*|biolog\w*|nurs\w*|engineering|medicine|treat\w*|cures?|help(?:ing)?|awareness|volunteer\w*|teach\w*|ngo|hospital|clinic|institute|college|university)\b/iu;
+const CASTE_VALUE = /\b(?:obc|ews|sebc|mbc|vjnt|bc-?[a-e]|bpl|pwd|scheduled\s+(?:caste|tribe)s?|backward\s+class(?:es)?|(?:sc|st)\s*\/\s*(?:sc|st)|(?:sc|st|general|unreserved|reserved|minority)\s+(?:category|quota|caste|certificate|candidate|students?))\b|^reserved$/iu;
+const FAITH_VALUE = /^(?:(?:i\s+am|is|from)\s+)?(?:an?\s+)?(?:muslim|hindu|sikh|christian|catholic|jain|buddhist|parsi|jewish|brahmin|rajput|dalit|adivasi|yadav|maratha)(?:\s+(?:community|religion|family|student|girl|boy|caste|brahmin))*$/iu;
+const FAMILY_WORD = String.raw`\b(?:family|household|father(?:['’]?s)?|mother(?:['’]?s)?|parents?(?:['’]?s?)?|dad|mom|papa|mummy)`;
+const FAMILY_INCOME = new RegExp(String.raw`${FAMILY_WORD}\s+(?:annual\s+|yearly\s+|monthly\s+)?(?:income|salary|earnings)\b|${FAMILY_WORD}\b[^.]{0,25}\b(?:earns?|makes?)\b[^.]{0,20}\d|\blow[\s-]+income\s+(?:family|household|group|background)\b`, "iu");
+const SCHOOL_VALUE = /^(?:[\p{L}.'’&,-]+\s+){0,6}(?:(?:public|high|secondary|convent|model|international)\s+school|vidyalayas?)(?:\s+[\p{L}\d.]+){0,4}(?:\s*,.*)?$|^(?:dps|jnv|dav|kv)\b/iu;
+const AT_SCHOOL_WORK = /\b(?:teach\w*|principal|work\w*|run|open|start|build|volunteer\w*|counsell?or)\b/iu;
+/** A handle, an id number or a street address, under any key. Phone numbers and email addresses are masked separately. */
+const CONTACT_VALUE = /(?:^|\s)@[\w.]{3,}|\b[A-Z]{5}\d{4}[A-Z]\b|\b(?:insta(?:gram)?|snap(?:chat)?|telegram|discord|whats\s?app)\s*(?:id\b|handle\b|:)|\bat\s+g\s?mail\b|\b(?:flat|house|plot|door)\s*(?:no\.?\s*)?[-#]?\s*\d|\bpin\s?code\b|^[a-z]?-?\d{1,4}[a-z]?,?\s.*\b(?:apartments?|society|colony|nagar|road|street|marg)\b/iu;
+/** Does the text tell something private of the student or the family: health, faith, caste, orientation, relatives, what the family earns? A field of study is not that. */
+function privateIn(v: string, key: { topic: boolean; aim: boolean; limit: boolean; money: boolean }): boolean {
+  if (FAMILY_INCOME.test(v) || POOR_VALUE.test(v) || (key.money && INCOME_VALUE.test(v)) || KIN_VALUE.test(v.replace(NOT_KIN, " ")) || (FAMILY_STATE.test(v) && !FAMILY_STATE_WORK.test(v))) return true;
+  if (CASTE_VALUE.test(v) || FAITH_VALUE.test(v)) return true;
+  if ((CASTE_ANYWHERE.test(v) || ORIENTATION_VALUE.test(v) || FAITH_ANYWHERE.test(v.replace(FAITH_NAME, " "))) && !((key.topic || key.aim) && STUDIED.test(v))) return true;
+  if ((HAS_HEALTH.test(v) || OWN_HEALTH.test(v)) && !OTHERS_HEALTH.test(v)) return true;
+  if (HINDI_HEALTH.test(v) && !HINDI_HEALTH_STUDY.test(v)) return true;
+  return !key.topic && HEALTH_VALUE.test(v) && (key.limit || !HEALTH_STUDY.test(v));
+}
+/** The student's own words kept beside a detail, left out when they carry something the detail may not hold ("main OBC hoon, police banna hai"). */
+export function quoteToKeep(quote: string): string | undefined {
+  const q = quote.normalize("NFKC").replace(/\s+/gu, " ").trim();
+  return privateIn(q, { topic: false, aim: false, limit: false, money: true }) || CONTACT_VALUE.test(q) || AGE_VALUE.test(q) || (CLASS_ANY.test(q) && !AFTER_CLASS.test(q)) || MARKS_VALUE.test(q) || SUBJECT_MARKS.test(q) ? undefined : quote;
+}
+/**
+ * Why a detail from a chat message is not kept, or undefined when it may be. "account": class, school, contact and id details, and "marks", which belong
+ * to the student's account on the site. "private": health, religion, caste, family details and income and the like. "other": the key is not one of a study or career plan.
+ * Marks are their own answer because the voice call reads a figure back and keeps it on the student's yes (contract C3); a typed message never keeps them.
+ */
+export function keptOutOfChat(key: string, value: string, quote = ""): "account" | "marks" | "private" | "other" | undefined {
+  if (canonicalPreferenceKey(key) === null) return "account";
+  const words = key.replace(/([a-z0-9])([A-Z])/gu, "$1_$2").toLowerCase().split(/[^a-z0-9]+/u).filter(Boolean);
+  const name = words.join("_");
+  const has = (set: ReadonlySet<string>): boolean => words.some((w) => set.has(w));
+  const v = value.normalize("NFKC").replace(/\s+/gu, " ").trim();
+  const said = quote.normalize("NFKC");
+  const aim = has(AIM_KEY);
+  const limit = has(LIMIT_KEY);
+  // "why_career_goal" is a reason in the student's own words and "career_constraint" is what holds them back: neither is a topic.
+  const topic = !limit && !has(REASON_KEY) && has(TOPIC_KEY);
+  const money = has(MONEY_KEY);
+  const planned = words.includes("after") || words.includes("start") || AFTER_CLASS.test(v) || AFTER_CLASS.test(said);
+  if (privateIn(v, { topic, aim, limit, money })) return "private";
+  if (CONTACT_VALUE.test(v) || (AGE_VALUE.test(v) && !OTHERS_CLASS.test(v))) return "account";
+  if (words.includes("budget") || canonicalPreferenceKey(key) === "target_country") return undefined;
+  if (has(PEOPLE_KEY) || (!aim && /(?:^|_)income(?:_|$)/u.test(name))) return "private";
+  if (ENROLLED_KEY.test(name)) return "account";
+  if (!topic) for (const [why, re] of RECORD_KEYS) if (re.test(name) && !(aim && why === "account")) return why === "account" && !money && MARKS_KEY.test(name) ? "marks" : why;
+  if (/(?:^|_)(?:category|quota|eligibility|scholarship|certificate)(?:_|$)/u.test(name) && /^(?:sc|st|general|unreserved|open)$/iu.test(v)) return "private";
+  if (SCHOOL_VALUE.test(v) && !AT_SCHOOL_WORK.test(v) && !(aim && /universit|college|institut/u.test(name))) return "account";
+  if (aim) return !planned && CLASS_ANY.test(v) && !OTHERS_CLASS.test(v) && !CLASS_AIM.test(v) ? "account" : undefined;
+  if (!money && MARKS_KEY.test(name)) return "marks";
+  if (!planned && (CLASS_ONLY.test(v) || (CLASS_ANY.test(v) && !OTHERS_CLASS.test(v)) || (STAGE_KEY.test(name) && CLASS_BARE.test(v)))) return "account";
+  if (!money && (MARKS_VALUE.test(v) || SUBJECT_MARKS.test(v)) && !NOT_MARKS_VALUE.test(v)) return "marks";
+  if (!money && /^[\d.,%/\s]+(?:th|st|nd|rd)?$/iu.test(v)) {
+    const n = v.replace(/(?:th|st|nd|rd)$/iu, "").replace(/[^\d]/gu, "");
+    const beside = String.raw`(?<!\d)${v.replace(/[^\d.]/gu, "").replace(/\./gu, "\\.")}\s*(?:%|per\s?cent)`;
+    if ((EXAM_KEY.test(name) && !EXAM_PLAN_KEY.test(name) && !/^20\d\d$/u.test(v)) || /\b(?:marks?|percent(?:age|ile)?|[cs]?gpa|scored?|rank)\b|अंक|प्रतिशत/iu.test(said) || (n !== "" && new RegExp(beside, "iu").test(said))) return "marks";
+    // The class word has to stand beside this very number: "3 hours a day after class" is a study habit, "class 12 in 2027" does not make 2027 a class.
+    if (n !== "" && new RegExp(String.raw`(?<![\p{L}\p{M}])(?:${CLASS_SAID})\s*(?:is|:|-)?\s*${n}(?!\d)|(?<!\d)${n}\s*(?:th|st|nd|rd|vi|ve|vin|वीं|वी|वें)?\s*(?:${CLASS_SAID})(?![\p{L}\p{M}])`, "iu").test(said)) return "account";
+  }
+  return topic || money || has(TOPIC_KEY) || has(PLAN_KEY) || FIELD_PHRASE.test(name) ? undefined : "other";
+}
+
+/** 22 Dec 2026: the language a saved detail is named in. The label is shown to the student, never the raw key. */
+export type FactLang = "en" | "hi-Latn" | "hi";
+const FACT_LABEL_GROUPS: readonly (readonly [keys: string, en: string, hiLatn: string, hi: string])[] = [
+  ["career goal|career goals", "Career goal", "Career goal", "करियर लक्ष्य"],
+  ["target country|target countries", "Target country", "Target country", "लक्ष्य देश"],
+  ["intended major|major", "Subject you want to study", "Padhai ka subject", "पढ़ाई का विषय"],
+  ["intended degree|degree", "Degree you want", "Degree jo aap chahte hain", "डिग्री"],
+  ["grade|class|current grade", "Class / grade", "Class / grade", "कक्षा"],
+  ["interest", "Interest", "Ruchi", "रुचि"], ["interests", "Interests", "Ruchiyan", "रुचियाँ"],
+  ["extracurricular", "Activity outside class", "Class ke bahar ki activity", "कक्षा के बाहर की गतिविधि"],
+  ["extracurriculars", "Activities outside class", "Class ke bahar ki activities", "कक्षा के बाहर की गतिविधियाँ"],
+  ["budget", "Budget", "Budget", "बजट"], ["stream", "Stream", "Stream", "स्ट्रीम"],
+  ["hobby|hobbies", "Hobby", "Hobby", "शौक"], ["sport|sports", "Sport", "Sport", "खेल"],
+  ["skill|skills", "Skill", "Skill", "कौशल"], ["strength|strengths", "Strength", "Strength", "मज़बूत पक्ष"],
+  ["favourite subject|favorite subject|favourite subjects|favorite subjects", "Favourite subject", "Pasandida subject", "पसंदीदा विषय"],
+  ["achievement|achievements", "Achievement", "Achievement", "उपलब्धि"], ["learning style", "Learning style", "Seekhne ka tareeka", "सीखने का तरीका"],
+  ["target university|target universities|preferred university", "University you like", "Pasand ki university", "पसंद का विश्वविद्यालय"],
+  ["target exam|target exams|entrance exam", "Exam you plan to take", "Exam jo aap dena chahte hain", "परीक्षा"],
+  ["study level|degree level", "Study level", "Padhai ka level", "पढ़ाई का स्तर"], ["intake|target intake", "Intake", "Intake", "दाखिले का सत्र"],
+];
+const FACT_LABELS = new Map(FACT_LABEL_GROUPS.flatMap(([keys, ...label]) => keys.split("|").map((key) => [key, label] as const)));
+/** The plain name of a saved detail, or undefined for a key nobody has named. */
+export function factLabel(key: string, lang: FactLang = "en"): string | undefined {
+  const canonical = canonicalPreferenceKey(key) ?? key;
+  const label = FACT_LABELS.get(canonical.toLowerCase().replace(/[_\-.\s]+/gu, " ").trim());
+  return label?.[lang === "hi" ? 2 : lang === "hi-Latn" ? 1 : 0];
+}
+/** The label for a detail the student is asked to save: the plain name, or for a key nobody has named, its own words ("science_club" reads "Science club"). */
+export function plainFactLabel(key: string, lang: FactLang = "en"): string {
+  const words = key.replace(/[_\-.\s]+/gu, " ").trim();
+  return factLabel(key, lang) ?? words.slice(0, 1).toUpperCase() + words.slice(1).toLowerCase();
+}
+const RUPEE_AMOUNT = /^(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|cr)?\s*(?:inr|rupees?)?\s*(\/\s*year|(?:per|a|each|every)\s+(?:year|annum)|annually|yearly)?$/iu;
+// "a year" only for a per-year phrase. A course length ("4 saal ke liye"), a start date ("next year") or a total is not one.
+const PER_YEAR = String.raw`(?:(?:per|each|every)\s+(?:year|annum)\b|(?<!\b(?:in|take|taking|after|within|about)\s)\ba\s+year\b(?!\s+(?:off|gap|course|long|program(?:me)?|degree|later|ago|or|before|abroad))|\blpa\b|\/\s*(?:year|yr|annum)\b|\bp\.?\s?a\b\.?|\b(?:yearly|annual(?:ly)?)\b|\b(?:har|prati)\s+(?:saal|sal|varsh)\b|\bsaa?la+na\b|\bvaa?rshik\b|(?:प्रति|हर)\s*(?:वर्ष|साल)|सालाना|वार्षिक)`;
+const AMOUNT_WORD = String.raw`(?:lakhs?|lacs?|crores?|cr|k|thousand|haza+r|rupees?|rs\.?|inr|rupa?ye|लाख|करोड़|हज़ार|हजार|रुपये|रुपए)`;
+/** The per-year phrase right behind the amount ("25 lakh a year", "25 lakh saal ka"), or a yearly budget by name: a "total" elsewhere does not change it. */
+const YEARLY_AMOUNT = new RegExp(String.raw`\d[\s,.]*(?:${AMOUNT_WORD}[\s,(]*){0,3}(?:ka\s+|का\s+)?${PER_YEAR}|(?:${AMOUNT_WORD}|(?<![\d,])(?!(?:19|20)\d{2}\s)\d[\d,]{3,})\s+(?:saal|sal|साल)\s+(?:ka|ki|ke|bhar|का|की|के|भर)(?!\p{L})|(?:\bek\s+(?:saal|sal)|एक\s+साल)\s+(?:ka|ke|mein|का|के|में)\s+(?:liye\s+|लिए\s+)?(?:₹|rs\.?\s*)?\d|\b(?:annual|yearly)\s+(?:\p{L}+\s+)?budget\b`, "iu");
+const YEARLY_SAID = new RegExp(PER_YEAR, "iu");
+const TOTAL_SAID = /\b(?:total|full|whole|entire|overall|altogether|in all|poor[aei]|pur[aei]|kul)\b|कुल|पूर[ाेी]/iu;
+const CURRENCY_SAID: readonly (readonly [RegExp, string])[] = [
+  [/\b(?:cad|canadian\s+dollars?)\b/iu, "CAD"], [/\b(?:aud|australian\s+dollars?)\b/iu, "AUD"], [/\b(?:sgd|singapore\s+dollars?)\b/iu, "SGD"], [/\b(?:nzd|new\s+zealand\s+dollars?)\b/iu, "NZD"],
+  [/\busd\b|\bus\s+dollars?\b/iu, "USD"], [/\bdollars?\b|\$|डॉलर/iu, "dollars"], [/\beuros?\b|\beur\b|€|यूरो/iu, "euros"], [/\bpounds?\b|\bgbp\b|£|पाउंड/iu, "pounds"],
+  [/\b(?:aed|dirhams?)\b/iu, "dirhams"], [/\b(?:jpy|yen)\b/iu, "yen"],
+];
+const RUPEE_SAID = /₹|\b(?:rs|inr|rupees?|rupa?ye|lakhs?|lacs?|crores?)\b|रुपय|रुपए|लाख|करोड़/iu;
+/**
+ * A saved detail as the student reads it. A rupee budget is written in lakh or crore, with "a year" only where the value or the student's own
+ * words say so. A bare number the student gave in another currency keeps that currency. A range or anything unclear is returned as it came.
+ */
+export function factValueText(key: string, value: string, quote = ""): string {
+  if (canonicalPreferenceKey(key) !== "budget") return value;
+  const m = RUPEE_AMOUNT.exec(value.trim());
+  if (!m) return value;
+  const unit = (m[2] ?? "").toLowerCase();
+  const amount = Number(m[1]!.replace(/,/gu, "")) * (unit === "" ? 1 : unit.startsWith("c") ? 1e7 : 1e5);
+  if (!Number.isFinite(amount) || amount < 1000 || amount > 1e10) return value;
+  const currency = m[2] === undefined && !RUPEE_SAID.test(value) ? CURRENCY_SAID.find(([re]) => re.test(quote))?.[1] : undefined;
+  if (currency !== undefined) {
+    const spoken = [...quote.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k|thousand)?/giu)].map((x) => Number(x[1]!.replace(/,/gu, "")) * (x[2] ? 1000 : 1));
+    return !RUPEE_SAID.test(quote) && spoken.includes(amount) ? `${value.trim()} ${currency}` : value;
+  }
+  const short = (n: number): string => String(Math.round(n * 100) / 100);
+  const text = amount >= 1e7 ? `₹${short(amount / 1e7)} crore` : amount >= 1e5 ? `₹${short(amount / 1e5)} lakh` : `₹${Math.round(amount).toLocaleString("en-IN")}`;
+  const yearly = m[3] !== undefined || YEARLY_AMOUNT.test(quote) || (!TOTAL_SAID.test(quote) && (YEARLY_SAID.test(quote) || /^(?:annual|yearly)_/u.test(key)));
+  return yearly ? `${text} a year` : text;
 }
 
 export const PendingProfileChangeSchema = z.object({

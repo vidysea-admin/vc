@@ -132,6 +132,20 @@ test("a new career_goal value lands on an existing legacy alias row, never a sec
   assert.equal(rows[0]?.pendingChange?.value, "dentist");
 });
 
+test("a new budget beside a saved one is a change of the saved row, even when an undecided budget_inr row was left behind", async () => {
+  for (const leftFirst of [true, false]) {
+    const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
+    const left = () => seed(site, leftFirst ? "a-left" : "z-left", "budget_inr", "2500000", "proposed");
+    if (leftFirst) await left();
+    await seed(site, "m-saved", "budget", "20 lakh", "confirmed", "2024-05-01T00:00:00.000Z");
+    if (!leftFirst) await left();
+    const row = await proposeProfileFact(site, { studentId, key: "budget_inr", value: "3000000", threadId: "t1" }, { now: then });
+    assert.equal(row?.factId, "m-saved", `left behind ${leftFirst ? "before" : "after"} the saved row`);
+    assert.equal(row?.value, "20 lakh", "the saved value is untouched until the student decides");
+    assert.equal((row as { pendingChange?: { value: string } } | null)?.pendingChange?.value, "3000000");
+  }
+});
+
 test("a pending change on a losing alias row is never dropped by the read-side dedupe", async () => {
   const site = tenantScopedDb(createFakeDb().db, "pathlynks-preprod");
   await seed(site, "a", "career_goal", "Doctor", "confirmed", "2024-05-20T00:00:00.000Z");

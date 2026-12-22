@@ -69,11 +69,11 @@ test("a guest asking the same gets no facts", async () => {
   assert.doesNotMatch(msg, /robotics engineer|Computer Science|Germany/u);
 });
 
-test("progress keys, unknown keys and live-record keys are never listed", async () => {
+test("progress keys, the site's unknown keys and live-record keys are never listed; a detail the student confirmed is", async () => {
   const facts: Fact[] = [
     { key: "assessment_status", value: "done", source: "pathlynks" }, { key: "assessment_learning_style", value: "visual", source: "pathlynks" },
     { key: "quest_extracurriculars", value: "chess", source: "pathlynks" }, { key: "career_matches", value: "pilot", source: "pathlynks" },
-    { key: "preferred_budget_range", value: "20 lakh", source: "student-confirmed" }, { key: "shortlist", value: "MIT", source: "vidysea" },
+    { key: "preferred_budget_range", value: "20 lakh", source: "pathlynks" }, { key: "shortlist", value: "MIT", source: "vidysea" },
     { key: "target_country", value: "Germany", source: "vidysea" },
   ];
   const msg = await run("what do you remember about me", facts);
@@ -81,6 +81,8 @@ test("progress keys, unknown keys and live-record keys are never listed", async 
   assert.doesNotMatch(msg, /done|visual|chess|pilot|20 lakh|MIT|preferred|budget range/iu);
   const none = await run("what do you remember about me", facts.slice(0, 6));
   assert.match(none, /I haven't saved anything about you yet/u);
+  // 22 Dec: whatever the student said yes to is listed, in plain words, also under a key nobody has named.
+  assert.match(await run("what do you remember about me", [{ key: "science_club", value: "robotics, twice a week", source: "student-confirmed" }]), /- Science club: robotics, twice a week/u);
 });
 
 test("more than 10 facts are capped at 10 lines", async () => {

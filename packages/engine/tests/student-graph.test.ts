@@ -1707,7 +1707,7 @@ test("Q11/Q14: a follow-up resolves only bounded public subject/country, never h
 });
 
 
-test("Q14 cycle1: grounded fallback preserves factual text/sources and uses confirmed interests only for deterministic reflection",async()=>{
+test("Q14 cycle1: grounded fallback preserves factual text/sources and never speaks of the remembered interests",async()=>{
  const grounded=new MockGroundedAnswerer(groundedOk());const provider=guidanceProvider();
  const {d}=deps({kb:noSourceKb(),provider,grounding:grounded});
  const memory={messages:[],facts:[{key:"interest",value:"SECRET_IRIS",source:"student-confirmed" as const}],revision:""};
@@ -1715,7 +1715,7 @@ test("Q14 cycle1: grounded fallback preserves factual text/sources and uses conf
  assert.equal(grounded.calls.length,1);assert.ok(!JSON.stringify(grounded.calls).includes("SECRET_IRIS"));
  assert.equal(guidanceCalls(provider).length,0,"a general model cannot rewrite grounded facts under inherited sources");
  assert.ok(result.response.message?.startsWith(`${GROUNDED_TEXT}`));
- assert.match(result.response.message!,/confirmed interests/);
+ assert.doesNotMatch(result.response.message!,/confirmed interests/);
  assert.ok(!result.response.message?.includes("SECRET_IRIS"),"private fact values are not copied into factual prose");
  assert.deepEqual(result.response.sources.map(s=>s.url),GROUNDED_SRC.map(s=>s.url));
 });

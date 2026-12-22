@@ -145,6 +145,25 @@ test("LK6: createStudentFactExtractor returns the chat/voice port shape {key, va
   assert.deepEqual(await extract({ tenantId: "ten-1", studentId: "stu-1", threadId: "th-1", turnId: "t-2", text: "" }), []);
 });
 
+test("22 Dec: only the model's own label \"high\" marks a fact private; any other label leaves the shape as it was", async () => {
+  const p = provider([{ ...cand("target_country", "Canada", "computer science in Canada"), sensitivity: "high" }, cand("intended_major", "computer science", "computer science in Canada"), { ...cand("interest", "computer science", "computer science"), sensitivity: "medium" }]);
+  const facts = await createStudentFactExtractor({ provider: p, skillsDir: SKILLS_DIR, now: () => NOW, log: () => undefined })({ turnId: "t-1", text: ENGLISH });
+  assert.deepEqual(facts.map((f) => [f.key, f.sensitive]), [["target_country", true], ["intended_major", undefined], ["interest", undefined]]);
+  assert.equal("sensitive" in facts[1]!, false);
+});
+
+test("22 Dec: the saved details reach the model as knownFacts, a correction keeps their key, and they are never evidence", async () => {
+  const known = [{ key: "extracurricular", value: "robotics club" }];
+  const p = provider([cand("extracurricular", "coding club", "it is the coding club"), cand("target_country", "Canada", "robotics club")]);
+  const extract = createStudentFactExtractor({ provider: p, skillsDir: SKILLS_DIR, now: () => NOW, log: () => undefined });
+  const facts = await extract({ turnId: "t-1", text: "correction: it is the coding club, please update that", known });
+  assert.deepEqual(facts.map((f) => [f.key, f.value]), [["extracurricular", "coding club"]], "a quote that is only in the saved detail is not in the turn, so that fact is dropped");
+  assert.deepEqual((p.calls[0]!.input as { knownFacts?: unknown }).knownFacts, known);
+  assert.match(p.calls[0]!.skillPrompt, /knownFacts/);
+  await extract({ turnId: "t-2", text: ENGLISH });
+  assert.equal("knownFacts" in (p.calls[1]!.input as object), false, "nothing saved: the input is as before");
+});
+
 test("LK6: the read-only audit proposal counts non-Latin fact values per tenant, prints ids only, and never calls a write method", async () => {
   const { pathToFileURL } = await import("node:url");
   const { resolve } = await import("node:path");

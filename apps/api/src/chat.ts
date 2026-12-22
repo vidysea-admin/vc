@@ -105,6 +105,11 @@ import {
   LiveTableSchema,
   SourceSchema,
   canonicalPreferenceKey,
+  factValueText,
+  keptOutOfChat,
+  quoteToKeep,
+  plainFactLabel,
+  type FactLang,
   type MemoryPrompt,
   MAX_TURN_TEXT_LENGTH,
   ProfileResponseSchema,
@@ -129,6 +134,10 @@ import {
   TELE_MANAS_LINE,
   TURN_STAGES,
   crisisGuard,
+  detectLanguageOffline,
+  lineFor,
+  REMEMBER_LINES,
+  resolveReplyLang,
   pageForDataTool,
   renderDataPage,
   rankOptions,
@@ -242,8 +251,25 @@ export type FactExtractor = (turn: {
   threadId: string;
   turnId: string;
   text: string;
-  response: TurnResponse;
-}) => Promise<ReadonlyArray<{ key: string; value: string; quote?: string; sourceLang?: string }>>;
+  /** Absent when the detail is read while the answer is still being written. */
+  response?: TurnResponse;
+  /** 22 Dec: what the student already saved, so "correction: it is the coding club" changes that detail and does not add a second one. */
+  known?: { key: string; value: string }[];
+}) => Promise<ReadonlyArray<{ key: string; value: string; quote?: string; sourceLang?: string; sensitive?: boolean }>>;
+/** What one turn's extraction left behind: the rows it touched, and whether the student gave a detail that belongs to their account, or a private one, which chat never keeps. */
+interface Heard { rows: ProfileFactDoc[]; account: boolean; private: boolean }
+const FACT_LANGS: readonly FactLang[] = ["en", "hi-Latn", "hi"];
+/** 22 Dec: how long the answer to "remember that ..." waits for the detail to be read. Later than this it is noted after the answer. */
+export const REMEMBER_WAIT_MS = 8_000;
+
+/** Does an answer end by asking for something of its own? A question mark anywhere in its last paragraph, or a request for a yes: a yes typed next belongs to that. */
+const asksOfItsOwn = (message: string): boolean => {
+  const tail = (message.trim().split(/\n\s*\n/u).pop() ?? "").replace(/^(?:yes|haan|हाँ|हां)\s*[,.!।:–—-]\s*/iu, "");
+  return /[?？](?=["'”’)\]*_]*(?:\s|$))/u.test(tail) || /(?<![\p{L}\p{M}])(?:yes|haan|हाँ|हां)(?![\p{L}\p{M}])/iu.test(tail);
+};
+
+/** A detail chat neither shows nor asks about, however it got into the memory. Marks read back on a voice call and accepted there stay usable. */
+const keptAway = (f: { key: string; value: string; quote?: string | undefined }): boolean => ["account", "private"].includes(keptOutOfChat(f.key, f.value, f.quote) ?? "");
 
 /** These fields are never learned or sent back as personalization, including legacy confirmed rows. */
 // These facts belong to the authenticated portal. Chat and voice proposals
@@ -456,6 +482,8 @@ export interface ChatApiDeps {
   nowMs?: () => number;
   /** T-057: one overall deadline (ms) for a non-crisis graph run; past it the turn is the retryable apology, never a 500 (default `VC_TURN_DEADLINE_MS` or TURN_DEADLINE_MS). Crisis turns have none. */
   turnDeadlineMs?: number;
+  /** Tests only: the wait of `REMEMBER_WAIT_MS`. */
+  rememberWaitMs?: number;
   /** p1-u8r cycle 2: how long a crisis turn waits for an unconfirmed slot holder before it escalates itself (default CRISIS_QUIET_WAIT_MS). */
   quietWaitMs?: number;
   /** w1-chat-privacy (ISS-157): crisis turns per student per window that may write (default CRISIS_MAX_WRITES_PER_STUDENT). */
@@ -1129,27 +1157,106 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
     }
   }
 
-  async function currentMemoryPrompt(who: Who, threadId: string): Promise<MemoryPrompt | undefined> {
+  /** `turnId`: the answer being written; a change heard in this very turn is the one its card names, else the one its text asks about (`factId`). `heardIn`: the turn the change came from. */
+  async function currentMemoryPrompt(who: Who, threadId: string, turnId?: string, factId?: string): Promise<{ prompt: MemoryPrompt; heardIn: string | undefined } | undefined> {
     const policy = await memoryPolicy(who.ctx.tenantId);
     if (!policy.longTermEnabled || policy.maxFacts === 0) return undefined;
-    const facts = await listProfileFacts(who.db, { studentId: who.ctx.studentId, limit: 20 });
-    const fact = facts.find(f => f.pendingChange?.threadId === threadId && canonicalPreferenceKey(f.key) !== null);
-    const pending = fact?.pendingChange;
-    if (!fact || !pending) return undefined;
+    const prompts = (await listProfileFacts(who.db, { studentId: who.ctx.studentId, limit: 20, pendingIn: threadId }))
+      .flatMap((f) => { const prompt = memoryPromptOf(who, threadId, f); return prompt && f.pendingChange ? [{ prompt, heardIn: f.pendingChange.turnId }] : []; });
+    return (turnId === undefined ? undefined : prompts.find((p) => p.heardIn === turnId)) ?? prompts.find((p) => p.prompt.factId === factId) ?? prompts[0];
+  }
+  function memoryPromptOf(who: Who, threadId: string, fact: ProfileFactDoc): MemoryPrompt | undefined {
+    const pending = fact.pendingChange;
+    if (!pending || pending.threadId !== threadId || (keptOutOfChat(fact.key, pending.value, pending.quote) ?? "marks") !== "marks") return undefined;
     return { factId: fact.factId, key: publicFactKey(fact.key), value: pending.value,
       candidateId: pending.candidateId, expectedVersion: pending.version, threadId,
       promptId: sha256(`${who.ctx.tenantId}|${who.ctx.studentId}|${threadId}|${fact.factId}|${pending.candidateId}|${pending.version}`),
       ...(fact.status === "confirmed" ? { currentValue: fact.value } : {}) };
   }
 
-  const memoryQuestion = (p: MemoryPrompt) => p.currentValue === undefined
-    ? `Should I remember ${p.key.replace(/[-_]/g," ")} as "${p.value}"? Please confirm or say no.`
-    : `Should I change ${p.key.replace(/[-_]/g," ")} from "${p.currentValue}" to "${p.value}"? Please confirm or say no.`;
+  const factText = (key: string, value: string): string => factValueText(key, value).replace(/\s+/gu, " ").trim();
+  const fill = (template: string, parts: Record<string, string>): string => template.replace(/\{(list|label|value|old)\}/gu, (_all, name: string) => parts[name] ?? "");
+  /** One listed detail: "Target country: Canada", or "Target country: Canada → Japan" for a change. The list the student sees and the check of a typed yes use the same words. */
+  const memoryLine = (p: { key: string; value: string; currentValue?: string | undefined }, lang: FactLang): string =>
+    `${plainFactLabel(p.key, lang)}: ${p.currentValue === undefined ? "" : `${factText(p.key, p.currentValue)} → `}${factText(p.key, p.value)}`;
+  const bullets = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join("\n");
+  const memoryQuestion = (p: MemoryPrompt, lang: FactLang, table = p.currentValue === undefined ? REMEMBER_LINES.askNew : REMEMBER_LINES.askChange): string => {
+    const plain = plainFactLabel(p.key, lang);
+    const small = plain.slice(0, 1).toLowerCase() + plain.slice(1);
+    return fill(lineFor(table, lang), {
+      label: lang !== "en" ? plain : /\byou\b/u.test(small) ? `the ${small}` : `your ${small}`,
+      value: factText(p.key, p.value), old: factText(p.key, p.currentValue ?? "") });
+  };
+  /** The language of what the student typed, for a reply that runs no graph. */
+  const typedLang = (text: string): FactLang => resolveReplyLang(detectLanguageOffline(text), deps.graph?.replyLangs ?? FACT_LANGS, text);
   const confirmationAnswer = (text: string): "confirm" | "reject" | undefined => {
-    const answer = text.trim().toLowerCase().replace(/[.!?।]+$/u, "").trim();
-    if (/^(?:yes(?: please)?|yeah|yep|confirm|haan(?: ji)?|han|ha|हाँ|हां|जी हाँ)$/u.test(answer)) return "confirm";
-    if (/^(?:no(?: thanks)?|nope|reject|nahi|nahin|नहीं|नही|ना)$/u.test(answer)) return "reject";
+    const answer = text.trim().toLowerCase().replace(/[.!?।]+$/u, "").replace(/[,\s]+/gu, " ").trim();
+    if (/^(?:yes(?: please)?|yeah|yep|confirm|(?:yes )?(?:please )?save (?:it|this|them|both|all)(?: please)?|(?:ji )?(?:haan|han|ha)(?: ji)?(?: (?:save )?kar (?:do|dijiye|dena))?|save kar (?:do|dijiye)|(?:जी )?(?:हाँ|हां)(?: जी)?(?: (?:सेव )?कर (?:दो|दीजिए))?|सेव कर (?:दो|दीजिए))$/u.test(answer)) return "confirm";
+    if (/^(?:no(?: thanks| thank you)?|nope|reject|(?:no )?(?:do not|don't|dont) save(?: (?:it|this|them))?|(?:ji )?(?:nahi|nahin)(?: ji)?|(?:nahi |nahin )?(?:save )?mat karo|(?:जी )?(?:नहीं|नही)(?: जी)?|ना|(?:नहीं )?(?:सेव )?मत करो)$/u.test(answer)) return "reject";
     return undefined;
+  };
+
+  /** `list`: the answer ended with the save question under a list of details. `asksSomethingElse`: it ended with a question of its own. */
+  type ShownChoice = { lang: FactLang; list: boolean; asksSomethingElse: boolean; items: MemoryPrompt[]; off?: true };
+  /** 22 Dec: what the answer just above the student's message asked, and which of the details it showed still wait with the same values. */
+  async function shownChoice(who: Who, threadId: string): Promise<ShownChoice | undefined> {
+    const said = (await listChatTurns(who.db, { studentId: who.ctx.studentId, threadId })).filter((t) => t.role === "assistant")
+      .map((t) => (t.response as { message?: unknown } | undefined)?.message);
+    const message = said.at(-1);
+    if (typeof message !== "string") return undefined;
+    const end = message.trimEnd();
+    const pending = (await listProfileFacts(who.db, { studentId: who.ctx.studentId, limit: 20, pendingIn: threadId })).flatMap((f) => {
+      const prompt = memoryPromptOf(who, threadId, f);
+      return prompt ? [prompt] : [];
+    });
+    const listLang = FACT_LANGS.find((lang) => end.endsWith(lineFor(REMEMBER_LINES.ask, lang)));
+    // Saving was switched off after the question was shown: a yes saves nothing.
+    const policy = await memoryPolicy(who.ctx.tenantId);
+    if (!policy.longTermEnabled || policy.maxFacts === 0) {
+      const asked = listLang !== undefined || FACT_LANGS.some((lang) => pending.some((p) => end.endsWith(memoryQuestion(p, lang))));
+      return { lang: listLang ?? "en", list: false, asksSomethingElse: true, items: [], ...(asked ? { off: true } : {}) };
+    }
+    if (listLang) {
+      const shown = new Set(end.split("\n").map((line) => line.trim()));
+      return { lang: listLang, list: true, asksSomethingElse: false, items: pending.filter((p) => shown.has(`- ${memoryLine(p, listLang)}`)) };
+    }
+    for (const lang of FACT_LANGS) {
+      const items = pending.filter((p) => end.endsWith(memoryQuestion(p, lang)) || (p.currentValue !== undefined && end.endsWith(memoryQuestion(p, lang, REMEMBER_LINES.useCard))));
+      if (items.length > 0) return { lang, list: false, asksSomethingElse: false, items };
+    }
+    // Once the student has said no to a change, a later bare yes or no does not raise it again: its card stays for a second thought.
+    const refused = pending.some((p) => p.currentValue !== undefined && FACT_LANGS.some((lang) => said.some((m) => typeof m === "string" && m.trimEnd().endsWith(decidedText(p, "reject", lang)))));
+    return { lang: "en", list: false, asksSomethingElse: refused || asksOfItsOwn(end) || FACT_LANGS.some((lang) => end.endsWith(lineFor(REMEMBER_LINES.card, lang))), items: [] };
+  }
+
+  /**
+   * A typed yes or no without a card reference, right under the save question. It decides the NEW details that answer showed, each bound to its own candidate and version.
+   * A change of an already saved detail is never decided this way (contract Q19: a replacement needs its reference). After a yes to a list its exact old and new
+   * values are asked; after that question a yes is pointed to its card, and a no keeps the old value.
+   * An item that changed meanwhile is left alone; undefined when nothing could be decided or asked.
+   */
+  async function decideShown(who: Who, now: Date, choice: ShownChoice, action: "confirm" | "reject"): Promise<{ message: string; asked?: MemoryPrompt } | undefined> {
+    const done: MemoryPrompt[] = [];
+    const change = choice.items.find((p) => p.currentValue !== undefined);
+    for (const prompt of choice.items.filter((p) => p.currentValue === undefined)) {
+      try {
+        await decideProfileFact(who.db, { studentId: who.ctx.studentId, factId: prompt.factId, action, value: prompt.value, candidateId: prompt.candidateId, expectedVersion: prompt.expectedVersion }, { now });
+        done.push(prompt);
+      } catch (err) {
+        if (!(err instanceof ProfileFactNotFoundError) && !(err instanceof TypeError && err.message === "ProfileFactChanged")) throw err;
+      }
+    }
+    if (done.length === 0 && !change) return undefined;
+    // A no to a list with a change in it: nothing was saved and the old value stays; the change's own card can still be dismissed.
+    if (action === "reject" && choice.list) return { message: lineFor(REMEMBER_LINES.notSaved, choice.lang) };
+    if (change && !choice.list) return action === "reject" ? { message: decidedText(change, action, choice.lang) } : { message: memoryQuestion(change, choice.lang, REMEMBER_LINES.useCard), asked: change };
+    const saved = done.length === 0 ? [] : done.length === 1 ? [decidedText(done[0]!, action, choice.lang)]
+      : [fill(lineFor(REMEMBER_LINES.savedList, choice.lang), { list: bullets(done.map((p) => memoryLine(p, choice.lang))) })];
+    return { message: [...saved, ...(change ? [memoryQuestion(change, choice.lang)] : [])].join(NL2), ...(change ? { asked: change } : {}) };
+  }
+  const decidedText = (p: MemoryPrompt, action: "confirm" | "reject", lang: FactLang): string => {
+    const table = action === "confirm" ? REMEMBER_LINES.saved : p.currentValue === undefined ? REMEMBER_LINES.notSaved : REMEMBER_LINES.keptOld;
+    return fill(lineFor(table, lang), { label: plainFactLabel(p.key, lang), value: factText(p.key, p.value), old: factText(p.key, p.currentValue ?? "") });
   };
 
   async function profileView({ ctx, db }: Who,cursor?:string): Promise<ReturnType<typeof ProfileResponseSchema.parse>> {
@@ -1187,7 +1294,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           && (!tag || await linkedCurrent(ctx,mine,tag));
       };
       const stored = await activePreferences(db, ctx.studentId, policy.maxFacts, nowDate().getTime());
-      const confirmed = stored.filter(f=>canonicalPreferenceKey(f.key)!==null && isEligibleMemoryFact(f.key));
+      const confirmed = stored; // activePreferences already left out what chat must not use
       const facts = [...confirmed.map(rankFactFromStored),...(await pathwaysFacts(ctx, undefined, turn)).filter(f=>!confirmed.some(s=>publicFactKey(s.key)===publicFactKey(f.key))).map(f=>({...f,key:publicFactKey(f.key)}))].slice(0,policy.maxFacts);
       const optionIds = await ranking.optionIds({ tenantId: ctx.tenantId, studentId: ctx.studentId });
       if (!await snapshotCurrent()) return base;
@@ -1222,26 +1329,54 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
    * The fence still protects the student: `proposeProfileFact` is a fenced writer, so an erasure that begins after the reply refuses the write.
    * `now` is the turn's own clock reading. The returned promise is never awaited (`void`) and always settles without a rejection.
    */
-  function proposeFactsDetached(db: Db, now: Date, extract: FactExtractor, turn: Parameters<FactExtractor>[0],expectedRevision:string,redact:(text:string)=>string): void {
-    const run = async (): Promise<void> => {
-      try {
-        if(!(await getChatThread(db,{studentId:turn.studentId,threadId:turn.threadId}))?.textStored||!(await memoryPolicy(turn.tenantId)).learningEnabled||expectedRevision!==await readStudentMemoryRevision(db,turn.studentId))return;
-        const facts = await extract(turn);
-        for (const f of facts.slice(0, MAX_PROPOSED_FACTS_PER_TURN)) {
-          if (!isEligibleMemoryFact(f.key) || isChatEventFact(f.key, f.value) || canonicalPreferenceKey(f.key) === null) continue;
-          if(!(await getChatThread(db,{studentId:turn.studentId,threadId:turn.threadId}))?.textStored||!(await memoryPolicy(turn.tenantId)).learningEnabled||expectedRevision!==await readStudentMemoryRevision(db,turn.studentId))return;
-          // p1-lk6: the English value is kept with the student's original-language quote (redacted by the db); neither is logged.
-          await proposeProfileFact(
-            db,
-            { studentId: turn.studentId, expectedRevision,key: redact(f.key), value: redact(f.value), ...(f.quote !== undefined ? { quote: redact(f.quote) } : {}), ...(f.sourceLang !== undefined ? { sourceLang: f.sourceLang } : {}), threadId: turn.threadId, turnId: turn.turnId },
-            { now },
-          );
-        }
-      } catch (err) {
-        logEvent(err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError ? "chat_fact_extraction_fenced" : "chat_fact_extraction_failed");
-      }
-    };
-    void run().catch(() => undefined);
+  async function proposeFacts(db: Db, now: Date, listen: () => ReturnType<FactExtractor>, turn: Omit<Parameters<FactExtractor>[0], "text" | "response" | "known">, expectedRevision: string, redact: (text: string) => string): Promise<Heard> {
+    const heard: Heard = { rows: [], account: false, private: false };
+    const mayKeep = async () => (await getChatThread(db, { studentId: turn.studentId, threadId: turn.threadId }))?.textStored === true
+      && (await memoryPolicy(turn.tenantId)).learningEnabled && expectedRevision === await readStudentMemoryRevision(db, turn.studentId);
+    if (!await mayKeep()) return heard;
+    const facts = await listen();
+    for (const f of facts.slice(0, MAX_PROPOSED_FACTS_PER_TURN)) {
+      // "budget_usd: 20000" is the student's budget in another currency; the amount keeps its currency when the key becomes plain "budget".
+      const currency = /^(?:annual_|yearly_|study_)?budget_([a-z]{3})$/iu.exec(f.key)?.[1]?.toUpperCase();
+      const foreign = currency !== undefined && currency !== "INR" && /^[\d,.\s]+$/u.test(f.value);
+      const key = foreign ? "budget" : f.key;
+      // The model's own "this is private" can only refuse a detail, never let one through. A country and a budget are what the student came to plan.
+      const keptOut = keptOutOfChat(key, f.value, f.quote) ?? (f.sensitive && !["target_country", "budget"].includes(canonicalPreferenceKey(key) ?? "") ? "private" : undefined);
+      if (keptOut) { if (keptOut === "private") heard.private = true; else if (keptOut !== "other") heard.account = true; continue; }
+      if (!isEligibleMemoryFact(key) || isChatEventFact(key, f.value)) continue;
+      const value = redact(foreign ? `${f.value.trim()} ${currency}` : factValueText(key, f.value, f.quote ?? ""));
+      // Nothing but a mask is left of a phone number or an email: there is no detail to keep.
+      if (/^(?:\s*\[[A-Z][A-Z_:\- ]*\][\s.,;]*)+$/iu.test(value)) continue;
+      if (!await mayKeep()) return heard;
+      // p1-lk6: the English value is kept with the student's original-language quote (redacted by the db); neither is logged.
+      const quote = f.quote === undefined ? undefined : quoteToKeep(f.quote);
+      const row = await proposeProfileFact(
+        db,
+        { studentId: turn.studentId, expectedRevision, key: redact(key), value, ...(quote !== undefined ? { quote: redact(quote) } : {}), ...(f.sourceLang !== undefined ? { sourceLang: f.sourceLang } : {}), threadId: turn.threadId, turnId: turn.turnId },
+        { now },
+      );
+      if (row) heard.rows = [...heard.rows.filter((r) => r.factId !== row.factId), row];
+    }
+    return heard;
+  }
+  const logProposeFailure = (err: unknown): void => logEvent(err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError ? "chat_fact_extraction_fenced" : "chat_fact_extraction_failed");
+  function proposeFactsDetached(...args: Parameters<typeof proposeFacts>): void {
+    void proposeFacts(...args).catch(logProposeFailure).catch(() => undefined);
+  }
+
+  /** 22 Dec: what the answer says about the details the student asked to keep. `answer` is the text it is added to, empty when keeping was all they asked. */
+  function rememberText(who: Who, threadId: string, turnId: string, heard: Heard | "late" | "failed" | "off", lang: FactLang, answer: { message: string; asks: boolean } | undefined): string {
+    const say = (name: keyof typeof REMEMBER_LINES, list: readonly string[] = []) => fill(lineFor(REMEMBER_LINES[name], lang), { list: bullets(list) });
+    if (typeof heard === "string") return say(heard);
+    const fresh = heard.rows.flatMap((f) => (f.pendingChange?.turnId === turnId ? [memoryPromptOf(who, threadId, f)] : [])).flatMap((p) => (p ? [memoryLine(p, lang)] : []));
+    const kept = heard.rows.filter((f) => f.status === "confirmed" && f.pendingChange === undefined).map((f) => memoryLine({ key: publicFactKey(f.key), value: f.value }, lang));
+    const parts = [
+      ...(kept.length > 0 ? [say("already", kept)] : []),
+      ...(heard.account ? [say("account")] : []),
+      ...(heard.private ? [say("private")] : []),
+      ...(fresh.length > 0 ? [say(answer ? "notedToo" : "noted", fresh), say(answer?.asks ? "card" : "ask")] : []),
+    ];
+    return parts.length > 0 ? parts.join(NL2) : answer ? say("nothing") : "";
   }
 
   /**
@@ -1545,10 +1680,11 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       };
 
       let memoryReply: string | undefined;
+      let memoryAsked: MemoryPrompt | undefined;
       if (!crisis && persistText && thread.textStored) {
         const ref = parsed.success ? parsed.data.memoryConfirmation : undefined;
         let prompt: MemoryPrompt | undefined;
-        try { prompt = await currentMemoryPrompt(who, threadId); }
+        try { prompt = (await currentMemoryPrompt(who, threadId, undefined, ref?.factId))?.prompt; }
         catch (err) {
           if (err instanceof StudentFencedError || err instanceof FencedWriterDeadlineError) { await abandon(); throw err; }
           if (ref) { await abandon(); return fail(503, "memory_unavailable"); }
@@ -1559,16 +1695,32 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             await abandon(); return fail(409, "memory_changed");
           }
           const action = confirmationAnswer(text);
+          const shown = await shownChoice(who, threadId).catch(() => undefined);
+          const lang = shown && shown.items.length > 0 ? shown.lang : typedLang(text);
           // Review 3 Dec (T-SF-6): stress text sent with the card reference is answered by the graph (check-in and helpline), never by a bare re-ask.
-          if (!action) { if (!stressSignal(text)) memoryReply = memoryQuestion(prompt); }
+          if (!action) { if (!stressSignal(text)) memoryReply = memoryQuestion(prompt, lang); }
           else {
             try { await decideProfileFact(db, { studentId: ctx.studentId, factId: prompt.factId, action,
               value: prompt.value, candidateId: prompt.candidateId, expectedVersion: prompt.expectedVersion }, { now }); }
             catch (err) { await abandon(); throw err; }
-            memoryReply = action === "confirm" ? `Saved. I will use ${prompt.value} as your current ${prompt.key.replace(/[-_]/g," ")}.`
-              : prompt.currentValue === undefined ? "I have not saved that proposed preference." : `Kept ${prompt.currentValue} as your current ${prompt.key.replace(/[-_]/g," ")}.`;
+            memoryReply = decidedText(prompt, action, lang);
           }
-        } else if (prompt && confirmationAnswer(text)) memoryReply = memoryQuestion(prompt);
+        } else {
+          // 22 Dec: a typed yes or no right after the save question decides exactly what it listed. Elsewhere a bare yes gets the waiting question,
+          // unless the answer above asked something of its own: then the yes belongs to that.
+          const action = confirmationAnswer(text);
+          const shown = action ? await shownChoice(who, threadId).catch(() => undefined) : undefined;
+          if (action && shown && shown.items.length > 0) {
+            let decided: Awaited<ReturnType<typeof decideShown>>;
+            try { decided = await decideShown(who, now, shown, action); }
+            catch (err) { await abandon(); throw err; }
+            if (!decided) { await abandon(); return fail(409, "memory_changed"); }
+            memoryReply = decided.message; memoryAsked = decided.asked;
+          } else if (action && shown?.off) memoryReply = lineFor(REMEMBER_LINES.off, typedLang(text));
+          else if (action && shown?.list) memoryReply = lineFor(REMEMBER_LINES.nothingLeft, shown.lang);
+          // A bare no brings no question back: only a yes asks for one.
+          else if (action === "confirm" && prompt && !shown?.asksSomethingElse) memoryReply = memoryQuestion(prompt, typedLang(text));
+        }
       }
 
       // Memory availability never controls the deterministic crisis path. A failed
@@ -1627,6 +1779,15 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           if ((TURN_STAGES as readonly string[]).includes(name) && Number.isFinite(ms)) stages[name] = (stages[name] ?? 0) + Math.max(0, Math.round(ms));
         },
       };
+      // 22 Dec: a "remember that ..." turn. The detail is read while the answer is written; it is stored only after the answer is back and allowed.
+      const factTurn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId };
+      const mayLearn = !crisis && deps.extractFacts !== undefined && persistText && leaseToken !== undefined && thread.textStored === true && policy.learningEnabled && memoryReply === undefined && !outcomeTurn;
+      let hearing: ReturnType<FactExtractor> | undefined;
+      const listen = (response?: TurnResponse): ReturnType<FactExtractor> => {
+        const known = (memory?.facts ?? []).filter((f) => f.source === "student-confirmed" && isEligibleMemoryFact(f.key)).slice(0, 20).map((f) => ({ key: canonicalPreferenceKey(f.key) ?? f.key, value: f.value }));
+        return hearing ??= deps.extractFacts!({ ...factTurn, text, ...(response ? { response } : {}), ...(known.length > 0 ? { known } : {}) });
+      };
+      if (mayLearn && !stressSignal(text)) probe.onRemember = () => { listen().catch(() => undefined); };
       const meter: UsageMeter = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
       try {
         // Never change the shared tenant graph to encode a single request's authorisation.
@@ -1833,11 +1994,37 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
       // A turn that stores no text (an unconsented minor, an over-long message) never reaches the option port; a turn with no student text cannot pick rank_options.
       if (result.selectedTool === "rank_options" && persistText && thread.textStored && memory !== undefined) response = await withRanking(who, response, profileTurn);
 
+      // 22 Dec (freeze list row 1): the student asked to keep a detail, so this same answer says what was noted and asks before saving it.
+      const rememberAsk = !matchHelpline && !accountStatus && !crisis && !stressSignal(text) && (response.state === "ok" || response.state === "no_sourced_answer") ? result.rememberAsk : undefined;
+      // Beside a live record the note waits until the record's own checks are done: they compare the answer, its receipt and its table word for word.
+      const besideLive = liveRanking || liveRecord !== undefined;
+      let liveNote: string | undefined;
+      if (rememberAsk) {
+        let heard: Heard | "late" | "failed" | "off" = "off";
+        if (mayLearn && policy.longTermEnabled && policy.maxFacts > 0) {
+          const work = proposeFacts(db, now, () => listen(), factTurn, revision, redact);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const late = new Promise<"late">((resolve) => { timer = setTimeout(() => resolve("late"), Math.max(0, Math.min(deps.rememberWaitMs ?? REMEMBER_WAIT_MS, probe.remainingMs!()))); });
+          heard = await Promise.race([work, late]).catch((err) => { logProposeFailure(err); return "failed" as const; }).finally(() => clearTimeout(timer));
+          if (heard === "late") void work.catch(logProposeFailure).catch(() => undefined);
+        }
+        const asks = besideLive || asksOfItsOwn(response.message ?? "") || JSON.stringify(response.ui ?? []).includes('"component":"Chips"');
+        const note = rememberText(who, threadId, turnId, heard, result.replyLang ?? typedLang(text), rememberAsk === "also" || besideLive ? { message: response.message ?? "", asks } : undefined);
+        const message = rememberAsk === "reply" ? note || response.message : [response.message, note].filter(Boolean).join(NL2);
+        if (besideLive) liveNote = note.replace(/^- /gmu, "• "); // the widget's table takes no second "- " list below its rows
+        else if (message !== undefined && message.length <= 8000) response = TurnResponseSchema.parse({ ...response, message });
+      }
+
       // 3 Dec retest (T-SF-6): a stress turn carries no memory question or confirmation card; the pending change waits for the next ordinary answer.
-      if (!matchHelpline && !accountStatus && !liveRecord && !crisis && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
-        const prompt = await currentMemoryPrompt(who, threadId);
-        if (prompt) {
-          const question = memoryQuestion(prompt);
+      // 22 Dec: the same for a turn the safety screen (not the word list) read as distress: a helpline is never followed by "should I remember".
+      const distressReply = response.state === "escalated" || response.state === "concern";
+      if (!matchHelpline && !accountStatus && (!liveRecord || rememberAsk) && !crisis && !distressReply && !stressSignal(text) && persistText && thread.textStored && memory !== undefined) {
+        const waiting = await currentMemoryPrompt(who, threadId, turnId, memoryAsked?.factId);
+        if (waiting) {
+          const { prompt, heardIn } = waiting;
+          const question = memoryQuestion(prompt, result.replyLang ?? typedLang(text));
+          // In any of the three languages, and as a line of a longer save question.
+          const askedIn = (text: string): boolean => FACT_LANGS.some((lang) => text.includes(memoryQuestion(prompt, lang)) || text.split("\n").includes(`- ${memoryLine(prompt, lang)}`));
           // vidysea-cb (1 Dec): the question was appended to every answer. It is written into the answer once per pending change per thread
           // (promptId names the student, thread, fact, candidate and version); later answers carry only the structured memoryConfirmation for the card.
           // A failed history read asks again (the old behaviour), never hides a new prompt.
@@ -1845,14 +2032,13 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           const asked = memoryReply === undefined && response.message !== undefined && (await listChatTurns(db, { studentId: ctx.studentId, threadId }).catch(() => []))
             .some((t) => {
               const r = t.response as { message?: unknown; memoryConfirmation?: { promptId?: unknown } } | undefined;
-              return t.role === "assistant" && r?.memoryConfirmation?.promptId === prompt.promptId && typeof r.message === "string" && r.message.includes(question);
+              return t.role === "assistant" && typeof r?.message === "string" && askedIn(r.message) && (r.memoryConfirmation?.promptId === prompt.promptId || t.turnId === heardIn);
             });
-          // 15 Dec (reply shape): an answer that already ends with a question to the student, or carries option chips, gets no second question
-          // written in; the card (memoryConfirmation) still shows. Not written means not "asked", so a later plain answer carries it once.
-          const questionPara = (response.message ?? "").split(/\n\s*\n/u).map((x) => x.trim()).filter(Boolean).pop();
-          const hasQuestion = response.message !== undefined && questionPara !== undefined && /[?？]["'”’)\]]*$/u.test(questionPara);
+          // 15 Dec (reply shape): an answer that already ends by asking the student something ("... Tell me yes and I will start." too, 23 Dec), or carries
+          // option chips, gets no second question written in; the card (memoryConfirmation) still shows. Not written means not "asked", so a later plain answer carries it once.
+          const hasQuestion = asksOfItsOwn(response.message ?? "");
           const hasChips = response.message !== undefined && JSON.stringify(response.ui ?? []).includes('"component":"Chips"');
-          const message = memoryReply !== undefined ? response.message ?? question
+          const message = memoryReply !== undefined || rememberAsk ? response.message ?? question
             : asked || hasQuestion || hasChips ? response.message! : [response.message, question].filter(Boolean).join(NL2);
           response = TurnResponseSchema.parse({ ...response, ...(message.length <= 8000 ? { message } : {}), memoryConfirmation: prompt });
         }
@@ -1882,10 +2068,9 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
             ...(response.profileFactsUsed !== undefined ? { profileFactsUsed: response.profileFactsUsed.map((f) => ({ ...f, value: redact(f.value) })) } : {}),
           });
         }
-        if (!matchHelpline && !accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && deps.extractFacts && thread.textStored && policy.learningEnabled && memoryReply === undefined && !outcomeTurn) {
-          const extract = deps.extractFacts;
-          const turn = { tenantId: ctx.tenantId, studentId: ctx.studentId, threadId, turnId, text, response };
-          startAfterReply = () => proposeFactsDetached(db, now, extract, turn,revision,redact);
+        if (!matchHelpline && !accountStatus && !liveRanking && !liveRecord && !switchCard && !activityCheck && !distressReply && mayLearn && !rememberAsk) {
+          const answered = response;
+          startAfterReply = () => proposeFactsDetached(db, now, () => listen(answered), factTurn, revision, redact);
         }
       }
 
@@ -2013,6 +2198,7 @@ export function createChatApi(deps: ChatApiDeps, route: ChatRouteConfig): ApiHan
           if (liveTable) response = { ...response, liveTable };
         }
       }
+      if (liveNote && response.message !== undefined && response.message.length + liveNote.length < 7990) response = { ...response, message: response.message + NL2 + liveNote };
       if(delivery && journeyOwner && (response.state==="ok" || response.state==="no_sourced_answer")) {
         if(delivery.context!=="ready") { delete delivery.arrived; delete delivery.kept; }
         delivery.tool=result.selectedTool && DELIVERY_TOOLS.has(result.selectedTool)?result.selectedTool:"other";
@@ -2221,7 +2407,7 @@ function permittedTurns<T extends {turnId:string;memorySnapshot?:{policy:string}
 // Apply the same freshness policy before both model guidance and recommendation ranking.
 async function activePreferences(db: Db, studentId: string, limit: number, now: number) {
   const rows = await recentProfileFacts(db,studentId,now);
-  return rows.filter(f=>isEligibleMemoryFact(f.key)).slice(0,limit);
+  return rows.filter(f=>isEligibleMemoryFact(f.key) && !keptAway(f)).slice(0,limit);
 }
 
 /** Server-only shared text/voice memory read. Caller must establish consent and resolve fresh policy. */

@@ -2,15 +2,16 @@
  * unified-history (unit E) over the real chat routes: one student, one chat across Vidysea and PathLynks.
  * The pairing connector and the PathLynks port are fakes (never a database, B8); every id and fact is invented (B13).
  */
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COLLECTION_NAMES } from "@vc/db";
 import { MockProvider } from "@vc/providers";
 import { OUTCOME_TURN_TEXT } from "@vc/schemas";
-import type { StudentGraphDeps } from "@vc/engine";
+import { createStudentFactExtractor, type StudentGraphDeps } from "@vc/engine";
 import { nameInSearch, searchPathWithoutName } from "../src/chat.js";
 import { DEFAULT_MEMORY_POLICY, NO_MEMORY_POLICY } from "../src/partners.js";
-import { GERMANY_QUESTION, adult, call, chatWorld, minor, newThread, settle, studentToken, threadsPath, turnsPath } from "./chat-fixtures.js";
+import { GERMANY_QUESTION, SKILLS_DIR, adult, call, chatWorld, minor, newThread, settle, studentToken, threadsPath, turnsPath } from "./chat-fixtures.js";
 
 const VID = "11111111-aaaa-bbbb-cccc-000000000001";
 const PL = "pl-student-7001";
@@ -871,4 +872,395 @@ test("signed route: a good page and outcome:true reach the engine; a bad page do
   // An ordinary turn: the decide step sees a good page and never a bad one.
   assert.match((await run({ text: "Which of these is the cheapest option for me?", page: SBS_PAGE })).decideSaw, /QMARKER|Sentinel University Alpha/);
   assert.doesNotMatch((await run({ text: "Which of these is the cheapest option for me?", page: { ...SBS_PAGE, extra: 1 } })).decideSaw, /QMARKER|Sentinel University Alpha/);
+});
+
+// ---------------------------------------------------------------------------
+// "Remember that ..." (22 Dec, freeze list row 1): the same answer lists what was noted and asks before saving; a typed yes saves exactly that list.
+// ---------------------------------------------------------------------------
+type Heard = { key: string; value: string; quote?: string; sourceLang?: string; sensitive?: boolean };
+type ExtractArgs = { text: string; response?: unknown; known?: { key: string; value: string }[] };
+const TWO: Heard[] = [{ key: "target_country", value: "Canada", quote: "study in Canada" }, { key: "budget_inr", value: "2500000", quote: "budget is 25 lakh a year" }];
+const REMEMBER_TEXT = "remember that I want to study in Canada and my budget is 25 lakh a year";
+async function rememberWorld(heard: Heard[] | ((args: ExtractArgs) => Heard[] | Promise<Heard[]>), over: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) {
+  const heardArgs: ExtractArgs[] = [];
+  const { w } = decideWorld((() => decideOut({ about: "remember", move: "answer", intent: "chit_chat", ...over })) as never, {
+    memoryPolicyForTenant: enabledPolicy,
+    extractFacts: async (args: ExtractArgs) => { heardArgs.push(args); return typeof heard === "function" ? heard(args) : heard; },
+    ...extra,
+  });
+  const token = await tokenFor(PL, PT); const th = await newThread(w, token, PL);
+  const say = async (text: string, more: Record<string, unknown> = {}) => { w.clock.ms += 1000; const res = await call(w, "POST", turnsPath(PL, th), { token, body: { text, ...more } }); return { status: res.status, json: res.json, message: String(res.json?.message ?? "") }; };
+  const profile = async () => (await call(w, "GET", `/v1/students/${PL}/chat/profile`, { token })).json as { facts: { key: string; value: string }[]; proposed: { key: string; value: string }[] };
+  const saved = async () => Object.fromEntries((await profile()).facts.map((f) => [f.key, f.value]));
+  return { w, say, profile, saved, heardArgs };
+}
+const LISTED = {
+  en: { text: REMEMBER_TEXT, list: "- Target country: Canada", ask: /Should I save this to your profile\? Say yes or no\.$/, yes: "yes", done: /^Saved:\n/ },
+  "hi-Latn": { text: "yaad rakhna ki mujhe Canada mein padhna hai aur budget 25 lakh saal ka hai", list: ": Canada", ask: /Haan ya nahi likhiye\.$/, yes: "haan", done: /^Save ho gaya:\n/ },
+  hi: { text: "याद रखना कि मुझे Canada में पढ़ना है और बजट 25 लाख साल का है", list: ": Canada", ask: /हाँ या नहीं लिखिए।$/, yes: "हाँ", done: /^सेव हो गया:\n/ },
+} as const;
+for (const lang of ["en", "hi-Latn", "hi"] as const) {
+  test(`remember (${lang}): the same answer lists the details in plain words and asks; a typed yes saves exactly them`, async () => {
+    const c = LISTED[lang];
+    const { w, say, profile, saved, heardArgs } = await rememberWorld(TWO, { lang });
+    try {
+      const asked = await say(c.text);
+      assert.equal(asked.status, 200);
+      assert.ok(asked.message.includes(c.list), asked.message);
+      assert.match(asked.message, /₹25 lakh a year/);
+      assert.match(asked.message, c.ask);
+      assert.doesNotMatch(asked.message, /budget_inr|budget inr|2500000|target_country/);
+      assert.deepEqual(await saved(), {}, "nothing is saved before the yes");
+      assert.equal((await profile()).proposed.length, 2, "the cards are there at once");
+      await settle();
+      assert.equal(heardArgs.length, 1, "one extraction for one message");
+      const yes = await say(c.yes);
+      assert.equal(yes.status, 200);
+      assert.match(yes.message, c.done);
+      assert.deepEqual(await saved(), { "target-country": "Canada", budget: "₹25 lakh a year" });
+      assert.deepEqual((await profile()).proposed, []);
+    } finally { w.cleanup(); }
+  });
+}
+
+test("remember: a typed no saves nothing, and a second yes says nothing is waiting", async () => {
+  const { w, say, profile, saved } = await rememberWorld(TWO);
+  try {
+    await say(REMEMBER_TEXT);
+    assert.equal((await say("no")).message, "Okay, I have not saved that.");
+    assert.deepEqual(await saved(), {});
+    assert.deepEqual((await profile()).proposed, []);
+    assert.doesNotMatch((await say("yes")).message, /^Saved/);
+    assert.deepEqual(await saved(), {});
+  } finally { w.cleanup(); }
+});
+
+test("remember: a yes after the cards were already used says so and changes nothing", async () => {
+  const { w, say, saved } = await rememberWorld(TWO);
+  try {
+    await say(REMEMBER_TEXT);
+    const facts = w.fakeDb.collection(COLLECTION_NAMES.profile_facts);
+    await facts.deleteMany({ studentId: PL } as never);
+    assert.match((await say("yes")).message, /^Nothing from that list is waiting to be saved\./);
+    assert.deepEqual(await saved(), {});
+  } finally { w.cleanup(); }
+});
+
+test("remember: a correction shows the old and new value; a yes without the card reference never overwrites a saved detail (contract Q19)", async () => {
+  let turn = 0;
+  const { w, say, profile, saved, heardArgs } = await rememberWorld(() => turn++ === 0 ? [{ key: "target_country", value: "Canada" }] : [{ key: "target_country", value: "Japan" }, { key: "target_intake", value: "fall 2027" }]);
+  try {
+    await say("remember that I want to study in Canada");
+    assert.equal((await say("yes")).message, "Saved. Target country: Canada.");
+    const change = await say("correction: it is Japan, for fall 2027, please update that");
+    assert.match(change.message, /- Target country: Canada → Japan/);
+    assert.deepEqual(heardArgs[1]?.known, [{ key: "target_country", value: "Canada" }], "the saved detail is given to the extractor under a key it may answer with, so a correction lands on it");
+    const typed = await say("yes");
+    assert.match(typed.message, /Saved\. .*fall 2027\.[\s\S]*Should I change your target country from "Canada" to "Japan"\?/);
+    assert.equal((await saved())["target-country"], "Canada");
+    assert.equal(typed.json.memoryConfirmation?.value, "Japan", "the card in the same answer is for that change");
+    // A typed no keeps the old value and writes nothing: the change's own card still waits.
+    const no = await say("no");
+    assert.match(no.message, /^Kept Canada\. Target country has not changed\./);
+    assert.match(JSON.stringify((await profile()).proposed), /"Japan"/); assert.equal((await saved())["target-country"], "Canada");
+    // Asked again, a second typed yes is pointed to the card in plain words and still changes nothing.
+    assert.match((await say("no, make it Japan after all, please remember that")).message, /- Target country: Canada → Japan/);
+    assert.match((await say("yes")).message, /Should I change your target country from "Canada" to "Japan"\?/);
+    const again = await say("yes");
+    assert.equal(again.message, 'To change your target country from "Canada" to "Japan", press Save on the card.');
+    assert.equal((await saved())["target-country"], "Canada");
+    const card = again.json.memoryConfirmation;
+    assert.equal(card?.value, "Japan");
+    const { currentValue: _old, key: _key, threadId: _thread, ...ref } = card;
+    assert.equal((await say("yes", { memoryConfirmation: ref })).message, "Saved. Target country: Japan.");
+    assert.equal((await saved())["target-country"], "Japan");
+    assert.deepEqual((await profile()).proposed, []);
+  } finally { w.cleanup(); }
+});
+
+test("remember: a correction lands when the real extractor answers with exactly the saved key it was given", async () => {
+  const given: string[] = [];
+  const provider = new MockProvider({ responses: { "fact-extraction": ((input: unknown) => {
+    const text = JSON.stringify(input), country = text.includes("Japan") ? "Japan" : "Canada";
+    const key = /"knownFacts":\[\{"key":"([^"]+)"/.exec(text)?.[1] ?? "target_country";
+    given.push(key);
+    return { facts: [{ key, value: country, source: { type: "transcript", quote: country, turnId: /"turnId":"([^"]+)"/.exec(text)?.[1] ?? "t" }, confidence: 0.9, purposeTags: ["counselling"], sensitivity: "low" }] };
+  }) as never } });
+  const { w, say } = await rememberWorld([], {}, { extractFacts: createStudentFactExtractor({ provider, skillsDir: SKILLS_DIR }) });
+  try {
+    await say("remember that I want to study in Canada");
+    assert.equal((await say("yes")).message, "Saved. Target country: Canada.");
+    assert.match((await say("correction: my target country is Japan, please update that")).message, /- Target country: Canada → Japan/);
+    assert.equal(given.length, 2);
+  } finally { w.cleanup(); }
+});
+
+test("remember: a slow extraction is told honestly, still lands once, and nothing is written before the answer", async () => {
+  let release: (v: Heard[]) => void = () => undefined;
+  const { w, say, profile, heardArgs } = await rememberWorld(() => new Promise<Heard[]>((r) => { release = r; }), {}, { rememberWaitMs: 30 });
+  try {
+    const res = await say(REMEMBER_TEXT);
+    assert.equal(res.status, 200);
+    assert.match(res.message, /^I am still noting that down\./);
+    assert.deepEqual((await profile()).proposed, []);
+    release(TWO); await settle(); await settle();
+    assert.equal((await profile()).proposed.length, 2);
+    assert.equal(heardArgs.length, 1, "the late work is the same work");
+  } finally { w.cleanup(); }
+});
+
+test("remember: a failed extraction says it is not saved; nothing found keeps the plain answer; an account detail is explained", async () => {
+  const failed = await rememberWorld(() => { throw new Error("provider down"); });
+  try { const r = await failed.say(REMEMBER_TEXT); assert.equal(r.status, 200); assert.match(r.message, /not saved/); assert.deepEqual((await failed.profile()).proposed, []); } finally { failed.w.cleanup(); }
+  const none = await rememberWorld([]);
+  try { const r = await none.say("remember this"); assert.equal(r.status, 200); assert.ok(r.message.length > 0); assert.doesNotMatch(r.message, /noted:|Saved|Should I save/); } finally { none.w.cleanup(); }
+  const account = await rememberWorld([{ key: "class", value: "11" }, { key: "target_country", value: "Canada" }]);
+  try {
+    const r = await account.say("remember that I am in class 11 and want Canada");
+    assert.match(r.message, /belong in your account on this site/); assert.match(r.message, /- Target country: Canada/); assert.doesNotMatch(r.message, /: 11/);
+  } finally { account.w.cleanup(); }
+});
+
+test("remember: a private or account detail is never proposed or saved, whatever key the model gives it, and the answer says why", async () => {
+  const PRIVATE = /do not save health, religion, caste, family income/, ACCOUNT = /belong in your account on this site/;
+  for (const [fact, why] of [
+    [{ key: "health_note", value: "asthma" }, PRIVATE], [{ key: "background", value: "OBC category" }, PRIVATE], [{ key: "financial_note", value: "family income is 6 lakh" }, PRIVATE],
+    [{ key: "current_class", value: "11" }, ACCOUNT], [{ key: "class_10_percentage", value: "91" }, ACCOUNT], [{ key: "neet_score", value: "640" }, ACCOUNT], [{ key: "favourite_place", value: "Delhi Public School" }, ACCOUNT],
+  ] as const) {
+    const { w, say, profile, saved } = await rememberWorld([fact, { key: "target_country", value: "Canada" }]);
+    try {
+      const r = await say("please remember this about me, and Canada");
+      assert.match(r.message, why, fact.key); assert.match(r.message, /- Target country: Canada/, fact.key);
+      assert.ok(!r.message.includes(`: ${fact.value}`), `${fact.key}: ${r.message}`);
+      assert.deepEqual((await profile()).proposed.map((f) => f.value), ["Canada"], fact.key);
+      await say("yes");
+      assert.deepEqual(await saved(), { "target-country": "Canada" }, fact.key);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("remember: a private detail under an ordinary-looking key, or one the model itself calls private, is refused end to end; a school activity is kept", async () => {
+  const PRIVATE = /do not save health, religion, caste, family income/, ACCOUNT = /belong in your account on this site/;
+  for (const [text, fact, why] of [
+    ["remember that I am colour blind so I cannot be a pilot", { key: "career_constraint", value: "colour blind", quote: "I am colour blind so I cannot be a pilot" }, PRIVATE],
+    ["yaad rakhna main Jain family se hoon", { key: "family_background", value: "Jain family", quote: "main Jain family se hoon" }, PRIVATE],
+    ["remember that I can apply under the OBC quota", { key: "scholarship_eligibility", value: "eligible under OBC quota", quote: "I can apply under the OBC quota" }, PRIVATE],
+    ["remember that I go to group therapy on Mondays", { key: "activity", value: "group therapy on Mondays", quote: "I go to group therapy on Mondays", sensitive: true }, PRIVATE],
+    ["remember that I am in class 12 PCM", { key: "stream", value: "Class 12 PCM", quote: "I am in class 12 PCM" }, ACCOUNT],
+    ["remember that I study at DPS Rohini", { key: "institution", value: "DPS Rohini", quote: "I study at DPS Rohini" }, ACCOUNT],
+    ["remember that my dog is called Bruno", { key: "pet_name", value: "Bruno", quote: "my dog is called Bruno" }, undefined],
+    ["remember that I go to robotics club at my school", { key: "extracurricular", value: "robotics club", quote: "I go to robotics club at my school" }, "kept"],
+    ["remember my budget is 25 lakh a year", { key: "budget_inr", value: "2500000", quote: "my budget is 25 lakh a year", sensitive: true }, "kept"],
+  ] as const) {
+    const { w, say, profile, saved } = await rememberWorld([fact]);
+    try {
+      const asked = await say(text);
+      if (why instanceof RegExp) assert.match(asked.message, why, text);
+      if (why === undefined) assert.doesNotMatch(asked.message, /noted:|Saved|Should I save|belong in your account|do not save health/, text);
+      const kept = why === "kept";
+      assert.equal((await profile()).proposed.length, kept ? 1 : 0, text);
+      await say("yes");
+      assert.equal(Object.keys(await saved()).length, kept ? 1 : 0, text);
+      assert.equal(w.fakeDb.collection(COLLECTION_NAMES.profile_facts).all().length, kept ? 1 : 0, `${text}: nothing of it is stored`);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("remember: the student's own words are not stored when they tell something private; the plain wish is still offered", async () => {
+  for (const [text, fact, quote] of [
+    ["remember main OBC hoon, police banna hai", { key: "career_goal", value: "police officer", quote: "main OBC hoon, police banna hai" }, undefined],
+    ["remember that I want to be a police officer", { key: "career_goal", value: "police officer", quote: "I want to be a police officer" }, "I want to be a police officer"],
+  ] as const) {
+    const { w, say, saved } = await rememberWorld([fact]);
+    try {
+      assert.match((await say(text)).message, /Career goal: police officer/, text);
+      await say("yes");
+      assert.deepEqual(await saved(), { career_goal: "police officer" }, text);
+      const stored = w.fakeDb.collection<{ quote?: string; pendingChange?: { quote?: string } }>(COLLECTION_NAMES.profile_facts).all();
+      assert.deepEqual(stored.map((f) => f.quote), [quote], text);
+      if (quote === undefined) assert.doesNotMatch(JSON.stringify(stored), /OBC/);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("a bare no under an answer that asked nothing never brings the waiting save question back; a yes still does", async () => {
+  const { w, say, saved } = await rememberWorld(({ text }) => (/Canada/.test(text) ? [{ key: "target_country", value: "Canada", quote: "I want Canada" }] : []));
+  try {
+    assert.match((await say("remember that I want Canada")).message, /Should I save this/); await settle();
+    const crisis = await say("I want to kill myself"); await settle();
+    assert.equal(crisis.json.state, "escalated");
+    const no = await say("no"); await settle();
+    assert.doesNotMatch(no.message, /Should I (?:save|remember)/);
+    assert.deepEqual(await saved(), {});
+    assert.match((await say("yes")).message, /Should I (?:save|remember)/, "the yes gets the question first, not a silent save");
+    assert.deepEqual(await saved(), {});
+  } finally { w.cleanup(); }
+});
+
+test("remember: when the site switches saving off after the question, a typed yes saves nothing and says so", async () => {
+  for (const off of [{ longTermEnabled: false }, { maxFacts: 0 }]) {
+    let on = true;
+    const { w, say, saved } = await rememberWorld([{ key: "target_country", value: "Canada" }], {}, { memoryPolicyForTenant: async () => ({ ...DEFAULT_MEMORY_POLICY, ...(on ? {} : off) }) });
+    try {
+      assert.match((await say("remember that I want to study in Canada")).message, /Should I save this/);
+      on = false;
+      assert.match((await say("yes")).message, /^Saving details is off for this chat/, JSON.stringify(off));
+      assert.ok(w.fakeDb.collection<{ status: string }>(COLLECTION_NAMES.profile_facts).all().every((f) => f.status !== "confirmed"), JSON.stringify(off));
+      on = true; assert.deepEqual(await saved(), {});
+    } finally { w.cleanup(); }
+  }
+});
+
+test("remember: with long-term saving off a new detail is not offered at all", async () => {
+  const { w, say, profile } = await rememberWorld([{ key: "target_country", value: "Canada" }], {}, { memoryPolicyForTenant: async () => ({ ...DEFAULT_MEMORY_POLICY, longTermEnabled: false }) });
+  try { assert.match((await say("remember that I want to study in Canada")).message, /^Saving details is off for this chat/); assert.deepEqual((await profile()).proposed, []); } finally { w.cleanup(); }
+});
+
+test("remember: after a no to a change, a later bare yes under an ordinary answer does not raise the same change again", async () => {
+  let turn = 0, heard = 0;
+  const { w } = decideWorld((() => turn++ < 2 ? decideOut({ about: "remember", move: "answer", intent: "chit_chat" }) : decideOut({ about: "none", move: "answer", intent: "guidance" })) as never, {
+    memoryPolicyForTenant: enabledPolicy, extractFacts: async () => (heard++ === 0 ? [{ key: "target_country", value: "Canada" }] : heard === 2 ? [{ key: "target_country", value: "Japan" }] : []),
+  });
+  try {
+    const token = await tokenFor(PL, PT); const th = await newThread(w, token, PL);
+    const say = async (text: string) => { w.clock.ms += 1000; const r = await call(w, "POST", turnsPath(PL, th), { token, body: { text } }); await settle(); return String(r.json?.message ?? ""); };
+    await say("remember that I want to study in Canada"); assert.equal(await say("yes"), "Saved. Target country: Canada.");
+    assert.match(await say("please update that to Japan"), /Canada → Japan/); await say("yes");
+    assert.match(await say("no"), /^Kept Canada\. Target country has not changed\./);
+    await say("which subjects help with design?");
+    for (const text of ["yes", "no"]) assert.doesNotMatch(await say(text), /Should I change your target country|Kept Canada|Saved/, text);
+  } finally { w.cleanup(); }
+});
+
+test("remember: with two waiting changes a card saves its own detail, whichever of them is listed first", async () => {
+  for (const pick of [0, 1]) {
+    const { w, say, profile, saved } = await rememberWorld([{ key: "target_country", value: "Canada" }, { key: "target_intake", value: "fall 2027" }]);
+    try {
+      await say(REMEMBER_TEXT);
+      const facts = w.fakeDb.collection(COLLECTION_NAMES.profile_facts);
+      const rows = facts.all() as unknown as { factId: string; key: string; pendingChange: { value: string; candidateId: string; version: string; threadId: string } }[];
+      assert.equal(rows.length, 2);
+      const { factId, pendingChange } = structuredClone([...rows].sort((a, b) => a.factId.localeCompare(b.factId))[pick]!), row = { factId, pendingChange };
+      const promptId = createHash("sha256").update(`${PT}|${PL}|${row.pendingChange.threadId}|${row.factId}|${row.pendingChange.candidateId}|${row.pendingChange.version}`).digest("hex");
+      const r = await say("yes", { memoryConfirmation: { promptId, factId: row.factId, candidateId: row.pendingChange.candidateId, expectedVersion: row.pendingChange.version, value: row.pendingChange.value } });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.deepEqual(Object.values(await saved()), [row.pendingChange.value], `card ${pick}`);
+      assert.equal((await profile()).proposed.length, 1, "the other detail still waits");
+    } finally { w.cleanup(); }
+  }
+});
+
+test("a turn the safety screen read as distress carries no save question or card and teaches nothing", async () => {
+  for (const state of ["concern", "escalated"] as const) {
+    let distress = false;
+    const { w, say, profile, heardArgs } = await rememberWorld(TWO, { about: "none", intent: "guidance" }, { usage: { record: async () => {}, async scope(run: (m: unknown) => Promise<{ response: Record<string, unknown> }>) {
+      const result = await run({ inputTokens: 0, outputTokens: 0, costUsd: 0 });
+      if (distress) result.response = { ...result.response, state };
+      return result;
+    } } });
+    try {
+      await say("I think Canada suits me, what should I look at?"); await settle();
+      assert.equal((await profile()).proposed.length, 2, "two details wait for an answer");
+      distress = true;
+      const r = await say("everything at home is too much these days"); await settle();
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.equal(r.json.state, state);
+      assert.doesNotMatch(r.message, /Should I|Save|noted/); assert.equal(r.json.memoryConfirmation, undefined);
+      assert.equal(heardArgs.length, 1, "nothing is learned from that message");
+      distress = false;
+      const later = await say("which subjects help with design?");
+      assert.ok(later.json.memoryConfirmation, "the waiting detail comes back with the next ordinary answer");
+    } finally { w.cleanup(); }
+  }
+});
+
+test("a typed yes belongs to a request of the counsellor's own, not to the waiting save question; below a plain statement it gets the question", async () => {
+  for (const [tail, own] of [["Do you want to compare costs next? Tell me yes and I will start.", true], ["Tell me yes and I will open the fees page.", true], ["Canada has many design schools.", false],
+    ["Yes, Canada has many design schools.", false], ["Canada में कई डिज़ाइन कॉलेज हैं। वहाँ और यहाँ की फीस अलग है।", false], ["फीस देखनी हो तो हाँ लिखिए।", true]] as const) {
+    let n = 0;
+    const { w, say, saved } = await rememberWorld([{ key: "target_country", value: "Canada" }], { about: "none", intent: "guidance" }, { usage: { record: async () => {}, async scope(run: (m: unknown) => Promise<{ response: Record<string, unknown> }>) {
+      const result = await run({ inputTokens: 0, outputTokens: 0, costUsd: 0 });
+      if (n++ === 1) { result.response = { ...result.response, message: tail }; delete result.response.ui; }
+      return result;
+    } } });
+    try {
+      await say("I think Canada suits me, what should I look at?"); await settle();
+      const shown = await say("and what about design?"); await settle();
+      assert.ok(shown.message.includes(tail), shown.message);
+      if (own) assert.doesNotMatch((await say("yes")).message, /^(?:Should I|Saved)/, tail);
+      else { assert.match(shown.message, /Should I remember your target country as "Canada"\? Please confirm or say no\.$/); assert.equal((await say("yes")).message, "Saved. Target country: Canada."); }
+      assert.deepEqual(await saved(), own ? {} : { "target-country": "Canada" }, tail);
+    } finally { w.cleanup(); }
+  }
+});
+
+test("remember: something already saved is said to be saved and is not asked again", async () => {
+  const { w, say, profile } = await rememberWorld([{ key: "target_country", value: "Canada" }]);
+  try {
+    await say("remember that I want to study in Canada"); await say("yes");
+    const again = await say("please remember I want to study in Canada");
+    assert.match(again.message, /^I already have this saved:\n- Target country: Canada$/);
+    assert.deepEqual((await profile()).proposed, []);
+  } finally { w.cleanup(); }
+});
+
+test("remember: with learning off the answer says so and nothing is read", async () => {
+  const { w, say, heardArgs } = await rememberWorld(TWO, {}, { memoryPolicyForTenant: async () => ({ ...DEFAULT_MEMORY_POLICY, learningEnabled: false }) });
+  try { assert.match((await say(REMEMBER_TEXT)).message, /^Saving details is off for this chat/); assert.equal(heardArgs.length, 0); } finally { w.cleanup(); }
+});
+
+test("remember with a request: the request is answered and the noted details follow it", async () => {
+  const { w, say, saved } = await rememberWorld([{ key: "target_country", value: "Canada" }], { about: "remember_too", intent: "search_kb", move: "open_page", countries: ["Canada"] });
+  try {
+    const r = await say("remember I want Canada, and show me universities there");
+    assert.equal(r.status, 200);
+    assert.match(r.message, /I also noted this:\n- Target country: Canada/);
+    assert.ok(r.message.indexOf("I also noted this") > 0, "the answer comes first");
+    assert.match(r.message, /Say yes or no\.$|Press Save on the card to keep it\.$/);
+    assert.deepEqual(await saved(), {});
+  } finally { w.cleanup(); }
+});
+
+test("remember with a request that finds no answer: the detail is still noted, not silently dropped", async () => {
+  const { w, say, saved } = await rememberWorld([{ key: "target_country", value: "Canada" }], { about: "remember_too", intent: "guidance", move: "answer" }, { profile: { facts: async () => [{ key: "career_matches", source: "pathlynks", value: "Synthetic A (fit: 82.5)" }], getFacts: async () => [] } as never });
+  try {
+    const r = await say("What are my top career categories? Also remember that I want to study in Canada.");
+    assert.equal(r.json.state, "no_sourced_answer", r.message);
+    assert.match(r.message, /I also noted this:\n- Target country: Canada/); assert.equal(r.json.memoryConfirmation?.value, "Canada");
+    await say("yes");
+    assert.equal((await saved())["target-country"], "Canada");
+  } finally { w.cleanup(); }
+});
+
+test("a bare yes that answers the counsellor's own question is not taken for the waiting save question", async () => {
+  let n = 0;
+  const { w } = decideWorld((() => n++ === 0 ? decideOut({ about: "remember", move: "answer", intent: "chit_chat" }) : decideOut({ move: "ask_why", intent: "guidance", question: "What draws you to this subject?" })) as never, {
+    memoryPolicyForTenant: enabledPolicy, extractFacts: async (a: ExtractArgs) => (a.text === REMEMBER_TEXT ? TWO : []),
+  });
+  try {
+    const token = await tokenFor(PL, PT); const th = await newThread(w, token, PL);
+    const say = async (text: string) => { w.clock.ms += 1000; const r = await call(w, "POST", turnsPath(PL, th), { token, body: { text } }); await settle(); return String(r.json?.message ?? ""); };
+    await say(REMEMBER_TEXT);
+    const own = await say("I am not sure which course to pick, what do you think?");
+    if (!/\?$/.test(own.trim())) return assert.fail(`the fixture must end with a question: ${own}`);
+    assert.doesNotMatch(await say("yes"), /Should I remember|Saved/);
+  } finally { w.cleanup(); }
+});
+
+test("an ordinary message still learns after the answer, with one extraction", async () => {
+  const { w, say, profile, heardArgs } = await rememberWorld([{ key: "target_country", value: "Canada" }], { about: "none", intent: "guidance" });
+  try {
+    const r = await say("I think Canada suits me, what should I look at?"); await settle();
+    assert.doesNotMatch(r.message, /noted|Should I save/);
+    assert.equal(heardArgs.length, 1); assert.ok(heardArgs[0]?.response, "it hears the answer too");
+    assert.equal((await profile()).proposed.length, 1);
+  } finally { w.cleanup(); }
+});
+
+test("remember: a budget in another currency keeps it, and a detail that is only a masked number is not kept", async () => {
+  const { w, say } = await rememberWorld([{ key: "budget_usd", value: "20000" }, { key: "favourite_number", value: "9876543210" }]);
+  try {
+    const r = await say("remember my budget is 20000 dollars and 9876543210");
+    assert.match(r.message, /: 20000 USD/); assert.doesNotMatch(r.message, /9876543210|\[PHONE/);
+  } finally { w.cleanup(); }
 });

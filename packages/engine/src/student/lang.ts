@@ -1687,6 +1687,31 @@ export const ROADMAP_WARNING_BY_LANG: ByLang = lines(
   "Adding this means your roadmap has to be built again.",
   "इसे जोड़ने पर आपका रोडमैप दोबारा बनाना पड़ेगा।",
   "Isse jodne par aapka roadmap dobara banana padega.");
+/** 22 Dec (freeze list row 1): what the chat says when a student asks it to remember something. {list}, {label}, {value} and {old} are filled by the caller. */
+export const REMEMBER_LINES = Object.freeze({
+  noted: lines("Here is what I noted:\n{list}", "मैंने यह नोट किया:\n{list}", "Maine yeh note kiya:\n{list}"),
+  notedToo: lines("I also noted this:\n{list}", "साथ में यह भी नोट किया:\n{list}", "Saath mein yeh bhi note kiya:\n{list}"),
+  /** The save question. A typed yes or no right after it answers exactly the listed items. */
+  ask: lines("Should I save this to your profile? Say yes or no.", "क्या मैं इसे आपकी प्रोफ़ाइल में सेव कर दूँ? हाँ या नहीं लिखिए।", "Kya main ise aapki profile mein save kar doon? Haan ya nahi likhiye."),
+  /** Used when the answer above already asks something, so a yes would be unclear. */
+  card: lines("It is not saved yet. Press Save on the card to keep it.", "यह अभी सेव नहीं हुआ है। रखने के लिए कार्ड पर Save दबाइए।", "Yeh abhi save nahi hua hai. Rakhne ke liye card par Save dabaiye."),
+  already: lines("I already have this saved:\n{list}", "यह पहले से सेव है:\n{list}", "Yeh pehle se save hai:\n{list}"),
+  account: lines("Your name, class, marks, school and contact details belong in your account on this site, so I do not save them from the chat.", "आपका नाम, कक्षा, अंक, स्कूल और संपर्क की जानकारी इस साइट के आपके अकाउंट में रहती है, इसलिए वह चैट से सेव नहीं होती।", "Aapka naam, class, marks, school aur contact details is site ke aapke account mein rehte hain, isliye woh chat se save nahi hote."),
+  private: lines("I do not save health, religion, caste, family income or similar private details.", "सेहत, धर्म, जाति, परिवार की आय या ऐसी निजी जानकारी यहाँ सेव नहीं की जाती।", "Sehat, dharm, jaati, family income ya aisi private details yahan save nahi ki jaati."),
+  nothing: lines("I could not find a detail to save in that message.", "उस संदेश में सेव करने लायक कोई जानकारी नहीं मिली।", "Us message mein save karne layak koi detail nahi mili."),
+  late: lines("I am still noting that down. If a Save card does not appear here in a few seconds, please send it once more.", "यह अभी नोट हो रहा है। कुछ सेकंड में यहाँ Save कार्ड न दिखे, तो कृपया एक बार फिर भेजिए।", "Yeh abhi note ho raha hai. Kuch second mein yahan Save card na dikhe, to please ek baar phir bhejiye."),
+  failed: lines("I could not note that detail just now, so it is not saved. Please send it once more.", "वह जानकारी अभी नोट नहीं हो पाई, इसलिए सेव नहीं है। कृपया एक बार फिर भेजिए।", "Woh detail abhi note nahi ho payi, isliye save nahi hai. Please ek baar phir bhejiye."),
+  off: lines("Saving details is off for this chat, so I cannot keep that.", "इस चैट में जानकारी सेव करना बंद है, इसलिए यह रखी नहीं जा सकती।", "Is chat mein details save karna band hai, isliye yeh rakhi nahi ja sakti."),
+  saved: lines("Saved. {label}: {value}.", "सेव हो गया। {label}: {value}।", "Save ho gaya. {label}: {value}."),
+  savedList: lines("Saved:\n{list}", "सेव हो गया:\n{list}", "Save ho gaya:\n{list}"),
+  notSaved: lines("Okay, I have not saved that.", "ठीक है, इसे सेव नहीं किया गया।", "Theek hai, ise save nahi kiya gaya."),
+  keptOld: lines("Kept {old}. {label} has not changed.", "{old} ही रखा गया है। {label} नहीं बदला।", "{old} hi rakha gaya hai. {label} nahi badla."),
+  nothingLeft: lines("Nothing from that list is waiting to be saved. You can see or change saved details under \"What I remember\".", "उस सूची में से कुछ भी सेव होने के लिए बाकी नहीं है। सेव की हुई जानकारी \"What I remember\" में देखी या बदली जा सकती है।", "Us list mein se kuch bhi save hone ke liye baaki nahi hai. Save ki hui details \"What I remember\" mein dekhi ya badli ja sakti hain."),
+  /** A change already asked about and answered with a typed yes: only its card carries the reference that lets it replace a saved detail (contract Q19). */
+  useCard: lines("To change {label} from \"{old}\" to \"{value}\", press Save on the card.", "\"{label}\" को \"{old}\" से बदलकर \"{value}\" करने के लिए कार्ड पर Save दबाइए।", "\"{label}\" ko \"{old}\" se badalkar \"{value}\" karne ke liye card par Save dabaiye."),
+  askNew: lines("Should I remember {label} as \"{value}\"? Please confirm or say no.", "क्या मैं \"{label}\" के लिए \"{value}\" याद रखूँ? हाँ या नहीं लिखिए।", "Kya main \"{label}\" ke liye \"{value}\" yaad rakhoon? Haan ya nahi likhiye."),
+  askChange: lines("Should I change {label} from \"{old}\" to \"{value}\"? Please confirm or say no.", "क्या मैं \"{label}\" को \"{old}\" से बदलकर \"{value}\" कर दूँ? हाँ या नहीं लिखिए।", "Kya main \"{label}\" ko \"{old}\" se badalkar \"{value}\" kar doon? Haan ya nahi likhiye."),
+});
 /** The line in the reply language; an unknown language reads English. */
 export function lineFor(table: ByLang, lang: string): string {
   return lang === "hi" || lang === "hi-Latn" ? table[lang] : table.en;

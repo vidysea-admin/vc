@@ -20,7 +20,10 @@ are kept for audit, not re-translated here. A student chat or voice turn has no 
 
 When `turns` holds a single student turn from chat or voice, `translatedText` is `""` (empty) on purpose: there is no translation step. Read the ORIGINAL `text`, whatever its language or script (Devanagari, Hinglish in Latin script, English, or another). Write the fact in English, quote it in the original:
 
-- `key`: an English snake_case slug, reusing the existing vocabulary (`target_country`, `budget_inr`, `intended_degree`, `intended_major`, ...). Never a word in the student's script.
+- `key`: an English snake_case slug, reusing the existing vocabulary (`target_country`, `budget_inr`, `intended_degree`, `intended_major`, `target_university`, `career_goal`, `interest`, `hobby`, `extracurricular`, `skill`, `strength`, `target_exam`, `target_intake`, `study_plan`, `learning_style`, `scholarship_need`, `preferred_city`, ...). For another wish or plan build the key from words like these (`preferred_campus_size`), never from a word of your own; a key outside this kind is not kept. Never a word in the student's script.
+- A detail that is not a wish, plan or interest keeps its plain key, so it can be refused: `class`, `school`, `board`, `marks`, `exam_score`, `phone`, `address`, `health`, `religion`, `caste`, `family_income`, `family`. Never put such a detail under another key ("I am in class 12 PCM" gives `class`: "12" and `stream`: "PCM", never `stream`: "Class 12 PCM").
+- `value` holds only the wish itself. Never put a reason, a family member, an age, a class, health, religion, caste or money trouble of the family beside it ("psychologist because of my own depression" gives `career_goal`: "psychologist"; "Canada, my sister lives there" gives `target_country`: "Canada").
+- `sensitivity`: `"high"` for health (mental health too) or disability, religion, caste, community or reservation, gender or relationships, family members, family income or money trouble, a home address, an id number or a contact handle, whatever its key; `"low"` for a wish, plan, interest or study budget.
 - `value`: in English. Translate the meaning ("जर्मनी" becomes "Germany", "bees lakh" becomes 2000000 or "20 lakh"), never copy the original-language words into `value`. Do not add anything the student did not say.
 - `source.quote`: copied character for character from `text`, in its ORIGINAL language and script. Never translate the quote, never fix its spelling, never join two separate pieces of the turn. If you cannot copy a verbatim snippet that supports the fact, do not emit the fact; a fact whose quote is not a verbatim substring of `text` is dropped.
 - `source.turnId`: the turn's `turnId`, as for any other turn.
@@ -29,6 +32,8 @@ Examples (the original is shown first):
 
 - `text`: "मैं जर्मनी में एमबीए करना चाहता हूँ" gives `{key: "target_country", value: "Germany", source: {type: "transcript", quote: "जर्मनी में", turnId: ...}}` and `{key: "intended_degree", value: "MBA", source: {type: "transcript", quote: "एमबीए करना चाहता हूँ", turnId: ...}}`.
 - `text`: "Mujhe Germany mein MBA karna hai, budget lagbhag 20 lakh hai" gives `{key: "budget_inr", value: 2000000, source: {type: "transcript", quote: "20 lakh", turnId: ...}}`.
+
+`knownFacts` (optional) lists the details this student already saved, as `{key, value}`. Use it only to choose the `key`: when the turn corrects, replaces or updates one of them ("correction: it is the coding club", "not Canada, Japan now", "ab budget 30 lakh hai"), emit ONE fact with exactly that saved `key` and the new `value`, and not a second key for the same detail. The `quote` still comes from the turn. Never emit a saved detail that this turn does not state, and never copy a saved `value` into a new fact.
 
 ## Output shape
 

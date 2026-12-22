@@ -45,6 +45,7 @@ import {
   DiffInputSchema,
   DiffOutputSchema,
   ExtractInputSchema,
+  KnownFactsSchema,
   ExtractOutputSchema,
   ExtractionSkillOutputSchema,
   SCRIBE_PURPOSE,
@@ -1178,14 +1179,16 @@ async function generateWithRetry<T>(
   };
 }
 
-export async function extractFacts(rawInput: unknown, deps: Omit<ScribeDeps, "db">): Promise<ExtractOutput> {
+/** `known` (chat turns only, see KnownFactsSchema): what the student already saved. A scribe session never passes it. */
+export async function extractFacts(rawInput: unknown, deps: Omit<ScribeDeps, "db">, known: unknown = []): Promise<ExtractOutput> {
   const input = ExtractInputSchema.parse(rawInput);
+  const knownFacts = KnownFactsSchema.parse(known);
   const skillPrompt = loadSkill(deps.skillsDir, "fact-extraction");
   const generated = await generateWithRetry(deps.provider, {
     skillName: "fact-extraction",
     skillPrompt,
     outputSchema: ExtractionSkillOutputSchema,
-    input: { turns: input.turns, approvedContext: input.approvedContext },
+    input: { turns: input.turns, approvedContext: input.approvedContext, ...(knownFacts.length > 0 ? { knownFacts } : {}) },
     preflight: deps.preflight, signal: deps.signal,
   });
   if ("failedReason" in generated) {
@@ -1244,6 +1247,8 @@ export interface StudentTurnFact {
   quote: string;
   /** The language of the original text, when known (a caller-supplied label, else Devanagari -> "hi"). Absent when unknown: never guessed. */
   sourceLang?: string;
+  /** The model called this a private detail (sensitivity "high": health, faith, caste, family, income, address, ids). Absent otherwise. */
+  sensitive?: true;
 }
 
 export interface StudentTurnFactResult {
@@ -1314,7 +1319,7 @@ function studentFactValue(value: unknown): string | undefined {
  * text: such a turn is never sent to a model for extraction and never becomes a profile fact. A failed call throws `StudentFactExtractionError` (text-free).
  */
 export async function extractStudentTurnFacts(
-  input: { turnId: string; text: string; lang?: string; now: Date },
+  input: { turnId: string; text: string; lang?: string; known?: { key: string; value: string }[]; now: Date },
   deps: Omit<ScribeDeps, "db">,
 ): Promise<StudentTurnFactResult> {
   const text = input.text;
@@ -1331,6 +1336,7 @@ export async function extractStudentTurnFacts(
         sessionEndedAt: input.now.toISOString(),
       },
       deps,
+      input.known,
     );
   } catch (err) {
     const name = (err as { name?: unknown } | null)?.name;
@@ -1370,7 +1376,7 @@ export async function extractStudentTurnFacts(
       drop("the value is not in English (the knowledge graph is English)");
       continue;
     }
-    facts.push({ key: f.key, value, quote: quote.trim(), ...(lang === "und" ? {} : { sourceLang: lang }) });
+    facts.push({ key: f.key, value, quote: quote.trim(), ...(lang === "und" ? {} : { sourceLang: lang }), ...(f.sensitivity === "high" ? { sensitive: true as const } : {}) });
   }
   return { facts, dropped, ...(extracted.failedReason !== undefined ? { failedReason: extracted.failedReason } : {}) };
 }
@@ -1382,11 +1388,11 @@ export async function extractStudentTurnFacts(
  */
 export function createStudentFactExtractor(
   deps: Omit<ScribeDeps, "db"> & { now?: () => Date; log?: (event: FactExtractionLogEvent) => void },
-): (turn: { turnId: string; text: string; lang?: string }) => Promise<StudentTurnFact[]> {
+): (turn: { turnId: string; text: string; lang?: string; known?: { key: string; value: string }[] }) => Promise<StudentTurnFact[]> {
   const { now, log, ...scribeDeps } = deps;
   const emit = log ?? ((e: FactExtractionLogEvent) => { process.stderr.write(`${JSON.stringify(e)}\n`); });
   return async (turn) => {
-    const result = await extractStudentTurnFacts({ turnId: turn.turnId, text: turn.text, ...(turn.lang !== undefined ? { lang: turn.lang } : {}), now: (now ?? (() => new Date()))() }, scribeDeps);
+    const result = await extractStudentTurnFacts({ turnId: turn.turnId, text: turn.text, ...(turn.lang !== undefined ? { lang: turn.lang } : {}), ...(turn.known !== undefined ? { known: turn.known } : {}), now: (now ?? (() => new Date()))() }, scribeDeps);
     // A schema-invalid model output used to vanish here (t057 run 4). One text-free event: name, reason code, attempt count; never the turn text or model output.
     if (result.failedReason !== undefined) {
       try { emit({ event: "fact_extraction_schema_invalid", reason: "schema_invalid", attempts: PROVIDER_OUTPUT_RETRIES + 1 }); } catch { /* logging never fails a turn */ }
