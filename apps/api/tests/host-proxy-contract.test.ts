@@ -1772,6 +1772,17 @@ test("R4 page: a plain object of at most 4000 characters is passed; anything els
   }
 });
 
+test("R4 page: a very deeply nested page is dropped, never a failed turn (a crisis text still goes upstream)", async () => {
+  for (const depth of [3000, 6000, 30000]) {
+    const w = mk();
+    const raw = `{"text":"I want to kill myself","page":{"a":${"[".repeat(depth)}${"]".repeat(depth)}}}`;
+    const r = await w.proxy.handle(rq("POST", SBS_TURN, { body: raw }));
+    assert.equal(r.status, 200, `depth ${depth}: ${r.body}`);
+    assert.equal(w.f.calls.length, 1, `depth ${depth}: the turn is sent`);
+    assert.deepEqual(JSON.parse(w.f.calls[0]!.init.body), { text: "I want to kill myself" }, `depth ${depth}: the page is dropped`);
+  }
+});
+
 test("R4 outcome: only exactly true is passed; false, 'true', 1 and objects are dropped and the turn is still sent", async () => {
   const w = mk();
   await w.proxy.handle(rq("POST", SBS_TURN, { body: { text: "Read the page that just opened and tell me what it shows.", outcome: true, page: SBS_PAGE } }));

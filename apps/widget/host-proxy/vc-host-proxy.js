@@ -151,6 +151,15 @@ function parseObject(raw, allowEmpty) {
   return isObject(v) ? v : null;
 }
 
+/** A page fits when it is at most MAX_PAGE_JSON_CHARS as JSON; a page too deep to measure does not fit (the turn is still sent without it). */
+function pageFits(page) {
+  try {
+    return JSON.stringify(page).length <= MAX_PAGE_JSON_CHARS;
+  } catch (e) {
+    return false;
+  }
+}
+
 /** The upstream body for each POST route, cut down to the allow-listed fields; null when the browser's body is invalid. */
 function buildBody(route, raw) {
   const o = parseObject(raw, route.id === 'R2' || route.id === 'R8');
@@ -167,7 +176,7 @@ function buildBody(route, raw) {
     if (has(o, 'guestChatId') && typeof o.guestChatId === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(o.guestChatId)) b.guestChatId = o.guestChatId;
     // Side-by-side: what the widget read from the open page, and the flag of the one automatic turn after it. A page is passed only as a plain object of
     // at most 4000 characters as JSON; the flag only when it is exactly true. Anything else is dropped and the turn is still sent.
-    if (has(o, 'page') && isObject(o.page) && JSON.stringify(o.page).length <= MAX_PAGE_JSON_CHARS) b.page = o.page;
+    if (has(o, 'page') && isObject(o.page) && pageFits(o.page)) b.page = o.page;
     if (has(o, 'outcome') && o.outcome === true) b.outcome = true;
     return b;
   }
